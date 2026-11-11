@@ -25,6 +25,20 @@ attaches to each session's next message only what it has not seen yet; the page 
   restart needed — thanks: @visualpharm
 - On Windows a mini-hub that writes a file with a relative path after `cd C:/…` outside its folder now
   gets the hint to write the full path, as on macOS and Linux, instead of a bare refusal. Needs `hub restart`
+- The hub can call you by name. Settings → General has a new line, "What to call you" (empty — "the owner", as before).
+  The hub asks for it once in its first greeting ("tell me what to call you"); whenever you say "call me Anna" it saves it
+  itself (`hub owner-name "Anna"`, from a terminal too; `hub owner-name --clear` takes it back). Where the page spoke of
+  "the owner" it now says the name: the sender label of your own words relayed by the core, "waits for Anna", "Anna's word"
+  in the hints, the queue-pause line. All 13 languages have these places. In a language with cases (Russian, Ukrainian…)
+  a name is put only where it fits the grammar: the hub saves the forms with it (`gen=… dat=…`, `owner.cases` in
+  `hub.json`), and a place whose form is not there keeps the word "owner" instead of a name in the wrong case; the
+  English possessive ("Anna's") is used in English only. To turn it on: nothing, or set the name in Settings. Nothing
+  changes without a name. A page reload (⌘R / Ctrl+R) picks up the page part, `hub restart` (the update does it itself)
+  the rest.
+
+### For sessions
+- If the owner has a name, every session gets one line at its next start: "The owner's name is X: in texts to them and
+  about them use the name, not "the owner"". It has no effect without a name.
 
 ## 2026-11-30
 - A client's "Sign in" for an MCP server from the confirm list (`mcp_login_confirm`) can now tell "the owner must

@@ -926,6 +926,17 @@ hub open [--print]
 --print  print the link instead of opening it (a server without a browser)
 @ terminal
 
+hub owner-name ["<name>" [gen=<form> dat=<form> acc=… ins=… prep=…]]
+hub owner-name --clear
+: what to call the owner
+  Saves hub.json `owner.name`. Without a word — shows it. The page and the owner's terminal say the name where a text
+  has a place for it; a session reads one line with it at its next start and writes the name in its own words. The
+  forms (gen=, dat=, … — the name bent in a language with cases) are for the page texts; a form that is not given keeps
+  the language's own word. The same is in Settings → General → "What to call you".
+--clear  back to "the owner"
+@ owner, hub — the hub on the owner's word (how they want to be called)
+$ hub owner-name "Anna"
+
 hub password [set|off]
 : (owner) the page's password of this hub
   With it the page and "Files" open only after the password, from anywhere: this computer, the tailnet, Cloudflare.

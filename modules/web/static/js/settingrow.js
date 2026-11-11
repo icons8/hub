@@ -84,7 +84,7 @@ export function settingRow(r, shown = r.label) {
       input = el("input");
       input.type = r.kind === "num" ? "number" : "text";
       if (r.kind === "num") { input.min = r.min; input.max = r.max; }
-      if (r.kind === "title") input.maxLength = 40;
+      if (r.kind === "title" || r.kind === "person") input.maxLength = 40;
       input.addEventListener("change", () => save(r.kind === "num" ? Number(input.value) : input.value));
     }
     input.setAttribute("aria-label", r.label);

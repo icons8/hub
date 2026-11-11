@@ -1932,6 +1932,37 @@ def password_cmd(op):
         print(i18n.t("cli.pass.set"))
 
 
+def owner_name_cmd(rest):
+    """hub owner-name ["<name>" [--case gen=… dat=…] | --clear]: what to call the owner (hub.json owner.name,
+    core/ownername.py) — from the owner's terminal and from the hub session on their word."""
+    from core import catalog, i18n, ownername
+    if OUTSIDER or (ME and not ownername.may_set(ME, current()["sessions"])):
+        sys.exit(i18n.t("cli.owner_name.not_allowed"))
+    path = catalog.config_path(STATE)
+    if not rest:
+        got = ownername.of(catalog.read_settings(path))
+        print(i18n.t("cli.owner_name.now", name=got[0]) if got else i18n.t("cli.owner_name.none"))
+        return
+    forms, words = {}, []
+    for word in rest:
+        k, eq, v = word.partition("=")
+        if eq and k in ownername.CASES:
+            forms[k] = v
+        else:
+            words.append(word)
+    if words == ["--clear"] and not forms:
+        name = None
+    elif len(words) == 1 and not words[0].startswith("--"):
+        name = words[0]
+    else:
+        sys.exit(i18n.t("cli.owner_name.usage"))
+    with catalog.edit_settings(path) as cfg:
+        got, problem = ownername.write(cfg, name, forms)
+    if problem:
+        sys.exit(i18n.t("cli.owner_name.bad", why=problem))
+    print(i18n.t("cli.owner_name.saved", name=got) if got else i18n.t("cli.owner_name.cleared"))
+
+
 def main(argv):
     global ARGV
     from core import i18n   # one import for the whole function: an import in a branch would make i18n local and unbound elsewhere
@@ -2812,6 +2843,8 @@ def main(argv):
         service_cmd(cmd, printing=bool(rest))
     elif cmd == "password" and rest in ([], ["set"], ["off"]):
         password_cmd(rest[0] if rest else None)
+    elif cmd == "owner-name":   # what to call the owner (core/ownername.py)
+        owner_name_cmd(rest)
     elif cmd == "stop" and not rest:
         if ME or OUTSIDER:  # a plugin or module process is not the owner: a full restart is closed to it too
             sys.exit(i18n.t("cli.stop.owner_terminal"))

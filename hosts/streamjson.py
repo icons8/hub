@@ -1074,6 +1074,10 @@ class StreamHost(Trees):
         if rules:   # the owner's rules for all sessions (hub.json: rules): next to the agent list (2026-10-08)
             named.append(("rules", "The rules of this hub (from the owner, for all sessions):\n"
                           + "\n".join(f"- {r}" for r in rules)))
+        from core import ownername
+        call = ownername.note(cfg)
+        if call:   # what to call the owner (hub.json owner.name): one line, no name - no line
+            named.append(("owner_name", call))
         if critic.enabled(cfg):   # an option: the rule only when it is on
             named.append(("critic", critic.NOTE))
         # repo skills for a person only (/ship, /...-work) and how to introduce them (2026-10-07); a mini-hub: assign them to an executor

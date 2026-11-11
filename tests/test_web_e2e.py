@@ -7808,8 +7808,8 @@ class PageInChrome(test_web.WebTest):
                         {"wait": "Parallelism"}, {"eval": look}, {"click": "Modules"},
                         {"until": "document.querySelector('.module-card')", "ms": 8000}, {"eval": card},
                         {"until": "document.body.innerText.includes('Saved')", "ms": 8000}, {"errors": 1500})
-        # 5 fields at once ("Language" was added later), one "Advanced" (the hubs block has its own "More"), nothing critical here
-        self.assertEqual(got[3]["eval"], [5, 1, False])
+        # 6 fields at once ("Language", then "What to call you", were added later), one "Advanced" (the hubs block has its own "More"), nothing critical here
+        self.assertEqual(got[3]["eval"], [6, 1, False])
         with open(cfg) as f:
             self.assertEqual(json.load(f)["critic"], {"enabled": True, "effort": "low"})
         self.assertEqual(got[-1]["errors"], [])

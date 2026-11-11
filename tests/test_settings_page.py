@@ -64,7 +64,7 @@ class Rules(unittest.TestCase):
         rows = settings.view({"critic": {"enabled": True}, "voice_reply": {"enabled": True}}, {})
         by = {r["key"]: r for r in rows}
         main = {k for k, r in by.items() if r["place"] == "main"}
-        self.assertEqual(main, {"title", "timezone", "language", "executors.parallel", "permissions.auto_allow"})
+        self.assertEqual(main, {"title", "timezone", "owner.name", "language", "executors.parallel", "permissions.auto_allow"})
         self.assertEqual(by["critic.model"]["place"], "module:critic")
         self.assertEqual(by["update.tests_timeout"]["place"], "module:update")
         self.assertEqual(by["telegram.quiet"]["place"], "module:telegram")

@@ -13,6 +13,10 @@ A human's language is the `human()` chain: hub.json `language` -> the owner's la
 hub whose history began before languages, Russian (`ui_lang_default`, set by the fold on core.started) -> the browser language
 (page only) -> English. How to add a string or a language and the catalog checks - i18n/README.md, tools/i18n.py.
 Model prompts (the footnote, rules, core messages to sessions) are not translated by catalogs - that is a different layer.
+
+What to call the owner (core/ownername.py): a text may hold `{owner}` ("the owner" / their name), XX, `{owner:pos}` ("the owner's" / "Anna's") and, in a language with cases, `{owner:gen|dat|acc|ins|prep}`. The
+catalog keeps the language's own word for each (`i18n.owner.<form>`); with a name set the places get the name. Only a human's
+process does this: a session's `hub` output stays as it is.
 """
 import json
 import os
@@ -40,9 +44,11 @@ FORMS = ("zero", "one", "two", "few", "many", "other")
 PAGE = ("web.", "files.")   # keys needed by the page and by "Files" (/i18n.json)
 STAGE = "stage.json"
 CATALOG = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]+)?\.json")   # a language catalog file (pending, sync, stage are service files)
-_PLACE = re.compile(r"\{\{|\}\}|\{(\w+)\}")
+_PLACE = re.compile(r"\{\{|\}\}|\{(\w+)(?::\w+)?\}")
+_OWNER = re.compile(r"\{owner(?::(\w+))?\}")
 _cache = {}
 _current = None
+_person_set = None   # (name, cases) set by use_person(); None - read hub.json
 _retry_at = None   # state.json could not be read: the language is a fallback until this time (time.monotonic), then read again
 RETRY = 1.0        # s: no more often - t() calls current() for every string, and state.json can be tens of MB
 
@@ -233,7 +239,53 @@ def tr(lang, key, **params):
             return key
     if isinstance(value, dict):
         value = value.get(plural(SOURCE if lang == PSEUDO else lang, params.get("count", 0))) or value.get("other", key)
-    return format(value if isinstance(value, str) else key, params)
+    return format(owner_places(value, lang) if isinstance(value, str) else key, params)
+
+
+def use_person(person):
+    """The owner's name of this process, (name, cases) or None (the default way: hub.json). A process that already holds
+    the settings sets it; tests pin it. A session's process has none either way."""
+    global _person_set
+    _person_set = person
+
+
+def person():
+    """(name, cases) of the owner from hub.json `owner.name`, or None: no name, a session's process, unreadable settings
+    (read again in a second)."""
+    if _person_set is not None:
+        return _person_set or None
+    if os.environ.get("HUB_SESSION"):
+        return None   # a session's step is read by the model
+
+    def load(_):
+        from core import catalog as settings, daemon, ownername
+        try:
+            return ownername.of(settings.load_config(daemon.default_state_dir()))
+        except (OSError, ValueError):
+            return None
+    return _fresh((ROOT, "person"), load)
+
+
+def owner_places(text, lang):
+    """The `{owner…}` places of a catalog text: the owner's name, or - with no name or no such form - the language's own word
+    (`i18n.owner.<form>`, English where the language has none)."""
+    if "{owner" not in text:
+        return text
+    who = person()
+
+    def one(m):
+        spec = m.group(1) or "nom"
+        if who:
+            from core import ownername
+            got = ownername.word(who[0], who[1], spec)
+            if got:
+                return got
+        for code in (lang, SOURCE):
+            own = catalog(code).get(f"i18n.owner.{spec}")
+            if isinstance(own, str):
+                return own
+        return m.group(0)
+    return _OWNER.sub(one, text)
 
 
 def use(lang):
@@ -402,7 +454,8 @@ def stamp(lang):
     # as well — one that leaves, or comes with older files, changes no time
     roots = _embedded()
     which = f"-{zlib.crc32(chr(0).join(roots).encode()):x}" if roots else ""
-    return f"{max(mtime(x, r) for x in {lang, SOURCE} if x != PSEUDO for r in [ROOT, *roots]):x}-{lang}{which}"
+    who = person()   # a new name is a new page: the tag follows what the texts say
+    return f"{max(mtime(x, r) for x in {lang, SOURCE} if x != PSEUDO for r in [ROOT, *roots]):x}-{lang}{which}" + (f"-{zlib.crc32(repr(who).encode()):x}" if who else "")
 
 
 def direction(lang):
@@ -412,9 +465,12 @@ def direction(lang):
 def page_bundle(lang):
     """What the page scripts take as /i18n.json: the language, the direction, the page strings, and English ones - only
     those the language lacks (empty for Russian and English)."""
-    mine = {k: v for k, v in catalog(lang).items() if k.startswith(PAGE)}
+    def named(value, code):   # the scripts only fill {param}: the owner's places are settled here
+        return {k: owner_places(v, code) for k, v in value.items()} if isinstance(value, dict) else \
+            owner_places(value, code) if isinstance(value, str) else value
+    mine = {k: named(v, lang) for k, v in catalog(lang).items() if k.startswith(PAGE)}
     fallback = {} if lang == SOURCE else \
-        {k: v for k, v in catalog(SOURCE).items() if k.startswith(PAGE) and k not in mine}
+        {k: named(v, SOURCE) for k, v in catalog(SOURCE).items() if k.startswith(PAGE) and k not in mine}
     return {"lang": lang, "dir": direction(lang), "messages": mine, "fallback": fallback}
 
 

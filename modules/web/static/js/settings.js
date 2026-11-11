@@ -106,7 +106,7 @@ let rowsSig = "";
 const generalRows = () => (S.snap.settings || []).filter((r) => !r.place?.startsWith("module:") && r.place !== "hidden");
 const sigOf = () => JSON.stringify(generalRows().map(({ value, ...row }) => row));   // options, labels and limits change without a key change
 // a snapshot without place (core older than the page) — main fields by name, the rest under "Advanced"
-const MAIN = ["title", "timezone", "executors.parallel", "permissions.auto_allow"];
+const MAIN = ["title", "timezone", "owner.name", "executors.parallel", "permissions.auto_allow"];
 const where = (r) => r.place || (MAIN.includes(r.key) ? "main" : "more");
 function buildGeneral(wrap) {
   const rows = generalRows();

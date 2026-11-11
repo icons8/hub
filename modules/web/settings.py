@@ -8,7 +8,7 @@ sessions take effect from their next launch."""
 import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from core import admit, catalog, i18n, minihub, modelrule
+from core import admit, catalog, i18n, minihub, modelrule, ownername
 from core.catalog import EFFORTS
 
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,59}$")    # a model or voice name: not a command-line option, no spaces
@@ -24,6 +24,8 @@ CRITIC, VOICE, UPDATE, PUSH = "critic", "voice_reply", "update", "push"
 S = [
     ("title", "hub", "title", "", HUB, False, "title", True, None),   # the default is web.hub.default_title (view)
     ("timezone", "hub", "tz", "UTC", HUB, False, "timezone", True, None),
+    # what to call the owner (core/ownername.py): empty - "the owner", as before
+    ("owner.name", "hub", "person", "", HUB, False, "owner_name", True, None),
     # interface language (core/i18n.py human): empty — automatic (the language of your messages, of the browser); the choices are the ready languages
     ("language", "hub", "enum", "", HUB, False, "language", True, [""] + [x for x in i18n.LANGS if x in i18n.ready()]),
     ("journal.rotate_mb", "hub", "num", 50, HUB, True, "rotate_mb", True, (10, 100)),
@@ -146,7 +148,7 @@ GROUP_ON = {CRITIC: "critic.enabled", VOICE: "voice_reply.enabled", UPDATE: "upd
 # where the row appears on the page (simplified): the first screen of "Main" holds only what people change; a module's
 # settings are in its card on "Modules"; whatever is removed from the screen remains a hub.json key and stays in the
 # allowlist (the hub changes it on request)
-MAIN = {"title", "timezone", "language", "executors.parallel", "permissions.auto_allow"}
+MAIN = {"title", "timezone", "owner.name", "language", "executors.parallel", "permissions.auto_allow"}
 HIDDEN = {"update.every", "update.branch",   # machine operations; they do not change session behavior
           "update.report"}   # drawn by "About the hub" beside the line of what a report holds (js/updates.js)
 MODULE_OF = {CRITIC: "critic", VOICE: "voice_reply", UPDATE: "update", TELEGRAM: "telegram", PUSH: "push"}
@@ -159,6 +161,7 @@ def texts(lang):
     rows = {
         "title": (t("web.settings.title"), t("web.settings.title_hint")),
         "timezone": (t("web.settings.timezone"), t("web.settings.timezone_hint")),
+        "owner_name": (t("web.settings.owner_name"), t("web.settings.owner_name_hint")),
         "language": (t("web.settings.language"), t("web.settings.language_hint")),
         "rotate_mb": (t("web.settings.rotate_mb"), t("web.settings.rotate_mb_hint")),
         "upload_max_mb": (t("web.settings.upload_max_mb"), t("web.settings.upload_max_mb_hint")),
@@ -315,6 +318,9 @@ def validate(key, value, lang=None, cfg=None):
     if kind == "enum":
         return (value, None) if value in limits else \
             (None, t("web.settings.err_choice", choices=", ".join(v or t("web.settings.default") for v in limits)))
+    if kind == "person":   # empty: back to "the owner"
+        got = ownername.clean(value)
+        return ("", None) if not value.strip() else (got, None) if got else (None, t("web.settings.err_person"))
     if kind == "title":
         title = " ".join(value.split())
         return (title, None) if 1 <= len(title) <= 40 else (None, t("web.settings.err_title"))
@@ -352,6 +358,10 @@ def put(cfg, path, value):
     """Write into cfg by a dotted path; an empty model removes the key (Claude Code's default), and so does an empty
     half of an agent's pair. Returns the previous value."""
     parts = _parts(path)
+    if path == "owner.name":   # with the forms written for the old name (core/ownername.py)
+        old = (cfg.get("owner") or {}).get("name") if isinstance(cfg.get("owner"), dict) else None
+        ownername.write(cfg, value or None)
+        return old
     if value == "" and (path == "model" or AGENT_KEY.match(path)):
         return drop(cfg, parts)
     box = cfg
