@@ -270,7 +270,7 @@ export function linkCards(root) {
   const link = (id) => { const a = document.createElement("a"); a.className = "card-ref"; a.href = "#"; a.dataset.card = id; return a; };
   for (const code of root.querySelectorAll("code")) {
     const id = code.textContent;
-    if (code.closest("pre, a") || !/^q\d{4,9}$/.test(id) || !linked(id)) continue;
+    if (code.closest("pre, a") || !/^q\d{1,9}$/.test(id) || !linked(id)) continue;
     const a = link(id);
     code.replaceWith(a);
     a.append(code);
