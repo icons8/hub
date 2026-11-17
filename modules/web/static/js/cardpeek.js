@@ -8,9 +8,12 @@ import { md, cardsByNumber, openCards } from "./markdown.js";
 import { go } from "./dialogs.js";
 import { t } from "./i18n.js";
 
+// a list from the card's JSON: only its objects, anything else is no list
+const items = (x) => (Array.isArray(x) ? x.filter((o) => o && typeof o === "object") : []);
+
 // the title: the card's header, else the first line of its first question
 export function cardTitle(c) {
-  const q = (c.questions || [])[0] || {};
+  const q = items(c.questions)[0] || {};
   return String(q.header || "").trim() || String(q.question || "").split("\n")[0].trim();
 }
 
@@ -21,7 +24,7 @@ const plainWhy = (why) => String(why || "").replace(/\s*\((?:[mqd]\d+(?:,\s*)?)+
 export function cardState(c) {
   let head;
   if (c.state === "answered") {
-    const picks = (c.answer || []).flatMap((a) => (a.choice && a.choice.length ? [].concat(a.choice) : a.text ? [a.text] : []));
+    const picks = items(c.answer).flatMap((a) => (a.choice && a.choice.length ? [].concat(a.choice) : a.text ? [a.text] : []));
     head = picks.length ? t("web.cardpeek.answered_as", { answer: picks.join(", ") }) : t("web.cardpeek.answered");
   } else if (c.state === "closed") {
     const why = plainWhy(c.why);
@@ -32,7 +35,7 @@ export function cardState(c) {
 }
 
 // the options of a question chosen in the answer (an answer without a question is the card's only one)
-const chosen = (c, q) => new Set((c.answer || []).filter((a) => !a.question || a.question === q.question)
+const chosen = (c, q) => new Set(items(c.answer).filter((a) => !a.question || a.question === q.question)
   .flatMap((a) => [].concat(a.choice || [])).filter(Boolean));
 
 let dlg = null, asked = 0;
@@ -41,7 +44,11 @@ function dialog() {
   dlg = el("dialog", "card-peek");
   dlg.id = "card-peek";
   dlg.setAttribute("aria-labelledby", "card-peek-title");
-  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });   // a press on the backdrop closes it
+  dlg.addEventListener("click", (e) => {   // a press on the backdrop closes it, not one on the dialog's own padding
+    if (e.target !== dlg) return;
+    const r = dlg.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();
+  });
   document.body.append(dlg);
   return dlg;
 }
@@ -53,12 +60,12 @@ function fill(id, got) {
   const body = el("div", "cp-body");
   if (c) {
     body.append(el("p", "cp-state", cardState(c)));
-    (c.questions || []).forEach((q, i) => {
+    items(c.questions).forEach((q, i) => {
       const box = el("div", "cp-q");
       const text = String(q.question || "").trim();
       if (text && !(i === 0 && !text.includes("\n") && text === cardTitle(c))) box.append(md(text));
       const marked = chosen(c, q), ul = el("ul", "cp-opts");
-      for (const o of q.options || []) {
+      for (const o of items(q.options)) {
         const li = el("li", marked.has(o.label) ? "cp-opt chosen" : "cp-opt");
         li.append(icon("allow"));
         const words = el("div", "cp-words");
@@ -70,7 +77,7 @@ function fill(id, got) {
       if (ul.children.length) box.append(ul);
       body.append(box);
     });
-    for (const a of c.answer || []) if (a.comment) body.append(el("p", "cp-comment", t("web.cardpeek.comment", { text: a.comment })));
+    for (const a of items(c.answer)) if (a.comment) body.append(el("p", "cp-comment", t("web.cardpeek.comment", { text: a.comment })));
   } else if (got.load) body.append(el("p", "cp-none", t(got.load === "none" ? "web.cardpeek.none" : "web.cardpeek.failed")));
   else d.setAttribute("aria-busy", "true");
   if (c || got.load) d.removeAttribute("aria-busy");
@@ -96,7 +103,7 @@ export async function loadCard(id) {
     if (r.status === 404) return { load: "none" };
     if (!r.ok) return { load: "failed" };
     const card = await r.json();
-    return card && typeof card === "object" ? { card } : { load: "failed" };
+    return card && typeof card === "object" && !Array.isArray(card) ? { card } : { load: "failed" };
   } catch {
     return { load: "failed" };
   }
@@ -108,13 +115,21 @@ export async function peekCard(id) {
   const d = dialog();
   if (!d.open) d.showModal();
   const got = await loadCard(id);
-  if (n === asked && d.open) fill(id, got);   // a later press or a closed dialog: this answer is not shown
+  if (n !== asked || !d.open) return;   // a later press or a closed dialog: this answer is not shown
+  try {
+    fill(id, got);
+  } catch {
+    fill(id, { load: "failed" });
+  }
 }
+
+// the page goes elsewhere (back, a link in the question): the card does not stay over it
+addEventListener("hashchange", () => dlg?.open && dlg.close());
 
 document.addEventListener("click", (e) => {
   const a = e.target.closest?.("a.card-ref[data-card]");
-  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
+  if (!a || e.defaultPrevented) return;
+  e.preventDefault();   // the link's "#" leads nowhere, with a modifier key too
   const id = a.dataset.card;
   if (cardsByNumber()) { peekCard(id); return; }
   const session = openCards().get(id);
