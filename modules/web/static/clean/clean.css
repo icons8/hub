@@ -2245,6 +2245,18 @@ html.th-clean .seg:has(> button:focus-visible) { overflow: visible; }
 html.th-clean #confirm-dlg { padding: 24px; border-radius: 12px; }
 html.th-clean #confirm-dlg h2 { margin: 0; font: 700 var(--c-fs-h)/var(--c-lh-h) "Clean Lora", var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
 html.th-clean #confirm-text { margin: 0; font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t2); }
+/* ---- a card's number in the text: the text color, a dotted 1px underline 3 below in --c-t3 (the solid --c-line of a link
+   is too faint dotted); what the card is (cardpeek.js #card-peek) — the confirm dialog's frame: 24 inside, the title Lora Bold
+   18/24, the state line 13 grey, the question 14/20, options 14/20 with a 16 check on the chosen one, a description 13 grey ---- */
+html.th-clean a.card-ref { color: inherit; padding: 0; background: none; text-decoration: underline dotted 1px var(--c-t3); text-underline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { html.th-clean a.card-ref:hover { text-decoration-color: var(--c-t1); } }
+html.th-clean #card-peek { padding: 24px; border-radius: 12px; }
+html.th-clean #card-peek h2 { margin: 0 0 8px; font: 700 var(--c-fs-h)/var(--c-lh-h) "Clean Lora", var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
+html.th-clean #card-peek .cp-body { gap: 16px; margin-block-end: 24px; font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean #card-peek .cp-state { margin-block-start: -12px; font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+html.th-clean #card-peek .cp-opts { gap: 8px; }
+html.th-clean #card-peek .cp-opt.chosen .cp-label { font-weight: 500; }
+html.th-clean #card-peek .cp-desc { font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 
 /* ---- the composer's message (send error, wait for an upload, a held hub invitation, a voice failure): not a card floating over
    the field but a plate in the field itself, its first row — it covers nothing, the field grows by its height. An error is soft

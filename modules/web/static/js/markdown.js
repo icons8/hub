@@ -252,11 +252,54 @@ export function linkSessions(root, names) {
   return root;
 }
 
-// common link handling on top of markdown — files (path and code), Jira, sessions — a single source of truth for the
-// feed (feed.js: mdIn) and for question/option cards (cards.js:rich), so they do not drift apart across functions
+// A card's number in the text (qN, the core's question number) → a link with a dotted underline; a press shows the
+// card (cardpeek.js). A hub that tells a card by its number (feature space.references.cards) makes every number a
+// link; without it only a card still open is one, and the press leads to its session, as before. Not in links and
+// pre; code only if it is entirely the number
+const CARD_NO = /(?<![\w/=#.-])q\d{4,9}(?![\w-])/g;
+export const cardsByNumber = () => (S.snap?.features || []).includes("space.references.cards");
+export function openCards() {
+  const out = new Map();
+  for (const s of S.snap?.sessions || []) for (const q of s.pending || []) if (q.id) out.set(q.id, s.name);
+  return out;
+}
+export function linkCards(root) {
+  const any = cardsByNumber(), open = openCards();
+  if (!any && !open.size) return root;
+  const linked = (id) => any || open.has(id);
+  const link = (id) => { const a = document.createElement("a"); a.className = "card-ref"; a.href = "#"; a.dataset.card = id; return a; };
+  for (const code of root.querySelectorAll("code")) {
+    const id = code.textContent;
+    if (code.closest("pre, a") || !/^q\d{4,9}$/.test(id) || !linked(id)) continue;
+    const a = link(id);
+    code.replaceWith(a);
+    a.append(code);
+  }
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentElement.closest("a, pre, code") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  const texts = [];
+  while (walker.nextNode()) texts.push(walker.currentNode);
+  for (const tn of texts) {
+    const s = tn.nodeValue, parts = [];
+    let last = 0;
+    for (const m of s.matchAll(CARD_NO)) {
+      if (!linked(m[0])) continue;
+      parts.push(document.createTextNode(s.slice(last, m.index)));
+      const a = link(m[0]);
+      a.textContent = m[0];
+      parts.push(a);
+      last = m.index + m[0].length;
+    }
+    if (parts.length) tn.replaceWith(...parts, document.createTextNode(s.slice(last)));
+  }
+  return root;
+}
+
+// common link handling on top of markdown — files (path and code), Jira, sessions, cards — a single source of truth for
+// the feed (feed.js: mdIn) and for question/option cards (cards.js:rich), so they do not drift apart across functions
 export function linkAll(node, cwd, known, session, jira, sessionNames) {
-  return linkSessions(linkJira(linkTextPaths(linkFileUrls(linkPaths(linkHrefPaths(node, cwd, session), cwd, known, session), cwd, session),
-    cwd, session), jira), sessionNames);
+  return linkCards(linkSessions(linkJira(linkTextPaths(linkFileUrls(linkPaths(linkHrefPaths(node, cwd, session), cwd, known, session), cwd, session),
+    cwd, session), jira), sessionNames));
 }
 
 // [plan](/Users/me/docs/plan.md): the browser resolves a host-less URL against the hub page (:8787/Users/… — "no such

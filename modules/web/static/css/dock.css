@@ -381,6 +381,20 @@ dialog[open]::backdrop { opacity: 1; transition: opacity var(--dur-dialog) var(-
 dialog h2 { margin: 0 0 var(--space-3); font-size: var(--text-lg); }
 dialog form { display: grid; gap: var(--space-4); }
 dialog .btns { justify-content: flex-end; }
+/* a card's number in the text (markdown.js:linkCards): a dotted underline; a press shows the card (cardpeek.js) */
+a.card-ref { text-decoration: underline dotted 1px; text-underline-offset: 3px; cursor: pointer; }
+/* what the card is (cardpeek.js #card-peek): the title, the state line, the question, the options with the chosen one checked */
+#card-peek { width: min(560px, calc(100vw - 32px)); max-height: min(80vh, 720px); overflow: auto; }
+#card-peek .cp-body { display: grid; gap: var(--space-3); margin-block-end: var(--space-4); }
+#card-peek .cp-body p { margin: 0; }
+#card-peek .cp-state { color: var(--muted-foreground); font-size: var(--text-sm); }
+#card-peek .cp-q { display: grid; gap: var(--space-2); }
+#card-peek .cp-opts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+#card-peek .cp-opt { display: flex; gap: var(--space-2); align-items: baseline; }
+#card-peek .cp-opt > .icon { flex: none; width: 16px; height: 16px; align-self: center; opacity: 0; }
+#card-peek .cp-opt.chosen > .icon { opacity: 1; }
+#card-peek .cp-opt.chosen .cp-label { font-weight: 600; }
+#card-peek .cp-desc { color: var(--muted-foreground); font-size: var(--text-sm); }
 /* the question and option descriptions are markdown: no extra paragraph margins */
 .card legend .md > :first-child, .opt small.md > :first-child, .card legend > p:first-child { margin-top: 0; }
 .card legend p, .opt small p { margin: 0 0 var(--space-1); }

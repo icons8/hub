@@ -33,6 +33,7 @@ import { minBar, renderMin } from "./minbar.js";
 import { setupBar, renderSetup } from "./setup.js";
 import "./quotesel.js";   // the panel by a selection in the feed: reply, reaction, copy
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
+import "./cardpeek.js";   // a press on a card number in the text: what the card is
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
 
 const readHash = () => {
