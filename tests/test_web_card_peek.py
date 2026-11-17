@@ -53,6 +53,13 @@ class CardPeek(PageInChrome):
         self.ev("turn.result", "b", is_error=False)
         self.url = f"http://127.0.0.1:{self.port}/#/s/b"
 
+    @staticmethod
+    def words(peek):
+        """The page's language, by the dialog's "Close" (Russian with a browser in Russian, English where the browser
+        does not pass its language): the texts are compared in it."""
+        lang = next((x for x in ("ru", "en") if i18n.tr(x, "web.cardpeek.close") in (peek or {}).get("buttons", [])), "ru")
+        return lambda k, **kw: i18n.tr(lang, k, **kw)
+
     def features(self, on):
         real = self.web.with_clock
 
@@ -87,7 +94,6 @@ class CardPeek(PageInChrome):
 
     def test_with_the_feature_every_number_is_a_link_and_shows_the_card(self):
         self.features(True)
-        tr = lambda k, **kw: i18n.tr("ru", k, **kw)
         answered = {"id": GONE, "session": "a", "ts": 1, "closed_ts": 2, "state": "answered", "how": "button",
                     "questions": [{"question": "Which road?\nThe bridge is closed.", "header": "Road",
                                    "options": [{"label": "Northern"}, {"label": "Southern", "description": "longer"}]}],
@@ -101,6 +107,7 @@ class CardPeek(PageInChrome):
         self.assertEqual(got[8]["eval"], [[self.open, False]], got)   # code stays code
         self.assertEqual({x["line"] for x in links}, {"dotted"}, links)
         peek = got[6]["eval"]
+        tr = self.words(peek)
         self.assertEqual(peek["title"], "Road", peek)
         self.assertTrue(peek["state"].startswith(tr("web.cardpeek.answered_as", answer="Southern") + " · a · "), peek)
         self.assertEqual((peek["options"], peek["chosen"]), (["Northern", "Southern"], ["Southern"]), peek)
@@ -113,13 +120,13 @@ class CardPeek(PageInChrome):
 
     def test_a_card_the_hub_does_not_know_and_a_failed_load_say_so(self):
         self.features(True)
-        tr = lambda k: i18n.tr("ru", k)
         got = self.page({"go": self.url}, {"wait": "Cards:"}, {"eval": self.answer({LOST: [500, {"error": "down"}]})},
                         {"eval": self.press(GONE)}, {"until": "!!document.querySelector('#card-peek .cp-none')", "ms": 5000},
                         {"eval": self.PEEK}, {"shot": f"{self.profile}/none-390.png", "width": 390, "height": 844}, {"eval": self.PLACE},
                         {"eval": "document.getElementById('card-peek').close(), 1"},
                         {"eval": self.press(LOST)}, {"until": "!!document.querySelector('#card-peek .cp-none')", "ms": 5000},
                         {"eval": self.PEEK})
+        tr = self.words(got[5]["eval"])
         self.assertEqual(got[5]["eval"]["none"], tr("web.cardpeek.none"), got)
         self.assertEqual(got[5]["eval"]["buttons"], [tr("web.cardpeek.close")], got)   # no session known: no thread to open
         self.assertEqual(got[7]["eval"], [0, 0, 0], got)   # a phone: a sheet from the bottom edge, the whole width
