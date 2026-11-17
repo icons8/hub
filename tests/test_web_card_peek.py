@@ -11,8 +11,8 @@ from core import i18n
 from tests.test_web_e2e import PageInChrome
 
 FEATURE = "space.references.cards"
-GONE = "q1234567"   # a number the page does not know as open: a closed card
-LOST = "q7654321"   # a number whose card does not load
+GONE = "q9001"   # a number the page does not know as open: a closed card
+LOST = "q9002"   # a number whose card does not load
 
 
 class CardPeek(PageInChrome):
