@@ -255,8 +255,8 @@ export function linkSessions(root, names) {
 // A card's number in the text (qN, the core's question number) → a link with a dotted underline; a press shows the
 // card (cardpeek.js). A hub that tells a card by its number (feature space.references.cards) makes every number a
 // link; without it only a card still open is one, and the press leads to its session, as before. Not in links and
-// pre; code only if it is entirely the number
-const CARD_NO = /(?<![\w/=#.-])q\d{4,9}(?![\w-])/g;
+// pre; code only if it is entirely the number. An unknown number takes at least 4 digits ("q1" in words is no card)
+const CARD_NO = /(?<![\w/=#.-])q\d{1,9}(?![\w-])/g;
 export const cardsByNumber = () => (S.snap?.features || []).includes("space.references.cards");
 export function openCards() {
   const out = new Map();
@@ -266,7 +266,7 @@ export function openCards() {
 export function linkCards(root) {
   const any = cardsByNumber(), open = openCards();
   if (!any && !open.size) return root;
-  const linked = (id) => any || open.has(id);
+  const linked = (id) => open.has(id) || (any && id.length > 4);
   const link = (id) => { const a = document.createElement("a"); a.className = "card-ref"; a.href = "#"; a.dataset.card = id; return a; };
   for (const code of root.querySelectorAll("code")) {
     const id = code.textContent;
