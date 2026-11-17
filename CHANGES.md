@@ -1368,7 +1368,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - On the page a card's number in the text (q and digits) is a link with a dotted underline. When the space module tells
   a card by its number, every such number is a link, and a press shows the card in a window: its title, whether it is
   open, answered (with the answer) or withdrawn (with the reason), the session and how long ago, the question, the
-  options with the chosen one checked and the comment; "Open the thread" goes to its session. A number the hub does not
+  options with the chosen one checked and the comment; "Open the thread" goes to its session. On a phone the window is a
+  sheet from the bottom that a swipe down closes. A number the hub does not
   know says "There is no such card". Without the space module only an open card's number is a link, and a press goes
   to its session as before.
 - The hub's Telegram bot can work in a group of several people instead of your private chat: whoever is an admin of the

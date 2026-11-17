@@ -39,6 +39,7 @@ const chosen = (c, q) => new Set(items(c.answer).filter((a) => !a.question || a.
   .flatMap((a) => [].concat(a.choice || [])).filter(Boolean));
 
 let dlg = null, asked = 0;
+const phone = matchMedia("(max-width: 760px)");
 function dialog() {
   if (dlg) return dlg;
   dlg = el("dialog", "card-peek");
@@ -48,6 +49,18 @@ function dialog() {
     if (e.target !== dlg) return;
     const r = dlg.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();
+  });
+  // on a phone it is a sheet from the bottom (dock.css): a swipe down from its top closes it
+  let y0 = null;
+  const dy = (e) => e.changedTouches[0].clientY - y0;
+  dlg.addEventListener("touchstart", (e) => { y0 = phone.matches && dlg.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  dlg.addEventListener("touchmove", (e) => { if (y0 !== null) dlg.style.transform = `translateY(${Math.max(0, dy(e))}px)`; }, { passive: true });
+  dlg.addEventListener("touchend", (e) => {
+    if (y0 === null) return;
+    const far = dy(e) > 80;
+    y0 = null;
+    dlg.style.transform = "";
+    if (far) dlg.close();
   });
   document.body.append(dlg);
   return dlg;

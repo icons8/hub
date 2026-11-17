@@ -2257,6 +2257,10 @@ html.th-clean #card-peek .cp-state { margin-block-start: -12px; font: 400 var(--
 html.th-clean #card-peek .cp-opts { gap: 8px; }
 html.th-clean #card-peek .cp-opt.chosen .cp-label { font-weight: 500; }
 html.th-clean #card-peek .cp-desc { font: 400 var(--c-fs-13)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+@media (max-width: 760px) {
+  html.th-clean #card-peek { padding: 8px 24px calc(24px + env(safe-area-inset-bottom, 0px)); border-radius: 16px 16px 0 0; }
+  html.th-clean #card-peek::before { margin-block-end: 16px; background: var(--c-t3); opacity: 1; }
+}
 
 /* ---- the composer's message (send error, wait for an upload, a held hub invitation, a voice failure): not a card floating over
    the field but a plate in the field itself, its first row — it covers nothing, the field grows by its height. An error is soft

@@ -20,6 +20,12 @@ class CardPeek(PageInChrome):
     LINKS = r"""(() => [...document.querySelectorAll('main .feed .row')].filter((r) => r.textContent.includes('Cards:'))
       .flatMap((r) => [...r.querySelectorAll('a.card-ref')]).map((a) => ({text: a.textContent, card: a.dataset.card,
         line: getComputedStyle(a).textDecorationStyle})))()"""
+    # the number in code: code, not a link
+    CODE = r"""(() => [...document.querySelectorAll('main .feed .row code')].filter((c) => /^q\d+$/.test(c.textContent))
+      .map((c) => [c.textContent, !!c.closest('a')]))()"""
+    # where the dialog stands in the window: a sheet from the bottom across the whole width on a phone
+    PLACE = r"""(() => { const r = document.getElementById('card-peek').getBoundingClientRect();
+      return [Math.round(r.left), Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom)]; })()"""
     # what the dialog shows
     PEEK = r"""(() => { const d = document.getElementById('card-peek'); if (!d || !d.open) return null;
       return {title: d.querySelector('h2').textContent, state: d.querySelector('.cp-state')?.textContent || '',
@@ -71,10 +77,11 @@ class CardPeek(PageInChrome):
 
     def test_without_the_feature_only_the_open_card_is_a_link_to_its_session(self):
         self.features(False)
-        got = self.page({"go": self.url}, {"wait": "Cards:"}, {"eval": self.LINKS}, {"eval": self.press(self.open)}, {"sleep": 300},
-                        {"eval": "[location.hash, !!document.getElementById('card-peek')?.open]"})
+        got = self.page({"go": self.url}, {"wait": "Cards:"}, {"eval": self.LINKS}, {"eval": self.CODE}, {"eval": self.press(self.open)},
+                        {"sleep": 300}, {"eval": "[location.hash, !!document.getElementById('card-peek')?.open]"})
         links = got[2]["eval"]
-        self.assertEqual([x["card"] for x in links], [self.open, self.open], links)   # the text one and the code one only
+        self.assertEqual([x["card"] for x in links], [self.open], links)   # the open one only
+        self.assertEqual(got[3]["eval"], [[self.open, False]], got)   # code stays code
         self.assertEqual({x["line"] for x in links}, {"dotted"}, links)
         self.assertEqual(got[-1]["eval"], ["#/s/a", False], got)
 
@@ -87,10 +94,11 @@ class CardPeek(PageInChrome):
                     "answer": [{"question": "Which road?\nThe bridge is closed.", "choice": ["Southern"], "comment": "take water"}]}
         got = self.page({"go": self.url}, {"wait": "Cards:"}, {"eval": self.LINKS}, {"eval": self.answer({GONE: [200, answered]})},
                         {"eval": self.press(GONE)}, {"until": "!!document.querySelector('#card-peek .cp-state')", "ms": 5000},
-                        {"eval": self.PEEK}, {"shot": f"{self.profile}/peek-1440.png", "width": 1440, "height": 900})
+                        {"eval": self.PEEK}, {"shot": f"{self.profile}/peek-1440.png", "width": 1440, "height": 900}, {"eval": self.CODE})
         links = got[2]["eval"]
-        self.assertEqual([x["card"] for x in links], [self.open, GONE, LOST, self.open], links)
-        self.assertEqual([x["text"] for x in links][:3], [self.open, GONE, LOST], links)   # the number itself is the link's text
+        self.assertEqual([x["card"] for x in links], [self.open, GONE, LOST], links)
+        self.assertEqual([x["text"] for x in links], [self.open, GONE, LOST], links)   # the number itself is the link's text
+        self.assertEqual(got[8]["eval"], [[self.open, False]], got)   # code stays code
         self.assertEqual({x["line"] for x in links}, {"dotted"}, links)
         peek = got[6]["eval"]
         self.assertEqual(peek["title"], "Road", peek)
@@ -108,12 +116,14 @@ class CardPeek(PageInChrome):
         tr = lambda k: i18n.tr("ru", k)
         got = self.page({"go": self.url}, {"wait": "Cards:"}, {"eval": self.answer({LOST: [500, {"error": "down"}]})},
                         {"eval": self.press(GONE)}, {"until": "!!document.querySelector('#card-peek .cp-none')", "ms": 5000},
-                        {"eval": self.PEEK}, {"eval": "document.getElementById('card-peek').close(), 1"},
+                        {"eval": self.PEEK}, {"shot": f"{self.profile}/none-390.png", "width": 390, "height": 844}, {"eval": self.PLACE},
+                        {"eval": "document.getElementById('card-peek').close(), 1"},
                         {"eval": self.press(LOST)}, {"until": "!!document.querySelector('#card-peek .cp-none')", "ms": 5000},
                         {"eval": self.PEEK})
         self.assertEqual(got[5]["eval"]["none"], tr("web.cardpeek.none"), got)
         self.assertEqual(got[5]["eval"]["buttons"], [tr("web.cardpeek.close")], got)   # no session known: no thread to open
-        self.assertEqual(got[9]["eval"]["none"], tr("web.cardpeek.failed"), got)
+        self.assertEqual(got[7]["eval"], [0, 0, 0], got)   # a phone: a sheet from the bottom edge, the whole width
+        self.assertEqual(got[11]["eval"]["none"], tr("web.cardpeek.failed"), got)
 
 
 def load_tests(loader, standard, pattern):
