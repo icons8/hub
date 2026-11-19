@@ -2230,6 +2230,17 @@ class TelegramTest(unittest.TestCase):
         self.assertIn(f'<a href="http://100.9.9.9:8787/#/s/w/{qid}">Release ({qid})</a>', out)
         self.assertIn("not q9999", out)
 
+    def test_a_card_with_a_malformed_question_does_not_break_the_links(self):
+        self.j.append("session.requested", "w", {"cwd": "/w", "session_id": "w"})
+        self.j.append("session.started", "w", {"session_id": "w"})
+        self.bot.tick()
+        self.bot.web_url = lambda: "http://100.9.9.9:8787"
+        self.bot.reader.state["sessions"]["w"]["asks"] = [{"id": "q4001", "input": {"questions": ["Release today?"]}},
+                                                         {"id": "q4002", "input": {"questions": {"header": "x"}}},
+                                                         {"id": "q4003", "input": None}]
+        (out,) = self.bot.linked(["Waiting for q4001, q4002, q4003"])
+        self.assertIn('/#/s/w/q4001">q4001</a>', out)
+
     def test_quiet_releases_the_hubs_question_drops_answered_and_sends_no_reminders(self):
         # review 14.10: the core turns the hub's question into a card at once (asks, not pending) — it was lost on
         # switching off; ones answered on the page piled up in held; "⏰ waiting for an answer" reminders went out although
@@ -2778,6 +2789,9 @@ class Format(unittest.TestCase):
         self.assertIn("<code>q4001</code>", out)
         self.assertIn('<a href="https://x.io">q4001</a>', out)
         self.assertIn("Xq4001", out)
+        # a header is cut, a stray closing tag does not switch the linking off
+        long = fmt.link_cards("</a> q4001", "http://x", {"q4001": ("maps", "H" * 100)})
+        self.assertIn(f">{'H' * fmt.CARD_HEAD} (q4001)</a>", long)
         # no tailnet — no link, the header still says what the card is
         out = fmt.link_cards(html_in, None, cards)
         self.assertIn("Road (q4001)", out)

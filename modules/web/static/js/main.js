@@ -1,6 +1,7 @@
 // Entry point: the address, session rendering (header, feed, bottom), keys, the spinner and the turn stopwatch.
 import { $, el, icon, elapsed, SPIN, ago, avatarNode, dayTime, lookSig, placeNodes, stepText, unticked, OWN } from "./dom.js";
 import { S, isRunner, resting, onRender, render, renderLive, setCompact, setScroll, ownerScrolled, crewOf, crewNote, notDelivered, sessionLabel, sessionName } from "./state.js";
+import { isFolded, unfold } from "./askfold.js";
 import { banner, connect, post } from "./api.js";
 import { adopt, foldTall, item as feedItem, items as feedItems, jump, keyOf, textBlock, textsIn } from "./feed.js";
 import { quoteSource } from "./quotefind.js";
@@ -457,7 +458,10 @@ function landCard() {
   const c = S.card, s = S.cur;
   if (!c || c.busy || !s || s.name !== c.name || $("main").dataset.for !== c.name || !loaded(c.name)) return;
   const q = (s.pending || []).find((x) => x.id === c.id && x.tool === "AskUserQuestion");
-  if (q) { S.card = null; toAsk(s, q); return; }
+  if (q) {
+    if (isFolded(s)) { unfold(s.name); render(); return; }   // its card is not in the dock while the questions are hidden
+    S.card = null; toAsk(s, q); return;
+  }
   c.busy = true;
   const seq = Number(c.id.slice(1));
   const find = () => {

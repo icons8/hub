@@ -188,6 +188,20 @@ class CardJump(CardPeek):
                          "ms": 5000})
         self.assertIs(got[-1]["until"], True, got)
 
+    def test_a_link_to_a_card_among_hidden_questions_shows_them_and_lands_on_it(self):
+        self.j.append("permission.requested", "a", {"request_id": "r3", "tool": "AskUserQuestion", "interactive": True,
+                                                    "input": {"questions": [{"question": "Which sea?", "header": "Sea",
+                                                                             "options": [{"label": "Black"}]}]}})
+        sel = ".ask-card[data-session=\"a\"][data-ask=\"r2\"]"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": f"Step {self.STEPS - 1}"},
+                        {"until": f"document.querySelectorAll('.ask-card[data-session=\"a\"]').length === 2", "ms": 8000},
+                        {"eval": "document.querySelector('.fold-toggle-btn').click(); 1"},
+                        {"until": "document.querySelectorAll('.ask-card').length === 0", "ms": 3000},
+                        {"eval": f"import('/static/js/dialogs.js').then((m) => m.goCard('a', '{self.live}')); 1"},
+                        {"until": f"document.activeElement?.closest?.('.ask-card')?.dataset.ask === 'r2' && ({self.SEEN})({json.dumps(sel)})",
+                         "ms": 5000})
+        self.assertIs(got[-1]["until"], True, got)
+
     def test_an_address_with_an_answered_card_lands_on_its_place_in_the_feed(self):
         self.land_on_the_answered_card()
 

@@ -221,6 +221,7 @@ def link_sessions(text, base, names):
     return CODE.sub(one, text)
 
 
+CARD_HEAD = 40   # a header longer than this is cut: a message holds a limited amount of text
 CARD_NO = re.compile(r"(?<![\w/=#.-])q\d{1,9}(?![\w-])")
 
 
@@ -244,10 +245,10 @@ def link_cards(text, base, cards):
             if not card:
                 return m.group(0)
             session, header = card
-            shown = f"{header} ({m.group(0)})" if header else m.group(0)
+            shown = f"{header[:CARD_HEAD]} ({m.group(0)})" if header else m.group(0)
             shown = html.escape(shown, quote=False)
             return f'<a href="{html.escape(base)}/#/s/{quote(session, safe="")}/{m.group(0)}">{shown}</a>' if base else shown
-        out.append(part if depth else CARD_NO.sub(one, part))
+        out.append(part if depth > 0 else CARD_NO.sub(one, part))
     return "".join(out)
 
 
