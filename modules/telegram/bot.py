@@ -865,16 +865,28 @@ class Bot:
         """html → html with the links of a message to the owner: with cwd (the session folder) paths in `code` and in plain
         text become links into "Files"; a session name in `code` — to its tab; a Jira task number — to the task."""
         files = self.files_url() if cwd else None
-        web, names, cfg = self.web_url(), set(self.reader.state["sessions"]), self.hub_config()
+        web, names, cfg, cards = self.web_url(), set(self.reader.state["sessions"]), self.hub_config(), self.card_links()
 
         def link(h):
             if cwd:
                 h = fmt.link_text(fmt.link_paths(h, files, cwd, session=who), files, cwd, session=who)
-            return jira.link_html(fmt.link_sessions(h, web, names), cfg)
+            return jira.link_html(fmt.link_cards(fmt.link_sessions(h, web, names), web, cards), cfg)
         return link
 
+    def card_links(self):
+        """qN → (session, header) of the open cards: the number in a message is its header and a link to it."""
+        cards = {}
+        for name, sess in ({} if self.group() is not None else self.reader.state["sessions"]).items():
+            # in a group every member reads the chat: a card's header stays out of it
+            for q in sess.get("asks") or []:
+                asked = (q.get("input") or {}).get("questions")
+                first = asked[0] if isinstance(asked, list) and asked and isinstance(asked[0], dict) else {}
+                cards[q.get("id")] = (name, str(first.get("header") or "").strip())
+        return cards
+
     def linked(self, msgs):
-        """The ready HTML parts of a message: a session name in `code` is a link to its tab, a Jira task number is a link."""
+        """The ready HTML parts of a message: a session name in `code` is a link to its tab, the number of an open card
+        is its header and a link to it, a Jira task number is a link."""
         link = self.linker()
         return [link(m) for m in msgs]
 

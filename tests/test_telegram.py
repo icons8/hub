@@ -2217,6 +2217,19 @@ class TelegramTest(unittest.TestCase):
         bot.tick()
         self.assertEqual(len(self.fake.sent()), len(texts))                 # it does not send a second time
 
+    def test_the_bot_knows_the_open_cards_of_the_core(self):
+        self.j.append("session.requested", "w", {"cwd": "/w", "session_id": "w"})
+        self.j.append("session.started", "w", {"session_id": "w"})
+        ask = self.j.append("permission.requested", "w", {"request_id": "r1", "tool": "AskUserQuestion", "interactive": True,
+                                                          "input": {"questions": [{"question": "Release today?", "header": "Release",
+                                                                                   "options": [{"label": "Yes"}]}]}})
+        qid = f"q{ask['seq']}"
+        self.bot.tick()
+        self.bot.web_url = lambda: "http://100.9.9.9:8787"
+        (out,) = self.bot.linked([f"Waiting for {qid}, not q9999"])
+        self.assertIn(f'<a href="http://100.9.9.9:8787/#/s/w/{qid}">Release ({qid})</a>', out)
+        self.assertIn("not q9999", out)
+
     def test_quiet_releases_the_hubs_question_drops_answered_and_sends_no_reminders(self):
         # review 14.10: the core turns the hub's question into a card at once (asks, not pending) — it was lost on
         # switching off; ones answered on the page piled up in held; "⏰ waiting for an answer" reminders went out although
@@ -2752,6 +2765,24 @@ class Format(unittest.TestCase):
         self.assertIn("<code>maps-2</code>", out)
         self.assertIn("<code>ls -la</code>", out)
         self.assertEqual(fmt.link_sessions(html_in, None, {"maps"}), html_in)  # tailnet is not working — unchanged
+
+    def test_a_known_card_number_becomes_its_header_with_a_link_to_the_card(self):
+        """A card's number (qN) of an open question is its header, the number in brackets, and a link that opens the
+        session at that card; an unknown number, one in code or inside a link stays as it was."""
+        cards = {"q4001": ("maps", "Road"), "q4002": ("docs", "")}
+        html_in = fmt.to_messages("Waiting: q4001, q4002, q4003, `q4001` and [q4001](https://x.io), Xq4001")[0]
+        out = fmt.link_cards(html_in, "http://100.9.9.9:8787", cards)
+        self.assertIn('<a href="http://100.9.9.9:8787/#/s/maps/q4001">Road (q4001)</a>', out)
+        self.assertIn('<a href="http://100.9.9.9:8787/#/s/docs/q4002">q4002</a>', out)   # no header: the number is the text
+        self.assertIn("q4003,", out)
+        self.assertIn("<code>q4001</code>", out)
+        self.assertIn('<a href="https://x.io">q4001</a>', out)
+        self.assertIn("Xq4001", out)
+        # no tailnet — no link, the header still says what the card is
+        out = fmt.link_cards(html_in, None, cards)
+        self.assertIn("Road (q4001)", out)
+        self.assertNotIn("/#/s/maps", out)
+        self.assertEqual(fmt.link_cards(html_in, "http://100.9.9.9:8787", {}), html_in)
 
     def test_fold_keeps_the_gist_outside_and_the_rest_in_one_expandable_quote(self):
         md = "Gist **here**\n\n## Section\ntext `code` and [link](https://x.io)\n\n> quote\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n" + "yet " * 80
