@@ -1372,6 +1372,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   sheet from the bottom that a swipe down closes. A number the hub does not
   know says "There is no such card". Without the space module only an open card's number is a link, and a press goes
   to its session as before.
+- A card's number leads to the card itself. The address `#/s/<session>/q<number>` opens the session at that card: an
+  open one in the bottom panel with the focus on it, one that was answered or withdrawn at its place in the feed,
+  found in the past too. "Open the thread" in the card's window and a press on an open card's number go there. A
+  number in the text now reads as the card's header (the number is in the tooltip); a card without a header keeps its
+  number. The Telegram bot does the same for a question that is open: its header with the number in brackets, a link to
+  the card on the page.
 - The hub's Telegram bot can work in a group of several people instead of your private chat: whoever is an admin of the
   group speaks for the owner (words, buttons, /stop, /away), the other members only ask — they get answers, but cannot
   press a card, give a permission or steer a session, and a session asks an admin with a form before acting on a
