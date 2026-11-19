@@ -263,6 +263,24 @@ export function openCards() {
   for (const s of S.snap?.sessions || []) for (const q of s.pending || []) if (q.id) out.set(q.id, s.name);
   return out;
 }
+// A link's text is its card's header, the number is then its tooltip: an open card's header comes with the snapshot, any
+// other's from the hub's card (cardpeek.js loads it once and calls noteHead); "" — the card has none, the number stays
+const heads = new Map();
+const headOf = (id) => {
+  for (const s of S.snap?.sessions || []) for (const q of s.pending || []) if (q.id === id) return String(q.input?.questions?.[0]?.header || "").trim();
+  return heads.has(id) ? heads.get(id) : null;   // null: not known yet
+};
+function label(a) {
+  const id = a.dataset.card, head = headOf(id);
+  a.textContent = head || id;
+  if (head) a.title = id; else a.removeAttribute("title");
+}
+export function noteHead(id, head) {
+  heads.set(id, head);
+  document.querySelectorAll(`a.card-ref[data-card="${id}"]`).forEach(label);
+}
+let wantHead = () => {};
+export const onWantHead = (fn) => { wantHead = fn; };
 export function linkCards(root) {
   const any = cardsByNumber(), open = openCards();
   if (!any && !open.size) return root;
@@ -279,7 +297,8 @@ export function linkCards(root) {
       if (!linked(m[0])) continue;
       parts.push(document.createTextNode(s.slice(last, m.index)));
       const a = link(m[0]);
-      a.textContent = m[0];
+      label(a);
+      if (any && headOf(m[0]) === null) wantHead(m[0]);
       parts.push(a);
       last = m.index + m[0].length;
     }

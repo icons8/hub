@@ -23,6 +23,7 @@ import { failed, loaded, nextTry, olderKnown, retry, sync } from "./timeline.js"
 import { waiting as waitingOut } from "./outgoing.js";
 import { showWait } from "./backoff.js";
 import { moreMenu } from "./menu.js";
+import { toAsk } from "./strip.js";
 import { modelTitle } from "./modelpicker.js";
 import { t, dir as pageDir } from "./i18n.js";
 import { iconButton } from "./groups.js";
@@ -37,6 +38,7 @@ import "./cardpeek.js";   // a press on a card number in the text: what the card
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
 
 const readHash = () => {
+  S.card = null;
   themeFromLink();
   // schedule: everything is #/schedule, one session's is #/schedule/<session> (the URL says where you are)
   const sch = location.hash.match(/^#\/schedule(?:\/(.+))?$/);
@@ -52,7 +54,10 @@ const readHash = () => {
   if (hb) return ":hub:" + decodeURIComponent(hb[1]);
   const bd = location.hash.match(/^#\/board\/(.+)$/);   // a direction board (hub direction board <slug>)
   if (bd) { markOpen(decodeURIComponent(bd[1])); return decodeURIComponent(bd[1]); }
-  const m = location.hash.match(/^#\/s\/(.+)$/); return m ? decodeURIComponent(m[1]) : null;
+  // a session, with a card of it: #/s/<session>/q<id> — the page shows the card once the session is on it (landCard)
+  const m = location.hash.match(/^#\/s\/(.+?)(?:\/(q\d+))?$/);
+  if (m?.[2]) S.card = { name: decodeURIComponent(m[1]), id: m[2], busy: false };
+  return m ? decodeURIComponent(m[1]) : null;
 };
 
 // what has already been asked from the board: the header is redrawn on every snapshot, and the "Asked" label on a button
@@ -422,23 +427,50 @@ function seekRow(msg, pick) {
   jump.note.set(msg.id, "seek");
   render();
   (async () => {
-    let pages = 0, waits = 0, why = "none", x = null;
-    while (alive()) {
-      const st = await loadOlder(name);
-      if (!alive() || (x = find())) break;
-      if (st === "end" || st === "fail") { why = st === "end" ? "none" : "fail"; break; }
-      if (st === "ok" && ++pages >= SEEK_PAGES) { why = "limit"; break; }
-      if (st !== "ok") {   // the archive is being parsed, another request or a trim — wait and retry
-        if (++waits > WAITS) { why = "fail"; break; }
-        await nap(st === "building" ? 3000 : 250);
-      }
-    }
+    const { x, why } = await seekOlder(name, find, alive);
     if (alive()) landOn(name, msg, x, why);
     else if (mine === jumps) jump.note.delete(msg.id);   // left the session; if a new press cancelled it, that press already cleared "searching"
   })();
   return true;
 }
 const stopClock = (id) => { clearTimeout(noteClocks.get(id)); noteClocks.delete(id); };
+// looks for a row with find() in the loaded feed, then in the past page by page until alive() lets go; why: none — there is
+// nothing earlier, limit — SEEK_PAGES pages did not have it, fail — the network or the archive
+async function seekOlder(name, find, alive) {
+  let pages = 0, waits = 0, why = "none", x = null;
+  while (alive()) {
+    const st = await loadOlder(name);
+    if (!alive() || (x = find())) break;
+    if (st === "end" || st === "fail") { why = st === "end" ? "none" : "fail"; break; }
+    if (st === "ok" && ++pages >= SEEK_PAGES) { why = "limit"; break; }
+    if (st !== "ok") {   // the archive is being parsed, another request or a trim — wait and retry
+      if (++waits > WAITS) { why = "fail"; break; }
+      await nap(st === "building" ? 3000 : 250);
+    }
+  }
+  return { x, why };
+}
+// The address's card (S.card), once its session is on the page with its feed: an open card — in the dock (the strip's
+// button does the same), one that was answered or withdrawn — its question in the feed, searched in the past too; no such
+// card — just the session
+function landCard() {
+  const c = S.card, s = S.cur;
+  if (!c || c.busy || !s || s.name !== c.name || $("main").dataset.for !== c.name || !loaded(c.name)) return;
+  const q = (s.pending || []).find((x) => x.id === c.id && x.tool === "AskUserQuestion");
+  if (q) { S.card = null; toAsk(s, q); return; }
+  c.busy = true;
+  const seq = Number(c.id.slice(1));
+  const find = () => {
+    const live = S.snap.timelines[c.name] || [];
+    return olderOf(c.name, live).concat(live).find((it) => it.kind === "ask" && it.seq === seq) || null;
+  };
+  (async () => {
+    const { x } = find() ? { x: find() } : await seekOlder(c.name, find, () => S.card === c);
+    if (S.card !== c) return;   // the reader went elsewhere meanwhile
+    S.card = null;
+    if (x) showRow(c.name, x);
+  })();
+}
 function landOn(name, msg, x, why) {
   stopClock(msg.id);
   if (!x) {
@@ -1321,7 +1353,7 @@ function renderMain0() {
   }
 }
 
-onRender(() => { renderMain(); renderList(); busNews(); });
+onRender(() => { renderMain(); renderList(); busNews(); landCard(); });
 
 window.addEventListener("hub-theme", () => { if (S.snap) render(); });
 window.addEventListener("hub-kit", () => { if (S.snap && S.selected === ":kit") render(); });   // "Skills and MCP" answered   // theme icons and avatars — redraw

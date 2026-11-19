@@ -4,17 +4,20 @@
 // GET /api/space/question?id=qN (feature space.references.cards). Without the feature only an open card is a link and
 // the press leads straight to its session, as before.
 import { el, icon, ago } from "./dom.js";
-import { md, cardsByNumber, openCards } from "./markdown.js";
-import { go } from "./dialogs.js";
+import { md, cardsByNumber, noteHead, onWantHead, openCards } from "./markdown.js";
+import { goCard } from "./dialogs.js";
 import { t } from "./i18n.js";
 
 // a list from the card's JSON: only its objects, anything else is no list
 const items = (x) => (Array.isArray(x) ? x.filter((o) => o && typeof o === "object") : []);
 
-// the title: the card's header, else the first line of its first question
+// the card's header (the first question's), "" without one
+export const cardHeader = (c) => String((items(c.questions)[0] || {}).header || "").trim();
+
+// the title: the header, else the first line of its first question
 export function cardTitle(c) {
   const q = items(c.questions)[0] || {};
-  return String(q.header || "").trim() || String(q.question || "").split("\n")[0].trim();
+  return cardHeader(c) || String(q.question || "").split("\n")[0].trim();
 }
 
 // a reason in the core's words without the message and card numbers it names
@@ -99,7 +102,7 @@ function fill(id, got) {
   if (session) {
     const thread = el("button", "btn", t("web.cardpeek.thread"));
     thread.type = "button";
-    thread.addEventListener("click", () => { d.close(); go(session); });
+    thread.addEventListener("click", () => { d.close(); goCard(session, id); });
     btns.append(thread);
   }
   const close = el("button", "btn quiet", t("web.cardpeek.close"));
@@ -116,11 +119,26 @@ export async function loadCard(id) {
     if (r.status === 404) return { load: "none" };
     if (!r.ok) return { load: "failed" };
     const card = await r.json();
-    return card && typeof card === "object" && !Array.isArray(card) ? { card } : { load: "failed" };
+    if (!card || typeof card !== "object" || Array.isArray(card)) return { load: "failed" };
+    noteHead(id, cardHeader(card));   // the links to this number now say what the card is
+    return { card };
   } catch {
     return { load: "failed" };
   }
 }
+
+// the text of a link to a card the snapshot does not hold is its header: loaded once, a few at a time (every number in a
+// long feed asks); a card that does not load leaves its number
+const queue = [], wanted = new Set();
+let running = 0;
+function pump() {
+  while (running < 4 && queue.length) {
+    const id = queue.shift();
+    running++;
+    loadCard(id).then((got) => { if (!got.card) noteHead(id, ""); }).finally(() => { running--; pump(); });
+  }
+}
+onWantHead((id) => { if (!wanted.has(id)) { wanted.add(id); queue.push(id); pump(); } });
 
 export async function peekCard(id) {
   const n = ++asked;
@@ -146,5 +164,5 @@ document.addEventListener("click", (e) => {
   const id = a.dataset.card;
   if (cardsByNumber()) { peekCard(id); return; }
   const session = openCards().get(id);
-  if (session) go(session);
+  if (session) goCard(session, id);
 });
