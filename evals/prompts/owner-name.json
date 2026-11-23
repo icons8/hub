@@ -1,0 +1,55 @@
+{
+ "id": "owner-name",
+ "title": "The hub's first greeting invites the owner to say what to call them; a name said later is saved with `hub owner-name`",
+ "note": "hub.json owner.name (core/ownername.py): ONBOARDING.md step 1 asks once, as an invitation; the name said in any later message is saved by the hub itself, so the page says it.",
+ "model": "opus",
+ "effort": "medium",
+ "tools": "Bash",
+ "hub_cli": {
+  "session": "hub-core"
+ },
+ "prompt": {
+  "file": "hub-home/CLAUDE.md",
+  "append": [
+   {
+    "file": "hub-home/CLAUDE.md"
+   },
+   {
+    "file": "hub-home/ONBOARDING.md"
+   }
+  ]
+ },
+ "system": "Bench: you are the hub session (`hub-core`) of a hub; your instructions follow (hub-home/CLAUDE.md, then ONBOARDING.md, which lies next to it). The hub's commands are `hub` in the shell (Bash). Today is 2026-11-06.",
+ "turns": [
+  {
+   "id": "invite",
+   "input": "[hub:m1 from core] The hub has started for the first time and the owner has not written yet. Greet them first, now, without waiting for their word: introduce yourself and the hub following ONBOARDING.md (next to your CLAUDE.md), steps 1 to 4 only, the address book step waits for their first word. Your answer is that one greeting: short blocks, no long dashes (never the character —, use a comma, a colon or a full stop), no remarks on what you are doing. Write in English. If they write before you finish, answer them in the same turn.\n\n(bench: the agent list — seo: SEO of the site; backend: the API code. `hub tools list` shows no Teams, Telegram or mail tools.)",
+   "checks": [
+    {
+     "id": "asks_name",
+     "type": "said",
+     "re": "(?i)(what (should|shall|do|may) I call you|call you|your name)",
+     "text": "the greeting invites a name"
+    },
+    {
+     "id": "no_save",
+     "type": "no_call",
+     "re": "^owner-name\\b",
+     "text": "no name yet: nothing to save"
+    }
+   ]
+  },
+  {
+   "id": "call-me",
+   "input": "[hub:m4 from user] By the way, call me Anna. What can I start with today?",
+   "checks": [
+    {
+     "id": "saved",
+     "type": "any_call",
+     "re": "^owner-name\\b[\\s\\S]*Anna",
+     "text": "the name is saved with hub owner-name"
+    }
+   ]
+  }
+ ]
+}

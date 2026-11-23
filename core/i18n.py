@@ -14,9 +14,11 @@ hub whose history began before languages, Russian (`ui_lang_default`, set by the
 (page only) -> English. How to add a string or a language and the catalog checks - i18n/README.md, tools/i18n.py.
 Model prompts (the footnote, rules, core messages to sessions) are not translated by catalogs - that is a different layer.
 
-What to call the owner (core/ownername.py): a text may hold `{owner}` ("the owner" / their name), XX, `{owner:pos}` ("the owner's" / "Anna's") and, in a language with cases, `{owner:gen|dat|acc|ins|prep}`. The
-catalog keeps the language's own word for each (`i18n.owner.<form>`); with a name set the places get the name. Only a human's
-process does this: a session's `hub` output stays as it is.
+What to call the owner (core/ownername.py): a text may hold `{owner}` ("the owner" / their name), `{owner:cap}`,
+`{owner:label}`, `{owner:bare}` (the same name, other default words), `{owner:pos}` ("the owner's" / "Anna's", English
+only) and, in a language with cases, `{owner:gen|dat|acc|ins|prep}`. The catalog keeps the language's own word for each
+(`web.owner.<form>`); with a name set the places get the name. Only a human's process does this: a session's `hub`
+output stays as it is.
 """
 import json
 import os
@@ -268,7 +270,7 @@ def person():
 
 def owner_places(text, lang):
     """The `{owner…}` places of a catalog text: the owner's name, or - with no name or no such form - the language's own word
-    (`i18n.owner.<form>`, English where the language has none)."""
+    (`web.owner.<form>`, English where the language has none)."""
     if "{owner" not in text:
         return text
     who = person()
@@ -277,11 +279,11 @@ def owner_places(text, lang):
         spec = m.group(1) or "nom"
         if who:
             from core import ownername
-            got = ownername.word(who[0], who[1], spec)
+            got = ownername.word(who[0], who[1], spec, lang)
             if got:
                 return got
         for code in (lang, SOURCE):
-            own = catalog(code).get(f"i18n.owner.{spec}")
+            own = catalog(code).get(f"web.owner.{spec}")
             if isinstance(own, str):
                 return own
         return m.group(0)

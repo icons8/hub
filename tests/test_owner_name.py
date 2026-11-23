@@ -16,6 +16,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HUB = os.path.join(ROOT, "bin", "hub")
 
 
+def ru(key, **name):
+    """The Russian catalog text of key with its `{owner…}` places filled: a form given in name, else the catalog's own
+    word. The tests compare against the catalog, so they hold no Russian text of their own."""
+    cat = i18n.catalog("ru")
+    text = cat[key]
+    for spec in ("nom", "cap", "label", "bare", "pos", *ownername.CASES):
+        got = name.get(spec, cat[f"web.owner.{spec}"])
+        text = text.replace("{owner}" if spec == "nom" else "{owner:%s}" % spec, got)
+    return text
+
+
 class Named(unittest.TestCase):
     def tearDown(self):
         i18n.use_person(None)
@@ -32,17 +43,17 @@ class Name(unittest.TestCase):
         self.assertIsNone(ownername.of({}))
         self.assertIsNone(ownername.of({"owner": "Anna"}))   # the wrong shape is no name
         self.assertEqual(ownername.of({"owner": {"name": "Anna"}}), ("Anna", {}))
-        box = {"name": "Юля", "cases": {"name": "Юля", "gen": "Юли", "dat": "Юле", "bogus": "x", "ins": ""}}
-        self.assertEqual(ownername.of({"owner": box}), ("Юля", {"gen": "Юли", "dat": "Юле"}))
+        box = {"name": "Yulia", "cases": {"name": "Yulia", "gen": "Yulii", "dat": "Yulie", "bogus": "x", "ins": ""}}
+        self.assertEqual(ownername.of({"owner": box}), ("Yulia", {"gen": "Yulii", "dat": "Yulie"}))
         # the name was changed on the page: the old forms would say another person's name in the wrong place
-        self.assertEqual(ownername.of({"owner": {**box, "name": "Оля"}}), ("Оля", {}))
+        self.assertEqual(ownername.of({"owner": {**box, "name": "Olya"}}), ("Olya", {}))
 
     def test_write_keeps_the_rest_of_the_owner_section_and_drops_stale_forms(self):
         cfg = {"owner": {"extra": 1}}
-        self.assertEqual(ownername.write(cfg, "Юля", {"gen": "Юли"}), ("Юля", None))
-        self.assertEqual(cfg["owner"], {"extra": 1, "name": "Юля", "cases": {"name": "Юля", "gen": "Юли"}})
-        ownername.write(cfg, "Оля")   # a new name without forms: the forms go
-        self.assertEqual(cfg["owner"], {"extra": 1, "name": "Оля"})
+        self.assertEqual(ownername.write(cfg, "Yulia", {"gen": "Yulii"}), ("Yulia", None))
+        self.assertEqual(cfg["owner"], {"extra": 1, "name": "Yulia", "cases": {"name": "Yulia", "gen": "Yulii"}})
+        ownername.write(cfg, "Olya")   # a new name without forms: the forms go
+        self.assertEqual(cfg["owner"], {"extra": 1, "name": "Olya"})
         ownername.write(cfg, None)
         self.assertEqual(cfg["owner"], {"extra": 1})
         ownername.write(cfg, "Anna")
@@ -56,8 +67,8 @@ class Name(unittest.TestCase):
     def test_write_refuses_a_bad_name_or_form_and_changes_nothing(self):
         cfg = {"owner": {"name": "Anna"}}
         self.assertIsNotNone(ownername.write(cfg, "x" * 41)[1])
-        self.assertIsNotNone(ownername.write(cfg, "Юля", {"nom": "Юля"})[1])
-        self.assertIsNotNone(ownername.write(cfg, "Юля", {"gen": ""})[1])
+        self.assertIsNotNone(ownername.write(cfg, "Yulia", {"nom": "Yulia"})[1])
+        self.assertIsNotNone(ownername.write(cfg, "Yulia", {"gen": ""})[1])
         self.assertEqual(cfg, {"owner": {"name": "Anna"}})
 
     def test_the_hub_and_the_owners_terminal_set_it_a_worker_does_not(self):
@@ -74,9 +85,9 @@ class Texts(Named):
         self.assertEqual(i18n.tr("en", "web.boards.fact_waiting"), "waits for the owner")
         self.assertEqual(i18n.tr("en", "web.boards.lag_hint").split(" got ")[0], "The lead")
         self.assertIn("requests on the owner's word", i18n.tr("en", "web.sidebar.queue_paused_title", since="x"))
-        self.assertEqual(i18n.tr("ru", "web.who.owner"), "Владелец")
-        self.assertEqual(i18n.tr("ru", "web.boards.fact_waiting"), "ждёт владельца")
-        self.assertEqual(i18n.tr("ru", "web.modules.cap_speech"), "озвучивать ответы владельцу (голосовые в Telegram)")
+        for key in ("web.who.owner", "web.boards.fact_waiting", "web.modules.cap_speech"):
+            self.assertEqual(i18n.tr("ru", key), ru(key))
+            self.assertNotIn("{owner", i18n.tr("ru", key))
 
     def test_a_name_goes_where_the_text_has_the_owner(self):
         i18n.use_person(("Anna", {}))
@@ -89,15 +100,35 @@ class Texts(Named):
         self.assertIn("James' word", i18n.tr("en", "web.boards.lag_hint"))
 
     def test_a_language_with_cases_gets_the_name_only_in_a_case_it_has(self):
-        # "ждёт Юля" would say that Юля waits: with no form the text keeps the word, not a name in the wrong case
-        i18n.use_person(("Юля", {}))
-        self.assertEqual(i18n.tr("ru", "web.who.owner"), "Юля")
-        self.assertEqual(i18n.tr("ru", "web.sidebar.queue_paused_owner"), "Юля")
-        self.assertEqual(i18n.tr("ru", "web.boards.fact_waiting"), "ждёт владельца")
-        i18n.use_person(("Юля", {"gen": "Юли", "dat": "Юле"}))
-        self.assertEqual(i18n.tr("ru", "web.boards.fact_waiting"), "ждёт Юли")
-        self.assertEqual(i18n.tr("ru", "web.modules.cap_speech"), "озвучивать ответы Юле (голосовые в Telegram)")
-        self.assertIn("по слову Юли", i18n.tr("ru", "web.sidebar.queue_paused_title", since="x"))
+        # "waits for" with the name in the nominative would say that the owner waits: with no form the text keeps the
+        # word, not a name in the wrong case (the forms are opaque strings: Latin ones test the same logic)
+        self.assertIn("{owner:gen}", i18n.catalog("ru")["web.boards.fact_waiting"])
+        i18n.use_person(("Yulia", {}))
+        self.assertEqual(i18n.tr("ru", "web.who.owner"), "Yulia")
+        self.assertEqual(i18n.tr("ru", "web.sidebar.queue_paused_owner"), "Yulia")
+        self.assertEqual(i18n.tr("ru", "web.boards.fact_waiting"), ru("web.boards.fact_waiting"))
+        self.assertNotIn("Yulia", i18n.tr("ru", "web.boards.fact_waiting"))
+        i18n.use_person(("Yulia", {"gen": "Yulii", "dat": "Yulie"}))
+        self.assertEqual(i18n.tr("ru", "web.boards.fact_waiting"), ru("web.boards.fact_waiting", gen="Yulii"))
+        self.assertIn("Yulii", i18n.tr("ru", "web.boards.fact_waiting"))
+        self.assertEqual(i18n.tr("ru", "web.modules.cap_speech"), ru("web.modules.cap_speech", dat="Yulie"))
+        self.assertIn("Yulie", i18n.tr("ru", "web.modules.cap_speech"))
+        self.assertIn("Yulii", i18n.tr("ru", "web.sidebar.queue_paused_title", since="x"))
+
+    def test_the_english_possessive_stays_in_english(self):
+        # "Anna's" inside a German, French or Japanese sentence is not that language: other catalogs keep their own word
+        i18n.use_person(("Anna", {}))
+        self.assertIn("Anna's", i18n.tr("en", "web.boards.lag_hint"))
+        for lang in [x for x in i18n.available() if x != "en"]:
+            cat = i18n.catalog(lang)
+            for key in ("web.boards.lag_hint", "web.sidebar.queue_paused_title"):
+                text = i18n.tr(lang, key, since="x")
+                self.assertNotIn("Anna's", text, f"{lang}: {key}")
+                if "{owner:pos}" in cat.get(key, ""):
+                    self.assertIn(cat["web.owner.pos"], text, f"{lang}: {key}")
+        self.assertNotIn("Anna's", json.dumps(i18n.page_bundle("de")))
+        self.assertIsNone(ownername.word("Anna", {}, "pos", "de"))
+        self.assertEqual(ownername.word("Anna", {}, "pos", "en"), "Anna's")
 
     def test_the_page_bundle_comes_with_the_name_and_a_new_tag(self):
         plain = i18n.stamp("en")
@@ -108,7 +139,7 @@ class Texts(Named):
         self.assertNotIn("{owner", json.dumps(bundle))
         self.assertNotEqual(i18n.stamp("en"), plain)   # the browser does not keep the old page
         ru = i18n.page_bundle("ru")
-        self.assertEqual(ru["messages"]["web.boards.fact_waiting"], "ждёт владельца")   # no form for it: the word stays
+        self.assertEqual(ru["messages"]["web.boards.fact_waiting"], globals()["ru"]("web.boards.fact_waiting"))   # no form: the word stays
         self.assertEqual(ru["fallback"], {})
 
     def test_the_static_page_says_the_name_too(self):
@@ -122,7 +153,7 @@ class Texts(Named):
             for key, text in cat.items():
                 if isinstance(text, str) and "{owner" in text:
                     for m in i18n._OWNER.finditer(text):
-                        self.assertIn(f"i18n.owner.{m.group(1) or 'nom'}", cat, f"{lang}: {key}")
+                        self.assertIn(f"web.owner.{m.group(1) or 'nom'}", cat, f"{lang}: {key}")
 
     def test_a_sessions_step_keeps_the_role_word(self):
         # `hub` output in a session is read by the model: the role, not a name it did not ask for
@@ -180,9 +211,9 @@ class Setting(unittest.TestCase):
         self.assertEqual({r["key"]: r["value"] for r in settings.view({}, {})}["owner.name"], "")
 
     def test_saving_from_the_page_keeps_the_section_tidy(self):
-        cfg = {"owner": {"name": "Юля", "cases": {"name": "Юля", "gen": "Юли"}}}
-        self.assertEqual(settings.put(cfg, "owner.name", "Оля"), "Юля")
-        self.assertEqual(cfg, {"owner": {"name": "Оля"}})   # the forms of the old name go with it
+        cfg = {"owner": {"name": "Yulia", "cases": {"name": "Yulia", "gen": "Yulii"}}}
+        self.assertEqual(settings.put(cfg, "owner.name", "Olya"), "Yulia")
+        self.assertEqual(cfg, {"owner": {"name": "Olya"}})   # the forms of the old name go with it
         settings.put(cfg, "owner.name", "")
         self.assertEqual(cfg, {})
         settings.put(cfg, "owner.name", "Anna")
@@ -215,13 +246,13 @@ class Command(unittest.TestCase):
         with open(path, "w") as f:
             json.dump({"title": "T"}, f)
         self.assertIn("No name is set", self.run_hub(path).stdout)
-        done = self.run_hub(path, "Юля", "gen=Юли", "dat=Юле")
+        done = self.run_hub(path, "Yulia", "gen=Yulii", "dat=Yulie")
         self.assertEqual(done.returncode, 0, done.stderr)
         with open(path, encoding="utf-8") as f:
-            self.assertEqual(json.load(f), {"title": "T", "owner": {"name": "Юля", "cases": {
-                "name": "Юля", "gen": "Юли", "dat": "Юле"}}})
-        self.assertIn("The owner is called Юля", self.run_hub(path).stdout)
-        self.assertIn("Владельца зовут Юля", self.run_hub(path, lang="ru").stdout)
+            self.assertEqual(json.load(f), {"title": "T", "owner": {"name": "Yulia", "cases": {
+                "name": "Yulia", "gen": "Yulii", "dat": "Yulie"}}})
+        self.assertIn("The owner is called Yulia", self.run_hub(path).stdout)
+        self.assertIn(i18n.catalog("ru")["cli.owner_name.now"].format(name="Yulia"), self.run_hub(path, lang="ru").stdout)
         self.assertEqual(self.run_hub(path, "--clear").returncode, 0)
         with open(path, encoding="utf-8") as f:
             self.assertEqual(json.load(f), {"title": "T"})

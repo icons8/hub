@@ -42,6 +42,13 @@ A flat JSON, keys `area.thing` (`web.sidebar.find`), sorted:
 ```
 
 - `{name}` — a substitution, the same in all languages; `{{` and `}}` — the braces themselves.
+- `{owner}`, `{owner:cap|label|bare|pos|gen|dat|acc|ins|prep}` — the owner: the name when the hub has one (hub.json
+  `owner.name`, core/ownername.py), otherwise the language's own word, which the catalog keeps as `web.owner.<form>`
+  (`nom` is the plain `{owner}`; under `web.` so that the page fills the places itself on a bundle of an older page
+  server, static/js/i18n.js). A text that says "the owner" of this hub and is shown to a person (the page) takes the
+  place instead of the word; `cap` is a sentence start, `label` a caption, `bare` a lower-case short word, `pos` English
+  "the owner's" / "Anna's", `gen`… the cases of a language that bends names: a name comes only in a form the hub saved
+  for it, else the word stays. Not for "the owner" of another hub, of a service or of a repo (`owner/repo`).
 - Plural forms — by [CLDR](https://cldr.unicode.org/index/cldr-spec/plural-rules), chosen by `count`: English —
   `one`, `other`; Russian and Ukrainian — `one`, `few`, `many`, `other`; Chinese, Japanese, Korean — `other` only. Do not
   cut a phrase into pieces: the number is inside the form, as a whole.

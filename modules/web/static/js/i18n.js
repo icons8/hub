@@ -40,8 +40,17 @@ const iso = dir === "rtl" ? (v) => `\u2068${v}\u2069` : (v) => v;
 export const isolate = iso;
 export const bare = (text) => (typeof text === "string" ? text.replace(/[\u2066-\u2069]/g, "") : text);
 
+// the owner's places ({owner}, {owner:gen}…, core/i18n.py owner_places) come settled from the server; a page server of
+// the previous release (it runs until `hub restart web` after an update) passes them as they are — then the language's
+// own word (web.owner.<form>: every web.* key is in its bundle), English where the language has none
+const ownerWord = (spec) => data.messages[`web.owner.${spec}`] ?? data.fallback[`web.owner.${spec}`];
+
 function fill(text, params) {
-  return text.replace(/\{\{|\}\}|\{(\w+)\}/g, (m, name) => (!name ? m[0] : name in params ? iso(String(params[name])) : m));
+  return text.replace(/\{\{|\}\}|\{(\w+)(?::(\w+))?\}/g, (m, name, spec) => {
+    if (!name) return m[0];
+    if (name === "owner" && !(spec == null && name in params)) return ownerWord(spec || "nom") ?? m;
+    return spec == null && name in params ? iso(String(params[name])) : m;
+  });
 }
 
 // text for a key; params are {name} substitutions, count selects the plural form (the language's CLDR)

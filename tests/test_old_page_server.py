@@ -302,6 +302,7 @@ class OldModulesInMemory(OldServerOnNewTree):
                 self.assertIn("sessions", json.loads(body))
 
     CMD, PORT_ENV = (os.path.join("modules", "web", "server.py"),), "HUB_WEB_PORT"
+    LANGS = ("en", "ru", "de")   # /i18n.json?lang=: a language with cases, one without
     PATHS = ("/api/snapshot", "/api/about", "/api/modules", "/api/usage", "/api/flow", "/api/plugins/updates", "/")
     FIRST = "/api/snapshot"   # what the warm server has answered before the merge
 
@@ -318,6 +319,55 @@ class OldModulesInMemory(OldServerOnNewTree):
         self.merge()   # the files come with the merge
         super().test_it_serves_the_clean_characters()
 
+    def strings(self, lang):
+        """/i18n.json of the running server for a browser in lang."""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        try:
+            c.request("GET", f"/i18n.json?lang={lang}", headers={"Host": f"127.0.0.1:{self.port}", "Accept-Language": lang})
+            r = c.getresponse()
+            body = r.read()
+        finally:
+            c.close()
+        self.assertEqual(r.status, 200, self.read_log().decode(errors="replace")[-2000:])
+        return body.decode()
+
+    @unittest.skipUnless(shutil.which("node"), "Node runs the page's i18n.js")
+    def test_the_new_page_fills_the_owner_on_an_old_bundle(self):
+        """The new catalogs hold {owner…} places that the server settles (core/i18n.py owner_places); the server of the
+        last release passes them as they are until `hub restart web`. The new page's i18n.js fills them itself with the
+        language's word (web.owner.<form>), so the sender label reads "Owner", not "{owner:label}"."""
+        from core import i18n
+        self.answers((self.FIRST,))
+        self.merge()
+        i18n.use_person(())   # no name: what the new server would say
+        self.addCleanup(i18n.use_person, None)
+        for lang in self.LANGS:
+            end = time.time() + 20   # the server reads the merged catalogs once its cache of the old ones expires
+            while "web.owner.nom" not in (body := self.strings(lang)) and time.time() < end:
+                time.sleep(0.2)
+            bundle = json.loads(body)
+            self.assertEqual(bundle["lang"], lang)
+            self.assertIn("web.owner.nom", {**bundle["messages"], **bundle["fallback"]}, lang)   # the new catalogs
+            keys = sorted(k for k, v in i18n.catalog(lang).items()
+                          if k.startswith("web.") and isinstance(v, str) and "{owner" in v)
+            self.assertTrue(keys, lang)
+            script = (
+                "const body = " + json.dumps(body) + ";\n"
+                "globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(body) });\n"
+                "globalThis.document = { getElementById: () => null };\n"
+                "const m = await import('data:text/javascript;base64,' + Buffer.from(require('fs').readFileSync("
+                + json.dumps(os.path.join(ROOT, "modules", "web", "static", "js", "i18n.js")) + ", 'utf8'))"
+                ".toString('base64'));\n"
+                "console.log(JSON.stringify(" + json.dumps(keys) + ".map((k) => m.t(k))));")
+            got = subprocess.run([shutil.which("node"), "--input-type=module", "-e",
+                                  script.replace("require('fs')", "(await import('node:fs'))")],
+                                 capture_output=True, text=True, encoding="utf-8", timeout=30)
+            self.assertEqual(got.returncode, 0, got.stderr[-2000:])
+            texts = json.loads(got.stdout)
+            for key, text in zip(keys, texts):
+                self.assertNotIn("{owner", text, f"{lang}: {key}")
+                self.assertEqual(text, i18n.tr(lang, key), f"{lang}: {key}")
+
 
 @unittest.skipIf(old_server_source() is None, f"no release tag with a page server in this clone ({OLD})")
 class OldFilesInMemory(OldModulesInMemory):
@@ -325,6 +375,7 @@ class OldFilesInMemory(OldModulesInMemory):
     CMD, PORT_ENV = (os.path.join("bin", "hub-files"),), "HUB_FILES_PORT"
     PATHS = ("/", "/api/themes", "/api/sessions")
     FIRST = "/"
+    LANGS = ("en",)   # its /i18n.json of the last release answers in the hub's language only, not ?lang=
 
     @unittest.skip("the page's own files are not served by Files")
     def test_it_serves_the_clean_characters(self):

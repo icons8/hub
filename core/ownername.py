@@ -2,10 +2,11 @@
 
 No name - everything reads as before ("the owner"). With a name:
 - the page and the CLI of the owner's terminal say the name where the catalog text has an `{owner}` place
-  (core/i18n.py): `{owner}` is the name (`cap`, `label`, `bare` too: they differ only in the default word), `{owner:pos}` "Anna's"; in a
-  language with cases `{owner:gen}`, `{owner:dat}`, `{owner:acc}`, `{owner:ins}`, `{owner:prep}` are the forms
-  `owner.cases` holds. A form that is not there stays the language's own word for the owner: a name in the wrong case
-  would say something else than the text meant ("asks the owner" read as "the owner asks");
+  (core/i18n.py): `{owner}` is the name (`cap`, `label`, `bare` too: they differ only in the default word),
+  `{owner:pos}` "Anna's" (in English only); in a language with cases `{owner:gen}`, `{owner:dat}`, `{owner:acc}`,
+  `{owner:ins}`, `{owner:prep}` are the forms `owner.cases` holds. A form that is not there stays the language's own
+  word for the owner: a name in the wrong case would say something else than the text meant ("asks the owner" read as
+  "the owner asks");
 - every session gets one line (NOTE) and writes the name in its own words, in its own grammar.
 
 The name is the owner's own word for themselves, one short line: control characters and line breaks are removed, so it
@@ -47,12 +48,14 @@ def possessive(name):
     return name + ("'" if name.endswith(("s", "S")) else "'s")
 
 
-def word(name, cases, spec):
-    """The name for a place `{owner:spec}`, or None when the language's own word must stay (a form we do not have)."""
+def word(name, cases, spec, lang="en"):
+    """The name for a place `{owner:spec}` of a text in language lang, or None when the language's own word must stay
+    (a form we do not have). `pos` is the English "Anna's": only an English text gets it, another language keeps its own
+    word ("Anna's" inside a German or Japanese sentence is not German or Japanese)."""
     if spec in (None, "", "nom", "cap", "label", "bare"):
         return name
     if spec == "pos":
-        return possessive(name)
+        return possessive(name) if str(lang or "").split("-")[0] == "en" else None
     return cases.get(spec)
 
 
