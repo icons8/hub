@@ -88,7 +88,8 @@ class CardPeek(PageInChrome):
     def test_without_the_feature_only_the_open_card_is_a_link_to_its_session(self):
         self.features(False)
         got = self.page({"go": self.url}, {"wait": "Cards:"}, {"eval": self.LINKS}, {"eval": self.CODE}, {"eval": self.press(self.open)},
-                        {"sleep": 300}, {"eval": "[location.hash, !!document.getElementById('card-peek')?.open]"})
+                        {"until": f"location.hash === '#/s/a/{self.open}'", "ms": 5000},
+                        {"eval": "[location.hash, !!document.getElementById('card-peek')?.open]"})
         links = got[2]["eval"]
         self.assertEqual([x["card"] for x in links], [self.open], links)   # the open one only
         self.assertEqual(got[3]["eval"], [[self.open, False]], got)   # code stays code
@@ -117,7 +118,8 @@ class CardPeek(PageInChrome):
         self.assertEqual(peek["comment"], tr("web.cardpeek.comment", text="take water"), peek)
         self.assertEqual(peek["buttons"], [tr("web.cardpeek.thread"), tr("web.cardpeek.close")], peek)
         # "Open the thread" leads to the card itself, in its session
-        got = self.page({"eval": "(() => { document.querySelector('#card-peek .btns button').click(); return 1; })()"}, {"sleep": 300},
+        got = self.page({"eval": "(() => { document.querySelector('#card-peek .btns button').click(); return 1; })()"},
+                        {"until": f"location.hash === '#/s/a/{GONE}' && !document.getElementById('card-peek').open", "ms": 5000},
                         {"eval": "[location.hash, document.getElementById('card-peek').open]"})
         self.assertEqual(got[-1]["eval"], [f"#/s/a/{GONE}", False], got)
 
