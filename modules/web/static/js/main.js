@@ -1312,6 +1312,18 @@ function cardAt(f, name, stick) {
   holding[name] = !!c && (stick || holding[name] || y < f.clientHeight / 2);
   return holding[name] ? { node: c, y } : null;
 }
+// "Hide/Show" questions (askfold.js) must not throw the reader about: the cards leave the feed (the browser clips the
+// scroll to the new end — nothing else can hold a place that is gone), and on "Show" the feed returns to the row that was
+// at the top of the view before "Hide", unless the owner scrolled in between. name -> {pin: {key, y}, after: scrollTop}
+const foldMemo = {};
+function foldPin(old, name, folded) {
+  const memo = foldMemo[name];
+  if (!old) { delete foldMemo[name]; return null; }
+  if (folded && !memo) { foldMemo[name] = { pin: rowAt(old), after: null }; return null; }
+  if (folded || !memo) return null;
+  delete foldMemo[name];
+  return memo.after != null && Math.abs(old.scrollTop - memo.after) <= 1 ? memo.pin : null;
+}
 const gapOf = {};  // session name -> distance to the bottom at the last scroll (the feed was recreated — restore the same place)
 let shownFeed = null;   // the session whose feed was last on the page (only "empty" redraws happened in between)
 // the page reloaded by itself (the hub updated, web restarted): a reader higher up returns to the same place, not to
@@ -1483,7 +1495,8 @@ function renderMain0() {
   // that hit the bottom (the feed became shorter for a moment) does not count
   const gapNow = old ? old.scrollHeight - old.scrollTop - old.clientHeight : 0;
   const jumpedUp = !!old && old.__top != null && old.scrollTop < old.__top - 1 && gapNow > 1;
-  const stick = !back && resume == null && (!old || main.dataset.for !== s.name || (!away[s.name] && !jumpedUp && (old.__pinned || gapNow < NEAR)));
+  const unfolded = foldPin(old && main.dataset.for === s.name ? old : null, s.name, isFolded(s));
+  const stick = !unfolded && !back && resume == null && (!old || main.dataset.for !== s.name || (!away[s.name] && !jumpedUp && (old.__pinned || gapNow < NEAR)));
   const prevTop = old ? old.scrollTop : 0;
   const hadFocus = document.activeElement?.tagName === "TEXTAREA";
   // the cursor is in a question card ("own answer") or in a plugin field in the session header: the node moves into the
@@ -1499,8 +1512,8 @@ function renderMain0() {
   // the reader's place is taken before the new feed is built: the question card moves into it as the same node, the
   // visible feed is shorter by the card for a moment, and the first layout read used to cut the scroll by its height
   // (the view rolled back when a question appeared or someone wrote)
-  const card = same && S.anchor == null && !back ? cardAt(same, s.name, stick) : null;
-  const pin = same && !stick && !card && S.anchor == null && !back ? rowAt(same) : null;
+  const card = same && S.anchor == null && !back && !unfolded ? cardAt(same, s.name, stick) : null;
+  const pin = unfolded || (same && !stick && !card && S.anchor == null && !back ? rowAt(same) : null);
   renderSide(s);   // before the header: it holds the panel button
   const held = ANCHORLESS && same ? mediaHeights(same.querySelector(":scope > .feed-inner")) : null;   // before the build: it takes the media out of the old rows
   const liveInner = same?.querySelector(":scope > .feed-inner");
@@ -1552,6 +1565,7 @@ function renderMain0() {
       if (Math.abs(dy) >= 1) setScroll(f, f.scrollTop + dy);
     }
     follow(f, ask ? ask.end : S.anchor == null && stick && !back && !card && (!dv || plain), s.name);
+    if (foldMemo[s.name]) foldMemo[s.name].after = f.scrollTop;   // where the clipped scroll settled after "Hide"
     shownFeed = s.name;
     syncNew(f, s.name);   // after the scroll: until the feed settles, the end is "not shown" and the button would blink on every new answer
     if (f.dataset.restoring) setTimeout(() => { delete f.dataset.restoring; rememberScroll(f, s.name); }, 300);

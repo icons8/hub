@@ -10,7 +10,7 @@ import { inBubble } from "./outgoing.js";
 import { t, CLOSED } from "./i18n.js";
 import { stopTaskLabel } from "./roles.js";
 import { needsOwner } from "./sidebar.js";
-import { isFolded, foldable, foldToggle, openAsks } from "./askfold.js";
+import { isFolded, foldable, foldToggle, openAsks, unfold } from "./askfold.js";
 import { memberOf, whoOf, whoOfMember } from "./who.js";
 
 const FAILED_FOR = 6 * 3600;   // undelivered older than six hours does not belong in the strip: it is history, not a task
@@ -58,7 +58,11 @@ function toCard(sel) {
   card?.querySelector("input, button")?.focus({ preventScroll: true });
   return card;
 }
-export const toAsk = (s, q) => toCard(`.ask-card[data-session="${CSS.escape(s.name)}"][data-ask="${CSS.escape(q.request_id)}"]`);
+export function toAsk(s, q) {
+  // the card is not in the feed while hidden (askfold.js): show the cards first, then scroll to the one asked for
+  if (isFolded(s)) { unfold(s.name); render(); }
+  toCard(`.ask-card[data-session="${CSS.escape(s.name)}"][data-ask="${CSS.escape(q.request_id)}"]`);
+}
 
 // "Asks permission: Bash, rm -rf build" — a short command (≤18 chars) is its own nowrap span, so an open row never breaks it
 // midway; the text (and a copy of it) stays the translated string, the 13 languages are untouched. A long one wraps as before.
@@ -226,11 +230,10 @@ async function resend(s, it) {
 // what is in the strip now: rows in order of importance; the "signature" is there to avoid rebuilding unchanged nodes
 function rows(s) {
   const out = [];
-  // "Hide" questions (askfold.js) hides the question rows; permissions, tool connection, the queue and undelivered
-  // messages are not questions and stay
+  // "Hide" questions (askfold.js) hides only the cards in the feed (dock.js): a short row with "To the question" stays
+  // for every open question
   for (const q of s.pending || []) {
     if (q.tool === "AskUserQuestion") {
-      if (isFolded(s)) continue;
       const first = ((q.input || {}).questions || [])[0] || {};
       out.push({ sig: "ask" + q.request_id, make: () => {
         const r = line("wait", t("web.strip.waiting"), t("web.strip.question", { text: clip(first.question, 90) }), first.question,
@@ -330,10 +333,9 @@ export function refreshStrip(host, s) {
   box.setAttribute("aria-label", t("web.strip.waiting"));
   const made = list.map((x) => x.make());
   if (fold) {
-    // questions are hidden — one short row replaces their rows; the toggle is one per block, at the end of the first
-    // "Waiting for you" row (after "To the question"). There is no row even without folding if the questions are only
-    // shown to the hub (s.shown): the same short row serves as the carrier
-    if (isFolded(s) || !made.some((r) => r.dataset.q)) {
+    // the toggle is one per block, at the end of the first question row (after "To the question"). There is no such row
+    // if the questions are only shown to the hub (s.shown): a short count row serves as the carrier
+    if (!made.some((r) => r.dataset.q)) {
       const r = el("div", "strip-row");
       r.dataset.k = "wait";
       r.dataset.q = "1";

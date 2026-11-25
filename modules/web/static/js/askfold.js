@@ -1,5 +1,5 @@
-// "Hide/Show" questions: one client-side state per session for the cards in the feed (dock.js) and the rows in the
-// "Waiting for you" strip (strip.js). Available only while there are 2+ open questions; the core and localStorage don't need it.
+// "Hide/Show" questions: one client-side state per session for the cards in the feed (dock.js); the short question
+// rows in the "Waiting for you" strip (strip.js) stay, so the way to a question is never hidden. Available only while there are 2+ open questions; the core and localStorage don't need it.
 import { btn } from "./dom.js";
 import { render } from "./state.js";
 import { t, CLOSED } from "./i18n.js";
