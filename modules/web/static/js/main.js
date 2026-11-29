@@ -467,6 +467,7 @@ function landCard() {
     }
     return;
   }
+  if ((S.snap.questions || {})[c.id]?.[0] !== c.name) { S.card = null; return; }   // a card the core does not know here: not sought
   c.busy = true;
   const seq = Number(c.id.slice(1));
   const all = () => { const live = S.snap.timelines[c.name] || []; return olderOf(c.name, live).concat(live); };
