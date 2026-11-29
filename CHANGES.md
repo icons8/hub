@@ -180,6 +180,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   lead <slug> <session>` for the lead.
 
 ## 2026-11-29
+- A card's number in a session's text (q and digits) reads as the card's title, a link to the card, on the page and in
+  Telegram: while the card is open, and for 3 days after it was answered or closed (Settings → Look, "Card links work
+  for, days"). The tooltip on the page says what became of the card: open, the answer, or closed without one. A press opens
+  the card's session at the card: an open one in the bottom panel, briefly lit, with the focus on it; an answered one at
+  its place in the feed, found in the past too, lit, with the answer under it in view. The address of a card is
+  `#/s/<session>/q<number>`. An older or unknown number, and one in code, stays text; in a group chat the bot names no
+  cards. Needs `hub restart`.
 - The app for Intel Macs now carries the same `cryptography` library as the other platforms (50.0.2 with OpenSSL
   4.0.3) instead of 48.0.1, which has known advisories (in parts the hub does not call: PKCS#7 decryption and X.509
   certificate checks). Its makers stopped publishing Intel Mac builds after 48.0.1, so the release builds it from the
@@ -1365,19 +1372,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   reload it (⌘R / Ctrl+R).
 
 ## 2026-11-17
-- On the page a card's number in the text (q and digits) is a link with a dotted underline. When the space module tells
-  a card by its number, every such number is a link, and a press shows the card in a window: its title, whether it is
-  open, answered (with the answer) or withdrawn (with the reason), the session and how long ago, the question, the
-  options with the chosen one checked and the comment; "Open the thread" goes to its session. On a phone the window is a
-  sheet from the bottom that a swipe down closes. A number the hub does not
-  know says "There is no such card". Without the space module only an open card's number is a link, and a press goes
-  to its session as before.
-- A card's number leads to the card itself. The address `#/s/<session>/q<number>` opens the session at that card: an
-  open one in the bottom panel with the focus on it, one that was answered or withdrawn at its place in the feed,
-  found in the past too. "Open the thread" in the card's window and a press on an open card's number go there. A
-  number in the text now reads as the card's header (the number is in the tooltip); a card without a header keeps its
-  number. The Telegram bot does the same for a question that is open: its header with the number in brackets, a link to
-  the card on the page.
 - The hub's Telegram bot can work in a group of several people instead of your private chat: whoever is an admin of the
   group speaks for the owner (words, buttons, /stop, /away), the other members only ask — they get answers, but cannot
   press a card, give a permission or steer a session, and a session asks an admin with a form before acting on a
