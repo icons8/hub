@@ -52,6 +52,7 @@ def mcp_up(sess):
     waits for no MCP server any more. The only way the mark goes: the servers it waited for go with it."""
     sess.pop("mcp_init", None)
     sess.pop("mcp_pending", None)
+    sess.pop("mcp_reconnect_at", None)   # its reconnect requests went with it (reducer.reconnecting)
 
 
 def mcp_wait(sess, now):

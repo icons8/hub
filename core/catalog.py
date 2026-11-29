@@ -71,6 +71,10 @@ DEFAULTS = {
     # a plugin was updated (claude plugin update, git pull of the set): sessions with it restart themselves when
     # free; free ones with no task are parked and come up with the new version at the first message. Off by default
     "plugin_update_restart": False,
+    # a session that reconnects an MCP server in place does not read its stdin until the request ends (up to 180 s):
+    # a line typed meanwhile is not given up (no attempt spent, no "not delivered") and after a reconnect that timed out
+    # the next one comes in 10, then 30, then 60 minutes instead of the short ladder. Off by default
+    "mcp_reconnect_hold": False,
     # forks of helper agents (Claude Code 2.1.302 enabled them in `claude -p`): a fork gets the session's whole conversation.
     # false sets CLAUDE_CODE_FORK_SUBAGENT=0 for sessions; true is as Claude Code decided (the core leaves the variable alone)
     "fork_subagents": True,

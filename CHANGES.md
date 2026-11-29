@@ -6,6 +6,14 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-11-29
+- Off by default, `"mcp_reconnect_hold": true` in `hub.json`: a session that is reconnecting an MCP server in place no
+  longer loses the message typed to it meanwhile. While Claude Code runs that request (up to 180 s when the server hangs)
+  it reads nothing from its input; the core used to count the time as failed deliveries (each retry got "already
+  sent"), gave the message up after four of them and the watcher said "not delivered", although the turn started by
+  itself when the request ended. With the key the core waits for the request, spends no attempt and says nothing, for
+  no longer than the MCP wait (a machine sleep is not counted). And after a reconnect that timed out ("timed out
+  after 180000ms") the next one comes in 10 minutes, then 30, then 60, instead of the short quiet retries (30 s to 10
+  min) that each blocked the session again for 180 s. A server that connects starts the pause anew. No restart needed
 - The app for Intel Macs now carries the same `cryptography` library as the other platforms (50.0.2 with OpenSSL
   4.0.3) instead of 48.0.1, which has known advisories (in parts the hub does not call: PKCS#7 decryption and X.509
   certificate checks). Its makers stopped publishing Intel Mac builds after 48.0.1, so the release builds it from the

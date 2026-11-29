@@ -533,6 +533,11 @@ def _apply(st, ev, actions):
             st["owner"]["drop_tools"] = executors.clean_drops(data["drop_tools"])
         if "mcp_confirm" in data:   # MCP servers a sign-in to which waits for the owner's confirmation (core/mcpwatch)
             st["owner"]["mcp_confirm"] = mcpwatch.confirm_list(data["mcp_confirm"])
+        if "mcp_reconnect_hold" in data:   # hub.json mcp_reconnect_hold (off by default): see reconnecting()
+            if data["mcp_reconnect_hold"] is True:
+                st["owner"]["mcp_reconnect_hold"] = True
+            else:
+                st["owner"].pop("mcp_reconnect_hold", None)
         _modes_follow(st, ev, before)
         if "budget_gate" in data and (data["budget_gate"] is not False) != budget.gate(st):
             _budget_gate(st, ev, data["budget_gate"] is not False)
@@ -2008,6 +2013,7 @@ def _apply(st, ev, actions):
                 mcpwatch.connected(st, ev, ev["entity"], n, actions)   # a sign-in from the page went through it
         return
     if kind == "session.mcp_reconnected":
+        _reconnect_ended(st, ev.get("entity"), data.get("server"))
         mcpwatch.reconnected(st, ev, data, ctx)
         if data.get("ok") and isinstance(data.get("server"), str):
             mcpwatch.connected(st, ev, ev.get("entity"), data["server"], actions)
@@ -2081,6 +2087,10 @@ def _apply(st, ev, actions):
     if kind == "host.done" and data.get("do") == "mcp_reconnect" and data.get("result") == "unsupported" \
             and ev.get("entity") in st["sessions"]:
         mcpwatch.unsupported(st["sessions"][ev["entity"]], data.get("server"))   # the host cannot do it in place (tmux)
+    if kind == "host.done" and data.get("do") == "mcp_reconnect" and data.get("result") == "sent" \
+            and ev.get("entity") in st["sessions"] and isinstance(data.get("server"), str) and mcpwatch.hold_on(st) \
+            and st["sessions"][ev["entity"]]["state"] in LIVE:
+        st["sessions"][ev["entity"]].setdefault("mcp_reconnect_at", {})[data["server"]] = ev["ts"]   # see reconnecting()
     if kind in ("host.done", "host.error") and data.get("do") in ("mcp_login", "mcp_callback"):
         mcpwatch.login_host(st, ev, data, actions)   # a sign-in from the page: no request on this host — the old way
     if kind in ("host.done", "host.error") and data.get("do") == "compact" and data.get("result") != "sent" \
@@ -7412,6 +7422,30 @@ def _slept(st, data, ts):
             m["deadline"] += n
 
 
+def reconnecting(st, sess, now):
+    """The session asked its Claude Code to reconnect an MCP server in place (host.done mcp_reconnect sent) and has had no
+    answer for less than MCP_WAIT of the hub's own time (a sleep and a dark wake are not counted: paused). Until the
+    request ends, Claude Code reads nothing from its stdin: a line typed meanwhile is in it and the host answers a
+    repeated type with "already sent". Only with hub.json mcp_reconnect_hold; the mark is mcp_reconnect_at {server: ts}."""
+    return mcpwatch.hold_on(st) and any(now - at - paused(st, at, now) < parking.MCP_WAIT
+                                        for at in (sess.get("mcp_reconnect_at") or {}).values())
+
+
+def reconnect_end(sess):
+    """When the last reconnect request's wait runs out (wall clock; -inf with none): the watcher counts a line's wait from there."""
+    return max(((sess.get("mcp_reconnect_at") or {}).values()), default=-parking.MCP_WAIT) + parking.MCP_WAIT
+
+
+def _reconnect_ended(st, name, server):
+    """The request for `server` was answered (any way): the session reads its input again, unless another is pending."""
+    sess = st["sessions"].get(name)
+    marks = (sess or {}).get("mcp_reconnect_at")
+    if isinstance(marks, dict):
+        marks.pop(server, None)
+        if not marks:
+            sess.pop("mcp_reconnect_at")
+
+
 def _timer(st, ev, data, actions):
     msg = st["messages"].get(ev.get("entity"))
     if not msg or msg["state"] != "typing" or data.get("attempt") != msg["attempt"]:
@@ -7421,6 +7455,10 @@ def _timer(st, ev, data, actions):
     if parking.mcp_init(sess, ts) and msg["since"] >= sess["mcp_init"]:
         # the line is in the stdin of a process still connecting MCP: wait, spend no attempt (one typed into the
         # previous process is retried as usual)
+        msg["deadline"] = ts + _term(msg)
+    elif reconnecting(st, sess, ts):
+        # the process is inside a reconnect request and reads no input (hub.json mcp_reconnect_hold): the line sits in
+        # its stdin, a retry would only get "already sent" and spend an attempt
         msg["deadline"] = ts + _term(msg)
     elif msg["attempt"] >= MAX_ATTEMPTS:
         _msg_move(msg, "_fail", ts)
