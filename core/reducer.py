@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busstate, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, delegations, deputies, deputyroute, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, redact, refusals, restart, schedule, specmode, system,
+                  langdata, i18n, lessons, liaison, forms, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, parking, pathmap, profcap, questions, redact, refusals, restart, schedule, specmode, system,
                   tools)
 from core.coretext import T
 from core.guards import checker
@@ -196,6 +196,7 @@ def reduce(state, event, known=None):
             actions.append({"do": "task_note", "session": None, **n})
         for fact in new.pop("_facts", []):   # a fact the daemon writes after this one (schedule._drop: a milestone the core removed)
             actions.append({"session": None, **fact})
+        questions.settle(new, event)   # the cards that left their session: answered or closed (core/questions.py)
         _closing_after_turn(new, event, actions)
         _pump(new, event, actions)
         hubrun.follow(new, event)   # the runs (`hub run`) of a session that went stop with it
@@ -524,6 +525,8 @@ def _apply(st, ev, actions):
                 owner.review_release(st, ev["ts"])
         # compaction on wake (owner decision 2026-10-11), the shared executor ceiling and parallelism (15.10) come from
         # hub.json; minihub_default in old journals affects nothing (core/minihub.py)
+        if "question_links_days" in data:   # how long a closed card's number stays a link (core/questions.py)
+            st["owner"]["question_days"] = data["question_links_days"]
         before = _modes(st)
         for k in ("compact_wake", "compact_min", "executors"):
             if k in data:
@@ -3002,6 +3005,7 @@ def _session_event(st, ev, data, actions):
                                             **({"bus_from": hubs} if hubs else {}),
                                             # the economy card: removed when the budget gate is switched off
                                             **({"budget_card": True} if budget.card_of(st, sess) else {})})
+        questions.asked(st, ev, sess, sess["asks"][-1])   # its number in a text is its title with a link
         if liaison.is_liaison(st, name):   # its form on one incoming item: that item waits for the owner (no 30-min mark)
             busstate.liaison_asked(st, sess, data.get("request_id"), ts)
         own_why = _owners_own(st, sess, sess["asks"][-1])
