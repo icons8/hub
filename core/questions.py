@@ -39,24 +39,12 @@ def settle(st, ev):
     """After an event: the open cards that left their session are answered or closed; then the sweep."""
     for qid in list(st.get("questions_open") or []):
         q = st["questions"].get(qid)
-        sess = _home(st, qid, q) if q else None
+        sess = st["sessions"].get(q["session"]) if q else None
         if q is None or sess is None or not any(a.get("id") == qid for a in sess.get("asks") or []):
             _close(st, ev, qid, q, sess)
     if ev["ts"] - st.get("questions_swept", 0) >= SWEEP_EVERY and st.get("questions"):
         st["questions_swept"] = ev["ts"]
         sweep(st, ev["ts"])
-
-
-def _home(st, qid, q):
-    """The session that holds the card: its own, or the one it was renamed to."""
-    sess = st["sessions"].get(q["session"])
-    if sess is not None:
-        return sess
-    for name, s in st["sessions"].items():
-        if any(a.get("id") == qid for a in s.get("asks") or []):
-            q["session"] = name
-            return s
-    return None
 
 
 def _close(st, ev, qid, q, sess):

@@ -105,6 +105,12 @@ class Registry(unittest.TestCase):
         self.assertIsNone(self.ev("session.stop_requested", "maps", **OWNER))
         self.assertEqual(self.reg(qid)["state"], "closed")
 
+    def test_a_renamed_session_keeps_its_cards(self):
+        a, _ = self.ask("First?", "One")
+        self.ev("question.withdrawn", "maps", id=a, why="settled", sender="maps", channel="session", owner=False)
+        self.assertIsNone(self.ev("session.renamed", "maps", to="atlas", **OWNER))
+        self.assertEqual(self.reg(a)["session"], "atlas")
+
     def test_a_closed_card_is_dropped_after_the_kept_days(self):
         qid, rid = self.ask()
         self.ev("permission.answered", "maps", request_id=rid, behavior="allow",

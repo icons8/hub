@@ -3793,6 +3793,9 @@ def _rename(st, ev, data, actions):
     for link in (st.get("badge_links") or {}).values():   # the thumb leads to the row under the session's new name
         if link["session"] == old:
             link["session"] = new
+    for q in (st.get("questions") or {}).values():   # a card's link leads to the session under its new name
+        if q["session"] == old:
+            q["session"] = new
     for d in st["delegations"].values():
         for k in ("session", "for_session", "by"):
             if d.get(k) == old:
