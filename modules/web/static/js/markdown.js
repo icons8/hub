@@ -252,40 +252,19 @@ export function linkSessions(root, names) {
   return root;
 }
 
-// A card's number in the text (qN, the core's question number) → a link with a dotted underline; a press shows the
-// card (cardpeek.js). A hub that tells a card by its number (feature space.references.cards) makes every number a
-// link; without it only a card still open is one, and the press leads to its session, as before. Not in links, pre and
-// code: code stays code. An unknown number takes at least 4 digits ("q1" in words is no card)
+// A card's number in the text (qN, the core's question number) → its title, a link that opens its session at the card
+// (main.js landCard); the number and what became of the card are the tooltip. The cards come from the core's registry
+// (snapshot "questions", core/questions.py): open ones and those answered or closed in the last days the hub keeps; an
+// older or unknown number stays text. Not in links, pre and code: code stays code
 const CARD_NO = /(?<![\w/=#.-])q\d{1,9}(?![\w-])/g;
-export const cardsByNumber = () => (S.snap?.features || []).includes("space.references.cards");
-export function openCards() {
-  const out = new Map();
-  for (const s of S.snap?.sessions || []) for (const q of s.pending || []) if (q.id) out.set(q.id, s.name);
-  return out;
+export function cardOf(id) {
+  const q = S.snap?.questions?.[id];
+  return Array.isArray(q) ? { session: q[0], title: q[1], state: q[2], answer: q[3] } : null;
 }
-// A link's text is its card's header, the number is then its tooltip: an open card's header comes with the snapshot, any
-// other's from the hub's card (cardpeek.js loads it once and calls noteHead); "" — the card has none, the number stays
-const heads = new Map();
-const headOf = (id) => {
-  for (const s of S.snap?.sessions || []) for (const q of s.pending || []) if (q.id === id) return String(q.input?.questions?.[0]?.header || "").trim();
-  return heads.has(id) ? heads.get(id) : null;   // null: not known yet
-};
-function label(a) {
-  const id = a.dataset.card, head = headOf(id);
-  a.textContent = head || id;
-  if (head) a.title = id; else a.removeAttribute("title");
-}
-export function noteHead(id, head) {
-  heads.set(id, head);
-  document.querySelectorAll(`a.card-ref[data-card="${id}"]`).forEach(label);
-}
-let wantHead = () => {};
-export const onWantHead = (fn) => { wantHead = fn; };
+const cardState = (c) => (c.state === "answered" ? (c.answer ? t("web.cardref.answered_as", { answer: c.answer }) : t("web.cardref.answered"))
+  : c.state === "closed" ? t("web.cardref.closed") : t("web.cardref.open"));
 export function linkCards(root) {
-  const any = cardsByNumber(), open = openCards();
-  if (!any && !open.size) return root;
-  const linked = (id) => open.has(id) || (any && id.length > 4);
-  const link = (id) => { const a = document.createElement("a"); a.className = "card-ref"; a.href = "#"; a.dataset.card = id; return a; };
+  if (!S.snap?.questions) return root;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => (n.parentElement.closest("a, pre, code") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
   const texts = [];
@@ -294,11 +273,15 @@ export function linkCards(root) {
     const s = tn.nodeValue, parts = [];
     let last = 0;
     for (const m of s.matchAll(CARD_NO)) {
-      if (!linked(m[0])) continue;
+      const c = cardOf(m[0]);
+      if (!c) continue;
       parts.push(document.createTextNode(s.slice(last, m.index)));
-      const a = link(m[0]);
-      label(a);
-      if (any && headOf(m[0]) === null) wantHead(m[0]);
+      const a = document.createElement("a");
+      a.className = "card-ref";
+      a.href = `#/s/${encodeURIComponent(c.session)}/${m[0]}`;
+      a.dataset.card = m[0];
+      a.textContent = c.title || m[0];
+      a.title = `${m[0]} · ${cardState(c)}`;
       parts.push(a);
       last = m.index + m[0].length;
     }

@@ -8,7 +8,7 @@ import { quoteSource } from "./quotefind.js";
 import { isOpen as searching, open as openSearch, painted, setup as setupSearch, toggle as toggleSearch, trimmed as searchTrimmed } from "./feedsearch.js";
 import { dock, dockKey, ownerCards, refreshTodosAndStatus } from "./dock.js";
 import { dismissAsk } from "./cards.js";
-import { askTrain, interrupt, lifeItems, STOPPABLE, stopExecutor, stoppedExecutor, stopping, stoppingExecutor } from "./dialogs.js";
+import { askTrain, goCard, interrupt, lifeItems, STOPPABLE, stopExecutor, stoppedExecutor, stopping, stoppingExecutor } from "./dialogs.js";
 import { avatar, awayTitle, bindSearch, renderList, shortName } from "./sidebar.js";
 import { bindAttachments } from "./attachments.js";
 import { scheduleView, inTime, jobOf } from "./schedule.js";
@@ -35,7 +35,6 @@ import { minBar, renderMin } from "./minbar.js";
 import { setupBar, renderSetup } from "./setup.js";
 import "./quotesel.js";   // the panel by a selection in the feed: reply, reaction, copy
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
-import "./cardpeek.js";   // a press on a card number in the text: what the card is
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
 
 const readHash = () => {
@@ -452,27 +451,34 @@ async function seekOlder(name, find, alive) {
   return { x, why };
 }
 // The address's card (S.card), once its session is on the page with its feed: an open card — in the dock (the strip's
-// button does the same), one that was answered or withdrawn — its question in the feed, searched in the past too; no such
-// card — just the session
+// button does the same), briefly highlighted; one that was answered or withdrawn — its question in the feed, searched in
+// the past too, highlighted, with the answer under it in view; no such card — just the session
 function landCard() {
   const c = S.card, s = S.cur;
   if (!c || c.busy || !s || s.name !== c.name || $("main").dataset.for !== c.name || !loaded(c.name)) return;
   const q = (s.pending || []).find((x) => x.id === c.id && x.tool === "AskUserQuestion");
   if (q) {
     if (isFolded(s)) { unfold(s.name); render(); return; }   // its card is not in the dock while the questions are hidden
-    S.card = null; toAsk(s, q); return;
+    S.card = null;
+    const card = toAsk(s, q);
+    if (card?.matches(".ask-card")) {
+      card.classList.add("flash");
+      setTimeout(() => card.classList.remove("flash"), FLASH_MS);
+    }
+    return;
   }
   c.busy = true;
   const seq = Number(c.id.slice(1));
-  const find = () => {
-    const live = S.snap.timelines[c.name] || [];
-    return olderOf(c.name, live).concat(live).find((it) => it.kind === "ask" && it.seq === seq) || null;
-  };
+  const all = () => { const live = S.snap.timelines[c.name] || []; return olderOf(c.name, live).concat(live); };
+  const find = () => all().find((it) => it.kind === "ask" && it.seq === seq) || null;
   (async () => {
     const { x } = find() ? { x: find() } : await seekOlder(c.name, find, () => S.card === c);
     if (S.card !== c) return;   // the reader went elsewhere meanwhile
     S.card = null;
-    if (x) showRow(c.name, x);
+    // the answer: the form's (a row with the card's request) or the owner's words that answered it
+    const answer = x && all().find((it) => it.seq > x.seq && ((it.kind === "answer" && it.request_id === x.request_id)
+      || (it.kind === "in" && it.answer_to === c.id)));
+    if (x) showRow(c.name, x, answer);
   })();
 }
 function landOn(name, msg, x, why) {
@@ -491,8 +497,9 @@ function landOn(name, msg, x, why) {
   jump.note.delete(msg.id);
   showRow(name, x);
 }
-// to row x of the session feed: expand it (turn steps, long text, a step with output), let go of the bottom, center it in the window, highlight it
-function showRow(name, x) {
+// to row x of the session feed: expand it (turn steps, long text, a step with output), let go of the bottom, center it in
+// the window, highlight it; with row y below it (a card's answer) — both in view when they fit, else x at the top
+function showRow(name, x, y) {
   const key = keyOf(x);
   if (x.kind === "tool" && x.id) S.expanded.add(x.id);   // a search match can be inside a step's output
   jump.reveal = new Set([key]);   // a row inside a turn's steps — its steps row is in view (the last one jumped to)
@@ -510,10 +517,13 @@ function showRow(name, x) {
   render();
   jump.open.clear();
   const f = document.querySelector("main .feed");
-  const n = f && [...f.querySelectorAll(`[data-key]${OWN}`)].find((y) => y.dataset.key === key);
+  const n = f && [...f.querySelectorAll(`[data-key]${OWN}`)].find((z) => z.dataset.key === key);
   if (!n) { away[name] = was; if (held && newMark[name]) newMark[name].hold = true; return; }   // the row is not on screen (a direction board instead of the feed) — the position stays as it was
   const r = n.getBoundingClientRect(), top = f.getBoundingClientRect().top;
-  setScroll(f, f.scrollTop + r.top - top - Math.max(0, (f.clientHeight - r.height) / 2));
+  const m = y && [...f.querySelectorAll(`[data-key]${OWN}`)].find((z) => z.dataset.key === keyOf(y));
+  const bottom = m ? Math.max(r.bottom, m.getBoundingClientRect().bottom) : r.bottom;
+  const span = bottom - r.top;
+  setScroll(f, f.scrollTop + r.top - top - (m && span > f.clientHeight ? 0 : Math.max(0, (f.clientHeight - span) / 2)));
   // remove the highlight with a background redraw: it waits for the owner's selection and scrolling
   setTimeout(() => { if (jump.flash === key && Date.now() >= jump.until) { jump.flash = null; renderLive(); } }, FLASH_MS + 50);
 }
@@ -1358,6 +1368,15 @@ function renderMain0() {
 }
 
 onRender(() => { renderMain(); renderList(); busNews(); landCard(); });
+// a card link in the text (markdown.js:linkCards) at the address the page is already at: no hashchange, land on it anew
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("a.card-ref[data-card]");
+  if (!a || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.hash !== location.hash) return;
+  const m = a.hash.match(/^#\/s\/([^/]+)\/(q\d+)$/);
+  if (!m) return;
+  e.preventDefault();
+  goCard(decodeURIComponent(m[1]), m[2]);
+});
 
 window.addEventListener("hub-theme", () => { if (S.snap) render(); });
 window.addEventListener("hub-kit", () => { if (S.snap && S.selected === ":kit") render(); });   // "Skills and MCP" answered   // theme icons and avatars — redraw

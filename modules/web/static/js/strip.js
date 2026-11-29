@@ -55,6 +55,7 @@ function toCard(sel) {
   const card = document.querySelector(sel) || [...document.querySelectorAll(".feed .card")].pop();
   card?.scrollIntoView({ block: "center" });
   card?.querySelector("input, button")?.focus({ preventScroll: true });
+  return card;
 }
 export const toAsk = (s, q) => toCard(`.ask-card[data-session="${CSS.escape(s.name)}"][data-ask="${CSS.escape(q.request_id)}"]`);
 
