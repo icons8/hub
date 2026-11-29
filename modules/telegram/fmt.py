@@ -226,9 +226,9 @@ CARD_NO = re.compile(r"(?<![\w/=#.-])q\d{1,9}(?![\w-])")
 
 
 def link_cards(text, base, cards):
-    """The number of a card the hub holds open (qN; cards — number → (session, header)) says what the card is: its header
-    with the number in brackets, and with the page address a link that opens the session at that card. Code, links and
-    pre stay as they were."""
+    """The number of a card the core keeps (qN; cards — number → (session, title), core/questions.py) says what the
+    card is: its title with the number in brackets, and with the page address a link that opens the session at that
+    card. Code, links and pre stay as they were."""
     if not cards:
         return text
     out, depth = [], 0

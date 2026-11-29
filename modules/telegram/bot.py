@@ -874,15 +874,11 @@ class Bot:
         return link
 
     def card_links(self):
-        """qN → (session, header) of the open cards: the number in a message is its header and a link to it."""
-        cards = {}
-        for name, sess in ({} if self.group() is not None else self.reader.state["sessions"]).items():
-            # in a group every member reads the chat: a card's header stays out of it
-            for q in sess.get("asks") or []:
-                asked = (q.get("input") or {}).get("questions")
-                first = asked[0] if isinstance(asked, list) and asked and isinstance(asked[0], dict) else {}
-                cards[q.get("id")] = (name, str(first.get("header") or "").strip())
-        return cards
+        """qN → (session, title) of the cards the core keeps (core/questions.py: open ones and those answered or closed in
+        the kept days): the number in a message is its title and a link to it."""
+        if self.group() is not None:   # in a group every member reads the chat: a card's title stays out of it
+            return {}
+        return {k: (q["session"], q["title"]) for k, q in (self.reader.state.get("questions") or {}).items()}
 
     def linked(self, msgs):
         """The ready HTML parts of a message: a session name in `code` is a link to its tab, the number of an open card

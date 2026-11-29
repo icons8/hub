@@ -18,7 +18,7 @@ from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote
 
-from core import i18n, journal, reducer, spool
+from core import i18n, journal, questions, reducer, spool
 
 VOICE = f"🎤 {i18n.t('telegram.voice_head')}: "   # the head the bot writes, in its language
 MISSING = i18n.t("telegram.preview_missing", path="").split("`")[0].strip()   # "picture unavailable", in the bot's language
@@ -2217,29 +2217,49 @@ class TelegramTest(unittest.TestCase):
         bot.tick()
         self.assertEqual(len(self.fake.sent()), len(texts))                 # it does not send a second time
 
-    def test_the_bot_knows_the_open_cards_of_the_core(self):
-        self.j.append("session.requested", "w", {"cwd": "/w", "session_id": "w"})
-        self.j.append("session.started", "w", {"session_id": "w"})
-        ask = self.j.append("permission.requested", "w", {"request_id": "r1", "tool": "AskUserQuestion", "interactive": True,
-                                                          "input": {"questions": [{"question": "Release today?", "header": "Release",
-                                                                                   "options": [{"label": "Yes"}]}]}})
-        qid = f"q{ask['seq']}"
+    def card(self, header="Release", rid="r1", ts=None):
+        """A card of session "w" (asked at ts); its number."""
+        if "w" not in self.bot.reader.state["sessions"]:
+            self.j.append("session.requested", "w", {"cwd": "/w", "session_id": "w"}, ts=ts)
+            self.j.append("session.started", "w", {"session_id": "w"}, ts=ts)
+        ask = self.j.append("permission.requested", "w", {"request_id": rid, "tool": "AskUserQuestion", "interactive": True,
+                                                          "input": {"questions": [{"question": "Release today?", "header": header,
+                                                                                   "options": [{"label": "Yes"}]}]}}, ts=ts)
         self.bot.tick()
         self.bot.web_url = lambda: "http://100.9.9.9:8787"
+        return f"q{ask['seq']}"
+
+    def test_the_bot_knows_the_open_cards_of_the_core(self):
+        qid = self.card()
         (out,) = self.bot.linked([f"Waiting for {qid}, not q9999"])
         self.assertIn(f'<a href="http://100.9.9.9:8787/#/s/w/{qid}">Release ({qid})</a>', out)
-        self.assertIn("not q9999", out)
+        self.assertIn("not q9999", out)   # a number the core does not know stays text
 
-    def test_a_card_with_a_malformed_question_does_not_break_the_links(self):
-        self.j.append("session.requested", "w", {"cwd": "/w", "session_id": "w"})
-        self.j.append("session.started", "w", {"session_id": "w"})
+    def test_an_answered_card_is_still_its_header_with_a_link(self):
+        qid = self.card()
+        self.j.append("permission.answered", "w", {"request_id": "r1", "behavior": "allow", "answers": {"Release today?": "Yes"},
+                                                   "channel": "web", "owner": True})
         self.bot.tick()
-        self.bot.web_url = lambda: "http://100.9.9.9:8787"
-        self.bot.reader.state["sessions"]["w"]["asks"] = [{"id": "q4001", "input": {"questions": ["Release today?"]}},
-                                                         {"id": "q4002", "input": {"questions": {"header": "x"}}},
-                                                         {"id": "q4003", "input": None}]
-        (out,) = self.bot.linked(["Waiting for q4001, q4002, q4003"])
-        self.assertIn('/#/s/w/q4001">q4001</a>', out)
+        self.assertEqual(self.bot.reader.state["sessions"]["w"].get("asks"), [])   # no longer open
+        (out,) = self.bot.linked([f"Answered: {qid}"])
+        self.assertIn(f'<a href="http://100.9.9.9:8787/#/s/w/{qid}">Release ({qid})</a>', out)
+
+    def test_a_card_closed_longer_ago_than_the_kept_days_is_text(self):
+        t0 = time.time() - (questions.DAYS + 2) * 24 * 3600
+        qid = self.card(ts=t0)
+        self.j.append("question.dismissed", "w", {"request_id": "r1", "channel": "web", "owner": True}, ts=t0 + 60)
+        self.j.append("turn.started", "w", {"marker": None, "prompt_head": "x"})   # the events go on, days later
+        self.bot.tick()
+        (out,) = self.bot.linked([f"Back then: {qid}"])
+        self.assertIn(f"Back then: {qid}", out)
+        self.assertNotIn("<a", out)
+
+    def test_in_a_group_no_card_is_named(self):
+        qid = self.card()
+        self.bot.group = lambda: -100   # every member reads the chat: a card's header stays out of it
+        (out,) = self.bot.linked([f"Waiting for {qid}"])
+        self.assertIn(f"Waiting for {qid}", out)
+        self.assertNotIn("Release", out)
 
     def test_quiet_releases_the_hubs_question_drops_answered_and_sends_no_reminders(self):
         # review 14.10: the core turns the hub's question into a card at once (asks, not pending) — it was lost on
