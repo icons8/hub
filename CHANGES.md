@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-11-30
+- `hub doctor` no longer reports "did not answer the check (doctor)" for a module right after the hub or the machine
+  restarts. The module's launch file and its "ready" record are from the previous process, which is gone; the new one
+  comes up within seconds, and the doctor knocked on the dead port in between. Now such a module counts as not ready yet
+  (as it does while it starts) and is not called, so no false alarm and no failure written against a healthy module.
+  Needs `hub restart`
+
 ## 2026-11-29
 - The app for Intel Macs now carries the same `cryptography` library as the other platforms (50.0.2 with OpenSSL
   4.0.3) instead of 48.0.1, which has known advisories (in parts the hub does not call: PKCS#7 decryption and X.509

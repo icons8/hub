@@ -505,15 +505,16 @@ class Failures(ModHttp):
         st, _, r = self.api("GET", "/api/mod/fake/inject")
         self.assertEqual((st, r.getheader("Set-Cookie")), (502, None))
 
-    def test_dead_process_is_503_retry_after_and_one_failure_however_often_it_is_called(self):
+    def test_dead_process_is_503_retry_after_and_not_called_at_all(self):
+        # its launch file is still there (the hub restarted before the new process came up): the module is not ready
+        # and no connection is made, so no failure is counted against it
         proc = self.module()
         kill(proc.pid)
         proc.wait(10)
         for _ in range(modrun.FAILS + 2):
             st, _, r = self.api("GET", "/api/mod/fake/echo")
             self.assertEqual((st, r.getheader("Retry-After")), (503, "2"))
-        errs = [e["data"] for e in self.spooled() if e["type"] == "module.error"]
-        self.assertEqual([(e["hook"], e["kind"]) for e in errs], [("http", "connect")])   # one record per launch
+        self.assertEqual([e for e in self.spooled() if e["type"] == "module.error"], [])
 
     def test_a_process_that_drops_the_connection_unanswered_is_still_a_502_each_time(self):
         self.module()
