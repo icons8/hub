@@ -31,20 +31,26 @@ export function tickRow(o, value, set) {
 
 // One line per agent: the model and the effort of its executors (executors.agents.<agent>.*, the two rows the server
 // sends) are two ordinary select rows, each saved under its own key and with its own note, a short caption before
-// each list; empty — the kind of work decides. setModel and setEffort show the saved values.
+// each list; empty — the kind of work decides. The notes stand after the agent's name: beside a caption they would widen
+// its list's group and push the second list onto another line. setModel and setEffort show the saved values.
 export function agentRow(model, effort) {
   const row = el("div", "set-row set-agent");
   row.dataset.agent = model.agent;
   const same = { "": t("web.settings.executors_agent_same") };
   const [m, e] = [settingRow({ ...model, names: same }, t("web.settings.executors_agent_caption_model")),
     settingRow({ ...effort, names: same }, t("web.settings.executors_agent_caption_effort"))];
-  row.append(el("span", "set-label", model.agent), m.node, e.node);
+  const name = el("span", "set-label", model.agent);
+  name.append(m.note, e.note);
+  row.append(name, m.node, e.node);
   return { node: row, setModel: m.set, setEffort: e.set };
 }
 
-// shown: the text next to the control, the label by default (the aria-label stays the label)
+// shown: the text next to the control, the label by default (the aria-label stays the label). The note of a field
+// stands after that text, on its line: the label's line has room for it, so neither the control nor the row moves
+let notes = 0;
 export function settingRow(r, shown = r.label) {
   const note = el("span", "hint set-note");
+  note.id = `set-note-${++notes}`;
   const save = (value) => saveSetting(note, r.key, value);
   let control, set;
   if (r.kind === "bool") {
@@ -60,7 +66,7 @@ export function settingRow(r, shown = r.label) {
   } else {
     const row = el("label", "set-row");
     const txt = el("span", "set-label");
-    txt.append(document.createTextNode(shown), ...(r.hint ? [el("small", null, r.hint)] : []));
+    txt.append(document.createTextNode(shown), note, ...(r.hint ? [el("small", null, r.hint)] : []));
     let input;
     if (r.kind === "enum") {
       input = el("select");
@@ -88,12 +94,13 @@ export function settingRow(r, shown = r.label) {
       input.addEventListener("change", () => save(r.kind === "num" ? Number(input.value) : input.value));
     }
     input.setAttribute("aria-label", r.label);
+    input.setAttribute("aria-describedby", note.id);
     if (input.tagName === "SELECT") input.translate = false;   // the values are the hub's own (model names, effort levels, zones): not for the browser's page translation
-    row.append(txt, input, note);
+    row.append(txt, input);
     set ||= (v) => { if (document.activeElement !== input) input.value = v ?? ""; };
     control = row;
   }
-  return { node: control, set };
+  return { node: control, set, note };
 }
 
 // module settings live in its card on the "Modules" tab; the cards are rebuilt with every snapshot, but the settings node

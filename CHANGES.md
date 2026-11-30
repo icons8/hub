@@ -5,6 +5,11 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-11-30
+- Settings: the note of a saved setting ("Saved", or why the save failed) stands after the setting's name, on its line:
+  the field and the rows below no longer move while it shows. In an agent's row under "Advanced" each caption stays
+  with its list, and the notes stand after the agent's name. No restart needed: reload the page.
+
 ## 2026-11-29
 - The app for Intel Macs now carries the same `cryptography` library as the other platforms (50.0.2 with OpenSSL
   4.0.3) instead of 48.0.1, which has known advisories (in parts the hub does not call: PKCS#7 decryption and X.509

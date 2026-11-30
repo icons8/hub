@@ -7705,6 +7705,36 @@ class PageInChrome(test_web.WebTest):
             self.assertEqual(json.load(f)["agents"], {"profile_max_kb": 200})
         self.assertEqual(got[-1]["errors"], [])
 
+    def test_settings_save_note_moves_neither_the_control_nor_the_row(self):
+        # the note of a saved setting ("Saved", or why the save failed) stands after the field's name, on the name's line:
+        # beside the control it took its room from the label, so the select of "Time zone" moved 49 px to the left while
+        # "Saved" showed and a hint under the label wrapped onto one more line (the row grew); as a line under the control
+        # every row grew by that line. An agent's row under "Advanced" keeps each caption with its list ("Effort" at the end
+        # of the first line and its list on the second, between 762 and 990 px) and shows its notes after the agent's name.
+        # Measured: with "Saved" in every note, each field of General and the agent's row keep their place and height (±1 px of rounding)
+        self.ev("session.requested", "maps", session_id="s-a", cwd="/w", channel="cli", owner=True, role="agent")
+        geo = ("(() => { const R = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); };"
+               " const rows = [...document.querySelectorAll('main .set-row:not(.set-agent .set-row)')].filter((r) => !r.closest('details') && r.querySelector('select, input:not([type=checkbox])'));"
+               " const a = document.querySelector('main .set-agent');"
+               " return [rows.map((r) => [R(r), R(r.querySelector('select, input'))]), [R(a), ...[...a.querySelectorAll('.set-row')].map((u) => [R(u.querySelector('.set-label')), R(u.querySelector('select'))])]]; })()")
+        note = ("((t) => { for (const n of document.querySelectorAll('main .set-row .set-note')) n.textContent = t;"
+                " document.querySelector('main .set-agent').closest('details').open = true; return 1; })")
+        for theme in ("core:clean", "core:classic"):
+            for width in (390, 762, 900, 990, 1440):
+                got = self.page({"go": "about:blank", "look": None},
+                                {"local": {"hub.settingsTab": "general", "hub.theme": json.dumps({"id": theme})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"wait": "Parallelism"},
+                                {"eval": note + "('')"}, {"sleep": 50}, {"shot": os.path.join(self.state, "set-note.png"), "width": width, "height": 900},
+                                {"sleep": 300}, {"eval": geo}, {"eval": note + "('Saved')"}, {"sleep": 300}, {"eval": geo})
+                (rows, agent), (rows2, agent2) = got[8]["eval"], got[-1]["eval"]
+                self.assertGreaterEqual(len(rows), 3, (theme, width))
+                for i, ((row, ctl), (row2, ctl2)) in enumerate(zip(rows, rows2)):
+                    self.assertLessEqual(max(abs(a - b) for a, b in zip(ctl2, [ctl[0], ctl[1] - row[1] + row2[1], ctl[2], ctl[3] - row[1] + row2[1]])), 1, f"{theme} {width}: field {i} keeps its place")
+                    self.assertLessEqual(abs((row2[3] - row2[1]) - (row[3] - row[1])), 1, f"{theme} {width}: field {i} keeps its height")
+                self.assertLessEqual(abs((agent2[0][3] - agent2[0][1]) - (agent[0][3] - agent[0][1])), 1, f"{theme} {width}: the agent's row keeps its height")
+                for cap, sel in agent[1:] + agent2[1:]:
+                    self.assertTrue(sel[1] <= (cap[1] + cap[3]) / 2 <= sel[3], f"{theme} {width}: a caption is on its list's line")
+
     def test_settings_executors_each_agent_has_its_own_model_and_effort(self):
         # "Settings -> Executors": a line per agent of the hub, model + effort of its executors (executors.agents.<agent>);
         # empty — the kind of work decides, with the note that the limit saving does not lower what is pinned
@@ -7726,8 +7756,8 @@ class PageInChrome(test_web.WebTest):
                 "[...rows[0].querySelectorAll(':scope > .set-row > .set-label')].map((c) => c.textContent), "
                 "[...document.querySelectorAll('main p.hint')].some((p) => p.textContent.includes('does not lower'))]; })()")
 
-        def done(label):   # the note next to that list (each list has its own), not any note of the row
-            return f"((({sel.format(label)} || {{}}).closest?.('.set-row')?.querySelector('.set-note') || {{}}).textContent === 'Saved')"
+        def done(label):   # the note of that list (each list has its own: its aria-describedby), not any note of the row
+            return f"(document.getElementById(({sel.format(label)} || {{}}).getAttribute?.('aria-describedby')) || {{}}).textContent === 'Saved'"
 
         def agents(want):   # what hub.json holds for the agents; saving and the new snapshot do not arrive at once
             end, now = time.time() + 15, None
