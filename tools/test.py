@@ -16,7 +16,10 @@ memory when possible (Linux, /dev/shm: core/testtmp) and is removed after the ru
 chunks at once. Failed tests are retried once after all the rest, in one process (as before an update, modules/update);
 if only page tests are still red, they get a second retry after a pause; what passed on a retry is green and named in a
 "flaky" line. A chunk that died without FAIL/ERROR, a module that does not load, more than RETRY_AT_MOST reds outside
-the page or, in the update self-check, a retry that may not fit its time (SELF_CHECK_SECONDS) are red with no retry. The last line is "OK …" or "FAILED …"."""
+the page or, in the update self-check, a retry that may not fit its time (SELF_CHECK_SECONDS) are red with no retry. A test
+that runs past CASE_SECONDS (env HUB_TEST_CASE_SECONDS, 0 — no limit) is hung: its chunk's process is stopped, the output
+says "HUNG: <test> — over N s", the chunk's tests after it run in a new process, and the run is red with no retry. The last
+line is "OK …" or "FAILED …"."""
 import argparse
 import ast
 import json
@@ -118,6 +121,12 @@ DEV_ONLY = ("tests.test_portability_lint.", "tests.test_public_language.", "test
 CHUNK_KW = {}                   # extra subprocess arguments of a chunk: below normal priority on Windows in the self-check
 TIMES = os.path.join(tempfile.gettempdir(), "hub-core-test-times.json")
 ENV = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"}   # before the tests load: tests/__init__.py changes the environment
+CASE_SECONDS = 300               # one test's time before it counts as hung: the slowest whole chunk (eight page tests) takes ~50 s
+CASE_ENV = "HUB_TEST_CASE_SECONDS"   # another limit for a run; 0 — no limit (a test under a debugger)
+HUNG = re.compile(r"^HUNG: ", re.M)   # the line of a test stopped past the limit: not FAIL/ERROR — not retried
+# `unittest -v` names a test as it starts (the first line of its docstring, if any, on the next line), then its result
+STARTED_LINE = re.compile(r"^\w+ \(([\w.]+)\)\n?[^\n]*? \.\.\. ", re.M)
+FINISHED = re.compile(r" (?:ok|FAIL|ERROR|skipped\b.*|expected failure|unexpected success)$", re.M)
 RAN = re.compile(r"^Ran (\d+) tests?", re.M)
 SKIPPED = re.compile(r"skipped=(\d+)")
 FAILED = re.compile(r"^(?:FAIL|ERROR): \S+ \(([\w.]+)\)", re.M)   # in parentheses — the full test name
@@ -233,11 +242,80 @@ def wrap(config_dir=None):
 PREFIX = None   # wrap() for the whole run — main takes it before the layout
 
 
-def _run(names, env):
+def case_seconds():
+    """One test's limit: CASE_ENV when it is a number of seconds (0 — no limit), else CASE_SECONDS."""
+    try:
+        n = float(ENV[CASE_ENV])
+    except (KeyError, ValueError):
+        return CASE_SECONDS
+    return n if n >= 0 else CASE_SECONDS   # a negative number or NaN: the usual limit
+
+
+def _drain(stream, into):
+    """What a pipe gives, as it comes (a started test's line has no line end until its result)."""
+    while True:
+        part = stream.read1(65536)
+        if not part:
+            return
+        into.append(part)
+
+
+def _text(parts):
+    return b"".join(parts).decode("utf-8", errors="replace")   # cmd.exe in a test writes OEM
+
+
+def _run(names, env, limit=None):
+    """A chunk in its own `python -m unittest -v` -> (code, output, seconds). A test with no result past the limit
+    (case_seconds) is hung (17.11: one page test waited 30+ min at ~28 s of CPU and held the run's lock, and the queue
+    of runs behind it): the process and its descendants are stopped, the output gets a HUNG line with the test's name,
+    and the chunk's tests after it run in a new process."""
+    limit = case_seconds() if limit is None else limit
     t0 = time.time()
-    r = subprocess.run([*(wrap() if PREFIX is None else PREFIX), sys.executable, "-m", "unittest", *names], cwd=ROOT, env=env, capture_output=True,
-                       text=True, encoding="utf-8", errors="replace", **CHUNK_KW)   # cmd.exe in a test writes OEM
-    return r.returncode, r.stdout + r.stderr, time.time() - t0
+    p = subprocess.Popen([*(wrap() if PREFIX is None else PREFIX), sys.executable, "-m", "unittest", "-v", *names], cwd=ROOT,
+                         env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **CHUNK_KW)
+    out, err = [], []
+    readers = [threading.Thread(target=_drain, args=pair, daemon=True) for pair in ((p.stdout, out), (p.stderr, err))]
+    for t in readers:
+        t.start()
+    seen, since, hung = (0, 0), time.monotonic(), False
+    while True:
+        try:
+            p.wait(timeout=1)
+            break
+        except subprocess.TimeoutExpired:
+            pass
+        text = _text(err)
+        moved = (len(STARTED_LINE.findall(text)), len(FINISHED.findall(text)))   # a test started or got its result
+        if moved != seen:
+            seen, since = moved, time.monotonic()
+        elif limit and time.monotonic() - since > limit:
+            import platforms
+            platforms.current.kill_tree(p)
+            p.wait()
+            hung = True
+            break
+    end = time.monotonic() + 10   # a descendant that outlived the chunk may hold a pipe: its output is not waited for
+    for t in readers:
+        t.join(timeout=max(0, end - time.monotonic()))
+    text = _text(out) + _text(err)
+    if not hung:
+        return p.returncode, text, time.time() - t0
+    marks = list(STARTED_LINE.finditer(_text(err)))
+    rest = []
+    if not marks:   # an import or the first set-up: the same tests in a new process would hang the same way
+        who = f"before the first test of {names[0]}{' …' if len(names) > 1 else ''} (a module or class set-up)"
+    else:
+        name = marks[-1].group(1)
+        who = f"{name.rsplit('.', 1)[1]} ({name})"
+        if FINISHED.search(_text(err), marks[-1].end() - 1):   # it has its result: a tear-down or the next set-up hangs
+            who = f"after {who} (a set-up or tear-down of its class or module)"
+        rest = names[names.index(name) + 1:] if name in names else []
+    text += (f"\nHUNG: {who} — over {limit:g} s without a result; its process was stopped\n"
+             f"Ran {len(marks)} tests until the stop\n")
+    if rest:
+        _, more, _ = _run(rest, env, limit)
+        text += more
+    return 1, text, time.time() - t0
 
 
 def jobs():
@@ -576,7 +654,8 @@ def _main(a, parts, took, env, run, sleep, load):
     skipped = sum(int(m.group(1)) for _, (_, out, _) in done for m in SKIPPED.finditer(out.splitlines()[-1] if out else ""))
     bad = [(c, out) for c, (code, out, _) in done if code != 0]
     failed = names_in([out for _, out in bad])
-    silent = [(c, out) for c, out in bad if not FAILED.search(out)]   # killed or crashed without FAIL/ERROR: nothing to retry
+    # killed or crashed without FAIL/ERROR: nothing to retry; a hung test too — its retry would hang as long again
+    silent = [(c, out) for c, out in bad if not FAILED.search(out) or HUNG.search(out)]
     note = ""
     other = [n for n in failed if not n.startswith(FLAKY)]
     slow = sum(sec for c, (code, _, sec) in done if code != 0 and not c[0].startswith(FLAKY))   # what their retry may take

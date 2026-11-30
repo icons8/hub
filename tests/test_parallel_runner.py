@@ -814,10 +814,11 @@ class Runner(unittest.TestCase):
 
         def spawn(argv, **kw):
             argvs.append(argv)
-            return mock.Mock(returncode=0, stdout="Ran 1 test\n\nOK", stderr="")
+            return mock.Mock(returncode=0, stdout=io.BytesIO(), stderr=io.BytesIO(b"Ran 1 test\n\nOK\n"),
+                             wait=mock.Mock(return_value=0))
         runner.TIMES = os.path.join(self.dir, "times.json")
         self.addCleanup(setattr, runner, "PREFIX", None)
-        with mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": conf}), mock.patch.object(runner.subprocess, "run", spawn), \
+        with mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": conf}), mock.patch.object(runner.subprocess, "Popen", spawn), \
                 contextlib.redirect_stdout(io.StringIO()):
             code = runner.main(["x"], run=runner.run, names_of=names_of)
         self.assertEqual(code, 0)
@@ -835,6 +836,93 @@ class Runner(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("cmd", out)
         self.assertIn("Ran 1 test", out)
+
+    HANGS = ("import os, subprocess, sys, time, unittest\n"   # a real test module: hangs in a test and in a class tear-down
+             "class A(unittest.TestCase):\n"
+             "    def test_before(self):\n"
+             "        pass\n"
+             "    def test_hangs(self):\n"
+             "        c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+             "        open(os.environ['FAKE_CHILD'], 'w').write(str(c.pid))\n"
+             "        time.sleep(60)\n"   # portable: the hang itself, the runner must not wait it out
+             "    def test_after(self):\n"
+             "        \"\"\"A docstring: -v prints its first line after the name.\"\"\"\n"
+             "class B(unittest.TestCase):\n"
+             "    @classmethod\n"
+             "    def tearDownClass(cls):\n"
+             "        time.sleep(60)\n"   # portable: the hang itself
+             "    def test_one(self):\n"
+             "        pass\n"
+             "class C(unittest.TestCase):\n"
+             "    def test_two(self):\n"
+             "        pass\n"
+             "class D(unittest.TestCase):\n"   # each part under the limit, the two together over it
+             "    @classmethod\n"
+             "    def tearDownClass(cls):\n"
+             "        time.sleep(float(os.environ['FAKE_PART']))\n"   # portable: a tear-down's own work
+             "    def test_long(self):\n"
+             "        time.sleep(float(os.environ['FAKE_PART']))\n")   # portable: a test's own work
+
+    def hung_run(self, names, limit=2):
+        """The chunk runner over the real module above at a limit of `limit` s; its output."""
+        import tempfile
+        from unittest import mock
+        from tests.waiting import slow
+        folder = tempfile.mkdtemp()
+        with open(os.path.join(folder, "hung_case_fixture.py"), "w", encoding="utf-8") as f:
+            f.write(self.HANGS)
+        self.child = os.path.join(folder, "child.pid")
+        env = {**runner.ENV, "PYTHONPATH": folder, "FAKE_CHILD": self.child, "FAKE_PART": f"{3 * slow():g}"}
+        with mock.patch.dict(runner.ENV, {"HUB_TEST_CASE_SECONDS": f"{limit * slow():g}"}):
+            return runner._run([f"hung_case_fixture.{n}" for n in names], env)
+
+    def test_a_hung_test_is_red_with_its_name_and_the_tests_after_it_still_run(self):
+        # 17.11: one page test waited 30+ min at ~28 s of CPU; the run held the machine's test lock all that time and
+        # fifteen runs queued behind it
+        from tests.fakes.procs import alive
+        from tests.waiting import until
+        rc, out, _ = self.hung_run(["A.test_before", "A.test_hangs", "A.test_after"])
+        self.assertEqual(rc, 1)
+        self.assertRegex(out, r"(?m)^HUNG: test_hangs \(hung_case_fixture\.A\.test_hangs\) — over [\d.]+ s without a result")
+        self.assertIn("Ran 2 tests until the stop", out)   # test_before and the hung one
+        self.assertIn("A docstring: -v prints its first line after the name. ... ok", out)   # test_after, in a new process
+        self.assertEqual(sum(int(n) for n in runner.RAN.findall(out)), 3)
+        with open(self.child) as f:
+            pid = int(f.read())
+        self.assertTrue(until(lambda: not alive(pid)), "the hung test's child outlived the stop")
+
+    def test_a_hang_after_a_test_names_the_test_it_came_after(self):
+        rc, out, _ = self.hung_run(["B.test_one", "C.test_two"])
+        self.assertEqual(rc, 1)
+        self.assertIn("HUNG: after test_one (hung_case_fixture.B.test_one) (a set-up or tear-down of its class or module)", out)
+        self.assertIn("test_two (hung_case_fixture.C.test_two) ... ok", out)
+
+    def test_a_result_restarts_the_limit_so_a_long_test_and_its_tear_down_are_not_hung(self):
+        rc, out, _ = self.hung_run(["D.test_long"], limit=4)   # 3 s of the test, then 3 s of its class's tear-down
+        self.assertNotIn("HUNG", out)
+        self.assertEqual(rc, 0, out[-400:])
+
+    def test_a_run_with_a_hung_test_is_red_and_retries_nothing(self):
+        # a retry of a hung test would hang as long again; a red next to it does not make the run green on its retry
+        def run(names):
+            if names[0] == "tests.test_b.B.test_x":
+                return 1, ("test_x (tests.test_b.B.test_x) ... \nHUNG: test_x (tests.test_b.B.test_x) — over 300 s without "
+                           "a result; its process was stopped\n" + fail("tests.test_web_e2e.P.test_y")[1]), 0.1
+            return 0, f"Ran {len(names)} tests\n\nOK", 0.1
+        code, calls, out = self.go(run)
+        self.assertEqual(code, 1)
+        self.assertEqual(sorted(n for c in calls for n in c), sorted(NAMES))   # each test once: no retry
+        self.assertIn("HUNG: test_x", out)
+
+    def test_the_limit_of_one_test_from_the_environment(self):
+        from unittest import mock
+        for value, limit in ((None, runner.CASE_SECONDS), ("45", 45), ("2.5", 2.5), ("0", 0), ("-1", runner.CASE_SECONDS),
+                             ("abc", runner.CASE_SECONDS), ("", runner.CASE_SECONDS), ("nan", runner.CASE_SECONDS)):
+            env = {k: v for k, v in runner.ENV.items() if k != runner.CASE_ENV}
+            if value is not None:
+                env[runner.CASE_ENV] = value
+            with self.subTest(value=value), mock.patch.dict(runner.ENV, env, clear=True):
+                self.assertEqual(runner.case_seconds(), limit)
 
     def test_a_test_named_without_the_tests_package_is_that_test_not_its_whole_module(self):
         # 2026-11-03: `tools/test.py test_platforms.Class.test` did not load, and each such name became the whole module

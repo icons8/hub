@@ -31,9 +31,20 @@
 //   {"rclick": "<css>"} — right click   {"press": "<css>", "ms": 650} — long finger press (touch)
 //   {"touch": true} — the page as on a touch screen (pointer: coarse, hover: none); false — the mouse again
 //   {"cpu": 6} — the page's CPU 6 times slower (as under machine load); 1 — normal, at the end of the steps — by itself
-// Prints a JSON list of results; a step error — exit code 1.
+// Prints a JSON list of results; a step error — exit code 1. A CDP call with no answer within CALL_MS (env
+// HUB_TEST_CDP_CALL_MS) is an error "timed out waiting for <method>" — exit code 1 with the steps done so far: a page
+// that stopped answering does not hold the test, and an "until" waits at most its ms plus one call.
 const [port, stepsJson] = process.argv.slice(2);
+const CALL_MS = Number(process.env.HUB_TEST_CDP_CALL_MS) || 40000;   // under the 60 s of the tests' own wait for the helper
+const out = [];
+const timedOut = (what) => setTimeout(() => {
+  out.push({ ok: false, error: `timed out waiting for ${what} (${CALL_MS} ms)` });
+  console.log(JSON.stringify(out));
+  process.exit(1);
+}, CALL_MS);
+let fuse = timedOut("the tab list");
 const tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+clearTimeout(fuse);
 const ws = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
 let id = 0;
 const wait = new Map();
@@ -44,8 +55,14 @@ ws.onmessage = (m) => {
   else if (d.method === "Runtime.exceptionThrown") errs.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
   else if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") errs.push(d.params.args.map((a) => a.value || a.description).join(" "));
 };
+fuse = timedOut("the tab's socket");
 await new Promise((r) => (ws.onopen = r));
-const send = (method, params = {}) => new Promise((r) => { const i = ++id; wait.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+clearTimeout(fuse);
+const send = (method, params = {}) => new Promise((r) => {
+  const i = ++id, fuse = timedOut(method);
+  wait.set(i, (d) => { clearTimeout(fuse); r(d); });
+  ws.send(JSON.stringify({ id: i, method, params }));
+});
 // headless Chrome puts a download attachment into ~/Downloads of whoever runs the tests — do not download
 await send("Page.setDownloadBehavior", { behavior: "deny" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -58,7 +75,6 @@ const dark = await js("matchMedia('(prefers-color-scheme: dark)').matches");
 await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
 for (const end = Date.now() + 2000; dark && Date.now() < end && await js("document.getAnimations().some((a) => a instanceof CSSTransition)");) await sleep(50);
 const text = async () => (await js("document.querySelector('main') ? document.querySelector('main').innerText : ''")) ?? "";
-const out = [];
 // a point on the element (fraction f of its height); show — first scroll it into view (if visible — do not move: a drag
 // target found before scrolling will not go off the edge)
 const spot = (sel, f = 0.5, show = false) => js(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n) return null;

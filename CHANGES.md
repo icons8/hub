@@ -5,6 +5,14 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-11-30
+- For those who run core tests: one hung test no longer holds `tools/test.py` and the machine's test lock until someone
+  stops it by hand. A test with no result after 300 s is stopped with what it started, the run goes on with the rest of
+  its chunk, and ends red with the line `HUNG: <test> — over 300 s without a result` (no retry: it would hang as long
+  again). Another limit: `HUB_TEST_CASE_SECONDS=<seconds>`, `0` — none (a test under a debugger). In the page tests a
+  tab that stops answering is a red step `timed out waiting for <call>` after 40 s (`HUB_TEST_CDP_CALL_MS`) instead of
+  a silent wait. No restart needed.
+
 ## 2026-11-29
 - The app for Intel Macs now carries the same `cryptography` library as the other platforms (50.0.2 with OpenSSL
   4.0.3) instead of 48.0.1, which has known advisories (in parts the hub does not call: PKCS#7 decryption and X.509
