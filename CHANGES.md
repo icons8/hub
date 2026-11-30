@@ -5,6 +5,15 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-11-30
+
+- Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
+  in the chat header instead of the green "idle", in the row tooltip (with why, next to the session's own caption) and on
+  the second line of the detailed list, before the preview of the last answer, which stays. The row keeps its status dot.
+  A session that waits for your answer keeps its own status. The page does not say when it resumes: the hub continues
+  such a session by itself when it knows the reset time, otherwise on your next message or "Continue", as before.
+  No restart needed: reload the page.
+
 ## 2026-11-29
 - The app for Intel Macs now carries the same `cryptography` library as the other platforms (50.0.2 with OpenSSL
   4.0.3) instead of 48.0.1, which has known advisories (in parts the hub does not call: PKCS#7 decryption and X.509
