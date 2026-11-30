@@ -6424,6 +6424,7 @@
   "other": "{sender}: ще {count}"
  },
  "web.push.connect": "Підключити {tool}?",
+ "web.push.edits": "Редагує {file}",
  "web.push.hours": {
   "few": "{count} год",
   "many": "{count} год",
@@ -6440,7 +6441,10 @@
  "web.push.more": "(+{count})",
  "web.push.now": "Зараз.",
  "web.push.now_due": "Зараз: до {due}.",
+ "web.push.opens": "Відкриває {host}",
+ "web.push.reads": "Читає {file}",
  "web.push.reminder": "Чекає відповіді {time}: {body}",
+ "web.push.searches": "Шукає {query}",
  "web.push.waits": "{session} чекає на вашу відповідь",
  "web.quote.bar": "Дії з виділеним",
  "web.quote.copy": "Копіювати",

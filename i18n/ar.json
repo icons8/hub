@@ -6602,6 +6602,7 @@
   "zero": "{sender}: {count} أخرى"
  },
  "web.push.connect": "ربط {tool}؟",
+ "web.push.edits": "تعدّل {file}",
  "web.push.hours": {
   "few": "{count} س",
   "many": "{count} س",
@@ -6622,7 +6623,10 @@
  "web.push.more": "(+{count})",
  "web.push.now": "الآن.",
  "web.push.now_due": "الآن: قبل {due}.",
+ "web.push.opens": "تفتح {host}",
+ "web.push.reads": "تقرأ {file}",
  "web.push.reminder": "بانتظار الرد منذ {time}: {body}",
+ "web.push.searches": "تبحث عن {query}",
  "web.push.waits": "{session} بانتظار ردك",
  "web.quote.bar": "إجراءات على النص المحدد",
  "web.quote.copy": "نسخ",

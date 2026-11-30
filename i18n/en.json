@@ -6032,6 +6032,7 @@
   "other": "{sender}: {count} more"
  },
  "web.push.connect": "Connect {tool}?",
+ "web.push.edits": "Edits {file}",
  "web.push.hours": {
   "one": "{count} h",
   "other": "{count} h"
@@ -6044,7 +6045,10 @@
  "web.push.more": "(+{count})",
  "web.push.now": "Now.",
  "web.push.now_due": "Now: by {due}.",
+ "web.push.opens": "Opens {host}",
+ "web.push.reads": "Reads {file}",
  "web.push.reminder": "Waiting {time}: {body}",
+ "web.push.searches": "Searches for {query}",
  "web.push.waits": "{session} is waiting for your answer",
  "web.schedule.by_core": "the core",
  "web.schedule.by_hub": "the hub",

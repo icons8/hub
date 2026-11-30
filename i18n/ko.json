@@ -6157,6 +6157,7 @@
   "other": "{sender}: {count}개 더"
  },
  "web.push.connect": "{tool}을(를) 연결할까요?",
+ "web.push.edits": "{file} 편집 중",
  "web.push.hours": {
   "other": "{count}시간"
  },
@@ -6167,7 +6168,10 @@
  "web.push.more": "(+{count})",
  "web.push.now": "지금.",
  "web.push.now_due": "지금: {due}까지.",
+ "web.push.opens": "{host} 여는 중",
+ "web.push.reads": "{file} 읽는 중",
  "web.push.reminder": "{time} 대기 중: {body}",
+ "web.push.searches": "{query} 검색 중",
  "web.push.waits": "{session}이(가) 답변을 기다리고 있습니다",
  "web.quote.bar": "선택한 텍스트 작업",
  "web.quote.copy": "복사",

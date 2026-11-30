@@ -6157,6 +6157,7 @@
   "other": "{sender}: ほかに {count} 件"
  },
  "web.push.connect": "{tool} を接続しますか?",
+ "web.push.edits": "{file} を編集中",
  "web.push.hours": {
   "other": "{count} 時間"
  },
@@ -6167,7 +6168,10 @@
  "web.push.more": "(+{count})",
  "web.push.now": "今すぐ。",
  "web.push.now_due": "今すぐ: {due} まで。",
+ "web.push.opens": "{host} を開いています",
+ "web.push.reads": "{file} を読み込み中",
  "web.push.reminder": "{time} 待機中: {body}",
+ "web.push.searches": "{query} を検索中",
  "web.push.waits": "{session} が回答を待っています",
  "web.quote.bar": "選択テキストの操作",
  "web.quote.copy": "コピー",

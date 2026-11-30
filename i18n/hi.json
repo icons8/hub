@@ -6246,6 +6246,7 @@
   "other": "{sender}: {count} और"
  },
  "web.push.connect": "{tool} कनेक्ट करें?",
+ "web.push.edits": "{file} संपादित कर रहा है",
  "web.push.hours": {
   "one": "{count} घं",
   "other": "{count} घं"
@@ -6258,7 +6259,10 @@
  "web.push.more": "(+{count})",
  "web.push.now": "अभी।",
  "web.push.now_due": "अभी: {due} तक।",
+ "web.push.opens": "{host} खोल रहा है",
+ "web.push.reads": "{file} पढ़ रहा है",
  "web.push.reminder": "{time} से प्रतीक्षा: {body}",
+ "web.push.searches": "{query} खोज रहा है",
  "web.push.waits": "{session} आपके उत्तर की प्रतीक्षा में है",
  "web.quote.bar": "चयनित टेक्स्ट पर कार्रवाइयाँ",
  "web.quote.copy": "कॉपी करें",

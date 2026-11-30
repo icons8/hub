@@ -6246,6 +6246,7 @@
   "other": "{sender}: {count} tane daha"
  },
  "web.push.connect": "{tool} bağlansın mı?",
+ "web.push.edits": "Düzenleniyor: {file}",
  "web.push.hours": {
   "one": "{count} sa",
   "other": "{count} sa"
@@ -6258,7 +6259,10 @@
  "web.push.more": "(+{count})",
  "web.push.now": "Hemen.",
  "web.push.now_due": "Hemen: son tarih {due}.",
+ "web.push.opens": "Açılıyor: {host}",
+ "web.push.reads": "Okunuyor: {file}",
  "web.push.reminder": "Bekliyor ({time}): {body}",
+ "web.push.searches": "Aranıyor: {query}",
  "web.push.waits": "{session} yanıtınızı bekliyor",
  "web.quote.bar": "Seçili metinle işlemler",
  "web.quote.copy": "Kopyala",

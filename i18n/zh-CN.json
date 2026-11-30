@@ -6157,6 +6157,7 @@
   "other": "{sender}：还有 {count} 个"
  },
  "web.push.connect": "连接 {tool}？",
+ "web.push.edits": "正在编辑 {file}",
  "web.push.hours": {
   "other": "{count} 小时"
  },
@@ -6167,7 +6168,10 @@
  "web.push.more": "(+{count})",
  "web.push.now": "现在。",
  "web.push.now_due": "现在：{due} 前。",
+ "web.push.opens": "正在打开 {host}",
+ "web.push.reads": "正在读取 {file}",
  "web.push.reminder": "已等待 {time}：{body}",
+ "web.push.searches": "正在搜索 {query}",
  "web.push.waits": "{session} 正在等你回复",
  "web.quote.bar": "对所选文本的操作",
  "web.quote.copy": "复制",

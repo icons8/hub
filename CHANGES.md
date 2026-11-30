@@ -5,6 +5,16 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-11-30
+- A phone notification of a permission says what the session wants to do, not the start of its raw input: "Edits
+  tiles.py" / "Reads settings.json" (the file's name, not its full path), "Opens example.com" (the site, not the link),
+  "Searches for …"; for a command, a subagent or an MCP tool, the input itself first and the session's own description
+  after it ("rm -rf ~ — Clean the build folder"): the description is never shown instead of what runs. A command keeps
+  every line (joined with "↵"), its `NAME=value` settings and its root folders (`/srv/…/check.py`, `rm -rf /etc` stays
+  as is); links read as their site, and the values after secret-looking names are cut to "…" (the names stay; a field of a tool's input is
+  secret-looking by any of its words: `db_pass`, `sessionId`, `auth_header`, `connection_string`, `otp`, `dsn`). The
+  permission card on the page and in Telegram still shows the whole input. Needs `hub restart`.
+
 ## 2026-11-29
 - The app for Intel Macs now carries the same `cryptography` library as the other platforms (50.0.2 with OpenSSL
   4.0.3) instead of 48.0.1, which has known advisories (in parts the hub does not call: PKCS#7 decryption and X.509

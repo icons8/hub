@@ -6261,6 +6261,7 @@
   "other": "{sender}: mais {count}"
  },
  "web.push.connect": "Conectar {tool}?",
+ "web.push.edits": "Edita {file}",
  "web.push.hours": {
   "one": "{count} h",
   "other": "{count} h"
@@ -6273,7 +6274,10 @@
  "web.push.more": "(+{count})",
  "web.push.now": "Agora.",
  "web.push.now_due": "Agora: até {due}.",
+ "web.push.opens": "Abre {host}",
+ "web.push.reads": "Lê {file}",
  "web.push.reminder": "Aguardando há {time}: {body}",
+ "web.push.searches": "Pesquisa {query}",
  "web.push.waits": "{session} aguarda sua resposta",
  "web.quote.bar": "Ações com o texto selecionado",
  "web.quote.copy": "Copiar",

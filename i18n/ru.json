@@ -6206,6 +6206,7 @@
   "other": "{sender}: ещё {count}"
  },
  "web.push.connect": "Подключить {tool}?",
+ "web.push.edits": "Изменяет {file}",
  "web.push.hours": {
   "one": "{count} ч",
   "few": "{count} ч",
@@ -6222,7 +6223,10 @@
  "web.push.more": "(+{count})",
  "web.push.now": "Сейчас.",
  "web.push.now_due": "Сейчас: до {due}.",
+ "web.push.opens": "Открывает {host}",
+ "web.push.reads": "Читает {file}",
  "web.push.reminder": "Ждёт ответа {time}: {body}",
+ "web.push.searches": "Ищет {query}",
  "web.push.waits": "{session} ждёт ответа",
  "web.schedule.by_core": "ядро",
  "web.schedule.by_hub": "хаб",
