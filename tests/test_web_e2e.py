@@ -110,7 +110,7 @@ class PageInChrome(test_web.WebTest):
         if self.zone:   # its step goes first and is not among the results: the steps keep their numbers
             steps = ({"tz": self.zone}, *steps)
         r = subprocess.run(["node", CDP, str(self.cdp), json.dumps(list(steps))], capture_output=True, text=True,
-                           encoding="utf-8", timeout=60)   # node writes UTF-8; Windows' default code page garbles the page's text
+                           encoding="utf-8", **waiting.steps_helper())   # node writes UTF-8; Windows' default code page garbles the page's text
         self.assertEqual(r.returncode, 0, f"step failed: {r.stdout}\nscreen:\n{r.stderr[:1500]}")
         got = json.loads(r.stdout)
         return got[1:] if self.zone else got
