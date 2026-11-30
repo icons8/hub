@@ -14660,6 +14660,68 @@ class PageInChrome(test_web.WebTest):
         self.assertIn("idle0", nodes)
         self.assertEqual(quiet, [])
 
+    def test_flow_now_draws_a_dot_as_big_and_bright_as_its_last_signal_is_recent(self):
+        # owner request: a session's dot shows how long ago it was used — one that just spoke is big and bright, the
+        # longer ago its last signal the smaller and dimmer the dot, down to the empty ring of a quiet one (no signal in
+        # the window at all). Only "Now": a replay of a period draws everyone full and lets the glow show the recent
+        import time as _t
+        self.ev("session.requested", "hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
+        self.ev("session.started", "hub", session_id="s-h")
+        ages = {"fresh": 30, "mid": 7 * 60, "old": 13 * 60, "silent": 25 * 60,   # seconds since the last message
+                "agent-fresh": 30, "agent-old": 13 * 60}
+        for name in ages:
+            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w", **({"role": "agent"} if name.startswith("agent") else {}))
+            self.ev("session.started", name, session_id=f"s-{name}")
+        t = _t.time()
+        for name, age in ages.items():
+            self.j.append("message.received", None, {"to": name, "text": "m", "channel": "cli", "owner": True}, ts=t - age)
+        R = "window.__flowRec"
+        # the radii the canvas really fills at each dot, not only what the page reports: the dot's fill is the only
+        # arc at its center with a plain color (the glow is a gradient, a ring is a stroke)
+        drawn = ("(() => { const ctx = document.querySelector('.flow canvas').getContext('2d'); const names = %s; "
+                 "const at = Object.fromEntries(names.map((n) => [n, %s.at(n)])); const arc = ctx.arc, fill = ctx.fill, stroke = ctx.stroke; "
+                 "let cur = null; const out = {}; ctx.arc = function (x, y, r, ...a) { cur = { x, y, r }; return arc.call(this, x, y, r, ...a); }; "
+                 "ctx.fill = function (...a) { if (cur && typeof this.fillStyle === 'string') for (const n of names) "
+                 "if (Math.hypot(cur.x - at[n].x, cur.y - at[n].y) < 0.01) out[n] = { r: cur.r, alpha: this.globalAlpha, ring: false }; return fill.apply(this, a); }; "
+                 "ctx.stroke = function (...a) { if (cur && !this.getLineDash().length) for (const n of names) "
+                 "if (Math.hypot(cur.x - at[n].x, cur.y - at[n].y) < 0.01 && !out[n]) out[n] = { r: cur.r, alpha: this.globalAlpha, ring: true }; return stroke.apply(this, a); }; "
+                 "try { %s.step(16); } finally { ctx.arc = arc; ctx.fill = fill; ctx.stroke = stroke; } return out; })()"
+                 % (json.dumps(list(ages)), R, R))
+        got = self.flow_open({"eval": f"({R}.step(16), [{R}.quiet(), Object.fromEntries({json.dumps(list(ages))}.map((n) => [n, {R}.dot(n)]))])"},
+                             {"eval": drawn},
+                             {"eval": f"({R}.mode('h1'), 1)"}, {"sleep": 800},
+                             {"eval": f"({R}.step(16), [{R}.quiet(), Object.fromEntries({json.dumps(list(ages))}.map((n) => [n, {R}.dot(n)]))])"})
+        drawn = got[-4]["eval"]                                          # what the canvas really filled
+        self.assertGreater(drawn["fresh"]["r"], drawn["mid"]["r"], drawn)   # the older the last signal, the smaller the dot
+        self.assertGreater(drawn["mid"]["r"], drawn["old"]["r"], drawn)
+        self.assertGreater(drawn["fresh"]["alpha"], drawn["old"]["alpha"], drawn)
+        quiet, dots = got[-5]["eval"]
+        self.assertEqual(quiet, ["silent"])
+        full = dots["fresh"]["full"]
+        self.assertEqual(dots["fresh"]["r"], full)                      # just spoke — full size and brightness
+        self.assertEqual(dots["fresh"]["alpha"], 1)
+        self.assertGreater(dots["fresh"]["r"], dots["mid"]["r"])        # the older the last signal, the smaller and dimmer
+        self.assertGreater(dots["mid"]["r"], dots["old"]["r"])
+        self.assertGreater(dots["fresh"]["alpha"], dots["mid"]["alpha"])
+        self.assertGreater(dots["mid"]["alpha"], dots["old"]["alpha"])
+        self.assertGreaterEqual(dots["old"]["r"], 2)                     # still a dot one can point at
+        self.assertGreaterEqual(dots["old"]["alpha"], 0.75)              # a grey dot keeps the 3:1 contrast to the page
+        self.assertLess(dots["agent-old"]["r"], dots["agent-fresh"]["r"])  # an agent's green only shrinks: it is near 3:1 as it is
+        self.assertEqual((dots["agent-old"]["alpha"], dots["agent-fresh"]["alpha"]), (1, 1))
+        self.assertAlmostEqual(dots["silent"]["r"], full * 0.65)          # quiet: the smallest size and dimness, no fill
+        self.assertEqual(dots["silent"]["alpha"], 0.75, dots)
+        self.assertTrue(dots["silent"]["ring"])
+        for name in ("fresh", "mid", "old"):                             # the canvas fills exactly these
+            self.assertFalse(drawn[name]["ring"], (name, drawn))
+            self.assertAlmostEqual(drawn[name]["r"], dots[name]["r"], places=2, msg=name)
+            self.assertAlmostEqual(drawn[name]["alpha"], dots[name]["alpha"], places=2, msg=name)
+        self.assertTrue(drawn["silent"]["ring"], drawn)
+        self.assertAlmostEqual(drawn["silent"]["r"], dots["silent"]["r"] - 0.25, places=2)
+        self.assertAlmostEqual(drawn["silent"]["alpha"], 0.75, places=2)     # the ring is as dim as the window's edge
+        quiet, dots = got[-1]["eval"]                                    # a replay: everyone full, no quiet dots
+        self.assertEqual(quiet, [])
+        self.assertEqual({n: (d["r"], d["alpha"], d["ring"]) for n, d in dots.items()}, {n: (d["full"], 1, False) for n, d in dots.items()})
+
     def test_flow_a_quiet_dot_is_named_when_pointed_at(self):
         self.big_flow_hub(active=3, idle=2, executors=0)
         R = "window.__flowRec"
@@ -14692,8 +14754,9 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(reads, 0)
 
     def test_flow_a_quiet_dot_is_an_empty_ring_the_size_of_a_dot_and_a_touch_names_it(self):
-        # a quiet session is a session, not dust: the size of any other dot, an empty ring in the full dot colour (a
-        # graphic of 3:1 to the page), and on a phone a touch near it shows its name before anything opens
+        # a quiet session is a session, not dust: the size of a dot at the edge of the window (the smallest), an empty
+        # ring in the dot colour at the dimness of that edge (a graphic of 3:1 to the page), and on a phone a touch near
+        # it shows its name before anything opens
         self.big_flow_hub(active=3, idle=2, executors=0)
         R = "window.__flowRec"
         ink = ("((c, d) => (id, dx) => { const p = " + R + ".at(id); "
@@ -14703,12 +14766,14 @@ class PageInChrome(test_web.WebTest):
                "const o = {clientX: r.left + p.x + 15, clientY: r.top + p.y + 15, bubbles: true, pointerType: 'touch'}; "
                "c.dispatchEvent(new PointerEvent('pointerdown', o)); c.dispatchEvent(new MouseEvent('click', o)); "
                f"{R}.step(16); return [location.hash, {R}.tip()?.[0], {R}.labels().some((b) => b.id === 'idle1')]; }})()")
-        got = self.flow_open({"eval": f"({R}.step(16), [({ink})('idle1', 0), ({ink})('idle1', 3), ({ink})('act1', 0), ({ink})('act1', 3)])"},
+        got = self.flow_open({"eval": f"({R}.step(16), [({ink})('idle1', 0), ({ink})('idle1', 2), ({ink})('idle1', 4), ({ink})('act1', 0), {R}.dot('idle1').r])"},
                              {"eval": tap})
-        hole, rim, full, edge = got[-2]["eval"]
+        hole, rim, out, full, r = got[-2]["eval"]
+        self.assertAlmostEqual(r, 4 * 0.65)               # the smallest dot: the edge of the window
         self.assertEqual(hole, 0, got[-2]["eval"])        # nothing inside the ring
-        self.assertGreater(rim, 200, got[-2]["eval"])     # the ring is where the edge of a dot is, and it is not pale
-        self.assertGreater(min(full, edge), 200, got[-2]["eval"])
+        self.assertGreater(rim, 150, got[-2]["eval"])     # the ring is where the edge of the smallest dot is, and it is not pale (0.75 of the colour)
+        self.assertEqual(out, 0, got[-2]["eval"])         # and nothing where the edge of a full dot was
+        self.assertGreater(full, 200, got[-2]["eval"])
         self.assertEqual(got[-1]["eval"], ["#/flow", "idle1", True])
 
     def test_flow_expanded_executors_names_stand_apart_and_the_tip_covers_none_of_them(self):

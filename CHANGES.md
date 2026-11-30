@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-11-30
+- Page, "Flow", "Now": a session's dot shows how long ago it was used. One that spoke in the last two minutes is at full
+  size and brightness; the older its last signal, the smaller and dimmer the dot, down to the empty ring of a quiet one
+  (nothing in the last 15 minutes) — now of that smallest size and dimness too. A grey dot never gets dimmer than 3:1
+  to the page; an agent's green only shrinks. The hub, "You", a working session and one with a question stay full; a
+  replay of a period draws everyone full as before. A page reload is enough; no restart needed.
+
 ## 2026-11-29
 - The app for Intel Macs now carries the same `cryptography` library as the other platforms (50.0.2 with OpenSSL
   4.0.3) instead of 48.0.1, which has known advisories (in parts the hub does not call: PKCS#7 decryption and X.509
