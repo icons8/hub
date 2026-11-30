@@ -88,14 +88,15 @@ def asks_more(answers):
 
 def _picks(value, labels):
     """value is one option's label or several joined as the page joins them (", "); a label may hold a comma itself."""
-    return value in labels or any(value.startswith(lab + ", ") and _picks(value[len(lab) + 2:], labels) for lab in labels)
+    return value in labels or any(value.startswith(lab + ", ") and _picks(value[len(lab) + 2:], labels)
+                                  for lab in labels)
 
 
 def own_words(ask, answers):
     """The owner answered card ask in their own words: some answer is none of its options (a pick of one or several, as
     the page sends it) and not "Need more context" — a question, a remark, a pick with a comment. A decline or a
-    closed card has no answers. An answer not keyed by one of its questions (words in the chat) is held against all of
-    its options."""
+    closed card has no answers, and a question with no options is answered in words. An answer not keyed by one of
+    its questions (words in the chat) is held against all of its options."""
     qs = (ask.get("input") or {}).get("questions") or []
     labels_of = lambda q: {o["label"] for o in q.get("options") or [] if isinstance(o, dict) and o.get("label")}
     every = set().union(*map(labels_of, qs))
@@ -104,7 +105,7 @@ def own_words(ask, answers):
         if words in more_forms():
             continue
         labels = next((labels_of(q) for q in qs if q.get("question") == key), every)
-        if not _picks(words, labels):
+        if labels and not _picks(words, labels):   # a question with no options asks for words
             return True
     return False
 

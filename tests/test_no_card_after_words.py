@@ -233,6 +233,9 @@ class OwnWords(unittest.TestCase):
             with self.subTest(answers=answers):
                 self.assertTrue(owner.own_words(ask, answers))
 
+    def test_a_question_with_no_options_asks_for_words(self):
+        self.assertFalse(owner.own_words({"input": {"questions": [{"question": "q"}]}}, {"q": "publish"}))
+
     def test_a_label_with_a_comma_is_one_pick(self):
         ask = {"input": {"questions": [{"question": "q", "options": [{"label": "Yes, now"}, {"label": "Later"}]}]}}
         self.assertFalse(owner.own_words(ask, {"q": "Yes, now"}))
