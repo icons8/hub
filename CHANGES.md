@@ -25,6 +25,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   restart needed — thanks: @visualpharm
 - On Windows a mini-hub that writes a file with a relative path after `cd C:/…` outside its folder now
   gets the hint to write the full path, as on macOS and Linux, instead of a bare refusal. Needs `hub restart`
+- A video asked for as a thumbnail (`/api/file?path=…&w=…`, the way pictures are asked for at a smaller size) comes
+  as its first frame, a still picture, instead of the whole video, when the hub has `ffmpeg` (the one voice messages
+  use: the app's own or the one on the system); without it the video comes as before. Needs `hub restart`.
 
 ## 2026-11-30
 - A client's "Sign in" for an MCP server from the confirm list (`mcp_login_confirm`) can now tell "the owner must

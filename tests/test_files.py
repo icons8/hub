@@ -639,6 +639,53 @@ class FilesTest(unittest.TestCase):
             # a scale out of time refuses that width only: another width of the same picture is still made
             self.assertTrue(server.thumbnail(state, fast_after, 960))
 
+    def test_poster_only_of_a_video_container(self):
+        """A video's poster (thumbnail with the hub's ffmpeg): only a video by its name whose content is an mp4/mov
+        (ftyp) or webm/mkv (EBML), with that demuxer named to ffmpeg; a playlist or any other text named .mp4, an audio
+        file with the same box and a video without an ffmpeg given run nothing."""
+        state = os.path.join(self.dir, "state")
+        runs = []
+
+        def fake(cmd, **_):
+            runs.append(cmd)
+            with open(cmd[-1], "wb") as f:
+                f.write(b"\xff\xd8\xff frame")
+            return subprocess.CompletedProcess(cmd, 0, b"", b"")
+
+        def put(name, data):
+            path = os.path.join(self.dir, name)
+            with open(path, "wb") as f:
+                f.write(data)
+            return path
+        mp4 = put("a.mp4", b"\0\0\0\x18ftypisom" + b"0" * 100)
+        webm = put("b.webm", b"\x1a\x45\xdf\xa3" + b"0" * 100)
+        with mock.patch.object(files_server.subprocess, "run", side_effect=fake), \
+                mock.patch.object(files_server.shutil, "which", return_value=None):
+            self.assertTrue(files_server.thumbnail(state, mp4, 240, "/x/ffmpeg")[0].endswith(".jpg"))
+            self.assertTrue(files_server.thumbnail(state, webm, 240, "/x/ffmpeg"))
+            self.assertEqual([r[r.index("-f") + 1] for r in runs], ["mov", "matroska"])
+            for path in (put("list.mp4", b"#EXTM3U\nhttp://example.com/x.ts\n"),
+                         put("song.m4a", b"\0\0\0\x18ftypM4A " + b"0" * 100)):
+                self.assertIsNone(files_server.thumbnail(state, path, 240, "/x/ffmpeg"))
+            self.assertIsNone(files_server.thumbnail(state, put("c.mp4", b"\0\0\0\x18ftypisom1"), 240, None))
+            self.assertEqual(len(runs), 2)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_poster_of_a_real_video(self):
+        """With a real ffmpeg: the poster is a jpeg of the first frame, as wide as asked and never wider than the video."""
+        ff = shutil.which("ffmpeg")
+        clip = os.path.join(self.dir, "clip.mp4")
+        subprocess.run([ff, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=5:duration=1",
+                        "-pix_fmt", "yuv420p", "-y", clip], check=True, capture_output=True, timeout=60)
+        state = os.path.join(self.dir, "state")
+        for w, want in ((240, 240), (960, 640)):
+            out, _ = files_server.thumbnail(state, clip, w, ff)
+            with open(out, "rb") as f:
+                data = f.read()
+            self.assertTrue(data.startswith(b"\xff\xd8\xff"))
+            sof = re.search(rb"\xff[\xc0-\xc2]..\x08(..)(..)", data, re.S)   # the frame header: precision, height, width
+            self.assertEqual(int.from_bytes(sof.group(2), "big"), want)
+
     @unittest.skipUnless(shutil.which("sips"), "needs sips (macOS)")
     def test_thumbnail_of_a_transparent_picture_keeps_its_transparency(self):
         """A picture with an alpha channel (a window screenshot with its shadow, a logo) is scaled to a png: a jpeg has

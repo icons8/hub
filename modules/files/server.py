@@ -206,6 +206,50 @@ def raster(real):
         or head[4:8] == b"ftyp" and head[8:12] in (b"heic", b"heix", b"mif1", b"msf1")
 
 
+def container(real):
+    """The ffmpeg demuxer for the file's CONTENT when it is a video container a poster is taken from (mp4/mov: `ftyp`;
+    webm/mkv: EBML), else None. The demuxer is named to ffmpeg rather than guessed by it: a file named x.mp4 that is a
+    playlist or a concat list would otherwise make it open other files."""
+    try:
+        with open(real, "rb") as f:
+            head = f.read(12)
+    except OSError:
+        return None
+    return "mov" if head[4:8] == b"ftyp" else "matroska" if head[:4] == b"\x1a\x45\xdf\xa3" else None
+
+
+def _frame(ff, demuxer, real, st, w, stem, none, folder):
+    """thumbnail()'s poster run for a video, in a slot: (copy, st) or None. The copy is `<stem>.jpg`, the first frame
+    no wider than w (never enlarged). A frame that cannot be taken (no video stream, a broken file) is remembered once in
+    `<key>.none` as `x`; out of time — `late`, for THUMB_RETRY."""
+    tmp = f"{stem}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        try:
+            done = subprocess.run([ff, "-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file",
+                                   "-f", demuxer, "-i", "file:" + real, "-map", "0:v:0", "-frames:v", "1",
+                                   "-vf", f"scale=w='min({w},iw)':h=-2", "-f", "image2", "-update", "1", "-c:v", "mjpeg",
+                                   "-q:v", "4", "-y", tmp], capture_output=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            catalog.write_private(none, "late")
+            return None
+        except OSError:
+            return None   # no ffmpeg at that path: nothing about the video, the next request tries again
+        now = os.stat(real)
+        if (now.st_mtime_ns, now.st_size, now.st_ino) != (st.st_mtime_ns, st.st_size, st.st_ino):
+            return None   # rewritten while the frame was taken: the copy is of the old video
+        if done.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp):
+            os.replace(tmp, stem + ".jpg")
+            _drop_older(folder, JPEG_DAYS * 86400, keep=stem + ".jpg")
+            return stem + ".jpg", st
+        catalog.write_private(none, "x")
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+    return None
+
+
 def thumb_width(raw):
     """The asked width rounded UP to one of THUMB_STEPS (a few sizes: the cache does not fill with every width a
     client may ask), or None when it is not a positive number."""
@@ -272,7 +316,7 @@ def _scale(sips, real, st, w, stem, none, none_w, folder):
     return None
 
 
-def thumbnail(state_dir, real, w):
+def thumbnail(state_dir, real, w, ff=None):
     """(copy, st): a copy of the picture `real`, w wide — a png (`.png`) when the picture has an alpha channel, else a
     jpeg (`.jpg`) — in the same private cache as the HEIC copies (cache/files-jpeg), and the os.stat of the source the
     copy was made from (the page's ETag is of THIS stat, so the
@@ -284,9 +328,12 @@ def thumbnail(state_dir, real, w):
     its source refuses that width (`<key>-<w>.none`); sips failed or out of time (`late`: a busy machine is no fact
     about the picture) refuse the picture (reading the header) or the width (scaling) for THUMB_RETRY. At most THUMB_SLOTS
     scalers run at once; a request waits for one at most THUMB_WAIT (then None: the page serves the original) and
-    looks into the cache again once it has it."""
+    looks into the cache again once it has it.
+    A video (video/* by its name, mp4/mov or webm/mkv by its content) gets a poster instead — its first frame as a jpeg
+    (_frame), when ff, the hub's ffmpeg (voice's: modules/voice/transcribe.ffmpeg), is given; the same cache, marks, slots and waits."""
     sips = shutil.which("sips")
-    if not sips or not raster(real):
+    demuxer = ff and (mime_of(real) or "").startswith("video/") and container(real)
+    if not demuxer and (not sips or not raster(real)):
         return None
     try:
         st = os.stat(real)
@@ -330,6 +377,8 @@ def thumbnail(state_dir, real, w):
                         found = cached()   # the one we waited for may have made it
                     except LookupError:
                         return None
+                    if demuxer:
+                        return found or _frame(ff, demuxer, real, st, w, stem, none, folder)
                     return found or _scale(sips, real, st, w, stem, none, none_w, folder)
                 finally:
                     _thumb_slots.release()

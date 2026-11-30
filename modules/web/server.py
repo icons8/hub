@@ -3267,9 +3267,12 @@ class Web:
                     # the picture has an alpha channel, else a jpeg; the original when it cannot be scaled. A repeat is
                     # a 304 (the tag is of the source, the width and, for a png, its format: a jpeg copy a browser kept
                     # from before the format followed the alpha channel is white where the picture was transparent).
-                    # X-Hub-Thumb says what came: the copy's width, 0 for the original (a client need not read the tag)
+                    # X-Hub-Thumb says what came: the copy's width, 0 for the original (a client need not read the tag).
+                    # A video's ?w= is its poster, the first frame as a jpeg, by the ffmpeg voice uses; without one
+                    # (no ffmpeg, no frame, the slots busy) — the video itself, as for any file that cannot be scaled
                     w = files_server.thumb_width(parse_qs(urlparse(self.path).query).get("w", [""])[0]) if inline else None
-                    made = files_server.thumbnail(web.state_dir, real, w) if w else None
+                    ff = voice.ffmpeg(web.config()) if w and kind.startswith("video/") else None
+                    made = files_server.thumbnail(web.state_dir, real, w, ff) if w else None
                     name = os.path.basename(real)
                     if made:   # the tag is of the stat the copy was made from, not of a later one
                         png = made[0].endswith(".png")

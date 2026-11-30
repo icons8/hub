@@ -1462,6 +1462,80 @@ class WebTest(unittest.TestCase):
             code, head, body = get(url=url.split("&w=")[0])   # the original: no copy
             self.assertEqual((code, head["content-type"], head["x-hub-thumb"], len(body)), (200, "image/png", "0", 4008))
 
+    def test_file_poster_of_a_video(self):
+        """/api/file?w=<px> of a video is its poster: the first frame as a jpeg named .jpg, made by the hub's ffmpeg with
+        the demuxer named by the content (never guessed from the name) and kept in the cache; it is voice's ffmpeg
+        (voice.ffmpeg, then PATH). A poster that cannot be had (no ffmpeg, a frame ffmpeg fails to take — remembered, not
+        tried again) is the video itself with X-Hub-Thumb 0, as without w and as an older hub answers."""
+        import base64
+        import subprocess
+        from unittest import mock
+        from urllib.parse import quote
+        from modules.files import server as fsrv
+        ff = os.path.join(self.state, "ffmpeg")
+        with open(ff, "w") as f:
+            f.write("")
+        runs, ok = [], [True]
+
+        def fake_ffmpeg(cmd, **_):   # writes the frame to its last argument
+            runs.append(cmd)
+            if not ok[0]:
+                return subprocess.CompletedProcess(cmd, 1, b"", b"no video stream")
+            with open(cmd[-1], "wb") as f:
+                f.write(b"\xff\xd8\xff frame")
+            return subprocess.CompletedProcess(cmd, 0, b"", b"")
+        self.seed()
+
+        def upload(name):
+            code, meta = self.req("POST", "/api/upload", {"name": name, "mime": "video/mp4",
+                                                          "data": base64.b64encode(b"\0\0\0\x18ftypmp42" + b"0" * 4000).decode()})
+            self.assertEqual(code, 200)
+            return json.loads(meta)["path"]
+
+        def get(url):
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            c.request("GET", url, headers={"Host": f"127.0.0.1:{self.port}", "X-Hub": "1"})
+            r = c.getresponse()
+            body = r.read()
+            c.close()
+            return r.status, {k.lower(): v for k, v in r.getheaders()}, body
+        clip = upload("clip.mp4")
+        url = "/api/file?path=" + quote(clip)
+        with mock.patch.object(fsrv.shutil, "which", side_effect=lambda n: ff if n == "ffmpeg" else None), \
+                mock.patch.object(fsrv.subprocess, "run", side_effect=fake_ffmpeg):
+            code, head, body = get(url + "&w=120")
+            self.assertEqual((code, head["content-type"], body, head["x-hub-thumb"]), (200, "image/jpeg", b"\xff\xd8\xff frame", "120"))
+            self.assertIn('filename="clip.jpg"', head["content-disposition"])
+            self.assertEqual(runs[0][0], ff)
+            self.assertEqual(runs[0][runs[0].index("-f") + 1], "mov")   # mp4 by its ftyp box
+            self.assertIn("file:" + os.path.realpath(clip), runs[0])
+            self.assertEqual(get(url + "&w=120")[2], b"\xff\xd8\xff frame")
+            self.assertEqual(len(runs), 1)   # the second one is from the cache
+            code, head, body = get(url)   # no w: the video
+            self.assertEqual((code, head["content-type"], head["x-hub-thumb"], len(body)), (200, "video/mp4", "0", 4012))
+            ok[0] = False
+            broken = "/api/file?path=" + quote(upload("broken.mp4")) + "&w=120"
+            for _ in range(2):
+                code, head, body = get(broken)
+                self.assertEqual((code, head["content-type"], head["x-hub-thumb"], len(body)), (200, "video/mp4", "0", 4012))
+            self.assertEqual(len(runs), 2)   # the failed frame is remembered
+
+        def no_ffmpeg(cmd, **_):
+            runs.append(cmd)
+            raise FileNotFoundError(cmd[0])
+        with mock.patch.object(fsrv.shutil, "which", return_value=None), \
+                mock.patch.object(fsrv.subprocess, "run", side_effect=no_ffmpeg):   # no ffmpeg on the machine
+            other = "/api/file?path=" + quote(upload("other.mp4")) + "&w=120"
+            for _ in range(2):   # nothing remembered about the video: the next request tries again
+                code, head, body = get(other)
+                self.assertEqual((code, head["content-type"], head["x-hub-thumb"], len(body)), (200, "video/mp4", "0", 4012))
+            self.assertEqual(len(runs), 4)
+        self.web.config = lambda: {"voice": {"ffmpeg": "/app/ffmpeg"}}   # the app's own, taken as voice takes it
+        ok[0] = True
+        with mock.patch.object(fsrv.subprocess, "run", side_effect=fake_ffmpeg):
+            code, head, _ = get("/api/file?path=" + quote(upload("own.mp4")) + "&w=120")
+        self.assertEqual((code, head["content-type"], runs[-1][0]), (200, "image/jpeg", "/app/ffmpeg"))
+
     def test_file_thumbnail_and_etag(self):
         """/api/file?w=<px> (feature file.thumb): a raster picture scaled by width as a jpeg named .jpg, with a tag of its
         source; every /api/file answer has an ETag and a repeat with If-None-Match is a 304; never enlarged; a file
