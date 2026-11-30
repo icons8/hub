@@ -25,6 +25,18 @@ attaches to each session's next message only what it has not seen yet; the page 
   restart needed — thanks: @visualpharm
 - On Windows a mini-hub that writes a file with a relative path after `cd C:/…` outside its folder now
   gets the hint to write the full path, as on macOS and Linux, instead of a bare refusal. Needs `hub restart`
+- When you answer a session's card in your own words (a question back, a remark, an instruction, a pick with a
+  comment), the session answers you in text in that turn instead of putting up the next card on the same matter. If a
+  choice is still needed, it ends its answer with one line such as "A or B?", and a single word from you settles it.
+  Before, a question back on a card often got another card, and a few rounds made a chain of up to seven cards. A pick
+  of an option and "Need more context" work as before (the second one asks again by a card), and so does the next
+  turn. A reply to a session's line while its card is open counts as words on that card. Not for the liaison: its
+  "Send" card stays the gate of the hub bus. Needs `hub restart`
+
+### For sessions
+- After the owner answers your card in their own words (none of its options, not "Need more context"), the core refuses
+  a new card (AskUserQuestion) until the end of that turn: answer in text; a choice still needed goes as one line at the
+  end, "A or B?"
 
 ## 2026-11-30
 - A client's "Sign in" for an MCP server from the confirm list (`mcp_login_confirm`) can now tell "the owner must

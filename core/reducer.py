@@ -1245,6 +1245,8 @@ def _apply(st, ev, actions):
             _reflect(st, sess, ev)
         if sess:   # the turn result (usually after Stop): thumbs-up means it answered; interrupted, failed or asked the owner: no badge
             _settle(st, sess, data, ev)
+        if sess and data.get("turns") != 0:   # a built-in command (/compact) is no end of the turn
+            sess.pop("turn_worded", None)
         if sess and not blocked and profile_of(sess):
             # the size cap of its own CLAUDE.md: the daemon looks at the file after the agent's turn, not every tick
             actions.append({"do": "profile_check", "session": sess["name"], "profile": profile_of(sess)})
@@ -2590,6 +2592,14 @@ def _session_event(st, ev, data, actions):
         actions.append({"do": "respond", "session": name, "request_id": data.get("request_id"), "response": {
             "behavior": "deny", "message": minihub.ASK_REFUSED.format(boss=minihub.boss(st, sess))}})
         return
+    if kind == "permission.requested" and sess and data.get("tool") == "AskUserQuestion" and sess.get("turn_worded") \
+            and not liaison.is_liaison(st, name):
+        # the owner answered its card in their own words in this turn: an answer in text, a choice as a line "A or B?"
+        # (owner decision q1211954); refused with no card, as a mini-hub executor's form above. Not the liaison's: its
+        # "Send" card is the gate of the bus, what goes out waits for it
+        actions.append({"do": "respond", "session": name, "request_id": data.get("request_id"), "response": {
+            "behavior": "deny", "message": CARD_AFTER_WORDS.format(qid=sess["turn_worded"])}})
+        return
     if kind == "permission.requested" and data.get("auto") == "allow" and ev.get("src") == "host" and sess:
         # the core allows a confirmation request by itself, as enabled in the settings (permissions.auto_allow; the
         # host marked the request, and does not mark form questions; a mark not from the host takes the usual path to
@@ -2874,6 +2884,12 @@ def _session_event(st, ev, data, actions):
         # the turn is on the owner's own words: his message, his answer to a card, words passed on (`--for`); a notice
         # inserted mid-turn does not take it away (_merged_into)
         sess["turn_his"] = _his_words(took) or bool(not fresh and sess.get("turn_his"))
+        # the card the owner answered in their own words in what this turn took: no new card until its result
+        worded = [m["worded"] for m in took if m.get("worded")]
+        if worded:
+            sess["turn_worded"] = worded[-1]
+        elif fresh:
+            sess.pop("turn_worded", None)
         # a turn only on the core's notes about another session's hand-in (lessons): its result is not one for the
         # owner (turn.result); anything else taken in, an insertion mid-turn too, makes it an ordinary turn. A new turn
         # without a marker (Claude Code woke it: a background job of some earlier turn ended) is ordinary: its result may
@@ -5112,12 +5128,20 @@ def _received(st, ev, data, actions=None, queued=None):
                 sess["asks"].remove(ask)
                 st["owner"]["reminders"].pop(f"q:{name}:{ask['request_id']}", None)
                 msg["answers_question"] = ask["id"]
+                _worded(msg, ask, {"": msg["text"]})
                 # the raw answer: the feed shows it on one line, without the "answer to question ..." prefix
                 msg["answer_body"] = msg["text"]
                 if ask.get("delegation"):
                     msg["for_delegation"] = ask["delegation"]
                 q = owner.question_text(ask)
                 coretext.prepend(msg, ANSWER_HEAD.format(id=ask["id"], question=q[:120]) + " ")
+        if not msg.get("answers_question") and not (data.get("redirected") or typed or msg.get("action") or fyi):
+            # words that answer no card by the rule above (a reply to a line, a quote, files, two cards open) are still
+            # theirs on its open card: the turn on them puts up no new card either (_worded)
+            sess = st["sessions"][name]
+            held = [a for a in owner.open_asks(sess, ev["ts"]) if owner.before(a, ev["ts"]) and not busstate.is_card(a)]
+            if held:
+                _worded(msg, held[-1], {"": msg["text"]})
         if minihub.runner(st["sessions"][name]) and not (data.get("redirected") or msg.get("action")):
             # the owner's words reached the executor itself (not redirected, not a page button): it is the owner's
             # interlocutor, not a handed-in task, so it does not leave on the remove_after_hours deadline
@@ -5236,6 +5260,7 @@ def _delegated_words_answer_form(st, ev, d, actions):
         sess["asks"].remove(ask)
         st["owner"]["reminders"].pop(f"q:{sess['name']}:{ask['request_id']}", None)
         msg["answers_question"] = ask["id"]
+        _worded(msg, ask, {"": src["text"]})
         coretext.prepend(msg, coretext.join(YOUR_ANSWER_HEAD.format(id=ask["id"], question=owner.question_head(ask)),
                                             ".\n"))
         return
@@ -5276,6 +5301,7 @@ def _relayed_answer(st, msg, word, ev, card=None):
     sess["asks"].remove(ask)
     st["owner"]["reminders"].pop(f"q:{sess['name']}:{ask['request_id']}", None)
     msg["answers_question"] = ask["id"]
+    _worded(msg, ask, {"": word["text"]})
     if ask.get("delegation"):
         msg["for_delegation"] = ask["delegation"]
     delegations.trail(st, ask.get("delegation"), delegations.BY_OWNER,
@@ -5650,7 +5676,23 @@ def _answer_ask(st, ev, data, sess):
                    and (notes := owner.chosen_notes(ask, data.get("picked"))) else {}),
                 **({"card_declined": True} if data.get("behavior") != "allow" else {}),
                 **({"for_delegation": ask["delegation"]} if ask.get("delegation") else {}))
+    if data.get("behavior") == "allow":
+        _worded(st["messages"][f"m{ev['seq']}"], ask, answers)
     return True
+
+
+CARD_AFTER_WORDS = T("core.msg.card_after_words",
+                     "The owner has just answered your card {qid} in their own words, not with one of its options: in this "
+                     "turn answer them in text, not with a new card. If a choice is still needed, put it as one line at the "
+                     "end, \"A or B?\", and they will answer with a word.")
+
+
+def _worded(msg, ask, answers):
+    """The owner's answer to card ask (msg) is in their own words, not a pick of its options or "Need more context":
+    the turn that takes it puts up no new card (turn_worded; owner decision q1211954, 30.11: a question or a remark of
+    theirs got the next card on the same matter, chains of 2–7 cards)."""
+    if owner.own_words(ask, answers):
+        msg["worded"] = ask["id"]
 
 
 # --- the hub answers sessions' cards while the owner is away (spec d2549241) -----------------------------------------

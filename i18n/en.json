@@ -2615,6 +2615,7 @@
  "core.msg.bg_cut_limit": " The background work that was running is cut off too: {bg} — start it again if it is still needed.",
  "core.msg.bg_cut_turn": " Background work was running and is cut off: {bg} — start it again if it is still needed.",
  "core.msg.budget_gate_off": "The budget gate is off: executors at the limit do not wait for the owner's word. The core removed the economy card {ids} — there will be no answer to it, do not wait.",
+ "core.msg.card_after_words": "The owner has just answered your card {qid} in their own words, not with one of its options: in this turn answer them in text, not with a new card. If a choice is still needed, put it as one line at the end, \"A or B?\", and they will answer with a word.",
  "core.msg.codex_back": "The hub's Codex lets in again (the owner had a \"does not let in\" notice): signed in as {email}. What failed without a sign-in can be repeated.",
  "core.msg.connected": "Connected: {tools}. The session was restarted with the same conversation — continue the task this was needed for.",
  "core.msg.connected_task": "The task ({did}) it was asked for — finish it in this turn:",

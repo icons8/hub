@@ -86,6 +86,29 @@ def asks_more(answers):
     return any(isinstance(v, str) and answer_words(v) in more_forms() for v in (answers or {}).values())
 
 
+def _picks(value, labels):
+    """value is one option's label or several joined as the page joins them (", "); a label may hold a comma itself."""
+    return value in labels or any(value.startswith(lab + ", ") and _picks(value[len(lab) + 2:], labels) for lab in labels)
+
+
+def own_words(ask, answers):
+    """The owner answered card ask in their own words: some answer is none of its options (a pick of one or several, as
+    the page sends it) and not "Need more context" — a question, a remark, a pick with a comment. A decline or a
+    closed card has no answers. An answer not keyed by one of its questions (words in the chat) is held against all of
+    its options."""
+    qs = (ask.get("input") or {}).get("questions") or []
+    labels_of = lambda q: {o["label"] for o in q.get("options") or [] if isinstance(o, dict) and o.get("label")}
+    every = set().union(*map(labels_of, qs))
+    for key, value in (answers or {}).items():
+        words = answer_words(str(value)).strip()
+        if words in more_forms():
+            continue
+        labels = next((labels_of(q) for q in qs if q.get("question") == key), every)
+        if not _picks(words, labels):
+            return True
+    return False
+
+
 MORE_HINT = T("core.msg.more_hint",
               "The owner asks for more context. Answer right here, in detail, not with another reference: what we "
               "are deciding, why now, what happens under each option. Show, do not only retell: screenshots — `hub "
