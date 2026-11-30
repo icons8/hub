@@ -594,6 +594,7 @@ main > .btn.jumpnew .n { min-width: 1.64em; height: 1.64em; padding: 0 0.45em; b
 .set-row select { padding-inline-end: 22px; }   /* room for the arrow (base.css), not an input's padding */
 .set-row input[type=number] { min-width: 110px; width: 110px; }
 .set-note:empty { display: none; }
+.set-label > .set-note { margin-inline-start: var(--space-2); line-height: 1; }   /* «Saved», or why the save failed, after the field's name */
 .set-agent .set-row { flex: 0 0 auto; padding: 0; border: 0; background: none; }   /* an agent's two selects share its one row */
 .set-agent > .set-label { flex: 1 1 8em; }   /* the agent's name: both lists fit on its line, wrap together on a narrow screen */
 .set-agent .set-row .set-label { flex: 0 0 auto; color: var(--muted-foreground); font-size: var(--text-sm); }   /* «Model», «Effort» before each list */
