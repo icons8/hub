@@ -268,6 +268,7 @@ class Drop(unittest.TestCase):
         # every drop of the finished copy failed on it ("cannot remove a locked working tree") and 4 GB stayed
         x = self.raise_("maps-x")
         path = x["worktree"]["path"]
+        git(self.repo, "worktree", "unlock", path)   # the hub's own lock gives way to git's
         git(self.repo, "worktree", "lock", "--reason", "initializing", path)
         self.retire("maps-x", 3)
         self.clean()
@@ -278,6 +279,7 @@ class Drop(unittest.TestCase):
     def test_a_lock_someone_put_on_purpose_keeps_the_copy(self):
         x = self.raise_("maps-x")
         path = x["worktree"]["path"]
+        git(self.repo, "worktree", "unlock", path)   # the hub's own lock gives way to the person's
         git(self.repo, "worktree", "lock", "--reason", "on a stick", path)
         self.retire("maps-x", 3)
         self.clean()
