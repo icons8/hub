@@ -739,13 +739,14 @@ class FilesTest(unittest.TestCase):
                 mock.patch.object(files_server, "_known", side_effect=lambda path, known=files_server._known: (
                     lambda what, age: (what, age + now[0] - 1_000_000.0))(*known(path))):
             self.assertIsNone(poster(clip))
-            self.assertIsNone(poster(clip, 480))   # within the hour: no second run, at any width
+            self.assertIsNone(poster(clip))   # within the hour: no second run at this width
             self.assertEqual(len(runs), 1)
             answer[0] = (0, b"")   # ffmpeg is repaired
             now[0] += files_server.THUMB_RETRY + 1
             self.assertTrue(poster(clip))
             self.assertEqual(len(runs), 2)
             for n, (name, err) in enumerate((("silent.mp4", b"Stream map '' matches no streams.\nFailed to set value"),
+                                             ("rle.mov", b"[qtrle @ 0x7a] Codec (qtrle) not on whitelist 'h264,hevc'\nError while opening decoder"),
                                              ("cut.mp4", b"moov atom not found\nError opening input: Invalid data found when processing input"))):
                 answer[0] = (234, err)
                 path = put(name)
@@ -773,6 +774,51 @@ class FilesTest(unittest.TestCase):
             self.assertIsNone(files_server.thumbnail(state, pic, 240, "/x/ffmpeg"))
         self.assertEqual(runs, ["/x/sips"])
 
+    def test_poster_failure_of_one_width_does_not_forget_the_videos_width(self):
+        """The video's width (`<key>.none`) and a failure of one width (`late`, `<key>-<w>.none`) are separate marks:
+        a 640 px video with its -640 copy made at w=960, then one ffmpeg failure or timeout at w=240, still answers
+        every wider w by that copy with no run — within the hour and after it — and only w=240 is tried again later."""
+        state = os.path.join(self.dir, "state")
+        runs, fail = [], [None]
+
+        def jpeg(width):
+            return b"\xff\xd8\xff\xe0\x00\x04JF\xff\xdb\x00\x03Q\xff\xc0\x00\x0b\x08" + (360).to_bytes(2, "big") \
+                + width.to_bytes(2, "big") + b"\x01\x01\x11\x00"
+
+        def fake(cmd, **_):
+            runs.append(cmd)
+            if fail[0] == "timeout":
+                raise subprocess.TimeoutExpired(cmd, 30)
+            if fail[0]:
+                return subprocess.CompletedProcess(cmd, 1, b"", b"dyld: Library not loaded")
+            asked = int(re.search(r"min\((\d+),iw\)", cmd[cmd.index("-vf") + 1]).group(1))
+            with open(cmd[-1], "wb") as f:
+                f.write(jpeg(min(asked, 640)))
+            return subprocess.CompletedProcess(cmd, 0, b"", b"")
+        clip = os.path.join(self.dir, "a.mp4")
+        with open(clip, "wb") as f:
+            f.write(b"\0\0\0\x18ftypisom" + b"0" * 100)
+        now = [1_000_000.0]
+        with mock.patch.object(files_server.subprocess, "run", side_effect=fake), \
+                mock.patch.object(files_server.shutil, "which", side_effect=lambda n: n if n == "/x/ffmpeg" else None), \
+                mock.patch.object(files_server, "_known", side_effect=lambda path, known=files_server._known: (
+                    lambda what, age: (what, age + now[0] - 1_000_000.0))(*known(path))):
+            wide = files_server.thumbnail(state, clip, 960, "/x/ffmpeg")[0]
+            self.assertTrue(wide.endswith("-640.jpg"), wide)
+            for how in ("exit", "timeout"):
+                fail[0] = how
+                now[0] += files_server.THUMB_RETRY + 1
+                before = len(runs)
+                self.assertIsNone(files_server.thumbnail(state, clip, 240, "/x/ffmpeg"))
+                self.assertEqual(len(runs), before + 1)
+                for age in (0, files_server.THUMB_RETRY + 1):
+                    now[0] += age
+                    for w in (960, 1920):
+                        self.assertEqual(files_server.thumbnail(state, clip, w, "/x/ffmpeg")[0], wide, (how, age, w))
+                    self.assertEqual(len(runs), before + 1, (how, age))
+            fail[0] = None
+            self.assertTrue(files_server.thumbnail(state, clip, 240, "/x/ffmpeg")[0].endswith("-240.jpg"))   # tried again
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
     def test_poster_of_a_real_video(self):
         """With a real ffmpeg: the poster is a jpeg of the first frame, as wide as asked and never wider than the video."""
@@ -794,12 +840,15 @@ class FilesTest(unittest.TestCase):
                        check=True, capture_output=True, timeout=60)
         with open(clip, "rb") as f, open(cut, "wb") as g:
             g.write(f.read(300))
+        rle = os.path.join(self.dir, "rle.mov")   # a codec outside POSTER_CODECS
+        subprocess.run([ff, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5:duration=1",
+                        "-c:v", "qtrle", "-y", rle], check=True, capture_output=True, timeout=60)
         folder = os.path.join(state, "cache", "files-jpeg")
         before = set(os.listdir(folder))
-        for path in (silent, cut):   # what this ffmpeg says of them is a fact about the video: remembered as `x`
+        for path in (silent, cut, rle):   # what this ffmpeg says of them is a fact about the video: remembered as `x`
             self.assertIsNone(files_server.thumbnail(state, path, 240, ff))
         marks = sorted(set(os.listdir(folder)) - before)
-        self.assertEqual(len(marks), 2)
+        self.assertEqual(len(marks), 3)
         for n in marks:
             with open(os.path.join(folder, n)) as f:
                 self.assertEqual(json.load(f), "x")

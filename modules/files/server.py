@@ -219,7 +219,7 @@ def container(real):
 
 
 POSTER_CODECS = "h264,hevc,vp8,vp9,libvpx,libvpx-vp9,av1,libdav1d,mpeg4,mjpeg,prores,theora"   # the decoders a poster may run
-NO_FRAME = (b"matches no streams", b"Invalid data found when processing input")   # ffmpeg's words: no video stream; unreadable
+NO_FRAME = (b"matches no streams", b"Invalid data found when processing input", b"not on whitelist")   # ffmpeg's words: no video stream; unreadable; a codec outside POSTER_CODECS
 
 
 def jpeg_width(path):
@@ -242,12 +242,13 @@ def thumb_px(copy):
     return int(os.path.splitext(copy)[0].rsplit("-", 1)[1])
 
 
-def _frame(ff, demuxer, real, st, w, src, none, folder):
+def _frame(ff, demuxer, real, st, w, src, none, none_w, folder):
     """thumbnail()'s poster run for a video, in a slot: (copy, st) or None. The copy is `<src>-<px>.jpg`, the first
     frame, px wide: w, or the video's own width when it is narrower (never enlarged) — that width is then remembered in
     `<key>.none`, so a wider w is answered by the same one copy without a run. Only what ffmpeg itself says of the
-    video (NO_FRAME: no video stream, unreadable) is remembered in `<key>.none` as `x`; any other failure (a broken
-    ffmpeg, out of time) is no fact about the video: `late`, for THUMB_RETRY."""
+    video (NO_FRAME: no video stream, unreadable, a codec outside POSTER_CODECS) is remembered in `<key>.none` as `x`;
+    any other failure (a broken ffmpeg, out of time) is no fact about the video: `late` for THUMB_RETRY, in
+    `<key>-<w>.none` of this width only, so the video's width in `<key>.none` stays known."""
     tmp = os.path.join(folder, f"{src}-{w}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         try:
@@ -257,7 +258,7 @@ def _frame(ff, demuxer, real, st, w, src, none, folder):
                                    "-f", "image2", "-update", "1", "-c:v", "mjpeg", "-q:v", "4", "-y", tmp],
                                   capture_output=True, timeout=30)
         except subprocess.TimeoutExpired:
-            catalog.write_private(none, "late")
+            catalog.write_private(none_w, "late")
             return None
         except OSError:
             return None   # no ffmpeg at that path: nothing about the video, the next request tries again
@@ -272,7 +273,10 @@ def _frame(ff, demuxer, real, st, w, src, none, folder):
             os.replace(tmp, out)
             _drop_older(folder, JPEG_DAYS * 86400, keep=out)
             return out, st
-        catalog.write_private(none, "x" if any(words in (done.stderr or b"") for words in NO_FRAME) else "late")
+        if any(words in (done.stderr or b"") for words in NO_FRAME):
+            catalog.write_private(none, "x")
+        else:
+            catalog.write_private(none_w, "late")
     finally:
         try:
             os.unlink(tmp)
@@ -383,14 +387,17 @@ def thumbnail(state_dir, real, w, ff=None):
                 if os.path.isfile(out):
                     os.utime(out)   # a copy in use is kept: the week counts from its last view
                     return out, st
-            if demuxer:   # a poster: `x` and `late` are of the video; its width names the one copy for a wider w
+            if demuxer:   # a poster: `x` is of the video, `late` of this width; the video's width names the one copy for a wider w
                 known, age = _known(none)
-                if known == "x" or known == "late" and age < THUMB_RETRY:
+                if known == "x":
                     raise LookupError
                 full = os.path.join(folder, f"{src}-{known}.jpg") if type(known) is int and known <= w else None
                 if full and os.path.isfile(full):
                     os.utime(full)
                     return full, st
+                late, age = _known(none_w)
+                if late == "late" and age < THUMB_RETRY:
+                    raise LookupError
                 return None
             for mark, too_wide in ((none, True), (none_w, False)):
                 known, age = _known(mark)
@@ -421,7 +428,7 @@ def thumbnail(state_dir, real, w, ff=None):
                     except LookupError:
                         return None
                     if demuxer:
-                        return found or _frame(ff, demuxer, real, st, w, src, none, folder)
+                        return found or _frame(ff, demuxer, real, st, w, src, none, none_w, folder)
                     return found or _scale(sips, real, st, w, stem, none, none_w, folder)
                 finally:
                     _thumb_slots.release()
