@@ -6,7 +6,7 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-01
-- Card links, off by default: with Settings → Look, "Card links work for, days" set to 1–365 (`question_links_days` in
+- Card links, off by default: with Settings → Look, "Card links, days (0 — off)" set to 1–365 (`question_links_days` in
   `hub.json`; 0 is off), a card's number in a session's text (q and digits) reads as the card's title, a link to the card,
   on the page and in Telegram: while the card is open, and for that many days after it was answered or closed. The
   tooltip on the page says what became of the card: open, the answer, or closed without one. A press opens the card's

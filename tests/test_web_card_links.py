@@ -133,8 +133,8 @@ class CardLinks(PageInChrome):
         self.assertEqual(got[6]["eval"]["main"], "a", got)
 
     def test_the_address_loses_the_card_once_it_is_landed_on(self):
-        """A reload does not land on the card again, a plugin that reads #/s/<session> sees the session's own address, and
-        the landing leaves no extra step in the history."""
+        """After the landing the address is the session's own (so a reload does not land again and a plugin that reads
+        #/s/<session> sees what it expects), and the cleaning adds no step to the history."""
         key = f"[data-key=\"{self.done[1:]}ask\"]"
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": f"Step {self.STEPS - 1}"},
                         {"eval": "history.length"},
