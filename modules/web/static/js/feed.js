@@ -878,7 +878,7 @@ const quoteTo = (name) => ({ reply: { session: known(name) ? name : S.cur?.name 
 // Here is what is visible: the highlighted row (flash until `until`), the step rows expanded for its sake (reveal —
 // draw its step row even without the "Steps" checkbox, open — expand once), and what came of the quote (note: id → i18n key)
 const ARRIVE_MS = 1200;   // calc(var(--dur) * 5) in feed.css
-export const jump = { flash: null, until: 0, arrive: null, arriveAt: 0, reveal: new Set(), open: new Set(), note: new Map() };
+export const jump = { flash: null, linked: false, until: 0, arrive: null, arriveAt: 0, reveal: new Set(), open: new Set(), note: new Map() };
 export const keyOf = (it) => `${it.seq}${it.kind}${it.id || ""}`;   // feed row key (item: data-key)
 const textsOf = new WeakMap();
 // a row's text variants for matching a quote (js/quotefind.js): its raw text, what is on screen (a label), for an
@@ -1438,7 +1438,7 @@ export function item(it) {
   const node = make ? make(it) : row(it.code === "stopped" ? "sys stopped" : "sys", it.code === "stopped" ? "●" : "·", (b) => { b.textContent = `${it.text} · ${time(it.ts)}`; });
   if (node?.dataset) node.dataset.key = keyOf(it);   // the feed uses it to keep the reading position (main.js)
   if (node?.dataset && it.news) node.dataset.news = "1";   // a result that is new for the owner (the core): the "New" count and the mark go by it
-  if (node?.classList && jump.flash === keyOf(it) && Date.now() < jump.until) node.classList.add("flash");
+  if (node?.classList && jump.flash === keyOf(it) && Date.now() < jump.until) node.classList.add("flash", ...(jump.linked ? ["linked"] : []));   // "linked": the jump came from a card's link
   if (node?.classList && jump.arrive === keyOf(it) && Date.now() - jump.arriveAt < ARRIVE_MS) {   // the "To the latest" button led here: the highlight goes on from where it was
     node.classList.add("arrive");
     node.style.animationDelay = `-${Date.now() - jump.arriveAt}ms`;

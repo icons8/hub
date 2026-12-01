@@ -122,6 +122,48 @@ class CardLinks(PageInChrome):
     def test_a_press_on_an_answered_cards_link_shows_the_question_and_the_answer_under_it(self):
         self.answered()
 
+    # whether the element has the focus ring's colour (--ring) in its shadow: the ring `.ask-card.aimed` draws
+    RINGED = ("(sel) => { const e = document.querySelector(sel); if (!e) return false; const p = document.createElement('i');"
+              "p.style.color = 'var(--ring)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove();"
+              "return getComputedStyle(e).boxShadow.includes(c); }")
+
+    def ringed(self, sel):
+        return f"({self.RINGED})({json.dumps(sel)})"
+
+    def test_the_lit_open_card_has_a_ring_in_clean(self):
+        """Clean draws a card with no border and its yellow wash alone is faint: the card a link led to wears the ring of
+        the card the field is aimed at."""
+        sel = ".ask-card[data-session=\"a\"][data-ask=\"r2\"]"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/b", "look": None}, {"wait": "Waiting:"},
+                        {"eval": "document.documentElement.classList.contains('th-clean')"}, {"eval": self.press(self.live)},
+                        {"until": f"!!document.querySelector('{sel}.flash') && {self.ringed(sel)}", "ms": 8000},
+                        {"shot": f"{self.profile}/open-clean.png", "width": 1300, "height": 900})
+        self.assertIs(got[2]["eval"], True, got)   # the look under test is Clean
+
+    def test_the_lit_answered_card_has_a_ring_in_clean(self):
+        key = f"[data-key=\"{self.done[1:]}ask\"]"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/b", "look": None}, {"wait": "Waiting:"},
+                        {"eval": "document.documentElement.classList.contains('th-clean')"}, {"eval": self.press(self.done)},
+                        {"until": f"!!document.querySelector('{key}.flash') && {self.ringed(key)}", "ms": 8000},
+                        {"shot": f"{self.profile}/answered-clean.png", "width": 1300, "height": 900})
+        self.assertIs(got[2]["eval"], True, got)
+
+    def test_a_jump_to_a_question_that_no_link_made_is_lit_in_clean_without_the_ring(self):
+        """Only the card a link led to wears the ring: an answered question lit by a jump that no link made (the feed's
+        highlight without the "linked" mark) keeps the plain wash, as it does for everyone, whether card links are on or not."""
+        key = f"[data-key=\"{self.done[1:]}ask\"]"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None}, {"wait": f"Step {self.STEPS - 1}"},
+                        {"eval": "document.documentElement.classList.contains('th-clean')"},
+                        {"until": f"!!document.querySelector('{key}')", "ms": 5000},
+                        {"eval": ("Promise.all([import('/static/js/feed.js'), import('/static/js/state.js')]).then(([f, s]) => {"
+                                  f"f.jump.flash = document.querySelector('{key}').dataset.key; f.jump.linked = false;"
+                                  "f.jump.until = Date.now() + 60000; s.renderLive(); window.__lit = 1; }), 1")},
+                        {"until": f"window.__lit === 1 && !!document.querySelector('{key}.flash')", "ms": 5000},
+                        {"eval": f"({{ring: {self.ringed(key)}, linked: !!document.querySelector('{key}.linked')}})"},
+                        {"shot": f"{self.profile}/lit-by-no-link-clean.png", "width": 1300, "height": 900})
+        self.assertIs(got[2]["eval"], True, got)   # the look under test is Clean
+        self.assertEqual(got[6]["eval"], {"ring": False, "linked": False}, got)
+
     def answered(self):
         key, answer = f"[data-key=\"{self.done[1:]}ask\"]", f"[data-key=\"{self.answer_key}\"]"
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/b"}, {"wait": "Waiting:"}, {"eval": self.press(self.done)},

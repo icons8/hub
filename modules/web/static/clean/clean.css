@@ -1081,7 +1081,12 @@ html.th-clean .mod-badge { justify-self: start; align-self: start; display: inli
   border: 0; border-radius: 4px; background: var(--c-badge); color: var(--c-t2); font: 400 var(--c-fs-s)/calc(18px * var(--c-rel)) var(--font-code, var(--font-mono)); letter-spacing: 0; }
 /* a jump to a quote: the row lit in the soft yellow, its margins drawn by a shadow (the feed does not shift); "Jump to latest" — the same in gray */
 html.th-clean .row.flash { background: var(--c-busy-bg); border-radius: 2px; box-shadow: 0 0 0 6px var(--c-busy-bg); margin-inline: -2px; padding-inline: 2px; }
+/* the card a link led to (main.js landCard, class "linked"): the wash is faint on a card with no border, so it wears the ring
+   of an aimed card too (dock.css .card.ask-card.aimed) — the open one in the dock, the answered one in the feed; every
+   other jump keeps the plain wash */
 html.th-clean .card.ask-card.flash { background: var(--c-busy-bg); }   /* the card a link led to (main.js landCard) */
+html.th-clean .card.ask-card.flash.linked { box-shadow: 0 0 0 1px var(--ring); }
+html.th-clean .row.flash.linked { box-shadow: 0 0 0 6px var(--c-busy-bg), 0 0 0 7px var(--ring); }
 html.th-clean .row.arrive { --muted-2: var(--c-fill); border-radius: 8px; }
 
 /* ---- code and paths (Figma 05, Formatting=Code · copied / copy failed / File path · checking): after "Copy" the check mark or ×

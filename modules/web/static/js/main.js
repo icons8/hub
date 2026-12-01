@@ -468,8 +468,8 @@ function landCard() {
     cardDone(c);
     const card = toAsk(s, q);
     if (card?.matches(".ask-card")) {
-      card.classList.add("flash");
-      setTimeout(() => card.classList.remove("flash"), FLASH_MS);
+      card.classList.add("flash", "linked");
+      setTimeout(() => card.classList.remove("flash", "linked"), FLASH_MS);
     }
     return;
   }
@@ -485,7 +485,7 @@ function landCard() {
     // the answer: the form's (a row with the card's request) or the owner's words that answered it
     const answer = x && all().find((it) => it.seq > x.seq && ((it.kind === "answer" && it.request_id === x.request_id)
       || (it.kind === "in" && it.answer_to === c.id)));
-    if (x) showRow(c.name, x, answer);
+    if (x) showRow(c.name, x, answer, true);
   })();
 }
 function landOn(name, msg, x, why) {
@@ -506,13 +506,14 @@ function landOn(name, msg, x, why) {
 }
 // to row x of the session feed: expand it (turn steps, long text, a step with output), let go of the bottom, center it in
 // the window, highlight it; with row y below it (a card's answer) — both in view when they fit, else x at the top
-function showRow(name, x, y) {
+function showRow(name, x, y, linked = false) {
   const key = keyOf(x);
   if (x.kind === "tool" && x.id) S.expanded.add(x.id);   // a search match can be inside a step's output
   jump.reveal = new Set([key]);   // a row inside a turn's steps — its steps row is in view (the last one jumped to)
   jump.open = new Set([key]);     // and expanded — once, in this redraw (feed.js)
   S.openSteps.add("m" + (x.id ?? x.seq));   // a long one, collapsed to a few lines, is shown in full
   jump.flash = key;
+  jump.linked = linked;   // a card's link led here (landCard): Clean rings the row
   jump.until = Date.now() + FLASH_MS;
   const was = away[name];
   away[name] = true;   // as if the owner had scrolled up: the feed does not pull down
