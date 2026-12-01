@@ -141,6 +141,7 @@ class Registry(Fleet):
         for e in self.events:
             st, _, _ = reducer.reduce(st, e)
         self.assertEqual(st["questions"], self.st["questions"])
+        self.assertEqual(st.get("questions_late"), self.st.get("questions_late"))
         self.assertEqual(st["questions"][qid]["state"], "answered")
 
     def test_a_card_of_a_stopped_executor_is_closed(self):
