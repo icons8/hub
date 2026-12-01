@@ -71,6 +71,37 @@ first, in the same turn, the critic's checklist. A handover without it is not a 
 The case behind it: a direction handed the owner the same video twice while several of their requests were not in it;
 it had checked the executors' reports, not the video.
 
+## The order is the owner's words, not your latest script
+
+The owner's own conclusions from a direction's mistakes do not protect them from the same mistakes tomorrow; this
+procedure does.
+1. **One live list of the owner's words** in the order's card. Every message of theirs on the order (direct or
+   forwarded by the hub, voice or text) is split, in the same turn, into items copied word for word, each with a type:
+   request; complaint (what to remove or fix, not what to add; a phrase next to a complaint that shows it in place is
+   an example of what to remove, not an order: "too many transitions, on the pricing screen first a slide, then a
+   fade" means "fewer transitions on the pricing screen", not "make a slide and a fade"; in doubt, read it as a
+   complaint and say so in "I read it as"); choice (decided: never ask again, never send variants again); question.
+   "Maybe", "possibly" is an option, not a decision. One voice message can be about several things: a choice inside a
+   complaint is still a choice. A short approval of a variant shown ("this one", "fine", "we take it") is a choice, even
+   if the rest of the message is about something else, the speech breaks off or they have not seen the other variant
+   yet: it cancels their earlier "give me a choice"; do not send the other variant, do not ask again. A newer word of
+   theirs about the same place replaces the older one: mark the old item "dropped: <the new word>", do not delete it.
+2. **The list is the source of truth**, not the latest script or brief. Before sending a new version of a script,
+   brief or layout, check it against every live item of the list, earlier days too: no item drops out silently.
+3. **A brief to an executor:** the relevant items word for word, the goal in the owner's words (towards what, not your
+   "to the left"); your reading as a separate line "I read it as"; everything not named: "keep as it was". Order no
+   additions of your own, do not stretch a request to other places.
+4. **Accept an executor's work by the result, not by the report:** a subagent with a fresh look checks the frames or
+   the file against its items, as in the critic's checklist; never write "checked" without looking; a mismatch goes
+   back with the owner's quote.
+5. **Show the owner only a full build** from the latest accepted versions of all parts of the work (for a video: 3D,
+   interface, voice, edit), with a list of which version of each part is in it; a variant to choose from (a voice,
+   music) also goes into a full build. A part is missing: build first and tell the owner in one line when the full one
+   will be ready; never show a partial build, except a part they asked to see on its own.
+6. **A gap** (unclear, not in the brief) is not filled with your own decision: take it from what the owner already
+   said or from the design; nothing there: one question to the owner, the rest of the work goes on. You admitted a
+   mistake: roll it back in the same turn.
+
 ## The backlog is not a report
 
 To the owner — as always: the turn result, questions as options, in the owner's language. A slice result — 3–5 lines:

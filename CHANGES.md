@@ -28,12 +28,18 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A direction checks its result against every request of the owner before handing it over: it collects all the
   owner's requests on the order into one checklist, a subagent with a fresh look marks each one done or not done in the
   result itself, and the owner gets "All N requests done" plus an "Extra, not asked" line for what nobody asked for.
-  A request not done sends the work back instead of to the owner. No restart needed
+  A request not done sends the work back instead of to the owner. The order also lives as one list of the owner's
+  words, each typed as a request, a complaint, a choice or a question: a newer script or brief no longer drops an
+  earlier request silently, a choice already made is not asked again, and the owner is shown only a full build of the
+  latest accepted parts. No restart needed
 
 ### For sessions
 - A direction, before every handover to the owner: the critic's checklist from the `direction` skill — all the owner's
   requests on the order word for word, checked by a fresh subagent against the result itself (not the executors'
   reports); anything not done goes back to work, anything not asked for is removed or named as "Extra, not asked".
+- A direction keeps the owner's words on the order as one live list in the card (request, complaint, choice,
+  question; word for word, a newer word marks the older "dropped"): it outranks the latest script or brief, briefs to
+  executors quote it, and only a full build goes to the owner.
 
 ## 2026-11-30
 - A client's "Sign in" for an MCP server from the confirm list (`mcp_login_confirm`) can now tell "the owner must
