@@ -154,6 +154,18 @@ class CardLinks(PageInChrome):
                   {"eval": self.press(self.done, "Going north")},
                   {"until": f"{self.seen(key)} && location.hash === '#/s/a'", "ms": 5000})
 
+    def test_a_text_without_a_number_is_not_walked(self):
+        """linkCards leaves a text with no qN alone without walking it, whatever the registry holds."""
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/b"}, {"wait": "Waiting:"},
+                        {"eval": "window.__walks = 0; const c = document.createTreeWalker.bind(document);"
+                                 "document.createTreeWalker = (...a) => { window.__walks++; return c(...a); }; 1"},
+                        {"eval": "import('/static/js/markdown.js').then((m) => { const d = document.createElement('div');"
+                                 "d.textContent = 'nothing to link here'; m.linkCards(d); window.__plain = window.__walks;"
+                                 f"d.textContent = 'see {self.live}'; m.linkCards(d); window.__with = window.__walks; }}); 1"},
+                        {"until": "window.__with !== undefined", "ms": 5000},
+                        {"eval": "[window.__plain, window.__with]"})
+        self.assertEqual(got[-1]["eval"], [0, 1], got)
+
     def test_an_address_with_an_open_card_hidden_among_folded_questions_unfolds_them(self):
         self.j.append("permission.requested", "a", {"request_id": "r3", "tool": "AskUserQuestion", "interactive": True,
                                                     "input": {"questions": [{"question": "Which sea?", "header": "Sea",

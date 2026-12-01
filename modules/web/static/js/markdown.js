@@ -264,7 +264,7 @@ export function cardOf(id) {
 const cardState = (c) => (c.state === "answered" ? (c.answer ? t("web.cardref.answered_as", { answer: c.answer }) : t("web.cardref.answered"))
   : c.state === "closed" ? t("web.cardref.closed") : t("web.cardref.open"));
 export function linkCards(root) {
-  if (!S.snap?.questions) return root;
+  if (!S.snap?.questions || !/q\d/.test(root.textContent)) return root;   // no registry (the feature is off) or no number in the text
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => (n.parentElement.closest("a, pre, code") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
   const texts = [];
