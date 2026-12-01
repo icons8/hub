@@ -746,7 +746,7 @@ class FilesTest(unittest.TestCase):
             self.assertTrue(poster(clip))
             self.assertEqual(len(runs), 2)
             for n, (name, err) in enumerate((("silent.mp4", b"Stream map '' matches no streams.\nFailed to set value"),
-                                             ("rle.mov", b"[qtrle @ 0x7a] Codec (qtrle) not on whitelist 'h264,hevc'\nError while opening decoder"),
+                                             ("rle.mov", b"[qtrle @ 0x7a] Codec (qtrle) not on whitelist 'h264,hevc'\n[vist#0:0/qtrle @ 0x7b] [dec:qtrle @ 0x7c] Error while opening decoder: Invalid argument"),
                                              ("cut.mp4", b"moov atom not found\nError opening input: Invalid data found when processing input"))):
                 answer[0] = (234, err)
                 path = put(name)
@@ -819,6 +819,34 @@ class FilesTest(unittest.TestCase):
             fail[0] = None
             self.assertTrue(files_server.thumbnail(state, clip, 240, "/x/ffmpeg")[0].endswith("-240.jpg"))   # tried again
 
+    def test_poster_audio_whitelist_line_does_not_make_a_failure_a_fact(self):
+        """The real ffmpeg prints `Codec (aac) not on whitelist` for the audio track of any ordinary video, even in a
+        run that succeeds: a transient failure (disk full, exit 228) of a video with sound stays `late` and is tried
+        again after THUMB_RETRY; only the video stream's own decoder refused (qtrle) is a fact about the video."""
+        state = os.path.join(self.dir, "state")
+        runs, answer = [], [(228, b"[aac @ 0x7a] Codec (aac) not on whitelist 'h264,hevc'\n    Last message repeated 1 times\nError writing output: No space left on device")]
+
+        def fake(cmd, **_):
+            runs.append(cmd)
+            code, err = answer[0]
+            if not code:
+                with open(cmd[-1], "wb") as f:
+                    f.write(b"\xff\xd8\xff frame")
+            return subprocess.CompletedProcess(cmd, code, b"", err)
+        clip = os.path.join(self.dir, "a.mp4")
+        with open(clip, "wb") as f:
+            f.write(b"\0\0\0\x18ftypisom" + b"0" * 100)
+        now = [1_000_000.0]
+        with mock.patch.object(files_server.subprocess, "run", side_effect=fake), \
+                mock.patch.object(files_server.shutil, "which", side_effect=lambda n: n if n == "/x/ffmpeg" else None), \
+                mock.patch.object(files_server, "_known", side_effect=lambda path, known=files_server._known: (
+                    lambda what, age: (what, age + now[0] - 1_000_000.0))(*known(path))):
+            self.assertIsNone(files_server.thumbnail(state, clip, 240, "/x/ffmpeg"))
+            answer[0] = (0, b"")   # the disk has room again
+            now[0] += files_server.THUMB_RETRY + 1
+            self.assertTrue(files_server.thumbnail(state, clip, 240, "/x/ffmpeg"))
+            self.assertEqual(len(runs), 2)
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
     def test_poster_of_a_real_video(self):
         """With a real ffmpeg: the poster is a jpeg of the first frame, as wide as asked and never wider than the video."""
@@ -840,6 +868,11 @@ class FilesTest(unittest.TestCase):
                        check=True, capture_output=True, timeout=60)
         with open(clip, "rb") as f, open(cut, "wb") as g:
             g.write(f.read(300))
+        sound = os.path.join(self.dir, "sound.mp4")   # h264 + aac: ffmpeg grumbles of the audio track, the poster is made
+        subprocess.run([ff, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5:duration=1",
+                        "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "libx264", "-c:a", "aac", "-shortest", "-y", sound],
+                       check=True, capture_output=True, timeout=60)
+        self.assertEqual(files_server.thumb_px(files_server.thumbnail(state, sound, 240, ff)[0]), 64)
         rle = os.path.join(self.dir, "rle.mov")   # a codec outside POSTER_CODECS
         subprocess.run([ff, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5:duration=1",
                         "-c:v", "qtrle", "-y", rle], check=True, capture_output=True, timeout=60)

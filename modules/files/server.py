@@ -219,7 +219,10 @@ def container(real):
 
 
 POSTER_CODECS = "h264,hevc,vp8,vp9,libvpx,libvpx-vp9,av1,libdav1d,mpeg4,mjpeg,prores,theora"   # the decoders a poster may run
-NO_FRAME = (b"matches no streams", b"Invalid data found when processing input", b"not on whitelist")   # ffmpeg's words: no video stream; unreadable; a codec outside POSTER_CODECS
+NO_FRAME = (b"matches no streams", b"Invalid data found when processing input")   # ffmpeg's words: no video stream; unreadable
+# A codec outside POSTER_CODECS: "not on whitelist" alone is no verdict (ffmpeg prints it for the audio track of any
+# ordinary video, a run that succeeds), but with the mapped video stream's decoder refused to open it is the video's fact.
+NO_DECODER = (b"not on whitelist", b"Error while opening decoder")
 
 
 def jpeg_width(path):
@@ -246,7 +249,7 @@ def _frame(ff, demuxer, real, st, w, src, none, none_w, folder):
     """thumbnail()'s poster run for a video, in a slot: (copy, st) or None. The copy is `<src>-<px>.jpg`, the first
     frame, px wide: w, or the video's own width when it is narrower (never enlarged) — that width is then remembered in
     `<key>.none`, so a wider w is answered by the same one copy without a run. Only what ffmpeg itself says of the
-    video (NO_FRAME: no video stream, unreadable, a codec outside POSTER_CODECS) is remembered in `<key>.none` as `x`;
+    video (NO_FRAME: no video stream, unreadable, a video codec outside POSTER_CODECS: NO_DECODER) is remembered in `<key>.none` as `x`;
     any other failure (a broken ffmpeg, out of time) is no fact about the video: `late` for THUMB_RETRY, in
     `<key>-<w>.none` of this width only, so the video's width in `<key>.none` stays known."""
     tmp = os.path.join(folder, f"{src}-{w}.{os.getpid()}.{threading.get_ident()}.tmp")
@@ -273,7 +276,8 @@ def _frame(ff, demuxer, real, st, w, src, none, none_w, folder):
             os.replace(tmp, out)
             _drop_older(folder, JPEG_DAYS * 86400, keep=out)
             return out, st
-        if any(words in (done.stderr or b"") for words in NO_FRAME):
+        said = done.stderr or b""
+        if any(words in said for words in NO_FRAME) or all(words in said for words in NO_DECODER):
             catalog.write_private(none, "x")
         else:
             catalog.write_private(none_w, "late")
