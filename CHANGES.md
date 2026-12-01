@@ -6,6 +6,10 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-01
+- Card links, finished: a link in the text keeps the card's number beside its title ("Title (q123)", as in Telegram);
+  in Clean the card a link led to wears the ring of the card the field is aimed at, the open one in the bottom panel and
+  the answered one in the feed; and the setting has its own "Card links" heading on Settings → Look instead of sitting in
+  the feed's "Advanced". Needs `hub restart`.
 - Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
   in the chat header instead of the green "idle", in the row tooltip (with why, next to the session's own caption) and on
   the second line of the detailed list, before the preview of the last answer, which stays. The row keeps its status dot.
