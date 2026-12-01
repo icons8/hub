@@ -351,8 +351,8 @@ class OldModulesInMemory(OldServerOnNewTree):
             keys = sorted(k for k, v in i18n.catalog(lang).items()
                           if k.startswith("web.") and isinstance(v, str) and "{owner" in v)
             self.assertTrue(keys, lang)
-            script = (
-                "const body = " + json.dumps(body) + ";\n"
+            script = (   # the bundle comes on stdin: in -e it would pass Linux's 128 KB limit of one argument
+                "const body = (await import('node:fs')).readFileSync(0, 'utf8');\n"
                 "globalThis.fetch = async () => ({ ok: true, json: async () => JSON.parse(body) });\n"
                 "globalThis.document = { getElementById: () => null };\n"
                 "const m = await import('data:text/javascript;base64,' + Buffer.from(require('fs').readFileSync("
@@ -361,7 +361,7 @@ class OldModulesInMemory(OldServerOnNewTree):
                 "console.log(JSON.stringify(" + json.dumps(keys) + ".map((k) => m.t(k))));")
             got = subprocess.run([shutil.which("node"), "--input-type=module", "-e",
                                   script.replace("require('fs')", "(await import('node:fs'))")],
-                                 capture_output=True, text=True, encoding="utf-8", timeout=30)
+                                 input=body, capture_output=True, text=True, encoding="utf-8", timeout=30)
             self.assertEqual(got.returncode, 0, got.stderr[-2000:])
             texts = json.loads(got.stdout)
             for key, text in zip(keys, texts):
