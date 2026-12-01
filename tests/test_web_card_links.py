@@ -8,10 +8,11 @@ import json
 import time
 import unittest
 
-from core import i18n, questions
+from core import i18n
 from tests.test_web_e2e import PageInChrome
 
 DAY = 24 * 3600
+KEPT = 3   # question_links_days of the hub under test
 
 
 class CardLinks(PageInChrome):
@@ -28,7 +29,8 @@ class CardLinks(PageInChrome):
 
     def setUp(self):
         super().setUp()
-        old = time.time() - (questions.DAYS + 2) * DAY
+        old = time.time() - (KEPT + 2) * DAY
+        self.j.append("owner.settings", None, {"timezone": "UTC", "question_links_days": KEPT}, ts=old)
         for name in ("a", "b"):
             self.j.append("session.requested", name, {"session_id": "s-" + name, "cwd": "/w", "channel": "cli", "owner": True}, ts=old)
             self.j.append("session.started", name, {"session_id": "s-" + name}, ts=old)
