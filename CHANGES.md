@@ -6,6 +6,15 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-01
+- New setting `tree.end_orphans` in `hub.json` (`true` turns it on; off by default): when a session's claude exits —
+  released, stopped, killed, crashed, SIGKILL after the release wait, killed by the OS for memory — the hub stops the MCP
+  servers it left behind. Before, a server that did not notice the end of its stdin (or lost its parent) lived on as an
+  orphan with the session's mark, a few hundred megabytes each, one more set on every restart of a long-living session;
+  on a hub with many sessions they piled up until memory ran out. Now they are stopped when the process exits, before
+  the same session starts its next claude, and when the hub starts. A background command of a session keeps running
+  (it lives in an OS session of its own): only what is in the hub's process group, carries this hub's mark and is no
+  longer the hub's descendant is stopped; `tree.keep` is honored. macOS and Linux; Windows has the session's job. Read with
+  the settings, no `hub restart` needed.
 - Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
   in the chat header instead of the green "idle", in the row tooltip (with why, next to the session's own caption) and on
   the second line of the detailed list, before the preview of the last answer, which stays. The row keeps its status dot.

@@ -2391,6 +2391,21 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   `rev`; someone else's `base` is 409 with a reason). `own_icon` on a session is the owner's own icon (the same as in
   `icon`), `POST /api/session/icon` `{session, icon}` (empty removes it).
 
+## Session processes after claude exits: `hub.json` → `tree`
+
+Claude Code starts the MCP servers of a session, and runs its Bash commands in OS sessions of their own. The hub marks
+all of them (`HUB_TREE` in the environment: the session and the hub folder). Two settings under `tree` decide what the
+hub stops, both read with the settings (no `hub restart`), macOS and Linux:
+
+- `"keep": ["limactl", ".colima"]` — names of shared daemons the cleanup of a session's tree spares (see `CHANGES.md`).
+- `"end_orphans": true` — off unless it is exactly `true` (`"true"`, `1`, `null`, a typo — off). With it on, the hub stops
+  the servers a claude left behind when it exited without closing them (a server that ignores the end of its stdin, a
+  claude killed after the release wait, an OOM kill): when the process exits, before the same session starts its next
+  claude, and when the hub starts. It takes only marked processes of this hub that are in the hub's process group and are
+  no longer the hub's descendants. Bash commands of a session (own OS session) are not touched; they end with the session
+  as before. Servers that move to a session of their own are not matched either. `keep` is honored. No new event, no
+  Plugin API change.
+
 ## Changing the hub itself
 
 **For yourself.** If you cannot do without code, Hub Developer edits and commits to your local `main` and does not push. The

@@ -1231,7 +1231,7 @@ class Hub:
         # module slices go right after want: hub-up starts modules by it, and their first read is already a slice of this life
         try:
             for step in (self.modules.sync, self.modules.publish, self.codex_mark, self.ingest, self.ensure_hub, self.ensure_dev,
-                         self.reap, self.reconcile):
+                         self.reap, self.sweep_orphans, self.reconcile):
                 if self.stopping:
                     return
                 self.beat()
@@ -1282,6 +1282,15 @@ class Hub:
             keep = tree.get("keep") if isinstance(tree, dict) else None
             self.host.keep = tuple(k.strip() for k in keep if isinstance(k, str) and k.strip()) \
                 if isinstance(keep, list) else ()
+            # hub.json -> tree.end_orphans: only `true` turns it on (a string, a number, null — off, as without the key)
+            self.host.orphans = isinstance(tree, dict) and tree.get("end_orphans") is True
+
+    def sweep_orphans(self):
+        """hubd start, after reap: what the claudes of the previous life left behind (tree.end_orphans)."""
+        sweep = getattr(self.host, "end_orphans", None)
+        n = sweep() if sweep else "off"
+        if n not in ("off", "ended 0"):
+            print(f"hubd: stopped leftover servers of earlier sessions ({n})", flush=True)
 
     def record_kept(self):
         """Processes the tree cleanup spared (hosts/common.Trees, also from the release thread): tree.kept facts, one per
