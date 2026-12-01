@@ -110,6 +110,39 @@ class Registry(Fleet):
         q = self.reg(qid)
         self.assertEqual((q["state"], q["closed_ts"]), ("closed", since + owner.ASK_TTL))
 
+    def late(self):
+        """A card that went stale and is still in its session; the next events come well after the age limit."""
+        qid, rid = self.ask()
+        since = self.reg(qid)["asked_ts"]
+        self.ev("turn.started", "hub", ts=since + owner.ASK_TTL + 120, marker=None, prompt_head="x")
+        self.assertEqual(self.reg(qid)["state"], "closed")
+        self.assertTrue(any(a["id"] == qid for a in self.st["sessions"]["maps"]["asks"]))
+        return qid, rid
+
+    def test_a_late_answer_with_an_option_makes_the_stale_card_answered(self):
+        qid, rid = self.late()
+        self.ev("permission.answered", "maps", request_id=rid, behavior="allow", answers={"Roll out the release?": "Yes"}, **OWNER)
+        q = self.reg(qid)
+        self.assertEqual((q["state"], q["answer"], q["closed_ts"]), ("answered", "Yes", self.ts))
+        self.assertEqual(self.st.get("questions_late"), [])
+
+    def test_a_stale_card_that_is_dismissed_later_stays_closed(self):
+        qid, rid = self.late()
+        self.ev("question.dismissed", "maps", request_id=rid, **OWNER)
+        q = self.reg(qid)
+        self.assertEqual(q["state"], "closed")
+        self.assertNotIn("answer", q)
+        self.assertEqual(self.st.get("questions_late"), [])
+
+    def test_a_replay_with_a_late_answer_gives_the_same_registry(self):
+        qid, rid = self.late()
+        self.ev("permission.answered", "maps", request_id=rid, behavior="allow", answers={"Roll out the release?": "Yes"}, **OWNER)
+        st = reducer.empty()
+        for e in self.events:
+            st, _, _ = reducer.reduce(st, e)
+        self.assertEqual(st["questions"], self.st["questions"])
+        self.assertEqual(st["questions"][qid]["state"], "answered")
+
     def test_a_card_of_a_stopped_executor_is_closed(self):
         qid, _ = self.ask()
         self.st["sessions"]["maps"]["role"] = "executor"   # only an executor is stopped at once

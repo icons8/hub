@@ -8,7 +8,8 @@ The reducer adds a card where it opens one (asked) and, after every event, notic
 session (settle): answered when the event answered it (the form's answers or the owner's words), closed otherwise
 (withdrawn, dismissed, the session stopped). A card gone stale (owner.ASK_TTL) closes at the moment it went stale, and
 a closed one is dropped after the kept days — both by the events' time, not the clock, so a replay gives the same
-registry. "questions_open" lists the open numbers: settle looks only at them. The sweep also adds the open cards of the
+registry. "questions_open" lists the open numbers: settle looks only at them; "questions_late" lists the stale-closed
+ones that are still in their session, so an answer that comes after the age limit makes the card answered. The sweep also adds the open cards of the
 sessions that the registry does not know yet (asked before the setting was turned on, or before this version)."""
 from core import owner
 
@@ -32,7 +33,7 @@ def configure(st, days):
     """The setting arrived: off drops the registry, on makes the next sweep look at the cards that are open already."""
     if not days:
         st["owner"].pop("question_days", None)
-        for key in ("questions", "questions_open", "questions_swept"):
+        for key in ("questions", "questions_open", "questions_late", "questions_swept"):
             st.pop(key, None)
         return
     if days != st["owner"].get("question_days"):
@@ -67,6 +68,11 @@ def settle(st, ev):
         sess = st["sessions"].get(q["session"]) if q else None
         if q is None or sess is None or not any(a.get("id") == qid for a in sess.get("asks") or []):
             _close(st, ev, qid, q, sess)
+    for qid in list(st.get("questions_late") or []):
+        q = st["questions"].get(qid)
+        sess = st["sessions"].get(q["session"]) if q else None
+        if q is None or sess is None or not any(a.get("id") == qid for a in sess.get("asks") or []):
+            _late(st, ev, qid, q, sess)
     if ev["ts"] - st.get("questions_swept", 0) >= SWEEP_EVERY:
         st["questions_swept"] = ev["ts"]
         sweep(st, ev["ts"])
@@ -82,6 +88,16 @@ def _close(st, ev, qid, q, sess):
         q["state"] = "closed"
     else:
         q["state"], q["answer"] = "answered", answer[:ANSWER_MAX]
+
+
+def _late(st, ev, qid, q, sess):
+    """A card that closed by age left its session now: if this event answered it, the card is answered after all."""
+    st["questions_late"].remove(qid)
+    if q is None:
+        return
+    answer = _answer(st, ev, qid, sess)
+    if answer is not None:
+        q["state"], q["answer"], q["closed_ts"] = "answered", answer[:ANSWER_MAX], ev["ts"]
 
 
 def _answer(st, ev, qid, sess):
@@ -112,10 +128,13 @@ def sweep(st, ts):
         ask = next((a for a in (sess or {}).get("asks") or [] if a.get("id") == qid), None)
         if ask is not None and _stale(ask, ts):
             st["questions_open"].remove(qid)
+            st.setdefault("questions_late", []).append(qid)   # still in its session: a late answer is noticed
             q["state"], q["closed_ts"] = "closed", owner.ask_since(ask) + owner.ASK_TTL
     keep = st["owner"]["question_days"] * 24 * 3600
     for qid in [k for k, q in st["questions"].items() if q["state"] != "open" and q["closed_ts"] < ts - keep]:
         del st["questions"][qid]
+        if qid in st.get("questions_late", ()):
+            st["questions_late"].remove(qid)
 
 
 def _stale(ask, ts):
