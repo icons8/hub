@@ -222,7 +222,7 @@ def link_sessions(text, base, names):
 
 
 CARD_HEAD = 40   # a header longer than this is cut: a message holds a limited amount of text
-CARD_NO = re.compile(r"(?<![\w/=#.-])q\d{1,9}(?![\w-])")
+CARD_NO = re.compile(r"(?<![\w/=#.-])q\d{1,9}(?![\w-])", re.ASCII)   # the page's \w is ASCII too
 
 
 def link_cards(text, base, cards):

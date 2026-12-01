@@ -2825,6 +2825,8 @@ class Format(unittest.TestCase):
         self.assertIn("Road (q4001)", out)
         self.assertNotIn("/#/s/maps", out)
         self.assertEqual(fmt.link_cards(html_in, "http://100.9.9.9:8787", {}), html_in)
+        # a letter of another script next to the number is no word: the page links it too (its \w is ASCII)
+        self.assertIn(">q4001</a>", fmt.link_cards("请回答q4001吗", "http://x", {"q4001": ("maps", "")}))
 
     def test_fold_keeps_the_gist_outside_and_the_rest_in_one_expandable_quote(self):
         md = "Gist **here**\n\n## Section\ntext `code` and [link](https://x.io)\n\n> quote\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n" + "yet " * 80
