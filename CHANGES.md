@@ -13,7 +13,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   session at the card: an open one in the bottom panel, briefly lit, with the focus on it; an answered one at its place in
   the feed, found in the past too, lit, with the answer under it in view. The address of a card is
   `#/s/<session>/q<number>` until the page has landed on it, then just `#/s/<session>`. An older or unknown number, and
-  one in code, stays text; in a group chat the bot names no cards. While it is off the core keeps no registry of cards
+  one in code, stays text; in a group chat the bot names no cards. A card answered after it went stale still shows its
+  answer, and "Reply" or the jump to a quote works on a selection that includes a card's title. While it is off the core keeps no registry of cards
   and numbers stay text. To turn it on: set the days in Settings → Look. Needs `hub restart`.
 - Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
   in the chat header instead of the green "idle", in the row tooltip (with why, next to the session's own caption) and on
