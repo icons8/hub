@@ -221,15 +221,21 @@ def container(real):
 POSTER_CODECS = "h264,hevc,vp8,vp9,libvpx,libvpx-vp9,av1,libdav1d,mpeg4,mjpeg,prores,theora"   # the decoders a poster may run
 NO_FRAME = (b"matches no streams", b"Invalid data found when processing input")   # ffmpeg's words: no video stream; unreadable
 # A codec outside POSTER_CODECS: "not on whitelist" alone is no verdict (ffmpeg prints it for the audio track of any
-# ordinary video, a run that succeeds), and a decoder that fails to open a whitelisted codec (a thread limit) is a
-# passing failure: it is the video's fact only when the codec ffmpeg refused to open is the codec it says is off the list.
-NOT_WHITELISTED = re.compile(rb"Codec \((\w+)\) not on whitelist")
-DECODER_REFUSED = re.compile(rb"\[dec:(\w+) @[^\]]*\] Error while opening decoder")
+# ordinary video, a run that succeeds). A codec the whitelist rejects does not open with EINVAL; a decoder that fails
+# for a passing reason (a thread or memory limit: EAGAIN, ENOMEM) says something else and is no fact about the video.
+# The line's shape differs by version (5/6.0: `Error while opening decoder for input stream #0:0 : Invalid argument`;
+# 6.1: `[vist#0:0/qtrle @ 0x…] Error while opening decoder: …`; 7: `[dec:qtrle @ 0x…] …`), so the verdict is the ending;
+# where the line names its codec, it must be one the whitelist rejected.
+NOT_WHITELISTED = re.compile(rb"Codec \(([\w.-]+)\) not on whitelist")
+DECODER_REFUSED = re.compile(rb"^(?:.*?\[(?:dec:|vist#[\d:]+/)([\w.-]+) @[^\]]*\] )?.*Error while opening decoder.*: Invalid argument\s*$",
+                             re.M)
 
 
 def no_decoder(said):
-    """True when ffmpeg's stderr says the same codec is off the whitelist and its decoder would not open."""
-    return bool({m.group(1) for m in NOT_WHITELISTED.finditer(said)} & {m.group(1) for m in DECODER_REFUSED.finditer(said)})
+    """True when ffmpeg's stderr says a codec is off the whitelist and a decoder (that codec's, where the line names
+    it) would not open with `Invalid argument`."""
+    off = {m.group(1) for m in NOT_WHITELISTED.finditer(said)}
+    return bool(off) and any(m.group(1) is None or m.group(1) in off for m in DECODER_REFUSED.finditer(said))
 
 
 def jpeg_width(path):

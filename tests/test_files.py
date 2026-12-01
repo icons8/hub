@@ -855,6 +855,24 @@ class FilesTest(unittest.TestCase):
             now[0] += files_server.THUMB_RETRY + 1
             self.assertTrue(files_server.thumbnail(state, other, 240, "/x/ffmpeg"))
 
+    def test_poster_decoder_verdict_holds_in_every_ffmpeg_version(self):
+        """A codec the whitelist rejects does not open with `Invalid argument`, in the line shape of ffmpeg 5/6.0, 6.1
+        and 7: a fact (`x`). A decoder that fails for a passing reason (EAGAIN, ENOMEM) is `late`, with or without a
+        whitelist line of the audio track; a decoder of another codec than the rejected one is no verdict either."""
+        aac = b"[aac @ 0x7a] Codec (aac) not on whitelist 'h264,hevc'\n"
+        qtrle = b"[qtrle @ 0x7a] Codec (qtrle) not on whitelist 'h264,hevc'\n"
+        shapes = (b"Error while opening decoder for input stream #0:0 : %s", b"[vist#0:0/%s @ 0x7b] Error while opening decoder: %s",
+                  b"[vist#0:0/%s @ 0x7b] [dec:%s @ 0x7c] Error while opening decoder: %s")
+        for n, (pre, codec, why, fact) in enumerate((
+                (qtrle, b"qtrle", b"Invalid argument", True), (qtrle + aac, b"qtrle", b"Invalid argument", True),
+                (aac, b"h264", b"Resource temporarily unavailable", False), (aac, b"h264", b"Cannot allocate memory", False),
+                (qtrle, b"qtrle", b"Cannot allocate memory", False),                 (b"[x @ 0x7a] Codec (libaom-av1) not on whitelist 'h264'\n", b"libaom-av1", b"Invalid argument", True))):
+            for k, shape in enumerate(shapes):
+                err = pre + shape.replace(b"%s", b"%b") % ((why,) if k == 0 else (codec, why) if k == 1 else (codec, codec, why))
+                self.assertEqual(files_server.no_decoder(err), fact, (n, k, err))
+        named = aac + b"[vist#0:0/h264 @ 0x7b] Error while opening decoder: Invalid argument"   # another codec's decoder
+        self.assertFalse(files_server.no_decoder(named))
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
     def test_poster_of_a_real_video(self):
         """With a real ffmpeg: the poster is a jpeg of the first frame, as wide as asked and never wider than the video."""
@@ -876,7 +894,7 @@ class FilesTest(unittest.TestCase):
                        check=True, capture_output=True, timeout=60)
         with open(clip, "rb") as f, open(cut, "wb") as g:
             g.write(f.read(300))
-        sound = os.path.join(self.dir, "sound.mp4")   # h264 + aac: ffmpeg grumbles of the audio track, the poster is made
+        sound = os.path.join(self.dir, "sound.mp4")   # mpeg4 + aac: ffmpeg grumbles of the audio track, the poster is made
         subprocess.run([ff, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5:duration=1",
                         "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "mpeg4", "-c:a", "aac", "-shortest", "-y", sound],
                        check=True, capture_output=True, timeout=60)
