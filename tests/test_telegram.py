@@ -18,7 +18,7 @@ from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote
 
-from core import i18n, journal, questions, reducer, spool
+from core import i18n, journal, reducer, spool
 
 VOICE = f"🎤 {i18n.t('telegram.voice_head')}: "   # the head the bot writes, in its language
 MISSING = i18n.t("telegram.preview_missing", path="").split("`")[0].strip()   # "picture unavailable", in the bot's language
@@ -2217,9 +2217,12 @@ class TelegramTest(unittest.TestCase):
         bot.tick()
         self.assertEqual(len(self.fake.sent()), len(texts))                 # it does not send a second time
 
-    def card(self, header="Release", rid="r1", ts=None):
-        """A card of session "w" (asked at ts); its number."""
+    KEPT_DAYS = 3
+
+    def card(self, header="Release", rid="r1", ts=None, days=KEPT_DAYS):
+        """A card of session "w" (asked at ts); its number. days — question_links_days of the hub, 0 is off."""
         if "w" not in self.bot.reader.state["sessions"]:
+            self.j.append("owner.settings", None, {"timezone": "UTC", "question_links_days": days}, ts=ts)
             self.j.append("session.requested", "w", {"cwd": "/w", "session_id": "w"}, ts=ts)
             self.j.append("session.started", "w", {"session_id": "w"}, ts=ts)
         ask = self.j.append("permission.requested", "w", {"request_id": rid, "tool": "AskUserQuestion", "interactive": True,
@@ -2245,7 +2248,7 @@ class TelegramTest(unittest.TestCase):
         self.assertIn(f'<a href="http://100.9.9.9:8787/#/s/w/{qid}">Release ({qid})</a>', out)
 
     def test_a_card_closed_longer_ago_than_the_kept_days_is_text(self):
-        t0 = time.time() - (questions.DAYS + 2) * 24 * 3600
+        t0 = time.time() - (self.KEPT_DAYS + 2) * 24 * 3600
         qid = self.card(ts=t0)
         self.j.append("question.dismissed", "w", {"request_id": "r1", "channel": "web", "owner": True}, ts=t0 + 60)
         self.j.append("turn.started", "w", {"marker": None, "prompt_head": "x"})   # the events go on, days later
@@ -2253,6 +2256,11 @@ class TelegramTest(unittest.TestCase):
         (out,) = self.bot.linked([f"Back then: {qid}"])
         self.assertIn(f"Back then: {qid}", out)
         self.assertNotIn("<a", out)
+
+    def test_while_the_setting_is_off_no_number_is_a_link(self):
+        qid = self.card(days=0)   # the default of the hub
+        (out,) = self.bot.linked([f"Waiting for {qid}"])
+        self.assertEqual(out, f"Waiting for {qid}")
 
     def test_in_a_group_no_card_is_named(self):
         qid = self.card()

@@ -525,8 +525,8 @@ def _apply(st, ev, actions):
                 owner.review_release(st, ev["ts"])
         # compaction on wake (owner decision 2026-10-11), the shared executor ceiling and parallelism (15.10) come from
         # hub.json; minihub_default in old journals affects nothing (core/minihub.py)
-        if "question_links_days" in data:   # how long a closed card's number stays a link (core/questions.py)
-            st["owner"]["question_days"] = data["question_links_days"]
+        if "question_links_days" in data:   # how long a closed card's number stays a link, 0 is off (core/questions.py)
+            questions.configure(st, questions.days_of(data["question_links_days"]))
         before = _modes(st)
         for k in ("compact_wake", "compact_min", "executors"):
             if k in data:

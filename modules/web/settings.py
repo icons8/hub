@@ -29,8 +29,9 @@ S = [
     ("journal.rotate_mb", "hub", "num", 50, HUB, True, "rotate_mb", True, (10, 100)),
     ("web.upload_max_mb", "hub", "num", 200, HUB, True, "upload_max_mb", True, (1, 2048)),
     ("restart_wait_minutes", "hub", "num", 20, HUB, True, "restart_wait", True, (0, 1440)),
-    # how long a card's number in a text stays its title with a link after the card closed (core/questions.py); on "Look"
-    ("question_links_days", "hub", "num", 3, HUB, False, "question_links_days", True, (1, 365)),
+    # a card's number in a text as its title with a link, and for how many days after the card closed; 0 is off
+    # (core/questions.py); on "Look"
+    ("question_links_days", "hub", "num", 0, HUB, False, "question_links_days", True, (0, 365)),
     # the mailbox sender check (core/admit.py): auto refuses after a clean window; flag — the way out if a legitimate
     # writer of this hub got refused
     ("admit.mode", "hub", "enum", "auto", HUB, True, "admit_mode", True, list(admit.SETTINGS)),

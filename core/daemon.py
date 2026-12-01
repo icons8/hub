@@ -1356,9 +1356,9 @@ class Hub:
             want["mcp_reconnect_hold"] = hold
         # how long a closed card's number stays a link (core/questions.py): only when changed, the journal stays as it was
         days = questions.days_of(self.config.get("question_links_days"))
-        if days != questions.DAYS or "question_days" in own:
+        if days or "question_days" in own:
             want["question_links_days"] = days
-        if (own.get("question_days", questions.DAYS), own.get("tz"), own.get("compact_wake", True), own.get("compact_min") or parking.COMPACT_MIN_TOKENS,
+        if (own.get("question_days", 0), own.get("tz"), own.get("compact_wake", True), own.get("compact_min") or parking.COMPACT_MIN_TOKENS,
                 own.get("executors") or {}, own.get("parallel"), budget.gate(self.state), own.get("mcp_confirm") or [],
                 own.get("drop_tools") or {}, owner.review_of(own.get("review")), bool(own.get("mcp_reconnect_hold"))) != \
                 (days, tz, want["compact_wake"], want["compact_min"], caps, want["parallel"], want["budget_gate"],
