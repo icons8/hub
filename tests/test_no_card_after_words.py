@@ -78,13 +78,13 @@ class NoCardAfterWords(unittest.TestCase):
 
     # --- the owner's own words ------------------------------------------------------------------------------------
     def test_a_question_of_theirs_in_words_gets_text_not_the_next_card(self):
-        # ouch 27.11, q1167311 -> "why that, I have my own password" -> q1167607 in the same turn
+        # from the journal: a card -> "why that, I have my own password" -> the next card in the same turn
         self.words("why that, I have my own password")
         self.refused(self.card("r2", KEY))
 
     def test_more_context_typed_by_hand_is_their_words(self):
-        # ouch 27.11, q1167607 -> "more context" typed -> q1167643; the button is the core's standard answer, a typed
-        # phrase of theirs is not
+        # from the journal: a card -> "more context" typed -> the next card; the button is the core's standard answer, a
+        # typed phrase of theirs is not
         self.words("more context")
         self.refused(self.card("r2", KEY))
 
@@ -98,7 +98,7 @@ class NoCardAfterWords(unittest.TestCase):
         self.refused(self.card("r2", KEY))
 
     def test_a_decision_in_words_with_a_card_about_something_else_is_text_too(self):
-        # links 30.11, hub-core 28.11: "Send it to them through the liaison" in words, then a card on another matter in
+        # from the journal: "Send it to them through the liaison" in words, then a card on another matter in
         # the same turn: the session asks that one with a line "A or B?"
         self.words("Use my key, delete the service account")
         self.refused(self.card("r2", OTHER))
@@ -132,9 +132,9 @@ class NoCardAfterWords(unittest.TestCase):
         self.shown(self.card("r2", OTHER))
 
     def test_a_reply_to_a_line_with_the_card_open_is_their_words_on_it(self):
-        # tasks 27.11 q1167138 -> a reply in Telegram to an earlier line ("check, if all is done we can close it") ->
-        # q1167165; camera 29.11 q1195089 -> a reply to the session's result ("where do we have those two rooms
-        # from?") -> q1195255: the core does not take a reply as the answer (the card stays open), the session withdrew
+        # from the journal: a card -> a reply in Telegram to an earlier line ("check, if all is done we can close it") ->
+        # the next card; a card -> a reply to the session's result ("where does that number come from?") -> the next
+        # card: the core does not take a reply as the answer (the card stays open), the session withdrew
         # its card and put up the next one in the same turn
         self.ev("message.received", None, to="maps", text="where does that account come from?", reply_to="m3", **OWNER)
         mid = f"m{self.seq}"
