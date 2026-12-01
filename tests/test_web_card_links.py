@@ -166,6 +166,19 @@ class CardLinks(PageInChrome):
                         {"eval": "[window.__plain, window.__with]"})
         self.assertEqual(got[-1]["eval"], [0, 1], got)
 
+    def test_a_quote_that_spans_a_cards_title_leads_to_the_row_it_was_selected_in(self):
+        """On the page the number is the card's title, so a selection across it copies the title, not "qN"; the quote
+        jump matches it with the row's raw text all the same."""
+        for i in range(12):
+            self.turn("b", f"filler {i}", said=f"filler answer {i}")
+        self.turn("b", "and so?", said="Understood.", quote=f"Waiting: {self.HEAD}, answered: Road, gone:")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/b", "feed": "compact"}, {"wait": "Understood."},
+                        {"until": "document.querySelectorAll('main .feed a.card-ref').length >= 2", "ms": 5000},
+                        {"eval": "(() => { const q = [...document.querySelectorAll('.feed .in-reply')]; q[q.length - 1].click(); return q.length; })()"},
+                        {"until": "!!document.querySelector('.feed .row.flash')", "ms": 5000}, {"eval": self.JUMPED})
+        self.assertIn("Waiting:", got[5]["eval"][0], got)
+        self.assertTrue(got[5]["eval"][1], got)   # the row is in view
+
     def test_an_address_with_an_open_card_hidden_among_folded_questions_unfolds_them(self):
         self.j.append("permission.requested", "a", {"request_id": "r3", "tool": "AskUserQuestion", "interactive": True,
                                                     "input": {"questions": [{"question": "Which sea?", "header": "Sea",

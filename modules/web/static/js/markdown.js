@@ -263,6 +263,8 @@ export function cardOf(id) {
 }
 const cardState = (c) => (c.state === "answered" ? (c.answer ? t("web.cardref.answered_as", { answer: c.answer }) : t("web.cardref.answered"))
   : c.state === "closed" ? t("web.cardref.closed") : t("web.cardref.open"));
+// a text as the page shows it: each known card number is its title (what a selection of the row copies)
+export const shownCards = (text) => (S.snap?.questions ? String(text || "").replace(CARD_NO, (n) => cardOf(n)?.title || n) : String(text || ""));
 export function linkCards(root) {
   if (!S.snap?.questions || !/q\d/.test(root.textContent)) return root;   // no registry (the feature is off) or no number in the text
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
