@@ -111,7 +111,7 @@ class CardLinks(PageInChrome):
     def test_a_press_on_an_open_cards_link_opens_its_session_at_the_card_lit(self):
         sel = ".ask-card[data-session=\"a\"][data-ask=\"r2\"]"
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/b"}, {"wait": "Waiting:"}, {"eval": self.press(self.live)},
-                        {"until": f"location.hash === '#/s/a/{self.live}'", "ms": 5000},
+                        {"until": "location.hash === '#/s/a'", "ms": 5000},   # the card is landed on: the address is the session's
                         {"until": f"!!document.querySelector('{sel}.flash') && ({self.SEEN})({json.dumps(sel)})", "ms": 8000},
                         {"shot": f"{self.profile}/open.png", "width": 1300, "height": 900},
                         {"until": "document.activeElement?.closest?.('.ask-card')?.dataset.ask === 'r2'", "ms": 3000},
@@ -124,7 +124,7 @@ class CardLinks(PageInChrome):
     def answered(self):
         key, answer = f"[data-key=\"{self.done[1:]}ask\"]", f"[data-key=\"{self.answer_key}\"]"
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/b"}, {"wait": "Waiting:"}, {"eval": self.press(self.done)},
-                        {"until": f"location.hash === '#/s/a/{self.done}'", "ms": 5000},
+                        {"until": "location.hash === '#/s/a'", "ms": 5000},
                         {"until": f"{self.seen(key)} && {self.seen(answer)}", "ms": 8000},
                         {"eval": f"document.querySelector('{key}').classList.contains('flash')"},
                         {"eval": self.WHERE}, {"shot": f"{self.profile}/answered.png", "width": 1300, "height": 900})
@@ -132,15 +132,27 @@ class CardLinks(PageInChrome):
         self.assertTrue(got[6]["eval"]["apart"], got)   # the feed let go of its end
         self.assertEqual(got[6]["eval"]["main"], "a", got)
 
-    def test_a_press_on_a_link_to_the_address_the_page_is_at_lands_again(self):
+    def test_the_address_loses_the_card_once_it_is_landed_on(self):
+        """A reload does not land on the card again, a plugin that reads #/s/<session> sees the session's own address, and
+        the landing leaves no extra step in the history."""
+        key = f"[data-key=\"{self.done[1:]}ask\"]"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": f"Step {self.STEPS - 1}"},
+                        {"eval": "history.length"},
+                        {"eval": f"location.hash = '#/s/a/{self.done}'; 1"},
+                        {"until": f"{self.seen(key)} && location.hash === '#/s/a'", "ms": 8000},
+                        {"eval": "history.length"})
+        self.assertEqual(got[5]["eval"], got[2]["eval"] + 1, got)   # the hash change is one step, the cleaning adds none
+
+    def test_a_press_on_a_link_to_the_card_the_page_just_landed_on_lands_again(self):
         key = f"[data-key=\"{self.done[1:]}ask\"]"
         self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a/{self.done}"}, {"wait": f"Step {self.STEPS - 1}"},
-                  {"until": self.seen(key), "ms": 8000},
-                  # away from the card, then its link in this session's own text: the address is the same, no hashchange
+                  {"until": f"{self.seen(key)} && location.hash === '#/s/a'", "ms": 8000},
+                  # away from the card, then its link in this session's own text: the address is the session's again,
+                  # so the press is a hashchange like any other
                   {"eval": "document.querySelector('main .feed').scrollTop = 1e9; 1"},
                   {"until": f"!({self.SEEN})({json.dumps(key)})", "ms": 3000},
                   {"eval": self.press(self.done, "Going north")},
-                  {"until": f"location.hash === '#/s/a/{self.done}' && {self.seen(key)}", "ms": 5000})
+                  {"until": f"{self.seen(key)} && location.hash === '#/s/a'", "ms": 5000})
 
     def test_an_address_with_an_open_card_hidden_among_folded_questions_unfolds_them(self):
         self.j.append("permission.requested", "a", {"request_id": "r3", "tool": "AskUserQuestion", "interactive": True,
@@ -157,7 +169,8 @@ class CardLinks(PageInChrome):
 
     def test_an_address_with_a_card_nobody_knows_is_just_the_session(self):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a/q99999"}, {"wait": f"Step {self.STEPS - 1}"},
-                        {"until": "document.getElementById('main').dataset.for === 'a'", "ms": 5000}, {"eval": self.WHERE}, {"errors": 300})
+                        {"until": "document.getElementById('main').dataset.for === 'a' && location.hash === '#/s/a'", "ms": 5000},
+                        {"eval": self.WHERE}, {"errors": 300})
         self.assertEqual((got[3]["eval"]["main"], got[3]["eval"]["card"]), ("a", None), got)
         self.assertEqual(got[-1]["errors"], [], got)
 

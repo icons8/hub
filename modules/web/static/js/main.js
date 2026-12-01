@@ -450,6 +450,12 @@ async function seekOlder(name, find, alive) {
   }
   return { x, why };
 }
+// The card is done with (landed on, or there is none): the address loses its "/qN", so a reload does not land on it
+// again and whatever reads #/s/<session> sees the session's own address
+function cardDone(c) {
+  S.card = null;
+  if (location.hash.endsWith("/" + c.id)) history.replaceState(history.state, "", location.hash.slice(0, -(c.id.length + 1)));
+}
 // The address's card (S.card), once its session is on the page with its feed: an open card — in the dock (the strip's
 // button does the same), briefly highlighted; one that was answered or withdrawn — its question in the feed, searched in
 // the past too, highlighted, with the answer under it in view; no such card — just the session
@@ -459,7 +465,7 @@ function landCard() {
   const q = (s.pending || []).find((x) => x.id === c.id && x.tool === "AskUserQuestion");
   if (q) {
     if (isFolded(s)) { unfold(s.name); render(); return; }   // its card is not in the dock while the questions are hidden
-    S.card = null;
+    cardDone(c);
     const card = toAsk(s, q);
     if (card?.matches(".ask-card")) {
       card.classList.add("flash");
@@ -467,7 +473,7 @@ function landCard() {
     }
     return;
   }
-  if ((S.snap.questions || {})[c.id]?.[0] !== c.name) { S.card = null; return; }   // a card the core does not know here: not sought
+  if ((S.snap.questions || {})[c.id]?.[0] !== c.name) { cardDone(c); return; }   // a card the core does not know here: not sought
   c.busy = true;
   const seq = Number(c.id.slice(1));
   const all = () => { const live = S.snap.timelines[c.name] || []; return olderOf(c.name, live).concat(live); };
@@ -475,7 +481,7 @@ function landCard() {
   (async () => {
     const { x } = find() ? { x: find() } : await seekOlder(c.name, find, () => S.card === c);
     if (S.card !== c) return;   // the reader went elsewhere meanwhile
-    S.card = null;
+    cardDone(c);
     // the answer: the form's (a row with the card's request) or the owner's words that answered it
     const answer = x && all().find((it) => it.seq > x.seq && ((it.kind === "answer" && it.request_id === x.request_id)
       || (it.kind === "in" && it.answer_to === c.id)));
