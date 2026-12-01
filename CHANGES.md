@@ -25,6 +25,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   restart needed — thanks: @visualpharm
 - On Windows a mini-hub that writes a file with a relative path after `cd C:/…` outside its folder now
   gets the hint to write the full path, as on macOS and Linux, instead of a bare refusal. Needs `hub restart`
+- A direction checks its result against every request of the owner before handing it over: it collects all the
+  owner's requests on the order into one checklist, a subagent with a fresh look marks each one done or not done in the
+  result itself, and the owner gets "All N requests done" plus an "Extra, not asked" line for what nobody asked for.
+  A request not done sends the work back instead of to the owner. No restart needed
+
+### For sessions
+- A direction, before every handover to the owner: the critic's checklist from the `direction` skill — all the owner's
+  requests on the order word for word, checked by a fresh subagent against the result itself (not the executors'
+  reports); anything not done goes back to work, anything not asked for is removed or named as "Extra, not asked".
 
 ## 2026-11-30
 - A client's "Sign in" for an MCP server from the confirm list (`mcp_login_confirm`) can now tell "the owner must

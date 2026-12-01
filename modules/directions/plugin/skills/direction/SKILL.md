@@ -1,6 +1,6 @@
 ---
 name: direction
-description: You run a direction — a big task you cut into slices yourself. Use when the task says "direction <slug>", after context compaction or in a new direction session (resume first), when you take the next slice, make a decision the further work depends on, or the direction is finished.
+description: You run a direction — a big task you cut into slices yourself. Use when the task says "direction <slug>", after context compaction or in a new direction session (resume first), when you take the next slice, make a decision the further work depends on, or the direction is finished, and before every handover of a result to the owner (the critic's checklist).
 ---
 
 # Direction: the backlog is your memory
@@ -45,6 +45,31 @@ card edit: check the cards against them.
 `hub waiting "<whom or what> — task-N"` (e.g. "review from a colleague — task-2"). It shows in the list instead of
 "free", with since when. Got it and working on — `hub waiting --clear` or a new line. Waiting for the owner's
 decision — ask via the form, never wait silently.
+
+## Before any handover: the critic's checklist
+
+Every handover to the owner (a video, a mockup, a text, a new version, "done", a specialist's result you pass on) —
+first, in the same turn, the critic's checklist. A handover without it is not a handover.
+1. **Every request of the owner on this order, one list.** Collect them all into one checklist: every request of the
+   day, voice messages and text alike, plus the open ones from the first brief on: your chat, the hub's forwards, the
+   backlog notes (`hub show --grep`, the card's notes). One line each: "done — where in the result" (the second of the
+   video, the screen, the line of the text) or "not done — why". Check the result itself (the frames, the file, the
+   page), never an executor's report or your own brief.
+2. **The critic is not you.** Give one subagent with a fresh look (model opus) only the list of the requests word for
+   word and the result (frames every 1–2 s of a video, the mockup, the text), not your reasoning: it marks each request
+   "done / not done / done differently" and lists everything in the result the owner did not ask for, each with where
+   exactly it is (second, screen, line). Your own re-reading misses what you already missed once.
+3. **Not done, done differently** — not a handover: back to work (to the executor with the owner's words), then the
+   checklist again. Only the owner can drop a request; "the executor did not get to it" is no reason.
+4. **Done without being asked** (a change, an addition, a new element, a changed order or wording): junk — remove it
+   and redo before the handover; worthwhile — keep it and name it to the owner as a separate line "Extra, not asked: …",
+   the owner decides.
+5. The full checklist goes into the card (`task edit N --append-notes`). To the owner, with the result: "All N requests
+   done" (or what is not done and why — only with the owner's earlier agreement), plus the "Extra, not asked" line if
+   there is one.
+
+The case behind it: a direction handed the owner the same video twice while several of their requests were not in it;
+it had checked the executors' reports, not the video.
 
 ## The backlog is not a report
 
