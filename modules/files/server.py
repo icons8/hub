@@ -218,17 +218,44 @@ def container(real):
     return "mov" if head[4:8] == b"ftyp" else "matroska" if head[:4] == b"\x1a\x45\xdf\xa3" else None
 
 
-def _frame(ff, demuxer, real, st, w, stem, none, folder):
-    """thumbnail()'s poster run for a video, in a slot: (copy, st) or None. The copy is `<stem>.jpg`, the first frame
-    no wider than w (never enlarged). A frame that cannot be taken (no video stream, a broken file) is remembered once in
-    `<key>.none` as `x`; out of time — `late`, for THUMB_RETRY."""
-    tmp = f"{stem}.{os.getpid()}.{threading.get_ident()}.tmp"
+POSTER_CODECS = "h264,hevc,vp8,vp9,libvpx,libvpx-vp9,av1,libdav1d,mpeg4,mjpeg,prores,theora"   # the decoders a poster may run
+NO_FRAME = (b"matches no streams", b"Invalid data found when processing input")   # ffmpeg's words: no video stream; unreadable
+
+
+def jpeg_width(path):
+    """The width in pixels a jpeg file says in its frame header, or None when it has none in its first 64 KB."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read(65536)
+    except OSError:
+        return None
+    i = 2
+    while data[:2] == b"\xff\xd8" and i + 9 <= len(data) and data[i] == 0xFF:
+        if 0xC0 <= data[i + 1] <= 0xCF and data[i + 1] not in (0xC4, 0xC8, 0xCC):   # a frame header, not a table
+            return int.from_bytes(data[i + 7:i + 9], "big") or None
+        i += 2 + int.from_bytes(data[i + 2:i + 4], "big")
+    return None
+
+
+def thumb_px(copy):
+    """The width of a copy thumbnail() made: its name ends in `-<px>.jpg` or `-<px>.png`."""
+    return int(os.path.splitext(copy)[0].rsplit("-", 1)[1])
+
+
+def _frame(ff, demuxer, real, st, w, src, none, folder):
+    """thumbnail()'s poster run for a video, in a slot: (copy, st) or None. The copy is `<src>-<px>.jpg`, the first
+    frame, px wide: w, or the video's own width when it is narrower (never enlarged) — that width is then remembered in
+    `<key>.none`, so a wider w is answered by the same one copy without a run. Only what ffmpeg itself says of the
+    video (NO_FRAME: no video stream, unreadable) is remembered in `<key>.none` as `x`; any other failure (a broken
+    ffmpeg, out of time) is no fact about the video: `late`, for THUMB_RETRY."""
+    tmp = os.path.join(folder, f"{src}-{w}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         try:
             done = subprocess.run([ff, "-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file",
-                                   "-f", demuxer, "-i", "file:" + real, "-map", "0:v:0", "-frames:v", "1",
-                                   "-vf", f"scale=w='min({w},iw)':h=-2", "-f", "image2", "-update", "1", "-c:v", "mjpeg",
-                                   "-q:v", "4", "-y", tmp], capture_output=True, timeout=30)
+                                   "-codec_whitelist", POSTER_CODECS, "-f", demuxer, "-i", "file:" + real,
+                                   "-map", "0:v:0", "-frames:v", "1", "-vf", f"scale=w='min({w},iw)':h=-2",
+                                   "-f", "image2", "-update", "1", "-c:v", "mjpeg", "-q:v", "4", "-y", tmp],
+                                  capture_output=True, timeout=30)
         except subprocess.TimeoutExpired:
             catalog.write_private(none, "late")
             return None
@@ -238,10 +265,14 @@ def _frame(ff, demuxer, real, st, w, stem, none, folder):
         if (now.st_mtime_ns, now.st_size, now.st_ino) != (st.st_mtime_ns, st.st_size, st.st_ino):
             return None   # rewritten while the frame was taken: the copy is of the old video
         if done.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp):
-            os.replace(tmp, stem + ".jpg")
-            _drop_older(folder, JPEG_DAYS * 86400, keep=stem + ".jpg")
-            return stem + ".jpg", st
-        catalog.write_private(none, "x")
+            px = min(jpeg_width(tmp) or w, w)
+            if px < w:
+                catalog.write_private(none, px)   # the video's width: asked for wider, it is this copy
+            out = os.path.join(folder, f"{src}-{px}.jpg")
+            os.replace(tmp, out)
+            _drop_older(folder, JPEG_DAYS * 86400, keep=out)
+            return out, st
+        catalog.write_private(none, "x" if any(words in (done.stderr or b"") for words in NO_FRAME) else "late")
     finally:
         try:
             os.unlink(tmp)
@@ -329,10 +360,13 @@ def thumbnail(state_dir, real, w, ff=None):
     about the picture) refuse the picture (reading the header) or the width (scaling) for THUMB_RETRY. At most THUMB_SLOTS
     scalers run at once; a request waits for one at most THUMB_WAIT (then None: the page serves the original) and
     looks into the cache again once it has it.
-    A video (video/* by its name, mp4/mov or webm/mkv by its content) gets a poster instead — its first frame as a jpeg
-    (_frame), when ff, the hub's ffmpeg (voice's: modules/voice/transcribe.ffmpeg), is given; the same cache, marks, slots and waits."""
+    A video (video/* by its name, mp4/mov or webm/mkv by its content, not a raster picture) gets a poster instead — its
+    first frame as a jpeg (_frame), when ff, the hub's ffmpeg (voice's: modules/voice/transcribe.ffmpeg), is given; the
+    same cache, slots and waits. A video narrower than w has one copy, of its own width, for every such w.
+    The copy's name ends in its width (thumb_px)."""
     sips = shutil.which("sips")
-    demuxer = ff and (mime_of(real) or "").startswith("video/") and container(real)
+    video = ff and (mime_of(real) or "").startswith("video/") and not raster(real) and container(real)
+    demuxer = video and shutil.which(ff) and video   # no such program (voice's ffmpeg is a path even without one): no slot, no run
     if not demuxer and (not sips or not raster(real)):
         return None
     try:
@@ -349,6 +383,15 @@ def thumbnail(state_dir, real, w, ff=None):
                 if os.path.isfile(out):
                     os.utime(out)   # a copy in use is kept: the week counts from its last view
                     return out, st
+            if demuxer:   # a poster: `x` and `late` are of the video; its width names the one copy for a wider w
+                known, age = _known(none)
+                if known == "x" or known == "late" and age < THUMB_RETRY:
+                    raise LookupError
+                full = os.path.join(folder, f"{src}-{known}.jpg") if type(known) is int and known <= w else None
+                if full and os.path.isfile(full):
+                    os.utime(full)
+                    return full, st
+                return None
             for mark, too_wide in ((none, True), (none_w, False)):
                 known, age = _known(mark)
                 if known == "x" or too_wide and type(known) is int and known <= w or known == "late" and age < THUMB_RETRY:
@@ -378,7 +421,7 @@ def thumbnail(state_dir, real, w, ff=None):
                     except LookupError:
                         return None
                     if demuxer:
-                        return found or _frame(ff, demuxer, real, st, w, stem, none, folder)
+                        return found or _frame(ff, demuxer, real, st, w, src, none, folder)
                     return found or _scale(sips, real, st, w, stem, none, none_w, folder)
                 finally:
                     _thumb_slots.release()

@@ -44,7 +44,7 @@ CORE_KEYS = frozenset((
     "files_port", "hub_title", "hub_name", "directions", "direction_tasks", "version", "features", "upload", "context_limit",
     "extensions", "plugins", "plugin_api", "accounts", "codex", "settings", "commands", "code", "_gone", "_delta", "_n", "alerts",
     "alerts_rev", "bus", "app_code", "app_move"))
-CORE_FEATURES = frozenset(("push", "push.alerts", "reactions", "modules", "upload.raw", "accounts", "accounts.use", "send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "setup.app", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "page.password", "voice.raw", "file.thumb"))
+CORE_FEATURES = frozenset(("push", "push.alerts", "reactions", "modules", "upload.raw", "accounts", "accounts.use", "send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "setup.app", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "page.password", "voice.raw", "file.thumb", "file.poster"))
 
 
 def core_path(path):

@@ -1917,7 +1917,7 @@ class Web:
                 + (["modules"] if mods else []) + ["upload.raw"]
                 # a Claude account pool (the built-in one or a login module's): "Accounts", the account in the usage
                 # block, choosing an account; the open flavor without a login module has none, its clients show none
-                + (["accounts", "accounts.use"] if self.pooled(cfg) else []) + ["send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "page.password", "file.thumb"]
+                + (["accounts", "accounts.use"] if self.pooled(cfg) else []) + ["send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "page.password", "file.thumb", "file.poster"]
                 + (["voice.raw"] if voice_on else [])
                 # the app (app spec §4a): the steps run by themselves, the band is the only view of them
                 + (["setup.app"] if getattr(self.setup(), "app", False) else []),
@@ -3268,17 +3268,19 @@ class Web:
                     # a 304 (the tag is of the source, the width and, for a png, its format: a jpeg copy a browser kept
                     # from before the format followed the alpha channel is white where the picture was transparent).
                     # X-Hub-Thumb says what came: the copy's width, 0 for the original (a client need not read the tag).
-                    # A video's ?w= is its poster, the first frame as a jpeg, by the ffmpeg voice uses; without one
-                    # (no ffmpeg, no frame, the slots busy) — the video itself, as for any file that cannot be scaled
+                    # A video's ?w= is its poster (feature file.poster), the first frame as a jpeg, by the ffmpeg voice
+                    # uses; without one (no ffmpeg, no frame, the slots busy) — the video itself, as for any file that
+                    # cannot be scaled. A poster is never wider than its video: px is the copy's real width
                     w = files_server.thumb_width(parse_qs(urlparse(self.path).query).get("w", [""])[0]) if inline else None
                     ff = voice.ffmpeg(web.config()) if w and kind.startswith("video/") else None
                     made = files_server.thumbnail(web.state_dir, real, w, ff) if w else None
                     name = os.path.basename(real)
                     if made:   # the tag is of the stat the copy was made from, not of a later one
                         png = made[0].endswith(".png")
+                        px = files_server.thumb_px(made[0])
                         return self.send_media(made[0], "image/png" if png else "image/jpeg", extra={"Content-Disposition":
                                                disposition("inline", os.path.splitext(name)[0] + (".png" if png else ".jpg"))},
-                                               tag_of=(made[1], w, "png" if png else ""), cache="private, no-cache", thumb=w)
+                                               tag_of=(made[1], px, "png" if png else ""), cache="private, no-cache", thumb=px)
                     return self.send_media(real, kind, extra={"Content-Disposition": disposition(
                         "inline" if inline else "attachment", name)}, cache="private, no-cache", thumb=0)
                 if urlparse(self.path).path == "/api/voice/failed":   # play back a failed voice recording (/api/voice)

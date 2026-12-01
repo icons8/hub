@@ -27,7 +27,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   gets the hint to write the full path, as on macOS and Linux, instead of a bare refusal. Needs `hub restart`
 - A video asked for as a thumbnail (`/api/file?path=…&w=…`, the way pictures are asked for at a smaller size) comes
   as its first frame, a still picture, instead of the whole video, when the hub has `ffmpeg` (the one voice messages
-  use: the app's own or the one on the system); without it the video comes as before. Needs `hub restart`.
+  use: the app's own or the one on the system); without it the video comes as before. The still picture is never
+  wider than the video, and the answer says its real width. For clients: `file.poster` in `features` (Plugin API 1.44)
+  says the hub does this, so ask a video without `w` to play it. Needs `hub restart`.
 
 ## 2026-11-30
 - A client's "Sign in" for an MCP server from the confirm list (`mcp_login_confirm`) can now tell "the owner must
