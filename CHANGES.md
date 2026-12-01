@@ -6,6 +6,15 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-01
+- Card links, off by default: with Settings → Look, "Card links work for, days" set to 1–365 (`question_links_days` in
+  `hub.json`; 0 is off), a card's number in a session's text (q and digits) reads as the card's title, a link to the card,
+  on the page and in Telegram: while the card is open, and for that many days after it was answered or closed. The
+  tooltip on the page says what became of the card: open, the answer, or closed without one. A press opens the card's
+  session at the card: an open one in the bottom panel, briefly lit, with the focus on it; an answered one at its place in
+  the feed, found in the past too, lit, with the answer under it in view. The address of a card is
+  `#/s/<session>/q<number>` until the page has landed on it, then just `#/s/<session>`. An older or unknown number, and
+  one in code, stays text; in a group chat the bot names no cards. While it is off the core keeps no registry of cards
+  and numbers stay text. To turn it on: set the days in Settings → Look. Needs `hub restart`.
 - Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
   in the chat header instead of the green "idle", in the row tooltip (with why, next to the session's own caption) and on
   the second line of the detailed list, before the preview of the last answer, which stays. The row keeps its status dot.
@@ -180,13 +189,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   lead <slug> <session>` for the lead.
 
 ## 2026-11-29
-- A card's number in a session's text (q and digits) reads as the card's title, a link to the card, on the page and in
-  Telegram: while the card is open, and for 3 days after it was answered or closed (Settings → Look, "Card links work
-  for, days"). The tooltip on the page says what became of the card: open, the answer, or closed without one. A press opens
-  the card's session at the card: an open one in the bottom panel, briefly lit, with the focus on it; an answered one at
-  its place in the feed, found in the past too, lit, with the answer under it in view. The address of a card is
-  `#/s/<session>/q<number>`. An older or unknown number, and one in code, stays text; in a group chat the bot names no
-  cards. Needs `hub restart`.
 - The app for Intel Macs now carries the same `cryptography` library as the other platforms (50.0.2 with OpenSSL
   4.0.3) instead of 48.0.1, which has known advisories (in parts the hub does not call: PKCS#7 decryption and X.509
   certificate checks). Its makers stopped publishing Intel Mac builds after 48.0.1, so the release builds it from the
