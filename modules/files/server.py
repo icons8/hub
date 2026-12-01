@@ -221,8 +221,15 @@ def container(real):
 POSTER_CODECS = "h264,hevc,vp8,vp9,libvpx,libvpx-vp9,av1,libdav1d,mpeg4,mjpeg,prores,theora"   # the decoders a poster may run
 NO_FRAME = (b"matches no streams", b"Invalid data found when processing input")   # ffmpeg's words: no video stream; unreadable
 # A codec outside POSTER_CODECS: "not on whitelist" alone is no verdict (ffmpeg prints it for the audio track of any
-# ordinary video, a run that succeeds), but with the mapped video stream's decoder refused to open it is the video's fact.
-NO_DECODER = (b"not on whitelist", b"Error while opening decoder")
+# ordinary video, a run that succeeds), and a decoder that fails to open a whitelisted codec (a thread limit) is a
+# passing failure: it is the video's fact only when the codec ffmpeg refused to open is the codec it says is off the list.
+NOT_WHITELISTED = re.compile(rb"Codec \((\w+)\) not on whitelist")
+DECODER_REFUSED = re.compile(rb"\[dec:(\w+) @[^\]]*\] Error while opening decoder")
+
+
+def no_decoder(said):
+    """True when ffmpeg's stderr says the same codec is off the whitelist and its decoder would not open."""
+    return bool({m.group(1) for m in NOT_WHITELISTED.finditer(said)} & {m.group(1) for m in DECODER_REFUSED.finditer(said)})
 
 
 def jpeg_width(path):
@@ -249,7 +256,7 @@ def _frame(ff, demuxer, real, st, w, src, none, none_w, folder):
     """thumbnail()'s poster run for a video, in a slot: (copy, st) or None. The copy is `<src>-<px>.jpg`, the first
     frame, px wide: w, or the video's own width when it is narrower (never enlarged) — that width is then remembered in
     `<key>.none`, so a wider w is answered by the same one copy without a run. Only what ffmpeg itself says of the
-    video (NO_FRAME: no video stream, unreadable, a video codec outside POSTER_CODECS: NO_DECODER) is remembered in `<key>.none` as `x`;
+    video (NO_FRAME: no video stream, unreadable, a video codec outside POSTER_CODECS: no_decoder()) is remembered in `<key>.none` as `x`;
     any other failure (a broken ffmpeg, out of time) is no fact about the video: `late` for THUMB_RETRY, in
     `<key>-<w>.none` of this width only, so the video's width in `<key>.none` stays known."""
     tmp = os.path.join(folder, f"{src}-{w}.{os.getpid()}.{threading.get_ident()}.tmp")
@@ -277,7 +284,7 @@ def _frame(ff, demuxer, real, st, w, src, none, none_w, folder):
             _drop_older(folder, JPEG_DAYS * 86400, keep=out)
             return out, st
         said = done.stderr or b""
-        if any(words in said for words in NO_FRAME) or all(words in said for words in NO_DECODER):
+        if any(words in said for words in NO_FRAME) or no_decoder(said):
             catalog.write_private(none, "x")
         else:
             catalog.write_private(none_w, "late")

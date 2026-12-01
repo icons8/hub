@@ -846,6 +846,14 @@ class FilesTest(unittest.TestCase):
             now[0] += files_server.THUMB_RETRY + 1
             self.assertTrue(files_server.thumbnail(state, clip, 240, "/x/ffmpeg"))
             self.assertEqual(len(runs), 2)
+            answer[0] = (234, b"[aac @ 0x7a] Codec (aac) not on whitelist 'h264,hevc'\n[vist#0:0/h264 @ 0x7b] [dec:h264 @ 0x7c] Error while opening decoder: Resource temporarily unavailable")
+            now[0] += files_server.THUMB_RETRY + 1
+            other = os.path.join(self.dir, "b.mp4")   # a whitelisted video codec that would not open for now: no fact
+            shutil.copy(clip, other)
+            self.assertIsNone(files_server.thumbnail(state, other, 240, "/x/ffmpeg"))
+            answer[0] = (0, b"")
+            now[0] += files_server.THUMB_RETRY + 1
+            self.assertTrue(files_server.thumbnail(state, other, 240, "/x/ffmpeg"))
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
     def test_poster_of_a_real_video(self):
@@ -870,7 +878,7 @@ class FilesTest(unittest.TestCase):
             g.write(f.read(300))
         sound = os.path.join(self.dir, "sound.mp4")   # h264 + aac: ffmpeg grumbles of the audio track, the poster is made
         subprocess.run([ff, "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5:duration=1",
-                        "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "libx264", "-c:a", "aac", "-shortest", "-y", sound],
+                        "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "mpeg4", "-c:a", "aac", "-shortest", "-y", sound],
                        check=True, capture_output=True, timeout=60)
         self.assertEqual(files_server.thumb_px(files_server.thumbnail(state, sound, 240, ff)[0]), 64)
         rle = os.path.join(self.dir, "rle.mov")   # a codec outside POSTER_CODECS
