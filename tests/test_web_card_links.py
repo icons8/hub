@@ -212,5 +212,19 @@ class CardLinksFar(CardLinks):
         self.answered()
 
 
+class CardLinksSetting(PageInChrome):
+    def test_the_setting_has_its_own_heading_on_the_look_tab(self):
+        """The days the hub keeps a card's link are not an option of the feed: they sit under their own heading, after the
+        feed's group and outside its "Advanced"."""
+        title, label = (i18n.tr("en", k) for k in ("web.settings.card_links_title", "web.settings.question_links_days"))
+        found = r"""(() => { const h = [...document.querySelectorAll('.settings-sec > h3')].find((x) => x.textContent === %s);
+          const sec = h?.closest('.settings-sec');
+          return !sec ? null : {row: sec.textContent.includes(%s), advanced: !!h.closest('details'), input: !!sec.querySelector('input'),
+            after: !!document.querySelector('.settings-sec details.set-more') && !!(sec.compareDocumentPosition(document.querySelector('.settings-sec details.set-more')) & Node.DOCUMENT_POSITION_PRECEDING)}; })()""" % (json.dumps(title), json.dumps(label))
+        got = self.page({"local": {"hub.settingsTab": "theme"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"until": f"!!({found})", "ms": 8000}, {"eval": found})
+        self.assertEqual(got[-1]["eval"], {"row": True, "advanced": False, "input": True, "after": True}, got)
+
+
 def load_tests(loader, standard, pattern):
-    return unittest.TestSuite([cls(name) for cls in (CardLinks, CardLinksFar) for name in cls.__dict__ if name.startswith("test_")])
+    return unittest.TestSuite([cls(name) for cls in (CardLinks, CardLinksFar, CardLinksSetting) for name in cls.__dict__ if name.startswith("test_")])
