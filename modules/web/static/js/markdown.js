@@ -633,6 +633,22 @@ export function readable(text) {
 // quarter of the bound is not kept
 const mdCache = new Map(), MD_CACHE = 5000, MD_CHARS = 8000000;   // more texts than a long loaded feed has: a pass over it in order must not push out its own start
 let mdChars = 0;
+// a column title cut to two lines has the whole of it in its hint and is a button: a tap (a phone has no pointer to hover
+// with), Enter or Space shows it whole, another one cuts it again; a title shown whole is not a button and has no hint.
+// Whether it is cut depends on the width, so it is looked at whenever its size changes
+const cutTitle = (t) => {
+  const whole = t.classList.contains("whole"), cut = !whole && t.scrollHeight > t.clientHeight + 1;
+  t.title = cut ? t.textContent.trim() : "";
+  if (cut || whole) Object.assign(t, { tabIndex: 0, role: "button", ariaExpanded: String(whole) });
+  else for (const a of ["tabindex", "role", "aria-expanded"]) t.removeAttribute(a);
+};
+const titleRO = typeof ResizeObserver === "function" ? new ResizeObserver((es) => { for (const e of es) cutTitle(e.target); }) : null;
+const toggleTitle = (t) => { if (t?.hasAttribute("tabindex")) { t.classList.toggle("whole"); cutTitle(t); } };
+addEventListener("click", (e) => toggleTitle(e.target.closest?.(".md .th-t")));
+addEventListener("keydown", (e) => {
+  const t = e.key === "Enter" || e.key === " " ? e.target.closest?.(".md .th-t") : null;   // not false: false?.x() throws
+  if (t?.hasAttribute("tabindex")) { e.preventDefault(); toggleTitle(t); }
+});
 const mdDrop = (key) => { mdChars -= key.length + mdCache.get(key).length; mdCache.delete(key); };
 export function md(text, { breaks = true, media = null } = {}) {
   const b = el("div", "md");
@@ -650,6 +666,8 @@ export function md(text, { breaks = true, media = null } = {}) {
     b.innerHTML = DOMPurify.sanitize(marked.parse(text || "", { breaks }), { ...CLEAN, FORBID_TAGS: forbid });
     textClasses(b);
     for (const t of b.querySelectorAll("table")) { const w = el("div", "tbl"); t.replaceWith(w); w.append(t); }
+    // a column's title wraps to two lines at most instead of widening a column of short values: the rest is in its hint
+    for (const th of b.querySelectorAll("thead th")) { const t = el("span", "th-t"); t.append(...th.childNodes); th.append(t); }
     highlightMd(b);   // a diagram's code has no highlighter language: it stays as it is for mermaidBlocks
     html = b.innerHTML;
   }
@@ -668,6 +686,7 @@ export function md(text, { breaks = true, media = null } = {}) {
       }
     }
   }
+  if (titleRO) for (const t of b.querySelectorAll(".th-t")) titleRO.observe(t);
   mermaidBlocks(b);
   copyButtons(b);
   return b;

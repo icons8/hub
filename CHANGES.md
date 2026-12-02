@@ -192,6 +192,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   end, "A or B?"
 
 ## 2026-11-30
+- The feed at its bottom no longer drops when a row at its end goes (the steps of a turn that ended with nothing to
+  show, the "Working" line replaced by a shorter reply): the place stays until you scroll up past it, and scrolling up
+  moves the feed only as far as you scroll. A row that comes slides in quickly, as in Messages, instead of jumping; a
+  row growing in place (an image loading) does not slide; with "reduce motion" on a row appears at once.
+- A table in the feed with a long column title over short values no longer runs off the side: the title wraps to two
+  lines, and a title longer than that ends in "…" with the whole of it in the hint under the pointer; a tap on the
+  title, or Enter or Space on it from the keyboard, shows it whole. Reload the page; no restart needed.
 - A client's "Sign in" for an MCP server from the confirm list (`mcp_login_confirm`) can now tell "the owner must
   confirm first" from any other refusal: `POST /api/mcp/login` answers 409 `{error, confirm: true}` — ask, then
   repeat with `confirmed: true` (Plugin API 1.42). It goes by the refusal's code, not its text. No restart needed

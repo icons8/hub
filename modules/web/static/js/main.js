@@ -1171,11 +1171,71 @@ function rememberScroll(f, name) {
     else if (savedScroll()?.name === name) sessionStorage.removeItem(SCROLL_KEY);
   } catch { /* storage is unavailable — no restoring */ }
 }
+// a feed pinned to the bottom does not drop when a row at its end goes (a finished step, the "Working" line, a reply
+// replacing the steps): the height it had, if less than the window, is kept as the feed's floor until the reader scrolls
+// up far enough that the floor is out of sight, acts on the page or opens another session, as in the apps. Only a change
+// at the end counts: the row at the top of the window stands where it stood (history coming in above, "Brief" and
+// "Detailed", a turned phone move it; rows are drawn anew, so it is known by its words and place). A row that comes at
+// the end slides in quickly, as in Messages, not a jump; a row growing in place (an image loading, a reply being
+// written) does not slide. A change the reader made (a click, a key) is theirs: no floor, no slide in the feed
+const SLIDE_MS = 180;
+let actedAt = 0;
+for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => { actedAt = Date.now(); }, { capture: true, passive: true });
+function unfloor(inner) {
+  inner.style.minHeight = inner.style.alignContent = "";
+  inner.__h = inner.offsetHeight;
+}
+// the empty place the floor keeps under the last row
+function spare(inner) {
+  const last = inner.lastElementChild;
+  if (!last) return 0;
+  const pad = parseFloat(getComputedStyle(inner).paddingBottom) || 0, gap = parseFloat(getComputedStyle(last).marginBottom) || 0;
+  return Math.max(0, inner.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom - gap - pad);
+}
+// the row at the top of the window: its place in the feed and the start of its words
+function markOf(f, inner) {
+  const top = inner.getBoundingClientRect().top, y = f.getBoundingClientRect().top - top;
+  for (let e = inner.lastElementChild; e; e = e.previousElementSibling) {
+    const at = Math.round(e.getBoundingClientRect().top - top);
+    if (at <= y) return { at, words: e.textContent.slice(0, 80) };
+  }
+}
+function stands(inner, m) {
+  const top = inner.getBoundingClientRect().top;
+  for (let e = inner.lastElementChild; e; e = e.previousElementSibling) {
+    const at = Math.round(e.getBoundingClientRect().top - top);
+    if (at <= m.at) return at === m.at && e.textContent.slice(0, 80) === m.words;
+  }
+  return false;
+}
+// the end of the feed: how many rows and the start of the last one's words — another means a row came
+const tailOf = (inner) => `${inner.childElementCount}:${inner.lastElementChild?.textContent.slice(0, 80) ?? ""}`;
+// a slide still running is not cut short: the new one starts from where the content is now
+function slide(inner, by) {
+  const t = getComputedStyle(inner).transform, left = t && t !== "none" ? new DOMMatrixReadOnly(t).m42 : 0;
+  for (const a of inner.getAnimations()) a.cancel();
+  inner.animate([{ transform: `translateY(${by + left}px)` }, { transform: "none" }], { duration: SLIDE_MS, easing: "ease-out" });
+}
+function steady(f, name) {
+  const inner = f.firstElementChild;
+  if (!inner) return;
+  const h = inner.offsetHeight, was = inner.__h, w = inner.clientWidth, m = inner.__mark, tail = inner.__tail;
+  const end = m && w === inner.__w && stands(inner, m);
+  Object.assign(inner, { __h: h, __w: w });
+  try {
+    if (!end || Date.now() - actedAt < 1000) { if (inner.style.minHeight) unfloor(inner); return; }
+    if (was == null || h === was || !f.__pinned || away[name]) return;
+    // a place taller than the window is not kept: the window would show nothing but it
+    if (h < was) { if (was - h < f.clientHeight) { Object.assign(inner.style, { minHeight: `${was}px`, alignContent: "start" }); inner.__h = was; } return; }
+    if (h - was < f.clientHeight && tailOf(inner) !== tail && !matchMedia("(prefers-reduced-motion: reduce)").matches) slide(inner, h - was);
+  } finally { Object.assign(inner, { __mark: markOf(f, inner), __tail: tailOf(inner) }); }
+}
 // whether the feed is pinned to the bottom — kept on the node itself: it lives across redraws, and there is a single scroll listener on it
 function follow(f, pinned, name) {
   f.__pinned = pinned;
   followRO?.disconnect();
   followRO = new ResizeObserver(() => {
+    steady(f, name);
     const dv = newMark[name]?.hold && f.querySelector(".row.newdiv");   // the feed grew after opening — the line stays in the window
     if (dv) setScroll(f, lineTop(f, dv));
     else if (f.__pinned) setScroll(f, f.scrollHeight);
@@ -1191,6 +1251,10 @@ function follow(f, pinned, name) {
     // tolerance but together lead away from the bottom — so we count from it, not from the previous event
     if (f.scrollTop < last - 1) away[name] = true;
     if (gap < 4) away[name] = false;
+    // read higher up: the floor kept under the end is given back (steady) once it is out of sight — given back while in
+    // sight, it would pull the feed down under the reader
+    const inner = f.firstElementChild;
+    if (away[name] && inner?.style.minHeight && f.scrollTop <= f.scrollHeight - spare(inner) - f.clientHeight + 1) unfloor(inner);
     // at the bottom — count anew: the feed got shorter (the browser lowered the position), and the previous point is above the real bottom
     last = away[name] || gap < 4 ? f.scrollTop : Math.max(last, f.scrollTop);
     f.__top = f.scrollTop;
