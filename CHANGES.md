@@ -17,6 +17,15 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Card links, finished: a link in the text keeps the card's number beside its title ("Title (q123)", as in Telegram);
   and the setting has its own "Card links" heading on Settings → Look instead of sitting in the feed's "Advanced".
   No restart needed: reload the page — thanks: @tolaysha
+- When you change the hub's rules (hub.json `rules`), a running session now gets only what changed with its next
+  message: the added rules, the changed ones with their new text in full, and the titles of the removed ones (or their
+  text cut short, when the title repeats or is just a number). Before, it got the whole list again at every change, so a
+  hub with a few dozen rules spent tens of thousands of characters of every live session's context per edit. A rule is
+  matched by its title (the text up to the first colon or end of sentence), so an edit inside a rule reads as "changed",
+  and a reorder alone sends nothing. A session that slept through several changes gets their sum; a session whose
+  earlier set the core does not know (it predates this update or the last 10 changes), or whose conversation was
+  compacted or cleared since, gets the whole list, as before. A new session starts with the full rules, as before.
+  Takes effect after a restart — thanks: @Eugenius-S (PR #35)
 
 ## 2026-12-01
 - Clean: a session whose turn the usage limit cut reads "Paused" in the quiet grey of the other states —
