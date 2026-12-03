@@ -325,18 +325,33 @@ function head(s) {
   return h;
 }
 
-// The header is built anew on every snapshot. A plugin node taken out of the old one and put in the new one starts over:
-// the button under the mouse loses :hover and its fill runs the transition again (it blinked), a field loses focus. So while
-// plugin nodes of this session are in the old header (head() left markers for them, reconcile.js stand), the old header
-// stays and takes the new content: the plugin nodes are not moved, the rest is replaced. Otherwise the new header is put in
-// whole, as before. -> the header that ends up in the page (the old one or the new one, not yet inserted)
+// The header is built anew on every snapshot. A node taken out of the old one and put in the new one starts over: the button
+// under the mouse loses :hover and its fill runs the transition again (it blinked), a field loses focus. So the header of
+// the same session stays and takes the new content, and a node of it stays as it is when the markup it was put in with
+// (__built, not the live one: a theme marks nodes) is the same as the new one's. The handlers of the header's nodes read the
+// session's name and constants, so the old node does the same as the new one would; an open "More" menu is the exception (its
+// items carry the snapshot's data) and is replaced. A plugin's node is not moved (head() left a marker for it, reconcile.js
+// stand). Otherwise the new header is put in whole. -> the header that ends up in the page (the old one or the new one, not
+// yet inserted)
 function placeHead(old, fresh, same) {
+  const core = (n) => n.nodeType === 1 && n.dataset.plugin === undefined;   // a plugin's node or its marker is not the core's
+  const seal = (list) => { for (const n of list) if (core(n)) n.__built = n.outerHTML; };
   const marks = [...fresh.children].filter((n) => n.standFor);
-  if (!old || !same || !marks.length || !marks.every((m) => m.standFor.parentNode === old)) {
+  if (!old || !same || !old.__steady || !marks.every((m) => m.standFor.parentNode === old)) {
+    seal(fresh.children);
     claim(fresh);
+    fresh.__steady = true;
     return fresh;
   }
-  placeNodes(old, [...fresh.childNodes].map((n) => n.standFor || n));
+  const had = new Map();
+  for (const n of old.children) if (core(n) && n.__built && !n.querySelector(".menu")) had.set(n.__built, [...(had.get(n.__built) || []), n]);
+  const want = [...fresh.childNodes].map((n) => {
+    if (n.standFor) return n.standFor;
+    const kept = core(n) && !n.querySelector(".menu") && had.get(n.outerHTML)?.shift();
+    if (!kept) seal([n]);
+    return kept || n;
+  });
+  placeNodes(old, want);
   return old;
 }
 

@@ -20675,8 +20675,8 @@ class PageInChrome(test_web.WebTest):
                     "      b.className = 'btn'; b.textContent = 'Probe'; root.append(b); } } });\n"
                     "  window.__ready = true;\n}\n")
         with open(os.path.join(path, "probe.css"), "w") as f:   # a hover fill that takes 400 ms to come
-            f.write("#probe-btn { background-color: rgb(240, 240, 240); transition: background-color 400ms linear; }\n"
-                    "#probe-btn:hover { background-color: rgb(255, 0, 0); }\n")
+            f.write("#probe-btn, .head .menu-btn, .head .fs-lupa, .head .seg button { background-color: rgb(240, 240, 240); transition: background-color 400ms linear; }\n"
+                    "#probe-btn:hover, .head .menu-btn:hover, .head .fs-lupa:hover, .head .seg button:hover { background-color: rgb(255, 0, 0); }\n")
         cfg = os.path.join(self.state, "hub.json")
         with open(cfg, "w") as f:
             json.dump({"extensions": {"headsteady": {"path": path, "web": "main.js"}}}, f)
@@ -20684,14 +20684,14 @@ class PageInChrome(test_web.WebTest):
         env.start()
         self.addCleanup(env.stop)
         record = (
-            "(() => { const q = (s) => document.querySelector(s), probe = q('#probe-btn'); "
-            "const r = window.__rec = {frames: 0, builds: 0, gone: 0, late: 0, dips: 0}, target = q('%s'), t0 = performance.now(); "
-            # a header built anew shows as a new .head, or (the old one kept) as a new title in it; a plugin node moved out of
-            # its place is a removal record, isConnected at a frame would not see it (the node is back by then)
+            "(() => { const q = (s) => document.querySelector(s), probe = q('%s'); "
+            "const r = window.__rec = {frames: 0, builds: 0, gone: 0, late: 0, dips: 0}, target = probe, t0 = performance.now(); "
+            # a snapshot shows as a change in the feed (every event carries a new text); a node moved out of its place is a
+            # removal record, isConnected at a frame would not see it (the node is back by then)
             "new MutationObserver((ms) => { for (const m of ms) { "
-            "for (const n of m.addedNodes) if (n.nodeType === 1 && n.matches('.head, .head h2')) r.builds++; "
+            "if ((m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest('.feed')) r.builds++; "
             "for (const n of m.removedNodes) if (n.nodeType === 1 && (n === probe || n.contains(probe))) r.gone++; } })"
-            ".observe(q('main'), {childList: true, subtree: true}); "
+            ".observe(q('main'), {childList: true, subtree: true, characterData: true}); "
             # the fill takes 400 ms to come: a frame after that with the node not filled is a restart of :hover
             "const tick = () => { r.frames++; if (performance.now() - t0 > 700) { r.late++; "
             "if (getComputedStyle(target).backgroundColor !== 'rgb(255, 0, 0)') r.dips++; } "
@@ -20699,15 +20699,17 @@ class PageInChrome(test_web.WebTest):
         stop = threading.Event()
 
         def snapshots():   # the session keeps talking: a snapshot, a header, a few times a second
+            n = 0
             while not stop.wait(0.15):
-                self.ev("session.said", "a", text="x")
+                n += 1
+                self.ev("session.said", "a", text=f"word {n}")
         threading.Thread(target=snapshots, daemon=True).start()
         try:
             got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"},
-                            {"until": "window.__ready === true && !!document.querySelector('#probe-btn')", "ms": 8000},
+                            {"until": "window.__ready === true && !!document.querySelector('#probe-btn') && !!document.querySelector('%s')" % hover, "ms": 8000},
                             {"hover": hover},
                             {"eval": record},
-                            {"until": "window.__rec.builds >= 8 && window.__rec.late >= 30", "ms": 20000},   # the header was built anew 8 times, 30 frames past the fill
+                            {"until": "window.__rec.builds >= 8 && window.__rec.late >= 30", "ms": 20000},   # 8 snapshots came, 30 frames past the fill
                             {"eval": "window.__done = true, window.__rec"})
         finally:
             stop.set()
@@ -20721,6 +20723,47 @@ class PageInChrome(test_web.WebTest):
         rec = self.header_under_the_mouse("#probe-btn")
         self.assertEqual(rec["gone"], 0, rec)
         self.assertEqual(rec["dips"], 0, rec)
+
+    def test_header_more_button_under_the_mouse_is_not_taken_out_and_put_back_by_snapshots(self):
+        # the same for the core's own buttons: a node of the header whose markup did not change stays where it is
+        rec = self.header_under_the_mouse(".head .menu-btn")
+        self.assertEqual(rec["gone"], 0, rec)
+        self.assertEqual(rec["dips"], 0, rec)
+
+    def test_header_search_button_under_the_mouse_is_not_taken_out_and_put_back_by_snapshots(self):
+        rec = self.header_under_the_mouse(".head .fs-lupa")
+        self.assertEqual(rec["gone"], 0, rec)
+        self.assertEqual(rec["dips"], 0, rec)
+
+    def test_header_keeps_its_unchanged_nodes_and_updates_the_changed_ones(self):
+        # the session's state is in the header's pill and the stop button comes and goes with it: those are redrawn, the
+        # "More" button, which did not change, is the same node all the time
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        stop = threading.Event()
+
+        def turns():   # a turn begins and ends over and over
+            while not stop.is_set():
+                e = self.j.append("message.received", None, {"to": "a", "text": "go", "channel": "web", "owner": True})
+                self.ev("turn.started", "a", marker=f"m{e['seq']}")
+                if stop.wait(0.4):
+                    break
+                self.ev("turn.result", "a", text="done")
+                stop.wait(0.4)
+        watch = ("(() => { const q = (s) => document.querySelector(s); window.__more = q('.head .menu-btn'); window.__seen = {}; "
+                 "const note = () => { const p = q('.head .pill'); if (p) window.__seen[p.dataset.s] = 1; }; "
+                 "new MutationObserver(note).observe(q('main'), {childList: true, subtree: true, attributes: true}); note(); return 1; })()")
+        threading.Thread(target=turns, daemon=True).start()
+        try:
+            got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                            {"until": "!!document.querySelector('.head .pill') && !!document.querySelector('.head .menu-btn')", "ms": 8000},
+                            {"eval": watch},
+                            {"until": "window.__seen.busy === 1 && window.__seen.idle === 1", "ms": 15000},
+                            {"eval": "[window.__more === document.querySelector('.head .menu-btn'), window.__more.isConnected, Object.keys(window.__seen)]"})
+        finally:
+            stop.set()
+        self.assertTrue(got[3]["until"], got)
+        self.assertEqual(got[-1]["eval"][:2], [True, True], got)   # the header was redrawn for the new state, the button is the same node
 
     def test_flow_tip_of_a_dot_with_no_messages_shows_no_zero_counts(self):
         # "sent 0 · received 0" under a name says nothing: the counts line is there only when there is a number
