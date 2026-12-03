@@ -6217,6 +6217,8 @@
  "web.main.gone_hint": "أُزيلت الجلسة أو أن العنوان قديم. اختر جلسة من اليسار",
  "web.main.grip_left": "عرض قائمة الجلسات",
  "web.main.grip_left_hint": "اسحب لتغيير عرض القائمة؛ إلى الحافة للطيّ؛ انقر للطيّ أو الفتح",
+ "web.main.grip_left_release": "أفلِت لإخفاء القائمة",
+ "web.main.grip_left_show": "اسحب أو انقر لإظهار القائمة",
  "web.main.grip_right": "عرض اللوحة اليمنى",
  "web.main.grip_right_hint": "اسحب لتغيير عرض اللوحة؛ إلى الحافة للإغلاق؛ انقر للإغلاق أو الفتح",
  "web.main.history_start": "بداية السجل",

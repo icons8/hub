@@ -5909,6 +5909,8 @@
  "web.main.gone_hint": "Kaldırılmış ya da adres eskimiş. Soldan bir oturum seçin",
  "web.main.grip_left": "Oturum listesi genişliği",
  "web.main.grip_left_hint": "Liste genişliğini değiştirmek için sürükleyin; kenara kadar sürüklerseniz daralır; tıklayarak daraltıp genişletebilirsiniz",
+ "web.main.grip_left_release": "Listeyi gizlemek için bırakın",
+ "web.main.grip_left_show": "Listeyi göstermek için sürükleyin veya tıklayın",
  "web.main.grip_right": "Sağ panel genişliği",
  "web.main.grip_right_hint": "Panel genişliğini değiştirmek için sürükleyin; kenara kadar sürüklerseniz kapanır; tıklayarak kapatıp açabilirsiniz",
  "web.main.history_start": "Geçmişin başı",

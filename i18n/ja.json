@@ -5832,6 +5832,8 @@
  "web.main.gone_hint": "削除されたか、アドレスが古くなっています。左側でセッションを選択してください",
  "web.main.grip_left": "セッション一覧の幅",
  "web.main.grip_left_hint": "ドラッグで一覧の幅を変更、端までドラッグで折りたたみ、クリックで折りたたみ／展開",
+ "web.main.grip_left_release": "離すと一覧を非表示",
+ "web.main.grip_left_show": "ドラッグまたはクリックで一覧を表示",
  "web.main.grip_right": "右パネルの幅",
  "web.main.grip_right_hint": "ドラッグでパネルの幅を変更、端までドラッグで閉じる、クリックで閉じる／開く",
  "web.main.history_start": "履歴の先頭",

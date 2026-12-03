@@ -5832,6 +5832,8 @@
  "web.main.gone_hint": "它已被移除,或地址已过期。请在左侧选择一个会话",
  "web.main.grip_left": "会话列表宽度",
  "web.main.grip_left_hint": "拖动可调整列表宽度;拖到边缘可折叠;点击可折叠或展开",
+ "web.main.grip_left_release": "松开即可隐藏列表",
+ "web.main.grip_left_show": "拖动或点击以显示列表",
  "web.main.grip_right": "右侧面板宽度",
  "web.main.grip_right_hint": "拖动可调整面板宽度;拖到边缘可关闭;点击可关闭或打开",
  "web.main.history_start": "历史记录开头",

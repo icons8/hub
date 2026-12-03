@@ -1100,7 +1100,8 @@ function setSide(name, open) {
 // out): dragging sets the width; dragging to the edge folds (closes, for the right one); dragging from the edge pulls it
 // out; a click folds or unfolds; the keyboard arrows change the width. Widths are remembered in the browser; a narrow
 // screen has no dividers — there the panels open with buttons, as before
-const LEFT = { min: 200, max: 520, def: 272, fold: 140 }, RIGHT = { min: 300, max: 760, fold: 220 };
+// the list: dragged left it stops at min; 48 px further (fold) it pales and, released there, folds like the "Hide" button
+const LEFT = { min: 200, max: 520, def: 272, fold: 152 }, RIGHT = { min: 300, max: 760, fold: 220 };
 let leftW = Number(localStorage.getItem("hub.leftW")) || 0;   // 0 — responsive theme default until the owner resizes
 if (leftW === LEFT.def) leftW = 0;   // earlier versions wrote the default width on every fold or unfold: that is not a chosen width
 let leftFolded = localStorage.getItem("hub.leftFolded") === "1";
@@ -1144,32 +1145,45 @@ function grip(which) {
   g.setAttribute("aria-label", left ? t("web.main.grip_left") : t("web.main.grip_right"));
   g.tabIndex = 0;
   g.title = left ? t("web.main.grip_left_hint") : t("web.main.grip_right_hint");
+  // the list's handle has a tip of its own: "release to hide" while a drag is past the fold line, "drag or click to show"
+  // on a folded list (there the native title would be a second tip)
+  const tip = left ? el("span", "grip-tip") : null;
+  if (tip) { tip.setAttribute("aria-hidden", "true"); g.append(tip); }
+  const tipNow = (folding) => {
+    if (!tip) return;
+    tip.textContent = t(folding || !leftFolded ? "web.main.grip_left_release" : "web.main.grip_left_show");
+    g.title = leftFolded || folding ? "" : t("web.main.grip_left_hint");
+  };
+  if (left) { g.addEventListener("pointerenter", () => tipNow(false)); g.addEventListener("focus", () => tipNow(false)); }
   const fromLeft = left !== (pageDir === "rtl");   // a right-to-left page has the session list on the right
   const widthAt = (x) => (fromLeft ? x : innerWidth - x);
   const now = () => (left ? (leftFolded ? 0 : $("app").querySelector("aside").getBoundingClientRect().width) : sideNow.open ? $("app").querySelector(".side").getBoundingClientRect().width : 0);
-  const toggle = () => (left ? setLeft(leftW, !leftFolded) : setSide(sideNow.name, !sideNow.open));
+  const toggle = () => { if (left) { setLeft(leftW, !leftFolded); tipNow(false); } else setSide(sideNow.name, !sideNow.open); };
   let drag = null;
   const move = (e) => {
     if (!drag) return;
     drag.moved = drag.moved || Math.abs(e.clientX - drag.x) > 3;
     if (!drag.moved) return;
-    const w = Math.max(0, widthAt(e.clientX));
-    if (left) applyWidths(Math.min(LEFT.max, w), rightW);
-    else if (sideNow.open) applyWidths(leftFolded ? 0 : leftW || null, Math.min(RIGHT.max, Math.max(RIGHT.fold, w)));
-    g.classList.toggle("folding", w < (left ? LEFT.fold : RIGHT.fold));
+    const w = Math.max(0, widthAt(e.clientX)), folding = w < (left ? LEFT.fold : RIGHT.fold);
+    if (left) {   // not narrower than the minimum: past it the list stands still and only pales before it folds
+      applyWidths(clampW(w, LEFT), rightW);
+      $("app").classList.toggle("left-folding", folding);
+      if (folding !== g.classList.contains("folding")) tipNow(folding);
+    } else if (sideNow.open) applyWidths(leftFolded ? 0 : leftW || null, Math.min(RIGHT.max, Math.max(RIGHT.fold, w)));
+    g.classList.toggle("folding", folding);
   };
   const up = (e) => {
     document.removeEventListener("pointermove", move);
     document.removeEventListener("pointerup", up);
     document.body.classList.remove("resizing");
     g.classList.remove("dragging", "folding");
+    if (left) $("app").classList.remove("left-folding");
     const d = drag;
     drag = null;
     if (!d) return;
     if (!d.moved) return toggle();
     const w = widthAt(e.clientX);
-    if (left) setLeft(w, w < LEFT.fold);
-    else setRight(w);
+    if (left) { setLeft(w, w < LEFT.fold); tipNow(false); } else setRight(w);
   };
   g.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
@@ -1182,7 +1196,14 @@ function grip(which) {
   });
   g.addEventListener("keydown", (e) => {
     const step = e.shiftKey ? 64 : 16, dir = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (dir) { e.preventDefault(); const w = now() + (fromLeft ? dir : -dir) * step; return left ? setLeft(w, w < LEFT.fold) : setRight(w); }
+    if (dir && left) {   // ← at the minimum folds the list like the button, → on a folded list shows it at its width
+      e.preventDefault();
+      const d = fromLeft ? dir : -dir, w = now();
+      if (leftFolded) { if (d > 0) toggle(); return; }
+      if (d < 0 && w <= LEFT.min) return toggle();
+      return setLeft(w + d * step, false);
+    }
+    if (dir) { e.preventDefault(); return setRight(now() + (fromLeft ? dir : -dir) * step); }
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
   });
   return g;

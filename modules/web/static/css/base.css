@@ -54,21 +54,45 @@ html.has-art main, html.has-art .side { background: transparent; }
 /* dividers: drag to resize, drag to the edge to fold, drag from the edge to pull out */
 .grip { position: absolute; top: 0; bottom: 0; z-index: var(--z-grip); width: 9px; cursor: col-resize; touch-action: none; outline: 0; }
 /* in the middle of the gap between windows (the right one used to sit inside the panel window); .app also has a --gap padding on the right */
-.grip.left { inset-inline-start: calc(var(--left-w) + var(--gap) / 2 - 4.5px); }
+/* the list's handle is centred on the cut: the edge of the chat window, where the shell's gray of the list ends (open: the
+   column and its gap; folded: the page's padding and the gap) */
+.grip.left { inset-inline-start: calc(var(--left-w) + var(--gap) - 4.5px); }
 .grip.right { inset-inline-end: calc(var(--right-w) + var(--gap) * 1.5 - 4.5px); }
-.app.left-folded .grip.left { inset-inline-start: 0; }
+.app.left-folded .grip.left { inset-inline-start: calc(var(--gap) * 2 - 4.5px); }
 .app:not(.with-side) .grip.right { inset-inline-end: 0; }
 .grip::after { content: ""; position: absolute; top: 0; bottom: 0; inset-inline-start: 4px; width: 1px; background: transparent;
   transition: background-color var(--dur-fast) var(--ease-out); }
 .grip:hover::after, .grip:focus-visible::after, .grip.dragging::after { inset-inline-start: 3px; width: 3px; background: var(--ring); }
 .grip.folding::after { background: var(--muted-foreground); }
 /* a folded panel is a visible strip at the edge, used to pull it out */
-.app.left-folded .grip.left::after, .app:not(.with-side) .grip.right::after { inset-inline-start: 3px; width: 3px; background: var(--border); }
+.app:not(.with-side) .grip.right::after { inset-inline-start: 3px; width: 3px; background: var(--border); }
 /* a folded panel gets a tab in the middle of the edge: it shows the panel can be pulled out */
-.app.left-folded .grip.left::before, .app:not(.with-side) .grip.right::before { position: absolute; top: 50%; width: 14px;
+.app:not(.with-side) .grip.right::before { position: absolute; top: 50%; width: 14px;
   height: 36px; margin-top: -18px; display: grid; place-items: center; border: 1px solid var(--border); background: var(--card);
   color: var(--muted-foreground); font-size: var(--text-xs); line-height: 1; }
-.app.left-folded .grip.left::before { content: "›"; inset-inline-start: 0; border-inline-start: 0; border-radius: 0; border-start-end-radius: var(--radius); border-end-end-radius: var(--radius); }
+/* the list's handle — a 4×32 pill in the middle of the window's height, unseen at rest: it shows at once on hover, focus
+   (Tab — with a ring 12×40 r6) or drag (darkest) and fades out softly. Folded, the hover also brings the tip "drag or click
+   to show the list"; dragged past the fold line, the list pales and the tip says it hides on release */
+.grip.left::after, .grip.left:hover::after, .grip.left:focus-visible::after, .grip.left.dragging::after { top: 50%; bottom: auto;
+  height: 32px; margin-top: -16px; inset-inline-start: 2.5px; width: 4px; border-radius: 2px;
+  background: var(--grip-hover, var(--muted-foreground)); opacity: 0; outline: 0 solid transparent; outline-offset: 2px;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+.grip.left:focus-visible::after, .grip.left.dragging::after, .grip.left.folding::after { opacity: 1;
+  transition: background-color var(--dur-fast) var(--ease-out); }
+.grip.left:focus-visible::after { outline: 2px solid var(--grip-ring, var(--ring)); }
+.grip.left.dragging::after, .grip.left.folding::after { background: var(--grip-drag, var(--foreground)); }
+.app > aside { transition: opacity var(--dur-fast) var(--ease-out); }
+.app.left-folding > aside { opacity: 0.45; }
+.grip-tip { position: absolute; top: 50%; inset-inline-start: calc(100% + 6px); translate: 0 -50%; padding: 6px 10px;
+  border-radius: var(--radius); background: var(--popover, var(--card)); color: var(--foreground); box-shadow: var(--shadow-lift);
+  font-size: var(--text-xs); line-height: 16px; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden;
+  transition: opacity var(--dur-fast) var(--ease-out), visibility 0s linear var(--dur-fast); }
+.grip.left.folding .grip-tip, .app.left-folded .grip.left:focus-visible .grip-tip { opacity: 1; visibility: visible; transition-delay: 0s; }
+@media (hover: hover) and (pointer: fine) {
+  .grip.left:hover::after { opacity: 1; transition: background-color var(--dur-fast) var(--ease-out); }
+  .grip.left.dragging::after { background: var(--grip-drag, var(--foreground)); }
+  .app.left-folded .grip.left:hover .grip-tip { opacity: 1; visibility: visible; transition-delay: 0s; }
+}
 .app:not(.with-side) .grip.right::before { content: "‹"; inset-inline-end: 0; border-inline-end: 0; border-radius: 0; border-start-start-radius: var(--radius); border-end-start-radius: var(--radius); }
 /* a right-to-left page (Arabic) mirrors through the logical properties; ‹ and › turn by themselves (bidi-mirrored glyphs) */
 /* code, paths and commands stay left to right inside right-to-left text */

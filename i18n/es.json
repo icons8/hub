@@ -5951,6 +5951,8 @@
  "web.main.gone_hint": "Fue eliminada o la dirección está desactualizada. Elija una sesión a la izquierda",
  "web.main.grip_left": "Ancho de la lista de sesiones",
  "web.main.grip_left_hint": "Arrastre para cambiar el ancho de la lista; hasta el borde para plegarla; clic para plegar o desplegar",
+ "web.main.grip_left_release": "Suelte para ocultar la lista",
+ "web.main.grip_left_show": "Arrastre o haga clic para mostrar la lista",
  "web.main.grip_right": "Ancho del panel derecho",
  "web.main.grip_right_hint": "Arrastre para cambiar el ancho del panel; hasta el borde para cerrarlo; clic para cerrar o abrir",
  "web.main.history_start": "Inicio del historial",

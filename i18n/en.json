@@ -5762,6 +5762,8 @@
  "web.main.gone_hint": "It was removed or the address is outdated. Choose a session on the left",
  "web.main.grip_left": "Session list width",
  "web.main.grip_left_hint": "Drag to change the list width; to the edge to fold; click to fold or unfold",
+ "web.main.grip_left_release": "Release to hide the list",
+ "web.main.grip_left_show": "Drag or click to show the list",
  "web.main.grip_right": "Right panel width",
  "web.main.grip_right_hint": "Drag to change the panel width; to the edge to close; click to close or open",
  "web.main.history_start": "Start of history",
