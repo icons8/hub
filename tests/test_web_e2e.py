@@ -20655,6 +20655,73 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[-2]["eval"], "probe-head")         # the first Tab in the header goes to the plugin's node
         self.assertEqual(got[-1]["eval"], ["slot slot-session-header-start", "none"])
 
+    def header_under_the_mouse(self, hover):
+        """The session header while events keep arriving and the mouse rests on `hover` (a selector in the header): a plugin
+        button in the header carries a hover fill with a transition. The page records whether the button is taken out of
+        the document and whether the hovered node keeps its fill in every frame past the transition; a header put in anew
+        restarts both. -> the record."""
+        from unittest import mock
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        path = os.path.join(self.state, "plug-head-steady")
+        os.makedirs(path)
+        with open(os.path.join(path, "hub-plugin.json"), "w") as f:
+            json.dump({"name": "headsteady", "description": "probe", "why": "w", "web": "main.js", "hub": "^1.35"}, f)
+        with open(os.path.join(path, "main.js"), "w") as f:
+            f.write("export default function register(hub) {\n"
+                    "  hub.addStyle('probe.css');\n"
+                    "  hub.addSlot('session.header', { id: 'm', render(root, snap, ctx) {\n"
+                    "    if (!root.firstChild) { const b = document.createElement('button'); b.type = 'button'; b.id = 'probe-btn';\n"
+                    "      b.className = 'btn'; b.textContent = 'Probe'; root.append(b); } } });\n"
+                    "  window.__ready = true;\n}\n")
+        with open(os.path.join(path, "probe.css"), "w") as f:   # a hover fill that takes 400 ms to come
+            f.write("#probe-btn { background-color: rgb(240, 240, 240); transition: background-color 400ms linear; }\n"
+                    "#probe-btn:hover { background-color: rgb(255, 0, 0); }\n")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({"extensions": {"headsteady": {"path": path, "web": "main.js"}}}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        record = (
+            "(() => { const q = (s) => document.querySelector(s), probe = q('#probe-btn'); "
+            "const r = window.__rec = {frames: 0, builds: 0, gone: 0, late: 0, dips: 0}, target = q('%s'), t0 = performance.now(); "
+            # a header built anew shows as a new .head, or (the old one kept) as a new title in it; a plugin node moved out of
+            # its place is a removal record, isConnected at a frame would not see it (the node is back by then)
+            "new MutationObserver((ms) => { for (const m of ms) { "
+            "for (const n of m.addedNodes) if (n.nodeType === 1 && n.matches('.head, .head h2')) r.builds++; "
+            "for (const n of m.removedNodes) if (n.nodeType === 1 && (n === probe || n.contains(probe))) r.gone++; } })"
+            ".observe(q('main'), {childList: true, subtree: true}); "
+            # the fill takes 400 ms to come: a frame after that with the node not filled is a restart of :hover
+            "const tick = () => { r.frames++; if (performance.now() - t0 > 700) { r.late++; "
+            "if (getComputedStyle(target).backgroundColor !== 'rgb(255, 0, 0)') r.dips++; } "
+            "if (!window.__done) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()") % hover
+        stop = threading.Event()
+
+        def snapshots():   # the session keeps talking: a snapshot, a header, a few times a second
+            while not stop.wait(0.15):
+                self.ev("session.said", "a", text="x")
+        threading.Thread(target=snapshots, daemon=True).start()
+        try:
+            got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                            {"until": "window.__ready === true && !!document.querySelector('#probe-btn')", "ms": 8000},
+                            {"hover": hover},
+                            {"eval": record},
+                            {"until": "window.__rec.builds >= 8 && window.__rec.late >= 30", "ms": 20000},   # the header was built anew 8 times, 30 frames past the fill
+                            {"eval": "window.__done = true, window.__rec"})
+        finally:
+            stop.set()
+        self.assertTrue(got[1]["until"], got)
+        self.assertTrue(got[4]["until"], got)
+        return got[-1]["eval"]
+
+    def test_header_plugin_button_under_the_mouse_is_not_taken_out_and_put_back_by_snapshots(self):
+        # the header is built on every snapshot; a plugin's node taken out of it and put in the new one restarts the
+        # button's :hover and its transition (the fill blinked while the mouse rested on it)
+        rec = self.header_under_the_mouse("#probe-btn")
+        self.assertEqual(rec["gone"], 0, rec)
+        self.assertEqual(rec["dips"], 0, rec)
+
     def test_flow_tip_of_a_dot_with_no_messages_shows_no_zero_counts(self):
         # "sent 0 · received 0" under a name says nothing: the counts line is there only when there is a number
         self.big_flow_hub(active=3, idle=5, executors=0)

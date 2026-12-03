@@ -35,6 +35,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   @DeValar (PR #47)
 
 ## 2026-12-02
+- A plugin's button in the session header no longer blinks while the mouse rests on it. The header is built anew on every
+  snapshot, and the plugin's node was taken out of the old header and put into the new one, which started its `:hover` and
+  the transition of its fill over. While plugin nodes of the session stand in the header, the header now stays and takes
+  the new content: the plugin nodes are not moved, the core's own buttons are replaced as before. A header with no plugin
+  nodes is unchanged. No restart needed: reload the page
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
   `git worktree remove`, `git worktree prune` or a project's own tidying of merged worktrees no longer takes a handed-in
   executor's copy from under its sleeping session; the hub's own cleanup of a deleted session takes its lock off first,
