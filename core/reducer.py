@@ -2738,8 +2738,12 @@ def _session_event(st, ev, data, actions):
                                              "repo": True})
                     continue
                 if tool in run.get("ask") or []:
-                    hold = owner.review_hold(st, ts, [_state_text(st, "core.reducer.why_task_start")], [data.get("raised_by"), name])
-                    sess["requests"].append({"tool": tool, "why": _state_text(st, "core.reducer.why_task_start"),
+                    # what the owner reads on the card: the task the executor was raised for, not "at the start of
+                    # the task" (he could not tell what the tool was for)
+                    why = " ".join(str(run.get("task") or "").split())[:200] \
+                        or _state_text(st, "core.reducer.why_task_start")
+                    hold = owner.review_hold(st, ts, [why], [data.get("raised_by"), name])
+                    sess["requests"].append({"tool": tool, "why": why,
                                              "state": "needs-owner", "owner_card": True,
                                              "known": True, "since": ts, **({"held_until": hold} if hold else {})})
                 elif tool in st["catalog"] and tools.allowed_for(st["catalog"][tool], name):

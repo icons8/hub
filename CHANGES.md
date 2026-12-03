@@ -6,6 +6,9 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-03
+- The card for a risky tool asked at a task's start (`hub task run --tools`) now says what the tool is for: it carries
+  the task the executor was raised for (on one line, up to 200 characters) instead of "at the start of the task". A run
+  without a task text keeps the old words. Needs a `hub restart`: the card's text is set when the executor is raised.
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
   card "Enjoying Hub? Star on GitHub" appears above ☰ and the limits. The button opens the repository in a new tab and
   the card says thanks and leaves; the cross closes it. Either way it does not come back in that browser. Nothing is
