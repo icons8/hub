@@ -6,6 +6,11 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-03
+- The buttons in the session header ("More", search, the view switch, a plugin's) no longer blink while the mouse rests on
+  them. The header is built anew on every snapshot, and a node taken out of the old header and put into the new one starts
+  its `:hover` and the transition of its fill over. Now the header of the same session stays and takes the new content: a
+  node whose markup did not change is not touched (nor is a plugin's node), a changed one (the status, the set of
+  buttons) is replaced as before, and so is an open "More" menu. No restart needed: reload the page
 - The session list now asks once for a GitHub star: after the hub's chat has given its first finished answer, a small
   card "Enjoying Hub? Star on GitHub" appears above ☰ and the limits. The button opens the repository in a new tab and
   the card says thanks and leaves; the cross closes it. Either way it does not come back in that browser. Nothing is
@@ -35,11 +40,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   @DeValar (PR #47)
 
 ## 2026-12-02
-- The buttons in the session header ("More", search, the view switch, a plugin's) no longer blink while the mouse rests on
-  them. The header is built anew on every snapshot, and a node taken out of the old header and put into the new one starts
-  its `:hover` and the transition of its fill over. Now the header of the same session stays and takes the new content: a
-  node whose markup did not change is not touched (a plugin's node is never moved), a changed one (the status, the set of
-  buttons) is replaced as before, and so is an open "More" menu. No restart needed: reload the page
 - An executor's working copy is now locked in git (`git worktree lock`, reason "hub session <name>"): a plain
   `git worktree remove`, `git worktree prune` or a project's own tidying of merged worktrees no longer takes a handed-in
   executor's copy from under its sleeping session; the hub's own cleanup of a deleted session takes its lock off first,

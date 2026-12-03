@@ -20765,6 +20765,39 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[3]["until"], got)
         self.assertEqual(got[-1]["eval"][:2], [True, True], got)   # the header was redrawn for the new state, the button is the same node
 
+    def test_header_more_button_kept_across_snapshots_still_opens_and_closes_its_menu(self):
+        # a node kept from an earlier snapshot does what a new one would; the open menu is redrawn and stays open
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        stop = threading.Event()
+
+        def snapshots():
+            n = 0
+            while not stop.wait(0.15):
+                n += 1
+                self.ev("session.said", "a", text=f"word {n}")
+        count = ("(() => { window.__n = 0; new MutationObserver((ms) => { for (const m of ms) if ((m.target.nodeType === 1 ? m.target : "
+                 "m.target.parentElement)?.closest('.feed')) window.__n++; }).observe(document.querySelector('main'), "
+                 "{childList: true, subtree: true, characterData: true}); return 1; })()")
+        click = "(document.querySelector('.head .menu-btn').click(), 1)"
+        threading.Thread(target=snapshots, daemon=True).start()
+        try:
+            got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                            {"until": "!!document.querySelector('.head .menu-btn')", "ms": 8000},
+                            {"eval": count},
+                            {"until": "window.__n >= 6", "ms": 8000},   # snapshots keep the button for a while before it is pressed
+                            {"eval": click},
+                            {"until": "!!document.querySelector('.head .menu')", "ms": 8000},
+                            {"eval": "window.__n = 0"},
+                            {"until": "window.__n >= 6", "ms": 8000},   # six more snapshots with the menu open
+                            {"eval": "!!document.querySelector('.head .menu')"},
+                            {"eval": click},
+                            {"until": "!document.querySelector('.head .menu')", "ms": 8000})
+        finally:
+            stop.set()
+        self.assertTrue(got[3]["until"] and got[5]["until"] and got[7]["until"] and got[10]["until"], got)
+        self.assertIs(got[8]["eval"], True, got)
+
     def test_flow_tip_of_a_dot_with_no_messages_shows_no_zero_counts(self):
         # "sent 0 · received 0" under a name says nothing: the counts line is there only when there is a number
         self.big_flow_hub(active=3, idle=5, executors=0)

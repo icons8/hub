@@ -198,7 +198,7 @@ function head(s) {
   if (shown.length) { const box = el("span", "chips"); box.append(...shown.map((x) => x.node)); h.append(box); }
   h.append(el("span", "spacer"));
   if (!((S.snap.directions || []).includes(s.name) && boardOpen(s.name))) {   // feed search (⌘F); a board has no feed
-    h.append(lupaOf(s.name));
+    h.append(stand(lupaOf(s.name)));   // the cached button is not taken out of the page's header while the new one is built (placeHead)
   }
   if ((S.snap.directions || []).includes(s.name)) h.append(boardSwitch(s.name));  // a direction session: feed or board
   const seg = el("div", "seg fold-seg");   // fold-seg: a phone moves the switch into the "More" menu (base.css)
@@ -335,7 +335,8 @@ function head(s) {
 // yet inserted)
 function placeHead(old, fresh, same) {
   const core = (n) => n.nodeType === 1 && n.dataset.plugin === undefined;   // a plugin's node or its marker is not the core's
-  const seal = (list) => { for (const n of list) if (core(n)) n.__built = n.outerHTML; };
+  const look = lookSig() + "\0";   // another look puts the nodes in anew: a theme's marks on them stay until then
+  const seal = (list) => { for (const n of list) if (core(n)) n.__built = look + n.outerHTML; };
   const marks = [...fresh.children].filter((n) => n.standFor);
   if (!old || !same || !old.__steady || !marks.every((m) => m.standFor.parentNode === old)) {
     seal(fresh.children);
@@ -347,7 +348,7 @@ function placeHead(old, fresh, same) {
   for (const n of old.children) if (core(n) && n.__built && !n.querySelector(".menu")) had.set(n.__built, [...(had.get(n.__built) || []), n]);
   const want = [...fresh.childNodes].map((n) => {
     if (n.standFor) return n.standFor;
-    const kept = core(n) && !n.querySelector(".menu") && had.get(n.outerHTML)?.shift();
+    const kept = core(n) && !n.querySelector(".menu") && had.get(look + n.outerHTML)?.shift();
     if (!kept) seal([n]);
     return kept || n;
   });

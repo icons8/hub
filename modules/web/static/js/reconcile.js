@@ -82,7 +82,7 @@ function syncAttrs(to, from) {
 export const stand = (root) => {
   if (!root.isConnected) return root;
   const m = document.createElement("span");
-  m.dataset.plugin = root.dataset.plugin;
+  m.dataset.plugin = root.dataset.plugin ?? "";   // a node of the core that is kept the same way (the header's search button) has none
   m.standFor = root;
   return m;
 };
