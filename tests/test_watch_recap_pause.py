@@ -135,6 +135,44 @@ class Pause(unittest.TestCase):
         self.assertEqual(list(self.w.recap_pause), ["a"])
 
 
+class AskPause(unittest.TestCase):
+    """The question about a running turn's steps when the model fails (an expired login, a weekly limit): the watcher
+    asked again every WINDOW_SECONDS for each busy session, for days (1500+ lines a day per session on a live hub).
+    Now — the same growing pauses as the line model."""
+
+    def setUp(self):
+        self.state = tempfile.mkdtemp(prefix="watch-ask-")
+        journal(self.state, base())
+        self.asks, self.error = [], LIMIT
+
+        def ask(text):
+            self.asks.append(text)
+            if self.error:
+                raise ValueError(self.error)
+            return {"trouble": False, "kind": "ok"}
+        self.w = watch.Watcher(self.state, {}, ask=ask, needs=None, urgent=None, recap=lambda t: "fixes a test")
+
+    def run_passes(self, start, end):
+        t = start
+        while t < end:
+            self.w.step(t)
+            t += watch.EVERY
+
+    def test_a_failing_model_is_asked_about_steps_with_growing_pauses(self):
+        self.run_passes(115, 115 + 6 * 3600)   # six silent hours of a busy session
+        self.assertGreaterEqual(len(self.asks), 1)
+        # growing to RECAP_PAUSE_MAX: ~6 to reach it, then 2 an hour (was 117: every WINDOW_SECONDS)
+        self.assertLessEqual(len(self.asks), 20, "the model is asked every window, without a pause")
+
+    def test_after_the_model_answers_again_the_pause_is_gone(self):
+        self.run_passes(115, 115 + 3600)
+        self.error = None
+        n = len(self.asks)
+        self.run_passes(115 + 3600, 115 + 3600 + watch.RECAP_PAUSE_MAX + watch.SILENT + 10)
+        self.assertGreater(len(self.asks), n)
+        self.assertEqual(self.w.ask_pause, {})
+
+
 class Turn(unittest.TestCase):
     """The "what it is working on" line is only about the running turn: a new turn clears it, and a late line from the
     previous turn (the next one started while the model was thinking) is not accepted. The page, plugins and Telegram

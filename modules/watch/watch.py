@@ -752,6 +752,7 @@ class Watcher:
         self.recap = recap or recap_model
         self.recapped = {}  # session -> (when, how many steps there were) of the last recap
         self.recap_pause = {}   # session -> {until, n, account, reset} — failures of the line model (RECAP_PAUSE)
+        self.ask_pause = {}     # session -> the same, failures of the question about a turn's steps
         self._lang = (None, "")  # (event number, the owner's language line) — lang_line
         self.urgent, self.weighed = urgent, set()  # messages in the queue that the model has already been asked about
         self.needs = needs
@@ -834,7 +835,7 @@ class Watcher:
         if e["type"] == "session.renamed":
             new = (e.get("data") or {}).get("to")
             for box in (self.steps, self.fresh, self.checked, self.counted, self.turn_recap, self.recap_pause,
-                        self.promises, self.own, self.doubted, self.verified, self.dismissed):
+                        self.ask_pause, self.promises, self.own, self.doubted, self.verified, self.dismissed):
                 if name in box:
                     box[new] = box.pop(name)
             return
@@ -986,26 +987,29 @@ class Watcher:
                           {"text": text, "by": by, **({"turn": head["seq"]} if head is not None else {}),
                            "channel": "cli", "owner": True}, src="watch")
 
-    def recap_paused(self, name, now):
+    def recap_paused(self, name, now, box=None):
         """The line model of this session is paused after a failure (RECAP_PAUSE). The pause is lifted if the pool switched to another
-        account, and for one waiting for a window reset — also if the core no longer sees an account refusal."""
-        p = self.recap_pause.get(name)
+        account, and for one waiting for a window reset — also if the core no longer sees an account refusal. box — another
+        pause of the same kind (ask_pause: the question about steps)."""
+        box = self.recap_pause if box is None else box
+        p = box.get(name)
         rejected = (self.state.get("limits") or {}).get("status") == "rejected"
         if p and (p["account"] != POOL["active"] or p["reset"] and not rejected):
-            del self.recap_pause[name]
+            del box[name]
             return False
         return bool(p) and now < p["until"]
 
-    def recap_failed(self, name, now):
+    def recap_failed(self, name, now, box=None):
         """A line model failure: a pause twice as long as the last one (RECAP_PAUSE…RECAP_PAUSE_MAX), and if the account refused until
         the window reset — until the reset. How long to wait (seconds)."""
-        n = (self.recap_pause.get(name) or {}).get("n", 0)
+        box = self.recap_pause if box is None else box
+        n = (box.get(name) or {}).get("n", 0)
         wait, reset = min(RECAP_PAUSE * 2 ** n, RECAP_PAUSE_MAX), False
         lim = self.state.get("limits") or {}
         at = ((lim.get("windows") or {}).get(lim.get("type")) or {}).get("resets")
         if lim.get("status") == "rejected" and isinstance(at, (int, float)) and at > now:
             wait, reset = at - now + 1, True
-        self.recap_pause[name] = {"until": now + wait, "n": n + 1, "account": POOL["active"], "reset": reset}
+        box[name] = {"until": now + wait, "n": n + 1, "account": POOL["active"], "reset": reset}
         return wait
 
     def lang_line(self):
@@ -1069,6 +1073,8 @@ class Watcher:
             silent = not f and sess["state"] == "busy" and awake_quiet(self.state, self.checked.get(name, now), now) >= SILENT
             if not due and not silent:
                 continue
+            if self.recap_paused(name, now, self.ask_pause):
+                continue   # the model failed lately: the lines wait for the pause's end
             steps = list(self.steps.get(name) or [])
             if calm(sess, steps):
                 self.fresh.pop(name, None)  # the turn ended as usual — the model has nothing to look for here (fewer questions)
@@ -1080,12 +1086,14 @@ class Watcher:
             try:
                 got = self.ask(self.lang_line() + text)
             except (OSError, ValueError, KeyError, TypeError) as e:
-                print(f"watch: the model did not answer about {name} ({e!r}) — will retry", flush=True)
+                wait = self.recap_failed(name, now, self.ask_pause)
+                print(f"watch: the model did not answer about {name} ({e!r}) — next try in {int(wait)} s", flush=True)
                 if f:
-                    f["since"] = now  # the same lines, the next attempt in a window
+                    f["since"] = now  # the same lines, the next attempt after the pause
                 else:
                     self.checked[name] = now - SILENT + WINDOW_SECONDS
                 continue
+            self.ask_pause.pop(name, None)
             self.fresh.pop(name, None)
             if silent:
                 self.checked[name] = now
