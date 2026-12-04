@@ -2066,14 +2066,10 @@ def main(argv):
         # a number >= 1 does not lift "solo" by folder (06.11: the hub set it on the owner's "become a mini-hub", the
         # core said only "accepted", the direction stayed solo): say it, and how to fix it
         sess = current()["sessions"].get(rest[1]) or {}
-        why = {v: k for k, v in minihub.AUTO.items()}.get(sess.get("solo_auto"))
-        if why and ev[0] == "session.parallel_set" and seq not in REJECTED:   # also when only spooled: the folder is
-            if why == "empty":                                                 # what it is either way
-                print(i18n.t("cli.session.parallel_solo_empty", name=rest[1],
-                             cwd=sess.get("cwd") or "<folder>"))
-            else:
-                print(i18n.t("cli.session.parallel_solo", name=rest[1], why=i18n.t("cli.session.solo_auto_none")
-                             if why == "none" else i18n.t("cli.session.solo_auto_gone")))
+        # (a folder that is not git, or has no commits, is no reason since 03.12: its executors share it)
+        if minihub.auto(sess) and ev[0] == "session.parallel_set" and seq not in REJECTED:   # also when only spooled:
+            print(i18n.t("cli.session.parallel_solo", name=rest[1],                          # the folder is what it is
+                         why=i18n.t("cli.session.solo_auto_gone")))
     elif cmd == "session" and rest[:1] == ["solo"] and len(rest) == 3:
         # "self" (a synonym of hub session parallel <name> 0): works by itself, without executors; off clears "self"
         if rest[2] not in ("on", "off"):

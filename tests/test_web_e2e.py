@@ -3996,16 +3996,16 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[-1]["until"])
 
     def test_solo_by_the_folder_says_why_and_still_takes_a_number(self):
-        # "solo" by the folder (not git): stronger than the number, the caption is "solo" and the reason is in the menu; the
-        # choice is kept until the first commit
-        self.maps_agent(git="none")
+        # "solo" by the folder (it is gone): stronger than the number, the caption is "solo" and the reason is in the menu;
+        # the choice is kept until the folder is back
+        self.maps_agent(git="gone")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/maps"}, {"until": "!!document.querySelector('.stat-par')"},
                         {"eval": "document.querySelector('.stat-par .menu-btn').innerText"},
                         {"eval": "(document.querySelector('.stat-par .menu-btn').click(), 1)"}, {"sleep": 300},
                         {"eval": "document.querySelector('.stat-par .menu').textContent"}, {"click": "3 executors"},
                         {"sleep": 500})
         self.assertEqual(got[2]["eval"], "solo")
-        self.assertIn("the folder is not git", got[5]["eval"])
+        self.assertIn("the session folder is missing", got[5]["eval"])
         self.assertEqual([(e["type"], e["data"].get("n")) for e in self.spooled() if e["type"].startswith("session.")],
                          [("session.parallel_set", 3)])
 

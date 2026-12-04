@@ -453,20 +453,47 @@ class After(Delegating):
         self.assertTrue(minihub.on(self.st, self.st["sessions"]["notes"]))
         self.assertNotIn("folder_dirty", self.st["sessions"]["notes"])
 
-    def test_not_git_or_no_commits_is_solo_by_itself(self):
+    def test_not_git_or_no_commits_stays_a_minihub(self):
+        # owner decision 2026-12-03: a shared folder that is not git (a designer's research) raises executors too —
+        # they work right in it (core/executors.in_raisers_folder)
         self.parallel(3)
         self.assertTrue(minihub.on(self.st, self.st["sessions"]["notes"]))
         self.assertIsNone(self.run_task("notes-a"))
-        for git, why in (("none", "the folder is not git"), ("empty", "the repo has no commits")):
-            self.folder("notes", git=git, dirty=None)
-            self.respawned()                                           # respawned without the mini-hub rules
-            self.assertFalse(minihub.on(self.st, self.st["sessions"]["notes"]))
-            self.assertIn(why, minihub.alone(self.st, self.st["sessions"]["notes"]))
-            self.assertIn(why, self.solo("notes", on=False))           # cannot be turned off — executors would get in each other's way
-            if git == "empty":   # work in another repo: the first commit in its own folder, then --repo
-                self.assertIn("--repo", minihub.alone(self.st, self.st["sessions"]["notes"]))
-        self.assertEqual(self.st.get("runs") or {}, {})                # the request was dropped at the first switch
-        self.folder("notes", git="ok", dirty=None)                     # became git — waits for the switch again
+        for git in ("none", "empty"):
+            self.folder("notes", git=git, dirty=None)                  # as the daemon writes it: no dirty field
+            notes = self.st["sessions"]["notes"]
+            self.assertTrue(minihub.shared(notes))
+            self.assertTrue(minihub.on(self.st, notes))                # no respawn, the mini-hub stays
+            self.assertIsNone(minihub.alone(self.st, notes))
+            self.assertIsNone(minihub.auto(notes))
+            self.assertIn("notes-a", self.st.get("runs") or {})        # the request is kept
+        self.assertIsNone(self.run_task("notes-b"))
+        self.folder("notes", git="ok")
+        self.assertFalse(minihub.shared(self.st["sessions"]["notes"]))
+        self.assertTrue(minihub.on(self.st, self.st["sessions"]["notes"]))
+
+    def test_a_shared_folder_becomes_a_minihub_after_the_current_task(self):
+        self.parallel(3, clean=False)
+        self.parallel(0)
+        self.folder("notes", git="none", dirty=None)
+        self.assertIn("parallelism 0", minihub.alone(self.st, self.st["sessions"]["notes"]))
+        self.parallel(3, clean=False)
+        self.assertFalse(minihub.on(self.st, self.st["sessions"]["notes"]))
+        self.folder("notes", git="none", dirty=None)                   # nothing counted in git: free — it switches
+        self.assertTrue(minihub.on(self.st, self.st["sessions"]["notes"]))
+        self.assertIsNone(minihub.dirty(self.st, self.st["sessions"]["notes"]))
+
+    def test_a_missing_folder_is_solo_by_itself(self):
+        self.parallel(3)
+        self.assertIsNone(self.run_task("notes-a"))
+        why = "the session folder is missing"
+        self.folder("notes", git="gone", dirty=None)
+        self.respawned()                                               # respawned without the mini-hub rules
+        self.assertFalse(minihub.on(self.st, self.st["sessions"]["notes"]))
+        self.assertIn(why, minihub.alone(self.st, self.st["sessions"]["notes"]))
+        self.assertIn(why, self.solo("notes", on=False))               # cannot be turned off
+        self.assertEqual(self.st.get("runs") or {}, {})                # the request was dropped at the switch
+        self.folder("notes", git="ok", dirty=None)                     # the folder is back — waits for the switch again
         self.assertIsNone(minihub.alone(self.st, self.st["sessions"]["notes"]))
         self.assertFalse(minihub.on(self.st, self.st["sessions"]["notes"]))
         (line,) = [m for m in self.to("notes") if m["state"] == "typing"]   # "requests dropped" counts as work: the turn comes first
@@ -1741,16 +1768,17 @@ class Review1Round2(Delegating):
         # refusal to unset "solo" show it to the Russian owner in Russian, a session reads the English
         from core import coretext, views
         self.parallel(3, clean=False)
-        self.folder("notes", git="none")
-        self.assertEqual(self.st["sessions"]["notes"]["solo_auto"], "the folder is not git")
+        self.folder("notes", git="gone")
+        self.folder("api-x", git="none", dirty=None)                   # not git: no reason for "solo" (03.12)
+        self.assertEqual(self.st["sessions"]["notes"]["solo_auto"], "the session folder is missing")
         r = views.Reader()
         r.state = self.st
         rows = {s["name"]: s for s in r.snapshot()["sessions"]}
-        self.assertEqual(rows["notes"]["solo_auto"], i18n.t("core.minihub.auto_none"))
+        self.assertEqual(rows["notes"]["solo_auto"], i18n.t("core.minihub.auto_gone"))
         self.assertIsNone(rows["api-x"]["solo_auto"])
         why = self.solo("notes", on=False)
-        self.assertIn("works solo not by the checkbox: the folder is not git", why)
-        self.assertIn(i18n.tr("ru", "core.reducer.solo_auto", name="notes", why=i18n.tr("ru", "core.minihub.auto_none")),
+        self.assertIn("works solo not by the checkbox: the session folder is missing", why)
+        self.assertIn(i18n.tr("ru", "core.reducer.solo_auto", name="notes", why=i18n.tr("ru", "core.minihub.auto_gone")),
                       coretext.human(why, "ru"))
 
     def test_the_snapshot_skips_the_scan_when_nobody_waits(self):
@@ -2449,8 +2477,11 @@ class AutoSoloWords(unittest.TestCase):
                 self.assertEqual(minihub.auto_code(minihub.AUTO[code]), code)
                 sess = {"name": "notes", "role": "agent", "solo_auto": old}
                 why = minihub.alone(st, sess)
+                if code in minihub.NO_COPIES:   # not git, no commits: executors share the folder (03.12)
+                    self.assertIsNone(why)
+                    self.assertTrue(minihub.shared(sess))
+                    continue
                 self.assertIn(f"({minihub.AUTO[code]})", why)
-                self.assertEqual("--allow-empty" in why, code == "empty")   # the first-commit hint as before
                 self.assertIn(i18n.tr("ru", f"core.minihub.auto_{code}"), coretext.human(why, "ru"))
         self.assertIsNone(minihub.auto_code("something else"))
 

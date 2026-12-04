@@ -1550,7 +1550,7 @@ class Hub:
             had = sess.get("folder_dirty")
             moved = dirty is not None and (isinstance(had, bool) or (had or 0) != dirty)
             if minihub.AUTO.get(git) != sess.get("solo_auto") or sess.get("folder_error") or moved \
-                    or (git == "ok" and waits):
+                    or (git in ("ok", *minihub.NO_COPIES) and waits):
                 # dirty is a field of the new core (a number or null — not counted); the old clean is not written
                 self.record("session.folder", name, {"channel": "core", "git": git,
                                                      **({"dirty": dirty} if git == "ok" else {})})
@@ -2603,6 +2603,8 @@ class Hub:
                 if run.get("here"):   # right inside a ready copy: we do not make our own (mini-hubs, slice 3)
                     (cwd, err), info = worktree.root(base), None
                     err = err or executors.here_refused(self.state, cwd, run.get("by"), name, inside=in_tree)
+                elif executors.in_raisers_folder(run, raiser):   # not git / no commits: no copy, no branch (03.12)
+                    cwd, info, err = None, None, None
                 else:
                     job, key = self.preparing.get(name), (run.get("ts"), run.get("repo"), run.get("branch"))
                     if job and job["key"] != key:   # a checkout for a withdrawn task under the same name — not its result
@@ -2638,7 +2640,9 @@ class Hub:
                                       cwd or base, raiser.get("project") or "all")   # the folder's .mcp.json: no card for those
             for type, entity, data in executors.events_for(self.state, name, run, cwd=cwd or base,
                                                            worktree=info if cwd else None, here=bool(run.get("here")),
-                                                           repo_tools=have):
+                                                           repo_tools=have,
+                                                           shared=not cwd and bool(raiser.get("cwd"))
+                                                           and base == raiser.get("cwd")):
                 self.record(type, entity, data)
                 if type == "session.requested" and \
                         (self.state["sessions"].get(name) or {}).get("session_id") != data["session_id"]:

@@ -254,5 +254,90 @@ class Folders(unittest.TestCase):
         self.assertNotIn("has uncommitted changes", ru)
 
 
+class SharedFolder(unittest.TestCase):
+    """A specialist whose folder is not git (a designer's folder of research with repos inside), or a repo without
+    commits, is a mini-hub like any other: its executors work right in its folder — no copy of their own, no branch —
+    up to its parallelism; `--repo <git repo>` still gives an ordinary copy of that repo."""
+
+    def hub(self, folder):
+        self.h = Hub(os.path.join(self.tmp, "state"), types.SimpleNamespace())
+        self.h.execute = lambda a: None
+        rec = self.h.record
+        rec("session.requested", "hub", {"cwd": "/h", "session_id": "s-h", "kind": "hub", **OWNER})
+        rec("owner.settings", None, {"parallel": 2, "channel": "core"})
+        rec("session.requested", "design", {"cwd": folder, "session_id": "s-d", "role": "agent", **OWNER})
+        rec("session.started", "design", {})
+        self.h.check_folders()   # the daemon looks at the folder itself: not git / no commits
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="exshared-"))
+
+    def raise_(self, name, **extra):
+        self.h.record("task.run_requested", name, {"task": "do it", "channel": "session", "owner": False,
+                                                   "sender": "design", **extra})
+        self.assertIn(name, self.h.state.get("runs") or {}, [m["text"] for m in self.h.state["messages"].values()
+                                                             if m["session"] == "design"])
+        import time
+        until = time.monotonic() + 60   # a copy is checked out in the background: ticks until it is there
+        while True:
+            self.h.run_tasks()
+            if name in self.h.state["sessions"] or name not in (self.h.state.get("runs") or {}) \
+                    or time.monotonic() > until:
+                return self.h.state["sessions"].get(name)
+            job = self.h.preparing.get(name)
+            if job:
+                job["done"].wait(1)
+
+    def check_shared(self, folder):
+        from core import minihub
+        self.assertIsNone(minihub.alone(self.h.state, self.h.state["sessions"]["design"]))
+        for name in ("design-a", "design-b"):                          # two at once: parallelism 2
+            x = self.raise_(name)
+            self.assertIsNotNone(x, name)
+            self.assertEqual(x["cwd"], folder)                         # right in the shared folder
+            self.assertIsNone(x.get("worktree"))                       # no copy, no branch
+            (d,) = [d for d in self.h.state["delegations"].values() if d["session"] == name]
+            self.assertIn("no copy of your own", d["context"])
+        self.assertFalse(os.path.exists(os.path.join(folder, ".claude", "worktrees")))
+        self.h.record("task.run_requested", "design-c", {"task": "x", "channel": "session", "owner": False,
+                                                         "sender": "design"})
+        self.assertEqual(self.h.state["runs"]["design-c"]["state"], "queued")   # the third waits for a place
+        self.assertTrue(minihub.on(self.h.state, self.h.state["sessions"]["design"]))
+        rules = minihub.deny(self.h.state["sessions"]["design"]["cwd"])
+        self.assertIn(f"Edit(/{folder}/**)", rules)                     # the mini-hub itself does not edit its folder
+
+    def test_executors_work_right_in_a_folder_that_is_not_git(self):
+        folder = os.path.join(self.tmp, "research")
+        os.makedirs(folder)
+        self.hub(folder)
+        self.check_shared(folder)
+
+    def test_executors_work_right_in_a_repo_without_commits(self):
+        folder = os.path.join(self.tmp, "fresh")
+        git(self.tmp, "init", "-q", "-b", "main", folder)
+        self.hub(folder)
+        self.check_shared(folder)
+        self.assertEqual(git(folder, "branch", "--list"), "")          # no branch was made
+
+    def test_repo_gives_an_ordinary_copy_of_that_repo(self):
+        folder = os.path.join(self.tmp, "research")
+        os.makedirs(folder)
+        other = repo(self.tmp)
+        self.hub(folder)
+        x = self.raise_("design-r", repo=other)
+        self.assertEqual(x["worktree"]["repo"], other)
+        self.assertTrue(x["cwd"].startswith(other))
+        self.assertIn("task/design-r", git(other, "branch", "--list"))
+
+    def test_solo_chosen_by_the_owner_still_refuses(self):
+        folder = os.path.join(self.tmp, "research")
+        os.makedirs(folder)
+        self.hub(folder)
+        self.h.record("session.solo_set", "design", {"on": True, **OWNER})
+        self.h.record("task.run_requested", "design-a", {"task": "x", "channel": "session", "owner": False,
+                                                         "sender": "design"})
+        self.assertNotIn("design-a", self.h.state.get("runs") or {})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -94,13 +94,13 @@ class Limit(Own):
         self.assertEqual(self.state_of("notes-b"), "queued")
         self.assertIn("the hub's ceiling", self.st["runs"]["notes-b"]["why"])
 
-    def test_folder_without_git_wins_and_the_number_waits_for_it(self):
+    def test_a_missing_folder_wins_and_the_number_waits_for_it(self):
         self.parallel(3)
-        self.folder("notes", git="none")
+        self.folder("notes", git="gone")
         self.assertIsNone(self.own("notes", 4))                               # the write goes through
         self.assertEqual(self.sess()["parallel"], 4)
         self.assertFalse(minihub.want(self.st, self.sess()))
-        self.assertIn("the folder is not git", minihub.alone(self.st, self.sess()))
+        self.assertIn("the session folder is missing", minihub.alone(self.st, self.sess()))
         self.folder("notes")
         self.assertTrue(minihub.want(self.st, self.sess()))
 
@@ -231,18 +231,20 @@ class Cli(Own):
 
     def test_a_number_says_when_the_folder_still_keeps_it_solo(self):
         # 06.11: the hub set a direction's number on the owner's "become a mini-hub", the core said only "accepted", the
-        # direction stayed solo (its folder is not git) and nobody learned why. The command says it and how to fix it
+        # direction stayed solo and nobody learned why. The command says it and how to fix it. Since a folder that is not
+        # git (or has no commits) is a mini-hub too, only a missing folder keeps it solo
         self.parallel(3)
-        self.folder("notes", git="none")
+        self.folder("notes", git="gone")
         r, got = self.hub("session", "parallel", "notes", "4")
         self.assertEqual((r.returncode, got), (0, [("session.parallel_set", "notes", {"n": 4})]), r.stderr)
         self.assertIn("hub session cwd notes", r.stdout)
-        self.assertIn("git", r.stdout)
         r, _ = self.hub("session", "parallel", "notes", "0")                   # "solo" by choice: nothing to add
         self.assertNotIn("hub session cwd", r.stdout)
-        self.folder("notes", git="empty")                                       # a repo with no commits: a commit
-        r, _ = self.hub("session", "parallel", "notes", "4")                   # in place, no move
-        self.assertIn("commit --allow-empty", r.stdout)
+        for git in ("none", "empty"):                                           # executors work right in the folder
+            self.folder("notes", git=git)
+            r, _ = self.hub("session", "parallel", "notes", "4")
+            self.assertNotIn("hub session cwd", r.stdout, git)
+            self.assertNotIn("commit --allow-empty", r.stdout, git)
         self.assertNotIn("hub session cwd", r.stdout)
         self.folder("notes", git="ok")
         r, _ = self.hub("session", "parallel", "notes", "4")                   # a git folder: nothing to add

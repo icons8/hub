@@ -2391,10 +2391,9 @@ def _session_event(st, ev, data, actions):
             raise Rejected(T("core.reducer.solo_kind",
                              "{name}: \"solo\" is for a specialist or a direction — {why}").format(
                 name=name, why=minihub.why_not(sess)))
-        if not want and not sess.get("solo") and sess.get("solo_auto"):
+        if not want and not sess.get("solo") and minihub.auto(sess):
             raise Rejected(T("core.reducer.solo_auto",
-                             "{name} works solo not by the checkbox: {why} — executors would get in each other's way "
-                             "there").format(name=name, why=minihub.auto(sess)))
+                             "{name} works solo not by the checkbox: {why}").format(name=name, why=minihub.auto(sess)))
         before = _modes(st)
         if want:
             sess["solo"] = True
@@ -2439,9 +2438,10 @@ def _session_event(st, ev, data, actions):
     if kind in ("session.folder_forwarding", "session.folder_forwarded"):
         return _folder_forward(st, ev, data, kind)
     if kind == "session.folder":
-        # a daemon fact about a specialist's or direction's folder (core/minihub.py): not git, or a repo with no
-        # commits, means "solo" by itself (executors would get in each other's way); git with a commit and no task in
-        # progress means a mini-hub: the switch comes after the current task (15.10). dirty is the number of git
+        # a daemon fact about a specialist's or direction's folder (core/minihub.py): a missing one means "solo" by
+        # itself; not git, or a repo with no commits, has no copies — the executors work right in it (minihub.shared,
+        # 03.12); any other folder and no task in progress means a mini-hub: the switch comes after the current task
+        # (15.10). dirty is the number of git
         # status lines, or null (not counted): it does not hold the switch, the mini-hub sees it (16.10); clean is a
         # previous core's field: journals from before the change fold as they lived (a dirty one waits)
         if ev.get("src") != "core":
@@ -2471,6 +2471,10 @@ def _session_event(st, ev, data, actions):
         elif data.get("clean") is True:
             sess.pop("folder_dirty", None)
             if minihub.want(st, sess) and minihub.free(st, sess):
+                sess["minihub_since"] = ev["seq"]
+        elif minihub.shared(sess):   # nothing to count in git: the switch only waits for the current task
+            sess.pop("folder_dirty", None)
+            if not sess.get("minihub_since") and minihub.want(st, sess) and minihub.free(st, sess):
                 sess["minihub_since"] = ev["seq"]
         _modes_follow(st, ev, before)
         return

@@ -292,6 +292,20 @@ def copy_of(sess):
     return (sess.get("worktree") or {}).get("path") or (sess.get("cwd") if sess.get("here") else None)
 
 
+def in_raisers_folder(run, raiser):
+    """The executor works right in its raiser's folder, without a copy or a branch: the raiser is a mini-hub whose
+    folder has no copies (not git, a repo without commits: core/minihub.shared; owner decision 2026-12-03) and the task
+    names no other repo, branch or ready copy (`--repo`, `--branch`, `--here`)."""
+    return minihub.shared(raiser) and not (run.get("repo") or run.get("branch") or run.get("here"))
+
+
+# the brief of an executor without a copy of its own: the raiser's folder is shared by its executors at once
+SHARED_NOTE = ("You work right in the folder {cwd} of {raiser} — it is not git (or has no commits), so there is no copy "
+               "of your own and no branch: other executors of {raiser} may work in it at the same time. Change only the "
+               "files your task needs; do not delete, move or rewrite others' files, and do not run `git init` here; "
+               "your hand-in is the changed files themselves, named in your result.")
+
+
 def here_refused(st, path, raiser, me=None, inside=None):
     """`hub task run … --repo W --here` (mini-hubs, slice 3): the executor works right in the ready copy W — not in the
     raiser's folder and not where a live session already works (two in one copy would get in each other's way). -> the
@@ -508,9 +522,10 @@ def position(st, name):
     return sum(1 for r in runs.values() if r.get("state") == "queued" and (r.get("ts") or 0) <= mine)
 
 
-def events_for(st, name, run, cwd, worktree, here=False, repo_tools=()):
+def events_for(st, name, run, cwd, worktree, here=False, repo_tools=(), shared=False):
     """The events with which the daemon raises an executor: the session and its task. here — it works right in the ready
-    copy cwd (`--here`): the copy is not its own, cleanup does not touch it. repo_tools — those of the task's --tools
+    copy cwd (`--here`): the copy is not its own, cleanup does not touch it. shared — right in the raiser's folder that
+    is not git (SHARED_NOTE: no copy, no branch, others may work there). repo_tools — those of the task's --tools
     that its folder's .mcp.json brings anyway (catalog.repo_tools): no request to the owner for them, the brief says so."""
     raiser = run.get("by")
     if run.get("message"):   # raised by the core for a busy specialist: its waiting message passes to the executor
@@ -531,6 +546,8 @@ def events_for(st, name, run, cwd, worktree, here=False, repo_tools=()):
     elif run.get("branch"):
         words += (f"\n\nYour copy is on the existing branch {run['branch']}: continue it (and its MR), do not start a new "
                   "branch.")
+    elif shared:
+        words += "\n\n" + SHARED_NOTE.format(cwd=cwd, raiser=raiser or RAISER)
     note = source_note(worktree)
     if note:
         words += "\n\n" + note

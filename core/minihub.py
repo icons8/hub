@@ -8,12 +8,13 @@ owner.settings: how many own executors a specialist and a direction have by defa
 number (owner decision 2026-10-16, in the row under the composer): "solo" (0, field solo, session.solo_set) or N ≥ 1
 (field parallel, session.parallel_set); limit() applies: its own or N. ≥ 1 — a mini-hub, up to that many executors at
 once, the excess goes to the core queue; 0 — no executors, it works itself. Stronger than any number is "solo" set by
-the core itself if the session folder is not git or the repo has no commits (executors would get in each other's way
-there; the daemon fact session.folder); above all is max_live. The hub is not a mini-hub (it is a hub already); the
-executors of the hub and the owner are outside the rule.
+the core itself if the session folder is missing (the daemon fact session.folder); above all is max_live. A folder that
+is not git or a repo without commits (a designer's or researcher's shared folder) is a mini-hub too (owner decision
+2026-12-03): its executors work right in that folder — no copy of their own, no branch (shared). The hub is not a mini-hub (it is a hub
+already); the executors of the hub and the owner are outside the rule.
 
 A session becomes a mini-hub after its current task (owner decision 2026-10-15): when it has no task in progress and
-the folder is git with a commit, the daemon fact session.folder sets the mark minihub_since; until then it works the
+the daemon fact session.folder (any folder but a missing one) sets the mark minihub_since; until then it works the
 old way (itself, with executors up to N). Uncommitted changes in the folder do not hold the transition (owner decision
 2026-10-16: the executor sorts them out): the mini-hub sees them (folder_dirty — git status lines; the page, hub
 status, the note at bring-up) and hands the sorting to an executor — stash in the folder, apply in its copy (DIRTY).
@@ -39,8 +40,9 @@ from core.machines import SLEEP
 
 GONE = ("removed", "closed", "failed")
 DEFAULT = 3   # default parallelism (owner decision 2026-10-15)
-# "solo" by itself — a folder where executors would get in each other's way (daemon fact session.folder: git)
-# (the state keeps the text: solo_auto; the page shows it). Earlier cores wrote the Russian (AUTO_OLD): read as the same
+# what the daemon fact session.folder found in the folder (the state keeps the text: solo_auto). Only "gone" means
+# "solo" by itself (SOLO_AUTO; the page shows it); "none" and "empty" — the executors share the folder (shared).
+# Earlier cores wrote the Russian (AUTO_OLD): read as the same
 AUTO = {"none": T("core.minihub.auto_none", "the folder is not git"),
         "empty": T("core.minihub.auto_empty", "the repo has no commits"),
         "gone": T("core.minihub.auto_gone", "the session folder is missing")}
@@ -50,6 +52,16 @@ AUTO_OLD = langdata.legacy("solo_auto")
 def auto_code(why):
     """The code (none, empty, gone) of a solo_auto text, English or the earlier one; another text — None."""
     return next((k for k, v in AUTO.items() if why in (v, AUTO_OLD.get(k))), None)
+
+
+NO_COPIES = ("none", "empty")   # not git, a repo without commits: the executors work right in the folder
+
+
+def shared(sess):
+    """The session's folder has no copies for executors (not git, a repo without commits: daemon fact session.folder):
+    its executors work right in it, side by side (owner decision 2026-12-03: a designer's or researcher's shared folder
+    is a mini-hub too)."""
+    return auto_code((sess or {}).get("solo_auto")) in NO_COPIES
 
 # a line of the system note (like EXECUTOR_NOTE for an executor) — for the mini-hub
 NOTE = ("You are a mini-hub: you do not carry out tasks yourself — you break them down, hand them to your executors "
@@ -188,8 +200,8 @@ def lead(sess):
 
 
 def solo(sess):
-    """Why a session works itself at any N — the owner's checkbox or a folder where executors would get in each
-    other's way (not git, a repo without commits: daemon fact session.folder) — or None."""
+    """Why a session works itself at any N — the owner's checkbox or a folder nobody can work in (missing: daemon fact
+    session.folder) — or None. A folder without copies (not git, no commits) is not a reason: executors share it."""
     if (sess or {}).get("solo"):
         return T("core.minihub.solo_chosen", "\"solo\" is chosen")
     return auto(sess)
@@ -197,9 +209,13 @@ def solo(sess):
 
 def auto(sess):
     """The folder's reason for "solo" by itself (solo_auto) as the core's phrase — a human reads it through
-    coretext.human — or None. The phrase itself, not the stored text: an earlier core's text reads as the English one."""
+    coretext.human — or None. The phrase itself, not the stored text: an earlier core's text reads as the English one.
+    Not git and a repo without commits are no reason (shared)."""
     why = (sess or {}).get("solo_auto")
-    return AUTO.get(auto_code(why)) or why
+    code = auto_code(why)
+    if code in NO_COPIES:
+        return None
+    return AUTO.get(code) or why
 
 
 def want(st, sess):
@@ -237,8 +253,6 @@ def alone(st, sess):
     if n is None:
         return None
     why = solo(sess)
-    if auto_code(why) == "empty":   # work in another repo (16.10): a first commit in its folder makes it a mini-hub
-        return SOLO_EMPTY.format(name=sess["name"], why=why)
     if why:
         return SOLO.format(name=sess["name"], why=why)
     if n == 0:
@@ -247,10 +261,6 @@ def alone(st, sess):
 
 
 SOLO = T("core.minihub.solo", "{name} works alone ({why}); it raises no executors — do it yourself")
-SOLO_EMPTY = T("core.minihub.solo_empty",
-               "{name} works alone ({why}); it raises no executors — do it yourself; executors needed — a first commit "
-               "in its folder (`git commit --allow-empty -m init`), then work in another repo — `hub task run … --repo "
-               "<path>`")
 PARALLEL_ZERO = T("core.minihub.parallel_zero",
                   "parallelism 0 (\"Settings → General\"); specialists and directions have no executors — do it yourself")
 
