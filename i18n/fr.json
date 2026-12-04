@@ -5903,6 +5903,8 @@
  "web.main.gone_hint": "Elle a été supprimée ou l’adresse est périmée. Choisissez une session à gauche",
  "web.main.grip_left": "Largeur de la liste des sessions",
  "web.main.grip_left_hint": "Faites glisser pour changer la largeur de la liste ; jusqu’au bord pour la replier ; cliquez pour replier ou déplier",
+ "web.main.grip_left_release": "Relâchez pour masquer la liste",
+ "web.main.grip_left_show": "Faites glisser ou cliquez pour afficher la liste",
  "web.main.grip_right": "Largeur du panneau de droite",
  "web.main.grip_right_hint": "Faites glisser pour changer la largeur du panneau ; jusqu’au bord pour le fermer ; cliquez pour fermer ou ouvrir",
  "web.main.history_start": "Début de l’historique",

@@ -5895,6 +5895,8 @@
  "web.main.gone_hint": "Ela foi removida ou o endereço está desatualizado. Escolha uma sessão à esquerda",
  "web.main.grip_left": "Largura da lista de sessões",
  "web.main.grip_left_hint": "Arraste para mudar a largura da lista; até a borda para recolher; clique para recolher ou expandir",
+ "web.main.grip_left_release": "Solte para ocultar a lista",
+ "web.main.grip_left_show": "Arraste ou clique para mostrar a lista",
  "web.main.grip_right": "Largura do painel direito",
  "web.main.grip_right_hint": "Arraste para mudar a largura do painel; até a borda para fechar; clique para fechar ou abrir",
  "web.main.history_start": "Início do histórico",

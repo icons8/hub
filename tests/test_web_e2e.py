@@ -16858,7 +16858,7 @@ class PageInChrome(test_web.WebTest):
         self.addCleanup(env.stop)
         self.quiet_feed()
         geo = ("(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), mid = (s) => (r(s).left + r(s).right) / 2;"
-               " return [mid('.grip.left') - (r('aside').right + r('main').left) / 2,"
+               " return [mid('.grip.left') - r('main').left,"
                " mid('.grip.right') - (r('main').right + r('.side').left) / 2]; })()")
         hold = ("(() => { const g = document.querySelector('.grip.right'), b = g.getBoundingClientRect();"
                 " g.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, pointerId: 1, button: 0, clientX: b.left + 4, clientY: 300}));"
@@ -16871,9 +16871,83 @@ class PageInChrome(test_web.WebTest):
                          "ms": 5000}, {"eval": geo}, {"eval": hold})
         self.assertTrue(got[3]["until"], got[3])
         left, right = got[4]["eval"]
-        self.assertLessEqual(abs(left), 1, got[4])                    # left — in the middle of the gap
+        self.assertLessEqual(abs(left), 1, got[4])                    # left — on the edge of the chat window
         self.assertLessEqual(abs(right), 1, got[4])                   # right — in the middle of the gap
         self.assertEqual(got[5]["eval"], "none")                      # while dragging, the frame does not capture the mouse
+
+    # the list's handle: where its 4×32 pill stands against the edge of the chat window (the list has no background of its
+    # own — the shell's gray runs up to the white window), the tip, the width and whether the list is folded
+    PILL = ("(() => { const g = document.querySelector('.grip.left'), b = g.getBoundingClientRect(), a = getComputedStyle(g, '::after');"
+            " const m = document.querySelector('main').getBoundingClientRect(), tip = g.querySelector('.grip-tip');"
+            " return {off: Math.round((b.left + parseFloat(a.left) + parseFloat(a.width) / 2 - m.left) * 100) / 100,"
+            " w: parseFloat(a.width), h: parseFloat(a.height), seen: a.opacity === '1' && a.visibility !== 'hidden', aside: Math.round(document.querySelector('aside').getBoundingClientRect().width),"
+            " folding: g.classList.contains('folding'), pale: getComputedStyle(document.querySelector('aside')).opacity !== '1',"
+            " tip: tip && getComputedStyle(tip).visibility === 'visible' ? tip.textContent : '',"
+            " folded: document.querySelector('#app').classList.contains('left-folded'), stored: localStorage.getItem('hub.leftFolded')}; })()")
+
+    TAP = ("(() => { const g = document.querySelector('.grip.left'), o = {bubbles: true, pointerId: 1, button: 0, clientX: 10, clientY: 300};"
+           " g.dispatchEvent(new PointerEvent('pointerdown', o)); document.dispatchEvent(new PointerEvent('pointerup', o)); return 1; })()")
+
+    def test_the_list_handle_is_a_pill_on_the_cut_and_folds_past_the_minimum(self):
+        # a 4×32 pill whose centre is on
+        # the edge where the list's gray ends and the chat window begins — open or folded, Classic and Clean, light and dark;
+        # it shows only under the mouse ("only on hover"), at rest it is not seen;
+        # dragged left the list stops at 200, 48 px further it pales with "Release to hide the list", released there it
+        # folds like the "Hide the list" button; ← at 200 folds it, → on a folded list shows it again
+        self.quiet_feed()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        ready = "document.querySelectorAll('#list .srow').length >= 2"
+        for theme in ("core:classic", "core:clean-light", "core:clean-dark"):
+            for scheme in (("light", "dark") if theme == "core:classic" else ("dark" if theme.endswith("dark") else "light",)):
+                got = self.page({"shot": os.path.join(self.state, "pill.png"), "width": 1400, "height": 800, "theme": scheme},
+                                {"go": "about:blank", "look": None},
+                                {"local": {"hub.theme": json.dumps({"id": theme}), "hub.leftFolded": "0", "hub.leftW": "0"}},
+                                {"go": url, "look": None}, {"until": ready, "ms": 8000}, {"sleep": 300}, {"eval": self.PILL},
+                                {"hover": ".grip.left"}, {"sleep": 300}, {"eval": self.PILL},
+                                {"eval": self.TAP}, {"hover": "main h2"}, {"sleep": 400}, {"eval": self.PILL},
+                                {"hover": ".grip.left"}, {"sleep": 300}, {"eval": self.PILL})
+                what = (theme, scheme)
+                self.assertTrue(got[4]["until"], what)
+                rest, opened, folded, shown = got[6]["eval"], got[9]["eval"], got[13]["eval"], got[16]["eval"]
+                self.assertFalse(rest["seen"], (what, rest))                        # unseen at rest
+                self.assertTrue(opened["seen"], (what, opened))                     # a real mouse over it shows it
+                self.assertEqual((opened["w"], opened["h"]), (4, 32), what)
+                self.assertLessEqual(abs(opened["off"]), 0.5, (what, opened))       # on the cut of an open list
+                self.assertTrue(folded["folded"], what)
+                self.assertFalse(folded["seen"], (what, folded))                    # folded and the mouse away: unseen
+                self.assertTrue(shown["seen"], (what, shown))
+                self.assertEqual(shown["tip"], "Drag or click to show the list", (what, shown))
+                self.assertLessEqual(abs(shown["off"]), 0.5, (what, shown))         # on the edge of the window when folded
+        ptr = ("((type, x) => { const o = {bubbles: true, pointerId: 1, button: 0, clientY: 300, clientX: x};"
+               " (type === 'pointerdown' ? document.querySelector('.grip.left') : document).dispatchEvent(new PointerEvent(type, o)); return 1; })")
+        tap = f"({ptr}('pointerdown', 10), {ptr}('pointerup', 10))"
+        arrow = "((k) => { document.querySelector('.grip.left').dispatchEvent(new KeyboardEvent('keydown', {key: k, bubbles: true})); return 1; })"
+        got = self.page({"shot": os.path.join(self.state, "pill.png"), "width": 1400, "height": 800, "theme": "light"},
+                        {"go": "about:blank", "look": None},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.leftFolded": "0", "hub.leftW": "0"}},
+                        {"go": url, "look": None}, {"until": ready, "ms": 8000},
+                        {"eval": f"({ptr}('pointerdown', 280), {ptr}('pointermove', 240), {ptr}('pointermove', 160))"},
+                        {"sleep": 250}, {"eval": self.PILL},                                   # 7: dragged to 160
+                        {"eval": f"{ptr}('pointermove', 140)"}, {"sleep": 250}, {"eval": self.PILL},   # 10: left of 152
+                        {"eval": f"{ptr}('pointerup', 140)"}, {"sleep": 250}, {"eval": self.PILL},     # 13: released there
+                        {"eval": tap}, {"sleep": 250}, {"eval": self.PILL},                            # 16: a click shows it
+                        {"eval": f"({ptr}('pointerdown', 280), {ptr}('pointermove', 240), {ptr}('pointermove', 200), {ptr}('pointerup', 200))"},
+                        {"eval": arrow + "('ArrowLeft')"}, {"sleep": 250}, {"eval": self.PILL},       # 20: ← at 200
+                        {"eval": arrow + "('ArrowRight')"}, {"sleep": 250}, {"eval": self.PILL},      # 23: → on a folded list
+                        {"errors": 300})
+        self.assertTrue(got[4]["until"], got[4])
+        mid = got[7]["eval"]
+        self.assertEqual((mid["aside"], mid["folding"]), (200, False), mid)   # no narrower than 200; 160 is not past the line
+        near = got[10]["eval"]
+        self.assertEqual((near["aside"], near["folding"], near["pale"]), (200, True, True), near)
+        self.assertEqual(near["tip"], "Release to hide the list", near)
+        gone = got[13]["eval"]
+        self.assertEqual((gone["folded"], gone["stored"], gone["folding"], gone["pale"]), (True, "1", False, False), gone)
+        back = got[16]["eval"]
+        self.assertEqual((back["folded"], back["aside"]), (False, 272), back)    # at its width before the drag
+        self.assertTrue(got[20]["eval"]["folded"], got[20])                            # ← at the minimum folds
+        self.assertEqual((got[23]["eval"]["folded"], got[23]["eval"]["aside"]), (False, 200), got[23])   # → shows it at its width
+        self.assertEqual(got[-1]["errors"], [])
 
     def test_plugin_by_github_link_only_through_review(self):
         # owner decision: just paste a GitHub link to a plugin → yes, but only through a check

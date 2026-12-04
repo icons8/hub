@@ -89,8 +89,11 @@ html.th-clean .app.left-folded main > .head { padding-inline-start: 56px; }
 /* list hidden — the margins around the window are equal: on the left the core's 8 + an empty list column and an 8 gap, on the right 8; the button is an icon on the feed grid (14 + 10 = 24) */
 @media (min-width: 761px) { html.th-clean .app.left-folded { padding-inline-start: 0; } }
 /* the "›" strip of a hidden list would remain as a second button: the theme has one button, the strip only behind the drag handle and on hover */
-html.th-clean .app.left-folded .grip.left::before { display: none; }
-html.th-clean .app.left-folded .grip.left:not(:hover, :focus-visible, .dragging)::after { background: transparent; }
+/* the list's handle (the core's pill): rest --c-t3, hover --c-t2, dragged --c-t1, Tab — --c-t2 with a --c-ring ring; folded, it
+   stays on the edge of the window, which here has no page padding before it */
+html.th-clean .grip.left { --grip-hover: var(--c-t2); --grip-drag: var(--c-t1); --grip-ring: var(--c-ring); }
+@media (min-width: 761px) { html.th-clean .app.left-folded .grip.left { inset-inline-start: calc(var(--gap) - 4.5px); } }
+html.th-clean .grip-tip { background: var(--card); color: var(--c-t1); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); border-radius: 8px; box-shadow: var(--shadow-lift), 0 0 0 1px var(--border); }
 @media (max-width: 760px) { html.th-clean :is(.clean-fold, .clean-fold-show) { display: none !important; } }
 /* phone: the list column without a scroll bar (in the dark theme the core paints it light over the list's edge); scrolling stays —
    touch, wheel, keyboard */
@@ -2017,7 +2020,7 @@ html.th-clean .opt.pick:has(input:focus-visible) { outline: 2px solid var(--c-ri
    as a thick border) */
 html.th-clean main > .head :is(.chip, .back, .fs-lupa):focus-visible { outline-offset: 2px; }
 /* the list width strip: from the keyboard — a gray --c-ring line, not the core's color */
-html.th-clean .grip:focus-visible::after { background: var(--c-ring); }
+html.th-clean .grip.right:focus-visible::after { background: var(--c-ring); }
 
 /* ---- the direction "Board" (the core's boards.js): columns by status, task cards, the "No card" column. Feed scale:
    14/20 and 12/16, --c-* colors, r12 cards with a 1 px --c-line border (like the field and menus), hover — a --c-hover backing,

@@ -5881,6 +5881,8 @@
  "web.main.gone_hint": "Sie wurde entfernt oder die Adresse ist veraltet. Wählen Sie links eine Sitzung",
  "web.main.grip_left": "Breite der Sitzungsliste",
  "web.main.grip_left_hint": "Ziehen, um die Listenbreite zu ändern; zum Rand ziehen zum Einklappen; klicken zum Ein- oder Ausklappen",
+ "web.main.grip_left_release": "Loslassen, um die Liste auszublenden",
+ "web.main.grip_left_show": "Ziehen oder klicken, um die Liste anzuzeigen",
  "web.main.grip_right": "Breite des rechten Bereichs",
  "web.main.grip_right_hint": "Ziehen, um die Bereichsbreite zu ändern; zum Rand ziehen zum Schließen; klicken zum Schließen oder Öffnen",
  "web.main.history_start": "Anfang des Verlaufs",
