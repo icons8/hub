@@ -15,7 +15,7 @@ Counters over the hub journal (archive and current), no model. It only suggests 
 import json
 import os
 
-from core import i18n, journal
+from core import i18n, journal, reducer
 
 WEEK = 7 * 86400
 GROWN_SPAN = 24 * 3600      # an executor stays on a task longer: a direction candidate
@@ -27,6 +27,14 @@ WAKES = 2                   # ...or this many wake-ups after handing in
 REPEAT = 3                  # this many executors in one repo in a week: a repeat
 RETRAIN = 3                 # watchdog alerts plus error turns for a specialist in a week
 SKIP_KINDS = ("hub", "operator")
+
+
+def _account_fault(*texts):
+    """A failure of the Claude sign-in or of the account's limit ("Failed to authenticate: OAuth session expired", "Not
+    logged in · Please run /login", "You've hit your weekly limit"): the account's, not the specialist's behaviour —
+    such turns and the watchdog alerts about them do not count toward retraining."""
+    text = "\n".join(str(t) for t in texts if t)
+    return bool(reducer.AUTH_TEXT.search(text) or reducer.LIMIT_TEXT.search(text))
 
 
 def _events(state_dir):
@@ -130,10 +138,13 @@ def _sessions(state_dir, now):
             elif t == "session.compacted":
                 x["compact"] += 1
             elif t == "watch.alert" and now - ts < WEEK:
-                x["alerts"] += 1
+                tail = d.get("tail")
+                x["alerts"] += 0 if _account_fault(d.get("reason"), d.get("why"),
+                                                   *(tail if isinstance(tail, list) else [tail])) else 1
             elif t == "turn.result" and now - ts < WEEK:
                 # an error is a result with error text; an empty error_during_execution is a stop or an aborted turn
-                x["errors"] += 1 if d.get("is_error") and (d.get("text") or "").strip() else 0
+                text = (d.get("text") or "").strip()
+                x["errors"] += 1 if d.get("is_error") and text and not _account_fault(text) else 0
     return s
 
 
