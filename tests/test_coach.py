@@ -161,6 +161,26 @@ class Coach(unittest.TestCase):
         self.assertEqual((s["subject"], s["sessions"]), ("search", ["search", "search-fix"]))
         self.assertIn("its executors 1 more", s["why"])
 
+    def test_sign_in_and_limit_failures_are_not_the_specialists_fault(self):
+        # a specialist was offered for retraining over an expired sign-in and a weekly limit — none of it its doing
+        self.session("search", "/code/search", role="agent", about="search")
+        self.turns("search", -50 * H, 40, 10)
+        for t, text in ((-40, "Failed to authenticate: OAuth session expired and could not be refreshed"),
+                        (-30, "You've hit your weekly limit · resets Dec 3 at 3pm (America/Chicago)"),
+                        (-20, "Not logged in · Please run /login"),
+                        (-10, "Claude AI usage limit reached|1700000000")):
+            self.ev(t * H, "turn.result", "search", text=text, is_error=True)
+        self.ev(-15 * H, "watch.alert", "search", kind="errors", why="Session search. State: parked.",
+                reason="Both runs ended with «Failed to authenticate: OAuth session expired»")
+        self.ev(-12 * H, "watch.alert", "search", kind="errors", tail=["10:00 turn: You've hit your weekly limit"])
+        self.assertNotIn(("retrain", "search"), self.kinds(self.report()))
+        for t in (-9, -8):   # its own failures still count
+            self.ev(t * H, "turn.result", "search", text="API Error: 500", is_error=True)
+        self.ev(-7 * H, "watch.alert", "search", kind="hung", reason="silent")
+        (s,) = [x for x in self.report()["suggestions"] if x["kind"] == "retrain"]
+        self.assertIn("alerts 1", s["why"])
+        self.assertIn("error 2", s["why"])
+
     def test_idle_specialist_is_offered_to_let_go_unless_his_executors_work(self):
         self.session("one-off", "/code/x", ts=-20 * 24 * H, role="agent", about="task")
         self.turns("one-off", -15 * 24 * H, 1, 3)
