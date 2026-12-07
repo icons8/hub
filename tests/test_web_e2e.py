@@ -13075,6 +13075,33 @@ class PageInChrome(test_web.WebTest):
         self.assertNotIn("napping", text)
         self.assertIn("1 session runs on an old Claude Code", band)   # one, not three
 
+    def test_the_old_claude_button_restarts_the_live_old_sessions_itself(self):
+        # owner, 07.12: "Update and restart" pressed twice sent the hub a list of 26 parked sessions and nothing restarted
+        # (`hub session reload` refuses a parked one). The button is the owner's own hand: it asks the core to reload each
+        # live session on an old Claude Code (the page's /api/session/reload), writes nobody, and skips parked/sleeping ones
+        from unittest import mock
+        from core import version
+        for n in ("live", "busy", "napping", "asleep"):
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True, executor=n == "asleep")
+            self.ev("host.done", n, do="spawn", result="spawned", claude="2.1.218")
+            self.ev("session.started", n, session_id=f"s-{n}")
+            self.ev("session.info", n, version="2.1.218", model="m")
+        self.ev("turn.started", "busy", marker=None)
+        self.ev("session.parked", "napping", channel="core", why="idle")
+        self.ev("session.stop_requested", "asleep", channel="cli", owner=True)
+        with mock.patch.object(version, "MIN_CLAUDE", "2.1.290"):
+            got = self.page({"local": {"hub.settingsTab": "about"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                            {"until": "!!document.querySelector('.sp-alert .btn.primary')", "ms": 8000},
+                            {"eval": "document.querySelector('.sp-alert').innerText"},
+                            {"eval": "(document.querySelector('.sp-alert .btn.primary').click(), 1)"}, {"sleep": 1500},
+                            {"eval": "document.querySelector('.sp-alert .btn.primary').disabled"})
+        self.assertTrue(got[2]["until"], "no button on the band")
+        self.assertIn("2 sessions run on an old Claude Code", got[3]["eval"])   # live and busy, not the parked or sleeping
+        sent = self.spooled()
+        self.assertEqual(sorted(e.get("entity") for e in sent if e.get("type") == "session.reload_requested"), ["busy", "live"])
+        self.assertEqual([e for e in sent if e.get("type") == "message.received"], [])   # nothing is written to the hub
+        self.assertTrue(got[-1]["eval"])   # pressed: locked until the snapshot shows the sessions restarted
+
     def test_about_on_a_codex_hub_has_no_claude_versions(self):
         # Codex (experimental): on a hub with "host": "codex" the sessions' versions are Codex's (0.162.1) — not
         # "older than the required Claude Code"

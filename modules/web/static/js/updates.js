@@ -748,23 +748,27 @@ function oldClaudeBand(old, compat) {
   show.setAttribute("aria-expanded", String(oldOpen));
   const text = el("p", "sp-h");
   text.append(document.createTextNode(t("web.updates.compat_need_line", { need: S.snap.min_claude }) + " "), show);
-  const hub = (S.snap.sessions || []).find((x) => x.kind === "hub");
   const go = el("button", "btn small primary", t("web.updates.update_claude"));
   go.type = "button";
   go.disabled = Date.now() - oldSent < 120000;
   const note = el("p", "sp-h");
+  // the owner's own hand: each live session on the old file is restarted by the same request as "Restart" in its menu
+  // (the core waits for a turn to end and starts the new process on the current claude); nobody is written to. The list
+  // is read again at the press — the snapshot may have moved since the band was drawn: a session that fell asleep or was
+  // parked meanwhile starts on the current claude by itself
   go.addEventListener("click", async () => {
     oldSent = Date.now();
     go.disabled = true;
-    const r = await post("/api/send", { session: hub.name, action: true,
-      text: t("web.updates.msg_old_claude", { need: S.snap.min_claude, list: old.map((x) => `${x.name} (${claudeOf(x)})`).join(", ") }) });
-    note.textContent = r.error ? t("web.updates.failed", { error: r.error }) : t("web.updates.sent_old_claude");
-    if (r.error) { oldSent = 0; go.disabled = false; }
+    const names = oldClaude().map((x) => x.name);
+    const got = await Promise.all(names.map((name) => post("/api/session/reload", { session: name })));
+    const errors = got.filter((r) => r.error).map((r) => r.error);
+    note.textContent = errors.length ? t("web.updates.failed", { error: errors[0] }) : t("web.updates.reload_old_sent");
+    if (errors.length === names.length && names.length) { oldSent = 0; go.disabled = false; }
   });
-  const b = band(t("web.updates.compat_band", { count: old.length }), text, hub ? [go] : []);
+  const b = band(t("web.updates.compat_band", { count: old.length }), text, [go]);
   const body = b.querySelector(".sp-at");
   body.append(note);
-  if (Date.now() - oldSent < 120000) note.textContent = t("web.updates.sent_old_claude");
+  if (Date.now() - oldSent < 120000) note.textContent = t("web.updates.reload_old_sent");
   compat.hidden = !oldOpen;
   body.append(compat);
   show.addEventListener("click", () => {
