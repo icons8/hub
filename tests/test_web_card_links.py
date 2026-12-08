@@ -181,7 +181,9 @@ class CardLinks(PageInChrome):
         self.assertIn("Waiting:", got[5]["eval"][0], got)
         self.assertTrue(got[5]["eval"][1], got)   # the row is in view
 
-    def test_an_address_with_an_open_card_hidden_among_folded_questions_unfolds_them(self):
+    def test_an_address_with_an_open_card_is_found_even_with_the_strip_folded(self):
+        # "Hide" (askfold.js) folds only the "Waiting for you" strip's rows into a compact panel; the question cards
+        # themselves stay in the feed, so an address finds one straight away, folded or not
         self.j.append("permission.requested", "a", {"request_id": "r3", "tool": "AskUserQuestion", "interactive": True,
                                                     "input": {"questions": [{"question": "Which sea?", "header": "Sea",
                                                                              "options": [{"label": "Black"}]}]}})
@@ -189,7 +191,7 @@ class CardLinks(PageInChrome):
         self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": f"Step {self.STEPS - 1}"},
                   {"until": "document.querySelectorAll('.ask-card[data-session=\"a\"]').length === 2", "ms": 8000},
                   {"eval": "document.querySelector('.fold-toggle-btn').click(); 1"},
-                  {"until": "document.querySelectorAll('.ask-card').length === 0", "ms": 3000},
+                  {"until": "document.querySelectorAll('.ask-card').length === 2", "ms": 3000},
                   {"eval": f"import('/static/js/dialogs.js').then((m) => m.goCard('a', '{self.live}')); 1"},
                   {"until": f"document.activeElement?.closest?.('.ask-card')?.dataset.ask === 'r2' && ({self.SEEN})({json.dumps(sel)})",
                    "ms": 5000})

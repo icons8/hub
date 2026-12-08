@@ -422,6 +422,12 @@ a.card-ref { text-decoration: underline dotted 1px; text-underline-offset: 3px; 
 .strip-row .strip-urg[data-level="mid"] { color: var(--warning); }
 .strip-row .strip-urg[data-level="high"] { color: var(--destructive); font-weight: 600; }
 .btn.fold-toggle-btn { border-color: var(--attention-line); border-width: 2px; padding-inline: calc(var(--space-2) - 1px); }   /* border 1px thicker, same size */
+/* "Hide" questions (strip.js foldRows): one head row — counter, arrows, then the "Show" button — over one short row of the question being looked at */
+.strip-row.strip-fold { padding-block: var(--space-1); }
+.strip-row.strip-fold[data-k="wait"] .k { display: block; flex: none; min-width: 0; }   /* the counter is the point here: it stays on a phone too */
+.strip-nav { display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-end: auto; }
+.strip-pos { min-width: 3ch; text-align: center; font-size: var(--text-xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.btn.strip-arrow { padding-inline: var(--space-2); font-size: var(--text-base); line-height: 1; min-width: 28px; }
 .strip-toggle { all: unset; box-sizing: border-box; cursor: pointer; font-size: var(--text-xs); font-weight: 600; color: var(--muted-foreground); }
 .strip-toggle:hover { color: var(--foreground); }
 .strip-toggle:focus-visible { outline: 2px solid var(--ring, currentColor); outline-offset: 2px; border-radius: var(--radius-sm); }

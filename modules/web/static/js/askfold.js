@@ -1,5 +1,6 @@
-// "Hide/Show" questions: one client-side state per session for the cards in the feed (dock.js); the short question
-// rows in the "Waiting for you" strip (strip.js) stay, so the way to a question is never hidden. Available only while there are 2+ open questions; the core and localStorage don't need it.
+// "Hide/Show" the "Waiting for you" strip's question rows (strip.js): one client-side state per session. Hidden, the rows
+// fold into a compact panel (counter, arrows, one short row); the question cards in the feed stay. Available only while
+// there are 2+ open questions; the core and localStorage don't need it.
 import { btn } from "./dom.js";
 import { render } from "./state.js";
 import { t, CLOSED } from "./i18n.js";
@@ -16,10 +17,7 @@ export function isFolded(s) {
   return folded.has(s.name);
 }
 
-// open the hidden questions of a session (a link to one of them was followed)
-export function unfold(name) { folded.delete(name); }
-
-// toggle in the top-right corner of the "Waiting for you" strip (strip.js): an ordinary small button, like "To the question"
+// toggle in the "Waiting for you" strip (strip.js): an ordinary small button, like "To the question"
 export function foldToggle(s) {
   const hidden = isFolded(s);
   const b = btn(`${hidden ? t("web.fold.show") : t("web.fold.hide")} ${hidden ? CLOSED : "▾"}`,
