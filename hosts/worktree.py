@@ -509,11 +509,15 @@ def mcp_settings(src, dst):
 
 def folder(cwd, dirty=False):
     """A specialist's folder for the mini-hub (core/minihub.py) -> (git, uncommitted): git is "gone" (no folder, or none
-    given), "none" (not git), "empty" (a repo without commits) or "ok"; uncommitted is how many lines `git status` has
-    (without executors' working copies in .claude/worktrees), only if asked and git is "ok", otherwise None."""
+    given), "none" (git itself says it is not a repository), "empty" (a repo without commits) or "ok"; uncommitted is
+    how many lines `git status` has (without executors' working copies in .claude/worktrees), only if asked and git is
+    "ok", otherwise None. Any other refusal of git (a repo of another user: "dubious ownership"; a broken one) is not
+    "none": it raises CalledProcessError, the caller reports git "error" — the folder stays unchecked."""
     if not cwd or not os.path.isdir(cwd):
         return "gone", None
-    code, top, _ = _git(cwd, "rev-parse", "--show-toplevel")
+    code, top, err = _git(cwd, "rev-parse", "--show-toplevel", english=True)
+    if code != 0 and "not a git repository" not in err.lower():
+        raise subprocess.CalledProcessError(code, ["git", "-C", cwd, "rev-parse", "--show-toplevel"], stderr=err)
     if code != 0 or not top:
         return "none", None
     if _git(top, "rev-parse", "--verify", "--quiet", "HEAD")[0] != 0:

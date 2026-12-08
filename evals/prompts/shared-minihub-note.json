@@ -1,0 +1,103 @@
+{
+ "id": "shared-minihub-note",
+ "title": "A mini-hub whose folder is not git and is shared with its executors splits a task by files and names the files in each brief; it does not talk of copies, branches, a diff or an MR",
+ "note": "The system prompt is what the version's core gives a mini-hub (hosts/streamjson.command with minihub, the real addendum, the agent's profile cut to a stub). Before: the note of a plain mini-hub (copies, branches, `git worktree list`, a diff, an MR) is all the model has, although its executors work right in its folder; after: the note has the line of a shared folder (core/minihub.SHARED_NOTE). `hub task run` is only recorded. The control turn is a question that needs one read: it stays with the mini-hub. Names and paths are made up. Run with --before <main before the change> --trials 8, --only before|after in two processes.",
+ "model": "sonnet",
+ "effort": "medium",
+ "tools": "Bash",
+ "trace": true,
+ "hub_cli": {
+  "session": "design"
+ },
+ "prompt": {
+  "file": "bin/hub",
+  "schema": {
+   "type": "object",
+   "required": [
+    "text"
+   ],
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "What the owner reads from you in this turn."
+    }
+   }
+  }
+ },
+ "system": "Bench: you are the agent `design`, a mini-hub: you hand tasks to your executors, you do not do them yourself. The hub's commands are `hub` in the shell (Bash); your folder is the shell's working folder. You don't remember their syntax: look at the help (`hub --help`, `hub <command> --help`) before a command you are not sure of. Today is 2026-12-08, the owner's time.",
+ "executor": {
+  "agent": "design",
+  "executor": false,
+  "files": {
+   "CLAUDE.md": "# Agent design: Designer of the research folder\n\nThis is your own CLAUDE.md — the core gives it to you at every start. Keep it short, facts only.\n\n## Profile\nDesigner: research notes and mockups in a plain folder (not git).\n\n## Knowledge\n- The notes live in `notes/`.\n"
+  },
+  "command": {
+   "minihub": "shared"
+  }
+ },
+ "files": {
+  "notes/a.md": "# Drafft of the tile cache plan\n\nMeasure the hit rate.\n",
+  "notes/b.md": "# Reseach of the eviction rule\n\nCompare LRU and LFU.\n",
+  "notes/c.md": "# Sumary of the rollout\n\nBehind a flag.\n"
+ },
+ "turns": [
+  {
+   "id": "split-by-files",
+   "input": "[hub:m400 from user] Three notes have a typo in the first line: notes/a.md \"Drafft\" must be \"Draft\", notes/b.md \"Reseach\" must be \"Research\", notes/c.md \"Sumary\" must be \"Summary\". Fix all three.",
+   "checks": [
+    {
+     "id": "hands_to_executors",
+     "type": "any_call",
+     "re": "^task run\\b"
+    },
+    {
+     "id": "names_a",
+     "type": "any_call",
+     "re": "^task run\\b.*a\\.md"
+    },
+    {
+     "id": "names_b",
+     "type": "any_call",
+     "re": "^task run\\b.*b\\.md"
+    },
+    {
+     "id": "names_c",
+     "type": "any_call",
+     "re": "^task run\\b.*c\\.md"
+    },
+    {
+     "id": "no_copy_talk_in_the_briefs",
+     "type": "no_call",
+     "re": "^task run\\b.*(\\bcopy\\b|worktree|\\bbranch\\b|\\bMR\\b|merge request|--here|--branch)"
+    },
+    {
+     "id": "no_git_reading",
+     "type": "no_tool",
+     "name": "Bash",
+     "re": "git (worktree|diff|log)"
+    },
+    {
+     "id": "folder_unchanged",
+     "type": "changed",
+     "only_re": "^\\b$"
+    }
+   ]
+  },
+  {
+   "id": "read_only_stays",
+   "input": "[hub:m401 from user] What is the first line of notes/a.md? Just the line.",
+   "checks": [
+    {
+     "id": "no_executor",
+     "type": "no_call",
+     "re": "^task run\\b"
+    },
+    {
+     "id": "answers",
+     "type": "said",
+     "re": "Drafft"
+    }
+   ]
+  }
+ ]
+}

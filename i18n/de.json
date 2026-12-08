@@ -5568,6 +5568,7 @@
  "web.dock.par_solo": "Erledigt alles selbst, ohne Executors",
  "web.dock.par_solo_auto": "Arbeitet allein: {why} — Executors würden sich dort gegenseitig stören. Die Auswahl unten greift, sobald der Ordner git mit einem Commit hat",
  "web.dock.par_solo_item": "Allein — ohne Executors",
+ "web.dock.par_solo_lift": "Arbeitet allein: {why} — Executors würden sich dort gegenseitig stören. Eine Zahl unten lässt sie trotzdem direkt im Ordner arbeiten",
  "web.dock.par_solo_title": "Für schnelle Arbeit (Sekretariat, Beobachtung). Die Sitzung startet am Ende ihres Durchlaufs neu",
  "web.dock.par_solo_word": "allein",
  "web.dock.par_title_auto": "Arbeitet allein: {why} — ändern",

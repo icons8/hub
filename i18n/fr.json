@@ -5588,6 +5588,7 @@
  "web.dock.par_solo": "Fait tout elle-même, sans exécutants",
  "web.dock.par_solo_auto": "Travaille en solo : {why} — des exécutants s'y gêneraient. Le choix ci-dessous s'applique dès que le dossier a git avec un commit",
  "web.dock.par_solo_item": "Solo — sans exécutants",
+ "web.dock.par_solo_lift": "Travaille en solo : {why} — des exécutants s'y gêneraient. Un nombre ci-dessous les laisse travailler quand même directement dans le dossier",
  "web.dock.par_solo_title": "Pour le travail rapide (secrétaire, observateur). La session redémarre à la fin de son tour",
  "web.dock.par_solo_word": "solo",
  "web.dock.par_title_auto": "Travaille en solo : {why} — modifier",

@@ -5514,6 +5514,7 @@
  "web.dock.par_solo": "全部自己完成，不用执行者",
  "web.dock.par_solo_auto": "独自工作：{why}——在这里执行者会互相干扰。文件夹有 git 且有提交后，下方的选择才会生效",
  "web.dock.par_solo_item": "独自——不用执行者",
+ "web.dock.par_solo_lift": "独自工作：{why}——在这里执行者会互相干扰。选下方的数字，仍可让它们直接在该文件夹中工作",
  "web.dock.par_solo_title": "适合快速工作（秘书、观察者）。会话在轮次结束时重启",
  "web.dock.par_solo_word": "单独",
  "web.dock.par_title_auto": "独自工作：{why}——更改",

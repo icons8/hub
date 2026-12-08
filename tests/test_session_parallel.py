@@ -94,15 +94,25 @@ class Limit(Own):
         self.assertEqual(self.state_of("notes-b"), "queued")
         self.assertIn("the hub's ceiling", self.st["runs"]["notes-b"]["why"])
 
-    def test_folder_without_git_wins_and_the_number_waits_for_it(self):
+    def test_a_repo_without_commits_wins_and_the_number_waits_for_it(self):
         self.parallel(3)
-        self.folder("notes", git="none")
+        self.folder("notes", git="empty")
         self.assertIsNone(self.own("notes", 4))                               # the write goes through
         self.assertEqual(self.sess()["parallel"], 4)
         self.assertFalse(minihub.want(self.st, self.sess()))
-        self.assertIn("the folder is not git", minihub.alone(self.st, self.sess()))
+        self.assertIn("the repo has no commits", minihub.alone(self.st, self.sess()))
         self.folder("notes")
         self.assertTrue(minihub.want(self.st, self.sess()))
+
+    def test_a_number_lifts_solo_for_a_folder_that_is_not_git_for_that_session_only(self):
+        self.parallel(3)
+        self.folder("notes", git="none", dirty=None)
+        self.folder("api-x", git="none", dirty=None)
+        self.assertIn("the folder is not git", minihub.alone(self.st, self.sess()))   # off by default
+        self.assertIsNone(self.own("notes", 4))
+        self.assertTrue(minihub.want(self.st, self.sess()))
+        self.assertEqual(minihub.limit(self.st, self.sess()), 4)
+        self.assertFalse(minihub.want(self.st, self.st["sessions"]["api-x"]))
 
 
 class Fields(Own):
@@ -233,11 +243,16 @@ class Cli(Own):
         # 06.11: the hub set a direction's number on the owner's "become a mini-hub", the core said only "accepted", the
         # direction stayed solo (its folder is not git) and nobody learned why. The command says it and how to fix it
         self.parallel(3)
-        self.folder("notes", git="none")
+        self.folder("notes", git="gone")
         r, got = self.hub("session", "parallel", "notes", "4")
         self.assertEqual((r.returncode, got), (0, [("session.parallel_set", "notes", {"n": 4})]), r.stderr)
         self.assertIn("hub session cwd notes", r.stdout)
         self.assertIn("git", r.stdout)
+        self.folder("notes", git="none")                                        # not git: a number lifts "solo" for it
+        r, _ = self.hub("session", "parallel", "notes", "4")                   # (its executors work right in the folder)
+        self.assertNotIn("hub session cwd", r.stdout)
+        r, _ = self.hub("session", "parallel", "notes", "default")             # "default" takes the lift back
+        self.assertIn("hub session cwd notes", r.stdout)
         r, _ = self.hub("session", "parallel", "notes", "0")                   # "solo" by choice: nothing to add
         self.assertNotIn("hub session cwd", r.stdout)
         self.folder("notes", git="empty")                                       # a repo with no commits: a commit

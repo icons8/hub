@@ -9,7 +9,10 @@ number (owner decision 2026-10-16, in the row under the composer): "solo" (0, fi
 (field parallel, session.parallel_set); limit() applies: its own or N. ≥ 1 — a mini-hub, up to that many executors at
 once, the excess goes to the core queue; 0 — no executors, it works itself. Stronger than any number is "solo" set by
 the core itself if the session folder is not git or the repo has no commits (executors would get in each other's way
-there; the daemon fact session.folder); above all is max_live. The hub is not a mini-hub (it is a hub already); the
+there; the daemon fact session.folder); above all is max_live. A folder that is not git is the one exception the
+owner can lift for one session (field shared: a number ≥ 1 or "solo" unticked for it): its executors then work right
+in that folder, no copy of their own and no branch (a designer's or researcher's plain folder). A repo without commits
+stays solo: a first commit gives each executor its own copy. The hub is not a mini-hub (it is a hub already); the
 executors of the hub and the owner are outside the rule.
 
 A session becomes a mini-hub after its current task (owner decision 2026-10-15): when it has no task in progress and
@@ -51,6 +54,22 @@ def auto_code(why):
     """The code (none, empty, gone) of a solo_auto text, English or the earlier one; another text — None."""
     return next((k for k, v in AUTO.items() if why in (v, AUTO_OLD.get(k))), None)
 
+
+SHARED_FOLDER = "none"   # the folder is not git: the only solo_auto reason the owner can lift for one session
+
+
+def shared(sess):
+    """The owner lifted "solo by folder" for this session and its folder is not git (field shared, set by
+    session.parallel_set N ≥ 1 or session.solo_set off): its executors work right in the folder, side by side."""
+    sess = sess or {}
+    return sess.get("shared") is True and auto_code(sess.get("solo_auto")) == SHARED_FOLDER
+
+
+def liftable(sess):
+    """The folder's reason for "solo" is one the owner can lift for the session: the folder is not git."""
+    return auto_code((sess or {}).get("solo_auto")) == SHARED_FOLDER
+
+
 # a line of the system note (like EXECUTOR_NOTE for an executor) — for the mini-hub
 NOTE = ("You are a mini-hub: you do not carry out tasks yourself — you break them down, hand them to your executors "
         "(`hub task run <name> \"<brief>\" --work normal|risky`; on an existing branch — `--branch <branch>`, in a ready "
@@ -74,6 +93,15 @@ NOTE = ("You are a mini-hub: you do not carry out tasks yourself — you break t
         "plugin) you or your executors need — ask for yourself: `hub tools request <id> \"<why>\"` (a risky one is one "
         "card for the owner, yours); what you have, your executors get without the owner — `hub task run … --tools "
         "<id>` or their own request — so do not ask the hub or the owner to connect it to an executor.")
+
+# an addendum for a mini-hub whose folder is shared with its executors (shared): the note above speaks of copies and
+# branches, which there are none of
+SHARED_NOTE = ("Your folder is not git and your executors work right in it, side by side: they have no copy and no "
+               "branch, so the part of the note above about their copies, branches, `git worktree list`, diffs and MRs "
+               "does not apply to you. An executor's result is the files its hand-in names: split a task by files, "
+               "give each executor its own files and name them in its brief (two executors never write the same file), "
+               "and check the named files after the hand-in. `--branch` and `--here` do not fit your folder; `--repo "
+               "<git repo>` still gives an executor an ordinary copy of that repo.")
 
 # for a mini-hub's executor (the bus; owner decision 2026-10-15: the owner talks only to the mini-hub, the executors do
 # the work) — a line of the system note, the refusal of an owner form, and a replacement for the question rule in the
@@ -201,7 +229,10 @@ def solo(sess):
 
 def auto(sess):
     """The folder's reason for "solo" by itself (solo_auto) as the core's phrase — a human reads it through
-    coretext.human — or None. The phrase itself, not the stored text: an earlier core's text reads as the English one."""
+    coretext.human — or None. The phrase itself, not the stored text: an earlier core's text reads as the English one.
+    A folder that is not git, lifted by the owner for this session (shared), is no reason."""
+    if shared(sess):
+        return None
     why = (sess or {}).get("solo_auto")
     return AUTO.get(auto_code(why)) or why
 

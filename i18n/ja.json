@@ -5514,6 +5514,7 @@
  "web.dock.par_solo": "実行役なしで、すべて自分で行います",
  "web.dock.par_solo_auto": "単独で動作中: {why} — この状態では実行役同士が干渉します。下の選択は、フォルダーに git とコミットができた時点で有効になります",
  "web.dock.par_solo_item": "単独 — 実行役なし",
+ "web.dock.par_solo_lift": "単独で動作中: {why} — この状態では実行役同士が干渉します。下の数を選ぶと、それでもフォルダー内で直接作業させられます",
  "web.dock.par_solo_title": "短い作業向け(秘書役、監視役など)。セッションはターンの終わりに再起動します",
  "web.dock.par_solo_word": "単独",
  "web.dock.par_title_auto": "単独で動作中: {why} — 変更",

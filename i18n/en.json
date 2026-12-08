@@ -5600,6 +5600,7 @@
  "web.dock.par_solo": "Does everything itself, without executors",
  "web.dock.par_solo_auto": "Works solo: {why} — executors would get in each other's way there. The choice below takes effect once the folder has git with a commit",
  "web.dock.par_solo_item": "Solo — no executors",
+ "web.dock.par_solo_lift": "Works solo: {why} — executors would get in each other's way there. A number below lets them work right in the folder anyway",
  "web.dock.par_solo_title": "For quick work (a secretary, an observer). The session restarts at the end of its turn",
  "web.dock.par_solo_word": "solo",
  "web.dock.par_title_auto": "Works solo: {why} — change",

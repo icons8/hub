@@ -5568,6 +5568,7 @@
  "web.dock.par_solo": "Her şeyi kendisi yapar, yürütücü olmadan",
  "web.dock.par_solo_auto": "Tek başına çalışıyor: {why} — orada yürütücüler birbirini engeller. Aşağıdaki seçim, klasörde commit içeren git olunca geçerli olur",
  "web.dock.par_solo_item": "Tek başına — yürütücü yok",
+ "web.dock.par_solo_lift": "Tek başına çalışıyor: {why} — orada yürütücüler birbirini engeller. Aşağıdaki bir sayı yine de doğrudan klasörde çalışmalarına izin verir",
  "web.dock.par_solo_title": "Hızlı işler için (sekreter, gözlemci). Oturum, turunun sonunda yeniden başlar",
  "web.dock.par_solo_word": "tek başına",
  "web.dock.par_title_auto": "Tek başına çalışıyor: {why} — değiştir",

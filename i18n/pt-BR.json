@@ -5580,6 +5580,7 @@
  "web.dock.par_solo": "Faz tudo sozinha, sem executores",
  "web.dock.par_solo_auto": "Trabalha sozinha: {why} — ali os executores atrapalhariam uns aos outros. A escolha abaixo vale quando a pasta tiver git com um commit",
  "web.dock.par_solo_item": "Sozinha — sem executores",
+ "web.dock.par_solo_lift": "Trabalha sozinha: {why} — ali os executores atrapalhariam uns aos outros. Um número abaixo os deixa trabalhar direto na pasta mesmo assim",
  "web.dock.par_solo_title": "Para trabalho rápido (secretaria, observação). A sessão reinicia ao fim do turno",
  "web.dock.par_solo_word": "sozinha",
  "web.dock.par_title_auto": "Trabalha sozinha: {why} — alterar",

@@ -316,7 +316,8 @@ function parallelChip(s) {
   const solo = !!s.solo_auto || n === 0;
   const count = live ? t("web.dock.par_count", { live, n }) : String(n);
   const set = async (v) => { const r = await post("/api/session/parallel", { session: s.name, n: v }); if (r.error) banner(r.error); };
-  const mode = s.solo_auto ? t("web.dock.par_solo_auto", { why: s.solo_auto })
+  const mode = s.solo_auto && s.solo_lift ? t("web.dock.par_solo_lift", { why: s.solo_auto })   // not git: a number lifts it
+    : s.solo_auto ? t("web.dock.par_solo_auto", { why: s.solo_auto })
     : n === 0 ? t("web.dock.par_solo")
     : s.minihub ? t("web.dock.par_minihub", { count: n, dirty: s.minihub_dirty ? `; ${s.minihub_dirty}` : "" })
     : s.minihub_pending ? t("web.dock.par_pending", { why: s.minihub_pending }) : t("web.dock.par_upto", { count: n });

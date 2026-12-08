@@ -5607,6 +5607,7 @@
  "web.dock.par_solo": "Lo hace todo por sí misma, sin ejecutores",
  "web.dock.par_solo_auto": "Trabaja en solitario: {why} — ahí los ejecutores se estorbarían. La opción de abajo se aplica cuando la carpeta tenga git con un commit",
  "web.dock.par_solo_item": "En solitario — sin ejecutores",
+ "web.dock.par_solo_lift": "Trabaja en solitario: {why} — ahí los ejecutores se estorbarían. Un número de abajo les permite trabajar igualmente en la carpeta",
  "web.dock.par_solo_title": "Para trabajo rápido (una secretaría, un observador). La sesión se reinicia al final de su turno",
  "web.dock.par_solo_word": "sola",
  "web.dock.par_title_auto": "Trabaja en solitario: {why} — cambiar",
