@@ -6,6 +6,9 @@
 .setnav { display: none; }
 .app[data-settings] > aside > :not(.setnav, .aside-foot) { display: none !important; }
 .app[data-settings] > aside > .setnav { display: flex; }
+/* the foot stays at the bottom while the sections are not drawn yet: settings.js puts them in a few frames after the list is
+   hidden, and without this the foot (limits) jumped to the top of the column and back */
+.app[data-settings] > aside > .aside-foot { margin-top: auto; }
 .app[data-settings] .grip.left { display: none; }   /* the sections stay in view: Settings do not fold the column */
 .setnav { flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-3) var(--space-4); gap: var(--space-1); }
 .setnav-back { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 32px; padding: 0 var(--space-2); border: 0;
@@ -235,6 +238,7 @@ main > .head.set-head { display: none; }
 .set-page .set-row:not(.set-agent .set-row) select { max-width: 50%; }
 .set-page .instances > .inst-hint { margin: var(--space-2) 0; }
 .set-page .inst-list { padding: 0; }
+.set-page .inst-wait .inst-list { min-height: calc(var(--space-3) * 2 + 37px); }   /* the room of one hub row while the list is on its way */
 .set-page .inst-row { padding: var(--space-3) 0; grid-template-columns: 10px minmax(0, 1fr) auto; border-bottom: 1px solid var(--muted-2, var(--border)); }
 .set-page .inst-row + .inst-row { border-top: 0; }
 .set-page .inst-acts { flex-wrap: nowrap; align-items: center; }

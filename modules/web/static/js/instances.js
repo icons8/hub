@@ -348,10 +348,23 @@ function draw() {
   if (f.err) { f.err.textContent = error.at === "new" ? error.text : ""; f.err.hidden = !f.err.textContent; }
 }
 
+// Until the first answer: the block's frame at its usual size (the title, the hint, room for one hub, the "Advanced" line), so what
+// stands below it in the tab does not move down when the list arrives. An answer that never comes takes the frame away
+function waiting() {
+  const sec = el("section", "sp-group instances inst-wait");
+  const head = el("div", "sp-gh");
+  head.append(el("h3", null, t("web.instances.title")));
+  const more = el("details", "set-more inst-more");
+  more.append(el("summary", null, t("web.instances.more")));
+  sec.append(head, el("p", "sp-h inst-hint", t("web.instances.hint")), el("div", "inst-list"), el("div", "inst-jobs"), more);
+  return sec;
+}
+
 export function instancesSection() {
   root = el("div", "instances-wrap");
   listBox = jobBox = more = form = null;
   formSig = "";
+  root.append(waiting());
   load(true);
   return root;
 }
