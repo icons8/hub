@@ -898,6 +898,18 @@ export default function register(hub, core = {}) {
     });
   });
   watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+  // Two blocks the theme builds out of the core's rows are made in the same microtask as the core's redraw, not in the frame sweep above:
+  // the core redraws the strip and the board body on every snapshot, and for the one frame before the sweep the rows stood as
+  // the core made them (the strip rows wrapped, 116 px instead of 32; the board without its summary line, 44 px) — the field and
+  // the columns jumped there and back at every snapshot. A microtask runs before the frame is drawn
+  const early = new MutationObserver(() => {
+    if (!on()) return;
+    const strip = document.querySelector(".strip-host > .strip > .strip-row"), board = document.querySelector("main > .boards-body");
+    if (strip) queuePlate();
+    if (board) boardRecap();
+    if (strip || board) early.takeRecords();   // its own edits: the sweep still comes for the core's changes, as before
+  });
+  early.observe(document.body, { childList: true, subtree: true });
 
   // limits at the bottom of the sidebar (the sidebar.footer place): by default the text line "work  5 h 10%  week 1%" (limitsLine);
   // with "Usage bars" on — the window bars as in the native app (usageDraw, usage.js)
