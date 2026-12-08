@@ -19,6 +19,13 @@
     root.classList.add("th-clean");
     root.classList.toggle("th-clean-dark", dark);
   }
+  // the widths of the two columns the person dragged (main.js: leftW, rightW; the same bounds and the same "272 is the default,
+  // not a chosen width" rule): with them in CSS from the first frame the list does not narrow under the reader once main.js runs
+  try {
+    const left = Number(localStorage.getItem("hub.leftW")) || 0, right = Number(localStorage.getItem("hub.rightW")) || 0;
+    if (left && left !== 272) root.style.setProperty("--saved-left-w", `${Math.round(Math.min(520, Math.max(200, left)))}px`);
+    if (right) root.style.setProperty("--saved-right-w", `${Math.round(Math.min(760, Math.max(300, right)))}px`);
+  } catch { /* no storage: the defaults */ }
   scale = OLD[scale] || scale;
   if (STEPS.includes(scale)) root.style.setProperty("--ui-scale", scale);
   // a plugin's stylesheet (the css field, in <head> above this script) that its code turned off or narrowed in this

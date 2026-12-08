@@ -53,7 +53,7 @@ html.th-clean {
   --shadow-lift: 0 2px 4px light-dark(#18181b0a, #0000004d), 0 8px 20px -8px light-dark(#18181b1f, #00000080);
 }
 html.th-clean body { font-variant-numeric: normal; letter-spacing: 0; }
-html.th-clean .app { --left-w: 272px; --gap: 8px; }
+html.th-clean .app { --left-w: var(--saved-left-w, 272px); --gap: 8px; }
 html.th-clean main, html.th-clean .side { border-radius: 16px; box-shadow: none; }
 /* ---- buttons with a label: one size, 24 high, 12/16 Medium, everywhere (banners, strips, rows, the feed, dialogs, cards, Schedule,
    Settings, the header). :where — so the specific rules above (composer buttons, list tools, link buttons) stay stronger ---- */

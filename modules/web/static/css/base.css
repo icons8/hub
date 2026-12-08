@@ -39,7 +39,7 @@ a:not([class]) { color: var(--primary); text-decoration-thickness: 1px; text-und
 /* hidden always hides: a class's own display (.flow-tip is grid) overrode the browser rule */
 [hidden] { display: none !important; }
 
-.app { --left-w: 296px; --right-w: clamp(320px, 30vw, 440px); --gap: 8px; position: relative; display: grid;
+.app { --left-w: var(--saved-left-w, 296px); --right-w: var(--saved-right-w, clamp(320px, 30vw, 440px)); --gap: 8px; position: relative; display: grid;
   grid-template-columns: var(--left-w) minmax(0, 1fr); column-gap: var(--gap); padding-block: var(--gap); padding-inline: 0 var(--gap);
   box-sizing: border-box; height: 100vh; height: 100dvh; }
 /* window: white, large rounding, a hairline frame instead of borders; content is clipped inside */
@@ -135,7 +135,7 @@ button.chip:hover { color: var(--foreground); border-color: var(--input); }
 
 /* medium windows: a narrower list, smaller feed and input-box padding — the session header doesn't break (≤1100) */
 @media (max-width: 1100px) and (min-width: 761px) {
-  .app { --left-w: 264px; }
+  .app { --left-w: var(--saved-left-w, 264px); }
   .head { padding-inline: var(--space-4); gap: var(--space-2); }
   .feed { padding-inline: var(--space-4); }
   .dock { padding-inline: var(--space-4); }
