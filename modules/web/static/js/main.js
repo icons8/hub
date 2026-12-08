@@ -1599,9 +1599,13 @@ window.addEventListener("hashchange", () => {
   rememberBeforeSettings(lastHash);
   S.selected = readHash();   // the "Reply" target stays with its own thread (drafts.js)
   lastHash = location.hash;   // after readHash: a #/theme/<id> link has become #/settings/theme there
-  inSettings();
-  if ((prev === ":settings") !== (S.selected === ":settings")) applyWidths();
-  swap(() => { render(); sync(S.cur?.name || S.selected); }, prev !== S.selected);
+  // the Settings frame (the side column, the widths) changes in the same step as the pane: a view transition runs its callback
+  // a few frames later, and with the frame switched first the column stood empty (only the foot) until the page came
+  swap(() => {
+    inSettings();
+    if ((prev === ":settings") !== (S.selected === ":settings")) applyWidths();
+    render(); sync(S.cur?.name || S.selected);
+  }, prev !== S.selected);
 });
 S.selected = readHash();
 lastHash = location.hash;

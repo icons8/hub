@@ -4210,7 +4210,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": find}, {"key": "Escape"}, {"sleep": 300},
                         {"eval": "[document.querySelector('.setnav-find input').value, document.querySelectorAll('.setnav-item').length > 3, location.hash]"},
                         {"eval": "document.querySelector('[data-settings-tab=about]').focus(); 1"}, {"key": "Escape"},
-                        {"until": "location.hash === '#/s/a'", "ms": 5000},
+                        {"until": "location.hash === '#/s/a' && !document.querySelector('#app').hasAttribute('data-settings')", "ms": 5000},   # the frame goes with the pane
                         {"eval": "[getComputedStyle(document.querySelector('#list')).display !== 'none', document.querySelector('#app').hasAttribute('data-settings')]"})
         groups, items, listShown, navShown, current, title = got[4]["eval"]
         self.assertEqual(groups, ["Hub", "Connections", "Extensions", "Look"])
@@ -12621,6 +12621,27 @@ class PageInChrome(test_web.WebTest):
                 foot = got[-1]["eval"]
                 self.assertTrue(foot, what)
                 self.assertEqual(max(foot) - min(foot), 0, (what, foot))   # the same distance from the bottom on every frame
+
+    def test_the_settings_frame_and_the_settings_page_come_on_the_same_frame(self):
+        # the frame (the column's sections, the widths) was switched on at once, but the page came with the view transition a few
+        # frames later: on a phone the screen stood empty (only the foot) between the list and the page
+        self.vitals_stand()
+        trace = ("window.__gap = 0; window.__frames = 0; const tick = () => { const a = document.querySelector('.app'); "
+                 "if (a && a.hasAttribute('data-settings')) { window.__frames++; if (!document.querySelector('main .set-page')) window.__gap++; } "
+                 "if (window.__frames < 120) requestAnimationFrame(tick); }; requestAnimationFrame(tick);")
+        for theme in ("core:classic", "core:clean"):
+            for width, height in ((390, 844), (1440, 900)):
+                got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": theme})}},
+                                {"shot": os.path.join(self.state, "gap.png"), "width": width, "height": height},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": trace},
+                                {"until": "document.querySelectorAll('#list .srow').length >= 3", "ms": 10000},
+                                {"hash": "#/settings/general"}, {"until": "window.__frames >= 20", "ms": 10000},
+                                {"eval": "[window.__gap, window.__frames]"})
+                what = (theme, width)
+                self.assertTrue(got[4]["until"] and got[6]["until"], what)
+                gap, frames = got[-1]["eval"]
+                self.assertGreaterEqual(frames, 20, what)
+                self.assertEqual(gap, 0, (what, gap, frames))   # no frame with the frame of Settings and without their page
 
     def test_the_width_the_owner_gave_the_list_is_in_the_css_before_the_first_paint(self):
         # main.js applies the dragged width after the page is drawn: the list was 272 (or 296) wide for the first frames and
