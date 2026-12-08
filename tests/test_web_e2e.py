@@ -12597,6 +12597,62 @@ class PageInChrome(test_web.WebTest):
                     self.assertGreater(lcp, 0, what)
                     self.assertLessEqual(lcp, self.LCP_GOOD_MS, what)
 
+    # a sampler of the foot of the side column: on every frame its bottom edge against the column's
+    FOOT_TRACE = ("window.__foot = []; const tick = () => { const a = document.querySelector('aside'), f = document.getElementById('aside-foot'); "
+                  "if (a && f && getComputedStyle(a).display !== 'none') { const fa = f.getBoundingClientRect(), aa = a.getBoundingClientRect(); "
+                  "window.__foot.push(Math.round(aa.bottom - fa.bottom)); } if (window.__foot.length < 600) requestAnimationFrame(tick); }; "
+                  "requestAnimationFrame(tick);")
+
+    def test_the_foot_of_the_side_column_stays_at_the_bottom_while_settings_open(self):
+        # the sessions list is hidden the moment Settings open, and their sections are put into the column a few frames later:
+        # in between the foot (the limits) stood at the top of the column and went back down (a shift of 0.12 on a phone)
+        self.vitals_stand()
+        base = f"http://127.0.0.1:{self.port}"
+        for theme in ("core:classic", "core:clean"):
+            for width, height in ((390, 844), (1440, 900)):
+                got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": theme})}},
+                                {"shot": os.path.join(self.state, "foot.png"), "width": width, "height": height},
+                                {"go": f"{base}/#/sessions", "look": None, "init": self.FOOT_TRACE},
+                                {"until": "document.querySelectorAll('#list .srow').length >= 3", "ms": 10000},
+                                {"hash": "#/settings/general"}, {"until": "!!document.querySelector('#setnav .setnav-item, #setnav [data-settings-tab]')", "ms": 10000},
+                                {"sleep": 800}, {"eval": "window.__foot"})
+                what = (theme, width)
+                self.assertTrue(got[4]["until"] and got[6]["until"], what)
+                foot = got[-1]["eval"]
+                self.assertTrue(foot, what)
+                self.assertEqual(max(foot) - min(foot), 0, (what, foot))   # the same distance from the bottom on every frame
+
+    def test_the_width_the_owner_gave_the_list_is_in_the_css_before_the_first_paint(self):
+        # main.js applies the dragged width after the page is drawn: the list was 272 (or 296) wide for the first frames and
+        # then narrowed, moving the whole page 4 px; first-paint.js puts the stored widths into CSS variables of the root
+        for theme in ("core:classic", "core:clean"):
+            got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": theme}), "hub.leftW": "340", "hub.rightW": "500"}},
+                            {"go": f"http://127.0.0.1:{self.port}/#/", "look": None,
+                             "init": "document.addEventListener('DOMContentLoaded', () => { const r = getComputedStyle(document.documentElement), a = getComputedStyle(document.querySelector('.app')); "
+                                     "window.__early = [r.getPropertyValue('--saved-left-w'), r.getPropertyValue('--saved-right-w'), a.getPropertyValue('--left-w').trim(), "
+                                     "Math.round(document.querySelector('aside').getBoundingClientRect().width)]; }, { once: true });"},
+                            {"until": "document.querySelectorAll('#list .srow').length >= 0 && !!window.__early", "ms": 8000},
+                            {"eval": "window.__early"})
+            self.assertEqual(got[-1]["eval"], ["340px", "500px", "340px", 340], theme)
+
+    def test_the_hubs_block_of_the_general_settings_has_its_frame_before_the_list_arrives(self):
+        # "Hubs on this computer" came with its own request and was put into the tab when it answered, pushing down everything
+        # under it (the Advanced block and the line after it, 0.009 on a desktop); the frame (title, hint, room for the
+        # usual one hub, the Advanced line) is there at once and the list only fills it
+        slow = ("const f = window.fetch; window.fetch = (u, o) => String(u).includes('/api/instances') "
+                "? new Promise((go) => setTimeout(() => go(f(u, o)), 1500)) : f(u, o);")
+        probe = ("(() => { const w = document.querySelector('.instances-wrap'); if (!w) return null; const hint = [...document.querySelectorAll('.settings-groups > p.hint')].pop(); "
+                 "return [!!w.querySelector('.inst-wait'), !!w.querySelector('section.instances:not(.inst-wait)'), hint ? Math.round(hint.getBoundingClientRect().top) : null]; })()")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/settings/general", "look": None, "init": slow},
+                        {"until": "!!document.querySelector('.instances-wrap .inst-wait')", "ms": 6000}, {"eval": probe},
+                        {"until": "!!document.querySelector('.instances-wrap section.instances:not(.inst-wait)')", "ms": 8000}, {"eval": probe})
+        self.assertTrue(got[1]["until"])
+        before, after = got[2]["eval"], got[4]["eval"]
+        self.assertEqual(before[:2], [True, False], before)    # the frame, not the list yet
+        self.assertEqual(after[:2], [False, True], after)      # the list came, the frame is gone
+        # the line under the block is where the frame put it, give or take the one row the frame keeps room for (this test hub lists no hub)
+        self.assertLessEqual(abs(after[2] - before[2]), 70, (before, after))
+
     # the parts that stand in one line or one column are aligned to the pixel: the header's controls on one centre line,
     # the list's rows with their state icons and names in one column, the feed's messages of one kind in one column
     ALIGNED = ("(() => { const vis = (n) => n && n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden'; "
@@ -26826,6 +26882,26 @@ class CleanTheme(PageInChrome):
         self.assertIn(title, r_title)
         self.assertNotRegex(r_title, r"\d\d?:\d\d")
         self.assertEqual(got[-1]["errors"], [])
+
+    def test_the_strip_the_core_redraws_is_made_into_the_plate_before_the_frame_is_drawn(self):
+        # the theme moved the strip rows into its plate in a frame sweep (requestAnimationFrame): for the frames in between the rows
+        # stood as the core made them, wrapped and 116 px tall instead of 32, and the field jumped up and back at every question
+        # or queue change (0.18 on a phone). A microtask observer made after the theme's own sees the page as the next frame will
+        # (installed after the page's scripts: observers run in the order they were made, the theme's first)
+        trace = ("window.__bare = 0; new MutationObserver(() => { if (document.querySelector('.strip-host > .strip > .strip-row')) window.__bare++; })"
+                 ".observe(document, { childList: true, subtree: true }); 1")
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        self.page(self.go("#/s/a"), {"wait": "a"}, {"sleep": 800}, {"eval": trace})
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion",
+                input={"questions": [{"question": "Which detour?", "header": "Detour", "multiSelect": False,
+                                      "options": [{"label": "Northern road", "description": ""}, {"label": "Southern road", "description": ""}]}]})
+        self.ev("permission.requested", "a", request_id="r2", tool="Bash", input={"command": "ls"})
+        got = self.page({"until": "!!document.querySelector('.strip-host > .clean-queue .strip-row')", "ms": 8000}, {"sleep": 500},
+                        {"eval": "[window.__bare, document.querySelectorAll('.strip-host > .clean-queue .strip-row').length]"})
+        self.assertTrue(got[0]["until"])
+        self.assertEqual(got[-1]["eval"][0], 0)   # no moment when a row stood outside the plate
+        self.assertGreaterEqual(got[-1]["eval"][1], 2)
 
 
 class InheritedWebTests(unittest.TestCase):
