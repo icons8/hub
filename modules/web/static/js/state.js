@@ -173,17 +173,29 @@ export function sessionName(name) {
 export const crewNote = (s, n) => (n && !s.label_crew ? t(S.snap?.roles_view ? "web.roles.crew_note" : "web.state.crew_note", { n }) : "");
 
 let renderer = () => {};
-export function onRender(fn) { renderer = fn; }
+let paneRenderer = () => {};
+export function onRender(fn, pane) { renderer = fn; paneRenderer = pane || fn; }
 // a redraw for an action (a click, a page of the past arriving) used to put the whole feed in anew, and a selection in the
 // feed went with it. The feed keeps its unchanged rows now (main.js mergeFeed): the selection would stay and hold the live
 // snapshots back as long as it is there (renderLive) — a click on "More" or a step left the page standing still. It goes
 // as it did
 export function render() {
   if (!S.snap) return;
+  dropFeedSelection();
+  renderer();
+}
+// An action that only changes the open chat (a menu, a fold, a step, a quote, the send button) redraws the chat and not
+// the list on the left: every press used to rebuild every row of the list too, and with a long list and a busy
+// machine the press took seconds to show (the list does not read any of this state)
+export function renderPane() {
+  if (!S.snap) return;
+  dropFeedSelection();
+  paneRenderer();
+}
+function dropFeedSelection() {
   // a text field has a selection of its own (a radio or a box in a card has not)
   const sel = document.getSelection(), field = !!document.activeElement?.matches?.("textarea, input:not([type=radio], [type=checkbox], [type=button], [type=submit])");
   if (sel && !field && !sel.isCollapsed && document.querySelector("main .feed")?.contains(sel.anchorNode)) sel.removeAllRanges();
-  renderer();
 }
 
 // server updates wait while the owner is selecting text on the page: a re-render rebuilds the feed, and the

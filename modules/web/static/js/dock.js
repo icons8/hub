@@ -1,7 +1,7 @@
 // The bottom of a session: question cards, the task list, the ❯ field with attachments, the status line (model, mode, turn).
 import { el, lookSig, placeNodes, SPIN } from "./dom.js";
 import { slotNodes } from "./ext.js";
-import { S, isRunner, render, sessionName } from "./state.js";
+import { S, isRunner, renderPane, sessionName } from "./state.js";
 import { answered, askCard, permCard, specCard, toolCard } from "./cards.js";
 import { dictationIn } from "./dictate.js";
 import { needsOwner } from "./sidebar.js";
@@ -109,12 +109,12 @@ function freeze(s, k, card) {
     S.drafts[s.name] = (S.drafts[s.name] ? S.drafts[s.name] + "\n" : "") + text;
     if (files.length) S.pending[s.name] = [...(S.pending[s.name] || []), ...files];   // the files attached to that answer go along
     unfreeze(k);
-    render();
+    renderPane();
     document.getElementById("msg")?.focus();   // this session's field (composerProps, id "msg")
   });
   const close = el("button", "btn small", t("web.cards.frozen_close"));
   close.type = "button";
-  close.addEventListener("click", () => { unfreeze(k); render(); });
+  close.addEventListener("click", () => { unfreeze(k); renderPane(); });
   bar.append(move, close);
   if (!card.querySelector(".frozen-note")) bar.prepend(el("span", "frozen-note"));   // a card without a header
   card.append(bar);   // at the bottom, where the answer buttons were (they are hidden)
@@ -153,8 +153,8 @@ function aim(s, k) {
   const was = aimOf(s), c = cardCache.get(k);
   S.cardAim = was === k ? null : { view: s.name, key: k };
   if (S.cardAim && S.replyTarget?.view === s.name) S.replyTarget = null;
-  if (S.cardAim && c && !c.__aimWatch) { c.__aimWatch = true; c.addEventListener("change", () => { if (S.cardAim?.key === k) render(); }); }
-  render();
+  if (S.cardAim && c && !c.__aimWatch) { c.__aimWatch = true; c.addEventListener("change", () => { if (S.cardAim?.key === k) renderPane(); }); }
+  renderPane();
   if (S.cardAim) document.querySelector("#msg")?.focus();
 }
 
@@ -228,7 +228,7 @@ export function ownerCards(s) {
       const k = c.dataset.key.slice(5);
       b.setAttribute("aria-pressed", mine ? "true" : "false");
       c.__aim = () => aim(s, k);
-      c.__done = () => { if (S.cardAim?.key === k) { S.cardAim = null; render(); } };   // its own buttons answered it
+      c.__done = () => { if (S.cardAim?.key === k) { S.cardAim = null; renderPane(); } };   // its own buttons answered it
     }
   }
   return cards;
@@ -410,8 +410,8 @@ function composerProps(s) {
     const on = q ? t("web.dock.quoted", { text: `${q.slice(0, 80)}${q.length > 80 ? "…" : ""}` }) : "";
     const other = target.session !== s.name ? t("web.dock.reply_other", { session: sessionName(target.session) }) : "";
     // a quote is a card in the field (the quote itself, up to two lines); without one — the line as before
-    reply = q ? { quote: q.length > 400 ? q.slice(0, 400) + "…" : q, title: other, cancel: () => { S.replyTarget = null; render(); } }
-      : { text: other || t("web.dock.reply_here", { quote: on }), cancel: () => { S.replyTarget = null; render(); } };
+    reply = q ? { quote: q.length > 400 ? q.slice(0, 400) + "…" : q, title: other, cancel: () => { S.replyTarget = null; renderPane(); } }
+      : { text: other || t("web.dock.reply_here", { quote: on }), cancel: () => { S.replyTarget = null; renderPane(); } };
   }
   // aimed at a question card: the bar over the field names the card and its marked option, "Cancel" takes the aim off
   const aimed = aimOf(s), stale = !aimed && staleAim(s);
@@ -419,7 +419,7 @@ function composerProps(s) {
   if (aimed) {
     const label = aimLabel(askKeys(s).find(([k]) => k === aimed)[1]), pick = picksOf(aimed);
     reply = { text: pick ? t("web.dock.aim_chip_pick", { label, pick }) : t("web.dock.aim_chip", { label }), cancel: () => aim(s, aimed) };
-  } else if (stale) reply = { text: t("web.dock.aim_gone"), cancel: () => { S.cardAim = null; render(); } };
+  } else if (stale) reply = { text: t("web.dock.aim_gone"), cancel: () => { S.cardAim = null; renderPane(); } };
   return {
     // aimed at a card: the words go as its answer (cards.js __comment — the card collapses and delivers by itself);
     // files have no place in an answer — their paths follow the words
@@ -434,7 +434,7 @@ function composerProps(s) {
         S.drafts[s.name] = text + (S.drafts[s.name] ? "\n" + S.drafts[s.name] : "");
         S.errors[s.name] = why;
         if (open && !S.cardAim && !replyIn(s.name)) S.cardAim = { view: s.name, key: k };
-        render();
+        renderPane();
       };
       // the card collapses and takes the aim off itself (__done, with a render); a refusal here leaves the aim on, with
       // the words back in the field
@@ -442,7 +442,7 @@ function composerProps(s) {
       return {};
     } : stale ? () => {
       S.cardAim = null;   // said once: the next Enter sends the words as a plain message
-      render();
+      renderPane();
       return { receipt: "refused", error: t("web.dock.aim_gone") };
     } : null,
     holdLinks: true,   // a hub bus link in the words of an answer reaches the session too
@@ -486,13 +486,13 @@ function composerProps(s) {
       if (usedTarget.has(body)) dropReply(s.name);
       if (riding.has(body)) clearPicks(s.name);
       if (pressed && answering.has(body) && S.cardAim?.key === answering.get(body)) S.cardAim = null;
-      render();
+      renderPane();
     },
     // a target or an aim the owner has set since stays: it is his newer choice
     failed: (body) => {
       if (usedTarget.has(body) && !replyIn(s.name) && !S.cardAim) S.replyTarget = usedTarget.get(body);
       if (answering.has(body) && !S.cardAim && !replyIn(s.name)) S.cardAim = { view: s.name, key: answering.get(body) };
-      render();
+      renderPane();
     },
     restore: (body) => { if (riding.has(body)) restorePicks(s.name, riding.get(body)); },
     tray: direction ? pickTray(s.name) : null,

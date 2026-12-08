@@ -1,7 +1,7 @@
 // The session feed is a document, like a Claude Code transcript: › you, ● model, ● Tool(argument) ⎿ result.
 import { fileNames, quotedBy } from "./quotefind.js";
 import { $, el, icon, time, kb, elapsed, SPIN, REASONS, CHANNELS, stamp, kit, avatarNode, stepNode, chevron, svcButton, OWN } from "./dom.js";
-import { S, render, renderLive, foldOn, runningStep } from "./state.js";
+import { S, renderPane, renderLive, foldOn, runningStep } from "./state.js";
 import { banner, post } from "./api.js";
 import { copyText, fileLink, md, linkAbsPaths, linkAll, shownCards } from "./markdown.js";
 import { diffEl, langOf, pre, readEl } from "./code.js";
@@ -442,7 +442,7 @@ function subSteps(it) {
   const box = el("div", "sub-steps"), shown = subOpen.has(it.id);
   const btn = el("button", "linkbtn", (shown ? "▾ " : CLOSED + " ") + t("web.feed.sub_steps"));
   btn.type = "button";
-  btn.addEventListener("click", (e) => { e.stopPropagation(); shown ? subOpen.delete(it.id) : subOpen.add(it.id); render(); });
+  btn.addEventListener("click", (e) => { e.stopPropagation(); shown ? subOpen.delete(it.id) : subOpen.add(it.id); renderPane(); });
   box.append(btn);
   if (!shown) return box;
   const c = subCache.get(it.id);
@@ -470,7 +470,7 @@ function subSteps(it) {
 
 // "Reply": the target is remembered together with the feed where it was pressed (view) — that feed's input field will show what is being replied to
 // a reply takes the field off a question card (dock.js S.cardAim): the words go where the owner pointed last
-export function replyTo(target) { S.replyTarget = { ...target, view: S.cur?.name }; S.cardAim = null; render(); $("msg")?.focus(); }
+export function replyTo(target) { S.replyTarget = { ...target, view: S.cur?.name }; S.cardAim = null; renderPane(); $("msg")?.focus(); }
 function replyBtn(label, target, cls = "reply-btn") {
   const btn = el("button", `linkbtn ${cls}`, label);
   btn.type = "button";
@@ -505,7 +505,7 @@ const badgeOf = (it) => {
   return !S.brief.receipts && it.kind === "in" && RECEIPTS.includes(b) ? undefined : b;
 };
 const flip0 = (key) => { S.openSteps.has(key) ? S.openSteps.delete(key) : S.openSteps.add(key); };
-const flip = (key) => { flip0(key); render(); };
+const flip = (key) => { flip0(key); renderPane(); };
 export function emojiBtn(cls, emoji, title) {
   const b = el("button", "linkbtn " + cls);
   b.type = "button";
@@ -538,7 +538,7 @@ function reactions(it, target, quote) {
     // changing a reaction on a fragment keeps it on the same fragment
     if (!await react(S.cur?.name, target, emoji, part || quote, !!part)) return;
     S.openSteps.delete(key);
-    render();
+    renderPane();
   };
   if (cur) {
     const chip = emojiBtn("react-chip" + (answer ? " to-answer" : ""), cur, part ? t("web.feed.react_on", { quote: part })
@@ -607,7 +607,7 @@ function toolRow(it) {
   r.setAttribute("role", "button");
   r.setAttribute("aria-expanded", String(open));
   r.setAttribute("aria-label", t("web.feed.tool_label", { name: toolName(it.name), action: open ? t("web.feed.collapse") : t("web.feed.show_io") }));
-  const toggle = () => { open ? S.expanded.delete(it.id) : S.expanded.add(it.id); render(); };
+  const toggle = () => { open ? S.expanded.delete(it.id) : S.expanded.add(it.id); renderPane(); };
   r.addEventListener("click", toggle);
   r.addEventListener("keydown", (e) => { if (e.target === r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(); } });
   return r;
@@ -643,7 +643,7 @@ function clamped(it, body, fold = false) {
   const more = el("button", "linkbtn clamp-more", open ? t("web.feed.show_less") : t("web.feed.show_all"));
   more.type = "button";
   more.setAttribute("aria-expanded", String(open));
-  more.addEventListener("click", () => { open ? S.openSteps.delete(key) : S.openSteps.add(key); render(); });
+  more.addEventListener("click", () => { open ? S.openSteps.delete(key) : S.openSteps.add(key); renderPane(); });
   const wrap = el("div");
   if (!fold && cut == null) { wrap.dataset.cut = key; more.hidden = true; }   // not decided yet: whole, foldTall measures it
   else if (!fold && !open) box.style.maxHeight = cut + "px";
@@ -777,7 +777,7 @@ function letterRow(it, status) {
       }
       btn.addEventListener("click", () => {
         S.openSteps.has(key) ? S.openSteps.delete(key) : S.openSteps.add(key);
-        render();
+        renderPane();
         document.querySelector(`[data-key="${CSS.escape(keyOf(it))}"]${OWN} .letter-head`)?.focus();
       });
     }
@@ -831,7 +831,7 @@ function svcFold(it) {
   const key = "s" + (it.id ?? it.seq), open = S.openSteps.has(key) !== (S.compact && S.brief.task);
   const svc = el("div", "hubth-svc");
   const btn = svcButton(open);
-  btn.addEventListener("click", () => { flip0(key); render(); });
+  btn.addEventListener("click", () => { flip0(key); renderPane(); });
   svc.append(btn);
   if (open) svc.append(el("pre", null, String(it.text || "")));
   return svc;
@@ -855,7 +855,7 @@ function groupRow(g) {
     // "N messages" can be turned off with a checkbox: the group can be expanded without it
     if (!S.compact || S.brief.count) head.append(el("span", "chat-count", t("web.feed.messages", { count: n })));
     head.append(chevron(open, "chat-chev"));
-    head.addEventListener("click", () => { S.openSteps.has(key) ? S.openSteps.delete(key) : S.openSteps.add(key); render(); });
+    head.addEventListener("click", () => { S.openSteps.has(key) ? S.openSteps.delete(key) : S.openSteps.add(key); renderPane(); });
     b.append(head);
     if (open) { const body = el("div", "chat-body"); body.append(...g.items.map((x) => shownAs(KINDS.in(x), x))); b.append(body); }
   });
@@ -1272,7 +1272,7 @@ function stepsRow(mid, live) {
   const g = el("span", "g" + (live ? " spin" : ""), live ? SPIN[0] : open ? "▾" : CLOSED);
   g.setAttribute("aria-hidden", "true");
   b.append(g, el("span", null, stepsLabel(mid, live)));
-  b.addEventListener("click", () => { S.openSteps.has(key) ? S.openSteps.delete(key) : S.openSteps.add(key); render(); });
+  b.addEventListener("click", () => { S.openSteps.has(key) ? S.openSteps.delete(key) : S.openSteps.add(key); renderPane(); });
   wrap.append(b);
   if (open) { const inner = el("div", "steps-body"); inner.append(...detailed(mid)); wrap.append(inner); }
   return wrap;

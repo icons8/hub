@@ -1,7 +1,7 @@
 // A session's model and reasoning level under the input field: the model by its full name ("Opus 5.5"), a click opens
 // a menu above the row with the current choice marked; the choice goes through the existing /api/session/model and
 // /api/session/effort (the session is restarted with the same conversation).
-import { S, isRunner, render } from "./state.js";
+import { S, isRunner, renderPane } from "./state.js";
 import { moreMenu } from "./menu.js";
 import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
@@ -51,12 +51,12 @@ function options(s, { key, own, ids, title, path, body }) {
   const choose = async (id) => {
     if (id === own || changing.has(key + s.name)) return;
     changing.add(key + s.name);
-    render();
+    renderPane();
     const r = await post(path, { session: s.name, ...body(id) });
     changing.delete(key + s.name);
     if (r.error) banner(r.error);
     else if (r.data?.queued) banner(r.data.text);
-    render();
+    renderPane();
   };
   return ids.map((id) => ({ label: title(id), checked: id === own, onClick: () => choose(id) }));
 }

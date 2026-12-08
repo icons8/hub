@@ -2,7 +2,7 @@
 // aria-haspopup, role=menu / menuitem, arrow keys, Home/End, Esc returns focus to the button, a click outside closes it.
 // The page redraws the header on every snapshot, so the open menu is remembered here, not in the node.
 import { el } from "./dom.js";
-import { render } from "./state.js";
+import { renderPane } from "./state.js";
 import { t } from "./i18n.js";
 
 let openKey = null;       // which menu is open
@@ -14,7 +14,7 @@ function close(refocus) {
   const key = openKey;
   openKey = null;
   focusIdx = -1;
-  render();
+  renderPane();
   if (refocus) document.querySelector(`.menu-btn[data-key="${CSS.escape(key)}"]`)?.focus();
 }
 
@@ -48,7 +48,7 @@ export function moreMenu(key, items, label = t("web.menu.more"), { up = false, f
     justOpened = !open;
     focusIdx = open ? -1 : !focusChecked ? 0   // focusChecked — a pick from a list: focus goes to the chosen one
       : Math.max(0, items.filter((it) => !it.text && !it.sep).findIndex((it) => it.checked));
-    render();
+    renderPane();
   });
   wrap.append(btn);
   if (!open) return wrap;

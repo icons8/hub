@@ -3960,6 +3960,18 @@ class PageInChrome(test_web.WebTest):
         closed = json.loads(got[-1]["eval"])
         self.assertEqual((closed[1], closed[3], closed[5]), ("false", 0, True))   # Esc closed the menu and returned focus to the button
 
+    def test_a_press_that_only_changes_the_chat_does_not_redraw_the_list_on_the_left(self):
+        # a menu, a fold, "Reply" used to rebuild every row of the list too; with a long list on a busy machine the press
+        # showed nothing for seconds. They redraw the chat pane only (state.renderPane); a snapshot still redraws both
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        spy = ("(async () => { const st = await import('/static/js/state.js'); window.__calls = { full: 0, pane: 0 };"
+               " st.onRender(() => { window.__calls.full++; }, () => { window.__calls.pane++; }); return 1; })()")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.menu-btn')"},
+                        {"eval": spy}, {"eval": "(() => { const f = window.__calls.full; document.querySelector('.menu-btn').click();"
+                                                " return JSON.stringify({ full: window.__calls.full - f, pane: window.__calls.pane }); })()"})
+        self.assertEqual(json.loads(got[-1]["eval"]), {"full": 0, "pane": 1})   # in the one task of the click: no snapshot between
+
     def test_cleanup_after_executors_does_not_list_directions(self):
         # the hub's "Clean up after the executors" listed directions (role executor, raised_by hub and a backlog), and the
         # owner almost deleted 14 directions; the list now has only executors without a backlog

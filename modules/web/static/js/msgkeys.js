@@ -9,7 +9,7 @@
 //   fields it records a voice message (recorder.js).
 // The listeners are registered before main.js's own keys: Esc taken here is marked handled, main.js skips it.
 import { $ } from "./dom.js";
-import { S, render } from "./state.js";
+import { S, renderPane } from "./state.js";
 import { replyTo } from "./feed.js";
 
 const MAC = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || "");
@@ -47,7 +47,7 @@ function step(dir) {
   const now = at(all);
   if (dir > 0 && now < 0) return false;   // ↓ without a picked row is the system's
   const next = now < 0 ? all.length - 1 : now + dir;
-  if (next >= all.length) { S.replyTarget = null; render(); return true; }   // down past the newest — no reply
+  if (next >= all.length) { S.replyTarget = null; renderPane(); return true; }   // down past the newest — no reply
   const b = all[Math.max(0, next)];
   replyTo(b.__reply);
   picked = { target: S.replyTarget, btn: b, fromEnd: all.length - 1 - all.indexOf(b) };
@@ -73,7 +73,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && quoteHere() && here && !other) {
     e.preventDefault();
     S.replyTarget = null;
-    render();
+    renderPane();
     return;
   }
   // typing outside the field: the letter goes into it (the default action lands in the newly focused field)

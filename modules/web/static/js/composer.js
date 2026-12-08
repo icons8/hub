@@ -4,7 +4,7 @@
 // and focus and the caret are not lost. Attachments and voice ask to redraw the field by draft key via boxes.
 // Voice (actionButton, recStrip) uses ready-made nodes from voice.js: rebuilt only when the mode changes (modeSig).
 import { el, icon, kit, lookSig } from "./dom.js";
-import { S, render, sessionName } from "./state.js";
+import { S, renderPane, sessionName } from "./state.js";
 import { awaitDecision, newClientId, receiptOf, sendMessage } from "./api.js";
 import { hold as holdLock, isKept, keep, orphan, sending, unsent } from "./drafts.js";
 import { addFiles, chipNodes, droppedFiles, longPaste, pasteTile, pickFiles, withoutMark } from "./attachments.js";
@@ -86,7 +86,7 @@ async function recoverPass(later) {
     S.errors[v.key] = got.receipt === "unknown" ? t("web.composer.send_cut")
       : t("web.composer.send_failed", { error: sentence(String(got.error || t("web.api.rejected"))) });
     boxes.get(v.key)?.refresh();
-    render();
+    renderPane();
   }
 }
 setTimeout(recoverSends, 0);   // after the modules that import each other in a circle have loaded
@@ -525,7 +525,7 @@ export function buildComposer(props) {
     grow();
     // the field may have been rebuilt (another session and back; a voice message that waited for its files) — the visible
     // one takes the draft and error from S
-    if (late || !ta.isConnected) render();
+    if (late || !ta.isConnected) renderPane();
   }
 
   // Receipt after queued: ask less and less often until the core decides. Refusal — the text goes back into the field
