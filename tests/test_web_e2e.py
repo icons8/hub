@@ -12643,6 +12643,24 @@ class PageInChrome(test_web.WebTest):
                 self.assertGreaterEqual(frames, 20, what)
                 self.assertEqual(gap, 0, (what, gap, frames))   # no frame with the frame of Settings and without their page
 
+    def test_a_phone_going_from_the_list_to_a_page_does_not_dissolve_the_page_over_a_blank_screen(self):
+        # main is not on the screen while the phone shows the list, so its 140 ms dissolve starts from nothing: the list was gone
+        # and the screen stood blank for a few frames before the page appeared; the page takes the screen at once instead
+        self.vitals_stand()
+        trace = ("window.__names = new Set(); window.__n = 0; const tick = () => { const m = document.querySelector('main'); "
+                 "if (m && document.querySelector('.app').dataset.view === 'session' && document.querySelector('.app').hasAttribute('data-settings')) "
+                 "{ window.__n++; window.__names.add(getComputedStyle(m).viewTransitionName); } if (window.__n < 60) requestAnimationFrame(tick); }; "
+                 "requestAnimationFrame(tick);")
+        for theme in ("core:classic", "core:clean"):
+            got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": json.dumps({"id": theme})}},
+                            {"shot": os.path.join(self.state, "blank.png"), "width": 390, "height": 844},
+                            {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": trace},
+                            {"until": "document.querySelectorAll('#list .srow').length >= 3", "ms": 10000},
+                            {"hash": "#/settings/general"}, {"until": "window.__n >= 30", "ms": 10000},
+                            {"eval": "[...window.__names]"})
+            self.assertTrue(got[4]["until"] and got[6]["until"], theme)
+            self.assertEqual(got[-1]["eval"], ["none"], theme)
+
     def test_the_width_the_owner_gave_the_list_is_in_the_css_before_the_first_paint(self):
         # main.js applies the dragged width after the page is drawn: the list was 272 (or 296) wide for the first frames and
         # then narrowed, moving the whole page 4 px; first-paint.js puts the stored widths into CSS variables of the root

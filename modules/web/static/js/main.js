@@ -1587,7 +1587,13 @@ function swap(fn, changed) {
   if (!changed || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return fn();
   const root = document.documentElement;
   root.classList.add("vt-pane");
-  const t = document.startViewTransition(fn);
+  const screen = $("app").dataset.view;
+  const t = document.startViewTransition(() => {
+    fn();
+    // a phone moving between the list and a page: main was not on the screen (or leaves it), so its dissolve is a blank screen
+    // for its first frames; the new screen simply comes instead
+    if (narrow.matches && $("app").dataset.view !== screen) root.classList.remove("vt-pane");
+  });
   t.finished.finally(() => { if (root.__vt === t) root.classList.remove("vt-pane"); }).catch(() => {});
   t.ready.catch(() => {});             // interrupted by a new transition: "Transition was skipped" is not a page error
   t.updateCallbackDone.catch(() => {});
