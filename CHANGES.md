@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-08
+- The "Waiting for you" strip: with 2+ open questions, "Hide" no longer leaves a single "Waiting for you: N" counter with
+  no way back to a given question short of "Show"-ing every card again. Hidden, the strip folds into one compact panel —
+  a counter with ‹ › arrows over a short row of the question being looked at, with "To the question"; the arrows switch
+  which question the row shows. The question cards themselves stay in the feed either way — only the strip's rows fold.
+  No restart needed beyond the usual update
+
 ## 2026-12-07
 - `hub …` commands in sessions no longer print "the core has not recorded it yet … (is hubd running?)" for a command the
   core had already recorded. On a loaded machine a command read the whole journal tail on every look and the second look
