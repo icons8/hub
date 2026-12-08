@@ -2277,6 +2277,17 @@ class PageSourceInvariantsTest(unittest.TestCase):
         with open(os.path.join(self.ROOT, *parts), encoding="utf-8") as f:
             return f.read()
 
+    def test_what_is_not_a_button_shows_a_press_in_the_frame_of_the_press(self):
+        # a list row, a menu item, the ☰ plate and a message head had no :active: a press looked dead until the page had
+        # finished its work (seconds on a busy machine). The plate comes with no transition on the way in, in both looks
+        base, clean = self.read("static", "css", "base.css"), self.read("static", "clean", "clean.css")
+        for name in (".srow", ".navmenu", ".menu-item", ".chat-head"):
+            rule = next((r for r in re.findall(r"[^{}]*:active[^{}]*\{[^{}]*\}", base) if name in r.split("{")[0]), "")
+            self.assertIn("background", rule, name)
+            self.assertIn("transition: none", rule, name)
+            self.assertTrue(any(name in r.split("{")[0] and "th-clean" in r.split("{")[0]
+                                for r in re.findall(r"[^{}]*:active[^{}]*\{[^{}]*\}", clean)), name)
+
     def css_files(self):
         for base in (os.path.join(self.ROOT, "static", "css"), os.path.join(self.ROOT, "bundled")):
             for d, _, names in os.walk(base):
