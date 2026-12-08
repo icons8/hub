@@ -70,29 +70,31 @@ html.has-art main, html.has-art .side { background: transparent; }
 .app:not(.with-side) .grip.right::before { position: absolute; top: 50%; width: 14px;
   height: 36px; margin-top: -18px; display: grid; place-items: center; border: 1px solid var(--border); background: var(--card);
   color: var(--muted-foreground); font-size: var(--text-xs); line-height: 1; }
-/* the list's handle — a 4×32 pill in the middle of the window's height, unseen at rest: it shows at once on hover, focus
-   (Tab — with a ring 12×40 r6) or drag (darkest) and fades out softly. Folded, the hover also brings the tip "drag or click
-   to show the list"; dragged past the fold line, the list pales and the tip says it hides on release */
-.grip.left::after, .grip.left:hover::after, .grip.left:focus-visible::after, .grip.left.dragging::after { top: 50%; bottom: auto;
-  height: 32px; margin-top: -16px; inset-inline-start: 2.5px; width: 4px; border-radius: 2px;
-  background: var(--grip-hover, var(--muted-foreground)); opacity: 0; outline: 0 solid transparent; outline-offset: 2px;
-  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
-.grip.left:focus-visible::after, .grip.left.dragging::after, .grip.left.folding::after { opacity: 1;
+/* the list's handle — a 4×32 pill in the middle of the window's height. Open, it is unseen at rest: it shows at once under a
+   mouse (.hot, set by the page from a mouse pointer: touch leaves no stuck hover, and the rule does not depend on the
+   hover media query), on focus (Tab — with a ring 12×40 r6) or drag (darkest) and fades out softly. Folded, it stays
+   visible at rest (a touch screen has nothing else to tap; a theme with a button of its own sets --grip-rest: 0) and the
+   hover also brings the tip "drag or click to show the list"; dragged past the fold line, the list pales and the tip says
+   it hides on release */
+.grip.left::after { top: 50%; bottom: auto; height: 32px; margin-top: -16px; inset-inline-start: 2.5px; width: 4px;
+  border-radius: 2px; background: var(--grip-hover, var(--muted-foreground)); opacity: 0; outline: 0 solid transparent;
+  outline-offset: 2px; transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+.app.left-folded .grip.left::after { opacity: var(--grip-rest, 1); }
+.app .grip.left:is(.hot, :focus-visible, .dragging, .folding)::after { opacity: 1;
   transition: background-color var(--dur-fast) var(--ease-out); }
 .grip.left:focus-visible::after { outline: 2px solid var(--grip-ring, var(--ring)); }
 .grip.left.dragging::after, .grip.left.folding::after { background: var(--grip-drag, var(--foreground)); }
+/* a finger needs more than 9 px: a folded list's handle takes 24 × 72 around the pill */
+@media (pointer: coarse) {
+  .app.left-folded .grip.left::before { content: ""; position: absolute; top: 50%; height: 72px; margin-top: -36px; inset-inline: -8px; }
+}
 .app > aside { transition: opacity var(--dur-fast) var(--ease-out); }
 .app.left-folding > aside { opacity: 0.45; }
 .grip-tip { position: absolute; top: 50%; inset-inline-start: calc(100% + 6px); translate: 0 -50%; padding: 6px 10px;
   border-radius: var(--radius); background: var(--popover, var(--card)); color: var(--foreground); box-shadow: var(--shadow-lift);
   font-size: var(--text-xs); line-height: 16px; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden;
   transition: opacity var(--dur-fast) var(--ease-out), visibility 0s linear var(--dur-fast); }
-.grip.left.folding .grip-tip, .app.left-folded .grip.left:focus-visible .grip-tip { opacity: 1; visibility: visible; transition-delay: 0s; }
-@media (hover: hover) and (pointer: fine) {
-  .grip.left:hover::after { opacity: 1; transition: background-color var(--dur-fast) var(--ease-out); }
-  .grip.left.dragging::after { background: var(--grip-drag, var(--foreground)); }
-  .app.left-folded .grip.left:hover .grip-tip { opacity: 1; visibility: visible; transition-delay: 0s; }
-}
+.grip.left.folding .grip-tip, .app.left-folded .grip.left:is(.hot, :focus-visible) .grip-tip { opacity: 1; visibility: visible; transition-delay: 0s; }
 .app:not(.with-side) .grip.right::before { content: "‹"; inset-inline-end: 0; border-inline-end: 0; border-radius: 0; border-start-start-radius: var(--radius); border-end-start-radius: var(--radius); }
 /* a right-to-left page (Arabic) mirrors through the logical properties; ‹ and › turn by themselves (bidi-mirrored glyphs) */
 /* code, paths and commands stay left to right inside right-to-left text */

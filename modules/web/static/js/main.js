@@ -1154,7 +1154,11 @@ function grip(which) {
     tip.textContent = t(folding || !leftFolded ? "web.main.grip_left_release" : "web.main.grip_left_show");
     g.title = leftFolded || folding ? "" : t("web.main.grip_left_hint");
   };
-  if (left) { g.addEventListener("pointerenter", () => tipNow(false)); g.addEventListener("focus", () => tipNow(false)); }
+  if (left) {   // .hot — a mouse is over the handle (a finger's tap leaves no stuck hover, and no hover media query is needed)
+    g.addEventListener("pointerenter", (e) => { tipNow(false); g.classList.toggle("hot", e.pointerType === "mouse"); });
+    g.addEventListener("pointerleave", () => g.classList.remove("hot"));
+    g.addEventListener("focus", () => tipNow(false));
+  }
   const fromLeft = left !== (pageDir === "rtl");   // a right-to-left page has the session list on the right
   const widthAt = (x) => (fromLeft ? x : innerWidth - x);
   const now = () => (left ? (leftFolded ? 0 : $("app").querySelector("aside").getBoundingClientRect().width) : sideNow.open ? $("app").querySelector(".side").getBoundingClientRect().width : 0);

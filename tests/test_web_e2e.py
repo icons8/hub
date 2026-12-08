@@ -17198,7 +17198,8 @@ class PageInChrome(test_web.WebTest):
                 self.assertEqual((opened["w"], opened["h"]), (4, 32), what)
                 self.assertLessEqual(abs(opened["off"]), 0.5, (what, opened))       # on the cut of an open list
                 self.assertTrue(folded["folded"], what)
-                self.assertFalse(folded["seen"], (what, folded))                    # folded and the mouse away: unseen
+                # folded and the mouse away: Classic keeps the pill visible (the way back), Clean has its corner button
+                self.assertEqual(folded["seen"], theme == "core:classic", (what, folded))
                 self.assertTrue(shown["seen"], (what, shown))
                 self.assertEqual(shown["tip"], "Drag or click to show the list", (what, shown))
                 self.assertLessEqual(abs(shown["off"]), 0.5, (what, shown))         # on the edge of the window when folded
@@ -17231,6 +17232,41 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual((back["folded"], back["aside"]), (False, 272), back)    # at its width before the drag
         self.assertTrue(got[20]["eval"]["folded"], got[20])                            # ← at the minimum folds
         self.assertEqual((got[23]["eval"]["folded"], got[23]["eval"]["aside"]), (False, 200), got[23])   # → shows it at its width
+        self.assertEqual(got[-1]["errors"], [])
+
+    def test_the_folded_list_handle_is_visible_and_works_without_the_hover_media_query(self):
+        # a touch screen wider than 760 px (hover: none, pointer: coarse; headless Chrome often has no hover either): a folded
+        # list in Classic keeps its pill visible at rest and a finger's tap on it shows the list again; a mouse over the
+        # handle still shows the pill and the tip (the page marks a mouse pointer itself, no (hover: hover) needed), and a
+        # finger leaves no stuck hover behind
+        self.quiet_feed()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        ready = "document.querySelectorAll('#list .srow').length >= 2"
+        media = "[matchMedia('(hover: hover)').matches, matchMedia('(pointer: coarse)').matches]"
+        near = ("(() => { const b = document.querySelector('.grip.left').getBoundingClientRect(), x = (b.left + b.right) / 2;"
+                " return [-10, 10].map((d) => document.elementFromPoint(x + d, b.top + b.height / 2).classList.contains('grip')); })()")
+        got = self.page({"shot": os.path.join(self.state, "pill.png"), "width": 1400, "height": 800, "theme": "light"},
+                        {"go": "about:blank", "look": None},
+                        {"local": {"hub.theme": json.dumps({"id": "core:classic"}), "hub.leftFolded": "1", "hub.leftW": "0"}},
+                        {"touch": True}, {"go": url, "look": None}, {"until": ready, "ms": 8000}, {"sleep": 300},
+                        {"eval": media}, {"eval": self.PILL}, {"eval": near},          # 7: touch, 8: folded at rest, 9: a finger's reach
+                        {"hover": ".grip.left"}, {"sleep": 300}, {"eval": self.PILL},  # 12: a mouse over it
+                        {"hover": "main h2"}, {"sleep": 400}, {"eval": self.PILL},     # 15: away again
+                        {"tap": ".grip.left"}, {"sleep": 400}, {"eval": self.PILL},    # 18: a tap
+                        {"touch": False}, {"errors": 300})
+        self.assertTrue(got[5]["until"], got[5])
+        self.assertEqual(got[7]["eval"], [False, True], got[7])                         # no hover media at all
+        rest = got[8]["eval"]
+        self.assertEqual((rest["folded"], rest["seen"]), (True, True), rest)            # visible without any pointer
+        self.assertEqual((rest["w"], rest["h"]), (4, 32), rest)
+        self.assertLessEqual(abs(rest["off"]), 0.5, rest)
+        self.assertEqual(got[9]["eval"], [True, True], got[9])                          # 24 px wide for a finger
+        self.assertEqual(got[12]["eval"]["tip"], "Drag or click to show the list", got[12])
+        self.assertTrue(got[15]["eval"]["seen"], got[15])                               # folded: still there, the tip is gone
+        self.assertEqual(got[15]["eval"]["tip"], "", got[15])
+        opened = got[18]["eval"]
+        self.assertEqual((opened["folded"], opened["aside"], opened["stored"]), (False, 272, "0"), opened)
+        self.assertFalse(opened["seen"], opened)                                        # open: unseen at rest again, no stuck hover
         self.assertEqual(got[-1]["errors"], [])
 
     def test_plugin_by_github_link_only_through_review(self):

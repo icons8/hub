@@ -93,6 +93,8 @@ html.th-clean .app.left-folded main > .head { padding-inline-start: 56px; }
    stays on the edge of the window, which here has no page padding before it */
 html.th-clean .grip.left { --grip-hover: var(--c-t2); --grip-drag: var(--c-t1); --grip-ring: var(--c-ring); }
 @media (min-width: 761px) { html.th-clean .app.left-folded .grip.left { inset-inline-start: calc(var(--gap) - 4.5px); } }
+/* folded, the theme's corner button is the visible way back: the pill stays unseen at rest (the core's handle shows it) */
+html.th-clean .app.left-folded .grip.left { --grip-rest: 0; }
 html.th-clean .grip-tip { background: var(--card); color: var(--c-t1); font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); border-radius: 8px; box-shadow: var(--shadow-lift), 0 0 0 1px var(--border); }
 @media (max-width: 760px) { html.th-clean :is(.clean-fold, .clean-fold-show) { display: none !important; } }
 /* phone: the list column without a scroll bar (in the dark theme the core paints it light over the list's edge); scrolling stays —
