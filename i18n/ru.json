@@ -252,6 +252,7 @@
  "cli.browser.mcp_missing": "браузер {name}: программа его MCP {program} не найдена — установите её или впишите полную команду в hub.json browser.mcp, например [\"npx\", \"-y\", \"chrome-devtools-mcp@latest\"]",
  "cli.browser.no_cdp": "не отвечает по CDP",
  "cli.browser.port_foreign": "на порту {port} отвечает другой Chrome (pid {pid}, не профиль этого браузера): хаб им не управляет. Дайте этому браузеру другой порт в hub.json или kind remote для Chrome, который вы запускаете сами",
+ "cli.browser.port_taken": "на порту {port} отвечает другая программа ({program}), не браузер: хаб ею не управляет и не запускает там этот браузер. Дайте этому браузеру другой порт в hub.json или закройте эту программу",
  "cli.browser.no_chrome": "не нашёл Chrome/Chromium: укажите browser.chrome в настройках",
  "cli.browser.none": "браузеров в настройках нет (раздел browsers в hub.json)",
  "cli.browser.not_configured": "браузера {name} нет в настройках",

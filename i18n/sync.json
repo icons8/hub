@@ -62912,6 +62912,7 @@
   "cli.browser.not_configured": "f4882eccd948",
   "cli.browser.not_configured_problem": "fdd5fc248725",
   "cli.browser.port_foreign": "f518c59a6d1f",
+  "cli.browser.port_taken": "b2da8bcf25dd",
   "cli.browser.profile_running_no_cdp": "dcf9cb5de46b",
   "cli.browser.remote_description": "6a6401904207",
   "cli.browser.reset_hung_tab": "269677effe80",
