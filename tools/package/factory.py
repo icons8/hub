@@ -181,10 +181,11 @@ def plan_open(server, github, tag, out, relay=None):
     upload to the GitHub release of the tag (the pages go out as one commit of their branch). relay — the file with the
     public relay's line the pages carry (`none` — no relay); not given — a name that is no file, so pages.py refuses
     until the release names one."""
-    publish = os.path.join(out, "publish")
+    publish, notes = os.path.join(out, "publish"), os.path.join(out, "release-notes.md")
     return [f"python3 tools/package/pages.py {out} --out {publish} --base {server} "
             f"--assets https://github.com/{github}/releases/download/{tag} --relay {relay or 'PUBLIC_RELAY_LINE_FILE'}",
-            f"{UPLOAD} {github} {tag} {os.path.join(publish, 'release')}{os.sep}*"]
+            f"python3 tools/release_notes.py {tag} --repo https://github.com/{github}.git --out {notes}",
+            f"{UPLOAD} {github} {tag} {os.path.join(publish, 'release')}{os.sep}* --notes {notes}"]
 
 
 def write(out, summary, rows):

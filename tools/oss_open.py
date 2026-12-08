@@ -496,9 +496,13 @@ def steps(a, tree, commit, pages, catalog=None):
             if core_stand_in:   # the release is the real repository's: upload.py does not take a stand-in
                 return gh([], True)
             files = sorted(os.path.join(a.assets, n) for n in os.listdir(a.assets) if n.endswith(".tar.gz"))
-            # upload.py leaves a file already attached with the same bytes as it is: a run again goes on
-            run([sys.executable, os.path.join(ROOT, "tools", "package", "upload.py"), a.repo_slug, a.tag, *files, "--send"],
+            # the body of the release: the CHANGES.md items since the previous release, read from the tag just pushed
+            notes = os.path.join(work, "release-notes.md")
+            run([sys.executable, os.path.join(ROOT, "tools", "release_notes.py"), a.tag, "--repo", url, "--out", notes],
                 env=GH_GIT)
+            # upload.py leaves a file already attached with the same bytes as it is: a run again goes on
+            run([sys.executable, os.path.join(ROOT, "tools", "package", "upload.py"), a.repo_slug, a.tag, *files, "--notes", notes,
+                 "--send"], env=GH_GIT)
         out.append((f"the tag {a.tag} on that snapshot and the environments of {a.assets} as its release assets", assets))
     if private:   # nothing public: the rest waits for a run without --private
         return out

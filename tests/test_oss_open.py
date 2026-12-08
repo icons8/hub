@@ -346,7 +346,7 @@ class Steps(unittest.TestCase):
         real = self.mod.run
 
         def run(cmd, **kw):
-            if cmd[0] == "gh" or "upload.py" in " ".join(cmd):
+            if cmd[0] == "gh" or any(x in " ".join(cmd) for x in ("upload.py", "release_notes.py")):
                 calls.append(cmd)
                 return types.SimpleNamespace(returncode=0, stdout="", stderr="")
             return real(cmd, **kw)

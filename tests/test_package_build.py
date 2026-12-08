@@ -1240,11 +1240,13 @@ class Release(unittest.TestCase):
             self.assertEqual(mark["flavor"], "open")
         with open(os.path.join(self.out, "upload-plan.txt")) as f:
             rows = [r for r in f.read().splitlines() if not r.startswith("#")]
-        self.assertEqual(len(rows), 2)
+        self.assertEqual(len(rows), 3)
         self.assertIn("tools/package/pages.py", rows[0])
         self.assertIn("--base https://acme.example.test/agents-hub "
                       "--assets https://github.com/acme/agents-hub/releases/download/v1.2.3", rows[0])
-        self.assertIn("upload.py acme/agents-hub v1.2.3 ", rows[1])
+        self.assertIn("tools/release_notes.py v1.2.3 --repo https://github.com/acme/agents-hub.git", rows[1])
+        self.assertIn("upload.py acme/agents-hub v1.2.3 ", rows[2])
+        self.assertIn("--notes", rows[2])
         with self.assertRaises(self.factory.Refused):   # and never a key with it
             self.release(platforms=("linux-x64",), flavor="open", forbid=("x",),
                          deliver={"url": "https://deliver.example.test", "key": "b" * 32})

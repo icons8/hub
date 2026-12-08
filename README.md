@@ -410,6 +410,8 @@ the hub does not change that. Read [SECURITY.md](SECURITY.md) and prefer a dispo
 - **Pull requests are welcome.** Open an issue first for anything larger than a small fix, send one change per pull
   request with a test; see [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports, ideas in Discussions, and your own modules
   and plugins help just as much.
+- Following the releases: every release page lists what changed since the previous one, each item with its thanks.
+  Use Watch, Custom, Releases on GitHub, or the feed `https://github.com/icons8/hub/releases.atom`.
 - Found a vulnerability? Report it privately through GitHub, not in a public issue ([SECURITY.md](SECURITY.md)).
 - Be kind: [Code of Conduct](CODE_OF_CONDUCT.md).
 - Licensed under the Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE).
