@@ -315,11 +315,11 @@ class Endpoint(unittest.TestCase):
     def test_executor_effort_is_saved_for_each_kind_of_work(self):
         # 19.10: effort "high" for Opus/Sonnet was not saved (the hub in memory ran old code without these keys)
         self.h.seed()
-        for work in ("risky", "normal"):
+        for work in ("risky", "normal", "design"):
             code, out = self.h.req("POST", "/api/settings/set", {"key": f"executors.{work}.effort", "value": "high"})
             self.assertEqual(code, 200, out)
-        self.assertEqual({w: self.saved()["executors"][w]["effort"] for w in ("risky", "normal")},
-                         {"risky": "high", "normal": "high"})
+        self.assertEqual({w: self.saved()["executors"][w]["effort"] for w in ("risky", "normal", "design")},
+                         {"risky": "high", "normal": "high", "design": "high"})
 
     def test_page_and_market_writers_keep_both_changes(self):
         # the page (hub name, setting, plugin) and `hub market` read hub.json, edited and wrote it whole: the later

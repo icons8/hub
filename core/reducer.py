@@ -679,7 +679,7 @@ def _apply(st, ev, actions):
                                                  **({"from_main": True} if from_main else {}),
                                                  **({"spec": spec} if spec else {}),
                                                  **pin,
-                                                 **({"work": data["work"]} if data.get("work") in ("normal", "risky")
+                                                 **({"work": data["work"]} if data.get("work") in modelrule.WORKS
                                                     else {}),
                                                  **({"economy": eco} if eco else {}),
                                                  **({"live": True} if live else {}),
@@ -8945,7 +8945,7 @@ def _route(st, ev, data, ctx, actions):
         st.setdefault("runs", {})[run] = {"by": name, "task": d.get("context") or msg["text"], "message": msg["id"],
                                           "repo": None, "ts": ev["ts"], "state": "queued" if wait else "ready",
                                           **forms.why_fields(wait), "auto": True, **pin,
-                                          **({"work": work} if work in ("normal", "risky") else {}),
+                                          **({"work": work} if work in modelrule.WORKS else {}),
                                           **({"economy": dict(eco)} if eco else {}),
                                           **({"live": True} if live else {})}
         if not wait:

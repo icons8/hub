@@ -411,14 +411,14 @@ hub feed <plugin> [--last N]
 @ anyone
 
 = Tasks and executors
-hub task new <to> "<what to do, why, when it is done>" [--work normal|risky] [--now]
+hub task new <to> "<what to do, why, when it is done>" [--work normal|risky|design] [--now]
 hub task new <session> --for mN [--card qN] "<context>"
 hub task new <session> --for-session S "<task>"
 : a task for a session: the result comes back to you (with --for, to the owner)
 --for mN  (hub) a task from the owner's message: his words go verbatim, the result goes to him
 --card qN  (with --for) his words are the answer to this session's open card qN
 --for-session S  at session S's request, the result goes to it
---work normal|risky  kind of work, in case the hub hands it to an executor
+--work normal|risky|design  kind of work, in case the hub hands it to an executor
 --model M  explicit executor model (owner from the terminal)
 --effort E  explicit executor effort (owner from the terminal)
 --now  urgent: to a busy session mid-turn, right now (hub, owner)
@@ -427,12 +427,12 @@ hub task new <session> --for-session S "<task>"
 $ hub task new maps "add a dark tile theme; done = screenshots at 390 and 1440"
 ! you do not set a task for yourself: for later work, use hub task note or the direction's board
 
-hub task run <name> "<task: what, why, when it is done>" --work normal|risky [--repo PATH [--here]] [--branch B] [--from-main] [--for mN|qN] [--tools id,id] [--board TASK-N] [--spec]
+hub task run <name> "<task: what, why, when it is done>" --work normal|risky|design [--repo PATH [--here]] [--branch B] [--from-main] [--for mN|qN] [--tools id,id] [--board TASK-N] [--spec]
 : raise an executor for a task: own copy, the result to you
   {model_rule}
   Own working copy (branch task/<name>) from the folder's current branch; your CLAUDE.md; handed in, it falls asleep by itself. No free slots: a queue.
   The name is the gist of the task in Latin letters: tiles-dark, geocoder-fix (up to 40 chars, not taken).
---work normal|risky  kind of work: a model pair from "Settings → Executors" (required from a session)
+--work normal|risky|design  kind of work: a model pair from "Settings → Executors" (required from a session); design — UX prototypes and designs in Figma (Opus, Fable or Astra)
 --model M  explicit model (owner from the terminal; overrides --work); on Codex codex/<id>, as in hub session model
 --effort E  explicit effort (owner from the terminal)
 --repo PATH  which repo (default: your folder)
@@ -517,11 +517,11 @@ hub task list [--all]
 --all  closed ones too
 @ anyone
 
-hub route <mN|dN> queue | executor --name <gist> [--work normal|risky] | drop "<why>" | now
+hub route <mN|dN> queue | executor --name <gist> [--work normal|risky|design] | drop "<why>" | now
 : (hub) where to put a message for a busy agent
   executor: only a task dN; the name says what the task is about, in Latin letters. drop: the reason goes to the sender.
 --name N  executor name
---work normal|risky  executor's kind of work (not for a task with a set model)
+--work normal|risky|design  executor's kind of work (not for a task with a set model)
 --model M  explicit model (owner from the terminal)
 --effort E  explicit effort (owner from the terminal)
 @ hub, owner

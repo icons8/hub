@@ -34,8 +34,25 @@ class Rule(unittest.TestCase):
     def test_defaults(self):
         self.assertEqual(modelrule.pin("normal", {}), {"model": "sonnet", "effort": "high"})
         self.assertEqual(modelrule.pin("risky", {}), {"model": "opus", "effort": "medium"})
+        self.assertEqual(modelrule.pin("design", {}), {"model": "opus", "effort": "medium"})   # design: Opus, Fable or Astra
         self.assertIsNone(modelrule.pin("cheap", {}))
         self.assertIsNone(modelrule.pin(None, {}))
+
+    def test_design_has_its_own_pair_in_settings_and_keeps_it_without_work(self):
+        cfg = {"executors": {"design": {"model": "fable", "effort": "high"}, "risky": {"effort": "max"}}}
+        self.assertEqual(modelrule.pair("design", cfg), ("fable", "high"))
+        self.assertEqual(modelrule.pin("design", cfg), {"model": "fable", "effort": "high"})
+        self.assertEqual(modelrule.pin("risky", cfg), {"model": "opus", "effort": "max"})   # the other kinds do not follow it
+        self.assertEqual(modelrule.pair("design", {"executors": {"design": {"model": "gpt-9"}}}), ("opus", "medium"))
+        # a task raised as design keeps the kind when it is routed without --work
+        self.assertEqual(modelrule.pin(None, cfg, None, {"work": "design"}), {"model": "fable", "effort": "high"})
+
+    def test_design_is_never_cheaper_than_normal_by_the_saving(self):
+        # the saving pair is for `--work normal` only (bin/hub) and is never lower than what design runs on
+        self.assertGreaterEqual(modelrule._rank(*modelrule.pair("design", {})), modelrule._rank(*modelrule.pair("normal", {})))
+        self.assertIsNone(modelrule.economy({"executors": {"normal": {"model": "haiku", "effort": "low"}}}))
+        cfg = {"executors": {"design": {"model": "opus"}}}
+        self.assertEqual(modelrule.pin("design", cfg)["model"], "opus")   # the saving is not applied to it
 
     def test_the_pair_of_an_agent_wins_over_the_kind_and_ignores_what_is_unknown(self):
         cfg = {"executors": {"agents": {"maps": {"model": "opus", "effort": "high"}, "docs": {"model": "gpt-9"}}}}
@@ -108,11 +125,13 @@ class Rule(unittest.TestCase):
         finally:
             i18n.use("ru")
         self.assertTrue(text.startswith("--work risky — prod, money, clients, access"), text)
-        self.assertIn("even an exact edit in them (opus, medium); --work normal — everything else (sonnet, high)", text)
+        self.assertIn("even an exact edit in them (opus, medium); --work design — ", text)
+        self.assertIn("(opus, medium); --work normal — everything else (sonnet, high)", text)
         self.assertIn(i18n.t("core.modelrule.risky_when"), flat(modelrule.rule({})))
 
     def test_the_settings_tab_offers_both_pairs_and_empty(self):
-        for work, (model, effort) in (("normal", ("sonnet", "high")), ("risky", ("opus", "medium"))):
+        for work, (model, effort) in (("normal", ("sonnet", "high")), ("risky", ("opus", "medium")),
+                                      ("design", ("opus", "medium"))):
             m, e = settings.KEYS[f"executors.{work}.model"], settings.KEYS[f"executors.{work}.effort"]
             self.assertEqual((m[3], e[3]), (model, effort))
             self.assertEqual(settings.validate(f"executors.{work}.model", ""), ("", None))
@@ -120,6 +139,10 @@ class Rule(unittest.TestCase):
         cfg = {}
         settings.put(cfg, "executors.risky.model", "")
         self.assertEqual(cfg, {"executors": {"risky": {"model": ""}}})                 # empty is stored, not deleted
+        for lang in ("en", "ru"):
+            hints = settings.texts(lang)[0]
+            self.assertIn("Figma", hints["executors_design_model"][1])
+            self.assertTrue(hints["executors_design_model"][0] and hints["executors_design_effort"][0])
 
 
 class Review(unittest.TestCase):
@@ -193,6 +216,20 @@ class Cli(unittest.TestCase):
         self.assertEqual((evs[-1]["data"]["model"], evs[-1]["data"]["effort"]), ("sonnet", "high"))
         r, evs = self.hub("task", "run", "y", "summary", "--work", "normal", ANTHROPIC_BASE_URL="https://llm.example.com")
         self.assertNotIn("model", evs[-1]["data"])                                     # a custom endpoint — no --model
+
+    def test_design_work_gets_its_own_pair(self):
+        r, evs = self.hub("task", "run", "x", "a prototype of the settings page", "--work", "design")
+        data = evs[-1]["data"]
+        self.assertEqual((r.returncode, data["model"], data["effort"], data["work"]), (0, "opus", "medium", "design"))
+        self.assertNotIn("economy", data)                                               # the saving is for normal work only
+        with open(self.cfg, "w") as f:
+            json.dump({"executors": {"design": {"model": "fable", "effort": "high"}}}, f)
+        data = self.hub("task", "run", "x", "a prototype", "--work", "design")[1][-1]["data"]
+        self.assertEqual((data["model"], data["effort"]), ("fable", "high"))
+        data = self.hub("route", "d7", "executor", "--name", "x", "--work", "design")[1][-1]["data"]
+        self.assertEqual((data["model"], data["work"]), ("fable", "design"))
+        r = self.hub("task", "new", "docs", "a prototype", "--work", "design", me="hub")[0]
+        self.assertNotIn("unknown kind", r.stderr)
 
     def test_an_agent_with_its_own_pair_gets_it_whatever_the_kind(self):
         # executors.agents.<agent>: the pair of that agent's executors, with or without --work
@@ -338,7 +375,7 @@ class Cli(unittest.TestCase):
     def test_help_puts_the_rule_right_under_the_flags(self):
         out = self.hub("task", "run", "--help", me=None)[0].stdout.split("\n")
         i = next(n for n, ln in enumerate(out) if ln.startswith("hub task run <"))
-        self.assertIn("--work normal|risky", out[i])
+        self.assertIn("--work normal|risky|design", out[i])
         self.assertIn("--work risky — " + i18n.t("core.modelrule.risky_when").split(",")[0],
                       flat(" ".join(out[i + 1:i + 4])))         # sessions read it with grep -A6
         root = os.path.join(os.path.dirname(BIN), "..")

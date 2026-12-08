@@ -352,6 +352,8 @@ class Economy(Core):
         eco = {"model": "sonnet", "effort": "medium"}
         self.assertIsNone(self.run_task("notes-a", model="sonnet", effort="high", work="normal", economy=eco))
         self.assertIsNone(self.run_task("notes-b", model="opus", effort="medium", work="risky"))
+        self.assertIsNone(self.run_task("notes-c", model="opus", effort="medium", work="design"))
+        self.assertEqual(self.st["runs"]["notes-c"].get("work"), "design")
         self.assertEqual({k: self.st["runs"]["notes-a"].get(k) for k in ("model", "effort")}, eco)
         self.assertEqual({k: self.st["runs"]["notes-b"].get(k) for k in ("model", "effort")},
                          {"model": "opus", "effort": "medium"})
@@ -772,6 +774,7 @@ class Cli(unittest.TestCase):
         data = self.hub("task", "run", "x", "summary", "--work", "normal")[1][-1]["data"]
         self.assertEqual((data["work"], data["economy"]), ("normal", {"model": "sonnet", "effort": "medium"}))
         self.assertNotIn("economy", self.hub("task", "run", "y", "prod", "--work", "risky")[1][-1]["data"])
+        self.assertNotIn("economy", self.hub("task", "run", "d", "a design", "--work", "design")[1][-1]["data"])
         data = self.hub("task", "run", "z", "summary", "--work", "normal", ANTHROPIC_BASE_URL="https://llm.example.com")[1]
         self.assertNotIn("economy", data[-1]["data"])                       # own endpoint — no downgrade
 

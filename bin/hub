@@ -204,7 +204,7 @@ def routed_task(st, ref):
 
 def pin_flags(words, need=False, task=None):
     """Executor model and effort from the command words: (data, remaining words). A session names the kind of work,
-    `--work normal|risky`, and the pair is taken from "Settings -> General -> Advanced -> Executors" (owner decision
+    `--work normal|risky|design`, and the pair is taken from "Settings -> General -> Advanced -> Executors" (owner decision
     2026-10-13), or is the agent's own one (`executors.agents.<agent>`), which replaces the kind; `--model M --effort E`
     is an explicit pair (owner from the terminal) and wins over the kind. need: a session raises an executor: without
     a kind (and without a pair on the task dN) it is refused with the rule and nothing goes to the core. task: a

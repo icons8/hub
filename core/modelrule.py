@@ -1,5 +1,5 @@
 """Executor model and effort by kind of work (owner decision 2026-10-13: sessions name the kind, the model comes from settings).
-A session that brings up an executor names only the kind — `--work normal|risky`; the model/effort pair is taken by the core from
+A session that brings up an executor names only the kind — `--work normal|risky|design`; the model/effort pair is taken by the core from
 `executors.<kind>` in hub.json (Settings → Main → Advanced → Executors). Empty — the flag is not passed, and claude uses the model of
 its endpoint (for people with custom models behind their own address the opus alias may not be found). A session without --work is
 refused with the rule (agent-dev run 2026-10-13: without a refusal, whoever did not read the help never learns the rule)."""
@@ -17,8 +17,10 @@ MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$")   # a Codex model n
 LABELS = [
     ("risky", "risky work", "prod, money, clients, access, deleting data, architecture, editing instructions, "
                             "a non-obvious bug, long autonomous work, even an exact edit in them"),
+    ("design", "design work", "UX prototypes and designs in Figma: only Opus, Fable or Astra"),
     ("normal", "everything else", "the hub and the sessions' rules are checked on Opus with effort medium"),
 ]
+WORKS = tuple(kind for kind, _, _ in LABELS)   # the kinds `--work` takes
 
 
 def codex_only(cfg):
@@ -90,20 +92,21 @@ def codex_name(model, cfg, state_dir=None, host=None):
 
 
 def DEFAULTS(cfg=None, ids=None):   # noqa: N802 — read on every access: the hub environment may change
-    """Default pairs: own endpoint (ANTHROPIC_BASE_URL, except the account gateway into the API) or model (ANTHROPIC_MODEL) — empty, otherwise normal sonnet/high, risky opus/medium
-    (owner decision 2026-10-13). The environment is the same as that of the sessions' claude: its own plus the Claude Code settings env (catalog.user_env) —
+    """Default pairs: own endpoint (ANTHROPIC_BASE_URL, except the account gateway into the API) or model (ANTHROPIC_MODEL) — empty, otherwise normal sonnet/high, risky and design opus/medium
+    (owner decision 2026-10-13; design — the rule that UX prototypes and designs in Figma run on Opus, Fable or Astra). The environment is the same as that of the sessions' claude: its own plus the Claude Code settings env (catalog.user_env) —
     otherwise the page and the owner's terminal would compute by one, and the sessions by another (review 2026-10-13).
     A hub entirely on Codex: normal — the hub's Codex model with medium; risky — high on the deep family of its
     model/list (ids, read when not given), as opus on Claude: the hub's model is Codex's workhorse by default, and
-    risky work got it too (18.11); none listed — the hub's model."""
+    risky work got it too (18.11), design work the same deep one; none listed — the hub's model."""
     if codex_only(cfg):
         top = deep(codex_listed() if ids is None else ids)
-        return {"normal": ("", "medium"), "risky": (f"codex/{top}" if top else "", "high")}
+        deepest = (f"codex/{top}" if top else "", "high")
+        return {"normal": ("", "medium"), "risky": deepest, "design": deepest}
     env = {**os.environ, **catalog.user_env()}
     own = env.get("ANTHROPIC_BASE_URL") and not _gateway_to_api(env)
     if own or env.get("ANTHROPIC_MODEL"):   # the person's own model — leave it alone
-        return {"normal": ("", ""), "risky": ("", "")}
-    return {"normal": ("sonnet", "high"), "risky": ("opus", "medium")}
+        return {"normal": ("", ""), "risky": ("", ""), "design": ("", "")}
+    return {"normal": ("sonnet", "high"), "risky": ("opus", "medium"), "design": ("opus", "medium")}
 
 
 def own_endpoint(env):
@@ -220,11 +223,11 @@ def pin(work, cfg, mine=None, task=None):
     own pair (own()): what it sets replaces the kind's, and what it lacks (or has wrong) stays from the kind. Without
     --work the base is the pair the task already has (task: a risky task keeps its opus), else the kind the task has
     (its pair may be empty), `normal` if it has none."""
-    if work is not None and work not in ("normal", "risky"):
+    if work is not None and work not in WORKS:
         return None   # a typo is refused for an agent with its own pair too
     named = work is None and any((task or {}).get(k) for k in ("model", "effort"))
     had = (task or {}).get("work")
-    had = had if had in ("normal", "risky") else None   # the kind a task was raised with, when --work is not given
+    had = had if had in WORKS else None   # the kind a task was raised with, when --work is not given
     if work is None and not mine and (named or not had):
         return {} if named else None   # the task already names its pair: nothing to add; no pair and no kind: refused
     model, effort = ((task or {}).get("model") or "", (task or {}).get("effort") or "") if named else pair(work or had or "normal", cfg)
@@ -240,7 +243,7 @@ def rule(cfg, width=118):
     def show(work):
         return ", ".join(x for x in pair(work, cfg) if x) or i18n.t("core.modelrule.same")
     text = i18n.t("core.modelrule.rule", risky=i18n.t("core.modelrule.risky_when"), risky_pair=show("risky"),
-                  normal_pair=show("normal"))
+                  design=i18n.t("core.modelrule.design_when"), design_pair=show("design"), normal_pair=show("normal"))
     lines, line = [], ""
     for word in text.split():
         if line and len(line) + 1 + len(word) > width:

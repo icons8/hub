@@ -7,7 +7,7 @@ task is the answer to the owner's message, and `REPLIED` for the hub; a turn wit
 """
 import re
 
-from core import askexpired, busstate, chain, coretext, forms, langdata, liaison, minihub, owner, specmode
+from core import askexpired, busstate, chain, coretext, forms, langdata, liaison, minihub, modelrule, owner, specmode
 from core.coretext import T
 from core.guards import checker
 from core.machines import DELEGATION, ENDED, decide
@@ -465,7 +465,7 @@ def created(st, ev, data, ctx):
     codex = codex_state(st)
     pin = pinned(data, codex)   # model and effort if the hub gives the task to an executor (hub task new --model/--effort)
     # the kind of work and the limit-saving pair (hub task new --work normal, core/budget.py) go there too
-    if data.get("work") in ("normal", "risky"):
+    if data.get("work") in modelrule.WORKS:
         pin["work"] = data["work"]
     if isinstance(data.get("economy"), dict) and pinned(data["economy"], codex):
         pin["economy"] = pinned(data["economy"], codex)

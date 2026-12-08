@@ -112,7 +112,7 @@ S = [
     ("surrender", "watch", "bool", False, "", False, "surrender_enabled", False, None, True),
     ("promise", "watch", "bool", False, "", False, "promise_enabled", False, None, True),
 ]
-# model and effort of an executor by the kind of work the session names (--work normal|risky): sessions name the kind,
+# model and effort of an executor by the kind of work the session names (--work normal|risky|design): sessions name the kind,
 # the model comes from the settings; empty — the core passes no flag, and claude uses the model of its own endpoint
 _AT = next(i for i, row in enumerate(S) if row[4] == CRITIC)   # right after "Sessions", before the module groups
 for _work, _what, _when in reversed(modelrule.LABELS):
@@ -228,6 +228,8 @@ def texts(lang):
         "promise_enabled": (t("web.settings.promise_enabled"), ""),
         "executors_risky_model": (t("web.settings.executors_risky_model"), t("web.settings.executors_risky_model_hint")),
         "executors_risky_effort": (t("web.settings.executors_risky_effort"), ""),
+        "executors_design_model": (t("web.settings.executors_design_model"), t("web.settings.executors_design_model_hint")),
+        "executors_design_effort": (t("web.settings.executors_design_effort"), ""),
         "executors_normal_model": (t("web.settings.executors_normal_model"),
                                    t("web.settings.executors_normal_model_hint")),
         "executors_normal_effort": (t("web.settings.executors_normal_effort"), ""),
@@ -444,7 +446,7 @@ def view(cfg, watch, lang=None, admit_now=None, agents=(), codex_models=None):
             continue
         where, kind, default = row[1], row[2], row[3]
         work = key.split(".")
-        if len(work) == 3 and work[0] == "executors" and work[1] in ("normal", "risky"):
+        if len(work) == 3 and work[0] == "executors" and work[1] in modelrule.WORKS:
             # the default is computed from the environment now (own endpoint — empty), not at module import
             default = modelrule.DEFAULTS(cfg, codex_models or [])[work[1]][work[2] == "effort"]
         if key in ("executors.economy.model", "executors.economy.effort") and modelrule.codex_only(cfg):

@@ -63,6 +63,15 @@ class Pairs(Temp):
         self.assertEqual(self.host_gets("normal", CODEX), ("gpt-def", "medium"))
         self.assertEqual(self.host_gets("risky", CODEX), ("gpt-def", "high"))
 
+    def test_design_takes_the_deep_model_of_the_list_as_risky_does(self):
+        from core import modelrule
+        ids = ["gpt-sol", "gpt-astra", "gpt-astra-mini"]
+        self.assertEqual(modelrule.DEFAULTS(CODEX, ids)["design"], ("codex/gpt-astra", "high"))
+        self.assertEqual(modelrule.DEFAULTS(CODEX, ids)["design"], modelrule.DEFAULTS(CODEX, ids)["risky"])
+        self.assertEqual(modelrule.DEFAULTS(CODEX, [])["design"], ("", "high"))   # none listed: the hub's model
+        cfg = {**CODEX, "executors": {"design": {"model": "codex/gpt-big"}}}
+        self.assertEqual(modelrule.pin("design", cfg), {"model": "codex/gpt-big", "effort": "high"})
+
     def test_settings_name_codex_models(self):
         cfg = {**CODEX, "executors": {"risky": {"model": "codex/gpt-big", "effort": "xhigh"},
                                       "normal": {"model": "opus", "effort": "low"}}}
@@ -308,6 +317,9 @@ class Settings(Temp):
                          ("", "medium"))
         self.assertEqual((rows["executors.risky.model"]["value"], rows["executors.risky.effort"]["value"]),
                          ("", "high"))
+        self.assertEqual((rows["executors.design.model"]["value"], rows["executors.design.effort"]["value"]),
+                         ("", "high"))
+        self.assertEqual(rows["executors.design.model"]["choices"], ["", "codex/gpt-a", "codex/gpt-b"])
         self.assertEqual(rows["executors.economy.model"]["value"], "")
         self.assertNotIn("model", rows)
         self.assertNotIn("effort", rows)
