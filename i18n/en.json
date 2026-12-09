@@ -3448,6 +3448,7 @@
   "other": "+{count} words"
  },
  "files.awaiting": "waiting for a reply from {name}…",
+ "files.back": "Back",
  "files.cancel": "Cancel",
  "files.cant_image": "the browser could not show the picture",
  "files.cant_play": "the browser could not play this file (format or codec)",

@@ -4117,6 +4117,7 @@
   "other": "+{count} Wörter"
  },
  "files.awaiting": "wartet auf eine Antwort von {name}…",
+ "files.back": "Zurück",
  "files.cancel": "Abbrechen",
  "files.cant_image": "Der Browser konnte das Bild nicht anzeigen",
  "files.cant_play": "Der Browser konnte diese Datei nicht abspielen (Format oder Codec)",

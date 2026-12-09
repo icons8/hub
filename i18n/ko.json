@@ -4079,6 +4079,7 @@
   "other": "+{count}단어"
  },
  "files.awaiting": "{name}의 답변을 기다리는 중…",
+ "files.back": "뒤로",
  "files.cancel": "취소",
  "files.cant_image": "브라우저에서 이미지를 표시하지 못했습니다",
  "files.cant_play": "브라우저에서 이 파일을 재생하지 못했습니다 (형식 또는 코덱)",

@@ -11,6 +11,13 @@
   const KEYS = ["background", "foreground", "card", "muted", "muted-2", "muted-foreground", "accent", "border", "input",
     "primary", "primary-foreground", "ring", "destructive", "warning", "success", "code", "code-bg", "hl-attr", "attention"];
   const root = document.documentElement;
+  // the hub's phone app (the User-Agent mark "AgentsHub/<version> (iOS)" or "(Android)", as in the hub page's first-paint.js):
+  // the page goes to the screen's edges (viewport-fit=cover) and keeps the safe area itself (html.in-app in files.css)
+  if (/\bAgentsHub\/[0-9.]+ \((iOS|Android)\)/.test(navigator.userAgent)) {
+    root.classList.add("in-app");
+    const vp = document.querySelector('meta[name="viewport"]');
+    if (vp && !/viewport-fit/.test(vp.content)) vp.content += ", viewport-fit=cover";
+  }
   const DEFAULT = "core:clean";
   const BUILTIN = { "core:clean": "auto", "core:clean-light": "light", "core:clean-dark": "dark", "core:classic": "" };
   const builtIn = (id) => Object.hasOwn(BUILTIN, id || "");

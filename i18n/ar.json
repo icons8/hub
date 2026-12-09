@@ -4269,6 +4269,7 @@
   "zero": "+{count} كلمة"
  },
  "files.awaiting": "في انتظار رد {name}…",
+ "files.back": "رجوع",
  "files.cancel": "إلغاء",
  "files.cant_image": "تعذّر على المتصفح عرض الصورة",
  "files.cant_play": "تعذّر على المتصفح تشغيل هذا الملف (الصيغة أو المرمّز)",

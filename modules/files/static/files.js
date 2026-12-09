@@ -98,7 +98,18 @@ function viewSwitch(f) {
 const renderUrl = (root, rel, mtime) => "/render/" + encodeURIComponent(root) + "/" + rel.split("/").map(encodeURIComponent).join("/")
   + (mtime ? `?v=${mtime}` : "");
 
+// a phone's folder (files.css): "Back" and the folder's name as the title instead of the path; Back goes one level up, from the
+// list of folders — to the hub page. The path above the folder is the crumbs of a file's window, which the phone shows as before
+function phoneHead() {
+  const parts = S.path ? S.path.split("/") : [];
+  const back = el("a", "fback");
+  back.href = S.root ? (parts.length ? href(S.root, parts.slice(0, -1).join("/")) : "#/") : `${HUB}/`;
+  back.append(icon("back"), el("span", null, t("files.back")));
+  $("fnav").replaceChildren(back, el("h1", "ftitle", parts.length ? parts[parts.length - 1] : S.root || t("files.home")));
+}
+
 function crumbs() {
+  phoneHead();
   const c = $("crumbs");
   c.replaceChildren();
   const home = el("a", null, t("files.home"));
@@ -276,6 +287,8 @@ function entry(name, dir, link, kind) {
   const k = el("span", "k");
   k.append(icon(dir ? (name === ".." ? "back" : "dir") : KIND_ICON[kind] || "file"));
   a.append(k, el("span", "n", name + (dir && name !== ".." ? "/" : "")));
+  if (name === "..") a.classList.add("up");   // the phone's header has "Back" for it
+  else if (dir) { const go = el("span", "go"); go.append(icon("back")); a.append(go); }   // the phone's row says it opens
   return a;
 }
 

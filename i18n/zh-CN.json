@@ -4079,6 +4079,7 @@
   "other": "+{count} 个词"
  },
  "files.awaiting": "正在等待 {name} 的回复…",
+ "files.back": "返回",
  "files.cancel": "取消",
  "files.cant_image": "浏览器无法显示该图片",
  "files.cant_play": "浏览器无法播放此文件（格式或编解码器）",

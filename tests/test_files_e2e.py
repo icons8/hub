@@ -132,6 +132,70 @@ class FilesInChrome(unittest.TestCase):
                 self.assertTrue(got[2]["until"])
                 self.assertEqual(got[3]["eval"] and got[3]["eval"][0], want)
 
+    # the hub's phone app marks the User-Agent "AgentsHub/<version> (iOS)" (added before the page's scripts)
+    IN_APP = ("{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS)';"
+              " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }")
+    # a folder's window: the "Back" strip, the title, the rows, the theme picker, the safe-area class
+    FOLDER = ("(() => { const q = (s) => document.querySelector(s), box = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; },"
+              " shown = (e) => !!e && e.getClientRects().length > 0, back = q('.fback'), title = q('.ftitle');"
+              " return { app: document.documentElement.classList.contains('in-app'), clean: document.documentElement.classList.contains('th-clean'),"
+              " vp: q('meta[name=viewport]').content, back: back && shown(back) && box(back), backHref: back && back.getAttribute('href'),"
+              " title: shown(title) && title.textContent, home: q('#crumbs a') && q('#crumbs a').textContent, font: title && getComputedStyle(title).fontFamily.split(',')[0].trim(),"
+              " rows: [...document.querySelectorAll('#list a')].filter(shown).map((a) => [a.querySelector('.n').textContent, box(a)[1], shown(a.querySelector('.go'))]),"
+              " picker: shown(q('.theme-pick')), crumbs: shown(q('#crumbs')), acts: shown(q('#acts')), over: document.documentElement.scrollWidth - innerWidth }; })()")
+
+    def check_a_phone_folder_has_a_back_strip_a_title_and_rows_of_52(self, clean):
+        """The owner's phone review (09.12, Figma "Mobile app · List & tap targets" 8b): the folder was a small grey
+        path "Files / Hub", a theme picker and rows of 36. In the phone app (390 wide) the window is a "Back" strip (a 44
+        target, one level up; from the list of folders — to the hub), the folder's name as the title, no picker (the look
+        is chosen in the hub's settings), rows of 52 with an arrow on a folder; the safe area is kept (viewport-fit=cover,
+        html.in-app). A computer's window is as it was."""
+        look = {"look": None} if clean else {}
+        shots = os.environ.get("HUB_TEST_SHOTS")
+        blank = {"go": "about:blank", **look}   # a go script stays for the pages after it: its "look" is the theme of all of them
+
+        def phone(where):
+            return self.page({"size": [390, 741]}, {"touch": True}, blank,
+                             {"go": f"http://127.0.0.1:{self.port}/#/{where}", "init": self.IN_APP, **look},
+                             {"until": "document.querySelectorAll('#list a').length > 0 && !!document.querySelector('.fback')", "ms": 10000},
+                             {"eval": self.FOLDER})[-1]["eval"]
+        top = phone("")   # the list of folders: "Files", Back goes to the hub
+        self.assertEqual((top["app"], top["clean"], top["title"]), (True, clean, top["home"]), top)   # "Files": the name of the window
+        self.assertIn("viewport-fit=cover", top["vp"])
+        self.assertGreaterEqual(min(top["back"]), 44, top)
+        self.assertRegex(top["backHref"], r"^https?://[^/]+/$")   # the hub's page: another address, not a place of this one
+        self.assertIn("demo/", [r[0] for r in top["rows"]], top)
+        self.assertTrue(all(r[1] >= 52 and r[2] for r in top["rows"]), top)   # a row 52 with the arrow of a folder
+        self.assertEqual((top["picker"], top["crumbs"], top["acts"], top["over"]), (False, False, False, 0), top)
+        if clean:
+            self.assertEqual(top["font"], '"Clean Lora"', top)
+        inner = phone("demo/docs")   # a folder: its own name; the way up is one step, the file has no arrow
+        self.assertEqual((inner["title"], inner["backHref"]), ("docs", "#/demo"), inner)
+        self.assertEqual([(r[0], r[2]) for r in inner["rows"]], [("report.md", False)], inner)   # no ".." row: Back is the way up
+        self.assertTrue(all(r[1] >= 52 for r in inner["rows"]), inner)
+        if shots:
+            self.page({"size": [390, 741]}, {"touch": True}, blank,
+                      {"go": f"http://127.0.0.1:{self.port}/#/", "init": self.IN_APP, **look}, {"sleep": 800},
+                      {"shot": os.path.join(shots, f"files-phone-{'clean' if clean else 'classic'}.png"), "width": 390, "height": 741})
+        # Back is a real tap: one level up, then to the list of folders
+        got = self.page({"size": [390, 741]}, {"touch": True}, blank,
+                        {"go": f"http://127.0.0.1:{self.port}/#/demo/docs", "init": self.IN_APP, **look},
+                        {"until": "!!document.querySelector('.fback')", "ms": 10000},
+                        {"tap": ".fback"}, {"sleep": 400}, {"eval": "[location.hash, document.querySelector('.ftitle').textContent]"},
+                        {"tap": ".fback"}, {"sleep": 400}, {"eval": "[location.hash, document.querySelector('.ftitle').textContent]"})
+        self.assertEqual([got[-4]["eval"], got[-1]["eval"]], [["#/demo", "demo"], ["#/", top["title"]]])
+        wide = self.page({"size": [1300, 900]}, {"touch": False}, blank,
+                         {"go": f"http://127.0.0.1:{self.port}/#/demo", "init": self.IN_APP, **look},
+                         {"until": "document.querySelectorAll('#list a').length > 0", "ms": 10000}, {"eval": self.FOLDER})[-1]["eval"]
+        self.assertEqual((wide["back"], wide["title"], wide["picker"], wide["crumbs"]), (False, False, True, True), wide)   # as it was
+        self.assertTrue(all(r[1] < 44 and not r[2] for r in wide["rows"]), wide)
+
+    def test_a_phone_folder_has_a_back_strip_a_title_and_rows_of_52(self):
+        self.check_a_phone_folder_has_a_back_strip_a_title_and_rows_of_52(clean=False)
+
+    def test_a_phone_folder_has_a_back_strip_a_title_and_rows_of_52_in_clean(self):
+        self.check_a_phone_folder_has_a_back_strip_a_title_and_rows_of_52(clean=True)
+
     def test_an_error_banner_is_the_error_colour_on_the_same_plate_without_a_warning_stripe(self):
         """A theme carries only values for Files (no CSS): the error banner is told by the token, so that a theme's colours
         reach it, and not by a stripe of its own colour on the left."""

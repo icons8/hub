@@ -4079,6 +4079,7 @@
   "other": "+{count} 語"
  },
  "files.awaiting": "{name} からの返信を待っています…",
+ "files.back": "戻る",
  "files.cancel": "キャンセル",
  "files.cant_image": "ブラウザで画像を表示できませんでした",
  "files.cant_play": "ブラウザでこのファイルを再生できませんでした (形式またはコーデック)",

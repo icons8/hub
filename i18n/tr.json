@@ -4117,6 +4117,7 @@
   "other": "+{count} sözcük"
  },
  "files.awaiting": "{name} adlı oturumun yanıtı bekleniyor…",
+ "files.back": "Geri",
  "files.cancel": "İptal",
  "files.cant_image": "tarayıcı resmi gösteremedi",
  "files.cant_play": "tarayıcı bu dosyayı oynatamadı (biçim ya da kodek)",

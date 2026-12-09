@@ -4120,6 +4120,7 @@
   "other": "+{count} palavras"
  },
  "files.awaiting": "aguardando uma resposta de {name}…",
+ "files.back": "Voltar",
  "files.cancel": "Cancelar",
  "files.cant_image": "o navegador não conseguiu exibir a imagem",
  "files.cant_play": "o navegador não conseguiu reproduzir este arquivo (formato ou codec)",
