@@ -74,6 +74,11 @@ test("the room for the time is the measured width of its text in the time's own 
   assert.match(css, /html\.th-clean\.th-clean-detail \.clean-ago-probe \{[^}]*font: 400 var\(--c-fs-s\)/);
 });
 
+test("the unread dot of a phone row is the list's 3 px in a 20 px box, not a bigger one", () => {
+  assert.match(css, /html\.th-clean\.th-clean-detail #list \.srow > \.dot \{ width: 20px; height: 20px; \}/);
+  assert.doesNotMatch(css, /th-clean-detail #list \.srow > \.dot::before \{ width: 8px/);
+});
+
 test("time words: English by default (AGO), the page's words when given, the count passed to them", () => {
   assert.equal(AGO.now, "now");
   assert.deepEqual([AGO.m(3), AGO.h(4), AGO.d(5)], ["3m", "4h", "5d"]);

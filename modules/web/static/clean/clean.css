@@ -3427,8 +3427,7 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
   /* the status: the end of the second line, one 20 box (the counter, the dot, the wave, the marks) */
   html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued) > :is(.tag, .dot, .glyph:not([data-s="idle"], [data-s="dialog"], [data-task])) {
     position: absolute; inset-inline-end: 84px; bottom: 10px; margin: 0; }
-  html.th-clean.th-clean-detail #list .srow > .dot { width: 20px; height: 20px; }
-  html.th-clean.th-clean-detail #list .srow > .dot::before { width: 8px; height: 8px; }
+  html.th-clean.th-clean-detail #list .srow > .dot { width: 20px; height: 20px; }   /* the 20 box only: the dot in it stays the list's 3 (above), as in every row of the theme */
   html.th-clean.th-clean-detail #list .srow .tag:not(.soft) { height: 20px; min-width: 20px; padding: 0 6px; border-radius: 10px; }
   html.th-clean.th-clean-detail #list .srow .tag:not(.soft)[data-n]::after { font-size: var(--c-fs-s); line-height: 1; }
   /* the header of a group: 44, the chevron, the name, the number of chats, "…" at the end in a 44 touch */
