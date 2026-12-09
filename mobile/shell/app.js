@@ -154,6 +154,8 @@ function whereSheet() {
 // ---- the card above the list
 function say(text, { kind = "error", action = null } = {}) {
   ui.note = text ? { text, kind, action } : null;
+  // the address screen goes with its step of the history: else Android's first back would only take that step
+  if (ui.screen === "address") leaveAddress();
   ui.screen = "list";
   render();
   scrollTo(0, 0);

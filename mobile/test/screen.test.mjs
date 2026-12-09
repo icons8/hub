@@ -137,3 +137,9 @@ test("\"Where is the code?\": a tap inside the sheet (its padding, between the s
   const where = app.match(/function whereSheet\(\)[\s\S]*?\n\}/)?.[0] || "";
   assert.match(where, /outside\(d\.getBoundingClientRect\(\), e\.clientX, e\.clientY\)/);
 });
+
+test("a card that comes while \"By address\" is open closes that screen as its own back does (Android's back is not lost)", () => {
+  const say = app.match(/function say\([\s\S]*?\n\}/)?.[0] || "";
+  assert.match(say, /if \(ui\.screen === "address"\) leaveAddress\(\);/);
+  assert.ok(say.indexOf("leaveAddress()") < say.indexOf("render()"));
+});
