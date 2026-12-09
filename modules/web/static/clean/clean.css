@@ -540,6 +540,8 @@ html.th-clean :is(.settings, .settings-groups) .theme-row .lb { font-size: var(-
 
 /* ---- the "Detailed" list ("Look" setting, clean.js rowDetail): name and time, under it the start of the last message,
    status at the bottom right; the open session is a card. Text comes from data-clean-* via attr(): no nodes added to the row ---- */
+/* the rows of the detailed list from 761 up (a computer): a phone has its own at the end of the file ("Rows of the list on a phone") */
+@media (min-width: 761px) {
 html.th-clean.th-clean-detail #list .srow[data-clean-d] { position: relative; min-height: 40px; }
 html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two] { min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
 /* room for the time — as a margin outside the name: with padding the ellipsis is not drawn, the text would go under the digits */
@@ -575,6 +577,7 @@ html.th-clean.th-clean-detail #list li.has-forks > .srow[data-clean-d][data-clea
 /* the open row of the "Detailed" list: a white plate with the rounding of the hover plate (8, as every row) */
 html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two][aria-current="true"] { background: var(--background); box-shadow: 0 0 0 1px var(--c-line-soft); }
 html.th-clean.th-clean-detail #list .srow[data-clean-d]:not([data-clean-two])[aria-current="true"] { background: var(--c-fill); }
+}
 
 /* all list dots are 3: the black "unread", the gray one in a badge and the red "waiting for you" are one size */
 html.th-clean :is(.fork-toggle, .sgroup-h) .fdot.wants { width: 3px; height: 3px; background: var(--c-alert); }
@@ -3251,12 +3254,14 @@ html.th-clean.th-clean-av #list .bus-srow .nm::before { content: ""; position: a
 /* sleeping — the image is quieter, like the name */
 html.th-clean.th-clean-av #list .srow[data-clean-k]:has(> .glyph:is([data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"])) > .txt::before,
 html.th-clean.th-clean-av #list .srow[data-clean-tile]:has(> .glyph:is([data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"])) .nm::before { opacity: .5; }
+@media (min-width: 761px) {
 /* detailed: a single-line row (no preview) — a 32 tile needs 44, a list with two lines has its own height */
 html.th-clean.th-clean-detail.th-clean-av #list .srow[data-clean-d]:not([data-clean-two], .forks .srow) { min-height: 44px; }
 /* "Hub" (in the group without a title, it has no detailed view) — also 44; the height does not depend on our attributes: the core erases them on every snapshot,
    and if the row became lower for a moment, the list would cut the scroll (see keepList) */
 html.th-clean.th-clean-detail.th-clean-av #list .sgroup.bare { --clean-row-h: 44px; }
 html.th-clean.th-clean-detail.th-clean-av #list .sgroup.bare .srow:not([data-clean-d], .forks .srow) { min-height: 44px; }
+}
 
 /* "Sort by last message": a chat that rises moves the rows under it. The browser's own scroll anchoring then guesses which row to
    hold and sometimes scrolls the list by a few rows; clean.js (holdView) keeps the rows in view itself */
@@ -3344,8 +3349,8 @@ html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) { grid-templat
   min-height: 48px; width: calc(100% - 44px); margin-inline-start: 44px; padding: 6px 8px; }
 /* the mark is at the start, not at the end: the name keeps the whole width of the time (the detailed list takes 28 off it for an
    end mark), so a long name ends in an ellipsis before the time */
-html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav) .nm { margin-inline-end: var(--clean-ago-w, 0px); }
-html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav)::before { top: 9px; inset-inline-end: 8px; }   /* the mark stands at the start, so the end of the row is the time's */
+@media (min-width: 761px) { html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav) .nm { margin-inline-end: var(--clean-ago-w, 0px); } }
+@media (min-width: 761px) { html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav)::before { top: 9px; inset-inline-end: 8px; }   /* the mark stands at the start, so the end of the row is the time's */ }
 html.th-clean.hub-roles #list li[data-f] > .srow > .txt { padding-inline-start: 0; }
 html.th-clean.hub-roles #list li[data-f] > .srow > .txt::before,
 html.th-clean.hub-roles #list li[data-f] > .srow .nm::before,
@@ -3389,4 +3394,67 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
   html.th-clean.in-app .navmenu { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
   html.th-clean.in-app .aside-foot { min-height: calc(56px + env(safe-area-inset-bottom, 0px)); }
   html.th-clean.in-app .nav-pop { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - 140px - env(safe-area-inset-bottom, 0px)) !important; }   /* the menu opens just above ☰ */
+}
+
+/* ---- Rows of the list on a phone (≤760; clean.js makes the list the detailed one there): as in a messenger. A row is 64: the 40 face,
+   the name 16/22 with the time of the last message at its end, under it the start of the last reply 14 and the status at the end
+   of that line; 84 on the end side stay free for the executors button (the same width in every row, with or without it), so the
+   time and the status of all rows stand on one line. The height and the paddings stand on the core's own attributes (li[data-s]),
+   not on our data-clean-*: the core erases those on every snapshot, and a row that is lower for a moment cuts the scroll ---- */
+@media (max-width: 760px) {
+  /* the groups run to the box of the list: the rows keep their 12 inside, the face stands under the first letter of the search field */
+  html.th-clean.th-clean-detail #list .sgroup { margin-inline: -12px; margin-bottom: 8px; }
+  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued) { display: block; position: relative; box-sizing: border-box;
+    min-height: 64px; padding: 10px 84px 10px 12px; border-radius: 0; background: none; box-shadow: none; }
+  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued)::after { display: none; }   /* the twin that held the executors badge's room */
+  html.th-clean.th-clean-detail.th-clean-av #list li:is([data-s], [data-m], [data-f]) > .srow[data-clean-k] { --av: 40px; --av-r: 10px; --av-gap: 12px; --av-left: 0px; --ic: 24px; }
+  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued) > .txt { min-height: 44px; }   /* the face is centered on it */
+  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued) .nm { font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px;
+    color: var(--c-t1); margin-inline-end: calc(var(--clean-ago-w, 8px) * var(--c-rel) + 4px); }
+  /* the time stands on the line of the name, at the end of the text column */
+  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow[data-clean-d]::before { content: attr(data-clean-ago); position: absolute; top: 10px; inset-inline-end: 84px;
+    font: 400 var(--c-fs-s)/var(--c-lh) var(--font); color: var(--c-t2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  /* the second line: the start of the last reply, one line; the status mark stands at its end, so the line stops short of it */
+  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow[data-clean-d] > .txt[data-clean-prev]::after { content: attr(data-clean-prev); display: block; margin-top: 2px; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; font: 400 var(--c-fs-s)/calc(18px * var(--c-rel)) var(--font); letter-spacing: 0; color: var(--c-preview); }
+  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:has(> :is(.tag, .dot, .glyph:not([data-s="idle"], [data-s="dialog"], [data-task]))) > .txt[data-clean-prev]::after { margin-inline-end: calc(28px * var(--c-rel)); }   /* a margin, not a padding: with a padding the ellipsis is not drawn */
+  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:has(> :is(.tag, .dot, .glyph:not([data-s="idle"], [data-s="dialog"], [data-task]))) > .txt .lb { margin-inline-end: calc(28px * var(--c-rel)); }
+  /* the status: the end of the second line, one 20 box (the counter, the dot, the wave, the marks) */
+  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued) > :is(.tag, .dot, .glyph:not([data-s="idle"], [data-s="dialog"], [data-task])) {
+    position: absolute; inset-inline-end: 84px; bottom: 10px; margin: 0; }
+  html.th-clean.th-clean-detail #list .srow > .dot { width: 20px; height: 20px; }
+  html.th-clean.th-clean-detail #list .srow > .dot::before { width: 8px; height: 8px; }
+  html.th-clean.th-clean-detail #list .srow .tag:not(.soft) { height: 20px; min-width: 20px; padding: 0 6px; border-radius: 10px; }
+  html.th-clean.th-clean-detail #list .srow .tag:not(.soft)[data-n]::after { font-size: var(--c-fs-s); line-height: 1; }
+  /* the header of a group: 44, the chevron, the name, the number of chats, "…" at the end in a 44 touch */
+  html.th-clean.th-clean-detail #list .sgroup-hw { display: flex; align-items: center; position: relative; min-height: 44px; padding-inline: 8px 0; }
+  html.th-clean.th-clean-detail #list .sgroup-h { flex: 1 1 auto; box-sizing: border-box; height: 44px; padding: 0 52px 0 4px; gap: 8px; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+  html.th-clean.th-clean-detail #list .sgroup-h .chev { display: inline-block; width: 16px; height: 16px; -webkit-mask-size: 16px; mask-size: 16px; }
+  html.th-clean.th-clean-detail #list .sgroup-h .gcount { display: inline; height: auto; padding: 0; background: none; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t3); }
+  html.th-clean.th-clean-detail #list .gmore { top: 0; inset-inline-end: 4px; width: 44px; height: 44px; }
+  /* the executors: a 28 plate with the number and the chevron at the end of the row, a 44 × 44 touch (8 more on every side) */
+  html.th-clean.th-clean-detail #list li.has-forks > .fork-toggle { position: absolute; top: 50%; bottom: auto; transform: translateY(-50%); inset-inline-end: 8px; box-sizing: border-box;
+    height: 28px; min-width: 28px; padding: 0 8px; gap: 2px; border-radius: 8px; background: var(--c-fill); opacity: 1; color: var(--c-t2); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
+  html.th-clean.th-clean-detail #list li.has-forks > .fork-toggle::after { content: ""; position: absolute; inset: -8px; }
+  html.th-clean.th-clean-detail #list .fork-toggle .n { display: inline; }
+  html.th-clean.th-clean-detail #list .fork-toggle .chev { width: 16px; height: 16px; -webkit-mask-size: 16px; mask-size: 16px; translate: none; }
+  html.th-clean.th-clean-detail #list .fork-toggle:is(.wants, :has(.fdot.wants)) { background: var(--c-alert-soft); color: var(--destructive); }
+  /* a row open in the chat is no selection on a list that is a screen of its own */
+  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow[aria-current="true"] { background: none; box-shadow: none; }
+  html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued):active { background: var(--c-fill); }
+  /* an executor under its agent: no face of its own (by roles — the status mark), the text starts where its agent's text does (12 + the 40 face + 12);
+     its second line is the caption of the status (or the last reply of a task handed in) */
+  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) { min-height: 56px; width: 100%; margin: 0; padding: 6px 84px 6px 96px; }   /* 96: the text of the agent (12 + 40 + 12) + the 20 mark + 12 */
+  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) > .txt { min-height: 0; padding-inline-start: 0; }
+  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) > .txt::after { display: none; }
+  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) .lb { margin-top: 2px; font: 400 var(--c-fs-s)/calc(18px * var(--c-rel)) var(--font); }
+  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]::before { top: 6px; }
+  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) > :is(.tag, .dot, .glyph:not([data-s="idle"], [data-s="dialog"], [data-task])) { bottom: 6px; }
+  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) > .glyph[data-task] { position: absolute; inset-inline-start: 64px; top: 7px; width: 20px; height: 20px; margin: 0; order: 0; }
+  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) > .glyph[data-task]:not([data-task="working"])::before { width: 20px; height: 20px; -webkit-mask-size: 20px; mask-size: 20px; }
+  html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow:not(.nav, .queued) > .glyph[data-task="working"] { top: 15.5px; inset-inline-start: 66px; width: 15px; height: 3px; }
+  /* without roles an executor keeps its face, a smaller one, and the shift of its list under the agent */
+  html.th-clean.th-clean-detail.th-clean-av:not(.hub-roles) #list .forks li[data-f] > .srow[data-clean-k] { --av: 32px; --av-r: 8px; --ic: 20px; }
+  html.th-clean.th-clean-detail:not(.hub-roles) #list .forks li[data-f] > .srow:not(.nav, .queued) { min-height: 56px; }
+  html.th-clean.th-clean-detail:not(.hub-roles) #list .forks li[data-f] > .srow:not(.nav, .queued) > .txt { min-height: 36px; }
 }

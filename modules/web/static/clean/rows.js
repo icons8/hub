@@ -70,14 +70,14 @@ export function liveLine(s, caption) {
 
 // what to draw in the row: preview, time, full path for the tooltip; null — the row stays compact. `said` — liveLine of the session:
 // it replaces the start of the last result, which a working or waiting session has not got (or has an old one)
-// `locale` — the page's language for the time
-export function detailOf(s, now, words, said = "", locale) {
+// `locale` — the page's language for the time; `hubTime` — the "Hub" row shows its time too (the phone's list, where every row has one)
+export function detailOf(s, now, words, said = "", locale, hubTime = false) {
   if (!s) return null;
   // an unread answer to the owner ("Answered you" in "Now") shows the answer itself, not a later result sent on its own
   // (the same rule as answered() and leadLine in js/sidebar.js)
   const reply = s.unread && (s.owner_reply || 0) > (s.seen || 0) && s.owner_reply !== s.owner_out ? s.reply_head : "";
   const prev = flat(said || reply || s.out_head || s.gist?.text);
-  if (s.kind === "hub") return { prev, ago: "", cwd: "" };   // "Hub": a preview like everyone's; it is always online — no time (but on a phone), its own tooltip
+  if (s.kind === "hub") return { prev, ago: hubTime ? agoText(s, now, words, locale) : "", cwd: "" };   // "Hub": a preview like everyone's; it is always online — no time (but on a phone), its own tooltip
   return { prev, ago: agoText(s, now, words, locale), cwd: s.cwd || "" };
 }
 

@@ -28634,6 +28634,41 @@ class CleanTheme(PageInChrome):
     def test_the_time_of_a_row_is_a_messengers_on_a_computer(self):
         self.check_the_time_of_a_row_is_a_messengers([{"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": '{"detail":true}'}}, self.go("#/s/fresh")])
 
+    def test_the_time_of_a_row_is_a_messengers_on_a_phone(self):
+        self.check_the_time_of_a_row_is_a_messengers([{"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, self.CLEAN, self.go("#/sessions")])
+
+    def test_on_a_phone_a_row_is_two_lines_with_its_time_and_status_on_one_line_and_executors_in_a_touch_plate(self):
+        # owner decision (09.12, mobile mockup, point 5): a row is 64, the face 40, the name with the time at its end, the start of the
+        # last reply under it, the status at the end of that line, the executors in a 28 plate with a 44 touch; the list is the detailed
+        # one on a phone whatever the "Detailed session list" option says. The height stands on the core's own attributes
+        self.rows_stand()
+        probe = ("(() => { const prev = document.querySelector('#list li[data-s=fresh] > .srow > .txt').dataset.cleanPrev || '';"
+                 " const rows = [...document.querySelectorAll('#list li[data-s] > .srow')], one = (s) => document.querySelector(s);"
+                 " const li = one('#list li.has-forks'), row = li.querySelector(':scope > .srow'), tog = li.querySelector(':scope > .fork-toggle');"
+                 " const stripped = rows.map((r) => { const d = r.dataset.cleanD, c = r.dataset.cleanTwo; delete r.dataset.cleanD; delete r.dataset.cleanTwo;"
+                 " const h = r.getBoundingClientRect().height; r.dataset.cleanD = d || ''; if (c) r.dataset.cleanTwo = c; return h; });"
+                 " const tr = tog.getBoundingClientRect(), rr = row.getBoundingClientRect(), face = getComputedStyle(row.querySelector(':scope > .txt'), '::before');"
+                 " const mark = row.querySelector(':scope > .dot, :scope > .tag, :scope > .glyph:not([data-s=\"idle\"]):not([data-s=\"dialog\"])');"
+                 " const ago = getComputedStyle(row, '::before');"
+                 " return JSON.stringify({ detail: document.documentElement.classList.contains('th-clean-detail'), heights: stripped.map(Math.round),"
+                 " tog: [Math.round(tr.height), Math.round(rr.right - tr.right), getComputedStyle(tog, '::after').inset], face: [face.width, face.height],"
+                 " end: getComputedStyle(row).paddingRight, agoEnd: ago.insetInlineEnd, agoPos: ago.position,"
+                 " markEnd: mark ? Math.round(rr.right - mark.getBoundingClientRect().right) : null, prev: prev }); })()")
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, self.CLEAN, self.go("#/sessions"),
+                        {"until": "document.querySelectorAll('#list li[data-s] > .srow[data-clean-d]').length > 3 && !!document.querySelector('#list li.has-forks')", "ms": 8000},
+                        {"sleep": 500}, {"eval": probe}, {"touch": False})
+        d = json.loads(got[-2]["eval"])
+        self.assertTrue(d["detail"], d)
+        self.assertTrue(all(h >= 64 for h in d["heights"]), d)   # no data-clean-* on the row: still 64
+        self.assertEqual(d["tog"][0], 28, d)
+        self.assertEqual(d["tog"][1], 8, d)
+        self.assertEqual(d["tog"][2], "-8px", d)   # 28 + 8 + 8: a 44 touch
+        self.assertEqual([round(float(x.removesuffix("px"))) for x in d["face"]], [40, 40], d)
+        self.assertEqual((d["end"], d["agoEnd"], d["agoPos"]), ("84px", "84px", "absolute"), d)
+        if d["markEnd"] is not None:
+            self.assertEqual(d["markEnd"], 84, d)   # the status stands on the time's edge
+        self.assertTrue(d["prev"], d)
+
     def test_the_list_scroll_bar_sits_on_the_panels_edge_and_the_rows_keep_the_same_margin_on_both_sides(self):
         # the scroll bar was 12 inside the panel (its padding) with the rows 12 further in: it hung in the air. The list reaches the edge
         # and keeps the padding itself: the bar is on the edge, the rows end as far from it as they start from the left edge

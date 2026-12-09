@@ -652,6 +652,10 @@ export default function register(hub, core = {}) {
   const recent = () => on() && !!hub.option?.("recent");
   hub.addOrder((group, rows) => (recent() ? byRecent(rows) : rows));
   const WORDS = { now: T("web.clean.ago_now", AGO.now) };   // the only word of the row's time: a working session. The rest is the clock, the weekday, the date (rows.js agoText)
+  // a phone (the same width the theme's phone rules use): the list is the detailed one there whatever the option says — a row of
+  // two lines with the last reply and the time, as in a messenger — and "Hub" has its time like everyone
+  const phoneMq = matchMedia("(max-width: 760px)");
+  const phone = () => phoneMq.matches;
   const rowName = (r) => {
     const nm = r.querySelector(".nm");
     const text = [...(nm?.childNodes || [])].filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).filter(Boolean).pop();
@@ -676,7 +680,7 @@ export default function register(hub, core = {}) {
     const ix = sessions(), now = Date.now() / 1000, firstRow = document.querySelector("#list .sgroup.bare .srow");
     for (const r of rows) {
       const s = rowSession(r, ix, firstRow);
-      const d = detailOf(s, now, WORDS, liveLine(s, captionOf(r)), hub.locale);
+      const d = detailOf(s, now, WORDS, liveLine(s, captionOf(r)), hub.locale, phone());
       if (!d) { if (r.dataset.cleanD) clearDetail(r); continue; }
       const txt = r.querySelector(":scope > .txt"), prev = pausedPrev(r.dataset.cleanPause, d.prev);   // paused by a limit: "Paused · " before the preview
       put(r, "cleanD", "1"); put(r, "cleanTip", d.cwd); put(r, "cleanAgo", d.ago); put(r, "cleanTwo", prev || r.parentElement?.classList.contains("has-forks") ? "1" : "");   // executors: "N ›" lives at the bottom right, so the row is two-line even without a preview
@@ -845,7 +849,7 @@ export default function register(hub, core = {}) {
   const APPLE_EMOJI = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || "");
   const usageBars = () => on() && !!hub.option?.("usage");
   const detailClass = () => {   // the theme's options, only while it is chosen: other themes see no foreign classes on <html>
-    document.documentElement.classList.toggle("th-clean-detail", on() && !!hub.option?.("detail"));
+    document.documentElement.classList.toggle("th-clean-detail", on() && (!!hub.option?.("detail") || phone()));
     document.documentElement.classList.toggle("th-clean-apple-emoji", on() && APPLE_EMOJI);
     document.documentElement.classList.toggle("th-clean-av", on() && !!hub.option?.("avatars"));
     document.documentElement.classList.toggle("th-clean-recent", on() && !!hub.option?.("recent"));
@@ -857,6 +861,7 @@ export default function register(hub, core = {}) {
   };
   detailClass();
   addEventListener("hub-redraw", () => { detailClass(); sweep(); });
+  phoneMq.addEventListener("change", () => { detailClass(); sweep(); });
   setInterval(() => { if (on()) rowDetail(); }, 20000);   // minutes pass even without a core redraw
   // the edits first, then what reads the layout (the scroll of the list and the feed, the rows in view): a read after an
   // edit makes the browser lay the page out, so one pass lays it out once, not after every edit

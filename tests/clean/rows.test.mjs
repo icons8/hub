@@ -66,7 +66,7 @@ test("clean.js takes the working word from the catalog (web.clean.ago_now) with 
   assert.match(js, /import \{[^}]*\bAGO\b[^}]*\} from "\.\/rows\.js"/);
   assert.match(js, /now: T\("web\.clean\.ago_now", AGO\.now\)/);
   assert.doesNotMatch(js, /web\.clean\.ago_[mhd]\b/, "no minutes, hours, days: the time is the clock, the weekday, the date");
-  assert.match(js, /detailOf\(s, now, WORDS, liveLine\(s, captionOf\(r\)\), hub\.locale\)/);
+  assert.match(js, /detailOf\(s, now, WORDS, liveLine\(s, captionOf\(r\)\), hub\.locale, phone\(\)\)/);
 });
 
 test("the row finds its session by the shown name, a child under its parent too, but never by a guess", () => {
@@ -79,7 +79,7 @@ test("the row finds its session by the shown name, a child under its parent too,
   assert.equal(sessionFor("nope", list), null);
 });
 
-test("what a row shows: the hub has the preview but no time an empty chat has no second line, the full path goes to the tooltip", () => {
+test("what a row shows: the hub has the preview but no time (on a phone it has), an empty chat has no second line, the full path goes to the tooltip", () => {
   const s = { name: "flash", kind: "work", state: "idle", since: NOW - 120, cwd: "/u/dev/p/.claude/worktrees/flash-fix", out_head: "Fixed **the flash** on reload…" };
   assert.deepEqual(detailOf(s, NOW, AGO, "", EN), { prev: "Fixed the flash on reload", ago: "7:58 AM", cwd: s.cwd });
   assert.deepEqual(detailOf(s, NOW, WORDS, "", "de"), { prev: "Fixed the flash on reload", ago: "07:58", cwd: s.cwd }, "the clock is the page's language's");
@@ -92,6 +92,7 @@ test("what a row shows: the hub has the preview but no time an empty chat has no
   assert.equal(detailOf({ ...ans, seen: 7 }, NOW, AGO).prev, "Fixed the flash on reload", "the answer read: the last result");
   assert.equal(detailOf({ ...ans, owner_out: 7 }, NOW, AGO).prev, "Fixed the flash on reload", "the answer is the last result: its own line");
   assert.deepEqual(detailOf({ ...s, kind: "hub" }, NOW, AGO, "", EN), { prev: "Fixed the flash on reload", ago: "", cwd: "" });
+  assert.deepEqual(detailOf({ ...s, kind: "hub" }, NOW, AGO, "", EN, true), { prev: "Fixed the flash on reload", ago: "7:58 AM", cwd: "" }, "on a phone every row has its time, the hub's too");
   assert.equal(detailOf(null, NOW, AGO), null);
 });
 
