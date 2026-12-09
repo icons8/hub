@@ -84,6 +84,7 @@ test("a swipe's release: back, open, or a full swipe that asks at once", () => {
   assert.equal(release(-w / 2 - 1, w), "ask");
   assert.equal(release(-REVEAL + 20, w, 0.8), "close", "a quick flick to the right closes an open row");
   assert.equal(release(-REVEAL + 20, w, 0.1), "open", "a slow drag back a little leaves it open");
+  assert.equal(release(-250, 390, 1.0), "close", "a flick to the right closes even from past half the row");
 });
 
 test("Android: one row selected at a time; a tap on it ends the selection", () => {

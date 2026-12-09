@@ -19,11 +19,11 @@ export function offset(dx, wasOpen) {
 }
 
 // what the release does: "ask" — a full swipe (past half the row) asks at once, as Mail does; "open" — the button stays
-// shown; "close". A quick flick counts by its speed (px/ms, negative — to the left), either way: a flick to the right
-// closes an open row even if it is still mostly open
+// shown; "close". A quick flick counts by its speed (px/ms, negative — to the left), either way, and comes first: a
+// flick to the right closes the row wherever the finger let go, past half of it too
 export function release(off, width, speed = 0) {
-  if (off < -width / 2) return "ask";
   if (speed > 0.5) return "close";
+  if (off < -width / 2) return "ask";
   if (off < -REVEAL / 2 || speed < -0.5) return "open";
   return "close";
 }
