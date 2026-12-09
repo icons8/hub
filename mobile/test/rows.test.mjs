@@ -161,3 +161,14 @@ test("Android: while selecting, a tap on another row moves the selection, a tap 
   tap(l.row.b.face);
   assert.equal(l.ui.selected, "");
 });
+
+test("iOS: a quick flick to the right closes an open row", () => {
+  const l = list("ios");
+  swipeLeft(l.row.a.face);
+  const face = l.row.a.face;
+  face.fire("pointerdown", { clientX: 200, clientY: 30 });
+  for (const x of [210, 220, 230]) { mock.timers.tick(16); face.fire("pointermove", { clientX: x, clientY: 30 }); }
+  face.fire("pointerup", { clientX: 230, clientY: 30 });
+  assert.ok(!l.row.a.li.classList.contains("open"));
+  assert.equal(face.style.transform, "");
+});
