@@ -285,6 +285,7 @@ const GET_HUB_URL = "https://github.com/icons8/hub#readme";
 function render() {
   const app = document.getElementById("app");
   app.dataset.screen = ui.screen;
+  rows.forget();   // the rows are drawn anew: the open one is gone with the old
   app.replaceChildren(...(ui.screen === "address" ? addressForm() : list()));
   if (ui.screen === "address") {
     document.getElementById("local").addEventListener("submit", submitAddress);

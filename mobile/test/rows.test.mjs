@@ -125,3 +125,14 @@ test("iOS: the click a swipe's own touch ends with still opens nothing", () => {
   l.row.a.face.fire("click");
   assert.deepEqual(l.did, []);
 });
+
+test("iOS: after the list is drawn anew (a card came, back from \"By address\") the first tap is not spent", () => {
+  for (const on of ["a", "b"]) {
+    const l = list("ios");
+    swipeLeft(l.row.a.face);
+    l.render();   // the open row leaves the page with the rest
+    mock.timers.tick(300);
+    tap(l.row[on].face);
+    assert.deepEqual(l.did, [`open ${on}`], on);
+  }
+});

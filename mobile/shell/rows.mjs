@@ -41,6 +41,8 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
     face.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       delete face.dataset.eaten;
+      // the list drawn anew (a card came, back from "By address") took the open row off the page: nothing is open
+      if (openLine && !openLine.isConnected) openLine = null;
       // a tap anywhere while another row is open only closes it
       if (openLine && openLine !== li) { closeRow(openLine); eat(face); return; }
       g = { x: e.clientX, y: e.clientY, t: e.timeStamp, open: li.classList.contains("open"), ax: "", off: 0, id: e.pointerId };

@@ -121,3 +121,8 @@ test("every icon the shell draws is one of its Forma set", () => {
   const screen = fs.readFileSync(path.join(here, "..", "shell", "screen.mjs"), "utf8");
   for (const [, name] of screen.matchAll(/icon: "([a-z]+)"/g)) assert.ok(ICONS.includes(name), name);
 });
+
+test("the list drawn anew forgets the row that was open: it left the page", () => {
+  const render = app.match(/function render\(\)[\s\S]*?\n\}/)?.[0] || "";
+  assert.ok(render.indexOf("rows.forget()") >= 0 && render.indexOf("rows.forget()") < render.indexOf("replaceChildren"));
+});
