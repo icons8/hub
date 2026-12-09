@@ -14,7 +14,7 @@ import { $, el, icon } from "./dom.js";
 import { render } from "./state.js";
 import { banner } from "./api.js";
 import { copyText } from "./markdown.js";
-import { REACTIONS, emojiBtn, react, reactOn, replyTo } from "./feed.js";
+import { reactionSet, emojiBtn, react, reactOn, replyTo } from "./feed.js";
 import { t } from "./i18n.js";
 
 const GAP = 8;
@@ -112,7 +112,7 @@ function build(p) {
   }
   if (p.react && reactOn()) {
     const box = el("span", "qb-reactions");
-    for (const e of REACTIONS) {
+    for (const e of reactionSet()) {
       const b = emojiBtn("react-pick qb-react", e, t("web.feed.react_pick", { emoji: e }));
       b.addEventListener("click", async () => {
         hide();

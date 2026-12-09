@@ -499,6 +499,11 @@ function copyBtn(text) {
 // module (under "Modules", off by default): without it there are no badges and no "Reaction" button — the feed is as before
 export const reactOn = () => (S.snap.features || []).includes("reactions");
 export const REACTIONS = ["👍", "✅", "👀", "❤️", "🙏"];
+// the set the owner picks from: the hub's own (hub.json reactions.emojis, the snapshot's reactions.emojis), else the core's
+export const reactionSet = () => {
+  const own = (S.snap.reactions || {}).emojis;
+  return Array.isArray(own) && own.length ? own : REACTIONS;
+};
 const RECEIPTS = ["👀", "👍"];   // what the core puts under the owner's own message (REACT_SEEN, REACT_ANSWERED)
 const badgeOf = (it) => {
   const b = ((S.snap.reactions || {}).badges || {})[it.kind === "in" ? it.id : String(it.seq)];
@@ -518,6 +523,8 @@ export function emojiBtn(cls, emoji, title) {
 export async function react(session, target, emoji, quote, part = false) {
   const r = await post("/api/react", { session, target: String(target), emoji, quote, ...(part ? { part: true } : {}) });
   if (r.error) banner(r.error);
+  // a plugin hears the owner's reaction set on the page (hub.on("reaction"), Plugin API 1.45): an urgent one wakes the session
+  else dispatchEvent(new CustomEvent("hub-reacted", { detail: { session, target: String(target), emoji, quote: quote || "" } }));
   return !r.error;
 }
 // the core's 👍 under the owner's message leads to the row that answered it (reactions.links), in this feed only
@@ -555,7 +562,7 @@ function reactions(it, target, quote) {
     // wraps the time row on a phone. Classic only: Clean hides it (clean.css), there an own message carries the badge alone
     if (answer) box.append(reactBtn(target));
   }
-  for (const e of open ? REACTIONS : []) {
+  for (const e of open ? reactionSet() : []) {
     const b = emojiBtn("react-pick", e, e === cur ? t("web.feed.react_remove") : t("web.feed.react_pick", { emoji: e }));
     b.setAttribute("aria-pressed", String(e === cur));
     b.addEventListener("click", () => set(e === cur ? "" : e));

@@ -687,3 +687,41 @@ mark.fs-hit.fs-cur { background: color-mix(in oklch, var(--warning) 75%, transpa
 .hubth-svc pre { margin: var(--space-1) 0 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; max-height: 14em; overflow: auto; }
 @media (max-width: 760px), (pointer: coarse) { .hubth-m { max-width: 100%; } }
 @media (pointer: coarse) { .hubth-svc .linkbtn { padding: var(--space-2) 0; } }
+
+/* the message menu on a touch screen (js/msgmenu.js, html.msg-touch): no buttons under the messages — a long press opens
+   the menu, a swipe to the left replies; the browser's own selection and callout stay off a message, "Copy" takes it whole */
+html.msg-touch .feed .row :is(.copy-btn, .reply-btn, .reply-btn-bottom, .react-add) { display: none !important; }
+html.msg-touch .feed .row[data-key]:not(.tool) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: pan-y pinch-zoom; }
+html.msg-touch .feed .row[data-key]:not(.tool) :is(.tbl, pre) { -webkit-user-select: text; user-select: text; touch-action: auto; }
+.msg-menu { position: fixed; inset: 0; z-index: var(--z-dialog, 40); padding: max(var(--space-2), env(safe-area-inset-top)) var(--space-4) max(var(--space-2), env(safe-area-inset-bottom)); }
+.msg-menu .mm-shade { position: absolute; inset: 0; background: rgb(0 0 0 / 0.4); opacity: 0; transition: opacity var(--dur-dialog) var(--ease-out); }
+.msg-menu .mm-lift { position: fixed; box-sizing: border-box; margin: 0; padding: 0; overflow: hidden; border-radius: 16px; background: var(--background); max-width: none;
+  box-shadow: var(--shadow-lift); opacity: 0; transform: scale(0.98); transition: opacity var(--dur-dialog) var(--ease-out), transform var(--dur-dialog) var(--ease-out); }
+.msg-menu .mm-card { pointer-events: none; margin: 0; }
+.msg-menu .mm-lift.mm-own { background: transparent; box-shadow: none; }   /* the owner's own bubble is the card itself */
+.feed .row.mm-held { visibility: hidden; }   /* lifted: only its card is seen */
+.msg-menu :is(.mm-react, .mm-items) { position: fixed; background: var(--popover, var(--card)); color: var(--foreground); box-shadow: var(--shadow-lift);
+  opacity: 0; transform: scale(0.96); transition: opacity var(--dur-dialog) var(--ease-out), transform var(--dur-dialog) var(--ease-out); }
+.msg-menu .mm-react { display: flex; padding: var(--space-1); border-radius: var(--radius-pill); transform-origin: bottom center; }
+.msg-menu .mm-emoji { width: 44px; height: 44px; display: grid; place-content: center; border: 0; border-radius: var(--radius-pill); background: transparent; font: var(--text-xl)/1 var(--font); }
+.msg-menu .mm-emoji .react-emoji { width: 28px; height: 28px; }
+.msg-menu .mm-emoji[aria-pressed="true"] { background: var(--muted); }
+.msg-menu .mm-items { display: grid; min-width: 220px; max-width: calc(100vw - 2 * var(--space-4)); padding: var(--space-1) 0; border-radius: 16px; transform-origin: top center; transition-delay: 40ms; }
+.msg-menu .mm-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 44px; padding: 0 var(--space-4);
+  border: 0; background: transparent; color: inherit; font: var(--text-md)/1.3 var(--font); text-align: start; }
+.msg-menu .mm-item .icon { width: 24px; height: 24px; flex: none; }
+.msg-menu .mm-svg { display: inline-block; background: currentColor; -webkit-mask: var(--mm-icon) center / contain no-repeat; mask: var(--mm-icon) center / contain no-repeat; }
+.msg-menu .mm-item:active, .msg-menu .mm-emoji:active { background: var(--muted); }
+.msg-menu .mm-item:focus-visible, .msg-menu .mm-emoji:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.msg-menu.on .mm-shade, .msg-menu.on :is(.mm-lift, .mm-react, .mm-items) { opacity: 1; transform: none; }
+.msg-menu.off .mm-shade, .msg-menu.off :is(.mm-lift, .mm-react, .mm-items) { opacity: 0; transition-duration: var(--dur-fast); transition-delay: 0ms; }
+.msg-menu.still *, .msg-menu.still { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .msg-menu *, .feed .row .mm-swiping, .feed .row .mm-swipe { transition: none !important; } }
+/* the swipe to reply: the message follows the finger, the reply sign grows at the right edge, full at the threshold */
+html.msg-touch .feed .row[data-key] { position: relative; }
+.feed .row .mm-swiping { transition: none; }
+.feed .row > .b:not(.mm-swiping) { transition: transform var(--dur-dialog) var(--ease-out); }
+.feed .row .mm-swipe { position: absolute; inset-inline-end: var(--space-2); top: 50%; width: 36px; height: 36px; margin-top: -18px; display: grid; place-content: center;
+  border-radius: var(--radius-pill); background: var(--muted); color: var(--foreground); opacity: var(--mm-pull, 0); transform: scale(calc(0.6 + 0.4 * var(--mm-pull, 0))); pointer-events: none; }
+.feed .row .mm-swipe.armed { color: var(--primary); }
+.feed .row .mm-swipe .icon { width: 20px; height: 20px; }

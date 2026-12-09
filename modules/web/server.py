@@ -143,6 +143,23 @@ def live_extension(name, ext):
     return not set(ext) <= {"enabled", "disabled"} or os.path.isfile(os.path.join(BUNDLED, str(name), "hub-plugin.json"))
 
 
+REACTION_SET_MAX = 8   # the row of reactions of a message menu holds this many on a phone
+
+
+def reaction_set(cfg):
+    """{"emojis": [...]} — the hub's own reactions to pick from (hub.json reactions.emojis: a list of short strings,
+    duplicates dropped, at most REACTION_SET_MAX); {} when it is not set or holds nothing usable: the page offers the
+    core's set."""
+    own = (cfg.get("reactions") or {}).get("emojis") if isinstance(cfg.get("reactions"), dict) else None
+    if not isinstance(own, list):
+        return {}
+    out = []
+    for e in own:
+        if isinstance(e, str) and 0 < len(e.strip()) <= 16 and e.strip() not in out:
+            out.append(e.strip())
+    return {"emojis": out[:REACTION_SET_MAX]} if out else {}
+
+
 def query_number(q, key, default, kind=int):
     """A number from the URL (parse_qs); unreadable or infinite gives default: a malformed link gets a response, not a
     dropped connection."""
@@ -1946,8 +1963,9 @@ class Web:
                 "hub_title": cfg.get("title") or self.instance_name() or i18n.tr(lang, "web.hub.default_title"),
                 "hub_name": cfg.get("title") or self.instance_name() or "",   # the hub row's label: "Hub" + name
                 # the Reactions module: when off there are no icons; up to which event it is answered (taken) is always
-                # present: collapsing the answered is a page checkbox, not the module
-                "reactions": (snap.get("reactions") or {}) if reactions_on(cfg)
+                # present: collapsing the answered is a page checkbox, not the module. emojis — the hub's own set to pick
+                # from (hub.json reactions.emojis), only when set: without it the page offers the core's
+                "reactions": {**(snap.get("reactions") or {}), **reaction_set(cfg)} if reactions_on(cfg)
                 else {"taken": (snap.get("reactions") or {}).get("taken") or {}},
                 "directions": directions, "direction_tasks": self.direction_tasks(directions),
                 # the list by roles (hub.json sidebar.roles, off by default; js/roles.js): one word "agent", executors

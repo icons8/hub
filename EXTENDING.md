@@ -1433,6 +1433,31 @@ document.addEventListener("contextmenu", (e) => {
 });
 ```
 
+**The message menu on a touch screen (API 1.45)**, when `hub.capabilities.messageMenu === 1`. On a phone (the Hub app, or a
+narrow window under a finger) the feed shows no buttons under its messages; the page sets `html.msg-touch` then. A long
+press on a message dims the page, lifts the message and shows the hub's reactions above it (hub.json
+`reactions.emojis`, up to 8; without it the core's set; none while the "Reactions" module is off or on the owner's own
+message) and the core's Reply and Copy below it; a swipe to the left replies. A tap on the dimmed page, the system
+"back" or Esc closes it. A plugin hides its own buttons under the messages in `html.msg-touch` and puts its action into
+the menu:
+
+- `hub.addMessageAction({ id, label, icon?, order?, run(message, row) })` adds an item after the core's ones. `label` is a
+  string or `(message, row) => string | null` (`null`: no item for that message); `icon` is a hub icon name (`"star"`)
+  or an `.svg` file of the plugin (painted in the text's color), also a function; `message` is `hub.messageAt(row)`,
+  `row` the feed row. The same `id` again replaces the item;
+- `hub.on("reaction", fn)` calls `fn({ session, target, emoji, quote })` after the owner set a reaction on the page (an
+  empty `emoji` took it off), whatever set it: the menu, the selection bar, the reactions under a message.
+
+On a mouse screen nothing changes: the menu does not open, the buttons stay.
+
+```js
+if (hub.capabilities.messageMenu === 1) hub.addMessageAction({
+  id: "pin", icon: "pin.svg",
+  label: (m) => (m.target ? (isPinned(m.target) ? "Unpin" : "Pin") : null),
+  run: (m) => togglePin(m),
+});
+```
+
 **The card a link leads to (API 1.43)**: a card's number in a session's text (`q123`) is a link while the hub keeps the card
 (`a.card-ref`, with `data-card`). `hub.cardAt(node)` tells a plugin which card a link is, so the plugin can open the card
 its own way (a panel of its own, a gallery of questions). `node` is the link or anything inside it; the result is a frozen

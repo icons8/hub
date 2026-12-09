@@ -121,6 +121,14 @@
 //   (a.card-ref) or anything inside it; → { id: "q123", session, title, state: "open"|"answered"|"closed", answer } or null.
 //   The core adds no handler: a plugin listens to the click (capture) and, when it opens the card itself, calls
 //   preventDefault — then the page does not go to the card; else the link works as before. To check: hub.capabilities.cardAt === 1.
+//   1.45: the message menu on a touch screen (the phone app, a narrow window under a finger; html.msg-touch is set then):
+//   a long press on a feed message dims the page, lifts the message and shows the hub's reactions above it and the
+//   core's Reply and Copy below; a swipe to the left replies. The feed's buttons under the messages are hidden then — a
+//   plugin hides its own under html.msg-touch. hub.addMessageAction({ id, label, icon?, order?, run(message, row) }) adds
+//   an item after the core's: label is a string or (message, row) => string|null (null: no item for that message),
+//   icon a hub icon name ("star") or an .svg file of the plugin, also a function; message is hub.messageAt(row), row the
+//   feed row. hub.on("reaction", fn) — fn({ session, target, emoji, quote }) after the owner set a reaction on the page
+//   (an empty emoji took it off). To check: hub.capabilities.messageMenu === 1.
 import { el, icon, kit } from "./dom.js";
 import { inputBox } from "./inputbox.js";
 import { dictateButton, dictable, fieldMic } from "./dictate.js";
@@ -132,6 +140,7 @@ import { clock } from "./clock.js";
 import { isOpen, setOpen } from "./fold.js";
 import { messageOf } from "./feed.js";
 import { cardAt } from "./markdown.js";
+import { addMessageAction } from "./msgmenu.js";
 
 export const SLOTS = {
   "sidebar.header": "the sidebar header: in the hub row, at the right edge",
@@ -241,7 +250,7 @@ function problem(name, text, err) {
 const api = (name, base = `/ext/${name}/`, builtIn = false) => ({
   api: S.snap?.plugin_api || "1.1",
   // what the page can do (1.28): name → version; no name means no capability (on an old core the field itself is absent)
-  capabilities: Object.freeze({ clock: 1, composerTransport: 1, composerLeading: 1, views: 1, viewToolbar: 1, openSettings: 1, receipt: 1, banner: 1, subgroups: 1, dictate: 1, sidebar: 1, inputRecord: 1, messageAt: 1, viewBadge: 1, themeOptions: 1, viewSearch: 1, cardAt: 1, asidePanel: 1 }),
+  capabilities: Object.freeze({ clock: 1, composerTransport: 1, composerLeading: 1, views: 1, viewToolbar: 1, openSettings: 1, receipt: 1, banner: 1, subgroups: 1, dictate: 1, sidebar: 1, inputRecord: 1, messageAt: 1, viewBadge: 1, themeOptions: 1, viewSearch: 1, cardAt: 1, asidePanel: 1, messageMenu: 1 }),
   addView(v) {
     if (!ID.test(v.id || "")) return problem(name, t("web.ext.bad_view_id"));
     const previous = views.get(v.id);
@@ -309,6 +318,11 @@ const api = (name, base = `/ext/${name}/`, builtIn = false) => ({
     queueMicrotask(() => { optionsQueued = false; dispatchEvent(new Event("hub-options")); });   // an open "Look" shows it
   },
   option: (key) => optionValue(name, key),
+  // 1.45: an item of the message menu (a long press on a touch screen, js/msgmenu.js), after the core's own
+  addMessageAction(a) {
+    const bad = addMessageAction(name, base, a);
+    if (bad) problem(name, t("web.ext.message_action_needs"));
+  },
   addCommand(cmd) {
     const bad = addCommand(name, cmd);
     if (bad) problem(name, bad);
@@ -321,6 +335,11 @@ const api = (name, base = `/ext/${name}/`, builtIn = false) => ({
       const changed = (e) => { try { fn({ ...e.detail }); } catch (err) { problem(name, t("web.ext.sidebar_failed"), err); } };
       addEventListener("hub-sidebar-changed", changed);
       return () => removeEventListener("hub-sidebar-changed", changed);
+    }
+    if (event === "reaction" && typeof fn === "function") {   // 1.45: the owner set a reaction on the page
+      const heard = (e) => { try { fn({ ...e.detail }); } catch (err) { problem(name, t("web.ext.reaction_failed"), err); } };
+      addEventListener("hub-reacted", heard);
+      return () => removeEventListener("hub-reacted", heard);
     }
     if (event !== "views" || typeof fn !== "function") return () => {};
     if (!viewListeners.size) viewsSignature = JSON.stringify(publicViews());
