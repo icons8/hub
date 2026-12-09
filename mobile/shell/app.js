@@ -129,8 +129,15 @@ function render(note = "", action = "") {
   app.replaceChildren(...(hubs.length ? list(hubs, note, action) : welcome(note, action)));
   document.getElementById("local").addEventListener("submit", (e) => {
     e.preventDefault();
-    const r = addAddress(load(localStorage), document.getElementById("addr").value);
-    if (r.error) return render(r.error === "exists" ? t("mobile.shell.err_exists") : t("mobile.shell.address_err"));
+    const typed = document.getElementById("addr").value;
+    const r = addAddress(load(localStorage), typed);
+    if (r.error) {
+      // the reason on top, the form left open with what was typed: drawn anew it came folded and empty
+      render(r.error === "exists" ? t("mobile.shell.err_exists") : t("mobile.shell.address_err"));
+      document.querySelector("details.dev").open = true;
+      document.getElementById("addr").value = typed;
+      return scrollTo(0, 0);
+    }
     save(localStorage, r.hubs);
     render();
     open(r.hubs.at(-1));   // added — its window at once, as after a pairing
