@@ -137,13 +137,18 @@ test("the language:the exact catalog, then its first part, else English; a missi
 
 test("every key the shell asks for is in the core's English and Russian catalogs", async () => {
   const fs = await import("node:fs");
-  const src = ["app.js", "pair.mjs"].map((f) => fs.readFileSync(path.join(here, "..", "shell", f), "utf8")).join("\n");
+  const src = ["app.js", "pair.mjs", "screen.mjs"].map((f) => fs.readFileSync(path.join(here, "..", "shell", f), "utf8")).join("\n");
   // every key literal, also those passed on (feature("chat", "mobile.welcome…")) or picked (t(x ? "a" : "b"))
   const used = new Set([...src.matchAll(/"((?:mobile|web)\.[\w.]+)"/g)].map((m) => m[1]));
   assert.ok(used.size > 5);
   const all = collect(path.join(here, "..", "..", "i18n"));
   for (const lang of ["en", "ru"]) {
     for (const k of used) assert.ok(all[lang]?.[k], `${lang}: ${k}`);
+  }
+  // the launch screens' words are in every language the app speaks (a store's reviewer may read any of them)
+  for (const k of ["mobile.shell.by_address", "mobile.shell.where", "mobile.shell.no_hub", "mobile.shell.open_app_store",
+    "mobile.shell.open_play", "mobile.shell.remove_title", "mobile.shell.selected", "mobile.shell.status_down"]) {
+    for (const [lang, texts] of Object.entries(all)) assert.ok(texts[k], `${lang}: ${k}`);
   }
 });
 

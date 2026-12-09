@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { axis, offset, release, REVEAL, select, SLOP } from "../shell/gesture.mjs";
+import { APP_STORE_URL, PLAY_URL, platformOf, sections, storeOf, subOf } from "../shell/screen.mjs";
+import { ICONS } from "../shell/icons.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const app = fs.readFileSync(path.join(here, "..", "shell", "app.js"), "utf8");
+const kinds = (s) => s.rows.map((r) => r.kind);
+const home = { id: "alpha", name: "Home", channel: { s: "hub.example.test", k: "k" }, path: { web: "direct", files: "direct" } };
+const work = { id: "beta", name: "Work", address: "https://hub.example.test" };
+
+test("no hub yet: the empty list adds a hub, says where to get one and links the policy", () => {
+  const s = sections({ hubs: [], scanner: true, platform: "ios" });
+  assert.deepEqual(s.map((x) => x.id), ["add", "nohub", "privacy"]);
+  assert.deepEqual(kinds(s[0]), ["scan", "address"]);
+  assert.equal(s[0].footer, "mobile.shell.where", "iOS: \"Where is the code?\" is the group's footer link");
+  assert.equal(s[1].rows[0].key, "mobile.shell.no_hub");
+});
+
+test("with a hub the question \"No hub yet?\" goes; the policy stays", () => {
+  const s = sections({ hubs: [home], current: "alpha", scanner: true, platform: "ios" });
+  assert.deepEqual(s.map((x) => x.id), ["hubs", "add", "privacy"]);
+  assert.equal(s[0].rows[0].current, true);
+});
+
+test("Android: \"Where is the code?\" is a row of the group, M3 lists have no footer links", () => {
+  const s = sections({ hubs: [], scanner: true, platform: "android" });
+  assert.deepEqual(kinds(s[0]), ["scan", "address", "where"]);
+  assert.equal(s[0].footer, "");
+});
+
+test("no scanner in the build: no scan row, adding by address stays", () => {
+  assert.deepEqual(kinds(sections({ scanner: false })[0]), ["address"]);
+});
+
+test("a hub that did not answer says so in its row instead of the way it was reached", () => {
+  assert.deepEqual(subOf(home, {}), { key: "mobile.shell.path_direct" });
+  assert.deepEqual(subOf(home, { alpha: true }), { key: "mobile.shell.status_down", down: true });
+  assert.equal(subOf(work, {}), null, "a hub by address: no line");
+  const rows = sections({ hubs: [home, work], down: { alpha: true } })[0].rows;
+  assert.equal(rows[0].sub.down, true);
+  assert.equal(rows[1].name, "Work");
+});
+
+test("the platform: Capacitor's own word, else the browser's agent, else iOS", () => {
+  assert.equal(platformOf({ getPlatform: () => "android" }), "android");
+  assert.equal(platformOf({ getPlatform: () => "ios" }, "Android"), "ios");
+  assert.equal(platformOf({ getPlatform: () => "web" }, "Mozilla/5.0 (Linux; Android 15)"), "android");
+  assert.equal(platformOf(undefined, ""), "ios");
+});
+
+test("\"the hub is newer\" leads to this platform's store", () => {
+  assert.deepEqual(storeOf("android"), { key: "mobile.shell.open_play", href: PLAY_URL });
+  assert.deepEqual(storeOf("ios"), { key: "mobile.shell.open_app_store", href: APP_STORE_URL });
+  assert.match(PLAY_URL, /id=com\.icons8\.hub\.mobile$/);
+  assert.match(APP_STORE_URL, /^https:\/\/apps\.apple\.com\//);
+});
+
+test("a swipe: the axis decides past the slop, a vertical drag stays the list's scroll", () => {
+  assert.equal(axis(3, 2), "");
+  assert.equal(axis(-SLOP - 2, 3), "x");
+  assert.equal(axis(4, SLOP + 5), "y");
+});
+
+test("a swipe moves the row only to the left, from where it was", () => {
+  assert.equal(offset(30, false), 0, "to the right of closed: stays");
+  assert.equal(offset(-40, false), -40);
+  assert.equal(offset(20, true), -REVEAL + 20, "an open row follows the finger back");
+  assert.equal(offset(-300, false), -300, "past the button the row keeps following");
+});
+
+test("a swipe's release: back, open, or a full swipe that asks at once", () => {
+  const w = 358;
+  assert.equal(release(-20, w), "close");
+  assert.equal(release(-REVEAL / 2 - 1, w), "open");
+  assert.equal(release(-20, w, -0.8), "open", "a quick flick opens it");
+  assert.equal(release(-w / 2 - 1, w), "ask");
+});
+
+test("Android: one row selected at a time; a tap on it ends the selection", () => {
+  assert.equal(select("", "a"), "a");
+  assert.equal(select("a", "b"), "b");
+  assert.equal(select("a", "a"), "");
+});
+
+test("removing always asks first, in the system's words, with \"Remove\" in red; rows carry no cross", () => {
+  const ask = app.match(/async function askRemove[\s\S]*?\n}\n/)?.[0] || "";
+  assert.match(ask, /await ask\(/);
+  assert.match(ask, /danger: true/);
+  assert.match(ask, /remove_title/);
+  assert.ok(ask.indexOf("await ask(") < ask.indexOf("forget(hub)"), "forgotten only after the answer");
+  assert.doesNotMatch(app, /icon\("remove"\)/);
+});
+
+test("errors and messages are a card above the list, not a screen of their own", () => {
+  assert.match(app, /ui\.note \? card\(ui\.note\)/);
+  assert.doesNotMatch(app, /function welcome\(/, "no separate welcome screen");
+  const done = app.match(/say\(t\("mobile\.pair\.done"[^;]*;/)?.[0] || "";
+  assert.match(done, /kind: "ok"/, "\"Paired\" is the green card");
+});
+
+test("every icon the shell draws is one of its Forma set", () => {
+  for (const [, name] of app.matchAll(/icon\("([a-z]+)"/g)) assert.ok(ICONS.includes(name), name);
+  for (const [, name] of app.matchAll(/icon: "([a-z]+)"/g)) assert.ok(ICONS.includes(name), name);
+  const screen = fs.readFileSync(path.join(here, "..", "shell", "screen.mjs"), "utf8");
+  for (const [, name] of screen.matchAll(/icon: "([a-z]+)"/g)) assert.ok(ICONS.includes(name), name);
+});
