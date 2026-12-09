@@ -8,6 +8,16 @@ import { axis, offset, PRESS, release, REVEAL, SLOP } from "./gesture.mjs";
 export function rowGestures({ platform, open, askRemove, choose, selecting }) {
   let openLine = null;   // iOS: the row whose "Remove" is shown
 
+  // a gesture that ended on a row eats the click its own touch ends with. Only that one: iOS sends no click after a
+  // touch that moved (a swipe, a scroll), so a mark left by it would eat the next real tap — the next touch starts
+  // clean, and a mark older than a second (a key's click) is not the gesture's
+  const eat = (face) => { face.dataset.eaten = String(Date.now()); };
+  const eaten = (face) => {
+    const at = Number(face.dataset.eaten);
+    delete face.dataset.eaten;
+    return at > 0 && Date.now() - at < 1000;
+  };
+
   function openRow(li) {
     if (openLine && openLine !== li) closeRow(openLine);
     openLine = li;
@@ -30,8 +40,9 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
     let g = null;
     face.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
+      delete face.dataset.eaten;
       // a tap anywhere while another row is open only closes it
-      if (openLine && openLine !== li) { closeRow(openLine); face.dataset.eaten = "1"; return; }
+      if (openLine && openLine !== li) { closeRow(openLine); eat(face); return; }
       g = { x: e.clientX, y: e.clientY, t: e.timeStamp, open: li.classList.contains("open"), ax: "", off: 0, id: e.pointerId };
     });
     face.addEventListener("pointermove", (e) => {
@@ -55,10 +66,10 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
       g = null;
       li.classList.remove("dragging");
       if (!was.ax) {
-        if (was.open) { closeRow(li); face.dataset.eaten = "1"; }
+        if (was.open) { closeRow(li); eat(face); }
         return;
       }
-      face.dataset.eaten = "1";   // the click a drag ends with does not open the hub
+      eat(face);   // the click a drag ends with does not open the hub
       if (e.type === "pointercancel") return closeRow(li);
       const what = release(was.off, li.clientWidth, was.speed || 0);
       if (what === "close") return closeRow(li);
@@ -74,11 +85,12 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
     let p = null;
     const stop = () => { if (p) clearTimeout(p.timer); p = null; };
     face.addEventListener("pointerdown", (e) => {
+      delete face.dataset.eaten;
       if (e.button !== 0 || selecting()) return;
       p = { x: e.clientX, y: e.clientY };
       p.timer = setTimeout(() => {
         p = null;
-        if (!selecting()) { face.dataset.eaten = "1"; choose(hub); }
+        if (!selecting()) { eat(face); choose(hub); }
       }, PRESS);
     });
     face.addEventListener("pointermove", (e) => { if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) >= SLOP) stop(); });
@@ -88,7 +100,7 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
     face.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       stop();
-      if (!selecting()) { face.dataset.eaten = "1"; choose(hub); }
+      if (!selecting()) { eat(face); choose(hub); }
     });
   }
 
@@ -97,7 +109,7 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
     if (platform === "ios") swipe(li, face, hub);
     else press(li, face, hub);
     face.addEventListener("click", () => {
-      if (face.dataset.eaten) { delete face.dataset.eaten; return; }
+      if (eaten(face)) return;
       if (platform === "android" && selecting()) return choose(hub);
       open(hub);
     });

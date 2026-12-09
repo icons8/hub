@@ -91,3 +91,37 @@ test("Android: a long press selects the row", () => {
   mock.timers.tick(PRESS);
   assert.equal(l.ui.selected, "a");
 });
+
+// a touch that turns into the list's scroll: down, a move along y, and the WebView takes it (no up, no click)
+function scroll(face, x = 200, y = 30) {
+  face.fire("pointerdown", { clientX: x, clientY: y });
+  mock.timers.tick(16);
+  face.fire("pointermove", { clientX: x, clientY: y + 40 });
+  face.fire("pointercancel", { clientX: x, clientY: y + 40 });
+}
+
+test("iOS: a scroll that began on a row while another was open does not eat the next tap on it", () => {
+  const l = list("ios");
+  swipeLeft(l.row.a.face);
+  scroll(l.row.b.face);   // closes a; iOS sends no click after it
+  assert.ok(!l.row.a.li.classList.contains("open"));
+  mock.timers.tick(300);
+  tap(l.row.b.face);
+  assert.deepEqual(l.did, ["open b"]);
+});
+
+test("iOS: a swipe let go back closed does not eat the next tap on the row", () => {
+  const l = list("ios");
+  swipeLeft(l.row.a.face, 30);   // not far enough: back closed, and no click after the moved touch
+  assert.ok(!l.row.a.li.classList.contains("open"));
+  mock.timers.tick(300);
+  tap(l.row.a.face);
+  assert.deepEqual(l.did, ["open a"]);
+});
+
+test("iOS: the click a swipe's own touch ends with still opens nothing", () => {
+  const l = list("ios");
+  swipeLeft(l.row.a.face);
+  l.row.a.face.fire("click");
+  assert.deepEqual(l.did, []);
+});
