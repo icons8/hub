@@ -153,6 +153,7 @@ test("Android: while selecting, a tap on another row moves the selection, a tap 
   const l = list("android");
   l.row.a.face.fire("pointerdown", { clientX: 200, clientY: 30 });
   mock.timers.tick(PRESS);
+  l.row.a.face.fire("pointerup", { clientX: 200, clientY: 30 });
   l.row.a.face.fire("click");
   mock.timers.tick(1500);
   tap(l.row.b.face);
@@ -171,4 +172,15 @@ test("iOS: a quick flick to the right closes an open row", () => {
   face.fire("pointerup", { clientX: 230, clientY: 30 });
   assert.ok(!l.row.a.li.classList.contains("open"));
   assert.equal(face.style.transform, "");
+});
+
+test("Android: after a selection, a click with no touch of its own (Enter, TalkBack) is not swallowed", () => {
+  const l = list("android");
+  l.row.a.face.fire("contextmenu");   // the system's long press, a right click or Shift+F10
+  assert.equal(l.ui.selected, "a");
+  l.row.b.face.fire("click");         // TalkBack activates another row, or Enter on it
+  assert.equal(l.ui.selected, "b", "the selection moves to the second row");
+  mock.timers.tick(300);
+  l.row.b.face.fire("click");
+  assert.equal(l.ui.selected, "", "a click on the selected row ends the selection");
 });

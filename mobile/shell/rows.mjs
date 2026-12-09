@@ -83,31 +83,36 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
   }
 
   // Android: a long press selects the row; the top bar offers the bin. Selecting draws the list anew, so the click the
-  // same touch ends with comes to the new row, which carries no mark: the selection itself is remembered (until the
-  // next touch) to take that click
-  let pickedAt = 0;
-  const picked = (face, hub) => { eat(face); pickedAt = Date.now(); choose(hub); };
+  // same touch ends with comes to the new row, which carries no mark: the finger lifted after a selection is remembered
+  // to take that one click. A click with no lift of its own (Enter, TalkBack) is a choice and goes through
+  let pickedAt = 0;   // a selection made by the touch still down
+  let liftedAt = 0;   // that touch let go: its click is due
+  const picked = (hub) => { pickedAt = Date.now(); choose(hub); };
   function press(li, face, hub) {
     let p = null;
     const stop = () => { if (p) clearTimeout(p.timer); p = null; };
     face.addEventListener("pointerdown", (e) => {
       delete face.dataset.eaten;
-      pickedAt = 0;
+      pickedAt = liftedAt = 0;
       if (e.button !== 0 || selecting()) return;
       p = { x: e.clientX, y: e.clientY };
       p.timer = setTimeout(() => {
         p = null;
-        if (!selecting()) picked(face, hub);
+        if (!selecting()) picked(hub);
       }, PRESS);
     });
     face.addEventListener("pointermove", (e) => { if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) >= SLOP) stop(); });
-    face.addEventListener("pointerup", stop);
-    face.addEventListener("pointercancel", stop);
+    face.addEventListener("pointerup", (e) => {
+      stop();
+      if (pickedAt && e.button === 0) liftedAt = Date.now();
+      pickedAt = 0;
+    });
+    face.addEventListener("pointercancel", () => { stop(); pickedAt = 0; });
     // the system's own long press (and a right click, Shift+F10): the same selection, no menu of the WebView
     face.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       stop();
-      if (!selecting()) picked(face, hub);
+      if (!selecting()) picked(hub);
     });
   }
 
@@ -117,7 +122,9 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
     else press(li, face, hub);
     face.addEventListener("click", () => {
       if (eaten(face)) return;
-      if (pickedAt && Date.now() - pickedAt < 5000) { pickedAt = 0; return; }   // the selecting touch's own click
+      const lifted = liftedAt && Date.now() - liftedAt < 1000;
+      pickedAt = liftedAt = 0;
+      if (lifted) return;   // the selecting touch's own click
       if (platform === "android" && selecting()) return choose(hub);
       open(hub);
     });
