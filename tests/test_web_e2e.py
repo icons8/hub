@@ -28617,16 +28617,23 @@ class CleanTheme(PageInChrome):
         self.core_decides()
 
     # the time of a row stays relative (the maintainers' decision: the delta matters, not the clock), on a computer and on a phone: "now" for
-    # a result of a moment ago, a count of days for a result of three days ago;
+    # a result of a moment ago, a count of days for a result of three days ago; and the room it takes at the end of the name's line is the
+    # measured width of that very text, not a guess per character
 
     def check_the_time_of_a_row_is_relative(self, steps):
         self.rows_stand()
+        # the width of the real time: its own computed font, letter spacing and numerals copied to a node inside the row
         want = ("JSON.stringify(Object.fromEntries(['fresh', 'old'].map((n) => { const r = document.querySelector(`#list li[data-s=\"${n}\"] > .srow`);"
-                " return [n, [r.dataset.cleanAgo]]; })))")
+                " const c = getComputedStyle(r, '::before'), m = document.createElement('span'); m.textContent = r.dataset.cleanAgo;"
+                " m.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${c.fontStyle} ${c.fontWeight} ${c.fontSize} ${c.fontFamily};letter-spacing:${c.letterSpacing};font-variant-numeric:${c.fontVariantNumeric}`;"
+                " r.append(m); const w = m.getBoundingClientRect().width; m.remove();"
+                " return [n, [r.dataset.cleanAgo, r.style.getPropertyValue('--clean-ago-w'), w, c.fontSize, c.letterSpacing, c.fontVariantNumeric]]; })))")
         got = self.page(*steps, {"until": "document.querySelectorAll('#list li[data-s] > .srow[data-clean-d]').length > 3", "ms": 8000}, {"sleep": 500}, {"eval": want})
         shown = json.loads(got[-1]["eval"])
         self.assertEqual(shown["fresh"][0], "now", shown)   # a result of a moment ago
         self.assertRegex(shown["old"][0], r"^3\D{0,3}$", shown)   # three days ago: a count of days, not a clock or a weekday
+        for text, room, width, *_ in shown.values():
+            self.assertAlmostEqual(float(room.removesuffix("px")), width + 8, delta=1.5, msg=shown)   # the width of the text itself + the gap
 
     def test_the_time_of_a_row_is_relative_on_a_computer(self):
         self.check_the_time_of_a_row_is_relative([{"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": '{"detail":true}'}}, self.go("#/s/fresh")])

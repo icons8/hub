@@ -674,10 +674,39 @@ export default function register(hub, core = {}) {
     const lb = r.querySelector(".lb");
     return lb ? [...lb.childNodes].filter((n) => !(n.nodeType === 1 && n.matches(".elapsed, .avatar, .dir-badge"))).map((n) => n.textContent).join("").trim() : "";
   };
+  // The room the time takes at the end of the name's line, measured in the font the time is drawn in (a probe carries the time's own
+  // rule), so the longer words of another language and a wide script reserve their own width, not a guess per character. The font
+  // is read once per pass, the widths are kept per text; a web font that arrives later makes them again. Where there is no canvas
+  // (a test's stub) — the old estimate
+  const agoBox = { probe: null, ctx: null, font: "", seen: new Map() };
+  const agoFont = () => {
+    try {
+      if (!agoBox.probe) {
+        agoBox.probe = document.createElement("span"); agoBox.probe.className = "clean-ago-probe"; agoBox.probe.setAttribute("aria-hidden", "true");
+        document.body.append(agoBox.probe);
+        agoBox.ctx = document.createElement("canvas").getContext("2d");
+      }
+      const c = getComputedStyle(agoBox.probe), font = `${c.fontStyle} ${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;   // the longhands: with tabular numerals `font` itself reads empty
+      if (font !== agoBox.font) { agoBox.font = font; agoBox.seen.clear(); }
+    } catch { agoBox.font = ""; }
+  };
+  const agoWidth = (text) => {
+    if (!text) return 8;   // as the estimate was: no time, a little room
+    if (!agoBox.font || !agoBox.ctx?.measureText) return text.length * 7 + 8;
+    let w = agoBox.seen.get(text);
+    if (w === undefined) {
+      agoBox.ctx.font = agoBox.font;
+      w = Math.ceil(agoBox.ctx.measureText(text).width) + 8;
+      agoBox.seen.set(text, w);
+    }
+    return w;
+  };
+  document.fonts?.addEventListener?.("loadingdone", () => { agoBox.seen.clear(); if (on()) rowDetail(); });
   const rowDetail = () => {
     const detail = document.documentElement.classList.contains("th-clean-detail");
     const rows = document.querySelectorAll("#list .srow:not(.nav, .queued)");
     if (!detail) { for (const r of document.querySelectorAll("#list .srow[data-clean-d]")) clearDetail(r); return; }
+    agoFont();
     const ix = sessions(), now = Date.now() / 1000, firstRow = document.querySelector("#list .sgroup.bare .srow");
     for (const r of rows) {
       const s = rowSession(r, ix, firstRow);
@@ -685,7 +714,7 @@ export default function register(hub, core = {}) {
       if (!d) { if (r.dataset.cleanD) clearDetail(r); continue; }
       const txt = r.querySelector(":scope > .txt"), prev = pausedPrev(r.dataset.cleanPause, d.prev);   // paused by a limit: "Paused · " before the preview
       put(r, "cleanD", "1"); put(r, "cleanTip", d.cwd); put(r, "cleanAgo", d.ago); put(r, "cleanTwo", prev || r.parentElement?.classList.contains("has-forks") ? "1" : "");   // executors: "N ›" lives at the bottom right, so the row is two-line even without a preview
-      r.style.setProperty("--clean-ago-w", `${d.ago.length * 7 + 8}px`);
+      r.style.setProperty("--clean-ago-w", `${agoWidth(d.ago)}px`);
       if (txt) put(txt, "cleanPrev", prev);
     }
   };

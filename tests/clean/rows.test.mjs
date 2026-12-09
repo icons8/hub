@@ -68,6 +68,12 @@ test("the detailed rows of a phone and of a computer share no gap: at every widt
   assert.match(js, /matchMedia\("\(max-width: 760px\)"\)/, "the page's phone is the other side of the same query");
 });
 
+test("the room for the time is the measured width of its text in the time's own font, with a probe in the stylesheet", () => {
+  assert.match(js, /agoWidth\(d\.ago\)/);
+  assert.doesNotMatch(js, /d\.ago\.length \* 7/);
+  assert.match(css, /html\.th-clean\.th-clean-detail \.clean-ago-probe \{[^}]*font: 400 var\(--c-fs-s\)/);
+});
+
 test("time words: English by default (AGO), the page's words when given, the count passed to them", () => {
   assert.equal(AGO.now, "now");
   assert.deepEqual([AGO.m(3), AGO.h(4), AGO.d(5)], ["3m", "4h", "5d"]);

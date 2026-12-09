@@ -3398,6 +3398,9 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
   html.th-clean.in-app .nav-pop { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - 140px - env(safe-area-inset-bottom, 0px)) !important; }   /* the menu opens just above ☰ */
 }
 
+/* the probe clean.js measures the time's width in: the time's own font, never shown */
+html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility: hidden; pointer-events: none; white-space: nowrap; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); font-variant-numeric: tabular-nums; }
+
 /* ---- Rows of the list on a phone (≤760; clean.js makes the list the detailed one there): as in a messenger. A row is 64: the 40 face,
    the name 16/22 with the time of the last message at its end, under it the start of the last reply 14 and the status at the end
    of that line; 84 on the end side stay free for the executors button (the same width in every row, with or without it), so the
@@ -3412,7 +3415,7 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
   html.th-clean.th-clean-detail.th-clean-av #list li:is([data-s], [data-m], [data-f]) > .srow[data-clean-k] { --av: 40px; --av-r: 10px; --av-gap: 12px; --av-left: 0px; --ic: 24px; }
   html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued) > .txt { min-height: 44px; }   /* the face is centered on it */
   html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow:not(.nav, .queued) .nm { font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px;
-    color: var(--c-t1); margin-inline-end: calc(var(--clean-ago-w, 8px) * var(--c-rel) + 4px); }
+    color: var(--c-t1); margin-inline-end: calc(var(--clean-ago-w, 8px) + 4px); }   /* --clean-ago-w is measured in the time's own font (clean.js agoWidth), already at the page's scale */
   /* the time stands on the line of the name, at the end of the text column */
   html.th-clean.th-clean-detail #list li:is([data-s], [data-m], [data-f]) > .srow[data-clean-d]::before { content: attr(data-clean-ago); position: absolute; top: 10px; inset-inline-end: 84px;
     font: 400 var(--c-fs-s)/var(--c-lh) var(--font); color: var(--c-t2); white-space: nowrap; font-variant-numeric: tabular-nums; }
