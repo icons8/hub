@@ -2279,14 +2279,23 @@ class PageSourceInvariantsTest(unittest.TestCase):
 
     def test_what_is_not_a_button_shows_a_press_in_the_frame_of_the_press(self):
         # a list row, a menu item, the ☰ plate and a message head had no :active: a press looked dead until the page had
-        # finished its work (seconds on a busy machine). The plate comes with no transition on the way in, in both looks
-        base, clean = self.read("static", "css", "base.css"), self.read("static", "clean", "clean.css")
-        for name in (".srow", ".navmenu", ".menu-item", ".chat-head"):
-            rule = next((r for r in re.findall(r"[^{}]*:active[^{}]*\{[^{}]*\}", base) if name in r.split("{")[0]), "")
+        # finished its work (seconds on a busy machine). The plate comes with no transition on the way in, in both looks.
+        # That the rules also win in the cascade is the e2e test of the same name stem (a real held press)
+        rules = lambda text: re.findall(r"[^{}]*:active[^{}]*\{[^{}]*\}", text)
+        base, side, clean = (self.read("static", *p) for p in (("css", "base.css"), ("css", "sidebar.css"), ("clean", "clean.css")))
+        for name in (".srow", ".menu-item", ".chat-head"):
+            rule = next((r for r in rules(base) if name in r.split("{")[0]), "")
             self.assertIn("background", rule, name)
             self.assertIn("transition: none", rule, name)
-            self.assertTrue(any(name in r.split("{")[0] and "th-clean" in r.split("{")[0]
-                                for r in re.findall(r"[^{}]*:active[^{}]*\{[^{}]*\}", clean)), name)
+        # the ☰ plate: after its own hover in the same file (same specificity: the order decides)
+        self.assertIn(".navmenu:active", side)
+        self.assertGreater(side.index(".navmenu:active"), side.index(".navmenu:hover"))
+        self.assertNotIn(".navmenu:active", base)
+        for name in (".srow", ".navmenu", ".menu-item", ".chat-head", ".linkbtn"):
+            self.assertTrue(any(name in r.split("{")[0] and "th-clean" in r.split("{")[0] for r in rules(clean)), name)
+        # a group head keeps its text in both looks: Clean's heads are pale on purpose, the core's is already full colour
+        for text in (base, side, clean):
+            self.assertFalse(any(".sgroup-h" in r.split("{")[0] for r in rules(text)))
 
     def css_files(self):
         for base in (os.path.join(self.ROOT, "static", "css"), os.path.join(self.ROOT, "bundled")):

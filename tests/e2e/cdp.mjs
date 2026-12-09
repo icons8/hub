@@ -28,6 +28,7 @@
 //   hits); an element covered by another one at its middle is a step error ("hit": what covers it)
 //   "clicks": 3 — a double or triple click there (each press with its click count, as a person clicks)
 //   {"tap": "<css>"} — the same with a finger tap (touch stays on, as after "press")
+//   {"mdown": "<css>"} — a real left press in the middle of the element, held (the :active state); {"drop": 1} releases it
 //   {"rclick": "<css>"} — right click   {"press": "<css>", "ms": 650} — long finger press (touch)
 //   {"touch": true} — the page as on a touch screen (pointer: coarse, hover: none); false — the mouse again
 //   {"cpu": 6} — the page's CPU 6 times slower (as under machine load); 1 — normal, at the end of the steps — by itself
@@ -253,6 +254,15 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     }
     await sleep(120);
     out.push({ [s.mclick ? "mclick" : "tap"]: sel, hit: a[2], on: a[3] });
+  } else if (s.mdown) {
+    const a = await js(`(() => { const n = document.querySelector(${JSON.stringify(s.mdown)}); if (!n) return null; n.scrollIntoView({ block: "nearest" });
+      const r = n.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, h = document.elementFromPoint(x, y);
+      return [x, y, h ? h.tagName.toLowerCase() + "." + [...h.classList].join(".") : null, h === n || n.contains(h)]; })()`);
+    if (!a || !a[3]) fail({ mdown: s.mdown, hit: a && a[2] });
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: a[0], y: a[1], button: "none", buttons: 0 });
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x: a[0], y: a[1], button: "left", buttons: 1, clickCount: 1 });
+    held = a;
+    out.push({ mdown: s.mdown, hit: a[2] });
   } else if (s.rclick) {
     const a = await spot(s.rclick, 0.5, true);
     if (!a) fail({ rclick: s.rclick });

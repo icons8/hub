@@ -26,6 +26,7 @@ aside { position: relative; display: flex; flex-direction: column; min-height: 0
 .navmenu .icon { width: 20px; height: 20px; }
 .navmenu:hover, .navmenu[aria-expanded="true"] { color: var(--foreground); background: light-dark(var(--accent), var(--muted-2)); }   /* dark: the plate is already --muted */
 .navmenu[aria-current="true"] { color: var(--primary); }
+.navmenu:active { background: color-mix(in oklch, var(--foreground) 10%, transparent); transition: none; }   /* a press, one step past the hover plate; after it, same specificity */
 .nav-pop { position: absolute; z-index: var(--z-menu); top: 52px; inset-inline-start: var(--space-2); inset-inline-end: var(--space-2);
   max-height: calc(100% - 64px); overflow-y: auto; padding: var(--space-2) 0 0; border-radius: var(--radius); background: var(--background); box-shadow: 0 14px 40px -10px rgb(0 0 0 / .4), 0 0 0 1px var(--border); }
 .nav-pop[hidden] { display: none; }

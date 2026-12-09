@@ -231,11 +231,12 @@ html.vt-pane main { view-transition-name: pane; }
     color var(--dur-hover) ease, border-color var(--dur-hover) ease; }
   .menu-item { transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
 }
-/* press feedback on what is not a button: a list row, a menu item, the ☰ plate, a message head, a quiet link — a plate (or a
-   darker text) is there in the frame of the press, with no transition on the way in; before this they showed nothing until
-   the page had finished its work, and on a busy machine that was seconds. It is on touch too (:active is true there) */
-.srow:active:not([aria-current="true"]), .navmenu:active, .menu-item:active:not([aria-disabled="true"]), .chat-head:active { background: color-mix(in oklch, var(--foreground) 10%, transparent); transition: none; }
-.sgroup-h:active, .linkbtn:active:not(:disabled) { color: var(--foreground); }
+/* press feedback on what is not a button: a list row, a menu item, a message head, a quiet link: a plate (or a different text
+   colour) is there in the frame of the press, with no transition on the way in; before this they showed nothing until the page
+   had finished its work, and on a busy machine that was seconds. It is on touch too (:active is true there). The ☰ plate has
+   its rule in sidebar.css, after its hover: both have the same specificity, so the order decides there */
+.srow:active:not([aria-current="true"]), .menu-item:active:not([aria-disabled="true"]), .chat-head:active { background: color-mix(in oklch, var(--foreground) 10%, transparent); transition: none; }
+.linkbtn:active:not(:disabled) { color: var(--foreground); }
 /* appearing without layout changes: opacity only — banner, drag-and-drop highlight, plugin side panel */
 @keyframes fade-in { from { opacity: 0; } }
 .side:not([hidden]) { animation: fade-in var(--dur-fast) var(--ease-out); }

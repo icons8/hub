@@ -3166,7 +3166,7 @@ html.th-clean .settings-groups .sp-menu > summary::after, html.th-clean .set-pag
 
 /* press feedback (core css/base.css) in the theme's own tones: one step stronger than the hover plate, in the frame of the press */
 html.th-clean :is(.srow:not([aria-current="true"]), .navmenu, .menu .menu-item:not([aria-disabled="true"]), .chat-head):active { background-color: var(--c-badge); transition: none; }
-html.th-clean :is(.sgroup-h, .linkbtn):active:not(:disabled) { color: var(--c-t1); }
+html.th-clean .linkbtn:active:not(:disabled) { color: var(--c-t1); }   /* group heads stay pale: no rule for them */
 /* ---- "Chat avatars" ("Look" setting, on by default; clean.js rowFaces): the row type is data-clean-k (agent / exec / other / dir / hub).
    Two sizes, by level, not by type: the first level ("Hub", specialists, directions) and the second (executors under a parent, inside
    .forks). Compact list: 16 and 12; detailed: 32 and 24, centered on the two lines. A session shows its character (--clean-face,

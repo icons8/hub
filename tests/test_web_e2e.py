@@ -12650,6 +12650,48 @@ class PageInChrome(test_web.WebTest):
         self.ev("turn.started", "maps-x", marker=None, prompt_head="long work")
         self.ev("turn.tool", "maps-x", id="t1", name="Bash", input={"command": "sleep 600"})
 
+    def test_a_real_press_on_what_is_not_a_button_shows_in_the_frame_of_the_press_and_group_heads_stay_pale(self):
+        # the press plates (css/base.css, css/sidebar.css, clean/clean.css) must win in the cascade, not only exist in a file:
+        # `.navmenu:active` once stood in base.css and lost to `.navmenu:hover` of sidebar.css (same specificity, later). A real
+        # held mouse press, the style read while it is held and compared with the hover just before it. A group head shows
+        # nothing in either look: Clean keeps its pale text on purpose, the core's head is already full colour on hover
+        self.stop_executor_stand()
+        probe = ("(() => { const n = document.querySelector(%s); if (!n) return null; const c = getComputedStyle(n);"
+                 " return [c.backgroundColor, c.color, c.opacity].join('|'); })()")
+        lb = ("(() => { if (!document.getElementById('t-lb')) document.body.insertAdjacentHTML('beforeend',"
+              " '<button class=\"linkbtn\" id=\"t-lb\" style=\"position:fixed;top:320px;left:320px;z-index:9999\">Link</button>'); return 1; })()")
+        for look in ("classic", "clean"):
+            with self.subTest(look=look):
+                # the first look's presses fold the list (☰) and a group (its head), and both folds are in localStorage: open for each
+                steps = [{"go": "about:blank", **({"look": None} if look == "clean" else {})}, {"local": {"hub.leftFolded": "0", "hub.closedGroups": "[]"}},
+                         {"go": f"http://127.0.0.1:{self.port}/#/", **({"look": None} if look == "clean" else {})},
+                         {"until": "!!document.querySelector('#list .sgroup-h')", "ms": 8000}, {"eval": lb}]
+                # what is read -> where the mouse goes
+                srow = '#list .srow:not([aria-current=\"true\"])'
+                shown = {"#t-lb": ("#t-lb", "color"), srow: (srow, "bg"), ".navmenu": (".navmenu", "bg")}
+                # the release of a press is a click: a group head folds its rows and the ☰ opens a menu or folds the list in
+                # Clean, so the rows come first, then the head, and the ☰ goes last
+                every = {**shown}
+                every.pop(".navmenu"); every["#list .sgroup-h"] = ("#list .sgroup-h", "bg"); every[".navmenu"] = shown[".navmenu"]
+                steps = steps[:5]
+                for sel, (where, _) in every.items():
+                    steps += [{"until": "!document.documentElement.classList.contains('vt-pane') && !!document.querySelector(%s)" % json.dumps(where), "ms": 4000},
+                              {"eval": lb}, {"hover": where}, {"eval": probe % json.dumps(sel)}, {"mdown": where}, {"eval": probe % json.dumps(sel)},
+                              {"drop": 1}]
+                got = self.page(*steps)
+                pairs = {}
+                for sel, (where, _) in every.items():
+                    at = next(i for i, r in enumerate(got) if r.get("hover") == where)
+                    pairs[sel] = (got[at + 1]["eval"], got[at + 3]["eval"])
+                for sel, (_, what) in shown.items():
+                    hover, press = pairs[sel]
+                    self.assertIsNotNone(press, sel)
+                    i = 0 if what == "bg" else 1
+                    self.assertNotEqual(hover.split("|")[i], press.split("|")[i], f"{sel}: a press looks like a hover")
+                hover, press = pairs["#list .sgroup-h"]
+                self.assertIsNotNone(hover, "no group head in the list")
+                self.assertEqual(hover, press, "a group head changes under a press")
+
     def test_an_executor_has_a_stop_executor_button_that_asks_the_core_once(self):
         # 27.10: the owner wrote "stop" to a busy executor, the words went to its mini-hub and the step ran on; the
         # header has a button that stops the executor itself (the core kills its tree), next to "Stop turn" (Esc)
@@ -26222,7 +26264,7 @@ class CleanTheme(PageInChrome):
         self.assertEqual(got[-1]["eval"][:3], [0, True, 0], got)
         # the list open: the button next to search stays where it was
         self.plugin_icons(6, "topbar")
-        got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.leftFolded": "0"}}, self.go("#/s/maps"), {"wait": "More"},
+        got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.leftFolded": "0", "hub.closedGroups": "[]"}}, self.go("#/s/maps"), {"wait": "More"},
                         {"until": "document.querySelectorAll('.pi').length === 6", "ms": 8000}, {"sleep": 500},
                         {"eval": "(() => { const b = document.querySelector('.clean-fold').getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top)]; })()"})
         self.assertEqual(got[-1]["eval"], [212, 24], got)

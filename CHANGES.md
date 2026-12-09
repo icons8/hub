@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-09
+- A list row, a menu item, the ☰ plate and a message head show a pressed plate in the frame of the press, before the page
+  has finished its work (they showed nothing until then, and on a busy machine that read as "the hub did not notice the
+  click"); a quiet link takes the text colour of the page while pressed. The plate has no fade on the way in and eases out
+  on release, like the hover plate; on touch too. Group heads in the list change nothing under a press. No restart
+  needed: reload the page — thanks: @kalimullin (PR #92)
+
 ## 2026-12-07
 - `hub …` commands in sessions no longer print "the core has not recorded it yet … (is hubd running?)" for a command the
   core had already recorded. On a loaded machine a command read the whole journal tail on every look and the second look
