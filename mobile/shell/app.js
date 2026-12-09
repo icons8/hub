@@ -10,7 +10,7 @@ import { addAddress, lastHub, load, remove, save, setLast, startHub, withPath, w
 import { cameraRefused, firstTime, forgetOldLinks, pairError, pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { select } from "./gesture.mjs";
 import { rowGestures } from "./rows.mjs";
-import { outside, platformOf, sections, storeOf, subOf } from "./screen.mjs";
+import { frame, outside, platformOf, sections, storeOf, subOf } from "./screen.mjs";
 import { icon } from "./icons.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
 
@@ -143,8 +143,9 @@ function whereSheet() {
         el("span", { class: "sub" }, t("mobile.shell.no_hub_hint"))), chevron()) : "",
     el("button", { type: "button", class: "sheet-close", onclick: () => dismiss() }, t("mobile.shell.close")));
   d.addEventListener("cancel", (e) => { e.preventDefault(); dismiss(); });
-  // a tap outside the sheet closes it; inside — on its padding too, where the target is the dialog as well — not
-  d.addEventListener("click", (e) => { if (e.target === d && outside(d.getBoundingClientRect(), e.clientX, e.clientY)) dismiss(); });
+  // a tap outside the sheet closes it; inside — on its padding too, where the target is the dialog as well — not, while it
+  // still slides in as well
+  d.addEventListener("click", (e) => { if (e.target === d && outside(frame(d), e.clientX, e.clientY)) dismiss(); });
   document.body.append(d);
   dismiss = layer(() => leave(d));
   d.showModal();

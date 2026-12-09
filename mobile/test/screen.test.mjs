@@ -138,11 +138,20 @@ test("\"Where is the code?\": a tap inside the sheet (its padding, between the s
   assert.equal(screen.outside(sheet, 20, 600), false, "the sheet's own padding");
   assert.equal(screen.outside(sheet, 200, 300), true, "the backdrop above it");
   const where = app.match(/function whereSheet\(\)[\s\S]*?\n\}/)?.[0] || "";
-  assert.match(where, /outside\(d\.getBoundingClientRect\(\), e\.clientX, e\.clientY\)/);
+  assert.match(where, /outside\(frame\(d\), e\.clientX, e\.clientY\)/);
 });
 
 test("a card that comes while \"By address\" is open closes that screen as its own back does (Android's back is not lost)", () => {
   const say = app.match(/function say\([\s\S]*?\n\}/)?.[0] || "";
   assert.match(say, /if \(ui\.screen === "address"\) leaveAddress\(\);/);
   assert.ok(say.indexOf("leaveAddress()") < say.indexOf("render()"));
+});
+
+test("a tap on the top of the sheet still sliding in counts against where it settles, not where it is now", async () => {
+  const screen = await import("../shell/screen.mjs");
+  // a 338-high sheet at the bottom of a 900-high screen, 300 px short of its place (translateY of the slide-in)
+  const d = { offsetLeft: 0, offsetTop: 562, offsetWidth: 390, offsetHeight: 338,
+    getBoundingClientRect: () => ({ left: 0, top: 862, right: 390, bottom: 1200 }) };
+  assert.equal(screen.outside(screen.frame(d), 200, 600), false, "its own top is inside");
+  assert.equal(screen.outside(screen.frame(d), 200, 400), true, "the backdrop above it is outside");
 });

@@ -56,3 +56,10 @@ export function sections({ hubs = [], current = "", down = {}, scanner = false, 
 export function outside(rect, x, y) {
   return x < rect.left || x > rect.right || y < rect.top || y > rect.bottom;
 }
+
+// where an element settles: its layout box, which a transform (the sheet's slide-in) does not move — a tap on the top of
+// a sheet still coming up is a tap inside it
+export function frame(el) {
+  const left = el.offsetLeft, top = el.offsetTop;
+  return { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
+}
