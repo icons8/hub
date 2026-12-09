@@ -54,9 +54,10 @@ const ABS_CODE = new RegExp(String.raw`^~?(?:\/${SPACED}){2,}$`);
 export function fileLink(path, cwd, line, session) {
   const a = document.createElement("a");
   const from = path.startsWith("/") || path.startsWith("~") ? "" : `&cwd=${encodeURIComponent(cwd)}`;
+  const th = themeParam();
   a.href = `${filesOrigin()}/open?path=${encodeURIComponent(path)}${from}`
     + (line ? `&line=${line}` : "") + (session ? `&session=${encodeURIComponent(session)}` : "")  // `file:89` — to line 89
-    + (themeParam() ? `&${themeParam()}` : "");
+    + `&${th}`;
   a.target = "_blank";
   a.rel = "noopener";
   a.title = t("web.markdown.open_in_files", { path: `${path}${line ? ":" + line : ""}` });
@@ -74,7 +75,8 @@ const MISS_MS = 60000;
 function filesHref(hash, line, session) {
   // "155-166" (a range in the text) — open at its start, not the whole range, which Files does not understand
   const at = line ? String(line).split("-")[0] : "";
-  const q = [at ? `line=${at}` : "", session ? `session=${encodeURIComponent(session)}` : "", themeParam()].filter(Boolean);
+  const th = themeParam();
+  const q = [at ? `line=${at}` : "", session ? `session=${encodeURIComponent(session)}` : "", th].filter(Boolean);
   return `${filesOrigin()}/${hash}${q.length ? "?" + q.join("&") : ""}`;
 }
 function refLink(got, data) {

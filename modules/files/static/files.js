@@ -105,6 +105,7 @@ function phoneHead() {
   const back = el("a", "fback");
   back.href = S.root ? (parts.length ? href(S.root, parts.slice(0, -1).join("/")) : "#/") : `${HUB}/`;
   back.append(icon("back"), el("span", null, t("files.back")));
+  $("fnav").classList.toggle("root", !S.root);   // the list of folders: the phone app shows no title there
   $("fnav").replaceChildren(back, el("h1", "ftitle", parts.length ? parts[parts.length - 1] : S.root || t("files.home")));
 }
 

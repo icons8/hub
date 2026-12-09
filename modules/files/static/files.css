@@ -169,7 +169,8 @@ a.btn { color: var(--foreground); text-decoration: none; }
 /* ---- a phone's folder (Figma "Mobile app · List & tap targets" 8b): a strip with "Back" (44 high), the folder's name as the
    title, rows 52 with an arrow that says they open. The path is not drawn: Back goes one level up (the first one — to the hub).
    In the hub's phone app (html.in-app, first-paint like the hub page: theme.js) the app's own sheet (iOS) or layer (Android)
-   carries the title and the way back to the hub, so there is no strip: one level up is the first row of the list, "..".
+   carries the way back to the hub, so there is no strip: one level up is the first row of the list, "..", and the folder's name
+   stays as the title (from the rows' left edge); the list of folders has none.
    The window keeps the safe area itself ---- */
 .fnav, .flist a .go, .flist a.up.top { display: none; }
 @media (max-width: 760px) {
@@ -178,7 +179,8 @@ a.btn { color: var(--foreground); text-decoration: none; }
   .fapp[data-view="list"] .fhead > .crumbs, .fapp[data-view="list"] .fhead > .spacer { display: none; }   /* only the path itself: the folder's actions (.acts) are not hidden... */
   .fapp[data-view="list"] .acts .to-hub { display: none; }   /* ...but the "Hub" link, which Back (the app's sheet) already is */
   .fapp[data-view="list"] .fnav { display: block; }
-  html.in-app .fapp[data-view="list"] .fnav { display: none; }
+  html.in-app .fapp[data-view="list"] .fback, html.in-app .fapp[data-view="list"] .fnav.root { display: none; }   /* the app: no "Back" (the sheet has it) and no title over the list of folders; a folder keeps its name */
+  html.in-app .ftitle { margin: var(--space-2) 0 var(--space-3); padding-inline: var(--space-4); }   /* from the left edge of the rows */
   html.in-app .fapp[data-view="list"] .fhead { padding: 0; min-height: 0; }
   .fback { display: inline-flex; align-items: center; gap: 2px; min-width: 80px; min-height: 44px; padding-inline: var(--space-2);
     color: var(--foreground); text-decoration: none; font-size: var(--text-md); }

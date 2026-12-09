@@ -1,7 +1,7 @@
 // Cards above the input field: the session asks a question (AskUserQuestion), asks for permission, asks for a risky tool.
 import { el, icon, RISKS } from "./dom.js";
 import { S, render, sessionName } from "./state.js";
-import { filesOrigin } from "./origin.js";
+import { filesOrigin, themeParam } from "./origin.js";
 import { banner, newClientId, post, refusal } from "./api.js";
 import { fileLink, linkAll, md, readable, whereIs } from "./markdown.js";
 import { codeEl } from "./code.js";
@@ -282,7 +282,8 @@ function fileThumb(path, label, cwd) {
     // by the root and the inner path the server resolved ("~/x.pdf" is not an absolute path to /raw); a file only the page
     // itself serves (a file the session sent, outside the project folders over the tailnet) is its own address
     const [root, ...inner] = got.open ? got.open.slice(2).split("/") : [];
-    a.href = got.open ? render || (pdf ? `${files}/raw?root=${root}&path=${inner.join("/")}` : `${files}/${got.open}`) : got.file;
+    // "Files" the page (a folder, anything else) carries the page's theme; /render and /raw are bare files, no page
+    a.href = got.open ? render || (pdf ? `${files}/raw?root=${root}&path=${inner.join("/")}` : `${files}/${got.open}?${themeParam()}`) : got.file;
     if (render) {
       const frame = reportFrame(render);
       frame.classList.add("opt-file-frame");

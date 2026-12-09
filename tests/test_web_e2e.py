@@ -8904,7 +8904,7 @@ class PageInChrome(test_web.WebTest):
     def test_a_link_into_files_carries_the_pages_theme(self):
         """"Files" is another origin and cannot read this page's choice of theme (the phone app has no theme picker in it,
         its Files window is the hub's page link away): a link into it carries `theme=<id>` of the theme chosen here; with
-        nothing chosen the link has none."""
+        nothing chosen it carries `theme=system`, which clears an earlier choice made in "Files"."""
         root = self.files("w/proj/docs/plan.md")
         self.ev("session.requested", "a", session_id="s-a", cwd=f"{root}/w/proj", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
@@ -8914,7 +8914,7 @@ class PageInChrome(test_web.WebTest):
         hrefs = ("[...document.querySelectorAll('.card a[title$=\"open in Files\"], .status .stat-dir')]"
                  ".map(a => a.getAttribute('href'))")   # the file in the question, and the folder in the bottom line (/open?path=)
         url = f"http://127.0.0.1:{self.port}/#/s/a"
-        for chosen, want in ((None, ""), ('{"id":"core:classic"}', "&theme=core%3Aclassic"), ('{"id":"core:clean-dark"}', "&theme=core%3Aclean-dark")):
+        for chosen, want in ((None, "&theme=system"), ('{"id":"core:classic"}', "&theme=core%3Aclassic"), ('{"id":"core:clean-dark"}', "&theme=core%3Aclean-dark")):
             with self.subTest(chosen):   # nothing chosen first: the browser's storage keeps what a step before it put there
                 got = self.page({"go": "about:blank", "look": None}, *([{"local": {"hub.theme": chosen}}] if chosen else []),
                                 {"go": url, "look": None}, {"wait": "The session is waiting for your answer"},
@@ -8924,7 +8924,34 @@ class PageInChrome(test_web.WebTest):
                 self.assertIn("/docs/plan.md?session=a", links[0])   # a place in "Files" for the folder of the session
                 self.assertIn("/open?path=", links[1])
                 for link in links:
-                    self.assertTrue(link.endswith(want) if want else "theme=" not in link, links)
+                    self.assertTrue(link.endswith(want), links)
+
+    def test_a_files_thumbnail_in_a_question_carries_the_pages_theme(self):
+        """A tap on the thumbnail of a folder or a file in a question opens "Files" the page: it carries the page's theme (or
+        theme=system with none chosen) as every other link into it. An html report (/render) and a pdf (/raw) are bare
+        files with no page of Files around them: no theme."""
+        root = self.files("w/proj/docs/plan.md", "w/proj/docs/report.html", "w/proj/docs/spec.pdf")
+        docs = f"{root}/w/proj/docs"
+        self.ev("session.requested", "a", session_id="s-a", cwd=f"{root}/w/proj", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Which one?", "options": [
+                {"label": "Plan", "preview": f"{docs}/plan.md"}, {"label": "Folder", "preview": f"{docs}/"},
+                {"label": "Report", "preview": f"{docs}/report.html"}, {"label": "Spec", "preview": f"{docs}/spec.pdf"}]}]})
+        hrefs = "[...document.querySelectorAll('.ask-card .opt-file a')].map(a => a.getAttribute('href'))"
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        for chosen, want in ((None, "theme=system"), ('{"id":"core:clean-dark"}', "theme=core%3Aclean-dark")):
+            with self.subTest(chosen):
+                got = self.page({"go": "about:blank", "look": None}, *([{"local": {"hub.theme": chosen}}] if chosen else []),
+                                {"go": url, "look": None}, {"wait": "Which one?"},
+                                {"until": "document.querySelectorAll('.ask-card .opt-file a[href]').length === 4", "ms": 10000},
+                                {"eval": hrefs})
+                plan, folder, report, spec = got[-1]["eval"]
+                self.assertTrue(plan.endswith("?" + want) and "/#/" in plan, plan)
+                self.assertTrue(folder.endswith("?" + want) and "/#/" in folder, folder)
+                self.assertNotIn("theme=", report)
+                self.assertNotIn("theme=", spec)
 
     def test_a_long_question_with_inline_numbering_becomes_a_real_list(self):
         # owner report: the question itself is unreadable nonsense, the numbering is on one line. A long question without line

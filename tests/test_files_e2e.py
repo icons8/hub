@@ -142,6 +142,8 @@ class FilesInChrome(unittest.TestCase):
               " vp: q('meta[name=viewport]').content, back: back && shown(back) && box(back), backHref: back && back.getAttribute('href'),"
               " title: shown(title) && title.textContent, home: q('#crumbs a') && q('#crumbs a').textContent, font: title && getComputedStyle(title).fontFamily.split(',')[0].trim(),"
               " rows: [...document.querySelectorAll('#list a')].filter(shown).map((a) => [a.querySelector('.n').textContent, box(a)[1], shown(a.querySelector('.go'))]),"
+              " titleX: title && shown(title) && Math.round(title.getBoundingClientRect().left + parseFloat(getComputedStyle(title).paddingLeft)),"
+              " rowX: (() => { const a = q('#list a'); return a && Math.round(a.getBoundingClientRect().left + parseFloat(getComputedStyle(a).paddingLeft)); })(),"
               " picker: shown(q('.theme-pick')), crumbs: shown(q('#crumbs')), acts: [...q('#acts').children].filter(shown).length, listTop: Math.round(q('#list').getBoundingClientRect().top), over: document.documentElement.scrollWidth - innerWidth }; })()")
 
     def check_a_phone_folder_has_a_back_strip_a_title_and_rows_of_52(self, clean):
@@ -179,7 +181,8 @@ class FilesInChrome(unittest.TestCase):
                         {"tap": ".fback"}, {"sleep": 400}, {"eval": "[location.hash, document.querySelector('.ftitle').textContent]"},
                         {"tap": ".fback"}, {"sleep": 400}, {"eval": "[location.hash, document.querySelector('.ftitle').textContent]"})
         self.assertEqual([got[-4]["eval"], got[-1]["eval"]], [["#/demo", "demo"], ["#/", top["title"]]])
-        # the phone app: no strip, no title; the safe area; ".." is the first row of a folder and a real tap goes one level up
+        # the phone app: no strip, no title over the list of folders, a folder keeps its name from the rows' left edge; the
+        # safe area; ".." is the first row of a folder and a real tap goes one level up
         app = phone("", app=True)   # the list of folders: nothing above it (the sheet's close button returns to the hub)
         self.assertEqual((app["app"], app["back"], app["title"], app["picker"], app["crumbs"], app["over"]), (True, False, False, False, False, 0), app)
         self.assertIn("viewport-fit=cover", app["vp"])
@@ -187,11 +190,14 @@ class FilesInChrome(unittest.TestCase):
         self.assertNotIn("..", [r[0] for r in app["rows"]], app)
         inner = phone("demo/docs", app=True)
         self.assertEqual([r[0] for r in inner["rows"]], ["..", "report.md"], inner)
-        self.assertEqual((inner["back"], inner["title"], inner["over"]), (False, False, 0), inner)
-        self.assertEqual(inner["listTop"], 0, inner)   # the empty header leaves no band above the list
+        self.assertEqual((inner["back"], inner["title"], inner["over"]), (False, "docs", 0), inner)   # no "Back", the name stays
+        self.assertEqual(inner["titleX"], inner["rowX"], inner)   # from the rows' left edge
+        self.assertEqual(inner["titleX"], 16, inner)
+        self.assertGreater(inner["listTop"], 30, inner)           # the title is above the list...
+        self.assertLess(inner["listTop"], 80, inner)              # ...and no band of the strip's height on top of it
         self.assertTrue(all(r[1] >= 52 for r in inner["rows"]), inner)
         root = phone("demo", app=True)   # the top of a root: ".." goes to the list of folders
-        self.assertEqual(root["rows"][0][0], "..", root)
+        self.assertEqual((root["rows"][0][0], root["title"]), ("..", "demo"), root)
         self.assertGreaterEqual(root["rows"][0][1], 52, root)
         if shots:
             self.page({"size": [390, 741]}, {"touch": True}, blank,
@@ -226,6 +232,20 @@ class FilesInChrome(unittest.TestCase):
                 self.assertEqual([classes, saved], want)
                 self.assertNotIn("theme=", hash_)
                 self.assertTrue(hash_.startswith("#/demo/docs/report.md"), hash_)
+
+    def test_a_link_of_the_hub_page_with_no_theme_chosen_clears_an_earlier_choice_in_files(self):
+        """The page with nothing chosen sends `theme=system`: a choice made in "Files" before (the picker it had) goes, and
+        "Files" follows the system as the page does (Clean)."""
+        look = ("[[...document.documentElement.classList].filter((c) => c.startsWith('th-clean')).join(' '), location.hash,"
+                " localStorage.getItem('files.theme')]")
+        target = os.path.join(self.root, "docs", "report.md").replace(" ", "%20")
+        link = f"http://127.0.0.1:{self.port}/open?path={target}&theme=system"
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank", "look": None},
+                        {"local": {"files.theme": '{"id":"core:classic"}'}}, {"go": link, "look": None},
+                        {"until": "!!document.querySelector('#view .md')", "ms": 10000}, {"eval": look})
+        classes, hash_, saved = got[-1]["eval"]
+        self.assertEqual((classes, saved), ("th-clean", None))
+        self.assertNotIn("theme=", hash_)
 
     def test_a_phone_folder_has_a_back_strip_a_title_and_rows_of_52(self):
         self.check_a_phone_folder_has_a_back_strip_a_title_and_rows_of_52(clean=False)

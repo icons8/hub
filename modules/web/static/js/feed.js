@@ -584,8 +584,9 @@ function toolRow(it) {
     if (typeof path === "string" && path.startsWith("/") && arg) {
       // the step's file is a link into "Files"
       const a = el("a", null, arg);
+      const th = themeParam();
       a.href = `${FILES()}/open?path=${encodeURIComponent(path)}` + (S.cur ? `&session=${encodeURIComponent(S.cur.name)}` : "")
-        + (themeParam() ? `&${themeParam()}` : "");
+        + `&${th}`;
       a.target = "_blank";
       a.rel = "noopener";
       a.title = t("web.feed.open_in_files", { path });
