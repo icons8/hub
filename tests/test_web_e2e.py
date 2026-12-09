@@ -4313,7 +4313,7 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
         base = f"http://127.0.0.1:{self.port}/"
-        side = ("[[...document.querySelectorAll('.setnav-gt')].map((g) => g.textContent),"
+        side = ("[[...document.querySelectorAll('.setnav-gt')].filter((g) => g.getClientRects().length).map((g) => g.textContent),"   # a computer: "Sections" is there, hidden
                 " [...document.querySelectorAll('.setnav-item')].map((b) => b.dataset.settingsTab),"
                 " getComputedStyle(document.querySelector('#list')).display, getComputedStyle(document.querySelector('.setnav')).display,"
                 " document.querySelector('.setnav-item[aria-current=page]')?.dataset.settingsTab, document.querySelector('.set-ph h1')?.textContent]")
@@ -26920,7 +26920,9 @@ class TwoEngines(PageInChrome):
     def test_in_the_phone_app_clean_foot_keeps_the_menu_button_and_the_limits_in_one_band(self):
         # the owner (08.12): "the layout at the bottom has moved" — in the phone app the list's foot takes the home bar's height into
         # its own bottom border, so the two engines' limits rose by it while ☰ (set from the panel's bottom edge) stayed at the screen's
-        # edge, 30 px below them. Now ☰ rises with the foot: one band, both above the home bar, the last row of the list above it
+        # edge, 30 px below them. Now ☰ rises with the foot: one band, both above the home bar, the last row of the list above it.
+        # Up to 760 px the phone has the tab bar instead of ☰: there the limits sit in the foot above the bar, the bar on the
+        # home bar, and the last row is above the foot
         as_app = ("{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS)';"
                   " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }")
         self.hub()
@@ -26930,11 +26932,14 @@ class TwoEngines(PageInChrome):
         self.settle()
         probe = ("JSON.stringify((() => { const box = (s) => document.querySelector(s).getBoundingClientRect(), l = document.querySelector('.list');"
                  " l.scrollTop = 1e6; const rows = [...l.querySelectorAll('.srow')].filter((e) => e.getClientRects().length);"
-                 " const m = box('#navmenu'), f = box('#aside-foot'), lim = box('.aside-foot .clean-lim-engines'), last = rows[rows.length - 1].getBoundingClientRect();"
-                 " return { band: Math.abs((m.top + m.bottom) / 2 - (lim.top + lim.bottom) / 2), inside: m.top >= f.top && m.bottom <= f.bottom && lim.top >= f.top && lim.bottom <= f.bottom,"
-                 " home: innerHeight - Math.max(m.bottom, lim.bottom), clear: last.bottom <= f.top }; })())")
+                 " const nav = document.querySelector('#navmenu'), bar = document.querySelector('.tabbar');"
+                 " const f = box('#aside-foot'), lim = box('.aside-foot .clean-lim-engines'), last = rows[rows.length - 1].getBoundingClientRect();"
+                 " const tabs = !nav.getClientRects().length, m = tabs ? lim : box('#navmenu'), t = tabs ? box('.tabbar') : null;"
+                 " return { tabs, band: Math.abs((m.top + m.bottom) / 2 - (lim.top + lim.bottom) / 2), inside: m.top >= f.top && m.bottom <= f.bottom && lim.top >= f.top && lim.bottom <= f.bottom,"
+                 " home: innerHeight - Math.max(m.bottom, lim.bottom), clear: last.bottom <= f.top, bar: t ? [t.top, t.bottom, innerHeight] : null,"
+                 " above: t ? lim.bottom <= t.top : true }; })())")
         look = {"local": {"hub.theme": json.dumps({"id": "core:clean"}, separators=(",", ":"))}}
-        for width in (390, 430):
+        for width in (390, 430, 800):
             for app in (True, False):
                 with self.subTest(width=width, app=app):
                     go = {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, **({"init": as_app} if app else {})}
@@ -26943,10 +26948,12 @@ class TwoEngines(PageInChrome):
                                     {"until": "document.querySelectorAll('.aside-foot .clean-lim-eng').length === 2 && document.querySelectorAll('#list .srow').length > 10", "ms": 8000},
                                     {"sleep": 800}, {"eval": probe})
                     seen = json.loads(got[-1]["eval"])
+                    self.assertEqual(seen["tabs"], width <= 760, f"the tab bar replaces ☰ up to 760 px only: {seen}")
                     self.assertLessEqual(seen["band"], 4, f"☰ and the limits are not in one band: {seen}")
                     self.assertTrue(seen["inside"], f"☰ or the limits stick out of the foot: {seen}")
                     self.assertTrue(seen["clear"], f"the last row is under the foot: {seen}")
-                    self.assertGreaterEqual(seen["home"], 34 if app else 0, f"over the home bar: {seen}")
+                    self.assertTrue(seen["above"], f"the limits are under the tab bar: {seen}")
+                    self.assertGreaterEqual(seen["home"], (49 + 34 if seen["tabs"] else 34) if app else (49 if seen["tabs"] else 0), f"over the home bar: {seen}")
 
     def test_a_limits_line_per_engine(self):
         self.hub()
