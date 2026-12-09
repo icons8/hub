@@ -478,6 +478,28 @@ a.card-ref { text-decoration: underline dotted 1px; text-underline-offset: 3px; 
 .btn.round.dictate.mini .icon { width: 18px; height: 18px; }
 @media (max-width: 760px) { .btn.round.dictate.mini { width: 32px; height: 32px; min-height: 32px; } }
 .other-row .dictate.mini { align-self: center; }
+
+/* ---- a question card on a phone: whatever is tapped is 44 and up (the header's reply and close, an option's whole row with a
+   22 circle, the own-answer field with its paperclip and microphone, the two buttons under it, one under the other). A
+   finger needs more than the pointer's 28; the question card is the one place where a wrong tap answers a session ---- */
+@media (max-width: 760px) {
+  form.ask-card .card-head { padding-block: var(--space-1); padding-inline-end: var(--space-1); }
+  form.ask-card .card-head :is(.card-aim, .card-x) { width: 44px; height: 44px; margin: 0; border-radius: var(--radius); }
+  form.ask-card .card-head .card-aim { margin-inline-start: auto; }
+  form.ask-card .card-head :is(.card-aim, .card-x) .icon { width: 20px; height: 20px; }
+  form.ask-card fieldset { gap: var(--space-2); }
+  form.ask-card legend { margin-bottom: var(--space-2); }
+  form.ask-card .opt { min-height: 52px; padding: max(12px, calc((52px - 1lh) / 2 - 1px)) 14px; gap: 12px; border-radius: var(--radius-lg); }
+  form.ask-card .opt input { width: 22px; height: 22px; line-height: inherit; margin-block: max(0px, calc((1lh - 22px) / 2)) 0; accent-color: var(--foreground); }
+  form.ask-card .other-row { align-items: center; gap: 0; }
+  form.ask-card textarea.other { min-height: 52px; padding-inline: 14px; }
+  form.ask-card .other-row .btn.round { width: 44px; height: 44px; min-height: 44px; }
+  form.ask-card .other-row .btn.round .icon { width: 20px; height: 20px; }
+  form.ask-card .other-row .btn.primary { min-height: 44px; margin-inline-start: var(--space-2); }
+  /* "Answer" and "Need more context" fill the width, one under the other: side by side the second label does not fit */
+  form.ask-card .btns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  form.ask-card .btns .btn { min-height: 44px; justify-content: center; }
+}
 .spec-card a.btn { text-decoration: none; }   /* "Open" of a spec card is a link styled as a button */
 
 /* the "Away…" panel of the ☰ menu (js/away.js): a small dialog — the term as a column of choices, the deputies below it */

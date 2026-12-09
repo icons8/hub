@@ -38,3 +38,31 @@ test("after the answer: the error on soft red 12/16, sent 14/20 gray, a frozen h
   assert.match(rule("html.th-clean .card .sent-line"), /var\(--c-fs\)\/var\(--c-lh\).*color: var\(--c-t2\)/);
   assert.match(rule("html.th-clean .card.frozen .card-head"), /background: var\(--c-fill\)/);
 });
+
+// On a phone (≤760): every control of the card is a 44 target, an option a row of 52 with a 22 circle (Figma "Mobile app · List &
+// tap targets" 8a). The rules sit in one media block, indented, so they are found by their selector with the indent
+const phone = (sel) => {
+  const i = css.indexOf("\n  " + sel + " {");
+  assert.ok(i >= 0, sel);
+  assert.ok(css.lastIndexOf("@media (max-width: 760px) {", i) > css.lastIndexOf("\n}\n", i), `${sel} is not in a phone block`);
+  return css.slice(i, css.indexOf("}", i));
+};
+
+test("on a phone the reply and the cross are 44 with a 20 icon", () => {
+  assert.match(phone("html.th-clean form.ask-card .card-head :is(.card-aim, .card-x)"), /width: 44px; height: 44px/);
+  assert.match(phone("html.th-clean form.ask-card .card-head :is(.card-aim, .card-x) .icon"), /width: 20px; height: 20px/);
+});
+
+test("on a phone an option's circle is 22, ring in --c-line-strong, the chosen one an ink disc", () => {
+  const dot = phone("html.th-clean form.ask-card .opt input");
+  assert.match(dot, /width: 22px; height: 22px/);
+  assert.match(dot, /var\(--c-line-strong\)/);
+  assert.match(phone("html.th-clean form.ask-card .opt input:checked"), /var\(--c-ink\)/);
+});
+
+test("on a phone the field is 52 with a 44 paperclip and microphone, the two buttons are 44 one under the other", () => {
+  assert.match(phone("html.th-clean form.ask-card .other-row"), /min-height: 52px/);
+  assert.match(phone("html.th-clean form.ask-card .other-row > .btn.round:is(.attach, .dictate):not(.stop)"), /width: 44px; height: 44px/);
+  assert.match(phone("html.th-clean form.ask-card .btns"), /display: grid/);
+  assert.match(phone("html.th-clean form.ask-card .btns .btn"), /min-height: 44px/);
+});

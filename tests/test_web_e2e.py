@@ -9399,6 +9399,69 @@ class PageInChrome(test_web.WebTest):
     def test_the_image_viewer_closes_on_a_phone(self):
         self.check_the_image_viewer_closes_on_a_phone({"go": f"http://127.0.0.1:{self.port}/#/s/a"})
 
+    # the hub's phone app marks the User-Agent "AgentsHub/<version> (iOS)" (the test adds it before the page's scripts)
+    IN_APP = ("{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS)';"
+              " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }")
+
+    def check_a_question_cards_controls_are_fingers_wide_on_a_phone(self, go, clean=False):
+        # the owner's phone review (09.12, Figma "Mobile app · List & tap targets" 8a): the reply and close of the header
+        # (28 and 24), an option (36 high, a 13 circle), the own-answer field with its paperclip and microphone (36 and 32)
+        # and the two buttons under it (24) were pointer-sized. On a phone (390 wide, in the app) each is a 44 target at
+        # least, an option a row of 52 with a 22 circle, the field 52, and the two buttons fill the card's width one under
+        # the other; a tap on an option still picks it. A computer's card is as it was
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Restart now? The hub updated itself and runs without the personal edits for now.",
+                           "options": [{"label": "Restart now", "description": "About a minute: the hub waits for the sessions' turns"},
+                                       {"label": "Later"}]},
+                          {"question": "Keep the build with the edits?", "options": [{"label": "Yes"}, {"label": "No"}]}]})
+        self.ev("permission.requested", "a", request_id="r2", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "One only?", "options": [{"label": "Yes"}, {"label": "No"}]}]})
+        card = "document.querySelector('.ask-card[data-ask=r1]')"
+        probe = ("(() => { const c = %s, r = (e) => e && [Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)];"
+                 " const o = [...c.querySelectorAll('label.opt')];"
+                 " return {aim: r(c.querySelector('.card-aim')), x: r(c.querySelector('.card-x')), opts: o.map(r), radio: r(o[0].querySelector('input')),"
+                 " field: [...c.querySelectorAll('textarea.other')].map(r), attach: [...c.querySelectorAll('.other-row .attach')].map(r),"
+                 " mic: [...c.querySelectorAll('.other-row .dictate')].map(r), ok: r(c.querySelector('.btns .btn.primary')), more: r(c.querySelector('.btns .more')),"
+                 " stacked: c.querySelector('.btns .more').getBoundingClientRect().top >= c.querySelector('.btns .btn.primary').getBoundingClientRect().bottom,"
+                 " card: r(c), over: c.scrollWidth - c.clientWidth, clean: document.documentElement.classList.contains('th-clean')}; })()") % card
+        typed = ("(() => { const t = document.querySelector('.ask-card[data-ask=r2] textarea.other'); t.value = 'x'; t.dispatchEvent(new Event('input', {bubbles: true}));"
+                 " const g = document.querySelector('.ask-card[data-ask=r2] .other-row .btn.primary'); return g && !g.hidden"
+                 " && [Math.round(g.getBoundingClientRect().width), Math.round(g.getBoundingClientRect().height)]; })()")
+        pick = "(() => { const i = document.querySelector('.ask-card[data-ask=r1] label.opt input'); return i.checked; })()"
+        ready = {"until": f"!!{card} && !!document.querySelector('.ask-card[data-ask=r2]')", "ms": 10000}
+        look = ({"local": {"hub.theme": json.dumps({"id": "core:clean-light" if clean else "core:classic"})}},)
+        phone = ({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, *look, {**go, "init": self.IN_APP}, ready)
+        with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):   # the microphone of the field is there only where voice works
+            got = self.page(*phone, {"until": "!!document.querySelector('.ask-card .other-row .dictate')", "ms": 10000},
+                            {"eval": probe}, {"eval": typed}, {"tap": ".ask-card[data-ask=r1] label.opt"}, {"sleep": 200}, {"eval": pick})
+            wide = self.page({"size": [1300, 900]}, {"touch": False}, {"go": "about:blank"}, *look, {**go, "init": self.IN_APP}, ready,
+                             {"until": "!!document.querySelector('.ask-card .other-row .dictate')", "ms": 10000}, {"eval": probe})
+        seen = got[-5]["eval"]
+        self.assertEqual(seen["clean"], clean, seen)   # the theme this run is about
+        for name in ("aim", "x", "ok", "more"):
+            self.assertGreaterEqual(min(seen[name]), 44, (name, seen))
+        for name in ("opts", "field"):
+            self.assertTrue(seen[name] and all(min(s) >= 52 for s in seen[name]), (name, seen))
+        for name in ("attach", "mic"):
+            self.assertTrue(seen[name] and all(min(s) >= 44 for s in seen[name]), (name, seen))
+        self.assertGreaterEqual(min(seen["radio"]), 22, seen)                 # the circle itself, not only its row
+        self.assertTrue(seen["stacked"], seen)                                 # the two buttons one under the other...
+        self.assertGreaterEqual(seen["ok"][0], seen["card"][0] - 40, seen)    # ...each the card's width (less its padding)
+        self.assertGreaterEqual(seen["more"][0], seen["card"][0] - 40, seen)
+        self.assertLessEqual(seen["over"], 0, seen)                            # nothing sticks out of the card
+        self.assertTrue(got[-4]["eval"] and min(got[-4]["eval"]) >= 44, got[-4])   # "Answer" beside the field of a one-question card
+        self.assertTrue(got[-1]["eval"], "a tap on an option picks it")
+        old = wide[-1]["eval"]
+        self.assertLess(old["x"][0], 44, old)                                  # a computer's card keeps its pointer-sized controls
+        self.assertLess(old["aim"][0], 44, old)
+        self.assertLess(old["opts"][-1][1], 44, old)
+
+    def test_a_question_cards_controls_are_fingers_wide_on_a_phone(self):
+        self.check_a_question_cards_controls_are_fingers_wide_on_a_phone({"go": f"http://127.0.0.1:{self.port}/#/s/a"})
+
     def test_scrolling_up_a_little_is_not_undone_by_new_events(self):
         # owner complaint: the feed scrolls by itself while the owner moves the mouse and cannot read what came
         # before: the feed treated anything within 120 px of the bottom as "pinned to the bottom" and on every event of a
@@ -28211,6 +28274,9 @@ class CleanTheme(PageInChrome):
 
     def test_the_image_viewer_closes_on_a_phone_in_clean(self):
         self.check_the_image_viewer_closes_on_a_phone(self.go("#/s/maps"), "maps")
+
+    def test_a_question_cards_controls_are_fingers_wide_on_a_phone_in_clean(self):
+        self.check_a_question_cards_controls_are_fingers_wide_on_a_phone(self.go("#/s/a"), clean=True)
 
     def test_the_recording_wave_follows_the_microphone_the_core_opened(self):
         # Clean's recording strip drew one fixed picture of bars, the same for silence and speech. Now a canvas stands
