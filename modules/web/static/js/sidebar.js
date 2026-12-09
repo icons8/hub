@@ -1,5 +1,5 @@
 // The session list on the left: working ones on top, sleeping and failed ones in a collapsed group; search with ⌘K.
-import { $, el, icon, elapsed, ago, avatarNode, dayTime, placeNodes, chevron } from "./dom.js";
+import { $, el, icon, elapsed, ago, listAgo, avatarNode, dayTime, placeNodes, chevron } from "./dom.js";
 import { S, isRunner, resting, crewOf, crewNote, hubLabel, sessionLabel, sessionName } from "./state.js";
 import { askRemove, confirmDlg, go } from "./dialogs.js";
 import { account, post } from "./api.js";
@@ -671,7 +671,7 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   const since = !smart() || s.kind === "hub" || s.state === "busy" || document.documentElement.classList.contains("th-clean") ? null
     : s.status === "waiting" ? (asked(s) < Infinity ? asked(s) : s.since)   // the question's own time, not the turn's
     : s.attention ? s.attention.since : answered(s) ? s.reply_ts || s.out_head_ts : s.unread ? s.out_head_ts : waits(s) ? s.waiting.ts : null;
-  const when = since && since < Infinity ? el("span", "now-ago ago", ago(since)) : null;   // .ago: main.js renews it
+  const when = since && since < Infinity ? el("span", "now-ago list-time", listAgo(since)) : null;   // .list-time: main.js renews it
   if (when) when.dataset.ts = since;
   // its gist, question or first sentence of a reply (up to 160 characters): two lines in "Now", the whole in the tooltip;
   // the class stays for themes

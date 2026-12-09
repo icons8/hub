@@ -1,5 +1,5 @@
 // Entry point: the address, session rendering (header, feed, bottom), keys, the spinner and the turn stopwatch.
-import { $, el, icon, kit, elapsed, SPIN, ago, avatarNode, dayTime, lookSig, placeNodes, stepText, unticked, OWN } from "./dom.js";
+import { $, el, icon, kit, elapsed, SPIN, ago, listAgo, avatarNode, dayTime, lookSig, placeNodes, stepText, unticked, OWN } from "./dom.js";
 import { S, isRunner, resting, onRender, render, renderPane, renderLive, setCompact, setScroll, ownerScrolled, crewOf, crewNote, notDelivered, sessionLabel, sessionName } from "./state.js";
 import { isFolded, unfold } from "./askfold.js";
 import { banner, caughtUp, connect, post } from "./api.js";
@@ -1736,6 +1736,7 @@ new MutationObserver((list) => {
 alignLoops();
 setInterval(() => {  // "5 min ago" on messages grows by itself
   for (const n of document.querySelectorAll(`.ago${OWN}`)) tick(n, ago(Number(n.dataset.ts)));
+  for (const n of document.querySelectorAll(".list-time")) tick(n, listAgo(Number(n.dataset.ts)));   // the time in a list row: it changes at midnight, not by the minute
 }, 30000);
 
 bindSearch();

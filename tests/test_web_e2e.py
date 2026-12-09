@@ -28600,6 +28600,40 @@ class CleanTheme(PageInChrome):
                 self.assertEqual(round(name_top), 8, rows)   # the row's padding: the first line
                 self.assertEqual(round(txt_h), round(row_h) - 16, rows)   # the text box fills the row: the avatar is centered on it
 
+    CLEAN = {"local": {"hub.theme": '{"id":"core:clean-light"}'}}
+
+    def rows_stand(self):
+        """The hub, an agent with a busy executor (stop_executor_stand) and two agents whose last result is today's and three days old."""
+        now = time.time()
+        for n, age in (("fresh", 30), ("old", 3 * 86400 + 600)):
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True, role="agent", about=n)
+            self.ev("session.started", n, session_id=f"s-{n}")
+            ts = now - age
+            e = self.j.append("message.received", None, {"to": n, "text": "go", "channel": "web", "owner": True}, ts=ts)
+            self.j.append("turn.started", n, {"marker": f"m{e['seq']}", "prompt_head": "go"}, ts=ts)
+            self.j.append("session.said", n, {"text": f"Result of {n}: all is ready."}, ts=ts)
+            self.j.append("turn.result", n, {"text": f"Result of {n}: all is ready."}, ts=ts)
+            self.j.append("turn.stopped", n, {}, ts=ts)
+        self.core_decides()
+
+    # the time of a row as a messenger writes it, on a computer and on a phone, in the page's zone and language: today the clock, the last
+    # six days the short weekday, earlier the date. The expected words are made in the page by Intl from the very moment the row shows
+
+    def check_the_time_of_a_row_is_a_messengers(self, steps):
+        self.rows_stand()
+        want = ("JSON.stringify(Object.fromEntries(['fresh', 'old'].map((n) => { const r = document.querySelector(`#list li[data-s=\"${n}\"] > .srow`);"
+                " return [n, r ? r.dataset.cleanAgo : null]; })))")
+        got = self.page(*steps, {"until": "document.querySelectorAll('#list li[data-s] > .srow[data-clean-d]').length > 3", "ms": 8000}, {"sleep": 500},
+                        {"eval": want}, {"eval": "(() => { const l = document.documentElement.lang || 'en', d = new Date(Date.now() - (3 * 86400 + 600) * 1000);"
+                                                 " return JSON.stringify(new Intl.DateTimeFormat(l, { weekday: 'short' }).format(d).replace(/\\.$/, '')); })()"})
+        shown = json.loads(got[-2]["eval"])
+        self.assertRegex(shown["fresh"], r"^\d{1,2}:\d{2}( ?[AaPp]\.? ?[Mm]\.?)?$", shown)   # today: the clock, in the language's hour cycle
+        self.assertEqual(shown["old"], json.loads(got[-1]["eval"]), shown)   # three days ago: the short weekday
+        self.assertNotRegex(shown["old"], r"\d", shown)   # no minutes, hours or days counted
+
+    def test_the_time_of_a_row_is_a_messengers_on_a_computer(self):
+        self.check_the_time_of_a_row_is_a_messengers([{"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": '{"detail":true}'}}, self.go("#/s/fresh")])
+
     def test_the_list_scroll_bar_sits_on_the_panels_edge_and_the_rows_keep_the_same_margin_on_both_sides(self):
         # the scroll bar was 12 inside the panel (its padding) with the rows 12 further in: it hung in the air. The list reaches the edge
         # and keeps the padding itself: the bar is on the edge, the rows end as far from it as they start from the left edge

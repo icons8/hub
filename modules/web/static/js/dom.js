@@ -1,6 +1,7 @@
 // Small DOM and formatting helpers. User text goes in only through textContent.
 import { locale, t, CLOSED } from "./i18n.js";
 import { clockOptions } from "./clock.js";
+import { listTime } from "./listtime.js";
 export const $ = (id) => document.getElementById(id);
 
 export function el(tag, cls, text) {
@@ -124,6 +125,9 @@ export const dayTime = (ts) => {
   return d.toDateString() === new Date().toDateString() ? fmt("hm").format(d) : fmt("dm").format(d);
 };
 export const time = (ts) => fmt("hm").format(new Date(ts * 1000));
+// the time in a row of a list, as a messenger writes it: the clock today, the weekday this week, the date earlier (listtime.js);
+// the node that shows it carries data-ts and class list-time, main.js renews it
+export const listAgo = (ts) => listTime(ts, Date.now() / 1000, locale);
 export const kb = (n) => (n >= 1048576 ? t("web.dom.size_mb", { value: (n / 1048576).toFixed(1) })
   : t("web.dom.size_kb", { value: Math.max(1, Math.round(n / 1024)) }));
 export const tok = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n || 0));

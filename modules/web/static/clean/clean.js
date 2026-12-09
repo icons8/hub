@@ -651,8 +651,7 @@ export default function register(hub, core = {}) {
   // does not order (Sleeping) and the ones with a manual order (drag and drop) are fixed up in recentOrder
   const recent = () => on() && !!hub.option?.("recent");
   hub.addOrder((group, rows) => (recent() ? byRecent(rows) : rows));
-  const WORDS = { now: T("web.clean.ago_now", AGO.now), m: (count) => T("web.clean.ago_m", AGO.m(count), { count }),
-    h: (count) => T("web.clean.ago_h", AGO.h(count), { count }), d: (count) => T("web.clean.ago_d", AGO.d(count), { count }) };
+  const WORDS = { now: T("web.clean.ago_now", AGO.now) };   // the only word of the row's time: a working session. The rest is the clock, the weekday, the date (rows.js agoText)
   const rowName = (r) => {
     const nm = r.querySelector(".nm");
     const text = [...(nm?.childNodes || [])].filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).filter(Boolean).pop();
@@ -677,7 +676,7 @@ export default function register(hub, core = {}) {
     const ix = sessions(), now = Date.now() / 1000, firstRow = document.querySelector("#list .sgroup.bare .srow");
     for (const r of rows) {
       const s = rowSession(r, ix, firstRow);
-      const d = detailOf(s, now, WORDS, liveLine(s, captionOf(r)));
+      const d = detailOf(s, now, WORDS, liveLine(s, captionOf(r)), hub.locale);
       if (!d) { if (r.dataset.cleanD) clearDetail(r); continue; }
       const txt = r.querySelector(":scope > .txt"), prev = pausedPrev(r.dataset.cleanPause, d.prev);   // paused by a limit: "Paused · " before the preview
       put(r, "cleanD", "1"); put(r, "cleanTip", d.cwd); put(r, "cleanAgo", d.ago); put(r, "cleanTwo", prev || r.parentElement?.classList.contains("has-forks") ? "1" : "");   // executors: "N ›" lives at the bottom right, so the row is two-line even without a preview
