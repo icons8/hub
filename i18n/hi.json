@@ -5242,6 +5242,7 @@
  "web.clean.ago_d": "{count} दि",
  "web.clean.ago_h": "{count} घं",
  "web.clean.ago_m": "{count} मि",
+ "web.clean.attach_near_limit": "फ़ाइल संलग्न करें। बातचीत अपनी सीमा के क़रीब है",
  "web.clean.ago_now": "अभी",
  "web.clean.avatars": "चैट अवतार",
  "web.clean.avatars_hint": "आइकन या नाम का पहला अक्षर। बंद होने पर केवल नाम",

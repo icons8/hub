@@ -4764,6 +4764,7 @@
  "web.clean.ago_d": "{count}d",
  "web.clean.ago_h": "{count}h",
  "web.clean.ago_m": "{count}m",
+ "web.clean.attach_near_limit": "Attach a file. The conversation is near its limit",
  "web.clean.ago_now": "now",
  "web.clean.avatars": "Chat avatars",
  "web.clean.avatars_hint": "An icon or the first letter of the name. Without them, names only",

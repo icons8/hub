@@ -5242,6 +5242,7 @@
  "web.clean.ago_d": "{count} T.",
  "web.clean.ago_h": "{count} Std.",
  "web.clean.ago_m": "{count} Min.",
+ "web.clean.attach_near_limit": "Datei anhängen. Die Unterhaltung ist fast am Limit",
  "web.clean.ago_now": "jetzt",
  "web.clean.avatars": "Chat-Avatare",
  "web.clean.avatars_hint": "Symbol oder erster Buchstabe des Namens. Ohne sie nur Namen",

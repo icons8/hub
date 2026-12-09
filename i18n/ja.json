@@ -5191,6 +5191,7 @@
  "web.clean.ago_d": "{count}日",
  "web.clean.ago_h": "{count}時間",
  "web.clean.ago_m": "{count}分",
+ "web.clean.attach_near_limit": "ファイルを添付。会話が上限に近づいています",
  "web.clean.ago_now": "今",
  "web.clean.avatars": "チャットのアバター",
  "web.clean.avatars_hint": "アイコンまたは名前の頭文字。オフにすると名前のみ",

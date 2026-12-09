@@ -5446,6 +5446,7 @@
  "web.clean.ago_d": "{count} ي",
  "web.clean.ago_h": "{count} س",
  "web.clean.ago_m": "{count} د",
+ "web.clean.attach_near_limit": "إرفاق ملف. المحادثة قريبة من حدها",
  "web.clean.ago_now": "الآن",
  "web.clean.avatars": "صور المحادثات الرمزية",
  "web.clean.avatars_hint": "أيقونة أو الحرف الأول من الاسم. بدونها تظهر الأسماء فقط",

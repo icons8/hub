@@ -5242,6 +5242,7 @@
  "web.clean.ago_d": "{count} g",
  "web.clean.ago_h": "{count} sa",
  "web.clean.ago_m": "{count} dk",
+ "web.clean.attach_near_limit": "Dosya ekle. Sohbet sınırına yaklaştı",
  "web.clean.ago_now": "şimdi",
  "web.clean.avatars": "Sohbet avatarları",
  "web.clean.avatars_hint": "Simge veya adın ilk harfi. Kapalıyken yalnızca adlar",

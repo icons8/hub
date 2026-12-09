@@ -1284,7 +1284,7 @@ Places (`addSlot`):
 | `topbar` | the top strip of the page | none |
 | `session.header.start` | the header of the open session, before the name, after the back-to-the-list button where it is shown (a narrow screen) (1.35): earlier than the title in the markup, so Tab follows the visible order (a badge or a mark before the name, a plugin's own buttons); empty means the header is as before | `{session}` |
 | `session.header` | the header of the open session | `{session}` |
-| `session.composer` | above the open session's input field | `{session}` |
+| `session.composer` | above the open session's input field; in the phone app with the Clean theme it is hidden while the composer rests (an empty field without the focus) and comes back with a tap into the field, so keep nothing there that must stay in view | `{session}` |
 | `session.aside` | a panel to the right of the open session (1.6) | `{session, close, open, isOpen, redraw, area}` |
 
 **The right-hand panel (1.6)** is `session.aside`: if the place is left empty, there is no panel; on a narrow screen it

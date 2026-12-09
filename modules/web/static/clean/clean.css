@@ -3396,22 +3396,30 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
 
 /* the phone app's composer at rest (rest.js puts .clean-rest on .dock-inner while nobody writes): the same card folded to one
    row 60 high — «+» stays in its corner, the placeholder moves into the button row between «+» and the mic (12 padding + 36 + 12).
-   The tokens tab, the model labels and the plugin buttons wait for the focus; a conversation in the red zone marks «+» with a red
-   dot instead of the tab's percent. A voice recording at rest is the recording strip alone in that row */
+   The tokens tab, the model labels and the plugin places wait for the focus; a conversation in the red zone marks «+» with a red
+   dot instead of the tab's percent. A voice recording at rest is the recording strip alone in that row. Only with anchor
+   positioning, as the tab and the status row over the card (rest.js does not rest without it either) */
+@supports (anchor-name: --a) {
 @media (max-width: 760px) {
   html.th-clean.in-app .dock-inner.clean-rest > .status > :is(.stat-left, .stat-par, .stat-spec, .stat-mod, .stat-eff),
   html.th-clean.in-app .dock-inner.clean-rest > .slot-host.composer,
   html.th-clean.in-app .dock-inner.clean-rest form.composer > .bar > .slot-composer-tools { display: none !important; }   /* !important: fit.js and plugin slots set display themselves */
-  /* the text 8 from «+», 8 before the mic; the row is the buttons' height whatever the field's own line height */
-  html.th-clean.in-app .dock-inner.clean-rest form.composer:not(.rec) > .prompt { box-sizing: border-box; height: var(--row, 36px); padding-block: 0; padding-inline: 40px 44px !important;
+  /* the text 8 from «+» and 8 before the nearest button on its right (rest.js measures it: the mic, or the mic and a dictation
+     mic beside it); the row is the buttons' height whatever the field's own line height */
+  html.th-clean.in-app .dock-inner.clean-rest form.composer:not(.rec) > .prompt { box-sizing: border-box; height: var(--row, 36px); padding-block: 0; padding-inline: 40px var(--rest-end, 44px) !important;
     align-items: center; overflow: hidden; }
   html.th-clean.in-app .dock-inner.clean-rest form.composer.rec > .prompt { display: none; }   /* the field is empty: the strip is the one row */
   html.th-clean.in-app .dock-inner.clean-rest form.composer:not(.rec) > .prompt > textarea { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   html.th-clean.in-app .dock-inner.clean-rest form.composer:not(.rec) > .bar:not(.reply-bar) { position: absolute; inset-inline: 12px; bottom: 12px; margin: 0; pointer-events: none; }   /* over the text row: a tap there goes to the field */
   html.th-clean.in-app .dock-inner.clean-rest form.composer:not(.rec) > .bar:not(.reply-bar) > * { pointer-events: auto; }
   html.th-clean.in-app .dock-inner.clean-rest form.composer:not(.rec) > .bar:not(.reply-bar) > .spacer { pointer-events: none; }
-  /* no tab above the card: the queue plate sits on the card as it does when a session shows no tokens */
+  /* no tab above the card: the air kept for it goes — the feed ends 32 above the card, the session tasks and the queue sit 6
+     above it (the dock-inner gap), the queue plate on the card as it does when a session shows no tokens */
+  html.th-clean.in-app main > .feed:has(~ .dock > .dock-inner.clean-rest) { padding-bottom: 32px; }
+  html.th-clean.in-app .dock-inner.clean-rest > .strip-host:not(:empty),
+  html.th-clean.in-app .dock-inner.clean-rest > .todos:not(:empty):not(:has(~ .strip-host:not(:empty))) { margin-bottom: 0; }
   html.th-clean.in-app .dock-inner.clean-rest > .strip-host:has(> .clean-queue) { margin-bottom: -14px; }
   html.th-clean.in-app .dock-inner.clean-rest:has(.stat-ctx[data-level="high"]) form.composer > .attach::after { content: ""; position: absolute; top: -3px; inset-inline-end: -3px;
     width: 10px; height: 10px; border-radius: 50%; background: var(--destructive); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
+}
 }

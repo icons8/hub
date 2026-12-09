@@ -5344,6 +5344,7 @@
  "web.clean.ago_d": "{count} д",
  "web.clean.ago_h": "{count} год",
  "web.clean.ago_m": "{count} хв",
+ "web.clean.attach_near_limit": "Прикріпити файл. Розмова близька до межі",
  "web.clean.ago_now": "зараз",
  "web.clean.avatars": "Аватарки в чатів",
  "web.clean.avatars_hint": "Значок або перша літера імені. Без них лише назви",

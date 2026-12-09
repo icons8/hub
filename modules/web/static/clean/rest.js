@@ -1,13 +1,18 @@
 // The composer at rest in the hub's phone app (html.in-app, a window up to 760 px wide). While nobody writes, the card is
-// one row: «+», the field's placeholder and the mic; the tokens tab, the model labels and the plugin buttons wait. A tap
+// one row: «+», the field's placeholder and the mic; the tokens tab, the model labels and the plugin places wait. A tap
 // into the field grows the same card to its full form — the tab comes out from under its top edge, the model and the
-// plugin buttons come back on the bottom row. The card's look (background, radius, shadow, the 36 px buttons in their
+// plugin places come back on the bottom row. The card's look (background, radius, shadow, the 36 px buttons in their
 // places) stays the same: it grows, it is not replaced.
 //
-// "Writing" is: the field has the focus, a tap inside the dock started a moment ago (the model menu, the camera — the
+// "Writing" is: the text field has the focus, a tap inside the dock started a moment ago (the model menu, the camera — the
 // field loses the focus to them and the card must not shrink under the finger), or the field holds something — text,
-// files, a reply quote, a command's answer, a screen recording of a plugin under way. The card goes back to rest when the
-// field loses the focus to the outside (the keyboard is put away, a tap in the feed) and holds nothing.
+// files, a reply quote, a command's answer, an error line, a screen recording of a plugin under way. The card goes back to
+// rest when the field loses the focus to the outside (the keyboard is put away, a tap in the feed) and holds nothing.
+// A focus on a button of the form (Android focuses a tapped button: the mic, «+») is not writing: a voice recording
+// started at rest stays one row.
+//
+// Only where the theme's composer is laid out by anchor positioning (the tab, the status row over the card): without it
+// (WebKit before iOS 26) the card keeps its one form. A dock with no field (a closed or failed session) never rests.
 //
 // The class clean-rest on .dock-inner says "at rest"; what it hides is in clean.css (the section «the phone app's composer
 // at rest»). Growing is a FLIP of transforms and a clip (the page's rule: no layout property is animated): the card is
@@ -19,6 +24,8 @@ const GROW = 220, SHRINK = 160;   // ms: growing is the one moment the eye follo
 const EASE = "cubic-bezier(0.23, 1, 0.32, 1)";   // ease-out (the motion tokens of the theme)
 const SHADE = 24;   // px the growing card's clip reaches past its box: the far layer of the shadow (0 8 20)
 const HELD = 700;   // ms: a tap inside the dock keeps the card open while the field loses the focus to a button there
+const GAP = 8;      // px between the placeholder and the first button on its right at rest
+const TEXT = ":scope > .prompt > textarea";
 
 // Whether the field holds something that must stay in view (rest is only for an empty field). Exported for the tests.
 export function holds(form) {
@@ -26,29 +33,34 @@ export function holds(form) {
   const ta = form.querySelector("textarea");
   if (ta && ta.value !== "") return true;
   const shown = (e) => !!e && e.getClientRects().length > 0;
+  const err = form.querySelector(":scope > .error-text");   // a denied mic, a failed transcription with its retry links
+  if (shown(err) && (err.textContent.trim() !== "" || err.childElementCount > 0)) return true;
   return [":scope > .pending", ":scope > .bar.reply-bar", ":scope > .cmd-answer:not([hidden])"].some((q) => shown(form.querySelector(q)))
     || !!form.closest(".dock-inner")?.querySelector(".vf-btn:is(.vf-count, .vf-rec, .vf-work)");
 }
 
-// on() — whether Clean is the theme. Returns { hook, reset }: hook is called on every sweep of the page (cheap), reset — when
-// the theme is switched off.
-export function mountRest(on) {
+// on() — whether Clean is the theme; say(key, english) — a phrase of the page's catalogs. Returns { hook, reset }: hook is
+// called on every sweep of the page (cheap), reset — when the theme is switched off.
+export function mountRest(on, say = (k, fb) => fb) {
   let engaged = false, downAt = -Infinity, bound = false, last = null;
   const narrow = typeof matchMedia === "function" ? matchMedia(NARROW) : null;
   const still = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
-  const app = () => on() && document.documentElement.classList.contains("in-app") && !!narrow?.matches;
+  const anchored = typeof CSS !== "undefined" && !!CSS.supports?.("anchor-name: --a");
+  const app = () => anchored && on() && document.documentElement.classList.contains("in-app") && !!narrow?.matches;
   const dock = () => document.querySelector(".dock-inner");
   const field = (d) => d?.querySelector(":scope > form.composer");
   const inDock = (n) => !!n?.closest?.(".dock");
+  const isText = (n) => !!n?.matches?.(".dock-inner > form.composer > .prompt > textarea");
+  const typing = (d) => { const ta = field(d)?.querySelector(TEXT); return !!ta && ta === document.activeElement; };
 
   // the FLIP of the card from its old box to the new one; only growing gets the clip (a smaller old box cannot be drawn
   // outside the new one). The clip reaches SHADE past the sides and the bottom: the card's shadow is all that tells it
   // from the page's ground of the same colour. The text row moves by its text field (the row's own box does not move:
   // at rest only its padding makes room for «+»)
   const animate = (d, before) => {
-    if (!before || still?.matches || typeof Element.prototype.animate !== "function") return;
-    const form = field(d), ta = form?.querySelector(":scope > .prompt > textarea");
-    if (!form || !ta) return;
+    if (!before || still?.matches) return;
+    const form = field(d), ta = form?.querySelector(TEXT);
+    if (typeof form?.animate !== "function" || !ta) return;
     const card = form.getBoundingClientRect(), row = ta.getBoundingClientRect();
     const dy = before.card.top - card.top, rx = before.row.left - row.left, ry = before.row.top - row.top;
     const grow = dy > 0.5, ms = grow ? GROW : SHRINK;
@@ -63,28 +75,72 @@ export function mountRest(on) {
     for (const e of late) if (e.getClientRects().length) e.animate({ opacity: [0, 0, 1] }, { duration: ms, easing: EASE });
   };
 
+  // at rest the placeholder ends GAP before the nearest button on its right (the mic, and the dictation mic or a plugin's
+  // control beside it): the room is measured, not a fixed 44 px; --rest-end is the padding at the field's inline end
+  const fitText = (form, rest) => {
+    const prompt = form?.querySelector(":scope > .prompt");
+    if (!prompt) return;
+    let end = "";
+    if (rest) {
+      const p = prompt.getBoundingClientRect(), rtl = getComputedStyle(form).direction === "rtl";
+      const mid = p.left + p.width / 2;
+      let edge = rtl ? p.left : p.right;
+      for (const b of form.querySelectorAll(":scope > .bar:not(.reply-bar) > :not(.spacer, .hint)")) {
+        const r = b.getBoundingClientRect();
+        if (!r.width) continue;
+        if (rtl ? r.right < mid : r.left > mid) edge = rtl ? Math.max(edge, r.right) : Math.min(edge, r.left);
+      }
+      end = `${Math.round(rtl ? edge - p.left + GAP : p.right - edge + GAP)}px`;
+    }
+    if (form.style.getPropertyValue("--rest-end") !== end) {
+      if (end) form.style.setProperty("--rest-end", end); else form.style.removeProperty("--rest-end");
+    }
+  };
+
+  // the red dot on «+» says it in colour only: while it shows, «+» says it in words for a screen reader too
+  const label = (d, rest) => {
+    const a = field(d)?.querySelector(":scope > .attach");
+    if (!a) return;
+    const full = rest && !!d.querySelector(".stat-ctx[data-level=\"high\"]");
+    const words = say("web.clean.attach_near_limit", "Attach a file. The conversation is near its limit");
+    if (full) {
+      if (a.getAttribute("aria-label") === words) return;
+      a.dataset.cleanLabel = a.getAttribute("aria-label") ?? "";
+      a.setAttribute("aria-label", words);
+    } else if (a.dataset.cleanLabel !== undefined) {
+      if (a.getAttribute("aria-label") === words) {
+        if (a.dataset.cleanLabel) a.setAttribute("aria-label", a.dataset.cleanLabel); else a.removeAttribute("aria-label");
+      }
+      delete a.dataset.cleanLabel;
+    }
+  };
+
   const apply = () => {
     const d = dock();
     if (!d) return;
     const same = d === last;   // a dock the core just put in (another chat) takes its state at once, without a move
+    if (!same) engaged = typing(d);   // the old field went with the old dock, without a focusout
     last = d;
-    const rest = app() && !engaged && !holds(field(d));
-    if (d.classList.contains("clean-rest") === rest) return;
-    const form = field(d), ta = form?.querySelector(":scope > .prompt > textarea");
+    const form = field(d);
+    const rest = app() && !!form && !engaged && !holds(form);
+    label(d, rest);
+    if (d.classList.contains("clean-rest") === rest) { fitText(form, rest); return; }
+    const ta = form?.querySelector(TEXT);
     const before = form && ta ? { card: form.getBoundingClientRect(), row: ta.getBoundingClientRect() } : null;
     d.classList.toggle("clean-rest", rest);
+    fitText(form, rest);
     if (same) animate(d, before);
   };
 
   const focusin = (e) => {
-    if (!e.target.closest?.(".dock-inner > form.composer")) return;
+    if (!isText(e.target)) return;
     engaged = true;
     apply();
   };
   // the field lost the focus: to a button in the dock (or by the tap that started there) — the card stays open; to the
   // outside — the card rests, unless the field holds something
   const focusout = (e) => {
-    if (!e.target.closest?.(".dock-inner > form.composer")) return;
+    if (!isText(e.target)) return;
     setTimeout(() => {
       if (inDock(document.activeElement) || performance.now() - downAt < HELD) return;
       engaged = false;
@@ -94,7 +150,7 @@ export function mountRest(on) {
   // a tap outside the dock while the field has no focus any more (the model menu was used, the camera pressed): the card rests
   const pointerdown = (e) => {
     if (inDock(e.target)) { downAt = performance.now(); return; }
-    if (!engaged || inDock(document.activeElement)) return;
+    if (!engaged || isText(document.activeElement)) return;
     engaged = false;
     apply();
   };
@@ -124,14 +180,18 @@ export function mountRest(on) {
     if (!on()) return;
     bind();
     const d = dock();
-    if (d && !d.classList.contains("clean-rest") && !engaged) engaged = !!field(d)?.contains(document.activeElement);
+    if (d && d === last && !d.classList.contains("clean-rest") && !engaged) engaged = typing(d);
     apply();
   };
   const reset = () => {
     unbind();
     engaged = false;
     last = null;
-    for (const d of document.querySelectorAll(".dock-inner.clean-rest")) d.classList.remove("clean-rest");
+    for (const d of document.querySelectorAll(".dock-inner.clean-rest")) {
+      d.classList.remove("clean-rest");
+      fitText(field(d), false);
+      label(d, false);
+    }
   };
   return { hook, reset };
 }

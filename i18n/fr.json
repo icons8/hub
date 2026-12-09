@@ -5262,6 +5262,7 @@
  "web.clean.ago_d": "{count} j",
  "web.clean.ago_h": "{count} h",
  "web.clean.ago_m": "{count} min",
+ "web.clean.attach_near_limit": "Joindre un fichier. La conversation approche de sa limite",
  "web.clean.ago_now": "maintenant",
  "web.clean.avatars": "Avatars des discussions",
  "web.clean.avatars_hint": "Une icône ou la première lettre du nom. Sans elles, seulement les noms",

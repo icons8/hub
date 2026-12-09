@@ -44,7 +44,7 @@ const on = () => document.documentElement.classList.contains("th-clean");
 export default function register(hub, core = {}) {
   const fit = mountFit(on);   // composer bottom row: room is shared by the real width (fit.js)
   const wave = mountWave(on, core.micStream);   // the live waveform in the recording strip (wave.js)
-  const rest = mountRest(on);   // the phone app's composer: one row while nobody writes (rest.js)
+  const rest = mountRest(on, (k, fb) => T(k, fb));   // the phone app's composer: one row while nobody writes (rest.js)
   const T = (k, fb, vars) => { try { const v = hub.t?.(k, vars); return v && v !== k ? v : fb; } catch { return fb; } };
   // sessions by name: every row and every byline asks for its session on each redraw, so the snapshot's sessions are put into
   // maps once per sessions array (the core hands out a new array only when a session changed), not scanned per row

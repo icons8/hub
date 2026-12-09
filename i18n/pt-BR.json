@@ -5252,6 +5252,7 @@
  "web.clean.ago_d": "{count} d",
  "web.clean.ago_h": "{count} h",
  "web.clean.ago_m": "{count} min",
+ "web.clean.attach_near_limit": "Anexar um arquivo. A conversa está perto do limite",
  "web.clean.ago_now": "agora",
  "web.clean.avatars": "Avatares dos chats",
  "web.clean.avatars_hint": "Um ícone ou a primeira letra do nome. Sem eles, só os nomes",

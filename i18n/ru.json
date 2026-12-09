@@ -4848,6 +4848,7 @@
  "web.clean.ago_d": "{count}д",
  "web.clean.ago_h": "{count}ч",
  "web.clean.ago_m": "{count}м",
+ "web.clean.attach_near_limit": "Прикрепить файл. Разговор близок к пределу",
  "web.clean.ago_now": "сейчас",
  "web.clean.avatars": "Аватарки у чатов",
  "web.clean.avatars_hint": "Значок или первая буква имени. Без них только названия",

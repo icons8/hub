@@ -28303,6 +28303,8 @@ class CleanTheme(PageInChrome):
             " const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; };"
             " return JSON.stringify({ rest: d.classList.contains('clean-rest'), card: box('form.composer'), plus: box('form.composer > .attach'),"
             " mic: box('.bar > .mic'), send: box('.bar > .send'), tab: box('.status > .stat-left'), model: box('.status > .stat-mod'),"
+            " text: box('form.composer > .prompt > textarea'), label: f.querySelector(':scope > .attach').getAttribute('aria-label'),"
+            " feed: getComputedStyle(document.querySelector('main > .feed')).paddingBottom,"
             " dot: getComputedStyle(f.querySelector(':scope > .attach'), '::after').content !== 'none' }); })()")
 
     def test_the_phone_apps_composer_rests_in_one_row_and_grows_when_writing(self):
@@ -28359,11 +28361,16 @@ class CleanTheme(PageInChrome):
         self.assertIsNone(rest["model"], rest)
         self.assertTrue(rest["dot"], "the red zone shows on «+» while the tab is away")
         self.assertIsNotNone(rest["mic"], rest)
+        self.assertLessEqual(rest["text"][0] + rest["text"][2], rest["mic"][0] - 8, "the placeholder ends before the mic")
+        self.assertEqual(rest["feed"], "32px", "no air kept for a tab that is not there")
         self.assertFalse(focus["rest"], focus)
         self.assertGreater(focus["card"][3], 90, focus)
         self.assertIsNotNone(focus["tab"], focus)
         self.assertIsNotNone(focus["model"], focus)
         self.assertFalse(focus["dot"], "the tab shows the percent itself")
+        self.assertEqual(focus["feed"], "56px", focus)
+        self.assertNotEqual(rest["label"], focus["label"], "while the dot shows, «+» says the conversation is near its limit")
+        self.assertIn(focus["label"], rest["label"])
         self.assertEqual(focus["plus"], rest["plus"], "«+» stays where it was: the card grows, it is not replaced")
         self.assertEqual(focus["mic"], rest["mic"])
         self.assertEqual(focus["card"][1] + focus["card"][3], rest["card"][1] + rest["card"][3], "it grows upward")

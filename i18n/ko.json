@@ -5191,6 +5191,7 @@
  "web.clean.ago_d": "{count}일",
  "web.clean.ago_h": "{count}시간",
  "web.clean.ago_m": "{count}분",
+ "web.clean.attach_near_limit": "파일 첨부. 대화가 한도에 가까워졌습니다",
  "web.clean.ago_now": "지금",
  "web.clean.avatars": "채팅 아바타",
  "web.clean.avatars_hint": "아이콘 또는 이름의 첫 글자. 끄면 이름만 표시",

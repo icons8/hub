@@ -5191,6 +5191,7 @@
  "web.clean.ago_d": "{count}天",
  "web.clean.ago_h": "{count}小时",
  "web.clean.ago_m": "{count}分",
+ "web.clean.attach_near_limit": "添加附件。对话已接近上限",
  "web.clean.ago_now": "刚刚",
  "web.clean.avatars": "聊天头像",
  "web.clean.avatars_hint": "图标或名称的首字母。关闭后只显示名称",

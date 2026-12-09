@@ -1,0 +1,197 @@
+// The phone app's composer at rest (rest.js): when the card folds to one row and when it stays open. The Chromium e2e
+// walks the common path; these cases are the ones it does not reach: a dock without a field, an error line, a focus on a
+// button of the form, the core swapping the dock, the words of the red dot and the room left for the buttons.
+// No browser: the page is a handful of stubs.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+import path from "node:path";
+
+const REST = pathToFileURL(path.join(import.meta.dirname, "..", "..", "modules", "web", "static", "clean", "rest.js")).href;
+const { holds, mountRest } = await import(REST);
+
+// an element: its class list, the nodes its selectors find (q), its box and its attributes
+function node(cls = "", { q = {}, box = null, text = "", kids = 0, value = undefined, is = [] } = {}) {
+  const names = new Set(cls.split(" ").filter(Boolean));
+  const attrs = new Map(), props = new Map();
+  const n = {
+    parent: null, value, textContent: text, childElementCount: kids, dataset: {},
+    classList: { contains: (c) => names.has(c), toggle: (c, on) => (on ? names.add(c) : names.delete(c)), remove: (c) => names.delete(c), add: (c) => names.add(c) },
+    style: { getPropertyValue: (k) => props.get(k) ?? "", setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) },
+    getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null), setAttribute: (k, v) => attrs.set(k, String(v)), removeAttribute: (k) => attrs.delete(k),
+    querySelector: (s) => { const x = q[s]; return Array.isArray(x) ? x[0] ?? null : x ?? null; },
+    querySelectorAll: (s) => { const x = q[s]; return Array.isArray(x) ? x : x ? [x] : []; },
+    matches: (s) => is.includes(s),
+    closest: (s) => { for (let e = n; e; e = e.parent) if (e.is?.includes(s)) return e; return null; },
+    contains: (o) => { for (let e = o; e; e = e.parent) if (e === n) return true; return false; },
+    getBoundingClientRect: () => box ?? { left: 0, right: 0, top: 0, width: 0, height: 0 },
+    getClientRects: () => (box ? [box] : []),
+    is,
+  };
+  return n;
+}
+const rect = (left, width, top = 0, height = 36) => ({ left, right: left + width, top, width, height });
+
+// a dock with a field: the text field, «+», the mic, a context of the given level, an optional error line
+function dock({ text = "", error = null, level = "ok", form: hasForm = true, buttons = null } = {}) {
+  const ta = node("", { value: text, box: rect(52, 286), is: [".dock-inner > form.composer > .prompt > textarea"] });
+  const prompt = node("prompt", { box: rect(16, 358) });
+  const attach = node("btn round attach", { box: rect(16, 36) });
+  attach.setAttribute("aria-label", "Attach a file");
+  const mic = node("btn round mic", { box: rect(338, 36) });
+  const err = error == null ? null : node("error-text", { text: error, box: error ? rect(16, 358) : null });
+  const form = hasForm ? node("composer", { q: {
+    textarea: ta, ":scope > .prompt > textarea": ta, ":scope > .prompt": prompt, ":scope > .attach": attach, ":scope > .error-text": err,
+    ":scope > .bar:not(.reply-bar) > :not(.spacer, .hint)": buttons ?? [mic],
+  }, is: [".dock-inner > form.composer"] }) : null;
+  const ctx = node("stat-ctx");
+  const d = node("dock-inner", { is: [".dock-inner", ".dock"], q: {
+    ":scope > form.composer": form, ".stat-ctx[data-level=\"high\"]": level === "high" ? ctx : null,
+  } });
+  for (const x of [ta, prompt, attach, mic, err].filter(Boolean)) x.parent = form;
+  if (form) form.parent = d;
+  return { d, form, ta, attach, mic };
+}
+
+// the page: the root's classes, the current dock, the focus, listeners, matchMedia, CSS.supports and a clock
+function page({ anchored = true, app = true, narrow = true } = {}) {
+  const w = { now: 0, listeners: {}, dock: null };
+  const root = node(app ? "th-clean in-app" : "th-clean");
+  globalThis.document = {
+    documentElement: root, activeElement: null,
+    querySelector: (s) => (s === ".dock-inner" ? w.dock?.d ?? null : null),
+    querySelectorAll: (s) => (s === ".dock-inner.clean-rest" && w.dock?.d.classList.contains("clean-rest") ? [w.dock.d] : []),
+    addEventListener: (t, f) => { w.listeners[t] = f; }, removeEventListener: (t) => { delete w.listeners[t]; },
+  };
+  globalThis.matchMedia = (q) => ({ matches: q.includes("max-width") ? narrow : false, addEventListener() {}, removeEventListener() {} });
+  globalThis.CSS = { supports: (s) => anchored && s.includes("anchor-name") };
+  globalThis.performance = { now: () => w.now };
+  globalThis.Element = class {};   // no Web Animations here: the card changes at once
+  globalThis.getComputedStyle = () => ({ direction: "ltr" });
+  w.timers = [];
+  globalThis.setTimeout = (f) => { w.timers.push(f); return w.timers.length; };
+  w.flush = () => { while (w.timers.length) w.timers.shift()(); };
+  w.fire = (type, target) => w.listeners[type]?.({ target });
+  return w;
+}
+const resting = (x) => x.d.classList.contains("clean-rest");
+
+test("an empty field without the focus rests; a field with text does not", () => {
+  const w = page();
+  w.dock = dock();
+  const rest = mountRest(() => true);
+  rest.hook();
+  assert.ok(resting(w.dock));
+  w.dock.ta.value = "hi";
+  rest.hook();
+  assert.ok(!resting(w.dock), "text holds the card open");
+});
+
+test("a dock without a field (a closed or failed session) never rests", () => {
+  const w = page();
+  w.dock = dock({ form: false });
+  mountRest(() => true).hook();
+  assert.ok(!resting(w.dock), "nothing to tap to bring the status back");
+});
+
+test("a visible error line holds the card open, an empty one does not", () => {
+  assert.equal(holds(dock({ error: "The microphone is blocked" }).form), true);
+  assert.equal(holds(dock({ error: "" }).form), false);
+  const w = page();
+  w.dock = dock({ error: "The speech was not recognized" });
+  mountRest(() => true).hook();
+  assert.ok(!resting(w.dock), "its retry links stay tappable");
+});
+
+test("a focus on a button of the form is not writing: the card stays one row", () => {
+  const w = page();
+  w.dock = dock();
+  const rest = mountRest(() => true);
+  rest.hook();
+  document.activeElement = w.dock.mic;
+  w.fire("focusin", w.dock.mic);   // Android focuses a tapped mic
+  rest.hook();
+  assert.ok(resting(w.dock), "a voice recording at rest is the strip alone in the row");
+  document.activeElement = w.dock.ta;
+  w.fire("focusin", w.dock.ta);
+  assert.ok(!resting(w.dock), "the text field's focus opens the card");
+});
+
+test("the core swapping the dock (another chat) takes the focus of the new field, not the old one", () => {
+  const w = page();
+  const first = dock();
+  w.dock = first;
+  const rest = mountRest(() => true);
+  rest.hook();
+  document.activeElement = first.ta;
+  w.fire("focusin", first.ta);
+  assert.ok(!resting(first));
+  // the old field goes with its dock without a focusout; the focus falls to the body
+  document.activeElement = null;
+  w.dock = dock();
+  rest.hook();
+  assert.ok(resting(w.dock), "the new chat opens at rest");
+  // a new dock whose field already has the focus opens full
+  const third = dock();
+  document.activeElement = third.ta;
+  w.dock = third;
+  rest.hook();
+  assert.ok(!resting(third));
+});
+
+test("the field losing the focus to the outside rests the card; to a button in the dock it stays open", () => {
+  const w = page();
+  w.dock = dock();
+  const rest = mountRest(() => true);
+  rest.hook();
+  document.activeElement = w.dock.ta;
+  w.fire("focusin", w.dock.ta);
+  w.now = 5000;
+  document.activeElement = w.dock.mic;
+  w.fire("focusout", w.dock.ta);
+  w.flush();
+  assert.ok(!resting(w.dock), "the model menu, the camera");
+  w.now = 9000;
+  w.fire("pointerdown", node("feed"));   // a tap in the feed
+  assert.ok(resting(w.dock));
+});
+
+test("without anchor positioning, outside the app or in a wide window nothing rests", () => {
+  for (const o of [{ anchored: false }, { app: false }, { narrow: false }]) {
+    const w = page(o);
+    w.dock = dock();
+    mountRest(() => true).hook();
+    assert.ok(!resting(w.dock), JSON.stringify(o));
+  }
+});
+
+test("while the red dot shows, «+» says in words that the conversation is near its limit", () => {
+  const w = page();
+  w.dock = dock({ level: "high" });
+  const rest = mountRest(() => true, (k, fb) => `[${k}] ${fb}`);
+  rest.hook();
+  assert.equal(w.dock.attach.getAttribute("aria-label"), "[web.clean.attach_near_limit] Attach a file. The conversation is near its limit");
+  document.activeElement = w.dock.ta;
+  w.fire("focusin", w.dock.ta);
+  assert.equal(w.dock.attach.getAttribute("aria-label"), "Attach a file", "the tab shows the percent again: the plain label is back");
+  const calm = dock();
+  w.dock = calm;
+  document.activeElement = null;
+  rest.hook();
+  assert.equal(calm.attach.getAttribute("aria-label"), "Attach a file", "no dot, no extra words");
+});
+
+test("at rest the placeholder ends 8 before the nearest button on its right, however many there are", () => {
+  const w = page();
+  w.dock = dock();
+  const rest = mountRest(() => true);
+  rest.hook();
+  assert.equal(w.dock.form.style.getPropertyValue("--rest-end"), "44px", "the mic alone: 374 − 338 + 8");
+  const dictation = node("btn round mic dictate", { box: rect(294, 36) });
+  w.dock = dock({ buttons: [node("spacer"), dictation, node("btn round mic", { box: rect(338, 36) })] });
+  rest.hook();
+  assert.equal(w.dock.form.style.getPropertyValue("--rest-end"), "88px", "the dictation mic beside it: 374 − 294 + 8");
+  document.activeElement = w.dock.ta;
+  w.fire("focusin", w.dock.ta);
+  assert.equal(w.dock.form.style.getPropertyValue("--rest-end"), "", "the full card keeps the theme's own padding");
+});
