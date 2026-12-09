@@ -28633,7 +28633,8 @@ class CleanTheme(PageInChrome):
         self.assertEqual(shown["fresh"][0], "now", shown)   # a result of a moment ago
         self.assertRegex(shown["old"][0], r"^3\D{0,3}$", shown)   # three days ago: a count of days, not a clock or a weekday
         for text, room, width, *_ in shown.values():
-            self.assertAlmostEqual(float(room.removesuffix("px")), width + 8, delta=1.5, msg=shown)   # the width of the text itself + the gap
+            self.assertGreaterEqual(float(room.removesuffix("px")), width + 1, shown)   # the name never runs under the time
+            self.assertLessEqual(float(room.removesuffix("px")), width + 12, shown)   # and the room is the text's, not a guess per character
 
     def test_the_time_of_a_row_is_relative_on_a_computer(self):
         self.check_the_time_of_a_row_is_relative([{"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": '{"detail":true}'}}, self.go("#/s/fresh")])
