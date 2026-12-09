@@ -2,7 +2,7 @@
 // The hub's page never runs here — it opens in HubView, a window without a bridge. What decides is in hubs.mjs and
 // texts.mjs (tested with node --test); this file only puts it on the screen.
 import { addAddress, lastHub, load, pathKey, remove, save, setLast, startHub, withPath, withPorts } from "./hubs.mjs";
-import { cameraRefused, firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "./pair.mjs";
+import { cameraRefused, firstTime, forgetOldLinks, pairError, pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { icon } from "./icons.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
 
@@ -236,12 +236,7 @@ async function doPair(p) {
     render(t("mobile.pair.done", { name: hub.name }));   // under the window: the list, back from it, says so
     open(hub);   // paired — its window at once (spec §4: the last step is the hub's window)
   } catch (e) {
-    const code = e?.code || "";
-    if (code === "pair_token") return render(t("mobile.pair.err_token"));
-    if (code === "pair_rate") return render(t("mobile.pair.err_rate"));
-    if (code === "key_changed") return render(t("mobile.shell.err_key_changed"));
-    if (code === "offline" || code === "unreachable") return render(t("mobile.shell.err_unreachable"));
-    render(t("mobile.pair.err_failed"));
+    render(t(pairError(e?.code)));
   }
 }
 

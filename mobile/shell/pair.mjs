@@ -126,6 +126,19 @@ export function pairedHub(link, answer) {
   };
 }
 
+// the words of a pairing that failed, by the native side's code: a phone without network says so (not "the hub does
+// not answer" — the hub is fine, the phone is not), anything unknown — try again with a new code
+const PAIR_ERRORS = {
+  pair_token: "mobile.pair.err_token",
+  pair_rate: "mobile.pair.err_rate",
+  key_changed: "mobile.shell.err_key_changed",
+  offline: "mobile.shell.err_offline",
+  unreachable: "mobile.shell.err_unreachable",
+};
+export function pairError(code) {
+  return Object.hasOwn(PAIR_ERRORS, code || "") ? PAIR_ERRORS[code] : "mobile.pair.err_failed";
+}
+
 // the scanner's refusal of the camera: its own code (OS-PLUG-BARC-0007, the same on both platforms) or the camera and
 // the permission named together in its words; another failure (cancelled, no camera) is not a refusal
 export function cameraRefused(e) {

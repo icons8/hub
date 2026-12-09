@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { LINKS, cameraRefused, firstTime, forgetOldLinks, pairedHub, parseOpen, parsePair } from "../shell/pair.mjs";
+import { LINKS, cameraRefused, firstTime, forgetOldLinks, pairError, pairedHub, parseOpen, parsePair } from "../shell/pair.mjs";
 
 const R = "abcdefghijklmnopqrstuvwxyz";
 const K = "qX45uK3k7fz-mWhn-5nxtbCyYso2VhkTrAVrxuPgFxM";
@@ -105,4 +105,14 @@ test("the scanner's refusal of the camera is told from a closed scanner or anoth
   assert.equal(cameraRefused({ code: "OS-PLUG-BARC-0004", message: "Error while trying to scan code." }), false);
   assert.equal(cameraRefused(new Error("Permission denied to write the file")), false, "no camera in it");
   assert.equal(cameraRefused(undefined), false);
+});
+
+test("a pairing that failed says why in the words of its cause: no network on the phone is not a silent hub", () => {
+  assert.equal(pairError("offline"), "mobile.shell.err_offline");
+  assert.equal(pairError("unreachable"), "mobile.shell.err_unreachable");
+  assert.equal(pairError("pair_token"), "mobile.pair.err_token");
+  assert.equal(pairError("pair_rate"), "mobile.pair.err_rate");
+  assert.equal(pairError("key_changed"), "mobile.shell.err_key_changed");
+  assert.equal(pairError("whatever"), "mobile.pair.err_failed");
+  assert.equal(pairError(undefined), "mobile.pair.err_failed");
 });

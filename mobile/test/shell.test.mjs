@@ -126,7 +126,7 @@ test("the language:the exact catalog, then its first part, else English; a missi
 
 test("every key the shell asks for is in the core's English and Russian catalogs", async () => {
   const fs = await import("node:fs");
-  const src = ["app.js"].map((f) => fs.readFileSync(path.join(here, "..", "shell", f), "utf8")).join("\n");
+  const src = ["app.js", "pair.mjs"].map((f) => fs.readFileSync(path.join(here, "..", "shell", f), "utf8")).join("\n");
   // every key literal, also those passed on (feature("chat", "mobile.welcome…")) or picked (t(x ? "a" : "b"))
   const used = new Set([...src.matchAll(/"((?:mobile|web)\.[\w.]+)"/g)].map((m) => m[1]));
   assert.ok(used.size > 5);
