@@ -489,8 +489,10 @@ a.card-ref { text-decoration: underline dotted 1px; text-underline-offset: 3px; 
   form.ask-card .card-head :is(.card-aim, .card-x) .icon { width: 20px; height: 20px; }
   form.ask-card fieldset { gap: var(--space-2); }
   form.ask-card legend { margin-bottom: var(--space-2); }
-  form.ask-card .opt { min-height: 52px; padding: max(12px, calc((52px - 1lh) / 2 - 1px)) 14px; gap: 12px; border-radius: var(--radius-lg); }
-  form.ask-card .opt input { width: 22px; height: 22px; line-height: inherit; margin-block: max(0px, calc((1lh - 22px) / 2)) 0; accent-color: var(--foreground); }
+  form.ask-card .opt { min-height: 52px; padding: 14px; gap: 12px; border-radius: var(--radius-lg); }
+  form.ask-card .opt { padding-block: max(12px, calc((52px - 1lh) / 2 - 1px)); }   /* apart: a web view without the lh unit keeps the 14 above */
+  form.ask-card .opt input { width: 22px; height: 22px; line-height: inherit; margin-block: 2px 0; accent-color: var(--foreground); }
+  form.ask-card .opt input { margin-block: max(0px, calc((1lh - 22px) / 2)) 0; }
   form.ask-card .other-row { align-items: center; gap: 0; }
   form.ask-card textarea.other { min-height: 52px; padding-inline: 14px; }
   form.ask-card .other-row .btn.round { width: 44px; height: 44px; min-height: 44px; }

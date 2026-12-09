@@ -2,7 +2,7 @@
 import { fileNames, quotedBy } from "./quotefind.js";
 import { $, el, icon, time, kb, elapsed, SPIN, REASONS, CHANNELS, stamp, kit, avatarNode, stepNode, chevron, svcButton, OWN } from "./dom.js";
 import { S, renderPane, renderLive, foldOn, runningStep } from "./state.js";
-import { filesOrigin } from "./origin.js";
+import { filesOrigin, themeParam } from "./origin.js";
 import { banner, post } from "./api.js";
 import { copyText, fileLink, md, linkAbsPaths, linkAll, shownCards } from "./markdown.js";
 import { diffEl, langOf, pre, readEl } from "./code.js";
@@ -584,7 +584,8 @@ function toolRow(it) {
     if (typeof path === "string" && path.startsWith("/") && arg) {
       // the step's file is a link into "Files"
       const a = el("a", null, arg);
-      a.href = `${FILES()}/open?path=${encodeURIComponent(path)}` + (S.cur ? `&session=${encodeURIComponent(S.cur.name)}` : "");
+      a.href = `${FILES()}/open?path=${encodeURIComponent(path)}` + (S.cur ? `&session=${encodeURIComponent(S.cur.name)}` : "")
+        + (themeParam() ? `&${themeParam()}` : "");
       a.target = "_blank";
       a.rel = "noopener";
       a.title = t("web.feed.open_in_files", { path });

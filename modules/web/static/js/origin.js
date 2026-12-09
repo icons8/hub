@@ -6,6 +6,15 @@ import { S } from "./state.js";
 
 const APP = /^(https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?|http:\/\/127\.0\.0\.1(:\d{1,5})?)$/;
 
+// "Files" is another origin and cannot read this page's localStorage: a link into it carries the page's chosen theme as
+// theme=<id> (files/static/theme.js takes it from the address, remembers it and removes it); nothing chosen — no parameter
+export function themeParam() {
+  try {
+    const id = JSON.parse(localStorage.getItem("hub.theme") || "null")?.id;
+    return typeof id === "string" && id ? `theme=${encodeURIComponent(id)}` : "";
+  } catch { return ""; }
+}
+
 export function filesOrigin() {
   const o = window.__hubFilesOrigin;
   if (typeof o === "string" && APP.test(o)) return o;

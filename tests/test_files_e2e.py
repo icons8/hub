@@ -142,26 +142,26 @@ class FilesInChrome(unittest.TestCase):
               " vp: q('meta[name=viewport]').content, back: back && shown(back) && box(back), backHref: back && back.getAttribute('href'),"
               " title: shown(title) && title.textContent, home: q('#crumbs a') && q('#crumbs a').textContent, font: title && getComputedStyle(title).fontFamily.split(',')[0].trim(),"
               " rows: [...document.querySelectorAll('#list a')].filter(shown).map((a) => [a.querySelector('.n').textContent, box(a)[1], shown(a.querySelector('.go'))]),"
-              " picker: shown(q('.theme-pick')), crumbs: shown(q('#crumbs')), acts: shown(q('#acts')), over: document.documentElement.scrollWidth - innerWidth }; })()")
+              " picker: shown(q('.theme-pick')), crumbs: shown(q('#crumbs')), acts: [...q('#acts').children].filter(shown).length, listTop: Math.round(q('#list').getBoundingClientRect().top), over: document.documentElement.scrollWidth - innerWidth }; })()")
 
     def check_a_phone_folder_has_a_back_strip_a_title_and_rows_of_52(self, clean):
         """The owner's phone review (09.12, Figma "Mobile app · List & tap targets" 8b): the folder was a small grey
         path "Files / Hub", a theme picker and rows of 36. In the phone app (390 wide) the window is a "Back" strip (a 44
-        target, one level up; from the list of folders — to the hub), the folder's name as the title, no picker (the look
-        is chosen in the hub's settings), rows of 52 with an arrow on a folder; the safe area is kept (viewport-fit=cover,
-        html.in-app). A computer's window is as it was."""
+        target, one level up; from the list of folders — to the hub), the folder's name as the title, no picker (a link of
+        the hub page carries its theme), rows of 52 with an arrow on a folder. In the phone app (html.in-app) the sheet
+        or layer of the app has the title and the way back to the hub, so there is no strip: one level up is the first
+        row, "..", and the safe area is kept (viewport-fit=cover). A computer's window is as it was."""
         look = {"look": None} if clean else {}
         shots = os.environ.get("HUB_TEST_SHOTS")
         blank = {"go": "about:blank", **look}   # a go script stays for the pages after it: its "look" is the theme of all of them
 
-        def phone(where):
+        def phone(where, app=False):
             return self.page({"size": [390, 741]}, {"touch": True}, blank,
-                             {"go": f"http://127.0.0.1:{self.port}/#/{where}", "init": self.IN_APP, **look},
+                             {"go": f"http://127.0.0.1:{self.port}/#/{where}", **({"init": self.IN_APP} if app else {}), **look},
                              {"until": "document.querySelectorAll('#list a').length > 0 && !!document.querySelector('.fback')", "ms": 10000},
                              {"eval": self.FOLDER})[-1]["eval"]
-        top = phone("")   # the list of folders: "Files", Back goes to the hub
-        self.assertEqual((top["app"], top["clean"], top["title"]), (True, clean, top["home"]), top)   # "Files": the name of the window
-        self.assertIn("viewport-fit=cover", top["vp"])
+        top = phone("")   # a phone's browser, the list of folders: "Files", Back goes to the hub
+        self.assertEqual((top["app"], top["clean"], top["title"]), (False, clean, top["home"]), top)   # "Files": the name of the window
         self.assertGreaterEqual(min(top["back"]), 44, top)
         self.assertRegex(top["backHref"], r"^https?://[^/]+/$")   # the hub's page: another address, not a place of this one
         self.assertIn("demo/", [r[0] for r in top["rows"]], top)
@@ -173,22 +173,59 @@ class FilesInChrome(unittest.TestCase):
         self.assertEqual((inner["title"], inner["backHref"]), ("docs", "#/demo"), inner)
         self.assertEqual([(r[0], r[2]) for r in inner["rows"]], [("report.md", False)], inner)   # no ".." row: Back is the way up
         self.assertTrue(all(r[1] >= 52 for r in inner["rows"]), inner)
-        if shots:
-            self.page({"size": [390, 741]}, {"touch": True}, blank,
-                      {"go": f"http://127.0.0.1:{self.port}/#/", "init": self.IN_APP, **look}, {"sleep": 800},
-                      {"shot": os.path.join(shots, f"files-phone-{'clean' if clean else 'classic'}.png"), "width": 390, "height": 741})
         # Back is a real tap: one level up, then to the list of folders
-        got = self.page({"size": [390, 741]}, {"touch": True}, blank,
-                        {"go": f"http://127.0.0.1:{self.port}/#/demo/docs", "init": self.IN_APP, **look},
+        got = self.page({"size": [390, 741]}, {"touch": True}, blank, {"go": f"http://127.0.0.1:{self.port}/#/demo/docs", **look},
                         {"until": "!!document.querySelector('.fback')", "ms": 10000},
                         {"tap": ".fback"}, {"sleep": 400}, {"eval": "[location.hash, document.querySelector('.ftitle').textContent]"},
                         {"tap": ".fback"}, {"sleep": 400}, {"eval": "[location.hash, document.querySelector('.ftitle').textContent]"})
         self.assertEqual([got[-4]["eval"], got[-1]["eval"]], [["#/demo", "demo"], ["#/", top["title"]]])
+        # the phone app: no strip, no title; the safe area; ".." is the first row of a folder and a real tap goes one level up
+        app = phone("", app=True)   # the list of folders: nothing above it (the sheet's close button returns to the hub)
+        self.assertEqual((app["app"], app["back"], app["title"], app["picker"], app["crumbs"], app["over"]), (True, False, False, False, False, 0), app)
+        self.assertIn("viewport-fit=cover", app["vp"])
+        self.assertIn("demo/", [r[0] for r in app["rows"]], app)
+        self.assertNotIn("..", [r[0] for r in app["rows"]], app)
+        inner = phone("demo/docs", app=True)
+        self.assertEqual([r[0] for r in inner["rows"]], ["..", "report.md"], inner)
+        self.assertEqual((inner["back"], inner["title"], inner["over"]), (False, False, 0), inner)
+        self.assertEqual(inner["listTop"], 0, inner)   # the empty header leaves no band above the list
+        self.assertTrue(all(r[1] >= 52 for r in inner["rows"]), inner)
+        root = phone("demo", app=True)   # the top of a root: ".." goes to the list of folders
+        self.assertEqual(root["rows"][0][0], "..", root)
+        self.assertGreaterEqual(root["rows"][0][1], 52, root)
+        if shots:
+            self.page({"size": [390, 741]}, {"touch": True}, blank,
+                      {"go": f"http://127.0.0.1:{self.port}/#/demo/docs", "init": self.IN_APP, **look}, {"sleep": 800},
+                      {"shot": os.path.join(shots, f"files-phone-{'clean' if clean else 'classic'}.png"), "width": 390, "height": 741})
+        got = self.page({"size": [390, 741]}, {"touch": True}, blank,
+                        {"go": f"http://127.0.0.1:{self.port}/#/demo/docs", "init": self.IN_APP, **look},
+                        {"until": "!!document.querySelector('#list a.up')", "ms": 10000},
+                        {"tap": "#list a.up"}, {"sleep": 400}, {"eval": "location.hash"},
+                        {"tap": "#list a.up"}, {"sleep": 400}, {"eval": "location.hash"})
+        self.assertEqual([got[-4]["eval"], got[-1]["eval"]], ["#/demo", "#/"])
         wide = self.page({"size": [1300, 900]}, {"touch": False}, blank,
                          {"go": f"http://127.0.0.1:{self.port}/#/demo", "init": self.IN_APP, **look},
                          {"until": "document.querySelectorAll('#list a').length > 0", "ms": 10000}, {"eval": self.FOLDER})[-1]["eval"]
         self.assertEqual((wide["back"], wide["title"], wide["picker"], wide["crumbs"]), (False, False, True, True), wide)   # as it was
         self.assertTrue(all(r[1] < 44 and not r[2] for r in wide["rows"]), wide)
+        self.assertNotIn("..", [r[0] for r in wide["rows"]], wide)   # the top of a root has no ".." on a computer, as before
+
+    def test_a_link_of_the_hub_page_opens_files_in_the_pages_theme(self):
+        """The page's link into "Files" carries `theme=<id>` (hub page origin.js): "Files" opens in that theme, remembers it
+        and does not keep the parameter in the address; the phone has no picker to choose it again."""
+        from urllib.parse import quote
+        look = ("[[...document.documentElement.classList].filter((c) => c.startsWith('th-clean')).join(' '), location.hash,"
+                " localStorage.getItem('files.theme')]")
+        target = quote(os.path.join(self.root, "docs", "report.md"))
+        for theme, want in (("core:classic", ["", '{"id":"core:classic"}']), ("core:clean-dark", ["th-clean th-clean-dark", '{"id":"core:clean-dark"}'])):
+            with self.subTest(theme):
+                link = f"http://127.0.0.1:{self.port}/open?path={target}&theme={quote(theme, safe='')}"
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank", "look": None}, {"go": link, "look": None},
+                                {"until": "!!document.querySelector('#view .md')", "ms": 10000}, {"eval": look})
+                classes, hash_, saved = got[-1]["eval"]
+                self.assertEqual([classes, saved], want)
+                self.assertNotIn("theme=", hash_)
+                self.assertTrue(hash_.startswith("#/demo/docs/report.md"), hash_)
 
     def test_a_phone_folder_has_a_back_strip_a_title_and_rows_of_52(self):
         self.check_a_phone_folder_has_a_back_strip_a_title_and_rows_of_52(clean=False)

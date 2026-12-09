@@ -8901,6 +8901,31 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[...document.querySelectorAll('.card a[title$=\"open in Files\"]')].map(a => a.textContent)"})
         self.assertEqual(got[-1]["eval"], ["inventory-secrets.md", "docs/plan.md", "notes.md"])   # Node.js is not a file
 
+    def test_a_link_into_files_carries_the_pages_theme(self):
+        """"Files" is another origin and cannot read this page's choice of theme (the phone app has no theme picker in it,
+        its Files window is the hub's page link away): a link into it carries `theme=<id>` of the theme chosen here; with
+        nothing chosen the link has none."""
+        root = self.files("w/proj/docs/plan.md")
+        self.ev("session.requested", "a", session_id="s-a", cwd=f"{root}/w/proj", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Built docs/plan.md. What next?", "options": [{"label": "Next"}, {"label": "Stop"}]}]})
+        hrefs = ("[...document.querySelectorAll('.card a[title$=\"open in Files\"], .status .stat-dir')]"
+                 ".map(a => a.getAttribute('href'))")   # the file in the question, and the folder in the bottom line (/open?path=)
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        for chosen, want in ((None, ""), ('{"id":"core:classic"}', "&theme=core%3Aclassic"), ('{"id":"core:clean-dark"}', "&theme=core%3Aclean-dark")):
+            with self.subTest(chosen):   # nothing chosen first: the browser's storage keeps what a step before it put there
+                got = self.page({"go": "about:blank", "look": None}, *([{"local": {"hub.theme": chosen}}] if chosen else []),
+                                {"go": url, "look": None}, {"wait": "The session is waiting for your answer"},
+                                {"until": "!document.querySelector('.path-wait')"}, {"eval": hrefs})
+                links = got[-1]["eval"]
+                self.assertEqual(len(links), 2, links)
+                self.assertIn("/docs/plan.md?session=a", links[0])   # a place in "Files" for the folder of the session
+                self.assertIn("/open?path=", links[1])
+                for link in links:
+                    self.assertTrue(link.endswith(want) if want else "theme=" not in link, links)
+
     def test_a_long_question_with_inline_numbering_becomes_a_real_list(self):
         # owner report: the question itself is unreadable nonsense, the numbering is on one line. A long question without line
         # breaks with "(1) …; (2) …; (3) …" was printed by marked as one line of text, with no indents and no list

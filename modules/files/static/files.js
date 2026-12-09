@@ -185,7 +185,7 @@ function actions() {
     vs.href = "vscode://file" + f.path + (S.line ? `:${S.line}` : "");  // and in VS Code, at the same line
     a.append(vs);
   }
-  const hub = el("a", "btn quiet", t("files.hub"));
+  const hub = el("a", "btn quiet to-hub", t("files.hub"));   // a phone's folder has Back (and the app, its sheet) for it: files.css
   hub.href = `${location.protocol}//${location.hostname}:${document.documentElement.dataset.hubPort}/`;  // set by the server
   a.append(hub);
   if (f) {  // close the file: go to its folder (and Esc)
@@ -270,6 +270,7 @@ async function showList(root, dir, current) {
   if (!r.ok) { box.replaceChildren(el("p", "hint", r.data.error || t("files.folder_missing"))); return; }
   const items = [];
   if (dir) items.push(entry("..", true, href(root, dir.split("/").slice(0, -1).join("/"))));
+  else items.push(entry("..", true, "#/", "top"));   // the phone app's first row of a root: up to the list of roots (files.css shows it only there)
   S.siblings = r.data.entries.filter((e) => !e.dir).map((e) => (dir ? `${dir}/${e.name}` : e.name));
   for (const e of r.data.entries) {
     const path = dir ? `${dir}/${e.name}` : e.name;
@@ -287,7 +288,7 @@ function entry(name, dir, link, kind) {
   const k = el("span", "k");
   k.append(icon(dir ? (name === ".." ? "back" : "dir") : KIND_ICON[kind] || "file"));
   a.append(k, el("span", "n", name + (dir && name !== ".." ? "/" : "")));
-  if (name === "..") a.classList.add("up");   // the phone's header has "Back" for it
+  if (name === "..") a.classList.add("up", ...(kind === "top" ? ["top"] : []));   // a phone's browser has the strip's "Back" for it, the phone app has this row
   else if (dir) { const go = el("span", "go"); go.append(icon("back")); a.append(go); }   // the phone's row says it opens
   return a;
 }

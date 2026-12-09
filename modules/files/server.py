@@ -1333,8 +1333,8 @@ class Files:
                         extra.append("embed=1")
                         if q.get("chrome") == "hub":  # and the page draws the window header itself (md-panel, 28.10)
                             extra.append("chrome=hub")
-                        if THEME_ID.fullmatch(q.get("theme", "")):  # the hub page's theme (theme.js takes ?theme= from the address)
-                            extra.append("theme=" + quote(q["theme"], safe=""))
+                    if THEME_ID.fullmatch(q.get("theme", "")):  # the hub page's theme (theme.js takes ?theme= from the address): a link of the page, the embedded window too
+                        extra.append("theme=" + quote(q["theme"], safe=""))
                     return self.send(302, b"", "text/plain", {"Location": "/#/" + quote(hit[0]) + "/" + quote(hit[1])
                                                               + ("?" + "&".join(extra) if extra else "")})
                 if url.path == "/api/comments":

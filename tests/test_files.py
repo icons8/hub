@@ -1381,6 +1381,14 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(self.open_(f"path={target}&embed=1&theme=" + quote("x&embed=0#/etc")),
                          (302, "/#/proj/docs/decisions.md?embed=1"))
 
+    def test_open_keeps_the_hub_pages_theme_without_embed_too(self):
+        # a link of the hub page (the phone app has no picker in "Files"): the theme goes on to the window's address, only an id
+        target = quote(os.path.join(self.proj, "docs", "decisions.md"))
+        self.assertEqual(self.open_(f"path={target}&line=3&theme=core%3Aclassic"),
+                         (302, "/#/proj/docs/decisions.md?line=3&theme=core%3Aclassic"))
+        self.assertEqual(self.open_(f"path={target}&theme=system"), (302, "/#/proj/docs/decisions.md?theme=system"))
+        self.assertEqual(self.open_(f"path={target}&theme=" + quote("x&line=9#/etc")), (302, "/#/proj/docs/decisions.md"))
+
     def open_(self, query):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         c.request("GET", "/open?" + query, headers={"Host": f"127.0.0.1:{self.port}"})
