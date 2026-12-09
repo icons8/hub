@@ -7,7 +7,11 @@
 export const AGO = { now: "now", m: (n) => `${n}m`, h: (n) => `${n}h`, d: (n) => `${n}d` };
 export function agoText(s, now, words = AGO) {
   if (s.state === "busy" || s.state === "starting") return words.now;
-  const sec = Math.max(0, now - (lastAt(s) || now));   // the same time the list is sorted by
+  const at = lastAt(s), back = now - (at || now);   // the same time the list is sorted by
+  // not a time (NaN, a word, Infinity, milliseconds where seconds are meant: a day or more ahead of the core): no label, as clock.js
+  // writes "" for a time it cannot read; one bad row must not stop the rows after it
+  if ([s.since, s.out_head_ts].some((v) => v != null && !Number.isFinite(Number(v))) || !Number.isFinite(back) || back < -86400) return "";
+  const sec = Math.max(0, back);   // a clock a little ahead of the core never gives a negative time
   if (sec < 60) return words.now;
   return sec < 3600 ? words.m(Math.floor(sec / 60)) : sec < 86400 ? words.h(Math.floor(sec / 3600)) : words.d(Math.floor(sec / 86400));
 }

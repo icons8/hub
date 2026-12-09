@@ -45,6 +45,18 @@ test("time: a working session is \"now\", otherwise minutes, hours, days since t
   assert.equal(agoText({ state: "idle" }, NOW), "now", "no since: nothing to count");
 });
 
+test("time: a time that cannot be read gives no label and never throws, so one bad row does not stop the rows after it", () => {
+  const bad = (since) => agoText({ state: "idle", since }, NOW);
+  assert.equal(bad(NOW * 1000), "", "milliseconds where seconds are meant: far ahead of the core");
+  assert.equal(bad(NaN), "");
+  assert.equal(bad(Infinity), "");
+  assert.equal(bad("soon"), "");
+  assert.equal(bad(NOW + 3600), "now", "a clock an hour ahead of the core is still a skew, not a bad time");
+  assert.equal(agoText({ state: "idle", since: NOW - 120 }, NaN), "", "no 'now' of the page: nothing to count from");
+  const s = { name: "x", kind: "work", state: "idle", since: NOW * 1000, out_head: "Done" };
+  assert.deepEqual(detailOf(s, NOW, AGO), { prev: "Done", ago: "", cwd: "" }, "the row still gets its preview");
+});
+
 test("the detailed rows of a phone and of a computer share no gap: at every width, 760.5 included, exactly one side applies", () => {
   // a fractional width comes with a zoom or a device pixel ratio; `min-width: 761px` against `max-width: 760px` leaves (760, 761) to neither
   // side and the rows lose their time and status there (a frame of Chrome snaps to whole pixels, so the queries are evaluated here)
