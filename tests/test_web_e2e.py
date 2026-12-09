@@ -28297,6 +28297,92 @@ class CleanTheme(PageInChrome):
                     self.assertGreater(title, 0)
                     self.assertTrue(scrolls, f"{look}: the column must scroll, not squeeze its rows")
 
+    # the composer card in numbers: at rest or not, its box, «+», the mic or send, the tokens tab, the model, the red dot on «+»
+    COMPOSER_CARD = ("(() => { const d = document.querySelector('.dock-inner'), f = d.querySelector('form.composer');"
+            " const box = (q) => { const e = d.querySelector(q); if (!e || !e.getClientRects().length) return null;"
+            " const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; };"
+            " return JSON.stringify({ rest: d.classList.contains('clean-rest'), card: box('form.composer'), plus: box('form.composer > .attach'),"
+            " mic: box('.bar > .mic'), send: box('.bar > .send'), tab: box('.status > .stat-left'), model: box('.status > .stat-mod'),"
+            " dot: getComputedStyle(f.querySelector(':scope > .attach'), '::after').content !== 'none' }); })()")
+
+    def test_the_phone_apps_composer_rests_in_one_row_and_grows_when_writing(self):
+        # the owner's design for the app (rest without the tab, the full card with the tab while writing): with nobody
+        # writing the card is one row 60 high — «+», the placeholder, the mic — and a conversation in the red zone puts a
+        # red dot on «+» instead of the tab's 111%. A tap in the field grows the same card: «+» and the mic stay where they
+        # were, the tab and the model come back. Text, a sent message with the field still focused — open; the keyboard
+        # put away — rest again. A voice recording at rest keeps the one row; a file in the field opens the card. A browser
+        # on a phone (no app mark) keeps the card as it was
+        from unittest import mock
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w/proj", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.result", "a", text="ok", context=190000)
+        disk = os.path.join(self.state, "disk")
+        os.makedirs(disk)
+        with open(os.path.join(disk, "pic.png"), "wb") as f:
+            f.write(bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                                  "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"))
+        local = {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}}
+        go = {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None}
+        ta = "form.composer textarea"
+        stub = ("navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
+                "navigator.mediaDevices.getUserMedia = () => Promise.resolve(new AudioContext({sinkId: {type: 'none'}})"
+                ".createMediaStreamDestination().stream); 1")
+        mic = "form.composer .btn.round.mic"   # a short press: the recording goes on hands-free
+        press = (f"document.querySelector('{mic}').dispatchEvent(new PointerEvent('pointerdown', {{button: 0, bubbles: true}})), "
+                 "document.dispatchEvent(new PointerEvent('pointerup', {bubbles: true})), 1")
+        with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
+            got = self.page({"size": [390, 741]}, {"touch": True}, {"safe": {"bottom": 34}}, {"go": "about:blank"}, local,
+                            {**go, "init": self.AS_APP}, {"until": "!!document.querySelector('.dock-inner.clean-rest .stat-ctx')", "ms": 8000},
+                            {"eval": self.COMPOSER_CARD},                                                        # 7 rest
+                            {"tap": ta}, {"until": "!document.querySelector('.dock-inner.clean-rest')", "ms": 3000},
+                            {"sleep": 400}, {"eval": self.COMPOSER_CARD},                                        # 11 focus
+                            {"typed": "hello"}, {"sleep": 300}, {"eval": self.COMPOSER_CARD},                    # 14 text
+                            {"key": "Enter"}, {"until": f"document.querySelector('{ta}').value === ''", "ms": 5000},
+                            {"sleep": 300}, {"eval": self.COMPOSER_CARD},                                        # 18 sent, still focused
+                            {"eval": f"document.querySelector('{ta}').blur(), 1"},
+                            {"until": "!!document.querySelector('.dock-inner.clean-rest')", "ms": 3000},
+                            {"eval": self.COMPOSER_CARD},                                                        # 21 the keyboard away
+                            {"eval": stub}, {"eval": press},
+                            {"until": "!!document.querySelector('form.composer.rec [data-rec-clock]')", "ms": 5000},
+                            {"eval": self.COMPOSER_CARD},                                                        # 25 recording at rest
+                            {"eval": "document.querySelector('.recstrip .rec-cancel').click(), 1"},
+                            {"until": "!document.querySelector('form.composer.rec')", "ms": 5000},
+                            {"dropfiles": [os.path.join(disk, "pic.png")], "on": "form.composer"},
+                            {"until": "!!document.querySelector('form.composer .pchip')", "ms": 5000},
+                            {"sleep": 300}, {"eval": self.COMPOSER_CARD},                                        # 31 a file in the field
+                            {"touch": False})
+        card = {i: json.loads(got[i]["eval"]) for i in (7, 11, 14, 18, 21, 25, 31)}
+        rest, focus = card[7], card[11]
+        self.assertTrue(rest["rest"], rest)
+        self.assertEqual(rest["card"][3], 60, rest)
+        self.assertIsNone(rest["tab"], rest)
+        self.assertIsNone(rest["model"], rest)
+        self.assertTrue(rest["dot"], "the red zone shows on «+» while the tab is away")
+        self.assertIsNotNone(rest["mic"], rest)
+        self.assertFalse(focus["rest"], focus)
+        self.assertGreater(focus["card"][3], 90, focus)
+        self.assertIsNotNone(focus["tab"], focus)
+        self.assertIsNotNone(focus["model"], focus)
+        self.assertFalse(focus["dot"], "the tab shows the percent itself")
+        self.assertEqual(focus["plus"], rest["plus"], "«+» stays where it was: the card grows, it is not replaced")
+        self.assertEqual(focus["mic"], rest["mic"])
+        self.assertEqual(focus["card"][1] + focus["card"][3], rest["card"][1] + rest["card"][3], "it grows upward")
+        self.assertIsNotNone(card[14]["send"], card[14])
+        self.assertFalse(card[14]["rest"])
+        self.assertFalse(card[18]["rest"], "after a send the focused field stays open")
+        self.assertTrue(card[21]["rest"], card[21])
+        self.assertEqual(card[21]["card"], rest["card"])
+        self.assertTrue(card[25]["rest"], card[25])
+        self.assertEqual(card[25]["card"][3], 60, "a recording at rest keeps the one row")
+        self.assertFalse(card[31]["rest"], "a file in the field opens the card")
+        # a browser on a phone: no app mark — the card as it was
+        browser = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, local, go,
+                            {"until": "!!document.querySelector('.dock-inner .stat-ctx')", "ms": 8000}, {"sleep": 400},
+                            {"eval": self.COMPOSER_CARD}, {"touch": False})
+        b = json.loads(browser[-2]["eval"])
+        self.assertFalse(b["rest"], b)
+        self.assertIsNotNone(b["tab"], b)
+
     def test_the_image_viewer_closes_on_a_phone_in_clean(self):
         self.check_the_image_viewer_closes_on_a_phone(self.go("#/s/maps"), "maps")
 

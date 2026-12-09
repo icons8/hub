@@ -32,6 +32,7 @@
 import { clock } from "../js/clock.js";
 import { mountFit } from "./fit.js";
 import { mountWave } from "./wave.js";
+import { mountRest } from "./rest.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
@@ -43,6 +44,7 @@ const on = () => document.documentElement.classList.contains("th-clean");
 export default function register(hub, core = {}) {
   const fit = mountFit(on);   // composer bottom row: room is shared by the real width (fit.js)
   const wave = mountWave(on, core.micStream);   // the live waveform in the recording strip (wave.js)
+  const rest = mountRest(on);   // the phone app's composer: one row while nobody writes (rest.js)
   const T = (k, fb, vars) => { try { const v = hub.t?.(k, vars); return v && v !== k ? v : fb; } catch { return fb; } };
   // sessions by name: every row and every byline asks for its session on each redraw, so the snapshot's sessions are put into
   // maps once per sessions array (the core hands out a new array only when a session changed), not scanned per row
@@ -877,6 +879,7 @@ export default function register(hub, core = {}) {
     boardRecap(); rowDetail(); rowFaces(); recentOrder(); keepList();
     boardHint(); fade(); feedEnd(); holdView(); foldTop(); wave.sweep();
     headFold();   // reads computed style (is a switch hidden by the narrow header?) — after the layout the reads above already paid for
+    rest.hook();   // before fit: the bottom row is measured in the card's present form
     fit.hook();
   };
   loadTags(() => { if (on()) sweep(); });   // faces.json: the heads of the specialists by their role (faces.js)
@@ -1420,7 +1423,7 @@ export default function register(hub, core = {}) {
       for (const b of document.querySelectorAll(".byline[data-clean]")) { delete b.dataset.clean; delete b.dataset.cleanHub; }
       if (!on()) {
         for (const b of document.querySelectorAll(".lightbox.clean-tall")) b.classList.remove("clean-tall");
-        unmaskIcons(); unAvatars(); unPause(); fade(); feedEnd(); unPlaceholders(); unPlate(); fit.reset(); wave.reset();
+        unmaskIcons(); unAvatars(); unPause(); fade(); feedEnd(); unPlaceholders(); unPlate(); fit.reset(); wave.reset(); rest.reset();
         for (const h of document.querySelectorAll(".chat-head[data-clean-label]")) { h.removeAttribute("aria-label"); h.removeAttribute("title"); delete h.dataset.cleanLabel; }
         for (const x of document.querySelectorAll(".search-row .clean-x, .clean-bg, .clean-fold, .clean-fold-show, .clean-bars, .ce-n, .clean-recap")) x.remove();
       }
