@@ -39,21 +39,20 @@
   button { background: none; border: 0; padding: 0; text-align: start; cursor: pointer; }
   a { text-decoration: none; }
   .ic { width: 24px; height: 24px; flex: none; fill: currentColor; }
-  .chev { width: 16px; height: 16px; color: var(--t3); margin-inline-start: auto; }
+  .chev { width: 20px; height: 20px; color: var(--t3); margin-inline-start: auto; }
   :dir(rtl) .chev:not(.back-chev), .back-chev { transform: scaleX(-1); }
   :dir(rtl) .back-chev { transform: none; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
   /* ---- the large title */
   .top { min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 4px 0 0; }
-  h1 { font: 700 30px/36px var(--title); letter-spacing: -.2px; margin: 0; }
+  h1 { font: 700 27px/36px var(--title); letter-spacing: -.2px; margin: 0; }
 
-  /* ---- groups: a title flush with the plate's edge, a white plate of rows, a footer link */
-  .group { margin-top: 32px; }
-  .group:has(.group-title) { margin-top: 24px; }
-  .top + .group { margin-top: 20px; }
-  .group-title { display: block; font: 400 13px/18px var(--font); color: var(--t2); margin: 0 0 8px; }
-  .rows { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 16px; overflow: hidden; }
+  /* ---- groups: a title flush with the plate's edge, a white plate of rows, a footer link; one step of 28 between them */
+  .group { margin-top: 28px; }
+  .top + .group { margin-top: 16px; }
+  .group-title { display: block; font: 400 13px/18px var(--font); color: var(--t2); margin: 0 0 6px; }
+  .rows { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 12px; overflow: hidden; }
   .rows > li { position: relative; }
   .face { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px;
     padding: 12px 16px; background: var(--card); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -64,8 +63,8 @@
   .rowtext { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .sub, .path { font: 400 15px/20px var(--font); color: var(--t2); }
   .face.two { align-items: flex-start; }
-  .face.two .chev { align-self: flex-start; margin-top: 3px; }
-  .where-link { display: inline-block; margin-top: 8px; font: 400 13px/18px var(--font); color: var(--t2); text-decoration: underline;
+  .face.two .chev { align-self: flex-start; margin-top: 1px; }
+  .where-link { display: inline-block; margin-top: 6px; font: 400 13px/18px var(--font); color: var(--t2); text-decoration: underline;
     text-decoration-color: var(--under); text-underline-offset: 25%; text-decoration-skip-ink: auto; }
 
   /* ---- a hub's row */
@@ -73,27 +72,27 @@
   .hubicon, .picked { width: 32px; height: 32px; border-radius: 8px; flex: none; }
   .hubbox { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .hub { overflow-wrap: anywhere; }
-  .path { font-size: 13px; line-height: 18px; }
   .path.down { display: flex; align-items: center; gap: 4px; }
   .path.down .ic { width: 14px; height: 14px; color: var(--red); }
   .tick { width: 20px; height: 20px; color: var(--primary); margin-inline-start: auto; }
   /* iOS: the red "Remove" behind the row, as wide as the swipe went */
   .swipe-remove { position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--reveal, 88px); z-index: 0; display: grid;
-    place-items: center; background: var(--red); color: #fff; font-weight: 400; opacity: 0; }
+    place-items: center; background: var(--red); color: #fff; font-weight: 400; opacity: 0; transition: width 250ms var(--ease); }
+  .dragging .swipe-remove { transition: none; }
   .hubline.open .swipe-remove, .hubline.dragging .swipe-remove, .swipe-remove:focus-visible { opacity: 1; }
   .dragging .hubrow { transition: none; }
 
   /* ---- the card above the list: a mark, the words, its action as a line */
-  .card { margin-top: 20px; background: var(--card); border-radius: 16px; overflow: hidden; animation: card-in 200ms var(--ease); }
-  .card-text { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; }
-  .card .mark { width: 22px; height: 22px; color: var(--red); margin-top: -1px; }
+  .card { margin-top: 16px; background: var(--card); border-radius: 12px; overflow: hidden; animation: card-in 200ms var(--ease); }
+  .card-text { display: flex; gap: 12px; align-items: flex-start; padding: 14px 12px 14px 16px; }
+  .card .mark { color: var(--red); }
   .card.ok .mark { color: var(--green); }
-  .note { margin: 0; font: 400 15px/20px var(--font); }
+  /* the first line sits in the middle of the 24 px mark */
+  .note { margin: 0; padding-block: 2px; font: 400 15px/20px var(--font); }
   .card-action { position: relative; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 12px 16px;
     width: 100%; color: var(--primary); }
-  .card-action::before { content: ""; position: absolute; top: 0; inset-inline: 50px 0; border-top: 1px solid var(--line); }
+  .card-action::before { content: ""; position: absolute; top: 0; inset-inline: 52px 0; border-top: 1px solid var(--line); }
   .card-action:active { background: var(--press); }
-  .card + .group { margin-top: 24px; }
   @keyframes card-in { from { opacity: 0; transform: translateY(-4px); } }
 
   /* ---- adding by address */
@@ -155,19 +154,23 @@
   /* ================= Android: Material 3 ================= */
   .android body { font-size: 16px; line-height: 24px; }
   .android main { padding: 0 0 32px; }
-  .android .top { padding: 40px 16px 12px; min-height: 64px; }
-  .android h1 { font-size: 30px; line-height: 38px; }
-  .android .group, .android .group:has(.group-title), .android .top + .group, .android .card + .group { margin-top: 0; }
-  .android .group + .group { border-top: 1px solid var(--line); }
+  .android .top { padding: 40px 16px 16px; min-height: 64px; }
+  .android h1 { font-size: 28px; line-height: 36px; }
+  .android .group, .android .top + .group { margin-top: 0; }
+  /* M3's divider between the groups: 8 of air, the line, 8 of air */
+  .android .group + .group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
   .android .group-title { font: 500 14px/20px var(--font); padding: 16px 16px 4px; margin: 0; }
   .android .rows { border-radius: 0; background: none; }
   .android .rows > li + li .face::before { display: none; }
   .android .face { min-height: 56px; padding: 8px 16px; gap: 16px; background: var(--bg); }
   .android .face:active { background: linear-gradient(var(--press), var(--press)), var(--bg); }
   .android .face > .ic { color: var(--t2); }
-  .android .face.two { padding-block: 12px; }
+  .android .face > .tick { width: 24px; height: 24px; color: var(--primary); }
+  /* a two-line row: the icon in the middle of it, as M3's three-line list item */
+  .android .face.two { align-items: center; padding: 12px 24px 12px 16px; }
+  .android .face.two .rowtext { gap: 2px; }
   .android .sub { font-size: 14px; }
-  .android .hubrow { min-height: 72px; padding-block: 12px; }
+  .android .hubrow { min-height: 80px; padding-block: 16px; }
   .android .hubicon, .android .picked { width: 40px; height: 40px; border-radius: 10px; }
   .android .path { font-size: 14px; line-height: 20px; }
   .android .group.hubs { padding-bottom: 8px; }
@@ -184,7 +187,7 @@
   .icon-btn:active { background: var(--press); }
   /* the card: a tinted plate, its action a text button on the right */
   .android .card { margin: 8px 16px 8px; background: var(--fill); }
-  .android .card-text { padding: 16px 16px 8px; }
+  .android .card-text { gap: 16px; padding: 16px 16px 8px; }
   .android .card:not(:has(.card-action)) .card-text { padding-bottom: 16px; }
   .android .note { font-size: 14px; line-height: 20px; }
   .android .card-action { justify-content: flex-end; min-height: 40px; padding: 0 16px 12px; font: 500 14px/20px var(--font); }
@@ -199,7 +202,8 @@
   .android .nav-add { color: var(--primary); font: 500 14px/20px var(--font); padding: 0 12px; }
   .android .local { position: relative; margin: 8px 16px 0; padding-top: 8px; }
   .android .local > label { position: absolute; top: 0; inset-inline-start: 12px; z-index: 1; padding: 0 4px; background: var(--bg);
-    font: 400 12px/16px var(--font); color: var(--primary); }
+    font: 400 12px/16px var(--font); color: var(--t2); }
+  .android .local:focus-within > label { color: var(--primary); }
   .android .field input { min-height: 56px; border-radius: 4px; background: none; box-shadow: inset 0 0 0 1px var(--t2);
     font-size: 16px; line-height: 24px; padding: 16px; }
   .android .field input:focus { box-shadow: inset 0 0 0 2px var(--primary); }
@@ -220,6 +224,7 @@
   .android .alert-yes.danger { color: var(--red); }
   @keyframes m3-in { from { opacity: 0; transform: scale(.92); } }
   .android .sheet { border-radius: 28px 28px 0 0; }
+  .android .steps li { font-size: 16px; line-height: 24px; }
   .android .grabber { width: 32px; height: 4px; margin: 14px auto 22px; }
 
   /* a small phone (375 x 667): the groups sit closer, the list still fits */

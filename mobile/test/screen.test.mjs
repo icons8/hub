@@ -97,6 +97,16 @@ test("removing always asks first, in the system's words, with \"Remove\" in red;
   assert.doesNotMatch(app, /icon\("remove"\)/);
 });
 
+test("the sheet \"Where is the code?\" offers \"No hub yet?\" only with hubs: without, the list shows it under the sheet", () => {
+  const sheet = app.match(/function whereSheet\(\)[\s\S]*?\n\}/)?.[0] || "";
+  assert.match(sheet, /load\(localStorage\)\.length \? el\("a", \{ class: "sheet-link"/);
+});
+
+test("an opened row settles its red button at its own width, however far the finger went", () => {
+  const open = app.match(/function openRow\([\s\S]*?\n\}/)?.[0] || "";
+  assert.match(open, /removeProperty\("--reveal"\)/);
+});
+
 test("errors and messages are a card above the list, not a screen of their own", () => {
   assert.match(app, /ui\.note \? card\(ui\.note\)/);
   assert.doesNotMatch(app, /function welcome\(/, "no separate welcome screen");

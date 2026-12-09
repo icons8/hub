@@ -131,10 +131,11 @@ function whereSheet() {
       el("li", {}, t("mobile.welcome.step1")),
       el("li", {}, t("mobile.shell.where_open", { where: where() })),
       el("li", {}, t("mobile.shell.where_pair", { pair: t("web.connect.pair") }))),
-    // where to get a hub stays reachable with hubs on the list too (the stores' reviewers look for it)
-    el("a", { class: "sheet-link", href: GET_HUB_URL }, icon("install"),
+    // where to get a hub stays reachable with hubs on the list too (the stores' reviewers look for it); without hubs the
+    // list itself shows it right under the sheet, so it is not said twice
+    load(localStorage).length ? el("a", { class: "sheet-link", href: GET_HUB_URL }, icon("install"),
       el("span", { class: "rowtext" }, el("span", { class: "label" }, t("mobile.shell.no_hub")),
-        el("span", { class: "sub" }, t("mobile.shell.no_hub_hint"))), chevron()),
+        el("span", { class: "sub" }, t("mobile.shell.no_hub_hint"))), chevron()) : "",
     el("button", { type: "button", class: "sheet-close", onclick: () => dismiss() }, t("mobile.shell.close")));
   d.addEventListener("cancel", (e) => { e.preventDefault(); dismiss(); });
   // a tap outside the sheet (on the dialog's backdrop: the dialog itself is the target) closes it
@@ -299,6 +300,7 @@ function openRow(li) {
   if (openLine && openLine !== li) closeRow(openLine);
   openLine = li;
   li.classList.add("open");
+  li.style.removeProperty("--reveal");   // the button settles at its own width, however far the finger went
   li.querySelector(".face").style.transform = `translateX(${-REVEAL}px)`;
 }
 function closeRow(li) {
