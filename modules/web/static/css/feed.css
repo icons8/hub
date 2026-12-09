@@ -698,7 +698,10 @@ html.msg-touch .feed .row[data-msg] :is(.tbl, pre) { -webkit-user-select: text; 
 .msg-menu .mm-shade { position: absolute; inset: 0; background: rgb(0 0 0 / 0.4); opacity: 0; transition: opacity var(--dur-dialog) var(--ease-out); }
 .msg-menu .mm-lift { position: fixed; box-sizing: border-box; margin: 0; padding: 0; overflow: hidden; border-radius: 16px; background: var(--background); max-width: none;
   box-shadow: var(--shadow-lift); opacity: 0; transform: scale(0.98); transition: opacity var(--dur-dialog) var(--ease-out), transform var(--dur-dialog) var(--ease-out); }
-.msg-menu .mm-card { pointer-events: none; margin: 0; }
+.msg-menu .mm-card { margin: 0; }
+/* in the open menu the text of the lifted message is selectable (a long press selects, the system handles); the reactions
+   and the items then act on the piece. Only there: the feed under the shade keeps its text unselectable */
+html.msg-touch .msg-menu .mm-card :is(.md, .summary, .own-text) { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
 .msg-menu .mm-lift.mm-own { background: transparent; box-shadow: none; }   /* the owner's own bubble is the card itself */
 .msg-menu :is(.mm-react, .mm-items) { position: fixed; background: var(--popover, var(--card)); color: var(--foreground); box-shadow: var(--shadow-lift);
   opacity: 0; transform: scale(0.96); transition: opacity var(--dur-dialog) var(--ease-out), transform var(--dur-dialog) var(--ease-out); }
@@ -715,6 +718,7 @@ html.msg-touch .feed .row[data-msg] :is(.tbl, pre) { -webkit-user-select: text; 
 .msg-menu .mm-item:focus-visible, .msg-menu .mm-emoji:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .msg-menu.on .mm-shade, .msg-menu.on :is(.mm-lift, .mm-react, .mm-items) { opacity: 1; transform: none; }
 .msg-menu.off .mm-shade, .msg-menu.off :is(.mm-lift, .mm-react, .mm-items) { opacity: 0; transition-duration: var(--dur-fast); transition-delay: 0ms; }
+.msg-menu.off { pointer-events: none; }   /* fading out: a press right away goes to the feed under it */
 .msg-menu.still *, .msg-menu.still { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .msg-menu *, .feed .row .mm-swiping, .feed .row .mm-swipe { transition: none !important; } }
 /* the swipe to reply: the message follows the finger, the reply sign grows at the right edge, full at the threshold */

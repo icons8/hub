@@ -1,7 +1,10 @@
 // The message menu on a touch screen (the phone app; a narrow window under a finger): the feed shows no buttons under its
 // messages there, a long press on a message dims the page, lifts the message as a card and shows the hub's reactions
 // above it and Reply, Copy and the plugins' items (Plugin API 1.45, hub.addMessageAction) below it; a swipe to the left
-// replies. A tap on the dimmed page, the system "back" (one history step while open) or Esc close it. A mouse screen
+// replies. In the open menu a long press on the lifted message's text selects a piece of it (the system's handles); the
+// reactions and the items then act on that piece: a quote, a reaction on a part, a copy of the piece — what the selection
+// bar (js/quotesel.js) does on a mouse screen. A tap on the dimmed page, the system "back" (one history step while open)
+// or Esc close it. A mouse screen
 // keeps the buttons under the messages, the reactions picker and the right click as they are.
 import { el, icon, avatarNode } from "./dom.js";
 import { S } from "./state.js";
@@ -77,9 +80,25 @@ function item(name, label, run, cls = "") {
   b.type = "button";
   b.setAttribute("role", "menuitem");
   b.append(el("span", "mm-label", label), name);
-  b.addEventListener("click", () => close(true, run));
+  b.addEventListener("click", () => { const piece = chosen(); close(true, () => run(piece)); });
   return b;
 }
+
+// a piece of the lifted message selected in the open menu (a long press on its text, as in a messenger): the reactions and
+// the items act on it — Reply quotes it, Copy copies it, a reaction goes on it (part); none — on the whole message
+const textBox = (row) => [...row.querySelectorAll(".md, .summary, .own-text")].find((n) => n.parentElement.closest(".row") === row);
+function fragment() {
+  const sel = document.getSelection();
+  if (!open || !sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const box = textBox(open.card), range = sel.getRangeAt(0);
+  if (!box || !range.intersectsNode(box)) return null;
+  const r = range.cloneRange(), inside = box.contains(r.startContainer) && box.contains(r.endContainer);
+  if (!box.contains(r.startContainer)) r.setStart(box, 0);
+  if (!box.contains(r.endContainer)) r.setEnd(box, box.childNodes.length);
+  return ((inside && sel.toString().trim()) || r.toString().trim()) || null;
+}
+// the piece at the press on an item (a touch may clear the selection before the click), else the piece now
+const chosen = () => (open && open.pick !== undefined ? open.pick : fragment());
 function plugIcon(a, m, r) {
   let name = null;
   try { name = typeof a.icon === "function" ? a.icon(m, r) : a.icon; } catch { name = null; }   // a plugin's fault: no icon
@@ -100,7 +119,8 @@ function build(r, m) {
   box.setAttribute("aria-label", t("web.msgmenu.label"));
   const shade = el("div", "mm-shade");
   shade.addEventListener("click", () => close());
-  // the lifted message: a copy of the row in a feed of its own, so the feed's look holds; it is a picture, not buttons
+  // the lifted message: a copy of the row in a feed of its own, so the feed's look holds; its text can be selected, nothing
+  // in it is pressed (no link, button or fold works on the copy)
   const lift = el("div", "feed mm-lift" + (r.classList.contains("mine") ? " mm-own" : ""));
   // a theme pads its feed its own way: the card has its own padding (the owner's bubble is the card itself: none)
   lift.style.margin = "0";
@@ -110,7 +130,7 @@ function build(r, m) {
   card.removeAttribute("id");
   card.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
   card.setAttribute("aria-hidden", "true");
-  card.inert = true;
+  card.querySelectorAll("a, button, input, select, textarea, summary, [tabindex]").forEach((n) => n.setAttribute("tabindex", "-1"));
   // the owner's bubble is the card: its tint (often see-through) goes over the page's own background, not the shade
   const bubble = r.classList.contains("mine") && r.querySelector(":scope > .b");
   if (bubble) {
@@ -118,7 +138,15 @@ function build(r, m) {
     card.querySelector(":scope > .b").style.background = `linear-gradient(${tint}, ${tint}), var(--background)`;
   }
   lift.append(card);
-  lift.addEventListener("click", () => close());
+  // a tap on the card closes the menu; while a piece is selected it only clears the selection (the system does that)
+  lift.addEventListener("pointerdown", () => { if (open) open.tapSel = !!fragment(); }, true);
+  lift.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (!(open?.tapSel || fragment())) close();
+  });
+  // the press on an item or a reaction takes the selected piece with it and does not clear the selection
+  box.addEventListener("pointerdown", (e) => { if (open) open.pick = e.target.closest?.(".mm-items, .mm-react") ? fragment() : undefined; }, true);
+  box.addEventListener("mousedown", (e) => { if (e.target.closest?.(".mm-items, .mm-react")) e.preventDefault(); });
   box.append(shade, lift);
   // reactions: on a session's message the hub takes one from (the module on); the owner's own carries the core's receipts
   if (!m.mine && m.target && reactOn()) {
@@ -133,7 +161,12 @@ function build(r, m) {
       b.setAttribute("aria-label", b.title);
       b.setAttribute("aria-pressed", String(e === cur));
       b.append(avatarNode(e, "react-emoji"));
-      b.addEventListener("click", () => close(true, () => react(m.session, m.target, e === cur ? "" : e, m.text || textOf(r, m))));
+      // on a selected piece: that piece gets the reaction (as the selection bar does); else the message, a second press takes it off
+      b.addEventListener("click", () => {
+        const piece = chosen();
+        close(true, () => (piece ? react(m.session, m.target, e, piece, true)
+          : react(m.session, m.target, e === cur ? "" : e, m.text || textOf(r, m))));
+      });
       bar.append(b);
     }
     box.append(bar);
@@ -141,9 +174,9 @@ function build(r, m) {
   const list = el("div", "mm-items");
   list.setAttribute("role", "menu");
   const to = replyTarget(r);
-  if (to) list.append(item(icon("reply"), t("web.feed.reply"), () => replyTo(to)));
+  if (to) list.append(item(icon("reply"), t("web.feed.reply"), (piece) => replyTo(piece ? { ...to, quote: piece } : to)));
   const text = textOf(r, m);
-  if (text) list.append(item(icon("copy"), t("web.quote.copy"), () => copyText(text).catch(() => banner(t("web.markdown.copy_failed")))));
+  if (text) list.append(item(icon("copy"), t("web.quote.copy"), (piece) => copyText(piece || text).catch(() => banner(t("web.markdown.copy_failed")))));
   for (const a of actions) {
     let label = null;
     try { label = typeof a.label === "function" ? a.label(m, r) : a.label; } catch { label = null; }

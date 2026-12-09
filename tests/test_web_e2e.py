@@ -11447,6 +11447,54 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[-3]["until"], got)
         self.assertEqual(got[-1]["eval"], [False, "#/s/b", None], got)
 
+    SELECT_PIECE = ("(() => { const md = document.querySelector('.msg-menu.on .mm-card .md'); const w = document.createTreeWalker(md, NodeFilter.SHOW_TEXT);"
+                    " let n; while ((n = w.nextNode()) && !n.data.includes('beta gamma')); if (!n) return null; const i = n.data.indexOf('beta gamma');"
+                    " const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 10); const s = getSelection(); s.removeAllRanges(); s.addRange(r);"
+                    " return s.toString(); })()")
+
+    def test_a_piece_selected_in_the_message_menu_is_what_reply_copy_and_a_reaction_take(self):
+        """In the open menu the lifted message's text is selectable (the feed under the shade is not): with a piece selected,
+        Reply quotes the piece, Copy copies it and a reaction goes on it as a part; a tap on the text then only clears the
+        selection, and with nothing selected the items take the whole message again."""
+        self.reactions_module(True)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a")
+        e = self.j.append("message.received", None, {"to": "a", "text": "write it", "channel": "web", "owner": True})
+        self.ev("turn.started", "a", marker=f"m{e['seq']}", prompt_head="write")
+        said = self.j.append("session.said", "a", {"text": "Alpha beta gamma delta."})
+        self.ev("turn.result", "a", text="Alpha beta gamma delta.")
+        self.ev("turn.stopped", "a")
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        opened = ({"press": ".feed .row.out .md", "ms": 650}, {"until": "!!document.querySelector('.msg-menu.on')", "ms": 3000}, {"sleep": 800})
+        item = lambda n: {"tap": f".msg-menu.on .mm-items .mm-item:nth-child({n})"}
+        reply = "[...document.querySelectorAll('.reply-bar')].map((b) => b.textContent).join(' ')"
+        got = self.page(*self.PHONE, {"go": "about:blank"}, {"go": url, "init": self.APP}, {"wait": "Alpha beta"}, {"eval": self.COPIED},
+                        *opened,
+                        {"eval": "[getComputedStyle(document.querySelector('.msg-menu.on .mm-card .md')).userSelect,"
+                                 " getComputedStyle(document.querySelector('main .feed .row.out .md')).userSelect]"},
+                        {"eval": self.SELECT_PIECE}, item(1), {"until": "!document.querySelector('.msg-menu')", "ms": 3000}, {"eval": reply})
+        self.assertEqual(got[10]["eval"], ["text", "none"], got)   # only the lifted message's text
+        self.assertEqual(got[11]["eval"], "beta gamma", got)
+        self.assertIn("beta gamma", got[-1]["eval"], got)          # Reply quotes the piece
+        self.assertNotIn("Alpha", got[-1]["eval"], got)
+        got = self.page(*self.PHONE, {"eval": "document.querySelector('.reply-bar .x')?.click(), 1"},
+                        *opened, {"eval": self.SELECT_PIECE}, item(2), {"until": "window.__copied !== null", "ms": 3000},
+                        {"eval": "window.__copied"}, {"eval": self.COPIED},
+                        *opened, {"eval": self.SELECT_PIECE}, {"tap": ".msg-menu.on .mm-emoji:nth-child(1)"},
+                        {"until": "!document.querySelector('.msg-menu')", "ms": 3000})
+        self.assertEqual(got[10]["eval"], "beta gamma", got)       # Copy copies the piece
+        (ev,) = [x for x in self.spooled() if x["type"] == "message.reacted"]
+        self.assertEqual((ev["data"]["target"], ev["data"]["quote"], ev["data"].get("part")), (str(said["seq"]), "beta gamma", True))
+        # a tap on the text with a piece selected keeps the menu (the system clears the selection there, as the eval does
+        # here); with nothing selected the items take the whole message, and a tap on the text closes the menu
+        got = self.page(*self.PHONE, *opened, {"eval": self.SELECT_PIECE}, {"tap": ".msg-menu.on .mm-card .md"}, {"sleep": 300},
+                        {"eval": "[!!document.querySelector('.msg-menu.on'), getSelection().removeAllRanges(), 1][0]"},
+                        item(2), {"until": "window.__copied !== null", "ms": 3000}, {"eval": "window.__copied"},
+                        *opened, {"tap": ".msg-menu.on .mm-card .md"}, {"until": "!document.querySelector('.msg-menu')", "ms": 3000})
+        self.assertTrue(got[9]["eval"], got)
+        self.assertEqual(got[12]["eval"], "Alpha beta gamma delta.", got)
+        self.assertTrue(got[-1]["until"], got)
+
     def test_the_message_menu_leaves_tables_and_code_to_the_browser_and_other_rows_their_buttons(self):
         """A long press on a code block or a table of a message is the browser's (its text stays selectable): no menu. A row
         the menu does not serve keeps its buttons on a touch screen."""

@@ -1437,7 +1437,9 @@ document.addEventListener("contextmenu", (e) => {
 narrow window under a finger) the feed shows no buttons under its messages; the page sets `html.msg-touch` then. A long
 press on a message dims the page, lifts the message and shows the hub's reactions above it (hub.json
 `reactions.emojis`, up to 8; without it the core's set; none while the "Reactions" module is off or on the owner's own
-message) and the core's Reply and Copy below it; a swipe to the left replies. A tap on the dimmed page, the system
+message) and the core's Reply and Copy below it; a swipe to the left replies. In the open menu a long press on the
+lifted message's text selects a piece of it: the reactions, Reply and Copy then take the piece (a reaction on a part, a
+quote, a copy of the piece), as the selection bar does on a mouse screen. A tap on the dimmed page, the system
 "back" or Esc closes it. The rows the menu serves carry `data-msg`. A plugin hides its own buttons under those messages
 (`html.msg-touch .feed .row[data-msg]`) and puts its action into the menu:
 
