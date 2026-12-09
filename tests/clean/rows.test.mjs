@@ -10,13 +10,9 @@ const DIR = path.join(import.meta.dirname, "..", "..", "modules", "web", "static
 const { AGO, agoText, flat, sessionFor, detailOf, liveLine, lastAt, byRecent } = await import(pathToFileURL(path.join(DIR, "rows.js")).href);
 const css = fs.readFileSync(path.join(DIR, "clean.css"), "utf8");
 const js = fs.readFileSync(path.join(DIR, "clean.js"), "utf8");
-// a time of day and a weekday depend on the zone: the tests name one, so they read the same on every machine
-process.env.TZ = "UTC";
-const NOW = 1_800_000_000;   // Fri 2027-01-15 08:00:00 UTC
-// the page's word comes from the catalog (web.clean.ago_now); here another language's, to see it is the one used
-const WORDS = { now: "jetzt" };
-const EN = "en";
-const at = (sec, state = "idle", loc = EN) => agoText({ state, since: NOW - sec }, NOW, AGO, loc);
+const NOW = 1_800_000_000;
+// the page's words come from the catalogs (web.clean.ago_*); here another language's, to see they are the ones used
+const WORDS = { now: "jetzt", m: (n) => `${n} Min.`, h: (n) => `${n} Std.`, d: (n) => `${n} T.` };
 
 test("the preview is flat text: markup, images, list marks and line breaks are gone, one line, no trailing ellipsis", () => {
   assert.equal(flat("Done. **Board 81:35** is `outdated` — see [the doc](file:///a/b.md)."), "Done. Board 81:35 is outdated — see the doc.");
@@ -33,40 +29,38 @@ test("the preview is flat text: markup, images, list marks and line breaks are g
   assert.equal(flat("snake_case_name stays and a + b too"), "snake_case_name stays and a + b too");
 });
 
-test("time: a working session is \"now\", otherwise the time of the last change as a messenger writes it", () => {
-  assert.equal(at(5), "7:59 AM", "today — the clock, from the first second: no \"now\", no minutes");
-  assert.equal(at(14 * 60 + 20), "7:45 AM");
-  assert.equal(at(8 * 3600), "12:00 AM");
-  assert.equal(at(8 * 3600 + 60), "Thu", "yesterday and the days before — the short weekday");
-  assert.equal(at(86400 * 5), "Sun");
-  assert.equal(at(86400 * 5 + 99), "Sun");
-  assert.equal(at(86400 * 6), "Sat");
-  assert.equal(at(86400 * 7), "Jan 8", "a week back — the date, the weekday would be today's");
-  assert.equal(at(86400 * 10), "Jan 5", "earlier — the date");
-  assert.equal(at(86400 * 20), "Dec 26, 2026", "another year — the date with the year");
+test("time: a working session is \"now\", otherwise minutes, hours, days since the last change", () => {
+  const at = (sec, state = "idle") => agoText({ state, since: NOW - sec }, NOW);
+  assert.equal(at(5), "now");
+  assert.equal(at(59), "now");
+  assert.equal(at(60), "1m");
+  assert.equal(at(14 * 60 + 20), "14m");
+  assert.equal(at(3599), "59m");
+  assert.equal(at(3600), "1h");
+  assert.equal(at(86399), "23h");
+  assert.equal(at(86400 * 5 + 99), "5d");
   assert.equal(at(7200, "busy"), "now", "since of a running turn is its start, not the last activity");
   assert.equal(at(7200, "starting"), "now");
-  assert.equal(at(-30), "8:00 AM", "a clock a little ahead of the core never gives a negative time");
-  assert.equal(agoText({ state: "idle" }, NOW, AGO, EN), "now", "no since: nothing to count");
+  assert.equal(at(-30), "now", "a clock a little ahead of the core never gives a negative time");
+  assert.equal(agoText({ state: "idle" }, NOW), "now", "no since: nothing to count");
 });
 
-test("the page's words: English by default (AGO), the page's when given; the clock, the weekday and the date follow the language", () => {
+test("time words: English by default (AGO), the page's words when given, the count passed to them", () => {
   assert.equal(AGO.now, "now");
-  assert.equal(agoText({ state: "busy" }, NOW, AGO), agoText({ state: "busy" }, NOW));
-  assert.equal(agoText({ state: "busy", since: NOW - 10 }, NOW, WORDS), "jetzt");
-  assert.equal(at(5, "idle", "ru"), "07:59");
-  assert.equal(at(86400 * 5, "idle", "es"), "dom");
-  assert.equal(at(86400 * 10, "idle", "es"), "5 ene");
-  assert.equal(at(86400 * 10, "idle", "de"), "5. Jan");
-  assert.equal(at(86400 * 20, "idle", "de"), "26. Dez. 2026");
-  assert.equal(at(5, "idle", "de"), "07:59");
+  assert.deepEqual([AGO.m(3), AGO.h(4), AGO.d(5)], ["3m", "4h", "5d"]);
+  assert.equal(agoText({ state: "idle", since: NOW - 180 }, NOW, AGO), agoText({ state: "idle", since: NOW - 180 }, NOW));
+  assert.equal(agoText({ state: "idle", since: NOW - 180 }, NOW, WORDS), "3 Min.");
+  assert.equal(agoText({ state: "idle", since: NOW - 3 * 3600 }, NOW, WORDS), "3 Std.");
+  assert.equal(agoText({ state: "idle", since: NOW - 2 * 86400 }, NOW, WORDS), "2 T.");
+  assert.equal(agoText({ state: "idle", since: NOW - 10 }, NOW, WORDS), "jetzt");
+  assert.equal(agoText({ state: "busy", since: NOW - 7200 }, NOW, WORDS), "jetzt");
 });
 
-test("clean.js takes the working word from the catalog (web.clean.ago_now) with English as the fallback, the time from the page's language", () => {
+test("clean.js takes the time words from the catalogs (web.clean.ago_*) with English as the fallback", () => {
   assert.match(js, /import \{[^}]*\bAGO\b[^}]*\} from "\.\/rows\.js"/);
   assert.match(js, /now: T\("web\.clean\.ago_now", AGO\.now\)/);
-  assert.doesNotMatch(js, /web\.clean\.ago_[mhd]\b/, "no minutes, hours, days: the time is the clock, the weekday, the date");
-  assert.match(js, /detailOf\(s, now, WORDS, liveLine\(s, captionOf\(r\)\), hub\.locale, phone\(\)\)/);
+  for (const k of ["m", "h", "d"]) assert.match(js, new RegExp(`${k}: \\(count\\) => T\\("web\\.clean\\.ago_${k}", AGO\\.${k}\\(count\\), \\{ count \\}\\)`));
+  assert.match(js, /detailOf\(s, now, WORDS, liveLine\(s, captionOf\(r\)\), phone\(\)\)/);
 });
 
 test("the row finds its session by the shown name, a child under its parent too, but never by a guess", () => {
@@ -81,18 +75,17 @@ test("the row finds its session by the shown name, a child under its parent too,
 
 test("what a row shows: the hub has the preview but no time (on a phone it has), an empty chat has no second line, the full path goes to the tooltip", () => {
   const s = { name: "flash", kind: "work", state: "idle", since: NOW - 120, cwd: "/u/dev/p/.claude/worktrees/flash-fix", out_head: "Fixed **the flash** on reload…" };
-  assert.deepEqual(detailOf(s, NOW, AGO, "", EN), { prev: "Fixed the flash on reload", ago: "7:58 AM", cwd: s.cwd });
-  assert.deepEqual(detailOf(s, NOW, WORDS, "", "de"), { prev: "Fixed the flash on reload", ago: "07:58", cwd: s.cwd }, "the clock is the page's language's");
-  assert.equal(detailOf({ ...s, state: "busy" }, NOW, WORDS, "", "de").ago, "jetzt", "a working session: the page's word");
+  assert.deepEqual(detailOf(s, NOW, AGO), { prev: "Fixed the flash on reload", ago: "2m", cwd: s.cwd });
+  assert.deepEqual(detailOf(s, NOW, WORDS), { prev: "Fixed the flash on reload", ago: "2 Min.", cwd: s.cwd });
   assert.equal(detailOf({ ...s, out_head: null, gist: { text: "The gist of the turn" } }, NOW, AGO).prev, "The gist of the turn", "an executor that never wrote to the owner: the gist of its turn");
-  assert.deepEqual(detailOf({ ...s, out_head: null }, NOW, AGO, "", EN), { prev: "", ago: "7:58 AM", cwd: s.cwd });
-  assert.deepEqual(detailOf({ ...s, cwd: "", out_head: undefined }, NOW, AGO, "", EN), { prev: "", ago: "7:58 AM", cwd: "" });
+  assert.deepEqual(detailOf({ ...s, out_head: null }, NOW, AGO), { prev: "", ago: "2m", cwd: s.cwd });
+  assert.deepEqual(detailOf({ ...s, cwd: "", out_head: undefined }, NOW, AGO), { prev: "", ago: "2m", cwd: "" });
   const ans = { ...s, unread: true, owner_reply: 7, seen: 5, reply_head: "Opened the MR" };
   assert.equal(detailOf(ans, NOW, AGO).prev, "Opened the MR", "an unread answer to the owner: the answer, not a later result");
   assert.equal(detailOf({ ...ans, seen: 7 }, NOW, AGO).prev, "Fixed the flash on reload", "the answer read: the last result");
   assert.equal(detailOf({ ...ans, owner_out: 7 }, NOW, AGO).prev, "Fixed the flash on reload", "the answer is the last result: its own line");
-  assert.deepEqual(detailOf({ ...s, kind: "hub" }, NOW, AGO, "", EN), { prev: "Fixed the flash on reload", ago: "", cwd: "" });
-  assert.deepEqual(detailOf({ ...s, kind: "hub" }, NOW, AGO, "", EN, true), { prev: "Fixed the flash on reload", ago: "7:58 AM", cwd: "" }, "on a phone every row has its time, the hub's too");
+  assert.deepEqual(detailOf({ ...s, kind: "hub" }, NOW, AGO), { prev: "Fixed the flash on reload", ago: "", cwd: "" });
+  assert.deepEqual(detailOf({ ...s, kind: "hub" }, NOW, AGO, "", true), { prev: "Fixed the flash on reload", ago: "2m", cwd: "" }, "on a phone every row has its time, the hub's too");
   assert.equal(detailOf(null, NOW, AGO), null);
 });
 
@@ -180,9 +173,9 @@ test("sort by last message: the option is off by default (owner, 10.11), the ord
   assert.match(css, /html\.th-clean\.th-clean-recent #list \{ overflow-anchor: none; \}/);
 });
 
-test("time in a row is the time the list is sorted by: a result that arrived without a state change is its time, not the old since", () => {
-  assert.equal(agoText({ state: "idle", since: NOW - 20 * 86400, out_head_ts: NOW - 30 }, NOW, AGO, EN), "7:59 AM");
-  assert.equal(agoText({ state: "idle", since: NOW - 3 * 3600, out_head_ts: NOW - 7200 }, NOW, AGO, EN), "6:00 AM", "the later of the two wins");
-  assert.equal(agoText({ state: "idle", since: NOW - 3600, out_head_ts: NOW - 7200 }, NOW, AGO, EN), "7:00 AM", "an older result does not make it older");
-  assert.equal(agoText({ state: "idle", since: NOW - 3 * 3600, out_head_ts: NOW - 60 }, NOW, AGO, EN), "7:59 AM");
+test("time in a row is the time the list is sorted by: a result that arrived without a state change is \"now\", not the old since", () => {
+  assert.equal(agoText({ state: "idle", since: NOW - 20 * 86400, out_head_ts: NOW - 30 }, NOW), "now");
+  assert.equal(agoText({ state: "idle", since: NOW - 3 * 3600, out_head_ts: NOW - 7200 }, NOW), "2h", "the later of the two wins");
+  assert.equal(agoText({ state: "idle", since: NOW - 3600, out_head_ts: NOW - 7200 }, NOW), "1h", "an older result does not make it older");
+  assert.equal(agoText({ state: "idle", since: NOW - 3 * 3600, out_head_ts: NOW - 60 }, NOW), "1m");
 });

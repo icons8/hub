@@ -2,15 +2,14 @@
 // Data — only what the core already returns in the sessions snapshot: out_head (start of the last reply; if absent — gist.text), since,
 // state, cwd (for the tooltip).
 
-// time label: a working session — "now" (its since is the start of the turn, not the last activity); otherwise the time of the last
-// message (lastAt), written as a messenger does (js/listtime.js: the clock today, the weekday this week, the date earlier), in
-// the page's language — `locale`. words: the page's strings (clean.js, web.clean.ago_now); AGO — English
-import { listTime } from "../js/listtime.js";
-export const AGO = { now: "now" };
-export function agoText(s, now, words = AGO, locale) {
+// time label: a working session — "now" (its since is the start of the turn, not the last activity); otherwise — time since the last message (lastAt)
+// words: the page's strings (clean.js, web.clean.ago_*); AGO — English, when there are none
+export const AGO = { now: "now", m: (n) => `${n}m`, h: (n) => `${n}h`, d: (n) => `${n}d` };
+export function agoText(s, now, words = AGO) {
   if (s.state === "busy" || s.state === "starting") return words.now;
-  const at = lastAt(s);
-  return at ? listTime(at, now, locale) : words.now;   // no time at all: nothing to count
+  const sec = Math.max(0, now - (lastAt(s) || now));   // the same time the list is sorted by
+  if (sec < 60) return words.now;
+  return sec < 3600 ? words.m(Math.floor(sec / 60)) : sec < 86400 ? words.h(Math.floor(sec / 3600)) : words.d(Math.floor(sec / 86400));
 }
 
 // last message preview: the core returns the start of the session's reply in `out_head` (≈160 chars, line breaks already spaces; executors
@@ -70,15 +69,15 @@ export function liveLine(s, caption) {
 
 // what to draw in the row: preview, time, full path for the tooltip; null — the row stays compact. `said` — liveLine of the session:
 // it replaces the start of the last result, which a working or waiting session has not got (or has an old one)
-// `locale` — the page's language for the time; `hubTime` — the "Hub" row shows its time too (the phone's list, where every row has one)
-export function detailOf(s, now, words, said = "", locale, hubTime = false) {
+// `hubTime` — the "Hub" row shows its time too (the phone's list, where every row has one)
+export function detailOf(s, now, words, said = "", hubTime = false) {
   if (!s) return null;
   // an unread answer to the owner ("Answered you" in "Now") shows the answer itself, not a later result sent on its own
   // (the same rule as answered() and leadLine in js/sidebar.js)
   const reply = s.unread && (s.owner_reply || 0) > (s.seen || 0) && s.owner_reply !== s.owner_out ? s.reply_head : "";
   const prev = flat(said || reply || s.out_head || s.gist?.text);
-  if (s.kind === "hub") return { prev, ago: hubTime ? agoText(s, now, words, locale) : "", cwd: "" };   // "Hub": a preview like everyone's; it is always online — no time (but on a phone), its own tooltip
-  return { prev, ago: agoText(s, now, words, locale), cwd: s.cwd || "" };
+  if (s.kind === "hub") return { prev, ago: hubTime ? agoText(s, now, words) : "", cwd: "" };   // "Hub": a preview like everyone's; it is always online — no time (but on a phone), its own tooltip
+  return { prev, ago: agoText(s, now, words), cwd: s.cwd || "" };
 }
 
 // when a chat last had a message, in snapshot time: `since` is when the session took its current state (a turn the owner started,

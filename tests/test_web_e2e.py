@@ -28616,26 +28616,23 @@ class CleanTheme(PageInChrome):
             self.j.append("turn.stopped", n, {}, ts=ts)
         self.core_decides()
 
-    # the time of a row as a messenger writes it, on a computer and on a phone, in the page's zone and language: today the clock, the last
-    # six days the short weekday, earlier the date. The expected words are made in the page by Intl from the very moment the row shows
+    # the time of a row stays relative (the maintainers' decision: the delta matters, not the clock), on a computer and on a phone: "now" for
+    # a result of a moment ago, a count of days for a result of three days ago;
 
-    def check_the_time_of_a_row_is_a_messengers(self, steps):
+    def check_the_time_of_a_row_is_relative(self, steps):
         self.rows_stand()
         want = ("JSON.stringify(Object.fromEntries(['fresh', 'old'].map((n) => { const r = document.querySelector(`#list li[data-s=\"${n}\"] > .srow`);"
-                " return [n, r ? r.dataset.cleanAgo : null]; })))")
-        got = self.page(*steps, {"until": "document.querySelectorAll('#list li[data-s] > .srow[data-clean-d]').length > 3", "ms": 8000}, {"sleep": 500},
-                        {"eval": want}, {"eval": "(() => { const l = document.documentElement.lang || 'en', d = new Date(Date.now() - (3 * 86400 + 600) * 1000);"
-                                                 " return JSON.stringify(new Intl.DateTimeFormat(l, { weekday: 'short' }).format(d).replace(/\\.$/, '')); })()"})
-        shown = json.loads(got[-2]["eval"])
-        self.assertRegex(shown["fresh"], r"^\d{1,2}:\d{2}( ?[AaPp]\.? ?[Mm]\.?)?$", shown)   # today: the clock, in the language's hour cycle
-        self.assertEqual(shown["old"], json.loads(got[-1]["eval"]), shown)   # three days ago: the short weekday
-        self.assertNotRegex(shown["old"], r"\d", shown)   # no minutes, hours or days counted
+                " return [n, [r.dataset.cleanAgo]]; })))")
+        got = self.page(*steps, {"until": "document.querySelectorAll('#list li[data-s] > .srow[data-clean-d]').length > 3", "ms": 8000}, {"sleep": 500}, {"eval": want})
+        shown = json.loads(got[-1]["eval"])
+        self.assertEqual(shown["fresh"][0], "now", shown)   # a result of a moment ago
+        self.assertRegex(shown["old"][0], r"^3\D{0,3}$", shown)   # three days ago: a count of days, not a clock or a weekday
 
-    def test_the_time_of_a_row_is_a_messengers_on_a_computer(self):
-        self.check_the_time_of_a_row_is_a_messengers([{"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": '{"detail":true}'}}, self.go("#/s/fresh")])
+    def test_the_time_of_a_row_is_relative_on_a_computer(self):
+        self.check_the_time_of_a_row_is_relative([{"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": '{"detail":true}'}}, self.go("#/s/fresh")])
 
-    def test_the_time_of_a_row_is_a_messengers_on_a_phone(self):
-        self.check_the_time_of_a_row_is_a_messengers([{"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, self.CLEAN, self.go("#/sessions")])
+    def test_the_time_of_a_row_is_relative_on_a_phone(self):
+        self.check_the_time_of_a_row_is_relative([{"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, self.CLEAN, self.go("#/sessions")])
 
     def test_on_a_phone_a_row_is_two_lines_with_its_time_and_status_on_one_line_and_executors_in_a_touch_plate(self):
         # owner decision (09.12, mobile mockup, point 5): a row is 64, the face 40, the name with the time at its end, the start of the
