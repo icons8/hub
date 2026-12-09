@@ -3,6 +3,8 @@
 // and keeps the open row. It touches nothing but the row it is given, so node --test runs it on fake elements.
 import { axis, offset, PRESS, release, REVEAL, SLOP } from "./gesture.mjs";
 
+const SPAN = 80;   // ms of the finger's last moves a release's speed is measured over
+
 // platform: "ios" | "android"; open(hub), askRemove(hub, li), choose(hub) — what the gestures do; selecting() — is a
 // row selected now (Android)
 export function rowGestures({ platform, open, askRemove, choose, selecting }) {
@@ -45,7 +47,8 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
       if (openLine && !openLine.isConnected) openLine = null;
       // a tap anywhere while another row is open only closes it
       if (openLine && openLine !== li) { closeRow(openLine); eat(face); return; }
-      g = { x: e.clientX, y: e.clientY, t: e.timeStamp, open: li.classList.contains("open"), ax: "", off: 0, id: e.pointerId };
+      g = { x: e.clientX, y: e.clientY, open: li.classList.contains("open"), ax: "", off: 0, id: e.pointerId,
+        trail: [{ x: e.clientX, t: e.timeStamp }] };
     });
     face.addEventListener("pointermove", (e) => {
       if (!g || e.pointerId !== g.id) return;
@@ -57,8 +60,11 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
       }
       if (g.ax !== "x") return;
       g.off = offset(dx, g.open);
-      g.speed = (e.clientX - (g.lx ?? g.x)) / Math.max(1, e.timeStamp - (g.lt ?? g.t));
-      g.lx = e.clientX; g.lt = e.timeStamp;
+      // the speed over the last SPAN ms, not the last move: a finger trembles as it lets go
+      g.trail.push({ x: e.clientX, t: e.timeStamp });
+      while (g.trail.length > 2 && e.timeStamp - g.trail[1].t >= SPAN) g.trail.shift();
+      const first = g.trail[0];
+      g.speed = (e.clientX - first.x) / Math.max(1, e.timeStamp - first.t);
       face.style.transform = `translateX(${g.off}px)`;
       li.style.setProperty("--reveal", `${Math.max(REVEAL, -g.off)}px`);
     });

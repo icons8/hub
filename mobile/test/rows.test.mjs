@@ -184,3 +184,14 @@ test("Android: after a selection, a click with no touch of its own (Enter, TalkB
   l.row.b.face.fire("click");
   assert.equal(l.ui.selected, "", "a click on the selected row ends the selection");
 });
+
+test("iOS: a finger's tremble as it lets go (5 px back in 8 ms) does not close the row a swipe opened", () => {
+  const l = list("ios");
+  const face = l.row.a.face;
+  face.fire("pointerdown", { clientX: 300, clientY: 30 });
+  for (let i = 1; i <= 6; i++) { mock.timers.tick(16); face.fire("pointermove", { clientX: 300 - 20 * i, clientY: 30 }); }
+  mock.timers.tick(8);
+  face.fire("pointermove", { clientX: 185, clientY: 30 });
+  face.fire("pointerup", { clientX: 185, clientY: 30 });
+  assert.ok(l.row.a.li.classList.contains("open"));
+});
