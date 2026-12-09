@@ -4480,7 +4480,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Done"},
                         {"until": "!document.querySelector('.path-wait')"},
                         {"eval": "[...document.querySelectorAll('.md a')].map((a) => [a.dataset.path, "
-                                 "decodeURIComponent(new URL(a.href).hash)])"})
+                                 "decodeURIComponent(new URL(a.href).hash).replace(/&theme=[^&]*$/, '')])"})   # the theme has its own test
         self.assertEqual(got[-1]["eval"], [
             [f"{root}/My Projects/Where Android/docs/README.md", f"#/Mac{root}/My Projects/Where Android/docs/README.md?session=a"],
             [f"{root}/Application Support/app/a.json", f"#/Mac{root}/Application Support/app/a.json?session=a"],
@@ -4501,7 +4501,7 @@ class PageInChrome(test_web.WebTest):
                 "[site](https://example.com/x)")
         self.ev("session.said", "a", text=said)
         self.ev("turn.result", "a", text=said)
-        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href])"
+        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href.replace(/&theme=[^&]*$/, '')])"   # where it leads; the theme is the test of its own
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Result"},
                         {"until": "!document.querySelector('.path-wait')"}, {"eval": links},
                         {"eval": "document.querySelector('.md').textContent"})
@@ -4528,7 +4528,7 @@ class PageInChrome(test_web.WebTest):
                 f"[missing](file://{root}/w/gone.md)")  # portable: POSIX-only test
         self.ev("session.said", "a", text=said)
         self.ev("turn.result", "a", text=said)
-        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href])"
+        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href.replace(/&theme=[^&]*$/, '')])"   # where it leads; the theme is the test of its own
         # a click on each link: what the page fetches on its own (navigation itself is cancelled, no tab opens)
         click = ("(() => { const asked = [], f = window.fetch; window.fetch = (u, o) => { asked.push(String(u)); return f(u, o); };"
                  " document.addEventListener('click', (e) => e.preventDefault(), true);"
@@ -4563,7 +4563,7 @@ class PageInChrome(test_web.WebTest):
                 f"file://{root}/w/my%20docs/a%20b.md and file://{root}/w/gone.md and x-file://{root}/w/docs/plan.md")  # portable: POSIX-only test
         self.ev("session.said", "a", text=said)
         self.ev("turn.result", "a", text=said)
-        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href])"
+        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href.replace(/&theme=[^&]*$/, '')])"   # where it leads; the theme is the test of its own
         click = ("(() => { const asked = [], f = window.fetch; window.fetch = (u, o) => { asked.push(String(u)); return f(u, o); };"
                  " document.addEventListener('click', (e) => e.preventDefault(), true);"
                  " document.querySelectorAll('.md a').forEach((a) => a.click()); window.fetch = f;"
@@ -4593,7 +4593,7 @@ class PageInChrome(test_web.WebTest):
                 "/tmp/no-such-file-here.png and docs/plan.md:12")
         self.ev("session.said", "a", text=said)
         self.ev("turn.result", "a", text=said)
-        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href])"
+        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href.replace(/&theme=[^&]*$/, '')])"   # where it leads; the theme is the test of its own
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Result"},
                         {"until": "!document.querySelector('.path-wait')"}, {"eval": links},
                         {"errors": 1500}, {"wait": "Result"}, {"eval": "document.querySelectorAll('.path-wait').length"},
@@ -4660,7 +4660,7 @@ class PageInChrome(test_web.WebTest):
         said = "Look at `github.com/anthropics/claude-code`"
         self.ev("session.said", "a", text=said)
         self.ev("turn.result", "a", text=said)
-        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href])"
+        links = "[...document.querySelectorAll('.md a')].map((a) => [a.textContent, a.href.replace(/&theme=[^&]*$/, '')])"   # where it leads; the theme is the test of its own
         pick = ("[...document.querySelectorAll('.sp-tick')].find(l => /^Short file name/.test(l.textContent))"
                 ".querySelector('input').click(); 1")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Look at"},
