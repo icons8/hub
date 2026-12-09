@@ -523,8 +523,8 @@ export function emojiBtn(cls, emoji, title) {
 export async function react(session, target, emoji, quote, part = false) {
   const r = await post("/api/react", { session, target: String(target), emoji, quote, ...(part ? { part: true } : {}) });
   if (r.error) banner(r.error);
-  // a plugin hears the owner's reaction set on the page (hub.on("reaction"), Plugin API 1.45): an urgent one wakes the session
-  else dispatchEvent(new CustomEvent("hub-reacted", { detail: { session, target: String(target), emoji, quote: quote || "" } }));
+  // a plugin hears the owner's reaction set on the page (hub.on("reaction"), Plugin API 1.45); part — on a selected fragment
+  else dispatchEvent(new CustomEvent("hub-reacted", { detail: { session, target: String(target), emoji, quote: quote || "", part: !!part } }));
   return !r.error;
 }
 // the core's 👍 under the owner's message leads to the row that answered it (reactions.links), in this feed only
@@ -1443,6 +1443,8 @@ export function item(it) {
   const make = KINDS[it.kind];
   const node = make ? make(it) : row(it.code === "stopped" ? "sys stopped" : "sys", it.code === "stopped" ? "●" : "", (b) => { b.textContent = `${it.text}, ${time(it.ts)}`; });
   if (node?.dataset) node.dataset.key = keyOf(it);   // the feed uses it to keep the reading position (main.js)
+  // a message the touch screen's menu serves (js/msgmenu.js): its buttons under the message are hidden there
+  if (make && node?.matches && !node.matches(".tool, .sys:not(.answer), .chat-group, .outgoing")) node.dataset.msg = "";
   if (node?.dataset && it.news) node.dataset.news = "1";   // a result that is new for the owner (the core): the "New" count and the mark go by it
   if (node?.classList && jump.flash === keyOf(it) && Date.now() < jump.until) node.classList.add("flash");
   if (node?.classList && jump.arrive === keyOf(it) && Date.now() - jump.arriveAt < ARRIVE_MS) {   // the "To the latest" button led here: the highlight goes on from where it was

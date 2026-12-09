@@ -127,8 +127,9 @@
 //   plugin hides its own under html.msg-touch. hub.addMessageAction({ id, label, icon?, order?, run(message, row) }) adds
 //   an item after the core's: label is a string or (message, row) => string|null (null: no item for that message),
 //   icon a hub icon name ("star") or an .svg file of the plugin, also a function; message is hub.messageAt(row), row the
-//   feed row. hub.on("reaction", fn) — fn({ session, target, emoji, quote }) after the owner set a reaction on the page
-//   (an empty emoji took it off). To check: hub.capabilities.messageMenu === 1.
+//   feed row as it is when chosen. hub.on("reaction", fn) — fn({ session, target, emoji, quote, part }) after the owner
+//   set a reaction on the page (an empty emoji took it off; part: on a selected fragment). To check:
+//   hub.capabilities.messageMenu === 1.
 import { el, icon, kit } from "./dom.js";
 import { inputBox } from "./inputbox.js";
 import { dictateButton, dictable, fieldMic } from "./dictate.js";

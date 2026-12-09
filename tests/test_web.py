@@ -1191,6 +1191,32 @@ class WebTest(unittest.TestCase):
         self.assertEqual((ev["data"]["target"], ev["data"]["emoji"], ev["data"]["session"], ev["data"]["owner"]),
                          ("5", "👍", "a", True))
 
+    def test_the_hubs_own_reaction_set_is_clamped_and_reaches_the_snapshot(self):
+        """hub.json reactions.emojis is the set the page offers (Plugin API 1.45): short strings only (up to 16 characters,
+        trimmed), no duplicates, at most 8; anything else, an empty list or no key leave the snapshot without it, and the
+        page offers the core's set."""
+        from modules.web import server
+        self.assertEqual(server.REACTION_SET_MAX, 8)
+        set_of = lambda emojis: server.reaction_set({"reactions": {"enabled": True, "emojis": emojis}})  # noqa: E731
+        nine = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        self.assertEqual(set_of(nine), {"emojis": nine[:8]})
+        self.assertEqual(set_of(["❤️", " 👍 ", "❤️", "👍", 7, None, ["✅"], {"e": "✅"}, "", "  ", "x" * 17, "y" * 16]),
+                         {"emojis": ["❤️", "👍", "y" * 16]})
+        # duplicates do not take a place of the 8
+        self.assertEqual(set_of(["a", "a", "a", "b", "c", "d", "e", "f", "g", "h", "i"]),
+                         {"emojis": ["a", "b", "c", "d", "e", "f", "g", "h"]})
+        for bad in ("❤️👍", {"a": 1}, 5, None, True, [], [1, 2], ["", " "]):
+            self.assertEqual(set_of(bad), {}, bad)
+        for cfg in ({}, {"reactions": None}, {"reactions": "❤️"}, {"reactions": ["❤️"]}, {"reactions": {"enabled": True}}):
+            self.assertEqual(server.reaction_set(cfg), {}, cfg)
+        self.seed()
+        self.web.config = lambda: {"reactions": {"enabled": True, "emojis": ["❤️", "❤️", 3, "‼️"]}}
+        snap = json.loads(self.req("GET", "/api/snapshot")[1])
+        self.assertEqual(snap["reactions"]["emojis"], ["❤️", "‼️"])
+        self.web.config = lambda: {"reactions": {"enabled": True, "emojis": "❤️"}}
+        snap = json.loads(self.req("GET", "/api/snapshot")[1])
+        self.assertNotIn("emojis", snap["reactions"])
+
     def test_voice_only_when_configured(self):
         """The "Voice" module (owner request 2026-09-30): configured — the page knows (microphone), recording → text;
         not configured — 404."""

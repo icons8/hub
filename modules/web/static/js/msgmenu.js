@@ -40,8 +40,12 @@ export function addMessageAction(ext, base, a) {
 }
 
 const rowOf = (n) => n?.closest?.(".feed .row");
-// a message row: an entry with its key (not a step of the work, a service line, a group head, a message still on its way)
-const messageRow = (r) => !!r && textBlock(r) && !r.matches(".chat-group, .outgoing") && !!messageOf(r);
+// a message row: an entry with its key (not a step of the work, a service line, a group head, a message still on its way);
+// the feed marks such rows (data-msg, feed.js item()) and hides the buttons under the messages only on them
+const messageRow = (r) => !!r && r.hasAttribute("data-msg") && textBlock(r) && !!messageOf(r);
+// the row of the feed that shows the message now: the feed may have built it anew since the menu opened
+const liveRow = (key, was) => [...document.querySelectorAll(".feed .row[data-msg]")]
+  .find((x) => x.dataset.key === key && !x.closest(".msg-menu")) || (was?.isConnected ? was : null);
 const own = (r, n) => rowOf(n) === r;
 // the target of the row's own "Reply" (the button is in the markup, hidden on a touch screen), or of the low one a tall
 // message gets once measured
@@ -64,7 +68,7 @@ function textOf(r, m) {
 const badgeOf = (target) => ((S.snap.reactions || {}).badges || {})[target] || "";
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-let open = null;   // { box, row, held }
+let open = null;   // { box, lift, card, bar, list, row, key, id, back }
 let quiet = 0;     // until when a click is the finger's release after the long press or the swipe, not a press of its own
 let eat = false;   // the click of the very touch that opened the menu: the release lands on the menu, it chooses nothing
 
@@ -73,11 +77,12 @@ function item(name, label, run, cls = "") {
   b.type = "button";
   b.setAttribute("role", "menuitem");
   b.append(el("span", "mm-label", label), name);
-  b.addEventListener("click", () => { close(); run(); });
+  b.addEventListener("click", () => close(true, run));
   return b;
 }
 function plugIcon(a, m, r) {
-  let name = typeof a.icon === "function" ? a.icon(m, r) : a.icon;
+  let name = null;
+  try { name = typeof a.icon === "function" ? a.icon(m, r) : a.icon; } catch { name = null; }   // a plugin's fault: no icon
   if (typeof name !== "string" || !name) return el("span", "icon mm-noicon");
   if (/\.svg$/.test(name) && !/[:/]{2}|^\//.test(name)) {   // a file of the plugin, painted in the text's color
     const s = el("span", "icon mm-svg");
@@ -128,7 +133,7 @@ function build(r, m) {
       b.setAttribute("aria-label", b.title);
       b.setAttribute("aria-pressed", String(e === cur));
       b.append(avatarNode(e, "react-emoji"));
-      b.addEventListener("click", () => { close(); react(m.session, m.target, e === cur ? "" : e, m.text || textOf(r, m)); });
+      b.addEventListener("click", () => close(true, () => react(m.session, m.target, e === cur ? "" : e, m.text || textOf(r, m))));
       bar.append(b);
     }
     box.append(bar);
@@ -143,7 +148,9 @@ function build(r, m) {
     let label = null;
     try { label = typeof a.label === "function" ? a.label(m, r) : a.label; } catch { label = null; }
     if (typeof label !== "string" || !label) continue;
-    list.append(item(plugIcon(a, m, r), label, () => { try { a.run(m, r); } catch (err) { banner(String(err?.message || err)); } }, "mm-plugin"));
+    // the row as the feed has it at the press: a snapshot may have built it anew while the menu was open
+    const run = () => { try { a.run(m, liveRow(r.dataset.key, r)); } catch (err) { banner(String(err?.message || err)); } };
+    list.append(item(plugIcon(a, m, r), label, run, "mm-plugin"));
   }
   if (list.childNodes.length) box.append(list);
   return { box, lift, card, bar: box.querySelector(".mm-react"), list: list.childNodes.length ? list : null };
@@ -181,7 +188,16 @@ function place(parts, r) {
   if (list) { list.style.top = `${y + h + GAP}px`; side(list); }
 }
 
-let stepped = false, giving = false;
+// the message's row stays in the feed under the card, unseen; by its key, so a row the feed builds anew is unseen too
+const held = document.head.appendChild(document.createElement("style"));
+const hold = (key) => { held.textContent = key == null ? "" : `.feed:not(.mm-lift) .row[data-key="${CSS.escape(key)}"] { visibility: hidden; }`; };
+
+// the system "back" (a button, an edge swipe) closes the menu, not the chat: the menu holds one history step, marked
+// with its own number in history.state. Closing goes back only while that step is the current one: a choice that moved
+// the page on (a plugin's item that opens another chat) keeps where it led. A back still on its way when the menu opens
+// again: the new step is taken once it has landed.
+let serial = 0, backing = false;
+const step = (id) => history.pushState({ ...(history.state || {}), hubMsgMenu: id }, "");
 function openMenu(r) {
   const m = messageOf(r);
   if (!m) return;
@@ -193,32 +209,43 @@ function openMenu(r) {
   document.body.append(parts.box);
   place(parts, r);
   parts.box.classList.add("on");
-  open = { ...parts, row: r, back: document.activeElement };
-  r.classList.add("mm-held");
-  // the system "back" (a button, an edge swipe) closes the menu, not the chat: the menu holds one history step
-  if (!stepped) { history.pushState({ hubMsgMenu: true }, ""); stepped = true; }
+  open = { ...parts, row: r, key: r.dataset.key, id: ++serial, back: document.activeElement, later: backing };
+  hold(open.key);
+  if (!backing) step(open.id);
   (parts.list || parts.bar).querySelector("button")?.focus({ preventScroll: true });
 }
 
-export function close(refocus = true) {
+// then — the choice, made once the menu is gone and before the history step is given back
+export function close(refocus = true, then = null) {
   if (!open) return;
-  const { box, row, back } = open;
+  const { box, back, id } = open;
   open = null;
-  row.classList.remove("mm-held");
+  hold(null);
   box.classList.remove("on");
   box.classList.add("off");
   const gone = () => box.remove();
   if (box.classList.contains("still")) gone(); else { box.addEventListener("transitionend", gone, { once: true }); setTimeout(gone, 250); }
   if (refocus && back?.isConnected) back.focus?.({ preventScroll: true });
-  if (stepped) { stepped = false; giving = true; history.back(); }
+  then?.();
+  if (history.state?.hubMsgMenu === id) { backing = true; history.back(); }
 }
 addEventListener("popstate", () => {
-  if (giving) { giving = false; return; }
-  if (stepped) { stepped = false; close(false); }
+  if (backing) {
+    backing = false;
+    if (open?.later) { open.later = false; step(open.id); }
+    return;
+  }
+  if (open && history.state?.hubMsgMenu !== open.id) close(false);
 });
 addEventListener("keydown", (e) => { if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); close(); } }, true);
-addEventListener("resize", () => { if (open) close(false); });
+// a new size (the screen turned, the keyboard): the stack goes where the message is now
+addEventListener("resize", () => { if (open) place(open, liveRow(open.key, open.row) || open.row); });
 addEventListener("hashchange", () => { if (open) close(false); });
+// only a scroll the owner made closes the menu: the feed also scrolls by itself (a new row, a message measured anew)
+let touched = -Infinity;
+const USER = 500;   // ms after the owner's own wheel, touch move or key that a scroll is his
+for (const ev of ["wheel", "touchmove", "keydown"]) addEventListener(ev, (e) => { if (e.isTrusted) touched = performance.now(); }, { capture: true, passive: true });
+const userScroll = () => performance.now() - touched < USER;
 
 // the finger: a long press opens the menu, a swipe to the left replies. Pointer events of a touch only, on a touch screen
 let press = null;   // { row, x, y, timer, swipe: { node, mark, dx, armed }|null, to }
@@ -236,7 +263,8 @@ function drop() {
 addEventListener("pointerdown", (e) => {
   drop();
   eat = false;
-  if (e.pointerType === "mouse" || !touchMenu() || open) return;
+  // a second finger (a pinch) ends the press: only the first one presses
+  if (e.pointerType === "mouse" || !e.isPrimary || !touchMenu() || open) return;
   const r = rowOf(e.target);
   if (!messageRow(r) || e.target.closest(NATIVE)) return;
   press = { row: r, x: e.clientX, y: e.clientY, swipe: null, to: null };
@@ -251,7 +279,7 @@ addEventListener("pointerdown", (e) => {
   }, HOLD);
 }, true);
 addEventListener("pointermove", (e) => {
-  if (!press || e.pointerType === "mouse") return;
+  if (!press || e.pointerType === "mouse" || !e.isPrimary) return;
   const dx = e.clientX - press.x, dy = e.clientY - press.y;
   if (!press.swipe) {
     if (Math.hypot(dx, dy) <= SLOP) return;
@@ -275,15 +303,19 @@ addEventListener("pointermove", (e) => {
   const armed = -x >= SWIPE;
   if (armed !== sw.armed) { sw.armed = armed; sw.mark.classList.toggle("armed", armed); if (armed) navigator.vibrate?.(10); }
 }, true);
-addEventListener("pointerup", () => {
-  if (!press) return;
+addEventListener("pointerup", (e) => {
+  if (!press || !e.isPrimary) return;
   const sw = press.swipe, to = press.to;
   if (sw) quiet = Date.now() + 400;
   drop();
   if (sw?.armed && to) replyTo(to);
 }, true);
 addEventListener("pointercancel", () => drop(), true);
-addEventListener("scroll", (e) => { if (press && !press.swipe) drop(); if (open && !open.box.contains(e.target)) close(false); }, true);
+addEventListener("scroll", (e) => {
+  if (!userScroll()) return;
+  if (press && !press.swipe) drop();
+  if (open && !open.box.contains(e.target)) close(false);
+}, true);
 addEventListener("click", (e) => {
   if (Date.now() < quiet && (eat || !e.target.closest?.(".msg-menu"))) { eat = false; e.preventDefault(); e.stopPropagation(); return; }
   // on a touch screen a reaction badge under a session's message opens this menu (its reactions), not the inline picker
