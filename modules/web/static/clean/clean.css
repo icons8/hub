@@ -540,8 +540,10 @@ html.th-clean :is(.settings, .settings-groups) .theme-row .lb { font-size: var(-
 
 /* ---- the "Detailed" list ("Look" setting, clean.js rowDetail): name and time, under it the start of the last message,
    status at the bottom right; the open session is a card. Text comes from data-clean-* via attr(): no nodes added to the row ---- */
-/* the rows of the detailed list from 761 up (a computer): a phone has its own at the end of the file ("Rows of the list on a phone") */
-@media (min-width: 761px) {
+/* the rows of the detailed list wherever it is not a phone (a computer): a phone has its own at the end of the file ("Rows of the list on a
+   phone"). `not all and (max-width: 760px)` is the exact complement of the phone's query: `min-width: 761px` leaves a gap (a fractional
+   width at a zoom or a device pixel ratio, 760.5) where neither side applies */
+@media not all and (max-width: 760px) {
 html.th-clean.th-clean-detail #list .srow[data-clean-d] { position: relative; min-height: 40px; }
 html.th-clean.th-clean-detail #list .srow[data-clean-d][data-clean-two] { min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
 /* room for the time — as a margin outside the name: with padding the ellipsis is not drawn, the text would go under the digits */
@@ -3254,7 +3256,7 @@ html.th-clean.th-clean-av #list .bus-srow .nm::before { content: ""; position: a
 /* sleeping — the image is quieter, like the name */
 html.th-clean.th-clean-av #list .srow[data-clean-k]:has(> .glyph:is([data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"])) > .txt::before,
 html.th-clean.th-clean-av #list .srow[data-clean-tile]:has(> .glyph:is([data-s="asleep"], [data-s="closed"], [data-s="absent"], [data-s="queued"])) .nm::before { opacity: .5; }
-@media (min-width: 761px) {
+@media not all and (max-width: 760px) {
 /* detailed: a single-line row (no preview) — a 32 tile needs 44, a list with two lines has its own height */
 html.th-clean.th-clean-detail.th-clean-av #list .srow[data-clean-d]:not([data-clean-two], .forks .srow) { min-height: 44px; }
 /* "Hub" (in the group without a title, it has no detailed view) — also 44; the height does not depend on our attributes: the core erases them on every snapshot,
@@ -3349,8 +3351,8 @@ html.th-clean.hub-roles #list .forks li[data-f] > .srow:not(.nav) { grid-templat
   min-height: 48px; width: calc(100% - 44px); margin-inline-start: 44px; padding: 6px 8px; }
 /* the mark is at the start, not at the end: the name keeps the whole width of the time (the detailed list takes 28 off it for an
    end mark), so a long name ends in an ellipsis before the time */
-@media (min-width: 761px) { html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav) .nm { margin-inline-end: var(--clean-ago-w, 0px); } }
-@media (min-width: 761px) { html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav)::before { top: 9px; inset-inline-end: 8px; }   /* the mark stands at the start, so the end of the row is the time's */ }
+@media not all and (max-width: 760px) { html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav) .nm { margin-inline-end: var(--clean-ago-w, 0px); } }
+@media not all and (max-width: 760px) { html.th-clean.th-clean-detail.hub-roles #list .forks li[data-f] > .srow[data-clean-d]:not(.nav)::before { top: 9px; inset-inline-end: 8px; }   /* the mark stands at the start, so the end of the row is the time's */ }
 html.th-clean.hub-roles #list li[data-f] > .srow > .txt { padding-inline-start: 0; }
 html.th-clean.hub-roles #list li[data-f] > .srow > .txt::before,
 html.th-clean.hub-roles #list li[data-f] > .srow .nm::before,
