@@ -28300,30 +28300,32 @@ class CleanTheme(PageInChrome):
     # a reply's tables in the phone app: three columns, six columns with a code cell, a very long word
     TABLES = ("Intro of the reply, a line before the table.\n\n"
               "| Task | Done | Where it lay |\n|---|---|---|\n"
-              "| Before and after of responsiveness and jumps (ui-responsiveness, layout-shift) | video 14:28, three more files 15:08, four videos 15:12 | the hub-dev feed |\n"
-              "| A skill against AI slop (unslop-skill) | frames 17:41, agent-dev result 17:45 | the agent-dev feed |\n"
-              "| Mockup of Clean plates, 5 sheets | sheets 17:58:35-17:59:20, the result | the designer feed |\n")
+              "| Task A: before and after of responsiveness and jumps (check-responsive, layout-shift) | video 14:28, three more files 15:08, four videos 15:12 | the first feed |\n"
+              "| Task B: a skill against generic copy (copy-skill) | frames 17:41, result 17:45 | the second feed |\n"
+              "| Task C: a mockup of the plates, 5 sheets | sheets 17:58:35-17:59:20, the result | the third feed |\n")
     TABLES_6 = ("Intro of the reply, a line before the table.\n\n"
                 "| Task | Done | Where it lay | Status | Who | Comment |\n|---|---|---|---|---|---|\n"
-                "| Before and after of responsiveness and jumps (ui-responsiveness, layout-shift) | video 14:28, three more files | the hub-dev feed | accepted | ilnur | `report.md` in the feed |\n"
-                "| A skill against AI slop (unslop-skill) | frames 17:41, result 17:45 | the agent-dev feed | in work | designer | `a_long_name_of_a_file.py` |\n")
+                "| Task A: before and after of responsiveness and jumps (check-responsive, layout-shift) | video 14:28, three more files | the first feed | accepted | Alex | `report.md` in the feed |\n"
+                "| Task B: a skill against generic copy (copy-skill) | frames 17:41, result 17:45 | the second feed | in work | Sam | `a_long_name_of_a_file.py` |\n")
     TABLES_LONG = ("Intro of the reply, a line before the table.\n\n| Name | Value |\n|---|---|\n"
                    "| a | Pneumonoultramicroscopicsilicovolcanoconiosis_extra_long_identifier_without_spaces_that_must_not_run_over |\n")
     # one table: its box against its row and the screen, the widest word that did not fit its cell's line, a cell's overflow,
     # the sticky column and its shadow (read after a frame: the shadow follows the scroll on the compositor's timeline)
     TABLE_PROBE = ("((i) => { const t = document.querySelectorAll('.md .tbl')[i], row = t.closest('.row'), tr = t.getBoundingClientRect(),"
                    " rr = row.getBoundingClientRect(), tb = t.querySelector('table').getBoundingClientRect(), cells = [...t.querySelectorAll('th, td')],"
+                   " feed = document.querySelector('.feed'), bar = feed.offsetWidth - feed.clientWidth,"
+                   " edge = feed.getBoundingClientRect().right - bar,"   # the feed's content edge: a classic scrollbar (Linux, Windows) takes room from the screen's
                    " first = t.querySelector('tr > :first-child'), fr = first.getBoundingClientRect(), mark = [];"
                    " for (const c of cells) { const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);"
                    "   for (let n; (n = w.nextNode()); ) for (const m of n.data.matchAll(/[^\\s\\-\\/]+/g)) { const g = document.createRange();"
                    "     g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length);"
                    "     if (g.getClientRects().length > 1) mark.push(m[0].length); } }"
                    " const sh = getComputedStyle(first, '::after');"
-                   " return { left: Math.round(tr.left - rr.left), right: Math.round(innerWidth - tr.right), scroll: t.scrollWidth > t.clientWidth + 1, max: t.scrollWidth - t.clientWidth,"
-                   "   tableRight: Math.round(innerWidth - tb.right), firstLeft: Math.round(fr.left - tr.left), firstW: Math.round(fr.width),"
+                   " return { left: Math.round(tr.left - rr.left), right: Math.round(edge - tr.right), scroll: t.scrollWidth > t.clientWidth + 1, max: t.scrollWidth - t.clientWidth, bar: bar,"
+                   "   tableRight: Math.round(edge - tb.right), firstLeft: Math.round(fr.left - tr.left), firstW: Math.round(fr.width),"
                    "   sticky: getComputedStyle(first).position, shadow: +sh.opacity, broken: mark, wide: Math.max(...cells.map((c) => Math.round(c.getBoundingClientRect().width))),"
                    "   over: cells.filter((c) => !c.matches(':first-child') && c.scrollWidth > c.clientWidth + 1).length, win: innerWidth, rows: [...t.querySelectorAll('tr')].length,"
-                   "   bg: getComputedStyle(first.closest('tbody') ? t.querySelector('td') : first).backgroundColor, ground: getComputedStyle(document.querySelector('main')).backgroundColor }; })")
+                   "   bg: getComputedStyle(t.querySelector('tbody td:first-child')).backgroundColor, ground: getComputedStyle(document.querySelector('main')).backgroundColor }; })")
 
     def test_in_the_phone_app_a_reply_table_runs_to_the_screens_edge_and_keeps_its_first_column(self):
         # the owner's mockup (09.12): on a phone the columns shrank to ~120 px — words broke by letters, a cell was 8 lines, the
@@ -28343,34 +28345,77 @@ class CleanTheme(PageInChrome):
                     local = {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}
                     go = {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None}
                     probe = lambda i: {"eval": f"{self.TABLE_PROBE}({i})"}
+                    # room of 10 px at the feed's end, as a classic scrollbar takes on Linux and Windows (a Mac draws an overlay one, and
+                    # a touch-emulated Chrome does too): a border of that width is the same to the layout. The edge the table runs
+                    # to is the feed's content edge, not the window's
+                    bar = {"eval": "document.querySelector('.feed').style.borderInlineEnd = '10px solid transparent', 1"}
                     # (three, six, the long word) x (rest, in the middle, at the end)
                     got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"}, local, {**go, "init": self.AS_APP},
-                                    ready, {"sleep": 500}, *[probe(i) for i in range(3)],
+                                    ready, bar, {"sleep": 500}, *[probe(i) for i in range(3)],
                                     scroll(60), {"sleep": 400}, *[probe(i) for i in range(3)],
                                     scroll(9999), {"sleep": 400}, *[probe(i) for i in range(3)], {"touch": False})
-                    rest, mid, end = ([s["eval"] for s in got[k:k + 3]] for k in (7, 12, 17))
+                    rest, mid, end = ([s["eval"] for s in got[k:k + 3]] for k in (8, 13, 18))
                     pad = 16 if theme == "clean" else 24
                     for i, (a, b, c) in enumerate(zip(rest, mid, end)):
-                        # from the row's left edge (out of the mark column's indent) to the screen's right edge
-                        self.assertEqual((a["left"], a["right"]), (0, 0), a)
-                        self.assertEqual((a["sticky"], a["shadow"], a["over"]), ("sticky", 0, 0), a)   # no shadow at rest
+                        self.assertGreaterEqual(a["bar"], 10, a)   # the room is there, so the checks below are made against the feed's edge
+                        # from the row's left edge (out of the mark column's indent) to the feed's right edge
+                        self.assertEqual(a["left"], 0, a)
+                        self.assertEqual(a["right"], 0, a)
+                        self.assertEqual(a["sticky"], "sticky", a)
+                        self.assertEqual(a["shadow"], 0, a)   # no shadow at rest
+                        self.assertEqual(a["over"], 0, a)
+                        self.assertEqual(a["bg"], a["ground"], a)   # the first column is opaque in the page's own colour: the rest slides under it
                         if i < 2:   # no word breaks by letters (the long one does, past the cap)
                             self.assertEqual(a["broken"], [], a)
                         self.assertLessEqual(a["wide"], 240 + 24 + 2, a)
                         self.assertLessEqual(a["firstW"], max(round(a["win"] * 0.45), 150 + 24) + 1, a)
-                        self.assertLessEqual((b["firstLeft"], c["firstLeft"]), (1, 1), (b, c))   # the first column stays at the table's left edge
-                        if a["max"] >= 10:
-                            self.assertGreater(b["shadow"], 0.9, b)   # the shadow grows with the scroll
-                            self.assertEqual((b["firstLeft"], c["firstLeft"]), (0, 0), (b, c))
-                            self.assertLessEqual(abs(c["tableRight"] - pad), 1, c)   # the end of the scroll: one padding short of the screen's edge (a fraction of a pixel rounds)
-                    self.assertTrue(rest[1]["scroll"], rest[1])   # six columns do not fit the screen
-                    self.assertEqual(rest[2]["over"], 0, rest[2])   # the long word is broken in its cell, it does not run over the next
+                        if i == 2:   # the long word: two columns, they may fit the screen — only the break and the overflow above matter
+                            continue
+                        self.assertTrue(a["scroll"], a)   # the three- and the six-column tables are wider than the screen and scroll
+                        self.assertGreater(b["shadow"], 0.9, b)   # the shadow grows with the scroll
+                        self.assertLessEqual(abs(b["firstLeft"]), 1, b)   # the first column stays at the table's left edge
+                        self.assertLessEqual(abs(c["firstLeft"]), 1, c)
+                        self.assertLessEqual(abs(c["tableRight"] - pad), 1, c)   # the end of the scroll: one padding short of the feed's edge (a fraction of a pixel rounds)
                     # a browser: the table is where it was, no sticky column
                     browser = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"}, local, go, ready, {"sleep": 500},
                                         probe(1), {"touch": False})[-2]["eval"]
                     self.assertEqual(browser["sticky"], "static", browser)
                     self.assertGreater(browser["left"], 0, browser)
                     self.assertGreater(browser["right"], 0, browser)
+
+    def test_in_the_phone_app_a_table_in_an_answered_reply_runs_to_the_edge_when_it_is_opened(self):
+        # "Fold the answered" (Brief): an earlier reply is two grey lines; opened, its text sits one box deeper (.b > div > div > .md)
+        # than in an ordinary reply, and the table there keeps the phone's look, not the old squeezed one
+        self.reactions_module(False)
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None)
+        self.ev("session.said", "a", text=self.TABLES_6)
+        self.ev("turn.stopped", "a")
+        e = self.j.append("message.received", None, {"to": "a", "text": "got it, go on", "channel": "web", "owner": True})
+        self.ev("turn.started", "a", marker=f"m{e['seq']}", prompt_head="got it")
+        self.ev("session.said", "a", text="Fresh reply of the next turn.")
+        self.ev("turn.stopped", "a")
+        for theme in ("clean", "classic"):
+            with self.subTest(theme=theme):
+                local = {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}
+                go = {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None, "feed": "compact", "brief": {"resolved": True}}
+                folded = "!!document.querySelector('.row.out.resolved .clamp-2 .md > .tbl')"
+                opened = "!!document.querySelector('.row.out.resolved > .b > div > div:not(.clamp-2) > .md > .tbl')"
+                probe = {"eval": f"{self.TABLE_PROBE}(0)"}
+                seen = ("(() => { const t = document.querySelector('.md .tbl'), r = t.getBoundingClientRect(), "
+                        "at = document.elementFromPoint(r.left + 4, r.top + r.height / 2); return !!at && t.contains(at); })()")
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, local, {**go, "init": self.AS_APP},
+                                {"until": folded, "ms": 8000}, {"sleep": 300}, probe, {"eval": seen},
+                                {"eval": "document.querySelector('.row.out.resolved .clamp-more').click(), 1"},
+                                {"until": opened, "ms": 8000}, {"sleep": 300}, probe, {"eval": seen}, {"touch": False})
+                self.assertTrue(got[5]["until"] and got[10]["until"], got)
+                for t, hit in ((got[7]["eval"], got[8]["eval"]), (got[12]["eval"], got[13]["eval"])):   # folded, opened
+                    self.assertEqual(t["left"], 0, t)   # from the row's left edge to the screen's right one
+                    self.assertEqual(t["right"], 0, t)
+                    self.assertEqual(t["sticky"], "sticky", t)
+                    self.assertTrue(t["scroll"], t)
+                    self.assertTrue(hit, t)   # the table's left end is drawn, the folded box does not clip it
 
     def test_the_image_viewer_closes_on_a_phone_in_clean(self):
         self.check_the_image_viewer_closes_on_a_phone(self.go("#/s/maps"), "maps")

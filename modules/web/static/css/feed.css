@@ -207,27 +207,34 @@
    slides under it, its shadow grows with the scroll. The offsets are the row's (20px mark + gap) and the feed's side padding;
    Clean has its own in clean.css. A browser, a wide window and tables elsewhere keep the look above */
 @media (max-width: 760px) {
-  html.in-app .row.out > .b > .md > .tbl {
+  html.in-app .row.out > .b .md > .tbl {
     --tbl-lead: calc(20px + var(--space-2)); --tbl-pad: var(--space-6); --tbl-r: var(--radius);
     --tbl-edge: light-dark(rgb(24 24 27 / 0.14), rgb(0 0 0 / 0.4));
     margin-inline: calc(-1 * var(--tbl-lead)) calc(-1 * var(--tbl-pad)); padding-inline-end: var(--tbl-pad);
     border: 0; border-radius: 0; }
+  /* an answered reply folded to two lines clips its box: the table, which leaves the box sideways, must not be clipped there */
+  html.in-app .row.out .clamp-2:has(> .md > .tbl) { overflow: visible clip; }
   /* separate borders: with collapsed ones the sticky column's lines slide away from under it */
-  html.in-app .row.out > .b > .md > .tbl > table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%;
+  html.in-app .row.out > .b .md > .tbl > table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%;
     border: 1px solid var(--border); border-radius: var(--tbl-r); }
-  html.in-app .row.out > .b > .md > .tbl :is(th, td) { max-width: 240px; overflow-wrap: break-word; word-break: normal; hyphens: none; }
-  html.in-app .row.out > .b > .md > .tbl thead th { white-space: normal; }
-  html.in-app .row.out > .b > .md > .tbl :is(th, td):first-child { max-width: max(calc(45vw - 24px), 150px); position: sticky; inset-inline-start: 0; z-index: 1; }
-  html.in-app .row.out > .b > .md > .tbl td:first-child { background: var(--background); }
-  html.in-app .row.out > .b > .md > .tbl thead th { background: linear-gradient(var(--muted), var(--muted)), var(--background); }
+  html.in-app .row.out > .b .md > .tbl :is(th, td) { max-width: 240px; overflow-wrap: break-word; word-break: normal; hyphens: none; }
+  html.in-app .row.out > .b .md > .tbl thead th { white-space: normal; }
+  html.in-app .row.out > .b .md > .tbl :is(th, td):first-child { max-width: max(calc(45vw - 24px), 150px); position: sticky; inset-inline-start: 0; z-index: 1; }
+  html.in-app .row.out > .b .md > .tbl td:first-child { background: var(--background); }
+  html.in-app .row.out > .b .md > .tbl thead th { background: linear-gradient(var(--muted), var(--muted)), var(--background); }
   /* the table's corners are its cells' (the header's fill and the first column's ground must not square the rounded line) */
-  html.in-app .row.out > .b > .md > .tbl :is(thead tr:first-child > :first-child) { border-start-start-radius: calc(var(--tbl-r) - 1px); }
-  html.in-app .row.out > .b > .md > .tbl :is(thead tr:first-child > :last-child) { border-start-end-radius: calc(var(--tbl-r) - 1px); }
-  html.in-app .row.out > .b > .md > .tbl :is(tbody tr:last-child > :first-child) { border-end-start-radius: calc(var(--tbl-r) - 1px); }
-  html.in-app .row.out > .b > .md > .tbl :is(th, td):first-child::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 100%; width: 10px;
-    background: linear-gradient(to right, var(--tbl-edge), transparent); pointer-events: none; opacity: 0;
-    animation: tbl-edge linear both; animation-timeline: scroll(nearest inline); animation-range: 0 8px; }
-  html[dir="rtl"].in-app .row.out > .b > .md > .tbl :is(th, td):first-child::after { background: linear-gradient(to left, var(--tbl-edge), transparent); }
+  html.in-app .row.out > .b .md > .tbl :is(thead tr:first-child > :first-child) { border-start-start-radius: calc(var(--tbl-r) - 1px); }
+  html.in-app .row.out > .b .md > .tbl :is(thead tr:first-child > :last-child) { border-start-end-radius: calc(var(--tbl-r) - 1px); }
+  html.in-app .row.out > .b .md > .tbl :is(tbody tr:last-child > :first-child) { border-end-start-radius: calc(var(--tbl-r) - 1px); }
+  html.in-app .row.out > .b .md > .tbl :is(th, td):first-child::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 100%; width: 10px;
+    background: linear-gradient(to right, var(--tbl-edge), transparent); pointer-events: none; opacity: 0; }
+  /* the shadow follows the scroll only where the engine knows scroll timelines; elsewhere (WebKit before 26) the animation would
+     run on the document's timeline and hold its last frame, so it is not started there and the shadow stays off */
+  @supports (animation-timeline: scroll()) {
+    html.in-app .row.out > .b .md > .tbl :is(th, td):first-child::after { animation: tbl-edge linear both;
+      animation-timeline: scroll(nearest inline); animation-range: 0 8px; }
+  }
+  html[dir="rtl"].in-app .row.out > .b .md > .tbl :is(th, td):first-child::after { background: linear-gradient(to left, var(--tbl-edge), transparent); }
 }
 @keyframes tbl-edge { from { opacity: 0; } to { opacity: 1; } }
 .md blockquote { border-inline-start: 2px solid var(--border); padding-inline-start: 2ch; color: var(--muted-foreground); }

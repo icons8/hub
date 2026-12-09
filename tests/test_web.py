@@ -2319,6 +2319,26 @@ class PageSourceInvariantsTest(unittest.TestCase):
             self.assertIn(name, have)
         self.assertEqual(have["--action"], "var(--foreground)")   # the action button follows the theme colors, not the neutral scale
 
+    def test_a_scroll_driven_animation_starts_only_where_the_engine_knows_scroll_timelines(self):
+        # an engine that drops `animation-timeline` (WebKit before 26) still runs `animation` on the document's timeline with no
+        # duration and holds its last frame: the table's shadow (feed.css) would sit on for good. So the declaration that starts
+        # the animation sits inside @supports (animation-timeline: scroll()), and what the element is without it stays outside
+        for path in (*self.css_files(), os.path.join(self.ROOT, "static", "clean", "clean.css")):
+            with open(path, encoding="utf-8") as f:
+                css = re.sub(r"/\*.*?\*/", "", f.read(), flags=re.S)
+            for m in re.finditer(r"animation-timeline\s*:", css):
+                stack, start = [], 0   # the preludes of the blocks open at this place
+                for b in re.finditer(r"[{};]", css[:m.start()]):
+                    if b.group() == "{":
+                        stack.append(css[start:b.start()].strip())
+                    elif b.group() == "}":
+                        stack.pop()
+                    start = b.end()
+                if css[start:m.start()].lstrip().startswith("@"):
+                    continue   # the condition of the @supports itself, not a declaration
+                self.assertTrue(any(re.match(r"@supports\s*\(\s*animation-timeline\s*:", p) for p in stack),
+                                f"{os.path.basename(path)}: animation-timeline outside @supports: {css[m.start():m.start() + 60]!r}")
+
     def test_state_colours_keep_one_sign_one_meaning(self):
         have = self.tokens()
         for name, value in (("wait", "--destructive"), ("work", "--primary"), ("free", "--success"), ("rest", "--muted-foreground")):
