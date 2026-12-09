@@ -103,7 +103,8 @@ test("the sheet \"Where is the code?\" offers \"No hub yet?\" only with hubs: wi
 });
 
 test("an opened row settles its red button at its own width, however far the finger went", () => {
-  const open = app.match(/function openRow\([\s\S]*?\n\}/)?.[0] || "";
+  const rows = fs.readFileSync(path.join(here, "..", "shell", "rows.mjs"), "utf8");
+  const open = rows.match(/function openRow\([\s\S]*?\n  \}/)?.[0] || "";
   assert.match(open, /removeProperty\("--reveal"\)/);
 });
 

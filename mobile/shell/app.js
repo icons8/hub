@@ -1,6 +1,6 @@
 // The shell: the app's own screens (the list of hubs, errors, adding a hub) in the WebView that has the Capacitor bridge.
 // The hub's page never runs here — it opens in HubView, a window without a bridge. What decides is in hubs.mjs, pair.mjs,
-// screen.mjs, gesture.mjs and texts.mjs (tested with node --test); this file only puts it on the screen.
+// screen.mjs, gesture.mjs, rows.mjs and texts.mjs (tested with node --test); this file only puts it on the screen.
 //
 // One screen, "Hubs", in the system's own look (iOS: large title and inset groups; Android: Material 3 lists): no hub
 // yet — the groups "Add a hub" and "No hub yet?"; hubs — their group on top. Errors and messages are a card above the
@@ -8,7 +8,8 @@
 // drawn in the same look. Removing is a gesture: a swipe to the left (iOS), a long press (Android).
 import { addAddress, lastHub, load, remove, save, setLast, startHub, withPath, withPorts } from "./hubs.mjs";
 import { cameraRefused, firstTime, forgetOldLinks, pairError, pairedHub, parseOpen, parsePair } from "./pair.mjs";
-import { axis, offset, PRESS, release, REVEAL, select, SLOP } from "./gesture.mjs";
+import { select } from "./gesture.mjs";
+import { rowGestures } from "./rows.mjs";
 import { platformOf, sections, storeOf, subOf } from "./screen.mjs";
 import { icon } from "./icons.mjs";
 import { pickLang, t as tr } from "./texts.mjs";
@@ -59,6 +60,10 @@ function el(tag, attrs = {}, ...kids) {
 }
 
 const chevron = () => icon("chevron", "chev");
+
+// the hub rows' tap, swipe (iOS) and long press (Android), in rows.mjs
+const rows = rowGestures({ platform: PLATFORM, open: (hub) => open(hub), askRemove: (hub, li) => askRemove(hub, li),
+  choose: (hub) => choose(hub), selecting: () => !!ui.selected });
 
 // ---- layers over the list (the address form, the sheet, a dialog, Android's selection): each is a step of the
 // history, so Android's back closes the top one (the WebView goes back before it leaves the app)
@@ -193,18 +198,11 @@ function hubRow(r, hub) {
     // the red button behind the row: the swipe shows it; Tab reaches it too, and then the row opens by itself
     const out = el("button", { type: "button", class: "swipe-remove", "aria-label": t("mobile.shell.remove", { name: r.name }),
       onclick: () => askRemove(hub, li) }, t("mobile.shell.remove_yes"));
-    out.addEventListener("focus", () => openRow(li));
-    out.addEventListener("blur", () => setTimeout(() => { if (!li.contains(document.activeElement)) closeRow(li); }, 0));
+    out.addEventListener("focus", () => rows.openRow(li));
+    out.addEventListener("blur", () => setTimeout(() => { if (!li.contains(document.activeElement)) rows.closeRow(li); }, 0));
     li.append(out);
-    swipe(li, face, hub);
-  } else {
-    press(li, face, hub);
   }
-  face.addEventListener("click", () => {
-    if (face.dataset.eaten) { delete face.dataset.eaten; return; }
-    if (PLATFORM === "android" && ui.selected) return choose(hub);
-    open(hub);
-  });
+  rows.wire(li, face, hub);
   li.append(face);
   return li;
 }
@@ -294,90 +292,6 @@ function render() {
   }
 }
 
-// ---- iOS: a swipe to the left shows "Remove"; a full swipe asks at once
-let openLine = null;
-function openRow(li) {
-  if (openLine && openLine !== li) closeRow(openLine);
-  openLine = li;
-  li.classList.add("open");
-  li.style.removeProperty("--reveal");   // the button settles at its own width, however far the finger went
-  li.querySelector(".face").style.transform = `translateX(${-REVEAL}px)`;
-}
-function closeRow(li) {
-  if (!li) return;
-  li.classList.remove("open");
-  const face = li.querySelector(".face");
-  face.style.transform = "";
-  li.style.removeProperty("--reveal");
-  if (openLine === li) openLine = null;
-}
-
-function swipe(li, face, hub) {
-  let g = null;
-  face.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    // a tap anywhere while another row is open only closes it
-    if (openLine && openLine !== li) { closeRow(openLine); face.dataset.eaten = "1"; return; }
-    g = { x: e.clientX, y: e.clientY, t: e.timeStamp, open: li.classList.contains("open"), ax: "", off: 0, id: e.pointerId };
-  });
-  face.addEventListener("pointermove", (e) => {
-    if (!g || e.pointerId !== g.id) return;
-    const dx = e.clientX - g.x;
-    if (!g.ax) {
-      g.ax = axis(dx, e.clientY - g.y);
-      if (g.ax === "x") { face.setPointerCapture(e.pointerId); li.classList.add("dragging"); }
-      if (g.ax === "y") { g = null; return; }
-    }
-    if (g.ax !== "x") return;
-    g.off = offset(dx, g.open);
-    g.speed = (e.clientX - (g.lx ?? g.x)) / Math.max(1, e.timeStamp - (g.lt ?? g.t));
-    g.lx = e.clientX; g.lt = e.timeStamp;
-    face.style.transform = `translateX(${g.off}px)`;
-    li.style.setProperty("--reveal", `${Math.max(REVEAL, -g.off)}px`);
-  });
-  const end = (e) => {
-    if (!g || e.pointerId !== g.id) return;
-    const was = g;
-    g = null;
-    li.classList.remove("dragging");
-    if (!was.ax) {
-      if (was.open) { closeRow(li); face.dataset.eaten = "1"; }
-      return;
-    }
-    face.dataset.eaten = "1";   // the click a drag ends with does not open the hub
-    if (e.type === "pointercancel") return closeRow(li);
-    const what = release(was.off, li.clientWidth, was.speed || 0);
-    if (what === "close") return closeRow(li);
-    openRow(li);
-    if (what === "ask") askRemove(hub, li);
-  };
-  face.addEventListener("pointerup", end);
-  face.addEventListener("pointercancel", end);
-}
-
-// ---- Android: a long press selects the row; the top bar offers the bin
-function press(li, face, hub) {
-  let p = null;
-  const stop = () => { if (p) clearTimeout(p.timer); p = null; };
-  face.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || ui.selected) return;
-    p = { x: e.clientX, y: e.clientY };
-    p.timer = setTimeout(() => {
-      p = null;
-      if (!ui.selected) { face.dataset.eaten = "1"; choose(hub); }
-    }, PRESS);
-  });
-  face.addEventListener("pointermove", (e) => { if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) >= SLOP) stop(); });
-  face.addEventListener("pointerup", stop);
-  face.addEventListener("pointercancel", stop);
-  // the system's own long press (and a right click, Shift+F10): the same selection, no menu of the WebView
-  face.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    stop();
-    if (!ui.selected) { face.dataset.eaten = "1"; choose(hub); }
-  });
-}
-
 let endSelectLayer = () => {};
 function choose(hub) {
   const was = ui.selected;
@@ -399,7 +313,7 @@ async function askRemove(hub, li) {
   const name = hub.name || hub.id;
   const yes = await ask({ title: t("mobile.shell.remove_title", { name }), text: t("mobile.shell.remove_text"),
     yes: t("mobile.shell.remove_yes"), no: t("mobile.pair.no"), danger: true, yesId: "remove-yes" });
-  if (!yes) return li ? closeRow(li) : undefined;
+  if (!yes) return li ? rows.closeRow(li) : undefined;
   if (ui.selected) { endSelectLayer(); endSelectLayer = () => {}; ui.selected = ""; }
   forget(hub);
 }
@@ -409,7 +323,7 @@ async function forget(hub) {
   if (hub.channel && HubPair) await HubPair.forget({ r: hub.id }).catch(() => {});
   save(localStorage, remove(load(localStorage), hub.id));
   delete ui.down[hub.id];
-  openLine = null;
+  rows.forget();
   render();
 }
 
