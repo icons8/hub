@@ -136,3 +136,28 @@ test("iOS: after the list is drawn anew (a card came, back from \"By address\") 
     assert.deepEqual(l.did, [`open ${on}`], on);
   }
 });
+
+test("Android: the selection a long press made stays when the finger lets go (the list was drawn anew under it)", () => {
+  for (const hold of [700, 2500]) {
+    const l = list("android");
+    const old = l.row.a.face;
+    old.fire("pointerdown", { clientX: 200, clientY: 30 });
+    mock.timers.tick(hold);
+    old.fire("pointerup", { clientX: 200, clientY: 30 });
+    l.row.a.face.fire("click");   // the click lands on the row drawn anew
+    assert.equal(l.ui.selected, "a", `held ${hold} ms`);
+  }
+});
+
+test("Android: while selecting, a tap on another row moves the selection, a tap on the selected one ends it", () => {
+  const l = list("android");
+  l.row.a.face.fire("pointerdown", { clientX: 200, clientY: 30 });
+  mock.timers.tick(PRESS);
+  l.row.a.face.fire("click");
+  mock.timers.tick(1500);
+  tap(l.row.b.face);
+  assert.equal(l.ui.selected, "b");
+  mock.timers.tick(300);
+  tap(l.row.b.face);
+  assert.equal(l.ui.selected, "");
+});
