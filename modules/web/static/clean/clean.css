@@ -3390,3 +3390,36 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
   html.th-clean.in-app .aside-foot { min-height: calc(56px + env(safe-area-inset-bottom, 0px)); }
   html.th-clean.in-app .nav-pop { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - 140px - env(safe-area-inset-bottom, 0px)) !important; }   /* the menu opens just above ☰ */
 }
+
+/* ---- the phone's tab bar (tabbar.js, sizes in sidebar.css): the shell's ground, a soft line on top; the current tab on a
+   fill plate in t1, the others t2. Settings as a tab: the large Lora title, a search of 44 r10, "Sections" first; a section:
+   "‹ Back" in a strip of 44 over its large title ---- */
+@media (max-width: 760px) {
+  html.th-clean .app[data-tabs] > .tabbar:not([hidden]) { background: var(--c-shell); border-top-color: var(--c-line-soft); }
+  html.th-clean .tab { color: var(--c-t2); }
+  html.th-clean .tab[aria-current="page"] { color: var(--c-t1); }
+  html.th-clean .tab[aria-current="page"] .tab-in { background: var(--c-fill); }
+  html.th-clean .tab:focus-visible .tab-in { box-shadow: 0 0 0 2px var(--c-ring); }
+  html.th-clean .tab[data-dot="off"] .tab-ico::after { background: var(--c-alert); }
+  html.th-clean.in-app .app[data-tabs] .aside-foot { min-height: 56px; }
+  html.th-clean .setnav-title { margin: 8px 0 12px; font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font); letter-spacing: -0.2px; }
+  html.th-clean .setnav-find { height: 44px; padding: 0 12px; gap: 8px; border-radius: 10px; margin-bottom: 4px; }
+  html.th-clean .setnav-find .icon { width: 24px; height: 24px; color: var(--c-t2); }
+  html.th-clean .setnav-find input { font-size: max(16px, var(--c-fs)); }
+  html.th-clean main > .head.set-head { flex-wrap: wrap; min-height: 0; padding: 0 16px 8px; row-gap: 0; }
+  html.th-clean main > .head.set-head > .btn.back { width: auto; min-width: 80px; height: 44px; margin-inline-start: -8px; padding: 0 8px 0 0;
+    justify-content: flex-start; gap: 2px; font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+  html.th-clean main > .head.set-head > .btn.back::before { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
+  html.th-clean main > .head.set-head h2 { flex: 1 0 100%; min-width: 0; white-space: normal; overflow: visible;
+    font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font); letter-spacing: -0.2px; }
+  html.th-clean .setnav-sections > #nav-extra { position: static; top: auto !important; max-height: none !important; padding: 0; border-radius: 0; box-shadow: none; background: none; }
+  html.th-clean .setnav-sections .srow.nav { grid-template-columns: 16px minmax(0, 1fr); gap: 10px; height: calc(44px * var(--c-rel)); min-height: 0;
+    margin: 0; padding: 0 8px; border-radius: 8px; color: var(--c-t1); }
+  html.th-clean .setnav-sections .srow.nav > .glyph { width: 16px; height: 16px; margin: 0; color: var(--c-t2); }
+  html.th-clean .setnav-sections .srow.nav > .glyph::before { content: none; }
+  html.th-clean .setnav-sections .srow.nav > .glyph .icon { width: 16px; height: 16px; }
+  html.th-clean .setnav-sections .srow.nav .nm { font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; }
+  html.th-clean .setnav-sections .srow.nav::after { content: ""; width: 12px; height: 12px; background: var(--c-t2);
+    -webkit-mask: url("next-page.svg") center / 12px no-repeat; mask: url("next-page.svg") center / 12px no-repeat; }
+  html[dir="rtl"].th-clean .setnav-sections .srow.nav::after { transform: scaleX(-1); }
+}

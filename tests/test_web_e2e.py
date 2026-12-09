@@ -3920,7 +3920,7 @@ class PageInChrome(test_web.WebTest):
                                  "document.querySelector('form.inputbox .pchip')?.textContent || '']"},
                         {"eval": "(window.__in.set({text: '', files: []}), JSON.stringify(window.__in.draft()))"},
                         {"eval": "JSON.stringify(Object.keys(window.__in).sort())"})
-        self.assertEqual(json.loads(got[3]["eval"]), [{"clock": 1, "composerTransport": 1, "composerLeading": 1, "views": 1, "viewToolbar": 1, "openSettings": 1, "receipt": 1, "banner": 1, "subgroups": 1, "dictate": 1, "sidebar": 1, "inputRecord": 1, "messageAt": 1, "viewBadge": 1, "themeOptions": 1, "viewSearch": 1, "cardAt": 1, "asidePanel": 1}, True])
+        self.assertEqual(json.loads(got[3]["eval"]), [{"clock": 1, "composerTransport": 1, "composerLeading": 1, "views": 1, "viewToolbar": 1, "openSettings": 1, "receipt": 1, "banner": 1, "subgroups": 1, "dictate": 1, "sidebar": 1, "inputRecord": 1, "messageAt": 1, "viewBadge": 1, "themeOptions": 1, "viewSearch": 1, "cardAt": 1, "asidePanel": 1, "viewTab": 1}, True])
         self.assertEqual(got[8]["eval"], "In queue: will go later.")   # the plugin transport's phrase, as is
         bodies = json.loads(got[13]["eval"])
         self.assertEqual(len(bodies), 2)
@@ -3935,6 +3935,73 @@ class PageInChrome(test_web.WebTest):
         self.assertIn("Image #1", got[15]["eval"][1])                             # the attachment came back as a chip
         self.assertEqual(json.loads(got[16]["eval"]), {"text": "", "files": [], "uploading": 0})
         self.assertEqual(json.loads(got[17]["eval"]), ["draft", "focus", "node", "record", "set"])
+
+    def test_a_phone_has_tabs_at_the_bottom_and_the_other_sections_in_settings_a_computer_keeps_the_menu(self):
+        self.check_phone_tabs({})
+
+    def check_phone_tabs(self, look):
+        # the sections hid behind ☰ on a phone. Now a phone's root screens have a tab bar: Chats, the plugins' tabs
+        # (addView({ tab }), 1.46: five tabs at most, Flow keeps its place), Schedule, Settings; the ☰ items that are not
+        # tabs and the views past the fifth tab are rows of "Settings → Sections", the ☰ dot is on the Settings tab, a
+        # field with the cursor takes the bar away, a chat has none. A computer keeps ☰ as it was
+        from unittest import mock
+        path = os.path.join(self.state, "plug-tabs")
+        os.makedirs(path)
+        with open(os.path.join(path, "hub-plugin.json"), "w") as f:
+            json.dump({"name": "tabsy", "description": "tabs", "why": "w", "web": "main.js", "hub": "^1.1"}, f)
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({"extensions": {"tabsy": {"path": path, "web": "main.js"}}}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        with open(os.path.join(path, "main.js"), "w") as f:
+            f.write("export default function register(hub) {\n"
+                    "  const v = (id, title, tab) => hub.addView({ id, title, icon: 'board', tab, render(root) { root.textContent = title; } });\n"
+                    "  v('todo', 'Todo', { order: 10 }); v('more', 'More tab', { order: 20 }); v('plain', 'Plain view');\n"
+                    "}\n")
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        self.settle()
+        bar = ("(() => { const b = document.getElementById('tabbar'), app = document.getElementById('app');"
+               " if (!b || getComputedStyle(b).display === 'none') return null; const r = b.getBoundingClientRect();"
+               " return {tabs: [...b.children].map((t) => [t.dataset.tab, t.textContent, t.getAttribute('aria-current')]),"
+               " h: Math.round(r.height), bottom: Math.round(r.bottom) === innerHeight, dot: b.querySelector('[data-tab=settings]').dataset.dot || '',"
+               " menu: getComputedStyle(document.getElementById('navmenu')).display}; })()")
+        sections = ("(() => { const g = document.getElementById('setnav-sections'); if (!g || g.hidden) return null;"
+                    " return {rows: [...g.querySelectorAll('.srow.nav')].filter((n) => getComputedStyle(n).display !== 'none')"
+                    ".map((n) => n.querySelector('.nm').textContent), back: getComputedStyle(document.querySelector('.setnav-back')).display}; })()")
+        phone = [{"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}]
+        ready = {"until": "!!document.querySelector('#tabbar .tab')", "ms": 8000}
+        got = self.page(*phone, {"go": f"http://127.0.0.1:{self.port}/#/sessions", **look}, ready, {"sleep": 300}, {"eval": bar},
+                        {"eval": "(document.getElementById('filter').focus(), 1)"}, {"sleep": 100}, {"eval": bar},
+                        {"eval": "(document.activeElement.blur(), location.hash = '#/settings', 1)"},
+                        {"until": "document.getElementById('setnav-sections')?.isConnected && !document.getElementById('setnav-sections').hidden", "ms": 8000},
+                        {"eval": bar}, {"eval": sections},
+                        {"eval": "(location.hash = '#/s/a', 1)"}, {"until": "document.querySelector('.app').dataset.view === 'session'", "ms": 8000},
+                        {"sleep": 200}, {"eval": bar})
+        tabs = got[6]["eval"]
+        self.assertIsNotNone(tabs, got)
+        self.assertEqual(tabs["tabs"], [["chats", "Chats", "page"], ["x:todo", "Todo", None], ["x:flow", "Flow", None],
+                                        ["schedule", "Schedule", None], ["settings", "Settings", None]])
+        self.assertEqual((tabs["h"], tabs["bottom"], tabs["menu"]), (49, True, "none"))
+        self.assertIsNone(got[9]["eval"])                                   # the keyboard is up: no bar over the field
+        self.assertEqual(got[12]["eval"]["tabs"][-1], ["settings", "Settings", "page"])
+        self.assertEqual(got[13]["eval"]["back"], "none")                   # Settings are a tab: no way back
+        rows = got[13]["eval"]["rows"]
+        self.assertIn("More tab", rows)                                     # past the fifth tab
+        self.assertIn("Plain view", rows)
+        self.assertFalse({"Todo", "Flow", "Schedule", "Settings"} & set(rows), rows)
+        self.assertIsNone(got[-1]["eval"])                                  # a chat has its input at the bottom, no bar
+        wide = self.page({"size": [1440, 900]}, {"touch": False}, {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/sessions", **look},
+                         {"until": "!!document.getElementById('navmenu')", "ms": 8000}, {"sleep": 300},
+                         {"eval": "[getComputedStyle(document.getElementById('navmenu')).display,"
+                                  " document.getElementById('tabbar') ? getComputedStyle(document.getElementById('tabbar')).display : 'none',"
+                                  " document.getElementById('nav-extra').parentElement.tagName]"},
+                         {"eval": "(document.getElementById('navmenu').click(), 1)"}, {"sleep": 200},
+                         {"eval": "[...document.querySelectorAll('#nav-extra .srow.nav .nm')].map((n) => n.textContent)"})
+        self.assertEqual(wide[6]["eval"], ["grid", "none", "ASIDE"])
+        self.assertTrue({"Settings", "Schedule", "Flow", "Todo", "More tab", "Plain view"} <= set(wide[-1]["eval"]), wide[-1])
 
     def test_hidden_attribute_beats_the_display_of_a_class(self):
         # .flow-tip had its own display that overrode [hidden], so the hint did not hide; the general rule is in the page
@@ -28187,6 +28254,27 @@ class CleanTheme(PageInChrome):
              " radius: getComputedStyle(document.querySelector('main')).borderTopLeftRadius,"
              " top: getComputedStyle(document.querySelector('main')).borderTopStyle,"
              " list: getComputedStyle(document.querySelector('.app > aside')).borderTopStyle })")
+
+    def test_the_phone_apps_tab_bar_in_clean_light_and_dark_keeps_its_captions_whole_at_360(self):
+        # the phone app in Clean: the same tabs and sections as in Classic; at 360 in both themes every caption is whole,
+        # the current tab's plate stays inside its cell on a fill of its own, the captions are 11 whatever the text size
+        self.check_phone_tabs({"look": None, "init": self.AS_APP})
+        probe = ("(() => { const b = document.getElementById('tabbar'); if (!b) return null; return [...b.children].map((t) => {"
+                 " const c = t.getBoundingClientRect(), p = t.querySelector('.tab-in').getBoundingClientRect(), n = t.querySelector('.tab-nm');"
+                 " return [t.dataset.tab, n.scrollWidth <= n.clientWidth, p.left >= c.left - 0.5 && p.right <= c.right + 0.5,"
+                 " getComputedStyle(n).fontSize, t.hasAttribute('aria-current') ? getComputedStyle(t.querySelector('.tab-in')).backgroundColor !== 'rgba(0, 0, 0, 0)' : null]; }); })()")
+        for scheme in ("light", "dark"):
+            with self.subTest(scheme=scheme):
+                got = self.page({"size": [360, 740], "scheme": scheme}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.textScale": "1.3333"}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/settings", "look": None, "init": self.AS_APP},
+                                {"until": "!!document.querySelector('#tabbar .tab')", "ms": 8000}, {"sleep": 300}, {"eval": probe})
+                rows = got[-1]["eval"]
+                self.assertTrue(rows, got)
+                for tab, whole, inside, size, plate in rows:
+                    self.assertEqual((whole, inside, size), (True, True, "11px"), tab)
+                    self.assertIn(plate, (None, True), tab)
+                self.assertEqual([r[0] for r in rows if r[4]], ["settings"])
 
     def test_in_the_phone_app_the_page_reaches_the_edges_a_browser_keeps_it_as_it_was(self):
         # the owner (08.12): the page in the app left the top and the bottom empty — Clean's window card on the page's

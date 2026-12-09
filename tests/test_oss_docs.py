@@ -451,7 +451,8 @@ class Docs(unittest.TestCase):
                      "`hub.searchField({", "`GET /api/keyboards` (API 1.39)", "A conversation being compacted (API 1.40)",
                      "409 `{error, confirm: true}` (API 1.42)", "`hub.cardAt(node)`",
                      "`hub.capabilities.cardAt === 1`", "`GET /api/history/files?",
-                     "`hub.capabilities.asidePanel === 1`", "`roles_view`", "`POST /api/session/role`"):
+                     "`hub.capabilities.asidePanel === 1`", "`roles_view`", "`POST /api/session/role`",
+                     "`hub.capabilities.viewTab === 1`"):
             self.assertIn(name, text, f"EXTENDING.md: no {name} (Plugin API {version.PLUGIN_API})")
         for name in ("modules.model", "profile.use", "speech.say", "account.limits", '"stdin": true', '"bus.transport"',
                      "bus.offered", "codex.decide", "OPTIONAL_POINTS"):

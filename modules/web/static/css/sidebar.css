@@ -394,3 +394,43 @@ li.has-eng-off > .menu-wrap.eng-off { display: block; padding: 0 var(--space-2) 
 .eng-off-btn:hover, .eng-off-btn[aria-expanded="true"] { border-style: solid; }
 li.has-eng-off > .menu-wrap.eng-off > .menu { inset-inline-end: auto; inset-inline-start: calc(var(--space-2) + 18px + var(--space-2)); top: calc(100% - 2px);
   min-width: 0; width: max-content; max-width: calc(100% - var(--space-2) - 18px - var(--space-2) - var(--space-2)); }
+
+/* ---- the phone's tab bar (tabbar.js): 49 high over the home bar, a cell a tab, the current one on a plate round its icon
+   and caption. The caption is 11/14 whatever the text size, as a phone's own tab bars have it. A field with the cursor in it
+   (the keyboard is up) takes the bar away: it would ride over the field ---- */
+.tabbar { display: none; }
+@media (max-width: 760px) {
+  .app[data-tabs] { padding-bottom: calc(49px + env(safe-area-inset-bottom, 0px)); }
+  html.in-app .app[data-tabs] .aside-foot { border-bottom-width: 0; }   /* the bar keeps the home bar's room */
+  .app[data-tabs] .navmenu { display: none; }   /* the sections are the tabs and Settings → Sections */
+  .app[data-tabs] main[data-for=":schedule"] > .head > .btn.back { display: none; }   /* a tab is a root: no way back from it */
+  .app[data-tabs] > .tabbar:not([hidden]) { position: fixed; inset-inline: 0; bottom: 0; z-index: var(--z-panel); display: grid; grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr); height: calc(49px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box;
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    background: var(--shell); border-top: 1px solid var(--border); }
+  html[data-typing] .app[data-tabs] { padding-bottom: 0; }
+  html[data-typing] .app > .tabbar { display: none !important; }
+  .tab { display: grid; place-items: center; min-width: 0; color: var(--muted-foreground); text-decoration: none; outline: 0;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .tab-in { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; max-width: 100%; box-sizing: border-box;
+    padding: 4px 12px; border-radius: 12px; }
+  .tabbar > .tab:nth-last-child(5) .tab-in, .tabbar > .tab:nth-last-child(5) ~ .tab .tab-in { padding-inline: 4px; }   /* five tabs: the captions keep their words */
+  @media (max-width: 340px) { .tabbar > .tab:nth-last-child(5) .tab-in, .tabbar > .tab:nth-last-child(5) ~ .tab .tab-in { padding-inline: 0; min-width: 56px; } }
+  .tab-ico { position: relative; display: block; width: 24px; height: 24px; }
+  .tab-ico > .icon { display: block; width: 24px; height: 24px; }
+  .tab-nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--text-tab)/var(--leading-tab) var(--font); }
+  .tab[aria-current="page"] { color: var(--foreground); }
+  .tab[aria-current="page"] .tab-in { background: var(--muted); }
+  .tab[aria-current="page"] .tab-nm { font-weight: 500; }
+  .tab:focus-visible .tab-in { box-shadow: 0 0 0 2px var(--ring); }
+  /* Settings: the ☰ dot — yellow, something to know; red, no connection */
+  .tab[data-dot] .tab-ico::after { content: ""; position: absolute; top: -1px; inset-inline-end: -2px; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); }
+  .tab[data-dot="off"] .tab-ico::after { background: var(--destructive); }
+  /* a plugin tab's number (addView badge) */
+  .tab-count { position: absolute; top: -4px; inset-inline-start: 16px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
+    border-radius: 8px; background: var(--destructive); color: #fff; font: 600 var(--text-tab-count)/var(--leading-tab-count) var(--font); text-align: center; font-variant-numeric: tabular-nums; }
+  .tab-count[hidden] { display: none; }
+}
+@media (hover: hover) and (pointer: fine) {   /* the bar is drawn on a phone only */
+  .tab:not([aria-current]):hover .tab-in { background: color-mix(in oklch, var(--foreground) 5%, transparent); }
+}

@@ -7090,6 +7090,7 @@
  "web.sidebar.sec_own": "主动发来",
  "web.sidebar.sec_work": "工作中",
  "web.sidebar.sessions": "会话",
+ "web.tabs.chats": "聊天",
  "web.sidebar.tag_guess": "需回复？",
  "web.sidebar.tag_guess_title": "此结果似乎需要您做出决定。点击可移除标记；向会话发送消息同样会移除标记",
  "web.sidebar.tag_waits": "等待您",

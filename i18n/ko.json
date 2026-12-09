@@ -7090,6 +7090,7 @@
  "web.sidebar.sec_own": "먼저 알린 세션",
  "web.sidebar.sec_work": "작업 중",
  "web.sidebar.sessions": "세션",
+ "web.tabs.chats": "채팅",
  "web.sidebar.tag_guess": "답변?",
  "web.sidebar.tag_guess_title": "결과에 사용자의 결정이 필요한 것 같아요. 클릭하면 표시가 사라지고, 세션에 메시지를 보내도 사라져요",
  "web.sidebar.tag_waits": "응답 대기",

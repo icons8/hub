@@ -12,6 +12,7 @@ import { clearSessionQuery, extNavs, ordered, searchHeld, sessionQuery, slotNode
   from "./ext.js";
 import { claim, mergeInto, stand } from "./reconcile.js";
 import { starCard } from "./starcard.js";
+import { tabBar } from "./tabbar.js";
 import { onWaits, waitsShown } from "./tabs.js";
 import { isOpen, setOpen, foldDefault } from "./fold.js";
 import { matcher, setKeyboards } from "./names.js";
@@ -836,6 +837,7 @@ function buildList() {
   placeNodes($("slot-sidebar-top"), slotNodes("sidebar.top"));   // plugin slots (ext.js)
   account();   // "Settings" is the first item of the ☰ menu (index.html, api.js), the flame is on it and on ☰; before navMenu: the ☰ mark
   navMenu([awayNav(), scheduleNav(), ...extNavs(), ...slotNodes("sidebar.nav")]);
+  tabBar();   // a phone: the tab bar, and the ☰ items that are not tabs go to "Settings → Sections" (tabbar.js)
   // plugin tiles sit above the search row and earlier in the markup: Tab follows the visual order in every browser (1.30);
   // nodes stay in place — a focused button doesn't lose focus on a new snapshot
   placeNodes($("slot-sidebar-tiles"), slotNodes("sidebar.tiles"));

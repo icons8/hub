@@ -393,7 +393,7 @@ export function scheduleNav() {
   const paused = (S.snap.schedule || []).filter((j) => j.state === "paused").length;
   const expired = (S.snap.schedule || []).filter((j) => j.state === "expired").length;
   if (!nav) {
-    const b = el("button", "srow nav");
+    const b = el("button", "srow nav tab-nav");   // tab-nav: a tab of the phone's tab bar, not a row of Settings → Sections there
     b.type = "button";
     const g = el("span", "glyph");
     g.append(icon("clock"));

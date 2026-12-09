@@ -974,6 +974,8 @@ export default function register(h) {
   hub.addStyle("flow.css");
   hub.addView({
     id: "flow", title: hub.t("web.flow.title"), subtitle: hub.t("web.flow.subtitle"), icon: "flow", full: true,
+    // a tab of the phone's tab bar (1.46), after the other plugins' tabs; an older core ignores the field
+    tab: { icon: "tab-flow", order: 100 },
     render(box) { if (!box.firstChild) box.append(flowView()); },
     show: flowStart,
     hide: flowStop,

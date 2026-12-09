@@ -322,10 +322,20 @@ function sideNav(list, cur) {
       if (e.key === "Enter") { e.preventDefault(); nav.querySelector("[data-settings-tab]")?.click(); }
     });
     find.append(icon("search"), input);
-    nav.append(back, el("h2", "setnav-title", t("web.settings.tab.general")), find, el("div", "setnav-groups"));
+    // "Sections": on a phone the ☰ items that are not tabs come here (tabbar.js moves them in), first of the groups
+    const secs = el("div", "setnav-group setnav-sections");
+    secs.id = "setnav-sections";
+    secs.setAttribute("role", "group");
+    secs.hidden = true;
+    const sh = el("p", "setnav-gt", t("web.index.sections"));
+    sh.id = "setnav-sections-h";
+    secs.setAttribute("aria-labelledby", sh.id);
+    secs.append(sh);
+    nav.append(back, el("h2", "setnav-title", t("web.settings.tab.general")), find, secs, el("div", "setnav-groups"));
     aside.insertBefore(nav, aside.querySelector("#aside-foot"));
   }
   const q = query.trim().toLocaleLowerCase();
+  nav.querySelector(".setnav-sections")?.toggleAttribute("data-q", !!q);   // a search is through the settings: the sections step aside
   const shown = list.filter((tab) => !q || words(tab).some((w) => w.includes(q)));
   const sig = JSON.stringify([shown.map((x) => [x.id, x.title, count(x)]), settingsListScreen() ? "" : cur.id, q]);
   if (sig === navSig) return;
@@ -392,7 +402,9 @@ export function settingsView() {
   // the header is the phone's (and a folded side column's): back to the list of sections and the section's title; on a
   // wide screen the side column says both
   const h = el("div", "head set-head");
-  const back = el("button", "btn quiet back set-back", t("web.settings.tab.general"));   // the theme draws its arrow
+  // the theme draws its arrow; on a phone "‹ Back" stands in a strip of its own over the section's large title, as a
+  // phone's own settings have it (Settings are a tab there, the way back is to their list)
+  const back = el("button", "btn quiet back set-back", t("web.menu.back"));
   back.type = "button";
   back.addEventListener("click", () => { location.hash = "#/settings"; });
   h.append(back, el("h2", null, cur.title));

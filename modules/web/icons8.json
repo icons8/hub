@@ -141,6 +141,26 @@
       "engine": {
         "id": "103594",
         "commonName": "processor"
+      },
+      "tab-chats": {
+        "id": "RTSuRXUS4Ct5",
+        "commonName": "speech-bubble-with-dots",
+        "pack": "forma-regular-filled"
+      },
+      "tab-flow": {
+        "id": "h7gNLa9o8atd",
+        "commonName": "centralized-network",
+        "pack": "forma-regular-filled"
+      },
+      "tab-clock": {
+        "id": "rgAXf00zvtmm",
+        "commonName": "clock",
+        "pack": "forma-regular-filled"
+      },
+      "tab-settings": {
+        "id": "26LZ7WkYYZLg",
+        "commonName": "gear",
+        "pack": "forma-regular-filled"
       }
     }
   },

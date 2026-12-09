@@ -121,6 +121,8 @@
 //   (a.card-ref) or anything inside it; → { id: "q123", session, title, state: "open"|"answered"|"closed", answer } or null.
 //   The core adds no handler: a plugin listens to the click (capture) and, when it opens the card itself, calls
 //   preventDefault — then the page does not go to the card; else the link works as before. To check: hub.capabilities.cardAt === 1.
+//   1.46: tab in addView({...}) — true or { icon?, order? }: the view's own tab of the phone's tab bar (tabbar.js), five
+//   tabs at most, the views past them stay rows of "Settings → Sections". To check: hub.capabilities.viewTab === 1.
 import { el, icon, kit } from "./dom.js";
 import { inputBox } from "./inputbox.js";
 import { dictateButton, dictable, fieldMic } from "./dictate.js";
@@ -241,7 +243,7 @@ function problem(name, text, err) {
 const api = (name, base = `/ext/${name}/`, builtIn = false) => ({
   api: S.snap?.plugin_api || "1.1",
   // what the page can do (1.28): name → version; no name means no capability (on an old core the field itself is absent)
-  capabilities: Object.freeze({ clock: 1, composerTransport: 1, composerLeading: 1, views: 1, viewToolbar: 1, openSettings: 1, receipt: 1, banner: 1, subgroups: 1, dictate: 1, sidebar: 1, inputRecord: 1, messageAt: 1, viewBadge: 1, themeOptions: 1, viewSearch: 1, cardAt: 1, asidePanel: 1 }),
+  capabilities: Object.freeze({ clock: 1, composerTransport: 1, composerLeading: 1, views: 1, viewToolbar: 1, openSettings: 1, receipt: 1, banner: 1, subgroups: 1, dictate: 1, sidebar: 1, inputRecord: 1, messageAt: 1, viewBadge: 1, themeOptions: 1, viewSearch: 1, cardAt: 1, asidePanel: 1, viewTab: 1 }),
   addView(v) {
     if (!ID.test(v.id || "")) return problem(name, t("web.ext.bad_view_id"));
     const previous = views.get(v.id);
@@ -585,6 +587,7 @@ export function extNavs() {
       txt.append(n.nm, n.lb);
       n.b.append(n.g, txt, n.c);
       n.b.addEventListener("click", () => { location.hash = `#/x/${v.id}`; });
+      n.b.dataset.view = v.id;   // the phone's tab bar marks the items that became tabs (tabbar.js)
       navNodes.set(v.id, n);
     }
     const name = v.title || v.id, sub = v.subtitle || t("web.ext.plugin_label", { name: v.ext });
@@ -602,6 +605,24 @@ export function extNavs() {
   });
 }
 const setAttr = (n, k, v) => { if (n.getAttribute(k) !== v) n.setAttribute(k, v); };
+
+// The views that asked for a tab of the phone's tab bar (addView({ tab }), 1.46): tab is true or { icon?, order? } — icon
+// is the tab's own (a filled one, as the core's tabs have), else the view's; a smaller order stands further left. The
+// core keeps three tabs of its own (Chats, Schedule, Settings) and the bar holds five: the first two views by order get
+// a tab, the rest stay rows of "Settings → Sections", as every view without a tab does. Flow, the core's own preinstalled
+// view, is one of the four tabs of the base bar: it keeps its tab before any plugin's, wherever its order puts it
+export const TAB_ROOM = 2;
+export function tabViews() {
+  const all = [...views.values()].filter((v) => v.tab === true || (v.tab && typeof v.tab === "object"))
+    .map((v, i) => ({ v, i, order: Number(v.tab?.order) || 0, core: v.id === "flow" && v.ext === "flow" }));
+  const room = all.filter((x) => x.core).concat(all.filter((x) => !x.core).sort((a, b) => a.order - b.order || a.i - b.i)).slice(0, TAB_ROOM);
+  return room.sort((a, b) => a.order - b.order || a.i - b.i).map(({ v }) => {
+    const own = typeof v.tab === "object" ? v.tab.icon : null;
+    const at = own ? { ...v, icon: own } : v;
+    return { id: v.id, title: String(v.title || v.id), badge: badgeText(v.badge), icon: () => navIcon(at),
+      sig: fileIcon(at) || navIconName(at) + (kit.icons[navIconName(at)] || "") };
+  });
+}
 
 const navIconName = (v) => (/^[a-z-]+$/.test(v.icon || "") ? v.icon : "board");
 function navIcon(v) {

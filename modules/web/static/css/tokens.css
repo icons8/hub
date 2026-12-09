@@ -48,6 +48,7 @@
   --text-xs: calc(12px * var(--ui-scale, 1)); --text-sm: calc(14px * var(--ui-scale, 1)); --text-base: calc(15px * var(--ui-scale, 1));
   --text-lg: calc(18px * var(--ui-scale, 1)); --text-md: calc(15px * var(--ui-scale, 1)); --text-xl: calc(22px * var(--ui-scale, 1));
   --text-display: calc(clamp(28px, 2.6vw, 42px) * var(--ui-scale, 1));
+  --text-tab: 11px; --leading-tab: 14px; --text-tab-count: 10px; --leading-tab-count: 16px;   /* the phone's tab bar: fixed, "Text size" does not grow it (as a phone's own tab bars) */
   --leading: 1.6; --measure: 68ch;
   --column: 800px;   /* the width of the feed and the input box, centered in the window (Clean sets its own) */
   --font-ui: "Onest", -apple-system, "Helvetica Neue", system-ui, "Segoe UI", sans-serif;

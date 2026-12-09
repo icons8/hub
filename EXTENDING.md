@@ -1136,6 +1136,17 @@ ignore this callback; keep a fallback inside the view when the capability is abs
 of the view's ☰ item (0, a string, a negative or fractional number or anything else shows nothing). To change it, register
 the view again with the new number. Older hosts ignore it; `hub.capabilities.viewBadge === 1` tells whether this one shows it.
 
+**A tab on a phone (API 1.46).** A phone (a screen up to 760 px, the hub's phone app among them) has a tab bar at the bottom
+of its root screens: Chats, Flow, Schedule and Settings; the ☰ button is not there, and the ☰ items that are not tabs are
+rows of "Settings → Sections" (a computer keeps ☰ as it was). `tab` in `addView({...})` asks for a tab of the view's own:
+`true`, or `{ icon?, order? }` — `icon` is the tab's icon (a hub icon name or a plugin file, as `icon`; the core's tabs are
+filled icons, so give a filled one), else the view's; a smaller `order` stands further left, the core's Flow is `100`. The
+bar holds five tabs: the first plugin view by `order` gets the fifth, the views past it stay rows of "Settings →
+Sections", as every view without a tab does. `badge` is shown on the tab too. The tab bar draws the view as a root: give
+it no "back" of your own on a phone (the page's `.app[data-tabs]` is set while the bar is there). Older hosts ignore
+`tab`; `hub.capabilities.viewTab === 1` tells whether this one draws it — a plugin that keeps a row of its own in the
+session list for the same view can leave the row out on a phone then.
+
 **The page's search field for a view (API 1.39).** A view that searches its own content declares
 `search: { placeholder?, query(text) }` in `addView({...})`. While it is open, the page's search field (the session list's
 one, Cmd+K) is the view's: it shows `placeholder` (a string; without it a neutral "Find…"), typing calls `query(text)` at

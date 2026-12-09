@@ -10,6 +10,7 @@ import { dock, dockKey, ownerCards, refreshTodosAndStatus } from "./dock.js";
 import { dismissAsk } from "./cards.js";
 import { askTrain, goCard, interrupt, lifeItems, STOPPABLE, stopExecutor, stoppedExecutor, stopping, stoppingExecutor } from "./dialogs.js";
 import { avatar, awayTitle, bindSearch, renderList, shortName } from "./sidebar.js";
+import { tabBar } from "./tabbar.js";
 import { bindAttachments } from "./attachments.js";
 import { scheduleView, inTime, jobOf } from "./schedule.js";
 import { settingsView, settingsListScreen, narrowScreen, leaveSettings, rememberBeforeSettings } from "./settings.js";
@@ -1614,7 +1615,8 @@ function renderMain0() {
   }
 }
 
-onRender(() => { renderMain(); renderList(); busNews(); landCard(); }, () => renderMain());
+// the tab bar follows the screen (a chat has none) even when the list out of sight is not rebuilt
+onRender(() => { renderMain(); renderList(); tabBar(); busNews(); landCard(); }, () => { renderMain(); tabBar(); });
 // a card link in the text (markdown.js:linkCards) at the address the page is already at: no hashchange, land on it anew;
 // a plugin that opened the card itself (hub.cardAt) has stopped the press: the page does not go there
 document.addEventListener("click", (e) => {
