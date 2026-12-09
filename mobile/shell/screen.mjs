@@ -50,3 +50,9 @@ export function sections({ hubs = [], current = "", down = {}, scanner = false, 
   out.push({ id: "privacy", rows: [{ kind: "privacy", icon: "lock", key: "mobile.shell.privacy" }] });
   return out;
 }
+
+// a tap on a sheet's backdrop closes it: the backdrop is the dialog element itself, and so is every bit of the sheet
+// not covered by a child (its padding, the gaps between the steps) — only where the finger is tells them apart
+export function outside(rect, x, y) {
+  return x < rect.left || x > rect.right || y < rect.top || y > rect.bottom;
+}

@@ -5,7 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { axis, offset, release, REVEAL, select, SLOP } from "../shell/gesture.mjs";
-import { APP_STORE_URL, PLAY_URL, platformOf, sections, storeOf, subOf } from "../shell/screen.mjs";
+import * as screen from "../shell/screen.mjs";
+
+const { APP_STORE_URL, PLAY_URL, platformOf, sections, storeOf, subOf } = screen;
 import { ICONS } from "../shell/icons.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -125,4 +127,13 @@ test("every icon the shell draws is one of its Forma set", () => {
 test("the list drawn anew forgets the row that was open: it left the page", () => {
   const render = app.match(/function render\(\)[\s\S]*?\n\}/)?.[0] || "";
   assert.ok(render.indexOf("rows.forget()") >= 0 && render.indexOf("rows.forget()") < render.indexOf("replaceChildren"));
+});
+
+test("\"Where is the code?\": a tap inside the sheet (its padding, between the steps) keeps it, a tap on the backdrop closes it", () => {
+  assert.equal(typeof screen.outside, "function");
+  const sheet = { left: 0, right: 390, top: 420, bottom: 844 };
+  assert.equal(screen.outside(sheet, 20, 600), false, "the sheet's own padding");
+  assert.equal(screen.outside(sheet, 200, 300), true, "the backdrop above it");
+  const where = app.match(/function whereSheet\(\)[\s\S]*?\n\}/)?.[0] || "";
+  assert.match(where, /outside\(d\.getBoundingClientRect\(\), e\.clientX, e\.clientY\)/);
 });
