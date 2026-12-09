@@ -72,13 +72,21 @@ export function pathKey(path) {
 }
 
 // the origin of a hub's address typed by a person: http or https, a host, nothing else of the link's (no user, no
-// password; a path, a query and a fragment are dropped: the page is the origin's); no scheme — https. A bad one: null
+// password; a path, a query and a fragment are dropped: the page is the origin's); no scheme — https, but http for this
+// computer itself (localhost, 127.x.x.x, [::1]): a hub there answers only over http. A bad one: null
+const LOOPBACK = /^(localhost|\[::1\]|127(\.\d{1,3}){3})$/;
 export function addressOrigin(text) {
   let raw = String(text || "").trim();
   if (!raw || /\s/.test(raw)) return null;
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
     if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^[^/]+:\d+(\/|$)/.test(raw)) return null;   // "javascript:…", "mailto:…" — not a host:port
-    raw = `https://${raw}`;
+    let host = null;
+    try {
+      host = new URL(`https://${raw}`).hostname;   // the same reading of the host as below ("127.1" is 127.0.0.1)
+    } catch {
+      return null;
+    }
+    raw = `${LOOPBACK.test(host) ? "http" : "https"}://${raw}`;
   }
   let u;
   try {

@@ -48,6 +48,17 @@ test("a hub's address: http or https, a host, no user; the rest of the link is d
   assert.equal(addressOrigin("http://127.0.0.1:8787"), "http://127.0.0.1:8787");
   assert.equal(addressOrigin("hub.example.test"), "https://hub.example.test", "no scheme: https");
   assert.equal(addressOrigin("hub.example.test:8443"), "https://hub.example.test:8443");
+  assert.equal(addressOrigin("https://localhost:8787"), "https://localhost:8787", "a scheme typed stays as typed");
+  assert.equal(addressOrigin("http://hub.example.test"), "http://hub.example.test");
+  for (const [typed, origin] of [["localhost", "http://localhost"], ["localhost:8787", "http://localhost:8787"],
+    ["LocalHost:8787/#/s/x", "http://localhost:8787"], ["127.0.0.1", "http://127.0.0.1"], ["127.0.0.1:8787", "http://127.0.0.1:8787"],
+    ["127.1.2.3:8787", "http://127.1.2.3:8787"], ["[::1]", "http://[::1]"], ["[::1]:8787", "http://[::1]:8787"]]) {
+    assert.equal(addressOrigin(typed), origin, `${typed}: this computer itself answers over http`);
+  }
+  for (const typed of ["localhost.example.test", "localhost.example.test:8787", "127.0.0.1.example.test", "127.0.0.1.example.test:8787",
+    "notlocalhost", "128.0.0.1"]) {
+    assert.equal(addressOrigin(typed).startsWith("https://"), true, `${typed}: not this computer, https`);
+  }
   for (const bad of ["ftp://hub.example.test", "javascript:alert(1)", "file:///etc/passwd", "mailto:x@example.test", "data:text/html,x",
     "https://user:pw@hub.example.test/", "https://:@", "http://", "https://hub example.test", "", "   ", null, undefined]) {
     assert.equal(addressOrigin(bad), null, String(bad));
@@ -148,4 +159,15 @@ test("the hub page's words of the pairing path come with the shell's texts in ev
     assert.ok(!Object.keys(texts).some((k) => k.startsWith("mobile.store.")), `${lang}: the stores' words`);
   }
   assert.ok(!Object.keys(all.en).some((k) => k.startsWith("web.") && !k.startsWith("web.connect.") && !k.startsWith("web.settings.tab.")));
+});
+
+test("the address field takes what addressOrigin takes: no browser check of its own stops \"hub.example.test\"", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync(path.join(here, "..", "shell", "app.js"), "utf8");
+  const field = src.match(/el\("input", \{ id: "addr",[^}]*\}/)?.[0] || "";
+  assert.ok(field, "the address field is there");
+  // type=url makes the WebView refuse a host without a scheme before the form's own check (and in the system's words)
+  assert.doesNotMatch(field, /type: "url"/);
+  assert.match(field, /inputmode: "url"/, "the URL keyboard stays");
+  assert.equal(addressOrigin("hub.example.test"), "https://hub.example.test");
 });

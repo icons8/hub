@@ -60,7 +60,9 @@ function byAddress() {
     el("summary", {}, t("mobile.shell.address_title")),
     el("form", { class: "local", id: "local" },
       el("label", { for: "addr" }, t("mobile.shell.address_label")),
-      el("input", { id: "addr", type: "url", inputmode: "url", autocomplete: "off", autocapitalize: "none", spellcheck: "false",
+      // text with the URL keyboard, not type=url: the WebView's own check would refuse a host without a scheme
+      // ("hub.example.test"), which addressOrigin takes as https, and say so in the system's words
+      el("input", { id: "addr", type: "text", inputmode: "url", autocomplete: "off", autocapitalize: "none", spellcheck: "false",
         placeholder: "https://hub.example.test" }),
       el("p", { class: "hint" }, t("mobile.shell.address_warning")),
       el("button", { type: "submit" }, t("mobile.shell.add"))));
