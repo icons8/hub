@@ -1967,6 +1967,8 @@ html.th-clean .pal-reset:disabled { display: none; }
   }
   html.th-clean .feed { padding: 16px 16px 24px; }
   html.th-clean .row.out > .b { padding-inline-end: 0; }
+  /* the app's tables (feed.css) leave the row from its 32 + 12 mark column and run to the screen's edge past the feed's 16 */
+  html.th-clean.in-app .row.out > .b > .md > .tbl { --tbl-lead: 44px; --tbl-pad: 16px; --tbl-r: 12px; }
   html.th-clean .row.out > .b > .reply-btn-bottom { margin-inline-end: 0; }
   /* a reply without the name line (the second in a row) has no room at the end here: "Reaction" and "Reply" sit in its time line
      under the text, not on the text's first line; when the reactions row is under the time they stay above it: the open picker

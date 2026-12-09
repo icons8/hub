@@ -28297,6 +28297,81 @@ class CleanTheme(PageInChrome):
                     self.assertGreater(title, 0)
                     self.assertTrue(scrolls, f"{look}: the column must scroll, not squeeze its rows")
 
+    # a reply's tables in the phone app: three columns, six columns with a code cell, a very long word
+    TABLES = ("Intro of the reply, a line before the table.\n\n"
+              "| Task | Done | Where it lay |\n|---|---|---|\n"
+              "| Before and after of responsiveness and jumps (ui-responsiveness, layout-shift) | video 14:28, three more files 15:08, four videos 15:12 | the hub-dev feed |\n"
+              "| A skill against AI slop (unslop-skill) | frames 17:41, agent-dev result 17:45 | the agent-dev feed |\n"
+              "| Mockup of Clean plates, 5 sheets | sheets 17:58:35-17:59:20, the result | the designer feed |\n")
+    TABLES_6 = ("Intro of the reply, a line before the table.\n\n"
+                "| Task | Done | Where it lay | Status | Who | Comment |\n|---|---|---|---|---|---|\n"
+                "| Before and after of responsiveness and jumps (ui-responsiveness, layout-shift) | video 14:28, three more files | the hub-dev feed | accepted | ilnur | `report.md` in the feed |\n"
+                "| A skill against AI slop (unslop-skill) | frames 17:41, result 17:45 | the agent-dev feed | in work | designer | `a_long_name_of_a_file.py` |\n")
+    TABLES_LONG = ("Intro of the reply, a line before the table.\n\n| Name | Value |\n|---|---|\n"
+                   "| a | Pneumonoultramicroscopicsilicovolcanoconiosis_extra_long_identifier_without_spaces_that_must_not_run_over |\n")
+    # one table: its box against its row and the screen, the widest word that did not fit its cell's line, a cell's overflow,
+    # the sticky column and its shadow (read after a frame: the shadow follows the scroll on the compositor's timeline)
+    TABLE_PROBE = ("((i) => { const t = document.querySelectorAll('.md .tbl')[i], row = t.closest('.row'), tr = t.getBoundingClientRect(),"
+                   " rr = row.getBoundingClientRect(), tb = t.querySelector('table').getBoundingClientRect(), cells = [...t.querySelectorAll('th, td')],"
+                   " first = t.querySelector('tr > :first-child'), fr = first.getBoundingClientRect(), mark = [];"
+                   " for (const c of cells) { const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);"
+                   "   for (let n; (n = w.nextNode()); ) for (const m of n.data.matchAll(/[^\\s\\-\\/]+/g)) { const g = document.createRange();"
+                   "     g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length);"
+                   "     if (g.getClientRects().length > 1) mark.push(m[0].length); } }"
+                   " const sh = getComputedStyle(first, '::after');"
+                   " return { left: Math.round(tr.left - rr.left), right: Math.round(innerWidth - tr.right), scroll: t.scrollWidth > t.clientWidth + 1, max: t.scrollWidth - t.clientWidth,"
+                   "   tableRight: Math.round(innerWidth - tb.right), firstLeft: Math.round(fr.left - tr.left), firstW: Math.round(fr.width),"
+                   "   sticky: getComputedStyle(first).position, shadow: +sh.opacity, broken: mark, wide: Math.max(...cells.map((c) => Math.round(c.getBoundingClientRect().width))),"
+                   "   over: cells.filter((c) => !c.matches(':first-child') && c.scrollWidth > c.clientWidth + 1).length, win: innerWidth, rows: [...t.querySelectorAll('tr')].length,"
+                   "   bg: getComputedStyle(first.closest('tbody') ? t.querySelector('td') : first).backgroundColor, ground: getComputedStyle(document.querySelector('main')).backgroundColor }; })")
+
+    def test_in_the_phone_app_a_reply_table_runs_to_the_screens_edge_and_keeps_its_first_column(self):
+        # the owner's mockup (09.12): on a phone the columns shrank to ~120 px — words broke by letters, a cell was 8 lines, the
+        # first column slid away. In the app (≤760 px) a table leaves the text column from the row's left edge to the screen's
+        # right one and scrolls on its own, a column is no narrower than its longest word (a word breaks only past 240 px), the
+        # first column stays with a shadow that grows with the scroll; a browser keeps the table as it was
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None)
+        for text in (self.TABLES, self.TABLES_6, self.TABLES_LONG):
+            self.ev("session.said", "a", text=text)
+        ready = {"until": "document.querySelectorAll('.md .tbl').length >= 3", "ms": 8000}
+        scroll = lambda x: {"eval": f"document.querySelectorAll('.md .tbl').forEach((t) => (t.scrollLeft = {x})), 1"}
+        for theme in ("clean", "classic"):
+            for width in (390, 320):
+                with self.subTest(theme=theme, width=width):
+                    local = {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}
+                    go = {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None}
+                    probe = lambda i: {"eval": f"{self.TABLE_PROBE}({i})"}
+                    # (three, six, the long word) x (rest, in the middle, at the end)
+                    got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"}, local, {**go, "init": self.AS_APP},
+                                    ready, {"sleep": 500}, *[probe(i) for i in range(3)],
+                                    scroll(60), {"sleep": 400}, *[probe(i) for i in range(3)],
+                                    scroll(9999), {"sleep": 400}, *[probe(i) for i in range(3)], {"touch": False})
+                    rest, mid, end = ([s["eval"] for s in got[k:k + 3]] for k in (7, 12, 17))
+                    pad = 16 if theme == "clean" else 24
+                    for i, (a, b, c) in enumerate(zip(rest, mid, end)):
+                        # from the row's left edge (out of the mark column's indent) to the screen's right edge
+                        self.assertEqual((a["left"], a["right"]), (0, 0), a)
+                        self.assertEqual((a["sticky"], a["shadow"], a["over"]), ("sticky", 0, 0), a)   # no shadow at rest
+                        if i < 2:   # no word breaks by letters (the long one does, past the cap)
+                            self.assertEqual(a["broken"], [], a)
+                        self.assertLessEqual(a["wide"], 240 + 24 + 2, a)
+                        self.assertLessEqual(a["firstW"], max(round(a["win"] * 0.45), 150 + 24) + 1, a)
+                        self.assertLessEqual((b["firstLeft"], c["firstLeft"]), (1, 1), (b, c))   # the first column stays at the table's left edge
+                        if a["max"] >= 10:
+                            self.assertGreater(b["shadow"], 0.9, b)   # the shadow grows with the scroll
+                            self.assertEqual((b["firstLeft"], c["firstLeft"]), (0, 0), (b, c))
+                            self.assertLessEqual(abs(c["tableRight"] - pad), 1, c)   # the end of the scroll: one padding short of the screen's edge (a fraction of a pixel rounds)
+                    self.assertTrue(rest[1]["scroll"], rest[1])   # six columns do not fit the screen
+                    self.assertEqual(rest[2]["over"], 0, rest[2])   # the long word is broken in its cell, it does not run over the next
+                    # a browser: the table is where it was, no sticky column
+                    browser = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"}, local, go, ready, {"sleep": 500},
+                                        probe(1), {"touch": False})[-2]["eval"]
+                    self.assertEqual(browser["sticky"], "static", browser)
+                    self.assertGreater(browser["left"], 0, browser)
+                    self.assertGreater(browser["right"], 0, browser)
+
     def test_the_image_viewer_closes_on_a_phone_in_clean(self):
         self.check_the_image_viewer_closes_on_a_phone(self.go("#/s/maps"), "maps")
 
