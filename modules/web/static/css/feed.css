@@ -119,7 +119,7 @@
   font: var(--text-xs)/1.55 var(--font-mono); white-space: pre-wrap; max-height: 360px; overflow-y: auto; }
 .attach-list { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); white-space: normal; }
 .attach-list a { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--primary); }
-.attach-list img { height: auto; max-width: 180px; max-height: 120px; border-radius: var(--radius-sm); outline: 1px solid oklch(0 0 0 / 0.1); display: block; }
+.attach-list img { --mw: 180px; --mh: 120px; max-width: 180px; max-height: 120px; border-radius: var(--radius-sm); outline: 1px solid oklch(0 0 0 / 0.1); display: block; }
 /* a long paste: a card of the apps' FeedTile, 190 x 64 — its first words in up to two lines and its size under them; a larger
    text grows it rather than spilling out */
 .attach-list a.paste-tile { box-sizing: border-box; width: 190px; min-height: 64px; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px;
@@ -133,11 +133,15 @@
 .attach-list > .paste-row { display: flex; flex-wrap: wrap; flex-basis: 100%; align-items: flex-start; gap: inherit; }
 .attach-list a.paste-tile:focus-visible { outline: 2px solid var(--ring, var(--primary)); outline-offset: 2px; }
 /* a screenshot sent to the user (hub send-file) is a milestone: larger than attachment previews */
-.sent-file .attach-list img { max-width: min(480px, 100%); max-height: 320px; }
-.sent-video { display: block; height: auto; max-width: min(640px, 100%); max-height: 420px; margin-top: 6px; border-radius: var(--radius-sm); background: #000; }
+.sent-file .attach-list img { --mw: 480px; --mh: 320px; max-width: min(480px, 100%); max-height: 320px; }
+.sent-video { --mw: 640px; --mh: 420px; display: block; max-width: min(640px, 100%); max-height: 420px; margin-top: 6px; border-radius: var(--radius-sm); background: #000; }
+/* a picture or video whose size the core read (feed.js sized): its box is kept before the file arrives. The width is the file's own
+   (--w), the widest and the tallest the place allows (--mw, --mh) and the ratio (--ar = w / h): a portrait is narrow, not
+   stretched to the widest and cut in height. A flat max-width/max-height of the place still hold, in a narrow container too */
+.boxed { width: min(var(--w), var(--mw), calc(var(--mh) * var(--ar))); height: auto; aspect-ratio: var(--ar); object-fit: contain; }
 /* a screen recording in the owner's words: the player and under it "Screen recording · 0:05" */
 .cast { white-space: normal; margin-bottom: var(--space-1); max-width: 480px; }   /* in px: a bubble sized to its content counts it, 100% it does not */
-.cast .sent-video { margin-top: 0; max-width: min(480px, 100%); max-height: 320px; }   /* the size of a large image (.sent-file) */
+.cast .sent-video { --mw: 480px; --mh: 320px; margin-top: 0; max-width: min(480px, 100%); max-height: 320px; }   /* the size of a large image (.sent-file) */
 .cast-caption { margin-top: var(--space-1); font: var(--text-xs)/1.55 var(--font); color: var(--foreground); font-variant-numeric: tabular-nums; }
 .cast > .cast-caption { contain: inline-size; }   /* wraps to the video, never widens the bubble */
 

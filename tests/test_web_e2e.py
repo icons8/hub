@@ -29138,7 +29138,8 @@ class CleanTheme(PageInChrome):
     def test_a_chat_opens_with_the_boxes_of_its_pictures_already_their_size(self):
         # the owner (10.12): a chat opened in the app jumps — the last message with ten pictures grew 630 px as they loaded, under a feed
         # pinned to its end: an <img> with no size is 0 high until its file arrives. The core's rows carry w and h; the page keeps the box
-        # (the size attributes and `height: auto`) — the picture's box when it is put into the page is the box it has when loaded
+        # — the picture's own proportion, in every place a picture is shown (a message's attachments, a file sent to the owner), a
+        # portrait included: not the widest the place allows with the height cut (a 300 x 900 shown 180 x 120, stretched)
         import struct
         import zlib
 
@@ -29151,69 +29152,97 @@ class CleanTheme(PageInChrome):
         self.ev("session.requested", "a", session_id="s-a", cwd="/w/proj", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
         self.ev("turn.result", "a", text="ok")   # idle: the session takes the words at once
-        sent = os.path.join(self.state, "sent.png")
-        mine = os.path.join(self.state, "attachments", "m1", "mine.png")
-        os.makedirs(os.path.dirname(mine))
-        for path, (w, h) in ((sent, (400, 100)), (mine, (360, 90))):
-            with open(path, "wb") as f:
+        folder = os.path.join(self.state, "attachments", "m1")
+        os.makedirs(folder)
+        shapes = {"wide": (360, 90), "tall": (300, 900), "photo": (1200, 1600)}   # a message's pictures: a 4:1, a 1:3, a 3:4
+        sent = {"sent-wide": (400, 100), "sent-tall": (360, 720)}   # sent to the owner
+        files = {name: os.path.join(folder if name in shapes else self.state, name + ".png") for name in (*shapes, *sent)}
+        for name, (w, h) in {**shapes, **sent}.items():
+            with open(files[name], "wb") as f:
                 f.write(png(w, h))
-        self.ev("owner.file", None, path=sent, caption="", channel="session", owner=False, sender="a")
-        said = self.j.append("message.received", None, {"to": "a", "text": "look", "channel": "web", "owner": True,
-                                                        "attachments": [{"path": mine, "name": "mine.png", "mime": "image/png",
-                                                                         "size": os.path.getsize(mine)}]})
+        for name in sent:
+            self.ev("owner.file", None, path=files[name], caption="", channel="session", owner=False, sender="a")
+        said = self.j.append("message.received", None, {"to": "a", "text": "look", "channel": "web", "owner": True, "attachments": [
+            {"path": files[n], "name": n + ".png", "mime": "image/png", "size": os.path.getsize(files[n])} for n in shapes]})
         self.ev("host.done", "a", do="type", message=f"m{said['seq']}", attempt=1, result="sent")
         self.ev("turn.started", "a", marker=f"m{said['seq']}")   # the session took the words: a row of the feed, not of the queue
         self.ev("turn.result", "a", text="seen")
         # the box of each picture at the moment it comes into the page (the observer's callback runs before its file can arrive)
         # and the box it has once loaded
+        name = "decodeURIComponent((img.currentSrc || img.src).split('path=')[1].split('&')[0]).split('/').pop().replace('.png', '')"
         watch = ("window.__boxes = new Map(); new MutationObserver((list) => { for (const r of list) for (const n of r.addedNodes) {"
-                 " for (const img of (n.nodeType === 1 ? n.querySelectorAll('.attach-list img') : [])) if (!window.__boxes.has(img.currentSrc || img.src))"
-                 " window.__boxes.set(img.currentSrc || img.src, { first: Math.round(img.getBoundingClientRect().height) }); } })"
+                 " for (const img of (n.nodeType === 1 ? n.querySelectorAll('.attach-list img') : [])) if (!window.__boxes.has(" + name + "))"
+                 " { const r = img.getBoundingClientRect(); window.__boxes.set(" + name + ", [Math.round(r.width), Math.round(r.height)]); } } })"
                  ".observe(document, { childList: true, subtree: true });")
-        done = ("JSON.stringify([...document.querySelectorAll('.attach-list img')].map((img) => ({ complete: img.complete,"
-                " attrs: [img.getAttribute('width'), img.getAttribute('height')], first: (window.__boxes.get(img.currentSrc || img.src) || {}).first,"
-                " last: Math.round(img.getBoundingClientRect().height), width: Math.round(img.getBoundingClientRect().width) })))")
+        done = ("JSON.stringify([...document.querySelectorAll('.attach-list img')].map((img) => { const r = img.getBoundingClientRect();"
+                " return { name: " + name + ", complete: img.complete, first: window.__boxes.get(" + name + "),"
+                " last: [Math.round(r.width), Math.round(r.height)] }; }))")
         for look in ("clean-light", "classic"):
             with self.subTest(look=look):
                 got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
                                 {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}},
                                 {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None, "init": self.AS_APP + ";" + watch},
-                                {"until": "[...document.querySelectorAll('.attach-list img')].length === 2 && "
+                                {"until": "[...document.querySelectorAll('.attach-list img')].length === 5 && "
                                           "[...document.querySelectorAll('.attach-list img')].every((i) => i.complete && i.naturalWidth)", "ms": 8000},
                                 {"eval": done}, {"touch": False})
-                imgs = json.loads(got[-2]["eval"])
-                self.assertEqual(len(imgs), 2, imgs)
-                for img in imgs:
+                imgs = {i["name"]: i for i in json.loads(got[-2]["eval"])}
+                self.assertEqual(sorted(imgs), sorted([*shapes, *sent]), imgs)
+                for name, (w, h) in {**shapes, **sent}.items():
+                    img = imgs[name]
                     self.assertTrue(img["complete"], img)
                     self.assertEqual(img["first"], img["last"], f"{look}: the box changed when the file came: {img}")
-                    self.assertGreater(img["last"], 20, img)
-                self.assertEqual(sorted(i["attrs"] for i in imgs), [["360", "90"], ["400", "100"]])
+                    self.assertAlmostEqual(img["last"][0] / img["last"][1], w / h, delta=w / h * 0.03,
+                                           msg=f"{look}: the picture is shown out of its proportion: {img}")
+                # exactly what the place allows: 180 x 120 in a message, 480 x 320 sent to the owner
+                self.assertEqual(imgs["tall"]["last"], [40, 120])
+                self.assertEqual(imgs["photo"]["last"], [90, 120])
+                self.assertEqual(imgs["wide"]["last"], [180, 45])
+                self.assertEqual(imgs["sent-tall"]["last"], [160, 320])
 
-    def test_a_sent_video_keeps_its_shape_before_its_metadata_is_in(self):
+    def test_a_video_keeps_its_shape_before_its_metadata_is_in(self):
         # the same jump as with pictures: a <video> without a size is 300 x 150 until its header is read, then takes the clip's own
         # shape (a row grew 140 px under a feed pinned to its end). The core's row carries the clip's size (the movie box of the file)
-        # and the page puts it on the player: the box has the clip's shape from the moment it is in the page, loaded or not
+        # and the page keeps the box in its proportion — wide or portrait, a sent file and the owner's own screen recording
         import struct
 
         def box(kind, body):
             return struct.pack(">I", len(body) + 8) + kind + body
-        matrix = struct.pack(">9I", 0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)
-        tkhd = box(b"tkhd", b"\0" * 4 + b"\0" * 20 + b"\0" * 16 + matrix + struct.pack(">II", 800 << 16, 200 << 16))
-        clip = os.path.join(self.state, "clip.mp4")
-        with open(clip, "wb") as f:   # not playable: the box is what the page knows before any of it is read
-            f.write(box(b"ftyp", b"isom\0\0\0\0") + box(b"moov", box(b"trak", tkhd)) + box(b"mdat", b"\0" * 100))
+
+        def clip(path, w, h):
+            matrix = struct.pack(">9I", 0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)
+            tkhd = box(b"tkhd", b"\0" * 4 + b"\0" * 20 + b"\0" * 16 + matrix + struct.pack(">II", w << 16, h << 16))
+            with open(path, "wb") as f:   # not playable: the box is what the page knows before any of it is read
+                f.write(box(b"ftyp", b"isom\0\0\0\0") + box(b"moov", box(b"trak", tkhd)) + box(b"mdat", b"\0" * 100))
+            return path
         self.ev("session.requested", "a", session_id="s-a", cwd="/w/proj", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
-        self.ev("owner.file", None, path=clip, caption="", channel="session", owner=False, sender="a")
-        shape = ("JSON.stringify((() => { const v = document.querySelector('.sent-video'), r = v.getBoundingClientRect();"
-                 " return { width: Math.round(r.width), height: Math.round(r.height), attrs: [v.getAttribute('width'), v.getAttribute('height')] }; })())")
-        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
-                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
-                        {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None, "init": self.AS_APP},
-                        {"until": "!!document.querySelector('.sent-video')", "ms": 8000}, {"eval": shape}, {"touch": False})
-        box_ = json.loads(got[-2]["eval"])
-        self.assertEqual(box_["attrs"], ["800", "200"])
-        self.assertAlmostEqual(box_["height"] / box_["width"], 0.25, delta=0.02, msg=f"the player does not have the clip's shape: {box_}")
+        self.ev("turn.result", "a", text="ok")
+        for name, (w, h) in (("wide", (800, 200)), ("tall", (540, 960))):
+            self.ev("owner.file", None, path=clip(os.path.join(self.state, name + ".mp4"), w, h), caption="", channel="session",
+                    owner=False, sender="a")
+        folder = os.path.join(self.state, "attachments", "m1")
+        os.makedirs(folder)
+        cast = clip(os.path.join(folder, "screencast-x1.mp4"), 540, 960)
+        said = self.j.append("message.received", None, {"to": "a", "text": "", "channel": "web", "owner": True, "attachments": [
+            {"path": cast, "name": "screencast-x1.mp4", "mime": "video/mp4", "size": os.path.getsize(cast)}]})
+        self.ev("host.done", "a", do="type", message=f"m{said['seq']}", attempt=1, result="sent")
+        self.ev("turn.started", "a", marker=f"m{said['seq']}")
+        self.ev("turn.result", "a", text="seen")
+        shapes = ("JSON.stringify([...document.querySelectorAll('.sent-video')].map((v) => { const r = v.getBoundingClientRect();"
+                  " return { cast: !!v.closest('.cast'), box: [Math.round(r.width), Math.round(r.height)] }; }))")
+        for look in ("clean-light", "classic"):
+            with self.subTest(look=look):
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None, "init": self.AS_APP},
+                                {"until": "document.querySelectorAll('.sent-video').length === 3", "ms": 8000}, {"eval": shapes}, {"touch": False})
+                videos = json.loads(got[-2]["eval"])
+                sent = [v["box"] for v in videos if not v["cast"]]
+                self.assertEqual(len(sent), 2, videos)
+                for (w, h), (bw, bh) in zip(sorted([(800, 200), (540, 960)], key=lambda s: s[0] / s[1]), sorted(sent, key=lambda b: b[0] / b[1])):
+                    self.assertAlmostEqual(bw / bh, w / h, delta=w / h * 0.03, msg=f"{look}: a sent video out of its proportion: {videos}")
+                self.assertIn([236, 420], sent, "a portrait video is as narrow as its proportion says, at the tallest the place allows")
+                self.assertEqual([v["box"] for v in videos if v["cast"]], [[180, 320]], f"{look}: the screen recording in the owner's words")
 
     def test_the_feeds_of_the_last_ten_chats_stay_in_the_pages_memory_and_open_at_once(self):
         # the owner (10.12): everything jumps when a chat opens in the app; a chat looked at a moment ago must come back as it was. The
