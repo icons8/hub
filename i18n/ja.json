@@ -7073,6 +7073,7 @@
  "web.sidebar.group_workers": "実行役",
  "web.sidebar.hub": "ハブ",
  "web.sidebar.hub_named": "{name} ハブ",
+ "web.sidebar.hub_switch": "ハブを切り替え",
  "web.sidebar.lead_connect": "{tool} の接続を求めています",
  "web.sidebar.lead_permission": "許可を求めています: {tool}",
  "web.sidebar.lead_question": "質問",

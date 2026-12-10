@@ -29189,6 +29189,68 @@ class CleanTheme(PageInChrome):
                     self.assertEqual(t["sticky"], "sticky", t)
                     self.assertTrue(t["scroll"], t)
                     self.assertTrue(hit, t)   # the table's left end is drawn, the folded box does not clip it
+    # the app's channel for its menu of hubs (iOS webkit.messageHandlers, Android a listener of the same name): the test's
+    # own, keeping what the page sent
+    APP_CHANNEL = ("window.__sent = []; window.__hubAppName = 'Home hub';"
+                   " window.webkit = { messageHandlers: { hubSwitch: { postMessage: (m) => window.__sent.push(m) } } };")
+    ONE_BAR = ("JSON.stringify((() => { const b = document.getElementById('hub-switch'), h = document.querySelector('main > .head'),"
+               " n = h && h.querySelector(':scope > .head-name > h2'), sub = h && h.querySelector(':scope > .head-name > .head-sub'),"
+               " r = b && b.getBoundingClientRect();"
+               " return { mark: (document.querySelector('meta[name=hub-app-switcher]') || {}).content || '',"
+               " button: b ? { text: b.textContent, label: b.getAttribute('aria-label'), tall: r.height >= 44,"
+               " shown: getComputedStyle(b).display !== 'none',"
+               " inset: Math.round(r.left - [...document.querySelectorAll('.search-row > .search, .active-bar')].find((e) => e.checkVisibility())"
+               ".getBoundingClientRect().left) } : null,"
+               " name: n ? { cut: getComputedStyle(n).textOverflow, wrap: getComputedStyle(n).whiteSpace, whole: n.scrollWidth <= n.clientWidth + 1,"
+               " lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)) > 1 } : null,"
+               " under: !!sub && sub.getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 1 && !!sub.querySelector('.pill'),"
+               " chips: !h || !h.querySelector('.chips') ? null : h.querySelector(':scope > .chips') ? 'beside'"
+               " : getComputedStyle(h.querySelector('.chips')).display === 'none' ? 'hidden' : 'under',"
+               " pill: !!sub && !!sub.querySelector('.pill') && sub.querySelector('.pill').scrollWidth <= sub.querySelector('.pill').clientWidth + 1,"
+               " column: !!n && n.getBoundingClientRect().width >= 120 }; })())")
+
+    def test_in_the_phone_app_one_bar_heads_a_chat_and_the_list_switches_hubs_through_the_app(self):
+        # the owner (09.12): one bar in the app instead of the app's strip "Hub ▾" over the page's own header. The page
+        # says so (meta hub-app-switcher "page", the app then draws no strip), heads the list with the hub's name and ▾,
+        # whose tap sends the button's rectangle to the app's channel for its menu of hubs; a chat's header keeps the
+        # name whole (wrapped, never "…") with the status under it. A browser, and an app without the channel, get no
+        # button; the browser's header is as it was
+        long = "a-session-with-a-name-long-enough-to-wrap"
+        self.ev("session.requested", long, session_id="s-long", cwd="/w")
+        self.ev("session.started", long, session_id="s-long")
+        # a header chip (its job in the schedule): it goes under the name with the status, never beside it squeezing the
+        # name to a letter a line (Classic) or the status to "i…" (Clean, which hides the chip on a phone)
+        self.j.append("schedule.set", "long-job", {"session": long, "every": "2h", "prompt": "Check the build",
+                                                   "channel": "session", "owner": False, "sender": long})
+        ready = {"until": "!!document.querySelector('main .head h2') && !!document.querySelector('main .head .chips')", "ms": 8000}
+        listed = {"until": "!!document.querySelector('#list .srow')", "ms": 8000}
+        for theme in ("clean", "classic"):
+            with self.subTest(theme=theme):
+                local = {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}
+                chat = {"go": f"http://127.0.0.1:{self.port}/#/s/{long}", "look": None}
+                browser = json.loads(self.page({"size": [360, 741]}, {"touch": True}, {"go": "about:blank"}, local, chat, ready,
+                                               {"eval": self.ONE_BAR})[-1]["eval"])
+                self.assertEqual((browser["mark"], browser["button"], browser["name"]), ("page", None, None), browser)
+                app = json.loads(self.page({"size": [360, 741]}, {"touch": True}, {"go": "about:blank"}, local,
+                                           {**chat, "init": self.AS_APP}, ready, {"eval": self.ONE_BAR})[-1]["eval"])
+                self.assertIsNone(app["button"], app)   # no channel: the app keeps its strip, the page draws no switcher
+                self.assertEqual(app["name"], {"cut": "clip", "wrap": "normal", "whole": True, "lines": True}, app)
+                self.assertTrue(app["under"], app)
+                self.assertEqual((app["chips"], app["pill"], app["column"]),
+                                 ("hidden" if theme == "clean" else "under", True, True), app)
+                steps = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, local,
+                                  {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None,
+                                   "init": self.AS_APP_SWITCH + self.APP_CHANNEL}, listed, {"eval": self.ONE_BAR},
+                                  {"tap": "#hub-switch"}, {"sleep": 300},
+                                  {"eval": "JSON.stringify([window.__sent, (() => { const r = document.getElementById('hub-switch')"
+                                           ".getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()])"})
+                got = json.loads(steps[-4]["eval"])
+                self.assertEqual(got["button"], {"text": "Home hub▾", "label": "Switch hub, Home hub", "tall": True, "shown": True,
+                                                 "inset": 0}, got)   # in line with the row under it (the search field, or Clean's track with its magnifier)
+                sent, rect = json.loads(steps[-1]["eval"])
+                self.assertEqual(len(sent), 1, sent)
+                box = json.loads(sent[0])
+                self.assertEqual([box["x"], box["y"], box["w"], box["h"]], rect)
 
     def test_the_image_viewer_closes_on_a_phone_in_clean(self):
         self.check_the_image_viewer_closes_on_a_phone(self.go("#/s/maps"), "maps")
@@ -30134,6 +30196,13 @@ class CleanTheme(PageInChrome):
         self.assertIn(title, r_title)
         self.assertNotRegex(r_title, r"\d\d?:\d\d")
         self.assertEqual(got[-1]["errors"], [])
+        # the phone app's one bar puts the pill in the row under the name (main.js head): the mark finds it there too (last:
+        # the app's size and theme stay in this browser)
+        app = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean"})}}, self.go("#/s/api", init=self.AS_APP),
+                        {"wait": "api"}, {"sleep": 600},
+                        {"eval": "document.querySelector('main > .head .head-sub > .pill')?.dataset.cleanPause || ''"})[-1]["eval"]
+        self.assertEqual(app, mark)
 
     def test_the_strip_the_core_redraws_is_made_into_the_plate_before_the_frame_is_drawn(self):
         # the theme moved the strip rows into its plate in a frame sweep (requestAnimationFrame): for the frames in between the rows

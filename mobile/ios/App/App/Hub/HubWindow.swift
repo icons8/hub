@@ -2,10 +2,11 @@ import HubKit
 import UIKit
 import WebKit
 
-/// The hub's window: a plain WKWebView over the shell with no bridge — no message handler, no Capacitor. The page can
-/// do here what it can in a browser tab, less: of the phone it gets only the microphone (sound only, only its own
-/// origin) and the system's file menu. Its addresses stay on the hub's two loopback origins; the rest goes to the
-/// system browser through LinkPolicy, or nowhere.
+/// The hub's window: a plain WKWebView over the shell with no bridge — no Capacitor, and one message handler only
+/// (hubSwitch: the page's main frame on the hub's own origin asks for the menu of hubs at a rectangle; the person picks).
+/// The page can do here what it can in a browser tab, less: of the phone it gets only the microphone (sound only, only
+/// its own origin) and the system's file menu. Its addresses stay on the hub's two loopback origins; the rest goes to
+/// the system browser through LinkPolicy, or nowhere.
 final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate,
                        UIAdaptivePresentationControllerDelegate {
     /// A hub as the shell opens it: an id (the route), a name, the loopback origins of its page and Files.
@@ -102,6 +103,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         web.isInspectable = true
         #endif
         scripts()
+        // Files' sheet shares this configuration: its pages reach the handler too, and pageAsked turns them away by origin.
+        // Before iOS 17.4 a menu cannot be opened from code: no channel, so the page draws no switcher and the strip stays
+        if Self.pageMenus { config.userContentController.add(SwitchChannel(self), contentWorld: .page, name: "hubSwitch") }
 
         // the page that keeps the safe area itself (viewport-fit=cover — the hub's page in the app does since it asks
         // so) gets the whole screen; an earlier hub's page lives inside the safe area, each side on its own (the
@@ -114,7 +118,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         let g = root.safeAreaLayoutGuide
         // the hub's name on a strip under the status bar: a tap goes to the list of hubs (the other way beside the edge
         // swipe); the page lives below it, so in both modes its top is the strip's bottom. A phone with one hub and a page
-        // that has its own "Hubs" in ☰ has no strip (strip(for:) when the page says so): its height goes to the page
+        // that has its own "Hubs" in ☰, or a page that heads its list with its own switcher of hubs (meta hub-app-switcher
+        // "page"), has no strip (strip(pageHasHubs:pageSwitches:) when the page says so): its height goes to the page
         let bar = switcher(background: background)
         self.bar = bar
         barHeight = bar.heightAnchor.constraint(equalToConstant: Self.switcherHeight)
@@ -166,8 +171,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// Whether the window keeps its strip: not when the phone has one hub (nothing to switch to) and the page offers "Hubs" in
     /// its own ☰ menu (it says so by the class app-switch, set for a window with the mark in its User-Agent). The page, an
     /// earlier hub's, without that item keeps the strip: the way to the list is never taken away.
-    func strip(pageHasHubs: Bool) {
-        let gone = pageHasHubs && hub.hubs.count <= 1
+    /// Nor, whatever the number of hubs, when the page heads its list with its own switcher that opens the window's menu
+    /// (pageSwitches: meta hub-app-switcher "page" and iOS 17.4+, where the page's button has the hubSwitch channel).
+    func strip(pageHasHubs: Bool, pageSwitches: Bool) {
+        let gone = pageSwitches || (pageHasHubs && hub.hubs.count <= 1)
         bar.isHidden = gone
         barHeight.constant = gone ? 0 : Self.switcherHeight
     }
@@ -181,21 +188,11 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         bar.isAccessibilityElement = true
         bar.accessibilityTraits = .button
         bar.accessibilityLabel = "\(LoadingView.text("switch_hubs")), \(name)"
-        if hub.hubs.isEmpty {
-            bar.addTarget(self, action: #selector(switchHub), for: .touchUpInside)
-        } else {
-            // the hubs of this phone over the window, the current one ticked, and "Add a hub": another one closes this
-            // window for its own ("switch:<id>", the shell opens it), "Add a hub" for the scanner ("add")
-            let hubs = hub.hubs.map { h in
-                UIAction(title: h.name.isEmpty ? h.id : h.name, state: h.id == hub.id ? .on : .off) { [weak self] _ in
-                    if h.id != self?.hub.id { self?.close("switch:\(h.id)") }
-                }
-            }
-            let add = UIAction(title: LoadingView.text("add_hub"), image: UIImage(systemName: "plus")) { [weak self] _ in
-                self?.close("add")
-            }
-            bar.menu = UIMenu(children: [UIMenu(options: .displayInline, children: hubs), add])
+        if let menu = hubsMenu() {
+            bar.menu = menu
             bar.showsMenuAsPrimaryAction = true
+        } else {
+            bar.addTarget(self, action: #selector(switchHub), for: .touchUpInside)
         }
         let label = UILabel()
         label.text = name
@@ -229,6 +226,71 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
 
     @objc private func switchHub() { close("switch") }
 
+    /// The hubs of this phone, the current one ticked, and "Add a hub": another one closes this window for its own
+    /// ("switch:<id>", the shell opens it), "Add a hub" for the scanner ("add"). nil when the shell sent no list (an
+    /// earlier one): the press leaves for the list of hubs.
+    private func hubsMenu() -> UIMenu? {
+        guard !hub.hubs.isEmpty else { return nil }
+        let hubs = hub.hubs.map { h in
+            UIAction(title: h.name.isEmpty ? h.id : h.name, state: h.id == hub.id ? .on : .off) { [weak self] _ in
+                if h.id != self?.hub.id { self?.close("switch:\(h.id)") }
+            }
+        }
+        let add = UIAction(title: LoadingView.text("add_hub"), image: UIImage(systemName: "plus")) { [weak self] _ in
+            self?.close("add")
+        }
+        return UIMenu(children: [UIMenu(options: .displayInline, children: hubs), add])
+    }
+
+    // ---- the page's own switcher: its button sends its rectangle (CSS pixels of the viewport, the web view's points)
+
+    private lazy var menuAnchor: UIButton = {
+        let b = UIButton(type: .custom)
+        b.isAccessibilityElement = false
+        b.showsMenuAsPrimaryAction = true
+        view.insertSubview(b, at: 0)   // under the page: only the menu's place, never a tap of the person's
+        return b
+    }()
+
+    /// A press of the page's button: the menu of hubs at it. Only from the main frame of the hub's own page.
+    fileprivate func pageAsked(_ message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, Self.origin(message.frameInfo.securityOrigin) == origins.origins.first,
+              loading.stage == .ready else { return }
+        guard let menu = hubsMenu() else { return close("switch") }
+        var r = CGRect(x: 0, y: 0, width: 44, height: 44)
+        if let s = message.body as? String, let o = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any] {
+            let n = { (k: String) in CGFloat((o[k] as? NSNumber)?.doubleValue ?? 0) }
+            r = CGRect(x: n("x"), y: n("y"), width: max(n("w"), 1), height: max(n("h"), 1))
+        }
+        let b = menuAnchor
+        b.frame = Self.anchor(web.convert(r, to: view), in: view.bounds)
+        b.menu = menu
+        if #available(iOS 17.4, *) { b.performPrimaryAction() }   // the channel exists only there (pageMenus)
+    }
+
+    /// A menu opens from code only since iOS 17.4 (performPrimaryAction): before it the page gets no channel and the
+    /// window keeps its strip, whose own menu works there.
+    static var pageMenus: Bool {
+        if #available(iOS 17.4, *) { return true }
+        return false
+    }
+
+    /// The anchor of the menu: the page's rectangle inside the window; one that is (partly) outside it is clamped, one
+    /// with nothing inside becomes a 44 pt square at the nearest point of the window.
+    static func anchor(_ r: CGRect, in bounds: CGRect) -> CGRect {
+        let cut = r.intersection(bounds)
+        if !cut.isNull, !cut.isEmpty { return cut }
+        let side = min(44, bounds.width, bounds.height)
+        let x = min(max(r.isNull ? bounds.minX : r.minX, bounds.minX), bounds.maxX - side)
+        let y = min(max(r.isNull ? bounds.minY : r.minY, bounds.minY), bounds.maxY - side)
+        return CGRect(x: x, y: y, width: side, height: side)
+    }
+
+    /// An origin as the window compares it with the hub's (`scheme://host:port`, the default port written out).
+    static func origin(_ o: WKSecurityOrigin) -> String {
+        "\(o.protocol)://\(o.host):\(o.port == 0 ? (o.protocol == "https" ? 443 : 80) : o.port)"
+    }
+
     #if DEBUG
     private var watch: NSKeyValueObservation?
     private let born = Date()
@@ -251,15 +313,17 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         }
         if loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
             // the page's own viewport says whether it keeps the safe area itself (viewport-fit=cover): then the window
-            // reaches the screen's edges, else it stays inside the safe area (a hub of an earlier version)
+            // reaches the screen's edges, else it stays inside the safe area (a hub of an earlier version); its own
+            // switcher of hubs (meta hub-app-switcher "page") takes the strip away, an earlier hub's page keeps it
             let js = "JSON.stringify([document.styleSheets.length, "
                 + "(document.querySelector('meta[name=viewport]') || {}).content || '', "
-                + "document.documentElement.classList.contains('app-switch')])"
+                + "document.documentElement.classList.contains('app-switch'), "
+                + "(document.querySelector('meta[name=hub-app-switcher]') || {}).content || ''])"
             webView.evaluateJavaScript(js) { [weak self] v, _ in
                 guard let self, let s = v as? String, let a = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
-                      a.count == 3, (a[0] as? Int ?? 0) > 0, self.loading.stage == .loading else { return }
+                      a.count == 4, (a[0] as? Int ?? 0) > 0, self.loading.stage == .loading else { return }
                 self.edges(!Self.onMac && (a[1] as? String ?? "").contains("viewport-fit=cover"))
-                self.strip(pageHasHubs: a[2] as? Bool == true)
+                self.strip(pageHasHubs: a[2] as? Bool == true, pageSwitches: Self.pageMenus && (a[3] as? String) == "page")
                 self.loading.waitingState()
                 self.waitForState(since: Date())
             }
@@ -323,8 +387,23 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
                 source: "Object.defineProperty(window,'__hubFilesOrigin',{value:\(Self.quote(value)),writable:false});",
                 injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
+        // the name this phone gave the hub, for the page's own switcher (sidebar.js appSwitch)
+        let name = hub.name.isEmpty ? hub.id : hub.name
+        c.addUserScript(WKUserScript(
+            source: "Object.defineProperty(window,'__hubAppName',{value:\(Self.quote(name)),writable:false});",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
         c.addUserScript(WKUserScript(source: Fold.write(fold, guardTop: true), injectionTime: .atDocumentStart,
                                      forMainFrameOnly: true, in: Self.foldWorld))
+    }
+
+    /// The page's one channel to the window: a press of its own switcher (pageAsked). Held weakly: the controller of
+    /// the scripts keeps its handler.
+    private final class SwitchChannel: NSObject, WKScriptMessageHandler {
+        weak var window: HubWindow?
+        init(_ w: HubWindow) { window = w }
+        func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+            window?.pageAsked(message)
+        }
     }
 
     static func quote(_ s: String) -> String {
@@ -473,6 +552,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         guard closedWhy == nil else { return }
         closedWhy = why
         closeFiles()
+        if Self.pageMenus { web?.configuration.userContentController.removeScriptMessageHandler(forName: "hubSwitch", contentWorld: .page) }
         web?.stopLoading()
         web?.navigationDelegate = nil
         web?.uiDelegate = nil
@@ -652,8 +732,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        let o = "\(origin.protocol)://\(origin.host):\(origin.port == 0 ? (origin.protocol == "https" ? 443 : 80) : origin.port)"
-        let ok = type == .microphone && frame.isMainFrame && o == origins.origins.first
+        let ok = type == .microphone && frame.isMainFrame && Self.origin(origin) == origins.origins.first
         decisionHandler(ok ? .grant : .deny)
     }
 

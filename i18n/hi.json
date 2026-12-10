@@ -7185,6 +7185,7 @@
  "web.sidebar.group_workers": "निष्पादक",
  "web.sidebar.hub": "हब",
  "web.sidebar.hub_named": "{name} हब",
+ "web.sidebar.hub_switch": "हब बदलें",
  "web.sidebar.lead_connect": "{tool} जोड़ने को कह रहा है",
  "web.sidebar.lead_permission": "अनुमति माँग रहा है: {tool}",
  "web.sidebar.lead_question": "प्रश्न",

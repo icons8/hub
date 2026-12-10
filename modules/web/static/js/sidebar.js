@@ -830,8 +830,36 @@ export function renderList() {
   keepingEditor(buildList);
 }
 
+// The hub's phone app draws no strip of its own over a page that says it switches hubs itself (index.html,
+// meta hub-app-switcher): the hub's name with ▾ heads the list, and a tap asks the app for its menu of hubs at this
+// button — its rectangle goes to the app's message channel (iOS webkit.messageHandlers.hubSwitch, Android the
+// hubSwitch listener, both only for this hub's origin). The name is the one the phone gave the hub (__hubAppName, a
+// script of the app), else the page's own. A browser, and an app without the channel, get no button. "Hubs" in ☰
+// (navMenu, html.app-switch) stays beside it: that one leaves for the app's list of hubs
+function appSwitch() {
+  const chan = window.webkit?.messageHandlers?.hubSwitch || window.hubSwitch;
+  let b = $("hub-switch");
+  if (!chan?.postMessage || !document.documentElement.classList.contains("in-app")) { b?.remove(); return; }
+  if (!b) {
+    b = el("button", "hub-switch");
+    b.id = "hub-switch";
+    b.type = "button";
+    b.setAttribute("aria-haspopup", "menu");
+    b.append(el("span", "nm"), chevron(true, "hub-switch-chev"));
+    b.addEventListener("click", () => {
+      const r = b.getBoundingClientRect();
+      chan.postMessage(JSON.stringify({ x: r.left, y: r.top, w: r.width, h: r.height }));
+    });
+    document.querySelector("aside")?.prepend(b);
+  }
+  const name = String(window.__hubAppName || "").trim() || hubLabel();
+  if (b.firstChild.textContent !== name) b.firstChild.textContent = name;
+  b.setAttribute("aria-label", `${t("web.sidebar.hub_switch")}, ${name}`);
+}
+
 function buildList() {
   document.documentElement.classList.toggle("hub-roles", rolesOn());   // themes style task rows by it
+  appSwitch();
   placeNodes($("slot-sidebar-header"), slotNodes("sidebar.header"));   // in the search row, on the right before ☰
   placeNodes($("slot-sidebar-top"), slotNodes("sidebar.top"));   // plugin slots (ext.js)
   account();   // "Settings" is the first item of the ☰ menu (index.html, api.js), the flame is on it and on ☰; before navMenu: the ☰ mark
