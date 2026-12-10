@@ -438,3 +438,27 @@ final class FoldTests: XCTestCase {
         XCTAssertEqual(Fold.css(0), "0")
     }
 }
+
+/// The edge swipe: left to the page when a page of this hub's version takes it, the app's own back otherwise.
+final class EdgeBackTests: XCTestCase {
+    func testAPageThatTakesTheSwipeIsLeftToIt() {
+        XCTAssertEqual(EdgeBack.act(pageTakes: true, ready: true, canGoBack: true), .nothing)
+        XCTAssertEqual(EdgeBack.act(pageTakes: true, ready: true, canGoBack: false), .nothing)
+    }
+
+    func testAPageThatDoesNotAnswerOrNoLongerHasABackKeepsTheAppsOwnBack() {
+        XCTAssertEqual(EdgeBack.act(pageTakes: false, ready: true, canGoBack: true), .goBack)
+        XCTAssertEqual(EdgeBack.act(pageTakes: nil, ready: true, canGoBack: true), .goBack)
+        XCTAssertEqual(EdgeBack.act(pageTakes: false, ready: true, canGoBack: false), .close)
+    }
+
+    func testTheWindowThatIsNotReadyClosesWhatThePageSays() {
+        XCTAssertEqual(EdgeBack.act(pageTakes: nil, ready: false, canGoBack: true), .close)
+        XCTAssertEqual(EdgeBack.act(pageTakes: false, ready: false, canGoBack: false), .close)
+    }
+
+    func testTheQuestionOnlyReadsTheAnswer() {
+        XCTAssertTrue(EdgeBack.ask.contains("window.__hubBack.usable()"))
+        for bad in ["postMessage", "Capacitor", "messageHandlers", "webkit"] { XCTAssertFalse(EdgeBack.ask.contains(bad), bad) }
+    }
+}
