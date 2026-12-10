@@ -3633,7 +3633,7 @@ html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; f
   html.th-clean.sk-now .sk-tabs button:nth-child(2) { background: var(--background); }
   /* "Counts in the list" on (th-clean-counts, set before the first paint too): each word keeps the room of its badge — the gap and a
      badge of two digits for "All", of one for "Now" — so the word does not step aside when the numbers come */
-  html.th-clean.th-clean-counts .sk-tabs button:not(.bar-find)::after { content: ""; flex: none; height: calc(16px * var(--c-rel)); }
+  html.th-clean.th-clean-counts .sk-tabs button::after { content: ""; flex: none; height: calc(16px * var(--c-rel)); }
   html.th-clean.th-clean-counts .sk-tabs button:first-child::after { width: 22px; }
   html.th-clean.th-clean-counts .sk-tabs button:nth-child(2)::after { width: 16px; }
   html.th-clean .sk-sec { display: block; }
