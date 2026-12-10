@@ -30,11 +30,16 @@
 //   {"mclick": "<css>"} — a real left click in the middle of the element: it goes to whatever is on top there (what a person
 //   hits); an element covered by another one at its middle is a step error ("hit": what covers it)
 //   "clicks": 3 — a double or triple click there (each press with its click count, as a person clicks)
-//   {"tap": "<css>"} — the same with a finger tap (touch stays on, as after "press")
+//   {"tap": "<css>"} — the same with a finger tap (touch stays on, as after "press"); "left": N — N px from the element's left edge, not its middle
 //   {"mdown": "<css>"} — a real left press in the middle of the element, held (the :active state); {"drop": 1} releases it
 //   {"rclick": "<css>"} — right click   {"press": "<css>", "ms": 650} — long finger press (touch)
+//   {"motion": "reduce"} — the system asks for no animation (prefers-reduced-motion); "no-preference" — as usual
 //   {"touch": true} — the page as on a touch screen (pointer: coarse, hover: none); false — the mouse again
-//   {"swipe": [x0, y0, x1, y1]} — a finger drag from one point to another (touch stays on); the same point twice — a tap there
+//   {"swipe": [x0, y0, x1, y1]} — a finger drag from one point to another (touch stays on); the same point twice — a tap there;
+//   "hold": true — the finger stays down at the end (look at the page mid-gesture), {"lift": 1} takes it off, {"cancel": 1} is the system taking it (a call, an edge swipe), {"second": [x, y]} a second finger landing on a held one (the swipe says "fingers": 2); "back": true — the finger goes to the end point and returns to the start before it lifts; "steps": N, "pause": ms
+//   — the moves and the wait between them (a slow drag, 6 and 16 by default)
+//   {"move": [x, y], "steps": N, "gap": ms} — a finger held by a swipe with "hold" goes on to a point; {"clock": ms} — the touch events from here carry
+//   their own time, that many ms apart (0 — off)
 //   {"safe": {"top": 47, "bottom": 34}} — the safe area of a phone with a notch (env(safe-area-inset-*)); {"safe": null} — none
 //   {"cpu": 6} — the page's CPU 6 times slower (as under machine load); 1 — normal, at the end of the steps — by itself
 // Prints a JSON list of results; a step error — exit code 1. A CDP call with no answer within CALL_MS (40 s times
@@ -82,7 +87,9 @@ ws.onmessage = (m) => {
 fuse = timedOut("the tab's socket");
 await new Promise((r) => (ws.onopen = r));
 clearTimeout(fuse);
+let clock = null;   // {"clock": ms}: the touch events that follow carry their own time, that many ms apart
 const send = (method, params = {}) => new Promise((r) => {
+  if (clock && method === "Input.dispatchTouchEvent") params = { ...params, timestamp: (clock.t += clock.dt / 1000) };
   const i = ++id, fuse = timedOut(method);
   calling = method;
   wait.set(i, (d) => { clearTimeout(fuse); calling = ""; r(d); });
@@ -105,7 +112,8 @@ const text = async () => (await js("document.querySelector('main') ? document.qu
 const spot = (sel, f = 0.5, show = false) => js(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n) return null;
   ${show ? "n.scrollIntoView({ block: 'nearest' });" : ""} const r = n.getBoundingClientRect(); return [r.left + Math.min(40, r.width / 2), r.top + r.height * ${f}]; })()`);
 const fail = (what) => { out.push({ ...what, ok: false }); console.log(JSON.stringify(out)); process.exit(1); };
-let held = null, window_ = null, finger = null;   // window_: what a "size" step set
+let lastTouch = null;   // where a held finger stands (a "second" finger lands next to it)
+let held = null, window_ = null;   // window_: what a "size" step set
 for (const [n, s] of JSON.parse(stepsJson).entries()) {
   at = `step ${n + 1}: ${JSON.stringify(s).slice(0, 160)}`;
   if (s.sleep) {
@@ -250,7 +258,7 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
   } else if (s.mclick || s.tap) {
     const sel = s.mclick || s.tap;
     const a = await js(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n) return null; n.scrollIntoView({ block: "nearest" });
-      const r = n.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, h = document.elementFromPoint(x, y);
+      const r = n.getBoundingClientRect(), x = r.left + ${s.left ?? "r.width / 2"}, y = r.top + r.height / 2, h = document.elementFromPoint(x, y);
       return [x, y, h ? h.tagName.toLowerCase() + "." + [...h.classList].join(".") : null, h === n || n.contains(h)]; })()`);
     if (!a || !a[3]) fail({ [s.mclick ? "mclick" : "tap"]: sel, hit: a && a[2] });   // not found, or covered by another element
     if (s.tap) {
@@ -292,47 +300,48 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     await sleep(80);
     out.push({ press: s.press });
   } else if (s.swipe) {
-    const [x0, y0, x1, y1] = s.swipe;
-    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    const [x0, y0, x1, y1] = s.swipe, n = s.steps || 6;
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: s.fingers || 1 });
     await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y: y0 }] });
-    for (let k = 1; k <= 6; k++) {
-      await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + (x1 - x0) * k / 6, y: y0 + (y1 - y0) * k / 6 }] });
-      await sleep(16);
+    for (let k = 1; k <= n; k++) {
+      await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + (x1 - x0) * k / n, y: y0 + (y1 - y0) * k / n }] });
+      await sleep(s.pause ?? 16);
     }
-    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    for (let k = n - 1; s.back && k >= 0; k--) {   // "back": the finger returns to where it started before it lifts
+      await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + (x1 - x0) * k / n, y: y0 + (y1 - y0) * k / n }] });
+      await sleep(s.pause ?? 16);
+    }
+    if (!s.hold) await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    else lastTouch = { x: x1, y: y1 };
     await sleep(120);
     out.push({ swipe: s.swipe });
-  } else if (s.media) {   // {"media": {"prefers-reduced-motion": "reduce"}}: the page's media features (the colour scheme stays light) until the next call
-    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" },
-      ...Object.entries(s.media).map(([name, value]) => ({ name, value }))] });
-    out.push({ media: s.media });
-  } else if (s.fdown || s.fmove || s.fup) {
-    // one finger kept between steps (a test looks at the page while it is held): down at [x, y], move to [x, y] in `steps`
-    // moves `gap` ms apart, up. With "dt" on the touch-down the events carry their own clock (dt ms apart, whatever the
-    // machine does between them): a flick without the wall clock
-    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
-    const stamp = () => {
-      if (!finger?.dt) return {};
-      finger.t += finger.dt / 1000;
-      return { timestamp: finger.t };
-    };
-    if (s.fdown) {
-      finger = { x: s.fdown[0], y: s.fdown[1], dt: s.dt || 0, t: Date.now() / 1000 };
-      await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: finger.x, y: finger.y }], ...stamp() });
-    } else if (s.fmove) {
-      if (!finger) fail({ fmove: "no finger down" });
-      const [x1, y1] = s.fmove, n = s.steps || 6, x0 = finger.x, y0 = finger.y;
-      for (let k = 1; k <= n; k++) {
-        await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + (x1 - x0) * k / n, y: y0 + (y1 - y0) * k / n }], ...stamp() });
-        await sleep(s.gap ?? 16);
-      }
-      finger.x = x1;
-      finger.y = y1;
-    } else {
-      await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], ...stamp() });
-      finger = null;
+  } else if (s.second) {
+    await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...lastTouch, id: 0 }, { x: s.second[0], y: s.second[1], id: 1 }] });
+    await sleep(120);
+    out.push({ second: s.second });
+  } else if (s.motion) {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }, { name: "prefers-reduced-motion", value: s.motion }] });
+    out.push({ motion: s.motion });
+  } else if (s.move) {   // a held finger goes on from where it stands to [x, y] in `steps` moves `gap` ms apart (a swipe with "hold" put it there)
+    if (!lastTouch) fail({ move: s.move, why: "no finger down" });
+    const [x1, y1] = s.move, n = s.steps || 6, { x: x0, y: y0 } = lastTouch;
+    for (let k = 1; k <= n; k++) {
+      await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + (x1 - x0) * k / n, y: y0 + (y1 - y0) * k / n }] });
+      await sleep(s.gap ?? 16);
     }
-    out.push({ finger: s.fdown || s.fmove || "up" });
+    lastTouch = { x: x1, y: y1 };
+    out.push({ move: s.move });
+  } else if (s.clock !== undefined) {   // {"clock": 8}: the touch events from here on are 8 ms apart on their own clock, whatever the machine does between them (a flick without the wall clock); 0 — as they come
+    clock = s.clock ? { dt: s.clock, t: Date.now() / 1000 } : null;
+    out.push({ clock: s.clock });
+  } else if (s.lift) {
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(120);
+    out.push({ lift: true });
+  } else if (s.cancel) {
+    await send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    await sleep(120);
+    out.push({ cancel: true });
   } else if (s.safe !== undefined) {
     const k = s.safe || {};
     await send("Emulation.setSafeAreaInsetsOverride", { insets: { top: k.top || 0, bottom: k.bottom || 0, left: k.left || 0, right: k.right || 0 } });

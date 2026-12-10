@@ -7,11 +7,14 @@
 //   - let go past the half, or with a quick flick, and the screen goes away on its own; let go earlier and it comes back.
 //     The rest of the way takes as long as it has left to go, never more than SETTLE ms, on a decelerating curve
 //   - "reduce motion": nothing moves; a swipe from the edge past a short distance simply goes back
+//   - going back leaves no entry in the history: when the entry before this one is where it goes, the history steps back,
+//     else the address is replaced (a system back from the list then does not return to the chat it came from)
 //   - only in the phone app (html.in-app), only on a narrow screen: a browser keeps its own back, and there is one gesture
 //     of the system there
 //
-// The app asks the page whether a back is there (window.__hubBack.usable()) and leaves the edge to the page when it is;
-// an app of an earlier version, a page of an earlier hub (no answer): the app's own back works as it did.
+// The app asks the page whether it takes the swipe that has begun at a point (window.__hubBack.usable(x, y)) and leaves it to
+// the page where the page has its strip; an app of an earlier version, a page of an earlier hub (no answer), the places the
+// strip does not stand over (the header, the field): the app's own back works as it did.
 const root = document.documentElement;
 const narrowQuery = matchMedia("(max-width: 760px)");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -35,6 +38,28 @@ const sign = () => (getComputedStyle(root).direction === "rtl" ? -1 : 1);
 const inApp = () => root.classList.contains("in-app");
 const covered = () => !!document.querySelector("dialog[open], .lightbox:not([hidden]), .msg-menu");
 const usable = () => inApp() && narrowQuery.matches && !!target() && !covered();
+
+// ---- the history
+// An entry the page opened by a new address remembers the address it was opened from (history.state.sbFrom). A back that
+// leads to exactly that steps the history back; any other goes by replacing the entry. Either way the system's own back from
+// the screen it lands on does not bring the screen just left back, and the window can be closed.
+const hashOf = (url) => { try { return new URL(url).hash; } catch { return ""; } };
+const marked = () => history.state && typeof history.state === "object" ? history.state : {};
+const mark = (from) => history.replaceState({ ...marked(), sbFrom: from }, "");
+let replacing = null;   // a replace of ours that is on its way: the entry keeps where its predecessor was opened from
+if (marked().sbFrom === undefined) mark(null);
+addEventListener("hashchange", (e) => {
+  if (replacing) { mark(replacing.from); replacing = null; }
+  else if (marked().sbFrom === undefined) mark(hashOf(e.oldURL));   // a new entry (a traversal brings one that is marked already)
+});
+
+// go to `to` and leave no entry of this screen behind
+function leave(to) {
+  if (location.hash === to) return;
+  if (marked().sbFrom === to) { history.back(); return; }
+  replacing = { from: marked().sbFrom ?? null };
+  location.replace(to);
+}
 
 function parts() {
   const app = $("app");
@@ -101,7 +126,7 @@ function finish(end, done) {
   const out = () => { if (over) return; over = true; clear(); done?.(true); };
   addEventListener("hashchange", () => setTimeout(out, 0), { once: true });
   setTimeout(out, 400);   // the address was already that one: no event
-  if (location.hash !== r.to) location.hash = r.to; else out();
+  if (location.hash !== r.to) leave(r.to); else out();
 }
 
 // ---- the finger
@@ -115,14 +140,23 @@ function speed(was, now) {
   return last.dx > old.dx ? Infinity : 0;   // the moves came in one instant
 }
 
-// The edge is a strip of its own (css/base.css .sb-edge): the browser scrolls it up and down only (touch-action: pan-y), so a
-// finger that goes across it is the page's whole way, as pointer events, with no listener on the page that waits to be
-// told no (it would hold every scroll of every screen until the script answered). It stands over the chat down to the
-// field, and over a section of Settings to the bottom; anywhere else on the screen the page is as it was.
-let edge = null;
+// The edge is a strip of its own (css/base.css .sb-edge): the browser takes no pan from it (touch-action: none), so a finger
+// that goes across it is the page's whole way, as pointer events, with no listener on the page that waits to be told no (it
+// would hold every scroll of every screen until the script answered). A finger that goes up or down from it is not lost: the
+// strip hands the scroll to the feed that lies beside it (scrollBeside). It stands over the chat from under its header down
+// to the field (the header's "‹" keeps its taps), and over a section of Settings the same; anywhere else the page is as it was.
+let edge = null, watched = [], sized = null;
 function fit() {
-  const dock = document.querySelector("main > .dock");
+  const head = document.querySelector("main > .head"), dock = document.querySelector("main > .dock");
+  edge.style.top = `${head ? Math.max(0, head.getBoundingClientRect().bottom) : 0}px`;
   edge.style.bottom = `${dock ? Math.max(0, innerHeight - dock.getBoundingClientRect().top) : 0}px`;
+  // the header wraps, the field grows with its text, a quote, the chips: the strip follows their size
+  const now = [head, dock].filter(Boolean);
+  if (now.length === watched.length && now.every((n, i) => n === watched[i])) return;
+  sized ??= new ResizeObserver(() => { if (edge && !edge.hidden) fit(); });
+  sized.disconnect();
+  watched = now;
+  for (const n of now) sized.observe(n);
 }
 // called after each redraw of the page: the strip stands only where a back is
 export function syncSwipeBack() {
@@ -134,25 +168,74 @@ export function syncSwipeBack() {
 }
 addEventListener("resize", () => { if (edge && !edge.hidden) fit(); });
 
+// does the page take an edge swipe that began at this point (the app asks; no point: a back from anywhere, as the system's)
+function takes(x, y) {
+  if (!usable()) return false;
+  if (typeof x !== "number" || typeof y !== "number") return true;
+  if (!edge || edge.hidden) return false;
+  const r = edge.getBoundingClientRect(), slack = 12;   // the app's start point is read after the finger moved a little
+  return x >= r.left - slack && x <= r.right + slack && y >= r.top && y <= r.bottom;
+}
+
+// what scrolls beside the strip: the first thing under a point just inside it that has more to show up or down
+function scrollerBeside() {
+  const r = edge.getBoundingClientRect(), x = sign() < 0 ? r.left - 4 : r.right + 4, y = (r.top + r.bottom) / 2;
+  for (const n of document.elementsFromPoint(x, y)) {
+    for (let e = n; e && e !== root; e = e.parentElement) {
+      const o = getComputedStyle(e).overflowY;
+      if ((o === "auto" || o === "scroll") && e.scrollHeight > e.clientHeight + 1) return e;
+    }
+  }
+  return null;
+}
+
+let flinging = 0;   // the frame of a scroll that goes on after the finger left
+function fling(box, v) {   // v px/ms (scrollTop's direction); it slows as a finger's own scroll does
+  let last = performance.now();
+  const step = (t) => {
+    const dt = t - last, was = box.scrollTop;
+    last = t;
+    box.scrollTop = was + v * dt;
+    v *= 0.998 ** dt;
+    flinging = Math.abs(v) > 0.05 && box.scrollTop !== was ? requestAnimationFrame(step) : 0;
+  };
+  flinging = requestAnimationFrame(step);
+}
+
 function build() {
   const n = document.createElement("div");
   n.className = "sb-edge";
   n.setAttribute("aria-hidden", "true");
   n.addEventListener("pointerdown", (e) => {
     g = null;
+    cancelAnimationFrame(flinging);
     if (busy || e.pointerType !== "touch" || !e.isPrimary) return;
     n.setPointerCapture(e.pointerId);
-    g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, rtl: sign() < 0, samples: [{ t: e.timeStamp, dx: 0 }], mode: "wait" };
+    g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, y: e.clientY, rtl: sign() < 0, samples: [{ t: e.timeStamp, dx: 0 }], mode: "wait" };
   });
   n.addEventListener("pointermove", (e) => {
     if (!g || g.mode === "no" || e.pointerId !== g.id) return;
     const dx = (g.rtl ? g.x0 - e.clientX : e.clientX - g.x0), dy = e.clientY - g.y0;
     if (g.mode === "wait") {
       if (Math.hypot(dx, dy) < SLOP) return;
-      // up and down, or back toward the edge: not a back
-      if (dx <= 0 || Math.abs(dx) < Math.abs(dy) * 1.2) { g.mode = "no"; return; }
-      g.mode = "drag";
-      if (!reduced.matches && !start()) { g.mode = "no"; return; }
+      if (dx > 0 && Math.abs(dx) >= Math.abs(dy) * 1.2) {
+        g.mode = "drag";
+        if (!reduced.matches && !start()) { g.mode = "no"; return; }
+      } else if (dx <= 0 && Math.abs(dx) > Math.abs(dy)) {
+        g.mode = "no";   // back toward the edge
+        return;
+      } else {   // up or down: the feed beside scrolls
+        g.mode = "scroll";
+        g.box = scrollerBeside();
+        g.samples = [{ t: e.timeStamp, dx: 0, y: e.clientY }];
+      }
+    }
+    if (g.mode === "scroll") {
+      if (g.box) g.box.scrollTop -= e.clientY - g.y;
+      g.y = e.clientY;
+      g.samples.push({ t: e.timeStamp, y: e.clientY });
+      if (g.samples.length > 20) g.samples.shift();
+      return;
     }
     g.samples.push({ t: e.timeStamp, dx });
     if (g.samples.length > 20) g.samples.shift();
@@ -163,11 +246,16 @@ function build() {
     const was = g;
     if (!was || e.pointerId !== was.id) return;
     g = null;
+    if (was.mode === "scroll") {
+      const s = was.samples, last = s[s.length - 1], old = s.find((p) => last.t - p.t <= 100) || s[0];
+      if (was.box && !reduced.matches && e.timeStamp - last.t <= 100 && last.t > old.t) fling(was.box, -(last.y - old.y) / (last.t - old.t));
+      return;
+    }
     if (was.mode !== "drag") return;
     const v = speed(was, e.timeStamp);
     const dx = was.dx || 0;
     if (reduced.matches) {   // nothing moved: a swipe of a few steps goes back
-      if (dx >= 48 || v >= FLICK) { const to = target(); if (to && location.hash !== to) location.hash = to; }
+      if (dx >= 48 || v >= FLICK) { const to = target(); if (to) leave(to); }
       return;
     }
     const p = Math.max(0, Math.min(1, dx / run.W));
@@ -186,10 +274,12 @@ function cancelDrag() {
 
 // ---- the button and the app's own back
 
-// "‹" of a chat or of a section: the same motion without a finger; false — nothing to move here (the caller goes by itself)
+// "‹" of a chat or of a section: the same motion without a finger; false — nothing to move here (the caller goes by itself).
+// Pressed again while the screen is on its way (or a finger pulls it), it does nothing more: true
 export function goBack(to) {
-  if (!usable() || busy || reduced.matches || !to || to !== target() || g?.mode === "drag") return false;
-  if (!start()) return false;
+  if (busy || run) return true;
+  if (!usable() || !to || to !== target()) return false;
+  if (reduced.matches || !start()) { leave(to); return true; }
   place(0);
   settle(0, 1);
   return true;
@@ -197,15 +287,25 @@ export function goBack(to) {
 
 // the app's back (a system gesture the page does not see): started(side) → pulled(p) → ended(true|false); ended(true) goes
 // back as the button does. `side` is the edge the system's gesture came from: 1 the left, -1 the right (it is the direction
-// the screen goes, whatever the page's own). Each answers whether the page took it (false: the app does what it did before)
+// the screen goes, whatever the page's own). Each answers whether the page took it (false: the app does what it did before).
+// A gesture that begins while the screen is still on its way from the one before is taken and ignored to its end: the app
+// must not take it for a back of its own and leave
+let ignoring = false;
 window.__hubBack = {
-  usable,
+  usable: takes,
   started(side) {
-    if (!usable() || busy || reduced.matches || run) return false;
+    if (busy || run) { ignoring = true; return true; }
+    if (!usable() || reduced.matches) return false;
     return !!start(side < 0 ? -1 : side > 0 ? 1 : sign()) && (place(0), true);
   },
-  pulled(p) { if (!run || busy) return false; place(Math.max(0, Math.min(1, Number(p) || 0))); return true; },
+  pulled(p) {
+    if (ignoring) return true;
+    if (!run || busy) return false;
+    place(Math.max(0, Math.min(1, Number(p) || 0)));
+    return true;
+  },
   ended(go, p) {
+    if (ignoring) { ignoring = false; return true; }
     if (!run || busy) return false;
     const at = Math.max(0, Math.min(1, Number(p) || 0));
     settle(at, go ? 1 : 0);
@@ -213,6 +313,7 @@ window.__hubBack = {
   },
   // a back with nothing before it (the keyboard's, the button): the button's motion
   back() {
+    if (busy || run) return true;
     const to = target();
     return !!to && goBack(to);
   },
