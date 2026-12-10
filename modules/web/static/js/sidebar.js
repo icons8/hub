@@ -885,7 +885,7 @@ function buildList() {
   placeNodes($("slot-sidebar-header"), slotNodes("sidebar.header"));   // in the search row, on the right before ☰
   placeNodes($("slot-sidebar-top"), slotNodes("sidebar.top"));   // plugin slots (ext.js)
   account();   // "Settings" is the first item of the ☰ menu (index.html, api.js), the flame is on it and on ☰; before navMenu: the ☰ mark
-  navMenu([awayNav(), scheduleNav(), ...extNavs(), ...slotNodes("sidebar.nav")]);
+  navMenu([...navOrder(awayNav(), scheduleNav(), extNavs()), ...slotNodes("sidebar.nav")]);
   // plugin tiles sit above the search row and earlier in the markup: Tab follows the visual order in every browser (1.30);
   // nodes stay in place — a focused button doesn't lose focus on a new snapshot
   placeNodes($("slot-sidebar-tiles"), slotNodes("sidebar.tiles"));
@@ -1022,6 +1022,7 @@ function buildList() {
   tabSignal();
   starCard();   // "Star on GitHub" over ☰ and the limits, after the hub's first answer
   placeNodes($("aside-foot"), [...slotNodes("sidebar.footer"), stateCounts()]);   // plugin nodes stay in place: a field in the footer keeps focus
+  footEmpty();
   if (list.scrollTop !== keep) list.scrollTop = keep;   // once more after the footer plugins: they may reorder the rows
 }
 
@@ -1030,16 +1031,24 @@ function buildList() {
 // items are live nodes (captions, plugin icons), which is why this is not menu.js with its text items; the behavior is
 // the same: arrows, Esc and a click outside close it, Tab moves on and closes it, focus survives a redraw (a snapshot
 // rebuilds the items even while the menu is open)
+// the sections' order: "Away", "Schedule", the plugins' views; the app's sheet (html.hub-row) has the layout's order instead —
+// "Flow", "Schedule", "Away", "Spending", then the other views
+function navOrder(away, schedule, views) {
+  if (!document.documentElement.classList.contains("hub-row")) return [away, schedule, ...views];
+  const of = (id) => views.filter((b) => b.dataset.view === id);
+  return [...of("flow"), schedule, away, ...of("usage"), ...views.filter((b) => b.dataset.view !== "flow" && b.dataset.view !== "usage")];
+}
 const NAV = ".srow.nav, a[href]";   // a section item: choosing it closes the menu; other plugin buttons in the slot don't
 const navItems = () => [...$("nav-extra").querySelectorAll("button, a[href], [tabindex]")];
 function navMenu(nodes) {
   const b = $("navmenu"), box = $("nav-extra");
   const at = box.contains(document.activeElement) ? navItems().indexOf(document.activeElement) : -1;
-  // "Settings" (#conn) is the permanent first item. Items are the same nodes across snapshots (ext.js, schedule.js,
-  // plugin slots): they are put in place, not recreated — an item under the mouse keeps its hover and animation
-  // (and "Hubs", only in a phone app's window that takes it — html.app-switch, first-paint.js — just under it: the window's way to
-  // its list of hubs, a link it takes (LinkPolicy hub-app:hubs); no such node anywhere else)
-  if (document.documentElement.classList.contains("app-switch") && !document.documentElement.classList.contains("hub-row") && !$("app-hubs")) {
+  // "Settings" (#conn) is the permanent first item — the last one, under a line, in the app's sheet (html.hub-row). Items are
+  // the same nodes across snapshots (ext.js, schedule.js, plugin slots): they are put in place, not recreated — an item under
+  // the mouse keeps its hover and animation. "Hubs", only in a phone app's window that takes it (html.app-switch,
+  // first-paint.js), stands next to "Settings": the window's way to its list of hubs (removing one, "by address"), a link it
+  // takes (LinkPolicy hub-app:hubs); no such node anywhere else
+  if (document.documentElement.classList.contains("app-switch") && !$("app-hubs")) {
     const a = el("a", "srow nav");
     a.id = "app-hubs";
     a.href = "hub-app:hubs";
@@ -1049,12 +1058,15 @@ function navMenu(nodes) {
     a.append(glyph, txt);
     $("conn").after(a);
   }
+  const sheet = document.documentElement.classList.contains("hub-row"), hubs = $("app-hubs");
+  if (hubs && hubs.dataset.icon !== (sheet ? "link" : "back")) {   // in the sheet the link sign of Settings' "Linked hubs" (the layout)
+    hubs.dataset.icon = sheet ? "link" : "back";
+    hubs.querySelector(".glyph").replaceChildren(icon(hubs.dataset.icon));
+  }
   const conn = [...box.children].filter((n) => n.id === "conn" || n.id === "app-hubs");
-  // the app's sheet (html.hub-row) has the sections first and "Settings" last, under a line, as the layout
-  // (no "Hubs" in it: the hubs are in "Hub ▾" at the top of the list)
-  const want = document.documentElement.classList.contains("hub-row")
-    ? [...nodes, ...conn.filter((n) => n.id === "conn")]
-    : [...["conn", "app-hubs"].map((id) => conn.find((n) => n.id === id)).filter(Boolean), ...nodes];
+  // the app's sheet: the sections first, then under a line "Hubs" and "Settings" (the owner's q778888: "Hubs" stays in ☰)
+  const pick = (...ids) => ids.map((id) => conn.find((n) => n.id === id)).filter(Boolean);
+  const want = sheet ? [...nodes, ...pick("app-hubs", "conn")] : [...pick("conn", "app-hubs"), ...nodes];
   for (const n of [...box.children]) if (!want.includes(n)) n.remove();
   want.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });
   if (at >= 0) navItems()[Math.min(at, navItems().length - 1)]?.focus({ preventScroll: true });
@@ -1063,7 +1075,7 @@ function navMenu(nodes) {
   b.setAttribute("aria-current", String(!!box.querySelector('.srow.nav[aria-current="true"]')));
   if (b.dataset.bound) return;
   b.dataset.bound = "1";
-  b.addEventListener("click", () => {
+  b.addEventListener("click", (e) => {
     if (!box.hidden) return shutNav(false);
     const row = b.closest(".search-row");
     if (row) {   // below the search row and not lower than the panel
@@ -1073,7 +1085,10 @@ function navMenu(nodes) {
     } else box.style.top = box.style.maxHeight = "";   // the app's ☰ in the "Hub ▾" row: a sheet from below (base.css)
     box.hidden = false;
     b.setAttribute("aria-expanded", "true");
-    navItems()[0]?.focus({ preventScroll: true });
+    // the app's sheet opened by a tap (a click with a count) takes the focus itself, with no ring on an item (the layout);
+    // from the keyboard (Enter, Space: no count) the first item gets it, as before
+    if (!row && e.detail > 0) { box.tabIndex = -1; box.focus({ preventScroll: true }); }
+    else navItems()[0]?.focus({ preventScroll: true });
   });
   box.addEventListener("click", (e) => { if (e.target.closest(NAV)) shutNav(true); });   // a section was chosen
   box.addEventListener("keydown", (e) => {
@@ -1223,6 +1238,26 @@ function queuePausedStrip() {
 }
 
 // footer: states as words and numbers, with the same sign as in the list (color is not the only signal); zero counts are not shown
+// A plugin's footer node with nothing to show — no text, no picture or control, a bare wrapper or a space — is marked
+// data-empty: the app's list headed by "Hub ▾" keeps no bottom row for it (base.css html.hub-row). Plugins draw into their
+// nodes after the list is built, so the marks follow the footer's changes too
+const SHOWS = "img, svg, canvas, video, input, button, select, textarea, iframe, [role]";
+let footWatch = null;
+function footEmpty() {
+  const foot = $("aside-foot");
+  if (!foot) return;
+  if (footWatch?.foot !== foot) {
+    footWatch?.mo.disconnect();
+    const mo = new MutationObserver(() => footEmpty());
+    mo.observe(foot, { childList: true, characterData: true, subtree: true });
+    footWatch = { foot, mo };
+  }
+  for (const s of foot.querySelectorAll(":scope > .slot")) {
+    const none = !s.textContent.trim() && !s.querySelector(SHOWS);
+    if (s.hasAttribute("data-empty") !== none) s.toggleAttribute("data-empty", none);
+  }
+}
+
 function stateCounts() {
   const sess = S.snap.sessions;
   // every session is counted exactly once, the sum is the number of sessions; an unknown or empty status counts as idle

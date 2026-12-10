@@ -1341,14 +1341,16 @@ export default function register(hub, core = {}) {
   const topFit = () => {
     const row = document.getElementById("hub-switch-row"), end = document.getElementById("hub-switch-end");
     const b = document.getElementById("hub-switch"), nm = b?.querySelector(".nm");
-    if (!row || !end || !nm) return;
-    if (!on()) {   // another theme: none of the fit stays on the core's nodes
+    const unwatch = () => { fitWatch?.ro.disconnect(); fitWatch?.mo.disconnect(); fitWatch?.scale.disconnect(); fitWatch = null; };
+    if (!row || !end || !nm) { unwatch(); return; }   // the row went: nothing left to watch
+    if (!on()) {   // another theme: none of the fit stays on the core's nodes, and nothing watches them
+      unwatch();
       b.style.minWidth = b.style.maxWidth = "";
       end.classList.remove("fit");
       return;
     }
     if (fitWatch?.row !== row) {   // a new row (the core built it again): watch its width, the name in it and the text step
-      fitWatch?.ro.disconnect(); fitWatch?.mo.disconnect(); fitWatch?.scale.disconnect();
+      unwatch();
       const ro = new ResizeObserver(() => topFit()), mo = new MutationObserver(() => topFit());
       ro.observe(row);
       mo.observe(nm, { childList: true, characterData: true, subtree: true });
@@ -1432,6 +1434,7 @@ export default function register(hub, core = {}) {
         topFit();
         return;
       }
+      if (fitWatch) topFit();   // the row went (the channel, the page left the app): its watchers go with it
       if (on() && hasEngineLines(snap)) { usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = ""; engineLines(root, snap); return; }
       if (!usageBars()) { usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = ""; limitsLine(root, snap); return; }
       if (snap !== usage.snap) { usage.snap = snap; usage.at = snap ? Date.now() : 0; }
