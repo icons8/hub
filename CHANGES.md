@@ -183,6 +183,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   (the chosen one pressed, the room for the counts kept) and work once the list has come; ☰, the chat's header and field
   stay live, and the rows take the plates' place without moving. A computer and Classic are unchanged.
   Nothing to enable: reload the page — thanks: @kalimullin (PR #125)
+- Clean, the dark scheme: the message field is one step lighter than the feed and has no border (before, it was the feed's
+  own color and its edge showed only by the shadow). The light scheme and Classic are unchanged. Nothing to enable: reload
+  the page — thanks: @kalimullin (PR #124)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
