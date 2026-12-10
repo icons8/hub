@@ -97,6 +97,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   under the red dot keeps the button's own label, the placeholder's room is measured again when the bottom row changes. The
   hint of "Detailed session list" now says that on a phone it is always on. Nothing to enable: reload the page — thanks:
   @kalimullin (PR #109)
+- The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
+  chips under it; the hub's name with ▾ heads the list and opens the app's menu of hubs and "Add a hub". The app's own strip
+  goes once both the hub and the app are updated (iOS 17.4 and later; Android with the WebView's message listener); with an
+  older hub or app it stays as it was. A browser sees nothing new. Nothing to enable: update the hub and the app — thanks:
+  @kalimullin (PR #99)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
