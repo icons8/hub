@@ -36,6 +36,7 @@
 //   {"touch": true} — the page as on a touch screen (pointer: coarse, hover: none); false — the mouse again
 //   {"swipe": [x0, y0, x1, y1]} — a finger drag from one point to another (touch stays on); the same point twice — a tap there
 //   {"safe": {"top": 47, "bottom": 34}} — the safe area of a phone with a notch (env(safe-area-inset-*)); {"safe": null} — none
+//   {"reduce": true} — "reduce motion" on (the page's prefers-reduced-motion); false — off again
 //   {"cpu": 6} — the page's CPU 6 times slower (as under machine load); 1 — normal, at the end of the steps — by itself
 // Prints a JSON list of results; a step error — exit code 1. A CDP call with no answer within CALL_MS (40 s times
 // HUB_TEST_SLOW above 1; env HUB_TEST_CDP_CALL_MS — another limit) is an error "timed out waiting for <method>" — exit
@@ -130,6 +131,10 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     await send("Page.addScriptToEvaluateOnNewDocument", { source: Object.entries(s.local).map(([k, v]) =>
       `try { localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)}) } catch {}`).join(";") });
     out.push({ local: Object.keys(s.local) });
+  } else if (s.reduce !== undefined) {   // {"reduce": true} — "reduce motion" as set in the system; false — as it was
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: s.scheme || "light" },
+      { name: "prefers-reduced-motion", value: s.reduce ? "reduce" : "no-preference" }] });
+    out.push({ reduce: !!s.reduce });
   } else if (s.size) {   // {"size": [951, 669], "fold": {"orientation": "vertical", "offset": 456, "maskLength": 40}}
     window_ = { width: s.size[0], height: s.size[1], deviceScaleFactor: 1, mobile: false, ...(s.fold ? { displayFeature: s.fold } : {}) };
     await send("Emulation.setDeviceMetricsOverride", window_);
