@@ -34,4 +34,18 @@ class PageProbeTest {
         assertEquals(PageProbe.Steps(strip = null, waits = false), PageProbe.steps("0,false,", loading = true, hubs = 1, listener = true))
         assertEquals(PageProbe.Steps(strip = null, waits = false), PageProbe.steps(null, loading = true, hubs = 1, listener = true))
     }
+
+    @Test
+    fun withOneHubThePagesSwitcherMarkDoesNotTakeTheStripAway() {
+        // one hub: the page draws no switcher of its own (nothing to switch to), so its mark alone decides nothing — "Hubs"
+        // in ☰ does, as on a page without the mark
+        assertEquals(PageProbe.Steps(strip = false, waits = true), PageProbe.steps("12,false,page", loading = true, hubs = 1, listener = true))
+        assertEquals(PageProbe.Steps(strip = true, waits = true), PageProbe.steps("12,true,page", loading = true, hubs = 1, listener = true))
+    }
+
+    @Test
+    fun withSeveralHubsThePagesSwitcherDecidesNotHubsInTheMenu() {
+        assertEquals(PageProbe.Steps(strip = true, waits = true), PageProbe.steps("12,true,page", loading = true, hubs = 2, listener = true))
+        assertEquals(PageProbe.Steps(strip = false, waits = true), PageProbe.steps("12,true,", loading = true, hubs = 2, listener = true))
+    }
 }

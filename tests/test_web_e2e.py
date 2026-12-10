@@ -29229,7 +29229,7 @@ class CleanTheme(PageInChrome):
                     self.assertTrue(hit, t)   # the table's left end is drawn, the folded box does not clip it
     # the app's channel for its menu of hubs (iOS webkit.messageHandlers, Android a listener of the same name): the test's
     # own, keeping what the page sent
-    APP_CHANNEL = ("window.__sent = []; window.__hubAppName = 'Home hub';"
+    APP_CHANNEL = ("window.__sent = []; window.__hubAppName = 'Home hub'; window.__hubAppHubs = 2;"
                    " window.webkit = { messageHandlers: { hubSwitch: { postMessage: (m) => window.__sent.push(m) } } };")
     ONE_BAR = ("JSON.stringify((() => { const b = document.getElementById('hub-switch'), h = document.querySelector('main > .head'),"
                " n = h && h.querySelector(':scope > .head-name > h2'), sub = h && h.querySelector(':scope > .head-name > .head-sub'),"
@@ -29289,6 +29289,28 @@ class CleanTheme(PageInChrome):
                 self.assertEqual(len(sent), 1, sent)
                 box = json.loads(sent[0])
                 self.assertEqual([box["x"], box["y"], box["w"], box["h"]], rect)
+
+    def test_in_the_phone_app_the_hub_switcher_heads_the_list_only_with_two_hubs_or_more(self):
+        # the owner (10.12): with one hub the list has no "Hub ▾" (nothing to switch to; "Hubs" in ☰ leaves for the app's
+        # list, as on main); with two or more it heads the list instead of the app's strip. The number comes from the app
+        # (__hubAppHubs), the page does not guess it; an app without the channel (an earlier one) gets no button at all
+        probe = ("JSON.stringify({ button: !!document.getElementById('hub-switch'),"
+                 " hubs: !!document.getElementById('app-hubs') })")
+        listed = {"until": "!!document.querySelector('#list .srow')", "ms": 8000}
+        chan = " window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        cases = (("one hub, the channel", "window.__hubAppHubs = 1;" + chan, False),
+                 ("two hubs, the channel", "window.__hubAppHubs = 2;" + chan, True),
+                 ("two hubs, no channel", "window.__hubAppHubs = 2;", False),
+                 ("the channel, no number", chan, False))
+        for what, script, shown in cases:
+            with self.subTest(case=what):
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + script},
+                                listed, {"sleep": 300}, {"eval": "document.getElementById('navmenu').click(), 1"}, {"sleep": 300},
+                                {"eval": probe})
+                self.assertTrue(got[-5]["until"], got)
+                self.assertEqual(json.loads(got[-1]["eval"]), {"button": shown, "hubs": True}, what)
 
     def test_in_the_phone_app_the_line_under_a_chats_header_stands_under_the_bar(self):
         # the review of the one bar: a session with a line under its header (.head-meta: background work, a direction's
