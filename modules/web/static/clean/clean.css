@@ -371,7 +371,6 @@ html.th-clean .active-bar { margin: 0 12px; padding: 2px; gap: 2px; height: 36px
    so the list does not move without one and two strips do not get a double gap between them */
 html.th-clean .active-bar:has(~ .away-strip:not([hidden])) { margin-bottom: 8px; }
 @media (max-width: 760px) { html.th-clean .active-bar:has(~ .connection-side.on) { margin-bottom: 8px; } }
-html.th-clean .active-bar .bar-find { display: none; }   /* the phone app's magnifier (below, in its media block) */
 html.th-clean .active-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-height: 0;
   padding: 6px 12px; border: 0; border-radius: 6px; font: 500 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); background: transparent; box-shadow: none; }
 @media (hover: hover) and (pointer: fine) {
@@ -2025,7 +2024,7 @@ html.th-clean .pal-reset:disabled { display: none; }
 }
 
 /* ---- keyboard focus: the theme's flat plates have no shadow — the ring is explicit ---- */
-html.th-clean :is(.srow, .active-bar button, .navmenu, .clean-fold, .clean-fold-show, .seg button, .fork-toggle, .sgroup-h, .gmore, .btn, .chat-head, .clean-lim, .cu-bar, .cu-row, .cu-seg, .cu-clock, .cu-acc, .cu-accbtn, .clean-x, .linkbtn, .gpop-i, .md .code-copy, .board-card, .composer :is(.pchip, .reply-bar) > .x):focus-visible {
+html.th-clean :is(.srow, .active-bar button, .find-cancel, .navmenu, .clean-fold, .clean-fold-show, .seg button, .fork-toggle, .sgroup-h, .gmore, .btn, .chat-head, .clean-lim, .cu-bar, .cu-row, .cu-seg, .cu-clock, .cu-acc, .cu-accbtn, .clean-x, .linkbtn, .gpop-i, .md .code-copy, .board-card, .composer :is(.pchip, .reply-bar) > .x):focus-visible {
   outline: 2px solid var(--c-ring); outline-offset: 2px; }
 /* the ☰ menu opened with a mouse or a tap: the core focuses its first item ("Settings") from a script, and a browser may count it
    as keyboard focus (Safari does not focus a clicked button; a script focus after typing in a field counts too) — then
@@ -3429,17 +3428,6 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
   /* nothing under the foot but the home bar's own band (the panel's 8 and the foot's 12 + 8 of room were an empty strip of 50 points
      under ☰, measured on a phone: the list loses them for nothing); the foot is 48 high with ☰ and the limits 4 from its edges */
   html.th-clean.in-app aside { padding-bottom: 0; }
-  /* the search field folds to a magnifier at the end of the "All | Now" track (sidebar.js foldFind): the row of 60 the field took
-     is the list's. Pressed, the field is back (html.find-open: text in it, the focus, a view holding it) and the track keeps its two
-     tabs. The row stays as it is while "Waiting for you" or a plugin's icons stand in it. "Waiting for you" stands there only with
-     the "Waiting for you square" ticked: without it the pill is hidden by this theme's CSS, not by its attribute, and the row folds */
-  html.th-clean.in-app:not(.find-open) .active-bar .bar-find { display: inline-flex; flex: none; width: 44px; padding: 0; color: var(--c-t2); }
-  html.th-clean.in-app .active-bar .bar-find .icon { width: 16px; height: 16px; }
-  html.th-clean.in-app:not(.find-open) .search-row .search { display: none; }
-  html.th-clean.in-app:not(.find-open):not(.th-clean-waitbox) .search-row:not(:has(#slot-sidebar-header > *)),
-  html.th-clean.in-app:not(.find-open) .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) { padding-block: 0; }
-  html.th-clean.in-app:not(.find-open):not(.th-clean-waitbox) .search-row:not(:has(#slot-sidebar-header > *)) + .active-bar,
-  html.th-clean.in-app:not(.find-open) .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) + .active-bar { margin-top: 8px; }
   /* the one bar of a chat (base.css): on the shell's ground with a soft line under it; "back", the magnifier and "More" 44 with 24
      icons at the edges, the name 14/20 semibold (the feed's size, not the screen title's serif) above the status and the chips;
      4 above, 4 between, 8 below. Only a chat's header (the one with .head-name): the other views' headers stay as in a browser */
@@ -3454,6 +3442,29 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
   html.th-clean.in-app main > .head:has(> .head-name) > .fs-lupa .icon { width: 24px; height: 24px; }
   html.th-clean.in-app main > .head:has(> .head-name) .menu-wrap > .menu-btn { width: 44px; height: 44px; }
   html.th-clean.in-app main > .head:has(> .head-name) .menu-wrap > .menu-btn::after { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
+  /* the search field is folded away until it is pulled in (js/pullfind.js): a pull down on the list from its top brings it above the
+     tabs, a tap in it opens the search (html.find-open: the hub's name steps aside, "Cancel" stands next to the field, the tabs stay).
+     The row of the field is 0 high at rest and 44 revealed (8 above the field, the tabs' own 8 below it); an ease between the two
+     is a Web Animation of the row's height (.find-anim), the page keeps layout out of css transitions. The row stays as it is while
+     "Waiting for you" or a plugin's icons stand in it: the field is then beside them, nothing moves. "Waiting for you" stands there
+     only with the "Waiting for you square" ticked: without it the pill is hidden by this theme's CSS, not by its attribute, and the
+     row folds (the two selectors below: the row has nothing of the page's own in it, or the pill is hidden by its attribute) */
+  html.th-clean.in-app { --find-row: 44px; }
+  html.th-clean.in-app:not(.find-open, .find-pulled) .search-row:not(.find-anim) .search { display: none; }
+  html.th-clean.in-app:not(.th-clean-waitbox) .search-row:not(:has(#slot-sidebar-header > *)),
+  html.th-clean.in-app .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) { padding-block: 0; align-items: flex-end; }
+  html.th-clean.in-app:not(.th-clean-waitbox) .search-row:not(:has(#slot-sidebar-header > *)) .search,
+  html.th-clean.in-app .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) .search { margin-block: 8px 0; }
+  html.th-clean.in-app:not(.th-clean-waitbox) .search-row:not(:has(#slot-sidebar-header > *)) + .active-bar,
+  html.th-clean.in-app .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) + .active-bar { margin-top: 8px; }
+  html.th-clean.in-app .search-row.find-anim { overflow: hidden; box-sizing: border-box; }
+  html.th-clean.in-app:not(.find-open, .find-pulled) .find-way { display: block; }   /* sr-only (.sr): Tab and the screen reader's way to the folded field */
+  html.th-clean.in-app .search input:is(:focus, :not(:placeholder-shown)) { background: var(--c-fill); box-shadow: none; }   /* the open field is the folded one's gray: the caret and "Cancel" say it is open, no ring */
+  html.th-clean.in-app.find-open .find-cancel { position: relative; display: inline-flex; flex: none; align-items: center; height: 36px; margin-block: 8px 0; padding: 0 4px; border: 0;
+    background: none; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
+  html.th-clean.in-app.find-open .find-cancel::before { content: ""; position: absolute; inset: -4px -8px; }   /* a 44 target round a 36 label */
+  html.th-clean.in-app.find-open .find-cancel:focus-visible { border-radius: 8px; }
+  html.th-clean.in-app.find-open #hub-switch-row { height: 0; overflow: hidden; visibility: hidden; }   /* the hub's name and the limits (the app's list head) */
 }
 
 /* the probe clean.js measures the time's width in: the time's own font, never shown */

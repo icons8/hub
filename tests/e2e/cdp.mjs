@@ -33,8 +33,11 @@
 //   {"tap": "<css>"} — the same with a finger tap (touch stays on, as after "press")
 //   {"mdown": "<css>"} — a real left press in the middle of the element, held (the :active state); {"drop": 1} releases it
 //   {"rclick": "<css>"} — right click   {"press": "<css>", "ms": 650} — long finger press (touch)
+//   {"motion": "reduce"} — the system asks for no animation (prefers-reduced-motion); "no-preference" — as usual
 //   {"touch": true} — the page as on a touch screen (pointer: coarse, hover: none); false — the mouse again
-//   {"swipe": [x0, y0, x1, y1]} — a finger drag from one point to another (touch stays on); the same point twice — a tap there
+//   {"swipe": [x0, y0, x1, y1]} — a finger drag from one point to another (touch stays on); the same point twice — a tap there;
+//   "hold": true — the finger stays down at the end (look at the page mid-gesture), {"lift": 1} takes it off, {"cancel": 1} is the system taking it (a call, an edge swipe), {"second": [x, y]} a second finger landing on a held one (the swipe says "fingers": 2); "back": true — the finger goes to the end point and returns to the start before it lifts; "steps": N, "pause": ms
+//   — the moves and the wait between them (a slow drag, 6 and 16 by default)
 //   {"safe": {"top": 47, "bottom": 34}} — the safe area of a phone with a notch (env(safe-area-inset-*)); {"safe": null} — none
 //   {"cpu": 6} — the page's CPU 6 times slower (as under machine load); 1 — normal, at the end of the steps — by itself
 // Prints a JSON list of results; a step error — exit code 1. A CDP call with no answer within CALL_MS (40 s times
@@ -105,6 +108,7 @@ const text = async () => (await js("document.querySelector('main') ? document.qu
 const spot = (sel, f = 0.5, show = false) => js(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n) return null;
   ${show ? "n.scrollIntoView({ block: 'nearest' });" : ""} const r = n.getBoundingClientRect(); return [r.left + Math.min(40, r.width / 2), r.top + r.height * ${f}]; })()`);
 const fail = (what) => { out.push({ ...what, ok: false }); console.log(JSON.stringify(out)); process.exit(1); };
+let lastTouch = null;   // where a held finger stands (a "second" finger lands next to it)
 let held = null, window_ = null;   // window_: what a "size" step set
 for (const [n, s] of JSON.parse(stepsJson).entries()) {
   at = `step ${n + 1}: ${JSON.stringify(s).slice(0, 160)}`;
@@ -292,16 +296,36 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     await sleep(80);
     out.push({ press: s.press });
   } else if (s.swipe) {
-    const [x0, y0, x1, y1] = s.swipe;
-    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    const [x0, y0, x1, y1] = s.swipe, n = s.steps || 6;
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: s.fingers || 1 });
     await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y: y0 }] });
-    for (let k = 1; k <= 6; k++) {
-      await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + (x1 - x0) * k / 6, y: y0 + (y1 - y0) * k / 6 }] });
-      await sleep(16);
+    for (let k = 1; k <= n; k++) {
+      await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + (x1 - x0) * k / n, y: y0 + (y1 - y0) * k / n }] });
+      await sleep(s.pause ?? 16);
     }
-    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    for (let k = n - 1; s.back && k >= 0; k--) {   // "back": the finger returns to where it started before it lifts
+      await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + (x1 - x0) * k / n, y: y0 + (y1 - y0) * k / n }] });
+      await sleep(s.pause ?? 16);
+    }
+    if (!s.hold) await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    else lastTouch = { x: x1, y: y1 };
     await sleep(120);
     out.push({ swipe: s.swipe });
+  } else if (s.second) {
+    await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...lastTouch, id: 0 }, { x: s.second[0], y: s.second[1], id: 1 }] });
+    await sleep(120);
+    out.push({ second: s.second });
+  } else if (s.motion) {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }, { name: "prefers-reduced-motion", value: s.motion }] });
+    out.push({ motion: s.motion });
+  } else if (s.lift) {
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(120);
+    out.push({ lift: true });
+  } else if (s.cancel) {
+    await send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    await sleep(120);
+    out.push({ cancel: true });
   } else if (s.safe !== undefined) {
     const k = s.safe || {};
     await send("Emulation.setSafeAreaInsetsOverride", { insets: { top: k.top || 0, bottom: k.bottom || 0, left: k.left || 0, right: k.right || 0 } });

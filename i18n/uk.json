@@ -7398,6 +7398,7 @@
  "web.sidebar.dot_title": "Нове: не прочитано",
  "web.sidebar.expand": "Розгорнути",
  "web.sidebar.find": "Знайти сесію",
+ "web.sidebar.find_cancel": "Скасувати",
  "web.sidebar.fork_count": "Виконавці: {count}",
  "web.sidebar.fork_queued": "у черзі {count}",
  "web.sidebar.fork_wants": "один із них чекає на вас",

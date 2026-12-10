@@ -7194,6 +7194,7 @@
  "web.sidebar.dot_title": "Novo: não lido",
  "web.sidebar.expand": "Expandir",
  "web.sidebar.find": "Encontrar uma sessão",
+ "web.sidebar.find_cancel": "Cancelar",
  "web.sidebar.fork_count": "Executores: {count}",
  "web.sidebar.fork_queued": "{count} na fila",
  "web.sidebar.fork_wants": "um deles está aguardando você",

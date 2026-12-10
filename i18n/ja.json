@@ -7062,6 +7062,7 @@
  "web.sidebar.dot_title": "新着：未読",
  "web.sidebar.expand": "展開",
  "web.sidebar.find": "セッションを検索",
+ "web.sidebar.find_cancel": "キャンセル",
  "web.sidebar.fork_count": "実行役：{count}",
  "web.sidebar.fork_queued": "キュー内 {count} 件",
  "web.sidebar.fork_wants": "そのうち 1 件があなたを待っています",

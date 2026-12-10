@@ -7233,6 +7233,7 @@
  "web.sidebar.dot_title": "Nuevo: sin leer",
  "web.sidebar.expand": "Expandir",
  "web.sidebar.find": "Buscar una sesión",
+ "web.sidebar.find_cancel": "Cancelar",
  "web.sidebar.fork_count": "Ejecutores: {count}",
  "web.sidebar.fork_queued": "{count} en cola",
  "web.sidebar.fork_wants": "uno de ellos le espera",

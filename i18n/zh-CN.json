@@ -7062,6 +7062,7 @@
  "web.sidebar.dot_title": "新：未读",
  "web.sidebar.expand": "展开",
  "web.sidebar.find": "查找会话",
+ "web.sidebar.find_cancel": "取消",
  "web.sidebar.fork_count": "执行者：{count}",
  "web.sidebar.fork_queued": "队列中 {count} 个",
  "web.sidebar.fork_wants": "其中一个正在等待您",

@@ -7622,6 +7622,7 @@
  "web.sidebar.dot_title": "جديد: غير مقروء",
  "web.sidebar.expand": "توسيع",
  "web.sidebar.find": "البحث عن جلسة",
+ "web.sidebar.find_cancel": "إلغاء",
  "web.sidebar.fork_count": "المنفّذون: {count}",
  "web.sidebar.fork_queued": "{count} في الطابور",
  "web.sidebar.fork_wants": "أحدهم في انتظارك",

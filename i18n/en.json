@@ -7132,6 +7132,7 @@
  "web.sidebar.dot_title": "New: unread",
  "web.sidebar.expand": "Expand",
  "web.sidebar.find": "Find a session",
+ "web.sidebar.find_cancel": "Cancel",
  "web.sidebar.fork_count": "Executors: {count}",
  "web.sidebar.fork_queued": "{count} in the queue",
  "web.sidebar.fork_wants": "one of them is waiting for you",
