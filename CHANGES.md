@@ -130,6 +130,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   before, the text was Arabic but the lists, the chevrons and the paddings stayed left to right. On iPhone the swipe that
   shows the red "Remove" goes to the right (the button sits at the left edge, a full swipe asks at once, a flick back
   closes it). Other languages are unchanged. Comes with the app's next store build — thanks: @kalimullin (PR #116)
+- Settings, Look, on a phone: "Text size" is one line with the chosen step and an arrow instead of a heading and a row that
+  said "Text size" twice in a row. The line opens a screen of its own with the three steps as rows (a sample "Aa" at the
+  step's size, the name, a mark on the chosen one) — the same rows as the themes — and its back arrow leads to Look. A wide
+  window is unchanged (the group with the three buttons). Nothing to enable: reload the page — thanks: @kalimullin (PR #114)
 - The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
   chips under it. On a phone with two hubs or more, the hub's name with ▾ heads the list in place of the app's own strip and
   opens the app's menu of hubs and "Add a hub" (iOS 17.4 and later; Android with the WebView's message listener); "Hubs" in

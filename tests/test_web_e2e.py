@@ -4270,6 +4270,47 @@ class PageInChrome(test_web.WebTest):
         self.assertRegex(got[13]["eval"], r"^hub\.textScale\.\d+=1\.3333$")   # named by the hub's own "Files" port: two hubs on a host do not clash
         self.assertEqual(got[16]["eval"], "")
 
+    def test_on_a_phone_the_text_size_is_one_line_with_a_screen_of_its_own_and_a_wide_screen_keeps_the_group(self):
+        # the group heading and the row of the one setting said "Text size" twice in a row; a phone gets a single line with the
+        # chosen step and a chevron, which opens the three steps as rows of their own (the rows of the themes); the address of
+        # that screen is inside "Look", so the section stays "Look" and back leads to it. A wide screen keeps the group
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        base = f"http://127.0.0.1:{self.port}/"
+        shown = ("[...document.querySelectorAll('.set-page *')].filter((n) => !n.children.length && n.textContent.trim() === 'Text size'"
+                 " && n.getClientRects().length).length")
+        state = (f"[getComputedStyle(document.querySelector('.text-scale')).display, getComputedStyle(document.querySelector('.text-scale-link')).display,"
+                 f" {shown}, document.querySelector('.text-scale-link .sp-v')?.textContent]")
+        rows = ("[...document.querySelectorAll('.text-size-screen .theme-row')].map((b) => [b.textContent.replace('Aa', ''), b.getAttribute('aria-pressed')])")
+        got = self.page({"go": base + "#/settings/theme"}, {"shot": os.path.join(self.state, "text-size-phone.png"), "width": 390, "height": 844},
+                        {"until": "!!document.querySelector('.text-scale-link')", "ms": 8000}, {"eval": state},
+                        {"eval": "document.querySelector('.text-scale-link a').click(); 1"},
+                        {"until": "!!document.querySelector('.text-size-screen')", "ms": 5000},
+                        {"eval": "[location.hash, localStorage.getItem('hub.settingsTab'), document.querySelector('main > .head.set-head h2').textContent]"},
+                        {"eval": rows},
+                        {"sleep": 600},                                             # the first snapshot redraws the screen once
+                        {"eval": "document.querySelector('.text-size-screen .theme-row').focus(); 1"}, {"key": "Tab"},
+                        {"eval": "document.activeElement.textContent.replace('Aa', '')"},
+                        {"eval": "document.activeElement.click(); 1"}, {"sleep": 300},
+                        {"eval": f"[localStorage.getItem('hub.textScale'), {rows}]"},
+                        {"eval": "document.querySelector('main > .head.set-head .back').click(); 1"},
+                        {"until": "location.hash === '#/settings/theme' && !!document.querySelector('.text-scale-link')", "ms": 5000},
+                        {"eval": state},
+                        {"go": base + "#/settings/theme/text-size"}, {"until": "!!document.querySelector('.text-size-screen')", "ms": 8000})
+        self.assertEqual(got[3]["eval"], ["none", "block", 1, "Normal"])            # one "Text size" on the screen, not two
+        self.assertEqual(got[6]["eval"], ["#/settings/theme/text-size", "theme", "Text size"])
+        self.assertEqual(got[7]["eval"], [["Normal", "true"], ["Large", "false"], ["Extra large", "false"]])   # the chosen step is marked
+        self.assertEqual(got[11]["eval"], "Large")                                  # Tab goes to the next step
+        self.assertEqual(got[14]["eval"][0], "1.2")
+        self.assertEqual(got[14]["eval"][1], [["Normal", "false"], ["Large", "true"], ["Extra large", "false"]])
+        self.assertEqual(got[17]["eval"], ["none", "block", 1, "Large"])            # the line says what was chosen
+        self.assertTrue(got[19]["until"])                                          # an address opened in a new tab is the same screen
+        wide = self.page({"go": base + "#/settings/theme/text-size"}, {"shot": os.path.join(self.state, "text-size-wide.png"), "width": 1280, "height": 800},
+                         {"until": "!!document.querySelector('.text-scale')", "ms": 8000}, {"eval": state},
+                         {"eval": "!!document.querySelector('.text-size-screen')"})
+        self.assertEqual(wide[3]["eval"][:2], ["block", "none"])                    # a wide screen keeps the group of three buttons
+        self.assertFalse(wide[4]["eval"])                                           # and has no screen of its own
+
     def test_settings_sections_live_in_the_side_column_and_esc_goes_back(self):
         # Settings (redesign 20A): while they are open the side column holds their sections in groups instead of the
         # sessions; a section has its own address and a page with its title. The search narrows the sections, Esc goes
