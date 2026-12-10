@@ -160,7 +160,7 @@ function say(text, { kind = "error", action = null } = {}) {
   if (ui.screen === "address") leaveAddress();
   ui.screen = "list";
   render();
-  scrollTo(0, 0);
+  document.body.scrollTo(0, 0);   // the body scrolls, not the page (the fade at the edges is its mask)
 }
 
 function card(note) {
