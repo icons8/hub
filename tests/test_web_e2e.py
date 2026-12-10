@@ -29166,7 +29166,8 @@ class CleanTheme(PageInChrome):
     HIST = "JSON.stringify({ hash: location.hash, len: history.length, from: history.state ? history.state.sbFrom : null })"
     BACK_DONE = {"until": "location.hash === '#/sessions' && !document.documentElement.classList.contains('sb')", "ms": 6000}
     OPEN_CHAT = ({"eval": "(location.hash = '#/s/a', 1)"},
-                 {"until": "document.getElementById('app').dataset.view === 'session' && location.hash === '#/s/a'", "ms": 6000})
+                 # (the view transition that draws the chat holds the touches for a moment: the finger goes when the strip is under it)
+                 {"until": "document.getElementById('app').dataset.view === 'session' && location.hash === '#/s/a' && !!document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 6000})
 
     def test_the_back_leaves_no_entry_in_the_history_for_the_screen_it_left(self):
         # review of #123: the back set the address as a new step, so the system's back from the list returned to the chat and the
