@@ -29066,6 +29066,46 @@ class CleanTheme(PageInChrome):
         self.assertEqual((rest["view"], rest["settings"]), ("list", True), rest)
         self.assertEqual((shown["pulled"], shown["open"]), (False, False), shown)
 
+    LEFT = ("JSON.stringify({ inline: document.querySelector('.search-row').style.height, anim: document.querySelector('.search-row').classList.contains('find-anim') })")
+
+    # no motion asked for, or the finger came back where it started: there is no ease to clean the finger's height up, the row is css's
+    # at once (a row left at the finger's height showed a strip, or stayed 0 tall with the class that lets the field show in it)
+    def test_in_the_phone_app_clean_a_short_pull_in_reduced_motion_leaves_no_strip(self):
+        st, left = {"eval": self.PULL}, {"eval": self.LEFT}
+        short, short_left = self.pull_run("clean", self.AS_APP_SWITCH, {"motion": "reduce"}, self.pull(25), {"sleep": 300}, st, left)[:2]
+        self.assertEqual((short["pulled"], short["row"]), (False, 0), f"a short pull in reduced motion left a strip: {short}")
+        self.assertEqual(short_left, {"inline": "", "anim": False})
+
+    def test_in_the_phone_app_clean_cancel_after_a_full_pull_in_reduced_motion_puts_the_field_away(self):
+        st, left = {"eval": self.PULL}, {"eval": self.LEFT}
+        shut, shut_left = self.pull_run("clean", self.AS_APP_SWITCH, {"motion": "reduce"}, self.pull(56), {"sleep": 300}, {"tap": "#filter"}, {"sleep": 300},
+                                        {"tap": ".find-cancel"}, {"sleep": 300}, st, left)[:2]
+        self.assertEqual((shut["pulled"], shut["field"], shut["row"], shut["cancel"]), (False, False, 0, False), f"Cancel did not put the field away: {shut}")
+        self.assertEqual(shut_left, {"inline": "", "anim": False})
+
+    def test_in_the_phone_app_clean_a_pull_taken_back_leaves_no_height_and_the_keys_still_open_the_field(self):
+        st, left = {"eval": self.PULL}, {"eval": self.LEFT}
+        rest, left_rest, opened = self.pull_run("clean", self.AS_APP_SWITCH, {"swipe": [200, 330, 200, 386], "back": True}, {"sleep": 400}, st, left,
+                                                {"key": "/", "text": True}, {"sleep": 400}, st)[:3]
+        self.assertEqual((rest["pulled"], rest["row"]), (False, 0), rest)
+        self.assertEqual(left_rest, {"inline": "", "anim": False}, "a pull taken back leaves its height on the row")
+        self.assertEqual((opened["open"], opened["focused"], opened["field"]), (True, True, True), f"the field the keys open is not there: {opened}")
+
+    def test_in_the_phone_app_clean_the_keys_during_the_ease_of_a_field_going_away_keep_it(self):
+        # "/" while the field goes (let go short of half): the field stays and takes the focus, the ease does not put it away under the key
+        slow = ("{ const a = Element.prototype.animate; Element.prototype.animate = function (k, o) { return a.call(this, k, { ...o, duration: o.duration * 20 }); }; }")
+        st = {"eval": self.PULL}
+        got = self.pull_run("clean", self.AS_APP_SWITCH + "; " + slow, self.pull(20), {"key": "/", "text": True}, {"sleep": 400}, st,
+                            {"sleep": 4800}, st)
+        for when, g in zip(("at once", "after the ease"), got[:2]):
+            self.assertEqual((g["open"], g["focused"], g["field"], g["cancel"]), (True, True, True, True), f"{when}: {g}")
+
+    def test_in_the_phone_app_clean_a_second_finger_in_the_middle_of_a_pull_cancels_it(self):
+        # a second finger lands on the one that pulls: the pull is not finished, the row does not stay half way
+        st = {"eval": self.PULL}
+        rest, cut = self.pull_run("clean", self.AS_APP_SWITCH, st, self.pull(30, hold=True, fingers=2), {"second": [100, 500]}, {"sleep": 600}, st)[:2]
+        self.assertEqual((cut["pulled"], cut["field"], cut["row"], cut["list"]), (False, False, 0, rest["list"]), cut)
+
     def test_in_the_phone_app_clean_a_slash_typed_with_shift_is_the_key_too(self):
         # on layouts where "/" is Shift+7 the key still says "/" and the shift is held
         st = {"eval": self.PULL}
