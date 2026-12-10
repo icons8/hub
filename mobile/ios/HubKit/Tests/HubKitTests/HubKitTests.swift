@@ -466,6 +466,21 @@ final class EdgeBackTests: XCTestCase {
         XCTAssertEqual(EdgeBack.act(page: .back, ready: false, canGoBack: true), .close)
     }
 
+    func testASwipeThePageLeadsIsNotClosedUnderItWhenTheWindowLeavesReadyBeforeTheFingerIsUp() {
+        // a reload or a reconnect between the touch and its end: the page moved the screen itself, the window stays
+        XCTAssertEqual(EdgeBack.act(page: .strip, ready: false, canGoBack: true), .nothing)
+        XCTAssertEqual(EdgeBack.act(page: .strip, ready: false, canGoBack: false), .nothing)
+    }
+
+    func testAfterThePagesOwnBackTheAppDoesNothingIfThePageTookItAndGoesItsWayIfNot() {
+        // the page answers false when a window of its own is open over it (or it has no back any more)
+        XCTAssertEqual(EdgeBack.afterPageBack(NSNumber(value: true), canGoBack: true), .nothing)
+        XCTAssertEqual(EdgeBack.afterPageBack(NSNumber(value: false), canGoBack: true), .goBack)
+        XCTAssertEqual(EdgeBack.afterPageBack(NSNumber(value: false), canGoBack: false), .close)
+        XCTAssertEqual(EdgeBack.afterPageBack(nil, canGoBack: false), .close)   // no answer: an error, no hook
+        XCTAssertEqual(EdgeBack.afterPageBack("yes", canGoBack: true), .goBack)
+    }
+
     func testThePagesAnswerIsANumberAndAnythingElseIsNoBack() {
         XCTAssertEqual(EdgeBack.Page(NSNumber(value: 2)), .strip)
         XCTAssertEqual(EdgeBack.Page(NSNumber(value: 1)), .back)
