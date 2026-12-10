@@ -7144,6 +7144,7 @@
  "web.sidebar.hub": "Hub",
  "web.sidebar.liaison": "Liaison",
  "web.sidebar.hub_named": "Hub {name}",
+ "web.sidebar.hub_switch": "Switch hub",
  "web.sidebar.lead_connect": "asks to connect {tool}",
  "web.sidebar.lead_permission": "asks permission: {tool}",
  "web.sidebar.lead_question": "question",

@@ -706,8 +706,8 @@ html.th-clean main > .head .chip.sched .chip-glyph { display: inline-block; widt
 /* a paused job: a soft yellow backing, the words and the clock in the "working" color (the core's .warn is a Classic border) */
 html.th-clean main > .head .chip.sched.warn { background: var(--c-busy-bg); color: var(--c-busy); box-shadow: none; border: 0; }
 html.th-clean main > .head .chip.sched.warn .chip-glyph { color: inherit; }
-html.th-clean main > .head > .chip.away { background: var(--c-busy-bg); color: var(--c-busy); white-space: nowrap; flex: none; }   /* the mark of an away on a phone (the list with its strip is a screen away) */
-@media (min-width: 761px) { html.th-clean main > .head > .chip.away { display: none; } }
+html.th-clean main > .head > .chip.away, html.th-clean main > .head .head-sub > .chip.away { background: var(--c-busy-bg); color: var(--c-busy); white-space: nowrap; flex: none; }   /* the mark of an away on a phone (the list with its strip is a screen away); in the app under the name */
+@media (min-width: 761px) { html.th-clean main > .head > .chip.away, html.th-clean main > .head .head-sub > .chip.away { display: none; } }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean main > .head .chip.sched.warn:hover { background: color-mix(in srgb, var(--c-busy-bg), var(--c-busy) 8%); }
 }
@@ -3330,7 +3330,7 @@ html.th-clean.th-clean-recent #list { overflow-anchor: none; }
      what ends in an ellipsis. A long pill text ("the clock is not running: …") is cut by its end, never the screen's title */
   html.th-clean main > .head h2 { flex: 0 1 auto; min-width: min(8ch, max-content); }
   html.th-clean main > .head > .pill { display: block; flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  html.th-clean main > .head > :is(.chips, .clean-bg) { display: none; }   /* the schedule and background work are in the feed and in "More"; a 390 row has no room for them */
+  html.th-clean main > .head > :is(.chips, .clean-bg), html.th-clean main > .head .head-sub > :is(.chips, .clean-bg) { display: none; }   /* the schedule and background work are in the feed and in "More"; a 390 row has no room for them (the app's second row under the name either) */
   html.th-clean main > .head .spacer { display: block; flex: 1 1 0; min-width: 0; }
   /* not the Settings burger's own wrapper (.clean-tabs is a menu-wrap too): it would hide the section bar that clean.js tabsFold measures */
   html.th-clean main > .head:has(> .menu-wrap:not(.clean-tabs)) > :is(.seg, .btn.stop-exec) { display: none; }
@@ -3444,6 +3444,20 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
   html.th-clean.in-app:not(.find-open) .search-row .search { display: none; }
   html.th-clean.in-app:not(.find-open) .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) { padding-block: 0; }
   html.th-clean.in-app:not(.find-open) .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) + .active-bar { margin-top: 8px; }
+  /* the one bar of a chat (base.css): on the shell's ground with a soft line under it; "back", the magnifier and "More" 44 with 24
+     icons at the edges, the name 14/20 semibold (the feed's size, not the screen title's serif) above the status and the chips;
+     4 above, 4 between, 8 below */
+  html.th-clean.in-app main > .head { min-height: 0; padding: 0; gap: 0; background: var(--c-shell); border-bottom-color: var(--c-line-soft); }
+  html.th-clean.in-app main > .head > .head-name { padding: 4px 0 8px; }
+  html.th-clean.in-app main > .head > .head-name > h2 { font: 600 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: 0; }
+  html.th-clean.in-app main > .head > .head-name > .head-sub > :is(.pill, .chip:not(.clean-bg)) { display: inline-block; height: auto; max-width: none; padding: 0 5px;
+    font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); }
+  html.th-clean.in-app main > .head > :is(.btn.back, .fs-lupa) { width: 44px; height: 44px; }
+  html.th-clean.in-app main > .head > .btn:not(.quiet, .stop-exec, .back) { margin-inline: 8px 4px; }   /* "Stop" while a turn runs: off the name and the magnifier */
+  html.th-clean.in-app main > .head > .btn.back::before { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
+  html.th-clean.in-app main > .head > .fs-lupa .icon { width: 24px; height: 24px; }
+  html.th-clean.in-app main > .head .menu-wrap > .menu-btn { width: 44px; height: 44px; }
+  html.th-clean.in-app main > .head .menu-wrap > .menu-btn::after { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
 }
 
 /* the probe clean.js measures the time's width in: the time's own font, never shown */
@@ -3540,3 +3554,8 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
     width: 10px; height: 10px; border-radius: 50%; background: var(--destructive); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
 }
 }
+/* the hub's name heading the list in the app (base.css): the screen title's serif with the theme's chevron, 52 tall, a 44 target */
+html.th-clean.in-app .hub-switch { margin: 0 12px; gap: 6px; border-radius: 8px; user-select: none; font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font);
+  letter-spacing: -0.2px; color: var(--c-t1); }
+html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; font-size: 0; color: var(--c-t2); background: currentColor;
+  -webkit-mask: url("chevron-down.svg") center / 24px no-repeat; mask: url("chevron-down.svg") center / 24px no-repeat; }

@@ -134,16 +134,16 @@ main > .dock { grid-row: 5; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 /* in the header the chips shrink with an ellipsis before the buttons wrap to a second line (with the right panel open,
    "Stop" and "More" used to wrap) — basis 0, they grow into the free space, one line inside */
-.head > .chips { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
-.head > .chips > .chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
-.head > .chips ~ .spacer { flex: 0 0 0; }
+.head > .chips, .head-sub > .chips { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+.head > .chips > .chip, .head-sub > .chips > .chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.head > .chips ~ .spacer, .head-name:has(> .head-sub > .chips) ~ .spacer { flex: 0 0 0; }   /* the app's boxes (main.js head) */
 .chip { font-size: var(--text-xs); padding: 0 var(--space-2); border-radius: 9999px; border: 1px solid var(--border); color: var(--muted-foreground); }
 a.chip.task-of { color: inherit; text-decoration: none; white-space: nowrap; }   /* by roles: "task of <agent>" opens the agent */
 button.chip { background: transparent; font: inherit; font-size: var(--text-xs); cursor: pointer; }
 button.chip:hover { color: var(--foreground); border-color: var(--input); }
 .chip.warn { border-color: var(--warning); color: var(--foreground); }
-.head > .chip.away { flex: none; background: color-mix(in oklch, var(--warning) 16%, var(--background)); white-space: nowrap; }
-@media (min-width: 761px) { .head > .chip.away { display: none; } }   /* the strip over the list is beside the feed there */
+.head > .chip.away, .head-sub > .chip.away { flex: none; background: color-mix(in oklch, var(--warning) 16%, var(--background)); white-space: nowrap; }
+@media (min-width: 761px) { .head > .chip.away, .head-sub > .chip.away { display: none; } }   /* the strip over the list is beside the feed there */
 .btn.back { display: none; }
 /* the way back is a sign, one on every screen: the text stays for screen readers and search */
 .btn.back { font-size: 0; min-width: 36px; justify-content: center; }
@@ -316,7 +316,27 @@ html.vt-pane main { view-transition-name: pane; }
   html.in-app:not(.th-clean) .dock { padding-bottom: max(var(--space-2), calc(env(safe-area-inset-bottom, 0px) - 8px)); }
   /* the list's foot: its own room under the line is the home bar's band, no 12 more under it */
   html.in-app:not(.th-clean) .aside-foot { padding-bottom: var(--space-1); }
+  /* one bar instead of the app's strip and the page's header (main.js head): "back", the name whole in its own row
+     (wrapped by words, no ellipsis) with the status and the chips under it, then the magnifier and "More" */
+  html.in-app main > .head { flex-wrap: nowrap; }
+  html.in-app main > .head > .head-name { display: flex; flex-direction: column; align-items: flex-start; flex: 1 1 0; min-width: 0; gap: 4px; }
+  html.in-app main > .head > .head-name > h2 { max-width: 100%; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  html.in-app main > .head > .head-name > .head-sub { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; overflow: hidden; }
+  html.in-app main > .head > .head-name > .head-sub > * { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* the status keeps its word, the chips after it give way first (a long status is still cut at the row's end) */
+  html.in-app main > .head > .head-name > .head-sub > .pill { flex: none; max-width: 100%; }
+  html.in-app main > .head > .head-name > .head-sub > .chips { flex: 1 1 0; }
+  html.in-app main > .head > .head-name ~ .spacer { display: none; }
 }
+/* the boxes of the app's bar are laid out only there; elsewhere their nodes stand as if the boxes were not there */
+.head-name, .head-sub { display: contents; }
+/* the hub's name heading the list in the app, at any width (the app draws no strip over this page): a tap opens the
+   app's menu of hubs (sidebar.js appSwitch); a browser never has the button */
+.hub-switch { display: none; }
+html.in-app .hub-switch { display: flex; align-items: center; gap: 4px; align-self: flex-start; max-width: calc(100% - 2 * var(--space-3)); min-height: 44px; margin: 4px var(--space-3) 0;   /* inset as the search row under it */
+  padding: 0; border: 0; background: none; color: var(--foreground); font: 700 var(--text-xl) / 1.2 var(--font-display, var(--font)); cursor: pointer; }
+html.in-app .hub-switch .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.in-app .hub-switch-chev { flex: none; color: var(--muted-foreground); font-size: var(--text-base); }
 @media (min-width: 761px) {
   html.in-app body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
   html.in-app .app { height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
