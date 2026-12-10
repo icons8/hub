@@ -39,3 +39,16 @@ test("no composer rule takes its fill from the card: the field's states keep the
 test("the shadow token is the one it was", () => {
   assert.match(css, /--c-field: 0 0 2px light-dark\(#18181b12, #00000066\), 0 2px 4px light-dark\(#18181b0a, #0000004d\), 0 8px 20px light-dark\(#18181b1f, #00000080\);/);
 });
+
+test("the tokens tab over the field is the field color in dark and the old fill in light", () => {
+  const tab = /--c-tab-fill: light-dark\((rgb\([^)]*\)), var\(--c-field-bg\)\)/.exec(css);
+  assert.ok(tab, "--c-tab-fill is a light-dark pair whose dark side is --c-field-bg");
+  const fill = /--c-fill: light-dark\((rgb\([^)]*\))/.exec(css)?.[1];
+  assert.equal(tab[1], fill, "light keeps the tab fill it had");
+  const tabRules = [...css.matchAll(/^[ \t]*html\.th-clean \.dock \.status > \.stat-left \{([^}]*)\}/gm)].map((m) => m[1]).filter((b) => /background:/.test(b));
+  assert.equal(tabRules.length, 2, "the plain and the blurred background of the tab");
+  for (const body of tabRules) {
+    assert.match(body, /linear-gradient\(var\(--c-tab-fill\), var\(--c-tab-fill\)\)/);
+    assert.doesNotMatch(body, /var\(--c-fill\)/);
+  }
+});
