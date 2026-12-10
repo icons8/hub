@@ -353,7 +353,7 @@ export default function register(hub, core = {}) {
     const t = chip.firstElementChild;
     if (t.textContent !== label) t.textContent = label;
     if (chip.dataset.tip !== tip) { chip.dataset.tip = tip; chip.setAttribute("aria-label", tip.replace(/\n/g, ". ")); }
-    const pill = head.querySelector(":scope > .pill");
+    const pill = head.querySelector(":scope > .pill, :scope > .head-name > .head-sub > .pill");
     if (pill && chip.previousElementSibling !== pill) pill.after(chip);
   };
   // A tooltip on a header chip says something the chip does not: its text is cut by an ellipsis, or the tip is longer than the text (the
@@ -738,9 +738,9 @@ export default function register(hub, core = {}) {
       put(r, "cleanPause", m && paused); put(r, "cleanPauseTip", m && tip); put(r, "cleanPausePlain", m && s.state === "idle" && s.label);
       if (m) r.setAttribute("aria-description", tip); else if (had) r.removeAttribute("aria-description");
     }
-    // the state pill is the one right after the name (js/main.js head): a plugin's pill before the name is not it; and only while
-    // the core shows the session's own state in it (pausedPill)
-    const pill = document.querySelector("main > .head h2 + .pill");
+    // the state pill is the one right after the name (js/main.js head; in the phone app the first one of the row under the name): a
+    // plugin's pill before the name is not it; and only while the core shows the session's own state in it (pausedPill)
+    const pill = document.querySelector("main > .head h2 + .pill, main > .head .head-name > h2 + .head-sub > .pill:first-child");
     if (!pill) return;
     if (pausedPill(ix.byName.get(document.querySelector("main > .head h2")?.title), pill.dataset.s)) {
       if (!("cleanPause" in pill.dataset)) pauseWas.set(pill, [pill.getAttribute("aria-label"), pill.getAttribute("title")]);   // someone else's words come back
