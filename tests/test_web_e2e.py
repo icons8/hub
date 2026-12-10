@@ -29195,6 +29195,33 @@ class CleanTheme(PageInChrome):
                                 {"eval": probe})
                 self.assertEqual(json.loads(got[-1]["eval"]), {"column": True, "shown": theme == "classic", "under": True}, got[-1])
 
+    def test_in_the_phone_app_the_one_bar_rules_leave_the_headers_of_other_views_as_in_a_browser(self):
+        # the review of the one bar: its rules took every main > .head — "Schedule" lost its title in Classic, "Schedule"
+        # and "Skills and MCP" turned gray with the title against the plate in Clean, a linked hub's header too. Only a
+        # chat's header is the bar: the other views' headers in the app are the browser's
+        self.ev("session.requested", "maps", session_id="s-maps", cwd="/w")
+        self.ev("session.started", "maps", session_id="s-maps")
+        init = self.feed_stand(rows=[])
+        probe = ("JSON.stringify((() => { const h = document.querySelector('main > .head'), t = h && h.querySelector('h2'),"
+                 " s = h && getComputedStyle(h), r = t && t.getBoundingClientRect();"
+                 " return h ? [s.padding, s.gap, s.backgroundColor, s.flexWrap, s.minHeight,"
+                 " t ? [getComputedStyle(t).display, getComputedStyle(t).fontSize, Math.round(r.width) > 0, Math.round(r.height) > 0] : null] : null; })())")
+        views = (("schedule", "#/schedule", ""), ("kit", "#/kit/maps", ""), ("linked hub", "#/hub/maps", init))
+        ready = "!!document.querySelector('main > .head h2') && (!location.hash.startsWith('#/hub/') || !!document.querySelector('.bus-vhead'))"
+        for theme in ("classic", "clean"):
+            for what, at, script in views:
+                with self.subTest(theme=theme, view=what):
+                    def look(ua):
+                        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                        {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
+                                        {"go": f"http://127.0.0.1:{self.port}/{at}", "look": None, "init": ua + script},
+                                        {"until": ready, "ms": 10000}, {"sleep": 400}, {"eval": probe})
+                        self.assertTrue(got[-3]["until"], got)
+                        return json.loads(got[-1]["eval"])
+                    browser, app = look(""), look(self.AS_APP_SWITCH)
+                    self.assertIsNotNone(browser)
+                    self.assertEqual(app, browser)
+
     def test_the_image_viewer_closes_on_a_phone_in_clean(self):
         self.check_the_image_viewer_closes_on_a_phone(self.go("#/s/maps"), "maps")
 
