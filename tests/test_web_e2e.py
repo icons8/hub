@@ -29130,8 +29130,8 @@ class CleanTheme(PageInChrome):
                 if look == "classic":
                     self.assertEqual(seen["links"], [], "another look has no use for Clean's fonts")
                     continue
-                self.assertEqual(sorted(seen["links"]), ["GeistVariable.woff2", "geist-mono-latin.woff2", "lora-700-cyrillic.woff2",
-                                                         "lora-700-latin.woff2"])
+                self.assertEqual(sorted(seen["links"]), ["GeistVariable.woff2", "lora-700-latin.woff2"],
+                                 "only the fonts of every chat: not the cyrillic cut, not the mono")
                 self.assertEqual(sorted(seen["asked"]), sorted(f"{n}:link" for n in seen["links"]),
                                  "each font is one request, made by the head's link and not again by the CSS")
 
