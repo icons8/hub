@@ -12,7 +12,7 @@ import { askTrain, goCard, interrupt, lifeItems, STOPPABLE, stopExecutor, stoppe
 import { avatar, awayTitle, bindSearch, renderList, shortName } from "./sidebar.js";
 import { bindAttachments } from "./attachments.js";
 import { scheduleView, inTime, jobOf } from "./schedule.js";
-import { settingsView, settingsListScreen, narrowScreen, leaveSettings, rememberBeforeSettings } from "./settings.js";
+import { settingsView, settingsListScreen, narrowScreen, settingsEsc, settingsWidthChanged, rememberBeforeSettings } from "./settings.js";
 import { hubView, busNews } from "./hubs.js";
 import { jumpDown } from "./jumpdown.js";
 import { boardChoices, boardFrame, boardOpen, boardSwitch, markOpen } from "./boards.js";
@@ -1669,7 +1669,7 @@ lastHash = location.hash;
 function inSettings() { $("app").toggleAttribute("data-settings", S.selected === ":settings"); }
 inSettings();
 if (S.selected === ":settings") applyWidths();
-narrowScreen.addEventListener("change", () => { if (S.selected === ":settings") render(); });
+narrowScreen.addEventListener("change", () => { if (S.selected === ":settings") { settingsWidthChanged(); render(); } });
 
 // keys: ⌘K — find a session, ⌘I (Ctrl+I) — cursor into the hub's input field, Esc — close a question without an answer if one is open, otherwise stop the turn
 document.addEventListener("keydown", (e) => {
@@ -1693,7 +1693,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && S.selected === ":settings" && !e.defaultPrevented && !document.querySelector("dialog[open]")
       && !e.target.closest?.("input, textarea, select, [contenteditable], [role=menu], .menu, details[open] > summary")) {
     e.preventDefault();
-    leaveSettings();
+    settingsEsc();
     return;
   }
   const ask = e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")

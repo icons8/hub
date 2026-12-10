@@ -287,6 +287,12 @@ export function leaveSettings() {
   location.hash = !narrowScreen.matches && before && before !== "#/sessions" ? before : "#/sessions";
 }
 export const narrowScreen = matchMedia("(max-width: 760px)");
+// the phone's own screen inside "Look" (the steps of the text size); a wide window has the group in "Look" and no such screen
+const onTextSizeScreen = () => narrowScreen.matches && location.hash === TEXT_SIZE_ADDRESS;
+// Esc: from that screen back to "Look", from anywhere else out of Settings
+export function settingsEsc() { if (onTextSizeScreen()) location.hash = "#/settings/theme"; else leaveSettings(); }
+// the window crossed the phone's width: the address of the screen that is no more goes to its section (without a step in the history)
+export function settingsWidthChanged() { if (!narrowScreen.matches && location.hash === TEXT_SIZE_ADDRESS) location.replace("#/settings/theme"); }
 // a phone at #/settings shows the list of sections (the side column as its own screen), not a section
 // (#/browsers, the old address, is the Modules section)
 export const settingsListScreen = () => narrowScreen.matches && !/^#\/(settings\/.|browsers$)/.test(location.hash);
@@ -408,7 +414,7 @@ export function settingsView() {
   // the header is the phone's (and a folded side column's): back to the list of sections and the section's title; on a
   // wide screen the side column says both
   // a phone's own screen inside "Look" (#/settings/theme/text-size): its back leads to the section, not to the list of sections
-  const screen = narrowScreen.matches && cur.id === "theme" && location.hash === TEXT_SIZE_ADDRESS;
+  const screen = cur.id === "theme" && onTextSizeScreen();
   const h = el("div", "head set-head");
   const back = el("button", "btn quiet back set-back", screen ? cur.title : t("web.settings.tab.general"));   // the theme draws its arrow
   back.type = "button";
