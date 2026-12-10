@@ -29044,6 +29044,16 @@ class CleanTheme(PageInChrome):
                 # and the field's row is not 0 right away: it is eased (some frame in between)
                 self.assertTrue(any(0 < h < 44 for _, h in shut["tops"]), f"the row did not ease: {shut['tops']}")
 
+    def test_in_the_phone_app_clean_a_pull_the_system_cancels_puts_the_field_away(self):
+        # a call or an edge swipe takes the finger: the gesture is not finished, the field is not kept (it was kept at a speed or past half)
+        st = {"eval": self.PULL}
+        rest, cut, mid = self.pull_run(
+            "clean", self.AS_APP_SWITCH, st, self.pull(56, hold=True), {"cancel": 1}, {"sleep": 500}, st,
+            self.pull(30), {"sleep": 10}, self.pull(30, hold=True), {"cancel": 1}, {"sleep": 500}, st)[:3]
+        self.assertEqual((cut["pulled"], cut["field"], cut["row"], cut["list"]), (False, False, 0, rest["list"]), cut)
+        # a touch that lands while the field is still coming in, then taken by the system: nothing is left half way
+        self.assertEqual((mid["pulled"], mid["field"], mid["row"], mid["list"]), (False, False, 0, rest["list"]), mid)
+
     def test_in_the_phone_app_clean_the_field_stays_open_with_text_and_a_pull_does_not_start_in_a_scrolled_list(self):
         # text in the field keeps it open when the focus leaves it (the list shows what it found); a pull that starts in a list scrolled
         # down is the list's own scroll, not the field's
