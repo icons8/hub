@@ -22,7 +22,7 @@ const current = (name, t, snap = S.snap) => !!t && t.key === identity(snap, name
 function evict(keep) {
   const names = Object.keys(tl);
   const gone = names.filter((n) => n !== keep && !tl[n].busy && !shown(n)).sort((a, b) => tl[a].used - tl[b].used).slice(0, Math.max(0, names.length - KEEP));
-  for (const n of gone) { discard(n); if (S.snap?.timelines) delete S.snap.timelines[n]; }
+  for (const n of gone) { discard(n); S.trimmed?.(n); if (S.snap?.timelines) delete S.snap.timelines[n]; }   // trimmed: the earlier rows loaded on top of it no longer join up
 }
 function discard(name) {
   const t = tl[name];
