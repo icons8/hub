@@ -1332,6 +1332,15 @@ export default function register(hub, core = {}) {
   hub.addSlot("sidebar.footer", {
     id: "clean-limits",
     render(root, snap) {
+      // the phone app's list headed by "Hub ▾" (sidebar.js appSwitch) has the limits at that row's right end, as a text line
+      // (the bars do not fit a row), and none in the footer — whatever the footer is (the list's, a tab bar's)
+      const top = document.getElementById("hub-switch-end");
+      if (top) {
+        usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = "";
+        root.replaceChildren();
+        if (on() && hasEngineLines(snap)) engineLines(top, snap); else limitsLine(top, snap);
+        return;
+      }
       if (on() && hasEngineLines(snap)) { usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = ""; engineLines(root, snap); return; }
       if (!usageBars()) { usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = ""; limitsLine(root, snap); return; }
       if (snap !== usage.snap) { usage.snap = snap; usage.at = snap ? Date.now() : 0; }

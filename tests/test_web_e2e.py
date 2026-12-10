@@ -29362,6 +29362,34 @@ class CleanTheme(PageInChrome):
             tall, top = tops[what]
             self.assertEqual((tall, top - tops["no channel"][1]), (44, 48), tops)
 
+    def test_in_the_phone_app_the_limits_stand_in_the_hub_switchers_row_and_not_in_the_footer(self):
+        # the owner (10.12): the limits go up from the footer by ☰ into the "Hub ▾" row, on the right; with no row (a
+        # browser, an app without the channel) they stay in the footer. The name gives way to its ellipsis first: three
+        # windows at 100% at 320 do not run into "Hub ▾"
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 1.0, "resets": time.time() + 3600},
+                         "seven_day": {"used": 1.0, "resets": time.time() + 3 * 86400},
+                         "seven_day_opus": {"used": 1.0, "resets": time.time() + 3 * 86400}})
+        probe = ("JSON.stringify((() => { const q = (s) => document.querySelectorAll(s).length, r = (s) => document.querySelector(s)?.getBoundingClientRect(),"
+                 " nm = document.querySelector('#hub-switch .nm'), chev = r('#hub-switch .hub-switch-chev'), end = r('#hub-switch-end .clean-lim');"
+                 " return { top: q('#hub-switch-end .clean-lim .limseg'), foot: q('.aside-foot .clean-lim .limseg'),"
+                 " apart: !end || !chev || chev.right <= end.left, inside: !end || end.right <= innerWidth,"
+                 " cut: !!nm && nm.scrollWidth > nm.clientWidth }; })())")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        cases = (("the channel", 390, chan, {"top": 3, "foot": 0, "apart": True, "inside": True, "cut": False}),
+                 ("the channel, 320", 320, chan + " window.__hubAppName = 'The hub of the design team';",
+                  {"top": 3, "foot": 0, "apart": True, "inside": True, "cut": True}),
+                 ("no channel", 390, "", {"top": 0, "foot": 3, "apart": True, "inside": True, "cut": False}))
+        for what, width, script, want in cases:
+            with self.subTest(case=what):
+                got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + script},
+                                {"until": "document.querySelectorAll('.clean-lim .limseg').length === 3", "ms": 8000},
+                                {"sleep": 300}, {"eval": probe})
+                self.assertTrue(got[-3]["until"], got)
+                self.assertEqual(json.loads(got[-1]["eval"]), want, what)
+
     def test_in_the_phone_app_the_line_under_a_chats_header_stands_under_the_bar(self):
         # the review of the one bar: a session with a line under its header (.head-meta: background work, a direction's
         # board, a mini-hub's note) had the line in the bar's row — the name's column went to 0 and the name was drawn a
