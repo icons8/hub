@@ -154,7 +154,10 @@ details.resting > .btn { margin: var(--space-1) var(--space-2); }
   .star-x:hover { background: var(--accent); color: var(--foreground); }
   .star-go:hover { background: color-mix(in srgb, var(--action) 85%, var(--background)); }
 }
-@media (pointer: coarse) { .star-x { width: 36px; height: 36px; margin: -10px -10px 0 0; } }
+@media (pointer: coarse) {
+  .star-x { position: relative; width: 36px; height: 36px; margin: -10px -10px 0 0; }
+  .star-x::after { content: ""; position: absolute; inset: -4px; }   /* the look stays 36; the hit area is 44 */
+}
 /* Claude limits, like /usage: name and share, a bar, when it resets */
 .settings-sec { display: grid; gap: var(--space-2); }
 /* Settings -> Modules -> Voice (js/voicehelp.js): the models of the hub's language, a press on a row takes it */
