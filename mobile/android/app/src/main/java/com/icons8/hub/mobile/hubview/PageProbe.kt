@@ -18,8 +18,10 @@ object PageProbe {
         val seen = answer?.trim('"')?.split(',') ?: emptyList()
         if ((seen.getOrNull(0)?.toIntOrNull() ?: 0) <= 0) return Steps(null, false)
         val pageHasHubs = seen.getOrNull(1) == "true"
-        // without the message listener the page has no button (no channel to the app): only "Hubs" counts
+        // without the message listener the page has no button (no channel to the app): only "Hubs" counts. With one hub the
+        // page draws no switcher (nothing to switch to; PageScript.app tells it the number) and "Hubs" decides, with
+        // several its own switcher does
         val pageSwitches = seen.getOrNull(2) == "page" && listener
-        return Steps(pageSwitches || (pageHasHubs && hubs <= 1), loading)
+        return Steps(if (hubs <= 1) pageHasHubs else pageSwitches, loading)
     }
 }
