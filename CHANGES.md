@@ -151,6 +151,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   `codex-accounts.json` next to hub.json; `hub codex status` lists them, `hub codex use|remove <account>` picks or drops one.
   A second account added after the first now shows in the list as soon as its sign-in ends (it took up to a minute).
   Nothing to enable: update and restart the hub (`hub restart`), then "Add a Codex account"
+- Clean, a session row on a phone: the right column stands on one edge, 16 from the screen. The time is at the top right; under it
+  the status mark and the executors plate "N ›" are on one line, 8 apart, and the start of the last reply stops short of both
+  (before, the time and the status stood on a reserved slot and a long name or a three-digit counter ran into them). A counter
+  above 99 reads "99+" on a phone. A computer and Classic are unchanged. Nothing to enable: reload the page — thanks: @kalimullin (PR #119)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's

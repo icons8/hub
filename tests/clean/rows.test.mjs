@@ -132,6 +132,44 @@ test("the hint of \"Detailed session list\" says the switch does not apply on a 
   }
 });
 
+// the phone's rows (the block of clean.css that begins with its own comment) and the place where the composer's block starts
+const PHONE_ROWS = css.slice(css.indexOf("/* ---- Rows of the list on a phone"), css.indexOf("/* the phone app's composer at rest"));
+
+test("the right column of a phone row stands on one edge: the time, the status and the plate are 8 from the row's end (16 from the screen), the plate is the second line's 20", () => {
+  assert.ok(PHONE_ROWS.length > 1000);
+  assert.match(PHONE_ROWS, /min-height: 64px; padding: 10px 8px 10px 12px;/);   // the row keeps 8 at its end, not the 84 of a reserved slot
+  assert.match(PHONE_ROWS, /::before \{ content: attr\(data-clean-ago\); position: absolute; top: 10px; inset-inline-end: 8px;/);
+  assert.match(PHONE_ROWS, /\.glyph:not\(\[data-s="idle"\], \[data-s="dialog"\], \[data-task\]\)\) \{\n    position: absolute; inset-inline-end: 8px; bottom: 10px; margin: 0; \}/);
+  assert.match(PHONE_ROWS, /li\.has-forks > \.fork-toggle \{ position: absolute; top: auto; bottom: 10px; transform: none; inset-inline-end: 8px; box-sizing: border-box;\n    height: 20px;/);
+  assert.match(PHONE_ROWS, /li\.has-forks > \.fork-toggle::after \{ content: ""; position: absolute; inset: -12px -8px; \}/);   // a 44 × 44 touch round a 20 plate
+  assert.doesNotMatch(PHONE_ROWS, /84px/);   // an executor row ends where the agents' do too
+  assert.match(PHONE_ROWS, /padding: 6px 8px 6px 96px/);
+});
+
+test("the status stands beside the plate by the plate's measured width, and the second line stops short of the plate, the status or both", () => {
+  assert.match(PHONE_ROWS, /li\.has-forks > \.srow:not\(\.nav, \.queued\) > :is\(\.tag, \.dot, \.glyph:not\(\[data-s="idle"\], \[data-s="dialog"\], \[data-task\]\)\) \{\n    inset-inline-end: calc\(8px \+ var\(--clean-plate-w, 44px\) \+ 8px\); \}/);
+  const at = (re) => PHONE_ROWS.search(re);
+  const plate = at(/li\.has-forks > \.srow > \.txt\[data-clean-prev\]::after \{ margin-inline-end: calc\(var\(--clean-plate-w, 44px\) \+ 12px\)/);
+  const mark = at(/> \.txt\[data-clean-prev\]::after \{ margin-inline-end: calc\(var\(--clean-mark-w, 20px\) \+ 12px\)/);
+  const both = at(/li\.has-forks > \.srow:has\(.*> \.txt\[data-clean-prev\]::after \{ margin-inline-end: calc\(var\(--clean-plate-w, 44px\) \+ 8px \+ var\(--clean-mark-w, 20px\) \+ 12px\)/);
+  assert.ok(plate > 0 && mark > plate && both > mark, [plate, mark, both]);   // the rule for both comes last: the same weight, so the later wins
+});
+
+test("clean.js measures the plate and the status of a phone row before any edit of the pass, writes a width only when it changed, and clears them with the row", () => {
+  assert.match(js, /const MARK = /);
+  assert.match(js, /const ends = phone\(\) \? new Map\(\[\.\.\.rows\]\.map\(\(r\) => \[r, endWidths\(r\)\]\)\) : null;\n    for \(const r of rows\) \{/);   // all the reads, then the edits
+  assert.match(js, /"--clean-plate-w"/);
+  assert.match(js, /"--clean-mark-w"/);
+  assert.match(js, /r\.style\.getPropertyValue\(name\) !== v/);   // a style write wakes the list's observer: not twice the same
+  assert.match(js, /for \(const k of \["--clean-ago-w", "--clean-plate-w", "--clean-mark-w"\]\) r\.style\.removeProperty\(k\);/);
+  assert.match(js, /new ResizeObserver\(/);   // a list that was off the screen measures again when it comes back
+  assert.match(js, /if \(w !== lw\) \{ lw = w; if \(on\(\) && phone\(\)\) rowDetail\(\);/);
+});
+
+test("a counter of more than 99 reads 99+ on a phone only", () => {
+  assert.match(js, /n = phone\(\) && k > 99 \? "99\+" : String\(k\)/);
+});
+
 test("the unread dot of a phone row is the list's 3 px in a 20 px box, not a bigger one", () => {
   assert.match(css, /html\.th-clean\.th-clean-detail #list \.srow > \.dot \{ width: 20px; height: 20px; \}/);
   assert.doesNotMatch(css, /th-clean-detail #list \.srow > \.dot::before \{ width: 8px/);
