@@ -751,7 +751,7 @@ export function focusSearch() {
   const own = shown && !onScreen(f) ? [shown.root, shown.toolbarRoot]
     .flatMap((r) => (r?.isConnected ? [...r.querySelectorAll(".view-search input")] : []))
     .find(onScreen) : null;
-  if (!own && document.documentElement.classList.contains("in-app")) document.documentElement.classList.add("find-open");   // the phone app folds the field until it is asked for (sidebar.js foldFind)
+  if (!own && document.documentElement.classList.contains("in-app")) document.documentElement.classList.add("find-pulled");   // the phone app folds the field until it is asked for (pullfind.js)
   (own || f).focus();
   (own || f).select();
 }

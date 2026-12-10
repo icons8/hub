@@ -7215,6 +7215,7 @@
  "web.sidebar.dot_title": "Nouveau : non lu",
  "web.sidebar.expand": "Déplier",
  "web.sidebar.find": "Rechercher une session",
+ "web.sidebar.find_cancel": "Annuler",
  "web.sidebar.fork_count": "Exécutants : {count}",
  "web.sidebar.fork_queued": "{count} en file",
  "web.sidebar.fork_wants": "l’un d’eux vous attend",

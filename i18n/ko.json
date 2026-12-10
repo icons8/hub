@@ -7061,6 +7061,7 @@
  "web.sidebar.dot_title": "새 항목: 읽지 않음",
  "web.sidebar.expand": "펼치기",
  "web.sidebar.find": "세션 찾기",
+ "web.sidebar.find_cancel": "취소",
  "web.sidebar.fork_count": "실행자: {count}",
  "web.sidebar.fork_queued": "대기열 {count}개",
  "web.sidebar.fork_wants": "그중 하나가 응답을 기다리고 있어요",

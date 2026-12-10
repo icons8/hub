@@ -6,6 +6,12 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-10
+- Clean in the phone app: the search field is not on the list until it is asked for — pull the list down from its top and
+  the field comes in above the "All | Now" tabs, following the finger (let go past half and it stays, short of that it goes
+  back); a tap in it opens the search (the hub's name and limits step aside, "Cancel" stands next to the field), "Cancel" or
+  Esc puts it away. Without a finger: "/" or Cmd/Ctrl+F on the list, or Tab — the first stop of the list opens the field (a
+  screen reader reads it as "Find a session"). The tabs are two equal halves, the magnifier is gone. A browser, a wide window
+  and Classic keep the field as it was; reduced motion — no animation. Nothing to enable: reload the page — thanks: @kalimullin (PR #120)
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap
   into the field grows it to the full card with the tokens tab, the model and the plugin places. A conversation near its
   limit shows a red dot on «+» (read aloud as "near its limit") instead of the tab's percent. A browser and a wide window

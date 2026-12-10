@@ -7173,6 +7173,7 @@
  "web.sidebar.dot_title": "Yeni: okunmadı",
  "web.sidebar.expand": "Genişlet",
  "web.sidebar.find": "Oturum bul",
+ "web.sidebar.find_cancel": "İptal",
  "web.sidebar.fork_count": "Yürütücüler: {count}",
  "web.sidebar.fork_queued": "kuyrukta {count}",
  "web.sidebar.fork_wants": "bunlardan biri sizi bekliyor",

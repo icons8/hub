@@ -7353,6 +7353,7 @@
  "web.sidebar.dot_title": "Новое: не прочитано",
  "web.sidebar.expand": "Развернуть",
  "web.sidebar.find": "Найти сессию",
+ "web.sidebar.find_cancel": "Отмена",
  "web.sidebar.fork_count": "Исполнители: {count}",
  "web.sidebar.fork_queued": "в очереди {count}",
  "web.sidebar.fork_wants": "какой-то ждёт вас",
