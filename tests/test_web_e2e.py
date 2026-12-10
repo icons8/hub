@@ -29261,14 +29261,20 @@ class CleanTheme(PageInChrome):
             return [{"eval": f"location.hash = '#/s/{n}'; 1"},
                     {"until": f"(document.querySelector('main .feed')?.innerText || '').includes('feed of {n}') && "
                               f"!document.querySelector('main .feed-loading')", "ms": 8000}]
-        steps = []
+        # a feed let go takes with it what the page built on it: the earlier rows loaded by scrolling up (main.js `older`), which would
+        # no longer join up with the feed fetched anew — S.trimmed is what drops them
+        watch = ("import('/static/js/state.js').then((m) => { const f = m.S.trimmed; window.__trimmed = [];"
+                 " m.S.trimmed = (n) => { window.__trimmed.push(n); return f(n); }; }); 1")
+        steps = [{"until": "!!document.querySelector('main .head')", "ms": 8000}, {"eval": watch}, {"sleep": 200}]
         for n in names:
             steps += open_(n)
-        steps += [{"eval": "window.__asked.length = 0; 1"}, *open_("s02"), {"sleep": 400}, {"eval": "window.__asked.join(' ')"},
-                  {"eval": "window.__asked.length = 0; 1"}, *open_("s00"), {"sleep": 400}, {"eval": "window.__asked.join(' ')"}]
+        steps += [{"eval": "window.__trimmed.join(' ')"}, {"eval": "window.__asked.length = 0; 1"}, *open_("s02"), {"sleep": 400},
+                  {"eval": "window.__asked.join(' ')"}, {"eval": "window.__asked.length = 0; 1"}, *open_("s00"), {"sleep": 400},
+                  {"eval": "window.__asked.join(' ')"}]
         got = self.page({"size": [390, 741]}, {"go": "about:blank"},
                         {"go": f"http://127.0.0.1:{self.port}/#/s/s00", "look": None, "init": spy}, *steps)
-        kept, gone = got[-6]["eval"], got[-1]["eval"]
+        trimmed, kept, gone = got[-11]["eval"], got[-6]["eval"], got[-1]["eval"]
+        self.assertEqual(sorted(trimmed.split()), ["s00", "s01"], "the two chats let go drop their loaded earlier rows too")
         self.assertNotIn("s02:0", kept.split(), "a chat among the last ten comes back from the page's memory, not with the whole feed")
         self.assertIn("s00:0", gone.split(), "the chat unseen for the longest was let go: it opens with the whole feed")
 
