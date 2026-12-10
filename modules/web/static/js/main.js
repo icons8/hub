@@ -10,6 +10,7 @@ import { dock, dockKey, ownerCards, refreshTodosAndStatus } from "./dock.js";
 import { dismissAsk } from "./cards.js";
 import { askTrain, goCard, interrupt, lifeItems, STOPPABLE, stopExecutor, stoppedExecutor, stopping, stoppingExecutor } from "./dialogs.js";
 import { avatar, awayTitle, bindSearch, renderList, shortName } from "./sidebar.js";
+import { findKey } from "./pullfind.js";
 import { bindAttachments } from "./attachments.js";
 import { scheduleView, inTime, jobOf } from "./schedule.js";
 import { settingsView, settingsListScreen, narrowScreen, leaveSettings, rememberBeforeSettings } from "./settings.js";
@@ -23,6 +24,7 @@ import { updatesView } from "./updates.js";
 import { failed, loaded, nextTry, olderKnown, retry, sync } from "./timeline.js";
 import { waiting as waitingOut } from "./outgoing.js";
 import { showWait } from "./backoff.js";
+import { feedSkeleton, feedSkeletonDone } from "./skeleton.js";
 import { moreMenu } from "./menu.js";
 import { claim, stand } from "./reconcile.js";
 import { toAsk } from "./strip.js";
@@ -168,7 +170,16 @@ function head(s) {
   if (ic) title.prepend(iconButton(avatarNode(ic, "avatar head-av"), s.name), document.createTextNode(" "));
   // plugin nodes before the name (1.35): after "back" (a narrow screen) and before the title in the markup, so Tab
   // follows the visible order
-  h.append(back, ...slotNodes("session.header.start", { session: s }).map(stand), title, pill);
+  // the hub's phone app: the name takes a row of its own, the status and the chips the second one under it (one bar
+  // instead of the app's strip and the page's header; base.css lays it out on a phone, elsewhere the box is not there)
+  const inApp = document.documentElement.classList.contains("in-app");
+  const sub = inApp ? el("div", "head-sub") : h;
+  if (inApp) {
+    const box = el("div", "head-name");
+    sub.append(pill);
+    box.append(title, sub);
+    h.append(back, ...slotNodes("session.header.start", { session: s }).map(stand), box);
+  } else h.append(back, ...slotNodes("session.header.start", { session: s }).map(stand), title, pill);
   if (of) {
     const c = el("a", "chip task-of");
     const ai = ofS && avatar(ofS);
@@ -176,11 +187,11 @@ function head(s) {
     c.append(document.createTextNode(t("web.roles.task_of", { name: ofS ? sessionLabel(ofS) : of })));
     c.href = "#/s/" + encodeURIComponent(of);
     c.title = s.about || "";
-    h.append(c);
+    sub.append(c);
   }
   // away: the list with its strip is a screen away on a phone, so the mark is in the header too (base.css hides it where the list is beside)
   const away = S.snap.owner || {};
-  if (away.state === "away") h.append(Object.assign(el("span", "chip away warn", t("web.main.away_chip")), { title: awayTitle(away) }));
+  if (away.state === "away") sub.append(Object.assign(el("span", "chip away warn", t("web.main.away_chip")), { title: awayTitle(away) }));
   // what it is working on right now is shown only in the feed next to "Working" and in the list on the left, not duplicated in the header
   // no more than two chips in the header (now only the schedule one); the rest and the tools go into the "More" menu
   const chips = [];   // {node, item}: the node for the header and the same chip as a menu item
@@ -222,7 +233,7 @@ function head(s) {
   const tools = [{ item: { label: t("web.kit.open"), title: t("web.kit.open_hint"),
     onClick: () => { location.hash = "#/kit/" + encodeURIComponent(s.name); } } }];
   const shown = chips.slice(0, HEAD_CHIPS), more = [...chips.slice(HEAD_CHIPS), ...tools];
-  if (shown.length) { const box = el("span", "chips"); box.append(...shown.map((x) => x.node)); h.append(box); }
+  if (shown.length) { const box = el("span", "chips"); box.append(...shown.map((x) => x.node)); sub.append(box); }   // the app: under the name, not beside it
   h.append(el("span", "spacer"));
   if (!((S.snap.directions || []).includes(s.name) && boardOpen(s.name))) {   // feed search (⌘F); a board has no feed
     h.append(stand(lupaOf(s.name)));   // the cached button is not taken out of the page's header while the new one is built (placeHead)
@@ -826,13 +837,21 @@ const jumper = jumpDown(() => {
   // build draws "arrive" only while it lasts
   if (last && !inside) { jump.arrive = last.dataset.key; jump.arriveAt = Date.now(); last.classList.add("arrive"); last.__built = null; }
   if (m) m.ack = m.count;
+  delete shownBtn[name];   // pressed: it has done its job; the next one comes with the news that follows
   syncNew(f, name);
 });
 const newBtn = jumper.node;
+// sessions whose button has been shown and has not been pressed: it stays, without a number while there is none, until the reader
+// reaches the end of the feed. The border moves (the first unread stayed in the window for a second, the core's "seen") and the count
+// of the new starts again at none, and a button that left then — fading with its pointer events off, and gone for seconds — left
+// just when a thumb went for it
+const shownBtn = {};
 function syncNew(f, name) {
   const m = f && newMark[name], main = $("main");
   // in an excerpt the end is not the end of the feed: the new is not shown by it; nor is it while the feed is still loading (an empty feed is "at the end")
-  const atEnd = !!m && !m.reveal && excerpt?.name !== name && loaded(name) && f.scrollHeight - f.scrollTop - f.clientHeight < 4;
+  const bottom = !!f && !m?.reveal && excerpt?.name !== name && loaded(name) && f.scrollHeight - f.scrollTop - f.clientHeight < 4;
+  const atEnd = !!m && bottom;
+  if (bottom) delete shownBtn[name];
   if (atEnd) {
     m.ack = m.count;   // scrolled to the end — everything is shown, and it can be marked read
     if (!m.saw) sawNew(name);
@@ -843,8 +862,9 @@ function syncNew(f, name) {
   const line = m && f.querySelector(".row.newdiv");
   const big = !!line && f.scrollHeight - (line.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop) > f.clientHeight;
   const show = !!m && m.shown && !atEnd && m.count >= 3 && big && n > 0;
-  if (show) jumper.show(n, main);
-  else jumper.hide();
+  if (show) shownBtn[name] = true;
+  if (show || (shownBtn[name] && f && !bottom && excerpt?.name !== name)) jumper.show(n, main);   // an excerpt has no button (above); it comes back with the feed
+  else { if (!f) delete shownBtn[name]; jumper.hide(); }
 }
 
 // live — the feed's .feed-inner already on the page (a redraw of the same session): question cards standing last in it
@@ -893,6 +913,7 @@ function feed(s, live) {
   // feed (outgoing.js). One leaves when the core has its row — unless that row is still "typing" (being handed to the
   // session; feedList leaves it out and the strip does not repeat it): then it keeps its place. A search excerpt has none (above)
   const outs = waitingOut(s.name, S.snap.timelines[s.name] || []);
+  if (loaded(s.name)) feedSkeletonDone(s.name);   // its next wait counts its 300 ms anew
   if (failed(s.name)) {
     // /api/timeline did not answer. The row is recreated with the feed — without role=alert (a screen reader would repeat
     // it on every event). No feed at all — no error and no button: the same status as for the stream, "Connecting to the
@@ -914,8 +935,10 @@ function feed(s, live) {
       r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); retry(s.name); } });
       inner.append(r);
     }
-  } else if (!items.length && !loaded(s.name)) inner.append(el("p", "hint feed-loading", t("web.main.feed_loading")));
-  else if (!items.length && !outs.length && !o?.seek) inner.append(el("p", "hint", s.kind === "hub"
+  } else if (!items.length && !loaded(s.name)) {
+    // a phone in Clean: plates in the shape of the chat; the line stays where the page has no such look (js/skeleton.js)
+    inner.append(feedSkeleton(s.name) || el("p", "hint feed-loading", t("web.main.feed_loading")));
+  } else if (!items.length && !outs.length && !o?.seek) inner.append(el("p", "hint", s.kind === "hub"
     ? t("web.main.feed_empty_hub")
     : t("web.main.feed_empty")));
   // a bubble after another row has the gap of a new message above it (feed.js: "turn"), as the core's row that takes its place
@@ -1525,6 +1548,7 @@ function renderMain0() {
     if (backTo === s.name && document.visibilityState === "visible" && cameBack(s)) newMark[s.name].mid = Date.now();
     backTo = null;
   }
+  if (main.dataset.for !== s.name) delete shownBtn[s.name];   // opened anew: the button of an earlier visit does not stay
   if (main.dataset.for !== s.name && resume == null) openUnread(s);   // not on returning to the former place: the line does not carry off one who read higher up
   else if (main.dataset.for === s.name) midNews(s);
   if (resume == null && (!old || main.dataset.for !== s.name)) away[s.name] = false;   // a session was opened — from the bottom
@@ -1677,6 +1701,7 @@ narrowScreen.addEventListener("change", () => { if (S.selected === ":settings") 
 // keys: ⌘K — find a session, ⌘I (Ctrl+I) — cursor into the hub's input field, Esc — close a question without an answer if one is open, otherwise stop the turn
 document.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); focusSearch(); return; }
+  if (findKey(e)) return;   // ⌘F and "/" on the phone app's list: the folded field (pullfind.js)
   // ⌘F — search the open session's feed; when already in it — the browser's search (ours does not take it away for good)
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === "KeyF" && S.cur && $("main").dataset.for === S.cur.name
       && $("main").querySelector(".feed:not(.boards-body)") && !document.querySelector("dialog[open]") && !document.activeElement?.closest?.(".fsearch")) {

@@ -2,12 +2,12 @@
 // question, an undelivered message, the queue. When empty it is not shown. The question and permission card stays in
 // the feed (the question lives in the scroll); the strip gives it a short link: the decision is made only in the card,
 // which has the reason field. Red is used here only for "Waiting for you".
-import { el, btn, icon, stepNode } from "./dom.js";
+import { el, btn, icon, stepNode, chevron } from "./dom.js";
 import { S, render, isRunner, runningStep } from "./state.js";
 import { interrupt, stopping, stopExecutor, stoppingUntil } from "./dialogs.js";
 import { post } from "./api.js";
 import { inBubble } from "./outgoing.js";
-import { t, CLOSED } from "./i18n.js";
+import { t } from "./i18n.js";
 import { stopTaskLabel } from "./roles.js";
 import { needsOwner } from "./sidebar.js";
 import { isFolded, foldable, foldToggle, openAsks, shownAsk, showAsk } from "./askfold.js";
@@ -187,7 +187,8 @@ function fyiRow(it, label) {
 }
 
 function toggle(key, label, open) {
-  const b = el("button", "strip-toggle", `${label} ${open ? "▾" : CLOSED}`);
+  const b = el("button", "strip-toggle", `${label} `);
+  b.append(chevron(open));   // the theme draws this node as a Forma chevron; Classic keeps its text
   b.type = "button";
   b.setAttribute("aria-expanded", String(open));
   b.addEventListener("click", () => { if (open) openQueue.delete(key); else openQueue.add(key); render(); });

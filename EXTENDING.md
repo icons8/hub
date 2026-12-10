@@ -1714,6 +1714,10 @@ While a session's feed has not arrived yet, the chat shows one row "Loading the 
 `main .feed`. A theme or plugin that restyles or hides it matches the `feed-loading` class, not the text (it is in the
 page's language). Older cores have only `hint` on it.
 
+On a phone in the Clean theme (a window up to 760 px) the row is plates in the shape of the chat instead: a `div.sk-feed.feed-loading`
+with `role="status"` and the same words as its label, shown after 300 ms. The list does the same before its first snapshot
+(`#sk-list`). A desktop window and Classic keep the line.
+
 ## Marketplace plugins: install others', publish your own
 
 A **plugin** is a public GitHub repo with a `hub-plugin.json` file in the root:

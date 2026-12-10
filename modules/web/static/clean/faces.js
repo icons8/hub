@@ -1,6 +1,6 @@
 // Clean's characters: pictures of sessions (AI-generated, see THIRD-PARTY-NOTICES.md), png files in a/. A session whose icon is one of
 // these emoji shows its character instead of the emoji everywhere the page draws the icon (js/themes.js puts them into kit.avatars);
-// a specialist the owner gave no icon gets one by its role, a session with no icon one by its name, always the same (clean.js); an emoji of the owner's own stays an emoji
+// a specialist the owner gave no icon gets one by its role, a session with no icon one by its name, always the same (clean.js); an emoji is never drawn: no character of its own — the role's, the raiser's or one by the name
 export const DIR = "/static/clean/a/";
 // an emoji with and without U+FE0F is one icon on the screen (groups.js bare): the keys here are the bare form, one emoji to a picture
 // (the icon picker has one cell per picture: a second emoji would be a cell that is never the chosen one)
@@ -90,11 +90,25 @@ export const faceByName = (name) => (missing ? "" : PICTURES[hash(name || "") % 
 // the head of a specialist by its role ("" — none fits, or the heads are missing)
 export const faceByRole = (s) => (missing || s?.role !== "agent" || !byTag.size ? "" : headOfText(s.name) || headOfText(String(s.about || "").split(/[:—\n]/)[0].slice(0, 60)));
 export const hubFace = () => (missing ? "" : HUB_FACE);
+// Is this icon an emoji? One rule for the whole theme: an emoji (a flag, a keycap, a ZWJ sequence, a skin tone, with or without U+FE0F)
+// is never drawn as an emoji in Clean — it is a character (or a Forma tile of a direction). A letter or any text is not an emoji: it stays
+// as the core drew it. The icon's emoji are Extended_Pictographic, a flag is two regional indicators, a keycap is a key + U+20E3
+const KEYCAP = /^[#*0-9]\uFE0F?\u20E3$/u;
+const MARKS = /[\uFE0E\uFE0F\u200D\u20E3\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]/gu;   // selectors, the joiner, keycap, skin tones, tag letters
+export function isEmoji(icon) {
+  if (typeof icon !== "string" || !icon) return false;
+  if (KEYCAP.test(icon)) return true;
+  const rest = icon.replace(MARKS, "");
+  return rest !== "" && /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})+$/u.test(rest);
+}
 export const faceOf = (icon) => (!missing && icon && Object.hasOwn(FACES, bare(icon)) ? DIR + FACES[bare(icon)] : "");
 // the page's marks ⏰ 🔔 ⛔ (a reminder, a notice, a refusal) are no emoji in Clean but Forma icons, light and dark (js/themes.js
 // puts them into kit.avatars); a session wearing one has no character: its row in the list is a tile with that icon (clean.js rowFaces)
 export const GLYPHS = { "⏰": "clock.svg", "🔔": "bell.svg", "⛔": "noentry.svg" };
 export const glyphOf = (icon) => (icon && Object.hasOwn(GLYPHS, bare(icon)) ? `/static/clean/i/${GLYPHS[bare(icon)]}` : "");
+// does this icon settle how the session is drawn? A character has it, so does an icon that is no emoji (it stays as the core drew it) and
+// a Forma glyph (a tile). Any other emoji settles nothing: the session is drawn as if it had no icon
+const decides = (icon) => !!icon && (faceOf(icon) !== "" || !isEmoji(icon) || glyphOf(icon) !== "");
 // kit.avatars of the theme: every emoji in both forms, with and without U+FE0F (the core looks up the icon as the session has it)
 export function kitFaces() {
   const out = {};
@@ -103,23 +117,25 @@ export function kitFaces() {
   return out;
 }
 // the character of the Hub: that of the icon it has (the owner's, else its declared one), else its own mark. "" — an emoji with no
-// character (it stays an emoji), or no pictures at all and no icon (the hub's icon is drawn instead). One rule of the Hub's row in
+// character is drawn as the hub's mark; "" — an icon that is no emoji (it stays), or no pictures at all. One rule of the Hub's row in
 // the list and of its byline in the feed
-export const hubCharacter = (s) => { const icon = s.own_icon || s.icon; return faceOf(icon) || (icon ? "" : hubFace()); };
+export const hubCharacter = (s) => { const icon = s.own_icon || s.icon; return faceOf(icon) || (decides(icon) ? "" : hubFace()); };
 // the character of a session: that of the icon the owner chose, else — for a specialist — that of its role, else that of the icon it
 // declares, else that of whoever raised it, else one by the name of the last in the chain. An executor's icon is its raiser's, copied
 // when it was raised (the owner's own pick of it is its own_icon): without its own pick it shows its raiser's character, so an
 // executor of a specialist wears the head of the specialist's role, not the head of the emoji the profile declares.
-// "" — the icon is an emoji with no character (the owner's own): it stays an emoji. byName: a Map of the snapshot's sessions
+// "" — the icon is no emoji (a letter, a sign the core draws) or the pictures are missing: it stays as the core drew it. An emoji with no
+// character of its own is never drawn: the chain goes on as if there were no icon. byName: a Map of the snapshot's sessions
 export function characterOf(s, byName) {
   let x = s;
   for (let i = 0; i < 5; i++) {
     if (x.kind === "hub") return hubCharacter(x);   // the hub: its icon's character, else its own mark, as in the list
-    if (x.own_icon) return faceOf(x.own_icon);   // the owner chose it (the picker): nothing comes before it
+    // an emoji with no character is no icon here: the session is drawn as if it had none (its role, its raiser, its name)
+    if (x.own_icon && decides(x.own_icon)) return faceOf(x.own_icon);   // the owner chose it (the picker): nothing comes before it
     const role = faceByRole(x);   // a specialist's role comes before the emoji its profile declares
     if (role) return role;
     const up = x.raised_by && byName.get(x.raised_by);
-    if (x.icon && !(x.role === "executor" && up && up !== x)) return faceOf(x.icon);
+    if (x.icon && !(x.role === "executor" && up && up !== x) && decides(x.icon)) return faceOf(x.icon);
     if (!up || up === x) break;
     x = up;
   }

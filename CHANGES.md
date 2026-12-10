@@ -153,6 +153,39 @@ attaches to each session's next message only what it has not seen yet; the page 
   name instead of the middle of the row, and the list fades out under the status bar and above the home indicator instead
   of being cut sharply there (a fixed veil of the page's color that takes no taps; a tap on the iPhone's status bar still
   takes the list back to the top). Comes with the app's next store build — thanks: @kalimullin (PR #118)
+- The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
+  chips under it. The list is headed by one row: the hub's name with ▾ (it opens the app's menu of hubs and "Add a hub", with
+  one hub too), the account's limits and the ☰, whose menu opens as a sheet from below with "Settings" last; the app's own
+  strip and the list's bottom row are gone (it comes back only for a plugin's footer or Clean's "State counts under the
+  list"; a lost connection shows as a dot on the ☰). On a narrow screen the name keeps about 7 characters and "…", then the
+  freest limit windows give way; the busiest one stays. This needs the app with the page's channel (iOS 17.4 and later;
+  Android with the WebView's message listener); with an older hub or app everything stays as it was, and a browser sees
+  nothing new. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #99)
+- Clean in the phone app: the search field is not on the list until it is asked for — pull the list down from its top and
+  the field comes in above the "All | Now" tabs, following the finger (let go past half and it stays, short of that it goes
+  back); a tap in it opens the search (the hub's name and limits step aside, "Cancel" stands next to the field), "Cancel" or
+  Esc puts it away. Without a finger: "/" or Cmd/Ctrl+F on the list, or Tab — the first stop of the list opens the field (a
+  screen reader reads it as "Find a session"). The tabs are two equal halves, the magnifier is gone. A browser, a wide window
+  and Classic keep the field as it was; reduced motion — no animation. Nothing to enable: reload the page — thanks: @kalimullin (PR #120)
+- "To the latest" no longer leaves in a working session a couple of seconds after you open it, when the "Last read" line
+  moves and the count of the new starts again: it stays (with no number while there is none) until you reach the end of the
+  feed, instead of fading with its taps off and coming back later. Nothing to enable: reload the page
+- Clean never draws an emoji as a session's picture. An icon that is an emoji with no character of its own (a fox, a flag, a
+  family, a skin-toned hand, a heart) is drawn as if the session had no icon: the Hub gets its own mark, a specialist the head
+  of its role (else one by its name), an executor the head of whoever raised it, a direction the compass tile. The list, the
+  feed's bylines, the reply rows and the Icon item of a row's menu follow the same rule. An icon that is a character's, a sign
+  that is no emoji (a letter, Ω) and the ⏰ 🔔 ⛔ marks stay as they were. Classic is unchanged. Nothing to enable: reload the
+  page — thanks: @kalimullin (PR #127)
+- Clean on a phone (the Hub app and a narrow window): while the first answer is on its way, the list and an opened chat show
+  plates in the shape of their rows (the headings, rows 64 high, the limits, the messages of both sides) with one light band
+  moving over them, instead of an empty list and the line "Loading the feed…". They appear only after 300 ms, so a quick
+  answer shows nothing, and they stand still under "reduce motion". The "All | Now" tabs are drawn from the first frame
+  (the chosen one pressed, the room for the counts kept) and work once the list has come; ☰, the chat's header and field
+  stay live, and the rows take the plates' place without moving. A computer and Classic are unchanged.
+  Nothing to enable: reload the page — thanks: @kalimullin (PR #125)
+- Clean, the dark scheme: the message field is one step lighter than the feed and has no border (before, it was the feed's
+  own color and its edge showed only by the shadow). The light scheme and Classic are unchanged. Nothing to enable: reload
+  the page — thanks: @kalimullin (PR #124)
 - A chat opened in the phone app (and in any narrow window) stays still while it loads: the message card is drawn folded
   from its first frame, Clean's fonts load from the start of the page (the text is not drawn twice), pictures and sent
   videos keep their size before the file arrives (the feed's rows now carry a picture's width and height, read from the

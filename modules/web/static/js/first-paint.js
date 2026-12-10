@@ -37,6 +37,16 @@
       }
     }
   }
+  // what the early "All | Now" track of a phone (index.html, js/skeleton.js) needs from the choices made in this browser: "Now" chosen
+  // (sidebar.js: hub.sidebar) is the pressed one from the first frame, and "Counts in the list" (clean.js sets the same class later)
+  // keeps the room of the badges, so the track does not change when the snapshot comes
+  if (mode) {
+    try {
+      if (localStorage.getItem("hub.sidebar") === "active") root.classList.add("sk-now");
+      const opts = JSON.parse(localStorage.getItem("hub.opt.core:clean") || "null") || {};
+      if (opts.counts === true) root.classList.add("th-clean-counts");
+    } catch { /* no storage or a broken record: the defaults */ }
+  }
   // the widths of the two columns the person dragged (main.js: leftW, rightW; the same bounds and the same "272 is the default,
   // not a chosen width" rule): with them in CSS from the first frame the list does not narrow under the reader once main.js runs
   try {

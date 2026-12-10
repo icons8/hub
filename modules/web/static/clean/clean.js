@@ -36,7 +36,7 @@ import { mountRest } from "./rest.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
-import { characterOf, faceByName, faceOf, glyphOf, hubCharacter, loadTags } from "./faces.js";
+import { characterOf, faceByName, faceOf, glyphOf, hubCharacter, isEmoji, loadTags } from "./faces.js";
 
 const on = () => document.documentElement.classList.contains("th-clean");
 
@@ -77,7 +77,7 @@ export default function register(hub, core = {}) {
     for (const b of bar.children) {
       const badge = b.querySelector(".c-n");
       if (badge) { if (!counts) b.replaceChildren(document.createTextNode(b.firstChild?.textContent || "")); continue; }
-      const m = /^(.*?)\s+(\d+)$/.exec(b.textContent || "");
+      const m = /^(.*?)[\s\p{Bidi_Control}]+(\d+)\p{Bidi_Control}*$/u.exec(b.textContent || "");   // a right-to-left page isolates the number (i18n.js: first strong isolate … pop) and may mark directions: they are not part of the word
       if (!m) continue;
       if (!counts) { b.replaceChildren(document.createTextNode(m[1])); continue; }
       const n = document.createElement("span");
@@ -200,7 +200,7 @@ export default function register(hub, core = {}) {
     if (app && !app.querySelector(":scope > .clean-fold-show")) app.append(foldButton("clean-fold-show", FOLD.show));
   };
   // the character of an author: that of its icon, else of whoever raised it, else one by its name (characterOf: the one rule of
-  // the list and the feed); "" — an emoji of their own stays an emoji. A name that is no session's — one by the name
+  // the list and the feed); "" — an icon that is no emoji stays as the core drew it. A name that is no session's — one by the name
   const sessionOf = (name) => sessions().byName.get(name);
   const characterFor = (name) => { const s = sessionOf(name); return s ? characterOf(s, sessions().byName) : faceByName(name); };
   // a direction: not the hub, not a specialist, in the snapshot's directions or with a backlog (as the list marks a row "dir")
@@ -223,8 +223,8 @@ export default function register(hub, core = {}) {
   // the head of a direction's own icon (the owner chose it), "" when it has none: the tile
   const dirFace = (d) => (d.own_icon ? faceOf(d.own_icon) : "");
   // the compass tile for an author of the feed: a direction with no head of its own icon, but not when the author is that direction
-  // and its icon is an emoji of the owner's own (the core's node stays, as in the list)
-  const dirTile = (d, name) => !!d && !dirFace(d) && !(d.name === name && d.own_icon);
+  // and its icon is no emoji (the core's node stays, as in the list); an emoji with no head of its own is the tile too
+  const dirTile = (d, name) => !!d && !dirFace(d) && !(d.name === name && d.own_icon && !isEmoji(d.own_icon));
   // the tile of a direction on the picture node of the feed (data-clean-dir; clean.css draws the compass), or taken off it
   const putTile = (n, d) => {
     if (d && !n.dataset.cleanDir) n.dataset.cleanDir = "1";
@@ -237,8 +237,8 @@ export default function register(hub, core = {}) {
     if (url) { n.dataset.cleanAv = url; n.style.setProperty("--clean-av", `url("${url}")`); }
     else { delete n.dataset.cleanAv; n.style.removeProperty("--clean-av"); }
   };
-  // under the character: the session's emoji or the first letter of the name, seen while there is no character
-  const faceText = (name) => sessionOf(name)?.icon || Array.from(name)[0].toUpperCase();
+  // under the character: the session's icon (never an emoji) or the first letter of the name, seen while there is no character
+  const faceText = (name) => { const i = sessionOf(name)?.icon; return i && !isEmoji(i) ? i : Array.from(name)[0].toUpperCase(); };
   // a byline whose picture the core drew (kit-img: the theme's picture of the declared icon): the character goes over it; the core's own
   // picture is kept in data-clean-kit and goes back when the author has no character any more
   const setKit = (av, url) => {
@@ -254,7 +254,7 @@ export default function register(hub, core = {}) {
   const avatars = () => {
     // an author's byline shows the character of the list's row (characterOf): the core draws the picture of the declared icon
     // (kit-img), the list puts the owner's choice and a specialist's role before it — the row's character replaces the core's
-    // picture. "" (an emoji of the owner's own) — the core's node stays as it is: a picture the theme put there before goes back.
+    // picture. "" (an icon that is no emoji, or no pictures at all) — the core's node stays as it is: a picture the theme put there before goes back.
     // The Hub's byline follows the Hub's row (hubCharacter): its character, else its emoji, else the hub's icon (data-clean-hub
     // on the byline tells clean.css which of the three). Core's own byline keeps the hub's icon
     const hubSession = sessions().hub, dirs = hub.snapshot?.()?.directions || [];
@@ -305,6 +305,14 @@ export default function register(hub, core = {}) {
       putTile(a, dirTile(d, name));
       putFace(a, url);
     }
+    // the row menu's "Icon" item has the session's own emoji for its mark: its character instead. The session is the one the menu
+    // names in data-name (groups.js), not found by the title (the Hub's and liaison's titles are not names) or by the emoji (two
+    // sessions may share one); a menu with no name, or the "☺" of a session with no icon, stays as it is
+    for (const m of document.querySelectorAll(".gpop.menu .gi-m")) {
+      if (!isEmoji(m.textContent)) continue;
+      const by = sessions().byName, s = by.get(m.closest(".gpop")?.dataset.name);
+      putFace(m, s && s.own_icon ? characterOf(s, by) : "");
+    }
   };
   // "Board · 3": the number of open tasks on the tab — the core's summary line no longer sits under the header
   const boardCount = () => {
@@ -335,7 +343,8 @@ export default function register(hub, core = {}) {
       : T("web.clean.bg_h", `${Math.floor(m / 60)}`, { count: Math.floor(m / 60) });
   };
   const headNote = () => {
-    const head = document.querySelector("main > .head"), now = head?.querySelector(":scope > .clean-bg");
+    // the phone app's one bar has the pill, and so the chip, in the row under the name
+    const head = document.querySelector("main > .head"), now = head?.querySelector(":scope > .clean-bg, :scope > .head-name > .head-sub > .clean-bg");
     const extra = [...(head?.querySelectorAll(":scope > .head-meta > :not(.dir-recap, .sep)") || [])];
     if (!head || !extra.length) { now?.remove(); return; }
     const name = head.querySelector("h2")?.title;
@@ -353,7 +362,7 @@ export default function register(hub, core = {}) {
     const t = chip.firstElementChild;
     if (t.textContent !== label) t.textContent = label;
     if (chip.dataset.tip !== tip) { chip.dataset.tip = tip; chip.setAttribute("aria-label", tip.replace(/\n/g, ". ")); }
-    const pill = head.querySelector(":scope > .pill");
+    const pill = head.querySelector(":scope > .pill, :scope > .head-name > .head-sub > .pill");
     if (pill && chip.previousElementSibling !== pill) pill.after(chip);
   };
   // A tooltip on a header chip says something the chip does not: its text is cut by an ellipsis, or the tip is longer than the text (the
@@ -772,9 +781,9 @@ export default function register(hub, core = {}) {
       put(r, "cleanPause", m && paused); put(r, "cleanPauseTip", m && tip); put(r, "cleanPausePlain", m && s.state === "idle" && s.label);
       if (m) r.setAttribute("aria-description", tip); else if (had) r.removeAttribute("aria-description");
     }
-    // the state pill is the one right after the name (js/main.js head): a plugin's pill before the name is not it; and only while
-    // the core shows the session's own state in it (pausedPill)
-    const pill = document.querySelector("main > .head h2 + .pill");
+    // the state pill is the one right after the name (js/main.js head; in the phone app the first one of the row under the name): a
+    // plugin's pill before the name is not it; and only while the core shows the session's own state in it (pausedPill)
+    const pill = document.querySelector("main > .head h2 + .pill, main > .head .head-name > h2 + .head-sub > .pill:first-child");
     if (!pill) return;
     if (pausedPill(ix.byName.get(document.querySelector("main > .head h2")?.title), pill.dataset.s)) {
       if (!("cleanPause" in pill.dataset)) pauseWas.set(pill, [pill.getAttribute("aria-label"), pill.getAttribute("title")]);   // someone else's words come back
@@ -795,7 +804,7 @@ export default function register(hub, core = {}) {
   };
   // "Chat avatars" (a "Look" option, on by default): the row type is data-clean-k (agent / exec / other / dir / hub), the picture
   // is --clean-face, drawn by clean.css. A specialist and an executor show a character (characterOf, as in the feed): of their own
-  // icon, else of the icon of whoever raised them, else one by the name; an emoji of their own stays an emoji (the core's
+  // icon, else of the icon of whoever raised them, else one by the name; an icon that is no emoji stays (the core's
   // .nm > .avatar), without an icon and without a character — the first letter of the name (data-clean-letter on .txt); "Hub" — the
   // character of its own icon, else its own head (faces.js HUB_FACE), else the hub's icon (data-clean-face); a direction and its executors —
   // the direction's own icon, else a tile with a Forma compass (data-clean-tile).
@@ -821,7 +830,7 @@ export default function register(hub, core = {}) {
       const u = droot ? dirFace(droot) : hubRow ? hubCharacter(s) : characterOf(s, ix.byName), v = u ? `url("${u}")` : "";
       // ⏰ 🔔 ⛔ the core draws as the theme's icon, a background the frame wipes: no character — a tile with that icon instead of an empty square
       const glyph = u ? "" : glyphOf(droot ? (droot === s ? own : "") : s.own_icon || s.icon), ic = glyph ? `url("${glyph}")` : "";
-      put(r, "cleanTile", (droot && !u && (droot !== s || !own)) || glyph ? "1" : "");   // the compass; a direction whose own icon is an emoji without a head shows that emoji
+      put(r, "cleanTile", (droot && !u && (droot !== s || !own || isEmoji(own))) || glyph ? "1" : "");   // the compass; a direction whose own icon is no emoji shows that icon
       put(r, "cleanFace", hubRow && !s.icon && !u && !glyph ? "1" : "");   // no head of its own to draw: the hub's icon (CSS)
       if (v) { if (r.style.getPropertyValue("--clean-face") !== v) r.style.setProperty("--clean-face", v); }
       else if (r.style.getPropertyValue("--clean-face")) r.style.removeProperty("--clean-face");
@@ -1027,6 +1036,8 @@ export default function register(hub, core = {}) {
     const used = w.resets && w.resets < now ? 0 : Math.round(w.used * 100);
     const seg = hub.el("span", "limseg");
     seg.dataset.tone = tone(used);
+    seg.dataset.win = name;
+    seg.dataset.used = String(used);
     const reset = w.resets && w.resets > now ? clock(w.resets, hub.locale, { day: "numeric", month: "short" }) : "";
     seg.dataset.full = `${T(...FULL[name])} ${pctText(used, down, left)}`;
     seg.title = seg.dataset.full + (reset ? `, ${reset}` : "");   // short names in the line; the full name and reset — in the tooltip
@@ -1360,9 +1371,116 @@ export default function register(hub, core = {}) {
     }, 300);
   }
   setInterval(() => { if (usage.root?.isConnected) usageDraw(); }, 60000);   // "resets in …", the even mark, the reading's age
+  // The "Hub ▾" row of the phone app with the limits at its right end, when the two do not fit (the owner's rule, 10.12):
+  // 1. the hub's name comes first: it keeps about 7 characters and "…" (a short name whole), and takes what the shown
+  //    limits leave; 2. the windows go one by one until the row fits — the freest first (the smaller share), the busiest
+  //    stays; at an equal share the one that resets later stays (the week before 5 h); 3. one window that still does not fit
+  //    shortens its label ("week" → "wk"), then drops it; the percent never goes. The name shrinks before the limits by its
+  //    flex-shrink (clean.css), down to the min-width set here
+  const KEEP = { five_hour: 0, seven_day_sonnet: 1, seven_day_opus: 1, seven_day: 2 };   // at an equal share: the longer window stays
+  const TINY = { seven_day: ["web.limits.tiny_week", "wk"] };
+  const NAME_MIN = 7;
+  let fitWatch = null;
+  // the name's serif and the line's font may come after a fit: the widths change with no change of the row's, so a fit made
+  // while fonts load is made again once they are in (a promise, not a listener of its own: the page has its "loadingdone")
+  let fitFonts = false;
+  const topFit = () => {
+    const row = document.getElementById("hub-switch-row"), end = document.getElementById("hub-switch-end");
+    const b = document.getElementById("hub-switch"), nm = b?.querySelector(".nm");
+    const unwatch = () => { fitWatch?.ro.disconnect(); fitWatch?.mo.disconnect(); fitWatch?.scale.disconnect(); fitWatch = null; };
+    if (!row || !end || !nm) { unwatch(); return; }   // the row went: nothing left to watch
+    if (!on()) {   // another theme: none of the fit stays on the core's nodes, and nothing watches them
+      unwatch();
+      b.style.minWidth = b.style.maxWidth = "";
+      end.classList.remove("fit");
+      return;
+    }
+    if (fitWatch?.row !== row) {   // a new row (the core built it again): watch its width, the name in it and the text step
+      unwatch();
+      const ro = new ResizeObserver(() => topFit()), mo = new MutationObserver(() => topFit());
+      ro.observe(row);
+      mo.observe(nm, { childList: true, characterData: true, subtree: true });
+      // "Text size" sets --ui-scale in <html>'s style with no event of its own: the widths change, the row's does not
+      const scale = new MutationObserver(() => topFit());
+      scale.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+      fitWatch = { row, ro, mo, scale };
+    }
+    // the name's least width: its first 7 characters and "…", or the whole name when it is not longer than that
+    const name = nm.textContent || "", chars = [...name];
+    const probe = nm.cloneNode(false);
+    probe.style.cssText = "position: absolute; visibility: hidden; overflow: visible; min-width: 0; max-width: none";
+    b.append(probe);
+    const cut = (n) => chars.slice(0, n).join("").trimEnd() + "…";
+    const width = (text) => { probe.textContent = text; return probe.getBoundingClientRect().width; };
+    const least = width(chars.length > NAME_MIN + 1 ? cut(NAME_MIN) : name);
+    let shortest = NAME_MIN;   // the fewest characters the name keeps: 7, fewer only after the limits gave all they could
+    if (b.style.maxWidth) b.style.maxWidth = "";
+    const cs = getComputedStyle(b);
+    const parts = [...b.children].filter((c) => c !== probe);
+    const rest = parts.filter((c) => c !== nm).reduce((s, c) => s + c.getBoundingClientRect().width, 0)
+      + (parts.length - 1) * (parseFloat(cs.columnGap) || 0) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
+      + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+    // +1: the browser draws a cut text with its "…" only with a hair to spare over the measured width (else one character less)
+    const min = `${Math.ceil(least + rest) + 1}px`;
+    if (b.style.minWidth !== min) b.style.minWidth = min;
+    const line = end.querySelector(":scope > .clean-lim");
+    end.classList.toggle("fit", !!line);
+    if (line) {
+      const segs = [...line.querySelectorAll(":scope > .limseg[data-win]")];
+      for (const s of segs) {
+        s.hidden = false;
+        const label = s.querySelector(".limname");
+        label.hidden = false;
+        label.textContent = T(...SHORT[s.dataset.win]);
+      }
+      const over = () => line.scrollWidth > line.clientWidth + 0.5;
+      const order = [...segs].sort((x, y) => (+x.dataset.used - +y.dataset.used) || ((KEEP[x.dataset.win] ?? 0) - (KEEP[y.dataset.win] ?? 0)));
+      while (order.length > 1 && over()) order.shift().hidden = true;
+      const last = order[0];
+      if (last && over()) {
+        const tiny = TINY[last.dataset.win], label = last.querySelector(".limname");
+        if (tiny) label.textContent = T(...tiny);
+        // 3. only then the name goes under its 7 characters (down to its first one and "…"); a label is dropped only
+        // when even that is not enough — the busiest window and its percent stay
+        if (over() && chars.length > 1) {
+          shortest = 1;
+          b.style.minWidth = `${Math.ceil(width(cut(1)) + rest) + 1}px`;
+        }
+        if (over()) label.hidden = true;
+      }
+    }
+    // a cut name: the button as wide as the longest start of the name that fits with "…", so the chevron stands right after
+    // the "…" (the ellipsis alone cuts at a whole character and leaves the rest of the room empty before the chevron)
+    // the name's room: its own width and what stands free before the limits (the button shrank to its least for the fit)
+    const er = end.getBoundingClientRect(), br = b.getBoundingClientRect();
+    const free = !line ? 0 : cs.direction === "rtl" ? br.left - er.right - parseFloat(cs.marginLeft) : er.left - br.right - parseFloat(cs.marginRight);
+    const room = nm.clientWidth + Math.max(0, Math.floor(free));
+    if (nm.scrollWidth > nm.clientWidth + 0.5) {
+      const floor = Math.min(shortest, NAME_MIN);
+      let lo = floor, hi = chars.length - 1;
+      while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (width(cut(mid)) + 1 <= room) lo = mid; else hi = mid - 1; }
+      b.style.maxWidth = `${Math.ceil(width(cut(lo)) + rest) + 1}px`;
+    }
+    probe.remove();
+    if (!fitFonts && document.fonts?.status === "loading" && document.fonts.ready) {
+      fitFonts = true;
+      document.fonts.ready.then(() => { fitFonts = false; topFit(); });
+    }
+  };
   hub.addSlot("sidebar.footer", {
     id: "clean-limits",
     render(root, snap) {
+      // the phone app's list headed by "Hub ▾" (sidebar.js appSwitch) has the limits at that row's right end, as a text line
+      // (the bars do not fit a row), and none in the footer — whatever the footer is (the list's, a tab bar's)
+      const top = document.getElementById("hub-switch-end");
+      if (top) {
+        usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = "";
+        root.replaceChildren();
+        if (on() && hasEngineLines(snap)) engineLines(top, snap); else limitsLine(top, snap);
+        topFit();
+        return;
+      }
+      if (fitWatch) topFit();   // the row went (the channel, the page left the app): its watchers go with it
       if (on() && hasEngineLines(snap)) { usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = ""; engineLines(root, snap); return; }
       if (!usageBars()) { usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = ""; limitsLine(root, snap); return; }
       if (snap !== usage.snap) { usage.snap = snap; usage.at = snap ? Date.now() : 0; }

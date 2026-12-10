@@ -47,8 +47,9 @@ test("the pill in the head reads Paused only over the session's own state, not o
   assert.equal(pausedPill(cut("asleep"), "stopped"), false);
   assert.equal(pausedPill(cut("idle"), undefined), false);   // not the state pill at all
   assert.equal(pausedPill(undefined, "idle"), false);
-  // the state pill is the one right after the name: a plugin's pill before the name is not taken for it
-  assert.match(js, /document\.querySelector\("main > \.head h2 \+ \.pill"\)/);
+  // the state pill is the one right after the name (in the phone app the first one of the row under it): a plugin's pill
+  // before the name is not taken for it
+  assert.match(js, /document\.querySelector\("main > \.head h2 \+ \.pill, main > \.head \.head-name > h2 \+ \.head-sub > \.pill:first-child"\)/);
   assert.doesNotMatch(js, /querySelector\("main > \.head \.pill"\)/);
 });
 

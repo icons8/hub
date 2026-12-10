@@ -24,6 +24,8 @@ html.th-clean {
   --c-fill: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.06));      /* search, tabs, "Hub", the selected row */
   --c-hover: light-dark(rgb(0 0 0 / 0.035), rgb(255 255 255 / 0.04));
   --c-badge: light-dark(rgb(0 0 0 / 0.10), rgb(255 255 255 / 0.12));     /* counters (Badge Neutral Strong) */
+  --c-skeleton: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.08));          /* the plates of a loading skeleton (phone) */
+  --c-skeleton-shine: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.06));   /* its one moving band */
   --c-line: light-dark(rgb(0 0 0 / 0.10), rgb(255 255 255 / 0.12));      /* control borders */
   --c-line-soft: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.08));
   --c-line-strong: light-dark(rgb(0 0 0 / 0.28), rgb(255 255 255 / 0.32));   /* border of a focused field and of images under the cursor: slightly darker than --c-line, gray */
@@ -45,6 +47,11 @@ html.th-clean {
   --c-busy: light-dark(#a35d1c, #f2b25a); --c-busy-bg: light-dark(rgb(255 200 0 / 0.08), rgb(255 190 40 / 0.14));
   --c-key: 0 0 0 1px light-dark(#18181b0d, #ffffff14), 0 1px 2px light-dark(#18181b0d, #0000004d);   /* white key */
   --c-field: 0 0 2px light-dark(#18181b12, #00000066), 0 2px 4px light-dark(#18181b0a, #0000004d), 0 8px 20px light-dark(#18181b1f, #00000080);
+  --c-field-bg: light-dark(var(--card), #2c2c2e);   /* the message field: the card in light; in dark one step lighter than the feed (#1c1c1f), without a border */
+  --c-field-focus: light-dark(var(--c-field-bg), #3a3a3c);   /* the field in focus and just after a file was added: the field color in light; in dark one more step lighter (the focus is shown by the fill, not by a rim) */
+  --c-field-edge: light-dark(var(--c-line-strong), transparent);   /* the field's edge in focus, flash and drag: the grey frame in light; in dark none (the field is lighter than the feed, no rim) */
+  --c-queue-fill: var(--c-tab-fill);   /* the queue plate over the tokens tab: the tab's fill in both themes (light grey 5%, dark the field color), so the plate and the tab read as one piece */
+  --c-tab-fill: light-dark(rgb(0 0 0 / 0.05), var(--c-field-bg));   /* the tokens tab over the field: the fill as it was in light; in dark the field's own color (opaque), so the tab and the field read as one piece */
   --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
   --font-ui: -apple-system, "Helvetica Neue", system-ui, "Segoe UI", sans-serif;   /* fallback for Geist — without the core's Onest, only Geist and Geist Mono */
   --shell: var(--c-shell);
@@ -152,7 +159,7 @@ html.th-clean :is(.icon, .chip-glyph).kit-img[data-clean-mask] { background-colo
 html.th-clean :is(.btn.primary, .btn.solid, .btn.danger, .btn.round.send, .card-x, .stop) .icon.kit-img[data-clean-mask] { color: inherit; }
 html.th-clean .btn.round.send { color: var(--background); }
 /* the core's chevrons are the characters ▸ ▾; clean.js marks expanded ones (data-down): the icon is a Forma 12 chevron pointing right, expanded — down */
-html.th-clean :is(.sgroup-h, .fork-toggle, summary) .chev, html.th-clean .chat-chev { flex: none; width: 12px; height: 12px; font-size: 0;
+html.th-clean :is(.sgroup-h, .fork-toggle, summary, .strip-toggle) .chev, html.th-clean .chat-chev { flex: none; width: 12px; height: 12px; font-size: 0;
   background: currentColor; -webkit-mask: url("next-page.svg") center / 12px no-repeat; mask: url("next-page.svg") center / 12px no-repeat;
   transition: transform var(--dur-fast, 120ms) var(--ease-out, ease-out); }
 html.th-clean :is(.chev, .chat-chev)[data-down="1"] { transform: rotate(90deg); }
@@ -371,7 +378,6 @@ html.th-clean .active-bar { margin: 0 12px; padding: 2px; gap: 2px; height: 36px
    so the list does not move without one and two strips do not get a double gap between them */
 html.th-clean .active-bar:has(~ .away-strip:not([hidden])) { margin-bottom: 8px; }
 @media (max-width: 760px) { html.th-clean .active-bar:has(~ .connection-side.on) { margin-bottom: 8px; } }
-html.th-clean .active-bar .bar-find { display: none; }   /* the phone app's magnifier (below, in its media block) */
 html.th-clean .active-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-height: 0;
   padding: 6px 12px; border: 0; border-radius: 6px; font: 500 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); background: transparent; box-shadow: none; }
 @media (hover: hover) and (pointer: fine) {
@@ -712,12 +718,15 @@ html.th-clean main > .head .chip.task-of .chip-glyph { width: 12px; height: 12px
    a letter) and the mask the glyph may already wear are not seen */
 html.th-clean main > .head .chip.task-of .chip-glyph[data-clean-av] { width: 14px; height: 14px; border-radius: 50%; font-size: 0; color: transparent;
   background: var(--clean-av) center / cover var(--c-head-bg) !important; -webkit-mask: none !important; mask: none !important; }
+/* the row menu's "Icon" item: the mark is the session's character, not its emoji (clean.js avatars) */
+html.th-clean .gpop.menu .gi-m[data-clean-av] { flex: none; width: 16px; height: 16px; border-radius: 50%; font-size: 0; color: transparent;
+  background: var(--clean-av) center / cover var(--c-head-bg); }
 html.th-clean main > .head .chip.sched .chip-glyph { display: inline-block; width: 12px; height: 12px; margin: 0 4px 0 0; vertical-align: -2px; color: var(--c-t2); }
 /* a paused job: a soft yellow backing, the words and the clock in the "working" color (the core's .warn is a Classic border) */
 html.th-clean main > .head .chip.sched.warn { background: var(--c-busy-bg); color: var(--c-busy); box-shadow: none; border: 0; }
 html.th-clean main > .head .chip.sched.warn .chip-glyph { color: inherit; }
-html.th-clean main > .head > .chip.away { background: var(--c-busy-bg); color: var(--c-busy); white-space: nowrap; flex: none; }   /* the mark of an away on a phone (the list with its strip is a screen away) */
-@media (min-width: 761px) { html.th-clean main > .head > .chip.away { display: none; } }
+html.th-clean main > .head > .chip.away, html.th-clean main > .head .head-sub > .chip.away { background: var(--c-busy-bg); color: var(--c-busy); white-space: nowrap; flex: none; }   /* the mark of an away on a phone (the list with its strip is a screen away); in the app under the name */
+@media (min-width: 761px) { html.th-clean main > .head > .chip.away, html.th-clean main > .head .head-sub > .chip.away { display: none; } }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean main > .head .chip.sched.warn:hover { background: color-mix(in srgb, var(--c-busy-bg), var(--c-busy) 8%); }
 }
@@ -747,7 +756,7 @@ html.th-clean main > .head .clean-bg:not([data-tip-off]):is(:focus-visible)::aft
   html.th-clean main > .head :is(.pill, .seg, .menu-wrap, .fs-lupa, .btn) { flex: none; }
   html.th-clean main > .head .clean-bg { flex: 0 100 auto; min-width: calc(4ch + 8px); }   /* the shrink floor is a few letters and an ellipsis, not a fixed 72px: that was wider than a bare "In background" (49px) and left an empty strip on its right */
   html.th-clean main > .head .spacer { flex: 1 1 0; min-width: 0; }
-  html.th-clean main > .head > .chips { flex: 0 100 auto; min-width: 56px; }   /* the schedule chip shrinks with an ellipsis on a par with the note, rather than disappearing first (the core has basis 0) */
+  html.th-clean main > .head > .chips, html.th-clean main > .head .head-sub > .chips { flex: 0 100 auto; min-width: 56px; }   /* (in the app the chips stand in .head-sub, a box of no layout here) the schedule chip shrinks with an ellipsis on a par with the note, rather than disappearing first (the core has basis 0) */
   @container hd (max-width: 912px) {
     html.th-clean main > .head .clean-bg { flex: none; width: 24px; min-width: 0; padding: 0; justify-content: center; }
     html.th-clean main > .head .clean-bg .clean-bg-t { display: none; }
@@ -961,9 +970,9 @@ html.th-clean .byline .av.kit-img { background-size: cover; }
 /* a mark with an icon image (bell, clock): the same 32 r6 plate, gray, a 16 icon inside */
 html.th-clean .byline .av.kit-img[style*=".svg"] { background-color: var(--c-fill); background-size: 16px; background-repeat: no-repeat; background-position: center; box-shadow: none; }
 /* every author has a picture: "Hub" and "Core" — the hub's icon, a session — the theme's picture of its icon (kit-img), the others — a
-   character by the name (clean.js avatars, data-clean-av); the core's letter or emoji under it is not seen. An emoji of one's own stays */
-/* the Hub's byline is what its row in the list is (clean.js avatars, data-clean-hub): a character — as any (data-clean-av), an emoji of its own —
-   the core's node as it is, no character and no pictures — the hub's icon. Until the page knows the Hub's session (no data-clean-hub yet) — its own head */
+   character by the name (clean.js avatars, data-clean-av); the core's letter or emoji under it is not seen. An emoji has a character too */
+/* the Hub's byline is what its row in the list is (clean.js avatars, data-clean-hub): a character — as any (data-clean-av), the hub's own mark for an emoji with no character —
+   the core's node as it is only when the pictures are missing — the hub's icon. Until the page knows the Hub's session (no data-clean-hub yet) — its own head */
 html.th-clean .byline[data-clean="hub"]:not([data-clean-hub]) .av { background: url("/static/clean/a/hub.png") center / cover var(--c-head-bg); }   /* the Hub's own head (faces.js HUB_FACE) */
 html.th-clean .byline[data-clean-hub="mark"] .av { background: url("/static/clean/a/hub.png") center / cover; }
 html.th-clean .byline[data-clean="core"] .av { background: url("/static/clean/a/hub.png") center / cover; }
@@ -1323,10 +1332,10 @@ html.th-clean main > .btn.jumpnew:has(~ .dock .menu-btn[aria-expanded="true"]) {
 @media (hover: hover) and (pointer: fine) {
   html.th-clean main > .btn.jumpnew:hover { background: linear-gradient(var(--c-hover), var(--c-hover)), linear-gradient(var(--c-fill), var(--c-fill)), color-mix(in srgb, var(--background) 88%, transparent); }
 }
-html.th-clean .composer { border: 0; border-radius: 20px; background: var(--card); box-shadow: var(--c-field); padding: 12px; gap: 12px; }
+html.th-clean .composer { border: 0; border-radius: 20px; background: var(--c-field-bg); box-shadow: var(--c-field); padding: 12px; gap: 12px; }
 /* focus — on the field itself; the plugin slot above the field is also a div.composer, it gets neither the field's border nor its shadow (otherwise the record button
    grew an r20 capsule with a border and shadow after a press) */
-html.th-clean form.composer:focus-within { box-shadow: 0 0 0 1px var(--c-line-strong), var(--c-field); }
+html.th-clean form.composer:focus-within { background: var(--c-field-focus); box-shadow: 0 0 0 1px var(--c-field-edge), var(--c-field); }
 html.th-clean .slot-host.composer:focus-within { box-shadow: none; }
 html.th-clean .composer textarea { min-height: 28px; padding: 4px; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
 html.th-clean .composer textarea::placeholder { color: var(--c-t2); }
@@ -1478,11 +1487,11 @@ html.th-clean .dock-inner:has(form.composer.rec) form.composer .bar:not(.reply-b
   html.th-clean .dock .status > .stat-left { position: absolute; z-index: 0; box-sizing: border-box; height: calc(8px + 24px * var(--c-rel)); padding: 4px 12px 0; gap: 0;
     left: calc(anchor(--clean-card left) + 20px); right: calc(anchor(--clean-card right) + 20px); bottom: calc(anchor(--clean-card top) - 8px);   /* physical: the card's own edges, mirrored with it */
     border-radius: 12px 12px 0 0; overflow: hidden; align-items: flex-start;
-    background: linear-gradient(var(--c-fill), var(--c-fill)), var(--background); }
+    background: linear-gradient(var(--c-tab-fill), var(--c-tab-fill)), var(--background); }
   /* the feed must not show through the tab: blur 32 behind it (88% background plus 5% fill — almost opaque, the blur covers the
      rest), without backdrop-filter support the fill is fully opaque */
   @supports (backdrop-filter: blur(1px)) {
-    html.th-clean .dock .status > .stat-left { background: linear-gradient(var(--c-fill), var(--c-fill)), color-mix(in srgb, var(--background) 88%, transparent);
+    html.th-clean .dock .status > .stat-left { background: linear-gradient(var(--c-tab-fill), var(--c-tab-fill)), color-mix(in srgb, var(--background) 88%, transparent);
       -webkit-backdrop-filter: blur(32px); backdrop-filter: blur(32px); }
   }
   /* nothing to show (no folder, no conversation size, no model words) — no tab: an empty gray strip over the field said nothing */
@@ -1873,9 +1882,9 @@ html.th-clean .strip-row[data-k="wait"] .k::before { content: ""; width: 8px; he
    tab (it is positioned, the plate is not), without the tab — under the card. Background and blur are the same as the tab's ---- */
 html.th-clean .clean-queue { box-sizing: border-box; margin-inline: 20px; padding: 0 0 8px; border-radius: 12px 12px 0 0; max-height: 40vh; max-height: 40dvh; overflow-y: auto;
   font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2);
-  background: linear-gradient(var(--c-fill), var(--c-fill)), var(--background); }
+  background: linear-gradient(var(--c-queue-fill), var(--c-queue-fill)), var(--background); }
 @supports (backdrop-filter: blur(1px)) {
-  html.th-clean .clean-queue { background: linear-gradient(var(--c-fill), var(--c-fill)), color-mix(in srgb, var(--background) 88%, transparent);
+  html.th-clean .clean-queue { background: linear-gradient(var(--c-queue-fill), var(--c-queue-fill)), color-mix(in srgb, var(--background) 88%, transparent);
     -webkit-backdrop-filter: blur(32px); backdrop-filter: blur(32px); }
 }
 html.th-clean .strip + .clean-queue { margin-top: 8px; }
@@ -1887,6 +1896,10 @@ html.th-clean .clean-queue .strip-row { position: relative; box-sizing: border-b
 html.th-clean .clean-queue .strip-row + .strip-row { border: 0; }
 html.th-clean .clean-queue .strip-row::before { content: ""; flex: none; width: 12px; height: 12px; background: var(--c-t2);
   -webkit-mask: url("queue.svg") center / 12px no-repeat; mask: url("queue.svg") center / 12px no-repeat; }
+/* the queue rows (mockup "Queue strip"): a 16 icon, Geist 13.5/18 in t2, the row 26 */
+html.th-clean .clean-queue .strip-row[data-k="queue"] { min-height: calc(26px * var(--c-rel)); padding-block: 4px; font: 400 calc(13.5px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); }
+html.th-clean .clean-queue .strip-row[data-k="queue"]::before { width: 16px; height: 16px; -webkit-mask-size: 16px; mask-size: 16px; }
+html.th-clean .clean-queue .strip-row[data-k="queue"] > .t { font: inherit; }
 html.th-clean .clean-queue .strip-row > .k { flex: none; min-width: 0; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 html.th-clean .clean-queue .strip-row[data-clean="item"] > .k { display: none; }   /* "In the queue · N" is said by the icon and the plate; the labels "For your information", "Removed from the queue", "Running" stay */
 html.th-clean .clean-queue .strip-row > .t { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--c-t2); }
@@ -1913,7 +1926,7 @@ html.th-clean .clean-queue .strip-row.open { align-items: flex-start; padding-bl
 html.th-clean .clean-queue .strip-row.open > .t { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--c-t1); }
 html.th-clean .clean-queue .strip-row[data-clean="more"] { padding-inline-start: 32px; }
 html.th-clean .clean-queue .strip-row.strip-more::before { content: none; }
-html.th-clean .clean-queue .strip-toggle { display: inline-flex; align-items: center; height: calc(24px * var(--c-rel)); width: auto; min-height: 0; padding: 0; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+html.th-clean .clean-queue .strip-toggle { display: inline-flex; align-items: center; gap: 4px; height: calc(18px * var(--c-rel)); width: auto; min-height: 0; padding: 0; font: 400 calc(13.5px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); color: var(--c-t2); }
 html.th-clean .clean-queue .strip-sum .strip-toggle { flex: 1; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .clean-queue .strip-toggle:hover { color: var(--c-t1); }
@@ -2025,7 +2038,7 @@ html.th-clean .pal-reset:disabled { display: none; }
 }
 
 /* ---- keyboard focus: the theme's flat plates have no shadow — the ring is explicit ---- */
-html.th-clean :is(.srow, .active-bar button, .navmenu, .clean-fold, .clean-fold-show, .seg button, .fork-toggle, .sgroup-h, .gmore, .btn, .chat-head, .clean-lim, .cu-bar, .cu-row, .cu-seg, .cu-clock, .cu-acc, .cu-accbtn, .clean-x, .linkbtn, .gpop-i, .md .code-copy, .board-card, .composer :is(.pchip, .reply-bar) > .x):focus-visible {
+html.th-clean :is(.srow, .active-bar button, .find-cancel, .navmenu, .clean-fold, .clean-fold-show, .seg button, .fork-toggle, .sgroup-h, .gmore, .btn, .chat-head, .clean-lim, .cu-bar, .cu-row, .cu-seg, .cu-clock, .cu-acc, .cu-accbtn, .clean-x, .linkbtn, .gpop-i, .md .code-copy, .board-card, .composer :is(.pchip, .reply-bar) > .x):focus-visible {
   outline: 2px solid var(--c-ring); outline-offset: 2px; }
 /* the ☰ menu opened with a mouse or a tap: the core focuses its first item ("Settings") from a script, and a browser may count it
    as keyboard focus (Safari does not focus a clicked button; a script focus after typing in a field counts too) — then
@@ -2402,18 +2415,18 @@ html.th-clean form.composer > p.error-text[data-clean-kind="ok"]::before { backg
   -webkit-mask-image: url("check.svg"); mask-image: url("check.svg"); }
 html.th-clean form.composer > p.error-text > span { flex: 1 1 auto; min-width: 0; }
 html.th-clean form.composer > p.error-text > :is(.btn, .linkbtn) { flex: none; box-sizing: border-box; min-height: calc(24px * var(--c-rel)); height: calc(24px * var(--c-rel));
-  padding: 4px 8px; border: 0; border-radius: 6px; background: var(--card); box-shadow: none; color: var(--c-t1); font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font);
+  padding: 4px 8px; border: 0; border-radius: 6px; background: var(--c-field-bg); box-shadow: none; color: var(--c-t1); font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font);
   text-decoration: none; }
 html.th-clean form.composer > p.error-text > :is(.btn.quiet, .linkbtn ~ .linkbtn) { background: none; color: var(--c-t2); }
 @media (hover: hover) and (pointer: fine) {
-  html.th-clean form.composer > p.error-text > :is(.btn, .linkbtn):hover { background: linear-gradient(var(--c-hover), var(--c-hover)), var(--card); color: var(--c-t1); }
+  html.th-clean form.composer > p.error-text > :is(.btn, .linkbtn):hover { background: linear-gradient(var(--c-hover), var(--c-hover)), var(--c-field-bg); color: var(--c-t1); }
   html.th-clean form.composer > p.error-text > :is(.btn.quiet, .linkbtn ~ .linkbtn):hover { background: var(--c-fill); }
 }
 /* a file dragged over the composer: dashes and the hover fill, no shadow and no accent colour */
-html.th-clean form.composer.dragging { padding: 11px; border: 1px dashed var(--c-line-strong); box-shadow: none;
-  background: linear-gradient(var(--c-hover), var(--c-hover)), var(--card); }
+html.th-clean form.composer.dragging { padding: 11px; border: 1px dashed var(--c-field-edge); box-shadow: none;
+  background: linear-gradient(var(--c-hover), var(--c-hover)), var(--c-field-bg); }
 /* a file just added: the focus frame for a moment, not the core's accent ring */
-html.th-clean form.composer.flash { box-shadow: 0 0 0 1px var(--c-line-strong), var(--c-field); }
+html.th-clean form.composer.flash { background: var(--c-field-focus); box-shadow: 0 0 0 1px var(--c-field-edge), var(--c-field); }
 /* no composer (the session crashed or is closed): the reason in text size, grey */
 html.th-clean .dock-inner > p.hint { margin: 0; padding: 0; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t2); }
 
@@ -3257,8 +3270,8 @@ html.th-clean.th-clean-av #list .srow[data-clean-k] > .txt::before { background:
 html.th-clean.th-clean-av #list .srow[data-clean-k="hub"] .nm { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* a long name gets an ellipsis */
 html.th-clean.th-clean-av #list .srow[style*="--clean-face"] > .txt::before { background-color: var(--c-head-bg); }
 html.th-clean.th-clean-av #list .srow[data-clean-face] > .txt::before { background-image: url("/static/clean/a/hub.png"); }
-/* the core's icon node (emoji) is a button over the frame: a click opens the icon picker. An emoji of the owner's own stays in the frame; over a
-   character it is not seen */
+/* the core's icon node (emoji) is a button over the frame: a click opens the icon picker. An icon that is no emoji stays in the frame; over a
+   character the emoji is not seen */
 html.th-clean.th-clean-av #list .srow[data-clean-k] .nm > .avatar { display: block; z-index: 1; background: none !important; cursor: pointer;
   font-size: calc(var(--av) * 0.7); line-height: var(--av); text-align: center; }
 html.th-clean.th-clean-av #list .srow:is([style*="--clean-face"], [data-clean-face]) .nm > .avatar { font-size: 0; color: transparent; }
@@ -3323,7 +3336,7 @@ html.th-clean.th-clean-recent #list { overflow-anchor: none; }
      what ends in an ellipsis. A long pill text ("the clock is not running: …") is cut by its end, never the screen's title */
   html.th-clean main > .head h2 { flex: 0 1 auto; min-width: min(8ch, max-content); }
   html.th-clean main > .head > .pill { display: block; flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  html.th-clean main > .head > :is(.chips, .clean-bg) { display: none; }   /* the schedule and background work are in the feed and in "More"; a 390 row has no room for them */
+  html.th-clean main > .head > :is(.chips, .clean-bg), html.th-clean main > .head .head-sub > :is(.chips, .clean-bg) { display: none; }   /* the schedule and background work are in the feed and in "More"; a 390 row has no room for them (the app's second row under the name either) */
   html.th-clean main > .head .spacer { display: block; flex: 1 1 0; min-width: 0; }
   /* not the Settings burger's own wrapper (.clean-tabs is a menu-wrap too): it would hide the section bar that clean.js tabsFold measures */
   html.th-clean main > .head:has(> .menu-wrap:not(.clean-tabs)) > :is(.seg, .btn.stop-exec) { display: none; }
@@ -3429,17 +3442,43 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
   /* nothing under the foot but the home bar's own band (the panel's 8 and the foot's 12 + 8 of room were an empty strip of 50 points
      under ☰, measured on a phone: the list loses them for nothing); the foot is 48 high with ☰ and the limits 4 from its edges */
   html.th-clean.in-app aside { padding-bottom: 0; }
-  /* the search field folds to a magnifier at the end of the "All | Now" track (sidebar.js foldFind): the row of 60 the field took
-     is the list's. Pressed, the field is back (html.find-open: text in it, the focus, a view holding it) and the track keeps its two
-     tabs. The row stays as it is while "Waiting for you" or a plugin's icons stand in it. "Waiting for you" stands there only with
-     the "Waiting for you square" ticked: without it the pill is hidden by this theme's CSS, not by its attribute, and the row folds */
-  html.th-clean.in-app:not(.find-open) .active-bar .bar-find { display: inline-flex; flex: none; width: 44px; padding: 0; color: var(--c-t2); }
-  html.th-clean.in-app .active-bar .bar-find .icon { width: 16px; height: 16px; }
-  html.th-clean.in-app:not(.find-open) .search-row .search { display: none; }
-  html.th-clean.in-app:not(.find-open):not(.th-clean-waitbox) .search-row:not(:has(#slot-sidebar-header > *)),
-  html.th-clean.in-app:not(.find-open) .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) { padding-block: 0; }
-  html.th-clean.in-app:not(.find-open):not(.th-clean-waitbox) .search-row:not(:has(#slot-sidebar-header > *)) + .active-bar,
-  html.th-clean.in-app:not(.find-open) .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) + .active-bar { margin-top: 8px; }
+  /* the one bar of a chat (base.css): on the shell's ground with a soft line under it; "back", the magnifier and "More" 44 with 24
+     icons at the edges, the name 14/20 semibold (the feed's size, not the screen title's serif) above the status and the chips;
+     4 above, 4 between, 8 below. Only a chat's header (the one with .head-name): the other views' headers stay as in a browser */
+  html.th-clean.in-app main > .head:has(> .head-name) { min-height: 0; padding: 0; gap: 0; background: var(--c-shell); border-bottom-color: var(--c-line-soft); }
+  html.th-clean.in-app main > .head > .head-name { padding: 4px 0 8px; }
+  html.th-clean.in-app main > .head > .head-name > h2 { font: 600 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: 0; }
+  html.th-clean.in-app main > .head > .head-name > .head-sub > :is(.pill, .chip:not(.clean-bg)) { display: inline-block; height: auto; max-width: none; padding: 0 5px;
+    font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); }
+  html.th-clean.in-app main > .head:has(> .head-name) > :is(.btn.back, .fs-lupa) { width: 44px; height: 44px; }
+  html.th-clean.in-app main > .head:has(> .head-name) > .btn:not(.quiet, .stop-exec, .back) { margin-inline: 8px 4px; }   /* "Stop" while a turn runs: off the name and the magnifier */
+  html.th-clean.in-app main > .head:has(> .head-name) > .btn.back::before { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
+  html.th-clean.in-app main > .head:has(> .head-name) > .fs-lupa .icon { width: 24px; height: 24px; }
+  html.th-clean.in-app main > .head:has(> .head-name) .menu-wrap > .menu-btn { width: 44px; height: 44px; }
+  html.th-clean.in-app main > .head:has(> .head-name) .menu-wrap > .menu-btn::after { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
+  /* the search field is folded away until it is pulled in (js/pullfind.js): a pull down on the list from its top brings it above the
+     tabs, a tap in it opens the search (html.find-open: the hub's name steps aside, "Cancel" stands next to the field, the tabs stay).
+     The row of the field is 0 high at rest and 44 revealed (8 above the field, the tabs' own 8 below it); an ease between the two
+     is a Web Animation of the row's height (.find-anim), the page keeps layout out of css transitions. The row stays as it is while
+     "Waiting for you" or a plugin's icons stand in it: the field is then beside them, nothing moves. "Waiting for you" stands there
+     only with the "Waiting for you square" ticked: without it the pill is hidden by this theme's CSS, not by its attribute, and the
+     row folds (the two selectors below: the row has nothing of the page's own in it, or the pill is hidden by its attribute) */
+  html.th-clean.in-app { --find-row: 44px; }
+  html.th-clean.in-app:not(.find-open, .find-pulled) .search-row:not(.find-anim) .search { display: none; }
+  html.th-clean.in-app:not(.th-clean-waitbox) .search-row:not(:has(#slot-sidebar-header > *)),
+  html.th-clean.in-app .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) { padding-block: 0; align-items: flex-end; }
+  html.th-clean.in-app:not(.th-clean-waitbox) .search-row:not(:has(#slot-sidebar-header > *)) .search,
+  html.th-clean.in-app .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) .search { margin-block: 8px 0; }
+  html.th-clean.in-app:not(.th-clean-waitbox) .search-row:not(:has(#slot-sidebar-header > *)) + .active-bar,
+  html.th-clean.in-app .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) + .active-bar { margin-top: 8px; }
+  html.th-clean.in-app .search-row.find-anim { overflow: hidden; box-sizing: border-box; }
+  html.th-clean.in-app:not(.find-open, .find-pulled) .find-way { display: block; }   /* sr-only (.sr): Tab and the screen reader's way to the folded field */
+  html.th-clean.in-app .search input:is(:focus, :not(:placeholder-shown)) { background: var(--c-fill); box-shadow: none; }   /* the open field is the folded one's gray: the caret and "Cancel" say it is open, no ring */
+  html.th-clean.in-app.find-open .find-cancel { position: relative; display: inline-flex; flex: none; align-items: center; height: 36px; margin-block: 8px 0; padding: 0 4px; border: 0;
+    background: none; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
+  html.th-clean.in-app.find-open .find-cancel::before { content: ""; position: absolute; inset: -4px -8px; }   /* a 44 target round a 36 label */
+  html.th-clean.in-app.find-open .find-cancel:focus-visible { border-radius: 8px; }
+  html.th-clean.in-app.find-open #hub-switch-row { height: 0; overflow: hidden; visibility: hidden; }   /* the hub's name and the limits (the app's list head) */
 }
 
 /* the probe clean.js measures the time's width in: the time's own font, never shown */
@@ -3544,3 +3583,110 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
     width: 10px; height: 10px; border-radius: 50%; background: var(--destructive); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
 }
 }
+/* the hub's name heading the list in the app (base.css): the screen title's serif with the theme's chevron, a 44 target and 4 under it (a 48 block,
+   as the layout) */
+html.th-clean.in-app .hub-switch { margin: 0 12px 4px; gap: 6px; border-radius: 8px; user-select: none; font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font);
+  letter-spacing: -0.2px; color: var(--c-t1); }
+/* the limits at the row's right end, centred on the 44 target (clean.js moves them out of the footer); the percent darker,
+   as the layout */
+html.th-clean.in-app .hub-switch-end { margin-block: 0 4px; margin-inline: auto 12px; }   /* logical: an rtl page mirrors the row */
+html.th-clean.in-app .hub-switch-end .clean-lim .limseg:not([data-tone="warn"], [data-tone="high"], [data-tone="eco"]) .limpct { color: var(--c-t1); }
+/* a row that is short of room (clean.js topFit): the name shrinks first, down to its min-width (7 characters and "…"), then
+   the line, which drops whole windows instead of wrapping; 12 between the chevron and the limits is the button's margin */
+html.th-clean.in-app .hub-switch-row .hub-switch { flex-shrink: 1000; }
+/* the ☰ at the row's end (base.css html.hub-row): a 44 target with the footer ☰'s icon, no plate at rest; its menu — a sheet
+   from below, the items 48 as the list's rows, "Settings" last under a line across the sheet */
+html.th-clean.hub-row .hub-switch-row > .navmenu { position: relative; inset: auto; bottom: auto; width: 44px; height: 44px; margin-block: 0 4px; margin-inline: 0 12px; border-radius: 8px; background: none; }   /* the icon 31 from the edge, ~21 after the limits, as the layout */
+html.th-clean.hub-row .hub-switch-row > .navmenu .icon { width: 20px; height: 20px; }
+html.th-clean.hub-row .hub-switch-row > .navmenu .dot { top: 10px; inset-inline-end: 10px; }   /* on the icon's corner, not the 44 target's */
+html.th-clean.hub-row .hub-switch-row > .navmenu[aria-expanded="true"] { background: none; }   /* the sheet is the open state */
+html.th-clean.hub-row .hub-switch-end { margin-inline-end: 8px; }
+html.th-clean.hub-row .hub-switch-end:empty + .navmenu { margin-inline-start: auto; }   /* no limits yet: the ☰ still at the right edge */
+/* no row at the bottom (base.css): ☰ and the limits are up in the row; the footer comes back for a plugin's nodes in it and
+   for "State counts under the list", which the person turned on; with no ☰ there it has no room kept for one */
+html.th-clean.hub-row:not(.th-clean-footcounts) .aside-foot:not(:has(> .slot:not([data-empty]))) { display: none; }
+html.th-clean.hub-row .aside-foot > .slot[data-empty] { display: none; }   /* the counts' own row keeps no empty 40 under them */
+html.th-clean.th-clean-footcounts.hub-row .aside-foot { display: flex; }   /* after base.css's hiding, of its weight */
+html.th-clean.hub-row .aside-foot { padding-inline-start: 12px; }
+html.th-clean.hub-row .nav-pop { inset: auto 0 0 0; bottom: 0; max-height: min(80dvh, calc(100dvh - 96px)) !important; padding: 24px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  border-radius: 16px 16px 0 0; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .32); }
+html.th-clean.hub-row .nav-pop .srow.nav { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; min-height: 48px; padding: 0 12px; }
+html.th-clean.hub-row .nav-pop .srow.nav > .glyph, html.th-clean.hub-row .nav-pop .srow.nav > .glyph .icon { width: 20px; height: 20px; }
+html.th-clean.hub-row .nav-pop > :is(#app-hubs, #conn) { margin-inline: -8px; width: calc(100% + 16px); padding-inline: 20px; border-radius: 0; }   /* the line runs across the sheet */
+html.th-clean.hub-row .nav-pop > :is(#app-hubs, #conn:not(#app-hubs + #conn)) { margin-top: 8px; border-top: 0; box-shadow: 0 -1px 0 var(--c-line); }
+html.th-clean.hub-row .nav-pop #conn .icon.kit-img { width: 20px; height: 20px; }
+html.th-clean.hub-row .hub-switch-row > .navmenu { z-index: auto; }   /* under the sheet's dimming, as the rest of the page */
+html.th-clean.hub-row .nav-pop .srow.nav .nm { font: 400 calc(16px * var(--c-rel))/calc(24px * var(--c-rel)) var(--font); }
+html.th-clean.in-app .hub-switch-end.fit { flex: 0 1 auto; max-width: none; }
+html.th-clean.in-app .hub-switch-end.fit .clean-lim { flex-wrap: nowrap; justify-content: flex-start; }   /* what does not fit runs out on the right, where scrollWidth sees it */
+html.th-clean.in-app .hub-switch-end.fit .clean-lim .limseg { flex: none; }
+html.th-clean.in-app .hub-switch-end.fit .clean-lim :is(.limseg, .limname)[hidden] { display: none; }
+html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; font-size: 0; color: var(--c-t2); background: currentColor;
+  -webkit-mask: url("chevron-down.svg") center / 24px no-repeat; mask: url("chevron-down.svg") center / 24px no-repeat; }
+
+/* ---- Loading skeletons (a phone: the window of the app and a narrow browser): the list and the feed show plates in the shape of
+   their rows until the first answer, instead of an empty list and a line of text. The live parts (the "All | Now" track, ☰, the
+   chat header, the field) are never plates. Sizes are the live ones (row 64, group heading 44, bubble 24 + 24 per line), so the
+   swap moves nothing. One band for the whole screen: one overlay over the plates, transform only (js/skeleton.js builds the feed's) ---- */
+.sk-list, .sk-lim, .active-bar.sk-tabs { display: none; }   /* only the rules below, under the theme class on a phone, show them; .active-bar.sk-tabs outweighs the track's own display, whatever file loads first */
+@media (max-width: 760px) {
+  html.th-clean { --sk-sweep: 1.4s; }   /* one sweep of the band: the animation below and js/skeleton.js (the phase of a rebuilt band) read this */
+  html.th-clean .sk-list { display: block; position: relative; overflow: hidden; height: 100%; pointer-events: none;
+    -webkit-mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); }   /* the band has no hard top edge, the last rows fade out */
+  html.th-clean .sk-lim { display: block; width: 136px; height: 20px; border-radius: 6px; background: var(--c-skeleton); }
+  /* the track "All | Now" is the live one drawn early (index.html: the words, no counts — Clean shows none by default): the same
+     classes, so the same size and place; the first snapshot swaps it for the real one */
+  html.th-clean .active-bar.sk-tabs { display: flex; }
+  /* the chosen "Now" (hub.sidebar, read by first-paint.js) is pressed from the first frame, not "All" jumping over at the snapshot */
+  html.th-clean.sk-now .sk-tabs button:first-child { background: transparent; }
+  html.th-clean.sk-now .sk-tabs button:nth-child(2) { background: var(--background); }
+  /* "Counts in the list" on (th-clean-counts, set before the first paint too): each word keeps the room of its badge — the gap and a
+     badge of two digits for "All", of one for "Now" — so the word does not step aside when the numbers come */
+  html.th-clean.th-clean-counts .sk-tabs button::after { content: ""; flex: none; height: calc(16px * var(--c-rel)); }
+  html.th-clean.th-clean-counts .sk-tabs button:first-child::after { width: 22px; }
+  html.th-clean.th-clean-counts .sk-tabs button:nth-child(2)::after { width: 16px; }
+  html.th-clean .sk-sec { display: block; }
+  html.th-clean .sk-sec + .sk-sec { margin-top: 8px; }
+  html.th-clean .sk-gh { display: block; height: 44px; position: relative; }
+  html.th-clean .sk-row { display: flex; align-items: center; gap: 12px; height: 64px; box-sizing: border-box; padding: 10px 0; }
+  html.th-clean .sk-av { flex: none; width: 40px; height: 40px; border-radius: 8px; background: var(--c-skeleton); }
+  html.th-clean .sk-col { flex: 1; min-width: 0; align-self: flex-start; }
+  html.th-clean .sk-t { flex: none; width: 40px; height: 20px; align-self: flex-start; position: relative; }
+  /* a plate is a 12 (a time, 10) high bar r4 centred in its slot of the live row's height */
+  html.th-clean :is(.sk-gh, .sk-n, .sk-p, .sk-t, .sk-head, .sk-line)::before { content: ""; position: absolute; inset-block: 0; margin-block: auto;
+    inset-inline-start: 0; height: 12px; width: var(--w, 100%); border-radius: 4px; background: var(--c-skeleton); }
+  html.th-clean .sk-gh::before { width: 80px; }
+  html.th-clean :is(.sk-n, .sk-p) { display: block; position: relative; }
+  html.th-clean .sk-n { height: 22px; }
+  html.th-clean .sk-p { height: 20px; margin-top: 2px; }
+  html.th-clean .sk-t::before { height: 10px; inset-inline-start: auto; inset-inline-end: 0; width: 32px; }
+  html.th-clean .sk-n::before { width: 88px; }
+  html.th-clean .sk-p::before { width: 176px; }
+  html.th-clean .sk-row:nth-child(even) .sk-n::before { width: 120px; }
+  html.th-clean .sk-row:nth-child(even) .sk-p::before { width: 220px; }
+  html.th-clean .sk-row:nth-child(even) .sk-t::before { width: 24px; }
+  /* the feed: the plates stand at the bottom, as a real chat does */
+  html.th-clean .feed-inner:has(> .sk-feed) { min-height: 100%; align-content: end; }
+  html.th-clean .feed-inner:has(> .sk-feed) > .row.older { display: none; }   /* "Start of history" over plates that are not history */
+  html.th-clean .sk-feed { position: relative; overflow: hidden; pointer-events: none; }
+  html.th-clean .sk-art { display: flex; flex-direction: column; gap: 20px; }
+  html.th-clean .sk-out { align-self: flex-end; width: var(--w, 168px); height: calc(24px + 24px * var(--n, 1)); border-radius: 20px 20px 4px 20px; background: var(--c-skeleton); }
+  html.th-clean .sk-in { display: flex; align-items: flex-start; gap: 12px; }
+  html.th-clean .sk-in > .sk-av { width: 32px; height: 32px; }
+  html.th-clean .sk-body { flex: 1; min-width: 0; }
+  html.th-clean .sk-head, html.th-clean .sk-line { display: block; position: relative; height: 24px; }
+  html.th-clean .sk-head::before { width: 96px; }
+  html.th-clean .sk-line:last-child::before { width: 150px; }
+  /* the band: one overlay, 40% of the area wide, left to right in 1.4 s, linear and endless; the first 300 ms nothing is shown,
+     so a quick answer never flashes (--sk-wait: what is left of them) */
+  html.th-clean .sk-shine { position: absolute; inset-block: 0; inset-inline-start: 0; width: 40%; pointer-events: none; will-change: transform;
+    background: linear-gradient(90deg, transparent, var(--c-skeleton-shine), transparent); animation: sk-shine var(--sk-sweep) linear infinite; }
+  html.th-clean:dir(rtl) .sk-shine { animation-name: sk-shine-rtl; }
+  html.th-clean .sk-feed > .sk-shine { -webkit-mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); }   /* soft top and bottom, as over the list */
+  html.th-clean.hub-down .sk-shine { display: none; }   /* no hub to wait for ("Connecting to the hub…"): the plates stand still */
+  html.th-clean .sk-late { opacity: 0; animation: sk-in 0.01s linear var(--sk-wait, 300ms) forwards; }
+}
+@keyframes sk-shine { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes sk-shine-rtl { from { transform: translateX(100%); } to { transform: translateX(-250%); } }
+@keyframes sk-in { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { html.th-clean .sk-shine { display: none; } }
