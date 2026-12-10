@@ -29073,6 +29073,44 @@ class CleanTheme(PageInChrome):
                     self.assertGreater(title, 0)
                     self.assertTrue(scrolls, f"{look}: the column must scroll, not squeeze its rows")
 
+    # what a reader sees while a chat opens, frame by frame: a sample after every painted frame (the message runs once the frame's
+    # callbacks and paint are done, so a state the page fixes within the same frame is not counted) — the composer card's height,
+    # the feed's scroll position against its end — and the layout shifts the browser itself reports, with the nodes that moved
+    PAINTED = ("window.__painted = []; window.__shifts = []; { const ch = new MessageChannel(); ch.port1.onmessage = () => {"
+               " const f = document.querySelector('main .feed'), c = document.querySelector('form.composer'), r = (n) => n && n.getBoundingClientRect();"
+               " window.__painted.push({ composer: c ? Math.round(r(c).height) : null, rows: f ? f.querySelectorAll(':scope > .feed-inner > *').length : 0,"
+               " top: f ? Math.round(f.scrollTop) : null, gap: f ? Math.round(f.scrollHeight - f.scrollTop - f.clientHeight) : null,"
+               " height: f ? f.scrollHeight : null, last: f && f.firstElementChild && f.firstElementChild.lastElementChild"
+               " ? Math.round(r(f.firstElementChild.lastElementChild).top) : null }); };"
+               " const raf = window.requestAnimationFrame.bind(window), tick = () => { ch.port2.postMessage(0); raf(tick); }; raf(tick); }"
+               " try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__shifts.push({ v: e.value,"
+               " nodes: (e.sources || []).map((x) => (x.node && x.node.nodeType === 1 ? x.node : x.node && x.node.parentElement)"
+               " ? (x.node.nodeType === 1 ? x.node : x.node.parentElement).className : '') }); }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {}")
+
+    # the page's frame callbacks come one frame late (a busy phone, a redraw made inside a frame): the theme's frame sweep then runs
+    # after the frame that drew the redraw — what the microtask work of the theme must not depend on
+    LATE_SWEEP = "{ const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (cb) => raf(() => raf(cb)); }"
+
+    def test_the_phone_apps_composer_is_at_rest_in_the_first_frame_it_is_drawn(self):
+        # the owner (10.12): everything jumps for a second or two when a chat opens in the app. One of the jumps: the card was drawn
+        # whole (the tab, the model row — 44 px more) and folded to its one row a frame later, under the feed pinned to its end.
+        # The dock the core puts in takes the rest in the same microtask, so no frame is drawn with the whole card
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w/proj", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.result", "a", text="ok", context=1000)
+        local = {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}}
+        go = {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None}
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"safe": {"bottom": 34}}, {"go": "about:blank"}, local,
+                        {**go, "init": self.AS_APP + ";" + self.PAINTED + ";" + self.LATE_SWEEP},
+                        {"until": "!!document.querySelector('.dock-inner.clean-rest')", "ms": 8000}, {"sleep": 500},
+                        {"eval": "JSON.stringify({ frames: window.__painted.filter((p) => p.composer !== null).map((p) => p.composer),"
+                                 " shifts: window.__shifts.filter((s) => s.nodes.some((n) => /composer|dock/.test(n))) })"},
+                        {"touch": False})
+        seen = json.loads(got[-2]["eval"])
+        self.assertTrue(seen["frames"], seen)
+        self.assertEqual(len(set(seen["frames"])), 1, f"the card changed its height between frames: {seen['frames']}")
+        self.assertEqual(seen["shifts"], [], "the browser reports the card moving")
+
     # the composer card in numbers: at rest or not, its box, «+», the mic or send, the tokens tab, the model, the red dot on «+»
     COMPOSER_CARD = ("(() => { const d = document.querySelector('.dock-inner'), f = d.querySelector('form.composer');"
             " const box = (q) => { const e = d.querySelector(q); if (!e || !e.getClientRects().length) return null;"

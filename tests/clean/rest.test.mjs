@@ -325,3 +325,24 @@ test("at rest the placeholder ends 8 before the nearest button on its right, how
   w.fire("focusin", w.dock.ta);
   assert.equal(w.dock.form.style.getPropertyValue("--rest-end"), "", "the full card keeps the theme's own padding");
 });
+
+test("a dock the core just put in rests at once (early), one the sweep has seen is left to the sweep", () => {
+  const w = page();
+  w.dock = dock();
+  const rest = mountRest(() => true);
+  rest.early();
+  assert.ok(resting(w.dock), "at rest before the frame sweep has run");
+  // the sweep's business: a held card is not folded by the early pass
+  w.dock.ta.value = "hi";
+  w.dock.d.classList.toggle("clean-rest", false);
+  rest.early();
+  assert.ok(!resting(w.dock), "early looks only at a dock it has not met");
+  // another chat's dock: rests at once, a field already holding text does not
+  w.dock = dock({ text: "draft" });
+  rest.early();
+  assert.ok(!resting(w.dock), "a draft holds the card open");
+  const off = mountRest(() => false);
+  w.dock = dock();
+  off.early();
+  assert.ok(!resting(w.dock), "Clean off: nothing");
+});
