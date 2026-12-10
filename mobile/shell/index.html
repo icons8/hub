@@ -90,7 +90,7 @@
 
   /* ---- the card above the list: a mark, the words, its action as a line */
   .card { margin-top: 16px; background: var(--card); border-radius: 12px; overflow: hidden; animation: card-in 200ms var(--ease); }
-  .card-text { display: flex; gap: 12px; align-items: flex-start; padding: 14px 12px 14px 16px; }
+  .card-text { display: flex; gap: 12px; align-items: flex-start; padding-block: 14px; padding-inline: 16px 12px; }
   .card .mark { color: var(--red); }
   .card.ok .mark { color: var(--green); }
   /* the first line sits in the middle of the 24 px mark */
@@ -166,7 +166,7 @@
   /* M3's divider between the groups: 8 of air, the line, 8 of air */
   .android .group + .group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
   .android .group-title { font: 500 14px/20px var(--font); padding: 16px 16px 4px; margin: 0; }
-  .android .group-note { margin: 0; padding: 4px 24px 8px 16px; font-size: 14px; }
+  .android .group-note { margin: 0; padding-block: 4px 8px; padding-inline: 16px 24px; font-size: 14px; }
   .android .rows { border-radius: 0; background: none; }
   .android .rows > li + li .face::before { display: none; }
   .android .face { min-height: 56px; padding: 8px 16px; gap: 16px; background: var(--bg); }
@@ -174,7 +174,7 @@
   .android .face > .ic { color: var(--t2); }
   .android .face > .tick { width: 24px; height: 24px; color: var(--primary); }
   /* a two-line row: the icon in the middle of it, as M3's three-line list item */
-  .android .face.two { align-items: center; padding: 12px 24px 12px 16px; }
+  .android .face.two { align-items: center; padding-block: 12px; padding-inline: 16px 24px; }
   .android .face.two .rowtext { gap: 2px; }
   .android .sub { font-size: 14px; }
   .android .hubrow { min-height: 80px; padding-block: 16px; }

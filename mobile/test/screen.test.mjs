@@ -179,6 +179,16 @@ test("contrast of 4.5:1 at least: \"Remove\" on Clean's alert red, the address h
   assert.match(page, /\.field input::placeholder \{ color: var\(--t2\); \}/, "the hint at 55 % / 60 %, not --t3's 28 % / 30 %");
 });
 
+test("right-to-left: no padding with different left and right sides is written physically", () => {
+  const page = fs.readFileSync(path.join(here, "..", "shell", "index.html"), "utf8");
+  // the safe area is physical by nature: env(safe-area-inset-left) is the screen's left, so it stays as is
+  for (const [rule, top, right, bottom, left] of page.matchAll(/padding: ([\d.]+px) ([\d.]+px) ([\d.]+px) ([\d.]+px);/g)) {
+    assert.equal(right, left, `${rule}: use padding-inline (${top} ${bottom})`);
+  }
+  assert.doesNotMatch(page, /(padding|margin)-(left|right):/);
+  assert.match(page, /\.android \.group-note \{[^}]*padding-block: 4px 8px; padding-inline: 16px 24px;/);
+});
+
 test("contrast of 4.5:1 at least: a destructive answer's words on the drawn alert, in the dark too", () => {
   const page = fs.readFileSync(path.join(here, "..", "shell", "index.html"), "utf8");
   const tokens = (scope) => Object.fromEntries([...scope.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
