@@ -11,6 +11,7 @@ import zlib
 
 import platforms
 
+from core import jpegframe
 from modules.web import attach
 
 
@@ -48,10 +49,12 @@ def webp(kind, w, h):
     return b"RIFF" + struct.pack("<I", len(body) + 4) + b"WEBP" + body
 
 
-def movie(w, h, turned=False, early=True, big=False, tables=0):
+def movie(w, h, turned=False, early=True, big=False, tables=0, wide=()):
     """An MP4: an audio track (no picture size, `tables` bytes of sample tables after its header), a picture track; the movie box
-    before the data or after it."""
+    before the data or after it. The boxes named in `wide` (b"moov", b"trak", b"tkhd") have the 16-byte header: size 1, then the size in 64 bits."""
     def box(kind, body):
+        if kind in wide:
+            return struct.pack(">I", 1) + kind + struct.pack(">Q", len(body) + 16) + body
         return struct.pack(">I", len(body) + 8) + kind + body
     def tkhd(tw, th, version=0, matrix=(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)):
         if turned and tw:
@@ -99,6 +102,47 @@ class ImageSize(unittest.TestCase):
         row = attach.sized([{"kind": "file", "video": True, "image": False, "path": self.file("r.mp4", movie(320, 200))}], self.anything)[0]
         self.assertEqual((row["w"], row["h"]), (320, 200))
 
+    def test_a_box_with_a_64_bit_size_has_its_children_after_the_longer_header(self):
+        # a box of size 1 has the real size in the 8 bytes after its name: its body starts 16 bytes in, not 8
+        for wide in ((b"moov",), (b"trak",), (b"tkhd",), (b"moov", b"trak", b"tkhd")):
+            for early in (True, False):
+                with self.subTest(wide=wide, early=early):
+                    path = self.file("w.mp4", movie(1280, 720, early=early, wide=wide))
+                    attach._SIZES.clear()
+                    self.assertEqual(attach.image_size(path), (1280, 720))
+
+    def test_a_64_bit_box_cut_by_its_parent_has_no_body_and_nothing_after_it_is_read(self):
+        # a track holds only 10 bytes of a header that says "64-bit size" (16 bytes long): the six bytes after them belong to the
+        # next box, and the size they spell is huge. The header does not fit in the parent: no body, and the rest of the file is not read
+        trak = struct.pack(">I", 18) + b"trak" + struct.pack(">I", 1) + b"tkhd" + b"\0\0"
+        moov = struct.pack(">I", 8 + len(trak)) + b"moov" + trak
+        data = struct.pack(">I", 16) + b"ftypisom\0\0\0\0" + moov + struct.pack(">I", 3 << 20) + b"mdat" + b"\0" * (3 << 20)
+        got, read = self.walked(data)
+        self.assertIsNone(got)
+        self.assertLess(read, 4096, "a box with no body is not read to the end of the file")
+
+    def test_a_box_that_runs_past_its_parent_is_read_no_further_than_the_parent(self):
+        # a tkhd that says it is a megabyte long, in a track that ends right after its first bytes
+        trak = struct.pack(">I", 8 + 8 + 20) + b"trak" + struct.pack(">I", 1 << 20) + b"tkhd" + b"\0" * 20
+        moov = struct.pack(">I", 8 + len(trak)) + b"moov" + trak
+        data = struct.pack(">I", 16) + b"ftypisom\0\0\0\0" + moov + struct.pack(">I", 3 << 20) + b"mdat" + b"\0" * (3 << 20)
+        got, read = self.walked(data)
+        self.assertIsNone(got)
+        self.assertLess(read, 4096)
+
+    @staticmethod
+    def walked(data):
+        """(size, bytes read) of _movie_size over a file-like object. Not an opened file: a negative length is an error to a buffered
+        file of one Python and "the rest of the file" to an unbuffered file or another version, and the walk must not depend on that."""
+        counted = [0]
+
+        class Counting(io.BytesIO):
+            def read(self, n=-1):
+                got = super().read(n)
+                counted[0] += len(got)
+                return got
+        return attach._movie_size(Counting(data)), counted[0]
+
     def measured(self, name, data):
         """(size, bytes read) of a file with no remembered answer: what the feed's answer would read of it."""
         counted, real = [0], open
@@ -135,6 +179,24 @@ class ImageSize(unittest.TestCase):
                 got, read = self.measured(name, data)
                 self.assertEqual(got, size)
                 self.assertLessEqual(read, 70 * 1024, f"{read} bytes read of {len(data)}")
+
+    def test_an_exif_block_claiming_more_entries_than_it_holds_is_not_walked_to_the_claimed_count(self):
+        # the count is 16 bits (up to 65535) and comes from the file: the walk stops where the block's bytes do
+        looked = [0]
+
+        class Counting(bytes):
+            def __getitem__(self, k):
+                looked[0] += 1
+                return bytes.__getitem__(self, k)
+        tiff = b"II" + struct.pack("<HIH", 42, 8, 65535)   # the header and a count, no entries
+        self.assertFalse(jpegframe._turned(Counting(tiff)))
+        self.assertLess(looked[0], 100, "the claimed 65535 entries are not looked at one by one")
+
+    def test_many_small_exif_blocks_in_the_head_do_not_slow_the_reading_and_the_size_is_right(self):
+        # 3000 blocks of 20 bytes fill the head; each claims 65535 entries and holds none
+        block = b"\xff\xe1" + struct.pack(">H", 18) + b"Exif\0\0" + b"II" + struct.pack("<HIH", 42, 8, 65535)
+        data = b"\xff\xd8" + block * 3000 + b"\xff\xc0" + struct.pack(">HBHHB", 11, 8, 300, 400, 1) + b"\0\0\0"
+        self.assertEqual(jpegframe.frame(data), (400, 300, False))
 
     def test_a_jpeg_frame_beyond_the_head_that_is_read_has_no_size(self):
         # the same window as the thumbnails': a frame header after more than 64 KB of profile is "no size", not a longer read
@@ -192,6 +254,16 @@ class ImageSize(unittest.TestCase):
         attach.sized(rows, many)
         self.assertEqual(len(calls), 1, calls)
         self.assertEqual(len(calls[0]), 4, "a picture shown twice is asked about once")
+
+    def test_rows_with_no_picture_do_not_ask_the_index_at_all(self):
+        # a text chat is answered on every poll: asking about no paths still reads the journal on (a lock and two stats)
+        rows = [{"kind": "out", "text": "hi"}, {"kind": "in", "attachments": [{"path": self.file("d.pdf", b"%PDF"), "mime": "application/pdf"}]},
+                {"kind": "file", "image": False, "path": "/x/y.zip"}]
+
+        def never(paths):
+            raise AssertionError(f"asked about {paths}")
+        got = attach.sized(rows, never)
+        self.assertEqual(got, rows)
 
     def test_the_size_follows_the_file_when_it_is_replaced(self):
         path = self.file("a.png", png(10, 20))
