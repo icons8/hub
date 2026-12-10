@@ -261,6 +261,39 @@ test("while the red dot shows, «+» says in words that the conversation is near
   assert.equal(calm.attach.getAttribute("aria-label"), "Attach a file", "no dot, no extra words");
 });
 
+test("a button of the bottom row that comes or goes later (fit.js, a plugin) moves the end of the placeholder at rest", () => {
+  const w = page();
+  w.dock = dock();
+  const rest = mountRest(() => true);
+  rest.hook();
+  assert.equal(w.dock.form.style.getPropertyValue("--rest-end"), "44px");
+  // the mic moves left (a dictation button took its place): no sweep follows, the row itself changed
+  w.dock.mic.getBoundingClientRect = () => rect(294, 36);
+  w.mutate();
+  w.frame();
+  assert.equal(w.dock.form.style.getPropertyValue("--rest-end"), "88px", "measured again after the change of the row");
+  // changes in a card that is open are not measured: no layout read for nothing
+  document.activeElement = w.dock.ta;
+  w.fire("focusin", w.dock.ta);
+  w.mutate();
+  assert.equal(w.frames.length, 0, "no frame is asked for while the card is open");
+  assert.equal(w.dock.form.style.getPropertyValue("--rest-end"), "");
+});
+
+test("a dock the core put in anew is watched, the old one is not; the theme off stops the watch", () => {
+  const w = page();
+  w.dock = dock();
+  const rest = mountRest(() => true);
+  rest.hook();
+  const first = w.observers.filter((o) => !o.off);
+  assert.equal(first.length, 1);
+  w.dock = dock();
+  rest.hook();
+  assert.equal(w.observers.filter((o) => !o.off).length, 1, "one watch, on the present dock");
+  rest.reset();
+  assert.equal(w.observers.filter((o) => !o.off).length, 0, "the theme is off: nothing watches");
+});
+
 test("the language changes while the red dot shows: the old words are not kept as the button's own label", () => {
   const w = page();
   w.dock = dock({ level: "high" });

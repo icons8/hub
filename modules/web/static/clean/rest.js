@@ -97,6 +97,22 @@ export function mountRest(on, say = (k, fb) => fb) {
     }
   };
 
+  // The row of buttons can change after the pass that measured it (fit.js moves things between rows, a plugin adds or drops a
+  // button, a class flips): a change of the dock's classes, of `hidden` or of its nodes asks for one more measure in the next
+  // frame — at rest only; an open card keeps no measure. Our own writes (the width on the form's style) are not watched
+  let watch = null, frame = 0;
+  const remeasure = () => {
+    frame = 0;
+    const d = last;
+    if (d?.isConnected !== false && d?.classList.contains("clean-rest")) fitText(field(d), true);
+  };
+  const follow = (d) => {
+    watch?.disconnect(); watch = null;
+    if (!d || typeof MutationObserver !== "function") return;
+    watch = new MutationObserver(() => { if (!frame && last?.classList.contains("clean-rest")) frame = requestAnimationFrame(remeasure); });
+    watch.observe(d, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
+  };
+
   // the red dot on «+» says it in colour only: while it shows, «+» says it in words for a screen reader too
   const label = (d, rest) => {
     const a = field(d)?.querySelector(":scope > .attach");
@@ -123,7 +139,7 @@ export function mountRest(on, say = (k, fb) => fb) {
     const d = dock();
     if (!d) return;
     const same = d === last;   // a dock the core just put in (another chat) takes its state at once, without a move
-    if (!same) engaged = typing(d);   // the old field went with the old dock, without a focusout
+    if (!same) { engaged = typing(d); follow(d); }   // the old field went with the old dock, without a focusout
     last = d;
     const form = field(d);
     const rest = app() && !!form && !engaged && !holds(form);
@@ -203,6 +219,8 @@ export function mountRest(on, say = (k, fb) => fb) {
     unbind();
     engaged = false;
     last = null;
+    follow(null);
+    if (frame) { cancelAnimationFrame(frame); frame = 0; }
     for (const d of document.querySelectorAll(".dock-inner.clean-rest")) {
       d.classList.remove("clean-rest");
       fitText(field(d), false);
