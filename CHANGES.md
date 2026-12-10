@@ -153,6 +153,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   name instead of the middle of the row, and the list fades out under the status bar and above the home indicator instead
   of being cut sharply there (a fixed veil of the page's color that takes no taps; a tap on the iPhone's status bar still
   takes the list back to the top). Comes with the app's next store build — thanks: @kalimullin (PR #118)
+- A chat opened in the phone app (and in any narrow window) stays still while it loads: the message card is drawn folded
+  from its first frame, Clean's fonts load from the start of the page (the text is not drawn twice), pictures and sent
+  videos keep their size before the file arrives (the feed's rows now carry a picture's width and height, read from the
+  file's header), Clean's character heads are kept for a day instead of being asked for on every open, and the page keeps
+  the feeds of the last ten chats in memory, not of every chat it has shown. Nothing to enable: update and restart the hub
+  (`hub restart web`), then reload the page — thanks: @kalimullin (PR #122)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
