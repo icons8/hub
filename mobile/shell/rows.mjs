@@ -6,9 +6,12 @@ import { axis, offset, PRESS, release, REVEAL, SLOP } from "./gesture.mjs";
 const SPAN = 80;   // ms of the finger's last moves a release's speed is measured over
 
 // platform: "ios" | "android"; open(hub), askRemove(hub, li), choose(hub) — what the gestures do; selecting() — is a
-// row selected now (Android)
-export function rowGestures({ platform, open, askRemove, choose, selecting }) {
+// row selected now (Android); rtl() — the page reads right to left: the swipe is mirrored, toward the line's end
+export function rowGestures({ platform, open, askRemove, choose, selecting,
+  rtl = () => globalThis.document?.documentElement?.dir === "rtl" }) {
   let openLine = null;   // iOS: the row whose "Remove" is shown
+  // gesture.mjs thinks left to right: right to left, the finger's x and the row's offset are mirrored
+  const side = () => (rtl() ? -1 : 1);
 
   // a gesture that ended on a row eats the click its own touch ends with. Only that one: iOS sends no click after a
   // touch that moved (a swipe, a scroll), so a mark left by it would eat the next real tap — the next touch starts
@@ -25,7 +28,7 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
     openLine = li;
     li.classList.add("open");
     li.style.removeProperty("--reveal");   // the button settles at its own width, however far the finger went
-    li.querySelector(".face").style.transform = `translateX(${-REVEAL}px)`;
+    li.querySelector(".face").style.transform = `translateX(${-REVEAL * side()}px)`;
   }
 
   function closeRow(li) {
@@ -37,7 +40,7 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
     if (openLine === li) openLine = null;
   }
 
-  // iOS: a swipe to the left shows "Remove"; a full swipe asks at once
+  // iOS: a swipe to the left (to the right, right to left) shows "Remove"; a full swipe asks at once
   function swipe(li, face, hub) {
     let g = null;
     face.addEventListener("pointerdown", (e) => {
@@ -47,12 +50,14 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
       if (openLine && !openLine.isConnected) openLine = null;
       // a tap anywhere while another row is open only closes it
       if (openLine && openLine !== li) { closeRow(openLine); eat(face); return; }
-      g = { x: e.clientX, y: e.clientY, open: li.classList.contains("open"), ax: "", off: 0, id: e.pointerId,
-        trail: [{ x: e.clientX, t: e.timeStamp }] };
+      const s = side();
+      g = { x: s * e.clientX, y: e.clientY, s, open: li.classList.contains("open"), ax: "", off: 0, id: e.pointerId,
+        trail: [{ x: s * e.clientX, t: e.timeStamp }] };
     });
     face.addEventListener("pointermove", (e) => {
       if (!g || e.pointerId !== g.id) return;
-      const dx = e.clientX - g.x;
+      const x = g.s * e.clientX;
+      const dx = x - g.x;
       if (!g.ax) {
         g.ax = axis(dx, e.clientY - g.y);
         if (g.ax === "x") { face.setPointerCapture(e.pointerId); li.classList.add("dragging"); }
@@ -62,11 +67,11 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
       g.off = offset(dx, g.open);
       // the speed over the moves of the last SPAN ms, not the last move alone: a finger trembles as it lets go. Only
       // moves that young count, so a pause is not part of a flick after it; with one move left, its own step decides
-      g.trail.push({ x: e.clientX, t: e.timeStamp });
+      g.trail.push({ x, t: e.timeStamp });
       while (g.trail.length > 2 && e.timeStamp - g.trail[0].t > SPAN) g.trail.shift();
       const first = g.trail[0];
-      g.speed = (e.clientX - first.x) / Math.max(1, e.timeStamp - first.t);
-      face.style.transform = `translateX(${g.off}px)`;
+      g.speed = (x - first.x) / Math.max(1, e.timeStamp - first.t);
+      face.style.transform = `translateX(${g.s * g.off}px)`;
       li.style.setProperty("--reveal", `${Math.max(REVEAL, -g.off)}px`);
     });
     const end = (e) => {

@@ -24,12 +24,13 @@ class Fake {
 }
 
 // the list as app.js draws it: a row per hub; render() draws them anew (new elements, the old ones leave the page)
-function list(platform) {
+function list(platform, dir = "ltr") {
   const did = [];
   const ui = { selected: "" };
   const hubs = [{ id: "a" }, { id: "b" }];
   const rows = rowGestures({
     platform,
+    rtl: () => dir === "rtl",
     open: (hub) => did.push(`open ${hub.id}`),
     askRemove: (hub) => did.push(`ask ${hub.id}`),
     choose: (hub) => { ui.selected = ui.selected === hub.id ? "" : hub.id; did.push(`choose ${hub.id}`); render(); },
@@ -70,6 +71,27 @@ function swipeLeft(face, dx = 120, x = 300, y = 30) {
 
 beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 }));
 afterEach(() => mock.timers.reset());
+
+test("iOS, right to left: a swipe to the right shows \"Remove\" at the left edge, a swipe to the left does not, a flick back closes", () => {
+  const l = list("ios", "rtl");
+  swipeLeft(l.row.a.face, -120, 60);   // to the right: the line's end is on the left
+  assert.ok(l.row.a.li.classList.contains("open"), "open");
+  assert.equal(l.row.a.face.style.transform, `translateX(${REVEAL}px)`, "the row slides right, the button shows on the left");
+  assert.deepEqual(l.did, []);
+  // a flick to the left (back toward the line's start) closes it
+  const face = l.row.a.face;
+  face.fire("pointerdown", { clientX: 200, clientY: 30 });
+  for (let i = 1; i <= 4; i++) { mock.timers.tick(16); face.fire("pointermove", { clientX: 200 - 25 * i, clientY: 30 }); }
+  face.fire("pointerup", { clientX: 100, clientY: 30 });
+  assert.equal(l.row.a.li.classList.contains("open"), false, "closed");
+  // a swipe to the left never shows it right to left
+  swipeLeft(l.row.b.face, 120);
+  assert.equal(l.row.b.li.classList.contains("open"), false);
+  assert.equal(l.row.b.face.style.transform, "");
+  // a full swipe to the right asks at once
+  swipeLeft(l.row.b.face, -250, 40);
+  assert.deepEqual(l.did, ["ask b"]);
+});
 
 test("iOS: a tap on a row opens its hub", () => {
   const l = list("ios");
