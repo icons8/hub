@@ -29247,7 +29247,7 @@ class CleanTheme(PageInChrome):
         # and "‹" and the system's back dead for good
         watch = {"eval": "(addEventListener('pointerdown', (e) => { window.__pid = e.pointerId; }, true), 1)"}
         held = [watch, self.down(4, 300), {"move": [154, 300], "steps": 6}, {"eval": self.SB}]
-        lose = {"eval": "(document.querySelector('.sb-edge').releasePointerCapture(window.__pid), 1)"}
+        lose = {"eval": "(document.querySelector('.sb-edge').dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: window.__pid })), 1)"}   # what the browser says when the strip goes away under the finger
         got = self.back_page("#/s/a", *held, lose, {"until": "!document.documentElement.classList.contains('sb')", "ms": 6000}, {"eval": self.SB},
                              {"eval": "document.querySelector('main .head .btn.back').click(), 1"}, self.BACK_DONE, {"eval": self.SB})
         self.assertTrue(got[1]["sb"] and got[1]["main"] > 100, got)              # it was held
