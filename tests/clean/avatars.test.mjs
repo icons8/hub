@@ -107,7 +107,7 @@ test("isEmoji: one rule for every place that draws an icon", async () => {
     "1\uFE0F\u20E3" /* a keycap */, "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}" /* a family: ZWJ */, "\u{1F44D}\u{1F3FD}" /* a skin tone */, "\u2764\uFE0F\u200D\u{1F525}",
     "\u00A9" /* bare pictographs with no U+FE0F count too */, "\u2122", "\u263A", "\u2665"])
     assert.equal(isEmoji(e), true, JSON.stringify(e));
-  for (const e of ["", null, undefined, 7, "A", "fox", "\u0416" /* a Cyrillic letter */, "\u4E2D" /* a Han letter */, "\u00E9", "1", "#", "\u200D", "\uFE0F", "\u20E3",
+  for (const e of ["", null, undefined, 7, "A", "fox", "\u0416" /* a Cyrillic letter */, "\u4E2D" /* a Han letter */, "\u00E9", "\u03A9" /* Omega */, "1", "#", "*", "\u200D", "\uFE0F", "\u20E3",
     "\u{1F98A}x" /* an emoji with a letter is text */, "\u0416\u{1F98A}"])
     assert.equal(isEmoji(e), false, JSON.stringify(e));
 });
