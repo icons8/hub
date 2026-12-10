@@ -29296,6 +29296,11 @@ class CleanTheme(PageInChrome):
         # (__hubAppHubs), the page does not guess it; an app without the channel (an earlier one) gets no button at all
         probe = ("JSON.stringify({ button: !!document.getElementById('hub-switch'),"
                  " hubs: !!document.getElementById('app-hubs') })")
+        # Clean (the layout): the button is a 44 target and the block it adds over the search row is 48 (4 under it)
+        block = ("JSON.stringify([Math.round(document.getElementById('hub-switch')?.getBoundingClientRect().height || 0),"
+                 " Math.round([...document.querySelectorAll('.search-row > .search, .active-bar')].find((e) => e.checkVisibility())"
+                 ".getBoundingClientRect().top)])")
+        tops = {}
         listed = {"until": "!!document.querySelector('#list .srow')", "ms": 8000}
         chan = " window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
         cases = (("one hub, the channel", "window.__hubAppHubs = 1;" + chan, False),
@@ -29307,10 +29312,13 @@ class CleanTheme(PageInChrome):
                 got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
                                 {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
                                 {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + script},
-                                listed, {"sleep": 300}, {"eval": "document.getElementById('navmenu').click(), 1"}, {"sleep": 300},
-                                {"eval": probe})
-                self.assertTrue(got[-5]["until"], got)
+                                listed, {"sleep": 300}, {"eval": block},
+                                {"eval": "document.getElementById('navmenu').click(), 1"}, {"sleep": 300}, {"eval": probe})
+                self.assertTrue(got[-6]["until"], got)
                 self.assertEqual(json.loads(got[-1]["eval"]), {"button": shown, "hubs": True}, what)
+                tops[what] = json.loads(got[-4]["eval"])
+        tall, top = tops["two hubs, the channel"]
+        self.assertEqual((tall, top - tops["one hub, the channel"][1]), (44, 48), tops)
 
     def test_in_the_phone_app_the_line_under_a_chats_header_stands_under_the_bar(self):
         # the review of the one bar: a session with a line under its header (.head-meta: background work, a direction's
