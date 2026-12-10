@@ -3554,8 +3554,9 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
     width: 10px; height: 10px; border-radius: 50%; background: var(--destructive); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
 }
 }
-/* the hub's name heading the list in the app (base.css): the screen title's serif with the theme's chevron, 52 tall, a 44 target */
-html.th-clean.in-app .hub-switch { margin: 0 12px; gap: 6px; border-radius: 8px; user-select: none; font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font);
+/* the hub's name heading the list in the app (base.css): the screen title's serif with the theme's chevron, a 44 target and 4 under it (a 48 block,
+   as the layout) */
+html.th-clean.in-app .hub-switch { margin: 0 12px 4px; gap: 6px; border-radius: 8px; user-select: none; font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font);
   letter-spacing: -0.2px; color: var(--c-t1); }
 html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; font-size: 0; color: var(--c-t2); background: currentColor;
   -webkit-mask: url("chevron-down.svg") center / 24px no-repeat; mask: url("chevron-down.svg") center / 24px no-repeat; }
