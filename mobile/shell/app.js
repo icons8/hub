@@ -12,7 +12,7 @@ import { select } from "./gesture.mjs";
 import { rowGestures } from "./rows.mjs";
 import { frame, outside, platformOf, sections, storeOf, subOf } from "./screen.mjs";
 import { icon } from "./icons.mjs";
-import { pickLang, t as tr } from "./texts.mjs";
+import { dirOf, pickLang, t as tr } from "./texts.mjs";
 
 const Cap = window.Capacitor;
 const HubView = Cap?.Plugins?.HubView;
@@ -46,6 +46,7 @@ async function texts() {
     catalog = {};
   }
   document.documentElement.lang = lang;
+  document.documentElement.dir = dirOf(lang);   // Arabic reads right to left: :dir(rtl) and padding-inline follow it
 }
 
 function el(tag, attrs = {}, ...kids) {
@@ -435,6 +436,11 @@ function failure(reason) {
 }
 
 await texts();
+// the phone's language changed while the app lives: the words and their direction follow it
+addEventListener("languagechange", async () => {
+  await texts();
+  render();
+});
 // the window closed; its strip's list may have asked for another hub ("switch:<id>") or for a new one ("add")
 HubView?.addListener("closed", (e) => {
   const why = String(e?.why || "");
