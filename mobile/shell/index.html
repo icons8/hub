@@ -4,122 +4,266 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
+<meta name="theme-color" content="#f1f1f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
 <title>Hub</title>
+<script src="platform.js"></script>
 <style>
-  /* the palette of the hub's native loading screen (LoadingView): the same blue, the same backgrounds */
-  :root { color-scheme: light dark; --bg: #fff; --fg: #111114; --muted: #5f5f66; --line: #e3e3e8; --card: #f4f4f7;
-    --accent: #1f6feb; --accent-fg: #fff; --link: #1a5fd0; --soft: #e8f0fd; --danger: #d1242f; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #121214; --fg: #ededf0; --muted: #a0a0a8; --line: #34343a;
-    --card: #1c1c20; --link: #6ea6ff; --soft: #1b2a44; --danger: #c93c37; } }
-  * { -webkit-tap-highlight-color: transparent; }
-  :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 -apple-system, system-ui, Roboto, sans-serif;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  main { padding: 8px 20px 20px; max-width: 560px; margin: 0 auto; }
-  h1 { font-size: 30px; line-height: 1.15; margin: 0; letter-spacing: -.3px; }
-  h2 { font-size: 17px; margin: 0 0 12px; }
+  /* Lora 700 (OFL, Lora-OFL.txt) for the large title, as the hub's Clean draws its titles; the rest is the system's own
+     font (SF on iOS, Roboto on Android) */
+  @font-face { font-family: "Hub Lora"; src: url("lora-700-cyrillic.woff2") format("woff2"); font-weight: 700; font-display: swap;
+    unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+  @font-face { font-family: "Hub Lora"; src: url("lora-700-latin.woff2") format("woff2"); font-weight: 700; font-display: swap;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
+    U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  /* the colors of the hub's Clean (modules/web/static/clean): the same grays, blue, red and green in both themes;
+     --fill-danger is Clean's alert red (--c-alert), a fill under white text at 4.5:1 at least in either theme;
+     --alert-danger is the red of a destructive answer's words on the drawn alert, 4.5:1 at least on its surface */
+  :root { color-scheme: light dark; --bg: #f1f1f3; --card: #fff; --t1: rgb(0 0 0 / .9); --t2: rgb(0 0 0 / .55);
+    --t3: rgb(0 0 0 / .28); --line: rgb(0 0 0 / .08); --fill: rgb(0 0 0 / .05); --press: rgb(0 0 0 / .06);
+    --primary: #4f6cf6; --red: #c92a2a; --fill-danger: #c92a2a; --alert-danger: #c92a2a; --green: #1fb141; --under: rgb(0 0 0 / .1); --scrim: rgb(0 0 0 / .25);
+    --alert: rgb(250 250 252 / .94); --select: rgb(0 0 0 / .086); --ease: cubic-bezier(.2, .8, .2, 1);
+    --font: -apple-system, system-ui, Roboto, "Segoe UI", sans-serif; --title: "Hub Lora", Georgia, serif; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #121214; --card: #1c1c1f; --t1: rgb(255 255 255 / .9);
+    --t2: rgb(255 255 255 / .6); --t3: rgb(255 255 255 / .3); --line: rgb(255 255 255 / .08); --fill: rgb(255 255 255 / .06);
+    --press: rgb(255 255 255 / .08); --primary: #7d93ff; --red: #f0565a; --fill-danger: #cf3a3a; --alert-danger: #f26b6f; --green: #4cd46a; --under: rgb(255 255 255 / .16);
+    --scrim: rgb(0 0 0 / .5); --alert: rgb(44 44 48 / .96); --select: rgb(255 255 255 / .1); } }
+  /* Android: Material 3 — white surface, flat lists, a tinted card */
+  :root.android { --bg: #fff; --card: #fff; --scrim: rgb(0 0 0 / .32); --alert: #fff; }
+  @media (prefers-color-scheme: dark) { :root.android { --bg: #1c1c1f; --card: #1c1c1f; --alert: #2a2a2e; } }
+
+  * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--t1); font: 17px/22px var(--font);
+    overscroll-behavior: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  main { padding: 0 16px 32px; max-width: 560px; margin: 0 auto; }
+  button, a { font: inherit; color: inherit; touch-action: manipulation; }
+  button { background: none; border: 0; padding: 0; text-align: start; cursor: pointer; }
+  a { text-decoration: none; }
   .ic { width: 24px; height: 24px; flex: none; fill: currentColor; }
-  .logo { display: block; border-radius: 22.5%; }
-  .hero { text-align: center; padding: 8px 0 16px; }
-  .hero .logo { margin: 0 auto 10px; box-shadow: 0 6px 18px rgba(255, 120, 60, .28); }
-  .bar { display: flex; align-items: center; gap: 12px; padding: 12px 0 16px; }
-  .bar h1 { font-size: 28px; }
-  .features { list-style: none; padding: 0; margin: 18px 0 14px; display: grid; gap: 10px; font-size: 15px; line-height: 1.35; }
-  .features li { display: flex; gap: 12px; align-items: center; }
-  .features .ic { width: 20px; height: 20px; padding: 8px; border-radius: 12px; background: var(--soft); color: var(--link); }
-  .noted .features { display: none; }
-  .note + .secondary.wide { margin: -4px 0 12px; }
-  .card { background: var(--card); border-radius: 16px; padding: 14px 16px 2px; }
-  .card h2 { margin: 0 0 10px; }
-  .steps { margin: 0 0 4px; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 10px; font-size: 15px; line-height: 1.4; }
-  .steps li { counter-increment: s; display: flex; gap: 12px; }
-  .steps li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--accent);
-    color: var(--accent-fg); font-size: 14px; font-weight: 600; display: grid; place-items: center; margin-top: -1px; }
-  .foot { color: var(--muted); font-size: 14px; text-align: center; margin: 14px 0 4px; }
-  a { color: var(--link); }
-  .hubs { list-style: none; padding: 0; margin: 0 0 28px; border-radius: 16px; background: var(--card); overflow: hidden; }
-  .hubs li { display: flex; gap: 8px; }
-  .hubs li + li { border-top: 1px solid var(--line); }
-  .hub { flex: 1; text-align: start; padding: 14px 16px; font: inherit; font-weight: 600; color: inherit; background: none; border: 0; }
-  .hub.current { display: flex; align-items: center; gap: 8px; }
-  .hub.current .ic { width: 18px; height: 18px; color: var(--link); }
-  .hubbox { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-  .hubbox .path { margin: -10px 0 0; padding: 0 16px 12px; font-size: 13px; color: var(--muted); }
-  .remove { width: 48px; color: var(--muted); background: none; border: 0; display: grid; place-items: center; }
-  .remove .ic { width: 18px; height: 18px; }
-  .confirm { flex: 1; padding: 14px 16px; }
-  .confirm p { margin: 0 0 12px; }
-  .danger { font: inherit; font-weight: 600; padding: 13px 16px; border-radius: 12px; border: 0; flex: 1;
-    background: var(--danger); color: #fff; }
-  .note, .hint { color: var(--muted); }
-  .note { background: var(--soft); color: var(--fg); padding: 12px 14px; border-radius: 12px; margin: 12px 0; }
-  .hint { font-size: 14px; margin: 0 0 12px; }
-  .ask { font-size: 20px; }
-  .row { display: flex; gap: 8px; }
-  .primary, .secondary { font: inherit; font-weight: 600; padding: 13px 16px; border-radius: 12px; border: 0;
-    display: flex; gap: 10px; align-items: center; justify-content: center; }
-  .primary { background: var(--accent); color: var(--accent-fg); width: 100%; margin: 12px 0; }
-  .row .primary { width: auto; flex: 1; margin: 0; }
-  .secondary { background: var(--card); color: var(--fg); flex: 1; box-shadow: inset 0 0 0 1px var(--line); }
-  .secondary.wide { width: 100%; color: var(--link); }
-  .primary[disabled] { opacity: .5; }
-  a.primary { box-sizing: border-box; text-align: center; text-decoration: none; }
-  .dev { margin-top: 8px; color: var(--muted); font-size: 14px; }
-  .legal { margin: 6px 0 0; font-size: 13px; text-align: center; }
-  .legal a { color: var(--muted); }
-  .dev summary { padding: 8px 0; }
-  /* a small phone (375 x 667 and the like): the first screen still fits without scrolling */
-  @media (max-height: 700px) {
-    main { padding-top: 0; padding-bottom: 12px; }
-    .hero { padding: 0 0 8px; }
-    .hero .logo { width: 48px; height: 48px; margin-bottom: 6px; }
-    .hero h1 { font-size: 24px; }
-    .card { padding: 10px 14px 0; }
-    .card h2 { font-size: 16px; margin-bottom: 8px; }
-    .steps { gap: 7px; font-size: 14px; line-height: 1.35; }
-    .steps li::before { width: 22px; height: 22px; font-size: 12px; }
-    .primary { padding: 10px 16px; margin: 8px 0 10px; }
-    .features { margin: 10px 0 8px; gap: 6px; font-size: 14px; line-height: 1.3; }
-    .features .ic { width: 18px; height: 18px; padding: 6px; border-radius: 10px; }
-    .foot { margin: 8px 0 0; font-size: 13px; }
-    .dev { margin-top: 2px; }
-    .dev summary { padding: 4px 0; }
-    .legal { margin-top: 2px; }
-  }
-  /* an iPhone app on a Mac (html.on-mac, set by app.js): no camera button — a zone for a picture of the hub's code, and a
-     window that is wide: the column stays a column, in the middle of it, as high as the window allows */
-  .drop { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; margin: 12px 0 14px;
-    padding: 20px 16px 16px; border: 2px dashed var(--line); border-radius: 14px; background: var(--bg); }
-  .drop .ic { width: 32px; height: 32px; color: var(--link); }
-  .drop strong { font-size: 16px; line-height: 1.3; }
-  .drop .hint { margin: 0; }
-  .drop .row { width: 100%; margin-top: 6px; }
-  .drop .secondary { padding: 10px 12px; font-weight: 500; }
-  .drop.over { border-color: var(--accent); background: var(--soft); }
-  .drop:focus-visible { outline-offset: 3px; }
-  .add .drop { background: var(--card); }
+  .chev { width: 20px; height: 20px; color: var(--t3); margin-inline-start: auto; }
+  :dir(rtl) .chev:not(.back-chev), .back-chev { transform: scaleX(-1); }
+  :dir(rtl) .back-chev { transform: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  /* ---- the large title */
+  .top { min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 4px 0 0; }
+  h1 { font: 700 27px/36px var(--title); letter-spacing: -.2px; margin: 0; }
+
+  /* ---- groups: a title flush with the plate's edge, a white plate of rows, a footer link; one step of 28 between them */
+  .group { margin-top: 28px; }
+  .top + .group { margin-top: 16px; }
+  .group-title { display: block; font: 400 13px/18px var(--font); color: var(--t2); margin: 0 0 6px; }
+  .rows { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 12px; overflow: hidden; }
+  .rows > li { position: relative; }
+  .face { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px;
+    padding: 12px 16px; background: var(--card); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .face:active { background: linear-gradient(var(--press), var(--press)), var(--card); }
+  /* the separator starts under the text, as the system's lists draw it */
+  .rows > li + li .face::before { content: ""; position: absolute; top: 0; inset-inline: 52px 0; border-top: 1px solid var(--line); }
+  .rows > li + li .hubrow::before { inset-inline-start: 60px; }
+  .rowtext { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .sub, .path { font: 400 15px/20px var(--font); color: var(--t2); }
+  .face.two { align-items: flex-start; }
+  .face.two .chev { align-self: flex-start; margin-top: 1px; }
+  .where-link { display: inline-block; margin-top: 6px; font: 400 13px/18px var(--font); color: var(--t2); text-decoration: underline;
+    text-decoration-color: var(--under); text-underline-offset: 25%; text-decoration-skip-ink: auto; }
+  /* no hub yet: the group's footer, as the system's Settings word it; the link at its end in the text's color (a gray
+     link among gray words does not read), its tap target 44 high without moving the lines */
+  .group-note { margin: 6px 0 0; font: 400 15px/20px var(--font); color: var(--t2); }
+  .group-note .where-link { margin: -12px 0; padding: 12px 0; font: inherit; color: var(--t1); }
+
+  /* ---- a hub's row */
+  .hubrow { touch-action: pan-y; transition: transform 250ms var(--ease); }
+  .hubicon, .picked { width: 32px; height: 32px; border-radius: 8px; flex: none; }
+  .hubbox { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .hub { overflow-wrap: anywhere; }
+  .path.down { display: flex; align-items: center; gap: 4px; }
+  .path.down .ic { width: 14px; height: 14px; color: var(--red); }
+  .tick { width: 20px; height: 20px; color: var(--primary); margin-inline-start: auto; }
+  /* iOS: the red "Remove" behind the row, as wide as the swipe went */
+  .swipe-remove { position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--reveal, 88px); z-index: 0; display: grid;
+    place-items: center; background: var(--fill-danger); color: #fff; font-weight: 400; opacity: 0; transition: width 250ms var(--ease); }
+  .dragging .swipe-remove { transition: none; }
+  .hubline.open .swipe-remove, .hubline.dragging .swipe-remove, .swipe-remove:focus-visible { opacity: 1; }
+  .dragging .hubrow { transition: none; }
+
+  /* ---- the card above the list: a mark, the words, its action as a line */
+  .card { margin-top: 16px; background: var(--card); border-radius: 12px; overflow: hidden; animation: card-in 200ms var(--ease); }
+  .card-text { display: flex; gap: 12px; align-items: flex-start; padding-block: 14px; padding-inline: 16px 12px; }
+  .card .mark { color: var(--red); }
+  .card.ok .mark { color: var(--green); }
+  /* the first line sits in the middle of the 24 px mark */
+  .note { margin: 0; padding-block: 2px; font: 400 15px/20px var(--font); }
+  .card-action { position: relative; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 12px 16px;
+    width: 100%; color: var(--primary); }
+  .card-action::before { content: ""; position: absolute; top: 0; inset-inline: 52px 0; border-top: 1px solid var(--line); }
+  .card-action:active { background: var(--press); }
+  @keyframes card-in { from { opacity: 0; transform: translateY(-4px); } }
+
+  /* ---- adding by address */
+  .nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 44px; margin: 0 -8px; }
+  .back { display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px; color: var(--t1); justify-self: start; }
+  .back-chev { width: 18px; height: 18px; color: inherit; margin: 0; }
+  .nav-title { font: 600 17px/22px var(--font); letter-spacing: 0; text-align: center; }
+  .nav-add { justify-self: end; min-height: 44px; padding: 0 8px; font-weight: 600; }
+  .local { margin-top: 24px; }
+  .field { position: relative; }
+  .field input { width: 100%; min-height: 48px; padding: 12px 16px; border: 0; border-radius: 12px; background: var(--card);
+    color: var(--t1); font: 17px/22px var(--font); outline: none; }
+  .field input::placeholder { color: var(--t2); }
+  /* iOS draws no ring around a text field: the caret is the focus; a keyboard (an iPad's) still sees it */
+  .field input:focus-visible { box-shadow: none; }
+  @media (hover: hover) and (pointer: fine) { .field input:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); } }
+  .field-error { display: flex; gap: 6px; align-items: center; margin: 8px 0 0; font: 400 13px/18px var(--font); }
+  .field-error .ic { width: 16px; height: 16px; color: var(--red); }
+  .hint { margin: 8px 0 0; font: 400 13px/18px var(--font); color: var(--t2); }
+
+  /* ---- an iPhone app on a Mac (html.on-mac, set by app.js): no camera row — a zone for a picture of the hub's code
+     on top of "Add a hub"; a Mac's window is wide, the column stays a column */
   html.on-mac main { max-width: 600px; }
-  html.on-mac .welcome .col > :first-child { margin-top: 0; }
-  @media (min-width: 880px) {
-    html.on-mac main:has(.welcome) { max-width: 880px; }   /* the list of hubs stays a column of its own width */
-    html.on-mac .welcome { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); column-gap: 40px;
-      grid-template-areas: "hero col" "features col" "foot col"; grid-template-rows: auto auto 1fr; align-items: start; }
-    html.on-mac .welcome .hero { grid-area: hero; padding-top: 24px; }
-    html.on-mac .welcome .col { grid-area: col; padding-top: 24px; }
-    html.on-mac .welcome .features { grid-area: features; margin-top: 8px; }
-    html.on-mac .welcome .foot { grid-area: foot; text-align: start; margin-top: 4px; }
-    html.on-mac .welcome .card { margin-top: 0; }
+  .drop { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; margin: 0 0 12px;
+    padding: 20px 16px 16px; border: 2px dashed var(--under); border-radius: 16px; background: var(--card); }
+  .drop .ic { width: 32px; height: 32px; color: var(--primary); }
+  .drop strong { font: 600 17px/22px var(--font); }
+  .drop .hint { margin: 0; }
+  .drop-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+  .drop-button { min-height: 36px; padding: 6px 16px; border-radius: 18px; background: var(--fill); color: var(--primary);
+    font: 500 15px/20px var(--font); text-align: center; }
+  .drop-button:active { background: var(--press); }
+  .drop.over { border-color: var(--primary); background: var(--fill); }
+  .drop:focus-visible { outline-offset: 3px; }
+
+  /* ---- the system's question, drawn the way iOS draws it (when the build has no Dialog plugin) */
+  dialog { color: var(--t1); padding: 0; border: 0; }
+  dialog:focus { outline: none; }
+  dialog::backdrop { background: var(--scrim); animation: fade 200ms var(--ease); }
+  .alert { width: 270px; max-width: calc(100vw - 48px); border-radius: 14px; background: var(--alert); text-align: center;
+    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); animation: alert-in 200ms var(--ease); overflow: hidden; }
+  .alert-body { padding: 19px 16px 18px; }
+  .alert h2 { margin: 0; font: 600 17px/22px var(--font); overflow-wrap: anywhere; }
+  .alert p { margin: 4px 0 0; font: 400 13px/18px var(--font); color: var(--t2); overflow-wrap: anywhere; }
+  .alert-buttons { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+  .alert-buttons button { min-height: 44px; padding: 10px 8px; text-align: center; font-size: 17px; }
+  .alert-buttons .alert-no { border-inline-end: 1px solid var(--line); }
+  .alert-yes { font-weight: 600; }
+  .alert-yes.danger { color: var(--alert-danger); font-weight: 400; }
+  .alert-buttons button:active { background: var(--press); }
+  dialog.out, dialog.out::backdrop { animation: fade-out 150ms ease-out forwards; }
+  @keyframes alert-in { from { opacity: 0; transform: scale(1.08); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+
+  /* ---- "Where is the code?": a sheet from the bottom */
+  .sheet { position: fixed; inset: auto 0 0; margin: 0; width: 100%; max-width: 100%; max-height: 90dvh; border-radius: 16px 16px 0 0;
+    background: var(--card); padding: 8px 24px calc(32px + env(safe-area-inset-bottom)); animation: sheet-in 280ms var(--ease); }
+  .sheet.out { animation: sheet-out 160ms ease-out forwards; }
+  .grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--t3); margin: 0 auto 20px; }
+  .sheet h2 { font: 700 28px/34px var(--title); margin: 0 0 20px; }
+  .steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; gap: 16px; }
+  .steps li { counter-increment: s; display: flex; gap: 16px; font: 400 17px/24px var(--font); }
+  .steps li::before { content: counter(s); flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--fill);
+    display: grid; place-items: center; font: 600 15px/1 var(--font); color: var(--t1); }
+  .sheet-link { display: flex; align-items: center; gap: 12px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .sheet-link > .ic:first-child { color: var(--t2); }
+  .sheet-close { position: absolute; top: 8px; inset-inline-end: 8px; padding: 8px 12px; font-size: 15px; color: var(--primary);
+    opacity: 0; }
+  .sheet-close:focus-visible { opacity: 1; }
+  @keyframes sheet-in { from { transform: translateY(100%); } }
+  @keyframes sheet-out { to { transform: translateY(100%); } }
+
+  /* ================= Android: Material 3 ================= */
+  .android body { font-size: 16px; line-height: 24px; }
+  .android main { padding: 0 0 32px; }
+  .android .top { padding: 40px 16px 16px; min-height: 64px; }
+  .android h1 { font-size: 28px; line-height: 36px; }
+  .android .group, .android .top + .group { margin-top: 0; }
+  /* M3's divider between the groups: 8 of air, the line, 8 of air */
+  .android .group + .group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .android .group-title { font: 500 14px/20px var(--font); padding: 16px 16px 4px; margin: 0; }
+  .android .group-note { margin: 0; padding-block: 4px 8px; padding-inline: 16px 24px; font-size: 14px; }
+  .android .rows { border-radius: 0; background: none; }
+  .android .rows > li + li .face::before { display: none; }
+  .android .face { min-height: 56px; padding: 8px 16px; gap: 16px; background: var(--bg); }
+  .android .face:active { background: linear-gradient(var(--press), var(--press)), var(--bg); }
+  .android .face > .ic { color: var(--t2); }
+  .android .face > .tick { width: 24px; height: 24px; color: var(--primary); }
+  /* a two-line row: the icon in the middle of it, as M3's three-line list item */
+  .android .face.two { align-items: center; padding-block: 12px; padding-inline: 16px 24px; }
+  .android .face.two .rowtext { gap: 2px; }
+  .android .sub { font-size: 14px; }
+  .android .hubrow { min-height: 80px; padding-block: 16px; }
+  .android .hubicon, .android .picked { width: 40px; height: 40px; border-radius: 10px; }
+  .android .path { font-size: 14px; line-height: 20px; }
+  .android .group.hubs { padding-bottom: 8px; }
+  /* the list of hubs sits 20 under the title, as the design's list screens (the welcome's "Add a hub" stays at 32) */
+  .android .top:not(.picking) + .group.hubs { margin-top: 4px; }
+  /* the selection a long press makes */
+  .android .hubline.selected .face { background: var(--select); }
+  .picked { display: grid; place-items: center; border-radius: 50%; background: var(--primary); color: #fff; }
+  .android .picked { border-radius: 50%; }
+  .picked .ic { width: 22px; height: 22px; }
+  .top.picking { position: sticky; top: 0; z-index: 2; background: var(--fill); min-height: 64px; padding: 8px 4px; gap: 4px;
+    margin-bottom: 0; backdrop-filter: none; }
+  .android .top.picking { background: color-mix(in srgb, var(--t1) 6%, var(--bg)); padding: 8px 4px; }
+  .top .picked-count { flex: 1; font: 400 22px/28px var(--font); letter-spacing: 0; }
+  .icon-btn { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; color: var(--t1); }
+  .icon-btn:active { background: var(--press); }
+  /* the card: a tinted plate, its action a text button on the right */
+  .android .card { margin: 8px 16px 8px; background: var(--fill); }
+  .android .card-text { gap: 16px; padding: 16px 16px 8px; }
+  .android .card:not(:has(.card-action)) .card-text { padding-bottom: 16px; }
+  .android .note { font-size: 14px; line-height: 20px; }
+  .android .card-action { justify-content: flex-end; min-height: 40px; padding: 0 16px 12px; font: 500 14px/20px var(--font); }
+  .android .card-action::before { display: none; }
+  .android .card-action:active { background: none; text-decoration: underline; }
+  /* adding by address: a top app bar, an outlined field */
+  .android .nav { grid-template-columns: auto 1fr auto; min-height: 64px; margin: 0; padding: 8px 4px; gap: 4px; }
+  .android .back { width: 48px; height: 48px; padding: 0; justify-content: center; border-radius: 50%; }
+  .android .back-chev { width: 20px; height: 20px; }
+  .android .back-label { display: none; }
+  .android .nav-title { font: 400 22px/28px var(--font); text-align: start; }
+  .android .nav-add { color: var(--primary); font: 500 14px/20px var(--font); padding: 0 12px; }
+  .android .local { position: relative; margin: 8px 16px 0; padding-top: 8px; }
+  .android .local > label { position: absolute; top: 0; inset-inline-start: 12px; z-index: 1; padding: 0 4px; background: var(--bg);
+    font: 400 12px/16px var(--font); color: var(--t2); }
+  .android .local:focus-within > label { color: var(--primary); }
+  .android .field input { min-height: 56px; border-radius: 4px; background: none; box-shadow: inset 0 0 0 1px var(--t2);
+    font-size: 16px; line-height: 24px; padding: 16px; }
+  .android .field input:focus { box-shadow: inset 0 0 0 2px var(--primary); }
+  .android .local.bad > label { color: var(--red); }
+  .android .local.bad .field input { box-shadow: inset 0 0 0 2px var(--red); padding-inline-end: 48px; }
+  .field-mark { position: absolute; top: 16px; inset-inline-end: 12px; color: var(--red); }
+  .android .field-error { margin: 4px 16px 0; font: 400 12px/16px var(--font); color: var(--red); }
+  .android .hint { margin: 4px 16px 0; font: 400 12px/16px var(--font); }
+  /* the M3 dialog */
+  .android .alert { width: 312px; max-width: calc(100vw - 48px); border-radius: 28px; text-align: start; backdrop-filter: none;
+    padding: 24px; animation-name: m3-in; }
+  .android .alert-body { padding: 0 0 24px; }
+  .android .alert h2 { font: 400 24px/32px var(--font); }
+  .android .alert p { margin-top: 16px; font: 400 14px/20px var(--font); }
+  .android .alert-buttons { display: flex; justify-content: flex-end; gap: 8px; border: 0; }
+  .android .alert-buttons button { min-height: 40px; padding: 10px 12px; border-radius: 20px; border: 0; color: var(--primary);
+    font: 500 14px/20px var(--font); }
+  .android .alert-yes.danger { color: var(--alert-danger); }
+  @keyframes m3-in { from { opacity: 0; transform: scale(.92); } }
+  .android .sheet { border-radius: 28px 28px 0 0; }
+  .android .steps li { font-size: 16px; line-height: 24px; }
+  .android .grabber { width: 32px; height: 4px; margin: 14px auto 22px; }
+
+  /* a small phone (375 x 667): the groups sit closer, the list still fits */
+  @media (max-height: 700px) {
+    .group { margin-top: 24px; }
+    .top + .group, .card { margin-top: 12px; }
   }
-  /* a window with room to spare: the column sits in the middle of it rather than at its top edge */
-  @media (min-width: 760px) and (min-height: 760px) {
-    html.on-mac body { min-height: 100vh; display: flex; box-sizing: border-box; }
-    html.on-mac main { margin: auto; width: 100%; padding-top: 16px; padding-bottom: 16px; }
+  @media (hover: hover) and (pointer: fine) {
+    .face:hover { background: linear-gradient(var(--fill), var(--fill)), var(--card); }
+    .android .face:hover { background: linear-gradient(var(--fill), var(--fill)), var(--bg); }
   }
-  .local { display: grid; gap: 8px; margin-top: 8px; }
-  .local label { color: var(--muted); font-size: 14px; }
-  .local .hint { margin: 0; }
-  .local input { font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--fg); }
-  .local button { font: inherit; padding: 10px; border: 0; border-radius: 10px; background: var(--card); color: var(--fg); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; }
+  }
 </style>
 </head>
 <body><main id="app"></main><script type="module" src="app.js"></script></body>

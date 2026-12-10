@@ -19,7 +19,7 @@ files are named in the "Where" column.
 | Clean (the page's default theme) | 0.1.0, commit 1861631 | MIT | `modules/web/static/clean/` (`clean.css`, `clean.js`, `rows.js`, `fit.js`, `usage.js`; the license is `LICENSE` there) |
 | Clean characters (AI-generated) | n/a | Apache-2.0 | `modules/web/static/clean/a/clay-*.png` |
 | Geist | n/a (copyright 2024) | SIL OFL 1.1 | `modules/web/static/clean/f/GeistVariable.woff2` |
-| Lora (Bold) | n/a (copyright 2011) | SIL OFL 1.1 | `modules/web/static/clean/lora-700-*.woff2` |
+| Lora (Bold) | n/a (copyright 2011) | SIL OFL 1.1 | `modules/web/static/clean/lora-700-*.woff2`, `mobile/shell/lora-700-*.woff2` |
 | Emoji names (CLDR annotations) | 49.0.0 | Unicode License v3 | `modules/web/static/emoji/*.json` (the license text is `UNICODE-LICENSE.txt` there) |
 | Icons8 icons | n/a | Icons8 LLC, distributed with its permission as part of Hub by Icons8 (not Apache-2.0) | below |
 
@@ -49,7 +49,8 @@ of them: it is the Hub's mark (see the end of the Icons8 icons section below).
 
 Its fonts: Geist (Copyright 2024 The Geist Project Authors, https://github.com/vercel/geist-font) and Lora (Copyright
 2011 The Lora Project Authors, https://github.com/cyrealtype/Lora-Cyrillic), SIL Open Font License 1.1; the license
-texts are next to them, `modules/web/static/clean/f/Geist-OFL.txt` and `modules/web/static/clean/f/Lora-OFL.txt`.
+texts are next to them, `modules/web/static/clean/f/Geist-OFL.txt` and `modules/web/static/clean/f/Lora-OFL.txt`. The
+phone app's own screens carry the same Lora Bold, `mobile/shell/lora-700-*.woff2`, with its license `mobile/shell/Lora-OFL.txt`.
 
 ## Emoji names
 
@@ -70,8 +71,8 @@ is subject to the Icons8 license terms.
 - The `m_outlined` symbols of `modules/web/static/icons.svg`, except `i-board` and `i-mic` (Material Icons, above); the
   list with their Icons8 ids is `modules/web/icons8.json`.
 - The symbols of `modules/files/static/icons.svg` (the same pack; their Icons8 ids are in the comment at the top of the file).
-- The icons of the phone app's own screens, `mobile/shell/icons.mjs` (the same pack, its `board` the Material Icons
-  symbol above; their Icons8 ids are in the comment at the top of the file).
+- The icons of the phone app's own screens, `mobile/shell/icons.mjs`: Forma Regular, the pack of the Clean theme below
+  (their Icons8 ids are in the comment at the top of the file).
 - The Forma Regular icons of the Clean theme: `modules/web/static/clean/*.svg`, `modules/web/static/clean/i/` and
   `modules/web/static/clean/id/`; the list with their Icons8 ids is `modules/web/static/clean/icons8.json`.
   `sidebar.svg` is drawn by the theme's author in the same style and goes with the theme under MIT.

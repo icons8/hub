@@ -106,11 +106,35 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean in the phone app: no empty band of 24 over "All | Now" while a session waits for you. The folded search row kept its
   room for the "Waiting for you" pill, which Clean does not show there unless "Waiting for you square" is ticked. Nothing to
   enable: reload the page — thanks: @kalimullin
+- The phone app's own screens are one "Hubs" list in each system's look (iPhone: a large title and inset groups;
+  Android: Material lists): with no hub yet it offers "Scan the hub's code", "Connect by address" and "No hub yet?" (where
+  to get one), with a gray note under them on what the app does; with hubs, theirs come first, the one opened last
+  ticked and one that did not answer marked "Not responding". "Where is the code?" opens the three pairing steps in the
+  page's words of your language. A message or an error is a card above the list, with its action ("Open phone
+  settings", "Open App Store") as a line of it; pairing and removing ask in the system's own dialog. A hub is removed by
+  a swipe to the left on iPhone (a red "Remove") and by a long press on Android (the top bar becomes "Selected: 1" with
+  a bin), not by a cross. Adding by address is a screen of its own, a refused address's reason under the field. The
+  privacy policy is the last line on every screen. On a Mac the first screen is this list too, in one column. Comes with
+  the app's next store build — thanks: @kalimullin (PR #106)
+- The Hub app (iPhone and Android), a hub opened by its address behind a sign-in (Cloudflare Access): the strip with the hub's
+  name (on a phone with one hub) and, on iPhone, the page's edges are decided by the hub's own page after the sign-in too,
+  not only by the first document the window loaded. Before, the sign-in page showed first, the window counted as loaded, and
+  the hub's page that followed left the strip where it was. The fix is in the app, not in the hub's page: it comes with the
+  next app build, updating the hub does not change it — thanks: @kalimullin (PR #113)
+- The Hub app (iPhone and Android), small touches to its own screens: the red "Remove" of the removal dialog on iPhone
+  reads 4.5:1 and better in the dark theme too (a lighter red there, the light theme's is unchanged); the paddings that
+  differ at the start and the end of a line follow the writing direction; and the gray note under "Add a hub" says the
+  phone "can notify you" when a session waits (it no longer promises a notification the system may not allow), in all
+  13 languages. Comes with the app's next store build — thanks: @kalimullin (PR #115)
+- The Hub app (iPhone and Android), Arabic (and Persian, Hebrew, Urdu): the app's own screens now read right to left —
+  before, the text was Arabic but the lists, the chevrons and the paddings stayed left to right. On iPhone the swipe that
+  shows the red "Remove" goes to the right (the button sits at the left edge, a full swipe asks at once, a flick back
+  closes it). Other languages are unchanged. Comes with the app's next store build — thanks: @kalimullin (PR #116)
 - The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
-  chips under it; the hub's name with ▾ heads the list and opens the app's menu of hubs and "Add a hub". The app's own strip
-  goes once both the hub and the app are updated (iOS 17.4 and later; Android with the WebView's message listener); with an
-  older hub or app it stays as it was. A browser sees nothing new. Nothing to enable: update the hub and the app — thanks:
-  @kalimullin (PR #99)
+  chips under it. On a phone with two hubs or more, the hub's name with ▾ heads the list in place of the app's own strip and
+  opens the app's menu of hubs and "Add a hub" (iOS 17.4 and later; Android with the WebView's message listener); "Hubs" in
+  ☰ stays. With one hub nothing is added: the list and ☰ "Hubs" are as before. With an older hub or app the strip stays as
+  it was; a browser sees nothing new. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #99)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's

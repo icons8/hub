@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- the launch screen's background: the shell's own (the bg variable of shell/index.html), so the splash hands over without a flash -->
+    <!-- the launch screen's background: the shell's own on Android (the bg variable of :root.android in shell/index.html), so the splash hands over without a flash -->
     <color name="hub_launch_background">#FFFFFFFF</color>
 </resources>

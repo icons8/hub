@@ -15,6 +15,12 @@ export function pickLang(have, wishes) {
   return "en";
 }
 
+// the writing direction of a catalog language, as the core gives it to the hub's page (core/i18n.py RTL, direction)
+export const RTL = ["ar", "fa", "he", "ur"];
+export function dirOf(lang) {
+  return RTL.includes(String(lang || "").split(/[-_]/)[0].toLowerCase()) ? "rtl" : "ltr";
+}
+
 export function t(catalog, lang, key, vars = {}) {
   const text = catalog?.[lang]?.[key] ?? catalog?.en?.[key] ?? key;
   return text.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));

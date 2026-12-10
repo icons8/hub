@@ -97,7 +97,7 @@ class Stand:
         return out
 
     def text(self):
-        return self.steps([{"eval": "document.getElementById('app').innerText"}])[0]["eval"]
+        return self.steps([{"eval": "document.body.innerText"}])[0]["eval"]   # a dialog is the body's, not the list's
 
     def check(self, name, ok, detail=""):
         print(("PASS " if ok else "FAIL ") + name + ("" if ok else f" — {detail}"), flush=True)
@@ -119,7 +119,7 @@ def main():
         icon = str(pathlib.Path(MOBILE, "shell", "icon.png"))   # any picture: the stub says what is in it
         for size in SIZES:
             for scheme in ("light", "dark"):
-                for hubs, what in (([], "welcome"), (HUBS, "list")):
+                for hubs, what in (([], "empty"), (HUBS, "list")):
                     s.open(hubs, size, scheme)
                     t = s.text()
                     s.check(f"{what} {size[0]}x{size[1]} {scheme}: the zone, no scan button",
@@ -128,7 +128,7 @@ def main():
                     s.check(f"{what} {size[0]}x{size[1]} {scheme}: nothing sideways", over[0]["eval"] is False)
                     s.shot(f"{what}-{scheme}-{size[0]}x{size[1]}")
         s.open()
-        s.check("welcome: step 3 is for a Mac", "⌘V" in s.text() and "phone's camera" not in s.text())
+        s.check("no hub yet: the zone says ⌘V, no camera", "⌘V" in s.text() and "phone's camera" not in s.text())
         for name, codes, want in (
             ("a hub's code dropped", [LINK], "Pair this phone with the hub “Maps hub”?"),
             ("another code dropped", ["https://example.test/menu"], "This is not a hub's pairing code"),
@@ -203,16 +203,17 @@ def main():
         link_drag = drag % ("d.setData('text/uri-list','https://x.example.test/a.png')", "document.body")
         file_drag = drag % ("d.items.add(new File([new Uint8Array([1])],'a.png',{type:'image/png'}))", "document.getElementById('app')")
         field_file = drag % ("d.items.add(new File([new Uint8Array([1])],'a.png',{type:'image/png'}))",
-                             "(document.querySelector('details.dev summary').click(),document.getElementById('addr'))")
+                             "(document.querySelector('.group.add .rows .face').click(),document.getElementById('addr'))")
         field_text = drag % ("d.setData('text/plain','https://h.example.test')", "document.getElementById('addr')")
         r = s.steps([{"eval": x} for x in (link_drag, field_file, field_text)])
         s.check("a link dropped on the window is taken, a file dropped on the address field too, its own text drag is not",
                 [x["eval"] for x in r] == [True, True, False], r)
+        s.open()   # back on the list: the zone is on the screen again
         r = s.steps([{"eval": file_drag}, {"sleep": 600}])
         s.check("a file dropped beside the zone is read, not followed", r[0]["eval"] is True and "No QR" in s.text(), r)
         # the address field takes its own paste
         s.open()
-        r = s.steps([{"eval": "(()=>{document.querySelector('details.dev summary').click();const i=document.getElementById('addr');"
+        r = s.steps([{"eval": "(()=>{document.querySelector('.group.add .rows .face').click();const i=document.getElementById('addr');"
                               "i.focus();const d=new DataTransfer();d.setData('text/plain','https://h.example.test');"
                               "const e=new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true});"
                               "i.dispatchEvent(e);return [e.defaultPrevented, window.__pasted||0]})()"}])

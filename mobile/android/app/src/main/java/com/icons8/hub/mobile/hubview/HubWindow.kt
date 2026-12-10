@@ -377,7 +377,7 @@ class HubWindow(
                 "((document.querySelector('meta[name=hub-app-switcher]') || {}).content || '')") { v ->
                 val steps = PageProbe.steps(v, loading.stage == LoadingView.Stage.LOADING, hub.hubs.size,
                     WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
-                steps.strip?.let { stripFor(it) }
+                steps.stripGone?.let { stripFor(it) }
                 if (steps.waits) {
                     loading.waitingState()
                     waitForState(view, SystemClock.elapsedRealtime())

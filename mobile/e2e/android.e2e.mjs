@@ -99,7 +99,24 @@ function view(link) {
 }
 
 const note = () => cdp("localhost", "document.querySelector('.note')?.textContent");
-const asked = () => cdp("localhost", "document.querySelector('.ask')?.textContent");
+// the question to pair is the system's own alert (@capacitor/dialog): read and answered through UI Automator; a build
+// without the plugin draws it in the page (.ask, #pair-yes), read through the page
+function uiDump() {
+  adb("shell", "uiautomator", "dump", "/sdcard/hub-ui.xml");
+  return adb("shell", "cat", "/sdcard/hub-ui.xml");
+}
+const node = (xml, id) => xml.match(new RegExp(`<node [^>]*?text="([^"]*)" resource-id="[^"]*:id/${id}"[^>]*?bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`));
+async function asked() {
+  const drawn = await cdp("localhost", "document.querySelector('.ask')?.textContent");
+  if (drawn) return drawn;
+  return node(uiDump(), "alertTitle")?.[1]?.replace(/&quot;/g, '"').replace(/&amp;/g, "&") || undefined;
+}
+async function sayYes() {
+  if (await cdp("localhost", "!!document.getElementById('pair-yes')")) return cdp("localhost", "document.getElementById('pair-yes').click()");
+  const b = node(uiDump(), "button1");   // the alert's positive button
+  assert.ok(b, "the system's question has its yes");
+  adb("shell", "input", "tap", String((+b[2] + +b[4]) >> 1), String((+b[3] + +b[5]) >> 1));
+}
 
 function seal(kind, key, body = "") {
   return execFileSync("python3", [path.join(here, "..", "test", "seal_push.py"), tmp, kind, key, body],
@@ -162,7 +179,7 @@ test("pairing by a link asks first, then pairs over the pinned channel", { skip,
   const t1 = Date.now();
   assert.match(ask, /Stand/);
   assert.equal(fs.existsSync(path.join(tmp, "paired.json")), false, "nothing paired before the yes");
-  await cdp("localhost", "document.getElementById('pair-yes').click()");
+  await sayYes();
   assert.match(await until("paired", async () => /Stand hub/.test(await note() || "") && await note()), /Stand hub/);
   // the machine's part of the code's life (keys.PAIR_FOR): the link to the question, the yes to paired
   console.log(`HUBE2E pairing: link to question ${t1 - t0} ms, yes to paired ${Date.now() - t1} ms`);
@@ -190,7 +207,7 @@ async function hubOpens() {
 test("pairing again with a spent code keeps the pairing that works", { skip, timeout: 120000 }, async () => {
   view(pairLink());   // its code was used by the first pairing: the hub says no
   await until("the question", asked);
-  await cdp("localhost", "document.getElementById('pair-yes').click()");
+  await sayYes();
   assert.match(await until("refused", async () => /used or expired/.test(await note() || "") && await note()), /used or expired/);
   assert.ok(await hubOpens(), "the hub as it was: its page over the old key");
 });
@@ -201,7 +218,7 @@ test("paired again with a new code: the new key takes over", { skip, timeout: 12
   fs.writeFileSync(path.join(tmp, "pair-again"), token2);   // a new QR on the hub
   view(pairLink(token2));
   await until("the question", asked);
-  await cdp("localhost", "document.getElementById('pair-yes').click()");
+  await sayYes();
   await until("the window opened by itself", windowPage);
   adb("shell", "input", "keyevent", "KEYCODE_BACK");
   await until("the window closed", async () => !(await windowPage()));

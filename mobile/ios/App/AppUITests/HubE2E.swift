@@ -9,6 +9,8 @@ final class HubE2E: XCTestCase {
     let app = XCUIApplication()
     let env = ProcessInfo.processInfo.environment
     var hubName: String { env["HUB_E2E_NAME"] ?? "Stand hub" }
+    /// The hub's row in the list: its label starts with the name (the way it is reached follows it, "At home, directly").
+    var hubRow: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", hubName)).firstMatch }
 
     override func setUp() {
         continueAfterFailure = false
@@ -51,7 +53,7 @@ final class HubE2E: XCTestCase {
     /// The hub's window: already there (the app opened its only hub by itself), or tapped open from the list.
     func openHub() {
         let probe = app.descendants(matching: .any)["hub-url"]
-        let b = app.buttons[hubName]
+        let b = hubRow
         let t0 = Date()
         while Date().timeIntervalSince(t0) < 20 {
             if probe.exists { return }
@@ -554,6 +556,6 @@ final class HubE2E: XCTestCase {
         launch()   // its only hub opens by itself — and is told it no longer knows the phone (else: tapped open)
         if !text("unpaired from the hub", 15) { openHub() }
         XCTAssertTrue(text("unpaired from the hub"), "the hub no longer knows the phone")
-        XCTAssertFalse(app.buttons[hubName].exists, "the hub is gone from the list")
+        XCTAssertFalse(hubRow.exists, "the hub is gone from the list")
     }
 }

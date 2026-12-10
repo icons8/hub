@@ -33,8 +33,9 @@ class ReleaseCheck(unittest.TestCase):
 
 
 class LaunchColour(unittest.TestCase):
-    """The launch screen hands over to the shell in one colour: the same light and dark values in the shell's page,
-    Android's resources and iOS's asset, so a palette change in one place cannot bring the flash back."""
+    """The launch screen hands over to the shell in one colour. The shell's page is the one source: its iOS background
+    (:root) is iOS's asset, its Android background (:root.android, Material's white surface) is Android's resources,
+    light and dark — so a palette change in one place cannot bring the flash back."""
 
     def read(self, *path):
         with open(os.path.join(mobile.MOBILE, *path), encoding="utf-8") as f:
@@ -46,6 +47,8 @@ class LaunchColour(unittest.TestCase):
         css = self.read("shell", "index.html")
         light = re.search(r":root \{[^}]*?--bg: (#[0-9a-fA-F]{3,6});", css).group(1)
         dark = re.search(r"prefers-color-scheme: dark\) \{ :root \{ --bg: (#[0-9a-fA-F]{6});", css).group(1)
+        android_light = re.search(r":root\.android \{[^}]*?--bg: (#[0-9a-fA-F]{3,6});", css).group(1)
+        android_dark = re.search(r"prefers-color-scheme: dark\) \{ :root\.android \{[^}]*?--bg: (#[0-9a-fA-F]{6});", css).group(1)
 
         def full(h):
             h = h.lstrip("#")
@@ -54,7 +57,7 @@ class LaunchColour(unittest.TestCase):
         res = os.path.join("android", "app", "src", "main", "res")
         a_light = re.search(r">#(?:FF)?([0-9A-Fa-f]{6})<", self.read(res, "values", "hub_colors.xml")).group(1).upper()
         a_dark = re.search(r">#(?:FF)?([0-9A-Fa-f]{6})<", self.read(res, "values-night", "hub_colors.xml")).group(1).upper()
-        self.assertEqual((full(light), full(dark)), (a_light, a_dark))
+        self.assertEqual((full(android_light), full(android_dark)), (a_light, a_dark))
         colors = json.loads(self.read("ios", "App", "App", "Assets.xcassets", "LaunchBackground.colorset", "Contents.json"))["colors"]
 
         def hexed(entry):
@@ -62,7 +65,7 @@ class LaunchColour(unittest.TestCase):
             return "".join(f"{round(float(c[k]) * 255):02X}" for k in ("red", "green", "blue"))
 
         by = {bool(e.get("appearances")): hexed(e) for e in colors}
-        self.assertEqual((by[False], by[True]), (a_light, a_dark))
+        self.assertEqual((by[False], by[True]), (full(light), full(dark)))
 
     def test_the_launch_screen_names_the_asset_and_the_asset_exists(self):
         story = self.read("ios", "App", "App", "Base.lproj", "LaunchScreen.storyboard")

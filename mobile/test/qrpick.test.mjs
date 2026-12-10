@@ -50,8 +50,8 @@ test("the base64 of a data URL, nothing else", () => {
 });
 
 test("the Mac's pairing words are in every language the app speaks", () => {
-  const keys = ["mobile.welcome.step3_mac", "mobile.pair.drop_title", "mobile.pair.drop_hint", "mobile.pair.paste",
-    "mobile.pair.choose", "mobile.pair.err_image", "mobile.pair.hint_mac"];
+  const keys = ["mobile.pair.drop_title", "mobile.pair.drop_hint", "mobile.pair.paste", "mobile.pair.choose",
+    "mobile.pair.err_image"];
   const all = collect(path.join(here, "..", "..", "i18n"));
   for (const [lang, texts] of Object.entries(all)) {
     for (const k of keys) assert.ok(texts[k], `${lang}: ${k}`);

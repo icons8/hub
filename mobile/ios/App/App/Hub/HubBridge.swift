@@ -7,7 +7,7 @@ final class HubBridgeController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(HubViewPlugin())
         bridge?.registerPluginInstance(PairPlugin())
-        // the launch screen's colour (Assets: white, #121214 at night) is the shell's own background: the same under the web
+        // the launch screen's colour (Assets: the shell's iOS background, #f1f1f3 and #121214 at night) is the shell's own background: the same under the web
         // view until the shell paints, so the hand-over from the splash has no jump
         if let background = UIColor(named: "LaunchBackground") {
             view.backgroundColor = background
