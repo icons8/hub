@@ -283,14 +283,14 @@ class HubWindow(
         val filesOrigin = hub.files?.let { origin(it) }
         if (filesOrigin != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web,
-                "Object.defineProperty(window,'__hubFilesOrigin',{value:${quote(filesOrigin)},writable:false});",
+                "Object.defineProperty(window,'__hubFilesOrigin',{value:${PageScript.string(filesOrigin)},writable:false});",
                 setOf(ruleOrigin()))
         }
         // the page's own switcher of hubs: the name this phone gave the hub, and the one channel back — a press of its
         // button (pageAsked), only from the hub's origin and its main frame
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web,
-                "Object.defineProperty(window,'__hubAppName',{value:${quote(hub.name.ifEmpty { hub.id })},writable:false});",
+                "Object.defineProperty(window,'__hubAppName',{value:${PageScript.string(hub.name.ifEmpty { hub.id })},writable:false});",
                 setOf(ruleOrigin()))
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -555,6 +555,5 @@ class HubWindow(
         const val STATE_PROBE = "(() => { const d = document.querySelector('#conn .dot'); if (!d) return 'old';" +
             " const s = d.dataset.s || 'wait'; return s === 'ok' || s === 'warn' ? 'ok' : s; })()"
         val TO = Regex("^s/[A-Za-z0-9._-]{1,80}(/q\\d{1,9})?$")
-        fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
     }
 }

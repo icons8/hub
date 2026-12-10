@@ -402,8 +402,12 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         }
     }
 
+    /// One JavaScript string literal of a text, JSON-encoded: a quote, a backslash or a line break in a hub's name cannot
+    /// end the literal and break the script.
     static func quote(_ s: String) -> String {
-        "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        guard let d = try? JSONSerialization.data(withJSONObject: s, options: [.fragmentsAllowed]),
+              let q = String(data: d, encoding: .utf8) else { return "\"\"" }
+        return q
     }
 
     /// The page: loaded (again after "Try again"); expected — its files last time, for the loading bar.
