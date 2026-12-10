@@ -1,5 +1,6 @@
 // The probe that measures the room for the time in a detailed row (clean.js agoFont): the font is read when it can have changed
-// (the first pass, a web font arriving, the media query changing), not on every pass. Stub nodes, no browser.
+// (the first pass, a web font arriving, the media query changing), not on every pass; the probe is not made again while it is in the
+// page, is made again when something took it out, and is gone when the detailed list or the theme is off. Stub nodes, no browser.
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -74,4 +75,32 @@ test("the font of the probe is read at the first pass, not on every pass; a web 
   assert.equal(p.reads, first + 2, "the media query changed: read again, once");
   p.tick();
   assert.equal(p.reads, first + 2);
+});
+
+test("a probe the page took out is made again, and a probe still in the page is not made twice", async () => {
+  const p = await scene();
+  p.tick(); p.tick();
+  assert.equal(probes(p), 1, "one probe, however many passes");
+  p.body.children.find((c) => c.className === "clean-ago-probe").remove();
+  assert.equal(probes(p), 0);
+  p.tick();
+  assert.equal(probes(p), 1, "made again");
+  assert.ok(p.reads >= 2, "and its font read again");
+});
+
+test("with the detailed list off, or the theme off, no probe is left in the page", async () => {
+  const p = await scene();
+  p.tick();
+  assert.equal(probes(p), 1);
+  p.cls.delete("th-clean-detail");
+  p.tick();
+  assert.equal(probes(p), 0, "the detailed list is off: the probe is gone");
+  p.cls.add("th-clean-detail");
+  const before = p.reads;
+  p.tick();
+  assert.equal(probes(p), 1, "back on: made again");
+  assert.equal(p.reads, before + 1, "and read again: the old font may be another");
+  p.cls.delete("th-clean");
+  p.listeners["hub-theme"]();
+  assert.equal(probes(p), 0, "the theme is off: the probe is gone");
 });
