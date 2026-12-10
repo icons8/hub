@@ -59,6 +59,7 @@ aside { position: relative; display: flex; flex-direction: column; min-height: 0
 .search > .icon { position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); color: var(--muted-foreground); }
 .search input { width: 100%; height: var(--ctl-h); padding-block: 0; padding-inline: 32px 40px; text-overflow: ellipsis; border: 0; border-radius: var(--radius); background: var(--row-plate); box-shadow: var(--row-plate-shadow); }
 .search input:focus { outline: 0; box-shadow: 0 0 0 1px var(--ring), 0 0 0 4px var(--front-soft); }
+.find-cancel, .find-way { display: none; }   /* the phone app's "Cancel" next to the open search field, Clean only (clean.css) */
 .search kbd { position: absolute; inset-inline-end: 8px; top: 50%; transform: translateY(-50%); font: var(--text-xs) var(--font-mono); color: var(--muted-foreground); }
 /* the same box in a plugin view's own place (1.39, hub.searchField): at the right end × while there is text, then the microphone */
 .search .search-end { position: absolute; inset-inline-end: 4px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 2px; }
@@ -366,7 +367,6 @@ div.srow.queued:hover { background: none; }
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .active-bar button:hover { color: var(--foreground); background: color-mix(in oklab, var(--foreground) 5%, transparent); }
 .active-bar button:focus-visible { outline-offset: 0; }   /* the ring follows the tab edge and does not overlap the neighbor */
-.active-bar .bar-find { display: none; }   /* the phone app's magnifier, Clean only (clean.css) */
 .active-bar button[aria-pressed="true"] { color: var(--foreground); font-weight: 600; background: var(--row-plate); box-shadow: var(--row-plate-shadow); }
 /* "Now" by state: sections; the row caption takes up to three lines (the question, the start of the summary, what
    it is working on) so the text is not cut off */

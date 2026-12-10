@@ -28804,45 +28804,126 @@ class CleanTheme(PageInChrome):
 
     # a window that takes the way to its list of hubs from the page says so after the app's mark: "AgentsHubSwitch/1"
     AS_APP_SWITCH = AS_APP.replace("(iOS)", "(iOS) AgentsHubSwitch/1")
-    FOLD = ("JSON.stringify((() => { const f = document.getElementById('filter'), r = (s) => document.querySelector(s)?.getBoundingClientRect();"
-            " const mag = r('.bar-find');"
-            " return { open: document.documentElement.classList.contains('find-open'), field: f.checkVisibility(),"
-            " magnifier: !!mag && mag.height > 0, row: Math.round(r('.search-row').height), list: Math.round(r('#list').top),"
-            " focused: document.activeElement === f }; })())")
+    # what the list's top shows: the classes the css reads, the field, its row, the tabs, "Cancel", the hub's name row (a stub of the
+    # one the app's list head puts there: it stays out of the page's own code, it is only a block that must step aside)
+    PULL = ("JSON.stringify((() => { const f = document.getElementById('filter'), r = (s) => document.querySelector(s)?.getBoundingClientRect();"
+            " const c = document.querySelector('.find-cancel'), h = document.getElementById('hub-switch-row'), cl = document.documentElement.classList;"
+            " return { open: cl.contains('find-open'), pulled: cl.contains('find-pulled'), field: f.checkVisibility(),"
+            " row: Math.round(r('.search-row').height), list: Math.round(r('#list').top), tabs: [...document.querySelectorAll('#active-bar > button')]"
+            ".map((b) => Math.round(b.getBoundingClientRect().width)), cancel: !!c && c.checkVisibility(), head: h ? Math.round(h.getBoundingClientRect().height) : null,"
+            " focused: document.activeElement === f, text: f.value, fieldTop: Math.round(r('.search')?.top ?? -1) }; })())")
+    HEAD = ("{ const h = document.createElement('div'); h.id = 'hub-switch-row'; h.style.cssText = 'display:flex;flex:none'; h.innerHTML = '<div style=height:48px></div>';"
+            " document.querySelector('aside').prepend(h); }")
 
-    def fold_run(self, look, ua, *steps):
-        """The list of the app (or of a browser, ua None) in a look, 390 wide with a phone's safe area: the answers of FOLD at the
-        steps' `{"eval": FOLD}` in order."""
+    def pull_run(self, look, ua, *steps, head=True):
+        """The list of the app (or of a browser, ua None) in a look, 390 wide with a phone's safe area, a block of the app's list head
+        over it (head): the answers of PULL at the steps' `{"eval": PULL}` in order."""
         local = {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}}
         go = {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, **({"init": ua} if ua else {})}
+        stub = ({"eval": self.HEAD + "; 1"}, {"sleep": 200}) if head else ()
         got = self.page({"size": [390, 844]}, {"safe": {"top": 47, "bottom": 34} if ua else None}, {"touch": True}, {"go": "about:blank"},
-                        local, go, {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 8000}, {"sleep": 600}, *steps,
+                        local, go, {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 8000}, *stub, {"sleep": 600}, *steps,
                         {"touch": False})
         return [json.loads(g["eval"]) for g in got if isinstance(g.get("eval"), str) and g["eval"].startswith("{")]
 
-    def test_in_the_phone_app_clean_folds_the_search_field_to_a_magnifier_that_brings_it_back(self):
+    def pull(self, dy, **more):
+        """A finger down the list by dy px, from a row near its top (the list is not scrolled)."""
+        return {"swipe": [200, 330, 200, 330 + dy], **more}
+
+    def test_in_the_phone_app_clean_the_search_field_comes_in_by_a_pull_down_on_the_list_and_goes_by_cancel(self):
         # the owner's tester (09.12): "I do not use the search, yet the block takes part of the screen all the time". In the phone app
-        # Clean folds the field (a row of 60) to a magnifier at the end of the "All | Now" track; pressed, the field is back with the
-        # focus; empty and left, it folds again; with text in it, it stays. A browser and Classic (whose row holds ☰) keep the field
-        blur = {"eval": "const f = document.getElementById('filter'); f.blur(); f.dispatchEvent(new FocusEvent('blur')); 1"}
-        press = {"eval": "document.querySelector('.bar-find').click(); 1"}
-        typed = {"eval": "const f = document.getElementById('filter'); f.value = 'ma'; f.dispatchEvent(new Event('input')); 1"}
-        pause = {"sleep": 300}
-        late = {"sleep": 700}   # a blurred empty field folds after the tap that blurred it has landed
-        shown, opened, early, folded, kept, _ = self.fold_run("clean", self.AS_APP_SWITCH, {"eval": self.FOLD}, press, pause, {"eval": self.FOLD},
-                                                           blur, {"sleep": 100}, {"eval": self.FOLD}, late, {"eval": self.FOLD}, press, pause, typed, blur, late,
-                                                           {"eval": self.FOLD}, {"eval": self.FOLD})[:6]
-        self.assertEqual((shown["open"], shown["field"], shown["magnifier"], shown["row"]), (False, False, True, 0), shown)
-        self.assertEqual((opened["open"], opened["field"], opened["magnifier"], opened["focused"]), (True, True, False, True), opened)
-        self.assertGreaterEqual(opened["row"], 40, opened)
-        self.assertGreaterEqual(opened["list"] - shown["list"], 48, "the list did not take the row of the field")
-        self.assertEqual((early["open"], early["field"]), (True, True), "the row left before the tap that blurred the field landed")
-        self.assertEqual((folded["open"], folded["field"], folded["magnifier"]), (False, False, True), folded)
-        self.assertEqual((kept["open"], kept["field"]), (True, True), "a field with text folded under the person's hand")
-        browser = self.fold_run("clean", None, {"eval": self.FOLD})[0]
-        self.assertEqual((browser["field"], browser["magnifier"], browser["row"]), (True, False, 60), browser)
-        classic = self.fold_run("classic", self.AS_APP_SWITCH, {"eval": self.FOLD})[0]
-        self.assertEqual((classic["field"], classic["magnifier"]), (True, False), classic)
+        # Clean has no field on the list: a pull down from its top brings it in above the tabs (it follows the finger; let go past half and
+        # it stays, short of it it goes back), a tap in it opens the search (the hub's name row steps aside, "Cancel" stands by the field,
+        # the tabs stay as two halves), "Cancel" puts the field away. The list is the tabs' and the rows' otherwise
+        st = {"eval": self.PULL}
+        rest, mid, stays, opened, cancelled, short = self.pull_run(
+            "clean", self.AS_APP_SWITCH, st, self.pull(56, hold=True), st, {"lift": 1}, {"until": "document.querySelector('.search-row').getAnimations().length == 0", "ms": 3000}, st,
+            {"tap": "#filter"}, {"sleep": 400}, st, {"tap": ".find-cancel"}, {"sleep": 400}, st, self.pull(30), {"sleep": 400}, st)[:6]
+        self.assertEqual((rest["open"], rest["pulled"], rest["field"], rest["row"], rest["cancel"]), (False, False, False, 0, False), rest)
+        self.assertLessEqual(abs(rest["tabs"][0] - rest["tabs"][1]), 1, f"the tabs are not two equal halves: {rest}")
+        self.assertEqual(rest["head"], 48, rest)
+        # under the finger: the field is in, partly, and the list went down by as much as the row grew
+        self.assertTrue(mid["field"] and 0 < mid["row"] < 44, mid)
+        self.assertEqual(mid["list"] - rest["list"], mid["row"], mid)
+        self.assertFalse(mid["pulled"], "the field is not 'in' while the finger is down")
+        # let go past half: it stays, its row whole, the tabs under it, the list down by the row; nothing opened
+        self.assertEqual((stays["pulled"], stays["open"], stays["field"], stays["row"], stays["cancel"]), (True, False, True, 44, False), stays)
+        self.assertEqual(stays["list"] - rest["list"], 44, stays)
+        self.assertEqual(stays["head"], 48, "the hub's name row stays while the field only waits")
+        self.assertLessEqual(abs(stays["tabs"][0] - stays["tabs"][1]), 1, stays)
+        # the tap opens: the focus is in, "Cancel" is there, the hub's name row is gone and the tabs stay
+        self.assertEqual((opened["open"], opened["focused"], opened["cancel"], opened["field"], opened["head"]), (True, True, True, True, 0), opened)
+        self.assertEqual(opened["list"] - rest["list"], 44 - 48, opened)
+        self.assertLessEqual(abs(opened["tabs"][0] - opened["tabs"][1]), 1, opened)
+        # "Cancel": all as at rest
+        self.assertEqual((cancelled["open"], cancelled["pulled"], cancelled["field"], cancelled["row"], cancelled["cancel"], cancelled["head"], cancelled["focused"]),
+                         (False, False, False, 0, False, 48, False), cancelled)
+        self.assertEqual(cancelled["list"], rest["list"])
+        # short of half: back at rest
+        self.assertEqual((short["pulled"], short["field"], short["row"], short["list"]), (False, False, 0, rest["list"]), short)
+
+    def test_in_the_phone_app_clean_the_field_stays_open_with_text_and_a_pull_does_not_start_in_a_scrolled_list(self):
+        # text in the field keeps it open when the focus leaves it (the list shows what it found); a pull that starts in a list scrolled
+        # down is the list's own scroll, not the field's
+        st = {"eval": self.PULL}
+        text = {"eval": "const f = document.getElementById('filter'); f.value = 'ma'; f.dispatchEvent(new Event('input')); f.blur(); 1"}
+        scrolled = {"eval": "const l = document.getElementById('list'); l.insertAdjacentHTML('beforeend', '<div style=\"height:2000px\"></div>'); l.scrollTop = 40; 1"}
+        got = self.pull_run("clean", self.AS_APP_SWITCH, self.pull(56), {"sleep": 500}, {"tap": "#filter"}, {"sleep": 300}, text, {"sleep": 700}, st,
+                            {"tap": ".find-cancel"}, {"sleep": 400}, scrolled, {"sleep": 100}, self.pull(56), {"sleep": 300}, st)
+        kept, again = got[0], got[1]
+        self.assertEqual((kept["open"], kept["field"], kept["text"], kept["cancel"]), (True, True, "ma", True), "a field with text folded under the person's hand")
+        self.assertEqual((again["pulled"], again["field"]), (False, False), again)
+
+    def test_in_the_phone_app_clean_keys_and_tab_open_the_field_too(self):
+        # without a finger: "/" and ⌘F on the list, Tab (the first stop of the list is a button that opens the search and puts the focus into the
+        # field, for a screen reader too); Esc closes it; typing a slash into a field is not the key
+        st = {"eval": self.PULL}
+        away = {"key": "Escape"}
+        slash, esc, find = self.pull_run(
+            "clean", self.AS_APP_SWITCH, {"key": "/", "text": True}, {"sleep": 400}, st, away, {"sleep": 400}, st,
+            {"key": "f", "mods": ["meta"]}, {"sleep": 400}, st)[:3]
+        # a fresh page: the first Tab of it (the focus starts at the top, not after a field that was just left)
+        tab, hint = self.pull_run("clean", self.AS_APP_SWITCH, {"key": "Tab"}, {"sleep": 400}, st,
+                                  {"eval": "JSON.stringify({ name: document.querySelector('.find-way').textContent })"})[:2]
+        for name, got in (("slash", slash), ("find", find), ("tab", tab)):
+            self.assertEqual((got["open"], got["focused"], got["cancel"]), (True, True, True), f"{name}: {got}")
+        self.assertEqual((esc["open"], esc["field"], esc["row"]), (False, False, 0), esc)
+        self.assertIn(hint["name"], ("Find a session", ru("web.sidebar.find")), "the button has the field's own name")
+
+    def test_in_the_phone_app_clean_the_pull_moves_with_the_finger_and_eases_out_in_300_ms_or_not_at_all_for_reduced_motion(self):
+        # motion: the field follows the finger (no animation while it is down); let go — an ease-out of the row's height, at most 300 ms; a
+        # person who asked for no motion gets the end state at once, no animation at all
+        count = ("{ window.__anims = []; const a = Element.prototype.animate; Element.prototype.animate = function (k, o) {"
+                 " window.__anims.push({ ms: o.duration, ease: o.easing }); return a.call(this, k, o); }; }")
+        read = {"eval": "JSON.stringify({ anims: window.__anims })"}
+        mid, after = self.pull_run("clean", self.AS_APP_SWITCH + "; " + count, self.pull(56, hold=True), {"sleep": 50}, read, {"lift": 1}, {"sleep": 500}, read)[:2]
+        self.assertEqual(mid["anims"], [], "the field is moved by the finger, not by an animation")
+        self.assertTrue(all(a["ms"] <= 300 for a in after["anims"]) and after["anims"], after)
+        calm = self.pull_run("clean", self.AS_APP_SWITCH + "; " + count, {"motion": "reduce"}, self.pull(56), {"sleep": 300}, read, {"eval": self.PULL},
+                             {"tap": "#filter"}, {"sleep": 300}, read)
+        self.assertEqual(calm[0]["anims"], [], "reduced motion: the field comes in without an animation")
+        self.assertEqual(calm[1]["pulled"], True, calm[1])
+        self.assertEqual(calm[2]["anims"], [], "reduced motion: the hub's name row goes without an animation")
+
+    def test_in_the_phone_app_clean_the_pull_works_without_the_hub_name_row_and_beside_a_waiting_pill(self):
+        # the app's list head ("Hub ▾") is not in every build: the field then stands over the tabs, nothing steps aside. A pill of "Waiting for
+        # you" in the field's row: the row is as tall as it is, the field comes in beside the pill at the let-go
+        st = {"eval": self.PULL}
+        bare = self.pull_run("clean", self.AS_APP_SWITCH, st, self.pull(56), {"sleep": 500}, st, {"tap": "#filter"}, {"sleep": 300}, st, head=False)
+        self.assertEqual((bare[1]["pulled"], bare[1]["row"], bare[1]["head"]), (True, 44, None), bare[1])
+        self.assertEqual((bare[2]["open"], bare[2]["cancel"]), (True, True), bare[2])
+        pill = {"eval": "const w = document.getElementById('wpill'); w.hidden = false; w.textContent = 'Waiting 1'; 1"}
+        beside = self.pull_run("clean", self.AS_APP_SWITCH, pill, {"sleep": 300}, st, self.pull(56), {"sleep": 500}, st, head=False)
+        self.assertEqual((beside[1]["pulled"], beside[1]["field"], beside[1]["open"]), (True, True, False), beside)
+
+    def test_the_pull_is_the_phone_apps_in_clean_only(self):
+        # a browser and Classic keep the field where it was; a pull does nothing there
+        st = {"eval": self.PULL}
+        for look, ua in (("clean", None), ("classic", self.AS_APP_SWITCH)):
+            with self.subTest(look=look, app=bool(ua)):
+                before, after = self.pull_run(look, ua, st, self.pull(56), {"sleep": 400}, st, head=False)[:2]
+                self.assertEqual((before["field"], before["cancel"]), (True, False), before)
+                self.assertEqual((after["field"], after["pulled"], after["row"]), (True, False, before["row"]), after)
 
     def test_in_the_phone_app_hubs_is_in_the_menu_only_for_a_window_that_takes_it(self):
         # the window drops its strip with the hub's name on a phone with one hub (mobile/ios HubWindow, mobile/android): the way to

@@ -20,6 +20,7 @@ import { layout, explicitGroup, hasGroup, addGroup, resetLayout, renaming, renam
 import { rolesOn, taskStatus, taskWord, TASK_LOOK, TASK_GLYPH, agentWord, labelOf } from "./roles.js";
 import { engineLabel, offActions } from "./engines.js";
 import { moreMenu } from "./menu.js";
+import { bindPullFind, syncFind } from "./pullfind.js";
 
 const GLYPH = { idle: "●", busy: "⠋", starting: "⠋", dialog: "?", held: "⌨", asleep: "", failed: "✕", closed: "", absent: "" };
 // the row icon follows the core status (a terminal window without a form — working, a sleeping session with a question —
@@ -1049,34 +1050,6 @@ function shutNav(focus) {
   if (focus || inside) b?.focus();
 }
 
-// The phone app in Clean keeps the search field folded to the magnifier in the toggle row (css, html:not(.find-open)): it is open
-// while it has text, the focus, or a view holds it (a plugin's own query) — and folds again when left empty
-function foldFind() {
-  const f = $("filter"), bar = $("active-bar");
-  if (!f || !bar || !document.documentElement.classList.contains("in-app")) return;   // nothing of it in a browser: the page as it was
-  if (!bar.querySelector(".bar-find")) {   // the magnifier of the phone app in Clean (css: a segment at the end of the track): shown nowhere else
-    const find = el("button", "bar-find");
-    find.type = "button";
-    find.setAttribute("aria-label", t("web.sidebar.find"));
-    find.append(icon("search"));
-    find.addEventListener("click", () => {
-      document.documentElement.classList.add("find-open");
-      f.focus();
-    });
-    bar.append(find);
-  }
-  if (!f.dataset.fold) {
-    f.dataset.fold = "1";
-    f.addEventListener("focus", foldFind);
-    f.addEventListener("input", foldFind);
-    // folding moves the list up by the row: not before the tap that blurred the field has landed (a row pressed with the field
-    // empty would slip from under the finger); the field's own × or microphone take the focus again meanwhile
-    f.addEventListener("blur", () => setTimeout(foldFind, 350));
-  }
-  const open = !!f.value || searchHeld() || !!f.closest(".search-row")?.contains(document.activeElement);
-  document.documentElement.classList.toggle("find-open", open);
-}
-
 // the toggle above the list: "All · N | Now · M" — top-level rows
 function activeBar(n, a) {
   let bar = $("active-bar");
@@ -1100,7 +1073,7 @@ function activeBar(n, a) {
     }
     document.querySelector("aside .search-row").after(bar);
   }
-  foldFind();
+  syncFind();   // the phone app's folded field (pullfind.js)
   const [all, act] = bar.children;
   // the base theme shows the word alone: the number is in the tooltip and in the name a screen reader reads; Clean splits
   // the number into its own badge itself. Isolate marks of a right-to-left page are dropped before the number is cut off
@@ -1230,6 +1203,7 @@ export function bindSearch() {
     // handled: the focus moves to the message field, and the same Esc must not stop its turn or drop its quote there
     if (e.key === "Escape") { e.preventDefault(); f.value = ""; now(); $("msg")?.focus(); }
   });
+  bindPullFind();   // the phone app's folded field: the pull, "Cancel", the keys
 }
 
 addEventListener("hub-redraw", () => { if (S.snap) renderList(); });   // a plugin changed its own state (hub.redraw, 1.10)
