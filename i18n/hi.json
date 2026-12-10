@@ -7173,6 +7173,7 @@
  "web.sidebar.dot_title": "नया: अपठित",
  "web.sidebar.expand": "विस्तृत करें",
  "web.sidebar.find": "सत्र खोजें",
+ "web.sidebar.find_cancel": "रद्द करें",
  "web.sidebar.fork_count": "निष्पादक: {count}",
  "web.sidebar.fork_queued": "कतार में {count}",
  "web.sidebar.fork_wants": "उनमें से एक आपकी प्रतीक्षा में है",

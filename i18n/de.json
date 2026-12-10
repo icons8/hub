@@ -7173,6 +7173,7 @@
  "web.sidebar.dot_title": "Neu: ungelesen",
  "web.sidebar.expand": "Ausklappen",
  "web.sidebar.find": "Sitzung suchen",
+ "web.sidebar.find_cancel": "Abbrechen",
  "web.sidebar.fork_count": "Executors: {count}",
  "web.sidebar.fork_queued": "{count} in der Warteschlange",
  "web.sidebar.fork_wants": "einer davon wartet auf Sie",
