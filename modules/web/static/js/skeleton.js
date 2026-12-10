@@ -8,9 +8,12 @@ import { t } from "./i18n.js";
 
 export const WAIT_MS = 300;
 // one sweep of the band, in ms: the one value in clean.css (--sk-sweep) that the animation runs on too
+// read once and kept (a style read on every rebuild forces a recalculation); while it reads zero (not a phone yet) it is asked again
+let sweepKept = 0;
 const sweepMs = () => {
+  if (sweepKept) return sweepKept;
   const v = getComputedStyle(document.documentElement).getPropertyValue("--sk-sweep").trim(), n = parseFloat(v);
-  return n > 0 ? (v.endsWith("ms") ? n : n * 1000) : 0;
+  return sweepKept = n > 0 ? (v.endsWith("ms") ? n : n * 1000) : 0;
 };
 const began = new Map();   // session -> when its feed was first asked for (performance.now): the 300 ms count from here
 
