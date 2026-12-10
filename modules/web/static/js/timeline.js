@@ -15,10 +15,11 @@ const identity = (snap, name) => {
   return session && snap.epoch ? JSON.stringify([snap.epoch, name, session.session_id ?? null]) : null;
 };
 const current = (name, t, snap = S.snap) => !!t && t.key === identity(snap, name);
-function discard(name) {
+function discard(name, snap = S.snap) {
   const t = tl[name];
   delete tl[name];
-  feedSkeletonDone(name);   // a session that is gone (or replaced) takes its plates' wait with it
+  // a session that is gone takes its plates' wait with it; a restarted open one keeps counting: it is the same wait for its feed
+  if (!identity(snap, name)) feedSkeletonDone(name);
   if (t) { clearTimeout(t.timer); t.cancel?.(); }
 }
 
@@ -59,7 +60,7 @@ export const olderKnown = (name) => current(name, tl[name]) ? tl[name].older : u
 
 // the streamed snapshot carries no feeds — fill in the ones the page already knows
 export function adopt(snap) {
-  for (const [name, t] of Object.entries(tl)) if (!current(name, t, snap)) discard(name);
+  for (const [name, t] of Object.entries(tl)) if (!current(name, t, snap)) discard(name, snap);
   if (!snap.epoch) return;  // old server: the feeds are already in the snapshot
   snap.timelines = {};
   for (const [name, t] of Object.entries(tl)) if (t.epoch === snap.epoch) snap.timelines[name] = t.items;

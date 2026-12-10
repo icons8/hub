@@ -77,7 +77,7 @@ export default function register(hub, core = {}) {
     for (const b of bar.children) {
       const badge = b.querySelector(".c-n");
       if (badge) { if (!counts) b.replaceChildren(document.createTextNode(b.firstChild?.textContent || "")); continue; }
-      const m = /^(.*?)\s+(\d+)$/.exec(b.textContent || "");
+      const m = /^(.*?)[\s\p{Bidi_Control}]+(\d+)\p{Bidi_Control}*$/u.exec(b.textContent || "");   // a right-to-left page isolates the number (i18n.js: first strong isolate … pop) and may mark directions: they are not part of the word
       if (!m) continue;
       if (!counts) { b.replaceChildren(document.createTextNode(m[1])); continue; }
       const n = document.createElement("span");

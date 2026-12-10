@@ -30168,6 +30168,45 @@ class CleanTheme(PageInChrome):
         self.assertEqual(track_before, got[-2]["eval"], "the real track is not where the early one stood")
         self.assertLess(cls, 0.001, "the swap moved something")
 
+    def sk_words(self, bar):
+        """Where the word of each segment of a track stands, and the segment's fill: [x, width, background] to the half pixel."""
+        return ("[...document.querySelector('%s').querySelectorAll('button:not(.bar-find)')].map((b) => { const r = document.createRange();"
+                " r.selectNodeContents(b.firstChild); const w = r.getBoundingClientRect();"
+                " return [Math.round(w.x * 2) / 2, Math.round(w.width * 2) / 2, getComputedStyle(b).backgroundColor]; })" % bar)
+
+    def test_the_phone_lists_early_tabs_press_the_chosen_one_from_the_first_frame(self):
+        # "Now" chosen in this browser (hub.sidebar): the early track shows it pressed before the first snapshot, instead of "All"
+        # standing pressed and the highlight jumping over when the real track comes
+        with self.sk_stream_held():
+            got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                            {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.sidebar": "active"}},
+                            {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.SK_PHONE},
+                            {"until": "!!document.querySelector('.sk-tabs')", "ms": 8000}, {"sleep": 450},
+                            {"eval": self.sk_words(".sk-tabs")},
+                            {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 15000}, {"sleep": 300},
+                            {"eval": self.sk_words("#active-bar")}, {"eval": self.sk_track("#active-bar")}, {"touch": False})
+        early, live, track = got[-6]["eval"], got[-3]["eval"], got[-2]["eval"]
+        self.assertEqual([t[1] for t in track[:2]], ["false", "true"])   # the real track has "Now" pressed
+        self.assertEqual([f[2] for f in early], [f[2] for f in live], "the early track pressed another segment than the real one")
+        self.assertEqual(early[0][2], "rgba(0, 0, 0, 0)")                # "All" is the plain one
+
+    def test_the_phone_lists_early_tabs_keep_the_room_of_the_counts_when_they_are_on(self):
+        # "Counts in the list" on: each tab ends with a badge once the snapshot comes; the early track keeps that room, so the words
+        # do not step aside (the badge's width follows its number: a digit's width of a difference is all that is left)
+        with self.sk_stream_held():
+            got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                            {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.opt.core:clean": json.dumps({"counts": True})}},
+                            {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.SK_PHONE},
+                            {"until": "!!document.querySelector('.sk-tabs')", "ms": 8000}, {"sleep": 450},
+                            {"eval": self.sk_words(".sk-tabs")},
+                            {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 15000}, {"sleep": 300},
+                            {"eval": self.sk_words("#active-bar")},
+                            {"eval": "[...document.querySelectorAll('#active-bar .c-n')].map((n) => n.textContent)"}, {"touch": False})
+        early, live, numbers = got[-6]["eval"], got[-3]["eval"], got[-2]["eval"]
+        self.assertEqual(len(numbers), 2, "the counts are not on the real track")
+        for e, l in zip(early, live):
+            self.assertLessEqual(abs(e[0] - l[0]), 4, (early, live))     # the word stands where it will stand, to a digit's width
+
     def test_the_phone_list_plates_stand_still_under_reduce_motion(self):
         with self.sk_stream_held():
             got = self.page({"size": [390, 741], "scheme": "dark"}, {"touch": True}, {"reduce": True}, {"go": "about:blank"},
@@ -30188,13 +30227,14 @@ class CleanTheme(PageInChrome):
         probe = "getComputedStyle(document.getElementById('sk-list')).display"
         with self.sk_stream_held():
             desktop = self.page({"size": [1300, 900]}, {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None},
-                                {"until": "!!document.getElementById('sk-list')", "ms": 8000}, {"sleep": 450}, {"eval": probe})
+                                {"until": "!!document.getElementById('sk-list')", "ms": 8000}, {"sleep": 450},
+                                {"eval": "[" + probe + ", getComputedStyle(document.querySelector('.sk-tabs')).display]"})
             classic = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
                                 {"local": {"hub.theme": json.dumps({"id": "core:classic"})}},
                                 {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None},
                                 {"until": "!!document.getElementById('sk-list')", "ms": 8000}, {"sleep": 450},
                                 {"eval": "[" + probe + ", getComputedStyle(document.querySelector('.sk-tabs')).display]"}, {"touch": False})
-        self.assertEqual(desktop[-1]["eval"], "none")
+        self.assertEqual(desktop[-1]["eval"], ["none", "none"])        # the early track too: it is also an .active-bar
         self.assertEqual(classic[-2]["eval"], ["none", "none"])
 
     def test_a_phone_chat_shows_plates_after_300_ms_until_its_feed_comes_and_swaps_without_a_shift(self):
@@ -30269,6 +30309,30 @@ class CleanTheme(PageInChrome):
                         {"eval": "window.__release(), 1"}, {"touch": False})
         first, second, third = got[-3]["eval"]
         self.assertEqual((first, second, third), (0, 700, 100), f"the band started over at a rebuild")
+
+    def test_a_restarted_open_chat_goes_on_waiting_where_it_was_and_a_removed_one_forgets_its_wait(self):
+        # the session of an open chat starts a new conversation while its feed is still on the way: the plates are the same wait, they
+        # do not start their 300 ms over; a session that is gone takes its wait with it
+        self.ev("session.requested", "quiet", session_id="s-quiet", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "quiet", session_id="s-quiet")
+        probe = ("window.__out = null; window.__now = 1000; performance.now = () => window.__now;"
+                 " Promise.all([import('/static/js/state.js'), import('/static/js/skeleton.js'), import('/static/js/timeline.js')]).then(([m, sk, tl]) => {"
+                 " const snap = () => structuredClone(m.S.snap); const phase = () => sk.feedSkeleton('quiet').querySelector('.sk-shine').style.animationDelay;"
+                 " sk.feedSkeletonDone('quiet'); const first = phase();"            # the first wait, at 1000
+                 " tl.sync('quiet'); window.__now = 2000; const restarted = snap(); restarted.sessions.find((s) => s.name === 'quiet').session_id = 's-other';"
+                 " tl.adopt(restarted); const kept = phase();"                       # a new conversation, the same wait
+                 " tl.sync('quiet'); const gone = snap(); gone.sessions = gone.sessions.filter((s) => s.name !== 'quiet');"
+                 " tl.adopt(gone); window.__now = 3000; const forgot = phase();"    # the session is gone, a new wait begins at 3000
+                 " window.__out = [first, kept, forgot]; }); 1")
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.SK_PHONE + ";" + self.SK_HOLD},
+                        {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 8000},
+                        {"eval": "(location.hash = '#/s/quiet', 1)"}, {"until": "!!document.querySelector('main .sk-feed')", "ms": 8000},
+                        {"eval": probe}, {"until": "!!window.__out", "ms": 10000}, {"eval": "window.__out"},
+                        {"eval": "window.__release(), 1"}, {"touch": False})
+        first, kept, forgot = got[-3]["eval"]
+        self.assertEqual((first, kept, forgot), ("0ms", "-1000ms", "0ms"))
 
     def test_the_phone_lists_band_stands_still_while_there_is_no_hub(self):
         # "Connecting to the hub…" is shown: nothing is being waited for, so nothing sweeps over the plates

@@ -3547,14 +3547,23 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
    their rows until the first answer, instead of an empty list and a line of text. The live parts (the "All | Now" track, ☰, the
    chat header, the field) are never plates. Sizes are the live ones (row 64, group heading 44, bubble 24 + 24 per line), so the
    swap moves nothing. One band for the whole screen: one overlay over the plates, transform only (js/skeleton.js builds the feed's) ---- */
-.sk-list, .sk-lim, .sk-tabs { display: none; }   /* only the rules below, under the theme class on a phone, show them (.sk-tabs also has .active-bar) */
+.sk-list, .sk-lim, .active-bar.sk-tabs { display: none; }   /* only the rules below, under the theme class on a phone, show them; .active-bar.sk-tabs outweighs the track's own display, whatever file loads first */
 @media (max-width: 760px) {
+  html.th-clean { --sk-sweep: 1.4s; }   /* one sweep of the band: the animation below and js/skeleton.js (the phase of a rebuilt band) read this */
   html.th-clean .sk-list { display: block; position: relative; overflow: hidden; height: 100%; pointer-events: none;
     -webkit-mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); }   /* the band has no hard top edge, the last rows fade out */
   html.th-clean .sk-lim { display: block; width: 136px; height: 20px; border-radius: 6px; background: var(--c-skeleton); }
   /* the track "All | Now" is the live one drawn early (index.html: the words, no counts — Clean shows none by default): the same
      classes, so the same size and place; the first snapshot swaps it for the real one */
-  html.th-clean .sk-tabs { display: flex; }
+  html.th-clean .active-bar.sk-tabs { display: flex; }
+  /* the chosen "Now" (hub.sidebar, read by first-paint.js) is pressed from the first frame, not "All" jumping over at the snapshot */
+  html.th-clean.sk-now .sk-tabs button:first-child { background: transparent; }
+  html.th-clean.sk-now .sk-tabs button:nth-child(2) { background: var(--background); }
+  /* "Counts in the list" on (th-clean-counts, set before the first paint too): each word keeps the room of its badge — the gap and a
+     badge of two digits for "All", of one for "Now" — so the word does not step aside when the numbers come */
+  html.th-clean.th-clean-counts .sk-tabs button:not(.bar-find)::after { content: ""; flex: none; height: calc(16px * var(--c-rel)); }
+  html.th-clean.th-clean-counts .sk-tabs button:first-child::after { width: 22px; }
+  html.th-clean.th-clean-counts .sk-tabs button:nth-child(2)::after { width: 16px; }
   html.th-clean .sk-sec { display: block; }
   html.th-clean .sk-sec + .sk-sec { margin-top: 8px; }
   html.th-clean .sk-gh { display: block; height: 44px; position: relative; }
@@ -3590,7 +3599,7 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
   /* the band: one overlay, 40% of the area wide, left to right in 1.4 s, linear and endless; the first 300 ms nothing is shown,
      so a quick answer never flashes (--sk-wait: what is left of them) */
   html.th-clean .sk-shine { position: absolute; inset-block: 0; inset-inline-start: 0; width: 40%; pointer-events: none; will-change: transform;
-    background: linear-gradient(90deg, transparent, var(--c-skeleton-shine), transparent); animation: sk-shine 1.4s linear infinite; }
+    background: linear-gradient(90deg, transparent, var(--c-skeleton-shine), transparent); animation: sk-shine var(--sk-sweep) linear infinite; }
   html.th-clean:dir(rtl) .sk-shine { animation-name: sk-shine-rtl; }
   html.th-clean .sk-feed > .sk-shine { -webkit-mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); }   /* soft top and bottom, as over the list */
   html.th-clean.hub-down .sk-shine { display: none; }   /* no hub to wait for ("Connecting to the hub…"): the plates stand still */
