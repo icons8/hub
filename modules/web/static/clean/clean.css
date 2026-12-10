@@ -3547,14 +3547,14 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
    their rows until the first answer, instead of an empty list and a line of text. The live parts (the "All | Now" track, ☰, the
    chat header, the field) are never plates. Sizes are the live ones (row 64, group heading 44, bubble 24 + 24 per line), so the
    swap moves nothing. One band for the whole screen: one overlay over the plates, transform only (js/skeleton.js builds the feed's) ---- */
-.sk-list, .sk-lim, .sk-tabs { display: none; }   /* only the rules below, under the theme class on a phone, show them */
+.sk-list, .sk-lim, .sk-tabs { display: none; }   /* only the rules below, under the theme class on a phone, show them (.sk-tabs also has .active-bar) */
 @media (max-width: 760px) {
   html.th-clean .sk-list { display: block; position: relative; overflow: hidden; height: 100%; pointer-events: none;
     -webkit-mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); }   /* the band has no hard top edge, the last rows fade out */
   html.th-clean .sk-lim { display: block; width: 136px; height: 20px; border-radius: 6px; background: var(--c-skeleton); }
-  /* the track "All | Now" is drawn by the first snapshot (its counts are in it): its room is kept, as a bare track */
-  html.th-clean .sk-tabs { display: block; margin: 0 12px; height: 36px; border-radius: 8px; background: var(--c-fill); }
-  html.th-clean.in-app:not(.find-open) .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) + .sk-tabs { margin-top: 8px; }
+  /* the track "All | Now" is the live one drawn early (index.html: the words, no counts — Clean shows none by default): the same
+     classes, so the same size and place; the first snapshot swaps it for the real one */
+  html.th-clean .sk-tabs { display: flex; }
   html.th-clean .sk-sec { display: block; }
   html.th-clean .sk-sec + .sk-sec { margin-top: 8px; }
   html.th-clean .sk-gh { display: block; height: 44px; position: relative; }

@@ -15,7 +15,7 @@ export const skeletonOn = () => document.documentElement.classList.contains("th-
 export function listReady() {
   document.getElementById("sk-list")?.remove();
   document.getElementById("sk-lim")?.remove();
-  document.getElementById("sk-tabs")?.remove();
+  document.querySelector(".sk-tabs")?.remove();
 }
 
 // own messages and the agent's, bottom up as a chat reads: [kind, lines, width]
