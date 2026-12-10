@@ -215,6 +215,14 @@ export function mountRest(on, say = (k, fb) => fb) {
     if (d && d === last && !d.classList.contains("clean-rest") && !engaged) engaged = typing(d);
     apply();
   };
+  // a dock the core has just put in takes its form in the microtask of that redraw, before the frame is drawn: the frame sweep
+  // that calls hook() runs a frame later, and the card was drawn whole (three rows, 44 px more) and folded under the feed the
+  // next frame — the bottom of the chat jumped at every opening. Only a dock hook() has not seen: the rest is the sweep's
+  const early = () => {
+    if (!on()) return;
+    const d = dock();
+    if (d && d !== last) { bind(); apply(); }
+  };
   const reset = () => {
     unbind();
     engaged = false;
@@ -227,5 +235,5 @@ export function mountRest(on, say = (k, fb) => fb) {
       label(d, false);
     }
   };
-  return { hook, reset };
+  return { hook, early, reset };
 }
