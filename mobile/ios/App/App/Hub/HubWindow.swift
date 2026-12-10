@@ -50,9 +50,16 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     private var downloads: [WKDownload: URL] = [:]
     private var fold: Fold.State?
     private var closedWhy: String?
-    /// The edge swipe now: the page's answer to "do you take it" (nil until it comes) and whether the finger is already up.
+    /// The edge swipe now: the page's answer to "do you take it, from where the finger first touched" (nil until it comes) and
+    /// whether the finger is already up.
     private var edgePage: Bool?
     private var edgeUp = false
+    private var edgeGesture: UIScreenEdgePanGestureRecognizer?
+    /// What the page last said about its back at large (EdgeBack.ask): while it has one, the swipe runs beside the page's own
+    /// touches and cancels none of them (the page moves the screen with the finger); else, and until it says so, the
+    /// recognizer is the app's own back, as it was. Asked again where it can change: a page's load, an address, a swipe's end.
+    private var pageHasBack = false
+    private var urlWatch: NSKeyValueObservation?
 
     init(hub: Hub) {
         self.hub = hub
@@ -136,13 +143,15 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         ])
         edges(!Self.onMac && UserDefaults.standard.bool(forKey: "hub.edges.\(hub.id)"))
         // back to the list: an edge swipe from the left when the page has nowhere to go back to. A page of this hub's version
-        // takes the swipe itself, the screen following the finger (swipeback.js): it must see every touch of it, so the
-        // recognizer cancels none and runs beside the page's own touches
+        // takes the swipe itself where it has a strip for it, the screen following the finger (swipeback.js): it must see every
+        // touch of that swipe, so while the page has a back the recognizer cancels none and runs beside the page's own touches
+        // (pageHasBack); on the list, a sign-in, a page of an earlier hub it is what it was
         let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwipe(_:)))
         edge.edges = .left
-        edge.cancelsTouchesInView = false
         edge.delegate = self
+        edgeGesture = edge
         root.addGestureRecognizer(edge)
+        urlWatch = web.observe(\.url, options: [.new]) { [weak self] _, _ in DispatchQueue.main.async { self?.refreshEdge() } }
         // the window's own screen until the page is there (connecting, loading, why it stopped): over all of it
         loading = LoadingView(name: hub.name.isEmpty ? hub.id : hub.name, background: background)
         loading.onRetry = { [weak self] in self.map { $0.onRetry?($0.hub.id) } }
@@ -300,6 +309,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             if s == "ok" || s == "old" {
                 NSLog("HubTiming state %d ms", Int(Date().timeIntervalSince(since) * 1000))
                 self.loading.ready()
+                self.refreshEdge()
                 self.onReady?(self.hub.id)
                 #if DEBUG
                 // e2e (HUB_E2E_FILES_LINK): a link into Files as the page makes them (target=_blank), big and on top —
@@ -477,11 +487,13 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     @objc private func edgeSwipe(_ g: UIScreenEdgePanGestureRecognizer) {
         switch g.state {
         case .began:
-            // ask the page while the finger is still on its way: a page that moves the screen itself says so (EdgeBack)
+            // ask the page while the finger is still on its way, where the finger first touched: a page that moves the screen
+            // itself from there says so (EdgeBack); the header, the field, a right-to-left page's left edge are the app's own
             edgePage = nil
             edgeUp = false
             guard loading.stage == .ready, let web else { edgePage = false; return }
-            web.evaluateJavaScript(EdgeBack.ask) { [weak self] answer, _ in
+            let at = g.location(in: web), moved = g.translation(in: web)
+            web.evaluateJavaScript(EdgeBack.ask(x: Double(at.x - moved.x), y: Double(at.y - moved.y))) { [weak self] answer, _ in
                 guard let self else { return }
                 self.edgePage = (answer as? Bool) == true
                 if self.edgeUp { self.edgeEnd() }   // the finger was up before the answer came
@@ -489,8 +501,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         case .ended:
             edgeUp = true
             if edgePage != nil || loading.stage != .ready { edgeEnd() }
+            refreshEdge()
         case .cancelled, .failed:
             edgePage = nil
+            refreshEdge()
         default:
             break
         }
@@ -506,8 +520,18 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         }
     }
 
-    // beside the page's own touches and its scrolling (the swipe does not take them from the page)
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    /// Ask the page whether it has a back from where it stands, and let the recognizer be the page's companion or the app's own.
+    private func refreshEdge() {
+        guard loading.stage == .ready, let web else { return }
+        web.evaluateJavaScript(EdgeBack.ask) { [weak self] answer, _ in
+            guard let self else { return }
+            self.pageHasBack = (answer as? Bool) == true
+            self.edgeGesture?.cancelsTouchesInView = !self.pageHasBack
+        }
+    }
+
+    // beside the page's own touches and its scrolling, only while the page has a back to move (else the app's back, alone)
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { pageHasBack }
 
     func close(_ why: String) {
         guard closedWhy == nil else { return }

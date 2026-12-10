@@ -80,6 +80,24 @@ class PageBackTest {
     }
 
     @Test
+    fun aSecondBackWhileThePageIsStillMovingTheScreenIsTakenAndTheAppDoesNotLeave() {
+        // the page answers true to every call of a motion that is on its way (swipeback.js): a double press, or a gesture that
+        // begins right after the one before, reaches the app's own back never
+        val page = Page()
+        val back = PageBack(page.run)
+        var rest = 0
+        back.commit { rest++ }
+        back.commit { rest++ }
+        back.start(1)
+        back.progress(0.4f)
+        back.cancel()
+        back.start(1)
+        back.commit { rest++ }
+        assertEquals(0, rest)
+        assertEquals(7, page.calls.size)
+    }
+
+    @Test
     fun progressWithoutAStartTellsThePageNothing() {
         val page = Page()
         val back = PageBack(page.run)
