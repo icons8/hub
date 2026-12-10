@@ -61,6 +61,9 @@ class PageCache(WebTest):
         self.assertIn("max-age=86400", head304["cache-control"])
         # the other files of Clean keep revalidating
         self.assertEqual(self.get("/static/clean/rest.js")[2]["cache-control"], "no-cache")
+        # what counts is the file the address leads to, not how the address begins
+        code, _, head = self.get("/static/clean/a/../rest.js")
+        self.assertEqual((code, head["cache-control"]), (200, "no-cache"))
 
     def test_the_page_points_every_file_at_its_version_and_maps_absolute_imports(self):
         ver, page = self.versioned()

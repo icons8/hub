@@ -3503,7 +3503,7 @@ class Web:
                     # the heads of Clean's characters: the page names them by this address in its inline styles (a head per row of the
                     # feed and the list), so they cannot take the version in it. A new head is a new file name — kept a day, not
                     # asked about on every open: over a phone's round trip they came in as grey squares a second after the text
-                    return self.send_static(real, kind, AVATAR_CACHE if rest.startswith("clean/a/") else "no-cache")
+                    return self.send_static(real, kind, AVATAR_CACHE if real.startswith(os.path.join(os.path.realpath(STATIC), "clean", "a") + os.sep) else "no-cache")
                 if self.path == "/favicon.svg":
                     return self.send_static(FAVICON, "image/svg+xml")
                 if self.path == "/favicon.ico":   # what a browser asks without a <link>: the tab icon, not the large mark
