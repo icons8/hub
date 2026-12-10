@@ -7971,6 +7971,7 @@
  "mobile.shell.by_address": "Connect by address",
  "mobile.shell.address_screen": "By address",
  "mobile.shell.where": "Where is the code?",
+ "mobile.shell.empty_note": "Your phone connects to the hub on your computer. You'll get a notification when a session is waiting for you.",
  "mobile.shell.where_title": "Where to find the code",
  "mobile.shell.where_open": "Open {where}",
  "mobile.shell.where_pair": "Tap “{pair}”: a QR code appears",

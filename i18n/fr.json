@@ -8025,6 +8025,7 @@
  "mobile.shell.by_address": "Connexion par adresse",
  "mobile.shell.address_screen": "Par adresse",
  "mobile.shell.where": "Où trouver le code ?",
+ "mobile.shell.empty_note": "Le téléphone se connecte au hub de votre ordinateur. Vous recevez une notification quand une session vous attend.",
  "mobile.shell.where_title": "Où trouver le code",
  "mobile.shell.where_open": "Ouvrez {where}",
  "mobile.shell.where_pair": "Appuyez sur « {pair} » : un QR code s'affiche",

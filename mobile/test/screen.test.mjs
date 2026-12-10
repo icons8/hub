@@ -24,6 +24,17 @@ test("no hub yet: the empty list adds a hub, says where to get one and links the
   assert.equal(s[1].rows[0].key, "mobile.shell.no_hub");
 });
 
+test("no hub yet: a gray note under \"Add a hub\" says what the app does, on iOS ending with \"Where is the code?\"", () => {
+  for (const platform of ["ios", "android"]) {
+    assert.equal(sections({ hubs: [], scanner: true, platform })[0].note, "mobile.shell.empty_note", platform);
+    const withHub = sections({ hubs: [home], scanner: true, platform });
+    assert.equal(withHub.find((g) => g.id === "add").note, "", `${platform}: with a hub the note goes`);
+  }
+  const ios = app.slice(app.indexOf("function list()"), app.indexOf("// ---- adding by address"));
+  assert.match(ios, /class: "group-note"/, "the note is drawn");
+  assert.match(ios, /g\.note && g\.footer/, "on iOS the footer link sits at the end of the note");
+});
+
 test("with a hub the question \"No hub yet?\" goes; the policy stays", () => {
   const s = sections({ hubs: [home], current: "alpha", scanner: true, platform: "ios" });
   assert.deepEqual(s.map((x) => x.id), ["hubs", "add", "privacy"]);

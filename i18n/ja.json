@@ -7846,6 +7846,7 @@
  "mobile.shell.by_address": "アドレスで接続",
  "mobile.shell.address_screen": "アドレスで接続",
  "mobile.shell.where": "コードはどこ？",
+ "mobile.shell.empty_note": "スマートフォンはコンピューター上のハブにつながります。セッションがあなたを待っているときに通知が届きます。",
  "mobile.shell.where_title": "コードの場所",
  "mobile.shell.where_open": "{where} を開きます",
  "mobile.shell.where_pair": "「{pair}」をタップすると QR コードが表示されます",

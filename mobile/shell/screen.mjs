@@ -30,7 +30,8 @@ export function subOf(hub, down) {
 // the groups of the screen, top to bottom:
 // - "hubs": the hubs, the current one marked (a tick instead of the chevron)
 // - "add": scan (where the app has a scanner), by address; on iOS "Where is the code?" is the group's footer link, on
-//   Android a row of its own (M3 lists have no footer links)
+//   Android a row of its own (M3 lists have no footer links); while there is no hub a gray note under it says what
+//   the app does (on iOS the link ends it, as the system's Settings word a group's footer)
 // - "nohub": "No hub yet?" — only while there is none: with a hub the question is answered
 // - "privacy"
 export function sections({ hubs = [], current = "", down = {}, scanner = false, platform = "ios" } = {}) {
@@ -43,7 +44,8 @@ export function sections({ hubs = [], current = "", down = {}, scanner = false, 
   if (scanner) add.push({ kind: "scan", icon: "qr", key: "mobile.pair.scan" });
   add.push({ kind: "address", icon: "link", key: "mobile.shell.by_address" });
   if (platform === "android") add.push({ kind: "where", icon: "help", key: "mobile.shell.where" });
-  out.push({ id: "add", title: "mobile.shell.add_hub", rows: add, footer: platform === "android" ? "" : "mobile.shell.where" });
+  out.push({ id: "add", title: "mobile.shell.add_hub", rows: add, footer: platform === "android" ? "" : "mobile.shell.where",
+    note: hubs.length ? "" : "mobile.shell.empty_note" });
   if (!hubs.length) {
     out.push({ id: "nohub", rows: [{ kind: "nohub", icon: "install", key: "mobile.shell.no_hub", sub: "mobile.shell.no_hub_hint" }] });
   }

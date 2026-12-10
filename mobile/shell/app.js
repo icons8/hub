@@ -225,7 +225,15 @@ function list() {
   return [top, ui.note ? card(ui.note) : "", ...groups.map((g) => el("section", { class: `group ${g.id}` },
     g.title ? el("h2", { class: "group-title" }, t(g.title)) : "",
     el("ul", { class: "rows" }, ...g.rows.map((r) => (r.kind === "hub" ? hubRow(r, hubs.find((h) => h.id === r.id)) : rowOf(r)))),
-    g.footer ? el("button", { type: "button", class: "where-link", onclick: whereSheet }, t(g.footer)) : ""))];
+    groupFoot(g)))];
+}
+
+// under a group: its gray note, its "Where is the code?" link (iOS), or the link at the end of the note
+function groupFoot(g) {
+  const link = g.footer ? el("button", { type: "button", class: "where-link", onclick: whereSheet }, t(g.footer)) : "";
+  if (g.note && g.footer) return el("p", { class: "group-note" }, t(g.note), " ", link);
+  if (g.note) return el("p", { class: "group-note" }, t(g.note));
+  return link;
 }
 
 // ---- adding by address: its own screen, "Add" in the bar

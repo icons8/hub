@@ -8229,6 +8229,7 @@
  "mobile.shell.by_address": "Подключить по адресу",
  "mobile.shell.address_screen": "По адресу",
  "mobile.shell.where": "Где найти код?",
+ "mobile.shell.empty_note": "Телефон связывается с хабом на вашем компьютере. Уведомление придёт, когда сессия ждёт вас.",
  "mobile.shell.where_title": "Где найти код",
  "mobile.shell.where_open": "Откройте {where}",
  "mobile.shell.where_pair": "Нажмите «{pair}»: появится QR-код",

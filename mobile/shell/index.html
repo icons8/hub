@@ -66,6 +66,10 @@
   .face.two .chev { align-self: flex-start; margin-top: 1px; }
   .where-link { display: inline-block; margin-top: 6px; font: 400 13px/18px var(--font); color: var(--t2); text-decoration: underline;
     text-decoration-color: var(--under); text-underline-offset: 25%; text-decoration-skip-ink: auto; }
+  /* no hub yet: the group's footer, as the system's Settings word it; the link at its end in the text's color (a gray
+     link among gray words does not read), its tap target 44 high without moving the lines */
+  .group-note { margin: 6px 0 0; font: 400 15px/20px var(--font); color: var(--t2); }
+  .group-note .where-link { margin: -12px 0; padding: 12px 0; font: inherit; color: var(--t1); }
 
   /* ---- a hub's row */
   .hubrow { touch-action: pan-y; transition: transform 250ms var(--ease); }
@@ -160,6 +164,7 @@
   /* M3's divider between the groups: 8 of air, the line, 8 of air */
   .android .group + .group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
   .android .group-title { font: 500 14px/20px var(--font); padding: 16px 16px 4px; margin: 0; }
+  .android .group-note { margin: 0; padding: 4px 24px 8px 16px; font-size: 14px; }
   .android .rows { border-radius: 0; background: none; }
   .android .rows > li + li .face::before { display: none; }
   .android .face { min-height: 56px; padding: 8px 16px; gap: 16px; background: var(--bg); }

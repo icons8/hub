@@ -7999,6 +7999,7 @@
  "mobile.shell.by_address": "Conectar por endereço",
  "mobile.shell.address_screen": "Por endereço",
  "mobile.shell.where": "Onde está o código?",
+ "mobile.shell.empty_note": "O celular se conecta ao hub no seu computador. Você recebe uma notificação quando uma sessão aguarda você.",
  "mobile.shell.where_title": "Onde encontrar o código",
  "mobile.shell.where_open": "Abra {where}",
  "mobile.shell.where_pair": "Toque em \"{pair}\": aparece um QR code",
