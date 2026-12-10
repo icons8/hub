@@ -170,6 +170,12 @@ attaches to each session's next message only what it has not seen yet; the page 
 - "To the latest" no longer leaves in a working session a couple of seconds after you open it, when the "Last read" line
   moves and the count of the new starts again: it stays (with no number while there is none) until you reach the end of the
   feed, instead of fading with its taps off and coming back later. Nothing to enable: reload the page
+- Clean never draws an emoji as a session's picture. An icon that is an emoji with no character of its own (a fox, a flag, a
+  family, a skin-toned hand, a heart) is drawn as if the session had no icon: the Hub gets its own mark, a specialist the head
+  of its role (else one by its name), an executor the head of whoever raised it, a direction the compass tile. The list, the
+  feed's bylines, the reply rows and the Icon item of a row's menu follow the same rule. An icon that is a character's, a sign
+  that is no emoji (a letter, Ω) and the ⏰ 🔔 ⛔ marks stay as they were. Classic is unchanged. Nothing to enable: reload the
+  page — thanks: @kalimullin (PR #127)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
