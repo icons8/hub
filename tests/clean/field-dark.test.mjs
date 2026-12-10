@@ -70,3 +70,13 @@ test("no composer rule outlines or insets the field with a light colour", () => 
   const bad = rules.filter(([, , body]) => /outline:\s*(?!none|0\b)/.test(body) || /box-shadow:[^;]*\binset\b/.test(body)).map(([, sel]) => sel);
   assert.deepEqual(bad, []);
 });
+
+test("the field in focus and after a file was added is one step lighter in dark: a fill, not only a transparent edge", () => {
+  const focus = /--c-field-focus: light-dark\(var\(--c-field-bg\), (#[0-9a-f]{6})\)/i.exec(css);
+  assert.ok(focus, "--c-field-focus is the field color in light and a lighter step in dark");
+  assert.equal(focus[1].toLowerCase(), "#3a3a3c");
+  assert.notEqual(focus[1].toLowerCase(), field[2].toLowerCase(), "dark: the focus fill differs from the idle fill");
+  const states = [...css.matchAll(/^[ \t]*html\.th-clean form\.composer(?::focus-within|\.flash)\s*\{([^}]*)\}/gm)].map((m) => m[1]);
+  assert.equal(states.length, 2, "focus and flash rules");
+  for (const body of states) assert.match(body, /background: var\(--c-field-focus\)/);
+});
