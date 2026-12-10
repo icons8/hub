@@ -69,9 +69,16 @@ function page({ anchored = true, app = true, narrow = true } = {}) {
   globalThis.performance = { now: () => w.now };
   globalThis.Element = class {};   // no Web Animations here: the card changes at once
   globalThis.getComputedStyle = () => ({ direction: "ltr" });
-  w.timers = [];
-  globalThis.setTimeout = (f) => { w.timers.push(f); return w.timers.length; };
-  w.flush = () => { while (w.timers.length) w.timers.shift()(); };
+  // timers by the page's clock w.now (a timer runs when its time has come, so a later check waits for the clock to move)
+  w.timers = []; w.frames = []; w.observers = [];
+  globalThis.setTimeout = (f, ms = 0) => { const t = { f, at: w.now + ms }; w.timers.push(t); return t; };
+  globalThis.clearTimeout = (t) => { w.timers = w.timers.filter((x) => x !== t); };
+  w.flush = () => { for (let i; (i = w.timers.findIndex((t) => t.at <= w.now)) >= 0; ) w.timers.splice(i, 1)[0].f(); };
+  globalThis.requestAnimationFrame = (f) => { w.frames.push(f); return w.frames.length; };
+  globalThis.cancelAnimationFrame = () => { w.frames = []; };
+  w.frame = () => { const run = w.frames; w.frames = []; run.forEach((f) => f()); };
+  globalThis.MutationObserver = class { constructor(f) { this.f = f; w.observers.push(this); } observe() {} disconnect() { this.off = true; } };
+  w.mutate = () => w.observers.filter((o) => !o.off).forEach((o) => o.f([{}]));   // something changed in the dock
   w.fire = (type, target) => w.listeners[type]?.({ target });
   return w;
 }
@@ -170,6 +177,46 @@ test("the field losing the focus to the outside rests the card; to a button in t
   w.now = 9000;
   w.fire("pointerdown", node("feed"));   // a tap in the feed
   assert.ok(resting(w.dock));
+});
+
+test("a tap on an empty spot of the card: the field loses the focus inside the window of the tap, the card still rests when the window is over", () => {
+  const w = page();
+  w.dock = dock();
+  const rest = mountRest(() => true);
+  rest.hook();
+  document.activeElement = w.dock.ta;
+  w.fire("focusin", w.dock.ta);
+  w.now = 5000;
+  w.fire("pointerdown", w.dock.d);   // the tap starts in the dock
+  document.activeElement = null;     // and lands on nothing that takes the focus
+  w.fire("focusout", w.dock.ta);
+  w.flush();
+  assert.ok(!resting(w.dock), "the window of the tap: the card does not shrink under the finger");
+  w.now = 5000 + 699;
+  w.flush();
+  assert.ok(!resting(w.dock), "still inside the window");
+  w.now = 5000 + 800;
+  w.flush();
+  assert.ok(resting(w.dock), "the window is over, the field is empty and has no focus: no tap outside the dock is needed");
+});
+
+test("a field that has the focus again when the window of a tap is over keeps the card open", () => {
+  const w = page();
+  w.dock = dock();
+  const rest = mountRest(() => true);
+  rest.hook();
+  document.activeElement = w.dock.ta;
+  w.fire("focusin", w.dock.ta);
+  w.now = 5000;
+  w.fire("pointerdown", w.dock.d);
+  document.activeElement = null;
+  w.fire("focusout", w.dock.ta);
+  w.flush();
+  document.activeElement = w.dock.ta;   // the tap put the focus back into the field
+  w.fire("focusin", w.dock.ta);
+  w.now = 6000;
+  w.flush();
+  assert.ok(!resting(w.dock));
 });
 
 test("without anchor positioning, outside the app or in a wide window nothing rests", () => {

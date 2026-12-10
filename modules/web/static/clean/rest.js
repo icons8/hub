@@ -139,13 +139,21 @@ export function mountRest(on, say = (k, fb) => fb) {
   };
   // the field lost the focus: to a button in the dock (or by the tap that started there) — the card stays open; to the
   // outside — the card rests, unless the field holds something
+  // A tap in the dock a moment ago holds the card, but only for that moment: the check is made again when the window is over,
+  // or a tap on an empty spot of the card (the field loses the focus to nothing) would keep it open until a tap outside the dock
+  let settling = null;
+  const settle = () => {
+    settling = null;
+    if (inDock(document.activeElement)) return;
+    const left = HELD - (performance.now() - downAt);
+    if (left > 0) { settling = setTimeout(settle, left + 1); return; }
+    engaged = false;
+    apply();
+  };
   const focusout = (e) => {
     if (!isText(e.target)) return;
-    setTimeout(() => {
-      if (inDock(document.activeElement) || performance.now() - downAt < HELD) return;
-      engaged = false;
-      apply();
-    }, 0);
+    clearTimeout(settling);
+    settling = setTimeout(settle, 0);
   };
   // a tap outside the dock while the field has no focus any more (the model menu was used, the camera pressed): the card rests
   const pointerdown = (e) => {
@@ -165,6 +173,7 @@ export function mountRest(on, say = (k, fb) => fb) {
     narrow?.addEventListener?.("change", apply);
   };
   const unbind = () => {
+    clearTimeout(settling); settling = null;
     if (!bound) return;
     bound = false;
     document.removeEventListener("focusin", focusin, true);
