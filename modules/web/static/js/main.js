@@ -12,12 +12,12 @@ import { askTrain, goCard, interrupt, lifeItems, STOPPABLE, stopExecutor, stoppe
 import { avatar, awayTitle, bindSearch, renderList, shortName } from "./sidebar.js";
 import { bindAttachments } from "./attachments.js";
 import { scheduleView, inTime, jobOf } from "./schedule.js";
-import { settingsView, settingsListScreen, narrowScreen, leaveSettings, rememberBeforeSettings } from "./settings.js";
+import { settingsView, settingsListScreen, settingsBackTo, narrowScreen, leaveSettings, rememberBeforeSettings } from "./settings.js";
 import { hubView, busNews } from "./hubs.js";
 import { jumpDown } from "./jumpdown.js";
 import { boardChoices, boardFrame, boardOpen, boardSwitch, markOpen } from "./boards.js";
 import { extView, extToolbar, extHide, extLoading, focusSearch, loadExtensions, registerBuiltIn, routeOf, slotNodes } from "./ext.js";
-import { applySavedTheme, reconcileSavedTheme, themeFromLink, TEXT_SIZE_ADDRESS } from "./themes.js";
+import { applySavedTheme, reconcileSavedTheme, themeFromLink } from "./themes.js";
 import { applySavedTextScale } from "./textscale.js";
 import { updatesView } from "./updates.js";
 import { failed, loaded, nextTry, olderKnown, retry, sync } from "./timeline.js";
@@ -1676,7 +1676,7 @@ lastHash = location.hash;
 initSwipeBack(() => {
   if (sideSheet) return null;   // the session's panel is open over the feed: it closes by its own button
   // a section to the list of sections; the phone's screen inside "Look" (text size) to its section
-  if (S.selected === ":settings") return settingsListScreen() ? null : location.hash === TEXT_SIZE_ADDRESS ? "#/settings/theme" : "#/settings";
+  if (S.selected === ":settings") return settingsListScreen() ? null : settingsBackTo();
   if (S.selected?.startsWith(":")) return null;
   return $("app").dataset.view === "session" ? "#/sessions" : null;
 });

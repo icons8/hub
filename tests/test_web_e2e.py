@@ -29230,6 +29230,52 @@ class CleanTheme(PageInChrome):
                              {"eval": "document.querySelector('main .head .btn.back').click(), window.__hubBack.back()"}, self.BACK_DONE, {"eval": self.HIST})
         self.assertEqual((got[1], got[2]["hash"]), (True, "#/sessions"), got)
 
+    def test_a_gesture_of_the_app_that_began_on_the_way_of_a_settle_is_taken_to_its_end_after_the_screen_has_landed(self):
+        # review of #123, round 3: the redraw of the list the settle lands on cleared the flag that says "ignore this gesture", so
+        # its ended() answered no and the app made a back of its own out of it (Android closed the window)
+        got = self.back_page("#/s/a", {"eval": "(window.__hubBack.back(), window.__hubBack.started(1))"}, self.BACK_DONE,
+                             {"eval": "[window.__hubBack.pulled(0.6), window.__hubBack.ended(true, 0.5)]"}, {"eval": self.SB})
+        self.assertEqual(got[0], True, got)
+        self.assertEqual(got[1], [True, True], got)               # taken, and nothing done with it
+        self.assertEqual((got[2]["hash"], got[2]["view"], got[2]["sb"]), ("#/sessions", "list", False), got)
+
+    def test_a_pull_of_the_app_that_loses_its_screen_is_taken_to_its_end_and_the_screens_are_back(self):
+        # review of #123, round 3: the screen changed under the app's own pull; the page put the screens back and the app was told
+        # "no" at the end, and made its own back (Android closed the window)
+        got = self.back_page("#/s/a", {"eval": "[window.__hubBack.started(1), window.__hubBack.pulled(0.4)]"}, {"eval": self.SB},
+                             {"eval": "(location.hash = '#/settings', 1)"},
+                             {"until": "document.getElementById('app').dataset.view === 'list' && !document.documentElement.classList.contains('sb')", "ms": 6000},
+                             {"eval": self.SB}, {"eval": "[window.__hubBack.pulled(0.4), window.__hubBack.ended(true, 0.4)]"}, {"eval": self.SB})
+        self.assertEqual(got[0], [True, True], got)
+        self.assertTrue(got[1]["sb"] and got[1]["main"] > 100, got)              # it was held
+        self.assertEqual((got[3]["sb"], got[3]["main"], got[3]["hash"]), (False, 0, "#/settings"), got)   # the screens are as they were
+        self.assertEqual(got[4], [True, True], got)                               # and the end of that pull is taken
+        self.assertEqual((got[5]["sb"], got[5]["main"], got[5]["hash"]), (False, 0, "#/settings"), got)   # (it changes nothing)
+
+    def test_a_second_finger_on_the_strip_does_not_take_the_pull_from_the_first(self):
+        # review of #123, round 3: the second finger's press cleared the gesture of the first, whose end then found nothing: the
+        # screens stayed pulled for good and "‹" and the system's back were dead
+        got = self.back_page("#/s/a", self.down(4, 300), {"move": [154, 300], "steps": 6}, {"eval": self.SB},
+                             {"second": [10, 500]}, {"lift": 1}, {"until": "!document.documentElement.classList.contains('sb')", "ms": 6000}, {"eval": self.SB},
+                             {"eval": "document.querySelector('main .head .btn.back').click(), 1"}, self.BACK_DONE, {"eval": self.SB})
+        self.assertTrue(got[0]["sb"] and got[0]["main"] > 100, got)              # it was held
+        self.assertEqual((got[1]["sb"], got[1]["main"], got[1]["hash"]), (False, 0, "#/s/a"), got)   # a short pull: it came back
+        self.assertEqual((got[-1]["hash"], got[-1]["view"], got[-1]["sb"]), ("#/sessions", "list", False), got)   # and "‹" works
+
+    def test_in_a_right_to_left_page_the_page_runs_the_back_the_apps_left_edge_asks_for_in_the_direction_of_the_button(self):
+        # review of #123, round 3: on an iPhone the app's recognizer stands at the left edge, the strip of a right-to-left page at
+        # the right. A left-edge swipe there is the page's own back (the "‹" motion, which goes toward the start of the line), not
+        # the window's close
+        ask = "[window.__hubBack.usable(4, 300), window.__hubBack.usable()]"
+        walk = [{"eval": self.SB_WALK}, self.BACK_DONE]
+        got = self.back_page("#/s/a", {"eval": ask}, {"eval": "window.__hubBack.back()"}, *walk, rtl=True)
+        self.assertEqual(got[0], [False, True], got)                              # the app's answer is "a back, but not from here"
+        by_hook = [p["main"] for p in got[2]["at"]]
+        got = self.back_page("#/s/a", {"eval": "document.querySelector('main .head .btn.back').click(), 1"}, *walk, rtl=True)
+        by_button = [p["main"] for p in got[1]["at"]]
+        self.assertEqual(by_hook, by_button, got)                                 # the same motion
+        self.assertEqual((by_hook[0], by_hook[-1]), (0, -390), by_hook)           # toward the start of the line
+
     def test_a_scroll_that_goes_on_after_the_edge_finger_left_stops_under_a_finger_on_the_feed(self):
         # review of #123, round 2: the strip's scroll goes on by itself after a flick, and a finger put on the feed did not stop it
         feed = "document.querySelector('main .feed')"
