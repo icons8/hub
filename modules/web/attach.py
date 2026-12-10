@@ -2,6 +2,7 @@
 stream) and Telegram."""
 import os
 import shutil
+import stat
 import uuid
 
 RAW_MAX_MB = 200   # attachment size limit, MB; hub.json web.upload_max_mb
@@ -80,18 +81,18 @@ _SIZES, SIZES_MAX, HEAD_MAX, MOOV_MAX = {}, 4096, 512 * 1024, 4 << 20   # path -
 def _dimensions(f):
     """(width, height) from the head of an open image file — PNG, GIF, JPEG, WebP — or None."""
     head = f.read(32)
-    if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+    if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR" and len(head) >= 24:
         return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
-    if head[:6] in (b"GIF87a", b"GIF89a"):
+    if head[:6] in (b"GIF87a", b"GIF89a") and len(head) >= 10:
         return int.from_bytes(head[6:8], "little"), int.from_bytes(head[8:10], "little")
     if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
         kind = head[12:16]
-        if kind == b"VP8X":
+        if kind == b"VP8X" and len(head) >= 30:
             return 1 + int.from_bytes(head[24:27], "little"), 1 + int.from_bytes(head[27:30], "little")
-        if kind == b"VP8L" and head[20] == 0x2F:
+        if kind == b"VP8L" and len(head) >= 25 and head[20] == 0x2F:
             bits = int.from_bytes(head[21:25], "little")
             return 1 + (bits & 0x3FFF), 1 + ((bits >> 14) & 0x3FFF)
-        if kind == b"VP8 " and head[23:26] == b"\x9d\x01\x2a":
+        if kind == b"VP8 " and len(head) >= 30 and head[23:26] == b"\x9d\x01\x2a":
             return int.from_bytes(head[26:28], "little") & 0x3FFF, int.from_bytes(head[28:30], "little") & 0x3FFF
         return None
     if head[:2] == b"\xff\xd8":   # JPEG: segments up to the frame header (SOF0-SOF15 but DHT, JPG, DAC)
@@ -142,7 +143,11 @@ def _movie_size(f):
     while at + 8 <= end:
         f.seek(at)
         head = f.read(16)
+        if len(head) < 8:
+            return None
         size, kind = int.from_bytes(head[:4], "big"), head[4:8]
+        if size == 1 and len(head) < 16:
+            return None
         if size == 1:
             size = int.from_bytes(head[8:16], "big")
         elif size == 0:
@@ -153,7 +158,7 @@ def _movie_size(f):
             f.seek(at + 8)
             body = f.read(min(size - 8, MOOV_MAX))
             i = body.find(b"tkhd")
-            while i >= 0:
+            while 0 <= i < len(body) - 4:   # a "tkhd" in the last bytes has no version after it
                 v = body[i + 4]
                 m = i + 4 + (52 if v == 1 else 40)   # the matrix: after the version and flags, the times, ids, duration, layer, volume
                 if m + 44 <= len(body):
@@ -172,13 +177,15 @@ def image_size(path):
     the file's stat, so a row asked for on every poll costs one stat."""
     try:
         st = os.stat(path)
+        if not stat.S_ISREG(st.st_mode):   # a pipe or a device would block the open, a folder is no picture
+            return None
         key = (st.st_mtime_ns, st.st_size)
         got = _SIZES.get(path)
         if got and got[0] == key:
             return got[1]
         with open(path, "rb") as f:
             wh = _movie_size(f) if path.lower().endswith((".mp4", ".mov", ".m4v")) else _dimensions(f)
-    except (OSError, ValueError):
+    except Exception:   # the bytes are a stranger's: a cut or broken file is "no size", never an error of the feed's answer
         return None
     if wh and not (0 < wh[0] <= 65535 and 0 < wh[1] <= 65535):
         wh = None
@@ -188,21 +195,25 @@ def image_size(path):
     return wh
 
 
-def sized(items):
-    """Feed rows (the page's /api/timeline and /api/history answers) with `w` and `h` on a sent image or video and on every image of
-    a message's attachments. Rows are replaced, not edited: the lists may be the reader's own."""
+def sized(items, servable):
+    """Feed rows (the page's /api/timeline and /api/history answers) with `w` and `h` on a sent image or video and on every image
+    or video of a message's attachments. Only what /api/file serves is opened: servable(path) answers the real path of such a
+    file or None, so a path a row names but the page does not show is never read. Rows are replaced, not edited: the lists may be
+    the reader's own."""
+    def measure(path):
+        real = servable(path) if isinstance(path, str) else None
+        return image_size(real) if real else None
     for i, it in enumerate(items):
         if not isinstance(it, dict):
             continue
-        if it.get("kind") == "file" and (it.get("image") or it.get("video")) and isinstance(it.get("path"), str):
-            wh = image_size(it["path"])
+        if it.get("kind") == "file" and (it.get("image") or it.get("video")):
+            wh = measure(it.get("path"))
             if wh:
                 items[i] = {**it, "w": wh[0], "h": wh[1]}
         elif isinstance(it.get("attachments"), list) and it["attachments"]:
             files = []
             for f in it["attachments"]:
-                wh = image_size(f["path"]) if isinstance(f, dict) and str(f.get("mime") or "").startswith("image/") \
-                    and isinstance(f.get("path"), str) else None
+                wh = measure(f.get("path")) if isinstance(f, dict) and str(f.get("mime") or "").startswith(("image/", "video/")) else None
                 files.append({**f, "w": wh[0], "h": wh[1]} if wh else f)
             items[i] = {**it, "attachments": files}
     return items
