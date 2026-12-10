@@ -7977,7 +7977,7 @@
  "mobile.shell.by_address": "Per Adresse verbinden",
  "mobile.shell.address_screen": "Per Adresse",
  "mobile.shell.where": "Wo ist der Code?",
- "mobile.shell.empty_note": "Das Telefon verbindet sich mit dem Hub auf Ihrem Computer. Sie erhalten eine Benachrichtigung, wenn eine Sitzung auf Sie wartet.",
+ "mobile.shell.empty_note": "Das Telefon verbindet sich mit dem Hub auf Ihrem Computer. Es kann Sie benachrichtigen, wenn eine Sitzung auf Sie wartet.",
  "mobile.shell.where_title": "Wo der Code zu finden ist",
  "mobile.shell.where_open": "Öffnen Sie {where}",
  "mobile.shell.where_pair": "Tippen Sie auf „{pair}“: ein QR-Code erscheint",

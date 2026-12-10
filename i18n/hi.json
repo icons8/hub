@@ -7977,7 +7977,7 @@
  "mobile.shell.by_address": "पते से कनेक्ट करें",
  "mobile.shell.address_screen": "पते से",
  "mobile.shell.where": "कोड कहाँ है?",
- "mobile.shell.empty_note": "फ़ोन आपके कंप्यूटर पर चल रहे हब से जुड़ता है। जब कोई सत्र आपकी प्रतीक्षा में हो, तो सूचना आएगी।",
+ "mobile.shell.empty_note": "फ़ोन आपके कंप्यूटर पर चल रहे हब से जुड़ता है। जब कोई सत्र आपकी प्रतीक्षा में हो, तो यह आपको सूचना दे सकता है।",
  "mobile.shell.where_title": "कोड कहाँ मिलेगा",
  "mobile.shell.where_open": "{where} खोलें",
  "mobile.shell.where_pair": "\"{pair}\" पर टैप करें: एक QR कोड दिखेगा",

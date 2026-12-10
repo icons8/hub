@@ -7846,7 +7846,7 @@
  "mobile.shell.by_address": "按地址连接",
  "mobile.shell.address_screen": "按地址连接",
  "mobile.shell.where": "配对码在哪里？",
- "mobile.shell.empty_note": "手机连接到您电脑上的 Hub。有会话在等您时，会收到通知。",
+ "mobile.shell.empty_note": "手机连接到您电脑上的 Hub。有会话在等您时，可以通知您。",
  "mobile.shell.where_title": "在哪里找到配对码",
  "mobile.shell.where_open": "打开 {where}",
  "mobile.shell.where_pair": "点按“{pair}”：将显示二维码",

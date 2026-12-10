@@ -8501,7 +8501,7 @@
  "mobile.shell.by_address": "الاتصال عبر العنوان",
  "mobile.shell.address_screen": "عبر العنوان",
  "mobile.shell.where": "أين الرمز؟",
- "mobile.shell.empty_note": "يتصل الهاتف بالمركز على حاسوبك. يصلك إشعار عندما تنتظرك جلسة.",
+ "mobile.shell.empty_note": "يتصل الهاتف بالمركز على حاسوبك. ويمكنه إشعارك عندما تنتظرك جلسة.",
  "mobile.shell.where_title": "أين تجد الرمز",
  "mobile.shell.where_open": "افتح {where}",
  "mobile.shell.where_pair": "اضغط «{pair}»: سيظهر رمز QR",

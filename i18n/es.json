@@ -8038,7 +8038,7 @@
  "mobile.shell.by_address": "Conectar por dirección",
  "mobile.shell.address_screen": "Por dirección",
  "mobile.shell.where": "¿Dónde está el código?",
- "mobile.shell.empty_note": "El teléfono se conecta al hub de su ordenador. Recibirá una notificación cuando una sesión le espere.",
+ "mobile.shell.empty_note": "El teléfono se conecta al hub de su ordenador. Puede avisarle cuando una sesión le espere.",
  "mobile.shell.where_title": "Dónde encontrar el código",
  "mobile.shell.where_open": "Abra {where}",
  "mobile.shell.where_pair": "Pulse «{pair}»: aparecerá un código QR",

@@ -7977,7 +7977,7 @@
  "mobile.shell.by_address": "Adresle bağlan",
  "mobile.shell.address_screen": "Adresle",
  "mobile.shell.where": "Kod nerede?",
- "mobile.shell.empty_note": "Telefon, bilgisayarınızdaki hub'a bağlanır. Bir oturum sizi beklediğinde bildirim gelir.",
+ "mobile.shell.empty_note": "Telefon, bilgisayarınızdaki hub'a bağlanır. Bir oturum sizi beklediğinde size bildirim gönderebilir.",
  "mobile.shell.where_title": "Kod nerede bulunur",
  "mobile.shell.where_open": "{where} bölümünü açın",
  "mobile.shell.where_pair": "\"{pair}\" seçeneğine dokunun: bir QR kodu görünür",
