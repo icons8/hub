@@ -36,7 +36,7 @@
 //   {"motion": "reduce"} — the system asks for no animation (prefers-reduced-motion); "no-preference" — as usual
 //   {"touch": true} — the page as on a touch screen (pointer: coarse, hover: none); false — the mouse again
 //   {"swipe": [x0, y0, x1, y1]} — a finger drag from one point to another (touch stays on); the same point twice — a tap there;
-//   "hold": true — the finger stays down at the end (look at the page mid-gesture), {"lift": 1} takes it off; "steps": N, "pause": ms
+//   "hold": true — the finger stays down at the end (look at the page mid-gesture), {"lift": 1} takes it off, {"cancel": 1} is the system taking it (a call, an edge swipe); "steps": N, "pause": ms
 //   — the moves and the wait between them (a slow drag, 6 and 16 by default)
 //   {"safe": {"top": 47, "bottom": 34}} — the safe area of a phone with a notch (env(safe-area-inset-*)); {"safe": null} — none
 //   {"cpu": 6} — the page's CPU 6 times slower (as under machine load); 1 — normal, at the end of the steps — by itself
@@ -312,6 +312,10 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await sleep(120);
     out.push({ lift: true });
+  } else if (s.cancel) {
+    await send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    await sleep(120);
+    out.push({ cancel: true });
   } else if (s.safe !== undefined) {
     const k = s.safe || {};
     await send("Emulation.setSafeAreaInsetsOverride", { insets: { top: k.top || 0, bottom: k.bottom || 0, left: k.left || 0, right: k.right || 0 } });

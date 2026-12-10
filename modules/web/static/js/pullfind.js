@@ -153,6 +153,15 @@ function end() {
   (keep ? put : away)(g.p);
 }
 
+// the system took the finger (a call, a swipe from the edge): the gesture was not finished, so nothing is kept, whatever its speed or way:
+// a field being pulled in goes back, a field being pushed away comes back to stand
+function lost() {
+  const g = finger;
+  finger = null;
+  if (!g?.on || g.flat) return;
+  (g.mode === "pull" ? away : put)(g.p);
+}
+
 // ⌘K already comes through focusSearch (ext.js); ⌘F and "/" are the same on the list of the phone app, where the field is a folded one
 export function findKey(e) {
   const slash = e.key === "/" && !e.metaKey && !e.ctrlKey && !e.shiftKey;
@@ -191,7 +200,7 @@ export function bindPullFind() {
   aside.addEventListener("touchstart", start, { passive: true });
   aside.addEventListener("touchmove", move, { passive: false });
   aside.addEventListener("touchend", end);
-  aside.addEventListener("touchcancel", end);
+  aside.addEventListener("touchcancel", lost);
   f.addEventListener("focus", syncFind);
   f.addEventListener("input", syncFind);
   // folding moves the list up by the row: not before the tap that blurred the field has landed (a row pressed with the field
