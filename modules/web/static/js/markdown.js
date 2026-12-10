@@ -243,6 +243,47 @@ export function linkJira(root, jira) {
   return root;
 }
 
+// http(s) addresses in a plain text (the words of another hub, which are not markdown) → links that open in a new tab;
+// the rest stays text nodes, nothing in it is read as markup. As GFM's autolinks do, the punctuation that ends a sentence
+// and a closing bracket with no opening one inside the address stay outside it; so do closing quotes (» ” ’) and an
+// ellipsis (…)
+const URL_RE = /\bhttps?:\/\/[^\s<>"]+/gi;
+const OPENS = { ")": "(", "]": "[", "}": "{" };
+const count = (s, c) => s.split(c).length - 1;
+function urlEnd(u) {
+  for (;;) {
+    const c = u.at(-1);
+    if (".,;:!?'\"*_~»”’…".includes(c)) u = u.slice(0, -1);
+    else if (OPENS[c] && count(u, c) > count(u, OPENS[c])) u = u.slice(0, -1);
+    else return u;
+  }
+}
+export function linkUrls(root) {
+  if (!/https?:\/\//i.test(root.textContent)) return root;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentElement.closest("a, pre, code") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  const texts = [];
+  while (walker.nextNode()) texts.push(walker.currentNode);
+  for (const tn of texts) {
+    const s = tn.nodeValue, parts = [];
+    let last = 0;
+    for (const m of s.matchAll(URL_RE)) {
+      const url = urlEnd(m[0]);
+      if (!/^https?:\/\/[^/?#]/i.test(url)) continue;   // nothing after the scheme: not an address
+      parts.push(document.createTextNode(s.slice(last, m.index)));
+      const a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = url;
+      parts.push(a);
+      last = m.index + url.length;
+    }
+    if (parts.length) tn.replaceWith(...parts, document.createTextNode(s.slice(last)));
+  }
+  return root;
+}
+
 // `name` of an existing session → a link to its tab; the code must be entirely the name, not pre and not existing
 // links; opens in the same tab
 export function linkSessions(root, names) {
