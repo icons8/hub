@@ -44,6 +44,7 @@ html.th-clean {
   --c-busy: light-dark(#a35d1c, #f2b25a); --c-busy-bg: light-dark(rgb(255 200 0 / 0.08), rgb(255 190 40 / 0.14));
   --c-key: 0 0 0 1px light-dark(#18181b0d, #ffffff14), 0 1px 2px light-dark(#18181b0d, #0000004d);   /* white key */
   --c-field: 0 0 2px light-dark(#18181b12, #00000066), 0 2px 4px light-dark(#18181b0a, #0000004d), 0 8px 20px light-dark(#18181b1f, #00000080);
+  --c-field-bg: light-dark(var(--card), #2c2c2e);   /* the message field: the card in light; in dark one step lighter than the feed (#1c1c1f), without a border */
   --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
   --font-ui: -apple-system, "Helvetica Neue", system-ui, "Segoe UI", sans-serif;   /* fallback for Geist — without the core's Onest, only Geist and Geist Mono */
   --shell: var(--c-shell);
@@ -1313,7 +1314,7 @@ html.th-clean main > .btn.jumpnew:has(~ .dock .menu-btn[aria-expanded="true"]) {
 @media (hover: hover) and (pointer: fine) {
   html.th-clean main > .btn.jumpnew:hover { background: linear-gradient(var(--c-hover), var(--c-hover)), linear-gradient(var(--c-fill), var(--c-fill)), color-mix(in srgb, var(--background) 88%, transparent); }
 }
-html.th-clean .composer { border: 0; border-radius: 20px; background: var(--card); box-shadow: var(--c-field); padding: 12px; gap: 12px; }
+html.th-clean .composer { border: 0; border-radius: 20px; background: var(--c-field-bg); box-shadow: var(--c-field); padding: 12px; gap: 12px; }
 /* focus — on the field itself; the plugin slot above the field is also a div.composer, it gets neither the field's border nor its shadow (otherwise the record button
    grew an r20 capsule with a border and shadow after a press) */
 html.th-clean form.composer:focus-within { box-shadow: 0 0 0 1px var(--c-line-strong), var(--c-field); }
