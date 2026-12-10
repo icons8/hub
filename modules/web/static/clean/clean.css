@@ -2031,7 +2031,7 @@ html.th-clean .pal-reset:disabled { display: none; }
 }
 
 /* ---- keyboard focus: the theme's flat plates have no shadow — the ring is explicit ---- */
-html.th-clean :is(.srow, .active-bar button, .navmenu, .clean-fold, .clean-fold-show, .seg button, .fork-toggle, .sgroup-h, .gmore, .btn, .chat-head, .clean-lim, .cu-bar, .cu-row, .cu-seg, .cu-clock, .cu-acc, .cu-accbtn, .clean-x, .linkbtn, .gpop-i, .md .code-copy, .board-card, .composer :is(.pchip, .reply-bar) > .x):focus-visible {
+html.th-clean :is(.srow, .active-bar button, .find-cancel, .navmenu, .clean-fold, .clean-fold-show, .seg button, .fork-toggle, .sgroup-h, .gmore, .btn, .chat-head, .clean-lim, .cu-bar, .cu-row, .cu-seg, .cu-clock, .cu-acc, .cu-accbtn, .clean-x, .linkbtn, .gpop-i, .md .code-copy, .board-card, .composer :is(.pchip, .reply-bar) > .x):focus-visible {
   outline: 2px solid var(--c-ring); outline-offset: 2px; }
 /* the ☰ menu opened with a mouse or a tap: the core focuses its first item ("Settings") from a script, and a browser may count it
    as keyboard focus (Safari does not focus a clicked button; a script focus after typing in a field counts too) — then
