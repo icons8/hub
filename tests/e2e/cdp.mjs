@@ -30,7 +30,9 @@
 //   {"mclick": "<css>"} — a real left click in the middle of the element: it goes to whatever is on top there (what a person
 //   hits); an element covered by another one at its middle is a step error ("hit": what covers it)
 //   "clicks": 3 — a double or triple click there (each press with its click count, as a person clicks)
-//   {"tap": "<css>"} — the same with a finger tap (touch stays on, as after "press")
+//   {"tap": "<css>"} — the same with a finger tap (touch stays on, as after "press"); "left": N — N px from the element's left edge, not its middle
+//   {"move": [x, y], "steps": N, "gap": ms} — a finger held by a swipe with "hold" goes on to a point (no finger down: a step error);
+//   {"clock": ms} — the touch events from here carry their own time, that many ms apart (0 — off)
 //   {"mdown": "<css>"} — a real left press in the middle of the element, held (the :active state); {"drop": 1} releases it
 //   {"rclick": "<css>"} — right click   {"press": "<css>", "ms": 650} — long finger press (touch)
 //   {"motion": "reduce"} — the system asks for no animation (prefers-reduced-motion); "no-preference" — as usual
@@ -86,7 +88,11 @@ ws.onmessage = (m) => {
 fuse = timedOut("the tab's socket");
 await new Promise((r) => (ws.onopen = r));
 clearTimeout(fuse);
+let clock = null;   // {"clock": ms}: the touch events that follow carry their own time, that many ms apart
+let fingerDown = false;   // a touch has started and has not ended: what {"move"} needs
 const send = (method, params = {}) => new Promise((r) => {
+  if (method === "Input.dispatchTouchEvent" && params.type) fingerDown = params.type !== "touchEnd" && params.type !== "touchCancel";
+  if (clock && method === "Input.dispatchTouchEvent") params = { ...params, timestamp: (clock.t += clock.dt / 1000) };
   const i = ++id, fuse = timedOut(method);
   calling = method;
   wait.set(i, (d) => { clearTimeout(fuse); calling = ""; r(d); });
@@ -258,10 +264,22 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     for (const type of ["dragEnter", "dragOver", "drop"]) await send("Input.dispatchDragEvent", { type, x: a[0], y: a[1], data });
     await sleep(80);
     out.push({ dropfiles: s.dropfiles.length });
+  } else if (s.move) {   // a held finger goes on from where it stands to [x, y] in `steps` moves `gap` ms apart (a swipe with "hold" put it there)
+    if (!fingerDown || !lastTouch) fail({ move: s.move, why: "no finger down" });
+    const [x1, y1] = s.move, n = s.steps || 6, { x: x0, y: y0 } = lastTouch;
+    for (let k = 1; k <= n; k++) {
+      await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + (x1 - x0) * k / n, y: y0 + (y1 - y0) * k / n }] });
+      await sleep(s.gap ?? 16);
+    }
+    lastTouch = { x: x1, y: y1 };
+    out.push({ move: s.move });
+  } else if (s.clock !== undefined) {   // {"clock": 8}: the touch events from here on are 8 ms apart on their own clock, whatever the machine does between them (a flick without the wall clock); 0 — as they come
+    clock = s.clock ? { dt: s.clock, t: Date.now() / 1000 } : null;
+    out.push({ clock: s.clock });
   } else if (s.mclick || s.tap) {
     const sel = s.mclick || s.tap;
     const a = await js(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n) return null; n.scrollIntoView({ block: "nearest" });
-      const r = n.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, h = document.elementFromPoint(x, y);
+      const r = n.getBoundingClientRect(), x = r.left + ${s.left ?? "r.width / 2"}, y = r.top + r.height / 2, h = document.elementFromPoint(x, y);
       return [x, y, h ? h.tagName.toLowerCase() + "." + [...h.classList].join(".") : null, h === n || n.contains(h)]; })()`);
     if (!a || !a[3]) fail({ [s.mclick ? "mclick" : "tap"]: sel, hit: a && a[2] });   // not found, or covered by another element
     if (s.tap) {

@@ -1,0 +1,349 @@
+// "Back" in the phone app, as a phone's own apps do it: the screen follows the finger and the one it came from lies under it.
+// A chat goes back to the list of sessions, a section of Settings to the list of sections; the "‹" button is the same
+// motion without a finger, and the app's own back (Android's system gesture, through window.__hubBack below) drives it too.
+//
+//   - from the leading edge (the left one; the right in a right-to-left page) a finger pulls the screen aside; the list under
+//     it shifts a third of the way and is dimmed, both come to rest together. Only transform and opacity move: no layout
+//   - let go past the half, or with a quick flick, and the screen goes away on its own; let go earlier and it comes back.
+//     The rest of the way takes as long as it has left to go, never more than SETTLE ms, on a decelerating curve
+//   - "reduce motion": nothing moves; a swipe from the edge past a short distance simply goes back
+//   - going back leaves no entry in the history: when the entry before this one is where it goes, the history steps back,
+//     else the address is replaced (a system back from the list then does not return to the chat it came from)
+//   - only in the phone app (html.in-app), only on a narrow screen: a browser keeps its own back, and there is one gesture
+//     of the system there
+//
+// The app asks the page whether it takes the swipe that has begun at a point (window.__hubBack.usable(x, y)) and leaves it to
+// the page where the page has its strip. Where the page has a back but no strip (the header, the field, the other edge of a
+// right-to-left page) the iPhone app runs the page's own back (__hubBack.back(), the "‹" motion); an app of an earlier
+// version and a page of an earlier hub (no answer): the app's own back works as it did.
+const root = document.documentElement;
+const narrowQuery = matchMedia("(max-width: 760px)");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+
+const SLOP = 8;         // px before the direction is decided
+const SETTLE = 280;     // ms for the whole width
+const MIN = 120;        // ms for the shortest rest of the way
+const PARALLAX = 0.3;   // the screen under moves this part of its width
+const DIM = 0.18;       // how dark the screen under is at the start
+const FLICK = 0.4;      // px/ms toward the inside: a flick that goes back from anywhere past a few steps
+const HALF = 0.5;       // of the width: let go past it and the screen goes
+const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";   // --ease-drawer (css/tokens.css): a decelerating curve that starts gently, so the hand-over from the finger has no jump
+
+let target = () => null;   // set by init: the address of the screen to go back to, or null (there is none from here)
+let g = null;              // the finger: { x0, y0, id, rtl, W, samples, mode: "wait"|"drag"|"no" }
+let run = null;            // what moves now: { main, aside, dim, to }
+let busy = false;          // the screen is settling: a new touch waits
+
+const $ = (id) => document.getElementById(id);
+const sign = () => (getComputedStyle(root).direction === "rtl" ? -1 : 1);
+const inApp = () => root.classList.contains("in-app");
+const covered = () => !!document.querySelector("dialog[open], .lightbox:not([hidden]), .msg-menu");
+const usable = () => inApp() && narrowQuery.matches && !!target() && !covered();
+
+// ---- the history
+// An entry the page opened by a new address remembers the address it was opened from (history.state.sbFrom). A back that
+// leads to exactly that steps the history back; any other goes by replacing the entry. Either way the system's own back from
+// the screen it lands on does not bring the screen just left back, and the window can be closed.
+const hashOf = (url) => { try { return new URL(url).hash; } catch { return ""; } };
+const marked = () => history.state && typeof history.state === "object" ? history.state : {};
+const mark = (from) => history.replaceState({ ...marked(), sbFrom: from }, "");
+let replacing = null;   // a replace of ours that is on its way: the entry keeps where its predecessor was opened from
+if (marked().sbFrom === undefined) mark(null);
+addEventListener("hashchange", (e) => {
+  stopFling();
+  if (replacing) { mark(replacing.from); replacing = null; return; }
+  // Two changes in a row bring two events after both are done: the entry that is current now was opened by the last of them,
+  // from the address that one leaves; an event about an address that is no longer current says nothing of this entry.
+  // (a traversal brings an entry that is marked already)
+  if (marked().sbFrom === undefined && hashOf(e.newURL) === location.hash) mark(hashOf(e.oldURL));
+});
+
+// go to `to` and leave no entry of this screen behind
+function leave(to) {
+  if (location.hash === to) return;
+  if (marked().sbFrom === to) { history.back(); return; }
+  replacing = { from: marked().sbFrom ?? null };
+  location.replace(to);
+}
+
+function parts() {
+  const app = $("app");
+  return { app, main: app?.querySelector(":scope > main"), aside: app?.querySelector(":scope > aside") };
+}
+
+function start(dir = sign()) {
+  const { app, main, aside } = parts();
+  if (!app || !main || !aside) return null;
+  const dim = document.createElement("div");
+  dim.className = "sb-dim";
+  app.append(dim);
+  root.classList.add("sb");
+  root.classList.toggle("sb-rev", dir < 0);   // the screen goes toward the left: its shadow is on the other side
+  return (run = { main, aside, dim, to: target(), W: app.clientWidth || innerWidth, dir });
+}
+
+// the screens at p (0 — as it was, 1 — gone), set at once
+function place(p) {
+  const { main, aside, dim, W, dir } = run;
+  run.p = p;
+  main.style.transform = `translate3d(${dir * p * W}px, 0, 0)`;
+  aside.style.transform = `translate3d(${dir * -PARALLAX * (1 - p) * W}px, 0, 0)`;
+  dim.style.opacity = String(DIM * (1 - p));
+}
+
+function clear() {
+  if (!run) return;
+  for (const n of [run.main, run.aside]) n.style.transform = "";
+  run.dim.remove();
+  root.classList.remove("sb", "sb-rev");
+  run = null;
+  busy = false;
+}
+
+// the rest of the way from p to the end (1 — going back, 0 — staying)
+function settle(from, end, done) {
+  const r = run;
+  busy = true;
+  if (reduced.matches) { place(end); finish(end, done); return; }
+  const ms = Math.round(MIN + (SETTLE - MIN) * Math.abs(end - from));
+  const at = (p) => {
+    const { W, dir } = r;
+    return [`translate3d(${dir * p * W}px, 0, 0)`, `translate3d(${dir * -PARALLAX * (1 - p) * W}px, 0, 0)`, DIM * (1 - p)];
+  };
+  const [m0, a0, d0] = at(from), [m1, a1, d1] = at(end);
+  const opts = { duration: ms, easing: EASE, fill: "forwards" };
+  const anims = [r.main.animate([{ transform: m0 }, { transform: m1 }], opts),
+    r.aside.animate([{ transform: a0 }, { transform: a1 }], opts),
+    r.dim.animate([{ opacity: d0 }, { opacity: d1 }], opts)];
+  place(end);   // what stays when the animations are gone (finish() cancels them)
+  Promise.all(anims.map((a) => a.finished)).then(() => finish(end, done), () => finish(end, done));
+}
+
+function finish(end, done) {
+  const r = run;
+  if (!r) return;
+  r.main.getAnimations().forEach((a) => a.cancel());
+  r.aside.getAnimations().forEach((a) => a.cancel());
+  r.dim.getAnimations().forEach((a) => a.cancel());
+  if (end < 1) { clear(); done?.(false); return; }
+  // gone: the address changes under the screens as they are, the page draws the list in the same step, and only then the
+  // screens stop being held (nothing shows in between: both are in place)
+  let over = false;
+  const out = () => { if (over) return; over = true; clear(); done?.(true); };
+  addEventListener("hashchange", () => setTimeout(out, 0), { once: true });
+  setTimeout(out, 400);   // the address was already that one: no event
+  if (location.hash !== r.to) leave(r.to); else out();
+}
+
+// ---- the finger
+
+// px/ms toward the inside over the last 100 ms before the finger left; a finger that stopped before it left has none
+function speed(was, now) {
+  const s = was.samples, last = s[s.length - 1];
+  if (now - last.t > 100) return 0;
+  const old = s.find((p) => now - p.t <= 100) || s[0];
+  if (last.t > old.t) return (last.dx - old.dx) / (last.t - old.t);
+  return last.dx > old.dx ? Infinity : 0;   // the moves came in one instant
+}
+
+// The edge is a strip of its own (css/base.css .sb-edge): the browser takes no pan from it (touch-action: none), so a finger
+// that goes across it is the page's whole way, as pointer events, with no listener on the page that waits to be told no (it
+// would hold every scroll of every screen until the script answered). A finger that goes up or down from it is not lost: the
+// strip hands the scroll to the feed that lies beside it (scrollerBeside). It stands over the chat from under its header down
+// to the field (the header's "‹" keeps its taps), and over a section of Settings the same; anywhere else the page is as it was.
+let edge = null, watched = [], sized = null;
+function fit() {
+  const head = document.querySelector("main > .head"), dock = document.querySelector("main > .dock");
+  edge.style.top = `${head ? Math.max(0, head.getBoundingClientRect().bottom) : 0}px`;
+  edge.style.bottom = `${dock ? Math.max(0, innerHeight - dock.getBoundingClientRect().top) : 0}px`;
+  // the header wraps, the field grows with its text, a quote, the chips: the strip follows their size
+  const now = [head, dock].filter(Boolean);
+  if (now.length === watched.length && now.every((n, i) => n === watched[i])) return;
+  sized ??= new ResizeObserver(() => { if (edge && !edge.hidden) fit(); });
+  sized.disconnect();
+  watched = now;
+  for (const n of now) sized.observe(n);
+}
+// called after each redraw of the page: the strip stands only where a back is
+export function syncSwipeBack() {
+  const on = usable();
+  if (on && !edge) edge = build();
+  if (!edge) return;
+  edge.hidden = !on;
+  if (on) fit(); else abandon();
+}
+// the strip went away (a dialog opened, the screen changed) while a pull was on its way, and no end of it can come: the
+// screens come back as they were. A pull of the app's (started without an ended) goes on to its end as one to be ignored:
+// its pulled() and ended() are taken, the app does not make a back of its own out of it. (`ignoring` is not cleared here:
+// a redraw is also what the list does that a back settles onto, and a gesture that began during that settling is ignored
+// to its end; one that never ends is cleared by the next started())
+function abandon() {
+  g = null;
+  if (!run || busy) return;
+  if (run.app) ignoring = true;
+  settle(run.p ?? 0, 0);
+}
+addEventListener("resize", () => { if (edge && !edge.hidden) fit(); });
+
+// does the page take an edge swipe that began at this point (the app asks; no point: a back from anywhere, as the system's)
+function takes(x, y) {
+  if (!usable()) return false;
+  if (typeof x !== "number" || typeof y !== "number") return true;
+  if (!edge || edge.hidden) return false;
+  const r = edge.getBoundingClientRect(), slack = 12;   // the app's start point is read after the finger moved a little
+  return x >= r.left - slack && x <= r.right + slack && y >= r.top && y <= r.bottom;
+}
+
+// what scrolls beside the strip: the first thing under a point just inside it that has more to show up or down
+function scrollerBeside() {
+  const r = edge.getBoundingClientRect(), x = sign() < 0 ? r.left - 4 : r.right + 4, y = (r.top + r.bottom) / 2;
+  for (const n of document.elementsFromPoint(x, y)) {
+    for (let e = n; e && e !== root; e = e.parentElement) {
+      const o = getComputedStyle(e).overflowY;
+      if ((o === "auto" || o === "scroll") && e.scrollHeight > e.clientHeight + 1) return e;
+    }
+  }
+  return null;
+}
+
+let flinging = 0;   // the frame of a scroll that goes on after the finger left
+// a finger on the feed (or a wheel) stops it, as it stops a scroll of its own; so does a change of the screen
+const stopFling = () => { cancelAnimationFrame(flinging); flinging = 0; };
+for (const ev of ["pointerdown", "touchstart", "wheel"]) document.addEventListener(ev, stopFling, { capture: true, passive: true });
+function fling(box, v) {   // v px/ms (scrollTop's direction); it slows as a finger's own scroll does
+  let last = performance.now();
+  const step = (t) => {
+    const dt = t - last, was = box.scrollTop;
+    last = t;
+    box.scrollTop = was + v * dt;
+    v *= 0.998 ** dt;
+    flinging = Math.abs(v) > 0.05 && box.scrollTop !== was ? requestAnimationFrame(step) : 0;
+  };
+  flinging = requestAnimationFrame(step);
+}
+
+function build() {
+  const n = document.createElement("div");
+  n.className = "sb-edge";
+  n.setAttribute("aria-hidden", "true");
+  n.addEventListener("pointerdown", (e) => {
+    // a second finger is not ours: the first one's end must still find its gesture
+    if (e.pointerType !== "touch" || !e.isPrimary) return;
+    cancelDrag();   // a new primary finger means the one before is gone: a pull it left without an end goes back
+    g = null;
+    if (busy || run) return;
+    n.setPointerCapture(e.pointerId);
+    g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, y: e.clientY, rtl: sign() < 0, samples: [{ t: e.timeStamp, dx: 0 }], mode: "wait" };
+  });
+  n.addEventListener("pointermove", (e) => {
+    if (!g || g.mode === "no" || e.pointerId !== g.id) return;
+    const dx = (g.rtl ? g.x0 - e.clientX : e.clientX - g.x0), dy = e.clientY - g.y0;
+    if (g.mode === "wait") {
+      if (Math.hypot(dx, dy) < SLOP) return;
+      if (dx > 0 && Math.abs(dx) >= Math.abs(dy) * 1.2) {
+        g.mode = "drag";
+        if (!reduced.matches && !start()) { g.mode = "no"; return; }
+      } else if (dx <= 0 && Math.abs(dx) > Math.abs(dy)) {
+        g.mode = "no";   // back toward the edge
+        return;
+      } else {   // up or down: the feed beside scrolls
+        g.mode = "scroll";
+        g.box = scrollerBeside();
+        g.samples = [{ t: e.timeStamp, dx: 0, y: e.clientY }];
+      }
+    }
+    if (g.mode === "scroll") {
+      if (g.box) g.box.scrollTop -= e.clientY - g.y;
+      g.y = e.clientY;
+      g.samples.push({ t: e.timeStamp, y: e.clientY });
+      if (g.samples.length > 20) g.samples.shift();
+      return;
+    }
+    g.samples.push({ t: e.timeStamp, dx });
+    if (g.samples.length > 20) g.samples.shift();
+    g.dx = dx;
+    if (run) place(Math.max(0, Math.min(1, dx / run.W)));
+  });
+  n.addEventListener("pointerup", (e) => {
+    const was = g;
+    if (!was || e.pointerId !== was.id) return;
+    g = null;
+    if (was.mode === "scroll") {
+      const s = was.samples, last = s[s.length - 1], old = s.find((p) => last.t - p.t <= 100) || s[0];
+      if (was.box && !reduced.matches && e.timeStamp - last.t <= 100 && last.t > old.t) fling(was.box, -(last.y - old.y) / (last.t - old.t));
+      return;
+    }
+    if (was.mode !== "drag") return;
+    const v = speed(was, e.timeStamp);
+    const dx = was.dx || 0;
+    if (reduced.matches) {   // nothing moved: a swipe of a few steps goes back
+      if (dx >= 48 || v >= FLICK) { const to = target(); if (to) leave(to); }
+      return;
+    }
+    const p = Math.max(0, Math.min(1, dx / run.W));
+    settle(p, (p >= HALF && v > -FLICK / 2) || (v >= FLICK && dx >= 16) ? 1 : 0);
+  });
+  n.addEventListener("pointercancel", () => cancelDrag());
+  n.addEventListener("lostpointercapture", () => cancelDrag());   // the strip went away under the finger: no pointerup comes
+  document.documentElement.append(n);
+  return n;
+}
+
+function cancelDrag() {
+  const was = g;
+  g = null;
+  if (was?.mode === "drag" && run) settle(Math.max(0, Math.min(1, (was.dx || 0) / run.W)), 0);
+}
+
+// ---- the button and the app's own back
+
+// "‹" of a chat or of a section: the same motion without a finger; false — nothing to move here (the caller goes by itself).
+// Pressed again while the screen is on its way (or a finger pulls it), it does nothing more: true
+export function goBack(to) {
+  if (busy || run) return true;
+  if (!usable() || !to || to !== target()) return false;
+  if (reduced.matches || !start()) { leave(to); return true; }
+  place(0);
+  settle(0, 1);
+  return true;
+}
+
+// the app's back (a system gesture the page does not see): started(side) → pulled(p) → ended(true|false); ended(true) goes
+// back as the button does. `side` is the edge the system's gesture came from: 1 the left, -1 the right (it is the direction
+// the screen goes, whatever the page's own). Each answers whether the page took it (false: the app does what it did before).
+// A gesture that begins while the screen is still on its way from the one before is taken and ignored to its end: the app
+// must not take it for a back of its own and leave
+let ignoring = false;
+window.__hubBack = {
+  usable: takes,
+  started(side) {
+    ignoring = false;   // a gesture that ended without an ended() leaves nothing behind
+    if (busy || run) { ignoring = true; return true; }
+    if (!usable() || reduced.matches) return false;
+    if (!start(side < 0 ? -1 : side > 0 ? 1 : sign())) return false;
+    run.app = true;
+    place(0);
+    return true;
+  },
+  pulled(p) {
+    if (ignoring) return true;
+    if (!run || busy) return false;
+    place(Math.max(0, Math.min(1, Number(p) || 0)));
+    return true;
+  },
+  ended(go, p) {
+    if (ignoring) { ignoring = false; return true; }
+    if (!run || busy) return false;
+    const at = Math.max(0, Math.min(1, Number(p) || 0));
+    settle(at, go ? 1 : 0);
+    return true;
+  },
+  // a back with nothing before it (the keyboard's, the button): the button's motion
+  back() {
+    if (busy || run) return true;
+    const to = target();
+    return !!to && goBack(to);
+  },
+};
+
+export function initSwipeBack(whereTo) { target = whereTo; }

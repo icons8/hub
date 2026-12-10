@@ -6,6 +6,7 @@
 // are built once and not reset by new core snapshots.
 import { aboutSection, aboutWarn, localEditsBand } from "./updates.js";
 import { el, icon } from "./dom.js";
+import { goBack } from "./swipeback.js";   // the phone app: "back" moves the screen away
 import { S, render, BRIEF, setBrief, setShortPaths, setFeedAtEnd, foldOn } from "./state.js";
 for (const e of ["hub-modules", "hub-plugins", "hub-about", "hub-secrets"]) window.addEventListener(e, () => { if (S.selected === ":settings") render(); });
 import { settingRow, agentRow, tickRow } from "./settingrow.js";
@@ -289,7 +290,10 @@ export function leaveSettings() {
 export const narrowScreen = matchMedia("(max-width: 760px)");
 // a phone at #/settings shows the list of sections (the side column as its own screen), not a section
 // (#/browsers, the old address, is the Modules section)
-export const settingsListScreen = () => narrowScreen.matches && !/^#\/(settings\/.|browsers$)/.test(location.hash);
+// where "back" leads from a section of Settings on a phone: the phone's own screen inside "Look" (text size) to its section,
+// any other section to the list of sections (the header's "‹" and the edge swipe both ask this)
+export const settingsBackTo = () => narrowScreen.matches && location.hash === TEXT_SIZE_ADDRESS ? "#/settings/theme" : "#/settings";
+export const settingsListScreen =() => narrowScreen.matches && !/^#\/(settings\/.|browsers$)/.test(location.hash);
 
 const count = (tab) => { try { return Math.max(0, Number(tab.warn?.()) || 0); } catch { return 0; } };
 
@@ -396,7 +400,8 @@ export function settingsView() {
   const h = el("div", "head set-head");
   const back = el("button", "btn quiet back set-back", screen ? cur.title : t("web.settings.tab.general"));   // the theme draws its arrow
   back.type = "button";
-  back.addEventListener("click", () => { location.hash = screen ? "#/settings/theme" : "#/settings"; });
+  const to = settingsBackTo();
+  back.addEventListener("click", () => { if (!goBack(to)) location.hash = to; });
   h.append(back, el("h2", null, screen ? t("web.themes.text_size") : cur.title));
   const f = el("div", "feed"), inner = el("div", "feed-inner set-page");
   inner.dataset.section = cur.id;
