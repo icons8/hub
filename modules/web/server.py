@@ -115,6 +115,7 @@ def commands_list(lang):
 
 
 MAX_FILE = 20 * 1024 * 1024  # base64 attachment (/api/upload): up to 20 MB (model images up to 5 MB, see hosts/streamjson.py)
+AVATAR_CACHE = "private, max-age=86400"
 RAW_MAX_MB = attach.RAW_MAX_MB   # raw-stream attachment (/api/upload/raw), MB; hub.json web.upload_max_mb
 
 
@@ -430,6 +431,10 @@ class Web:
         svg and html served from the page's address would be a script with its privileges; a sent file that is not
         raster, audio or video is served by /api/file only as a download, in a sandbox."""
         return self.shown.shown(path)
+
+    def servable_file(self, path):
+        """The real path of a file /api/file would serve (an attachment or a shown one), or None."""
+        return self.own_file(path) or self.shown_file(path)
 
     def put(self, type, entity, data):
         return spool.put(self.spool, type, entity, {**data, "channel": "web", "owner": True}, src="web")
@@ -3340,20 +3345,20 @@ class Web:
                 self.end_headers()
                 self.wfile.write(data)
 
-            def send_static(self, path, ctype):
+            def send_static(self, path, ctype, cache="no-cache"):
                 """A page file: the browser keeps it but revalidates every time (no-cache) — if unchanged, 304 with no body.
                 An edit on disk is visible from the next load, as with no-store; a reload does not refetch everything
-                (mermaid is 2.5 MB)."""
+                (mermaid is 2.5 MB). cache — another rule for a file that is asked for by an address the page builds itself."""
                 st = os.stat(path)
                 tag = f'W/"{st.st_mtime_ns:x}-{st.st_size:x}"'
                 if tag in [t.strip() for t in (self.headers.get("If-None-Match") or "").split(",")]:
                     self.send_response(304)
                     self.send_header("ETag", tag)
-                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Cache-Control", cache)
                     self.send_header("Vary", "Accept-Encoding")
                     return self.end_headers()
                 with open(path, "rb") as f:
-                    return self.send(200, f.read(), ctype, "no-cache", tag)
+                    return self.send(200, f.read(), ctype, cache, tag)
 
             def send_versioned(self, folder, path, ctype, ver):
                 """A page file under /static/v/<ver>/ or /vendor/v/<ver>/ (modules/web/pagecache.py): cached for good
@@ -3495,7 +3500,10 @@ class Web:
                         return self.send(404, self.err(self.t("web.srv.err_no_file")))
                     if versioned:
                         return self.send_versioned(STATIC, real, kind, versioned[0])
-                    return self.send_static(real, kind)
+                    # the heads of Clean's characters: the page names them by this address in its inline styles (a head per row of the
+                    # feed and the list), so they cannot take the version in it. A new head is a new file name — kept a day, not
+                    # asked about on every open: over a phone's round trip they came in as grey squares a second after the text
+                    return self.send_static(real, kind, AVATAR_CACHE if real.startswith(os.path.join(os.path.realpath(STATIC), "clean", "a") + os.sep) else "no-cache")
                 if self.path == "/favicon.svg":
                     return self.send_static(FAVICON, "image/svg+xml")
                 if self.path == "/favicon.ico":   # what a browser asks without a <link>: the tab icon, not the large mark
@@ -3649,6 +3657,8 @@ class Web:
                         page = web.history.newer(name, query_number(q, "after", 0), n, live, keep=keep, names=known)
                     else:
                         page = web.history.older(name, before, n, live, build=False, keep=keep, names=known)
+                    if isinstance(page.get("items"), list):
+                        attach.sized(page["items"], web.servable_file)   # the pictures' sizes, as in /api/timeline
                     return self.send(200, json.dumps({**page, "files": True} if files else page, ensure_ascii=False))
                 if self.path.startswith("/api/history/search?"):  # text search in the feed's past (older than what is loaded)
                     q = parse_qs(urlparse(self.path).query)
@@ -3842,6 +3852,7 @@ class Web:
                     since = query_number(q, "since", 0)
                     with self.reading():  # the reader is modified in the journal polling thread
                         out = web.tail.reader.timeline(name, since, (q.get("epoch") or [""])[0])
+                    attach.sized(out["items"], web.servable_file)   # the pictures' sizes: the page keeps their boxes before they load
                     return self.send(200, json.dumps(out, ensure_ascii=False))
                 if self.path == "/api/snapshot":
                     if httpd.gone(self.connection):   # waited for the GIL while the client left: a 6 MB snapshot with nobody to send it to

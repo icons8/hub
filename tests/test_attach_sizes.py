@@ -1,0 +1,158 @@
+"""The pixel size of the pictures a feed row shows (modules/web/attach.py image_size, sized): the page keeps the box of an
+image before the file arrives, so a chat opened at its end is not pushed up by every picture that loads."""
+import tests  # noqa: F401 — do not see the machine's settings, see tests/__init__.py
+import io
+import os
+import struct
+import tempfile
+import unittest
+from unittest import mock
+import zlib
+
+import platforms
+
+from modules.web import attach
+
+
+def png(w, h):
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IEND", b"")
+
+
+def jpeg(w, h, orientation=None, order="II"):
+    out = b"\xff\xd8"
+    if orientation:
+        e = lambda fmt, v: struct.pack(("<" if order == "II" else ">") + fmt, v)  # noqa: E731
+        tiff = order.encode() + e("H", 42) + e("I", 8) + e("H", 1) + e("H", 0x0112) + e("H", 3) + e("I", 1) + e("H", orientation) + b"\0\0" + e("I", 0)
+        body = b"Exif\0\0" + tiff
+        out += b"\xff\xe1" + struct.pack(">H", len(body) + 2) + body
+    out += b"\xff\xdb" + struct.pack(">H", 4) + b"\0\0"   # a table first: the frame header is not at the start
+    return out + b"\xff\xc0" + struct.pack(">HBHHB", 11, 8, h, w, 1) + b"\0\0\0"
+
+
+def gif(w, h):
+    return b"GIF89a" + struct.pack("<HH", w, h) + b"\0\0\0"
+
+
+def webp(kind, w, h):
+    if kind == "VP8X":
+        body = b"VP8X" + struct.pack("<I", 10) + b"\0\0\0\0" + (w - 1).to_bytes(3, "little") + (h - 1).to_bytes(3, "little")
+    elif kind == "VP8L":
+        body = b"VP8L" + struct.pack("<I", 5) + b"\x2f" + struct.pack("<I", (w - 1) | ((h - 1) << 14))
+    else:
+        body = b"VP8 " + struct.pack("<I", 10) + b"\0\0\0" + b"\x9d\x01\x2a" + struct.pack("<HH", w, h)
+    return b"RIFF" + struct.pack("<I", len(body) + 4) + b"WEBP" + body
+
+
+def movie(w, h, turned=False, early=True, big=False):
+    """An MP4: an audio track (no picture size), a picture track; the movie box before the data or after it."""
+    def box(kind, body):
+        return struct.pack(">I", len(body) + 8) + kind + body
+    def tkhd(tw, th, version=0, matrix=(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)):
+        if turned and tw:
+            matrix = (0, 0x10000, 0, 0xFFFF0000 & 0xFFFFFFFF, 0, 0, 0, 0, 0x40000000)
+        head = struct.pack(">B3x", version) + (b"\0" * 32 if version else b"\0" * 20) + b"\0" * 16
+        return box(b"tkhd", head + struct.pack(">9I", *matrix) + struct.pack(">II", tw << 16, th << 16))
+    moov = box(b"moov", box(b"trak", tkhd(0, 0)) + box(b"trak", tkhd(w, h, version=1 if big else 0)))
+    ftyp, data = box(b"ftyp", b"isom\0\0\0\0"), box(b"mdat", b"\0" * 5000)
+    return ftyp + (moov + data if early else data + moov)
+
+
+class ImageSize(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="imgsize-")
+        self.addCleanup(platforms.current.rmtree, self.dir)
+
+    @staticmethod
+    def anything(path):
+        return path
+
+    def file(self, name, data):
+        path = os.path.join(self.dir, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        return path
+
+    def test_the_formats_a_chat_shows(self):
+        for name, data, want in (("a.png", png(864, 204), (864, 204)), ("a.gif", gif(120, 80), (120, 80)),
+                                 ("a.jpg", jpeg(400, 300), (400, 300)), ("x.webp", webp("VP8X", 640, 480), (640, 480)),
+                                 ("l.webp", webp("VP8L", 33, 17), (33, 17)), ("v.webp", webp("VP8 ", 50, 60), (50, 60))):
+            with self.subTest(name=name):
+                self.assertEqual(attach.image_size(self.file(name, data)), want)
+
+    def test_a_photo_taken_sideways_is_shown_turned_so_its_box_is_turned(self):
+        for orientation, order, want in ((1, "II", (400, 300)), (3, "MM", (400, 300)), (6, "II", (300, 400)), (8, "MM", (300, 400))):
+            with self.subTest(orientation=orientation):
+                self.assertEqual(attach.image_size(self.file(f"o{orientation}.jpg", jpeg(400, 300, orientation, order))), want)
+
+    def test_a_movie_has_the_size_of_its_picture_track_whether_its_header_is_first_or_last(self):
+        for name, data, want in (("a.mp4", movie(1280, 720), (1280, 720)), ("late.mp4", movie(640, 480, early=False), (640, 480)),
+                                 ("v1.mov", movie(1920, 1080, big=True), (1920, 1080)), ("turned.mp4", movie(1080, 1920, turned=True), (1920, 1080))):
+            with self.subTest(name=name):
+                self.assertEqual(attach.image_size(self.file(name, data)), want)
+        self.assertIsNone(attach.image_size(self.file("none.mp4", b"\0\0\0\x10ftypisom\0\0\0\0")))
+        row = attach.sized([{"kind": "file", "video": True, "image": False, "path": self.file("r.mp4", movie(320, 200))}], self.anything)[0]
+        self.assertEqual((row["w"], row["h"]), (320, 200))
+
+    def test_what_is_not_a_known_picture_has_no_size(self):
+        for name, data in (("t.png", b"\x89PNG\r\n\x1a\n" + b"\0" * 8), ("n.txt", b"hello"), ("empty.png", b""),
+                           ("cut.jpg", b"\xff\xd8\xff\xe0\x00"), ("huge.png", png(70000, 10))):
+            with self.subTest(name=name):
+                self.assertIsNone(attach.image_size(self.file(name, data)))
+        self.assertIsNone(attach.image_size(os.path.join(self.dir, "missing.png")))
+
+    def test_a_file_cut_anywhere_has_no_size_and_never_raises(self):
+        # a stranger's bytes: every prefix of every format, a WebP shorter than its header, a movie box ending in "tkhd"
+        whole = (("a.png", png(864, 204)), ("a.gif", gif(120, 80)), ("a.jpg", jpeg(400, 300, 6, "II")), ("x.webp", webp("VP8X", 640, 480)),
+                 ("l.webp", webp("VP8L", 33, 17)), ("v.webp", webp("VP8 ", 50, 60)), ("a.mp4", movie(1280, 720)),
+                 ("late.mp4", movie(640, 480, early=False)), ("big.mov", movie(1920, 1080, big=True)))
+        for name, data in whole:
+            for n in range(len(data)):
+                with self.subTest(name=name, cut=n):
+                    got = attach.image_size(self.file("cut-" + name, data[:n]))
+                    self.assertIn(got, (None, attach.image_size(self.file("full-" + name, data))))
+        tail = b"\0\0\0\x0cmoov" + b"tkhd"
+        self.assertIsNone(attach.image_size(self.file("tail.mp4", tail)))
+        self.assertIsNone(attach.image_size(self.file("short.webp", b"RIFF\0\0\0\0WEBPVP8L\0\0\0\0")))
+
+    def test_only_a_regular_file_is_opened(self):
+        folder = os.path.join(self.dir, "folder.png")
+        os.mkdir(folder)
+        with mock.patch("builtins.open", side_effect=AssertionError("opened")):
+            self.assertIsNone(attach.image_size(folder))
+
+    def test_a_row_is_measured_only_where_the_page_would_serve_the_file(self):
+        shot, secret, film = self.file("s.png", png(864, 204)), self.file("secret.png", png(10, 10)), self.file("f.mp4", movie(320, 200))
+        rows = [{"kind": "file", "image": True, "path": shot}, {"kind": "file", "image": True, "path": secret},
+                {"kind": "in", "attachments": [{"path": secret, "mime": "image/png"}, {"path": film, "mime": "video/mp4"}]}]
+        got = attach.sized(rows, lambda path: path if path in (shot, film) else None)
+        self.assertEqual((got[0]["w"], got[0]["h"]), (864, 204))
+        self.assertNotIn("w", got[1])
+        self.assertEqual([f.get("w") for f in got[2]["attachments"]], [None, 320])   # a message's video is measured too (a screen recording)
+
+    def test_the_size_follows_the_file_when_it_is_replaced(self):
+        path = self.file("a.png", png(10, 20))
+        self.assertEqual(attach.image_size(path), (10, 20))
+        self.file("a.png", png(30, 40) + b"\0")   # another size of the file: the remembered answer is not kept
+        self.assertEqual(attach.image_size(path), (30, 40))
+
+    def test_sized_rows_get_w_and_h_and_the_originals_are_left_alone(self):
+        shot, other = self.file("s.png", png(864, 204)), self.file("d.pdf", b"%PDF")
+        sent = {"kind": "file", "image": True, "path": shot}
+        mine = {"kind": "in", "attachments": [{"path": shot, "mime": "image/png"}, {"path": other, "mime": "application/pdf"},
+                                              {"path": os.path.join(self.dir, "gone.png"), "mime": "image/png"}]}
+        plain = {"kind": "out", "text": "hi"}
+        rows = [sent, mine, plain, {"kind": "file", "image": False, "path": other}]
+        got = attach.sized(rows, self.anything)
+        self.assertIs(got, rows)
+        self.assertEqual((got[0]["w"], got[0]["h"]), (864, 204))
+        self.assertEqual([(f.get("w"), f.get("h")) for f in got[1]["attachments"]], [(864, 204), (None, None), (None, None)])
+        self.assertIs(got[2], plain)
+        self.assertNotIn("w", got[3])
+        self.assertNotIn("w", sent, "a row the reader owns is replaced in the list, not edited")
+        self.assertNotIn("w", mine["attachments"][0])
+
+
+if __name__ == "__main__":
+    unittest.main()

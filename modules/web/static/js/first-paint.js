@@ -18,6 +18,24 @@
     const dark = mode === "dark" || (mode === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
     root.classList.add("th-clean");
     root.classList.toggle("th-clean-dark", dark);
+    // the fonts every Clean chat is set in (Geist for the text, Lora's latin cut for the title) start loading now: asked for by the CSS
+    // they begin only when the first text is laid out, the feed's rows are drawn in the fallback face and again in the font when it
+    // comes (font-display: swap) — every letter changes shape on screen, some lines re-wrap. Only these two: the cyrillic Lora and the
+    // mono are not on every screen, a preloaded font the page does not use is a wasted request. The addresses are those the
+    // stylesheets resolve to (the same /static/v/<version>/ as this script), so it is one request each; where this script's address is
+    // not of that shape nothing is preloaded
+    const at = (document.currentScript?.src || "").match(/^(.*\/)js\/first-paint\.js(?:\?.*)?$/);
+    if (at) {
+      for (const f of ["clean/f/GeistVariable.woff2", "clean/lora-700-latin.woff2"]) {
+        const link = document.createElement("link");
+        link.rel = "preload";
+        link.as = "font";
+        link.type = "font/woff2";
+        link.crossOrigin = "anonymous";
+        link.href = at[1] + f;
+        document.head.append(link);
+      }
+    }
   }
   // the widths of the two columns the person dragged (main.js: leftW, rightW; the same bounds and the same "272 is the default,
   // not a chosen width" rule): with them in CSS from the first frame the list does not narrow under the reader once main.js runs

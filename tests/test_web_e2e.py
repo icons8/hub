@@ -29073,6 +29073,211 @@ class CleanTheme(PageInChrome):
                     self.assertGreater(title, 0)
                     self.assertTrue(scrolls, f"{look}: the column must scroll, not squeeze its rows")
 
+    # what a reader sees while a chat opens, frame by frame: a sample after every painted frame (the message runs once the frame's
+    # callbacks and paint are done, so a state the page fixes within the same frame is not counted) — the composer card's height,
+    # the feed's scroll position against its end — and the layout shifts the browser itself reports, with the nodes that moved
+    PAINTED = ("window.__painted = []; window.__shifts = []; { const ch = new MessageChannel(); ch.port1.onmessage = () => {"
+               " const f = document.querySelector('main .feed'), c = document.querySelector('form.composer'), r = (n) => n && n.getBoundingClientRect();"
+               " window.__painted.push({ composer: c ? Math.round(r(c).height) : null, rows: f ? f.querySelectorAll(':scope > .feed-inner > *').length : 0,"
+               " top: f ? Math.round(f.scrollTop) : null, gap: f ? Math.round(f.scrollHeight - f.scrollTop - f.clientHeight) : null,"
+               " height: f ? f.scrollHeight : null, last: f && f.firstElementChild && f.firstElementChild.lastElementChild"
+               " ? Math.round(r(f.firstElementChild.lastElementChild).top) : null }); };"
+               " const raf = window.requestAnimationFrame.bind(window), tick = () => { ch.port2.postMessage(0); raf(tick); }; raf(tick); }"
+               " try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__shifts.push({ v: e.value,"
+               " nodes: (e.sources || []).map((x) => (x.node && x.node.nodeType === 1 ? x.node : x.node && x.node.parentElement)"
+               " ? (x.node.nodeType === 1 ? x.node : x.node.parentElement).className : '') }); }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {}")
+
+    # the page's frame callbacks come one frame late (a busy phone, a redraw made inside a frame): the theme's frame sweep then runs
+    # after the frame that drew the redraw — what the microtask work of the theme must not depend on
+    LATE_SWEEP = "{ const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (cb) => raf(() => raf(cb)); }"
+
+    def test_the_phone_apps_composer_is_at_rest_in_the_first_frame_it_is_drawn(self):
+        # the owner (10.12): everything jumps for a second or two when a chat opens in the app. One of the jumps: the card was drawn
+        # whole (the tab, the model row — 44 px more) and folded to its one row a frame later, under the feed pinned to its end.
+        # The dock the core puts in takes the rest in the same microtask, so no frame is drawn with the whole card
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w/proj", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.result", "a", text="ok", context=1000)
+        local = {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}}
+        go = {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None}
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"safe": {"bottom": 34}}, {"go": "about:blank"}, local,
+                        {**go, "init": self.AS_APP + ";" + self.PAINTED + ";" + self.LATE_SWEEP},
+                        {"until": "!!document.querySelector('.dock-inner.clean-rest')", "ms": 8000}, {"sleep": 500},
+                        {"eval": "JSON.stringify({ frames: window.__painted.filter((p) => p.composer !== null).map((p) => p.composer),"
+                                 " shifts: window.__shifts.filter((s) => s.nodes.some((n) => /composer|dock/.test(n))) })"},
+                        {"touch": False})
+        seen = json.loads(got[-2]["eval"])
+        self.assertTrue(seen["frames"], seen)
+        self.assertEqual(len(set(seen["frames"])), 1, f"the card changed its height between frames: {seen['frames']}")
+        self.assertEqual(seen["shifts"], [], "the browser reports the card moving")
+
+    def test_clean_asks_for_its_fonts_from_the_head_so_a_chat_is_not_laid_out_twice(self):
+        # the owner (10.12): everything jumps when a chat opens in the app. One of the jumps: the fonts of Clean were asked for by
+        # the CSS only when the first text was laid out; the rows stood in the fallback face and were drawn again in Geist when
+        # the font came (font-display: swap) — every letter changed shape, some lines re-wrapped, after the chat was on screen. With Clean chosen first-paint.js preloads them (the
+        # same addresses the stylesheets resolve to: one request each); another look asks for none of them
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w/proj", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        fonts = ("JSON.stringify({ links: [...document.querySelectorAll('link[rel=preload][as=font]')].map((l) => l.getAttribute('href').split('/').pop()),"
+                 " asked: performance.getEntriesByType('resource').filter((r) => /GeistVariable|lora-700|geist-mono-latin/.test(r.name))"
+                 ".map((r) => r.name.split('/').pop() + ':' + r.initiatorType) })")
+        for look in ("clean-light", "classic"):
+            with self.subTest(look=look):
+                got = self.page({"size": [390, 741]}, {"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None},
+                                {"until": "!!document.querySelector('main .head')", "ms": 8000}, {"sleep": 500}, {"eval": fonts})
+                seen = json.loads(got[-1]["eval"])
+                if look == "classic":
+                    self.assertEqual(seen["links"], [], "another look has no use for Clean's fonts")
+                    continue
+                self.assertEqual(sorted(seen["links"]), ["GeistVariable.woff2", "lora-700-latin.woff2"],
+                                 "only the fonts of every chat: not the cyrillic cut, not the mono")
+                self.assertEqual(sorted(seen["asked"]), sorted(f"{n}:link" for n in seen["links"]),
+                                 "each font is one request, made by the head's link and not again by the CSS")
+
+    def test_a_chat_opens_with_the_boxes_of_its_pictures_already_their_size(self):
+        # the owner (10.12): a chat opened in the app jumps — the last message with ten pictures grew 630 px as they loaded, under a feed
+        # pinned to its end: an <img> with no size is 0 high until its file arrives. The core's rows carry w and h; the page keeps the box
+        # — the picture's own proportion, in every place a picture is shown (a message's attachments, a file sent to the owner), a
+        # portrait included: not the widest the place allows with the height cut (a 300 x 900 shown 180 x 120, stretched)
+        import struct
+        import zlib
+
+        def png(w, h):
+            def chunk(kind, body):
+                return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+            raw = b"".join(b"\0" + b"\x80\x40\xc0" * w for _ in range(h))
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w/proj", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.result", "a", text="ok")   # idle: the session takes the words at once
+        folder = os.path.join(self.state, "attachments", "m1")
+        os.makedirs(folder)
+        shapes = {"wide": (360, 90), "tall": (300, 900), "photo": (1200, 1600)}   # a message's pictures: a 4:1, a 1:3, a 3:4
+        sent = {"sent-wide": (400, 100), "sent-tall": (360, 720)}   # sent to the owner
+        files = {name: os.path.join(folder if name in shapes else self.state, name + ".png") for name in (*shapes, *sent)}
+        for name, (w, h) in {**shapes, **sent}.items():
+            with open(files[name], "wb") as f:
+                f.write(png(w, h))
+        for name in sent:
+            self.ev("owner.file", None, path=files[name], caption="", channel="session", owner=False, sender="a")
+        said = self.j.append("message.received", None, {"to": "a", "text": "look", "channel": "web", "owner": True, "attachments": [
+            {"path": files[n], "name": n + ".png", "mime": "image/png", "size": os.path.getsize(files[n])} for n in shapes]})
+        self.ev("host.done", "a", do="type", message=f"m{said['seq']}", attempt=1, result="sent")
+        self.ev("turn.started", "a", marker=f"m{said['seq']}")   # the session took the words: a row of the feed, not of the queue
+        self.ev("turn.result", "a", text="seen")
+        # the box of each picture at the moment it comes into the page (the observer's callback runs before its file can arrive)
+        # and the box it has once loaded
+        name = "decodeURIComponent((img.currentSrc || img.src).split('path=')[1].split('&')[0]).split('/').pop().replace('.png', '')"
+        watch = ("window.__boxes = new Map(); new MutationObserver((list) => { for (const r of list) for (const n of r.addedNodes) {"
+                 " for (const img of (n.nodeType === 1 ? n.querySelectorAll('.attach-list img') : [])) if (!window.__boxes.has(" + name + "))"
+                 " { const r = img.getBoundingClientRect(); window.__boxes.set(" + name + ", [Math.round(r.width), Math.round(r.height)]); } } })"
+                 ".observe(document, { childList: true, subtree: true });")
+        done = ("JSON.stringify([...document.querySelectorAll('.attach-list img')].map((img) => { const r = img.getBoundingClientRect();"
+                " return { name: " + name + ", complete: img.complete, first: window.__boxes.get(" + name + "),"
+                " last: [Math.round(r.width), Math.round(r.height)] }; }))")
+        for look in ("clean-light", "classic"):
+            with self.subTest(look=look):
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None, "init": self.AS_APP + ";" + watch},
+                                {"until": "[...document.querySelectorAll('.attach-list img')].length === 5 && "
+                                          "[...document.querySelectorAll('.attach-list img')].every((i) => i.complete && i.naturalWidth)", "ms": 8000},
+                                {"eval": done}, {"touch": False})
+                imgs = {i["name"]: i for i in json.loads(got[-2]["eval"])}
+                self.assertEqual(sorted(imgs), sorted([*shapes, *sent]), imgs)
+                for name, (w, h) in {**shapes, **sent}.items():
+                    img = imgs[name]
+                    self.assertTrue(img["complete"], img)
+                    self.assertEqual(img["first"], img["last"], f"{look}: the box changed when the file came: {img}")
+                    self.assertAlmostEqual(img["last"][0] / img["last"][1], w / h, delta=w / h * 0.03,
+                                           msg=f"{look}: the picture is shown out of its proportion: {img}")
+                # exactly what the place allows: 180 x 120 in a message, 480 x 320 sent to the owner
+                self.assertEqual(imgs["tall"]["last"], [40, 120])
+                self.assertEqual(imgs["photo"]["last"], [90, 120])
+                self.assertEqual(imgs["wide"]["last"], [180, 45])
+                self.assertEqual(imgs["sent-tall"]["last"], [160, 320])
+
+    def test_a_video_keeps_its_shape_before_its_metadata_is_in(self):
+        # the same jump as with pictures: a <video> without a size is 300 x 150 until its header is read, then takes the clip's own
+        # shape (a row grew 140 px under a feed pinned to its end). The core's row carries the clip's size (the movie box of the file)
+        # and the page keeps the box in its proportion — wide or portrait, a sent file and the owner's own screen recording
+        import struct
+
+        def box(kind, body):
+            return struct.pack(">I", len(body) + 8) + kind + body
+
+        def clip(path, w, h):
+            matrix = struct.pack(">9I", 0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)
+            tkhd = box(b"tkhd", b"\0" * 4 + b"\0" * 20 + b"\0" * 16 + matrix + struct.pack(">II", w << 16, h << 16))
+            with open(path, "wb") as f:   # not playable: the box is what the page knows before any of it is read
+                f.write(box(b"ftyp", b"isom\0\0\0\0") + box(b"moov", box(b"trak", tkhd)) + box(b"mdat", b"\0" * 100))
+            return path
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w/proj", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.result", "a", text="ok")
+        for name, (w, h) in (("wide", (800, 200)), ("tall", (540, 960))):
+            self.ev("owner.file", None, path=clip(os.path.join(self.state, name + ".mp4"), w, h), caption="", channel="session",
+                    owner=False, sender="a")
+        folder = os.path.join(self.state, "attachments", "m1")
+        os.makedirs(folder)
+        cast = clip(os.path.join(folder, "screencast-x1.mp4"), 540, 960)
+        said = self.j.append("message.received", None, {"to": "a", "text": "", "channel": "web", "owner": True, "attachments": [
+            {"path": cast, "name": "screencast-x1.mp4", "mime": "video/mp4", "size": os.path.getsize(cast)}]})
+        self.ev("host.done", "a", do="type", message=f"m{said['seq']}", attempt=1, result="sent")
+        self.ev("turn.started", "a", marker=f"m{said['seq']}")
+        self.ev("turn.result", "a", text="seen")
+        shapes = ("JSON.stringify([...document.querySelectorAll('.sent-video')].map((v) => { const r = v.getBoundingClientRect();"
+                  " return { cast: !!v.closest('.cast'), box: [Math.round(r.width), Math.round(r.height)] }; }))")
+        for look in ("clean-light", "classic"):
+            with self.subTest(look=look):
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None, "init": self.AS_APP},
+                                {"until": "document.querySelectorAll('.sent-video').length === 3", "ms": 8000}, {"eval": shapes}, {"touch": False})
+                videos = json.loads(got[-2]["eval"])
+                sent = [v["box"] for v in videos if not v["cast"]]
+                self.assertEqual(len(sent), 2, videos)
+                for (w, h), (bw, bh) in zip(sorted([(800, 200), (540, 960)], key=lambda s: s[0] / s[1]), sorted(sent, key=lambda b: b[0] / b[1])):
+                    self.assertAlmostEqual(bw / bh, w / h, delta=w / h * 0.03, msg=f"{look}: a sent video out of its proportion: {videos}")
+                self.assertIn([236, 420], sent, "a portrait video is as narrow as its proportion says, at the tallest the place allows")
+                self.assertEqual([v["box"] for v in videos if v["cast"]], [[180, 320]], f"{look}: the screen recording in the owner's words")
+
+    def test_the_feeds_of_the_last_ten_chats_stay_in_the_pages_memory_and_open_at_once(self):
+        # the owner (10.12): everything jumps when a chat opens in the app; a chat looked at a moment ago must come back as it was. The
+        # page keeps the feeds of the last ten chats it showed — in its memory only, never in the browser's storage — and asks the core
+        # only for what changed since (nothing, when nothing did); the chat unseen for the longest goes when an eleventh is
+        # opened, and opens as a first time, with the whole feed
+        names = [f"s{n:02d}" for n in range(12)]
+        for n in names:
+            self.ev("session.requested", n, session_id=f"id-{n}", cwd="/w/proj", channel="cli", owner=True)
+            self.ev("session.started", n, session_id=f"id-{n}")
+            self.ev("session.said", n, text=f"feed of {n}")
+        spy = ("window.__asked = []; const f = window.fetch; window.fetch = function (u, ...a) { const s = String(u);"
+               " if (s.includes('/api/timeline?')) window.__asked.push(new URL(s, location.href).searchParams.get('session') + ':' +"
+               " new URL(s, location.href).searchParams.get('since')); return f.call(this, u, ...a); };")
+        def open_(n):
+            return [{"eval": f"location.hash = '#/s/{n}'; 1"},
+                    {"until": f"(document.querySelector('main .feed')?.innerText || '').includes('feed of {n}') && "
+                              f"!document.querySelector('main .feed-loading')", "ms": 8000}]
+        # a feed let go takes with it what the page built on it: the earlier rows loaded by scrolling up (main.js `older`), which would
+        # no longer join up with the feed fetched anew — S.trimmed is what drops them
+        watch = ("import('/static/js/state.js').then((m) => { const f = m.S.trimmed; window.__trimmed = [];"
+                 " m.S.trimmed = (n) => { window.__trimmed.push(n); return f(n); }; }); 1")
+        steps = [{"until": "!!document.querySelector('main .head')", "ms": 8000}, {"eval": watch}, {"sleep": 200}]
+        for n in names:
+            steps += open_(n)
+        steps += [{"eval": "window.__trimmed.join(' ')"}, {"eval": "window.__asked.length = 0; 1"}, *open_("s02"), {"sleep": 400},
+                  {"eval": "window.__asked.join(' ')"}, {"eval": "window.__asked.length = 0; 1"}, *open_("s00"), {"sleep": 400},
+                  {"eval": "window.__asked.join(' ')"}]
+        got = self.page({"size": [390, 741]}, {"go": "about:blank"},
+                        {"go": f"http://127.0.0.1:{self.port}/#/s/s00", "look": None, "init": spy}, *steps)
+        trimmed, kept, gone = got[-11]["eval"], got[-6]["eval"], got[-1]["eval"]
+        self.assertEqual(sorted(trimmed.split()), ["s00", "s01"], "the two chats let go drop their loaded earlier rows too")
+        self.assertNotIn("s02:0", kept.split(), "a chat among the last ten comes back from the page's memory, not with the whole feed")
+        self.assertIn("s00:0", gone.split(), "the chat unseen for the longest was let go: it opens with the whole feed")
+
     # the composer card in numbers: at rest or not, its box, «+», the mic or send, the tokens tab, the model, the red dot on «+»
     COMPOSER_CARD = ("(() => { const d = document.querySelector('.dock-inner'), f = d.querySelector('form.composer');"
             " const box = (q) => { const e = d.querySelector(q); if (!e || !e.getClientRects().length) return null;"

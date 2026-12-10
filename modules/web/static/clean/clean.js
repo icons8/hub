@@ -981,6 +981,7 @@ export default function register(hub, core = {}) {
     const strip = document.querySelector(".strip-host > .strip > .strip-row"), board = document.querySelector("main > .boards-body");
     if (strip) queuePlate();
     if (board) boardRecap();
+    rest.early();   // a dock just put in is at rest before the first frame, not a frame later (rest.js)
     if (strip || board) early.takeRecords();   // its own edits: the sweep still comes for the core's changes, as before
   });
   early.observe(document.body, { childList: true, subtree: true });

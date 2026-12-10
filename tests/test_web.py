@@ -2104,6 +2104,39 @@ class WebTest(unittest.TestCase):
         note = attachments_note(ev["data"]["attachments"])
         self.assertIn(f"- [Image #1] {meta['path']} (image.png,", note)
 
+    def test_the_feed_answers_carry_the_size_of_the_pictures_they_show(self):
+        # the owner (10.12): a chat opened in the phone app jumps — a message with ten pictures grew 630 px as they loaded, under a
+        # feed pinned to its end. The core's rows say how big each picture is (w, h from the file's head), so the page keeps the box
+        import struct
+        import zlib
+
+        def png(w, h):
+            def chunk(kind, body):
+                return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+            return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IEND", b"")
+        self.seed()
+        d = tempfile.mkdtemp(prefix="sized-")
+        self.addCleanup(platforms.current.rmtree, d)
+        stray = os.path.join(d, "stray.png")   # named by a row, but not among the attachments and never sent to the owner: not the page's to show
+        mine = os.path.join(self.state, "attachments", "m1", "mine.png")
+        os.makedirs(os.path.dirname(mine))
+        sent = os.path.join(d, "sent.png")
+        for p, (w, h) in ((sent, (864, 204)), (mine, (250, 822)), (stray, (9, 9))):
+            with open(p, "wb") as f:
+                f.write(png(w, h))
+        self.j.append("owner.file", None, {"path": sent, "caption": "", "channel": "session", "owner": False, "sender": "a"})
+        self.j.append("message.received", "a", {"to": "a", "text": "look", "owner": True, "src": "web", "id": "m1",
+                                                "attachments": [{"path": mine, "name": "mine.png", "mime": "image/png", "size": 70},
+                                                              {"path": stray, "name": "stray.png", "mime": "image/png", "size": 70}]})
+        self.settle()
+        rows = json.loads(self.req("GET", "/api/timeline?session=a")[1])["items"]
+        file_row = next(it for it in rows if it.get("kind") == "file")
+        self.assertEqual((file_row["w"], file_row["h"]), (864, 204))
+        message = next(it for it in rows if it.get("attachments"))
+        self.assertEqual([(f.get("w"), f.get("h")) for f in message["attachments"]], [(250, 822), (None, None)])
+        past = json.loads(self.req("GET", "/api/history?session=a&before=1000000&n=50")[1])["items"]
+        self.assertEqual(sorted((it["w"], it["h"]) for it in past if it.get("kind") == "file"), [(864, 204)])
+
     def test_answer_question(self):
         self.seed()
         q = {"questions": [{"question": "Which?", "options": [{"label": "A"}, {"label": "B"}]}]}

@@ -204,14 +204,14 @@ function player(it) {
     players.set(k, v);
     if (players.size > 50) players.delete(players.keys().next().value);
   }
-  return v;
+  return sized(v, it);   // on every call: a player kept from before the size was known gets its box now
 }
 
 // a screen recording in the owner's words (js/cast.js): the player and under it "Screen recording · 0:05".
 // The length comes from the apps' note; without one — from the video itself once its metadata is in
 function castBlock(c, seq) {
   const box = el("div", "cast");
-  const v = player({ seq, path: c.video.path, name: t("web.feed.screencast") });   // by the message: one file in two messages is two players
+  const v = player({ seq, path: c.video.path, name: t("web.feed.screencast"), w: c.video.w, h: c.video.h });   // by the message: one file in two messages is two players
   const cap = el("div", "cast-caption");
   const say = (s) => { cap.textContent = Number.isFinite(s) && s > 0 ? t("web.feed.screencast_length", { time: castClock(s) }) : t("web.feed.screencast"); };
   say(c.seconds);
@@ -344,6 +344,19 @@ function pasteTile(a, f) {
 // points it at the file — the browser keeps the preview on screen until the file is in, so nothing blinks or jumps. A
 // bubble's node no row took (refused, never shown) is let go a minute after the bubble was last drawn
 const sendingPics = new Map(), PIC_KEEP = 60000;   // path → {img, at}
+// the picture's or video's size as the core read it from the file (`w`, `h` of a sent file and of an attachment): with it the
+// box is kept before the file arrives — an <img> without a size is 0 high until it loads, and every picture of a chat opened
+// at its end pushed the rows under the reader's eyes. Not the width and height attributes (they would stretch a portrait to
+// the widest the container allows, then cut its height): the width is worked out in CSS from the ratio (.boxed, feed.css).
+// Safe to call again on a node kept from before the size was known
+const sized = (node, o) => {
+  if (!node.classList.contains("boxed") && Number.isInteger(o?.w) && Number.isInteger(o?.h) && o.w > 0 && o.h > 0) {
+    node.style.setProperty("--w", o.w + "px");
+    node.style.setProperty("--ar", String(o.w / o.h));
+    node.classList.add("boxed");
+  }
+  return node;
+};
 export function attachList(files, ver) {
   // the paste cards go first, in a row of their own; the other files (lines and pictures) start a line under them, as on a
   // phone: beside the cards a file line stuck to their top
@@ -355,7 +368,7 @@ export function attachList(files, ver) {
     a.rel = "noopener";
     if (pastedFile(f)) pasteTile(a, f);
     else if (String(f.mime || "").startsWith("image/")) {
-      a.append(pic("att:" + f.path, ver, () => {
+      a.append(sized(pic("att:" + f.path, ver, () => {
         const img = sendingPics.get(f.path)?.img || el("img");   // a bubble's own one, every time it is built
         sendingPics.delete(f.path);
         if (f.preview) {
@@ -366,7 +379,7 @@ export function attachList(files, ver) {
         if (!f.preview) img.src = a.href; else if (!img.src) img.src = f.preview;
         img.alt = f.name || t("web.feed.image");
         return img;
-      }));
+      }), f));
     } else {
       a.append(icon("attach"), document.createTextNode(`${f.name}, ${kb(f.size || 0)}`));
     }
@@ -1096,7 +1109,7 @@ const KINDS = {
       a.rel = "noopener";
     }
     if (it.image) {
-      const img = pic("sent:" + it.path, it.seq, () => {
+      const img = sized(pic("sent:" + it.path, it.seq, () => {
         const img = el("img");
         picture(img, it.path, it.seq);
         // open it large from wherever it loaded; the link is the one where the node is now
@@ -1104,7 +1117,7 @@ const KINDS = {
         img.alt = it.caption || it.name;
         img.loading = "lazy";
         return img;
-      });
+      }), it);
       if (img.complete && img.currentSrc) a.href = img.currentSrc;
       a.append(img);
     } else a.append(icon("attach"), document.createTextNode(it.name));
