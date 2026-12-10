@@ -30,13 +30,14 @@ html.th-clean {
   --c-ring: color-mix(in oklch, var(--foreground) 55%, transparent);     /* keyboard focus ring: gray, 3:1 against the background */
   --c-t1: light-dark(rgb(0 0 0 / 0.90), rgb(255 255 255 / 0.90));        /* text */
   --c-t2: light-dark(rgb(0 0 0 / 0.55), rgb(255 255 255 / 0.60));        /* secondary */
-  --c-t3: light-dark(rgb(0 0 0 / 0.28), rgb(255 255 255 / 0.30));        /* only times, "·" separators and unavailable content (2:1 against the background: whatever people read is t2) */
+  --c-t3: light-dark(rgb(0 0 0 / 0.28), rgb(255 255 255 / 0.30));        /* "·" separators and unavailable content, and the times through --c-meta (2:1 against the background: whatever people read is t2) */
   --c-preview: light-dark(rgb(0 0 0 / 0.55), rgb(255 255 255 / 0.50));   /* message preview in the "Detailed" list: ≥4.5:1 against the background, the card and in dark (in light the theme cannot go lighter: 50% gives 3.9:1) */
   --c-ink: light-dark(#000, #fff);                                         /* the "working" dots: this color with transparency */
   --c-alert: light-dark(#c92a2a, #cf3a3a);   /* red fill with white text: 5.5:1 in light, 4.9:1 in dark */
   --c-alert-tint: light-dark(rgb(201 42 42 / 0.07), rgb(207 58 58 / 0.07));   /* the header of a "waits for you" card */
   --c-alert-soft: light-dark(rgb(201 42 42 / 0.12), rgb(207 58 58 / 0.20)); --c-alert-soft-hover: light-dark(rgb(201 42 42 / 0.18), rgb(207 58 58 / 0.28));   /* Danger and red badges: a soft red plate, red text */
   --c-free: light-dark(#1fb141, #4cd46a); --c-free-bg: light-dark(rgb(31 177 65 / 0.10), rgb(76 212 106 / 0.16));   /* soft plates by alpha: not grey on a tinted background */
+  --c-meta: var(--c-t3); --c-free-t: var(--c-free);   /* the time of a message and the "idle" word of the header: as the two above on a computer, darker on a phone (the block after this one) */
   --c-eco: light-dark(#876200, #ffd60a);   /* the "saving mode" yellow in the usage block: dark ochre on light (4.5:1+), bright yellow on dark */
   --c-warn-bar: light-dark(#d35d00, var(--warning));   /* the 80–95% orange of the usage block: on light --warning (#ec6e0e) gives 2.7:1 to the panel, this one 3.5:1 */
   --c-star: light-dark(#e5a100, #f2b33d);   /* the GitHub star's yellow: the star in the "Star on GitHub" card */
@@ -51,6 +52,12 @@ html.th-clean {
   --radius: 8px; --radius-xs: 6px; --radius-lg: 12px; --radius-xl: 16px;
   --shadow-plate: none;
   --shadow-lift: 0 2px 4px light-dark(#18181b0a, #0000004d), 0 8px 20px -8px light-dark(#18181b1f, #00000080);
+}
+/* a phone is read outside, in the sun: the time of a message 3:1 and better on every plate it stands on (light .43 black: 3.15 over the
+   white card, 3.10 over your own bubble, which is 5.5% black; dark .42 white: 4.04 over black, 3.81 over the bubble), the header's
+   "idle" 3.6:1 on its plate in light (#168a33), in dark --c-free as it was (6.4:1+). Slightly darker, not t2: the time stays quiet */
+@media (max-width: 760px) {
+  html.th-clean { --c-meta: light-dark(rgb(0 0 0 / 0.43), rgb(255 255 255 / 0.42)); --c-free-t: light-dark(#168a33, #4cd46a); }
 }
 html.th-clean body { font-variant-numeric: normal; letter-spacing: 0; }
 html.th-clean .app { --left-w: var(--saved-left-w, 272px); --gap: 8px; }
@@ -678,7 +685,7 @@ html.th-clean main > .head .chips { gap: 6px; min-width: 0; overflow: hidden; }
 html.th-clean main > .head :is(.pill, .chip) { height: calc(16px * var(--c-rel)); min-height: 0; display: inline-flex; align-items: center; padding: 0 4px; border: 0;
   border-radius: 4px; font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); box-shadow: none; white-space: nowrap; }
 html.th-clean main > .head .pill { color: var(--c-t2); background: var(--c-fill); }   /* sleeping, closed — Neutral Subtle */
-html.th-clean main > .head .pill:is([data-s="idle"], .idle, .free) { color: var(--c-free); background: var(--c-free-bg); }
+html.th-clean main > .head .pill:is([data-s="idle"], .idle, .free) { color: var(--c-free-t); background: var(--c-free-bg); }
 html.th-clean main > .head .pill:is([data-s="busy"], [data-s="starting"]) { color: var(--c-busy); background: var(--c-busy-bg); }
 html.th-clean main > .head .pill:is([data-s="dialog"], [data-s="failed"]) { color: #fff; background: var(--c-alert); }
 /* paused by a limit — "Paused" instead of "idle" (clean.js pauseMarks); Neutral Subtle, as sleeping: it neither works nor is free.
@@ -966,7 +973,7 @@ html.th-clean :is(.byline .av, .row > .g > .clean-av)[data-clean-dir] { display:
 html.th-clean :is(.byline .av, .row > .g > .clean-av)[data-clean-dir]::before { content: ""; width: 20px; height: 20px; background: var(--c-t2);
   -webkit-mask: url("compass.svg") center / contain no-repeat; mask: url("compass.svg") center / contain no-repeat; }
 html.th-clean .byline:is([data-clean="core"], [data-clean-owner]) > b::first-letter { text-transform: uppercase; }   /* "Core" and "Owner", like "Hub" and "Schedule" */
-html.th-clean .row .meta { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; color: var(--c-t3); }
+html.th-clean .row .meta { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; color: var(--c-meta); }
 html.th-clean .row.out > .b:has(> .byline) > .meta { align-self: center; }
 /* "Reply" — one place and one look for all messages: a quiet 24 button with a 16 icon on the right of the name line, on hover
    over the message and from the keyboard; no backing or shadow, a backing only under the cursor (like the buttons above a message in Slack).
@@ -1122,7 +1129,7 @@ html.th-clean .row.out.err > .g::before { content: ""; width: 16px; height: 16px
 html.th-clean .row.from { grid-template-columns: 32px minmax(0, 1fr); }
 html.th-clean .row.from > .g { display: block; }
 html.th-clean .row.from > .b { border-inline-start: 0; padding-inline-start: 0; }
-html.th-clean :is(.row.from > .b, .reply-box) > .meta { margin-bottom: 2px; font: 400 var(--c-fs-s)/var(--c-lh) var(--font); color: var(--c-t3); }
+html.th-clean :is(.row.from > .b, .reply-box) > .meta { margin-bottom: 2px; font: 400 var(--c-fs-s)/var(--c-lh) var(--font); color: var(--c-meta); }
 html.th-clean .row.from > .b > .meta > .byline { font: 500 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); vertical-align: top; }
 /* "hub-dev replied to your message" in the hub's feed: the avatar of the session that replied instead of ●, no green edge */
 html.th-clean .reply-box { border-inline-start: 0; padding-inline-start: 0; gap: 0; }
