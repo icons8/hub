@@ -60,9 +60,10 @@ export function rowGestures({ platform, open, askRemove, choose, selecting }) {
       }
       if (g.ax !== "x") return;
       g.off = offset(dx, g.open);
-      // the speed over the last SPAN ms, not the last move: a finger trembles as it lets go
+      // the speed over the moves of the last SPAN ms, not the last move alone: a finger trembles as it lets go. Only
+      // moves that young count, so a pause is not part of a flick after it; with one move left, its own step decides
       g.trail.push({ x: e.clientX, t: e.timeStamp });
-      while (g.trail.length > 2 && e.timeStamp - g.trail[1].t >= SPAN) g.trail.shift();
+      while (g.trail.length > 2 && e.timeStamp - g.trail[0].t > SPAN) g.trail.shift();
       const first = g.trail[0];
       g.speed = (e.clientX - first.x) / Math.max(1, e.timeStamp - first.t);
       face.style.transform = `translateX(${g.off}px)`;

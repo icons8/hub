@@ -195,3 +195,17 @@ test("iOS: a finger's tremble as it lets go (5 px back in 8 ms) does not close t
   face.fire("pointerup", { clientX: 185, clientY: 30 });
   assert.ok(l.row.a.li.classList.contains("open"));
 });
+
+test("iOS: a flick to the right after a pause closes the row (the pause is not part of the speed)", () => {
+  for (const pause of [120, 300]) {
+    const l = list("ios");
+    const face = l.row.a.face;
+    face.fire("pointerdown", { clientX: 300, clientY: 30 });
+    for (let i = 1; i <= 6; i++) { mock.timers.tick(16); face.fire("pointermove", { clientX: 300 - (250 * i) / 6, clientY: 30 }); }
+    mock.timers.tick(pause);
+    for (let i = 1; i <= 5; i++) { mock.timers.tick(12); face.fire("pointermove", { clientX: 50 + 20 * i, clientY: 30 }); }
+    face.fire("pointerup", { clientX: 150, clientY: 30 });
+    assert.ok(!l.row.a.li.classList.contains("open"), `paused ${pause} ms`);
+    assert.deepEqual(l.did, [], `paused ${pause} ms: nothing asked`);
+  }
+});
