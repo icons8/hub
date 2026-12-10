@@ -52,3 +52,21 @@ test("the tokens tab over the field is the field color in dark and the old fill 
     assert.doesNotMatch(body, /var\(--c-fill\)/);
   }
 });
+
+test("the field has no rim in dark: focus, flash and drag edges go through a token that is transparent there", () => {
+  const edge = /--c-field-edge: light-dark\(var\(--c-line-strong\), transparent\)/.exec(css);
+  assert.ok(edge, "--c-field-edge is the grey frame in light and transparent in dark");
+  const states = [...css.matchAll(/^[ \t]*html\.th-clean form\.composer(?::focus-within|\.flash|\.dragging)\s*\{([^}]*)\}/gm)].map((m) => m[1]);
+  assert.equal(states.length, 3, "focus, flash and dragging rules");
+  for (const body of states) {
+    assert.match(body, /var\(--c-field-edge\)/);
+    assert.doesNotMatch(body, /var\(--c-line-strong\)/, "no light frame colour in the state rules");
+    assert.doesNotMatch(body, /inset/, "no inset highlight");
+  }
+});
+
+test("no composer rule outlines or insets the field with a light colour", () => {
+  const rules = [...css.matchAll(/^[ \t]*(html\.th-clean (?:form)?\.composer(?:[:.][\w-]+)*)\s*\{([^}]*)\}/gm)];
+  const bad = rules.filter(([, , body]) => /outline:\s*(?!none|0\b)/.test(body) || /box-shadow:[^;]*\binset\b/.test(body)).map(([, sel]) => sel);
+  assert.deepEqual(bad, []);
+});
