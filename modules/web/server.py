@@ -3649,6 +3649,8 @@ class Web:
                         page = web.history.newer(name, query_number(q, "after", 0), n, live, keep=keep, names=known)
                     else:
                         page = web.history.older(name, before, n, live, build=False, keep=keep, names=known)
+                    if isinstance(page.get("items"), list):
+                        attach.sized(page["items"])   # the pictures' sizes, as in /api/timeline
                     return self.send(200, json.dumps({**page, "files": True} if files else page, ensure_ascii=False))
                 if self.path.startswith("/api/history/search?"):  # text search in the feed's past (older than what is loaded)
                     q = parse_qs(urlparse(self.path).query)
@@ -3842,6 +3844,7 @@ class Web:
                     since = query_number(q, "since", 0)
                     with self.reading():  # the reader is modified in the journal polling thread
                         out = web.tail.reader.timeline(name, since, (q.get("epoch") or [""])[0])
+                    attach.sized(out["items"])   # the pictures' sizes: the page keeps their boxes before they load
                     return self.send(200, json.dumps(out, ensure_ascii=False))
                 if self.path == "/api/snapshot":
                     if httpd.gone(self.connection):   # waited for the GIL while the client left: a 6 MB snapshot with nobody to send it to

@@ -344,6 +344,13 @@ function pasteTile(a, f) {
 // points it at the file — the browser keeps the preview on screen until the file is in, so nothing blinks or jumps. A
 // bubble's node no row took (refused, never shown) is let go a minute after the bubble was last drawn
 const sendingPics = new Map(), PIC_KEEP = 60000;   // path → {img, at}
+// the picture's size as the core read it from the file (`w`, `h` of a sent image and of an attachment): with it the box is kept
+// before the file arrives — an <img> without a size is 0 high until it loads, and every picture of a chat opened at its end
+// pushed the rows under the reader's eyes (CSS: height auto, the attributes give only the ratio)
+const sized = (img, o) => {
+  if (Number.isInteger(o?.w) && Number.isInteger(o?.h) && o.w > 0 && o.h > 0) { img.setAttribute("width", o.w); img.setAttribute("height", o.h); }
+  return img;
+};
 export function attachList(files, ver) {
   // the paste cards go first, in a row of their own; the other files (lines and pictures) start a line under them, as on a
   // phone: beside the cards a file line stuck to their top
@@ -365,7 +372,7 @@ export function attachList(files, ver) {
         }
         if (!f.preview) img.src = a.href; else if (!img.src) img.src = f.preview;
         img.alt = f.name || t("web.feed.image");
-        return img;
+        return sized(img, f);
       }));
     } else {
       a.append(icon("attach"), document.createTextNode(`${f.name}, ${kb(f.size || 0)}`));
@@ -1103,7 +1110,7 @@ const KINDS = {
         img.addEventListener("load", () => { const a = img.closest("a"); if (a) a.href = img.currentSrc; });
         img.alt = it.caption || it.name;
         img.loading = "lazy";
-        return img;
+        return sized(img, it);
       });
       if (img.complete && img.currentSrc) a.href = img.currentSrc;
       a.append(img);

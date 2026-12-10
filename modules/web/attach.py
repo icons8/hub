@@ -69,3 +69,107 @@ def keep(state_dir, path, limit):
             shutil.rmtree(os.path.dirname(dst), ignore_errors=True)
         return None
     return dst
+
+
+# --- the size of an image in pixels, for the feed: a row that shows a picture says how big it is, so the page keeps the box
+# before the file arrives (an <img> with no size is 0 high until it loads: a chat opened at its end had its tail pushed up
+# by every picture that came in) ---
+_SIZES, SIZES_MAX, HEAD_MAX = {}, 4096, 512 * 1024   # path -> ((mtime_ns, size), (w, h) | None); how much of a file is read for a JPEG's frame
+
+
+def _dimensions(f):
+    """(width, height) from the head of an open image file — PNG, GIF, JPEG, WebP — or None."""
+    head = f.read(32)
+    if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+        return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        return int.from_bytes(head[6:8], "little"), int.from_bytes(head[8:10], "little")
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        kind = head[12:16]
+        if kind == b"VP8X":
+            return 1 + int.from_bytes(head[24:27], "little"), 1 + int.from_bytes(head[27:30], "little")
+        if kind == b"VP8L" and head[20] == 0x2F:
+            bits = int.from_bytes(head[21:25], "little")
+            return 1 + (bits & 0x3FFF), 1 + ((bits >> 14) & 0x3FFF)
+        if kind == b"VP8 " and head[23:26] == b"\x9d\x01\x2a":
+            return int.from_bytes(head[26:28], "little") & 0x3FFF, int.from_bytes(head[28:30], "little") & 0x3FFF
+        return None
+    if head[:2] == b"\xff\xd8":   # JPEG: segments up to the frame header (SOF0-SOF15 but DHT, JPG, DAC)
+        f.seek(2)
+        data = f.read(HEAD_MAX)
+        i, turned = 0, False
+        while i + 4 <= len(data):
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            if marker == 0xFF:
+                i += 1
+            elif marker in (0x01, 0xD8) or 0xD0 <= marker <= 0xD7:
+                i += 2
+            elif 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                if i + 9 > len(data):
+                    return None
+                w, h = int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
+                return (h, w) if turned else (w, h)   # a photo taken sideways is shown turned: the browser applies the EXIF mark
+            else:
+                end = i + 2 + int.from_bytes(data[i + 2:i + 4], "big")
+                if marker == 0xE1 and data[i + 4:i + 10] == b"Exif\0\0":
+                    turned = _turned(data[i + 10:end])
+                i = end
+    return None
+
+
+def _turned(tiff):
+    """Whether the EXIF block (a TIFF) says the picture is shown turned a quarter (orientation 5-8)."""
+    try:
+        order = "little" if tiff[:2] == b"II" else "big"
+        at = int.from_bytes(tiff[4:8], order)
+        for n in range(int.from_bytes(tiff[at:at + 2], order)):
+            entry = tiff[at + 2 + 12 * n:at + 14 + 12 * n]
+            if int.from_bytes(entry[:2], order) == 0x0112:
+                return int.from_bytes(entry[8:10], order) in (5, 6, 7, 8)
+    except (ValueError, IndexError):
+        pass
+    return False
+
+
+def image_size(path):
+    """(width, height) of the image file at path, or None (not an image, not readable, a format not known here). Remembered by
+    the file's stat, so a row asked for on every poll costs one stat."""
+    try:
+        st = os.stat(path)
+        key = (st.st_mtime_ns, st.st_size)
+        got = _SIZES.get(path)
+        if got and got[0] == key:
+            return got[1]
+        with open(path, "rb") as f:
+            wh = _dimensions(f)
+    except (OSError, ValueError):
+        return None
+    if wh and not (0 < wh[0] <= 65535 and 0 < wh[1] <= 65535):
+        wh = None
+    if len(_SIZES) >= SIZES_MAX:
+        _SIZES.clear()
+    _SIZES[path] = (key, wh)
+    return wh
+
+
+def sized(items):
+    """Feed rows (the page's /api/timeline and /api/history answers) with `w` and `h` on a sent image and on every image of
+    a message's attachments. Rows are replaced, not edited: the lists may be the reader's own."""
+    for i, it in enumerate(items):
+        if not isinstance(it, dict):
+            continue
+        if it.get("kind") == "file" and it.get("image") and isinstance(it.get("path"), str):
+            wh = image_size(it["path"])
+            if wh:
+                items[i] = {**it, "w": wh[0], "h": wh[1]}
+        elif isinstance(it.get("attachments"), list) and it["attachments"]:
+            files = []
+            for f in it["attachments"]:
+                wh = image_size(f["path"]) if isinstance(f, dict) and str(f.get("mime") or "").startswith("image/") \
+                    and isinstance(f.get("path"), str) else None
+                files.append({**f, "w": wh[0], "h": wh[1]} if wh else f)
+            items[i] = {**it, "attachments": files}
+    return items
