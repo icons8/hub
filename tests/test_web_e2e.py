@@ -29174,6 +29174,27 @@ class CleanTheme(PageInChrome):
                 box = json.loads(sent[0])
                 self.assertEqual([box["x"], box["y"], box["w"], box["h"]], rect)
 
+    def test_in_the_phone_app_the_line_under_a_chats_header_stands_under_the_bar(self):
+        # the review of the one bar: a session with a line under its header (.head-meta: background work, a direction's
+        # board, a mini-hub's note) had the line in the bar's row — the name's column went to 0 and the name was drawn a
+        # letter a line (Classic; Clean hides the line). The line is a row of its own under the bar
+        name = "a-session-running-a-long-background-job"
+        self.ev("session.requested", name, session_id="s-bg", cwd="/w")
+        self.ev("session.started", name, session_id="s-bg")
+        self.j.append("session.background", name, {"id": "b1", "kind": "bash", "title": "tools/test.py"})
+        probe = ("JSON.stringify((() => { const h = document.querySelector('main > .head'), n = h.querySelector('.head-name > h2'),"
+                 " m = h.querySelector(':scope > .head-meta'), r = (e) => e.getBoundingClientRect();"
+                 " return { column: Math.round(r(n).width) >= 120, shown: !!m && getComputedStyle(m).display !== 'none',"
+                 " under: !m || getComputedStyle(m).display === 'none' || r(m).top >= r(h.querySelector(':scope > .head-name')).bottom - 1 }; })())")
+        for theme in ("classic", "clean"):
+            with self.subTest(theme=theme):
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/{name}", "look": None, "init": self.AS_APP_SWITCH},
+                                {"until": "!!document.querySelector('main > .head .head-name > h2')", "ms": 8000}, {"sleep": 300},
+                                {"eval": probe})
+                self.assertEqual(json.loads(got[-1]["eval"]), {"column": True, "shown": theme == "classic", "under": True}, got[-1])
+
     def test_the_image_viewer_closes_on_a_phone_in_clean(self):
         self.check_the_image_viewer_closes_on_a_phone(self.go("#/s/maps"), "maps")
 
