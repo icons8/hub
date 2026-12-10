@@ -28888,10 +28888,10 @@ class CleanTheme(PageInChrome):
             " magnifier: !!mag && mag.height > 0, row: Math.round(r('.search-row').height), list: Math.round(r('#list').top),"
             " focused: document.activeElement === f }; })())")
 
-    def fold_run(self, look, ua, *steps):
+    def fold_run(self, look, ua, *steps, opts=None):
         """The list of the app (or of a browser, ua None) in a look, 390 wide with a phone's safe area: the answers of FOLD at the
-        steps' `{"eval": FOLD}` in order."""
-        local = {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}}
+        steps' `{"eval": FOLD}` in order. `opts` — the look's options (localStorage hub.opt.core:<look>)"""
+        local = {"local": {"hub.theme": json.dumps({"id": f"core:{look}"}), f"hub.opt.core:{look}": json.dumps(opts or {})}}
         go = {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, **({"init": ua} if ua else {})}
         got = self.page({"size": [390, 844]}, {"safe": {"top": 47, "bottom": 34} if ua else None}, {"touch": True}, {"go": "about:blank"},
                         local, go, {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 8000}, {"sleep": 600}, *steps,
@@ -28921,6 +28921,20 @@ class CleanTheme(PageInChrome):
         self.assertEqual((browser["field"], browser["magnifier"], browser["row"]), (True, False, 60), browser)
         classic = self.fold_run("classic", self.AS_APP_SWITCH, {"eval": self.FOLD})[0]
         self.assertEqual((classic["field"], classic["magnifier"]), (True, False), classic)
+
+    def test_in_the_phone_app_clean_folds_the_search_row_while_a_session_waits_too(self):
+        # 10.12, seen in the review of a phone app PR: while a session waited for the owner, an empty band of 24 stood over
+        # "All | Now". Clean draws no "Waiting for you" pill in the search row (the red counter is on the session's row) unless
+        # its "Waiting for you square" is ticked; the pill is hidden by the theme's CSS then, not by its attribute, and the fold
+        # asked only the attribute, so the row kept its padding with nothing in it. Ticked, the square stands there and the row stays
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")
+        self.ev("permission.requested", "maps", request_id="r1", tool="Bash", input={"command": "ls"})
+        waits = {"until": "!document.getElementById('wpill').hidden", "ms": 8000}
+        plain = self.fold_run("clean", self.AS_APP_SWITCH, waits, {"eval": self.FOLD})[0]
+        self.assertEqual((plain["field"], plain["magnifier"], plain["row"]), (False, True, 0), plain)
+        boxed = self.fold_run("clean", self.AS_APP_SWITCH, waits, {"eval": self.FOLD}, opts={"waitbox": True})[0]
+        self.assertEqual((boxed["field"], boxed["magnifier"]), (False, True), boxed)
+        self.assertGreaterEqual(boxed["row"], 36, "the ticked square has no row to stand in")
 
     def test_in_the_phone_app_hubs_is_in_the_menu_only_for_a_window_that_takes_it(self):
         # the window drops its strip with the hub's name on a phone with one hub (mobile/ios HubWindow, mobile/android): the way to

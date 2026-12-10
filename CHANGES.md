@@ -100,6 +100,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean on a phone: the time of a message and the header's "idle" word are a step darker — the time reads 3:1 and better on
   the card and on your own bubble, in light and in dark, and "idle" is a deeper green on its plate in the light theme. A
   computer, Classic and the dark theme's green are unchanged. Nothing to enable: reload the page — thanks: @kalimullin (PR #111)
+- Clean in the phone app: no empty band of 24 over "All | Now" while a session waits for you. The folded search row kept its
+  room for the "Waiting for you" pill, which Clean does not show there unless "Waiting for you square" is ticked. Nothing to
+  enable: reload the page — thanks: @kalimullin
 - The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
   chips under it; the hub's name with ▾ heads the list and opens the app's menu of hubs and "Add a hub". The app's own strip
   goes once both the hub and the app are updated (iOS 17.4 and later; Android with the WebView's message listener); with an
