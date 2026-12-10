@@ -219,6 +219,23 @@ test("a field that has the focus again when the window of a tap is over keeps th
   assert.ok(!resting(w.dock));
 });
 
+test("typing in another field of the page (a search) does not make the card look again; typing in its own field does", () => {
+  const w = page();
+  w.dock = dock();
+  const rest = mountRest(() => true);
+  rest.hook();
+  let looks = 0;
+  const was = document.querySelector;
+  document.querySelector = (s) => { if (s === ".dock-inner") looks++; return was(s); };
+  w.fire("input", node("search", { is: ["#search"] }));
+  assert.equal(looks, 0, "a key in the search field: the card is not looked at");
+  w.fire("input", w.dock.ta);
+  assert.ok(looks > 0, "a key in the card's own field: it is");
+  w.dock.ta.value = "hi";
+  w.fire("input", w.dock.ta);
+  assert.ok(!resting(w.dock), "and the text holds the card open");
+});
+
 test("without anchor positioning, outside the app or in a wide window nothing rests", () => {
   for (const o of [{ anchored: false }, { app: false }, { narrow: false }]) {
     const w = page(o);

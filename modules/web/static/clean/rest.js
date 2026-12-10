@@ -132,6 +132,9 @@ export function mountRest(on, say = (k, fb) => fb) {
     if (same) animate(d, before);
   };
 
+  // a key in the card's own field (the text it holds decides whether the card rests); a key in any other field of the page — the
+  // search, a plugin's — is not the card's business
+  const typed = (e) => { if (isText(e.target)) apply(); };
   const focusin = (e) => {
     if (!isText(e.target)) return;
     engaged = true;
@@ -169,7 +172,7 @@ export function mountRest(on, say = (k, fb) => fb) {
     document.addEventListener("focusin", focusin, true);
     document.addEventListener("focusout", focusout, true);
     document.addEventListener("pointerdown", pointerdown, true);
-    document.addEventListener("input", apply, true);
+    document.addEventListener("input", typed, true);
     narrow?.addEventListener?.("change", apply);
   };
   const unbind = () => {
@@ -179,7 +182,7 @@ export function mountRest(on, say = (k, fb) => fb) {
     document.removeEventListener("focusin", focusin, true);
     document.removeEventListener("focusout", focusout, true);
     document.removeEventListener("pointerdown", pointerdown, true);
-    document.removeEventListener("input", apply, true);
+    document.removeEventListener("input", typed, true);
     narrow?.removeEventListener?.("change", apply);
   };
 
