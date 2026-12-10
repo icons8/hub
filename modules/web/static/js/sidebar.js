@@ -840,7 +840,7 @@ export function renderList() {
 function appSwitch() {
   const chan = window.webkit?.messageHandlers?.hubSwitch || window.hubSwitch;
   let b = $("hub-switch");
-  if (!chan?.postMessage || !document.documentElement.classList.contains("in-app")) { b?.remove(); return; }
+  if (!chan?.postMessage || !document.documentElement.classList.contains("in-app")) { $("hub-switch-row")?.remove(); return; }
   if (!b) {
     b = el("button", "hub-switch");
     b.id = "hub-switch";
@@ -851,7 +851,14 @@ function appSwitch() {
       const r = b.getBoundingClientRect();
       chan.postMessage(JSON.stringify({ x: r.left, y: r.top, w: r.width, h: r.height }));
     });
-    document.querySelector("aside")?.prepend(b);
+    // the row's right end is the place of the account's limits (a theme's: Clean moves its footer line there, so a list
+    // headed by the button has them at the top and no longer in the footer, a tab bar's too)
+    const end = el("span", "hub-switch-end");
+    end.id = "hub-switch-end";
+    const row = el("div", "hub-switch-row");
+    row.id = "hub-switch-row";
+    row.append(b, end);
+    document.querySelector("aside")?.prepend(row);
   }
   const name = String(window.__hubAppName || "").trim() || hubLabel();
   if (b.firstChild.textContent !== name) b.firstChild.textContent = name;

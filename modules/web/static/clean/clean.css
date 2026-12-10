@@ -3558,5 +3558,9 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
    as the layout) */
 html.th-clean.in-app .hub-switch { margin: 0 12px 4px; gap: 6px; border-radius: 8px; user-select: none; font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font);
   letter-spacing: -0.2px; color: var(--c-t1); }
+/* the limits at the row's right end, centred on the 44 target (clean.js moves them out of the footer); the percent darker,
+   as the layout */
+html.th-clean.in-app .hub-switch-end { margin: 0 12px 4px auto; }
+html.th-clean.in-app .hub-switch-end .clean-lim .limseg:not([data-tone="warn"], [data-tone="high"], [data-tone="eco"]) .limpct { color: var(--c-t1); }
 html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; font-size: 0; color: var(--c-t2); background: currentColor;
   -webkit-mask: url("chevron-down.svg") center / 24px no-repeat; mask: url("chevron-down.svg") center / 24px no-repeat; }

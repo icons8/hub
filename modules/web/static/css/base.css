@@ -333,8 +333,12 @@ html.vt-pane main { view-transition-name: pane; }
 .head-name, .head-sub { display: contents; }
 /* the hub's name heading the list in the app, at any width (the app draws no strip over this page): a tap opens the
    app's menu of hubs (sidebar.js appSwitch); a browser never has the button */
-.hub-switch { display: none; }
-html.in-app .hub-switch { display: flex; align-items: center; gap: 4px; align-self: flex-start; max-width: calc(100% - 2 * var(--space-3)); min-height: 44px; margin: 4px var(--space-3) 0;   /* inset as the search row under it */
+.hub-switch-row, .hub-switch { display: none; }
+/* the name shrinks to its ellipsis before the limits at the row's right end do (a theme fills that end) */
+html.in-app .hub-switch-row { display: flex; align-items: flex-start; flex: none; min-width: 0; }
+html.in-app .hub-switch-end { display: flex; align-items: center; align-self: stretch; flex: 0 0 auto; max-width: 62%; min-width: 0; margin: 4px var(--space-3) 0 auto; }
+html.in-app .hub-switch-end:empty { display: none; }
+html.in-app .hub-switch { display: flex; align-items: center; gap: 4px; align-self: flex-start; flex: 0 1 auto; min-width: 0; max-width: calc(100% - 2 * var(--space-3)); min-height: 44px; margin: 4px var(--space-3) 0;   /* inset as the search row under it */
   padding: 0; border: 0; background: none; color: var(--foreground); font: 700 var(--text-xl) / 1.2 var(--font-display, var(--font)); cursor: pointer; }
 html.in-app .hub-switch .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.in-app .hub-switch-chev { flex: none; color: var(--muted-foreground); font-size: var(--text-base); }
