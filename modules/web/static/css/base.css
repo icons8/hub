@@ -184,6 +184,21 @@ button.chip:hover { color: var(--foreground); border-color: var(--input); }
   .search kbd { display: none; }
 }
 
+/* the phone app's "back" (js/swipeback.js sets html.sb for the length of the motion): the screen being left lies over the one it
+   returns to, in the same grid cell; the script moves them by transform and the dim by opacity, nothing else changes. Both are
+   drawn though the page holds one of them out of the layout (data-view) */
+@media (max-width: 760px) {
+  html.sb .app { pointer-events: none; overflow: hidden; }
+  html.sb .app > :is(aside, main) { grid-area: 1 / 1; will-change: transform; }
+  html.sb .app > aside { display: flex; z-index: 0; background: var(--shell); }
+  html.sb .app > main { display: grid; z-index: 2; box-shadow: -1px 0 0 var(--border), -12px 0 32px oklch(0 0 0 / 0.16); }
+  html.sb-rev .app > main { box-shadow: 1px 0 0 var(--border), 12px 0 32px oklch(0 0 0 / 0.16); }
+  .sb-dim { position: absolute; inset: 0; z-index: 1; background: oklch(0 0 0); opacity: 0; pointer-events: none; }
+  /* the strip a finger pulls the screen from (the leading edge; sideways the browser does not take it: pan-y) */
+  .sb-edge { position: fixed; inset-block-start: 0; inset-inline-start: 0; width: 20px; z-index: 1; touch-action: pan-y; }
+}
+@media (min-width: 761px) { .sb-edge { display: none; } }
+
 /* theme kit (theme API 1.3): icons and avatars as images, a font for headings and names */
 .kit-img { display: inline-block; background: center / contain no-repeat; image-rendering: pixelated; vertical-align: middle; }
 .icon.kit-img { width: 16px; height: 16px; }

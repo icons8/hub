@@ -105,7 +105,7 @@ const text = async () => (await js("document.querySelector('main') ? document.qu
 const spot = (sel, f = 0.5, show = false) => js(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); if (!n) return null;
   ${show ? "n.scrollIntoView({ block: 'nearest' });" : ""} const r = n.getBoundingClientRect(); return [r.left + Math.min(40, r.width / 2), r.top + r.height * ${f}]; })()`);
 const fail = (what) => { out.push({ ...what, ok: false }); console.log(JSON.stringify(out)); process.exit(1); };
-let held = null, window_ = null;   // window_: what a "size" step set
+let held = null, window_ = null, finger = null;   // window_: what a "size" step set
 for (const [n, s] of JSON.parse(stepsJson).entries()) {
   at = `step ${n + 1}: ${JSON.stringify(s).slice(0, 160)}`;
   if (s.sleep) {
@@ -302,6 +302,37 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await sleep(120);
     out.push({ swipe: s.swipe });
+  } else if (s.media) {   // {"media": {"prefers-reduced-motion": "reduce"}}: the page's media features (the colour scheme stays light) until the next call
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" },
+      ...Object.entries(s.media).map(([name, value]) => ({ name, value }))] });
+    out.push({ media: s.media });
+  } else if (s.fdown || s.fmove || s.fup) {
+    // one finger kept between steps (a test looks at the page while it is held): down at [x, y], move to [x, y] in `steps`
+    // moves `gap` ms apart, up. With "dt" on the touch-down the events carry their own clock (dt ms apart, whatever the
+    // machine does between them): a flick without the wall clock
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    const stamp = () => {
+      if (!finger?.dt) return {};
+      finger.t += finger.dt / 1000;
+      return { timestamp: finger.t };
+    };
+    if (s.fdown) {
+      finger = { x: s.fdown[0], y: s.fdown[1], dt: s.dt || 0, t: Date.now() / 1000 };
+      await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: finger.x, y: finger.y }], ...stamp() });
+    } else if (s.fmove) {
+      if (!finger) fail({ fmove: "no finger down" });
+      const [x1, y1] = s.fmove, n = s.steps || 6, x0 = finger.x, y0 = finger.y;
+      for (let k = 1; k <= n; k++) {
+        await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + (x1 - x0) * k / n, y: y0 + (y1 - y0) * k / n }], ...stamp() });
+        await sleep(s.gap ?? 16);
+      }
+      finger.x = x1;
+      finger.y = y1;
+    } else {
+      await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], ...stamp() });
+      finger = null;
+    }
+    out.push({ finger: s.fdown || s.fmove || "up" });
   } else if (s.safe !== undefined) {
     const k = s.safe || {};
     await send("Emulation.setSafeAreaInsetsOverride", { insets: { top: k.top || 0, bottom: k.bottom || 0, left: k.left || 0, right: k.right || 0 } });

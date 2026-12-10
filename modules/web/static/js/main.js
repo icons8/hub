@@ -40,6 +40,7 @@ import "./quotesel.js";   // the panel by a selection in the feed: reply, reacti
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
 import { V as voiceNow } from "./recorder.js";   // the microphone stream Clean's live recording wave listens to
+import { initSwipeBack, syncSwipeBack, goBack } from "./swipeback.js";   // the phone app: back by the edge swipe and by "‹", the screen follows the finger
 
 const readHash = () => {
   S.card = null;
@@ -141,7 +142,7 @@ function head(s) {
   const h = el("div", "head");
   const back = el("button", "btn quiet back", t("web.nav.all_sessions"));
   back.type = "button";
-  back.addEventListener("click", () => { location.hash = "#/sessions"; });
+  back.addEventListener("click", () => { if (!goBack("#/sessions")) location.hash = "#/sessions"; });
   // idle while its executors work — shown in the "working" color; a mini-hub already writes "waiting for executors · N" (core)
   const crewN = crewOf(s).length;
   const pill = el("span", "pill", (labelOf(s) || "") + crewNote(s, crewN));
@@ -1620,7 +1621,7 @@ function renderMain0() {
   }
 }
 
-onRender(() => { renderMain(); renderList(); busNews(); landCard(); }, () => renderMain());
+onRender(() => { renderMain(); renderList(); busNews(); landCard(); syncSwipeBack(); }, () => renderMain());
 // a card link in the text (markdown.js:linkCards) at the address the page is already at: no hashchange, land on it anew;
 // a plugin that opened the card itself (hub.cardAt) has stopped the press: the page does not go there
 document.addEventListener("click", (e) => {
@@ -1637,7 +1638,9 @@ window.addEventListener("hub-kit", () => { if (S.snap && S.selected === ":kit") 
 // pane swap when moving between sessions: the built-in View Transition, opacity only (css/base.css);
 // without support, with "reduce motion", or if the address did not change — immediately, as before. A new transition replaces the previous one
 function swap(fn, changed) {
-  if (!changed || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return fn();
+  // (a "back" that has just moved the screen away: the list comes in the same step, there is nothing to dissolve)
+  if (!changed || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches
+      || document.documentElement.classList.contains("sb")) return fn();
   const root = document.documentElement;
   root.classList.add("vt-pane");
   const screen = $("app").dataset.view;
@@ -1668,6 +1671,14 @@ window.addEventListener("hashchange", () => {
 });
 S.selected = readHash();
 lastHash = location.hash;
+// where "back" leads on a phone, for the edge swipe and "‹" (swipeback.js): a chat (and the hub feed) to the list of sessions, a
+// section of Settings to the list of sections; the other views have no motion of their own
+initSwipeBack(() => {
+  if (sideSheet) return null;   // the session's panel is open over the feed: it closes by its own button
+  if (S.selected === ":settings") return settingsListScreen() ? null : "#/settings";
+  if (S.selected?.startsWith(":")) return null;
+  return $("app").dataset.view === "session" ? "#/sessions" : null;
+});
 // while Settings are open the side column holds their sections instead of the sessions (settings.js sideNav)
 function inSettings() { $("app").toggleAttribute("data-settings", S.selected === ":settings"); }
 inSettings();
