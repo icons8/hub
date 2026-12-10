@@ -25,6 +25,7 @@ const backoff=await import('data:text/javascript;base64,'+Buffer.from(fs.readFil
 Object.assign(globalThis,backoff);   // timeline.js imports from backoff.js: the import is stripped below
 globalThis.S={snap:{epoch:'one',sessions:[{name:'sample',session_id:'first'}],timeline_rev:{sample:1},timelines:{}},reading:()=>false,selected:'sample'};
 globalThis.renderLive=()=>{renders++;};
+globalThis.feedSkeletonDone=()=>{};   // skeleton.js: the feed's loading plates, not this transport's
 globalThis.fetch=(url,options)=>new Promise((resolve,reject)=>calls.push({url,options,resolve,reject}));
 const source=fs.readFileSync('modules/web/static/js/timeline.js','utf8').replace(/import[^;]+;/g,'');
 const m=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
