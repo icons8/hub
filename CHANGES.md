@@ -155,6 +155,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   the status mark and the executors plate "N ›" are on one line, 8 apart, and the start of the last reply stops short of both
   (before, the time and the status stood on a reserved slot and a long name or a three-digit counter ran into them). A counter
   above 99 reads "99+" on a phone. A computer and Classic are unchanged. Nothing to enable: reload the page — thanks: @kalimullin (PR #119)
+- The Hub app (iPhone and Android), the list of hubs: a hub's icon, chevron and tick stay with the first line of a long
+  name instead of the middle of the row, and the list fades out under the status bar and above the home indicator instead
+  of being cut sharply there (a fixed veil of the page's color that takes no taps; a tap on the iPhone's status bar still
+  takes the list back to the top). Comes with the app's next store build — thanks: @kalimullin (PR #118)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
