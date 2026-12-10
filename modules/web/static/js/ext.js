@@ -601,6 +601,7 @@ export function extNavs() {
     if (!n) {
       n = { b: el("button", "srow nav"), g: el("span", "glyph"), nm: el("span", "nm"), lb: el("span", "lb"), c: el("span", "nav-count"), icon: null };
       n.b.type = "button";
+      n.b.dataset.view = v.id;   // the app's sheet orders the sections by it (sidebar.js navOrder)
       const txt = el("span", "txt");
       txt.append(n.nm, n.lb);
       n.b.append(n.g, txt, n.c);
