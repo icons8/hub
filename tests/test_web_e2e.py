@@ -29111,6 +29111,30 @@ class CleanTheme(PageInChrome):
         self.assertEqual(len(set(seen["frames"])), 1, f"the card changed its height between frames: {seen['frames']}")
         self.assertEqual(seen["shifts"], [], "the browser reports the card moving")
 
+    def test_clean_asks_for_its_fonts_from_the_head_so_a_chat_is_not_laid_out_twice(self):
+        # the owner (10.12): everything jumps when a chat opens in the app. One of the jumps: the fonts of Clean were asked for by
+        # the CSS only when the first text was laid out; the rows stood in the fallback face and were drawn again in Geist when
+        # the font came (font-display: swap) — every letter changed shape, some lines re-wrapped, after the chat was on screen. With Clean chosen first-paint.js preloads them (the
+        # same addresses the stylesheets resolve to: one request each); another look asks for none of them
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w/proj", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        fonts = ("JSON.stringify({ links: [...document.querySelectorAll('link[rel=preload][as=font]')].map((l) => l.getAttribute('href').split('/').pop()),"
+                 " asked: performance.getEntriesByType('resource').filter((r) => /GeistVariable|lora-700|geist-mono-latin/.test(r.name))"
+                 ".map((r) => r.name.split('/').pop() + ':' + r.initiatorType) })")
+        for look in ("clean-light", "classic"):
+            with self.subTest(look=look):
+                got = self.page({"size": [390, 741]}, {"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None},
+                                {"until": "!!document.querySelector('main .head')", "ms": 8000}, {"sleep": 500}, {"eval": fonts})
+                seen = json.loads(got[-1]["eval"])
+                if look == "classic":
+                    self.assertEqual(seen["links"], [], "another look has no use for Clean's fonts")
+                    continue
+                self.assertEqual(sorted(seen["links"]), ["GeistVariable.woff2", "geist-mono-latin.woff2", "lora-700-cyrillic.woff2",
+                                                         "lora-700-latin.woff2"])
+                self.assertEqual(sorted(seen["asked"]), sorted(f"{n}:link" for n in seen["links"]),
+                                 "each font is one request, made by the head's link and not again by the CSS")
+
     # the composer card in numbers: at rest or not, its box, «+», the mic or send, the tokens tab, the model, the red dot on «+»
     COMPOSER_CARD = ("(() => { const d = document.querySelector('.dock-inner'), f = d.querySelector('form.composer');"
             " const box = (q) => { const e = d.querySelector(q); if (!e || !e.getClientRects().length) return null;"
