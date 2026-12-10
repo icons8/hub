@@ -335,7 +335,8 @@ export default function register(hub, core = {}) {
       : T("web.clean.bg_h", `${Math.floor(m / 60)}`, { count: Math.floor(m / 60) });
   };
   const headNote = () => {
-    const head = document.querySelector("main > .head"), now = head?.querySelector(":scope > .clean-bg");
+    // the phone app's one bar has the pill, and so the chip, in the row under the name
+    const head = document.querySelector("main > .head"), now = head?.querySelector(":scope > .clean-bg, :scope > .head-name > .head-sub > .clean-bg");
     const extra = [...(head?.querySelectorAll(":scope > .head-meta > :not(.dir-recap, .sep)") || [])];
     if (!head || !extra.length) { now?.remove(); return; }
     const name = head.querySelector("h2")?.title;
@@ -353,7 +354,7 @@ export default function register(hub, core = {}) {
     const t = chip.firstElementChild;
     if (t.textContent !== label) t.textContent = label;
     if (chip.dataset.tip !== tip) { chip.dataset.tip = tip; chip.setAttribute("aria-label", tip.replace(/\n/g, ". ")); }
-    const pill = head.querySelector(":scope > .pill");
+    const pill = head.querySelector(":scope > .pill, :scope > .head-name > .head-sub > .pill");
     if (pill && chip.previousElementSibling !== pill) pill.after(chip);
   };
   // A tooltip on a header chip says something the chip does not: its text is cut by an ellipsis, or the tip is longer than the text (the
@@ -772,9 +773,9 @@ export default function register(hub, core = {}) {
       put(r, "cleanPause", m && paused); put(r, "cleanPauseTip", m && tip); put(r, "cleanPausePlain", m && s.state === "idle" && s.label);
       if (m) r.setAttribute("aria-description", tip); else if (had) r.removeAttribute("aria-description");
     }
-    // the state pill is the one right after the name (js/main.js head): a plugin's pill before the name is not it; and only while
-    // the core shows the session's own state in it (pausedPill)
-    const pill = document.querySelector("main > .head h2 + .pill");
+    // the state pill is the one right after the name (js/main.js head; in the phone app the first one of the row under the name): a
+    // plugin's pill before the name is not it; and only while the core shows the session's own state in it (pausedPill)
+    const pill = document.querySelector("main > .head h2 + .pill, main > .head .head-name > h2 + .head-sub > .pill:first-child");
     if (!pill) return;
     if (pausedPill(ix.byName.get(document.querySelector("main > .head h2")?.title), pill.dataset.s)) {
       if (!("cleanPause" in pill.dataset)) pauseWas.set(pill, [pill.getAttribute("aria-label"), pill.getAttribute("title")]);   // someone else's words come back
@@ -1026,6 +1027,8 @@ export default function register(hub, core = {}) {
     const used = w.resets && w.resets < now ? 0 : Math.round(w.used * 100);
     const seg = hub.el("span", "limseg");
     seg.dataset.tone = tone(used);
+    seg.dataset.win = name;
+    seg.dataset.used = String(used);
     const reset = w.resets && w.resets > now ? clock(w.resets, hub.locale, { day: "numeric", month: "short" }) : "";
     seg.dataset.full = `${T(...FULL[name])} ${pctText(used, down, left)}`;
     seg.title = seg.dataset.full + (reset ? `, ${reset}` : "");   // short names in the line; the full name and reset — in the tooltip
@@ -1359,9 +1362,116 @@ export default function register(hub, core = {}) {
     }, 300);
   }
   setInterval(() => { if (usage.root?.isConnected) usageDraw(); }, 60000);   // "resets in …", the even mark, the reading's age
+  // The "Hub ▾" row of the phone app with the limits at its right end, when the two do not fit (the owner's rule, 10.12):
+  // 1. the hub's name comes first: it keeps about 7 characters and "…" (a short name whole), and takes what the shown
+  //    limits leave; 2. the windows go one by one until the row fits — the freest first (the smaller share), the busiest
+  //    stays; at an equal share the one that resets later stays (the week before 5 h); 3. one window that still does not fit
+  //    shortens its label ("week" → "wk"), then drops it; the percent never goes. The name shrinks before the limits by its
+  //    flex-shrink (clean.css), down to the min-width set here
+  const KEEP = { five_hour: 0, seven_day_sonnet: 1, seven_day_opus: 1, seven_day: 2 };   // at an equal share: the longer window stays
+  const TINY = { seven_day: ["web.limits.tiny_week", "wk"] };
+  const NAME_MIN = 7;
+  let fitWatch = null;
+  // the name's serif and the line's font may come after a fit: the widths change with no change of the row's, so a fit made
+  // while fonts load is made again once they are in (a promise, not a listener of its own: the page has its "loadingdone")
+  let fitFonts = false;
+  const topFit = () => {
+    const row = document.getElementById("hub-switch-row"), end = document.getElementById("hub-switch-end");
+    const b = document.getElementById("hub-switch"), nm = b?.querySelector(".nm");
+    const unwatch = () => { fitWatch?.ro.disconnect(); fitWatch?.mo.disconnect(); fitWatch?.scale.disconnect(); fitWatch = null; };
+    if (!row || !end || !nm) { unwatch(); return; }   // the row went: nothing left to watch
+    if (!on()) {   // another theme: none of the fit stays on the core's nodes, and nothing watches them
+      unwatch();
+      b.style.minWidth = b.style.maxWidth = "";
+      end.classList.remove("fit");
+      return;
+    }
+    if (fitWatch?.row !== row) {   // a new row (the core built it again): watch its width, the name in it and the text step
+      unwatch();
+      const ro = new ResizeObserver(() => topFit()), mo = new MutationObserver(() => topFit());
+      ro.observe(row);
+      mo.observe(nm, { childList: true, characterData: true, subtree: true });
+      // "Text size" sets --ui-scale in <html>'s style with no event of its own: the widths change, the row's does not
+      const scale = new MutationObserver(() => topFit());
+      scale.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+      fitWatch = { row, ro, mo, scale };
+    }
+    // the name's least width: its first 7 characters and "…", or the whole name when it is not longer than that
+    const name = nm.textContent || "", chars = [...name];
+    const probe = nm.cloneNode(false);
+    probe.style.cssText = "position: absolute; visibility: hidden; overflow: visible; min-width: 0; max-width: none";
+    b.append(probe);
+    const cut = (n) => chars.slice(0, n).join("").trimEnd() + "…";
+    const width = (text) => { probe.textContent = text; return probe.getBoundingClientRect().width; };
+    const least = width(chars.length > NAME_MIN + 1 ? cut(NAME_MIN) : name);
+    let shortest = NAME_MIN;   // the fewest characters the name keeps: 7, fewer only after the limits gave all they could
+    if (b.style.maxWidth) b.style.maxWidth = "";
+    const cs = getComputedStyle(b);
+    const parts = [...b.children].filter((c) => c !== probe);
+    const rest = parts.filter((c) => c !== nm).reduce((s, c) => s + c.getBoundingClientRect().width, 0)
+      + (parts.length - 1) * (parseFloat(cs.columnGap) || 0) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
+      + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+    // +1: the browser draws a cut text with its "…" only with a hair to spare over the measured width (else one character less)
+    const min = `${Math.ceil(least + rest) + 1}px`;
+    if (b.style.minWidth !== min) b.style.minWidth = min;
+    const line = end.querySelector(":scope > .clean-lim");
+    end.classList.toggle("fit", !!line);
+    if (line) {
+      const segs = [...line.querySelectorAll(":scope > .limseg[data-win]")];
+      for (const s of segs) {
+        s.hidden = false;
+        const label = s.querySelector(".limname");
+        label.hidden = false;
+        label.textContent = T(...SHORT[s.dataset.win]);
+      }
+      const over = () => line.scrollWidth > line.clientWidth + 0.5;
+      const order = [...segs].sort((x, y) => (+x.dataset.used - +y.dataset.used) || ((KEEP[x.dataset.win] ?? 0) - (KEEP[y.dataset.win] ?? 0)));
+      while (order.length > 1 && over()) order.shift().hidden = true;
+      const last = order[0];
+      if (last && over()) {
+        const tiny = TINY[last.dataset.win], label = last.querySelector(".limname");
+        if (tiny) label.textContent = T(...tiny);
+        // 3. only then the name goes under its 7 characters (down to its first one and "…"); a label is dropped only
+        // when even that is not enough — the busiest window and its percent stay
+        if (over() && chars.length > 1) {
+          shortest = 1;
+          b.style.minWidth = `${Math.ceil(width(cut(1)) + rest) + 1}px`;
+        }
+        if (over()) label.hidden = true;
+      }
+    }
+    // a cut name: the button as wide as the longest start of the name that fits with "…", so the chevron stands right after
+    // the "…" (the ellipsis alone cuts at a whole character and leaves the rest of the room empty before the chevron)
+    // the name's room: its own width and what stands free before the limits (the button shrank to its least for the fit)
+    const er = end.getBoundingClientRect(), br = b.getBoundingClientRect();
+    const free = !line ? 0 : cs.direction === "rtl" ? br.left - er.right - parseFloat(cs.marginLeft) : er.left - br.right - parseFloat(cs.marginRight);
+    const room = nm.clientWidth + Math.max(0, Math.floor(free));
+    if (nm.scrollWidth > nm.clientWidth + 0.5) {
+      const floor = Math.min(shortest, NAME_MIN);
+      let lo = floor, hi = chars.length - 1;
+      while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (width(cut(mid)) + 1 <= room) lo = mid; else hi = mid - 1; }
+      b.style.maxWidth = `${Math.ceil(width(cut(lo)) + rest) + 1}px`;
+    }
+    probe.remove();
+    if (!fitFonts && document.fonts?.status === "loading" && document.fonts.ready) {
+      fitFonts = true;
+      document.fonts.ready.then(() => { fitFonts = false; topFit(); });
+    }
+  };
   hub.addSlot("sidebar.footer", {
     id: "clean-limits",
     render(root, snap) {
+      // the phone app's list headed by "Hub ▾" (sidebar.js appSwitch) has the limits at that row's right end, as a text line
+      // (the bars do not fit a row), and none in the footer — whatever the footer is (the list's, a tab bar's)
+      const top = document.getElementById("hub-switch-end");
+      if (top) {
+        usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = "";
+        root.replaceChildren();
+        if (on() && hasEngineLines(snap)) engineLines(top, snap); else limitsLine(top, snap);
+        topFit();
+        return;
+      }
+      if (fitWatch) topFit();   // the row went (the channel, the page left the app): its watchers go with it
       if (on() && hasEngineLines(snap)) { usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = ""; engineLines(root, snap); return; }
       if (!usageBars()) { usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = ""; limitsLine(root, snap); return; }
       if (snap !== usage.snap) { usage.snap = snap; usage.at = snap ? Date.now() : 0; }

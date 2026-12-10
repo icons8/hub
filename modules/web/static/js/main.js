@@ -168,7 +168,16 @@ function head(s) {
   if (ic) title.prepend(iconButton(avatarNode(ic, "avatar head-av"), s.name), document.createTextNode(" "));
   // plugin nodes before the name (1.35): after "back" (a narrow screen) and before the title in the markup, so Tab
   // follows the visible order
-  h.append(back, ...slotNodes("session.header.start", { session: s }).map(stand), title, pill);
+  // the hub's phone app: the name takes a row of its own, the status and the chips the second one under it (one bar
+  // instead of the app's strip and the page's header; base.css lays it out on a phone, elsewhere the box is not there)
+  const inApp = document.documentElement.classList.contains("in-app");
+  const sub = inApp ? el("div", "head-sub") : h;
+  if (inApp) {
+    const box = el("div", "head-name");
+    sub.append(pill);
+    box.append(title, sub);
+    h.append(back, ...slotNodes("session.header.start", { session: s }).map(stand), box);
+  } else h.append(back, ...slotNodes("session.header.start", { session: s }).map(stand), title, pill);
   if (of) {
     const c = el("a", "chip task-of");
     const ai = ofS && avatar(ofS);
@@ -176,11 +185,11 @@ function head(s) {
     c.append(document.createTextNode(t("web.roles.task_of", { name: ofS ? sessionLabel(ofS) : of })));
     c.href = "#/s/" + encodeURIComponent(of);
     c.title = s.about || "";
-    h.append(c);
+    sub.append(c);
   }
   // away: the list with its strip is a screen away on a phone, so the mark is in the header too (base.css hides it where the list is beside)
   const away = S.snap.owner || {};
-  if (away.state === "away") h.append(Object.assign(el("span", "chip away warn", t("web.main.away_chip")), { title: awayTitle(away) }));
+  if (away.state === "away") sub.append(Object.assign(el("span", "chip away warn", t("web.main.away_chip")), { title: awayTitle(away) }));
   // what it is working on right now is shown only in the feed next to "Working" and in the list on the left, not duplicated in the header
   // no more than two chips in the header (now only the schedule one); the rest and the tools go into the "More" menu
   const chips = [];   // {node, item}: the node for the header and the same chip as a menu item
@@ -222,7 +231,7 @@ function head(s) {
   const tools = [{ item: { label: t("web.kit.open"), title: t("web.kit.open_hint"),
     onClick: () => { location.hash = "#/kit/" + encodeURIComponent(s.name); } } }];
   const shown = chips.slice(0, HEAD_CHIPS), more = [...chips.slice(HEAD_CHIPS), ...tools];
-  if (shown.length) { const box = el("span", "chips"); box.append(...shown.map((x) => x.node)); h.append(box); }
+  if (shown.length) { const box = el("span", "chips"); box.append(...shown.map((x) => x.node)); sub.append(box); }   // the app: under the name, not beside it
   h.append(el("span", "spacer"));
   if (!((S.snap.directions || []).includes(s.name) && boardOpen(s.name))) {   // feed search (⌘F); a board has no feed
     h.append(stand(lupaOf(s.name)));   // the cached button is not taken out of the page's header while the new one is built (placeHead)

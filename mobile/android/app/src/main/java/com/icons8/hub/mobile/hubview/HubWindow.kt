@@ -110,7 +110,7 @@ class HubWindow(
         container.setBackgroundColor(background)
         configure()
         web.setBackgroundColor(background)   // no white flash before the page paints
-        // the page lives below the strip with the hub's name; the loading screen covers both
+        // the page lives below the strip with the hub's name; the loading screen covers both (stripFor may take the strip away)
         container.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             .apply { topMargin = dp(SWITCHER_DP) })
         strip = switcher(background)
@@ -153,8 +153,9 @@ class HubWindow(
     /**
      * Whether the window keeps its strip: not when the phone has one hub (nothing to switch to) and the page offers "Hubs" in
      * its own ☰ menu (it says so by the class app-switch, set for a window with the mark in its User-Agent). An earlier hub's
-     * page, without that item, keeps the strip: the way to the list is never taken away. PageProbe.steps decides it from the
-     * page's answer.
+     * page, without that item, keeps the strip: the way to the list is never taken away. Nor, whatever the number of hubs,
+     * when the page heads its list with its own switcher that opens the window's menu (pageSwitches: meta hub-app-switcher
+     * "page" and the message listener its button sends over). PageProbe.steps decides it from the page's answer.
      */
     private fun stripFor(gone: Boolean) {
         strip.visibility = if (gone) View.GONE else View.VISIBLE
@@ -220,9 +221,10 @@ class HubWindow(
      * for its own ("switch:<id>" - the shell opens it), "Add a hub" for the scanner ("add"). A shell that sent no list
      * (an earlier one): the strip leaves for the list of hubs.
      */
-    private fun menu(anchor: View) {
+    private fun menu(anchor: View, dismissed: () -> Unit = {}) {
         if (hub.hubs.isEmpty()) return close("switch")
-        val m = PopupMenu(activity, anchor)
+        val m = PopupMenu(activity, anchor, Gravity.START)
+        m.setOnDismissListener { dismissed() }
         hub.hubs.forEachIndexed { i, (id, name) ->
             m.menu.add(HUBS, i, i, name.ifEmpty { id }).isChecked = id == hub.id
         }
@@ -234,6 +236,27 @@ class HubWindow(
             true
         }
         m.show()
+    }
+
+    /**
+     * A press of the page's own switcher (its main frame, on the hub's origin — the listener's rule): the menu of hubs
+     * at the rectangle it sent, CSS pixels of the viewport. A transient anchor stands there while the menu is open.
+     */
+    private fun pageAsked(json: String?) {
+        if (loading.stage != LoadingView.Stage.READY) return
+        val d = activity.resources.displayMetrics.density
+        val r = try { org.json.JSONObject(json ?: "{}") } catch (e: org.json.JSONException) { org.json.JSONObject() }
+        // the container places the anchor inside its own padding (the system bars, a cutout) as it does the web view, so
+        // only the web view's own margin is added, not web.left/web.top (those already count the padding)
+        val own = web.layoutParams as FrameLayout.LayoutParams
+        val anchor = View(activity)
+        container.addView(anchor, FrameLayout.LayoutParams(maxOf(1, (r.optDouble("w", 44.0) * d).toInt()),
+            maxOf(1, (r.optDouble("h", 44.0) * d).toInt())).apply {
+            gravity = Gravity.TOP or Gravity.LEFT   // the page's x is from the left edge, in RTL too
+            leftMargin = own.leftMargin + (r.optDouble("x", 0.0) * d).toInt()
+            topMargin = own.topMargin + (r.optDouble("y", 0.0) * d).toInt()
+        })
+        anchor.post { menu(anchor) { container.removeView(anchor) } }
     }
 
     private fun debuggable() = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -259,8 +282,20 @@ class HubWindow(
         val filesOrigin = hub.files?.let { origin(it) }
         if (filesOrigin != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web,
-                "Object.defineProperty(window,'__hubFilesOrigin',{value:${quote(filesOrigin)},writable:false});",
+                "Object.defineProperty(window,'__hubFilesOrigin',{value:${PageScript.string(filesOrigin)},writable:false});",
                 setOf(ruleOrigin()))
+        }
+        // the page's own switcher of hubs: the name this phone gave the hub, and the one channel back — a press of its
+        // button (pageAsked), only from the hub's origin and its main frame
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(web,
+                "Object.defineProperty(window,'__hubAppName',{value:${PageScript.string(hub.name.ifEmpty { hub.id })},writable:false});",
+                setOf(ruleOrigin()))
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "hubSwitch", setOf(ruleOrigin())) { _, message, _, isMainFrame, _ ->
+                if (isMainFrame) pageAsked(message.data)
+            }
         }
         web.webViewClient = Client()
         web.webChromeClient = chrome
@@ -334,10 +369,12 @@ class HubWindow(
                 if (hub.direct && loading.stage == LoadingView.Stage.LOADING) loading.ready()
                 return
             }
-            // every document of the hub decides the strip, also one that comes after a sign-in the window already shows;
-            // the loading steps go on only while the window loads (PageProbe)
-            view.evaluateJavascript("document.styleSheets.length + ',' + document.documentElement.classList.contains('app-switch')") { v ->
-                val steps = PageProbe.steps(v, loading.stage == LoadingView.Stage.LOADING, hub.hubs.size)
+            // "Hubs" in ☰ (class app-switch) and its own switcher of hubs (meta hub-app-switcher "page") decide the strip —
+            // for every document of the hub, also one that comes after a sign-in the window already shows (PageProbe)
+            view.evaluateJavascript("document.styleSheets.length + ',' + document.documentElement.classList.contains('app-switch') + ',' + " +
+                "((document.querySelector('meta[name=hub-app-switcher]') || {}).content || '')") { v ->
+                val steps = PageProbe.steps(v, loading.stage == LoadingView.Stage.LOADING, hub.hubs.size,
+                    WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
                 steps.stripGone?.let { stripFor(it) }
                 if (steps.waits) {
                     loading.waitingState()
@@ -516,6 +553,5 @@ class HubWindow(
         const val STATE_PROBE = "(() => { const d = document.querySelector('#conn .dot'); if (!d) return 'old';" +
             " const s = d.dataset.s || 'wait'; return s === 'ok' || s === 'warn' ? 'ok' : s; })()"
         val TO = Regex("^s/[A-Za-z0-9._-]{1,80}(/q\\d{1,9})?$")
-        fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
     }
 }

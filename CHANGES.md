@@ -153,6 +153,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   name instead of the middle of the row, and the list fades out under the status bar and above the home indicator instead
   of being cut sharply there (a fixed veil of the page's color that takes no taps; a tap on the iPhone's status bar still
   takes the list back to the top). Comes with the app's next store build — thanks: @kalimullin (PR #118)
+- The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
+  chips under it. The list is headed by one row: the hub's name with ▾ (it opens the app's menu of hubs and "Add a hub", with
+  one hub too), the account's limits and the ☰, whose menu opens as a sheet from below with "Settings" last; the app's own
+  strip and the list's bottom row are gone (it comes back only for a plugin's footer or Clean's "State counts under the
+  list"; a lost connection shows as a dot on the ☰). On a narrow screen the name keeps about 7 characters and "…", then the
+  freest limit windows give way; the busiest one stays. This needs the app with the page's channel (iOS 17.4 and later;
+  Android with the WebView's message listener); with an older hub or app everything stays as it was, and a browser sees
+  nothing new. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #99)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's

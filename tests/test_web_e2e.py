@@ -29287,6 +29287,339 @@ class CleanTheme(PageInChrome):
                     self.assertEqual(t["sticky"], "sticky", t)
                     self.assertTrue(t["scroll"], t)
                     self.assertTrue(hit, t)   # the table's left end is drawn, the folded box does not clip it
+    # the app's channel for its menu of hubs (iOS webkit.messageHandlers, Android a listener of the same name): the test's
+    # own, keeping what the page sent
+    APP_CHANNEL = ("window.__sent = []; window.__hubAppName = 'Home hub';"
+                   " window.webkit = { messageHandlers: { hubSwitch: { postMessage: (m) => window.__sent.push(m) } } };")
+    ONE_BAR = ("JSON.stringify((() => { const b = document.getElementById('hub-switch'), h = document.querySelector('main > .head'),"
+               " n = h && h.querySelector(':scope > .head-name > h2'), sub = h && h.querySelector(':scope > .head-name > .head-sub'),"
+               " r = b && b.getBoundingClientRect();"
+               " return { mark: (document.querySelector('meta[name=hub-app-switcher]') || {}).content || '',"
+               " button: b ? { text: b.textContent, label: b.getAttribute('aria-label'), tall: r.height >= 44,"
+               " shown: getComputedStyle(b).display !== 'none',"
+               " inset: Math.round(r.left - [...document.querySelectorAll('.search-row > .search, .active-bar')].find((e) => e.checkVisibility())"
+               ".getBoundingClientRect().left) } : null,"
+               " name: n ? { cut: getComputedStyle(n).textOverflow, wrap: getComputedStyle(n).whiteSpace, whole: n.scrollWidth <= n.clientWidth + 1,"
+               " lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)) > 1 } : null,"
+               " under: !!sub && sub.getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 1 && !!sub.querySelector('.pill'),"
+               " chips: !h || !h.querySelector('.chips') ? null : h.querySelector(':scope > .chips') ? 'beside'"
+               " : getComputedStyle(h.querySelector('.chips')).display === 'none' ? 'hidden' : 'under',"
+               " pill: !!sub && !!sub.querySelector('.pill') && sub.querySelector('.pill').scrollWidth <= sub.querySelector('.pill').clientWidth + 1,"
+               " column: !!n && n.getBoundingClientRect().width >= 120 }; })())")
+
+    def test_in_the_phone_app_one_bar_heads_a_chat_and_the_list_switches_hubs_through_the_app(self):
+        # the owner (09.12): one bar in the app instead of the app's strip "Hub ▾" over the page's own header. The page
+        # says so (meta hub-app-switcher "page", the app then draws no strip), heads the list with the hub's name and ▾,
+        # whose tap sends the button's rectangle to the app's channel for its menu of hubs; a chat's header keeps the
+        # name whole (wrapped, never "…") with the status under it. A browser, and an app without the channel, get no
+        # button; the browser's header is as it was
+        long = "a-session-with-a-name-long-enough-to-wrap"
+        self.ev("session.requested", long, session_id="s-long", cwd="/w")
+        self.ev("session.started", long, session_id="s-long")
+        # a header chip (its job in the schedule): it goes under the name with the status, never beside it squeezing the
+        # name to a letter a line (Classic) or the status to "i…" (Clean, which hides the chip on a phone)
+        self.j.append("schedule.set", "long-job", {"session": long, "every": "2h", "prompt": "Check the build",
+                                                   "channel": "session", "owner": False, "sender": long})
+        ready = {"until": "!!document.querySelector('main .head h2') && !!document.querySelector('main .head .chips')", "ms": 8000}
+        listed = {"until": "!!document.querySelector('#list .srow')", "ms": 8000}
+        for theme in ("clean", "classic"):
+            with self.subTest(theme=theme):
+                local = {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}
+                chat = {"go": f"http://127.0.0.1:{self.port}/#/s/{long}", "look": None}
+                browser = json.loads(self.page({"size": [360, 741]}, {"touch": True}, {"go": "about:blank"}, local, chat, ready,
+                                               {"eval": self.ONE_BAR})[-1]["eval"])
+                self.assertEqual((browser["mark"], browser["button"], browser["name"]), ("page", None, None), browser)
+                app = json.loads(self.page({"size": [360, 741]}, {"touch": True}, {"go": "about:blank"}, local,
+                                           {**chat, "init": self.AS_APP}, ready, {"eval": self.ONE_BAR})[-1]["eval"])
+                self.assertIsNone(app["button"], app)   # no channel: the app keeps its strip, the page draws no switcher
+                self.assertEqual(app["name"], {"cut": "clip", "wrap": "normal", "whole": True, "lines": True}, app)
+                self.assertTrue(app["under"], app)
+                self.assertEqual((app["chips"], app["pill"], app["column"]),
+                                 ("hidden" if theme == "clean" else "under", True, True), app)
+                steps = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, local,
+                                  {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None,
+                                   "init": self.AS_APP_SWITCH + self.APP_CHANNEL}, listed, {"eval": self.ONE_BAR},
+                                  {"tap": "#hub-switch"}, {"sleep": 300},
+                                  {"eval": "JSON.stringify([window.__sent, (() => { const r = document.getElementById('hub-switch')"
+                                           ".getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()])"})
+                got = json.loads(steps[-4]["eval"])
+                self.assertEqual(got["button"], {"text": "Home hub▾", "label": "Switch hub, Home hub", "tall": True, "shown": True,
+                                                 "inset": 0}, got)   # in line with the row under it (the search field, or Clean's track with its magnifier)
+                sent, rect = json.loads(steps[-1]["eval"])
+                self.assertEqual(len(sent), 1, sent)
+                box = json.loads(sent[0])
+                self.assertEqual([box["x"], box["y"], box["w"], box["h"]], rect)
+
+    def test_in_the_phone_app_the_hub_switcher_heads_the_list_with_one_hub_too(self):
+        # the owner (10.12): "Hub ▾" heads the list in an app with the channel whatever the number of hubs, one too (its
+        # menu then: the hub and "Add a hub"); the app's strip goes, "Hubs" in ☰ stays (q778888: the only way to the list of
+        # hubs, removing one, "by address"). An app without the channel (an earlier one) gets no button, as on main. The
+        # number of hubs the page is told (an earlier version of this change) decides nothing
+        probe = ("JSON.stringify({ button: !!document.getElementById('hub-switch'),"
+                 " hubs: !!document.getElementById('app-hubs') })")
+        # Clean (the layout): the button is a 44 target and the block it adds over the search row is 48 (4 under it)
+        block = ("JSON.stringify([Math.round(document.getElementById('hub-switch')?.getBoundingClientRect().height || 0),"
+                 " Math.round([...document.querySelectorAll('.search-row > .search, .active-bar')].find((e) => e.checkVisibility())"
+                 ".getBoundingClientRect().top)])")
+        tops = {}
+        listed = {"until": "!!document.querySelector('#list .srow')", "ms": 8000}
+        chan = " window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        cases = (("one hub, the channel", "window.__hubAppHubs = 1;" + chan, True),
+                 ("two hubs, the channel", "window.__hubAppHubs = 2;" + chan, True),
+                 ("no channel", "window.__hubAppHubs = 2;", False))
+        for what, script, shown in cases:
+            with self.subTest(case=what):
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + script},
+                                listed, {"sleep": 300}, {"eval": block},
+                                {"eval": "document.getElementById('navmenu').click(), 1"}, {"sleep": 300}, {"eval": probe})
+                self.assertTrue(got[-6]["until"], got)
+                self.assertEqual(json.loads(got[-1]["eval"]), {"button": shown, "hubs": True}, what)
+                tops[what] = json.loads(got[-4]["eval"])
+        for what in ("one hub, the channel", "two hubs, the channel"):
+            tall, top = tops[what]
+            self.assertEqual((tall, top - tops["no channel"][1]), (44, 48), tops)
+
+    def test_in_the_phone_app_the_limits_stand_in_the_hub_switchers_row_and_not_in_the_footer(self):
+        # the owner (10.12): the limits go up from the footer by ☰ into the "Hub ▾" row, on the right; with no row (a
+        # browser, an app without the channel) they stay in the footer. The name gives way to its ellipsis first: three
+        # windows at 100% at 320 do not run into "Hub ▾"
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 1.0, "resets": time.time() + 3600},
+                         "seven_day": {"used": 1.0, "resets": time.time() + 3 * 86400},
+                         "seven_day_opus": {"used": 1.0, "resets": time.time() + 3 * 86400}})
+        probe = ("JSON.stringify((() => { const q = (s) => document.querySelectorAll(s).length, r = (s) => document.querySelector(s)?.getBoundingClientRect(),"
+                 " nm = document.querySelector('#hub-switch .nm'), chev = r('#hub-switch .hub-switch-chev'), end = r('#hub-switch-end .clean-lim');"
+                 " return { top: q('#hub-switch-end .clean-lim .limseg'), foot: q('.aside-foot .clean-lim .limseg'),"
+                 " apart: !end || !chev || chev.right <= end.left, inside: !end || end.right <= innerWidth,"
+                 " cut: !!nm && nm.scrollWidth > nm.clientWidth }; })())")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        cases = (("the channel", 390, chan, {"top": 3, "foot": 0, "apart": True, "inside": True, "cut": False}),
+                 ("the channel, 320", 320, chan + " window.__hubAppName = 'The hub of the design team';",
+                  {"top": 3, "foot": 0, "apart": True, "inside": True, "cut": True}),
+                 ("no channel", 390, "", {"top": 0, "foot": 3, "apart": True, "inside": True, "cut": False}))
+        for what, width, script, want in cases:
+            with self.subTest(case=what):
+                got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + script},
+                                {"until": "document.querySelectorAll('.clean-lim .limseg').length === 3", "ms": 8000},
+                                {"sleep": 300}, {"eval": probe})
+                self.assertTrue(got[-3]["until"], got)
+                self.assertEqual(json.loads(got[-1]["eval"]), want, what)
+
+    def test_in_a_narrow_hub_row_the_name_keeps_seven_characters_and_the_freest_windows_go_first(self):
+        # the owner's rule for a narrow "Hub ▾" row (10.12): the name keeps about 7 characters and "…" (a short one whole);
+        # the windows go one by one — the freest first, at an equal share the week stays before 5 h; one window that still
+        # does not fit shortens its label, and its percent never goes; 12 between the chevron and the limits. The ☰ at the
+        # row's end never goes (the owner's choice A, 10.12)
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
+        probe = ("JSON.stringify((() => { const b = document.querySelector('#hub-switch'), nm = b.querySelector('.nm'),"
+                 " chev = b.querySelector('.hub-switch-chev').getBoundingClientRect(), end = document.querySelector('#hub-switch-end');"
+                 " const all = [...end.querySelectorAll('.clean-lim > .limseg:not(.limacc)')], wins = %s;"
+                 " const shown = all.filter((s) => s.offsetWidth > 0);"
+                 " const first = shown[0]?.getBoundingClientRect(), last = shown[shown.length - 1]?.getBoundingClientRect();"
+                 " const name = nm.textContent, c = nm.cloneNode(false); c.style.cssText = 'position: absolute; visibility: hidden';"
+                 " c.textContent = name.length > 8 ? name.slice(0, 7) + '\\u2026' : name; b.append(c); const least = c.getBoundingClientRect().width; c.remove();"
+                 " return { shown: shown.map((s) => wins[all.indexOf(s)]), labels: shown.map((s) => { const l = s.querySelector('.limname');"
+                 " return l.offsetWidth > 0 ? l.textContent : ''; }), pct: shown.every((s) => s.querySelector('.limpct').offsetWidth > 0),"
+                 " whole: name.length > 8 ? nm.scrollWidth > nm.clientWidth : nm.scrollWidth <= nm.clientWidth,"
+                 " seven: nm.getBoundingClientRect().width >= least - 1, gap: !!first && first.left - chev.right >= 11.5,"
+                 " inside: !!last && last.right <= innerWidth, menu: (() => { const m = document.getElementById('navmenu'), r = m.getBoundingClientRect();"
+                 " return m.parentElement.id === 'hub-switch-row' && r.width >= 44 && r.right <= innerWidth && !!last && last.right <= r.left; })() }; })())")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        long = " window.__hubAppName = 'The hub of the design team';"
+        order = ("five_hour", "seven_day", "seven_day_opus")
+        # in Russian, as the layout (its labels are the longest of the windows'); the core keeps a window it was once told
+        # of, so every case has all three
+        cfg = os.path.join(self.state, "hub-ru.json")
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": False}, "language": "ru"}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(i18n.use, i18n.current())
+        i18n.use("ru")
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "i18n", "ru.json"), encoding="utf-8") as f:
+            ru = json.load(f)
+        week, wk = ru["web.limits.short_week"], ru["web.limits.tiny_week"]
+        base = {"pct": True, "whole": True, "seven": True, "gap": True, "inside": True, "menu": True}
+        # the layout's frames at 320 with the ☰: three windows — "Hub ▾ · week 81% · ☰" (the freer two go); a long name —
+        # one window with the short label; the name goes under its 7 characters only after that
+        cases = (("three windows", "", 1.0667, {"five_hour": 0.64, "seven_day": 0.81, "seven_day_opus": 0.4},
+                  dict(base, shown=["seven_day"], labels=[week])),
+                 ("equal shares", "", 1.0667, {"five_hour": 0.5, "seven_day": 0.5, "seven_day_opus": 0.0},
+                  dict(base, shown=["seven_day"], labels=[week])),
+                 ("a long name, one window with a short label", long, 1.0667, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
+                  dict(base, shown=["seven_day"], labels=[wk])),
+                 ("the name under seven, once the limits gave all they could", long, 1.2,
+                  {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1}, dict(base, shown=["seven_day"], labels=[wk], seven=False)))
+        for what, name, scale, used, want in cases:
+            with self.subTest(case=what):
+                self.ev("account.limits", None, status="allowed",
+                        windows={k: {"used": u, "resets": hour if k == "five_hour" else days} for k, u in used.items()})
+                got = self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.textScale": str(scale)}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan + name},
+                                {"until": f"document.querySelectorAll('#hub-switch-end .clean-lim > .limseg:not(.limacc)').length === {len(used)}", "ms": 8000},
+                                {"sleep": 400}, {"eval": probe % json.dumps([k for k in order if k in used])})
+                self.assertTrue(got[-3]["until"], got)
+                self.assertEqual(json.loads(got[-1]["eval"]), want, what)
+
+    def test_in_a_right_to_left_hub_row_the_limits_and_the_name_mirror_with_no_room_lost(self):
+        # the review of the narrow row: the row's end had physical margins and the name's free room was measured left to
+        # right, so in Arabic the ☰ stuck to the edge and the name was cut 12 px shorter than its room. Mirrored: ☰ 12 from
+        # the row's left edge (as from its right one in a left-to-right page), then the limits, 12 to the chevron, the name
+        # on the right, cut right at its room
+        cfg = os.path.join(self.state, "hub-ar.json")
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": False}, "language": "ar"}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(i18n.use, i18n.current())
+        i18n.use("ar")
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.3, "resets": time.time() + 3600},
+                "seven_day": {"used": 1.0, "resets": time.time() + 3 * 86400}})
+        probe = ("JSON.stringify((() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), m = r('#navmenu'),"
+                 " chev = r('#hub-switch .hub-switch-chev'), nm = document.querySelector('#hub-switch .nm'), n = nm.getBoundingClientRect(),"
+                 " shown = [...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0).map((s) => s.getBoundingClientRect());"
+                 " const lo = Math.min(...shown.map((s) => s.left)), hi = Math.max(...shown.map((s) => s.right));"
+                 " return { rtl: getComputedStyle(document.getElementById('hub-switch-row')).direction === 'rtl',"
+                 " menu: Math.abs(m.left - r('#hub-switch-row').left - 12) <= 1,"
+                 " order: m.right <= lo && hi <= chev.left && chev.right <= n.left + 1, gap: chev.left - hi >= 11.5 && chev.left - hi <= 30,"
+                 " cut: nm.scrollWidth > nm.clientWidth, inside: n.right <= innerWidth }; })())")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        got = self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None,
+                         "init": self.AS_APP_SWITCH + chan + " window.__hubAppName = 'The hub of the design team';"},
+                        {"until": "document.querySelectorAll('#hub-switch-end .limseg').length >= 2", "ms": 8000}, {"sleep": 600},
+                        {"eval": probe})
+        self.assertTrue(got[-3]["until"], got)
+        self.assertEqual(json.loads(got[-1]["eval"]), {"rtl": True, "menu": True, "order": True, "gap": True, "cut": True, "inside": True})
+
+    def test_in_the_phone_app_the_menu_button_stands_in_the_hub_row_and_opens_a_sheet(self):
+        # the owner's choice A (10.12): in the app with the channel the ☰ stands at the "Hub ▾" row's end, after the limits,
+        # and the list has no row at the bottom; ☰ opens its menu as a sheet from below, "Settings" last; Esc closes it and
+        # gives the focus back to ☰, Tab out of it closes it too. A browser and an app without the channel keep the ☰ below
+        state = ("JSON.stringify((() => { const m = document.getElementById('navmenu'), box = document.getElementById('nav-extra'),"
+                 " foot = document.getElementById('aside-foot'), r = box.getBoundingClientRect(), items = [...box.children].filter((n) => n.offsetHeight > 0);"
+                 " return { row: m.parentElement.id === 'hub-switch-row', foot: foot.offsetHeight > 0, open: !box.hidden,"
+                 " sheet: !box.hidden && Math.abs(r.bottom - innerHeight) <= 1 && r.left <= 0 && r.right >= innerWidth,"
+                 " last: box.hidden ? null : items[items.length - 1]?.id || null, focus: document.activeElement === box ? 'sheet'"
+                 " : box.contains(document.activeElement) ? 'item' : document.activeElement === m ? 'menu' : 'other',"
+                 " order: box.hidden ? null : items.map((n) => n.dataset.view || (n.matches('.away-nav') ? 'away' : n.id"
+                 " || (n.textContent.startsWith('Schedule') ? 'schedule' : 'other'))),"
+                 " sign: box.hidden ? null : document.getElementById('app-hubs')?.dataset.icon || null }; })())")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan},
+                        {"until": "!!document.querySelector('#hub-switch')", "ms": 8000}, {"sleep": 400},
+                        {"eval": state}, {"tap": "#navmenu"}, {"sleep": 300}, {"eval": state},
+                        {"key": "Escape"}, {"sleep": 200}, {"eval": state},
+                        {"key": "Enter"}, {"sleep": 300}, {"eval": state},
+                        {"key": "End"}, {"key": "Tab"}, {"sleep": 200}, {"eval": state})
+        self.assertTrue(got[5]["until"], got)
+        # a tap gives the sheet itself the focus (no ring on an item, the layout), Enter its first item; the sheet's order is
+        # the layout's 1103:61986: "Flow", "Schedule", "Away", "Spending", the plugins' views, a line, "Settings"
+        rest = {"row": True, "foot": False, "open": False, "sheet": False, "last": None, "order": None, "sign": None}
+        # (under the line "Hubs" with the link sign, the owner's q778888, then "Settings")
+        opened = {"row": True, "foot": False, "open": True, "sheet": True, "last": "conn",
+                  "order": ["flow", "schedule", "away", "usage", "app-hubs", "conn"], "sign": "link"}
+        self.assertEqual([json.loads(s["eval"]) for s in got if "eval" in s],
+                         [dict(rest, focus="other"), dict(opened, focus="sheet"), dict(rest, focus="menu"),
+                          dict(opened, focus="item"), dict(rest, focus="other")])
+        # the footer: nothing by default (the state counts go too); it comes back for a plugin's node in its sidebar.footer
+        # place, and for Clean's "State counts under the list"; Classic keeps the ☰ at the row's right edge with no limits
+        # beside it, and Clean's fit leaves the core's nodes alone there
+        foot = ("JSON.stringify((() => { const f = document.getElementById('aside-foot'), m = document.getElementById('navmenu').getBoundingClientRect(),"
+                " c = f.querySelector('.counts'); return { foot: f.offsetHeight > 0, counts: !!c && c.offsetHeight > 0,"
+                " edge: innerWidth - m.right <= 24, styled: !!document.getElementById('hub-switch').style.cssText,"
+                " gap: [...f.querySelectorAll(':scope > .slot')].some((s) => s.offsetHeight > 0 && !s.textContent.trim()) }; })())")
+        # a plugin's wrapper with nothing in it (a space, an empty element) is nothing to show: no row is kept for it
+        hollow = ("(() => { const s = document.createElement('div'); s.className = 'slot slot-sidebar-footer'; s.append(' ', document.createElement('div'));"
+                  " document.getElementById('aside-foot').prepend(s); })()")
+        plugin = ("(() => { const s = document.createElement('div'); s.className = 'slot slot-sidebar-footer'; s.textContent = 'plugin';"
+                  " document.getElementById('aside-foot').prepend(s); })()")
+        for what, theme, opt, script, want in (
+                ("Clean", "core:clean-light", "{}", "", {"foot": False, "counts": False, "edge": True, "styled": True, "gap": False}),
+                ("Clean, a plugin's node", "core:clean-light", "{}", plugin, {"foot": True, "counts": False, "edge": True, "styled": True, "gap": False}),
+                ("Clean, an empty plugin's wrapper", "core:clean-light", "{}", hollow, {"foot": False, "counts": False, "edge": True, "styled": True, "gap": False}),
+                ("Clean, the counts on", "core:clean-light", '{"footcounts":true}', "", {"foot": True, "counts": True, "edge": True, "styled": True, "gap": False}),
+                ("Classic", "core:classic", "{}", "", {"foot": False, "counts": False, "edge": True, "styled": False, "gap": False}),
+                ("Classic, a plugin's node", "core:classic", "{}", plugin, {"foot": True, "counts": False, "edge": True, "styled": False, "gap": False})):
+            with self.subTest(case=what):
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": theme}), "hub.opt.core:clean": opt}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan},
+                                {"until": "!!document.querySelector('#hub-switch')", "ms": 8000}, {"sleep": 400},
+                                {"eval": script or "0"}, {"sleep": 200}, {"eval": foot})
+                self.assertTrue(got[5]["until"], got)
+                self.assertEqual(json.loads(got[-1]["eval"]), want, what)
+        # no channel: the ☰ below as in a browser, its menu a popover
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH},
+                        {"until": "!!document.querySelector('#list .srow')", "ms": 8000}, {"sleep": 400},
+                        {"eval": state}, {"tap": "#navmenu"}, {"sleep": 300}, {"eval": state})
+        self.assertTrue(got[5]["until"], got)
+        first, opened = (json.loads(s["eval"]) for s in got if "eval" in s)
+        self.assertEqual(first, {"row": False, "foot": True, "open": False, "sheet": False, "last": None, "focus": "other", "order": None, "sign": None})
+        self.assertEqual(opened["sign"], "back", "the popover keeps main's sign for \"Hubs\"")
+        self.assertEqual(opened["order"][:4], ["conn", "app-hubs", "away", "schedule"], "a popover below keeps main's order")
+        self.assertEqual((opened["open"], opened["sheet"], opened["last"] == "conn"), (True, False, False))
+
+    def test_in_the_phone_app_the_line_under_a_chats_header_stands_under_the_bar(self):
+        # the review of the one bar: a session with a line under its header (.head-meta: background work, a direction's
+        # board, a mini-hub's note) had the line in the bar's row — the name's column went to 0 and the name was drawn a
+        # letter a line (Classic; Clean hides the line). The line is a row of its own under the bar
+        name = "a-session-running-a-long-background-job"
+        self.ev("session.requested", name, session_id="s-bg", cwd="/w")
+        self.ev("session.started", name, session_id="s-bg")
+        self.j.append("session.background", name, {"id": "b1", "kind": "bash", "title": "tools/test.py"})
+        probe = ("JSON.stringify((() => { const h = document.querySelector('main > .head'), n = h.querySelector('.head-name > h2'),"
+                 " m = h.querySelector(':scope > .head-meta'), r = (e) => e.getBoundingClientRect();"
+                 " return { column: Math.round(r(n).width) >= 120, shown: !!m && getComputedStyle(m).display !== 'none',"
+                 " under: !m || getComputedStyle(m).display === 'none' || r(m).top >= r(h.querySelector(':scope > .head-name')).bottom - 1 }; })())")
+        for theme in ("classic", "clean"):
+            with self.subTest(theme=theme):
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/{name}", "look": None, "init": self.AS_APP_SWITCH},
+                                {"until": "!!document.querySelector('main > .head .head-name > h2')", "ms": 8000}, {"sleep": 300},
+                                {"eval": probe})
+                self.assertEqual(json.loads(got[-1]["eval"]), {"column": True, "shown": theme == "classic", "under": True}, got[-1])
+
+    def test_in_the_phone_app_the_one_bar_rules_leave_the_headers_of_other_views_as_in_a_browser(self):
+        # the review of the one bar: its rules took every main > .head — "Schedule" lost its title in Classic, "Schedule"
+        # and "Skills and MCP" turned gray with the title against the plate in Clean, a linked hub's header too. Only a
+        # chat's header is the bar: the other views' headers in the app are the browser's
+        self.ev("session.requested", "maps", session_id="s-maps", cwd="/w")
+        self.ev("session.started", "maps", session_id="s-maps")
+        init = self.feed_stand(rows=[])
+        probe = ("JSON.stringify((() => { const h = document.querySelector('main > .head'), t = h && h.querySelector('h2'),"
+                 " s = h && getComputedStyle(h), r = t && t.getBoundingClientRect();"
+                 " return h ? [s.padding, s.gap, s.backgroundColor, s.flexWrap, s.minHeight,"
+                 " t ? [getComputedStyle(t).display, getComputedStyle(t).fontSize, Math.round(r.width) > 0, Math.round(r.height) > 0] : null] : null; })())")
+        views = (("schedule", "#/schedule", ""), ("kit", "#/kit/maps", ""), ("linked hub", "#/hub/maps", init))
+        ready = "!!document.querySelector('main > .head h2') && (!location.hash.startsWith('#/hub/') || !!document.querySelector('.bus-vhead'))"
+        for theme in ("classic", "clean"):
+            for what, at, script in views:
+                with self.subTest(theme=theme, view=what):
+                    def look(ua):
+                        # one text step for both: the app may start Clean at a larger step of its own, which is not the bar
+                        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                        {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"}), "hub.textScale": "1.0667"}},
+                                        {"go": f"http://127.0.0.1:{self.port}/{at}", "look": None, "init": ua + script},
+                                        {"until": ready, "ms": 10000}, {"sleep": 400}, {"eval": probe})
+                        self.assertTrue(got[-3]["until"], got)
+                        return json.loads(got[-1]["eval"])
+                    browser, app = look(""), look(self.AS_APP_SWITCH)
+                    self.assertIsNotNone(browser)
+                    self.assertEqual(app, browser)
 
     def test_the_image_viewer_closes_on_a_phone_in_clean(self):
         self.check_the_image_viewer_closes_on_a_phone(self.go("#/s/maps"), "maps")
@@ -30337,6 +30670,13 @@ class CleanTheme(PageInChrome):
         self.assertIn(title, r_title)
         self.assertNotRegex(r_title, r"\d\d?:\d\d")
         self.assertEqual(got[-1]["errors"], [])
+        # the phone app's one bar puts the pill in the row under the name (main.js head): the mark finds it there too (last:
+        # the app's size and theme stay in this browser)
+        app = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean"})}}, self.go("#/s/api", init=self.AS_APP),
+                        {"wait": "api"}, {"sleep": 600},
+                        {"eval": "document.querySelector('main > .head .head-sub > .pill')?.dataset.cleanPause || ''"})[-1]["eval"]
+        self.assertEqual(app, mark)
 
     def test_the_strip_the_core_redraws_is_made_into_the_plate_before_the_frame_is_drawn(self):
         # the theme moved the strip rows into its plate in a frame sweep (requestAnimationFrame): for the frames in between the rows
