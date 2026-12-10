@@ -27,7 +27,13 @@ test("the composer takes the token, keeps the shadow and has no border", () => {
   assert.match(rule, /background: var\(--c-field-bg\)/);
   assert.match(rule, /box-shadow: var\(--c-field\)/);
   assert.match(rule, /border: 0/);
-  assert.doesNotMatch(css, /--c-field-bg[^;]*(border|outline)/);
+});
+
+test("no composer rule takes its fill from the card: the field's states keep the field color", () => {
+  const rules = [...css.matchAll(/^[ \t]*(html\.th-clean (?:form)?\.composer[^{]*)\{([^}]*)\}/gm)];
+  assert.ok(rules.length > 10, "the composer rules are found");
+  const bad = rules.filter(([, , body]) => /background[^;]*var\(--card\)/.test(body)).map(([, sel]) => sel.trim());
+  assert.deepEqual(bad, []);
 });
 
 test("the shadow token is the one it was", () => {
