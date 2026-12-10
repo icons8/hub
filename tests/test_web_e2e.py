@@ -29254,6 +29254,55 @@ class CleanTheme(PageInChrome):
                 box = json.loads(sent[0])
                 self.assertEqual([box["x"], box["y"], box["w"], box["h"]], rect)
 
+    def test_in_the_phone_app_the_line_under_a_chats_header_stands_under_the_bar(self):
+        # the review of the one bar: a session with a line under its header (.head-meta: background work, a direction's
+        # board, a mini-hub's note) had the line in the bar's row — the name's column went to 0 and the name was drawn a
+        # letter a line (Classic; Clean hides the line). The line is a row of its own under the bar
+        name = "a-session-running-a-long-background-job"
+        self.ev("session.requested", name, session_id="s-bg", cwd="/w")
+        self.ev("session.started", name, session_id="s-bg")
+        self.j.append("session.background", name, {"id": "b1", "kind": "bash", "title": "tools/test.py"})
+        probe = ("JSON.stringify((() => { const h = document.querySelector('main > .head'), n = h.querySelector('.head-name > h2'),"
+                 " m = h.querySelector(':scope > .head-meta'), r = (e) => e.getBoundingClientRect();"
+                 " return { column: Math.round(r(n).width) >= 120, shown: !!m && getComputedStyle(m).display !== 'none',"
+                 " under: !m || getComputedStyle(m).display === 'none' || r(m).top >= r(h.querySelector(':scope > .head-name')).bottom - 1 }; })())")
+        for theme in ("classic", "clean"):
+            with self.subTest(theme=theme):
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/{name}", "look": None, "init": self.AS_APP_SWITCH},
+                                {"until": "!!document.querySelector('main > .head .head-name > h2')", "ms": 8000}, {"sleep": 300},
+                                {"eval": probe})
+                self.assertEqual(json.loads(got[-1]["eval"]), {"column": True, "shown": theme == "classic", "under": True}, got[-1])
+
+    def test_in_the_phone_app_the_one_bar_rules_leave_the_headers_of_other_views_as_in_a_browser(self):
+        # the review of the one bar: its rules took every main > .head — "Schedule" lost its title in Classic, "Schedule"
+        # and "Skills and MCP" turned gray with the title against the plate in Clean, a linked hub's header too. Only a
+        # chat's header is the bar: the other views' headers in the app are the browser's
+        self.ev("session.requested", "maps", session_id="s-maps", cwd="/w")
+        self.ev("session.started", "maps", session_id="s-maps")
+        init = self.feed_stand(rows=[])
+        probe = ("JSON.stringify((() => { const h = document.querySelector('main > .head'), t = h && h.querySelector('h2'),"
+                 " s = h && getComputedStyle(h), r = t && t.getBoundingClientRect();"
+                 " return h ? [s.padding, s.gap, s.backgroundColor, s.flexWrap, s.minHeight,"
+                 " t ? [getComputedStyle(t).display, getComputedStyle(t).fontSize, Math.round(r.width) > 0, Math.round(r.height) > 0] : null] : null; })())")
+        views = (("schedule", "#/schedule", ""), ("kit", "#/kit/maps", ""), ("linked hub", "#/hub/maps", init))
+        ready = "!!document.querySelector('main > .head h2') && (!location.hash.startsWith('#/hub/') || !!document.querySelector('.bus-vhead'))"
+        for theme in ("classic", "clean"):
+            for what, at, script in views:
+                with self.subTest(theme=theme, view=what):
+                    def look(ua):
+                        # one text step for both: the app may start Clean at a larger step of its own, which is not the bar
+                        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                        {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"}), "hub.textScale": "1.0667"}},
+                                        {"go": f"http://127.0.0.1:{self.port}/{at}", "look": None, "init": ua + script},
+                                        {"until": ready, "ms": 10000}, {"sleep": 400}, {"eval": probe})
+                        self.assertTrue(got[-3]["until"], got)
+                        return json.loads(got[-1]["eval"])
+                    browser, app = look(""), look(self.AS_APP_SWITCH)
+                    self.assertIsNotNone(browser)
+                    self.assertEqual(app, browser)
+
     def test_the_image_viewer_closes_on_a_phone_in_clean(self):
         self.check_the_image_viewer_closes_on_a_phone(self.go("#/s/maps"), "maps")
 

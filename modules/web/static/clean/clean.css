@@ -737,7 +737,7 @@ html.th-clean main > .head .clean-bg:not([data-tip-off]):is(:focus-visible)::aft
   html.th-clean main > .head :is(.pill, .seg, .menu-wrap, .fs-lupa, .btn) { flex: none; }
   html.th-clean main > .head .clean-bg { flex: 0 100 auto; min-width: calc(4ch + 8px); }   /* the shrink floor is a few letters and an ellipsis, not a fixed 72px: that was wider than a bare "In background" (49px) and left an empty strip on its right */
   html.th-clean main > .head .spacer { flex: 1 1 0; min-width: 0; }
-  html.th-clean main > .head > .chips { flex: 0 100 auto; min-width: 56px; }   /* the schedule chip shrinks with an ellipsis on a par with the note, rather than disappearing first (the core has basis 0) */
+  html.th-clean main > .head > .chips, html.th-clean main > .head .head-sub > .chips { flex: 0 100 auto; min-width: 56px; }   /* (in the app the chips stand in .head-sub, a box of no layout here) the schedule chip shrinks with an ellipsis on a par with the note, rather than disappearing first (the core has basis 0) */
   @container hd (max-width: 912px) {
     html.th-clean main > .head .clean-bg { flex: none; width: 24px; min-width: 0; padding: 0; justify-content: center; }
     html.th-clean main > .head .clean-bg .clean-bg-t { display: none; }
@@ -3429,18 +3429,18 @@ html.th-clean.hub-roles #list .srow.more-done > .txt { display: block; font: 400
   html.th-clean.in-app:not(.find-open) .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) + .active-bar { margin-top: 8px; }
   /* the one bar of a chat (base.css): on the shell's ground with a soft line under it; "back", the magnifier and "More" 44 with 24
      icons at the edges, the name 14/20 semibold (the feed's size, not the screen title's serif) above the status and the chips;
-     4 above, 4 between, 8 below */
-  html.th-clean.in-app main > .head { min-height: 0; padding: 0; gap: 0; background: var(--c-shell); border-bottom-color: var(--c-line-soft); }
+     4 above, 4 between, 8 below. Only a chat's header (the one with .head-name): the other views' headers stay as in a browser */
+  html.th-clean.in-app main > .head:has(> .head-name) { min-height: 0; padding: 0; gap: 0; background: var(--c-shell); border-bottom-color: var(--c-line-soft); }
   html.th-clean.in-app main > .head > .head-name { padding: 4px 0 8px; }
   html.th-clean.in-app main > .head > .head-name > h2 { font: 600 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: 0; }
   html.th-clean.in-app main > .head > .head-name > .head-sub > :is(.pill, .chip:not(.clean-bg)) { display: inline-block; height: auto; max-width: none; padding: 0 5px;
     font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); }
-  html.th-clean.in-app main > .head > :is(.btn.back, .fs-lupa) { width: 44px; height: 44px; }
-  html.th-clean.in-app main > .head > .btn:not(.quiet, .stop-exec, .back) { margin-inline: 8px 4px; }   /* "Stop" while a turn runs: off the name and the magnifier */
-  html.th-clean.in-app main > .head > .btn.back::before { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
-  html.th-clean.in-app main > .head > .fs-lupa .icon { width: 24px; height: 24px; }
-  html.th-clean.in-app main > .head .menu-wrap > .menu-btn { width: 44px; height: 44px; }
-  html.th-clean.in-app main > .head .menu-wrap > .menu-btn::after { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
+  html.th-clean.in-app main > .head:has(> .head-name) > :is(.btn.back, .fs-lupa) { width: 44px; height: 44px; }
+  html.th-clean.in-app main > .head:has(> .head-name) > .btn:not(.quiet, .stop-exec, .back) { margin-inline: 8px 4px; }   /* "Stop" while a turn runs: off the name and the magnifier */
+  html.th-clean.in-app main > .head:has(> .head-name) > .btn.back::before { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
+  html.th-clean.in-app main > .head:has(> .head-name) > .fs-lupa .icon { width: 24px; height: 24px; }
+  html.th-clean.in-app main > .head:has(> .head-name) .menu-wrap > .menu-btn { width: 44px; height: 44px; }
+  html.th-clean.in-app main > .head:has(> .head-name) .menu-wrap > .menu-btn::after { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
 }
 
 /* the probe clean.js measures the time's width in: the time's own font, never shown */
