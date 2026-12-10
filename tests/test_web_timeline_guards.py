@@ -25,7 +25,7 @@ const backoff=await import('data:text/javascript;base64,'+Buffer.from(fs.readFil
 Object.assign(globalThis,backoff);   // timeline.js imports from backoff.js: the import is stripped below
 globalThis.S={snap:{epoch:'one',sessions:[{name:'sample',session_id:'first'}],timeline_rev:{sample:1},timelines:{}},reading:()=>false,selected:'sample'};
 globalThis.renderLive=()=>{renders++;};
-globalThis.feedSkeletonDone=()=>{};   // skeleton.js: the feed's loading plates, not this transport's
+const waitsEnded=[];globalThis.feedSkeletonDone=name=>{waitsEnded.push(name);};   // skeleton.js: its import is stripped below
 globalThis.fetch=(url,options)=>new Promise((resolve,reject)=>calls.push({url,options,resolve,reject}));
 const source=fs.readFileSync('modules/web/static/js/timeline.js','utf8').replace(/import[^;]+;/g,'');
 const m=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
@@ -48,6 +48,14 @@ assert.equal(S.snap.timelines.sample,undefined);assert.equal(m.loaded('sample'),
 const current=m.sync('sample');await settle();assert.equal(calls.length,3);
 await answer(1,obsolete);await old;assert.equal(S.snap.timelines.sample,undefined);
 await answer(2,data(1));await current;assert.equal(S.snap.timelines.sample[0].text,'synthetic-1');
+''')
+
+    def test_a_feed_that_arrives_ends_the_wait_of_its_plates_and_a_failed_one_does_not(self):
+        self.js(r'''
+const first=m.sync('sample');await settle();calls[0].reject(new Error('offline'));await first;
+assert.equal(m.failed('sample'),true);assert.deepEqual(waitsEnded,[]);
+m.sync('sample');await tick(60000);await settle();assert.ok(calls.length>=2);
+await answer(calls.length-1);assert.equal(m.failed('sample'),false);assert.deepEqual(waitsEnded,['sample']);
 ''')
 
     def test_same_name_replacement_and_removal_reject_old_cache_and_pending_reads(self):
