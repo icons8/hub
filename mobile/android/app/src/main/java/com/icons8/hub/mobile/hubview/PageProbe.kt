@@ -18,9 +18,8 @@ object PageProbe {
         val seen = answer?.trim('"')?.split(',') ?: emptyList()
         if ((seen.getOrNull(0)?.toIntOrNull() ?: 0) <= 0) return Steps(null, false)
         val pageHasHubs = seen.getOrNull(1) == "true"
-        // the page's switcher needs the message listener (its channel to the app): without it the page draws no button and
-        // only "Hubs" counts. The document-start script is not needed: without the phone's name for the hub (__hubAppName)
-        // the page draws its button with its own name — keeping the strip there would show two switchers
+        // the page draws its switcher wherever it has the channel (the message listener), with any number of hubs and
+        // without the hub's name from the document-start script too (it falls back to its own); no listener: only "Hubs"
         val pageSwitches = seen.getOrNull(2) == "page" && listener
         return Steps(pageSwitches || (pageHasHubs && hubs <= 1), loading)
     }

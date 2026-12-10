@@ -155,7 +155,7 @@ class HubWindow(
      * its own ☰ menu (it says so by the class app-switch, set for a window with the mark in its User-Agent). An earlier hub's
      * page, without that item, keeps the strip: the way to the list is never taken away. Nor, whatever the number of hubs,
      * when the page heads its list with its own switcher that opens the window's menu (pageSwitches: meta hub-app-switcher
-     * "page" and the message listener its button sends over). PageProbe.steps decides it.
+     * "page" and the message listener its button sends over). PageProbe.steps decides it from the page's answer.
      */
     private fun stripFor(gone: Boolean) {
         strip.visibility = if (gone) View.GONE else View.VISIBLE
