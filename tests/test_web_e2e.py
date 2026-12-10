@@ -28862,6 +28862,28 @@ class CleanTheme(PageInChrome):
         # short of half: back at rest
         self.assertEqual((short["pulled"], short["field"], short["row"], short["list"]), (False, False, 0, rest["list"]), short)
 
+    TOPS = ("{ window.__tops = []; const l = document.getElementById('list'), r = document.querySelector('.search-row'); const f = () => {"
+            " window.__tops.push([Math.round(l.getBoundingClientRect().top), Math.round(r.getBoundingClientRect().height)]);"
+            " if (window.__tops.length < 90) requestAnimationFrame(f); }; requestAnimationFrame(f); }")
+
+    def test_in_the_phone_app_clean_the_field_goes_away_with_an_ease_not_in_one_frame_when_it_is_closed(self):
+        # "Cancel", Esc and an empty field that lost the focus: the field's row goes 44 to 0 together with the hub's name row coming back
+        # (before: the row vanished in one frame and the list jumped up by 44, then slid down with the name row: 139, 95, 143)
+        st = {"eval": self.PULL}
+        frames = {"eval": "JSON.stringify({ tops: window.__tops })"}
+        for how in ({"tap": ".find-cancel"}, {"key": "Escape"}, {"eval": "document.getElementById('filter').blur(); 1"}):
+            with self.subTest(how=list(how)):
+                opened, shut, rest = self.pull_run(
+                    "clean", self.AS_APP_SWITCH, self.pull(56), {"sleep": 400}, {"tap": "#filter"}, {"sleep": 400}, st,
+                    {"eval": self.TOPS + "; 1"}, how, {"sleep": 1700}, frames, st)[:3]
+                tops = [t for t, _ in shut["tops"]]
+                self.assertEqual(tops[-1], rest["list"], shut)
+                # no frame above where the list stood open, and it only goes down: no jump up, then down
+                self.assertGreaterEqual(min(tops), opened["list"] - 1, f"the list jumped up: {tops}")
+                self.assertEqual(tops, sorted(tops), f"the list does not move one way: {tops}")
+                # and the field's row is not 0 right away: it is eased (some frame in between)
+                self.assertTrue(any(0 < h < 44 for _, h in shut["tops"]), f"the row did not ease: {shut['tops']}")
+
     def test_in_the_phone_app_clean_the_field_stays_open_with_text_and_a_pull_does_not_start_in_a_scrolled_list(self):
         # text in the field keeps it open when the focus leaves it (the list shows what it found); a pull that starts in a list scrolled
         # down is the list's own scroll, not the field's
