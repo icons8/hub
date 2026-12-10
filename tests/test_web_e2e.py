@@ -12936,9 +12936,9 @@ class PageInChrome(test_web.WebTest):
         self.assertIn("/clean/a/clay-tomato-glasses.png", face, got)
         self.assertNotIn("/clean/a/hub.png", face, got)
 
-    def test_clean_hub_named_otherwise_with_an_emoji_of_its_own_shows_that_emoji_in_the_feed(self):
-        # an emoji with no character stays the core's node on the Hub's byline; the core drew that node by the session named
-        # "hub", so a hub called otherwise got the letter "H" there instead of its emoji
+    def test_clean_hub_named_otherwise_with_an_emoji_with_no_character_has_its_mark_in_the_feed_and_in_the_list(self):
+        # an emoji with no character is not drawn in Clean: the Hub wears its own mark on the byline and in the row (a hub called
+        # otherwise than "hub" was once given the letter "H" there instead of its emoji)
         self.ev("session.requested", "zz-hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
         self.ev("session.started", "zz-hub", session_id="s-h")
         self.ev("session.iconed", "zz-hub", icon="\U0001F4E6", channel="web", owner=True)
@@ -12948,10 +12948,37 @@ class PageInChrome(test_web.WebTest):
         self.ev("turn.result", "zz-hub", text="Hub answer")
         self.ev("turn.stopped", "zz-hub")
         feed = ("(() => { const b = [...document.querySelectorAll('.feed .byline')].find((b) => b.textContent.includes('Hub'));"
-                " return b ? [b.dataset.cleanHub || '', b.querySelector('.av').textContent] : null; })()")
+                " return b ? [b.dataset.cleanHub || '', getComputedStyle(b.querySelector('.av')).backgroundImage, b.querySelector('.av').style.fontSize || ''] : null; })()")
+        row = "(document.querySelector('#list .srow[data-clean-k=hub]')?.style.getPropertyValue('--clean-face') || '')"
         got = self.page({"go": "about:blank", "look": None}, {"go": f"http://127.0.0.1:{self.port}/#/s/zz-hub", "look": None}, {"wait": "Hub answer"},
-                        {"until": f"({feed} || [''])[0] === 'emoji'"}, {"eval": feed})
-        self.assertEqual(got[-1]["eval"], ["emoji", "\U0001F4E6"], got)
+                        {"until": f"({feed} || [''])[0] === 'head'"}, {"until": f"!!{row}"}, {"eval": feed}, {"eval": row})
+        byline, listed = got[-2]["eval"], got[-1]["eval"]
+        self.assertEqual(byline[0], "head", got)
+        self.assertIn("/clean/a/hub.png", byline[1], got)
+        self.assertIn("/clean/a/hub.png", listed, got)
+
+    def test_clean_session_with_an_emoji_with_no_character_has_one_head_in_the_list_and_in_the_feed(self):
+        # an emoji the theme has no character for (🦊) is not drawn as an avatar: the list row and the feed's byline both
+        # show the character the session would have without an icon, the same one
+        self.ev("session.requested", "zz-fox", session_id="s-f", cwd="/f", channel="web", owner=True)
+        self.ev("session.started", "zz-fox", session_id="s-f")
+        self.ev("session.iconed", "zz-fox", icon="\U0001F98A", channel="web", owner=True)
+        e = self.j.append("message.received", None, {"to": "zz-fox", "text": "hello", "channel": "web", "owner": True})
+        self.ev("turn.started", "zz-fox", marker=f"m{e['seq']}", prompt_head="x")
+        self.ev("session.said", "zz-fox", text="Fox answer")
+        self.ev("turn.result", "zz-fox", text="Fox answer")
+        self.ev("turn.stopped", "zz-fox")
+        feed = ("(() => { const a = [...document.querySelectorAll('.feed .byline')].find((b) => b.textContent.includes('zz-fox'))"
+                "?.querySelector('.av'); return a ? getComputedStyle(a).backgroundImage : ''; })()")
+        row = ("([...document.querySelectorAll('#list .srow')].find((r) => r.textContent.includes('zz-fox'))"
+               "?.style.getPropertyValue('--clean-face') || '')")
+        got = self.page({"go": "about:blank", "look": None}, {"go": f"http://127.0.0.1:{self.port}/#/s/zz-fox", "look": None},
+                        {"wait": "Fox answer"}, {"until": f"{row}.includes('/clean/a/')"}, {"until": f"{feed}.includes('/clean/a/')"},
+                        {"eval": feed}, {"eval": row})
+        face, listed = got[-2]["eval"], got[-1]["eval"]
+        head = listed[listed.index("/clean/a/"):listed.index('.png') + 4]
+        self.assertTrue(head.startswith("/clean/a/clay-"), got)
+        self.assertIn(head, face, got)   # the same character in the feed as in the list, not the emoji
 
     def test_clean_executor_of_a_specialist_has_its_raisers_head_in_the_feed(self):
         # an executor gets the icon of its raiser when it is raised (here the 🤖 of the profile), and showed that emoji's head
