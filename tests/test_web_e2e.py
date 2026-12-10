@@ -29054,6 +29054,24 @@ class CleanTheme(PageInChrome):
         # a touch that lands while the field is still coming in, then taken by the system: nothing is left half way
         self.assertEqual((mid["pulled"], mid["field"], mid["row"], mid["list"]), (False, False, 0, rest["list"]), mid)
 
+    def test_a_pull_on_the_settings_list_screen_brings_no_field_in(self):
+        # the settings' list screen has no search row: a pull there set the class that opens one
+        st = {"eval": self.PULL}
+        rest, shown = self.pull_run(
+            "clean", self.AS_APP_SWITCH, {"eval": "location.hash = '#/settings'; 1"}, {"sleep": 800},
+            {"eval": "JSON.stringify({ view: document.getElementById('app').dataset.view, settings: document.getElementById('app').hasAttribute('data-settings') })"},
+            self.pull(56), {"sleep": 500},
+            {"eval": "JSON.stringify({ pulled: document.documentElement.classList.contains('find-pulled'), open: document.documentElement.classList.contains('find-open') })"},
+            head=False)[:2]
+        self.assertEqual((rest["view"], rest["settings"]), ("list", True), rest)
+        self.assertEqual((shown["pulled"], shown["open"]), (False, False), shown)
+
+    def test_in_the_phone_app_clean_a_slash_typed_with_shift_is_the_key_too(self):
+        # on layouts where "/" is Shift+7 the key still says "/" and the shift is held
+        st = {"eval": self.PULL}
+        got = self.pull_run("clean", self.AS_APP_SWITCH, {"key": "/", "mods": ["shift"]}, {"sleep": 400}, st)[0]
+        self.assertEqual((got["open"], got["focused"]), (True, True), got)
+
     def test_in_the_phone_app_clean_the_field_stays_open_with_text_and_a_pull_does_not_start_in_a_scrolled_list(self):
         # text in the field keeps it open when the focus leaves it (the list shows what it found); a pull that starts in a list scrolled
         # down is the list's own scroll, not the field's
@@ -29082,15 +29100,15 @@ class CleanTheme(PageInChrome):
         self.assertEqual((esc["open"], esc["field"], esc["row"]), (False, False, 0), esc)
         self.assertIn(hint["name"], ("Find a session", ru("web.sidebar.find")), "the button has the field's own name")
 
-    def test_in_the_phone_app_clean_the_pull_moves_with_the_finger_and_eases_out_in_300_ms_or_not_at_all_for_reduced_motion(self):
-        # motion: the field follows the finger (no animation while it is down); let go — an ease-out of the row's height, at most 300 ms; a
+    def test_in_the_phone_app_clean_the_pull_moves_with_the_finger_and_eases_out_in_220_ms_or_not_at_all_for_reduced_motion(self):
+        # motion: the field follows the finger (no animation while it is down); let go — an ease-out of the row's height, 220 ms at most; a
         # person who asked for no motion gets the end state at once, no animation at all
         count = ("{ window.__anims = []; const a = Element.prototype.animate; Element.prototype.animate = function (k, o) {"
                  " window.__anims.push({ ms: o.duration, ease: o.easing }); return a.call(this, k, o); }; }")
         read = {"eval": "JSON.stringify({ anims: window.__anims })"}
         mid, after = self.pull_run("clean", self.AS_APP_SWITCH + "; " + count, self.pull(56, hold=True), {"sleep": 50}, read, {"lift": 1}, {"sleep": 500}, read)[:2]
         self.assertEqual(mid["anims"], [], "the field is moved by the finger, not by an animation")
-        self.assertTrue(all(a["ms"] <= 300 for a in after["anims"]) and after["anims"], after)
+        self.assertTrue(all(a["ms"] <= 220 for a in after["anims"]) and after["anims"], after)
         calm = self.pull_run("clean", self.AS_APP_SWITCH + "; " + count, {"motion": "reduce"}, self.pull(56), {"sleep": 300}, read, {"eval": self.PULL},
                              {"tap": "#filter"}, {"sleep": 300}, read)
         self.assertEqual(calm[0]["anims"], [], "reduced motion: the field comes in without an animation")

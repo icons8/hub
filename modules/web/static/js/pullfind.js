@@ -106,7 +106,8 @@ function cancel() {
 function start(e) {
   const list = $("list");
   finger = null;
-  if (!ready() || e.touches.length !== 1 || opened() || !list) return;
+  if (settle) { stop(); syncFind(); }   // a touch lands in the middle of an ease: the ease is over, its state is the state
+  if (!ready() || e.touches.length !== 1 || opened() || !list || !onList()) return;
   if (e.target.closest(".aside-foot, .nav-pop, input, .find-cancel")) return;
   // the field already in: a swipe up on the header strip puts it away again (the list is for scrolling); not in: a pull from the list's top
   const near = e.target.closest(".search-row, .active-bar");
@@ -163,13 +164,16 @@ function lost() {
   (g.mode === "pull" ? away : put)(g.p);
 }
 
+// the list of sessions is on the screen (not a chat, not the settings' list screen: no search row there)
+const onList = () => $("app").dataset.view === "list" && !$("app").hasAttribute("data-settings");
+
 // ⌘K already comes through focusSearch (ext.js); ⌘F and "/" are the same on the list of the phone app, where the field is a folded one
 export function findKey(e) {
-  const slash = e.key === "/" && !e.metaKey && !e.ctrlKey && !e.shiftKey;
+  const slash = e.key === "/" && !e.metaKey && !e.ctrlKey;   // (Shift+7 is "/" on some layouts: the key says what it types)
   const find = (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === "KeyF";
   if (!(slash || find) || e.altKey || e.isComposing || !ready() || document.querySelector("dialog[open]")) return false;
-  const app = $("app"), f = $("filter");
-  if (!f || app.dataset.view !== "list" || app.hasAttribute("data-settings")) return false;
+  const f = $("filter");
+  if (!f || !onList()) return false;
   if (slash && e.target.closest?.("input, textarea, select, [contenteditable]")) return false;   // the person is typing a slash
   e.preventDefault();
   openFind(f);
