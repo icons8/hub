@@ -29113,7 +29113,7 @@ class CleanTheme(PageInChrome):
                     self.assertTrue(hit, t)   # the table's left end is drawn, the folded box does not clip it
     # the app's channel for its menu of hubs (iOS webkit.messageHandlers, Android a listener of the same name): the test's
     # own, keeping what the page sent
-    APP_CHANNEL = ("window.__sent = []; window.__hubAppName = 'Home hub'; window.__hubAppHubs = 2;"
+    APP_CHANNEL = ("window.__sent = []; window.__hubAppName = 'Home hub';"
                    " window.webkit = { messageHandlers: { hubSwitch: { postMessage: (m) => window.__sent.push(m) } } };")
     ONE_BAR = ("JSON.stringify((() => { const b = document.getElementById('hub-switch'), h = document.querySelector('main > .head'),"
                " n = h && h.querySelector(':scope > .head-name > h2'), sub = h && h.querySelector(':scope > .head-name > .head-sub'),"
@@ -29174,10 +29174,11 @@ class CleanTheme(PageInChrome):
                 box = json.loads(sent[0])
                 self.assertEqual([box["x"], box["y"], box["w"], box["h"]], rect)
 
-    def test_in_the_phone_app_the_hub_switcher_heads_the_list_only_with_two_hubs_or_more(self):
-        # the owner (10.12): with one hub the list has no "Hub ▾" (nothing to switch to; "Hubs" in ☰ leaves for the app's
-        # list, as on main); with two or more it heads the list instead of the app's strip. The number comes from the app
-        # (__hubAppHubs), the page does not guess it; an app without the channel (an earlier one) gets no button at all
+    def test_in_the_phone_app_the_hub_switcher_heads_the_list_with_one_hub_too(self):
+        # the owner (10.12): "Hub ▾" heads the list in an app with the channel whatever the number of hubs, one too (its
+        # menu then: the hub and "Add a hub"); the app's strip goes, "Hubs" in ☰ stays. An app without the channel (an
+        # earlier one) gets no button, as on main. The number of hubs the page is told (an earlier version of this change)
+        # decides nothing
         probe = ("JSON.stringify({ button: !!document.getElementById('hub-switch'),"
                  " hubs: !!document.getElementById('app-hubs') })")
         # Clean (the layout): the button is a 44 target and the block it adds over the search row is 48 (4 under it)
@@ -29187,10 +29188,9 @@ class CleanTheme(PageInChrome):
         tops = {}
         listed = {"until": "!!document.querySelector('#list .srow')", "ms": 8000}
         chan = " window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
-        cases = (("one hub, the channel", "window.__hubAppHubs = 1;" + chan, False),
+        cases = (("one hub, the channel", "window.__hubAppHubs = 1;" + chan, True),
                  ("two hubs, the channel", "window.__hubAppHubs = 2;" + chan, True),
-                 ("two hubs, no channel", "window.__hubAppHubs = 2;", False),
-                 ("the channel, no number", chan, False))
+                 ("no channel", "window.__hubAppHubs = 2;", False))
         for what, script, shown in cases:
             with self.subTest(case=what):
                 got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
@@ -29201,8 +29201,9 @@ class CleanTheme(PageInChrome):
                 self.assertTrue(got[-6]["until"], got)
                 self.assertEqual(json.loads(got[-1]["eval"]), {"button": shown, "hubs": True}, what)
                 tops[what] = json.loads(got[-4]["eval"])
-        tall, top = tops["two hubs, the channel"]
-        self.assertEqual((tall, top - tops["one hub, the channel"][1]), (44, 48), tops)
+        for what in ("one hub, the channel", "two hubs, the channel"):
+            tall, top = tops[what]
+            self.assertEqual((tall, top - tops["no channel"][1]), (44, 48), tops)
 
     def test_in_the_phone_app_the_line_under_a_chats_header_stands_under_the_bar(self):
         # the review of the one bar: a session with a line under its header (.head-meta: background work, a direction's

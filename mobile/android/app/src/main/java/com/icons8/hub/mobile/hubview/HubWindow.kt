@@ -153,10 +153,9 @@ class HubWindow(
     /**
      * Whether the window keeps its strip: not when the phone has one hub (nothing to switch to) and the page offers "Hubs" in
      * its own ☰ menu (it says so by the class app-switch, set for a window with the mark in its User-Agent). An earlier hub's
-     * page, without that item, keeps the strip: the way to the list is never taken away. Nor, when the phone has several
-     * hubs, when the page heads its list with its own switcher (drawn only then: __hubAppHubs, PageScript.app) that opens
-     * the window's menu (pageSwitches: meta hub-app-switcher "page" and the message listener its button sends over).
-     * PageProbe.steps decides it from the page's answer.
+     * page, without that item, keeps the strip: the way to the list is never taken away. Nor, whatever the number of hubs,
+     * when the page heads its list with its own switcher that opens the window's menu (pageSwitches: meta hub-app-switcher
+     * "page", the message listener its button sends over and the document-start script). PageProbe.steps decides it.
      */
     private fun stripFor(gone: Boolean) {
         strip.visibility = if (gone) View.GONE else View.VISIBLE
@@ -286,12 +285,11 @@ class HubWindow(
                 "Object.defineProperty(window,'__hubFilesOrigin',{value:${PageScript.string(filesOrigin)},writable:false});",
                 setOf(ruleOrigin()))
         }
-        // the page's own switcher of hubs: the name this phone gave the hub and how many hubs it has (the page draws the
-        // switcher only for two or more), and the one channel back — a press of its
+        // the page's own switcher of hubs: the name this phone gave the hub, and the one channel back — a press of its
         // button (pageAsked), only from the hub's origin and its main frame
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web,
-                PageScript.app(hub.name.ifEmpty { hub.id }, hub.hubs.size),
+                "Object.defineProperty(window,'__hubAppName',{value:${PageScript.string(hub.name.ifEmpty { hub.id })},writable:false});",
                 setOf(ruleOrigin()))
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -376,7 +374,8 @@ class HubWindow(
             view.evaluateJavascript("document.styleSheets.length + ',' + document.documentElement.classList.contains('app-switch') + ',' + " +
                 "((document.querySelector('meta[name=hub-app-switcher]') || {}).content || '')") { v ->
                 val steps = PageProbe.steps(v, loading.stage == LoadingView.Stage.LOADING, hub.hubs.size,
-                    WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+                    WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER),
+                    WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
                 steps.strip?.let { stripFor(it) }
                 if (steps.waits) {
                     loading.waitingState()
