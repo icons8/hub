@@ -9,20 +9,39 @@ public enum EdgeBack {
     /// that moves the screen itself.
     public static let ask = "window.__hubBack ? window.__hubBack.usable() === true : false"
 
-    /// What the app asks the page when an edge swipe begins at a point (CSS pixels of the page, where the finger first
-    /// touched): true only where the page has its own strip for the swipe. The header, the field, the other edge of a
-    /// right-to-left page have none: the app's own back works there.
-    public static func ask(x: Double, y: Double) -> String {
-        "window.__hubBack ? window.__hubBack.usable(\(Int(x.rounded())), \(Int(y.rounded()))) === true : false"
+    /// What the page answers about a swipe that began at a point: its own strip stands there, it has a back but not from there
+    /// (the header, the field, the page not drawn yet after a change of the address), or it has none.
+    public enum Page: Int {
+        case absent = 0, back = 1, strip = 2
+
+        /// The page's answer as the web view gives it (a number); anything else (no hook, an error) is no back.
+        public init(_ answer: Any?) {
+            self = (answer as? NSNumber).flatMap { Page(rawValue: $0.intValue) } ?? .absent
+        }
     }
+
+    /// What the app asks the page when an edge swipe begins at a point (CSS pixels of the page, where the finger first
+    /// touched): a `Page` as a number.
+    public static func ask(x: Double, y: Double) -> String {
+        let at = "\(Int(x.rounded())), \(Int(y.rounded()))"
+        return "window.__hubBack ? (window.__hubBack.usable(\(at)) === true ? 2 : window.__hubBack.usable() === true ? 1 : 0) : 0"
+    }
+
+    /// The page's own back as the "‹" button does it: the screen goes by itself (a swipe that began where the page has no strip).
+    public static let pageBack = "window.__hubBack ? window.__hubBack.back() === true : false"
 
     public enum Act: Equatable {
-        case nothing, close, goBack
+        case nothing, close, goBack, pageBack
     }
 
-    /// What the swipe does when it ends. `pageTakes` — the page's answer (nil: not answered yet).
-    public static func act(pageTakes: Bool?, ready: Bool, canGoBack: Bool) -> Act {
-        if pageTakes == true { return .nothing }
-        return !ready || !canGoBack ? .close : .goBack
+    /// What the swipe does when it ends. `page` — the page's answer (nil: not answered yet). A page that has a back never
+    /// lets the swipe leave the window or pull the history: where its strip is not it goes back by itself.
+    public static func act(page: Page?, ready: Bool, canGoBack: Bool) -> Act {
+        if !ready { return .close }
+        switch page {
+        case .strip?: return .nothing
+        case .back?: return .pageBack
+        case .absent?, nil: return canGoBack ? .goBack : .close
+        }
     }
 }

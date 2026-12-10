@@ -439,34 +439,57 @@ final class FoldTests: XCTestCase {
     }
 }
 
-/// The edge swipe: left to the page when a page of this hub's version takes it, the app's own back otherwise.
+/// The edge swipe: left to the page when a page of this hub's version takes it, the page's own back where it has one but its
+/// strip is not under the finger, the app's own back otherwise.
 final class EdgeBackTests: XCTestCase {
     func testAPageThatTakesTheSwipeIsLeftToIt() {
-        XCTAssertEqual(EdgeBack.act(pageTakes: true, ready: true, canGoBack: true), .nothing)
-        XCTAssertEqual(EdgeBack.act(pageTakes: true, ready: true, canGoBack: false), .nothing)
+        XCTAssertEqual(EdgeBack.act(page: .strip, ready: true, canGoBack: true), .nothing)
+        XCTAssertEqual(EdgeBack.act(page: .strip, ready: true, canGoBack: false), .nothing)
     }
 
-    func testAPageThatDoesNotAnswerOrNoLongerHasABackKeepsTheAppsOwnBack() {
-        XCTAssertEqual(EdgeBack.act(pageTakes: false, ready: true, canGoBack: true), .goBack)
-        XCTAssertEqual(EdgeBack.act(pageTakes: nil, ready: true, canGoBack: true), .goBack)
-        XCTAssertEqual(EdgeBack.act(pageTakes: false, ready: true, canGoBack: false), .close)
+    func testAPageWithABackButNoStripUnderTheFingerGoesBackByItselfNeverByTheWindowOrTheHistory() {
+        // a swipe from the first entry of the window must not close it while the page has a screen to go back to, and a
+        // history step behind the page's back (the screen drawn from the address) must not be taken either
+        XCTAssertEqual(EdgeBack.act(page: .back, ready: true, canGoBack: false), .pageBack)
+        XCTAssertEqual(EdgeBack.act(page: .back, ready: true, canGoBack: true), .pageBack)
+    }
+
+    func testAPageThatDoesNotAnswerOrHasNoBackKeepsTheAppsOwnBack() {
+        XCTAssertEqual(EdgeBack.act(page: .absent, ready: true, canGoBack: true), .goBack)
+        XCTAssertEqual(EdgeBack.act(page: nil, ready: true, canGoBack: true), .goBack)
+        XCTAssertEqual(EdgeBack.act(page: .absent, ready: true, canGoBack: false), .close)
     }
 
     func testTheWindowThatIsNotReadyClosesWhatThePageSays() {
-        XCTAssertEqual(EdgeBack.act(pageTakes: nil, ready: false, canGoBack: true), .close)
-        XCTAssertEqual(EdgeBack.act(pageTakes: false, ready: false, canGoBack: false), .close)
+        XCTAssertEqual(EdgeBack.act(page: nil, ready: false, canGoBack: true), .close)
+        XCTAssertEqual(EdgeBack.act(page: .absent, ready: false, canGoBack: false), .close)
+        XCTAssertEqual(EdgeBack.act(page: .back, ready: false, canGoBack: true), .close)
+    }
+
+    func testThePagesAnswerIsANumberAndAnythingElseIsNoBack() {
+        XCTAssertEqual(EdgeBack.Page(NSNumber(value: 2)), .strip)
+        XCTAssertEqual(EdgeBack.Page(NSNumber(value: 1)), .back)
+        XCTAssertEqual(EdgeBack.Page(NSNumber(value: 0)), .absent)
+        XCTAssertEqual(EdgeBack.Page(NSNumber(value: 7)), .absent)
+        XCTAssertEqual(EdgeBack.Page(nil), .absent)
+        XCTAssertEqual(EdgeBack.Page("yes"), .absent)
     }
 
     func testTheQuestionOnlyReadsTheAnswer() {
         XCTAssertTrue(EdgeBack.ask.contains("window.__hubBack.usable()"))
-        for js in [EdgeBack.ask, EdgeBack.ask(x: 4, y: 300)] {
+        for js in [EdgeBack.ask, EdgeBack.ask(x: 4, y: 300), EdgeBack.pageBack] {
             for bad in ["postMessage", "Capacitor", "messageHandlers", "webkit"] { XCTAssertFalse(js.contains(bad), bad) }
         }
     }
 
-    func testTheQuestionAtAPointNamesWholePixelsOnly() {
+    func testTheQuestionAtAPointNamesWholePixelsAndAsksTheStripFirstThenTheBackAtLarge() {
         XCTAssertEqual(EdgeBack.ask(x: 4.4, y: 299.6),
-                       "window.__hubBack ? window.__hubBack.usable(4, 300) === true : false")
-        XCTAssertEqual(EdgeBack.ask(x: -2, y: 0), "window.__hubBack ? window.__hubBack.usable(-2, 0) === true : false")
+                       "window.__hubBack ? (window.__hubBack.usable(4, 300) === true ? 2 : window.__hubBack.usable() === true ? 1 : 0) : 0")
+        XCTAssertEqual(EdgeBack.ask(x: -2, y: 0),
+                       "window.__hubBack ? (window.__hubBack.usable(-2, 0) === true ? 2 : window.__hubBack.usable() === true ? 1 : 0) : 0")
+    }
+
+    func testThePagesOwnBackIsTheHooksBack() {
+        XCTAssertEqual(EdgeBack.pageBack, "window.__hubBack ? window.__hubBack.back() === true : false")
     }
 }
