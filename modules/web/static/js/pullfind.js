@@ -163,7 +163,7 @@ export function bindPullFind() {
   way.type = "button";
   way.addEventListener("click", () => openFind(f));
   way.addEventListener("focus", () => openFind(f));
-  f.closest(".search").before(way);
+  row.before(way);   // not inside the row: the row's first child stays the field (themes and tests measure by it)
   aside.addEventListener("touchstart", start, { passive: true });
   aside.addEventListener("touchmove", move, { passive: false });
   aside.addEventListener("touchend", end);
