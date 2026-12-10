@@ -29135,6 +29135,60 @@ class CleanTheme(PageInChrome):
                 self.assertEqual(sorted(seen["asked"]), sorted(f"{n}:link" for n in seen["links"]),
                                  "each font is one request, made by the head's link and not again by the CSS")
 
+    def test_a_chat_opens_with_the_boxes_of_its_pictures_already_their_size(self):
+        # the owner (10.12): a chat opened in the app jumps — the last message with ten pictures grew 630 px as they loaded, under a feed
+        # pinned to its end: an <img> with no size is 0 high until its file arrives. The core's rows carry w and h; the page keeps the box
+        # (the size attributes and `height: auto`) — the picture's box when it is put into the page is the box it has when loaded
+        import struct
+        import zlib
+
+        def png(w, h):
+            def chunk(kind, body):
+                return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+            raw = b"".join(b"\0" + b"\x80\x40\xc0" * w for _ in range(h))
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w/proj", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.result", "a", text="ok")   # idle: the session takes the words at once
+        sent = os.path.join(self.state, "sent.png")
+        mine = os.path.join(self.state, "attachments", "m1", "mine.png")
+        os.makedirs(os.path.dirname(mine))
+        for path, (w, h) in ((sent, (400, 100)), (mine, (360, 90))):
+            with open(path, "wb") as f:
+                f.write(png(w, h))
+        self.ev("owner.file", None, path=sent, caption="", channel="session", owner=False, sender="a")
+        said = self.j.append("message.received", None, {"to": "a", "text": "look", "channel": "web", "owner": True,
+                                                        "attachments": [{"path": mine, "name": "mine.png", "mime": "image/png",
+                                                                         "size": os.path.getsize(mine)}]})
+        self.ev("host.done", "a", do="type", message=f"m{said['seq']}", attempt=1, result="sent")
+        self.ev("turn.started", "a", marker=f"m{said['seq']}")   # the session took the words: a row of the feed, not of the queue
+        self.ev("turn.result", "a", text="seen")
+        # the box of each picture at the moment it comes into the page (the observer's callback runs before its file can arrive)
+        # and the box it has once loaded
+        watch = ("window.__boxes = new Map(); new MutationObserver((list) => { for (const r of list) for (const n of r.addedNodes) {"
+                 " for (const img of (n.nodeType === 1 ? n.querySelectorAll('.attach-list img') : [])) if (!window.__boxes.has(img.currentSrc || img.src))"
+                 " window.__boxes.set(img.currentSrc || img.src, { first: Math.round(img.getBoundingClientRect().height) }); } })"
+                 ".observe(document, { childList: true, subtree: true });")
+        done = ("JSON.stringify([...document.querySelectorAll('.attach-list img')].map((img) => ({ complete: img.complete,"
+                " attrs: [img.getAttribute('width'), img.getAttribute('height')], first: (window.__boxes.get(img.currentSrc || img.src) || {}).first,"
+                " last: Math.round(img.getBoundingClientRect().height), width: Math.round(img.getBoundingClientRect().width) })))")
+        for look in ("clean-light", "classic"):
+            with self.subTest(look=look):
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None, "init": self.AS_APP + ";" + watch},
+                                {"until": "[...document.querySelectorAll('.attach-list img')].length === 2 && "
+                                          "[...document.querySelectorAll('.attach-list img')].every((i) => i.complete && i.naturalWidth)", "ms": 8000},
+                                {"eval": done}, {"touch": False})
+                imgs = json.loads(got[-2]["eval"])
+                self.assertEqual(len(imgs), 2, imgs)
+                for img in imgs:
+                    self.assertTrue(img["complete"], img)
+                    self.assertEqual(img["first"], img["last"], f"{look}: the box changed when the file came: {img}")
+                    self.assertGreater(img["last"], 20, img)
+                self.assertEqual(sorted(i["attrs"] for i in imgs), [["360", "90"], ["400", "100"]])
+
     # the composer card in numbers: at rest or not, its box, «+», the mic or send, the tokens tab, the model, the red dot on «+»
     COMPOSER_CARD = ("(() => { const d = document.querySelector('.dock-inner'), f = d.querySelector('form.composer');"
             " const box = (q) => { const e = d.querySelector(q); if (!e || !e.getClientRects().length) return null;"
