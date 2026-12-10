@@ -218,15 +218,19 @@ test("a hub's long name: the icon, the chevron and the tick sit with its first l
   assert.match(page, /\.android \.hubrow > \.tick \{ margin-top: 0; \}/);
 });
 
-test("the list fades out at the edges it scrolls under, by a mask on the scrolling body, not a second layer of background", () => {
+test("the page scrolls, and the list fades out at its edges under a fixed veil of the page's color that takes no taps", () => {
   const page = fs.readFileSync(path.join(here, "..", "shell", "index.html"), "utf8");
-  const body = page.match(/\n {2}body \{([^}]*)\}/)[1];
-  assert.match(body, /height: 100%; overflow-y: auto;/, "the body is the scroller, so its mask stays at the screen's edges");
-  assert.match(page, /\n {2}html \{[^}]*overflow: hidden;/, "the page itself does not scroll");
-  // opaque between the status bar and 32 px above the home indicator, clear under both
-  assert.match(body, /--fade: linear-gradient\(transparent, #000 env\(safe-area-inset-top\), #000 calc\(100% - env\(safe-area-inset-bottom\) - 32px\),\s+transparent calc\(100% - env\(safe-area-inset-bottom\)\)\);/);
-  assert.match(body, /-webkit-mask-image: var\(--fade\); mask-image: var\(--fade\);/, "older WebKit reads only the prefixed mask");
-  assert.doesNotMatch(page, /position: fixed;[^}]*linear-gradient/, "no gradient plate over the list");
-  assert.match(app, /document\.body\.scrollTo\(0, 0\)/, "the card above the list scrolls the body back to the top");
-  assert.doesNotMatch(app, /(^|[^.\w])scrollTo\(0, 0\)/m, "the window no longer scrolls");
+  // the root scrolls: a tap on iOS's status bar takes the list back to the top
+  assert.doesNotMatch(page, /\n {2}(html|body) \{[^}]*overflow(-y)?: (hidden|auto|scroll)/, "neither html nor body is a scroller of its own");
+  assert.doesNotMatch(page, /mask-image/, "no mask on a scroller");
+  assert.match(app, /\n {2}scrollTo\(0, 0\);/, "the card above the list scrolls the page back to the top");
+  const veil = page.match(/body::before, body::after \{([^}]*)\}/)[1];
+  assert.match(veil, /position: fixed;/);
+  assert.match(veil, /pointer-events: none;/, "the veil takes no taps");
+  assert.match(page, /body::before \{ top: 0; height: env\(safe-area-inset-top\); background: linear-gradient\(var\(--bg\), transparent\); \}/,
+    "under the status bar, in the page's own color");
+  assert.match(page, /body::after \{ bottom: 0; height: calc\(env\(safe-area-inset-bottom\) \+ 32px\); background: linear-gradient\(transparent, var\(--bg\) 32px\); \}/,
+    "32 px above the home indicator, solid under it");
+  // the veil is in the page's stacking, so the dialogs and the sheet (showModal, the top layer) stay above it
+  assert.match(app, /d\.showModal\(\);[\s\S]*d\.showModal\(\);/);
 });
