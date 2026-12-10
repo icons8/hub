@@ -29096,7 +29096,7 @@ class CleanTheme(PageInChrome):
         plain = self.pull_run("clean", self.AS_APP_SWITCH, waits, {"eval": self.PULL}, head=False)[0]
         self.assertEqual((plain["field"], plain["row"]), (False, 0), plain)
         boxed = self.pull_run("clean", self.AS_APP_SWITCH, waits, {"eval": self.PULL}, head=False, opts={"waitbox": True})[0]
-        self.assertTrue(boxed["field"], boxed)   # the square stands in the row, the field beside it: nothing is folded, nothing moves
+        self.assertFalse(boxed["field"], boxed)   # the field is folded away as ever; the square stands in the row, which keeps its height
         self.assertGreaterEqual(boxed["row"], 36, "the ticked square has no row to stand in")
 
     def test_in_the_phone_app_hubs_is_in_the_menu_only_for_a_window_that_takes_it(self):
