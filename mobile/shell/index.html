@@ -74,7 +74,9 @@
   .group-note .where-link { margin: -12px 0; padding: 12px 0; font: inherit; color: var(--t1); }
 
   /* ---- a hub's row */
-  .hubrow { touch-action: pan-y; transition: transform 250ms var(--ease); }
+  /* a long name wraps to 2-3 lines: the icon, the chevron and the tick stay with its first line, not the row's middle */
+  .hubrow { align-items: flex-start; touch-action: pan-y; transition: transform 250ms var(--ease); }
+  .hubrow > .chev, .hubrow > .tick { margin-top: 1px; }
   .hubicon, .picked { width: 32px; height: 32px; border-radius: 8px; flex: none; }
   .hubbox { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .hub { overflow-wrap: anywhere; }
@@ -178,6 +180,7 @@
   .android .face.two .rowtext { gap: 2px; }
   .android .sub { font-size: 14px; }
   .android .hubrow { min-height: 80px; padding-block: 16px; }
+  .android .hubrow > .tick { margin-top: 0; }
   .android .hubicon, .android .picked { width: 40px; height: 40px; border-radius: 10px; }
   .android .path { font-size: 14px; line-height: 20px; }
   .android .group.hubs { padding-bottom: 8px; }

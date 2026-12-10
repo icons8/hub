@@ -209,3 +209,11 @@ test("contrast of 4.5:1 at least: a destructive answer's words on the drawn aler
   assert.match(page, /\n {2}\.alert-yes\.danger \{ color: var\(--alert-danger\);/);
   assert.match(page, /\.android \.alert-yes\.danger \{ color: var\(--alert-danger\); \}/);
 });
+
+test("a hub's long name: the icon, the chevron and the tick sit with its first line, not the row's middle", () => {
+  const page = fs.readFileSync(path.join(here, "..", "shell", "index.html"), "utf8");
+  assert.match(page, /\n {2}\.hubrow \{ align-items: flex-start;/, "the row's leading and trailing marks go to the top");
+  // iOS: a 20 px mark in the middle of the name's first 22 px line; Android: the 24 px tick on its 24 px line
+  assert.match(page, /\.hubrow > \.chev, \.hubrow > \.tick \{ margin-top: 1px; \}/);
+  assert.match(page, /\.android \.hubrow > \.tick \{ margin-top: 0; \}/);
+});
