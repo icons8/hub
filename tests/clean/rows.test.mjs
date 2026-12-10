@@ -52,6 +52,8 @@ test("time: a time that cannot be read gives no label and never throws, so one b
   assert.equal(bad(Infinity), "");
   assert.equal(bad("soon"), "");
   assert.equal(bad(NOW + 3600), "now", "a clock an hour ahead of the core is still a skew, not a bad time");
+  assert.equal(bad(NOW + 3 * 86400), "now", "a phone whose clock is days behind the core keeps its rows: the time is a skew, not a bad time");
+  assert.equal(agoText({ state: "idle", out_head_ts: NOW + 86400 * 2 }, NOW), "now", "the same for the reply's time");
   assert.equal(agoText({ state: "idle", since: NOW - 120 }, NaN), "", "no 'now' of the page: nothing to count from");
   const s = { name: "x", kind: "work", state: "idle", since: NOW * 1000, out_head: "Done" };
   assert.deepEqual(detailOf(s, NOW, AGO), { prev: "Done", ago: "", cwd: "" }, "the row still gets its preview");
