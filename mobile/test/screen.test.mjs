@@ -178,3 +178,24 @@ test("contrast of 4.5:1 at least: \"Remove\" on Clean's alert red, the address h
   assert.match(page, /\.swipe-remove \{[^}]*background: var\(--fill-danger\)/);
   assert.match(page, /\.field input::placeholder \{ color: var\(--t2\); \}/, "the hint at 55 % / 60 %, not --t3's 28 % / 30 %");
 });
+
+test("contrast of 4.5:1 at least: a destructive answer's words on the drawn alert, in the dark too", () => {
+  const page = fs.readFileSync(path.join(here, "..", "shell", "index.html"), "utf8");
+  const tokens = (scope) => Object.fromEntries([...scope.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const light = tokens(page.slice(page.indexOf(":root {"), page.indexOf("@media (prefers-color-scheme: dark)")));
+  const darkAt = page.indexOf("@media (prefers-color-scheme: dark) { :root {");
+  const dark = tokens(page.slice(darkAt, page.indexOf("} }", darkAt)));
+  const lum = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  // iOS dark: rgb(44 44 48 / .96) over the dimmed page, about #2b2b2e; a light row behind the blur lifts it to #2f2f33
+  for (const surface of ["#2b2b2e", "#2f2f33", "#2a2a2e"]) {
+    assert.ok(ratio(dark["alert-danger"], surface) >= 4.5, `dark ${dark["alert-danger"]} on ${surface}: ${ratio(dark["alert-danger"], surface).toFixed(2)}`);
+  }
+  assert.ok(ratio(light["alert-danger"], "#fafafc") >= 4.5, "light");
+  assert.match(page, /\n {2}\.alert-yes\.danger \{ color: var\(--alert-danger\);/);
+  assert.match(page, /\.android \.alert-yes\.danger \{ color: var\(--alert-danger\); \}/);
+});
