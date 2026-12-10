@@ -2351,19 +2351,38 @@ class PageSourceInvariantsTest(unittest.TestCase):
         # the animation sits inside @supports (animation-timeline: scroll()), and what the element is without it stays outside
         for path in (*self.css_files(), os.path.join(self.ROOT, "static", "clean", "clean.css")):
             with open(path, encoding="utf-8") as f:
-                css = re.sub(r"/\*.*?\*/", "", f.read(), flags=re.S)
-            for m in re.finditer(r"animation-timeline\s*:", css):
-                stack, start = [], 0   # the preludes of the blocks open at this place
-                for b in re.finditer(r"[{};]", css[:m.start()]):
-                    if b.group() == "{":
-                        stack.append(css[start:b.start()].strip())
-                    elif b.group() == "}":
-                        stack.pop()
-                    start = b.end()
-                if css[start:m.start()].lstrip().startswith("@"):
-                    continue   # the condition of the @supports itself, not a declaration
-                self.assertTrue(any(re.match(r"@supports\s*\(\s*animation-timeline\s*:", p) for p in stack),
-                                f"{os.path.basename(path)}: animation-timeline outside @supports: {css[m.start():m.start() + 60]!r}")
+                for outside in self.timeline_outside_supports(f.read()):
+                    self.fail(f"{os.path.basename(path)}: animation-timeline outside @supports: {outside!r}")
+
+    @staticmethod
+    def timeline_outside_supports(css):
+        """The `animation-timeline` declarations of a stylesheet that no @supports (animation-timeline: …) wraps (a snippet each)."""
+        css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+        # a "}" or a ";" inside a string or a url(...) (a data: address has one) is not the edge of a block or a declaration
+        css = re.sub(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'", '""', css)
+        css = re.sub(r"url\([^)]*\)", "url()", css)
+        found = []
+        for m in re.finditer(r"animation-timeline\s*:", css):
+            stack, start = [], 0   # the preludes of the blocks open at this place
+            for b in re.finditer(r"[{};]", css[:m.start()]):
+                if b.group() == "{":
+                    stack.append(css[start:b.start()].strip())
+                elif b.group() == "}":
+                    stack.pop()
+                start = b.end()
+            if css[start:m.start()].lstrip().startswith("@"):
+                continue   # the condition of the @supports itself, not a declaration
+            if not any(re.match(r"@supports\s*\(\s*animation-timeline\s*:", p) for p in stack):
+                found.append(css[m.start():m.start() + 60])
+        return found
+
+    def test_the_scroll_timeline_check_survives_a_brace_or_a_semicolon_in_a_value(self):
+        guarded = ('.a::after { content: "}"; background: url(data:image/svg+xml;utf8,<svg/>); }\n'
+                   '@supports (animation-timeline: scroll()) { .b { animation-timeline: scroll(); } }\n'
+                   ".c { content: '{'; }")
+        self.assertEqual(self.timeline_outside_supports(guarded), [])
+        bare = '.a { content: "}"; background: url(data:image/png;base64,AAA=); animation-timeline: scroll(); }'
+        self.assertEqual(len(self.timeline_outside_supports(bare)), 1)
 
     def test_state_colours_keep_one_sign_one_meaning(self):
         have = self.tokens()
