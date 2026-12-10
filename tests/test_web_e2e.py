@@ -1454,10 +1454,15 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(json.loads(got[10]["eval"]), ["In the queue ▸"])          # phone: the folded row, no "· 1"
         self.ev("message.received", None, to="a", text="in queue 2", channel="web", owner=True)
         # the window is still a phone's after the last shot: widen it first, the folded row hides the second text
+        # the label and the arrow are two nodes, and the row is a flex box on a phone: the space between them must not collapse
+        # (the last glyph of the label to the arrow, by Range)
+        gap = ("(() => { const b = document.querySelector('.strip-toggle'), t = b.firstChild, r = document.createRange(); "
+               "r.setStart(t, 0); r.setEnd(t, t.textContent.trimEnd().length); return b.querySelector('.chev').getBoundingClientRect().left - r.getBoundingClientRect().right; })()")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, shot(1300), {"wait": "in queue 2"}, {"eval": self.PREP}, {"sleep": 400},
-                        {"eval": queued}, {"sleep": 300}, {"eval": heads}, shot(390), {"sleep": 300}, {"eval": heads})
+                        {"eval": queued}, {"sleep": 300}, {"eval": heads}, shot(390), {"sleep": 300}, {"eval": heads}, {"eval": gap})
         self.assertEqual(json.loads(got[7]["eval"]), ["In the queue 2"])           # two: the count is back
         self.assertEqual(json.loads(got[10]["eval"]), ["In the queue 2 ▸"])
+        self.assertGreater(got[11]["eval"], 2, "Classic, a phone: a gap between the label and the arrow, as one text had it")
 
     def test_hooks_for_themes_on_feed_rows_the_hub_thread_chip_and_the_restart_dialog(self):
         # a theme reaches these places by class, not by the row's key or the button's colour: the ask and the terminal

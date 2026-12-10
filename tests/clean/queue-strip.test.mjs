@@ -30,6 +30,11 @@ test("the queue rows: a 16 icon and Geist 13.5/18", () => {
   assert.match(css, /\.clean-queue \.strip-toggle \{[^}]*font: 400 calc\(13\.5px \* var\(--c-rel\)\)\/calc\(18px \* var\(--c-rel\)\)/);
 });
 
+test("Classic keeps the space before the arrow on a phone: the label and the arrow are two flex items, Clean spaces them by its gap", () => {
+  const dock = fs.readFileSync(path.join(ROOT, "css", "dock.css"), "utf8");
+  assert.match(dock, /html:not\(\.th-clean\) \.strip-toggle \{ white-space: pre-wrap; \}/);
+});
+
 test("the expand arrow is the chevron node the theme draws as a Forma mask, not a symbol typed into the label", () => {
   const toggle = /function toggle\([^)]*\) \{([\s\S]*?)\n\}/.exec(strip)[1];
   assert.match(toggle, /chevron\(open\)/);
