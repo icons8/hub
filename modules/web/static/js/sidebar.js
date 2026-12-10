@@ -834,12 +834,17 @@ export function renderList() {
 // meta hub-app-switcher): the hub's name with ▾ heads the list, and a tap asks the app for its menu of hubs at this
 // button — its rectangle goes to the app's message channel (iOS webkit.messageHandlers.hubSwitch, Android the
 // hubSwitch listener, both only for this hub's origin). The name is the one the phone gave the hub (__hubAppName, a
-// script of the app), else the page's own. A browser, and an app without the channel, get no button. "Hubs" in ☰
-// (navMenu, html.app-switch) stays beside it: that one leaves for the app's list of hubs
+// script of the app), else the page's own. Only a phone with two hubs or more gets it: the app says how many it has
+// (__hubAppHubs, a script of the app), and with one there is nothing to switch to — the list is headed as in a browser.
+// A browser, and an app without the channel or the number (an earlier one), get no button. "Hubs" in ☰ (navMenu,
+// html.app-switch) stays beside it: that one leaves for the app's list of hubs
 function appSwitch() {
   const chan = window.webkit?.messageHandlers?.hubSwitch || window.hubSwitch;
   let b = $("hub-switch");
-  if (!chan?.postMessage || !document.documentElement.classList.contains("in-app")) { b?.remove(); return; }
+  if (!chan?.postMessage || !document.documentElement.classList.contains("in-app") || !(Number(window.__hubAppHubs) >= 2)) {
+    b?.remove();
+    return;
+  }
   if (!b) {
     b = el("button", "hub-switch");
     b.id = "hub-switch";
