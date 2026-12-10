@@ -109,7 +109,8 @@ function placeSections() {
   for (const b of box.querySelectorAll(".srow.nav[data-view]")) b.toggleAttribute("data-tabbed", tabs.has(b.dataset.view));
   const inSettings = narrow.matches && home?.isConnected && S.selected === ":settings";
   if (inSettings) {
-    if (box.parentElement !== home) { box.hidden = false; home.append(box); }
+    if (box.parentElement !== home) home.append(box);
+    box.hidden = false;   // a menu's closing may have hidden it on the way
     // nothing left once the tabs are out: the group has no heading of its own either
     home.hidden = ![...box.children].some((n) => n.id !== "conn" && !n.hasAttribute("data-tabbed") && !n.classList.contains("tab-nav"));
   } else if (box.parentElement === home || !box.parentElement) {

@@ -1032,7 +1032,7 @@ function navMenu(nodes) {
 // close the menu; if focus was inside it, move focus to the ☰ button rather than nowhere
 function shutNav(focus) {
   const b = $("navmenu"), box = $("nav-extra");
-  if (box.hidden) return;
+  if (box.hidden || box.closest("#setnav-sections")) return;   // on a phone it is Settings → Sections, not a menu: nothing to close
   const inside = box.contains(document.activeElement);
   box.hidden = true;
   b?.setAttribute("aria-expanded", "false");

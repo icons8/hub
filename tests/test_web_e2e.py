@@ -3972,7 +3972,7 @@ class PageInChrome(test_web.WebTest):
                " plate: Math.round(b.querySelector('[aria-current] .tab-in').getBoundingClientRect().bottom) <= innerHeight, dot: b.querySelector('[data-tab=settings]').dataset.dot || '',"
                " menu: getComputedStyle(document.getElementById('navmenu')).display}; })()")
         sections = ("(() => { const g = document.getElementById('setnav-sections'); if (!g || g.hidden) return null;"
-                    " return {rows: [...g.querySelectorAll('.srow.nav')].filter((n) => getComputedStyle(n).display !== 'none')"
+                    " return {rows: [...g.querySelectorAll('.srow.nav')].filter((n) => n.getClientRects().length)"
                     ".map((n) => n.querySelector('.nm').textContent), back: getComputedStyle(document.querySelector('.setnav-back')).display}; })()")
         phone = [{"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}]
         ready = {"until": "!!document.querySelector('#tabbar .tab')", "ms": 8000}
@@ -3981,6 +3981,16 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "(document.activeElement.blur(), location.hash = '#/settings', 1)"},
                         {"until": "document.getElementById('setnav-sections')?.isConnected && !document.getElementById('setnav-sections').hidden", "ms": 8000},
                         {"eval": bar}, {"eval": sections},
+                        # a tap (into the search, or a finger that starts a scroll) and a way back from a section keep
+                        # "Sections" whole: ☰'s menu closing on them must not hide it here (it is not a menu in Settings)
+                        {"eval": "(document.querySelector('.setnav input')?.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})), 1)"},
+                        {"eval": sections},
+                        {"eval": "(document.querySelector('.setnav').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})), document.querySelector('.setnav').scrollTop = 40, 1)"},
+                        {"eval": sections},
+                        {"eval": "(location.hash = '#/settings/about', 1)"}, {"sleep": 300},
+                        {"eval": "(location.hash = '#/settings', 1)"},
+                        {"until": "document.getElementById('setnav-sections')?.isConnected", "ms": 8000}, {"sleep": 300},
+                        {"eval": sections},
                         {"eval": "(location.hash = '#/s/a', 1)"}, {"until": "document.querySelector('.app').dataset.view === 'session'", "ms": 8000},
                         {"sleep": 200}, {"eval": bar})
         tabs = got[6]["eval"]
@@ -3997,6 +4007,8 @@ class PageInChrome(test_web.WebTest):
         self.assertIn("More tab", rows)                                     # past the fifth tab
         self.assertIn("Plain view", rows)
         self.assertFalse({"Todo", "Flow", "Schedule", "Settings"} & set(rows), rows)
+        for i, what in ((15, "a tap in the search"), (17, "a scroll"), (23, "a way back from a section")):
+            self.assertEqual((got[i]["eval"] or {}).get("rows"), rows, f"after {what} Settings → Sections are empty: {got[i]}")
         self.assertIsNone(got[-1]["eval"])                                  # a chat has its input at the bottom, no bar
         wide = self.page({"size": [1440, 900]}, {"touch": False}, {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/sessions", **look},
                          {"until": "!!document.getElementById('navmenu')", "ms": 8000}, {"sleep": 300},
