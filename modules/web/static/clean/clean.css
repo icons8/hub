@@ -48,6 +48,7 @@ html.th-clean {
   --c-field-bg: light-dark(var(--card), #2c2c2e);   /* the message field: the card in light; in dark one step lighter than the feed (#1c1c1f), without a border */
   --c-field-focus: light-dark(var(--c-field-bg), #3a3a3c);   /* the field in focus and just after a file was added: the field color in light; in dark one more step lighter (the focus is shown by the fill, not by a rim) */
   --c-field-edge: light-dark(var(--c-line-strong), transparent);   /* the field's edge in focus, flash and drag: the grey frame in light; in dark none (the field is lighter than the feed, no rim) */
+  --c-queue-fill: light-dark(transparent, var(--c-tab-fill));   /* the queue plate over the tokens tab: in dark the tab's fill, so the plate and the tab read as one piece; in light the page itself (white), as in the mockup */
   --c-tab-fill: light-dark(rgb(0 0 0 / 0.05), var(--c-field-bg));   /* the tokens tab over the field: the fill as it was in light; in dark the field's own color (opaque), so the tab and the field read as one piece */
   --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
   --font-ui: -apple-system, "Helvetica Neue", system-ui, "Segoe UI", sans-serif;   /* fallback for Geist — without the core's Onest, only Geist and Geist Mono */
@@ -156,7 +157,7 @@ html.th-clean :is(.icon, .chip-glyph).kit-img[data-clean-mask] { background-colo
 html.th-clean :is(.btn.primary, .btn.solid, .btn.danger, .btn.round.send, .card-x, .stop) .icon.kit-img[data-clean-mask] { color: inherit; }
 html.th-clean .btn.round.send { color: var(--background); }
 /* the core's chevrons are the characters ▸ ▾; clean.js marks expanded ones (data-down): the icon is a Forma 12 chevron pointing right, expanded — down */
-html.th-clean :is(.sgroup-h, .fork-toggle, summary) .chev, html.th-clean .chat-chev { flex: none; width: 12px; height: 12px; font-size: 0;
+html.th-clean :is(.sgroup-h, .fork-toggle, summary, .strip-toggle) .chev, html.th-clean .chat-chev { flex: none; width: 12px; height: 12px; font-size: 0;
   background: currentColor; -webkit-mask: url("next-page.svg") center / 12px no-repeat; mask: url("next-page.svg") center / 12px no-repeat;
   transition: transform var(--dur-fast, 120ms) var(--ease-out, ease-out); }
 html.th-clean :is(.chev, .chat-chev)[data-down="1"] { transform: rotate(90deg); }
@@ -1877,9 +1878,9 @@ html.th-clean .strip-row[data-k="wait"] .k::before { content: ""; width: 8px; he
    tab (it is positioned, the plate is not), without the tab — under the card. Background and blur are the same as the tab's ---- */
 html.th-clean .clean-queue { box-sizing: border-box; margin-inline: 20px; padding: 0 0 8px; border-radius: 12px 12px 0 0; max-height: 40vh; max-height: 40dvh; overflow-y: auto;
   font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2);
-  background: linear-gradient(var(--c-fill), var(--c-fill)), var(--background); }
+  background: linear-gradient(var(--c-queue-fill), var(--c-queue-fill)), var(--background); }
 @supports (backdrop-filter: blur(1px)) {
-  html.th-clean .clean-queue { background: linear-gradient(var(--c-fill), var(--c-fill)), color-mix(in srgb, var(--background) 88%, transparent);
+  html.th-clean .clean-queue { background: linear-gradient(var(--c-queue-fill), var(--c-queue-fill)), color-mix(in srgb, var(--background) 88%, transparent);
     -webkit-backdrop-filter: blur(32px); backdrop-filter: blur(32px); }
 }
 html.th-clean .strip + .clean-queue { margin-top: 8px; }
@@ -1891,6 +1892,10 @@ html.th-clean .clean-queue .strip-row { position: relative; box-sizing: border-b
 html.th-clean .clean-queue .strip-row + .strip-row { border: 0; }
 html.th-clean .clean-queue .strip-row::before { content: ""; flex: none; width: 12px; height: 12px; background: var(--c-t2);
   -webkit-mask: url("queue.svg") center / 12px no-repeat; mask: url("queue.svg") center / 12px no-repeat; }
+/* the queue rows (mockup "Queue strip"): a 16 icon, Geist 13.5/18 in t2, the row 26 */
+html.th-clean .clean-queue .strip-row[data-k="queue"] { min-height: calc(26px * var(--c-rel)); padding-block: 4px; font: 400 calc(13.5px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); }
+html.th-clean .clean-queue .strip-row[data-k="queue"]::before { width: 16px; height: 16px; -webkit-mask-size: 16px; mask-size: 16px; }
+html.th-clean .clean-queue .strip-row[data-k="queue"] > .t { font: inherit; }
 html.th-clean .clean-queue .strip-row > .k { flex: none; min-width: 0; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
 html.th-clean .clean-queue .strip-row[data-clean="item"] > .k { display: none; }   /* "In the queue · N" is said by the icon and the plate; the labels "For your information", "Removed from the queue", "Running" stay */
 html.th-clean .clean-queue .strip-row > .t { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--c-t2); }
@@ -1917,7 +1922,7 @@ html.th-clean .clean-queue .strip-row.open { align-items: flex-start; padding-bl
 html.th-clean .clean-queue .strip-row.open > .t { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--c-t1); }
 html.th-clean .clean-queue .strip-row[data-clean="more"] { padding-inline-start: 32px; }
 html.th-clean .clean-queue .strip-row.strip-more::before { content: none; }
-html.th-clean .clean-queue .strip-toggle { display: inline-flex; align-items: center; height: calc(24px * var(--c-rel)); width: auto; min-height: 0; padding: 0; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+html.th-clean .clean-queue .strip-toggle { display: inline-flex; align-items: center; gap: 4px; height: calc(18px * var(--c-rel)); width: auto; min-height: 0; padding: 0; font: 400 calc(13.5px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); color: var(--c-t2); }
 html.th-clean .clean-queue .strip-sum .strip-toggle { flex: 1; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .clean-queue .strip-toggle:hover { color: var(--c-t1); }
