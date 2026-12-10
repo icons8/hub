@@ -29189,6 +29189,32 @@ class CleanTheme(PageInChrome):
                     self.assertGreater(img["last"], 20, img)
                 self.assertEqual(sorted(i["attrs"] for i in imgs), [["360", "90"], ["400", "100"]])
 
+    def test_a_sent_video_keeps_its_shape_before_its_metadata_is_in(self):
+        # the same jump as with pictures: a <video> without a size is 300 x 150 until its header is read, then takes the clip's own
+        # shape (a row grew 140 px under a feed pinned to its end). The core's row carries the clip's size (the movie box of the file)
+        # and the page puts it on the player: the box has the clip's shape from the moment it is in the page, loaded or not
+        import struct
+
+        def box(kind, body):
+            return struct.pack(">I", len(body) + 8) + kind + body
+        matrix = struct.pack(">9I", 0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)
+        tkhd = box(b"tkhd", b"\0" * 4 + b"\0" * 20 + b"\0" * 16 + matrix + struct.pack(">II", 800 << 16, 200 << 16))
+        clip = os.path.join(self.state, "clip.mp4")
+        with open(clip, "wb") as f:   # not playable: the box is what the page knows before any of it is read
+            f.write(box(b"ftyp", b"isom\0\0\0\0") + box(b"moov", box(b"trak", tkhd)) + box(b"mdat", b"\0" * 100))
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w/proj", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("owner.file", None, path=clip, caption="", channel="session", owner=False, sender="a")
+        shape = ("JSON.stringify((() => { const v = document.querySelector('.sent-video'), r = v.getBoundingClientRect();"
+                 " return { width: Math.round(r.width), height: Math.round(r.height), attrs: [v.getAttribute('width'), v.getAttribute('height')] }; })())")
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None, "init": self.AS_APP},
+                        {"until": "!!document.querySelector('.sent-video')", "ms": 8000}, {"eval": shape}, {"touch": False})
+        box_ = json.loads(got[-2]["eval"])
+        self.assertEqual(box_["attrs"], ["800", "200"])
+        self.assertAlmostEqual(box_["height"] / box_["width"], 0.25, delta=0.02, msg=f"the player does not have the clip's shape: {box_}")
+
     def test_the_feeds_of_the_last_ten_chats_stay_in_the_pages_memory_and_open_at_once(self):
         # the owner (10.12): everything jumps when a chat opens in the app; a chat looked at a moment ago must come back as it was. The
         # page keeps the feeds of the last ten chats it showed — in its memory only, never in the browser's storage — and asks the core

@@ -201,6 +201,7 @@ function player(it) {
     v.playsInline = true;
     v.src = "/api/file?path=" + encodeURIComponent(it.path);
     v.title = it.caption || it.name;
+    if (Number.isInteger(it.w) && Number.isInteger(it.h) && it.w > 0 && it.h > 0) { v.setAttribute("width", it.w); v.setAttribute("height", it.h); }   // the box before the metadata is in (see sized below)
     players.set(k, v);
     if (players.size > 50) players.delete(players.keys().next().value);
   }

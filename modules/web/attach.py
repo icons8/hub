@@ -74,7 +74,7 @@ def keep(state_dir, path, limit):
 # --- the size of an image in pixels, for the feed: a row that shows a picture says how big it is, so the page keeps the box
 # before the file arrives (an <img> with no size is 0 high until it loads: a chat opened at its end had its tail pushed up
 # by every picture that came in) ---
-_SIZES, SIZES_MAX, HEAD_MAX = {}, 4096, 512 * 1024   # path -> ((mtime_ns, size), (w, h) | None); how much of a file is read for a JPEG's frame
+_SIZES, SIZES_MAX, HEAD_MAX, MOOV_MAX = {}, 4096, 512 * 1024, 4 << 20   # path -> ((mtime_ns, size), (w, h) | None); how much of a file is read for a JPEG's frame and for a movie's header
 
 
 def _dimensions(f):
@@ -134,6 +134,39 @@ def _turned(tiff):
     return False
 
 
+def _movie_size(f):
+    """(width, height) of the first picture track of an open MP4/MOV file, as it is shown (a track turned a quarter has them
+    swapped), or None. Only the boxes' headers are walked, then the movie box is read — whether it is at the start or the end."""
+    f.seek(0, 2)
+    end, at = f.tell(), 0
+    while at + 8 <= end:
+        f.seek(at)
+        head = f.read(16)
+        size, kind = int.from_bytes(head[:4], "big"), head[4:8]
+        if size == 1:
+            size = int.from_bytes(head[8:16], "big")
+        elif size == 0:
+            size = end - at
+        if size < 8:
+            return None
+        if kind == b"moov":
+            f.seek(at + 8)
+            body = f.read(min(size - 8, MOOV_MAX))
+            i = body.find(b"tkhd")
+            while i >= 0:
+                v = body[i + 4]
+                m = i + 4 + (52 if v == 1 else 40)   # the matrix: after the version and flags, the times, ids, duration, layer, volume
+                if m + 44 <= len(body):
+                    fixed = lambda o: int.from_bytes(body[m + o:m + o + 4], "big")   # noqa: E731
+                    w, h = fixed(36) >> 16, fixed(40) >> 16
+                    if w and h:
+                        return (h, w) if fixed(0) == 0 and fixed(4) != 0 else (w, h)
+                i = body.find(b"tkhd", i + 4)
+            return None
+        at += size
+    return None
+
+
 def image_size(path):
     """(width, height) of the image file at path, or None (not an image, not readable, a format not known here). Remembered by
     the file's stat, so a row asked for on every poll costs one stat."""
@@ -144,7 +177,7 @@ def image_size(path):
         if got and got[0] == key:
             return got[1]
         with open(path, "rb") as f:
-            wh = _dimensions(f)
+            wh = _movie_size(f) if path.lower().endswith((".mp4", ".mov", ".m4v")) else _dimensions(f)
     except (OSError, ValueError):
         return None
     if wh and not (0 < wh[0] <= 65535 and 0 < wh[1] <= 65535):
@@ -156,12 +189,12 @@ def image_size(path):
 
 
 def sized(items):
-    """Feed rows (the page's /api/timeline and /api/history answers) with `w` and `h` on a sent image and on every image of
+    """Feed rows (the page's /api/timeline and /api/history answers) with `w` and `h` on a sent image or video and on every image of
     a message's attachments. Rows are replaced, not edited: the lists may be the reader's own."""
     for i, it in enumerate(items):
         if not isinstance(it, dict):
             continue
-        if it.get("kind") == "file" and it.get("image") and isinstance(it.get("path"), str):
+        if it.get("kind") == "file" and (it.get("image") or it.get("video")) and isinstance(it.get("path"), str):
             wh = image_size(it["path"])
             if wh:
                 items[i] = {**it, "w": wh[0], "h": wh[1]}
