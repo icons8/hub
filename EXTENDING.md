@@ -1434,7 +1434,8 @@ document.addEventListener("contextmenu", (e) => {
 ```
 
 **The message menu on a touch screen (API 1.45)**, when `hub.capabilities.messageMenu === 1`. On a phone (the Hub app, or a
-narrow window under a finger) the feed shows no buttons under its messages; the page sets `html.msg-touch` then. A long
+narrow window under a finger; the app with a mouse or a trackpad keeps the buttons) the feed shows no buttons under its
+messages; the page sets `html.msg-touch` then. A long
 press on a message dims the page, lifts the message and shows the hub's reactions above it (hub.json
 `reactions.emojis`, up to 8; without it the core's set; none while the "Reactions" module is off or on the owner's own
 message) and the core's Reply and Copy below it; a swipe to the left replies. In the open menu a long press on the

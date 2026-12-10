@@ -121,7 +121,7 @@
 //   (a.card-ref) or anything inside it; → { id: "q123", session, title, state: "open"|"answered"|"closed", answer } or null.
 //   The core adds no handler: a plugin listens to the click (capture) and, when it opens the card itself, calls
 //   preventDefault — then the page does not go to the card; else the link works as before. To check: hub.capabilities.cardAt === 1.
-//   1.45: the message menu on a touch screen (the phone app, a narrow window under a finger; html.msg-touch is set then):
+//   1.45: the message menu on a touch screen (the phone app or a narrow window, under a finger; html.msg-touch is set then):
 //   a long press on a feed message dims the page, lifts the message and shows the hub's reactions above it and the
 //   core's Reply and Copy below; a swipe to the left replies. The feed's buttons under the messages are hidden then — a
 //   plugin hides its own under html.msg-touch. hub.addMessageAction({ id, label, icon?, order?, run(message, row) }) adds

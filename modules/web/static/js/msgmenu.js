@@ -23,10 +23,13 @@ const NATIVE = "input, textarea, select, button:not(.react-chip), video, audio, 
 
 const root = document.documentElement;
 const media = matchMedia(TOUCH);
-export const touchMenu = () => root.classList.contains("in-app") || media.matches;
+// the app on a tablet with a mouse or a trackpad (a fine pointer) keeps the buttons: a mouse opens no menu
+const coarse = matchMedia("(pointer: coarse)");
+export const touchMenu = () => (root.classList.contains("in-app") && coarse.matches) || media.matches;
 const mark = () => root.classList.toggle("msg-touch", touchMenu());
 mark();
 media.addEventListener?.("change", mark);
+coarse.addEventListener?.("change", mark);
 new MutationObserver(() => { if (root.classList.contains("msg-touch") !== touchMenu()) mark(); })
   .observe(root, { attributes: true, attributeFilter: ["class"] });
 

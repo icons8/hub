@@ -11375,6 +11375,22 @@ class PageInChrome(test_web.WebTest):
         self.assertGreaterEqual(got[7]["eval"], 4, got)   # Copy and Reply on the reply, Reply and Copy on the own message
         self.assertFalse(got[-1]["eval"], got)
 
+    def test_the_phone_app_with_a_mouse_keeps_the_buttons_under_the_messages(self):
+        """The app on a tablet with a mouse or a trackpad (a fine pointer): the buttons under the messages stay, as on a
+        computer; a finger again (a coarse pointer) hides them for the menu."""
+        self.reactions_module(True)
+        self.reacted_turn()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        got = self.page({"size": [820, 1180]}, {"touch": False}, {"go": "about:blank"}, {"go": url, "init": self.APP},
+                        {"wait": "Report ready"}, {"sleep": 400}, {"eval": "document.documentElement.classList.contains('in-app')"},
+                        {"eval": "document.documentElement.classList.contains('msg-touch')"}, {"eval": self.SHOWN_BUTTONS},
+                        {"touch": True}, {"until": "document.documentElement.classList.contains('msg-touch')", "ms": 3000},
+                        {"eval": self.SHOWN_BUTTONS})
+        self.assertTrue(got[6]["eval"], got)
+        self.assertFalse(got[7]["eval"], got)                 # a mouse: no menu
+        self.assertGreaterEqual(got[8]["eval"], 4, got)       # Copy and Reply on the reply, Reply and Copy on the own message
+        self.assertEqual(got[-1]["eval"], 0, got)             # a finger: the menu instead of the buttons
+
     def test_a_finger_held_long_after_the_message_menu_opened_does_not_close_it(self):
         """The release of the very press that opened the menu chooses nothing, however long the finger held (two and
         three seconds); the next tap on an item is a choice again."""
