@@ -36,6 +36,7 @@
 //   {"touch": true} — the page as on a touch screen (pointer: coarse, hover: none); false — the mouse again
 //   {"swipe": [x0, y0, x1, y1]} — a finger drag from one point to another (touch stays on); the same point twice — a tap there
 //   {"safe": {"top": 47, "bottom": 34}} — the safe area of a phone with a notch (env(safe-area-inset-*)); {"safe": null} — none
+//   {"reduce": true} — "reduce motion" on (the page's prefers-reduced-motion); false — off again; the colour scheme stays as it was set
 //   {"cpu": 6} — the page's CPU 6 times slower (as under machine load); 1 — normal, at the end of the steps — by itself
 // Prints a JSON list of results; a step error — exit code 1. A CDP call with no answer within CALL_MS (40 s times
 // HUB_TEST_SLOW above 1; env HUB_TEST_CDP_CALL_MS — another limit) is an error "timed out waiting for <method>" — exit
@@ -97,7 +98,11 @@ const js = async (expr) => (await send("Runtime.evaluate", { expression: expr, r
 // "theme"} still sets its own). The override ends with each run, so on a dark machine the page is dark here again: wait
 // until the switch's transitions end (a button's border-color, 120 ms), or the first step reads a colour half-way
 const dark = await js("matchMedia('(prefers-color-scheme: dark)').matches");
-await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
+// the emulated media as the steps set them: every setEmulatedMedia carries both ("size" with a scheme, "reduce"), so one step never undoes the other
+const media = { scheme: "light", reduce: false };
+const emulate = () => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: media.scheme },
+  { name: "prefers-reduced-motion", value: media.reduce ? "reduce" : "no-preference" }] });
+await emulate();
 for (const end = Date.now() + 2000; dark && Date.now() < end && await js("document.getAnimations().some((a) => a instanceof CSSTransition)");) await sleep(50);
 const text = async () => (await js("document.querySelector('main') ? document.querySelector('main').innerText : ''")) ?? "";
 // a point on the element (fraction f of its height); show — first scroll it into view (if visible — do not move: a drag
@@ -130,17 +135,19 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     await send("Page.addScriptToEvaluateOnNewDocument", { source: Object.entries(s.local).map(([k, v]) =>
       `try { localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)}) } catch {}`).join(";") });
     out.push({ local: Object.keys(s.local) });
+  } else if (s.reduce !== undefined) {   // {"reduce": true} — "reduce motion" as set in the system; false — as it was
+    media.reduce = !!s.reduce;
+    await emulate();
+    out.push({ reduce: !!s.reduce });
   } else if (s.size) {   // {"size": [951, 669], "fold": {"orientation": "vertical", "offset": 456, "maskLength": 40}}
     window_ = { width: s.size[0], height: s.size[1], deviceScaleFactor: 1, mobile: false, ...(s.fold ? { displayFeature: s.fold } : {}) };
     await send("Emulation.setDeviceMetricsOverride", window_);
-    if (s.scheme) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: s.scheme }] });   // "dark" | "light"
+    if (s.scheme) { media.scheme = s.scheme; await emulate(); }   // "dark" | "light"
     out.push({ size: s.size });
   } else if (s.shot) {
     if (!s.width && window_) await send("Emulation.setDeviceMetricsOverride", window_);   // the window a "size" step set
     else await send("Emulation.setDeviceMetricsOverride", { width: s.width || 1300, height: s.height || 900, deviceScaleFactor: 1, mobile: (s.width || 1300) < 600 });
-    if (s.theme) await send("Emulation.setEmulatedMedia", {
-      features: [{ name: "prefers-color-scheme", value: s.theme }],
-    });
+    if (s.theme) { media.scheme = s.theme; await emulate(); }
     await sleep(400);
     let clip;
     if (s.full) {

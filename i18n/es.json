@@ -7185,8 +7185,10 @@
  "web.sidebar.away_until": " hasta {at}",
  "web.sidebar.bar_active": "Ahora {n}",
  "web.sidebar.bar_active_title": "Solo las que trabajan, le esperan o tienen algo nuevo; el hub y la abierta, siempre",
+ "web.sidebar.bar_active_word": "Ahora",
  "web.sidebar.bar_all": "Todas {n}",
  "web.sidebar.bar_all_title": "Todas las sesiones por grupo",
+ "web.sidebar.bar_all_word": "Todas",
  "web.sidebar.bar_aria": "Qué sesiones mostrar",
  "web.sidebar.bg_count": "en segundo plano {count}",
  "web.sidebar.bg_helpers": {

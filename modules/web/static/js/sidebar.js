@@ -3,6 +3,7 @@ import { $, el, icon, elapsed, ago, avatarNode, dayTime, placeNodes, chevron } f
 import { S, isRunner, resting, crewOf, crewNote, hubLabel, sessionLabel, sessionName } from "./state.js";
 import { askRemove, confirmDlg, go } from "./dialogs.js";
 import { account, post } from "./api.js";
+import { listReady } from "./skeleton.js";
 import { bare, isolate, locale, t, CLOSED } from "./i18n.js";
 import { scheduleNav } from "./schedule.js";
 import { awayNav } from "./away.js";
@@ -831,6 +832,7 @@ export function renderList() {
 }
 
 function buildList() {
+  listReady();   // the loading plates of index.html: the first snapshot has come
   document.documentElement.classList.toggle("hub-roles", rolesOn());   // themes style task rows by it
   placeNodes($("slot-sidebar-header"), slotNodes("sidebar.header"));   // in the search row, on the right before ☰
   placeNodes($("slot-sidebar-top"), slotNodes("sidebar.top"));   // plugin slots (ext.js)

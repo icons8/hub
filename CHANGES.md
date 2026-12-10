@@ -6,6 +6,13 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-10
+- Clean on a phone (the Hub app and a narrow window): while the first answer is on its way, the list and an opened chat show
+  plates in the shape of their rows (the headings, rows 64 high, the limits, the messages of both sides) with one light band
+  moving over them, instead of an empty list and the line "Loading the feed…". They appear only after 300 ms, so a quick
+  answer shows nothing, and they stand still under "reduce motion". The "All | Now" tabs are drawn from the first frame
+  (the chosen one pressed, the room for the counts kept) and work once the list has come; ☰, the chat's header and field
+  stay live, and the rows take the plates' place without moving. A computer and Classic are unchanged.
+  Nothing to enable: reload the page — thanks: @kalimullin (PR #125)
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap
   into the field grows it to the full card with the tokens tab, the model and the plugin places. A conversation near its
   limit shows a red dot on «+» (read aloud as "near its limit") instead of the tab's percent. A browser and a wide window
