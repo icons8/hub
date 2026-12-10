@@ -5943,6 +5943,7 @@
  "web.limits.short_week": "每周",
  "web.limits.short_week_opus": "每周 Opus",
  "web.limits.short_week_sonnet": "每周 Sonnet",
+ "web.limits.tiny_week": "周",
  "web.main.archive_building": "正在准备日志归档…",
  "web.main.ask_waiting": "询问它在等什么",
  "web.main.ask_waiting_done": "已询问 — 回答将出现在消息流中",

@@ -29233,6 +29233,102 @@ class CleanTheme(PageInChrome):
                 self.assertTrue(got[-3]["until"], got)
                 self.assertEqual(json.loads(got[-1]["eval"]), want, what)
 
+    def test_in_a_narrow_hub_row_the_name_keeps_seven_characters_and_the_freest_windows_go_first(self):
+        # the owner's rule for a narrow "Hub ▾" row (10.12): the name keeps about 7 characters and "…" (a short one whole);
+        # the windows go one by one — the freest first, at an equal share the week stays before 5 h; one window that still
+        # does not fit shortens its label, and its percent never goes; 12 between the chevron and the limits. The ☰ at the
+        # row's end never goes (the owner's choice A, 10.12)
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
+        probe = ("JSON.stringify((() => { const b = document.querySelector('#hub-switch'), nm = b.querySelector('.nm'),"
+                 " chev = b.querySelector('.hub-switch-chev').getBoundingClientRect(), end = document.querySelector('#hub-switch-end');"
+                 " const all = [...end.querySelectorAll('.clean-lim > .limseg:not(.limacc)')], wins = %s;"
+                 " const shown = all.filter((s) => s.offsetWidth > 0);"
+                 " const first = shown[0]?.getBoundingClientRect(), last = shown[shown.length - 1]?.getBoundingClientRect();"
+                 " const name = nm.textContent, c = nm.cloneNode(false); c.style.cssText = 'position: absolute; visibility: hidden';"
+                 " c.textContent = name.length > 8 ? name.slice(0, 7) + '\\u2026' : name; b.append(c); const least = c.getBoundingClientRect().width; c.remove();"
+                 " return { shown: shown.map((s) => wins[all.indexOf(s)]), labels: shown.map((s) => { const l = s.querySelector('.limname');"
+                 " return l.offsetWidth > 0 ? l.textContent : ''; }), pct: shown.every((s) => s.querySelector('.limpct').offsetWidth > 0),"
+                 " whole: name.length > 8 ? nm.scrollWidth > nm.clientWidth : nm.scrollWidth <= nm.clientWidth,"
+                 " seven: nm.getBoundingClientRect().width >= least - 1, gap: !!first && first.left - chev.right >= 11.5,"
+                 " inside: !!last && last.right <= innerWidth, menu: (() => { const m = document.getElementById('navmenu'), r = m.getBoundingClientRect();"
+                 " return m.parentElement.id === 'hub-switch-row' && r.width >= 44 && r.right <= innerWidth && !!last && last.right <= r.left; })() }; })())")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        long = " window.__hubAppName = 'The hub of the design team';"
+        order = ("five_hour", "seven_day", "seven_day_opus")
+        # in Russian, as the layout (its labels are the longest of the windows'); the core keeps a window it was once told
+        # of, so every case has all three
+        cfg = os.path.join(self.state, "hub-ru.json")
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": False}, "language": "ru"}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(i18n.use, i18n.current())
+        i18n.use("ru")
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "i18n", "ru.json"), encoding="utf-8") as f:
+            ru = json.load(f)
+        week, wk = ru["web.limits.short_week"], ru["web.limits.tiny_week"]
+        base = {"pct": True, "whole": True, "seven": True, "gap": True, "inside": True, "menu": True}
+        # the layout's frames at 320 with the ☰: three windows — "Hub ▾ · week 81% · ☰" (the freer two go); a long name —
+        # one window with the short label; the name goes under its 7 characters only after that
+        cases = (("three windows", "", 1.0667, {"five_hour": 0.64, "seven_day": 0.81, "seven_day_opus": 0.4},
+                  dict(base, shown=["seven_day"], labels=[week])),
+                 ("equal shares", "", 1.0667, {"five_hour": 0.5, "seven_day": 0.5, "seven_day_opus": 0.0},
+                  dict(base, shown=["seven_day"], labels=[week])),
+                 ("a long name, one window with a short label", long, 1.0667, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
+                  dict(base, shown=["seven_day"], labels=[wk])),
+                 ("the name under seven, once the limits gave all they could", long, 1.2,
+                  {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1}, dict(base, shown=["seven_day"], labels=[wk], seven=False)))
+        for what, name, scale, used, want in cases:
+            with self.subTest(case=what):
+                self.ev("account.limits", None, status="allowed",
+                        windows={k: {"used": u, "resets": hour if k == "five_hour" else days} for k, u in used.items()})
+                got = self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.textScale": str(scale)}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan + name},
+                                {"until": f"document.querySelectorAll('#hub-switch-end .clean-lim > .limseg:not(.limacc)').length === {len(used)}", "ms": 8000},
+                                {"sleep": 400}, {"eval": probe % json.dumps([k for k in order if k in used])})
+                self.assertTrue(got[-3]["until"], got)
+                self.assertEqual(json.loads(got[-1]["eval"]), want, what)
+
+    def test_in_the_phone_app_the_menu_button_stands_in_the_hub_row_and_opens_a_sheet(self):
+        # the owner's choice A (10.12): in the app with the channel the ☰ stands at the "Hub ▾" row's end, after the limits,
+        # and the list has no row at the bottom; ☰ opens its menu as a sheet from below, "Settings" last; Esc closes it and
+        # gives the focus back to ☰, Tab out of it closes it too. A browser and an app without the channel keep the ☰ below
+        state = ("JSON.stringify((() => { const m = document.getElementById('navmenu'), box = document.getElementById('nav-extra'),"
+                 " foot = document.getElementById('aside-foot'), r = box.getBoundingClientRect(), items = [...box.children].filter((n) => n.offsetHeight > 0);"
+                 " return { row: m.parentElement.id === 'hub-switch-row', foot: foot.offsetHeight > 0, open: !box.hidden,"
+                 " sheet: !box.hidden && Math.abs(r.bottom - innerHeight) <= 1 && r.left <= 0 && r.right >= innerWidth,"
+                 " last: box.hidden ? null : items[items.length - 1]?.id || null, focus: box.contains(document.activeElement) ? 'sheet'"
+                 " : document.activeElement === m ? 'menu' : 'other' }; })())")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan},
+                        {"until": "!!document.querySelector('#hub-switch')", "ms": 8000}, {"sleep": 400},
+                        {"eval": state}, {"tap": "#navmenu"}, {"sleep": 300}, {"eval": state},
+                        {"key": "Escape"}, {"sleep": 200}, {"eval": state},
+                        {"key": "Enter"}, {"sleep": 300}, {"eval": state},
+                        {"key": "End"}, {"key": "Tab"}, {"sleep": 200}, {"eval": state})
+        self.assertTrue(got[5]["until"], got)
+        rest = {"row": True, "foot": False, "open": False, "sheet": False, "last": None}
+        self.assertEqual([json.loads(s["eval"]) for s in got if "eval" in s],
+                         [dict(rest, focus="other"),
+                          {"row": True, "foot": False, "open": True, "sheet": True, "last": "conn", "focus": "sheet"},
+                          dict(rest, focus="menu"),
+                          {"row": True, "foot": False, "open": True, "sheet": True, "last": "conn", "focus": "sheet"},
+                          dict(rest, focus="other")])
+        # no channel: the ☰ below as in a browser, its menu a popover
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH},
+                        {"until": "!!document.querySelector('#list .srow')", "ms": 8000}, {"sleep": 400},
+                        {"eval": state}, {"tap": "#navmenu"}, {"sleep": 300}, {"eval": state})
+        self.assertTrue(got[5]["until"], got)
+        first, opened = (json.loads(s["eval"]) for s in got if "eval" in s)
+        self.assertEqual(first, {"row": False, "foot": True, "open": False, "sheet": False, "last": None, "focus": "other"})
+        self.assertEqual((opened["open"], opened["sheet"], opened["last"] == "conn"), (True, False, False))
+
     def test_in_the_phone_app_the_line_under_a_chats_header_stands_under_the_bar(self):
         # the review of the one bar: a session with a line under its header (.head-meta: background work, a direction's
         # board, a mini-hub's note) had the line in the bar's row — the name's column went to 0 and the name was drawn a

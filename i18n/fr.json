@@ -6044,6 +6044,7 @@
  "web.limits.short_week": "semaine",
  "web.limits.short_week_opus": "semaine Opus",
  "web.limits.short_week_sonnet": "semaine Sonnet",
+ "web.limits.tiny_week": "sem.",
  "web.main.archive_building": "Préparation de l’archive du journal…",
  "web.main.ask_waiting": "Demander ce qu’elle attend",
  "web.main.ask_waiting_done": "Demandé — la réponse arrivera dans le fil",
