@@ -7,7 +7,11 @@ import { el } from "./dom.js";
 import { t } from "./i18n.js";
 
 export const WAIT_MS = 300;
-const SWEEP_MS = 1400;   // one sweep of the band (clean.css sk-shine)
+// one sweep of the band, in ms: the one value in clean.css (--sk-sweep) that the animation runs on too
+const sweepMs = () => {
+  const v = getComputedStyle(document.documentElement).getPropertyValue("--sk-sweep").trim(), n = parseFloat(v);
+  return n > 0 ? (v.endsWith("ms") ? n : n * 1000) : 0;
+};
 const began = new Map();   // session -> when its feed was first asked for (performance.now): the 300 ms count from here
 
 export const skeletonOn = () => document.documentElement.classList.contains("th-clean") && matchMedia("(max-width: 760px)").matches;
@@ -17,6 +21,7 @@ export function listReady() {
   document.getElementById("sk-list")?.remove();
   document.getElementById("sk-lim")?.remove();
   document.querySelector(".sk-tabs")?.remove();
+  document.documentElement.classList.remove("sk-now");
 }
 
 // own messages and the agent's, bottom up as a chat reads: [kind, lines, width]
@@ -50,7 +55,8 @@ export function feedSkeleton(name) {
   }
   // the band goes on from where it was: the feed is rebuilt on every snapshot, and a new element would start its sweep over
   const shine = el("span", "sk-shine");
-  shine.style.animationDelay = `-${Math.round((performance.now() - began.get(name)) % SWEEP_MS)}ms`;
+  const sweep = sweepMs();
+  if (sweep) shine.style.animationDelay = `-${Math.round((performance.now() - began.get(name)) % sweep)}ms`;
   root.append(art, shine);
   return root;
 }
