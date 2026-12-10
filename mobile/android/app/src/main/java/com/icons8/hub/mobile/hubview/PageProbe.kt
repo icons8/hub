@@ -14,14 +14,14 @@ object PageProbe {
      */
     data class Steps(val stripGone: Boolean?, val waits: Boolean)
 
-    fun steps(answer: String?, loading: Boolean, hubs: Int, listener: Boolean): Steps {
+    fun steps(answer: String?, loading: Boolean, hubs: Int, listener: Boolean, documentStart: Boolean): Steps {
         val seen = answer?.trim('"')?.split(',') ?: emptyList()
         if ((seen.getOrNull(0)?.toIntOrNull() ?: 0) <= 0) return Steps(null, false)
         val pageHasHubs = seen.getOrNull(1) == "true"
-        // without the message listener the page has no button (no channel to the app): only "Hubs" counts. With one hub the
-        // page draws no switcher (nothing to switch to; PageScript.app tells it the number) and "Hubs" decides, with
-        // several its own switcher does
-        val pageSwitches = seen.getOrNull(2) == "page" && listener
+        // without the message listener the page has no button (no channel to the app), and without the document-start
+        // script it is not told the number of hubs (PageScript.app) and draws none either: only "Hubs" counts. With one
+        // hub the page draws no switcher (nothing to switch to) and "Hubs" decides, with several its own switcher does
+        val pageSwitches = seen.getOrNull(2) == "page" && listener && documentStart
         return Steps(if (hubs <= 1) pageHasHubs else pageSwitches, loading)
     }
 }

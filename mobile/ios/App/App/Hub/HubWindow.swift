@@ -315,8 +315,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         }
         if LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
             // the page's own viewport says whether it keeps the safe area itself (viewport-fit=cover): then the window
-            // reaches the screen's edges, else it stays inside the safe area (a hub of an earlier version); its own
-            // switcher of hubs (meta hub-app-switcher "page") takes the strip away, an earlier hub's page keeps it. Every
+            // reaches the screen's edges, else it stays inside the safe area (a hub of an earlier version); on a phone with
+            // several hubs its own switcher of hubs (meta hub-app-switcher "page") takes the strip away, an earlier hub's
+            // page keeps it (strip(pageHasHubs:pageSwitches:)). Every
             // document of the hub decides them, also one after a sign-in the window already shows; the loading steps run
             // only while it loads
             let js = "JSON.stringify([document.styleSheets.length, "

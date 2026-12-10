@@ -155,7 +155,8 @@ class HubWindow(
      * its own ☰ menu (it says so by the class app-switch, set for a window with the mark in its User-Agent). An earlier hub's
      * page, without that item, keeps the strip: the way to the list is never taken away. Nor, when the phone has several
      * hubs, when the page heads its list with its own switcher (drawn only then: __hubAppHubs, PageScript.app) that opens
-     * the window's menu (pageSwitches: meta hub-app-switcher "page" and the message listener its button sends over).
+     * the window's menu (pageSwitches: meta hub-app-switcher "page", the message listener its button sends over and the
+     * document-start script that tells it the number).
      * PageProbe.steps decides it from the page's answer.
      */
     private fun stripFor(gone: Boolean) {
@@ -371,12 +372,14 @@ class HubWindow(
                 if (hub.direct && loading.stage == LoadingView.Stage.LOADING) loading.ready()
                 return
             }
-            // "Hubs" in ☰ (class app-switch) and its own switcher of hubs (meta hub-app-switcher "page") decide the strip —
-            // for every document of the hub, also one that comes after a sign-in the window already shows (PageProbe)
+            // "Hubs" in ☰ (class app-switch) with one hub, its own switcher of hubs (meta hub-app-switcher "page") with
+            // several, decide the strip — for every document of the hub, also one that comes after a sign-in the window
+            // already shows (PageProbe)
             view.evaluateJavascript("document.styleSheets.length + ',' + document.documentElement.classList.contains('app-switch') + ',' + " +
                 "((document.querySelector('meta[name=hub-app-switcher]') || {}).content || '')") { v ->
                 val steps = PageProbe.steps(v, loading.stage == LoadingView.Stage.LOADING, hub.hubs.size,
-                    WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+                    WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER),
+                    WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
                 steps.stripGone?.let { stripFor(it) }
                 if (steps.waits) {
                     loading.waitingState()
