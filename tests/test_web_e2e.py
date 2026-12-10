@@ -28837,7 +28837,7 @@ class CleanTheme(PageInChrome):
         # the tabs stay as two halves), "Cancel" puts the field away. The list is the tabs' and the rows' otherwise
         st = {"eval": self.PULL}
         rest, mid, stays, opened, cancelled, short = self.pull_run(
-            "clean", self.AS_APP_SWITCH, st, self.pull(56, hold=True), st, {"lift": 1}, {"until": "document.querySelector('.search-row').getAnimations().length == 0", "ms": 3000}, st,
+            "clean", self.AS_APP_SWITCH, st, self.pull(56, hold=True), st, {"lift": 1}, {"until": "document.documentElement.classList.contains('find-pulled')", "ms": 3000}, st,
             {"tap": "#filter"}, {"sleep": 400}, st, {"tap": ".find-cancel"}, {"sleep": 400}, st, self.pull(30), {"sleep": 400}, st)[:6]
         self.assertEqual((rest["open"], rest["pulled"], rest["field"], rest["row"], rest["cancel"]), (False, False, False, 0, False), rest)
         self.assertLessEqual(abs(rest["tabs"][0] - rest["tabs"][1]), 1, f"the tabs are not two equal halves: {rest}")
