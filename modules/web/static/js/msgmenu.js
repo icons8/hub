@@ -18,6 +18,7 @@ const SLOP = 8;            // px a finger may move and still hold (more is a scr
 const SWIPE = 72;          // px to the left that make a swipe a reply
 const SWIPE_MAX = 96;      // the message follows the finger no further
 const GAP = 8;             // between the reactions, the card and the menu
+const MIN_CARD = 48;       // px the card keeps when the screen has no room for it
 const TOUCH = "(max-width: 760px) and (hover: none) and (pointer: coarse)";
 const NATIVE = "input, textarea, select, button:not(.react-chip), video, audio, [contenteditable], .tbl, pre";   // a reaction badge is part of its message
 
@@ -203,7 +204,8 @@ function place(parts, r) {
   lift.style.left = `${rr.left}px`;
   lift.style.width = `${rr.width}px`;
   const barH = bar ? bar.offsetHeight + GAP : 0, listH = list ? list.offsetHeight + GAP : 0;
-  const room = bottom - top - barH - listH;
+  // a landscape screen with several plugin items leaves no room: the card keeps at least one line of the message
+  const room = Math.max(MIN_CARD, bottom - top - barH - listH);
   const ls = getComputedStyle(lift);
   // a theme may let the message's block hang below its row (the owner's bubble): the card is as tall as what is drawn
   const top0 = card.getBoundingClientRect().top;

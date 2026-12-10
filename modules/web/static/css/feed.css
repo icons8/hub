@@ -705,8 +705,10 @@ html.msg-touch .msg-menu .mm-card :is(.md, .summary, .own-text) { -webkit-touch-
 .msg-menu .mm-lift.mm-own { background: transparent; box-shadow: none; }   /* the owner's own bubble is the card itself */
 .msg-menu :is(.mm-react, .mm-items) { position: fixed; background: var(--popover, var(--card)); color: var(--foreground); box-shadow: var(--shadow-lift);
   opacity: 0; transform: scale(0.96); transition: opacity var(--dur-dialog) var(--ease-out), transform var(--dur-dialog) var(--ease-out); }
-.msg-menu .mm-react { display: flex; padding: var(--space-1); border-radius: var(--radius-pill); transform-origin: bottom center; }
-.msg-menu .mm-emoji { width: 44px; height: 44px; display: grid; place-content: center; border: 0; border-radius: var(--radius-pill); background: transparent; font: var(--text-xl)/1 var(--font); }
+.msg-menu .mm-react { display: flex; padding: var(--space-1); border-radius: var(--radius-pill); transform-origin: bottom center;
+  max-width: calc(100vw - 16px); overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; }   /* 8 reactions on a 360 screen: the row scrolls */
+.msg-menu .mm-react::-webkit-scrollbar { display: none; }
+.msg-menu .mm-emoji { flex: none; width: 44px; height: 44px; display: grid; place-content: center; border: 0; border-radius: var(--radius-pill); background: transparent; font: var(--text-xl)/1 var(--font); }
 .msg-menu .mm-emoji .react-emoji { width: 28px; height: 28px; }
 .msg-menu .mm-emoji[aria-pressed="true"] { background: var(--muted); }
 .msg-menu .mm-items { display: grid; min-width: 220px; max-width: calc(100vw - 2 * var(--space-4)); padding: var(--space-1) 0; border-radius: 16px; transform-origin: top center; transition-delay: 40ms; }

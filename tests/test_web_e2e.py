@@ -11391,6 +11391,23 @@ class PageInChrome(test_web.WebTest):
         self.assertGreaterEqual(got[8]["eval"], 4, got)       # Copy and Reply on the reply, Reply and Copy on the own message
         self.assertEqual(got[-1]["eval"], 0, got)             # a finger: the menu instead of the buttons
 
+    def test_the_message_menu_fits_eight_reactions_on_a_narrow_screen_and_a_card_on_a_low_one(self):
+        """Eight reactions (8 × 44 px) on a 360 screen: the row stays inside the screen and scrolls; a screen too low for
+        the reactions, the card and the menu leaves the card one line, not a height below zero."""
+        cfg = self.web.config
+        self.web.config = lambda: {**cfg(), "reactions": {"enabled": True, "emojis": ["❤️", "👍", "👎", "‼️", "😂", "✅", "👀", "🔥"]}}
+        self.reacted_turn()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        row = ("(() => { const b = document.querySelector('.msg-menu.on .mm-react'); if (!b) return null; const r = b.getBoundingClientRect();"
+               " return [r.left >= 0 && r.right <= innerWidth, b.querySelectorAll('.mm-emoji').length, b.scrollWidth > b.clientWidth]; })()")
+        card = "document.querySelector('.msg-menu.on .mm-lift')?.getBoundingClientRect().height"
+        got = self.page({"size": [360, 741]}, {"touch": True}, {"safe": {"top": 0, "bottom": 34}}, {"go": "about:blank"},
+                        {"go": url, "init": self.APP}, {"wait": "Report ready"}, {"sleep": 400},
+                        {"press": ".feed .row.out .md", "ms": 650}, {"sleep": 400}, {"eval": row},
+                        {"size": [360, 160]}, {"sleep": 400}, {"eval": card})
+        self.assertEqual(got[9]["eval"], [True, 8, True], got)
+        self.assertEqual(got[-1]["eval"], 48, got)
+
     def test_a_finger_held_long_after_the_message_menu_opened_does_not_close_it(self):
         """The release of the very press that opened the menu chooses nothing, however long the finger held (two and
         three seconds); the next tap on an item is a choice again."""
