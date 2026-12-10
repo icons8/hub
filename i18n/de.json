@@ -7129,8 +7129,10 @@
  "web.sidebar.away_until": " bis {at}",
  "web.sidebar.bar_active": "Jetzt {n}",
  "web.sidebar.bar_active_title": "Nur die, die arbeiten, auf Sie warten oder Neues haben; der Hub und die geöffnete — immer",
+ "web.sidebar.bar_active_word": "Jetzt",
  "web.sidebar.bar_all": "Alle {n}",
  "web.sidebar.bar_all_title": "Alle Sitzungen nach Gruppen",
+ "web.sidebar.bar_all_word": "Alle",
  "web.sidebar.bar_aria": "Welche Sitzungen anzeigen",
  "web.sidebar.bg_count": "im Hintergrund {count}",
  "web.sidebar.bg_helpers": {

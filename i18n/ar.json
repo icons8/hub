@@ -7545,8 +7545,10 @@
  "web.sidebar.away_until": " حتى {at}",
  "web.sidebar.bar_active": "الآن {n}",
  "web.sidebar.bar_active_title": "فقط الجلسات التي تعمل أو تنتظرك أو لديها جديد؛ المركز والجلسة المفتوحة — دائمًا",
+ "web.sidebar.bar_active_word": "الآن",
  "web.sidebar.bar_all": "الكل {n}",
  "web.sidebar.bar_all_title": "كل الجلسات حسب المجموعة",
+ "web.sidebar.bar_all_word": "الكل",
  "web.sidebar.bar_aria": "الجلسات المعروضة",
  "web.sidebar.bg_count": "في الخلفية {count}",
  "web.sidebar.bg_helpers": {

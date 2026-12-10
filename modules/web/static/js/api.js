@@ -56,6 +56,7 @@ function connectNow(b) {
 // The status is "Connecting to the hub… · in N s" (backoff.js showWait): `wait.nextAt` is when the next attempt starts
 function setConn(ok) {
   S.connOk = ok;
+  document.documentElement.classList.toggle("hub-down", !ok);   // the loading plates stand still while there is no hub to wait for (clean.css)
   account();
   const side = $("connection-side");
   if (side) {

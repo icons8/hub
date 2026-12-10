@@ -4,6 +4,7 @@
 // row changes in place ("running" -> "done"). A different reader (page server restart, new journal) — the whole feed.
 import { S, renderLive } from "./state.js";
 import { failedOnce } from "./backoff.js";
+import { feedSkeletonDone } from "./skeleton.js";
 
 const LIMIT = 400;   // feed rows kept in page memory per session; older ones load on scroll (/api/history)
 const tl = Object.create(null); // session -> {key, epoch, rev, items, busy, again}
@@ -14,9 +15,12 @@ const identity = (snap, name) => {
   return session && snap.epoch ? JSON.stringify([snap.epoch, name, session.session_id ?? null]) : null;
 };
 const current = (name, t, snap = S.snap) => !!t && t.key === identity(snap, name);
-function discard(name) {
+function discard(name, snap = S.snap) {
   const t = tl[name];
   delete tl[name];
+  // the wait of the plates goes with a session that is gone and with one that is not on screen (its next open counts 300 ms anew);
+  // a restarted chat that is open keeps counting: it is the same wait for its feed
+  if (!identity(snap, name) || !shown(name)) feedSkeletonDone(name);
   if (t) { clearTimeout(t.timer); t.cancel?.(); }
 }
 
@@ -57,7 +61,7 @@ export const olderKnown = (name) => current(name, tl[name]) ? tl[name].older : u
 
 // the streamed snapshot carries no feeds — fill in the ones the page already knows
 export function adopt(snap) {
-  for (const [name, t] of Object.entries(tl)) if (!current(name, t, snap)) discard(name);
+  for (const [name, t] of Object.entries(tl)) if (!current(name, t, snap)) discard(name, snap);
   if (!snap.epoch) return;  // old server: the feeds are already in the snapshot
   snap.timelines = {};
   for (const [name, t] of Object.entries(tl)) if (t.epoch === snap.epoch) snap.timelines[name] = t.items;
@@ -120,6 +124,7 @@ export async function sync(name) {
     t.older = r.older;   // whether anything exists before what was served — if not, no "Show earlier" is drawn
     t.epoch = r.epoch;
     t.rev = r.rev;
+    feedSkeletonDone(name);   // the feed is here, in view or not: its next wait counts its 300 ms anew
     t.error = false;
     t.fails = 0;
     t.nextAt = 0;

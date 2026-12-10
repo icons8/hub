@@ -7168,8 +7168,10 @@
  "web.sidebar.away_until": " jusqu’à {at}",
  "web.sidebar.bar_active": "En cours {n}",
  "web.sidebar.bar_active_title": "Seulement celles qui travaillent, vous attendent ou ont du nouveau ; le hub et celle ouverte — toujours",
+ "web.sidebar.bar_active_word": "En cours",
  "web.sidebar.bar_all": "Toutes {n}",
  "web.sidebar.bar_all_title": "Toutes les sessions par groupe",
+ "web.sidebar.bar_all_word": "Toutes",
  "web.sidebar.bar_aria": "Sessions à afficher",
  "web.sidebar.bg_count": "en arrière-plan {count}",
  "web.sidebar.bg_helpers": {

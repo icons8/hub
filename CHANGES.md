@@ -176,6 +176,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   feed's bylines, the reply rows and the Icon item of a row's menu follow the same rule. An icon that is a character's, a sign
   that is no emoji (a letter, Ω) and the ⏰ 🔔 ⛔ marks stay as they were. Classic is unchanged. Nothing to enable: reload the
   page — thanks: @kalimullin (PR #127)
+- Clean on a phone (the Hub app and a narrow window): while the first answer is on its way, the list and an opened chat show
+  plates in the shape of their rows (the headings, rows 64 high, the limits, the messages of both sides) with one light band
+  moving over them, instead of an empty list and the line "Loading the feed…". They appear only after 300 ms, so a quick
+  answer shows nothing, and they stand still under "reduce motion". The "All | Now" tabs are drawn from the first frame
+  (the chosen one pressed, the room for the counts kept) and work once the list has come; ☰, the chat's header and field
+  stay live, and the rows take the plates' place without moving. A computer and Classic are unchanged.
+  Nothing to enable: reload the page — thanks: @kalimullin (PR #125)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's

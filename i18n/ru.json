@@ -7294,8 +7294,10 @@
  "web.sidebar.away_until": " до {at}",
  "web.sidebar.bar_active": "Сейчас {n}",
  "web.sidebar.bar_active_title": "Только те, что работают, ждут вас или прислали новое; хаб и открытая — всегда",
+ "web.sidebar.bar_active_word": "Сейчас",
  "web.sidebar.bar_all": "Все {n}",
  "web.sidebar.bar_all_title": "Все сессии по группам",
+ "web.sidebar.bar_all_word": "Все",
  "web.sidebar.bar_aria": "Какие сессии показывать",
  "web.sidebar.bg_count": "в фоне {count}",
  "web.sidebar.bg_helpers": {

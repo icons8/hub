@@ -7337,8 +7337,10 @@
  "web.sidebar.away_until": " до {at}",
  "web.sidebar.bar_active": "Зараз {n}",
  "web.sidebar.bar_active_title": "Лише ті, що працюють, чекають на вас або надіслали нове; хаб і відкрита — завжди",
+ "web.sidebar.bar_active_word": "Зараз",
  "web.sidebar.bar_all": "Усі {n}",
  "web.sidebar.bar_all_title": "Усі сесії за групами",
+ "web.sidebar.bar_all_word": "Усі",
  "web.sidebar.bar_aria": "Які сесії показувати",
  "web.sidebar.bg_count": "у фоні {count}",
  "web.sidebar.bg_helpers": {

@@ -24,6 +24,7 @@ import { updatesView } from "./updates.js";
 import { failed, loaded, nextTry, olderKnown, retry, sync } from "./timeline.js";
 import { waiting as waitingOut } from "./outgoing.js";
 import { showWait } from "./backoff.js";
+import { feedSkeleton, feedSkeletonDone } from "./skeleton.js";
 import { moreMenu } from "./menu.js";
 import { claim, stand } from "./reconcile.js";
 import { toAsk } from "./strip.js";
@@ -912,6 +913,7 @@ function feed(s, live) {
   // feed (outgoing.js). One leaves when the core has its row — unless that row is still "typing" (being handed to the
   // session; feedList leaves it out and the strip does not repeat it): then it keeps its place. A search excerpt has none (above)
   const outs = waitingOut(s.name, S.snap.timelines[s.name] || []);
+  if (loaded(s.name)) feedSkeletonDone(s.name);   // its next wait counts its 300 ms anew
   if (failed(s.name)) {
     // /api/timeline did not answer. The row is recreated with the feed — without role=alert (a screen reader would repeat
     // it on every event). No feed at all — no error and no button: the same status as for the stream, "Connecting to the
@@ -933,8 +935,10 @@ function feed(s, live) {
       r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); retry(s.name); } });
       inner.append(r);
     }
-  } else if (!items.length && !loaded(s.name)) inner.append(el("p", "hint feed-loading", t("web.main.feed_loading")));
-  else if (!items.length && !outs.length && !o?.seek) inner.append(el("p", "hint", s.kind === "hub"
+  } else if (!items.length && !loaded(s.name)) {
+    // a phone in Clean: plates in the shape of the chat; the line stays where the page has no such look (js/skeleton.js)
+    inner.append(feedSkeleton(s.name) || el("p", "hint feed-loading", t("web.main.feed_loading")));
+  } else if (!items.length && !outs.length && !o?.seek) inner.append(el("p", "hint", s.kind === "hub"
     ? t("web.main.feed_empty_hub")
     : t("web.main.feed_empty")));
   // a bubble after another row has the gap of a new message above it (feed.js: "turn"), as the core's row that takes its place

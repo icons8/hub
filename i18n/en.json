@@ -7088,8 +7088,10 @@
  "web.sidebar.away_until": " until {at}",
  "web.sidebar.bar_active": "Now {n}",
  "web.sidebar.bar_active_title": "Only those working, waiting for you or with something new; the hub and the open one — always",
+ "web.sidebar.bar_active_word": "Now",
  "web.sidebar.bar_all": "All {n}",
  "web.sidebar.bar_all_title": "All sessions by group",
+ "web.sidebar.bar_all_word": "All",
  "web.sidebar.bar_aria": "Which sessions to show",
  "web.sidebar.bg_count": "in background {count}",
  "web.sidebar.bg_helpers": {

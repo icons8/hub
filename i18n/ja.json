@@ -7025,8 +7025,10 @@
  "web.sidebar.away_until": " {at} まで",
  "web.sidebar.bar_active": "現在 {n}",
  "web.sidebar.bar_active_title": "作業中、あなたを待っている、または新着のあるセッションのみ。ハブと開いているセッションは常に表示",
+ "web.sidebar.bar_active_word": "現在",
  "web.sidebar.bar_all": "すべて {n}",
  "web.sidebar.bar_all_title": "グループ別のすべてのセッション",
+ "web.sidebar.bar_all_word": "すべて",
  "web.sidebar.bar_aria": "表示するセッション",
  "web.sidebar.bg_count": "バックグラウンド {count}",
  "web.sidebar.bg_helpers": {

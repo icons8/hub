@@ -7025,8 +7025,10 @@
  "web.sidebar.away_until": " 直到 {at}",
  "web.sidebar.bar_active": "当前 {n}",
  "web.sidebar.bar_active_title": "仅显示正在工作、等待您或有新内容的会话；Hub 和当前打开的始终显示",
+ "web.sidebar.bar_active_word": "当前",
  "web.sidebar.bar_all": "全部 {n}",
  "web.sidebar.bar_all_title": "按分组显示全部会话",
+ "web.sidebar.bar_all_word": "全部",
  "web.sidebar.bar_aria": "显示哪些会话",
  "web.sidebar.bg_count": "后台 {count}",
  "web.sidebar.bg_helpers": {

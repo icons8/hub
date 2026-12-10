@@ -7129,8 +7129,10 @@
  "web.sidebar.away_until": " {at} tarihine kadar",
  "web.sidebar.bar_active": "Şimdi {n}",
  "web.sidebar.bar_active_title": "Yalnızca çalışanlar, sizi bekleyenler veya yenisi olanlar; hub ve açık olan — her zaman",
+ "web.sidebar.bar_active_word": "Şimdi",
  "web.sidebar.bar_all": "Tümü {n}",
  "web.sidebar.bar_all_title": "Gruplara göre tüm oturumlar",
+ "web.sidebar.bar_all_word": "Tümü",
  "web.sidebar.bar_aria": "Hangi oturumlar gösterilsin",
  "web.sidebar.bg_count": "arka planda {count}",
  "web.sidebar.bg_helpers": {
