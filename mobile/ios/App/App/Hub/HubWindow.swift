@@ -52,7 +52,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     private var closedWhy: String?
     /// The edge swipe now: the page's answer to "do you take it, from where the finger first touched" (nil until it comes) and
     /// whether the finger is already up.
-    private var edgePage: Bool?
+    private var edgePage: EdgeBack.Page?
     private var edgeUp = false
     private var edgeGesture: UIScreenEdgePanGestureRecognizer?
     /// What the page last said about its back at large (EdgeBack.ask): while it has one, the swipe runs beside the page's own
@@ -491,11 +491,15 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             // itself from there says so (EdgeBack); the header, the field, a right-to-left page's left edge are the app's own
             edgePage = nil
             edgeUp = false
-            guard loading.stage == .ready, let web else { edgePage = false; return }
+            guard loading.stage == .ready, let web else { edgePage = .absent; return }
             let at = g.location(in: web), moved = g.translation(in: web)
             web.evaluateJavaScript(EdgeBack.ask(x: Double(at.x - moved.x), y: Double(at.y - moved.y))) { [weak self] answer, _ in
                 guard let self else { return }
-                self.edgePage = (answer as? Bool) == true
+                let page = EdgeBack.Page(answer)
+                self.edgePage = page
+                // the answer is fresh: the recognizer's way beside the page's touches follows it, not only the last change of the address
+                self.pageHasBack = page != .absent
+                self.edgeGesture?.cancelsTouchesInView = !self.pageHasBack
                 if self.edgeUp { self.edgeEnd() }   // the finger was up before the answer came
             }
         case .ended:
@@ -513,10 +517,13 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     private func edgeEnd() {
         let takes = edgePage
         edgePage = nil
-        switch EdgeBack.act(pageTakes: takes, ready: loading.stage == .ready, canGoBack: web.canGoBack) {
+        switch EdgeBack.act(page: takes, ready: loading.stage == .ready, canGoBack: web.canGoBack) {
         case .nothing: break
         case .close: close("back")
         case .goBack: web.goBack()
+        // the page has a back but its strip is not under the finger (the header, the field, a page not yet drawn): the "‹"'s own
+        // motion; never the window's close or a step of the history behind the page's back
+        case .pageBack: web.evaluateJavaScript(EdgeBack.pageBack, completionHandler: nil)
         }
     }
 
