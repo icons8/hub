@@ -22,7 +22,7 @@ import { engineRows, enginesSection, refreshEngines } from "./engines.js";
 const claudeOn = () => !!engineRows().find((e) => e.id === "claude")?.allowed;
 import { instancesSection, refreshInstances } from "./instances.js";
 import { phoneSection, refreshPhone } from "./phone.js";
-import { themesSection, groupHint } from "./themes.js";
+import { themesSection, groupHint, textSizeScreen, TEXT_SIZE_ADDRESS } from "./themes.js";
 import { hubsSection, refreshHubs } from "./hubs.js";
 import { settingsTabs, hasSettingsTab, hasView, pluginOptions, optionValue, setOption } from "./ext.js";
 import { t } from "./i18n.js";
@@ -287,6 +287,12 @@ export function leaveSettings() {
   location.hash = !narrowScreen.matches && before && before !== "#/sessions" ? before : "#/sessions";
 }
 export const narrowScreen = matchMedia("(max-width: 760px)");
+// the phone's own screen inside "Look" (the steps of the text size); a wide window has the group in "Look" and no such screen
+const onTextSizeScreen = () => narrowScreen.matches && location.hash === TEXT_SIZE_ADDRESS;
+// Esc: from that screen back to "Look", from anywhere else out of Settings
+export function settingsEsc() { if (onTextSizeScreen()) location.hash = "#/settings/theme"; else leaveSettings(); }
+// the window crossed the phone's width: the address of the screen that is no more goes to its section (without a step in the history)
+export function settingsWidthChanged() { if (!narrowScreen.matches && location.hash === TEXT_SIZE_ADDRESS) location.replace("#/settings/theme"); }
 // a phone at #/settings shows the list of sections (the side column as its own screen), not a section
 // (#/browsers, the old address, is the Modules section)
 export const settingsListScreen = () => narrowScreen.matches && !/^#\/(settings\/.|browsers$)/.test(location.hash);
@@ -382,22 +388,47 @@ function words(tab) {
   return [tab.title, tab.hint, SUBTITLE[tab.id]?.(), ...more].filter((x) => typeof x === "string").map((x) => x.toLocaleLowerCase());
 }
 
+// the view is put into the page after this returns: once it is there and the focus fell to the page, it goes back to the row
+let pendingRow = null;
+function restoreRowFocus(key) {
+  if (key == null) return;
+  requestAnimationFrame(() => {
+    if (pendingRow === key) pendingRow = null;
+    if (document.activeElement !== document.body) return;   // the person moved on within the frame
+    const row = [...document.querySelectorAll(".set-page .theme-row")].find((r) => (r.dataset.v ?? r.dataset.id) === key);
+    if (row) row.focus({ preventScroll: true });
+  });
+}
+
 export function settingsView() {
   const focusedTab = document.activeElement?.closest?.("[data-settings-tab]")?.dataset.settingsTab
     || (document.activeElement === document.body ? pendingTabFocus : null);
   pendingTabFocus = focusedTab;
+  // a row of the steps or of the themes is rebuilt with the page (a snapshot): the focus goes back to the row by its value
+  const heldRow = document.activeElement?.closest?.(".set-page .theme-row");
+  const heldKey = heldRow ? heldRow.dataset.v ?? heldRow.dataset.id : document.activeElement === document.body ? pendingRow : null;
+  pendingRow = heldKey;   // several rebuilds in a frame: the later ones find the focus on the page and take the key from here
   const wrap = el("div");
   const list = tabs(), cur = current(list);
   sideNav(list, cur);
   // the header is the phone's (and a folded side column's): back to the list of sections and the section's title; on a
   // wide screen the side column says both
+  // a phone's own screen inside "Look" (#/settings/theme/text-size): its back leads to the section, not to the list of sections
+  const screen = cur.id === "theme" && onTextSizeScreen();
   const h = el("div", "head set-head");
-  const back = el("button", "btn quiet back set-back", t("web.settings.tab.general"));   // the theme draws its arrow
+  const back = el("button", "btn quiet back set-back", screen ? cur.title : t("web.settings.tab.general"));   // the theme draws its arrow
   back.type = "button";
-  back.addEventListener("click", () => { location.hash = "#/settings"; });
-  h.append(back, el("h2", null, cur.title));
+  back.addEventListener("click", () => { location.hash = screen ? "#/settings/theme" : "#/settings"; });
+  h.append(back, el("h2", null, screen ? t("web.themes.text_size") : cur.title));
   const f = el("div", "feed"), inner = el("div", "feed-inner set-page");
   inner.dataset.section = cur.id;
+  if (screen) {
+    inner.append(textSizeScreen());
+    f.append(inner);
+    wrap.append(h, f);
+    restoreRowFocus(heldKey);
+    return wrap;
+  }
   const node = cur.node || (cur.keep ? (keep[cur.id] ||= cur.make()) : cur.make());
   if (cur.keep && cur.refresh) cur.refresh(node);   // the tab keeps its fields (focus, typed text), values come from the snapshot
   const ph = el("header", "set-ph");
@@ -407,6 +438,7 @@ export function settingsView() {
   inner.append(...[ph, localEditsBand(), node].filter(Boolean));
   f.append(inner);
   wrap.append(h, f);
+  restoreRowFocus(heldKey);
   // the view is moved into the page after returning: focus goes to the item that held it before the move; if the owner
   // managed to move to another field within the frame, it stays there
   if (focusedTab) requestAnimationFrame(() => {
