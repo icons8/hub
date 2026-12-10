@@ -6035,6 +6035,7 @@
  "web.limits.short_week": "semana",
  "web.limits.short_week_opus": "semana Opus",
  "web.limits.short_week_sonnet": "semana Sonnet",
+ "web.limits.tiny_week": "sem.",
  "web.main.archive_building": "Preparando o arquivo de registros…",
  "web.main.ask_waiting": "Perguntar o que ela aguarda",
  "web.main.ask_waiting_done": "Perguntado — a resposta chegará no feed",

@@ -840,7 +840,16 @@ export function renderList() {
 function appSwitch() {
   const chan = window.webkit?.messageHandlers?.hubSwitch || window.hubSwitch;
   let b = $("hub-switch");
-  if (!chan?.postMessage || !document.documentElement.classList.contains("in-app")) { $("hub-switch-row")?.remove(); return; }
+  const html = document.documentElement;
+  if (!chan?.postMessage || !html.classList.contains("in-app")) {
+    if ($("hub-switch-row")) {   // the ☰ goes back to its row (it stood in this one)
+      const menu = $("navmenu");
+      if (menu) document.querySelector("aside .search-row")?.append(menu);
+      $("hub-switch-row").remove();
+    }
+    html.classList.remove("hub-row");
+    return;
+  }
   if (!b) {
     b = el("button", "hub-switch");
     b.id = "hub-switch";
@@ -860,6 +869,11 @@ function appSwitch() {
     row.append(b, end);
     document.querySelector("aside")?.prepend(row);
   }
+  // the ☰ stands at the row's end, after the limits (the owner's choice for the app, 10.12): with it and the limits up there
+  // the list has no row at the bottom (base.css hides the footer by html.hub-row), and its menu opens as a sheet from below
+  const menu = $("navmenu"), row = $("hub-switch-row");
+  if (menu && row && menu.parentElement !== row) row.append(menu);
+  html.classList.add("hub-row");
   const name = String(window.__hubAppName || "").trim() || hubLabel();
   if (b.firstChild.textContent !== name) b.firstChild.textContent = name;
   b.setAttribute("aria-label", `${t("web.sidebar.hub_switch")}, ${name}`);
@@ -1036,7 +1050,10 @@ function navMenu(nodes) {
     $("conn").after(a);
   }
   const conn = [...box.children].filter((n) => n.id === "conn" || n.id === "app-hubs");
-  const want = [...conn, ...nodes];
+  // the app's sheet (html.hub-row) has the sections first and "Settings" last, under a line, as the layout
+  const want = document.documentElement.classList.contains("hub-row")
+    ? [...nodes, ...["app-hubs", "conn"].map((id) => conn.find((n) => n.id === id)).filter(Boolean)]
+    : [...["conn", "app-hubs"].map((id) => conn.find((n) => n.id === id)).filter(Boolean), ...nodes];
   for (const n of [...box.children]) if (!want.includes(n)) n.remove();
   want.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });
   if (at >= 0) navItems()[Math.min(at, navItems().length - 1)]?.focus({ preventScroll: true });
@@ -1047,10 +1064,12 @@ function navMenu(nodes) {
   b.dataset.bound = "1";
   b.addEventListener("click", () => {
     if (!box.hidden) return shutNav(false);
-    // below the search row and not lower than the panel
-    const top = b.closest(".search-row").getBoundingClientRect().bottom - box.parentElement.getBoundingClientRect().top;
-    box.style.top = `${top}px`;
-    box.style.maxHeight = `calc(100% - ${top + 8}px)`;
+    const row = b.closest(".search-row");
+    if (row) {   // below the search row and not lower than the panel
+      const top = row.getBoundingClientRect().bottom - box.parentElement.getBoundingClientRect().top;
+      box.style.top = `${top}px`;
+      box.style.maxHeight = `calc(100% - ${top + 8}px)`;
+    } else box.style.top = box.style.maxHeight = "";   // the app's ☰ in the "Hub ▾" row: a sheet from below (base.css)
     box.hidden = false;
     b.setAttribute("aria-expanded", "true");
     navItems()[0]?.focus({ preventScroll: true });

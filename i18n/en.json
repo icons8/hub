@@ -5933,6 +5933,7 @@
  "web.limits.short_week": "week",
  "web.limits.short_week_opus": "week Opus",
  "web.limits.short_week_sonnet": "week Sonnet",
+ "web.limits.tiny_week": "wk",
  "web.main.archive_building": "Preparing the log archive…",
  "web.main.ask_waiting": "Ask what it waits for",
  "web.main.ask_waiting_done": "Asked — the answer will arrive in the feed",

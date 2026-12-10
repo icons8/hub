@@ -5943,6 +5943,7 @@
  "web.limits.short_week": "주간",
  "web.limits.short_week_opus": "주간 Opus",
  "web.limits.short_week_sonnet": "주간 Sonnet",
+ "web.limits.tiny_week": "주",
  "web.main.archive_building": "저널 아카이브를 준비하는 중…",
  "web.main.ask_waiting": "무엇을 기다리는지 묻기",
  "web.main.ask_waiting_done": "질문했습니다. 답변은 피드에 표시됩니다",
