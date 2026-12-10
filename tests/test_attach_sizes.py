@@ -44,6 +44,20 @@ def webp(kind, w, h):
     return b"RIFF" + struct.pack("<I", len(body) + 4) + b"WEBP" + body
 
 
+def movie(w, h, turned=False, early=True, big=False):
+    """An MP4: an audio track (no picture size), a picture track; the movie box before the data or after it."""
+    def box(kind, body):
+        return struct.pack(">I", len(body) + 8) + kind + body
+    def tkhd(tw, th, version=0, matrix=(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)):
+        if turned and tw:
+            matrix = (0, 0x10000, 0, 0xFFFF0000 & 0xFFFFFFFF, 0, 0, 0, 0, 0x40000000)
+        head = struct.pack(">B3x", version) + (b"\0" * 32 if version else b"\0" * 20) + b"\0" * 16
+        return box(b"tkhd", head + struct.pack(">9I", *matrix) + struct.pack(">II", tw << 16, th << 16))
+    moov = box(b"moov", box(b"trak", tkhd(0, 0)) + box(b"trak", tkhd(w, h, version=1 if big else 0)))
+    ftyp, data = box(b"ftyp", b"isom\0\0\0\0"), box(b"mdat", b"\0" * 5000)
+    return ftyp + (moov + data if early else data + moov)
+
+
 class ImageSize(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="imgsize-")
@@ -66,6 +80,15 @@ class ImageSize(unittest.TestCase):
         for orientation, order, want in ((1, "II", (400, 300)), (3, "MM", (400, 300)), (6, "II", (300, 400)), (8, "MM", (300, 400))):
             with self.subTest(orientation=orientation):
                 self.assertEqual(attach.image_size(self.file(f"o{orientation}.jpg", jpeg(400, 300, orientation, order))), want)
+
+    def test_a_movie_has_the_size_of_its_picture_track_whether_its_header_is_first_or_last(self):
+        for name, data, want in (("a.mp4", movie(1280, 720), (1280, 720)), ("late.mp4", movie(640, 480, early=False), (640, 480)),
+                                 ("v1.mov", movie(1920, 1080, big=True), (1920, 1080)), ("turned.mp4", movie(1080, 1920, turned=True), (1920, 1080))):
+            with self.subTest(name=name):
+                self.assertEqual(attach.image_size(self.file(name, data)), want)
+        self.assertIsNone(attach.image_size(self.file("none.mp4", b"\0\0\0\x10ftypisom\0\0\0\0")))
+        row = attach.sized([{"kind": "file", "video": True, "image": False, "path": self.file("r.mp4", movie(320, 200))}])[0]
+        self.assertEqual((row["w"], row["h"]), (320, 200))
 
     def test_what_is_not_a_known_picture_has_no_size(self):
         for name, data in (("t.png", b"\x89PNG\r\n\x1a\n" + b"\0" * 8), ("n.txt", b"hello"), ("empty.png", b""),
