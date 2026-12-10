@@ -30368,6 +30368,148 @@ class CleanTheme(PageInChrome):
         self.check_flat(clean=True)
 
 
+    # Loading skeletons of the phone (js/skeleton.js, clean.css "Loading skeletons"): plates in the shape of the list and of the chat
+    # until the first answer, shown only after 300 ms, one moving band, still under "reduce motion"
+    SK_PHONE = ("{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS)';"
+                " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }")
+    # the hold of the timeline: its answer waits until the test calls window.__release()
+    SK_HOLD = ("(() => { window.__fetch = window.fetch; window.__held = []; window.fetch = (u, ...r) => String(u).startsWith('/api/timeline') "
+               "? new Promise((go) => window.__held.push(() => go(window.__fetch(u, ...r)))) : window.__fetch(u, ...r);"
+               " window.__release = () => window.__held.splice(0).forEach((f) => f()); return 1; })()")
+    # the shifts of the page from now on (not the ones of the load before it)
+    SK_SHIFTS = ("(window.__cls = 0, new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__cls += e.value; })"
+                 ".observe({ type: 'layout-shift' }), 1)")
+
+    def sk_gate(self, sel):
+        """The plates' delay before they show, read the way the page runs it: the animation `sk-in` is stopped at 299 and at 311 ms
+        and the opacity read there: [delay, opacity at 299, opacity at 311]."""
+        return ("(() => { const n = document.querySelector('%s'); const a = n.getAnimations().find((x) => x.animationName === 'sk-in');"
+                " a.pause(); const at = (ms) => { a.currentTime = ms; return getComputedStyle(n).opacity; };"
+                " return [a.effect.getTiming().delay, at(299), at(311)]; })()" % sel)
+
+    def sk_stream_held(self, seconds=5):
+        """The first snapshot comes `seconds` after the page asks for it: the list is plates for that long (a test that needs the
+        answer to come inside its own page run cannot call a release between two runs: the window's size ends with each run)."""
+        cls = self.server.RequestHandlerClass
+        original = cls.stream
+        def delayed(h):
+            time.sleep(seconds)
+            return original(h)
+        return mock.patch.object(cls, "stream", delayed)
+
+    def test_the_phone_list_shows_plates_after_300_ms_and_swaps_to_the_rows_without_a_shift(self):
+        # owner's decision (hub-app TASK-21): until the first snapshot the list is plates (a heading, rows 64 high, the limits), not an
+        # empty list; nothing before 300 ms; one band moves over them; the rows then take the place the plates stood in, nothing moves
+        shown = ("[...document.querySelectorAll('#list .sk-row')].length, [...document.querySelectorAll('#list .sk-gh')].length,"
+                 " document.querySelectorAll('#list .srow').length, getComputedStyle(document.getElementById('sk-list')).opacity,"
+                 " Math.round(document.querySelector('#list .sk-row').getBoundingClientRect().height),"
+                 " Math.round(document.querySelector('#list .sk-gh').getBoundingClientRect().height),"
+                 " getComputedStyle(document.querySelector('.sk-shine')).animationName, getComputedStyle(document.querySelector('.sk-shine')).animationDuration,"
+                 " getComputedStyle(document.querySelector('.sk-shine')).animationTimingFunction,"
+                 " getComputedStyle(document.querySelector('.sk-shine')).animationIterationCount,"
+                 " document.querySelectorAll('.sk-shine').length, !!document.getElementById('sk-lim'), !!document.getElementById('sk-tabs')")
+        with self.sk_stream_held():
+            got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                            {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                            {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.SK_PHONE},
+                            {"until": "!!document.getElementById('sk-list')", "ms": 8000}, {"sleep": 450},
+                            {"eval": f"[{shown}]"}, {"eval": self.sk_gate("#sk-list")}, {"eval": self.SK_SHIFTS},
+                            {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 15000}, {"sleep": 700},
+                            {"eval": "[window.__cls, !!document.getElementById('sk-list'), !!document.getElementById('sk-lim'), !!document.getElementById('sk-tabs'),"
+                                     " !!document.querySelector('.active-bar')]"},
+                            {"touch": False})
+        count, heads, rows, opacity, row_h, head_h, name, dur, ease, loop, bands, lim, tabs = got[7]["eval"]
+        self.assertEqual((count, heads, rows), (9, 2, 0))             # 2 headings and 9 rows, none of the live ones yet
+        self.assertEqual((row_h, head_h), (64, 44))                   # the live sizes: the swap moves nothing
+        self.assertEqual(opacity, "1")                                # shown by now
+        self.assertEqual((name, dur, ease, loop, bands), ("sk-shine", "1.4s", "linear", "infinite", 1))   # one band for the whole list
+        self.assertTrue(lim and tabs)
+        delay, before, after = got[8]["eval"]
+        self.assertEqual((delay, before, after), (300, "0", "1"))     # not before 300 ms
+        self.assertTrue(got[10]["until"])
+        cls, plates, lim, tabs, bar = got[-2]["eval"]
+        self.assertFalse(plates or lim or tabs)                       # gone with the answer
+        self.assertTrue(bar)                                          # the "All | Now" track stands where its room was kept
+        self.assertLess(cls, 0.001, "the swap moved something")
+
+    def test_the_phone_list_plates_stand_still_under_reduce_motion(self):
+        with self.sk_stream_held():
+            got = self.page({"size": [390, 741]}, {"touch": True}, {"reduce": True}, {"go": "about:blank"},
+                            {"local": {"hub.theme": json.dumps({"id": "core:clean-dark"})}},
+                            {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.SK_PHONE},
+                            {"until": "!!document.getElementById('sk-list')", "ms": 8000}, {"sleep": 450},
+                            {"eval": "[getComputedStyle(document.querySelector('.sk-shine')).display, getComputedStyle(document.getElementById('sk-list')).opacity,"
+                                     " getComputedStyle(document.querySelector('#list .sk-av')).backgroundColor]"},
+                            {"touch": False})
+        band, opacity, plate = got[-2]["eval"]
+        self.assertEqual((band, opacity), ("none", "1"))              # plates shown, no band
+        self.assertEqual(plate, "rgba(255, 255, 255, 0.08)")          # clean/skeleton in the dark
+
+    def test_the_plates_are_a_phone_in_clean_only(self):
+        # a desktop window and Classic on a phone keep what they had: no plates
+        probe = "getComputedStyle(document.getElementById('sk-list')).display"
+        with self.sk_stream_held():
+            desktop = self.page({"size": [1300, 900]}, {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None},
+                                {"until": "!!document.getElementById('sk-list')", "ms": 8000}, {"sleep": 450}, {"eval": probe})
+            classic = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:classic"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None},
+                                {"until": "!!document.getElementById('sk-list')", "ms": 8000}, {"sleep": 450},
+                                {"eval": "[" + probe + ", getComputedStyle(document.getElementById('sk-tabs')).display]"}, {"touch": False})
+        self.assertEqual(desktop[-1]["eval"], "none")
+        self.assertEqual(classic[-2]["eval"], ["none", "none"])
+
+    def test_a_phone_chat_shows_plates_after_300_ms_until_its_feed_comes_and_swaps_without_a_shift(self):
+        # the header and the field are the live ones; the feed is plates (own and agent messages, bottom up) instead of the line
+        # "Loading the feed…"; when the timeline answers the page does not move
+        # a quiet session opened from the list: its timeline is fetched on the tap (and held here); a session with rows in the
+        # snapshot's tail draws them at once and has nothing to wait for
+        self.ev("session.requested", "quiet", session_id="s-quiet", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "quiet", session_id="s-quiet")
+        for theme in ("clean-light", "clean-dark"):
+            with self.subTest(theme=theme):
+                shown = ("[document.querySelectorAll('main .sk-feed .sk-out').length, document.querySelectorAll('main .sk-feed .sk-in').length,"
+                         " !!document.querySelector('main p.feed-loading'), !!document.querySelector('main .sk-feed.feed-loading'),"
+                         " document.querySelector('main .sk-feed').getAttribute('role'), !!document.querySelector('main .head'), !!document.querySelector('form.composer'),"
+                         " document.querySelectorAll('main .sk-feed .sk-shine').length,"
+                         " [...document.querySelectorAll('main .sk-feed .sk-out')].map((n) => Math.round(n.getBoundingClientRect().height)),"
+                         " getComputedStyle(document.querySelector('main .sk-out')).borderRadius]")
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.SK_PHONE + ";" + self.SK_HOLD},
+                                {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 8000},
+                                {"eval": "(location.hash = '#/s/quiet', 1)"},
+                                {"until": "!!document.querySelector('main .sk-feed')", "ms": 8000}, {"sleep": 450},
+                                {"eval": shown}, {"eval": self.SK_SHIFTS}, {"eval": "window.__release(), 1"},
+                                {"until": "!document.querySelector('main .sk-feed') && !!document.querySelector('main .feed-inner .hint')", "ms": 8000},
+                                {"sleep": 700}, {"eval": "window.__cls"}, {"touch": False})
+                outs, ins, line, same_class, role, head, field, bands, heights, radius = got[-7]["eval"]
+                self.assertEqual((outs, ins, line), (3, 3, False))    # three of the owner's, three of the agent's, no line of text
+                self.assertTrue(same_class and head and field)        # the class the line had stays; the header and the field are live
+                self.assertEqual((role, bands), ("status", 1))
+                self.assertEqual(heights, [48, 48, 72])               # 24 + 24 per line, as a real bubble
+                self.assertEqual(radius, "20px 20px 4px")           # 20 / 20 / 4 / 20, as a real bubble (the computed shorthand folds the last two)
+                self.assertTrue(got[-4]["until"])
+                self.assertLess(got[-2]["eval"], 0.001, "the swap moved something")
+
+    def test_a_phone_chat_counts_its_300_ms_from_the_first_wait_and_again_for_the_next(self):
+        # the page rebuilds the feed on every snapshot: a rebuilt plate that has waited its 300 ms shows at once, one that has not
+        # keeps the rest of the wait; once the feed has come the next wait counts anew
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.SK_PHONE},
+                        {"until": "!!document.querySelector('#list .srow')", "ms": 8000},
+                        {"eval": "import('/static/js/skeleton.js').then((m) => { const real = performance.now.bind(performance); let skew = 0;"
+                                 " performance.now = () => real() + skew; const wait = (n) => n.classList.contains('sk-late') ? parseInt(n.style.getPropertyValue('--sk-wait')) : 0;"
+                                 " const a = wait(m.feedSkeleton('zz')); skew = 400; const b = wait(m.feedSkeleton('zz')); m.feedSkeletonDone('zz');"
+                                 " const c = wait(m.feedSkeleton('zz')); performance.now = real; window.__w = [a, b, c]; })"},
+                        {"until": "!!window.__w", "ms": 5000}, {"eval": "window.__w"}, {"touch": False})
+        a, b, c = got[-2]["eval"]
+        self.assertTrue(250 < a <= 300, a)     # a wait just begun: nearly all of the 300 ms is left
+        self.assertEqual(b, 0)                 # 400 ms on: no wait, shown at once
+        self.assertTrue(250 < c <= 300, c)     # a new wait after the feed came: counted anew
+
+
 class InheritedWebTests(unittest.TestCase):
     """A class named whole (`tests.test_web_e2e.PageInChrome`, `...CleanTheme`) loads the tests it inherits from test_web
     too: five of WebTest read snap() of the core's state and were red (KeyError: 'features'), and the tests of PageInChrome

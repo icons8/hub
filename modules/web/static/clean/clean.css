@@ -24,6 +24,8 @@ html.th-clean {
   --c-fill: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.06));      /* search, tabs, "Hub", the selected row */
   --c-hover: light-dark(rgb(0 0 0 / 0.035), rgb(255 255 255 / 0.04));
   --c-badge: light-dark(rgb(0 0 0 / 0.10), rgb(255 255 255 / 0.12));     /* counters (Badge Neutral Strong) */
+  --c-skeleton: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.08));          /* the plates of a loading skeleton (phone) */
+  --c-skeleton-shine: light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.06));   /* its one moving band */
   --c-line: light-dark(rgb(0 0 0 / 0.10), rgb(255 255 255 / 0.12));      /* control borders */
   --c-line-soft: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.08));
   --c-line-strong: light-dark(rgb(0 0 0 / 0.28), rgb(255 255 255 / 0.32));   /* border of a focused field and of images under the cursor: slightly darker than --c-line, gray */
@@ -3544,3 +3546,59 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
     width: 10px; height: 10px; border-radius: 50%; background: var(--destructive); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
 }
 }
+
+/* ---- Loading skeletons (a phone: the window of the app and a narrow browser): the list and the feed show plates in the shape of
+   their rows until the first answer, instead of an empty list and a line of text. The live parts (the "All | Now" track, ☰, the
+   chat header, the field) are never plates. Sizes are the live ones (row 64, group heading 44, bubble 24 + 24 per line), so the
+   swap moves nothing. One band for the whole screen: one overlay over the plates, transform only (js/skeleton.js builds the feed's) ---- */
+.sk-list, .sk-lim, .sk-tabs { display: none; }   /* only the rules below, under the theme class on a phone, show them */
+@media (max-width: 760px) {
+  html.th-clean .sk-list { display: block; position: relative; overflow: hidden; height: 100%; pointer-events: none;
+    -webkit-mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); }   /* the band has no hard top edge, the last rows fade out */
+  html.th-clean .sk-lim { display: block; width: 136px; height: 20px; border-radius: 6px; background: var(--c-skeleton); }
+  /* the track "All | Now" is drawn by the first snapshot (its counts are in it): its room is kept, as a bare track */
+  html.th-clean .sk-tabs { display: block; margin: 0 12px; height: 36px; border-radius: 8px; background: var(--c-fill); }
+  html.th-clean.in-app:not(.find-open) .search-row:not(:has(.wpill:not([hidden]), #slot-sidebar-header > *)) + .sk-tabs { margin-top: 8px; }
+  html.th-clean .sk-sec { display: block; }
+  html.th-clean .sk-sec + .sk-sec { margin-top: 8px; }
+  html.th-clean .sk-gh { display: block; height: 44px; position: relative; }
+  html.th-clean .sk-row { display: flex; align-items: center; gap: 12px; height: 64px; box-sizing: border-box; padding: 10px 0; }
+  html.th-clean .sk-av { flex: none; width: 40px; height: 40px; border-radius: 8px; background: var(--c-skeleton); }
+  html.th-clean .sk-col { flex: 1; min-width: 0; align-self: flex-start; }
+  html.th-clean .sk-t { flex: none; width: 40px; height: 20px; align-self: flex-start; position: relative; }
+  /* a plate is a 12 (a time, 10) high bar r4 centred in its slot of the live row's height */
+  html.th-clean :is(.sk-gh, .sk-n, .sk-p, .sk-t, .sk-head, .sk-line)::before { content: ""; position: absolute; inset-block: 0; margin-block: auto;
+    inset-inline-start: 0; height: 12px; width: var(--w, 100%); border-radius: 4px; background: var(--c-skeleton); }
+  html.th-clean .sk-gh::before { width: 80px; }
+  html.th-clean :is(.sk-n, .sk-p) { display: block; position: relative; }
+  html.th-clean .sk-n { height: 22px; }
+  html.th-clean .sk-p { height: 20px; margin-top: 2px; }
+  html.th-clean .sk-t::before { height: 10px; inset-inline-start: auto; inset-inline-end: 0; width: 32px; }
+  html.th-clean .sk-n::before { width: 88px; }
+  html.th-clean .sk-p::before { width: 176px; }
+  html.th-clean .sk-row:nth-child(even) .sk-n::before { width: 120px; }
+  html.th-clean .sk-row:nth-child(even) .sk-p::before { width: 220px; }
+  html.th-clean .sk-row:nth-child(even) .sk-t::before { width: 24px; }
+  /* the feed: the plates stand at the bottom, as a real chat does */
+  html.th-clean .feed-inner:has(> .sk-feed) { min-height: 100%; align-content: end; }
+  html.th-clean .feed-inner:has(> .sk-feed) > .row.older { display: none; }   /* "Start of history" over plates that are not history */
+  html.th-clean .sk-feed { position: relative; overflow: hidden; pointer-events: none; }
+  html.th-clean .sk-art { display: flex; flex-direction: column; gap: 20px; }
+  html.th-clean .sk-out { align-self: flex-end; width: var(--w, 168px); height: calc(24px + 24px * var(--n, 1)); border-radius: 20px 20px 4px 20px; background: var(--c-skeleton); }
+  html.th-clean .sk-in { display: flex; align-items: flex-start; gap: 12px; }
+  html.th-clean .sk-in > .sk-av { width: 32px; height: 32px; }
+  html.th-clean .sk-body { flex: 1; min-width: 0; }
+  html.th-clean .sk-head, html.th-clean .sk-line { display: block; position: relative; height: 24px; }
+  html.th-clean .sk-head::before { width: 96px; }
+  html.th-clean .sk-line:last-child::before { width: 150px; }
+  /* the band: one overlay, 40% of the area wide, left to right in 1.4 s, linear and endless; the first 300 ms nothing is shown,
+     so a quick answer never flashes (--sk-wait: what is left of them) */
+  html.th-clean .sk-shine { position: absolute; inset-block: 0; inset-inline-start: 0; width: 40%; pointer-events: none; will-change: transform;
+    background: linear-gradient(90deg, transparent, var(--c-skeleton-shine), transparent); animation: sk-shine 1.4s linear infinite; }
+  html.th-clean:dir(rtl) .sk-shine { animation-name: sk-shine-rtl; }
+  html.th-clean .sk-late { opacity: 0; animation: sk-in 0.01s linear var(--sk-wait, 300ms) forwards; }
+}
+@keyframes sk-shine { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes sk-shine-rtl { from { transform: translateX(100%); } to { transform: translateX(-250%); } }
+@keyframes sk-in { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { html.th-clean .sk-shine { display: none; } }
