@@ -6,6 +6,7 @@
 // are built once and not reset by new core snapshots.
 import { aboutSection, aboutWarn, localEditsBand } from "./updates.js";
 import { el, icon } from "./dom.js";
+import { goBack } from "./swipeback.js";   // the phone app: "back" moves the screen away
 import { S, render, BRIEF, setBrief, setShortPaths, setFeedAtEnd, foldOn } from "./state.js";
 for (const e of ["hub-modules", "hub-plugins", "hub-about", "hub-secrets"]) window.addEventListener(e, () => { if (S.selected === ":settings") render(); });
 import { settingRow, agentRow, tickRow } from "./settingrow.js";
@@ -396,7 +397,8 @@ export function settingsView() {
   const h = el("div", "head set-head");
   const back = el("button", "btn quiet back set-back", screen ? cur.title : t("web.settings.tab.general"));   // the theme draws its arrow
   back.type = "button";
-  back.addEventListener("click", () => { location.hash = screen ? "#/settings/theme" : "#/settings"; });
+  const to = screen ? "#/settings/theme" : "#/settings";
+  back.addEventListener("click", () => { if (!goBack(to)) location.hash = to; });
   h.append(back, el("h2", null, screen ? t("web.themes.text_size") : cur.title));
   const f = el("div", "feed"), inner = el("div", "feed-inner set-page");
   inner.dataset.section = cur.id;
