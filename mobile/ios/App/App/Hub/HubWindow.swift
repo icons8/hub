@@ -307,19 +307,22 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             loading.ready()   // a hub by address: its sign-in page is another origin; the window shows it
             return
         }
-        if loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
+        if LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
             // the page's own viewport says whether it keeps the safe area itself (viewport-fit=cover): then the window
             // reaches the screen's edges, else it stays inside the safe area (a hub of an earlier version); its own
-            // switcher of hubs (meta hub-app-switcher "page") takes the strip away, an earlier hub's page keeps it
+            // switcher of hubs (meta hub-app-switcher "page") takes the strip away, an earlier hub's page keeps it. Every
+            // document of the hub decides them, also one after a sign-in the window already shows; the loading steps run
+            // only while it loads
             let js = "JSON.stringify([document.styleSheets.length, "
                 + "(document.querySelector('meta[name=viewport]') || {}).content || '', "
                 + "document.documentElement.classList.contains('app-switch'), "
                 + "(document.querySelector('meta[name=hub-app-switcher]') || {}).content || ''])"
             webView.evaluateJavaScript(js) { [weak self] v, _ in
                 guard let self, let s = v as? String, let a = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
-                      a.count == 4, (a[0] as? Int ?? 0) > 0, self.loading.stage == .loading else { return }
+                      a.count == 4, (a[0] as? Int ?? 0) > 0 else { return }
                 self.edges(!Self.onMac && (a[1] as? String ?? "").contains("viewport-fit=cover"))
                 self.strip(pageHasHubs: a[2] as? Bool == true, pageSwitches: Self.pageMenus && (a[3] as? String) == "page")
+                guard self.loading.stage == .loading else { return }
                 self.loading.waitingState()
                 self.waitForState(since: Date())
             }
