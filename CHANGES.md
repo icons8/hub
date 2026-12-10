@@ -192,6 +192,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   file's header), Clean's character heads are kept for a day instead of being asked for on every open, and the page keeps
   the feeds of the last ten chats in memory, not of every chat it has shown. Nothing to enable: update and restart the hub
   (`hub restart web`), then reload the page — thanks: @kalimullin (PR #122)
+- The Hub app (iPhone and Android), "back" from a chat or a section of Settings: the screen follows the finger from the
+  screen's leading edge and the list lies under it, shifted and dimmed; let go past the half or flick, and it goes back,
+  earlier and it returns. The "‹" button and Android's system back gesture make the same motion; with "reduce motion"
+  nothing moves and the back is immediate. A browser and a computer are unchanged. The page part works after updating the
+  hub; the app part comes with the app's next store build — thanks: @kalimullin (PR #123)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's
