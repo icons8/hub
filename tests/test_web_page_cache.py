@@ -49,6 +49,19 @@ class PageCache(WebTest):
         self.assertRegex(got, r"^/static/v/[0-9a-f]{12}/js/$")
         return got.split("/")[3], page
 
+    def test_the_heads_of_clean_are_kept_for_a_day_not_asked_about_on_every_open(self):
+        # the page names a head by /static/clean/a/<file> in its inline styles, so it cannot be under a version; with no-cache each of
+        # them cost a round trip on every open of the app and came in as a grey square after the text
+        code, body, head = self.get("/static/clean/a/hub.png")
+        self.assertEqual(code, 200)
+        self.assertIn("max-age=86400", head["cache-control"])
+        self.assertTrue(head["etag"])
+        code, body304, head304 = self.get("/static/clean/a/hub.png", {"If-None-Match": head["etag"]})
+        self.assertEqual((code, body304), (304, b""))
+        self.assertIn("max-age=86400", head304["cache-control"])
+        # the other files of Clean keep revalidating
+        self.assertEqual(self.get("/static/clean/rest.js")[2]["cache-control"], "no-cache")
+
     def test_the_page_points_every_file_at_its_version_and_maps_absolute_imports(self):
         ver, page = self.versioned()
         links = re.findall(r'<link rel="stylesheet" href="([^"]+)"', page)

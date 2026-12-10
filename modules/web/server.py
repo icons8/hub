@@ -115,6 +115,7 @@ def commands_list(lang):
 
 
 MAX_FILE = 20 * 1024 * 1024  # base64 attachment (/api/upload): up to 20 MB (model images up to 5 MB, see hosts/streamjson.py)
+AVATAR_CACHE = "private, max-age=86400"
 RAW_MAX_MB = attach.RAW_MAX_MB   # raw-stream attachment (/api/upload/raw), MB; hub.json web.upload_max_mb
 
 
@@ -3340,20 +3341,20 @@ class Web:
                 self.end_headers()
                 self.wfile.write(data)
 
-            def send_static(self, path, ctype):
+            def send_static(self, path, ctype, cache="no-cache"):
                 """A page file: the browser keeps it but revalidates every time (no-cache) — if unchanged, 304 with no body.
                 An edit on disk is visible from the next load, as with no-store; a reload does not refetch everything
-                (mermaid is 2.5 MB)."""
+                (mermaid is 2.5 MB). cache — another rule for a file that is asked for by an address the page builds itself."""
                 st = os.stat(path)
                 tag = f'W/"{st.st_mtime_ns:x}-{st.st_size:x}"'
                 if tag in [t.strip() for t in (self.headers.get("If-None-Match") or "").split(",")]:
                     self.send_response(304)
                     self.send_header("ETag", tag)
-                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Cache-Control", cache)
                     self.send_header("Vary", "Accept-Encoding")
                     return self.end_headers()
                 with open(path, "rb") as f:
-                    return self.send(200, f.read(), ctype, "no-cache", tag)
+                    return self.send(200, f.read(), ctype, cache, tag)
 
             def send_versioned(self, folder, path, ctype, ver):
                 """A page file under /static/v/<ver>/ or /vendor/v/<ver>/ (modules/web/pagecache.py): cached for good
@@ -3495,7 +3496,10 @@ class Web:
                         return self.send(404, self.err(self.t("web.srv.err_no_file")))
                     if versioned:
                         return self.send_versioned(STATIC, real, kind, versioned[0])
-                    return self.send_static(real, kind)
+                    # the heads of Clean's characters: the page names them by this address in its inline styles (a head per row of the
+                    # feed and the list), so they cannot take the version in it. A new head is a new file name — kept a day, not
+                    # asked about on every open: over a phone's round trip they came in as grey squares a second after the text
+                    return self.send_static(real, kind, AVATAR_CACHE if rest.startswith("clean/a/") else "no-cache")
                 if self.path == "/favicon.svg":
                     return self.send_static(FAVICON, "image/svg+xml")
                 if self.path == "/favicon.ico":   # what a browser asks without a <link>: the tab icon, not the large mark
