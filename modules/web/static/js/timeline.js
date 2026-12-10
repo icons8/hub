@@ -6,6 +6,10 @@ import { S, renderLive } from "./state.js";
 import { failedOnce } from "./backoff.js";
 
 const LIMIT = 400;   // feed rows kept in page memory per session; older ones load on scroll (/api/history)
+// the feeds of this many sessions stay in the page's memory (never on disk: a conversation is not kept in the browser's storage):
+// the chat opened a moment ago, or gone back to, is drawn at once and asks the core only for what is new; the one that has not
+// been looked at for the longest goes when an eleventh is opened
+const KEEP = 10;
 const tl = Object.create(null); // session -> {key, epoch, rev, items, busy, again}
 // whose feed it is: the page server run (epoch) plus the conversation itself (session_id) — a session with the same name
 // but a different conversation, or a new server run, gets its feed anew; a late reply to an earlier fetch is dropped
@@ -14,6 +18,12 @@ const identity = (snap, name) => {
   return session && snap.epoch ? JSON.stringify([snap.epoch, name, session.session_id ?? null]) : null;
 };
 const current = (name, t, snap = S.snap) => !!t && t.key === identity(snap, name);
+// the feeds held beyond KEEP: the longest unseen go (never the open one, nor one being fetched)
+function evict(keep) {
+  const names = Object.keys(tl);
+  const gone = names.filter((n) => n !== keep && !tl[n].busy && !shown(n)).sort((a, b) => tl[a].used - tl[b].used).slice(0, Math.max(0, names.length - KEEP));
+  for (const n of gone) { discard(n); if (S.snap?.timelines) delete S.snap.timelines[n]; }
+}
 function discard(name) {
   const t = tl[name];
   delete tl[name];
@@ -86,7 +96,9 @@ export async function sync(name) {
   if (tl[name] && !current(name, tl[name])) discard(name);
   if (!key) return;
   const want = (S.snap.timeline_rev || {})[name] || 0;
-  const t = tl[name] || (tl[name] = { key, epoch: null, rev: 0, items: [] });
+  const t = tl[name] || (tl[name] = { key, epoch: null, rev: 0, items: [], used: 0 });
+  t.used = performance.now();
+  evict(name);
   if (t.epoch === S.snap.epoch && t.rev >= want) return;
   if (t.busy) { t.again = true; return; }
   if (paused(t)) return;   // the pause timer, retryFailed and a press end it

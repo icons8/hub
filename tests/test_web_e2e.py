@@ -29189,6 +29189,34 @@ class CleanTheme(PageInChrome):
                     self.assertGreater(img["last"], 20, img)
                 self.assertEqual(sorted(i["attrs"] for i in imgs), [["360", "90"], ["400", "100"]])
 
+    def test_the_feeds_of_the_last_ten_chats_stay_in_the_pages_memory_and_open_at_once(self):
+        # the owner (10.12): everything jumps when a chat opens in the app; a chat looked at a moment ago must come back as it was. The
+        # page keeps the feeds of the last ten chats it showed — in its memory only, never in the browser's storage — and asks the core
+        # only for what changed since (nothing, when nothing did); the chat unseen for the longest goes when an eleventh is
+        # opened, and opens as a first time, with the whole feed
+        names = [f"s{n:02d}" for n in range(12)]
+        for n in names:
+            self.ev("session.requested", n, session_id=f"id-{n}", cwd="/w/proj", channel="cli", owner=True)
+            self.ev("session.started", n, session_id=f"id-{n}")
+            self.ev("session.said", n, text=f"feed of {n}")
+        spy = ("window.__asked = []; const f = window.fetch; window.fetch = function (u, ...a) { const s = String(u);"
+               " if (s.includes('/api/timeline?')) window.__asked.push(new URL(s, location.href).searchParams.get('session') + ':' +"
+               " new URL(s, location.href).searchParams.get('since')); return f.call(this, u, ...a); };")
+        def open_(n):
+            return [{"eval": f"location.hash = '#/s/{n}'; 1"},
+                    {"until": f"(document.querySelector('main .feed')?.innerText || '').includes('feed of {n}') && "
+                              f"!document.querySelector('main .feed-loading')", "ms": 8000}]
+        steps = []
+        for n in names:
+            steps += open_(n)
+        steps += [{"eval": "window.__asked.length = 0; 1"}, *open_("s02"), {"sleep": 400}, {"eval": "window.__asked.join(' ')"},
+                  {"eval": "window.__asked.length = 0; 1"}, *open_("s00"), {"sleep": 400}, {"eval": "window.__asked.join(' ')"}]
+        got = self.page({"size": [390, 741]}, {"go": "about:blank"},
+                        {"go": f"http://127.0.0.1:{self.port}/#/s/s00", "look": None, "init": spy}, *steps)
+        kept, gone = got[-6]["eval"], got[-1]["eval"]
+        self.assertNotIn("s02:0", kept.split(), "a chat among the last ten comes back from the page's memory, not with the whole feed")
+        self.assertIn("s00:0", gone.split(), "the chat unseen for the longest was let go: it opens with the whole feed")
+
     # the composer card in numbers: at rest or not, its box, «+», the mic or send, the tokens tab, the model, the red dot on «+»
     COMPOSER_CARD = ("(() => { const d = document.querySelector('.dock-inner'), f = d.querySelector('form.composer');"
             " const box = (q) => { const e = d.querySelector(q); if (!e || !e.getClientRects().length) return null;"
