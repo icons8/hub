@@ -11375,6 +11375,22 @@ class PageInChrome(test_web.WebTest):
         self.assertGreaterEqual(got[7]["eval"], 4, got)   # Copy and Reply on the reply, Reply and Copy on the own message
         self.assertFalse(got[-1]["eval"], got)
 
+    def test_a_finger_held_long_after_the_message_menu_opened_does_not_close_it(self):
+        """The release of the very press that opened the menu chooses nothing, however long the finger held (two and
+        three seconds); the next tap on an item is a choice again."""
+        self.reactions_module(True)
+        self.reacted_turn()
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        got = self.page(*self.PHONE, {"go": "about:blank"}, {"go": url, "init": self.APP}, {"wait": "Report ready"}, {"sleep": 400},
+                        {"press": ".feed .row.out .md", "ms": 2000}, {"sleep": 400}, {"eval": "!!document.querySelector('.msg-menu.on')"},
+                        {"eval": "history.back(), 1"}, {"until": "!document.querySelector('.msg-menu')", "ms": 3000},
+                        {"press": ".feed .row.out .md", "ms": 3000}, {"sleep": 400}, {"eval": "!!document.querySelector('.msg-menu.on')"},
+                        {"tap": ".msg-menu.on .mm-items .mm-item:nth-child(2)"}, {"sleep": 400},
+                        {"eval": "!!document.querySelector('.msg-menu')"})
+        self.assertTrue(got[9]["eval"], got)    # held 2 s: open
+        self.assertTrue(got[14]["eval"], got)   # held 3 s: open
+        self.assertFalse(got[-1]["eval"], got)  # a tap on "Copy" is a choice: closed
+
     PHONE = ({"size": [390, 741]}, {"touch": True}, {"safe": {"top": 0, "bottom": 34}})
 
     def message_action_plugin(self):

@@ -72,8 +72,9 @@ const badgeOf = (target) => ((S.snap.reactions || {}).badges || {})[target] || "
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let open = null;   // { box, lift, card, bar, list, row, key, id, back }
-let quiet = 0;     // until when a click is the finger's release after the long press or the swipe, not a press of its own
-let eat = false;   // the click of the very touch that opened the menu: the release lands on the menu, it chooses nothing
+// the click of the finger's release after the long press that opened the menu or after a swipe: it chooses nothing,
+// however long the finger held; kept until that click comes, or the next press or key (a release sends none at all)
+let eat = false;
 
 function item(name, label, run, cls = "") {
   const b = el("button", "mm-item" + (cls ? " " + cls : ""));
@@ -270,7 +271,7 @@ addEventListener("popstate", () => {
   }
   if (open && history.state?.hubMsgMenu !== open.id) close(false);
 });
-addEventListener("keydown", (e) => { if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); close(); } }, true);
+addEventListener("keydown", (e) => { eat = false; if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); close(); } }, true);
 // a new size (the screen turned, the keyboard): the stack goes where the message is now
 addEventListener("resize", () => { if (open) place(open, liveRow(open.key, open.row) || open.row); });
 addEventListener("hashchange", () => { if (open) close(false); });
@@ -305,7 +306,6 @@ addEventListener("pointerdown", (e) => {
     const r = press?.row;
     drop();
     if (!r?.isConnected) return;
-    quiet = Date.now() + 700;
     eat = true;
     navigator.vibrate?.(10);
     openMenu(r);
@@ -339,7 +339,7 @@ addEventListener("pointermove", (e) => {
 addEventListener("pointerup", (e) => {
   if (!press || !e.isPrimary) return;
   const sw = press.swipe, to = press.to;
-  if (sw) quiet = Date.now() + 400;
+  if (sw) eat = true;
   drop();
   if (sw?.armed && to) replyTo(to);
 }, true);
@@ -350,7 +350,7 @@ addEventListener("scroll", (e) => {
   if (open && !open.box.contains(e.target)) close(false);
 }, true);
 addEventListener("click", (e) => {
-  if (Date.now() < quiet && (eat || !e.target.closest?.(".msg-menu"))) { eat = false; e.preventDefault(); e.stopPropagation(); return; }
+  if (eat) { eat = false; e.preventDefault(); e.stopPropagation(); return; }
   // on a touch screen a reaction badge under a session's message opens this menu (its reactions), not the inline picker
   const chip = touchMenu() && e.target.closest?.(".feed .row .reactions > .react-chip:not(.to-answer)");
   const r = chip && rowOf(chip);
