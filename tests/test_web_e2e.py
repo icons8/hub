@@ -3966,7 +3966,10 @@ class PageInChrome(test_web.WebTest):
         bar = ("(() => { const b = document.getElementById('tabbar'), app = document.getElementById('app');"
                " if (!b || getComputedStyle(b).display === 'none') return null; const r = b.getBoundingClientRect();"
                " return {tabs: [...b.children].map((t) => [t.dataset.tab, t.textContent, t.getAttribute('aria-current')]),"
-               " h: Math.round(r.height), bottom: Math.round(r.bottom) === innerHeight, dot: b.querySelector('[data-tab=settings]').dataset.dot || '',"
+               " h: Math.round(r.height), bottom: Math.round(r.bottom) === innerHeight,"
+               " gap: Math.round(b.querySelector('[aria-current] .tab-in').getBoundingClientRect().top - r.top - parseFloat(getComputedStyle(b).borderTopWidth)),"
+               " icons: [...new Set([...b.querySelectorAll('.tab-ico > .icon')].map((i) => { const q = i.getBoundingClientRect(); return q.width + 'x' + q.height; }))],"
+               " plate: Math.round(b.querySelector('[aria-current] .tab-in').getBoundingClientRect().bottom) <= innerHeight, dot: b.querySelector('[data-tab=settings]').dataset.dot || '',"
                " menu: getComputedStyle(document.getElementById('navmenu')).display}; })()")
         sections = ("(() => { const g = document.getElementById('setnav-sections'); if (!g || g.hidden) return null;"
                     " return {rows: [...g.querySelectorAll('.srow.nav')].filter((n) => getComputedStyle(n).display !== 'none')"
@@ -3984,7 +3987,9 @@ class PageInChrome(test_web.WebTest):
         self.assertIsNotNone(tabs, got)
         self.assertEqual(tabs["tabs"], [["chats", "Chats", "page"], ["x:todo", "Todo", None], ["x:flow", "Flow", None],
                                         ["schedule", "Schedule", None], ["settings", "Settings", None]])
-        self.assertEqual((tabs["h"], tabs["bottom"], tabs["menu"]), (49, True, "none"))
+        # the current tab's plate sits 6 under the line, as in the mockup; it runs 6 past 49, so with no home bar the bar keeps 6 for it
+        self.assertEqual((tabs["h"], tabs["bottom"], tabs["menu"], tabs["gap"], tabs["plate"]), (49 + 6, True, "none", 6, True))
+        self.assertEqual(tabs["icons"], ["24x24"])                          # every tab's icon is 24, as in the mockup
         self.assertIsNone(got[9]["eval"])                                   # the keyboard is up: no bar over the field
         self.assertEqual(got[12]["eval"]["tabs"][-1], ["settings", "Settings", "page"])
         self.assertEqual(got[13]["eval"]["back"], "none")                   # Settings are a tab: no way back

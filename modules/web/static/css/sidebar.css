@@ -400,17 +400,17 @@ li.has-eng-off > .menu-wrap.eng-off > .menu { inset-inline-end: auto; inset-inli
    (the keyboard is up) takes the bar away: it would ride over the field ---- */
 .tabbar { display: none; }
 @media (max-width: 760px) {
-  .app[data-tabs] { padding-bottom: calc(49px + env(safe-area-inset-bottom, 0px)); }
+  .app[data-tabs] { --tab-under: max(env(safe-area-inset-bottom, 0px), 6px); padding-bottom: calc(49px + var(--tab-under)); }   /* the plate sits 6 under the line and runs 6 past 49: no home bar, the bar keeps 6 for it */
   html.in-app .app[data-tabs] .aside-foot { border-bottom-width: 0; }   /* the bar keeps the home bar's room */
   .app[data-tabs] .navmenu { display: none; }   /* the sections are the tabs and Settings → Sections */
   .app[data-tabs] main[data-for=":schedule"] > .head > .btn.back { display: none; }   /* a tab is a root: no way back from it */
   .app[data-tabs] > .tabbar:not([hidden]) { position: fixed; inset-inline: 0; bottom: 0; z-index: var(--z-panel); display: grid; grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr); height: calc(49px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box;
-    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    grid-auto-columns: minmax(0, 1fr); height: calc(49px + var(--tab-under)); box-sizing: border-box;
+    padding: 0 env(safe-area-inset-right, 0px) var(--tab-under) env(safe-area-inset-left, 0px);
     background: var(--shell); border-top: 1px solid var(--border); }
   html[data-typing] .app[data-tabs] { padding-bottom: 0; }
   html[data-typing] .app > .tabbar { display: none !important; }
-  .tab { display: grid; place-items: center; min-width: 0; color: var(--muted-foreground); text-decoration: none; outline: 0;
+  .tab { display: grid; place-items: start center; padding-top: 6px; min-width: 0; color: var(--muted-foreground); text-decoration: none; outline: 0;
     -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
   .tab-in { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; max-width: 100%; box-sizing: border-box;
     padding: 4px 12px; border-radius: 12px; }
