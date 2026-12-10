@@ -34,6 +34,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
+import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.Insets
@@ -89,11 +90,23 @@ class HubWindow(
             web.settings.userAgentString, dark, chrome, ::routeFromFiles, ::download)
     }
     private var fold: Fold? = null
+    /** The system's back gesture and the page's own motion of the screen (swipeback.js): the page follows the finger. */
+    private val pageBack = PageBack { script, answer -> web.evaluateJavascript(script) { answer(it) } }
     private val back = object : OnBackPressedCallback(true) {
+        // predictive back (Android 14 and later): the page moves the screen as far as the system's gesture has gone; not
+        // over Files' layer (its own history goes first) and not before the page is there
+        override fun handleOnBackStarted(backEvent: BackEventCompat) {
+            if (files.shown || loading.stage != LoadingView.Stage.READY) return
+            pageBack.start(if (backEvent.swipeEdge == BackEventCompat.EDGE_RIGHT) -1 else 1)
+        }
+        override fun handleOnBackProgressed(backEvent: BackEventCompat) = pageBack.progress(backEvent.progress)
+        override fun handleOnBackCancelled() = pageBack.cancel()
         override fun handleOnBackPressed() {
             if (files.back()) return   // Files over the page: its own history, then back to the page
-            if (loading.stage != LoadingView.Stage.READY) close("back")
-            else if (web.canGoBack()) web.goBack() else close("back")
+            if (loading.stage != LoadingView.Stage.READY) { close("back"); return }
+            // the page moves the screen away itself when it has a back from where it is; else (the list, an earlier hub's
+            // page) the window's own history, then the list of hubs
+            pageBack.commit { if (web.canGoBack()) web.goBack() else close("back") }
         }
     }
     private val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
