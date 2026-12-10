@@ -863,7 +863,7 @@ function syncNew(f, name) {
   const big = !!line && f.scrollHeight - (line.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop) > f.clientHeight;
   const show = !!m && m.shown && !atEnd && m.count >= 3 && big && n > 0;
   if (show) shownBtn[name] = true;
-  if (show || (shownBtn[name] && f && !bottom)) jumper.show(n, main);
+  if (show || (shownBtn[name] && f && !bottom && excerpt?.name !== name)) jumper.show(n, main);   // an excerpt has no button (above); it comes back with the feed
   else { if (!f) delete shownBtn[name]; jumper.hide(); }
 }
 
