@@ -14,14 +14,13 @@ object PageProbe {
      */
     data class Steps(val strip: Boolean?, val waits: Boolean)
 
-    fun steps(answer: String?, loading: Boolean, hubs: Int, listener: Boolean, documentStart: Boolean): Steps {
+    fun steps(answer: String?, loading: Boolean, hubs: Int, listener: Boolean): Steps {
         val seen = answer?.trim('"')?.split(',') ?: emptyList()
         if ((seen.getOrNull(0)?.toIntOrNull() ?: 0) <= 0) return Steps(null, false)
         val pageHasHubs = seen.getOrNull(1) == "true"
-        // the page's switcher needs both: the message listener (its channel to the app) and the document-start script that
-        // gives it the hub's name before it runs (androidx.webkit DOCUMENT_START_SCRIPT); a WebView without either keeps
-        // the strip, else the strip would go with no switcher in its place. Then only "Hubs" counts
-        val pageSwitches = seen.getOrNull(2) == "page" && listener && documentStart
+        // the page draws its switcher wherever it has the channel (the message listener), with any number of hubs and
+        // without the hub's name from the document-start script too (it falls back to its own); no listener: only "Hubs"
+        val pageSwitches = seen.getOrNull(2) == "page" && listener
         return Steps(pageSwitches || (pageHasHubs && hubs <= 1), loading)
     }
 }

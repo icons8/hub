@@ -155,7 +155,7 @@ class HubWindow(
      * its own ☰ menu (it says so by the class app-switch, set for a window with the mark in its User-Agent). An earlier hub's
      * page, without that item, keeps the strip: the way to the list is never taken away. Nor, whatever the number of hubs,
      * when the page heads its list with its own switcher that opens the window's menu (pageSwitches: meta hub-app-switcher
-     * "page", the message listener its button sends over and the document-start script). PageProbe.steps decides it.
+     * "page" and the message listener its button sends over). PageProbe.steps decides it from the page's answer.
      */
     private fun stripFor(gone: Boolean) {
         strip.visibility = if (gone) View.GONE else View.VISIBLE
@@ -374,8 +374,7 @@ class HubWindow(
             view.evaluateJavascript("document.styleSheets.length + ',' + document.documentElement.classList.contains('app-switch') + ',' + " +
                 "((document.querySelector('meta[name=hub-app-switcher]') || {}).content || '')") { v ->
                 val steps = PageProbe.steps(v, loading.stage == LoadingView.Stage.LOADING, hub.hubs.size,
-                    WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER),
-                    WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+                    WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
                 steps.strip?.let { stripFor(it) }
                 if (steps.waits) {
                     loading.waitingState()

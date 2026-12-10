@@ -10,44 +10,39 @@ class PageProbeTest {
         // a hub behind a sign-in on another origin: the window is ready (the sign-in page shown) before the hub's own page;
         // that page, with its own switcher, takes the strip away though nothing loads any more
         assertEquals(PageProbe.Steps(strip = true, waits = false),
-            PageProbe.steps("\"12,true,page\"", loading = false, hubs = 2, listener = true, documentStart = true))
+            PageProbe.steps("\"12,true,page\"", loading = false, hubs = 2, listener = true))
     }
 
     @Test
     fun whileLoadingTheHubPageDecidesTheStripAndMovesOn() {
-        assertEquals(PageProbe.Steps(strip = true, waits = true), PageProbe.steps("12,true,page", loading = true, hubs = 3, listener = true, documentStart = true))
+        assertEquals(PageProbe.Steps(strip = true, waits = true), PageProbe.steps("12,true,page", loading = true, hubs = 3, listener = true))
     }
 
     @Test
     fun withoutTheListenerOnlyHubsInTheMenuCounts() {
-        assertEquals(PageProbe.Steps(strip = false, waits = true), PageProbe.steps("12,true,page", loading = true, hubs = 3, listener = false, documentStart = true))
-        assertEquals(PageProbe.Steps(strip = true, waits = true), PageProbe.steps("12,true,page", loading = true, hubs = 1, listener = false, documentStart = true))
+        assertEquals(PageProbe.Steps(strip = false, waits = true), PageProbe.steps("12,true,page", loading = true, hubs = 3, listener = false))
+        assertEquals(PageProbe.Steps(strip = true, waits = true), PageProbe.steps("12,true,page", loading = true, hubs = 1, listener = false))
     }
 
     @Test
     fun anEarlierHubsPageKeepsTheStrip() {
-        assertEquals(PageProbe.Steps(strip = false, waits = true), PageProbe.steps("12,false,", loading = true, hubs = 1, listener = true, documentStart = true))
+        assertEquals(PageProbe.Steps(strip = false, waits = true), PageProbe.steps("12,false,", loading = true, hubs = 1, listener = true))
     }
 
     @Test
     fun aDocumentWithNoStylesIsNotTheHubsPageYet() {
-        assertEquals(PageProbe.Steps(strip = null, waits = false), PageProbe.steps("0,false,", loading = true, hubs = 1, listener = true, documentStart = true))
-        assertEquals(PageProbe.Steps(strip = null, waits = false), PageProbe.steps(null, loading = true, hubs = 1, listener = true, documentStart = true))
+        assertEquals(PageProbe.Steps(strip = null, waits = false), PageProbe.steps("0,false,", loading = true, hubs = 1, listener = true))
+        assertEquals(PageProbe.Steps(strip = null, waits = false), PageProbe.steps(null, loading = true, hubs = 1, listener = true))
     }
 
-    @Test
-    fun withoutTheDocumentStartScriptThePagesSwitcherDoesNotTakeTheStripAway() {
-        // the listener without the document-start script (androidx.webkit 1.9): the strip stays, the way to the hubs with it
-        assertEquals(PageProbe.Steps(strip = false, waits = true),
-            PageProbe.steps("12,false,page", loading = true, hubs = 2, listener = true, documentStart = false))
-        assertEquals(PageProbe.Steps(strip = true, waits = true),
-            PageProbe.steps("12,true,page", loading = true, hubs = 1, listener = true, documentStart = false))
-    }
 
     @Test
     fun withOneHubThePagesSwitcherTakesTheStripAwayToo() {
-        // the owner: "Hub ▾" heads the list with one hub as well (its menu: the hub and "Add a hub")
+        // the owner: "Hub ▾" heads the list with one hub as well (its menu: the hub and "Add a hub"); the listener alone
+        // decides, not the document-start script (the page draws the button without the hub's name too)
         assertEquals(PageProbe.Steps(strip = true, waits = true),
-            PageProbe.steps("12,false,page", loading = true, hubs = 1, listener = true, documentStart = true))
+            PageProbe.steps("12,false,page", loading = true, hubs = 1, listener = true))
+        assertEquals(PageProbe.Steps(strip = true, waits = true),
+            PageProbe.steps("12,false,page", loading = true, hubs = 2, listener = true))
     }
 }
