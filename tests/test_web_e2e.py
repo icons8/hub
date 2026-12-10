@@ -20696,6 +20696,28 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(icons[2], 0)   # no span drawn by a mask
         self.assertEqual(icons[3], "rgb(229, 161, 0)")   # the star's yellow
 
+    def test_the_cross_of_the_star_card_is_a_44_px_target_on_a_touch_screen_and_looks_the_same(self):
+        # the cross is drawn 36 px on a touch screen; a hidden zone of 4 px around it makes the tap target 44 (Classic and Clean)
+        self.star_stand()
+        self.star_answer()
+        probe = ("(() => { const x = document.querySelector('.star-x'); const r = x.getBoundingClientRect();"
+                 " const hit = (dx, dy) => !!document.elementFromPoint(dx, dy)?.closest('.star-x');"
+                 " const a = getComputedStyle(x, '::after');"
+                 " return {size: [r.width, r.height], zone: [parseFloat(a.width), parseFloat(a.height)],"
+                 " inside: [hit(r.left - 3, r.top - 3), hit(r.right + 3, r.top - 3), hit(r.left - 3, r.bottom + 3), hit(r.right + 3, r.bottom + 3)],"
+                 " outside: [hit(r.left - 6, r.top + 18), hit(r.left + 18, r.bottom + 6)]}; })()")
+        for look in ("classic", "clean-light"):
+            with self.subTest(look=look):
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank", **({"look": None} if look != "classic" else {})},
+                                {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", **({"look": None} if look != "classic" else {})},   # a phone: the list is a screen of its own
+                                {"until": "!!document.getElementById('star-card')?.offsetWidth", "ms": 8000}, {"sleep": 300}, {"eval": probe}, {"touch": False})
+                seen = got[-2]["eval"]
+                self.assertEqual(seen["size"], [36, 36])   # the look does not change
+                self.assertEqual(seen["zone"], [44, 44])
+                self.assertEqual(seen["inside"], [True] * 4)   # the corners of the 44 px square belong to the cross
+                self.assertEqual(seen["outside"], [False] * 2)   # and not a pixel more
+
     def test_a_middle_click_answers_the_star_card_like_a_click(self):
         # a middle click gives no `click` (only `auxclick`): on the cross it closes the card, on the button it opens the tab
         # and the card says thanks, so the person is not asked again

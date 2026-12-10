@@ -258,7 +258,10 @@ html.th-clean .star-card[data-state="thanks"] { padding: 10px 12px; }
   html.th-clean .star-x:hover { background: var(--c-hover); color: var(--c-t1); }
   html.th-clean .star-go:hover { background: color-mix(in oklch, var(--foreground) 85%, var(--background)); }
 }
-@media (pointer: coarse) { html.th-clean .star-x { width: 36px; height: 36px; margin: -10px -10px 0 0; } }
+@media (pointer: coarse) {
+  html.th-clean .star-x { position: relative; width: 36px; height: 36px; margin: -10px -10px 0 0; }
+  html.th-clean .star-x::after { content: ""; position: absolute; inset: -4px; }   /* the look stays 36; the hit area is 44 */
+}
 /* the row stays within its margins (on the left — ☰ with a dot): windows that do not fit entirely wrap to a second line and are cut off
    (height is exactly one line), the first ones — "5h" and "week" — stay; the full list is in the row tooltip */
 html.th-clean .clean-lim { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; height: calc(20px * var(--c-rel)); overflow: hidden; min-width: 0; max-width: 100%; gap: 20px 12px; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t2); }
