@@ -1335,8 +1335,9 @@ export default function register(hub, core = {}) {
   const TINY = { seven_day: ["web.limits.tiny_week", "wk"] };
   const NAME_MIN = 7;
   let fitWatch = null;
-  // the name's serif and the line's font may come after the first fit: the widths change with no change of the row's
-  document.fonts?.addEventListener?.("loadingdone", () => topFit());
+  // the name's serif and the line's font may come after a fit: the widths change with no change of the row's, so a fit made
+  // while fonts load is made again once they are in (a promise, not a listener of its own: the page has its "loadingdone")
+  let fitFonts = false;
   const topFit = () => {
     const row = document.getElementById("hub-switch-row"), end = document.getElementById("hub-switch-end");
     const b = document.getElementById("hub-switch"), nm = b?.querySelector(".nm");
@@ -1404,6 +1405,10 @@ export default function register(hub, core = {}) {
       b.style.maxWidth = `${Math.ceil(width(cut(lo)) + rest) + 1}px`;
     }
     probe.remove();
+    if (!fitFonts && document.fonts?.status === "loading" && document.fonts.ready) {
+      fitFonts = true;
+      document.fonts.ready.then(() => { fitFonts = false; topFit(); });
+    }
   };
   hub.addSlot("sidebar.footer", {
     id: "clean-limits",
