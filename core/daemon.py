@@ -3351,7 +3351,9 @@ class Hub:
         """Codex (experimental): the Codex account pool (core/codexslot.py) — its rows and the module's decision into the journal; an
         account's lost sign-in is told to the owner once (after CODEX_TELL_AFTER, as the hub's), a new sign-in clears it."""
         cx = self.state.get("codex") or {}
-        logins = [cx.get("login"), (cx.get("account") or {}).get("logins")]
+        # a copy: the fold adds a sign-in into the same dict, a reference would always equal the state (a second account's
+        # sign-in showed its row only when the list's minute ran out)
+        logins = json.loads(json.dumps([cx.get("login"), (cx.get("account") or {}).get("logins")], default=str))
         if logins != self.codex_logins:
             self.codex_logins = logins
             self.codex_pool.fresh()   # a sign-in or a sign-out: the module's rows change at once (which have auth.json)

@@ -105,7 +105,7 @@ export default function register(hub, core = {}) {
     for (const tag of tags) {
       const nm = tag.closest(".srow")?.querySelector(".nm");
       const s = by.get((nm?.title || nm?.textContent || "").split(" — ")[0].trim());
-      const n = String((s && asks(s)) || 1);
+      const k = (s && asks(s)) || 1, n = phone() && k > 99 ? "99+" : String(k);   // the phone's counter is a 20 high pill in a narrow column: three characters at most
       if (tag.dataset.n !== n) tag.dataset.n = n;
     }
   };
@@ -710,16 +710,35 @@ export default function register(hub, core = {}) {
     return w;
   };
   document.fonts?.addEventListener?.("loadingdone", () => { agoBox.stale = true; agoBox.seen.clear(); if (on()) rowDetail(); });
+  // The right column of a phone row (clean.css, "Rows of the list on a phone"): the executors plate holds a number of 1 to 3 digits and the
+  // status mark a counter of "1" to "99+", so each takes the width it has; the status stands beside the plate and the preview stops short of
+  // both. Read before any edit of the pass (one layout, not one per row). A list that is not on the screen (a chat is open) measures 0:
+  // the old widths stay, and the list measures again when it comes back (the resize observer in keepList)
+  const MARK = ":scope > :is(.tag, .dot, .glyph:not([data-s=\"idle\"], [data-s=\"dialog\"], [data-task]))";
+  const endWidths = (r) => {
+    const plate = r.parentElement?.querySelector(":scope > .fork-toggle"), mark = r.querySelector(MARK);
+    return { plate: plate ? plate.getBoundingClientRect().width : 0, mark: mark ? mark.getBoundingClientRect().width : 0, has: [!!plate, !!mark] };
+  };
+  const setPx = (r, name, px) => {   // not twice the same: a style write wakes the list's observer
+    const v = px > 0 ? `${Math.round(px * 100) / 100}px` : "";
+    if (v ? r.style.getPropertyValue(name) !== v : r.style.getPropertyValue(name)) { if (v) r.style.setProperty(name, v); else r.style.removeProperty(name); }
+  };
   const rowDetail = () => {
     const detail = document.documentElement.classList.contains("th-clean-detail");
     const rows = document.querySelectorAll("#list .srow:not(.nav, .queued)");
     if (!detail) { for (const r of document.querySelectorAll("#list .srow[data-clean-d]")) clearDetail(r); dropAgoProbe(); return; }
     agoFont();
     const ix = sessions(), now = Date.now() / 1000, firstRow = document.querySelector("#list .sgroup.bare .srow");
+    const ends = phone() ? new Map([...rows].map((r) => [r, endWidths(r)])) : null;
     for (const r of rows) {
       const s = rowSession(r, ix, firstRow);
       const d = detailOf(s, now, WORDS, liveLine(s, captionOf(r)), phone());
       if (!d) { if (r.dataset.cleanD) clearDetail(r); continue; }
+      const e = ends?.get(r);
+      if (e) {   // 0 with the element there: not laid out now — the last measure stays
+        if (e.plate > 0 || !e.has[0]) setPx(r, "--clean-plate-w", e.plate);
+        if (e.mark > 0 || !e.has[1]) setPx(r, "--clean-mark-w", e.mark);
+      }
       const txt = r.querySelector(":scope > .txt"), prev = pausedPrev(r.dataset.cleanPause, d.prev);   // paused by a limit: "Paused · " before the preview
       put(r, "cleanD", "1"); put(r, "cleanTip", d.cwd); put(r, "cleanAgo", d.ago); put(r, "cleanTwo", prev || r.parentElement?.classList.contains("has-forks") ? "1" : "");   // executors: "N ›" lives at the bottom right, so the row is two-line even without a preview
       r.style.setProperty("--clean-ago-w", `${agoWidth(d.ago)}px`);
@@ -728,7 +747,7 @@ export default function register(hub, core = {}) {
   };
   const clearDetail = (r) => {
     for (const k of ["cleanD", "cleanAgo", "cleanTwo", "cleanTip"]) delete r.dataset[k];
-    r.style.removeProperty("--clean-ago-w");
+    for (const k of ["--clean-ago-w", "--clean-plate-w", "--clean-mark-w"]) r.style.removeProperty(k);
     const txt = r.querySelector(":scope > .txt");
     if (txt) delete txt.dataset.cleanPrev;
   };
@@ -881,6 +900,9 @@ export default function register(hub, core = {}) {
       if (l.scrollTop < listTop) l.scrollTop = listTop;
     }).observe(l, { childList: true, subtree: true, attributes: true,
       attributeFilter: ["data-clean-d", "data-clean-k", "data-clean-tile", "data-clean-face", "data-clean-letter", "style"] });
+    // a list that was not on the screen (a chat was open) or changed its width: the phone rows' right column measures again
+    let lw = l.clientWidth;
+    globalThis.ResizeObserver && new ResizeObserver(() => { const w = l.clientWidth; if (w !== lw) { lw = w; if (on() && phone()) rowDetail(); } }).observe(l);
   };
   // "Usage bars" (a "Look" option, off by default): the sidebar footer draws bars instead of the text line (usageDraw)
   // the tuned offsets of a reaction's emoji (clean.css) hold for Apple Color Emoji, the emoji font of macOS and iOS in every browser
