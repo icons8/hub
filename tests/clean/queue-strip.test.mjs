@@ -9,8 +9,8 @@ const ROOT = path.join(import.meta.dirname, "..", "..", "modules", "web", "stati
 const css = fs.readFileSync(path.join(ROOT, "clean", "clean.css"), "utf8");
 const strip = fs.readFileSync(path.join(ROOT, "js", "strip.js"), "utf8");
 
-test("the plate takes the tab's fill in dark and the page in light, through its own token", () => {
-  assert.match(css, /--c-queue-fill: light-dark\(transparent, var\(--c-tab-fill\)\)/);
+test("the plate takes the tab's fill in both themes, through its own token", () => {
+  assert.match(css, /--c-queue-fill: var\(--c-tab-fill\);/);
   const plates = [...css.matchAll(/^[ \t]*html\.th-clean \.clean-queue \{([^}]*)\}/gm)].map((m) => m[1]).filter((b) => /background:/.test(b));
   assert.equal(plates.length, 2, "the plain and the blurred background of the plate");
   for (const body of plates) {

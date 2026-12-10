@@ -48,7 +48,7 @@ html.th-clean {
   --c-field-bg: light-dark(var(--card), #2c2c2e);   /* the message field: the card in light; in dark one step lighter than the feed (#1c1c1f), without a border */
   --c-field-focus: light-dark(var(--c-field-bg), #3a3a3c);   /* the field in focus and just after a file was added: the field color in light; in dark one more step lighter (the focus is shown by the fill, not by a rim) */
   --c-field-edge: light-dark(var(--c-line-strong), transparent);   /* the field's edge in focus, flash and drag: the grey frame in light; in dark none (the field is lighter than the feed, no rim) */
-  --c-queue-fill: light-dark(transparent, var(--c-tab-fill));   /* the queue plate over the tokens tab: in dark the tab's fill, so the plate and the tab read as one piece; in light the page itself (white), as in the mockup */
+  --c-queue-fill: var(--c-tab-fill);   /* the queue plate over the tokens tab: the tab's fill in both themes (light grey 5%, dark the field color), so the plate and the tab read as one piece */
   --c-tab-fill: light-dark(rgb(0 0 0 / 0.05), var(--c-field-bg));   /* the tokens tab over the field: the fill as it was in light; in dark the field's own color (opaque), so the tab and the field read as one piece */
   --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
   --font-ui: -apple-system, "Helvetica Neue", system-ui, "Segoe UI", sans-serif;   /* fallback for Geist — without the core's Onest, only Geist and Geist Mono */
