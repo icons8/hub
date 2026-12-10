@@ -94,6 +94,18 @@ def value_of(words, flag):
     return words[i + 1], words[:i] + words[i + 2:]
 
 
+def icon_of(value):
+    """The icon a command may put on a session: one of the hub's characters, by name or by its emoji (core/layout.py);
+    anything else — another emoji, text — is a call error in words, with what to use instead. None stays None."""
+    if value is None:
+        return None
+    from core import i18n, layout
+    icon = layout.icon_pick(value)
+    if not icon:
+        sys.exit(i18n.t("cli.session.icon_set", icon=value, names=layout.ICON_NAMES))
+    return icon
+
+
 def positive(text, flag, kind=float):
     """A positive finite number from an option or the environment, or a call error (not a traceback)."""
     try:
@@ -2081,7 +2093,7 @@ def main(argv):
                                            # as an older command wrote it, a refold makes no message
                                            **({"deliver": True} if args else {}),
                                            "role": "agent" if agent else None, "about": opts.get("--about"),
-                                           "icon": opts.get("--icon")})
+                                           "icon": icon_of(opts.get("--icon"))})
     elif cmd == "session" and rest[:1] == ["rename"] and len(rest) == 3:
         put("session.renamed", rest[1], {"to": rest[2]})
     elif cmd == "session" and rest[:1] == ["role"] and len(rest) >= 2:
@@ -2089,7 +2101,7 @@ def main(argv):
         for flag in ("--about", "--icon", "--for"):
             opts[flag], args = value_of(args, flag)
         put("session.role_set", rest[1], {"role": args[0] if args else None, "about": opts.get("--about"),
-                                          "icon": opts.get("--icon"),
+                                          "icon": icon_of(opts.get("--icon")),
                                           **({"for": opts["--for"]} if opts.get("--for") else {})})
     elif cmd == "session" and rest[:1] == ["icon"] and len(rest) == 3:
         put("session.iconed", rest[1], {"icon": None if rest[2] == "--clear" else rest[2]})

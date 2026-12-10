@@ -12621,7 +12621,7 @@ class PageInChrome(test_web.WebTest):
         badge = ("JSON.stringify(['big-epic', 'frontend'].map(n => !!document.querySelector(`#list li[data-s=\"${n}\"] > .srow .lb > .dir-badge:first-child`)))")
         got = self.page({"eval": badge})
         self.assertEqual(json.loads(got[0]["eval"]), [False, False])
-        self.ev("session.iconed", "big-epic", icon="🗺", channel="web", owner=True)
+        self.ev("session.iconed", "big-epic", icon="🔬", channel="web", owner=True)
         self.ev("session.iconed", "frontend", icon="🚀", channel="web", owner=True)
         got = self.page({"until": "document.querySelector('#list .dir-badge')"}, {"eval": badge})
         self.assertEqual(json.loads(got[1]["eval"]), [True, False])
@@ -12936,22 +12936,74 @@ class PageInChrome(test_web.WebTest):
         self.assertIn("/clean/a/clay-tomato-glasses.png", face, got)
         self.assertNotIn("/clean/a/hub.png", face, got)
 
-    def test_clean_hub_named_otherwise_with_an_emoji_of_its_own_shows_that_emoji_in_the_feed(self):
-        # an emoji with no character stays the core's node on the Hub's byline; the core drew that node by the session named
-        # "hub", so a hub called otherwise got the letter "H" there instead of its emoji
+    def older_emoji(self, name, emoji="\U0001F5FA"):
+        """A session whose state holds an emoji that is none of the hub's characters, as the state of an older version does
+        (the core refuses to take one now, so the state is set the way a restored snapshot would have it)."""
+        self.web.tail.poll()
+        sess = self.web.tail.reader.state["sessions"][name]
+        sess["own_icon"], sess["icon"] = emoji, emoji
+        with self.web.tail.reading:
+            self.web.tail._publish(True)   # the page reads the published snapshot, not the reader's state
+
+    def test_clean_hub_with_an_emoji_an_older_version_kept_wears_its_own_mark_not_the_emoji(self):
+        # an emoji with no character used to stay the core's node on the Hub's byline; the core takes none now, and the one an
+        # older state holds is not drawn: the Hub's own mark, in the list and in the feed
         self.ev("session.requested", "zz-hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
         self.ev("session.started", "zz-hub", session_id="s-h")
-        self.ev("session.iconed", "zz-hub", icon="\U0001F4E6", channel="web", owner=True)
         e = self.j.append("message.received", None, {"to": "zz-hub", "text": "hello", "channel": "web", "owner": True})
         self.ev("turn.started", "zz-hub", marker=f"m{e['seq']}", prompt_head="x")
         self.ev("session.said", "zz-hub", text="Hub answer")
         self.ev("turn.result", "zz-hub", text="Hub answer")
         self.ev("turn.stopped", "zz-hub")
-        feed = ("(() => { const b = [...document.querySelectorAll('.feed .byline')].find((b) => b.textContent.includes('Hub'));"
-                " return b ? [b.dataset.cleanHub || '', b.querySelector('.av').textContent] : null; })()")
+        self.older_emoji("zz-hub", "\U0001F4E6")
+        feed = ("(() => { const a = [...document.querySelectorAll('.feed .byline')].find((b) => b.textContent.includes('Hub'))?.querySelector('.av');"
+                " return a ? getComputedStyle(a).backgroundImage : ''; })()")
+        row = "(document.querySelector('#list .srow[data-clean-k=hub]')?.style.getPropertyValue('--clean-face') || '')"
         got = self.page({"go": "about:blank", "look": None}, {"go": f"http://127.0.0.1:{self.port}/#/s/zz-hub", "look": None}, {"wait": "Hub answer"},
-                        {"until": f"({feed} || [''])[0] === 'emoji'"}, {"eval": feed})
-        self.assertEqual(got[-1]["eval"], ["emoji", "\U0001F4E6"], got)
+                        {"until": f"{row}.includes('hub.png')"}, {"until": f"{feed}.includes('hub.png')"}, {"eval": feed},
+                        {"eval": "document.body.innerText.includes('\U0001F4E6')"})
+        self.assertIn("/clean/a/hub.png", got[-2]["eval"], got)
+        self.assertFalse(got[-1]["eval"], got)   # the emoji is nowhere on the page
+
+    def test_clean_an_emoji_an_older_version_kept_gives_way_to_the_head_of_the_role(self):
+        # the owner's incident: an emoji outside the characters beat the head the page picks by the role. Now it is not read
+        # at all — the list and the feed show the head of the role, and the emoji is nowhere
+        self.ev("session.requested", "zz-designer", session_id="s-d", cwd="/d", role="agent", icon="\U0001F916",
+                about="Designer: wireframes and mockups", channel="core", owner=True)
+        self.ev("session.started", "zz-designer", session_id="s-d")
+        e = self.j.append("message.received", None, {"to": "zz-designer", "text": "hello", "channel": "web", "owner": True})
+        self.ev("turn.started", "zz-designer", marker=f"m{e['seq']}", prompt_head="x")
+        self.ev("session.said", "zz-designer", text="Designer answer")
+        self.ev("turn.result", "zz-designer", text="Designer answer")
+        self.ev("turn.stopped", "zz-designer")
+        self.older_emoji("zz-designer")
+        feed = ("(() => { const a = [...document.querySelectorAll('.feed .byline')].find((b) => b.textContent.includes('zz-designer'))"
+                "?.querySelector('.av'); return a ? getComputedStyle(a).backgroundImage : ''; })()")
+        row = ("([...document.querySelectorAll('#list .srow')].find((r) => r.textContent.includes('zz-designer'))"
+               "?.style.getPropertyValue('--clean-face') || '')")
+        got = self.page({"go": "about:blank", "look": None}, {"go": f"http://127.0.0.1:{self.port}/#/s/zz-designer", "look": None},
+                        {"wait": "Designer answer"}, {"until": f"{row}.includes('indigo-beret')"},
+                        {"until": f"{feed}.includes('indigo-beret')"}, {"eval": "document.body.innerText.includes('\U0001F5FA')"})
+        self.assertFalse(got[-1]["eval"], got)
+
+    def test_classic_an_emoji_an_older_version_kept_is_not_drawn_the_kind_mark_stays(self):
+        # Classic has no pictures: it shows the mark of the kind (🤖 for a specialist), never an emoji the state kept
+        self.ev("session.requested", "zz-designer", session_id="s-d", cwd="/d", role="agent",
+                about="Designer: wireframes and mockups", channel="core", owner=True)
+        self.ev("session.started", "zz-designer", session_id="s-d")
+        e = self.j.append("message.received", None, {"to": "zz-designer", "text": "hello", "channel": "web", "owner": True})
+        self.ev("turn.started", "zz-designer", marker=f"m{e['seq']}", prompt_head="x")
+        self.ev("session.said", "zz-designer", text="Designer answer")
+        self.ev("turn.result", "zz-designer", text="Designer answer")
+        self.ev("turn.stopped", "zz-designer")
+        self.older_emoji("zz-designer")
+        row = "document.querySelector('#list li[data-s=\"zz-designer\"] .avatar')?.textContent"
+        got = self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": "core:classic"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/s/zz-designer"}, {"wait": "Designer answer"},
+                        {"until": f"{row} === '\U0001F916'"}, {"eval": "document.body.innerText.includes('\U0001F5FA')"},
+                        {"eval": "document.documentElement.classList.contains('th-clean')"})
+        self.assertFalse(got[-2]["eval"], got)   # the older emoji is nowhere on the page
+        self.assertFalse(got[-1]["eval"], got)   # and this run is Classic
 
     def test_clean_executor_of_a_specialist_has_its_raisers_head_in_the_feed(self):
         # an executor gets the icon of its raiser when it is raised (here the 🤖 of the profile), and showed that emoji's head
@@ -19636,9 +19688,9 @@ class PageInChrome(test_web.WebTest):
                 self.assertTrue(got[2]["eval"], (look, got))
                 self.assertEqual(self.snap(lambda st: st["sessions"]["devops"].get("own_icon") == "🚀")["sessions"]["devops"]["own_icon"], "🚀")
                 # two words of a name, Enter sets the first found
-                got = self.palette_search(look, "hot bev", {"eval": self.FOUND}, {"key": "Enter"},
-                                          {"until": f"{self.ICON(self.PAL)} === '☕'"})
-                self.assertIn("☕", got[-3]["eval"], (look, got[-3]))
+                got = self.palette_search(look, "party pop", {"eval": self.FOUND}, {"key": "Enter"},
+                                          {"until": f"{self.ICON(self.PAL)} === '🎉'"})   # one of the hub's characters: the core takes it
+                self.assertIn("🎉", got[-3]["eval"], (look, got[-3]))
                 self.assertTrue(got[-1]["until"], (look, got))
                 # nothing found: the message, Enter does nothing, Esc clears the field (the grid is back), the next Esc closes
                 got = self.palette_search(look, "qqzzqq", {"eval": "document.querySelector('.palette .pal-none')?.textContent"},
@@ -19842,8 +19894,8 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(self.snap(lambda st: st["sessions"]["devops"]["own_icon"])["sessions"]["devops"]["own_icon"], "🚀")
         # a custom emoji from the field: the first grapheme is taken, text will not become an icon
         got = self.page({"rclick": self.ROW.format("notes")}, {"click": "Icon…"},
-                        {"eval": "document.querySelector('.palette .pal-own input').value = '🦊🐻'"}, {"click": "Done"},
-                        {"until": "document.querySelector('#list li[data-s=\"notes\"] .avatar')?.textContent === '🦊'"})
+                        {"eval": "document.querySelector('.palette .pal-own input').value = '🎉🐻'"}, {"click": "Done"},
+                        {"until": "document.querySelector('#list li[data-s=\"notes\"] .avatar')?.textContent === '🎉'"})
         self.assertTrue(got[-1]["until"])
         # 4. group menu: "Ungroup" — its sessions go outside groups, as a row at the top
         gid = new[0]["id"]
@@ -29856,9 +29908,10 @@ class CleanTheme(PageInChrome):
         got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.opt.core:clean": '{"detail":true}'}},
                         self.go("#/"), {"until": f"!!{row} && {row}.querySelector('.nm').textContent.trim().endsWith('Liaison')", "ms": 10000},
                         {"until": f"!!{row} && {row}.dataset.cleanK === 'agent' && {row}.dataset.cleanD === '1'", "ms": 5000},
-                        {"eval": f"[{row}.dataset.cleanK, {row}.querySelector('.nm > .avatar')?.textContent]"}, {"errors": 300})
+                        {"eval": f"[{row}.dataset.cleanK, {row}.style.getPropertyValue('--clean-face').includes('/clean/a/clay-')]"},
+                        {"errors": 300})
         self.assertTrue(got[3]["until"] and got[4]["until"], got)
-        self.assertEqual(got[5]["eval"], ["agent", "\U0001F4E1"])
+        self.assertEqual(got[5]["eval"], ["agent", True])   # the liaison's 📡 is no icon of the hub's: a head by its role, in the frame
         self.assertEqual(got[6]["errors"], [])
 
     def test_a_direction_marks_its_board_switch_by_class_in_any_language(self):

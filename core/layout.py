@@ -24,6 +24,38 @@ RESERVED = {"top", "rest", "none", "__proto__", "constructor", "hasOwnProperty",
 TITLE_MAX, GROUPS_MAX, ORDER_MAX, ICON_MAX = 60, 50, 500, 16
 
 
+# The icons a session may wear: the hub's characters (the pictures of modules/web/static/clean/a, js faces.js FACES), by name.
+# The value kept in a session is the emoji that stands for the character (the key the page looks its picture up by, and the
+# one older clients send); it is never drawn as an emoji where the page has the pictures. Any other emoji is not an icon.
+ICON_SET = {
+    "coral-beanie": "🤖", "mustard-headset": "🧭", "violet-scarf": "🧑\u200d💻", "sky-cap": "🔬", "tomato-glasses": "🎨",
+    "teal-earmuffs": "🧪", "mint-souwester": "🧩", "peach-bandana": "🖌", "indigo-beret": "✍", "bubblegum-sunglasses": "⚙",
+    "lemon-party-hat": "🛠", "sage-goggles": "💬", "lilac-daisies": "📊", "cocoa-trapper": "🔎", "aqua-hard-hat": "🚀",
+    "ivory-captain": "⚡", "plum-crown": "🧊", "forest-sweatband": "🌙", "slate-bow": "🌊", "lime-propeller": "🎉",
+    "magenta-cat-ears": "🐛", "sand-straw-hat": "🎧", "powder-headlamp": "🔮", "cherry-sailor": "🐜",
+}
+ICON_NAMES = ", ".join(ICON_SET)
+_BARE = {e.replace("\ufe0f", ""): e for e in ICON_SET.values()}   # an emoji with and without U+FE0F is one icon
+
+
+def icon_pick(value):
+    """What a session may wear for a given value: a character's name ("coral-beanie", "clay-coral-beanie") or its emoji
+    (with or without U+FE0F) -> the stored emoji; anything else (another emoji, text) -> None."""
+    if not isinstance(value, str):
+        return None
+    name = value.removeprefix("clay-")
+    if name in ICON_SET:
+        return ICON_SET[name]
+    return value if value.replace("\ufe0f", "") in _BARE else None
+
+
+def icon_shown(icon):
+    """The icon as it is read: a stored value that is not one of the characters (an emoji an earlier version took) is
+    not an icon — the page and the snapshot go by the role or the default instead. No migration: the value stays in
+    the state."""
+    return icon if icon_pick(icon) == icon else None
+
+
 class Bad(ValueError):
     """A wrong layout: str() gives the reason itself, with the marks of the core's phrases (core/coretext.py)."""
     def __str__(self):

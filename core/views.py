@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, coretext, corewrite, deputies, deputyroute, executors, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
-from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, specmode, system
+from core import langdata, layout, limitresume, machines, mcpwatch, owner, parking, questions, refusals, specmode, system
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -638,8 +638,11 @@ class Reader:
                              "refused": refusals.view(st, s, clock),
                              "seen": (st["owner"].get("seen") or {}).get(s["name"], 0),
                              "role": s.get("role") or "worker", "about": s.get("about"),
-                             # its own badge (session.iconed) — on top of the earlier one: old clients see it in icon
-                             "icon": s.get("own_icon") or s.get("icon"), "own_icon": s.get("own_icon"),
+                             # its own badge (session.iconed) — on top of the earlier one: old clients see it in icon.
+                             # Only the hub's characters are icons: an emoji an earlier version kept is not handed out
+                             # (core/layout.py icon_shown), so the page goes by the role or the default
+                             "icon": layout.icon_shown(s.get("own_icon")) or layout.icon_shown(s.get("icon")),
+                             "own_icon": layout.icon_shown(s.get("own_icon")),
                              "system": s["name"] in (st.get("system") or []),   # a system agent (core/system.py)
                              "trains": s["name"] == st.get("trainer"),          # agent-dev: "Train executors"
                              # agent-dev: the stops audit of the agents runs and is marked (core/system.stops_view)

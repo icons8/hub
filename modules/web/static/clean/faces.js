@@ -1,6 +1,7 @@
 // Clean's characters: pictures of sessions (AI-generated, see THIRD-PARTY-NOTICES.md), png files in a/. A session whose icon is one of
 // these emoji shows its character instead of the emoji everywhere the page draws the icon (js/themes.js puts them into kit.avatars);
-// a specialist the owner gave no icon gets one by its role, a session with no icon one by its name, always the same (clean.js); an emoji of the owner's own stays an emoji
+// a specialist the owner gave no icon gets one by its role, a session with no icon one by its name, always the same (clean.js); the core hands out
+// only these emoji as icons (core/layout.py ICON_SET: keep the two lists equal), an emoji of a server that still hands out others stays an emoji
 export const DIR = "/static/clean/a/";
 // an emoji with and without U+FE0F is one icon on the screen (groups.js bare): the keys here are the bare form, one emoji to a picture
 // (the icon picker has one cell per picture: a second emoji would be a cell that is never the chosen one)

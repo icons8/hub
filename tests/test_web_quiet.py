@@ -211,12 +211,12 @@ class QuietPage(PageInChrome):
         got = self.page({"until": f"{face}.includes('clay-mustard-headset')", "ms": 6000}, {"eval": face})
         self.assertTrue(got[0]["until"], got)
 
-    def test_an_emoji_of_ones_own_stays_an_emoji_and_the_character_follows_the_icon_in_clean(self):
-        # a session whose icon is no character's (an emoji of the owner's own) keeps it in the list, on the reply row and in the
-        # byline; a character takes its place only when the icon is a character's, and goes when the icon is not
+    def test_an_emoji_that_is_no_character_is_not_an_icon_and_the_character_follows_the_icon_in_clean(self):
+        # an emoji that is no character's is refused as an icon (the core), so the list, the reply row and the byline keep a
+        # character by the name; a character's icon takes its place, and the icon taken off brings the one by the name back
         self.ev("session.requested", "w", session_id="s-w", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "w", session_id="s-w")
-        self.ev("session.iconed", "w", icon="🦊", channel="web", owner=True)
+        self.ev("session.iconed", "w", icon="🦊", channel="web", owner=True)   # refused: no icon
         m = self.j.append("message.received", None, {"to": "hub", "text": "fix the site map", "channel": "web", "owner": True})
         d = self.j.append("delegation.created", None, {"session": "w", "words": "fix the site map", "context": "T-1",
                                                       "for": f"m{m['seq']}", "channel": "session", "owner": False, "sender": "hub"})
@@ -229,21 +229,21 @@ class QuietPage(PageInChrome):
                 " return [r?.textContent, r?.dataset.cleanAv || '', l?.querySelector('.nm > .avatar')?.textContent,"
                 " (l?.matches('.srow') ? l : l?.querySelector('.srow'))?.style.getPropertyValue('--clean-face') || '']; })()")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/hub", "init": SPY, "look": None},
-                        {"until": "!!document.querySelector('main .feed .row .clean-av') && !!document.querySelector('#list li[data-s=\"w\"] .nm > .avatar')", "ms": 15000},
+                        {"until": "!!document.querySelector('main .feed .row .clean-av') && !!document.querySelector('#list li[data-s=\"w\"]')", "ms": 15000},
                         {"eval": look})
         self.assertTrue(got[1]["until"], got)
-        self.assertEqual(got[-1]["eval"], ["🦊", "", "🦊", ""], got[-1])   # the emoji, no character anywhere
+        by_name = got[-1]["eval"][1]
+        self.assertTrue(by_name.startswith("/static/clean/a/") and "🦊" not in "".join(map(str, got[-1]["eval"])), got[-1])   # a character, no emoji
         self.ev("session.iconed", "w", icon="🎨", channel="web", owner=True)   # a character's icon
         got = self.page({"until": f"({look})[1].includes('clay-tomato-glasses') && ({look})[3].includes('clay-tomato-glasses')", "ms": 6000}, {"eval": look})
         self.assertTrue(got[0]["until"], got)
-        self.ev("session.iconed", "w", icon="🦊", channel="web", owner=True)   # back: the kept nodes lose the character
-        got = self.page({"until": f"({look})[0] === '🦊' && ({look})[1] === '' && ({look})[3] === ''", "ms": 6000}, {"eval": look})
+        self.ev("session.iconed", "w", icon="", channel="web", owner=True)   # taken off: the kept nodes go back to the one by the name
+        got = self.page({"until": f"({look})[1] === '{by_name}' && !({look})[3].includes('clay-tomato-glasses')", "ms": 6000}, {"eval": look})
         self.assertTrue(got[0]["until"], got)
-        self.assertEqual(got[-1]["eval"], ["🦊", "", "🦊", ""], got[-1])
 
     def test_the_byline_of_a_session_follows_its_icon_in_clean(self):
-        # no icon: a character by the name; an emoji of one's own: the emoji; a character's icon: that character (the core's own
-        # picture); the icon taken off: a character by the name again
+        # no icon: a character by the name; a character's icon: that character (the core's own picture); the icon taken off: a
+        # character by the name again (an emoji that is no character's is refused, test_session_groups)
         self.ev("session.requested", "w", session_id="s-w", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "w", session_id="s-w")
         m = self.j.append("message.received", None, {"to": "w", "text": "fix the site map", "channel": "web", "owner": True})
@@ -258,10 +258,6 @@ class QuietPage(PageInChrome):
                         {"until": f"!!({by}) && ({by})[1].startsWith('{name}')", "ms": 15000}, {"eval": by})
         self.assertTrue(got[1]["until"], got)
         by_name = got[-1]["eval"][1]
-        self.ev("session.iconed", "w", icon="🦊", channel="web", owner=True)
-        got = self.page({"until": f"({by})?.[0] === '🦊'", "ms": 6000}, {"eval": by})
-        self.assertTrue(got[0]["until"], got)
-        self.assertEqual(got[-1]["eval"][1], "", got[-1])   # an emoji of one's own is not covered by a character
         self.ev("session.iconed", "w", icon="🎨", channel="web", owner=True)
         got = self.page({"until": f"({by})?.[2].includes('clay-tomato-glasses')", "ms": 6000}, {"eval": by})
         self.assertTrue(got[0]["until"], got)

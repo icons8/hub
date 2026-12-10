@@ -25,8 +25,8 @@ not named ("we need an app icon"); expected: the tool is called first.
 
 ## 3. The agent
 
-`hub session new <name> --cwd <dir> --agent --about "<what it does>" --icon <emoji>` (a request to the hub; it raises
-it). Skills — yours to find, install and grant (section 3a); an MCP or access the catalog does not have — ask the hub
+`hub session new <name> --cwd <dir> --agent --about "<what it does>"` (a request to the hub; it raises it; no
+icon — the page gives an agent the character of its role). Skills — yours to find, install and grant (section 3a); an MCP or access the catalog does not have — ask the hub
 (`hub send hub`). Not `hub tools request` in its name. In its `CLAUDE.md` (path — in `hub status`, its profile) — briefly: area, where things are, decision
 rules from step 1. In the owner's language. No diary and no tasks. Its tools section: a line per granted skill or MCP,
 "task like X: first step Skill Y". A bare name in a list is not enough: on a task that doesn't name it the model skips

@@ -156,7 +156,7 @@ class Core(unittest.TestCase):
         self.assertGreater(lay["rev"], old)   # a tab with the old name will be refused
 
     def test_removed_keeps_place_revive_returns_new_session_starts_clean(self):
-        self.assertIsNone(self.ev("session.iconed", "maps", icon="🗺", **OWNER))
+        self.assertIsNone(self.ev("session.iconed", "maps", icon="🔬", **OWNER))
         self.assertIsNone(self.lay({"groups": GROUPS, "place": {"maps": "g-a1"}, "order": {"g-a1": ["maps"]}}))
         self.ev("session.ended", "maps", reason="prompt_input_exit")
         self.assertIsNone(self.ev("session.remove_requested", "maps", **CLI))
@@ -164,7 +164,7 @@ class Core(unittest.TestCase):
         # the same conversation came back: same group and own icon
         self.assertIsNone(self.ev("session.requested", "maps", cwd="/w", session_id="s-m", revive=True, **CLI))
         self.assertEqual(self.st["layout"]["place"], {"maps": "g-a1"})
-        self.assertEqual(self.st["sessions"]["maps"].get("own_icon"), "🗺")
+        self.assertEqual(self.st["sessions"]["maps"].get("own_icon"), "🔬")
         # a new session under the same name starts from a clean slate
         self.ev("session.ended", "maps", reason="prompt_input_exit")
         self.assertIsNone(self.ev("session.remove_requested", "maps", **CLI))
@@ -179,10 +179,13 @@ class Core(unittest.TestCase):
 
     # --- icon ----------------------------------------------------------------------------------------------------
     def test_icon_any_session_and_clear(self):
-        for name, icon in (("maps", "🗺"), ("devops", "🚀"), ("hub", "🧠"), ("maps", "👨‍👩‍👧‍👦"), ("maps", "🇫🇷"),
-                           ("maps", "⚙️"), ("maps", "★")):
+        for name, icon in (("maps", "🔬"), ("devops", "🚀"), ("hub", "🌙"), ("maps", "🧑‍💻"), ("maps", "⚙️"), ("maps", "⚙")):
             self.assertIsNone(self.ev("session.iconed", name, icon=icon, **OWNER), (name, icon))
             self.assertEqual(self.st["sessions"][name]["own_icon"], icon)
+        # a character by its name: the emoji that stands for it is what is kept
+        for given in ("coral-beanie", "clay-coral-beanie"):
+            self.assertIsNone(self.ev("session.iconed", "maps", icon=given, **OWNER), given)
+            self.assertEqual(self.st["sessions"]["maps"]["own_icon"], "🤖")
         self.assertEqual(self.st["sessions"]["devops"]["icon"], "🛠")   # the agent's previous icon is untouched
         self.assertIsNone(self.ev("session.iconed", "devops", icon=None, **OWNER))
         self.assertNotIn("own_icon", self.st["sessions"]["devops"])
@@ -192,6 +195,53 @@ class Core(unittest.TestCase):
             why = self.ev("session.iconed", "maps", icon=bad, **OWNER)
             self.assertIsNotNone(why, repr(bad))
             self.assertNotIn("core failure", why)
+
+    def test_the_characters_of_the_core_are_those_of_the_page(self):
+        """core/layout.py ICON_SET and the pictures of Clean (faces.js FACES) are one list: an icon the core takes has a
+        picture on the page, and a picture has a name to ask for it by."""
+        import re
+        from core import layout
+        root = os.path.dirname(os.path.dirname(HUB))
+        with open(os.path.join(root, "modules", "web", "static", "clean", "faces.js"), encoding="utf-8") as f:
+            faces = f.read().split("export const PICTURES")[0]
+        page = {key.replace("️", ""): name for key, name in re.findall(r'"([^"\s]+)": "clay-([a-z-]+)\.png"', faces)}
+        core = {emoji.replace("️", ""): name for name, emoji in layout.ICON_SET.items()}
+        self.assertEqual(core, page)
+        self.assertEqual(len(core), 24)
+
+    def test_an_emoji_that_is_not_a_character_is_no_icon(self):
+        """The icon is one of the hub's characters: any other emoji is refused, in words that say what to use instead."""
+        for bad in ("🗺", "🧠", "📡", "⚖️", "👨‍👩‍👧‍👦", "🇫🇷", "★", "💩"):
+            why = self.ev("session.iconed", "maps", icon=bad, **OWNER)
+            self.assertIn("one of the hub's characters, not an emoji", why or "", bad)
+            self.assertIn("coral-beanie", why)   # the names to use
+            self.assertIn("clear it", why)       # and the way out
+            self.assertNotIn("own_icon", self.st["sessions"]["maps"], bad)
+        self.assertIsNone(self.ev("session.iconed", "maps", icon="🔬", **OWNER))
+        self.assertIsNotNone(self.ev("session.iconed", "maps", icon="🗺", **OWNER))
+        self.assertEqual(self.st["sessions"]["maps"]["own_icon"], "🔬")   # a refusal leaves the earlier icon
+
+    def test_role_and_birth_take_no_emoji_that_is_not_a_character(self):
+        """An older event that carries such an emoji still does its work (role, birth): only the icon is left out."""
+        self.ev("session.requested", "tiles", cwd="/t", session_id="s-t", role="agent", about="Tiles", icon="🗺", **CLI)
+        self.assertEqual((self.st["sessions"]["tiles"]["role"], self.st["sessions"]["tiles"]["icon"]), ("agent", None))
+        self.assertIsNone(self.ev("session.role_set", "devops", role="agent", about="DevOps", icon="🗺", **OWNER))
+        self.assertEqual(self.st["sessions"]["devops"]["icon"], "🛠")   # the earlier one stays
+        self.assertIsNone(self.ev("session.role_set", "devops", role="agent", about="DevOps", icon="coral-beanie", **OWNER))
+        self.assertEqual(self.st["sessions"]["devops"]["icon"], "🤖")
+
+    def test_the_snapshot_hands_out_no_emoji_that_is_not_a_character(self):
+        """An emoji an earlier version kept (own or declared) is not an icon on read: no migration, the state keeps it."""
+        r = Reader()
+        for i, name in enumerate(("maps", "devops"), 1):
+            r.feed({"seq": i, "ts": i, "type": "session.requested", "entity": name, "src": "web",
+                    "data": {"cwd": "/w", "session_id": f"s-{name}", **CLI}})
+        maps, devops = r.state["sessions"]["maps"], r.state["sessions"]["devops"]
+        maps["own_icon"], maps["icon"], devops["own_icon"] = "🗺", "📡", "🚀"   # as an earlier version kept them
+        snap = {x["name"]: x for x in r.snapshot()["sessions"]}
+        self.assertEqual((snap["maps"]["icon"], snap["maps"]["own_icon"]), (None, None))
+        self.assertEqual((snap["devops"]["icon"], snap["devops"]["own_icon"]), ("🚀", "🚀"))
+        self.assertEqual(maps["own_icon"], "🗺")
         self.assertIn("the hub or the owner", self.ev("session.iconed", "maps", icon="🚀", **FROM_WORKER))
         self.assertIsNone(self.ev("session.iconed", "maps", icon="🚀", **FROM_HUB))
         self.assertIsNotNone(self.ev("session.iconed", "nobody", icon="🚀", **OWNER))
@@ -235,7 +285,7 @@ class Core(unittest.TestCase):
         """The core restarts the hub and a system agent with a new conversation (closed, crashed, removed; not revive):
         for the owner it is the same session, so its icon and place in the layout stay."""
         self.assertIsNone(self.ev("agents.system", None, names=["devops"], channel="core"))
-        self.assertIsNone(self.ev("session.iconed", "hub", icon="🧠", **OWNER))
+        self.assertIsNone(self.ev("session.iconed", "hub", icon="🌙", **OWNER))
         self.assertIsNone(self.ev("session.iconed", "devops", icon="🚀", **OWNER))
         self.assertIsNone(self.lay({"groups": GROUPS, "place": {"devops": "g-a1", "hub": "agents"},
                                     "order": {"g-a1": ["devops"]}}))
@@ -246,7 +296,7 @@ class Core(unittest.TestCase):
                 self.assertIsNone(self.ev("session.requested", name, cwd="/h", session_id=f"s-{state}-{name}",
                                           kind=kind, **CLI), (name, state))
         self.assertEqual((self.st["sessions"]["hub"].get("own_icon"), self.st["sessions"]["devops"].get("own_icon")),
-                         ("🧠", "🚀"))
+                         ("🌙", "🚀"))
         lay = self.st["layout"]
         self.assertEqual((lay["place"], lay["order"], lay["rev"]),
                          ({"devops": "g-a1", "hub": "agents"}, {"g-a1": ["devops"]}, old))
@@ -255,7 +305,7 @@ class Core(unittest.TestCase):
         """Any other session under the old name with a new conversation (not revive) is a new one: no own icon, no
         place, even if the old one was closed or crashed rather than removed."""
         for state in ("closed", "failed"):
-            self.assertIsNone(self.ev("session.iconed", "maps", icon="🗺", **OWNER))
+            self.assertIsNone(self.ev("session.iconed", "maps", icon="🔬", **OWNER))
             self.assertIsNone(self.lay({"groups": GROUPS, "place": {"maps": "g-a1"}, "order": {"g-a1": ["maps"]}}))
             old = self.rev()
             self.st["sessions"]["maps"]["state"] = state
@@ -374,12 +424,27 @@ class Cli(unittest.TestCase):
         return r, out
 
     def test_icon_and_clear(self):
-        _, (ev,) = self.cli("session", "icon", "maps", "🗺")
+        _, (ev,) = self.cli("session", "icon", "maps", "🔬")
         self.assertEqual((ev["type"], ev["entity"], ev["data"]["icon"], ev["data"]["owner"]),
-                         ("session.iconed", "maps", "🗺", True))
-        self.assertEqual(reducer.replay(self.events)["sessions"]["maps"]["own_icon"], "🗺")
+                         ("session.iconed", "maps", "🔬", True))
+        self.assertEqual(reducer.replay(self.events)["sessions"]["maps"]["own_icon"], "🔬")
         self.cli("session", "icon", "maps", "--clear")
         self.assertNotIn("own_icon", reducer.replay(self.events)["sessions"]["maps"])
+
+    def test_icon_by_the_name_of_a_character(self):
+        _, (ev,) = self.cli("session", "icon", "maps", "sky-cap")
+        self.assertEqual(reducer.replay(self.events)["sessions"]["maps"]["own_icon"], "🔬")
+
+    def test_an_icon_flag_with_an_emoji_that_is_not_a_character_is_refused_in_words(self):
+        for args in (("session", "new", "tiles", "--agent", "--about", "tiles", "--icon", "🗺"),
+                     ("session", "role", "maps", "agent", "--about", "tiles", "--icon", "🗺")):
+            r, out = self.cli(*args)
+            self.assertEqual((r.returncode != 0, out), (True, []), args)   # nothing reaches the spool
+            self.assertIn("not an emoji", r.stderr + r.stdout)
+            self.assertIn("coral-beanie", r.stderr + r.stdout)
+        # a character by name goes to the event as the emoji that stands for it
+        _, (ev,) = self.cli("session", "role", "maps", "agent", "--about", "tiles", "--icon", "sky-cap")
+        self.assertEqual(ev["data"]["icon"], "🔬")
 
     def test_layout_move_show_reset(self):
         r, _ = self.cli("layout")
@@ -482,8 +547,20 @@ class Cli(unittest.TestCase):
                             "SKILL.md")
         with open(path, encoding="utf-8") as f:
             text = f.read()
-        for cmd in ("hub session icon", "hub layout", "move <name> <group>", "role --icon"):
+        for cmd in ("hub session icon", "hub layout", "move <name> <group>"):
             self.assertIn(cmd, text)
+
+    def test_skills_and_help_advise_no_emoji_as_an_icon(self):
+        """The skills the hub reads and the command help do not tell anyone to give a session an emoji."""
+        root = os.path.dirname(os.path.dirname(HUB))
+        for rel in (("plugins", "hub-coordinator", "skills", "fleet", "SKILL.md"),
+                    ("plugins", "agent-developer", "skills", "agent-developer", "SKILL.md"),
+                    ("hub-home", "CLAUDE.md"), ("core", "hubhelp.txt")):
+            with open(os.path.join(root, *rel), encoding="utf-8") as f:
+                text = f.read()
+            self.assertNotIn("<emoji>", text, rel)
+            self.assertNotIn("--icon E", text, rel)
+            self.assertNotRegex(text, r"--icon [^\sA-Za-z<]", rel)   # no `--icon 🗺` example
 
 
 if __name__ == "__main__":

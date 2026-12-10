@@ -2798,7 +2798,7 @@ def _session_event(st, ev, data, actions):
             "tools": list(data.get("tools") or []), "requests": [], "dirty": False, "closing": CLOSING["initial"],
             # an agent is a permanent professional (about is what it does), a worker is for a task (30.09)
             "role": "agent" if data.get("role") == "agent" and data.get("kind") != "hub" else "worker",
-            "about": data.get("about"), "icon": data.get("icon"),
+            "about": data.get("about"), "icon": layout.icon_pick(data.get("icon")),
             # a new session lives by the current rules anyway; one that returned with its own conversation does not:
             # without --system-prompt-snapshot, claude on --resume takes the first request's prompt, with the hub's old rules
             "news_seen": old["news_seen"] if data.get("revive") and "news_seen" in old
@@ -4316,7 +4316,9 @@ def _role_set(st, ev, data):
         raise Rejected(T("core.reducer.role_about", "an agent needs --about: what it does, in one line — by it the hub "
                                                     "chooses whom to give a task"))
     before = _modes(st)
-    sess.update(role=role, about=about, icon=data.get("icon") or sess.get("icon"))
+    # an emoji that is not one of the characters is no icon (the commands refuse it in words; an older event that has one
+    # still sets the role, and only the icon is left out)
+    sess.update(role=role, about=about, icon=layout.icon_pick(data.get("icon")) or sess.get("icon"))
     _unretire(sess)
     _modes_follow(st, ev, before)   # became a specialist: a mini-hub after the current task; stopped: at once, without the rules
 
@@ -4339,10 +4341,11 @@ def _iconed(st, ev, data):
     icon = data.get("icon")
     if icon in (None, ""):
         sess.pop("own_icon", None)
-    elif layout.icon_ok(icon):
-        sess["own_icon"] = icon
+    elif layout.icon_pick(icon):
+        sess["own_icon"] = layout.icon_pick(icon)   # a character's name or its emoji: the emoji is what is kept
     else:
-        raise Rejected(T("core.reducer.icon_one", "an icon is one emoji (not text, no spaces)"))
+        raise Rejected(T("core.reducer.icon_set", "an icon is one of the hub's characters, not an emoji: {names} — or "
+                                                  "clear it to go by the role").format(names=layout.ICON_NAMES))
 
 
 def _auto_sleep(st, name, ev, actions):

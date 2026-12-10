@@ -756,13 +756,13 @@ class WebTest(unittest.TestCase):
         (ev,) = self.spooled()
         self.assertEqual((ev["type"], ev["data"]["layout"], ev["data"]["base"], ev["data"]["owner"]),
                          ("layout.set", lay, 0, True))
-        self.assertEqual(self.req("POST", "/api/session/icon", {"session": "a", "icon": "🗺"})[0], 202)
+        self.assertEqual(self.req("POST", "/api/session/icon", {"session": "a", "icon": "🔬"})[0], 202)
         (ev,) = self.spooled()
-        self.assertEqual((ev["type"], ev["entity"], ev["data"]["icon"]), ("session.iconed", "a", "🗺"))
+        self.assertEqual((ev["type"], ev["entity"], ev["data"]["icon"]), ("session.iconed", "a", "🔬"))
         self.req("POST", "/api/session/icon", {"session": "a", "icon": ""})
         (ev,) = self.spooled()
         self.assertIsNone(ev["data"]["icon"])                                # remove the custom one
-        self.assertEqual(self.req("POST", "/api/session/icon", {"session": "nope", "icon": "🗺"})[0], 404)
+        self.assertEqual(self.req("POST", "/api/session/icon", {"session": "nope", "icon": "🔬"})[0], 404)
         big = {"groups": [{"id": "g", "title": "x"}], "order": {"g": ["a" * 40] * 2000}}
         self.assertEqual(self.req("POST", "/api/layout", {"layout": big, "base": 0})[0], 413)   # not put into the journal
         self.assertEqual(self.spooled(), [])

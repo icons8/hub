@@ -26,8 +26,8 @@
 % module module command {module}: {about}
 
 = Sessions
-hub session new <name> [--cwd DIR] [--mode M] [--icon E] ["<task…>"]
-hub session new <name> [--cwd DIR] --agent --about "<what it does>" [--icon E]
+hub session new <name> [--cwd DIR] [--mode M] [--icon C] ["<task…>"]
+hub session new <name> [--cwd DIR] --agent --about "<what it does>" [--icon C]
 : raise a claude session (or an agent — with --agent)
   Without --cwd — its own folder <state>/workspaces/<name>. Name: Latin letters, digits, hyphen, up to 40 chars.
   From a work session — a request to the hub: the core hands it the task, it opens it. Task in your repo — hub task run.
@@ -35,10 +35,10 @@ hub session new <name> [--cwd DIR] --agent --about "<what it does>" [--icon E]
 --mode M  Claude Code permission mode (default bypassPermissions)
 --agent  a permanent agent: a professional with its own tools, not put to sleep until the owner dismisses it
 --about "…"  what the agent does (shown in the list and to other sessions)
---icon E  the icon in the list (emoji)
+--icon C  the icon in the list: a character of the hub by name (coral-beanie, …; not an emoji). Without it a specialist gets the character of its role
 @ owner, hub; session — by a request to the hub
 $ hub session new maps --cwd /home/x/maps "fix the map tiles"
-$ hub session new maps --agent --about "maps: tiles and geocoder" --icon 🗺
+$ hub session new maps --agent --about "maps: tiles and geocoder" --icon sky-cap
 ! an executor for your own task is not session new but hub task run (the result comes back to you)
 
 hub session rename <name> <new>
@@ -47,21 +47,21 @@ hub session rename <name> <new>
 @ owner, hub
 $ hub session rename maps maps-tiles
 
-hub session role <name> agent --about "…" [--icon E]
+hub session role <name> agent --about "…" [--icon C]
 hub session role <name> worker [--for mN|qN]
 : make a session an agent / dismiss an agent (worker)
   System sessions (hub-dev, agent-dev) cannot be dismissed, put to sleep or removed.
 --about "…"  what the agent does
---icon E  the icon
+--icon C  the icon: a character of the hub by name (not an emoji)
 --for mN|qN  the owner's word (to dismiss from the hub session)
 @ owner, hub — dismissing: on the owner's word
-$ hub session role maps agent --about "maps" --icon 🗺
+$ hub session role maps agent --about "maps" --icon sky-cap
 
-hub session icon <name> <emoji>|--clear
-: the session's own icon in the list; --clear removes it
+hub session icon <name> <character>|--clear
+: the session's own icon in the list: a character of the hub by name (coral-beanie, sky-cap, …), not an emoji; --clear removes it and the role chooses the character
 --clear  remove the icon
 @ owner, hub
-$ hub session icon maps 🗺
+$ hub session icon maps sky-cap
 
 hub session close <name>
 : put to sleep: first it hands over (HANDOFF-DONE), then the process exits

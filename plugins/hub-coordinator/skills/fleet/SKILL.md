@@ -18,7 +18,7 @@ hub session wake|reload <name>  # wake with the same conversation | anew once fr
 hub session effort|model <name> high|opus  # struggling — higher level (low…max) or model; cwd <name> <dir> — move
 hub session parallel <name> <N|default>   # by the owner's word: own number of executors of an agent/direction; 0 — none
 hub session rename <name> <new>   # asleep only: talk, messages and schedule go with it, the old name stays an address
-hub session icon <name> <emoji>|--clear   # own icon in the list; while set, `role --icon` doesn't override it
+hub session icon <name> <character>|--clear   # the owner's pick of a hub character (not an emoji); an agent gets its role's
 hub layout [move <name> <group>|none | ungroup <group> | reset]  # list groups; none — outside groups; reset — "Reset"; groups are the owner's: the hub only in a turn on his message or with `--for mN`; other sessions are refused
 ```
 
@@ -32,7 +32,7 @@ Handed over — `HANDOFF-DONE <name> …` comes to you: a line for the day's sum
 1. **Agent** (a line "agent … what it does") by profile — to it, even asleep: it's permanent, a new session doesn't
    replace it. Repos inside its folder (`<dir>/repos/*`) are its: the task to it, it raises executors there itself. No
    fitting one and the work recurs — propose an agent: `hub session new <name> --cwd <dir> --agent --about "<what it
-   does>" --icon <emoji>` or `hub session role <name> agent --about "…"`. Firing (`role <name> worker`) — theirs.
+   does>"` or `hub session role <name> agent --about "…"`. Firing (`role <name> worker`) — theirs.
 2. **Direction** (`hub direction list`) by topic — to its session. The owner names a direction ("start a direction for
    payments", "this is a direction") — find it in the list, none — start it. Clear along the way that it's a direction
    (own backlog, a long topic) — start it yourself and tell the owner with a `hub decided` line.
