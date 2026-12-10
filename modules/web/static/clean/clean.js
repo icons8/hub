@@ -335,7 +335,8 @@ export default function register(hub, core = {}) {
       : T("web.clean.bg_h", `${Math.floor(m / 60)}`, { count: Math.floor(m / 60) });
   };
   const headNote = () => {
-    const head = document.querySelector("main > .head"), now = head?.querySelector(":scope > .clean-bg");
+    // the phone app's one bar has the pill, and so the chip, in the row under the name
+    const head = document.querySelector("main > .head"), now = head?.querySelector(":scope > .clean-bg, :scope > .head-name > .head-sub > .clean-bg");
     const extra = [...(head?.querySelectorAll(":scope > .head-meta > :not(.dir-recap, .sep)") || [])];
     if (!head || !extra.length) { now?.remove(); return; }
     const name = head.querySelector("h2")?.title;
