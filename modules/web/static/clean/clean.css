@@ -737,7 +737,7 @@ html.th-clean main > .head .clean-bg:not([data-tip-off]):is(:focus-visible)::aft
   html.th-clean main > .head :is(.pill, .seg, .menu-wrap, .fs-lupa, .btn) { flex: none; }
   html.th-clean main > .head .clean-bg { flex: 0 100 auto; min-width: calc(4ch + 8px); }   /* the shrink floor is a few letters and an ellipsis, not a fixed 72px: that was wider than a bare "In background" (49px) and left an empty strip on its right */
   html.th-clean main > .head .spacer { flex: 1 1 0; min-width: 0; }
-  html.th-clean main > .head > .chips { flex: 0 100 auto; min-width: 56px; }   /* the schedule chip shrinks with an ellipsis on a par with the note, rather than disappearing first (the core has basis 0) */
+  html.th-clean main > .head > .chips, html.th-clean main > .head .head-sub > .chips { flex: 0 100 auto; min-width: 56px; }   /* (in the app the chips stand in .head-sub, a box of no layout here) the schedule chip shrinks with an ellipsis on a par with the note, rather than disappearing first (the core has basis 0) */
   @container hd (max-width: 912px) {
     html.th-clean main > .head .clean-bg { flex: none; width: 24px; min-width: 0; padding: 0; justify-content: center; }
     html.th-clean main > .head .clean-bg .clean-bg-t { display: none; }

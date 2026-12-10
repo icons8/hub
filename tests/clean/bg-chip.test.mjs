@@ -31,3 +31,11 @@ test("the chip has no fixed width or padding-right on top of the core's chip pad
     assert.doesNotMatch(r, /padding-right|padding-inline-end/, r);
   }
 });
+
+test("the schedule chip shrinks on a par with the note in the app too, where it stands in the row under the name", () => {
+  // the phone app's one bar puts the chips in .head-name > .head-sub; from 761 px that box has no layout of its own, so the chips
+  // are the header's flex items there too and need the same shrink, or the core's basis 0 makes the schedule chip go first
+  const shrink = rules("  html.th-clean main > .head > .chips, html.th-clean main > .head .head-sub > .chips");
+  assert.equal(shrink.length, 1, "one rule for the header's chips and the chips of the row under the name");
+  assert.match(shrink[0], /flex: 0 100 auto; min-width: 56px/);
+});
