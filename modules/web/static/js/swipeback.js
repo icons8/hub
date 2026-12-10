@@ -13,8 +13,9 @@
 //     of the system there
 //
 // The app asks the page whether it takes the swipe that has begun at a point (window.__hubBack.usable(x, y)) and leaves it to
-// the page where the page has its strip; an app of an earlier version, a page of an earlier hub (no answer), the places the
-// strip does not stand over (the header, the field): the app's own back works as it did.
+// the page where the page has its strip. Where the page has a back but no strip (the header, the field, the other edge of a
+// right-to-left page) the iPhone app runs the page's own back (__hubBack.back(), the "‹" motion); an app of an earlier
+// version and a page of an earlier hub (no answer): the app's own back works as it did.
 const root = document.documentElement;
 const narrowQuery = matchMedia("(max-width: 760px)");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -172,11 +173,15 @@ export function syncSwipeBack() {
   if (on) fit(); else abandon();
 }
 // the strip went away (a dialog opened, the screen changed) while a pull was on its way, and no end of it can come: the
-// screens come back as they were, the app's own pull (started without an ended) is let go
+// screens come back as they were. A pull of the app's (started without an ended) goes on to its end as one to be ignored:
+// its pulled() and ended() are taken, the app does not make a back of its own out of it. (`ignoring` is not cleared here:
+// a redraw is also what the list does that a back settles onto, and a gesture that began during that settling is ignored
+// to its end; one that never ends is cleared by the next started())
 function abandon() {
   g = null;
-  ignoring = false;
-  if (run && !busy) settle(run.p ?? 0, 0);
+  if (!run || busy) return;
+  if (run.app) ignoring = true;
+  settle(run.p ?? 0, 0);
 }
 addEventListener("resize", () => { if (edge && !edge.hidden) fit(); });
 
@@ -222,8 +227,11 @@ function build() {
   n.className = "sb-edge";
   n.setAttribute("aria-hidden", "true");
   n.addEventListener("pointerdown", (e) => {
+    // a second finger is not ours: the first one's end must still find its gesture
+    if (e.pointerType !== "touch" || !e.isPrimary) return;
+    cancelDrag();   // a new primary finger means the one before is gone: a pull it left without an end goes back
     g = null;
-    if (busy || e.pointerType !== "touch" || !e.isPrimary) return;
+    if (busy || run) return;
     n.setPointerCapture(e.pointerId);
     g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, y: e.clientY, rtl: sign() < 0, samples: [{ t: e.timeStamp, dx: 0 }], mode: "wait" };
   });
@@ -312,7 +320,10 @@ window.__hubBack = {
     ignoring = false;   // a gesture that ended without an ended() leaves nothing behind
     if (busy || run) { ignoring = true; return true; }
     if (!usable() || reduced.matches) return false;
-    return !!start(side < 0 ? -1 : side > 0 ? 1 : sign()) && (place(0), true);
+    if (!start(side < 0 ? -1 : side > 0 ? 1 : sign())) return false;
+    run.app = true;
+    place(0);
+    return true;
   },
   pulled(p) {
     if (ignoring) return true;
