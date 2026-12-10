@@ -7024,8 +7024,10 @@
  "web.sidebar.away_until": " {at}까지",
  "web.sidebar.bar_active": "지금 {n}",
  "web.sidebar.bar_active_title": "작업 중이거나 당신을 기다리거나 새 소식이 있는 세션만; 허브와 열린 세션은 항상",
+ "web.sidebar.bar_active_word": "지금",
  "web.sidebar.bar_all": "전체 {n}",
  "web.sidebar.bar_all_title": "그룹별 전체 세션",
+ "web.sidebar.bar_all_word": "전체",
  "web.sidebar.bar_aria": "표시할 세션",
  "web.sidebar.bg_count": "백그라운드 {count}",
  "web.sidebar.bg_helpers": {

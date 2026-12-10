@@ -30387,6 +30387,11 @@ class CleanTheme(PageInChrome):
                 " a.pause(); const at = (ms) => { a.currentTime = ms; return getComputedStyle(n).opacity; };"
                 " return [a.effect.getTiming().delay, at(299), at(311)]; })()" % sel)
 
+    def sk_track(self, bar):
+        """The words, the pressed state and the box of every segment of a track of "All | Now", to the half pixel."""
+        return ("[...document.querySelector('%s').querySelectorAll('button')].map((b) => { const r = b.getBoundingClientRect(); "
+                "return [b.textContent.trim(), b.getAttribute('aria-pressed'), b.getAttribute('class') || '', ...[r.x, r.y, r.width, r.height].map((v) => Math.round(v * 2) / 2)]; })" % bar)
+
     def sk_stream_held(self, seconds=5):
         """The first snapshot comes `seconds` after the page asks for it: the list is plates for that long (a test that needs the
         answer to come inside its own page run cannot call a release between two runs: the window's size ends with each run)."""
@@ -30407,17 +30412,17 @@ class CleanTheme(PageInChrome):
                  " getComputedStyle(document.querySelector('.sk-shine')).animationName, getComputedStyle(document.querySelector('.sk-shine')).animationDuration,"
                  " getComputedStyle(document.querySelector('.sk-shine')).animationTimingFunction,"
                  " getComputedStyle(document.querySelector('.sk-shine')).animationIterationCount,"
-                 " document.querySelectorAll('.sk-shine').length, !!document.getElementById('sk-lim'), !!document.getElementById('sk-tabs')")
+                 " document.querySelectorAll('.sk-shine').length, !!document.getElementById('sk-lim'), !!document.querySelector('.sk-tabs')")
         with self.sk_stream_held():
             got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
                             {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
                             {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.SK_PHONE},
                             {"until": "!!document.getElementById('sk-list')", "ms": 8000}, {"sleep": 450},
-                            {"eval": f"[{shown}]"}, {"eval": self.sk_gate("#sk-list")}, {"eval": self.SK_SHIFTS},
+                            {"eval": f"[{shown}]"}, {"eval": self.sk_gate("#sk-list")}, {"eval": self.sk_track(".sk-tabs")}, {"eval": self.SK_SHIFTS},
                             {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 15000}, {"sleep": 700},
-                            {"eval": "[window.__cls, !!document.getElementById('sk-list'), !!document.getElementById('sk-lim'), !!document.getElementById('sk-tabs'),"
-                                     " !!document.querySelector('.active-bar')]"},
-                            {"touch": False})
+                            {"eval": "[window.__cls, !!document.getElementById('sk-list'), !!document.getElementById('sk-lim'), !!document.querySelector('.sk-tabs'),"
+                                     " document.querySelectorAll('.active-bar').length]"},
+                            {"eval": self.sk_track("#active-bar")}, {"touch": False})
         count, heads, rows, opacity, row_h, head_h, name, dur, ease, loop, bands, lim, tabs = got[7]["eval"]
         self.assertEqual((count, heads, rows), (9, 2, 0))             # 2 headings and 9 rows, none of the live ones yet
         self.assertEqual((row_h, head_h), (64, 44))                   # the live sizes: the swap moves nothing
@@ -30425,11 +30430,16 @@ class CleanTheme(PageInChrome):
         self.assertEqual((name, dur, ease, loop, bands), ("sk-shine", "1.4s", "linear", "infinite", 1))   # one band for the whole list
         self.assertTrue(lim and tabs)
         delay, before, after = got[8]["eval"]
+        track_before = got[9]["eval"]
         self.assertEqual((delay, before, after), (300, "0", "1"))     # not before 300 ms
-        self.assertTrue(got[10]["until"])
-        cls, plates, lim, tabs, bar = got[-2]["eval"]
+        self.assertTrue(got[11]["until"])
+        cls, plates, lim, tabs, bars = got[-3]["eval"]
         self.assertFalse(plates or lim or tabs)                       # gone with the answer
-        self.assertTrue(bar)                                          # the "All | Now" track stands where its room was kept
+        self.assertEqual(bars, 1)
+        # the track is live from the first frame: both words, the pressed one, and the segments where the real track puts them
+        self.assertTrue(all(t[0] and not re.search(r"[{}0-9]", t[0]) for t in track_before[:2]), track_before)   # words, no number
+        self.assertEqual([t[1] for t in track_before[:2]], ["true", "false"])
+        self.assertEqual(track_before, got[-2]["eval"], "the real track is not where the early one stood")
         self.assertLess(cls, 0.001, "the swap moved something")
 
     def test_the_phone_list_plates_stand_still_under_reduce_motion(self):
@@ -30455,7 +30465,7 @@ class CleanTheme(PageInChrome):
                                 {"local": {"hub.theme": json.dumps({"id": "core:classic"})}},
                                 {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None},
                                 {"until": "!!document.getElementById('sk-list')", "ms": 8000}, {"sleep": 450},
-                                {"eval": "[" + probe + ", getComputedStyle(document.getElementById('sk-tabs')).display]"}, {"touch": False})
+                                {"eval": "[" + probe + ", getComputedStyle(document.querySelector('.sk-tabs')).display]"}, {"touch": False})
         self.assertEqual(desktop[-1]["eval"], "none")
         self.assertEqual(classic[-2]["eval"], ["none", "none"])
 
