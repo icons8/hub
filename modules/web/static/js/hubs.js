@@ -19,6 +19,7 @@ import { buildComposer } from "./composer.js";
 import { menuAt, closePop } from "./groups.js";
 import { spaceHint } from "./voice.js";
 import { jumpDown } from "./jumpdown.js";
+import { linkUrls } from "./markdown.js";
 
 const PRESS_MAX = 5000;   // a press that never ended (released outside the window) does not hold the page back longer
 const SEEN = "hub.busSeen";   // {contact: how many words of the other owner were seen} — the "new" count is the page's
@@ -1299,7 +1300,7 @@ function msgNode(r, c, statuses, outcomes) {
   by.append(el("span", "bus-who", r.way === "in" ? t("web.bus.m_in", { from: agent, to: (r.passed_to || []).length ? r.passed_to.join(", ") : t("web.bus.liaison_name") })
       : t("web.bus.m_out", { from: r.source || t("web.bus.liaison_name"), to: agent })),
     el("span", "bus-when", when(r.ts)));
-  m.append(by, el("div", "bus-t", r.text ?? t("web.bus.archived")));
+  m.append(by, linkUrls(el("div", "bus-t", r.text ?? t("web.bus.archived"))));   // its addresses open in a new tab
   const foot = el("div", "bus-foot");
   if (r.way === "in") {
     const [word, tone] = inFate(r, outcomes);
@@ -1360,7 +1361,7 @@ function draw(inner, st, c) {
       const row = el("div", "bus-bub " + (r.way === "out" ? "me" : "you"));
       row.dataset.id = r.id;
       if (r.way === "in") row.append(el("div", "fr", t(r.reply ? "web.bus.reply_from" : "web.bus.from_other", { label: hubName(c) })));
-      row.append(el("div", "bub" + (r.text == null ? " gone" : ""), r.text ?? t("web.bus.archived")));
+      row.append(linkUrls(el("div", "bub" + (r.text == null ? " gone" : ""), r.text ?? t("web.bus.archived"))));
       const [mark, word] = r.way === "out" ? statuses[r.status] || ["", r.status || ""] : ["", ""];
       const meta = el("div", "st " + (r.status || ""), [mark, word, when(r.ts)].filter(Boolean).join(" "));
       if (r.way === "out") meta.dataset.status = r.status || "";

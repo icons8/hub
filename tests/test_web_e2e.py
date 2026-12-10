@@ -25243,6 +25243,47 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[7]["eval"], "true")
         self.assertTrue(got[8]["eval"], got)
 
+    def test_an_address_in_the_words_of_a_linked_hub_is_a_link_that_opens_a_new_tab_and_the_rest_stays_text(self):
+        # an address another hub wrote used to be plain text: it opens on a press now, in a new tab, with no opener;
+        # the words around it and the punctuation after it stay text, and markup in them is still not markup
+        rows = [
+            {"id": "b1", "ts": 1000, "way": "in", "kind": "thread", "thread": "t1", "agent": "qa", "status": "ok",
+             "outcome": "passed", "passed_to": ["maps-dev"],
+             "text": "See https://example.test/docs/a_(b). Or (https://example.test/x?q=1&r=2), <b>not bold</b>"},
+            {"id": "c1", "ts": 1100, "way": "in", "kind": "chat", "reply": True, "status": "ok",
+             "text": "Done: http://example.test/page!\nSee «https://example.test/a»», “https://example.test/b”, "
+                     "‘https://example.test/c’ and https://example.test/d…\nNo link: https:// alone"},
+            {"id": "c2", "ts": 1200, "way": "in", "kind": "chat", "reply": True, "status": "ok", "text": None}]
+        init = self.feed_stand(rows=rows)
+        parts = ("((n) => [...n.childNodes].map((x) => x.nodeType === 3 ? ['text', x.nodeValue] "
+                 ": [x.nodeName, x.textContent, x.getAttribute('href'), x.target, x.rel]))")
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/hub/maps", "init": init},
+                        {"until": "document.querySelectorAll('.bus-bub').length === 2", "ms": 10000},
+                        {"eval": f"{parts}(document.querySelector('.bus-ex .bus-t'))"},
+                        {"eval": f"{parts}(document.querySelector('.bus-bub[data-id=c1] .bub'))"},
+                        {"eval": "(() => { const b = document.querySelector('.bus-bub[data-id=c2] .bub'); "
+                                 "return [b.className, b.textContent, b.children.length]; })()"})
+        self.assertTrue(got[2]["until"], got)
+        self.assertEqual(got[3]["eval"], [
+            ["text", "See "],
+            ["A", "https://example.test/docs/a_(b)", "https://example.test/docs/a_(b)", "_blank", "noopener noreferrer"],
+            ["text", ". Or ("],
+            ["A", "https://example.test/x?q=1&r=2", "https://example.test/x?q=1&r=2", "_blank", "noopener noreferrer"],
+            ["text", "), <b>not bold</b>"]])
+        self.assertEqual(got[4]["eval"], [
+            ["text", "Done: "],
+            ["A", "http://example.test/page", "http://example.test/page", "_blank", "noopener noreferrer"],
+            ["text", "!\nSee «"],
+            ["A", "https://example.test/a", "https://example.test/a", "_blank", "noopener noreferrer"],
+            ["text", "»», “"],
+            ["A", "https://example.test/b", "https://example.test/b", "_blank", "noopener noreferrer"],
+            ["text", "”, ‘"],
+            ["A", "https://example.test/c", "https://example.test/c", "_blank", "noopener noreferrer"],
+            ["text", "’ and "],
+            ["A", "https://example.test/d", "https://example.test/d", "_blank", "noopener noreferrer"],
+            ["text", "…\nNo link: https:// alone"]])
+        self.assertEqual(got[5]["eval"], ["bub gone", "(the text is in the journal archive)", 0])   # an archived text, as before
+
     def test_the_microphone_of_a_linked_hub_composer_stays_at_the_right_edge_under_a_long_hint(self):
         # owner 05.11: the hint nearly fills the row (here 20 px short), the microphone wrapped to a second line and stood at the left;
         # the spacer (flex 1 from 0) stayed on the first line, so it could not push the icon to the right
