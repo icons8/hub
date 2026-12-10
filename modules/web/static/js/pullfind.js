@@ -10,6 +10,7 @@ import { searchHeld } from "./ext.js";
 
 const root = document.documentElement;
 const phone = matchMedia("(max-width: 760px)");
+const FLAT = ":has(.wpill:not([hidden]), #slot-sidebar-header > *)";
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const EASE = "cubic-bezier(0.23, 1, 0.32, 1)";   // ease-out: quick at the start, soft at the end
 const MS = 220;   // the longest ease (a whole row's way); a shorter way takes proportionally less
@@ -20,7 +21,8 @@ const HOLD = 350;   // ms a blurred empty field waits before it goes: a tap that
 const ready = () => root.classList.contains("in-app") && root.classList.contains("th-clean") && phone.matches;
 
 let pulled = false;   // the field is brought in and waits for a tap (not the open search)
-let row = null, finger = null, settling = null;
+let row = null, finger = null;
+let settle = null;   // the ease running on the row: { anim, apply } (apply: the state it is going to)
 
 const rowH = () => parseFloat(getComputedStyle(row).getPropertyValue("--find-row")) || 48;   // the revealed row's height, css's
 
@@ -30,42 +32,66 @@ function opened() {
   return !!f && (!!f.value || searchHeld() || !!row?.contains(document.activeElement));
 }
 
-// the classes the css reads; the hub's name row steps aside on opening and comes back on closing, with an ease of its own
+// the row holds "Waiting for you" (the page's own tick of it) or a plugin's icons: it is as tall as the revealed one, nothing to move
+// (the pill stands there only with the square ticked: clean.css hides it otherwise, and the row folds as without one)
+const flat = () => row.matches(root.classList.contains("th-clean-waitbox") ? FLAT : ":has(#slot-sidebar-header > *)");
+
+// the ease is over or cut (a new touch, the field opened under it): the row is as css has it and the state it was going to is the state
+function stop() {
+  const s = settle;
+  if (!s) return;
+  settle = null;
+  s.anim.cancel();
+  row.classList.remove("find-anim");
+  row.style.height = "";
+  s.apply();
+}
+
+// the classes the css reads; the hub's name row steps aside on opening and comes back on closing, with an ease of its own, and the
+// field's row goes 44 to 0 with it (not in one frame: the list would jump up by the row and slide down with the name row)
 export function syncFind() {
   const f = $("filter");
   if (!f || !root.classList.contains("in-app")) return;
   row ||= f.closest(".search-row");
   const open = opened();
+  if (settle && (open || pulled)) stop();
   if (open) pulled = false;
-  const was = root.classList.contains("find-open"), head = $("hub-switch-row");
-  const ease = head && was !== open && ready() && !still.matches;
+  const cl = root.classList;
+  const was = cl.contains("find-open"), shown = was || cl.contains("find-pulled"), head = $("hub-switch-row");
+  const go = ready() && !still.matches;
+  const ease = head && was !== open && go;
+  const fold = go && shown && !open && !pulled && !flat();
   const h0 = ease ? head.offsetHeight : 0;
-  root.classList.toggle("find-open", open);
-  root.classList.toggle("find-pulled", pulled && !open);
+  if (fold) row.classList.add("find-anim");   // the field stays in the row while it goes
+  cl.toggle("find-open", open);
+  cl.toggle("find-pulled", pulled && !open);
+  if (fold) slide(rowH(), 0, () => {});
   if (!ease) return;
   const [from, to] = open ? [h0, 0] : [0, head.offsetHeight];
   if (from !== to) head.animate([{ height: from + "px", opacity: open ? 1 : 0, visibility: "visible" },
     { height: to + "px", opacity: open ? 0 : 1, visibility: "visible" }], { duration: MS, easing: EASE });
 }
 
-// the row from `from` px to `to` (the field shows in it, anchored to the bottom, the list under it follows)
-function slide(from, to, done) {
-  settling?.cancel();
-  settling = null;
-  const fin = () => { settling = null; row.classList.remove("find-anim"); row.style.height = ""; done(); };
-  if (still.matches || from === to) return fin();
+// the row from `from` px to `to` (the field shows in it, anchored to the bottom, the list under it follows); `apply` sets the state
+// the row ends in
+function slide(from, to, apply) {
+  stop();
+  if (still.matches || from === to) { apply(); return syncFind(); }
+  row.classList.add("find-anim");
   row.style.height = to + "px";
-  settling = row.animate([{ height: from + "px" }, { height: to + "px" }],
+  const anim = row.animate([{ height: from + "px" }, { height: to + "px" }],
     { duration: Math.max(MS / 2, MS * Math.abs(to - from) / rowH()), easing: EASE });
-  settling.onfinish = fin;
+  settle = { anim, apply };
+  anim.onfinish = () => { if (settle?.anim === anim) { stop(); syncFind(); } };
 }
 
+// the finger's way ends with the field put away: the class goes with the state (a field gone is not "closed" once more by an ease)
 function away(from) {
-  slide(from, 0, () => { pulled = false; syncFind(); });
+  slide(from, 0, () => { pulled = false; root.classList.remove("find-pulled"); });
 }
 
 function put(from) {
-  slide(from, rowH(), () => { pulled = true; syncFind(); });
+  slide(from, rowH(), () => { pulled = true; });
 }
 
 // "Cancel" (and Esc with a keyboard): the text goes, the field goes
@@ -98,11 +124,10 @@ function move(e) {
     if (Math.abs(dy) < SLOP) return;
     finger.on = true;
     finger.y = p.clientY;   // the field starts from nothing under the finger, not with the slop's jump
-    settling?.cancel();
-    settling = null;
+    stop();
     // a row that holds "Waiting for you" or a plugin's icons is as tall as the revealed one: the field then comes in beside them at the
-    // let-go, with nothing to follow. The pill stands there only with the square ticked (clean.css: without it the theme hides the pill)
-    finger.flat = row.matches(":has(#slot-sidebar-header > *)") || (root.classList.contains("th-clean-waitbox") && row.matches(":has(.wpill:not([hidden]))"));
+    // let-go, with nothing to follow
+    finger.flat = flat();
     if (!finger.flat) row.classList.add("find-anim");
     finger.last = performance.now();
     return move(e);
