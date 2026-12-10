@@ -154,8 +154,9 @@ class HubWindow(
      * Whether the window keeps its strip: not when the phone has one hub (nothing to switch to) and the page offers "Hubs" in
      * its own ☰ menu (it says so by the class app-switch, set for a window with the mark in its User-Agent). An earlier hub's
      * page, without that item, keeps the strip: the way to the list is never taken away. Nor, when the phone has several
-     * hubs, when the page heads its list with its own switcher (drawn only then: __hubAppHubs, PageScript.app) that opens the window's menu (pageSwitches: meta hub-app-switcher
-     * "page" and the message listener its button sends over). PageProbe.steps decides it from the page's answer.
+     * hubs, when the page heads its list with its own switcher (drawn only then: __hubAppHubs, PageScript.app) that opens
+     * the window's menu (pageSwitches: meta hub-app-switcher "page" and the message listener its button sends over).
+     * PageProbe.steps decides it from the page's answer.
      */
     private fun stripFor(gone: Boolean) {
         strip.visibility = if (gone) View.GONE else View.VISIBLE
