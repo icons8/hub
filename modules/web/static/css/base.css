@@ -347,7 +347,11 @@ html.in-app .hub-switch-chev { flex: none; color: var(--muted-foreground); font-
    keep the ☰ and its menu where they were */
 html.hub-row .hub-switch-row > .navmenu { flex: none; width: 44px; height: 44px; margin: 4px var(--space-2) 0 0; }
 html.hub-row .hub-switch-end { margin-inline-end: 0; }
-html.hub-row .aside-foot { display: none; }
+html.hub-row .hub-switch-end:empty + .navmenu { margin-inline-start: auto; }   /* no limits (Classic): the ☰ still at the right edge */
+/* by default nothing stands at the bottom: the state counts go (the room is the list's), and the footer shows only for what
+   a plugin put in its sidebar.footer place */
+html.hub-row .aside-foot .counts { display: none; }
+html.hub-row .aside-foot:not(:has(> .slot:not(:empty))) { display: none; }
 html.hub-row .nav-pop { position: fixed; inset: auto 0 0 0; top: auto !important; max-height: min(80dvh, calc(100dvh - 96px)) !important; overflow-y: auto;
   padding: 20px 0 calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); border-radius: 16px 16px 0 0; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .32); overscroll-behavior: contain; }
 html.hub-row .nav-pop::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--border); }

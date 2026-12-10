@@ -1039,7 +1039,7 @@ function navMenu(nodes) {
   // plugin slots): they are put in place, not recreated — an item under the mouse keeps its hover and animation
   // (and "Hubs", only in a phone app's window that takes it — html.app-switch, first-paint.js — just under it: the window's way to
   // its list of hubs, a link it takes (LinkPolicy hub-app:hubs); no such node anywhere else)
-  if (document.documentElement.classList.contains("app-switch") && !$("app-hubs")) {
+  if (document.documentElement.classList.contains("app-switch") && !document.documentElement.classList.contains("hub-row") && !$("app-hubs")) {
     const a = el("a", "srow nav");
     a.id = "app-hubs";
     a.href = "hub-app:hubs";
@@ -1051,8 +1051,9 @@ function navMenu(nodes) {
   }
   const conn = [...box.children].filter((n) => n.id === "conn" || n.id === "app-hubs");
   // the app's sheet (html.hub-row) has the sections first and "Settings" last, under a line, as the layout
+  // (no "Hubs" in it: the hubs are in "Hub ▾" at the top of the list)
   const want = document.documentElement.classList.contains("hub-row")
-    ? [...nodes, ...["app-hubs", "conn"].map((id) => conn.find((n) => n.id === id)).filter(Boolean)]
+    ? [...nodes, ...conn.filter((n) => n.id === "conn")]
     : [...["conn", "app-hubs"].map((id) => conn.find((n) => n.id === id)).filter(Boolean), ...nodes];
   for (const n of [...box.children]) if (!want.includes(n)) n.remove();
   want.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });
