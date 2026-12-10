@@ -36,7 +36,7 @@ import { mountRest } from "./rest.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
-import { characterOf, faceByName, faceOf, glyphOf, hubCharacter, loadTags } from "./faces.js";
+import { characterOf, faceByName, faceOf, glyphOf, bare, hubCharacter, isEmoji, loadTags } from "./faces.js";
 
 const on = () => document.documentElement.classList.contains("th-clean");
 
@@ -200,7 +200,7 @@ export default function register(hub, core = {}) {
     if (app && !app.querySelector(":scope > .clean-fold-show")) app.append(foldButton("clean-fold-show", FOLD.show));
   };
   // the character of an author: that of its icon, else of whoever raised it, else one by its name (characterOf: the one rule of
-  // the list and the feed); "" — an emoji of their own stays an emoji. A name that is no session's — one by the name
+  // the list and the feed); "" — an icon that is no emoji stays as the core drew it. A name that is no session's — one by the name
   const sessionOf = (name) => sessions().byName.get(name);
   const characterFor = (name) => { const s = sessionOf(name); return s ? characterOf(s, sessions().byName) : faceByName(name); };
   // a direction: not the hub, not a specialist, in the snapshot's directions or with a backlog (as the list marks a row "dir")
@@ -223,8 +223,8 @@ export default function register(hub, core = {}) {
   // the head of a direction's own icon (the owner chose it), "" when it has none: the tile
   const dirFace = (d) => (d.own_icon ? faceOf(d.own_icon) : "");
   // the compass tile for an author of the feed: a direction with no head of its own icon, but not when the author is that direction
-  // and its icon is an emoji of the owner's own (the core's node stays, as in the list)
-  const dirTile = (d, name) => !!d && !dirFace(d) && !(d.name === name && d.own_icon);
+  // and its icon is no emoji (the core's node stays, as in the list); an emoji with no head of its own is the tile too
+  const dirTile = (d, name) => !!d && !dirFace(d) && !(d.name === name && d.own_icon && !isEmoji(d.own_icon));
   // the tile of a direction on the picture node of the feed (data-clean-dir; clean.css draws the compass), or taken off it
   const putTile = (n, d) => {
     if (d && !n.dataset.cleanDir) n.dataset.cleanDir = "1";
@@ -237,8 +237,8 @@ export default function register(hub, core = {}) {
     if (url) { n.dataset.cleanAv = url; n.style.setProperty("--clean-av", `url("${url}")`); }
     else { delete n.dataset.cleanAv; n.style.removeProperty("--clean-av"); }
   };
-  // under the character: the session's emoji or the first letter of the name, seen while there is no character
-  const faceText = (name) => sessionOf(name)?.icon || Array.from(name)[0].toUpperCase();
+  // under the character: the session's icon (never an emoji) or the first letter of the name, seen while there is no character
+  const faceText = (name) => { const i = sessionOf(name)?.icon; return i && !isEmoji(i) ? i : Array.from(name)[0].toUpperCase(); };
   // a byline whose picture the core drew (kit-img: the theme's picture of the declared icon): the character goes over it; the core's own
   // picture is kept in data-clean-kit and goes back when the author has no character any more
   const setKit = (av, url) => {
@@ -254,7 +254,7 @@ export default function register(hub, core = {}) {
   const avatars = () => {
     // an author's byline shows the character of the list's row (characterOf): the core draws the picture of the declared icon
     // (kit-img), the list puts the owner's choice and a specialist's role before it — the row's character replaces the core's
-    // picture. "" (an emoji of the owner's own) — the core's node stays as it is: a picture the theme put there before goes back.
+    // picture. "" (an icon that is no emoji, or no pictures at all) — the core's node stays as it is: a picture the theme put there before goes back.
     // The Hub's byline follows the Hub's row (hubCharacter): its character, else its emoji, else the hub's icon (data-clean-hub
     // on the byline tells clean.css which of the three). Core's own byline keeps the hub's icon
     const hubSession = sessions().hub, dirs = hub.snapshot?.()?.directions || [];
@@ -304,6 +304,15 @@ export default function register(hub, core = {}) {
       const url = d ? dirFace(d) : characterFor(name);
       putTile(a, dirTile(d, name));
       putFace(a, url);
+    }
+    // the row menu's "Icon" item has the session's own emoji for its mark: its character instead (the menu's title is the session's
+    // label; an icon of no session — the "☺" of a session with none — stays)
+    for (const m of document.querySelectorAll(".gpop.menu .gi-m")) {
+      const mark = m.dataset.cleanMark ?? (m.dataset.cleanMark = m.textContent);
+      if (!isEmoji(mark)) continue;
+      const by = sessions().byName, title = m.closest(".gpop")?.querySelector(":scope > .gpop-t")?.textContent;
+      const s = by.get(title) || [...by.values()].find((x) => x.own_icon && bare(x.own_icon) === bare(mark));
+      putFace(m, s && s.own_icon ? characterOf(s, by) : "");
     }
   };
   // "Board · 3": the number of open tasks on the tab — the core's summary line no longer sits under the header
@@ -795,7 +804,7 @@ export default function register(hub, core = {}) {
   };
   // "Chat avatars" (a "Look" option, on by default): the row type is data-clean-k (agent / exec / other / dir / hub), the picture
   // is --clean-face, drawn by clean.css. A specialist and an executor show a character (characterOf, as in the feed): of their own
-  // icon, else of the icon of whoever raised them, else one by the name; an emoji of their own stays an emoji (the core's
+  // icon, else of the icon of whoever raised them, else one by the name; an icon that is no emoji stays (the core's
   // .nm > .avatar), without an icon and without a character — the first letter of the name (data-clean-letter on .txt); "Hub" — the
   // character of its own icon, else its own head (faces.js HUB_FACE), else the hub's icon (data-clean-face); a direction and its executors —
   // the direction's own icon, else a tile with a Forma compass (data-clean-tile).
@@ -821,7 +830,7 @@ export default function register(hub, core = {}) {
       const u = droot ? dirFace(droot) : hubRow ? hubCharacter(s) : characterOf(s, ix.byName), v = u ? `url("${u}")` : "";
       // ⏰ 🔔 ⛔ the core draws as the theme's icon, a background the frame wipes: no character — a tile with that icon instead of an empty square
       const glyph = u ? "" : glyphOf(droot ? (droot === s ? own : "") : s.own_icon || s.icon), ic = glyph ? `url("${glyph}")` : "";
-      put(r, "cleanTile", (droot && !u && (droot !== s || !own)) || glyph ? "1" : "");   // the compass; a direction whose own icon is an emoji without a head shows that emoji
+      put(r, "cleanTile", (droot && !u && (droot !== s || !own || isEmoji(own))) || glyph ? "1" : "");   // the compass; a direction whose own icon is no emoji shows that icon
       put(r, "cleanFace", hubRow && !s.icon && !u && !glyph ? "1" : "");   // no head of its own to draw: the hub's icon (CSS)
       if (v) { if (r.style.getPropertyValue("--clean-face") !== v) r.style.setProperty("--clean-face", v); }
       else if (r.style.getPropertyValue("--clean-face")) r.style.removeProperty("--clean-face");
