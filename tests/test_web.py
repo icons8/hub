@@ -2117,19 +2117,23 @@ class WebTest(unittest.TestCase):
         self.seed()
         d = tempfile.mkdtemp(prefix="sized-")
         self.addCleanup(platforms.current.rmtree, d)
-        sent, mine = os.path.join(d, "sent.png"), os.path.join(d, "mine.png")
-        for p, (w, h) in ((sent, (864, 204)), (mine, (250, 822))):
+        stray = os.path.join(d, "stray.png")   # named by a row, but not among the attachments and never sent to the owner: not the page's to show
+        mine = os.path.join(self.state, "attachments", "m1", "mine.png")
+        os.makedirs(os.path.dirname(mine))
+        sent = os.path.join(d, "sent.png")
+        for p, (w, h) in ((sent, (864, 204)), (mine, (250, 822)), (stray, (9, 9))):
             with open(p, "wb") as f:
                 f.write(png(w, h))
         self.j.append("owner.file", None, {"path": sent, "caption": "", "channel": "session", "owner": False, "sender": "a"})
         self.j.append("message.received", "a", {"to": "a", "text": "look", "owner": True, "src": "web", "id": "m1",
-                                                "attachments": [{"path": mine, "name": "mine.png", "mime": "image/png", "size": 70}]})
+                                                "attachments": [{"path": mine, "name": "mine.png", "mime": "image/png", "size": 70},
+                                                              {"path": stray, "name": "stray.png", "mime": "image/png", "size": 70}]})
         self.settle()
         rows = json.loads(self.req("GET", "/api/timeline?session=a")[1])["items"]
         file_row = next(it for it in rows if it.get("kind") == "file")
         self.assertEqual((file_row["w"], file_row["h"]), (864, 204))
         message = next(it for it in rows if it.get("attachments"))
-        self.assertEqual([(f["w"], f["h"]) for f in message["attachments"]], [(250, 822)])
+        self.assertEqual([(f.get("w"), f.get("h")) for f in message["attachments"]], [(250, 822), (None, None)])
         past = json.loads(self.req("GET", "/api/history?session=a&before=1000000&n=50")[1])["items"]
         self.assertEqual(sorted((it["w"], it["h"]) for it in past if it.get("kind") == "file"), [(864, 204)])
 

@@ -6,6 +6,7 @@ import os
 import struct
 import tempfile
 import unittest
+from unittest import mock
 import zlib
 
 import platforms
@@ -63,6 +64,10 @@ class ImageSize(unittest.TestCase):
         self.dir = tempfile.mkdtemp(prefix="imgsize-")
         self.addCleanup(platforms.current.rmtree, self.dir)
 
+    @staticmethod
+    def anything(path):
+        return path
+
     def file(self, name, data):
         path = os.path.join(self.dir, name)
         with open(path, "wb") as f:
@@ -87,7 +92,7 @@ class ImageSize(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(attach.image_size(self.file(name, data)), want)
         self.assertIsNone(attach.image_size(self.file("none.mp4", b"\0\0\0\x10ftypisom\0\0\0\0")))
-        row = attach.sized([{"kind": "file", "video": True, "image": False, "path": self.file("r.mp4", movie(320, 200))}])[0]
+        row = attach.sized([{"kind": "file", "video": True, "image": False, "path": self.file("r.mp4", movie(320, 200))}], self.anything)[0]
         self.assertEqual((row["w"], row["h"]), (320, 200))
 
     def test_what_is_not_a_known_picture_has_no_size(self):
@@ -96,6 +101,35 @@ class ImageSize(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIsNone(attach.image_size(self.file(name, data)))
         self.assertIsNone(attach.image_size(os.path.join(self.dir, "missing.png")))
+
+    def test_a_file_cut_anywhere_has_no_size_and_never_raises(self):
+        # a stranger's bytes: every prefix of every format, a WebP shorter than its header, a movie box ending in "tkhd"
+        whole = (("a.png", png(864, 204)), ("a.gif", gif(120, 80)), ("a.jpg", jpeg(400, 300, 6, "II")), ("x.webp", webp("VP8X", 640, 480)),
+                 ("l.webp", webp("VP8L", 33, 17)), ("v.webp", webp("VP8 ", 50, 60)), ("a.mp4", movie(1280, 720)),
+                 ("late.mp4", movie(640, 480, early=False)), ("big.mov", movie(1920, 1080, big=True)))
+        for name, data in whole:
+            for n in range(len(data)):
+                with self.subTest(name=name, cut=n):
+                    got = attach.image_size(self.file("cut-" + name, data[:n]))
+                    self.assertIn(got, (None, attach.image_size(self.file("full-" + name, data))))
+        tail = b"\0\0\0\x0cmoov" + b"tkhd"
+        self.assertIsNone(attach.image_size(self.file("tail.mp4", tail)))
+        self.assertIsNone(attach.image_size(self.file("short.webp", b"RIFF\0\0\0\0WEBPVP8L\0\0\0\0")))
+
+    def test_only_a_regular_file_is_opened(self):
+        folder = os.path.join(self.dir, "folder.png")
+        os.mkdir(folder)
+        with mock.patch("builtins.open", side_effect=AssertionError("opened")):
+            self.assertIsNone(attach.image_size(folder))
+
+    def test_a_row_is_measured_only_where_the_page_would_serve_the_file(self):
+        shot, secret, film = self.file("s.png", png(864, 204)), self.file("secret.png", png(10, 10)), self.file("f.mp4", movie(320, 200))
+        rows = [{"kind": "file", "image": True, "path": shot}, {"kind": "file", "image": True, "path": secret},
+                {"kind": "in", "attachments": [{"path": secret, "mime": "image/png"}, {"path": film, "mime": "video/mp4"}]}]
+        got = attach.sized(rows, lambda path: path if path in (shot, film) else None)
+        self.assertEqual((got[0]["w"], got[0]["h"]), (864, 204))
+        self.assertNotIn("w", got[1])
+        self.assertEqual([f.get("w") for f in got[2]["attachments"]], [None, 320])   # a message's video is measured too (a screen recording)
 
     def test_the_size_follows_the_file_when_it_is_replaced(self):
         path = self.file("a.png", png(10, 20))
@@ -110,7 +144,7 @@ class ImageSize(unittest.TestCase):
                                               {"path": os.path.join(self.dir, "gone.png"), "mime": "image/png"}]}
         plain = {"kind": "out", "text": "hi"}
         rows = [sent, mine, plain, {"kind": "file", "image": False, "path": other}]
-        got = attach.sized(rows)
+        got = attach.sized(rows, self.anything)
         self.assertIs(got, rows)
         self.assertEqual((got[0]["w"], got[0]["h"]), (864, 204))
         self.assertEqual([(f.get("w"), f.get("h")) for f in got[1]["attachments"]], [(864, 204), (None, None), (None, None)])
