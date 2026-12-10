@@ -5285,7 +5285,7 @@
  "web.clean.counts": "Compteurs dans la liste",
  "web.clean.counts_hint": "Nombres sur les filtres « Tous » et « Maintenant » et à côté des noms de groupes",
  "web.clean.detail": "Liste détaillée des sessions",
- "web.clean.detail_hint": "Sous le nom, le début du dernier message ; à droite, l’heure",
+ "web.clean.detail_hint": "Sous le nom, le début du dernier message ; à droite, l’heure. Sur un téléphone, toujours activé",
  "web.clean.find": "Rechercher…",
  "web.clean.finish_item": "Terminer et mettre en veille",
  "web.clean.finish_ok": "Terminer",

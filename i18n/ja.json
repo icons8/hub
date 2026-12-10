@@ -5214,7 +5214,7 @@
  "web.clean.counts": "リストの件数",
  "web.clean.counts_hint": "「すべて」「いま」フィルターとグループ名の横に数字",
  "web.clean.detail": "セッション一覧を詳しく表示",
- "web.clean.detail_hint": "名前の下に最後のメッセージの冒頭、右に時刻",
+ "web.clean.detail_hint": "名前の下に最後のメッセージの冒頭、右に時刻。スマートフォンでは常にオン",
  "web.clean.find": "検索…",
  "web.clean.finish_item": "終了してスリープ",
  "web.clean.finish_ok": "終了",

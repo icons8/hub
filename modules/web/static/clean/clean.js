@@ -678,20 +678,26 @@ export default function register(hub, core = {}) {
   };
   // The room the time takes at the end of the name's line, measured in the font the time is drawn in (a probe carries the time's own
   // rule), so the longer words of another language and a wide script reserve their own width, not a guess per character. The font
-  // is read once per pass, the widths are kept per text; a web font that arrives later makes them again. Where there is no canvas
-  // (a test's stub) — the old estimate
-  const agoBox = { probe: null, ctx: null, font: "", seen: new Map() };
+  // is read at the first pass, when a web font arrives and when the media query changes (not on every pass: a style read after the
+  // row edits makes the browser lay the page out), the widths are kept per text. The probe is dropped with the detailed list, and
+  // made again when something took it out of the page. Where there is no canvas (a test's stub) — the old estimate
+  const agoBox = { probe: null, ctx: null, font: "", seen: new Map(), stale: true };
   const agoFont = () => {
+    if (agoBox.probe?.isConnected && !agoBox.stale) return;
     try {
-      if (!agoBox.probe) {
+      if (!agoBox.probe?.isConnected) {
+        agoBox.probe?.remove();
         agoBox.probe = document.createElement("span"); agoBox.probe.className = "clean-ago-probe"; agoBox.probe.setAttribute("aria-hidden", "true");
         document.body.append(agoBox.probe);
-        agoBox.ctx = document.createElement("canvas").getContext("2d");
+        agoBox.ctx ||= document.createElement("canvas").getContext("2d");
       }
       const c = getComputedStyle(agoBox.probe), font = `${c.fontStyle} ${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;   // the longhands: with tabular numerals `font` itself reads empty
       if (font !== agoBox.font) { agoBox.font = font; agoBox.seen.clear(); }
     } catch { agoBox.font = ""; }
+    agoBox.stale = false;
   };
+  // the detailed list is off, or the theme: no probe left in the page; the next detailed pass makes one and reads the font again
+  const dropAgoProbe = () => { agoBox.probe?.remove(); agoBox.probe = null; agoBox.stale = true; };
   const agoWidth = (text) => {
     if (!text) return 8;   // as the estimate was: no time, a little room
     if (!agoBox.font || !agoBox.ctx?.measureText) return text.length * 7 + 8;
@@ -703,11 +709,11 @@ export default function register(hub, core = {}) {
     }
     return w;
   };
-  document.fonts?.addEventListener?.("loadingdone", () => { agoBox.seen.clear(); if (on()) rowDetail(); });
+  document.fonts?.addEventListener?.("loadingdone", () => { agoBox.stale = true; agoBox.seen.clear(); if (on()) rowDetail(); });
   const rowDetail = () => {
     const detail = document.documentElement.classList.contains("th-clean-detail");
     const rows = document.querySelectorAll("#list .srow:not(.nav, .queued)");
-    if (!detail) { for (const r of document.querySelectorAll("#list .srow[data-clean-d]")) clearDetail(r); return; }
+    if (!detail) { for (const r of document.querySelectorAll("#list .srow[data-clean-d]")) clearDetail(r); dropAgoProbe(); return; }
     agoFont();
     const ix = sessions(), now = Date.now() / 1000, firstRow = document.querySelector("#list .sgroup.bare .srow");
     for (const r of rows) {
@@ -893,7 +899,7 @@ export default function register(hub, core = {}) {
   };
   detailClass();
   addEventListener("hub-redraw", () => { detailClass(); sweep(); });
-  phoneMq.addEventListener("change", () => { detailClass(); sweep(); });
+  phoneMq.addEventListener("change", () => { agoBox.stale = true; detailClass(); sweep(); });
   setInterval(() => { if (on()) rowDetail(); }, 20000);   // minutes pass even without a core redraw
   // the edits first, then what reads the layout (the scroll of the list and the feed, the rows in view): a read after an
   // edit makes the browser lay the page out, so one pass lays it out once, not after every edit
@@ -1457,7 +1463,7 @@ export default function register(hub, core = {}) {
       for (const b of document.querySelectorAll(".byline[data-clean]")) { delete b.dataset.clean; delete b.dataset.cleanHub; }
       if (!on()) {
         for (const b of document.querySelectorAll(".lightbox.clean-tall")) b.classList.remove("clean-tall");
-        unmaskIcons(); unAvatars(); unPause(); fade(); feedEnd(); unPlaceholders(); unPlate(); fit.reset(); wave.reset(); rest.reset();
+        unmaskIcons(); unAvatars(); unPause(); fade(); feedEnd(); unPlaceholders(); unPlate(); fit.reset(); wave.reset(); rest.reset(); dropAgoProbe();
         for (const h of document.querySelectorAll(".chat-head[data-clean-label]")) { h.removeAttribute("aria-label"); h.removeAttribute("title"); delete h.dataset.cleanLabel; }
         for (const x of document.querySelectorAll(".search-row .clean-x, .clean-bg, .clean-fold, .clean-fold-show, .clean-bars, .ce-n, .clean-recap")) x.remove();
       }

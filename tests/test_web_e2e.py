@@ -29123,11 +29123,11 @@ class CleanTheme(PageInChrome):
                     # to is the feed's content edge, not the window's
                     bar = {"eval": "document.querySelector('.feed').style.borderInlineEnd = '10px solid transparent', 1"}
                     # (three, six, the long word) x (rest, in the middle, at the end)
-                    got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"}, local, {**go, "init": self.AS_APP},
-                                    ready, bar, {"sleep": 500}, *[probe(i) for i in range(3)],
-                                    scroll(60), {"sleep": 400}, *[probe(i) for i in range(3)],
-                                    scroll(9999), {"sleep": 400}, *[probe(i) for i in range(3)], {"touch": False})
-                    rest, mid, end = ([s["eval"] for s in got[k:k + 3]] for k in (8, 13, 18))
+                    got = self.named({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"}, local, {**go, "init": self.AS_APP},
+                                     ready, bar, {"sleep": 500}, *[(f"rest{i}", probe(i)) for i in range(3)],
+                                     scroll(60), {"sleep": 400}, *[(f"mid{i}", probe(i)) for i in range(3)],
+                                     scroll(9999), {"sleep": 400}, *[(f"end{i}", probe(i)) for i in range(3)], {"touch": False})
+                    rest, mid, end = ([got[f"{phase}{i}"]["eval"] for i in range(3)] for phase in ("rest", "mid", "end"))
                     pad = 16 if theme == "clean" else 24
                     for i, (a, b, c) in enumerate(zip(rest, mid, end)):
                         self.assertGreaterEqual(a["bar"], 10, a)   # the room is there, so the checks below are made against the feed's edge
@@ -29178,12 +29178,14 @@ class CleanTheme(PageInChrome):
                 probe = {"eval": f"{self.TABLE_PROBE}(0)"}
                 seen = ("(() => { const t = document.querySelector('.md .tbl'), r = t.getBoundingClientRect(), "
                         "at = document.elementFromPoint(r.left + 4, r.top + r.height / 2); return !!at && t.contains(at); })()")
-                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, local, {**go, "init": self.AS_APP},
-                                {"until": folded, "ms": 8000}, {"sleep": 300}, probe, {"eval": seen},
-                                {"eval": "document.querySelector('.row.out.resolved .clamp-more').click(), 1"},
-                                {"until": opened, "ms": 8000}, {"sleep": 300}, probe, {"eval": seen}, {"touch": False})
-                self.assertTrue(got[5]["until"] and got[10]["until"], got)
-                for t, hit in ((got[7]["eval"], got[8]["eval"]), (got[12]["eval"], got[13]["eval"])):   # folded, opened
+                got = self.named({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, local, {**go, "init": self.AS_APP},
+                                 ("folded", {"until": folded, "ms": 8000}), {"sleep": 300}, ("folded table", probe), ("folded hit", {"eval": seen}),
+                                 {"eval": "document.querySelector('.row.out.resolved .clamp-more').click(), 1"},
+                                 ("opened", {"until": opened, "ms": 8000}), {"sleep": 300}, ("opened table", probe), ("opened hit", {"eval": seen}),
+                                 {"touch": False})
+                self.assertTrue(got["folded"]["until"] and got["opened"]["until"], got)
+                for t, hit in ((got["folded table"]["eval"], got["folded hit"]["eval"]),
+                               (got["opened table"]["eval"], got["opened hit"]["eval"])):   # folded, opened
                     self.assertEqual(t["left"], 0, t)   # from the row's left edge to the screen's right one
                     self.assertEqual(t["right"], 0, t)
                     self.assertEqual(t["sticky"], "sticky", t)

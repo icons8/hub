@@ -71,7 +71,7 @@ export function mountRest(on, say = (k, fb) => fb) {
     const tab = d.querySelector(":scope > .status > .stat-left");
     if (tab?.getClientRects().length) tab.animate({ transform: [`translateY(${dy}px)`, "none"], opacity: [0, 0, 1] }, { duration: ms, easing: EASE });
     // the model labels and the plugin buttons appear once the card is open: they fade in late, without moving
-    const late = d.querySelectorAll(":scope > .status > :is(.stat-par, .stat-spec, .stat-mod, .stat-eff), :scope > .slot-host.composer, form.composer > .bar > .slot-composer-tools");
+    const late = d.querySelectorAll(":scope > .status > :is(.stat-par, .stat-spec, .stat-mod, .stat-eff), :scope > .slot-host.composer");
     for (const e of late) if (e.getClientRects().length) e.animate({ opacity: [0, 0, 1] }, { duration: ms, easing: EASE });
   };
 
@@ -97,21 +97,41 @@ export function mountRest(on, say = (k, fb) => fb) {
     }
   };
 
+  // The row of buttons can change after the pass that measured it (fit.js moves things between rows, a plugin adds or drops a
+  // button, a class flips): a change of the dock's classes, of `hidden` or of its nodes asks for one more measure in the next
+  // frame — at rest only; an open card keeps no measure. Our own writes (the width on the form's style) are not watched
+  let watch = null, frame = 0;
+  const remeasure = () => {
+    frame = 0;
+    const d = last;
+    if (d?.isConnected !== false && d?.classList.contains("clean-rest")) fitText(field(d), true);
+  };
+  const follow = (d) => {
+    watch?.disconnect(); watch = null;
+    if (!d || typeof MutationObserver !== "function") return;
+    watch = new MutationObserver(() => { if (!frame && last?.classList.contains("clean-rest")) frame = requestAnimationFrame(remeasure); });
+    watch.observe(d, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
+  };
+
   // the red dot on «+» says it in colour only: while it shows, «+» says it in words for a screen reader too
   const label = (d, rest) => {
     const a = field(d)?.querySelector(":scope > .attach");
     if (!a) return;
     const full = rest && !!d.querySelector(".stat-ctx[data-level=\"high\"]");
     const words = say("web.clean.attach_near_limit", "Attach a file. The conversation is near its limit");
+    // cleanWords is the last phrase written here: a label that is that phrase (of another language, if the language changed while
+    // the dot showed) is ours, not the button's own, and is never kept as the label to go back to
     if (full) {
-      if (a.getAttribute("aria-label") === words) return;
-      a.dataset.cleanLabel = a.getAttribute("aria-label") ?? "";
+      const now = a.getAttribute("aria-label");
+      if (now === words) return;
+      if (now !== a.dataset.cleanWords) a.dataset.cleanLabel = now ?? "";
+      a.dataset.cleanWords = words;
       a.setAttribute("aria-label", words);
     } else if (a.dataset.cleanLabel !== undefined) {
-      if (a.getAttribute("aria-label") === words) {
+      if (a.getAttribute("aria-label") === a.dataset.cleanWords) {
         if (a.dataset.cleanLabel) a.setAttribute("aria-label", a.dataset.cleanLabel); else a.removeAttribute("aria-label");
       }
-      delete a.dataset.cleanLabel;
+      delete a.dataset.cleanLabel; delete a.dataset.cleanWords;
     }
   };
 
@@ -119,7 +139,7 @@ export function mountRest(on, say = (k, fb) => fb) {
     const d = dock();
     if (!d) return;
     const same = d === last;   // a dock the core just put in (another chat) takes its state at once, without a move
-    if (!same) engaged = typing(d);   // the old field went with the old dock, without a focusout
+    if (!same) { engaged = typing(d); follow(d); }   // the old field went with the old dock, without a focusout
     last = d;
     const form = field(d);
     const rest = app() && !!form && !engaged && !holds(form);
@@ -132,6 +152,9 @@ export function mountRest(on, say = (k, fb) => fb) {
     if (same) animate(d, before);
   };
 
+  // a key in the card's own field (the text it holds decides whether the card rests); a key in any other field of the page — the
+  // search, a plugin's — is not the card's business
+  const typed = (e) => { if (isText(e.target)) apply(); };
   const focusin = (e) => {
     if (!isText(e.target)) return;
     engaged = true;
@@ -139,13 +162,21 @@ export function mountRest(on, say = (k, fb) => fb) {
   };
   // the field lost the focus: to a button in the dock (or by the tap that started there) — the card stays open; to the
   // outside — the card rests, unless the field holds something
+  // A tap in the dock a moment ago holds the card, but only for that moment: the check is made again when the window is over,
+  // or a tap on an empty spot of the card (the field loses the focus to nothing) would keep it open until a tap outside the dock
+  let settling = null;
+  const settle = () => {
+    settling = null;
+    if (inDock(document.activeElement)) return;
+    const left = HELD - (performance.now() - downAt);
+    if (left > 0) { settling = setTimeout(settle, left + 1); return; }
+    engaged = false;
+    apply();
+  };
   const focusout = (e) => {
     if (!isText(e.target)) return;
-    setTimeout(() => {
-      if (inDock(document.activeElement) || performance.now() - downAt < HELD) return;
-      engaged = false;
-      apply();
-    }, 0);
+    clearTimeout(settling);
+    settling = setTimeout(settle, 0);
   };
   // a tap outside the dock while the field has no focus any more (the model menu was used, the camera pressed): the card rests
   const pointerdown = (e) => {
@@ -161,16 +192,17 @@ export function mountRest(on, say = (k, fb) => fb) {
     document.addEventListener("focusin", focusin, true);
     document.addEventListener("focusout", focusout, true);
     document.addEventListener("pointerdown", pointerdown, true);
-    document.addEventListener("input", apply, true);
+    document.addEventListener("input", typed, true);
     narrow?.addEventListener?.("change", apply);
   };
   const unbind = () => {
+    clearTimeout(settling); settling = null;
     if (!bound) return;
     bound = false;
     document.removeEventListener("focusin", focusin, true);
     document.removeEventListener("focusout", focusout, true);
     document.removeEventListener("pointerdown", pointerdown, true);
-    document.removeEventListener("input", apply, true);
+    document.removeEventListener("input", typed, true);
     narrow?.removeEventListener?.("change", apply);
   };
 
@@ -187,6 +219,8 @@ export function mountRest(on, say = (k, fb) => fb) {
     unbind();
     engaged = false;
     last = null;
+    follow(null);
+    if (frame) { cancelAnimationFrame(frame); frame = 0; }
     for (const d of document.querySelectorAll(".dock-inner.clean-rest")) {
       d.classList.remove("clean-rest");
       fitText(field(d), false);

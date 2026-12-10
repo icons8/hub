@@ -4787,7 +4787,7 @@
  "web.clean.counts": "Counts in the list",
  "web.clean.counts_hint": "Numbers on the All and Now filters and next to group names",
  "web.clean.detail": "Detailed session list",
- "web.clean.detail_hint": "The start of the last message under the name, the time on the right",
+ "web.clean.detail_hint": "The start of the last message under the name, the time on the right. On a phone it is always on",
  "web.clean.find": "Find…",
  "web.clean.finish_item": "Finish and sleep",
  "web.clean.finish_ok": "Finish",

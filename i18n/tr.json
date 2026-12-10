@@ -5265,7 +5265,7 @@
  "web.clean.counts": "Listedeki sayaçlar",
  "web.clean.counts_hint": "“Tümü” ve “Şimdi” filtrelerinde ve grup adlarının yanında sayılar",
  "web.clean.detail": "Ayrıntılı oturum listesi",
- "web.clean.detail_hint": "Adın altında son mesajın başı, sağda saat",
+ "web.clean.detail_hint": "Adın altında son mesajın başı, sağda saat. Telefonda her zaman açık",
  "web.clean.find": "Bul…",
  "web.clean.finish_item": "Bitir ve uyut",
  "web.clean.finish_ok": "Bitir",

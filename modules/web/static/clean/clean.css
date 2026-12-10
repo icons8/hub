@@ -1365,18 +1365,6 @@ html.th-clean .btn.round:is(.attach, .mic) .icon { width: 16px; height: 16px; }
    red one does not make the row taller than 32 (36 on a phone, below) */
 html.th-clean .composer .bar > .btn.round.dictate { box-sizing: border-box; width: 32px; min-width: 0; height: 32px; min-height: 0; padding: 0; border: 0; border-radius: 8px; }
 html.th-clean .composer .bar > .btn.round.dictate .icon { width: 16px; height: 16px; }
-/* plugin buttons in the input field (slot composer.tools): like the mic — 32, radius 8, a 16 icon; the core puts their total width in --tools-w
-   on .dock-inner, and the status line (model, effort) makes room for them */
-html.th-clean .slot-composer-tools .btn.round { box-sizing: border-box; min-width: 0; height: 32px; min-height: 0; border: 0; border-radius: 8px; background: none; }
-@media (hover: hover) and (pointer: fine) {
-  html.th-clean .slot-composer-tools .btn.round:hover { background: var(--c-fill); }
-}
-/* only a button that holds nothing but an icon is a 32 px square; a button with text (a dot and a timer) keeps its own width and colour */
-html.th-clean .slot-composer-tools .btn.round:has(> :is(svg, .icon):only-child) { width: 32px; padding: 0; color: var(--muted-foreground); }
-@media (hover: hover) and (pointer: fine) {
-  html.th-clean .slot-composer-tools .btn.round:has(> :is(svg, .icon):only-child):hover { color: var(--c-t1); }
-}
-html.th-clean .slot-composer-tools .btn.round > :is(svg, .icon) { width: 16px; height: 16px; }
 html.th-clean .btn.round.send { width: 32px; height: 32px; background: var(--foreground); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .btn.round.send:hover { background: color-mix(in oklch, var(--foreground) 85%, var(--background)); }
@@ -1654,12 +1642,8 @@ html.th-clean .dock-inner form.composer:not(.rec) .bar:not(.reply-bar) > :is(.mi
 /* the camera sits between the plugin buttons and the mic (absolutely, over the row): the row leaves it room — a button plus 8 on each side */
 html.th-clean .dock-inner:has(.vf-slot) form.composer:not(.rec) .bar:not(.reply-bar) > :is(.mic, .send) { margin-inline-start: calc(var(--row, 32px) + 8px); }
 html.th-clean .dock-inner.clean-up form.composer:not(.rec) .bar:not(.reply-bar) { flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }
-html.th-clean .dock-inner.clean-up form.composer:not(.rec) .bar:not(.reply-bar) > .slot-composer-tools { order: 1; margin-bottom: 8px; }
 html.th-clean .dock-inner.clean-up form.composer:not(.rec) .bar:not(.reply-bar)::after { content: ""; order: 2; flex: 0 0 100%; height: 0; }
 html.th-clean .dock-inner.clean-up form.composer:not(.rec) .bar:not(.reply-bar) > :is(.mic, .send) { order: 3; }
-/* a recording (voice or video) is on: no room for plugin buttons in the row — same as for the model and effort */
-html.th-clean .composer.rec .bar > .slot-composer-tools { display: none !important; }
-html.th-clean .dock-inner:has(.vf-btn:is(.vf-count, .vf-rec, .vf-work)) form.composer .bar > .slot-composer-tools { display: none !important; }   /* !important: a slot may carry its own display in style */
 @supports (anchor-name: --a) {
   html.th-clean .dock-inner .status > .stat-eff, html.th-clean .dock-inner .status > .stat-par + .stat-mod { display: block; }
   /* on a touch screen the core stretches the button with negative margins (−12 −8): it reached over "+" and the neighbours — the
@@ -2021,8 +2005,7 @@ html.th-clean .pal-reset:disabled { display: none; }
   html.th-clean .row.mine > .b { width: auto; max-width: 88%; }
   html.th-clean .btn.round.send, html.th-clean .btn.round.quiet:is(.attach, .mic), html.th-clean .composer .bar > .btn.round.mic, html.th-clean .composer .bar > .btn.round.dictate { width: 36px; height: 36px; }
   html.th-clean .btn.round.send::after { content: ""; position: absolute; inset: -4px; border-radius: 9999px; }   /* tap target 44 */
-  html.th-clean .vf-slot > .btn.round, html.th-clean .slot-composer-tools .btn.round:has(> :is(svg, .icon):only-child) { width: 36px; height: 36px; }
-  html.th-clean .slot-composer-tools .btn.round { height: 36px; }
+  html.th-clean .vf-slot > .btn.round { width: 36px; height: 36px; }
   /* the folder name stays in the tab on the right, as the path does on a computer (the tab of a session without a conversation
      size yet was an empty gray strip); a long name is cut with "…", the size keeps its width. The model words are hidden
      narrow — without a folder or a size the tab is not drawn */
@@ -3533,8 +3516,7 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
 @supports (anchor-name: --a) {
 @media (max-width: 760px) {
   html.th-clean.in-app .dock-inner.clean-rest > .status > :is(.stat-left, .stat-par, .stat-spec, .stat-mod, .stat-eff),
-  html.th-clean.in-app .dock-inner.clean-rest > .slot-host.composer,
-  html.th-clean.in-app .dock-inner.clean-rest form.composer > .bar > .slot-composer-tools { display: none !important; }   /* !important: fit.js and plugin slots set display themselves */
+  html.th-clean.in-app .dock-inner.clean-rest > .slot-host.composer { display: none !important; }   /* !important: fit.js and plugin slots set display themselves */
   /* the text 8 from «+» and 8 before the nearest button on its right (rest.js measures it: the mic, or the mic and a dictation
      mic beside it); the row is the buttons' height whatever the field's own line height */
   html.th-clean.in-app .dock-inner.clean-rest form.composer:not(.rec) > .prompt { box-sizing: border-box; height: var(--row, 36px); padding-block: 0; padding-inline: 40px var(--rest-end, 44px) !important;
