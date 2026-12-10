@@ -29555,9 +29555,10 @@ class CleanTheme(PageInChrome):
         self.check_the_time_of_a_row_is_relative([{"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, self.CLEAN, self.go("#/sessions")])
 
     def test_on_a_phone_a_row_is_two_lines_with_its_time_and_status_on_one_line_and_executors_in_a_touch_plate(self):
-        # owner decision (09.12, mobile mockup, point 5): a row is 64, the face 40, the name with the time at its end, the start of the
-        # last reply under it, the status at the end of that line, the executors in a 28 plate with a 44 touch; the list is the detailed
-        # one on a phone whatever the "Detailed session list" option says. The height stands on the core's own attributes
+        # owner decision (09.12, mobile mockup, point 5; the right column 10.12, variant 5B): a row is 64, the face 40, the name with the
+        # time at its end, the start of the last reply under it, the status and the executors in a 20 high plate on the end of that line
+        # (a 44 touch); the list is the detailed one on a phone whatever the "Detailed session list" option says. The height stands on
+        # the core's own attributes
         self.rows_stand()
         probe = ("(() => { const prev = document.querySelector('#list li[data-s=fresh] > .srow > .txt').dataset.cleanPrev || '';"
                  " const rows = [...document.querySelectorAll('#list li[data-s] > .srow')], one = (s) => document.querySelector(s);"
@@ -29565,26 +29566,119 @@ class CleanTheme(PageInChrome):
                  " const stripped = rows.map((r) => { const d = r.dataset.cleanD, c = r.dataset.cleanTwo; delete r.dataset.cleanD; delete r.dataset.cleanTwo;"
                  " const h = r.getBoundingClientRect().height; r.dataset.cleanD = d || ''; if (c) r.dataset.cleanTwo = c; return h; });"
                  " const tr = tog.getBoundingClientRect(), rr = row.getBoundingClientRect(), face = getComputedStyle(row.querySelector(':scope > .txt'), '::before');"
-                 " const mark = row.querySelector(':scope > .dot, :scope > .tag, :scope > .glyph:not([data-s=\"idle\"]):not([data-s=\"dialog\"])');"
                  " const ago = getComputedStyle(row, '::before');"
                  " return JSON.stringify({ detail: document.documentElement.classList.contains('th-clean-detail'), heights: stripped.map(Math.round),"
                  " tog: [Math.round(tr.height), Math.round(rr.right - tr.right), getComputedStyle(tog, '::after').inset], face: [face.width, face.height],"
-                 " end: getComputedStyle(row).paddingRight, agoEnd: ago.insetInlineEnd, agoPos: ago.position,"
-                 " markEnd: mark ? Math.round(rr.right - mark.getBoundingClientRect().right) : null, prev: prev }); })()")
+                 " end: getComputedStyle(row).paddingRight, agoEnd: ago.insetInlineEnd, agoPos: ago.position, prev: prev }); })()")
         got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, self.CLEAN, self.go("#/sessions"),
                         {"until": "document.querySelectorAll('#list li[data-s] > .srow[data-clean-d]').length > 3 && !!document.querySelector('#list li.has-forks')", "ms": 8000},
                         {"sleep": 500}, {"eval": probe}, {"touch": False})
         d = json.loads(got[-2]["eval"])
         self.assertTrue(d["detail"], d)
         self.assertTrue(all(h >= 64 for h in d["heights"]), d)   # no data-clean-* on the row: still 64
-        self.assertEqual(d["tog"][0], 28, d)
+        self.assertEqual(d["tog"][0], 20, d)
         self.assertEqual(d["tog"][1], 8, d)
-        self.assertEqual(d["tog"][2], "-8px", d)   # 28 + 8 + 8: a 44 touch
+        self.assertEqual(d["tog"][2], "-12px -8px", d)   # 20 + 12 + 12: a 44 touch
         self.assertEqual([round(float(x.removesuffix("px"))) for x in d["face"]], [40, 40], d)
-        self.assertEqual((d["end"], d["agoEnd"], d["agoPos"]), ("84px", "84px", "absolute"), d)
-        if d["markEnd"] is not None:
-            self.assertEqual(d["markEnd"], 84, d)   # the status stands on the time's edge
+        self.assertEqual((d["end"], d["agoEnd"], d["agoPos"]), ("8px", "8px", "absolute"), d)   # 8 of the row and 8 of the list: 16 from the screen
         self.assertTrue(d["prev"], d)
+
+    
+
+    def right_column_stand(self):
+        """Rows whose right column holds the time, a counter and the executors plate at once ("maps", the counter "3"), a counter of
+        more than 99 and a plate ("many"), a long last reply with nothing at its end ("wordy"), and an executor under an agent."""
+        words = "The northern detour is planned in full: every stop, every fuel point and the night in the mountain hut, as you wrote. " * 3
+        for n in ("maps", "many", "wordy"):
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True, role="agent", about=n)
+            self.ev("session.started", n, session_id=f"s-{n}")
+            e = self.j.append("message.received", None, {"to": n, "text": "go", "channel": "web", "owner": True})
+            self.ev("turn.started", n, marker=f"m{e['seq']}", prompt_head="go")
+            self.ev("session.said", n, text=words)
+            self.ev("turn.result", n, text=words)
+            self.ev("turn.stopped", n)
+        for n, by in (("maps-x", "maps"), ("many-x", "many")):
+            self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", channel="cli", owner=True, executor=True, raised_by=by)
+            self.ev("session.started", n, session_id=f"s-{n}")
+            self.ev("turn.started", n, marker=None, prompt_head="long work")
+        for n, count in (("maps", 3), ("many", 120)):
+            self.ev("permission.requested", n, request_id=f"q-{n}", tool="AskUserQuestion", input={"questions": [
+                {"question": f"Question {i}?", "header": f"Q{i}", "multiSelect": False, "options": [{"label": "A", "description": ""}, {"label": "B", "description": ""}]}
+                for i in range(count)]})
+        self.core_decides()
+
+    RIGHT_COLUMN = (
+        "(() => { const vw = innerWidth, R = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom]; };"
+        " return JSON.stringify({ vw, rows: [...document.querySelectorAll('#list li[data-s] > .srow:not(.nav)')].map((r) => {"
+        " const li = r.parentElement, t = li.querySelector(':scope > .fork-toggle'), txt = r.querySelector(':scope > .txt'),"
+        " m = r.querySelector(':scope > .tag, :scope > .dot, :scope > .glyph:not([data-s=\"idle\"]):not([data-s=\"dialog\"])'),"
+        " ago = getComputedStyle(r, '::before'), prev = getComputedStyle(txt, '::after');"
+        " return { name: li.dataset.s, row: R(r), plate: t && R(t), plateH: t && t.getBoundingClientRect().height, touch: t && getComputedStyle(t, '::after').inset,"
+        " mark: m && R(m), n: m && m.dataset.n || null, agoRight: ago.right, agoTop: ago.top, agoLine: ago.lineHeight, agoText: r.dataset.cleanAgo,"
+        " txt: R(txt), prevText: txt.dataset.cleanPrev || '', prevEnd: prev.marginRight }; }) }); })()")
+
+    def check_the_right_column_of_a_row_stands_on_one_edge(self, width):
+        self.right_column_stand()
+        got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"}, self.CLEAN, self.go("#/sessions"),
+                        {"until": "document.querySelectorAll('#list li[data-s] > .srow[data-clean-d]').length > 2 && !!document.querySelector('#list li.has-forks')", "ms": 8000},
+                        {"sleep": 800}, {"eval": self.RIGHT_COLUMN}, {"touch": False})
+        d = json.loads(got[-2]["eval"])
+        vw, rows = d["vw"], {r["name"]: r for r in d["rows"]}
+        self.assertEqual(vw, width, d)
+        for name in ("maps", "many", "wordy"):
+            self.assertIn(name, rows, rows.keys())
+        for name, r in rows.items():
+            with self.subTest(row=name, width=width):
+                self.assertEqual(round(vw - r["row"][1]), 8, r)   # the list's own 8
+                self.assertEqual((r["agoRight"], r["agoTop"]), ("8px", "10px"), r)   # the time: the row's end, the name's line: 16 from the screen
+                right = []   # what stands on the second line, from its left edge
+                if r["plate"]:
+                    self.assertEqual(round(vw - r["plate"][1], 1), 16, r)
+                    self.assertEqual(round(r["plateH"]), 20, r)
+                    self.assertEqual(r["touch"], "-12px -8px", r)
+                    right.append(r["plate"])
+                if r["mark"]:
+                    if r["plate"]:
+                        self.assertEqual(round(r["plate"][0] - r["mark"][1], 1), 8, r)   # the status stands beside the plate
+                    else:
+                        self.assertEqual(round(vw - r["mark"][1], 1), 16, r)
+                    right.append(r["mark"])
+                    self.assertEqual(round(r["mark"][3] - r["mark"][2]), 20, r)
+                for box in right:   # the time is above both: its line (10 + the line) ends before the second line's marks begin
+                    self.assertLessEqual(r["row"][2] + 10 + float(r["agoLine"].removesuffix("px")), box[2] + 0.5, r)
+                if right and r["prevText"]:   # the preview stops short of the leftmost sign by 8 or more
+                    preview_end = r["txt"][1] - float(r["prevEnd"].removesuffix("px"))
+                    self.assertLessEqual(preview_end, min(b[0] for b in right) - 8, r)
+        # the three signs at once, and the counters: "3", then more than 99 shortens to "99+" and still leaves the preview its room
+        self.assertTrue(rows["maps"]["plate"] and rows["maps"]["mark"] and rows["maps"]["agoText"], rows["maps"])
+        self.assertEqual(rows["maps"]["n"], "3", rows["maps"])
+        self.assertEqual(rows["many"]["n"], "99+", rows["many"])
+        self.assertGreater(rows["many"]["mark"][1] - rows["many"]["mark"][0], 24, rows["many"])   # wider than a one-digit pill: the preview measured it
+        self.assertIsNone(rows["wordy"]["plate"], rows["wordy"])   # a long reply and the unread dot only: the dot is on the edge, the line stops before it
+        self.assertEqual(round(vw - rows["wordy"]["mark"][1], 1), 16, rows["wordy"])
+
+    def test_on_a_phone_the_time_the_status_and_the_plate_stand_on_one_right_edge_16_from_the_screen(self):
+        # variant 5B of the owner (10.12, q781585): the time on the name's line, the status and the executors plate "N ›" one under the other
+        # at the end of the second line, every one on the same edge; the preview stops before them, whatever the width of the counter
+        self.check_the_right_column_of_a_row_stands_on_one_edge(390)
+
+    def test_on_the_narrowest_phone_the_right_column_still_leaves_the_preview_its_room(self):
+        self.check_the_right_column_of_a_row_stands_on_one_edge(320)
+
+    def test_on_a_computer_the_rows_keep_the_old_right_column_and_a_big_counter_its_number(self):
+        # the right column is the phone's: nothing of it reaches a computer (no measured widths, no "99+")
+        self.right_column_stand()
+        got = self.page({"local": {"hub.theme": '{"id":"core:clean-light"}', "hub.opt.core:clean": '{"detail":true}'}}, self.go("#/sessions"),
+                        {"until": "document.documentElement.classList.contains('th-clean-detail') && document.querySelectorAll('#list li[data-s] > .srow[data-clean-d]').length > 2"},
+                        {"sleep": 800},
+                        {"eval": "JSON.stringify([innerWidth, [...document.querySelectorAll('#list .srow')].filter((r) => r.style.getPropertyValue('--clean-plate-w') || r.style.getPropertyValue('--clean-mark-w')).length,"
+                                 " [...document.querySelectorAll('#list .srow > .tag')].map((t) => t.dataset.n), Math.round(document.querySelector('#list li.has-forks > .fork-toggle').getBoundingClientRect().height)])"})
+        width, measured, counters, plate = json.loads(got[-1]["eval"])
+        self.assertGreater(width, 761)
+        self.assertEqual(measured, 0)
+        self.assertIn("120", counters)   # not shortened: the computer's counter has room
+        self.assertNotIn("99+", counters)
+        self.assertLess(plate, 20)   # the computer's plate is the line's 16, not the phone's 20
 
     def test_the_list_scroll_bar_sits_on_the_panels_edge_and_the_rows_keep_the_same_margin_on_both_sides(self):
         # the scroll bar was 12 inside the panel (its padding) with the rows 12 further in: it hung in the air. The list reaches the edge
