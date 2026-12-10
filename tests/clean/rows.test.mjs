@@ -82,6 +82,36 @@ test("the detailed rows of a phone and of a computer share no gap: at every widt
   assert.match(js, /matchMedia\("\(max-width: 760px\)"\)/, "the page's phone is the other side of the same query");
 });
 
+// the selectors of the rules that no @media gates: comments, strings and url(...) are cut out first, so a "}" or a ";" inside a value
+// does not split the sheet; any at-rule but @media is looked through
+const ungated = (text) => {
+  const src = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""').replace(/url\([^)]*\)/g, "url()");
+  const out = [], stack = [];
+  let from = 0;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "{") {
+      const head = src.slice(from, i).trim();
+      if (!head.startsWith("@") && !stack.includes("media")) out.push(head);
+      stack.push(head.startsWith("@media") ? "media" : "other"); from = i + 1;
+    } else if (c === "}") { stack.pop(); from = i + 1; } else if (c === ";") from = i + 1;
+  }
+  return out;
+};
+
+test("a rule of the detailed list outside every @media applies to the phone and the computer alike: only the known shared ones", () => {
+  // the sheet reader itself: a rule outside @media is found, one inside is not, and a "}" or ";" in a value does not move the edge
+  const sample = '.a { content: "}"; background: url(data:image/svg+xml;utf8,<svg/>); }\n@media (max-width: 760px) { .in { top: 0; } }\n.out { top: 1px; }\n@supports (x: y) { .sup { top: 2px; } }';
+  assert.deepEqual(ungated(sample), [".a", ".out", ".sup"]);
+  // what the two sides of the media query leave to both: the variables of the avatar sizes (the phone's block sets its own over them)
+  const shared = ungated(css).filter((sel) => /th-clean-detail/.test(sel) && /#list|\.srow|\.forks|\.sgroup/.test(sel));
+  assert.deepEqual(shared, [
+    "html.th-clean.th-clean-detail.th-clean-av #list .srow[data-clean-k]",
+    "html.th-clean.th-clean-detail.th-clean-av #list .forks .srow[data-clean-k]",
+    "html.th-clean.th-clean-detail.th-clean-av #list .bus-srow",
+  ], "a new rule of the detailed list goes into the phone's block or the computer's @media; if it is meant for both, add it here");
+});
+
 test("the room for the time is the measured width of its text in the time's own font, with a probe in the stylesheet", () => {
   assert.match(js, /agoWidth\(d\.ago\)/);
   assert.doesNotMatch(js, /d\.ago\.length \* 7/);
