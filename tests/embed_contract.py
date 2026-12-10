@@ -98,17 +98,22 @@ class Stats(_Slot):
 
 
 class CodexPool(_Slot):
-    def test_no_provider_no_pool(self):
+    def test_no_module_no_rows(self):
+        # no module declares codex.list: no rows (an embed may run the pool itself — then an empty one), not silent; an
+        # add gives a folder or the reason there is none
         class Mods:
             def declared(self, point):
                 return []
-        pool = self.module.Pool(self.folder(), Mods(), lambda: {}, lambda: 0, log=lambda line: None)
-        self.assertIsNone(pool.listing())
-        self.assertEqual(pool.names()[0], None)
-        self.assertIs(pool.silent(), False)
-        name, why = pool.add()
-        self.assertIsNone(name)
-        self.assertIsInstance(why, str)
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": self.folder()}):
+            pool = self.module.Pool(self.folder(), Mods(), lambda: {}, lambda: 0, log=lambda line: None)
+            got = pool.listing()
+            self.assertTrue(got is None or got["on"] is False and got["profiles"] == [], got)
+            self.assertEqual(pool.names()[0], None)
+            self.assertIs(pool.silent(), False)
+            name, got = pool.add()
+            self.assertTrue(name is None and isinstance(got, str) or isinstance(name, str) and os.path.isabs(got),
+                            (name, got))
 
     def test_a_malformed_list_is_refused(self):
         with self.assertRaises(self.module.BadAnswer):

@@ -134,11 +134,28 @@ attaches to each session's next message only what it has not seen yet; the page 
   said "Text size" twice in a row. The line opens a screen of its own with the three steps as rows (a sample "Aa" at the
   step's size, the name, a mark on the chosen one) — the same rows as the themes — and its back arrow leads to Look. A wide
   window is unchanged (the group with the three buttons). Nothing to enable: reload the page — thanks: @kalimullin (PR #114)
+- "To the latest" no longer throws you back up: when you had already scrolled into the last long answer on your own, the
+  button led to the first lines of that answer — up, away from where you were reading — and on a phone, where an answer is
+  many screens, it looked as if the button did nothing. Now, past the start of the last answer, it takes you to the end of
+  the feed; from above it still leads to the start of that answer. Nothing to enable: reload the page
+- A hub of the team build on Codex: "Settings → Accounts → Add a Codex account" and `hub codex add` work — before they
+  answered "no Codex pool module", because no module ran the pool. The pool is built in now: "Add" gives a new account a
+  folder of its own and shows the sign-in code; once two accounts are signed in, sessions that hit a Codex limit move to a
+  free account after their turn, and a turn the limit cut continues there at once. The accounts are kept in
+  `codex-accounts.json` next to hub.json; `hub codex status` lists them, `hub codex use|remove <account>` picks or drops one.
+  A second account added after the first now shows in the list as soon as its sign-in ends (it took up to a minute).
+  Nothing to enable: update and restart the hub (`hub restart`), then "Add a Codex account"
+- Clean, a session row on a phone: the right column stands on one edge, 16 from the screen. The time is at the top right; under it
+  the status mark and the executors plate "N ›" are on one line, 8 apart, and the start of the last reply stops short of both
+  (before, the time and the status stood on a reserved slot and a long name or a three-digit counter ran into them). A counter
+  above 99 reads "99+" on a phone. A computer and Classic are unchanged. Nothing to enable: reload the page — thanks: @kalimullin (PR #119)
 - The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
-  chips under it. On a phone with two hubs or more, the hub's name with ▾ heads the list in place of the app's own strip and
-  opens the app's menu of hubs and "Add a hub" (iOS 17.4 and later; Android with the WebView's message listener); "Hubs" in
-  ☰ stays. With one hub nothing is added: the list and ☰ "Hubs" are as before. With an older hub or app the strip stays as
-  it was; a browser sees nothing new. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #99)
+  chips under it. The list is headed by one row: the hub's name with ▾ (it opens the app's menu of hubs and "Add a hub", with
+  one hub too), the account's limits and the ☰, whose menu opens as a sheet from below; the app's own strip and the list's
+  bottom row are gone. On a narrow screen the name keeps about 7 characters and "…", then the freest limit windows give
+  way; the busiest one stays. "Hubs" in ☰ stays. This needs the app with the page's channel (iOS 17.4 and later; Android
+  with the WebView's message listener); with an older hub or app everything stays as it was, and a browser sees nothing new.
+  Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #99)
 
 ### For sessions
 - `hub layout move|ungroup|reset` change the owner's groups: the hub does it only in a turn on his message (the page's

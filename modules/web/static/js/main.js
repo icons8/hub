@@ -819,7 +819,10 @@ const jumper = jumpDown(() => {
   // to the start of the last answer below the mark: its byline at the top of the window; an answer shorter than the window — then the end of the feed
   const last = lastNew(f);
   const fr = f.getBoundingClientRect(), top = last ? last.getBoundingClientRect().top - fr.top + f.scrollTop - 16 : null;   // 16 — --space-4
-  if (top == null || f.scrollHeight - top <= f.clientHeight) {
+  // a reader who has already scrolled into that answer (its start is at or above the top of the window) is not thrown back up
+  // to its first lines: on a phone a long answer is many screens, and the button that moved the wrong way "did not work"
+  const inside = top != null && top <= f.scrollTop + 8;
+  if (top == null || inside || f.scrollHeight - top <= f.clientHeight) {
     stickToEnd(f, name);
     setScroll(f, f.scrollHeight);
   } else {
@@ -830,7 +833,7 @@ const jumper = jumpDown(() => {
   }
   // the highlight is put on the row on the page: the next snapshot draws it anew (mergeFeed does not keep it), as the
   // build draws "arrive" only while it lasts
-  if (last) { jump.arrive = last.dataset.key; jump.arriveAt = Date.now(); last.classList.add("arrive"); last.__built = null; }
+  if (last && !inside) { jump.arrive = last.dataset.key; jump.arriveAt = Date.now(); last.classList.add("arrive"); last.__built = null; }
   if (m) m.ack = m.count;
   syncNew(f, name);
 });
