@@ -155,10 +155,9 @@ class HubWindow(
      * its own ☰ menu (it says so by the class app-switch, set for a window with the mark in its User-Agent). An earlier hub's
      * page, without that item, keeps the strip: the way to the list is never taken away. Nor, whatever the number of hubs,
      * when the page heads its list with its own switcher that opens the window's menu (pageSwitches: meta hub-app-switcher
-     * "page" and the message listener its button sends over).
+     * "page" and the message listener its button sends over). PageProbe.steps decides it from the page's answer.
      */
-    private fun stripFor(pageHasHubs: Boolean, pageSwitches: Boolean) {
-        val gone = pageSwitches || (pageHasHubs && hub.hubs.size <= 1)
+    private fun stripFor(gone: Boolean) {
         strip.visibility = if (gone) View.GONE else View.VISIBLE
         web.layoutParams = (web.layoutParams as FrameLayout.LayoutParams).apply { topMargin = if (gone) 0 else dp(SWITCHER_DP) }
     }
@@ -365,20 +364,19 @@ class HubWindow(
         // the page is there when its own document finished with its styles in (not a page the proxy answered with an
         // error, not a blank one): the loading screen goes
         override fun onPageFinished(view: WebView, url: String) {
-            if (loading.stage != LoadingView.Stage.LOADING) return
             if (origin(url) != origin(hub.web)) {
                 // a hub by address: its sign-in page is another origin (Cloudflare Access): the window shows it
-                if (hub.direct) loading.ready()
+                if (hub.direct && loading.stage == LoadingView.Stage.LOADING) loading.ready()
                 return
             }
-            // "Hubs" in ☰ (class app-switch) and its own switcher of hubs (meta hub-app-switcher "page") decide the strip
+            // "Hubs" in ☰ (class app-switch) and its own switcher of hubs (meta hub-app-switcher "page") decide the strip —
+            // for every document of the hub, also one that comes after a sign-in the window already shows (PageProbe)
             view.evaluateJavascript("document.styleSheets.length + ',' + document.documentElement.classList.contains('app-switch') + ',' + " +
                 "((document.querySelector('meta[name=hub-app-switcher]') || {}).content || '')") { v ->
-                val seen = v?.trim('"')?.split(',') ?: emptyList()
-                if ((seen.getOrNull(0)?.toIntOrNull() ?: 0) > 0 && loading.stage == LoadingView.Stage.LOADING) {
-                    // without the message listener the page has no button (no channel to the app): only "Hubs" counts
-                    stripFor(seen.getOrNull(1) == "true",
-                        seen.getOrNull(2) == "page" && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+                val steps = PageProbe.steps(v, loading.stage == LoadingView.Stage.LOADING, hub.hubs.size,
+                    WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+                steps.strip?.let { stripFor(it) }
+                if (steps.waits) {
                     loading.waitingState()
                     waitForState(view, SystemClock.elapsedRealtime())
                 }
