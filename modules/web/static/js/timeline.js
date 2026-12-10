@@ -18,8 +18,9 @@ const current = (name, t, snap = S.snap) => !!t && t.key === identity(snap, name
 function discard(name, snap = S.snap) {
   const t = tl[name];
   delete tl[name];
-  // a session that is gone takes its plates' wait with it; a restarted open one keeps counting: it is the same wait for its feed
-  if (!identity(snap, name)) feedSkeletonDone(name);
+  // the wait of the plates goes with a session that is gone and with one that is not on screen (its next open counts 300 ms anew);
+  // a restarted chat that is open keeps counting: it is the same wait for its feed
+  if (!identity(snap, name) || !shown(name)) feedSkeletonDone(name);
   if (t) { clearTimeout(t.timer); t.cancel?.(); }
 }
 

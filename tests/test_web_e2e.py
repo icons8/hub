@@ -30596,6 +30596,8 @@ class CleanTheme(PageInChrome):
         # do not start their 300 ms over; a session that is gone takes its wait with it
         self.ev("session.requested", "quiet", session_id="s-quiet", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "quiet", session_id="s-quiet")
+        self.ev("session.requested", "other", session_id="s-other-1", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "other", session_id="s-other-1")
         probe = ("window.__out = null; window.__now = 1000; performance.now = () => window.__now;"
                  " Promise.all([import('/static/js/state.js'), import('/static/js/skeleton.js'), import('/static/js/timeline.js')]).then(([m, sk, tl]) => {"
                  " const snap = () => structuredClone(m.S.snap); const phase = () => sk.feedSkeleton('quiet').querySelector('.sk-shine').style.animationDelay;"
@@ -30604,16 +30606,23 @@ class CleanTheme(PageInChrome):
                  " tl.adopt(restarted); const kept = phase();"                       # a new conversation, the same wait
                  " tl.sync('quiet'); const gone = snap(); gone.sessions = gone.sessions.filter((s) => s.name !== 'quiet');"
                  " tl.adopt(gone); window.__now = 3000; const forgot = phase();"    # the session is gone, a new wait begins at 3000
-                 " window.__out = [first, kept, forgot]; }); 1")
+                 # a restarted chat that is not on screen forgets its wait too: opened later it counts its 300 ms anew
+                 " window.__now = 4000; sk.feedSkeletonDone('other'); const o1 = sk.feedSkeleton('other').querySelector('.sk-shine').style.animationDelay;"
+                 " tl.sync('other'); window.__now = 5000; const away = snap(); away.sessions.find((s) => s.name === 'other').session_id = 's-other-2';"
+                 " tl.adopt(away); const o2 = sk.feedSkeleton('other').querySelector('.sk-shine').style.animationDelay;"
+                 " window.__out = [first, kept, forgot, o1, o2]; }); 1")
         got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
                         {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
                         {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.SK_PHONE + ";" + self.SK_HOLD},
                         {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 8000},
-                        {"eval": "(location.hash = '#/s/quiet', 1)"}, {"until": "!!document.querySelector('main .sk-feed')", "ms": 8000},
+                        {"eval": "import('/static/js/state.js').then((m) => { window.__S = m.S; }); (location.hash = '#/s/quiet', 1)"},
+                        # the chat of `quiet` is the one on screen (the hub's own plates are there before it)
+                        {"until": "window.__S?.cur?.name === 'quiet' && !!document.querySelector('main .sk-feed')", "ms": 8000},
                         {"eval": probe}, {"until": "!!window.__out", "ms": 10000}, {"eval": "window.__out"},
                         {"eval": "window.__release(), 1"}, {"touch": False})
-        first, kept, forgot = got[-3]["eval"]
+        first, kept, forgot, was, away = got[-3]["eval"]
         self.assertEqual((first, kept, forgot), ("0ms", "-1000ms", "0ms"))
+        self.assertEqual((was, away), ("0ms", "0ms"), "a chat off screen kept its wait over a restart")
 
     def test_the_phone_lists_band_stands_still_while_there_is_no_hub(self):
         # "Connecting to the hub…" is shown: nothing is being waited for, so nothing sweeps over the plates
