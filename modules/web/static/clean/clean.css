@@ -2403,16 +2403,16 @@ html.th-clean form.composer > p.error-text[data-clean-kind="ok"]::before { backg
   -webkit-mask-image: url("check.svg"); mask-image: url("check.svg"); }
 html.th-clean form.composer > p.error-text > span { flex: 1 1 auto; min-width: 0; }
 html.th-clean form.composer > p.error-text > :is(.btn, .linkbtn) { flex: none; box-sizing: border-box; min-height: calc(24px * var(--c-rel)); height: calc(24px * var(--c-rel));
-  padding: 4px 8px; border: 0; border-radius: 6px; background: var(--card); box-shadow: none; color: var(--c-t1); font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font);
+  padding: 4px 8px; border: 0; border-radius: 6px; background: var(--c-field-bg); box-shadow: none; color: var(--c-t1); font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font);
   text-decoration: none; }
 html.th-clean form.composer > p.error-text > :is(.btn.quiet, .linkbtn ~ .linkbtn) { background: none; color: var(--c-t2); }
 @media (hover: hover) and (pointer: fine) {
-  html.th-clean form.composer > p.error-text > :is(.btn, .linkbtn):hover { background: linear-gradient(var(--c-hover), var(--c-hover)), var(--card); color: var(--c-t1); }
+  html.th-clean form.composer > p.error-text > :is(.btn, .linkbtn):hover { background: linear-gradient(var(--c-hover), var(--c-hover)), var(--c-field-bg); color: var(--c-t1); }
   html.th-clean form.composer > p.error-text > :is(.btn.quiet, .linkbtn ~ .linkbtn):hover { background: var(--c-fill); }
 }
 /* a file dragged over the composer: dashes and the hover fill, no shadow and no accent colour */
 html.th-clean form.composer.dragging { padding: 11px; border: 1px dashed var(--c-line-strong); box-shadow: none;
-  background: linear-gradient(var(--c-hover), var(--c-hover)), var(--card); }
+  background: linear-gradient(var(--c-hover), var(--c-hover)), var(--c-field-bg); }
 /* a file just added: the focus frame for a moment, not the core's accent ring */
 html.th-clean form.composer.flash { box-shadow: 0 0 0 1px var(--c-line-strong), var(--c-field); }
 /* no composer (the session crashed or is closed): the reason in text size, grey */
