@@ -210,12 +210,51 @@ test("contrast of 4.5:1 at least: a destructive answer's words on the drawn aler
   assert.match(page, /\.android \.alert-yes\.danger \{ color: var\(--alert-danger\); \}/);
 });
 
-test("a hub's long name: the icon, the chevron and the tick sit with its first line, not the row's middle", () => {
+test("a hub's row: the name's first line sits in the icon's middle, the marks with it, a one-line row is even", () => {
   const page = fs.readFileSync(path.join(here, "..", "shell", "index.html"), "utf8");
-  assert.match(page, /\n {2}\.hubrow \{ align-items: flex-start;/, "the row's leading and trailing marks go to the top");
-  // iOS: a 20 px mark in the middle of the name's first 22 px line; Android: the 24 px tick on its 24 px line
-  assert.match(page, /\.hubrow > \.chev, \.hubrow > \.tick \{ margin-top: 1px; \}/);
-  assert.match(page, /\.android \.hubrow > \.tick \{ margin-top: 0; \}/);
+  // the px of a property in the one rule with this exact selector
+  const px = (selector, prop) => {
+    const rule = page.match(new RegExp(`\\n {2}${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`));
+    assert.ok(rule, `no rule ${selector}`);
+    const m = rule[1].match(new RegExp(`(?:^|[ ;])${prop}: (\\d+)px`));
+    assert.ok(m, `${selector} has no ${prop}`);
+    return Number(m[1]);
+  };
+  assert.match(page, /\n {2}\.hubrow \{ align-items: flex-start; min-height: 0;/, "the icon, not a fixed height, sets the row");
+  assert.match(page, /\n {2}\.android \.hubrow \{ min-height: 0;/);
+  const kinds = {
+    ios: { pad: px(".hubrow", "padding-block"), box: px(".hubrow > .hubbox", "padding-block"), line: 22,
+      icon: px(".hubicon, .picked", "width"), marks: [["chevron", 20], ["tick", px(".tick", "width")]],
+      markTop: px(".hubrow > .chev, .hubrow > .tick", "margin-top") },
+    android: { pad: px(".android .hubrow", "padding-block"), box: px(".android .hubrow > .hubbox", "padding-block"),
+      line: 24, icon: px(".android .hubicon, .android .picked", "width"),
+      marks: [["tick", px(".android .face > .tick", "width")]], markTop: px(".android .hubrow > .tick", "margin-top") },
+  };
+  assert.match(page, /\n {2}body \{[^}]*font: 17px\/22px/, "iOS: the 22 line");
+  assert.match(page, /\.android body \{ font-size: 16px; line-height: 24px; \}/, "Android: the 24 line");
+  for (const [os, k] of Object.entries(kinds)) {
+    for (const lines of [1, 2, 3]) {
+      // every child stands at the top (flex-start); the row is as tall as its tallest child
+      const text = k.box * 2 + lines * k.line;
+      const row = k.pad * 2 + Math.max(k.icon, text);
+      const iconMid = k.pad + k.icon / 2;
+      const firstLine = k.pad + k.box + k.line / 2;
+      assert.equal(firstLine, iconMid, `${os}, ${lines} line(s): the first line in the icon's middle`);
+      for (const [name, size] of k.marks) {
+        assert.equal(k.pad + k.markTop + size / 2, firstLine, `${os}, ${lines} line(s): the ${name} with the first line`);
+      }
+      const above = k.pad + k.box, below = row - above - lines * k.line;
+      if (lines === 1) {
+        assert.equal(above, below, `${os}: a one-line row is even above and below the name`);
+        assert.equal(row - k.pad * 2, k.icon, `${os}: a one-line row is as tall as its icon and its padding`);
+      } else {
+        assert.equal(below, above, `${os}, ${lines} lines: as much under the last line as over the first`);
+      }
+    }
+  }
+  // the design's heights: iOS 52 and Android 80 for a one-line row
+  assert.equal(kinds.ios.pad * 2 + kinds.ios.icon, 52);
+  assert.equal(kinds.android.pad * 2 + kinds.android.icon, 80);
 });
 
 test("the page scrolls, and the list fades out at its edges under a fixed veil of the page's color that takes no taps", () => {
@@ -232,5 +271,7 @@ test("the page scrolls, and the list fades out at its edges under a fixed veil o
   assert.match(page, /body::after \{ bottom: 0; height: calc\(env\(safe-area-inset-bottom\) \+ 32px\); background: linear-gradient\(transparent, var\(--bg\) 32px\); \}/,
     "32 px above the home indicator, solid under it");
   // the veil is in the page's stacking, so the dialogs and the sheet (showModal, the top layer) stay above it
-  assert.match(app, /d\.showModal\(\);[\s\S]*d\.showModal\(\);/);
+  const body = (name) => app.match(new RegExp(`\\nfunction ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}\\n`))[0];
+  assert.match(body("ask"), /const d = el\("dialog", \{ class: "alert"[\s\S]*\n {4}d\.showModal\(\);/, "the question and the dialog");
+  assert.match(body("whereSheet"), /const d = el\("dialog", \{ class: "sheet"[\s\S]*\n {2}d\.showModal\(\);/, "the sheet");
 });

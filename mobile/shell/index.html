@@ -80,9 +80,12 @@
   .group-note .where-link { margin: -12px 0; padding: 12px 0; font: inherit; color: var(--t1); }
 
   /* ---- a hub's row */
-  /* a long name wraps to 2-3 lines: the icon, the chevron and the tick stay with its first line, not the row's middle */
-  .hubrow { align-items: flex-start; touch-action: pan-y; transition: transform 250ms var(--ease); }
-  .hubrow > .chev, .hubrow > .tick { margin-top: 1px; }
+  /* the icon sets the row's height, the name's first line sits in its middle, the chevron and the tick in the middle of
+     that line: a one-line row is even above and below, a name wrapped to 2-3 lines keeps its marks with its first line.
+     iOS: the 32 icon, the 22 line, the 20 mark */
+  .hubrow { align-items: flex-start; min-height: 0; padding-block: 10px; touch-action: pan-y; transition: transform 250ms var(--ease); }
+  .hubrow > .hubbox { padding-block: 5px; }
+  .hubrow > .chev, .hubrow > .tick { margin-top: 6px; }
   .hubicon, .picked { width: 32px; height: 32px; border-radius: 8px; flex: none; }
   .hubbox { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .hub { overflow-wrap: anywhere; }
@@ -185,8 +188,10 @@
   .android .face.two { align-items: center; padding-block: 12px; padding-inline: 16px 24px; }
   .android .face.two .rowtext { gap: 2px; }
   .android .sub { font-size: 14px; }
-  .android .hubrow { min-height: 80px; padding-block: 16px; }
-  .android .hubrow > .tick { margin-top: 0; }
+  /* Android: the 40 icon, the 24 line, the 24 tick; the row 80 high, as M3's list item with an avatar */
+  .android .hubrow { min-height: 0; padding-block: 20px; }
+  .android .hubrow > .hubbox { padding-block: 8px; }
+  .android .hubrow > .tick { margin-top: 8px; }
   .android .hubicon, .android .picked { width: 40px; height: 40px; border-radius: 10px; }
   .android .path { font-size: 14px; line-height: 20px; }
   .android .group.hubs { padding-bottom: 8px; }
