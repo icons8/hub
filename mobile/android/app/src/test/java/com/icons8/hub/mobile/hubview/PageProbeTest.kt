@@ -8,15 +8,12 @@ class PageProbeTest {
     @Test
     fun aHubPageAfterASignInTheWindowAlreadyShowsStillDecidesTheStrip() {
         // a hub behind a sign-in on another origin: the window is ready (the sign-in page shown) before the hub's own page;
-        // that page takes the strip away though nothing loads any more: with "Hubs" in its menu on a one-hub phone, with its
-        // own switcher on a phone with several
-        assertEquals(PageProbe.Steps(stripGone = true, waits = false),
-            PageProbe.steps("\"12,true,page\"", loading = false, hubs = 1, listener = true, documentStart = true))
+        // that page, with its own switcher, takes the strip away though nothing loads any more
         assertEquals(PageProbe.Steps(stripGone = true, waits = false),
             PageProbe.steps("\"12,true,page\"", loading = false, hubs = 2, listener = true, documentStart = true))
-        // an earlier page without the switcher's mark keeps the strip of a phone with several hubs
-        assertEquals(PageProbe.Steps(stripGone = false, waits = false),
-            PageProbe.steps("\"12,true,\"", loading = false, hubs = 2, listener = true, documentStart = true))
+        // an earlier page without the switcher: "Hubs" in its menu takes a one-hub phone's strip away there too (PR #113)
+        assertEquals(PageProbe.Steps(stripGone = true, waits = false),
+            PageProbe.steps("\"12,true,\"", loading = false, hubs = 1, listener = true, documentStart = true))
     }
 
     @Test
@@ -42,27 +39,18 @@ class PageProbeTest {
     }
 
     @Test
-    fun withOneHubThePagesSwitcherMarkDoesNotTakeTheStripAway() {
-        // one hub: the page draws no switcher of its own (nothing to switch to), so its mark alone decides nothing — "Hubs"
-        // in ☰ does, as on a page without the mark
-        assertEquals(PageProbe.Steps(stripGone = false, waits = true), PageProbe.steps("12,false,page", loading = true, hubs = 1, listener = true, documentStart = true))
-        assertEquals(PageProbe.Steps(stripGone = true, waits = true), PageProbe.steps("12,true,page", loading = true, hubs = 1, listener = true, documentStart = true))
-    }
-
-    @Test
-    fun withSeveralHubsThePagesSwitcherDecidesNotHubsInTheMenu() {
-        assertEquals(PageProbe.Steps(stripGone = true, waits = true), PageProbe.steps("12,true,page", loading = true, hubs = 2, listener = true, documentStart = true))
-        assertEquals(PageProbe.Steps(stripGone = false, waits = true), PageProbe.steps("12,true,", loading = true, hubs = 2, listener = true, documentStart = true))
-    }
-
-    @Test
-    fun aWebViewThatCannotTellThePageTheNumberOfHubsKeepsTheStrip() {
-        // the message listener (WebView 82) without the document-start script (androidx.webkit 1.9): the page is not told
-        // __hubAppHubs and draws no switcher, so the strip stays on a phone with several hubs — the quick way is not lost
+    fun withoutTheDocumentStartScriptThePagesSwitcherDoesNotTakeTheStripAway() {
+        // the listener without the document-start script (androidx.webkit 1.9): the strip stays, the way to the hubs with it
         assertEquals(PageProbe.Steps(stripGone = false, waits = true),
-            PageProbe.steps("12,true,page", loading = true, hubs = 2, listener = true, documentStart = false))
-        // with one hub "Hubs" in ☰ decides, as before
+            PageProbe.steps("12,false,page", loading = true, hubs = 2, listener = true, documentStart = false))
         assertEquals(PageProbe.Steps(stripGone = true, waits = true),
             PageProbe.steps("12,true,page", loading = true, hubs = 1, listener = true, documentStart = false))
+    }
+
+    @Test
+    fun withOneHubThePagesSwitcherTakesTheStripAwayToo() {
+        // the owner: "Hub ▾" heads the list with one hub as well (its menu: the hub and "Add a hub")
+        assertEquals(PageProbe.Steps(stripGone = true, waits = true),
+            PageProbe.steps("12,false,page", loading = true, hubs = 1, listener = true, documentStart = true))
     }
 }

@@ -18,10 +18,10 @@ object PageProbe {
         val seen = answer?.trim('"')?.split(',') ?: emptyList()
         if ((seen.getOrNull(0)?.toIntOrNull() ?: 0) <= 0) return Steps(null, false)
         val pageHasHubs = seen.getOrNull(1) == "true"
-        // without the message listener the page has no button (no channel to the app), and without the document-start
-        // script it is not told the number of hubs (PageScript.app) and draws none either: only "Hubs" counts. With one
-        // hub the page draws no switcher (nothing to switch to) and "Hubs" decides, with several its own switcher does
+        // the page's switcher needs both: the message listener (its channel to the app) and the document-start script that
+        // gives it the hub's name before it runs (androidx.webkit DOCUMENT_START_SCRIPT); a WebView without either keeps
+        // the strip, else the strip would go with no switcher in its place. Then only "Hubs" counts
         val pageSwitches = seen.getOrNull(2) == "page" && listener && documentStart
-        return Steps(if (hubs <= 1) pageHasHubs else pageSwitches, loading)
+        return Steps(pageSwitches || (pageHasHubs && hubs <= 1), loading)
     }
 }

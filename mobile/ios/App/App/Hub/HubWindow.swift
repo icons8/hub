@@ -118,9 +118,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         let g = root.safeAreaLayoutGuide
         // the hub's name on a strip under the status bar: a tap goes to the list of hubs (the other way beside the edge
         // swipe); the page lives below it, so in both modes its top is the strip's bottom. A phone with one hub and a page
-        // that has its own "Hubs" in ☰, or a phone with several hubs and a page that heads its list with its own switcher
-        // of hubs (meta hub-app-switcher "page"), has no strip (strip(pageHasHubs:pageSwitches:) when the page says so):
-        // its height goes to the page
+        // that has its own "Hubs" in ☰, or a page that heads its list with its own switcher of hubs (meta hub-app-switcher
+        // "page"), has no strip (strip(pageHasHubs:pageSwitches:) when the page says so): its height goes to the page
         let bar = switcher(background: background)
         self.bar = bar
         barHeight = bar.heightAnchor.constraint(equalToConstant: Self.switcherHeight)
@@ -172,11 +171,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// Whether the window keeps its strip: not when the phone has one hub (nothing to switch to) and the page offers "Hubs" in
     /// its own ☰ menu (it says so by the class app-switch, set for a window with the mark in its User-Agent). The page, an
     /// earlier hub's, without that item keeps the strip: the way to the list is never taken away.
-    /// Nor, when the phone has several hubs, when the page heads its list with its own switcher that opens the window's
-    /// menu (pageSwitches: meta hub-app-switcher "page" and iOS 17.4+, where the page's button has the hubSwitch channel;
-    /// the page draws it only for two hubs or more, as the window tells it in __hubAppHubs).
+    /// Nor, whatever the number of hubs, when the page heads its list with its own switcher that opens the window's menu
+    /// (pageSwitches: meta hub-app-switcher "page" and iOS 17.4+, where the page's button has the hubSwitch channel).
     func strip(pageHasHubs: Bool, pageSwitches: Bool) {
-        let gone = Self.stripGone(pageHasHubs: pageHasHubs, pageSwitches: pageSwitches, hubs: hub.hubs.count)
+        let gone = pageSwitches || (pageHasHubs && hub.hubs.count <= 1)
         bar.isHidden = gone
         barHeight.constant = gone ? 0 : Self.switcherHeight
     }
@@ -315,9 +313,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         }
         if LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
             // the page's own viewport says whether it keeps the safe area itself (viewport-fit=cover): then the window
-            // reaches the screen's edges, else it stays inside the safe area (a hub of an earlier version); on a phone with
-            // several hubs its own switcher of hubs (meta hub-app-switcher "page") takes the strip away, an earlier hub's
-            // page keeps it (strip(pageHasHubs:pageSwitches:)). Every
+            // reaches the screen's edges, else it stays inside the safe area (a hub of an earlier version); its own
+            // switcher of hubs (meta hub-app-switcher "page") takes the strip away, an earlier hub's page keeps it. Every
             // document of the hub decides them, also one after a sign-in the window already shows; the loading steps run
             // only while it loads
             let js = "JSON.stringify([document.styleSheets.length, "
@@ -393,9 +390,11 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
                 source: "Object.defineProperty(window,'__hubFilesOrigin',{value:\(Self.quote(value)),writable:false});",
                 injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
-        // the name this phone gave the hub and how many hubs it has, for the page's own switcher (sidebar.js appSwitch)
-        c.addUserScript(WKUserScript(source: Self.appScript(name: hub.name.isEmpty ? hub.id : hub.name, hubs: hub.hubs.count),
-                                     injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // the name this phone gave the hub, for the page's own switcher (sidebar.js appSwitch)
+        let name = hub.name.isEmpty ? hub.id : hub.name
+        c.addUserScript(WKUserScript(
+            source: "Object.defineProperty(window,'__hubAppName',{value:\(Self.quote(name)),writable:false});",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
         c.addUserScript(WKUserScript(source: Fold.write(fold, guardTop: true), injectionTime: .atDocumentStart,
                                      forMainFrameOnly: true, in: Self.foldWorld))
     }
@@ -408,19 +407,6 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
             window?.pageAsked(message)
         }
-    }
-
-    /// The script that tells the page the name this phone gave the hub and the number of its hubs (__hubAppName,
-    /// __hubAppHubs): the page draws its own switcher only for two hubs or more.
-    static func appScript(name: String, hubs: Int) -> String {
-        "Object.defineProperty(window,'__hubAppName',{value:\(quote(name)),writable:false});"
-            + "Object.defineProperty(window,'__hubAppHubs',{value:\(max(0, hubs)),writable:false});"
-    }
-
-    /// Whether the strip goes: with one hub when the page has "Hubs" in ☰; with several when the page draws its own
-    /// switcher (it does only then). A page with neither keeps it.
-    static func stripGone(pageHasHubs: Bool, pageSwitches: Bool, hubs: Int) -> Bool {
-        hubs <= 1 ? pageHasHubs : pageSwitches
     }
 
     /// One JavaScript string literal of a text, JSON-encoded: a quote, a backslash or a line break in a hub's name cannot
