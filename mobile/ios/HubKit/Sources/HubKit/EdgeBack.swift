@@ -35,13 +35,23 @@ public enum EdgeBack {
     }
 
     /// What the swipe does when it ends. `page` — the page's answer (nil: not answered yet). A page that has a back never
-    /// lets the swipe leave the window or pull the history: where its strip is not it goes back by itself.
+    /// lets the swipe leave the window or pull the history: where its strip is not it goes back by itself. A swipe the
+    /// page's strip leads is the page's whole business, even if the window has left `ready` before the finger came up
+    /// (a reload, a reconnect): the page moved the screen itself and the window is not closed under it.
     public static func act(page: Page?, ready: Bool, canGoBack: Bool) -> Act {
+        if page == .strip { return .nothing }
         if !ready { return .close }
         switch page {
-        case .strip?: return .nothing
         case .back?: return .pageBack
-        case .absent?, nil: return canGoBack ? .goBack : .close
+        default: return canGoBack ? .goBack : .close
         }
+    }
+
+    /// What the app does after it ran the page's own back (`pageBack`) and the page answered (nil: no answer, an error): the
+    /// page took it, nothing more; the page could not (a window of its own is open over it), the app's own back as for a page
+    /// with none.
+    public static func afterPageBack(_ answer: Any?, canGoBack: Bool) -> Act {
+        if (answer as? Bool) == true { return .nothing }
+        return canGoBack ? .goBack : .close
     }
 }

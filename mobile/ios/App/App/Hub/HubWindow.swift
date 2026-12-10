@@ -488,7 +488,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         switch g.state {
         case .began:
             // ask the page while the finger is still on its way, where the finger first touched: a page that moves the screen
-            // itself from there says so (EdgeBack); the header, the field, a right-to-left page's left edge are the app's own
+            // itself from there says so (EdgeBack); the header, the field, a right-to-left page's left edge: the page's own back
+            // (the "‹" motion) while the page has one, the app's own only where it has none
             edgePage = nil
             edgeUp = false
             guard loading.stage == .ready, let web else { edgePage = .absent; return }
@@ -517,13 +518,22 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     private func edgeEnd() {
         let takes = edgePage
         edgePage = nil
-        switch EdgeBack.act(page: takes, ready: loading.stage == .ready, canGoBack: web.canGoBack) {
+        perform(EdgeBack.act(page: takes, ready: loading.stage == .ready, canGoBack: web.canGoBack))
+    }
+
+    private func perform(_ act: EdgeBack.Act) {
+        switch act {
         case .nothing: break
         case .close: close("back")
         case .goBack: web.goBack()
         // the page has a back but its strip is not under the finger (the header, the field, a page not yet drawn): the "‹"'s own
-        // motion; never the window's close or a step of the history behind the page's back
-        case .pageBack: web.evaluateJavaScript(EdgeBack.pageBack, completionHandler: nil)
+        // motion; never the window's close or a step of the history behind the page's back. The page says whether it could (a
+        // window of its own may be open over it): if not, the app's own back, as for a page with none
+        case .pageBack:
+            web.evaluateJavaScript(EdgeBack.pageBack) { [weak self] answer, _ in
+                guard let self, let web = self.web else { return }
+                self.perform(EdgeBack.afterPageBack(answer, canGoBack: web.canGoBack))
+            }
         }
     }
 
