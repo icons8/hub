@@ -35,14 +35,20 @@ function opened() {
 // the row holds "Waiting for you" (the page's own tick of it) or a plugin's icons: it is as tall as the revealed one, nothing to move
 const flat = () => row.matches(FLAT);
 
+// the row is as css has it: no height of the finger's or of an ease, no class that lets the field show in a row of no height
+function bare() {
+  if (!row) return;
+  row.classList.remove("find-anim");
+  row.style.height = "";
+}
+
 // the ease is over or cut (a new touch, the field opened under it): the row is as css has it and the state it was going to is the state
 function stop() {
   const s = settle;
   if (!s) return;
   settle = null;
   s.anim.cancel();
-  row.classList.remove("find-anim");
-  row.style.height = "";
+  bare();
   s.apply();
 }
 
@@ -53,7 +59,7 @@ export function syncFind() {
   if (!f || !root.classList.contains("in-app")) return;
   row ||= f.closest(".search-row");
   const open = opened();
-  if (settle && (open || pulled)) stop();
+  if (settle && open) stop();   // (a caller that wants the field in stops the ease itself, with its own state after: openFind)
   if (open) pulled = false;
   const cl = root.classList;
   const was = cl.contains("find-open"), shown = was || cl.contains("find-pulled"), head = $("hub-switch-row");
@@ -75,7 +81,8 @@ export function syncFind() {
 // the row ends in
 function slide(from, to, apply) {
   stop();
-  if (still.matches || from === to) { apply(); return syncFind(); }
+  // nothing to ease (no motion asked for, or the finger came back where it started): the row is css's at once, whatever the finger left
+  if (still.matches || from === to) { bare(); apply(); return syncFind(); }
   row.classList.add("find-anim");
   row.style.height = to + "px";
   const anim = row.animate([{ height: from + "px" }, { height: to + "px" }],
@@ -104,7 +111,7 @@ function cancel() {
 
 function start(e) {
   const list = $("list");
-  finger = null;
+  lost();   // a second finger (or a touch that never ended) lands on a gesture under way: it is not a pull any more, the field goes as for a cancel
   if (settle) { stop(); syncFind(); }   // a touch lands in the middle of an ease: the ease is over, its state is the state
   if (!ready() || e.touches.length !== 1 || opened() || !list || !onList()) return;
   if (e.target.closest(".aside-foot, .nav-pop, input, .find-cancel")) return;
@@ -181,6 +188,9 @@ export function findKey(e) {
 }
 
 function openFind(f) {
+  finger = null;   // a finger still pulling is not the one that asked
+  stop();   // a field going away (its ease still runs): it stays, the state is the one asked for here
+  bare();
   pulled = true;   // the field is in layout before it takes the focus (a folded one takes none), then it is open
   syncFind();
   f.focus();
