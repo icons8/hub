@@ -459,6 +459,14 @@ final class EdgeBackTests: XCTestCase {
 
     func testTheQuestionOnlyReadsTheAnswer() {
         XCTAssertTrue(EdgeBack.ask.contains("window.__hubBack.usable()"))
-        for bad in ["postMessage", "Capacitor", "messageHandlers", "webkit"] { XCTAssertFalse(EdgeBack.ask.contains(bad), bad) }
+        for js in [EdgeBack.ask, EdgeBack.ask(x: 4, y: 300)] {
+            for bad in ["postMessage", "Capacitor", "messageHandlers", "webkit"] { XCTAssertFalse(js.contains(bad), bad) }
+        }
+    }
+
+    func testTheQuestionAtAPointNamesWholePixelsOnly() {
+        XCTAssertEqual(EdgeBack.ask(x: 4.4, y: 299.6),
+                       "window.__hubBack ? window.__hubBack.usable(4, 300) === true : false")
+        XCTAssertEqual(EdgeBack.ask(x: -2, y: 0), "window.__hubBack ? window.__hubBack.usable(-2, 0) === true : false")
     }
 }
