@@ -836,13 +836,21 @@ const jumper = jumpDown(() => {
   // build draws "arrive" only while it lasts
   if (last && !inside) { jump.arrive = last.dataset.key; jump.arriveAt = Date.now(); last.classList.add("arrive"); last.__built = null; }
   if (m) m.ack = m.count;
+  delete shownBtn[name];   // pressed: it has done its job; the next one comes with the news that follows
   syncNew(f, name);
 });
 const newBtn = jumper.node;
+// sessions whose button has been shown and has not been pressed: it stays, without a number while there is none, until the reader
+// reaches the end of the feed. The border moves (the first unread stayed in the window for a second, the core's "seen") and the count
+// of the new starts again at none, and a button that left then — fading with its pointer events off, and gone for seconds — left
+// just when a thumb went for it
+const shownBtn = {};
 function syncNew(f, name) {
   const m = f && newMark[name], main = $("main");
   // in an excerpt the end is not the end of the feed: the new is not shown by it; nor is it while the feed is still loading (an empty feed is "at the end")
-  const atEnd = !!m && !m.reveal && excerpt?.name !== name && loaded(name) && f.scrollHeight - f.scrollTop - f.clientHeight < 4;
+  const bottom = !!f && !m?.reveal && excerpt?.name !== name && loaded(name) && f.scrollHeight - f.scrollTop - f.clientHeight < 4;
+  const atEnd = !!m && bottom;
+  if (bottom) delete shownBtn[name];
   if (atEnd) {
     m.ack = m.count;   // scrolled to the end — everything is shown, and it can be marked read
     if (!m.saw) sawNew(name);
@@ -853,8 +861,9 @@ function syncNew(f, name) {
   const line = m && f.querySelector(".row.newdiv");
   const big = !!line && f.scrollHeight - (line.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop) > f.clientHeight;
   const show = !!m && m.shown && !atEnd && m.count >= 3 && big && n > 0;
-  if (show) jumper.show(n, main);
-  else jumper.hide();
+  if (show) shownBtn[name] = true;
+  if (show || (shownBtn[name] && f && !bottom)) jumper.show(n, main);
+  else { if (!f) delete shownBtn[name]; jumper.hide(); }
 }
 
 // live — the feed's .feed-inner already on the page (a redraw of the same session): question cards standing last in it
@@ -1535,6 +1544,7 @@ function renderMain0() {
     if (backTo === s.name && document.visibilityState === "visible" && cameBack(s)) newMark[s.name].mid = Date.now();
     backTo = null;
   }
+  if (main.dataset.for !== s.name) delete shownBtn[s.name];   // opened anew: the button of an earlier visit does not stay
   if (main.dataset.for !== s.name && resume == null) openUnread(s);   // not on returning to the former place: the line does not carry off one who read higher up
   else if (main.dataset.for === s.name) midNews(s);
   if (resume == null && (!old || main.dataset.for !== s.name)) away[s.name] = false;   // a session was opened — from the bottom

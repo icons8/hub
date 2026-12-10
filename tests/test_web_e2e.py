@@ -8279,6 +8279,35 @@ class PageInChrome(test_web.WebTest):
         self.assertLess(after[1], 4, (before, after))          # and the press took them to the end, not back to its start
         self.assertFalse(after[2])                             # arrived — no button
 
+    def test_the_jump_button_stays_while_a_working_session_moves_the_last_read_line(self):
+        # a working session: a second after the owner sees the first unread the border moves (the core's "seen"), the counter of
+        # the new starts again at none, and the button used to leave for a couple of seconds — fading with the pointer events
+        # off, then gone — right when a thumb goes for it. It stays (no number while there is none) until the end of the feed
+        self.unread_session(steps=3, more=2, last=self.LONG)
+        self.settle()
+        stop = threading.Event()
+
+        def live():
+            i = 0
+            while not stop.wait(0.3):
+                i += 1
+                self.ev("turn.started", "a", marker=f"live-{i}")
+                self.ev("session.said", "a", text=f"Live {i} about the beacon")
+                self.ev("turn.result", "a", text=f"Live {i} about the beacon", is_error=False)
+        worker = threading.Thread(target=live, daemon=True)
+        self.addCleanup(worker.join, 3)
+        self.addCleanup(stop.set)
+        state = ("(() => { const b = document.querySelector('main > .jumpnew'); return b ? (b.classList.contains('leaving') ? 'leaving' : 'on') : 'none'; })()")
+        worker.start()
+        gap = "(() => { const f = document.querySelector('main .feed'); return f.scrollHeight - f.scrollTop - f.clientHeight; })()"
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "full"},
+                        {"wait": "Paragraph 59 about the beacon", "ms": 15000}, {"until": "!!document.querySelector('main > .jumpnew')", "ms": 8000},
+                        *[x for _ in range(24) for x in ({"sleep": 250}, {"eval": state})],
+                        {"tap": "main > .jumpnew"}, {"sleep": 600}, {"eval": gap})
+        seen = [g["eval"] for g in got[:-3] if "eval" in g]
+        self.assertEqual(set(seen), {"on"}, "".join(x[0] for x in seen))   # six seconds: never fading, never gone
+        self.assertLess(got[-1]["eval"], 40)   # and a press after those seconds leads down
+
     def test_three_short_replies_that_fit_the_window_get_no_jump_button(self):
         self.unread_session(steps=0, before=8, more=2)
         self.settle()

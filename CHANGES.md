@@ -137,7 +137,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - "To the latest" no longer throws you back up: when you had already scrolled into the last long answer on your own, the
   button led to the first lines of that answer — up, away from where you were reading — and on a phone, where an answer is
   many screens, it looked as if the button did nothing. Now, past the start of the last answer, it takes you to the end of
-  the feed; from above it still leads to the start of that answer. Nothing to enable: reload the page
+  the feed; from above it still leads to the start of that answer. The button also no longer leaves in a working session
+  a couple of seconds after you open it, when the "Last read" line moves and the count of the new starts again: it
+  stays (with no number while there is none) until you reach the end of the feed, instead of fading with its taps off and
+  coming back later. Nothing to enable: reload the page
 - A hub of the team build on Codex: "Settings → Accounts → Add a Codex account" and `hub codex add` work — before they
   answered "no Codex pool module", because no module ran the pool. The pool is built in now: "Add" gives a new account a
   folder of its own and shows the sign-in code; once two accounts are signed in, sessions that hit a Codex limit move to a
