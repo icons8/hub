@@ -29352,9 +29352,9 @@ class CleanTheme(PageInChrome):
 
     def test_in_the_phone_app_the_hub_switcher_heads_the_list_with_one_hub_too(self):
         # the owner (10.12): "Hub ▾" heads the list in an app with the channel whatever the number of hubs, one too (its
-        # menu then: the hub and "Add a hub"); the app's strip goes. The ☰ sheet then has no "Hubs" (the layout's sheet
-        # 1103:61986: the hubs are in "Hub ▾"); an app without the channel (an earlier one) gets no button and keeps "Hubs"
-        # in ☰, as on main. The number of hubs the page is told (an earlier version of this change) decides nothing
+        # menu then: the hub and "Add a hub"); the app's strip goes, "Hubs" in ☰ stays (q778888: the only way to the list of
+        # hubs, removing one, "by address"). An app without the channel (an earlier one) gets no button, as on main. The
+        # number of hubs the page is told (an earlier version of this change) decides nothing
         probe = ("JSON.stringify({ button: !!document.getElementById('hub-switch'),"
                  " hubs: !!document.getElementById('app-hubs') })")
         # Clean (the layout): the button is a 44 target and the block it adds over the search row is 48 (4 under it)
@@ -29375,7 +29375,7 @@ class CleanTheme(PageInChrome):
                                 listed, {"sleep": 300}, {"eval": block},
                                 {"eval": "document.getElementById('navmenu').click(), 1"}, {"sleep": 300}, {"eval": probe})
                 self.assertTrue(got[-6]["until"], got)
-                self.assertEqual(json.loads(got[-1]["eval"]), {"button": shown, "hubs": not shown}, what)
+                self.assertEqual(json.loads(got[-1]["eval"]), {"button": shown, "hubs": True}, what)
                 tops[what] = json.loads(got[-4]["eval"])
         for what in ("one hub, the channel", "two hubs, the channel"):
             tall, top = tops[what]
@@ -29467,6 +29467,39 @@ class CleanTheme(PageInChrome):
                 self.assertTrue(got[-3]["until"], got)
                 self.assertEqual(json.loads(got[-1]["eval"]), want, what)
 
+    def test_in_a_right_to_left_hub_row_the_limits_and_the_name_mirror_with_no_room_lost(self):
+        # the review of the narrow row: the row's end had physical margins and the name's free room was measured left to
+        # right, so in Arabic the ☰ stuck to the edge and the name was cut 12 px shorter than its room. Mirrored: ☰ 12 from
+        # the row's left edge (as from its right one in a left-to-right page), then the limits, 12 to the chevron, the name
+        # on the right, cut right at its room
+        cfg = os.path.join(self.state, "hub-ar.json")
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": False}, "language": "ar"}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(i18n.use, i18n.current())
+        i18n.use("ar")
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.3, "resets": time.time() + 3600},
+                "seven_day": {"used": 1.0, "resets": time.time() + 3 * 86400}})
+        probe = ("JSON.stringify((() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), m = r('#navmenu'),"
+                 " chev = r('#hub-switch .hub-switch-chev'), nm = document.querySelector('#hub-switch .nm'), n = nm.getBoundingClientRect(),"
+                 " shown = [...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0).map((s) => s.getBoundingClientRect());"
+                 " const lo = Math.min(...shown.map((s) => s.left)), hi = Math.max(...shown.map((s) => s.right));"
+                 " return { rtl: getComputedStyle(document.getElementById('hub-switch-row')).direction === 'rtl',"
+                 " menu: Math.abs(m.left - r('#hub-switch-row').left - 12) <= 1,"
+                 " order: m.right <= lo && hi <= chev.left && chev.right <= n.left + 1, gap: chev.left - hi >= 11.5 && chev.left - hi <= 30,"
+                 " cut: nm.scrollWidth > nm.clientWidth, inside: n.right <= innerWidth }; })())")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        got = self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None,
+                         "init": self.AS_APP_SWITCH + chan + " window.__hubAppName = 'The hub of the design team';"},
+                        {"until": "document.querySelectorAll('#hub-switch-end .limseg').length >= 2", "ms": 8000}, {"sleep": 600},
+                        {"eval": probe})
+        self.assertTrue(got[-3]["until"], got)
+        self.assertEqual(json.loads(got[-1]["eval"]), {"rtl": True, "menu": True, "order": True, "gap": True, "cut": True, "inside": True})
+
     def test_in_the_phone_app_the_menu_button_stands_in_the_hub_row_and_opens_a_sheet(self):
         # the owner's choice A (10.12): in the app with the channel the ☰ stands at the "Hub ▾" row's end, after the limits,
         # and the list has no row at the bottom; ☰ opens its menu as a sheet from below, "Settings" last; Esc closes it and
@@ -29475,8 +29508,11 @@ class CleanTheme(PageInChrome):
                  " foot = document.getElementById('aside-foot'), r = box.getBoundingClientRect(), items = [...box.children].filter((n) => n.offsetHeight > 0);"
                  " return { row: m.parentElement.id === 'hub-switch-row', foot: foot.offsetHeight > 0, open: !box.hidden,"
                  " sheet: !box.hidden && Math.abs(r.bottom - innerHeight) <= 1 && r.left <= 0 && r.right >= innerWidth,"
-                 " last: box.hidden ? null : items[items.length - 1]?.id || null, focus: box.contains(document.activeElement) ? 'sheet'"
-                 " : document.activeElement === m ? 'menu' : 'other' }; })())")
+                 " last: box.hidden ? null : items[items.length - 1]?.id || null, focus: document.activeElement === box ? 'sheet'"
+                 " : box.contains(document.activeElement) ? 'item' : document.activeElement === m ? 'menu' : 'other',"
+                 " order: box.hidden ? null : items.map((n) => n.dataset.view || (n.matches('.away-nav') ? 'away' : n.id"
+                 " || (n.textContent.startsWith('Schedule') ? 'schedule' : 'other'))),"
+                 " sign: box.hidden ? null : document.getElementById('app-hubs')?.dataset.icon || null }; })())")
         chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
         got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
                         {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
@@ -29487,33 +29523,40 @@ class CleanTheme(PageInChrome):
                         {"key": "Enter"}, {"sleep": 300}, {"eval": state},
                         {"key": "End"}, {"key": "Tab"}, {"sleep": 200}, {"eval": state})
         self.assertTrue(got[5]["until"], got)
-        rest = {"row": True, "foot": False, "open": False, "sheet": False, "last": None}
+        # a tap gives the sheet itself the focus (no ring on an item, the layout), Enter its first item; the sheet's order is
+        # the layout's 1103:61986: "Flow", "Schedule", "Away", "Spending", the plugins' views, a line, "Settings"
+        rest = {"row": True, "foot": False, "open": False, "sheet": False, "last": None, "order": None, "sign": None}
+        # (under the line "Hubs" with the link sign, the owner's q778888, then "Settings")
+        opened = {"row": True, "foot": False, "open": True, "sheet": True, "last": "conn",
+                  "order": ["flow", "schedule", "away", "usage", "app-hubs", "conn"], "sign": "link"}
         self.assertEqual([json.loads(s["eval"]) for s in got if "eval" in s],
-                         [dict(rest, focus="other"),
-                          {"row": True, "foot": False, "open": True, "sheet": True, "last": "conn", "focus": "sheet"},
-                          dict(rest, focus="menu"),
-                          {"row": True, "foot": False, "open": True, "sheet": True, "last": "conn", "focus": "sheet"},
-                          dict(rest, focus="other")])
+                         [dict(rest, focus="other"), dict(opened, focus="sheet"), dict(rest, focus="menu"),
+                          dict(opened, focus="item"), dict(rest, focus="other")])
         # the footer: nothing by default (the state counts go too); it comes back for a plugin's node in its sidebar.footer
         # place, and for Clean's "State counts under the list"; Classic keeps the ☰ at the row's right edge with no limits
         # beside it, and Clean's fit leaves the core's nodes alone there
         foot = ("JSON.stringify((() => { const f = document.getElementById('aside-foot'), m = document.getElementById('navmenu').getBoundingClientRect(),"
                 " c = f.querySelector('.counts'); return { foot: f.offsetHeight > 0, counts: !!c && c.offsetHeight > 0,"
-                " edge: innerWidth - m.right <= 24, styled: !!document.getElementById('hub-switch').style.cssText }; })())")
+                " edge: innerWidth - m.right <= 24, styled: !!document.getElementById('hub-switch').style.cssText,"
+                " gap: [...f.querySelectorAll(':scope > .slot')].some((s) => s.offsetHeight > 0 && !s.textContent.trim()) }; })())")
+        # a plugin's wrapper with nothing in it (a space, an empty element) is nothing to show: no row is kept for it
+        hollow = ("(() => { const s = document.createElement('div'); s.className = 'slot slot-sidebar-footer'; s.append(' ', document.createElement('div'));"
+                  " document.getElementById('aside-foot').prepend(s); })()")
         plugin = ("(() => { const s = document.createElement('div'); s.className = 'slot slot-sidebar-footer'; s.textContent = 'plugin';"
                   " document.getElementById('aside-foot').prepend(s); })()")
         for what, theme, opt, script, want in (
-                ("Clean", "core:clean-light", "{}", "", {"foot": False, "counts": False, "edge": True, "styled": True}),
-                ("Clean, a plugin's node", "core:clean-light", "{}", plugin, {"foot": True, "counts": False, "edge": True, "styled": True}),
-                ("Clean, the counts on", "core:clean-light", '{"footcounts":true}', "", {"foot": True, "counts": True, "edge": True, "styled": True}),
-                ("Classic", "core:classic", "{}", "", {"foot": False, "counts": False, "edge": True, "styled": False}),
-                ("Classic, a plugin's node", "core:classic", "{}", plugin, {"foot": True, "counts": False, "edge": True, "styled": False})):
+                ("Clean", "core:clean-light", "{}", "", {"foot": False, "counts": False, "edge": True, "styled": True, "gap": False}),
+                ("Clean, a plugin's node", "core:clean-light", "{}", plugin, {"foot": True, "counts": False, "edge": True, "styled": True, "gap": False}),
+                ("Clean, an empty plugin's wrapper", "core:clean-light", "{}", hollow, {"foot": False, "counts": False, "edge": True, "styled": True, "gap": False}),
+                ("Clean, the counts on", "core:clean-light", '{"footcounts":true}', "", {"foot": True, "counts": True, "edge": True, "styled": True, "gap": False}),
+                ("Classic", "core:classic", "{}", "", {"foot": False, "counts": False, "edge": True, "styled": False, "gap": False}),
+                ("Classic, a plugin's node", "core:classic", "{}", plugin, {"foot": True, "counts": False, "edge": True, "styled": False, "gap": False})):
             with self.subTest(case=what):
                 got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
                                 {"local": {"hub.theme": json.dumps({"id": theme}), "hub.opt.core:clean": opt}},
                                 {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan},
                                 {"until": "!!document.querySelector('#hub-switch')", "ms": 8000}, {"sleep": 400},
-                                {"eval": plugin if script else "0"}, {"sleep": 200}, {"eval": foot})
+                                {"eval": script or "0"}, {"sleep": 200}, {"eval": foot})
                 self.assertTrue(got[5]["until"], got)
                 self.assertEqual(json.loads(got[-1]["eval"]), want, what)
         # no channel: the ☰ below as in a browser, its menu a popover
@@ -29524,7 +29567,9 @@ class CleanTheme(PageInChrome):
                         {"eval": state}, {"tap": "#navmenu"}, {"sleep": 300}, {"eval": state})
         self.assertTrue(got[5]["until"], got)
         first, opened = (json.loads(s["eval"]) for s in got if "eval" in s)
-        self.assertEqual(first, {"row": False, "foot": True, "open": False, "sheet": False, "last": None, "focus": "other"})
+        self.assertEqual(first, {"row": False, "foot": True, "open": False, "sheet": False, "last": None, "focus": "other", "order": None, "sign": None})
+        self.assertEqual(opened["sign"], "back", "the popover keeps main's sign for \"Hubs\"")
+        self.assertEqual(opened["order"][:4], ["conn", "app-hubs", "away", "schedule"], "a popover below keeps main's order")
         self.assertEqual((opened["open"], opened["sheet"], opened["last"] == "conn"), (True, False, False))
 
     def test_in_the_phone_app_the_line_under_a_chats_header_stands_under_the_bar(self):

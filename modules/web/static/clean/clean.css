@@ -3564,28 +3564,31 @@ html.th-clean.in-app .hub-switch { margin: 0 12px 4px; gap: 6px; border-radius: 
   letter-spacing: -0.2px; color: var(--c-t1); }
 /* the limits at the row's right end, centred on the 44 target (clean.js moves them out of the footer); the percent darker,
    as the layout */
-html.th-clean.in-app .hub-switch-end { margin: 0 12px 4px auto; }
+html.th-clean.in-app .hub-switch-end { margin-block: 0 4px; margin-inline: auto 12px; }   /* logical: an rtl page mirrors the row */
 html.th-clean.in-app .hub-switch-end .clean-lim .limseg:not([data-tone="warn"], [data-tone="high"], [data-tone="eco"]) .limpct { color: var(--c-t1); }
 /* a row that is short of room (clean.js topFit): the name shrinks first, down to its min-width (7 characters and "…"), then
    the line, which drops whole windows instead of wrapping; 12 between the chevron and the limits is the button's margin */
 html.th-clean.in-app .hub-switch-row .hub-switch { flex-shrink: 1000; }
 /* the ☰ at the row's end (base.css html.hub-row): a 44 target with the footer ☰'s icon, no plate at rest; its menu — a sheet
    from below, the items 48 as the list's rows, "Settings" last under a line across the sheet */
-html.th-clean.hub-row .hub-switch-row > .navmenu { position: relative; inset: auto; bottom: auto; width: 44px; height: 44px; margin: 0 12px 4px 0; border-radius: 8px; background: none; }   /* the icon 31 from the edge, ~21 after the limits, as the layout */
+html.th-clean.hub-row .hub-switch-row > .navmenu { position: relative; inset: auto; bottom: auto; width: 44px; height: 44px; margin-block: 0 4px; margin-inline: 0 12px; border-radius: 8px; background: none; }   /* the icon 31 from the edge, ~21 after the limits, as the layout */
 html.th-clean.hub-row .hub-switch-row > .navmenu .icon { width: 20px; height: 20px; }
+html.th-clean.hub-row .hub-switch-row > .navmenu .dot { top: 10px; inset-inline-end: 10px; }   /* on the icon's corner, not the 44 target's */
 html.th-clean.hub-row .hub-switch-row > .navmenu[aria-expanded="true"] { background: none; }   /* the sheet is the open state */
 html.th-clean.hub-row .hub-switch-end { margin-inline-end: 8px; }
 html.th-clean.hub-row .hub-switch-end:empty + .navmenu { margin-inline-start: auto; }   /* no limits yet: the ☰ still at the right edge */
 /* no row at the bottom (base.css): ☰ and the limits are up in the row; the footer comes back for a plugin's nodes in it and
    for "State counts under the list", which the person turned on; with no ☰ there it has no room kept for one */
-html.th-clean.hub-row:not(.th-clean-footcounts) .aside-foot:not(:has(> .slot:not(:empty))) { display: none; }
+html.th-clean.hub-row:not(.th-clean-footcounts) .aside-foot:not(:has(> .slot:not([data-empty]))) { display: none; }
+html.th-clean.hub-row .aside-foot > .slot[data-empty] { display: none; }   /* the counts' own row keeps no empty 40 under them */
 html.th-clean.th-clean-footcounts.hub-row .aside-foot { display: flex; }   /* after base.css's hiding, of its weight */
 html.th-clean.hub-row .aside-foot { padding-inline-start: 12px; }
 html.th-clean.hub-row .nav-pop { inset: auto 0 0 0; bottom: 0; max-height: min(80dvh, calc(100dvh - 96px)) !important; padding: 24px 8px calc(8px + env(safe-area-inset-bottom, 0px));
   border-radius: 16px 16px 0 0; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .32); }
 html.th-clean.hub-row .nav-pop .srow.nav { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; min-height: 48px; padding: 0 12px; }
 html.th-clean.hub-row .nav-pop .srow.nav > .glyph, html.th-clean.hub-row .nav-pop .srow.nav > .glyph .icon { width: 20px; height: 20px; }
-html.th-clean.hub-row .nav-pop > #conn { margin-top: 8px; border-top: 0; box-shadow: 0 -1px 0 var(--c-line); border-radius: 0; }
+html.th-clean.hub-row .nav-pop > :is(#app-hubs, #conn) { margin-inline: -8px; width: calc(100% + 16px); padding-inline: 20px; border-radius: 0; }   /* the line runs across the sheet */
+html.th-clean.hub-row .nav-pop > :is(#app-hubs, #conn:not(#app-hubs + #conn)) { margin-top: 8px; border-top: 0; box-shadow: 0 -1px 0 var(--c-line); }
 html.th-clean.hub-row .nav-pop #conn .icon.kit-img { width: 20px; height: 20px; }
 html.th-clean.hub-row .hub-switch-row > .navmenu { z-index: auto; }   /* under the sheet's dimming, as the rest of the page */
 html.th-clean.hub-row .nav-pop .srow.nav .nm { font: 400 calc(16px * var(--c-rel))/calc(24px * var(--c-rel)) var(--font); }
