@@ -10,7 +10,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   clock is days behind keeps the time in its list rows, the card at rest closes after a tap on an empty spot, a language change
   under the red dot keeps the button's own label, the placeholder's room is measured again when the bottom row changes. The
   hint of "Detailed session list" now says that on a phone it is always on. Nothing to enable: reload the page — thanks:
-  @kalimullin (PR #NNN)
+  @kalimullin (PR #109)
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap
   into the field grows it to the full card with the tokens tab, the model and the plugin places. A conversation near its
   limit shows a red dot on «+» (read aloud as "near its limit") instead of the tab's percent. A browser and a wide window
