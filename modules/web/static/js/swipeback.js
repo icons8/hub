@@ -49,8 +49,12 @@ const mark = (from) => history.replaceState({ ...marked(), sbFrom: from }, "");
 let replacing = null;   // a replace of ours that is on its way: the entry keeps where its predecessor was opened from
 if (marked().sbFrom === undefined) mark(null);
 addEventListener("hashchange", (e) => {
-  if (replacing) { mark(replacing.from); replacing = null; }
-  else if (marked().sbFrom === undefined) mark(hashOf(e.oldURL));   // a new entry (a traversal brings one that is marked already)
+  stopFling();
+  if (replacing) { mark(replacing.from); replacing = null; return; }
+  // Two changes in a row bring two events after both are done: the entry that is current now was opened by the last of them,
+  // from the address that one leaves; an event about an address that is no longer current says nothing of this entry.
+  // (a traversal brings an entry that is marked already)
+  if (marked().sbFrom === undefined && hashOf(e.newURL) === location.hash) mark(hashOf(e.oldURL));
 });
 
 // go to `to` and leave no entry of this screen behind
@@ -80,6 +84,7 @@ function start(dir = sign()) {
 // the screens at p (0 — as it was, 1 — gone), set at once
 function place(p) {
   const { main, aside, dim, W, dir } = run;
+  run.p = p;
   main.style.transform = `translate3d(${dir * p * W}px, 0, 0)`;
   aside.style.transform = `translate3d(${dir * -PARALLAX * (1 - p) * W}px, 0, 0)`;
   dim.style.opacity = String(DIM * (1 - p));
@@ -143,7 +148,7 @@ function speed(was, now) {
 // The edge is a strip of its own (css/base.css .sb-edge): the browser takes no pan from it (touch-action: none), so a finger
 // that goes across it is the page's whole way, as pointer events, with no listener on the page that waits to be told no (it
 // would hold every scroll of every screen until the script answered). A finger that goes up or down from it is not lost: the
-// strip hands the scroll to the feed that lies beside it (scrollBeside). It stands over the chat from under its header down
+// strip hands the scroll to the feed that lies beside it (scrollerBeside). It stands over the chat from under its header down
 // to the field (the header's "‹" keeps its taps), and over a section of Settings the same; anywhere else the page is as it was.
 let edge = null, watched = [], sized = null;
 function fit() {
@@ -164,7 +169,14 @@ export function syncSwipeBack() {
   if (on && !edge) edge = build();
   if (!edge) return;
   edge.hidden = !on;
-  if (on) fit();
+  if (on) fit(); else abandon();
+}
+// the strip went away (a dialog opened, the screen changed) while a pull was on its way, and no end of it can come: the
+// screens come back as they were, the app's own pull (started without an ended) is let go
+function abandon() {
+  g = null;
+  ignoring = false;
+  if (run && !busy) settle(run.p ?? 0, 0);
 }
 addEventListener("resize", () => { if (edge && !edge.hidden) fit(); });
 
@@ -190,6 +202,9 @@ function scrollerBeside() {
 }
 
 let flinging = 0;   // the frame of a scroll that goes on after the finger left
+// a finger on the feed (or a wheel) stops it, as it stops a scroll of its own; so does a change of the screen
+const stopFling = () => { cancelAnimationFrame(flinging); flinging = 0; };
+for (const ev of ["pointerdown", "touchstart", "wheel"]) document.addEventListener(ev, stopFling, { capture: true, passive: true });
 function fling(box, v) {   // v px/ms (scrollTop's direction); it slows as a finger's own scroll does
   let last = performance.now();
   const step = (t) => {
@@ -208,7 +223,6 @@ function build() {
   n.setAttribute("aria-hidden", "true");
   n.addEventListener("pointerdown", (e) => {
     g = null;
-    cancelAnimationFrame(flinging);
     if (busy || e.pointerType !== "touch" || !e.isPrimary) return;
     n.setPointerCapture(e.pointerId);
     g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, y: e.clientY, rtl: sign() < 0, samples: [{ t: e.timeStamp, dx: 0 }], mode: "wait" };
@@ -262,6 +276,7 @@ function build() {
     settle(p, (p >= HALF && v > -FLICK / 2) || (v >= FLICK && dx >= 16) ? 1 : 0);
   });
   n.addEventListener("pointercancel", () => cancelDrag());
+  n.addEventListener("lostpointercapture", () => cancelDrag());   // the strip went away under the finger: no pointerup comes
   document.documentElement.append(n);
   return n;
 }
@@ -294,6 +309,7 @@ let ignoring = false;
 window.__hubBack = {
   usable: takes,
   started(side) {
+    ignoring = false;   // a gesture that ended without an ended() leaves nothing behind
     if (busy || run) { ignoring = true; return true; }
     if (!usable() || reduced.matches) return false;
     return !!start(side < 0 ? -1 : side > 0 ? 1 : sign()) && (place(0), true);

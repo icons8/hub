@@ -29229,6 +29229,67 @@ class CleanTheme(PageInChrome):
                              {"eval": "document.querySelector('main .head .btn.back').click(), window.__hubBack.back()"}, self.BACK_DONE, {"eval": self.HIST})
         self.assertEqual((got[1], got[2]["hash"]), (True, "#/sessions"), got)
 
+    def test_a_scroll_that_goes_on_after_the_edge_finger_left_stops_under_a_finger_on_the_feed(self):
+        # review of #123, round 2: the strip's scroll goes on by itself after a flick, and a finger put on the feed did not stop it
+        feed = "document.querySelector('main .feed')"
+        flick = [{"eval": f"({feed}.scrollTop = 3000, 1)"}, {"clock": 8}, self.down(4, 300), {"move": [6, 450], "steps": 4, "gap": 0}, {"lift": 1}, {"clock": 0},
+                 {"eval": f"{feed}.scrollTop"}, {"sleep": 120}, {"eval": f"{feed}.scrollTop"}]
+        got = self.back_page("#/s/h", *flick)
+        first, second = got[1], got[2]
+        self.assertLess(second, first - 20, got)   # it goes on after the finger left (a flick toward the top)
+        got = self.back_page("#/s/h", *flick, {"tap": "main .feed"}, {"eval": f"{feed}.scrollTop"}, {"sleep": 300}, {"eval": f"{feed}.scrollTop"})
+        self.assertLess(got[2], got[1] - 20, got)   # (the same flick: it was on its way)
+        self.assertLessEqual(abs(got[-1] - got[-2]), 1, got)   # and a finger on the feed stopped it
+
+    def test_a_pull_that_loses_its_strip_gives_the_screens_back_and_the_button_still_works(self):
+        # review of #123, round 2: a pull that has no end (the strip went away, the finger was taken) left the screens held
+        # and "‹" and the system's back dead for good
+        watch = {"eval": "(addEventListener('pointerdown', (e) => { window.__pid = e.pointerId; }, true), 1)"}
+        held = [watch, self.down(4, 300), {"move": [154, 300], "steps": 6}, {"eval": self.SB}]
+        lose = {"eval": "(document.querySelector('.sb-edge').releasePointerCapture(window.__pid), 1)"}
+        got = self.back_page("#/s/a", *held, lose, {"until": "!document.documentElement.classList.contains('sb')", "ms": 6000}, {"eval": self.SB},
+                             {"eval": "document.querySelector('main .head .btn.back').click(), 1"}, self.BACK_DONE, {"eval": self.SB})
+        self.assertTrue(got[1]["sb"] and got[1]["main"] > 100, got)              # it was held
+        self.assertEqual((got[3]["sb"], got[3]["main"], got[3]["hash"]), (False, 0, "#/s/a"), got)   # and is back as it was
+        self.assertEqual((got[-1]["hash"], got[-1]["view"], got[-1]["sb"]), ("#/sessions", "list", False), got)
+        # the strip goes away (a window opens over the page) with a pull on its way: the same
+        cover = {"eval": "(document.body.append(Object.assign(document.createElement('dialog'), { open: true })), import('/static/js/state.js').then((m) => m.render()), 1)"}
+        got = self.back_page("#/s/a", *held, cover, {"until": "!document.documentElement.classList.contains('sb')", "ms": 6000}, {"eval": self.SB})
+        self.assertEqual((got[3]["sb"], got[3]["main"], got[3]["hash"]), (False, 0, "#/s/a"), got)
+
+    def test_a_gesture_of_the_app_that_began_during_a_settle_does_not_swallow_the_next_one(self):
+        # review of #123, round 2: `ignoring` was cleared only by ended(); a gesture that began on the way of a settle and never
+        # got its ended() made the next real one dead
+        got = self.back_page("#/s/a", {"eval": "(window.__hubBack.back(), window.__hubBack.started(1))"}, self.BACK_DONE,
+                             {"eval": "(location.hash = '#/s/a', 1)"}, {"until": "document.getElementById('app').dataset.view === 'session'", "ms": 6000},
+                             {"eval": "[window.__hubBack.started(1), window.__hubBack.pulled(0.5), document.documentElement.classList.contains('sb')]"},
+                             {"eval": "window.__hubBack.ended(true, 0.5)"}, self.BACK_DONE, {"eval": self.HIST})
+        self.assertEqual(got[0], True, got)                       # taken while the screen was on its way
+        self.assertEqual(got[2], [True, True, True], got)         # and the next gesture is the real one: the screens follow it
+        self.assertEqual((got[3], got[4]["hash"]), (True, "#/sessions"), got)
+
+    def test_two_address_changes_in_a_row_remember_where_each_entry_was_opened_from(self):
+        # review of #123, round 2: the entry was marked by the first event's old address, which two changes in a row get wrong
+        two = {"eval": "(location.hash = '#/s/b', location.hash = '#/s/a', 1)"}
+        got = self.back_page("#/sessions", two, {"until": "location.hash === '#/s/a' && document.getElementById('app').dataset.view === 'session'", "ms": 6000},
+                             {"sleep": 200}, {"eval": self.HIST})
+        self.assertEqual((got[1]["hash"], got[1]["from"]), ("#/s/a", "#/s/b"), got)
+
+    def test_on_a_phone_the_text_size_screen_goes_back_to_its_section_by_the_finger_and_the_button(self):
+        # review of #123, round 2: the screen inside "Look" (#/settings/theme/text-size) went back to the list of sections
+        for how, go in (("the finger", [self.down(4, 300), {"move": [304, 300], "steps": 6}, {"lift": 1}]),
+                        ("the button", [{"eval": "document.querySelector('main .head .btn.back').click(), 1"}]),
+                        ("the hook", [{"eval": "window.__hubBack.back()"}])):
+            with self.subTest(how=how):
+                got = self.back_page("#/settings/theme/text-size", {"eval": self.SB}, *go,
+                                     {"until": "location.hash !== '#/settings/theme/text-size' && !document.documentElement.classList.contains('sb')", "ms": 6000},
+                                     {"sleep": 200}, {"eval": self.HIST})
+                self.assertTrue(got[0]["usable"], got)
+                self.assertEqual(got[-1]["hash"], "#/settings/theme", got)
+        # a section of Settings still goes to the list of sections
+        got = self.back_page("#/settings/theme", {"eval": "window.__hubBack.back()"}, {"until": "location.hash === '#/settings'", "ms": 6000}, {"eval": self.HIST})
+        self.assertEqual(got[-1]["hash"], "#/settings", got)
+
     def test_the_app_asks_whether_the_page_takes_a_swipe_that_began_at_a_point(self):
         # review of #123: the app gave the edge to the page whenever a back was there, so the header, the field and a right-to-left
         # page had a dead edge. The page takes the swipe only where its strip is; elsewhere the app's own back works
