@@ -104,9 +104,10 @@ test("characterOf: the icon's character, else the raiser's, else one by the name
 test("isEmoji: one rule for every place that draws an icon", async () => {
   const { isEmoji } = await import(pathToFileURL(path.join(DIR, "faces.js")).href);
   for (const e of ["\u{1F98A}", "\u{1F6E0}\uFE0F", "\u2699", "\u2699\uFE0F", "\u{1F1E9}\u{1F1EA}" /* a flag */, "\u{1F3F4}\u{E0067}\u{E0062}\u{E007F}" /* a tag flag */,
-    "1\uFE0F\u20E3" /* a keycap */, "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}" /* a family: ZWJ */, "\u{1F44D}\u{1F3FD}" /* a skin tone */, "\u2764\uFE0F\u200D\u{1F525}"])
+    "1\uFE0F\u20E3" /* a keycap */, "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}" /* a family: ZWJ */, "\u{1F44D}\u{1F3FD}" /* a skin tone */, "\u2764\uFE0F\u200D\u{1F525}",
+    "\u00A9" /* bare pictographs with no U+FE0F count too */, "\u2122", "\u263A", "\u2665"])
     assert.equal(isEmoji(e), true, JSON.stringify(e));
-  for (const e of ["", null, undefined, 7, "A", "fox", "\u0416" /* a Cyrillic letter */, "\u4E2D" /* a Han letter */, "\u00E9", "1", "#", "\u200D", "\uFE0F", "\u20E3",
+  for (const e of ["", null, undefined, 7, "A", "fox", "\u0416" /* a Cyrillic letter */, "\u4E2D" /* a Han letter */, "\u00E9", "\u03A9" /* Omega */, "1", "#", "*", "\u200D", "\uFE0F", "\u20E3",
     "\u{1F98A}x" /* an emoji with a letter is text */, "\u0416\u{1F98A}"])
     assert.equal(isEmoji(e), false, JSON.stringify(e));
 });
@@ -370,16 +371,40 @@ test("an icon that is no emoji stays as the core drew it: no character is put ov
   assert.equal(av(a), undefined);
 });
 
-test("the row menu's Icon item shows the session's character, not its emoji; a session with no icon keeps the placeholder", async () => {
+test("the row menu's Icon item shows the character of the session the menu names (data-name), not its emoji; a session with no icon keeps the placeholder", async () => {
   const f = await import(pathToFileURL(path.join(DIR, "faces.js")).href);
-  const mark = (text) => node("span", { textContent: text });
-  const fox = mark("\u{1F98A}"), paint = mark("\u{1F3A8}"), none = mark("\u263A"), arrow = mark("\u203A");
-  await scene({ sessions: [{ name: "hub", kind: "hub" }, { name: "fox", own_icon: "\u{1F98A}" }, { name: "pa", own_icon: "\u{1F3A8}" }], rows: [], marks: [fox, paint, none, arrow] });
+  // the mark sits in a menu that says whose it is; the menu's title is never read (the Hub's and liaison's are not names)
+  const mark = (text, name) => node("span", { textContent: text, closest: (q) => (q === ".gpop" && name ? { dataset: { name }, querySelector: () => node("div", { textContent: "Hub" }) } : null) });
+  const fox = mark("\u{1F98A}", "fox"), paint = mark("\u{1F3A8}", "pa"), none = mark("\u263A", "plain"), arrow = mark("\u203A", "fox");
+  const nameless = mark("\u{1F98A}", null);
+  await scene({ sessions: [{ name: "hub", kind: "hub" }, { name: "fox", own_icon: "\u{1F98A}" }, { name: "pa", own_icon: "\u{1F3A8}" }, { name: "plain" }], rows: [], marks: [fox, paint, none, arrow, nameless] });
   assert.equal(fox.dataset.cleanAv, f.faceByName("fox"), "an emoji with no character: one by the name");
   assert.equal(paint.dataset.cleanAv, f.faceOf("\u{1F3A8}"));
-  assert.equal(none.dataset.cleanAv, undefined, "no session has it: the placeholder stays");
+  assert.equal(none.dataset.cleanAv, undefined, "the session has no icon: the placeholder stays");
   assert.equal(arrow.dataset.cleanAv, undefined);
+  assert.equal(nameless.dataset.cleanAv, undefined, "a menu that names no session: nothing is guessed");
   assert.match(css, /\.gpop\.menu \.gi-m\[data-clean-av\] \{[^}]*font-size: 0;[^}]*background: var\(--clean-av\)/);
+});
+
+test("the core's row menu says whose it is: data-name, the one thing the Icon item's character is found by", () => {
+  const groups = fs.readFileSync(path.join(DIR, "..", "js", "groups.js"), "utf8");
+  assert.match(groups, /export function rowMenu\([^)]*\) \{\s*const p = popup\("menu", anchor, sessionLabel\(s\)\);\s*p\.dataset\.name = s\.name;/);
+  assert.match(js, /\.closest\("\.gpop"\)\?\.dataset\.name/);
+});
+
+test("the row menu's Icon item: two sessions with one emoji each get their own character; the Hub's and liaison's menus too", async () => {
+  const f = await import(pathToFileURL(path.join(DIR, "faces.js")).href);
+  const mark = (name) => node("span", { textContent: "\u{1F98A}", closest: (q) => (q === ".gpop" ? { dataset: { name }, querySelector: () => node("div", { textContent: "Hub" }) } : null) });
+  const a = mark("fox-a"), b = mark("fox-b"), h = mark("hub"), l = mark("liaison");
+  await scene({
+    sessions: [{ name: "hub", kind: "hub", own_icon: "\u{1F98A}" }, { name: "fox-a", own_icon: "\u{1F98A}" }, { name: "fox-b", own_icon: "\u{1F98A}" }, { name: "liaison", role: "agent", own_icon: "\u{1F98A}" }],
+    rows: [], marks: [a, b, h, l],
+  });
+  assert.equal(a.dataset.cleanAv, f.faceByName("fox-a"));
+  assert.equal(b.dataset.cleanAv, f.faceByName("fox-b"));
+  assert.notEqual(a.dataset.cleanAv, b.dataset.cleanAv, "the same emoji, two sessions, two characters");
+  assert.equal(h.dataset.cleanAv, f.hubCharacter({ name: "hub", kind: "hub", own_icon: "\u{1F98A}" }) || undefined, "the Hub's own menu: the Hub's mark");
+  assert.ok(l.dataset.cleanAv, "liaison's menu: its own character");
 });
 
 test("rowFaces: an executor without an icon shows the character of whoever raised it", async () => {

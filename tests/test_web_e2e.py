@@ -13118,6 +13118,22 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(head.startswith("/clean/a/clay-"), got)
         self.assertIn(head, face, got)   # the same character in the feed as in the list, not the emoji
 
+    def test_clean_row_menu_icon_item_shows_the_head_of_the_session_it_belongs_to(self):
+        # sessions that share one emoji (no head for it): on the real page each row menu carries its session's name, and the
+        # "Icon…" item shows that session's own head, not another's with the same emoji (the title cases are in avatars.test.mjs)
+        for name, sid, chan in (("fox-one", "s-a", "cli"), ("oak", "s-b", "cli"), ("liaison", "s-l", "core")):
+            self.ev("session.requested", name, session_id=sid, cwd="/x", channel=chan, owner=True, **({"role": "agent"} if chan == "core" else {}))
+            self.ev("session.started", name, session_id=sid)
+            self.ev("session.iconed", name, icon="\U0001F98A", channel="web", owner=True)
+        mark = "(document.querySelector('.gpop .gi-m[data-clean-av]')?.style.getPropertyValue('--clean-av') || '')"
+        steps = [{"go": "about:blank", "look": None}, {"go": f"http://127.0.0.1:{self.port}/#/", "look": None}]
+        for row in (self.ROW.format("fox-one"), self.ROW.format("oak"), self.ROW.format("liaison")):
+            steps += [{"until": f"!!document.querySelector('{row}')", "ms": 8000}, {"rclick": row},
+                      {"until": f"{mark}.includes('/clean/a/')", "ms": 5000}, {"eval": mark}, {"key": "Escape"}]
+        got = [g["eval"] for g in self.page(*steps) if "eval" in g]
+        a, b, liaison = [m[m.index("/clean/a/"):m.index(".png") + 4] for m in got]
+        self.assertEqual(len({a, b, liaison}), 3, got)   # three sessions, one emoji, three characters
+
     def test_clean_executor_of_a_specialist_has_its_raisers_head_in_the_feed(self):
         # an executor gets the icon of its raiser when it is raised (here the 🤖 of the profile), and showed that emoji's head
         # while the specialist showed the head of its role (Designer). Without a pick of its own it wears its raiser's head

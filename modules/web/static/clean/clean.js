@@ -36,7 +36,7 @@ import { mountRest } from "./rest.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
-import { characterOf, faceByName, faceOf, glyphOf, bare, hubCharacter, isEmoji, loadTags } from "./faces.js";
+import { characterOf, faceByName, faceOf, glyphOf, hubCharacter, isEmoji, loadTags } from "./faces.js";
 
 const on = () => document.documentElement.classList.contains("th-clean");
 
@@ -305,13 +305,12 @@ export default function register(hub, core = {}) {
       putTile(a, dirTile(d, name));
       putFace(a, url);
     }
-    // the row menu's "Icon" item has the session's own emoji for its mark: its character instead (the menu's title is the session's
-    // label; an icon of no session — the "☺" of a session with none — stays)
+    // the row menu's "Icon" item has the session's own emoji for its mark: its character instead. The session is the one the menu
+    // names in data-name (groups.js), not found by the title (the Hub's and liaison's titles are not names) or by the emoji (two
+    // sessions may share one); a menu with no name, or the "☺" of a session with no icon, stays as it is
     for (const m of document.querySelectorAll(".gpop.menu .gi-m")) {
-      const mark = m.dataset.cleanMark ?? (m.dataset.cleanMark = m.textContent);
-      if (!isEmoji(mark)) continue;
-      const by = sessions().byName, title = m.closest(".gpop")?.querySelector(":scope > .gpop-t")?.textContent;
-      const s = by.get(title) || [...by.values()].find((x) => x.own_icon && bare(x.own_icon) === bare(mark));
+      if (!isEmoji(m.textContent)) continue;
+      const by = sessions().byName, s = by.get(m.closest(".gpop")?.dataset.name);
       putFace(m, s && s.own_icon ? characterOf(s, by) : "");
     }
   };

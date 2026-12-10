@@ -273,6 +273,7 @@ export function menuAt(anchor, title, list) {
 // row menu: right click or a long press
 export function rowMenu(anchor, s, natural) {
   const p = popup("menu", anchor, sessionLabel(s));
+  p.dataset.name = s.name;   // whose menu it is: a theme finds the session by this, not by the title (the Hub's and liaison's titles are not names)
   const top = () => {
     p.replaceChildren(el("div", "gpop-t", sessionLabel(s)));
     items(p, [
