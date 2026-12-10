@@ -166,3 +166,15 @@ test("a tap on the top of the sheet still sliding in counts against where it set
   assert.equal(screen.outside(screen.frame(d), 200, 600), false, "its own top is inside");
   assert.equal(screen.outside(screen.frame(d), 200, 400), true, "the backdrop above it is outside");
 });
+
+test("contrast of 4.5:1 at least: \"Remove\" on Clean's alert red, the address hint in the secondary gray", () => {
+  const page = fs.readFileSync(path.join(here, "..", "shell", "index.html"), "utf8");
+  const tokens = (scope) => Object.fromEntries([...scope.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const light = tokens(page.slice(page.indexOf(":root {"), page.indexOf("@media (prefers-color-scheme: dark)")));
+  const darkAt = page.indexOf("@media (prefers-color-scheme: dark) { :root {");
+  const dark = tokens(page.slice(darkAt, page.indexOf("} }", darkAt)));
+  assert.equal(light["fill-danger"], "#c92a2a", "light: white on #c92a2a, 5.46:1");
+  assert.equal(dark["fill-danger"], "#cf3a3a", "dark: white on #cf3a3a, 4.86:1 (#f0565a gave 3.40:1)");
+  assert.match(page, /\.swipe-remove \{[^}]*background: var\(--fill-danger\)/);
+  assert.match(page, /\.field input::placeholder \{ color: var\(--t2\); \}/, "the hint at 55 % / 60 %, not --t3's 28 % / 30 %");
+});
