@@ -9,4 +9,12 @@ import org.json.JSONObject
  */
 object PageScript {
     fun string(s: String): String = JSONObject.quote(s)
+
+    /**
+     * The script that tells the page the name this phone gave the hub and the number of its hubs (__hubAppName,
+     * __hubAppHubs): the page draws its own switcher only for two hubs or more.
+     */
+    fun app(name: String, hubs: Int): String =
+        "Object.defineProperty(window,'__hubAppName',{value:${string(name)},writable:false});" +
+            "Object.defineProperty(window,'__hubAppHubs',{value:${maxOf(0, hubs)},writable:false});"
 }
