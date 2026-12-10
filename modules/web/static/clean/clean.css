@@ -3575,7 +3575,12 @@ html.th-clean.hub-row .hub-switch-row > .navmenu { position: relative; inset: au
 html.th-clean.hub-row .hub-switch-row > .navmenu .icon { width: 20px; height: 20px; }
 html.th-clean.hub-row .hub-switch-row > .navmenu[aria-expanded="true"] { background: none; }   /* the sheet is the open state */
 html.th-clean.hub-row .hub-switch-end { margin-inline-end: 8px; }
-html.th-clean.hub-row .aside-foot { display: none; }   /* no row at the bottom: ☰ and the limits are up in the row */
+html.th-clean.hub-row .hub-switch-end:empty + .navmenu { margin-inline-start: auto; }   /* no limits yet: the ☰ still at the right edge */
+/* no row at the bottom (base.css): ☰ and the limits are up in the row; the footer comes back for a plugin's nodes in it and
+   for "State counts under the list", which the person turned on; with no ☰ there it has no room kept for one */
+html.th-clean.hub-row:not(.th-clean-footcounts) .aside-foot:not(:has(> .slot:not(:empty))) { display: none; }
+html.th-clean.th-clean-footcounts.hub-row .aside-foot { display: flex; }   /* after base.css's hiding, of its weight */
+html.th-clean.hub-row .aside-foot { padding-inline-start: 12px; }
 html.th-clean.hub-row .nav-pop { inset: auto 0 0 0; bottom: 0; max-height: min(80dvh, calc(100dvh - 96px)) !important; padding: 24px 8px calc(8px + env(safe-area-inset-bottom, 0px));
   border-radius: 16px 16px 0 0; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .32); }
 html.th-clean.hub-row .nav-pop .srow.nav { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; min-height: 48px; padding: 0 12px; }

@@ -1363,18 +1363,27 @@ export default function register(hub, core = {}) {
   const TINY = { seven_day: ["web.limits.tiny_week", "wk"] };
   const NAME_MIN = 7;
   let fitWatch = null;
-  // the name's serif and the line's font may come after the first fit: the widths change with no change of the row's
-  document.fonts?.addEventListener?.("loadingdone", () => topFit());
+  // the name's serif and the line's font may come after a fit: the widths change with no change of the row's, so a fit made
+  // while fonts load is made again once they are in (a promise, not a listener of its own: the page has its "loadingdone")
+  let fitFonts = false;
   const topFit = () => {
     const row = document.getElementById("hub-switch-row"), end = document.getElementById("hub-switch-end");
     const b = document.getElementById("hub-switch"), nm = b?.querySelector(".nm");
     if (!row || !end || !nm) return;
-    if (fitWatch?.row !== row) {   // a new row (the core built it again): watch its width and the name in it
-      fitWatch?.ro.disconnect(); fitWatch?.mo.disconnect();
+    if (!on()) {   // another theme: none of the fit stays on the core's nodes
+      b.style.minWidth = b.style.maxWidth = "";
+      end.classList.remove("fit");
+      return;
+    }
+    if (fitWatch?.row !== row) {   // a new row (the core built it again): watch its width, the name in it and the text step
+      fitWatch?.ro.disconnect(); fitWatch?.mo.disconnect(); fitWatch?.scale.disconnect();
       const ro = new ResizeObserver(() => topFit()), mo = new MutationObserver(() => topFit());
       ro.observe(row);
       mo.observe(nm, { childList: true, characterData: true, subtree: true });
-      fitWatch = { row, ro, mo };
+      // "Text size" sets --ui-scale in <html>'s style with no event of its own: the widths change, the row's does not
+      const scale = new MutationObserver(() => topFit());
+      scale.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+      fitWatch = { row, ro, mo, scale };
     }
     // the name's least width: its first 7 characters and "…", or the whole name when it is not longer than that
     const name = nm.textContent || "", chars = [...name];
@@ -1423,7 +1432,8 @@ export default function register(hub, core = {}) {
     // a cut name: the button as wide as the longest start of the name that fits with "…", so the chevron stands right after
     // the "…" (the ellipsis alone cuts at a whole character and leaves the rest of the room empty before the chevron)
     // the name's room: its own width and what stands free before the limits (the button shrank to its least for the fit)
-    const free = line ? end.getBoundingClientRect().left - b.getBoundingClientRect().right - parseFloat(cs.marginRight) : 0;
+    const er = end.getBoundingClientRect(), br = b.getBoundingClientRect();
+    const free = !line ? 0 : cs.direction === "rtl" ? br.left - er.right - parseFloat(cs.marginLeft) : er.left - br.right - parseFloat(cs.marginRight);
     const room = nm.clientWidth + Math.max(0, Math.floor(free));
     if (nm.scrollWidth > nm.clientWidth + 0.5) {
       const floor = Math.min(shortest, NAME_MIN);
@@ -1432,6 +1442,10 @@ export default function register(hub, core = {}) {
       b.style.maxWidth = `${Math.ceil(width(cut(lo)) + rest) + 1}px`;
     }
     probe.remove();
+    if (!fitFonts && document.fonts?.status === "loading" && document.fonts.ready) {
+      fitFonts = true;
+      document.fonts.ready.then(() => { fitFonts = false; topFit(); });
+    }
   };
   hub.addSlot("sidebar.footer", {
     id: "clean-limits",

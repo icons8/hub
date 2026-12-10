@@ -29352,9 +29352,9 @@ class CleanTheme(PageInChrome):
 
     def test_in_the_phone_app_the_hub_switcher_heads_the_list_with_one_hub_too(self):
         # the owner (10.12): "Hub ▾" heads the list in an app with the channel whatever the number of hubs, one too (its
-        # menu then: the hub and "Add a hub"); the app's strip goes, "Hubs" in ☰ stays. An app without the channel (an
-        # earlier one) gets no button, as on main. The number of hubs the page is told (an earlier version of this change)
-        # decides nothing
+        # menu then: the hub and "Add a hub"); the app's strip goes. The ☰ sheet then has no "Hubs" (the layout's sheet
+        # 1103:61986: the hubs are in "Hub ▾"); an app without the channel (an earlier one) gets no button and keeps "Hubs"
+        # in ☰, as on main. The number of hubs the page is told (an earlier version of this change) decides nothing
         probe = ("JSON.stringify({ button: !!document.getElementById('hub-switch'),"
                  " hubs: !!document.getElementById('app-hubs') })")
         # Clean (the layout): the button is a 44 target and the block it adds over the search row is 48 (4 under it)
@@ -29375,7 +29375,7 @@ class CleanTheme(PageInChrome):
                                 listed, {"sleep": 300}, {"eval": block},
                                 {"eval": "document.getElementById('navmenu').click(), 1"}, {"sleep": 300}, {"eval": probe})
                 self.assertTrue(got[-6]["until"], got)
-                self.assertEqual(json.loads(got[-1]["eval"]), {"button": shown, "hubs": True}, what)
+                self.assertEqual(json.loads(got[-1]["eval"]), {"button": shown, "hubs": not shown}, what)
                 tops[what] = json.loads(got[-4]["eval"])
         for what in ("one hub, the channel", "two hubs, the channel"):
             tall, top = tops[what]
@@ -29494,6 +29494,28 @@ class CleanTheme(PageInChrome):
                           dict(rest, focus="menu"),
                           {"row": True, "foot": False, "open": True, "sheet": True, "last": "conn", "focus": "sheet"},
                           dict(rest, focus="other")])
+        # the footer: nothing by default (the state counts go too); it comes back for a plugin's node in its sidebar.footer
+        # place, and for Clean's "State counts under the list"; Classic keeps the ☰ at the row's right edge with no limits
+        # beside it, and Clean's fit leaves the core's nodes alone there
+        foot = ("JSON.stringify((() => { const f = document.getElementById('aside-foot'), m = document.getElementById('navmenu').getBoundingClientRect(),"
+                " c = f.querySelector('.counts'); return { foot: f.offsetHeight > 0, counts: !!c && c.offsetHeight > 0,"
+                " edge: innerWidth - m.right <= 24, styled: !!document.getElementById('hub-switch').style.cssText }; })())")
+        plugin = ("(() => { const s = document.createElement('div'); s.className = 'slot slot-sidebar-footer'; s.textContent = 'plugin';"
+                  " document.getElementById('aside-foot').prepend(s); })()")
+        for what, theme, opt, script, want in (
+                ("Clean", "core:clean-light", "{}", "", {"foot": False, "counts": False, "edge": True, "styled": True}),
+                ("Clean, a plugin's node", "core:clean-light", "{}", plugin, {"foot": True, "counts": False, "edge": True, "styled": True}),
+                ("Clean, the counts on", "core:clean-light", '{"footcounts":true}', "", {"foot": True, "counts": True, "edge": True, "styled": True}),
+                ("Classic", "core:classic", "{}", "", {"foot": False, "counts": False, "edge": True, "styled": False}),
+                ("Classic, a plugin's node", "core:classic", "{}", plugin, {"foot": True, "counts": False, "edge": True, "styled": False})):
+            with self.subTest(case=what):
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": theme}), "hub.opt.core:clean": opt}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan},
+                                {"until": "!!document.querySelector('#hub-switch')", "ms": 8000}, {"sleep": 400},
+                                {"eval": plugin if script else "0"}, {"sleep": 200}, {"eval": foot})
+                self.assertTrue(got[5]["until"], got)
+                self.assertEqual(json.loads(got[-1]["eval"]), want, what)
         # no channel: the ☰ below as in a browser, its menu a popover
         got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
                         {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
