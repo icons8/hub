@@ -4288,6 +4288,7 @@ class PageInChrome(test_web.WebTest):
                         {"until": "!!document.querySelector('.text-size-screen')", "ms": 5000},
                         {"eval": "[location.hash, localStorage.getItem('hub.settingsTab'), document.querySelector('main > .head.set-head h2').textContent]"},
                         {"eval": rows},
+                        {"sleep": 600},                                             # the first snapshot redraws the screen once
                         {"eval": "document.querySelector('.text-size-screen .theme-row').focus(); 1"}, {"key": "Tab"},
                         {"eval": "document.activeElement.textContent.replace('Aa', '')"},
                         {"eval": "document.activeElement.click(); 1"}, {"sleep": 300},
@@ -4299,11 +4300,11 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[3]["eval"], ["none", "block", 1, "Normal"])            # one "Text size" on the screen, not two
         self.assertEqual(got[6]["eval"], ["#/settings/theme/text-size", "theme", "Text size"])
         self.assertEqual(got[7]["eval"], [["Normal", "true"], ["Large", "false"], ["Extra large", "false"]])   # the chosen step is marked
-        self.assertEqual(got[10]["eval"], "Large")                                  # Tab goes to the next step
-        self.assertEqual(got[13]["eval"][0], "1.2")
-        self.assertEqual(got[13]["eval"][1], [["Normal", "false"], ["Large", "true"], ["Extra large", "false"]])
-        self.assertEqual(got[16]["eval"], ["none", "block", 1, "Large"])            # the line says what was chosen
-        self.assertTrue(got[18]["until"])                                           # an address opened in a new tab is the same screen
+        self.assertEqual(got[11]["eval"], "Large")                                  # Tab goes to the next step
+        self.assertEqual(got[14]["eval"][0], "1.2")
+        self.assertEqual(got[14]["eval"][1], [["Normal", "false"], ["Large", "true"], ["Extra large", "false"]])
+        self.assertEqual(got[17]["eval"], ["none", "block", 1, "Large"])            # the line says what was chosen
+        self.assertTrue(got[19]["until"])                                          # an address opened in a new tab is the same screen
         wide = self.page({"go": base + "#/settings/theme/text-size"}, {"shot": os.path.join(self.state, "text-size-wide.png"), "width": 1280, "height": 800},
                          {"until": "!!document.querySelector('.text-scale')", "ms": 8000}, {"eval": state},
                          {"eval": "!!document.querySelector('.text-size-screen')"})
