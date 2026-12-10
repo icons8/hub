@@ -3596,6 +3596,8 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
   html.th-clean .sk-shine { position: absolute; inset-block: 0; inset-inline-start: 0; width: 40%; pointer-events: none; will-change: transform;
     background: linear-gradient(90deg, transparent, var(--c-skeleton-shine), transparent); animation: sk-shine 1.4s linear infinite; }
   html.th-clean:dir(rtl) .sk-shine { animation-name: sk-shine-rtl; }
+  html.th-clean .sk-feed > .sk-shine { -webkit-mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 56px), transparent); }   /* soft top and bottom, as over the list */
+  html.th-clean.hub-down .sk-shine { display: none; }   /* no hub to wait for ("Connecting to the hub…"): the plates stand still */
   html.th-clean .sk-late { opacity: 0; animation: sk-in 0.01s linear var(--sk-wait, 300ms) forwards; }
 }
 @keyframes sk-shine { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
