@@ -45,6 +45,7 @@ html.th-clean {
   --c-key: 0 0 0 1px light-dark(#18181b0d, #ffffff14), 0 1px 2px light-dark(#18181b0d, #0000004d);   /* white key */
   --c-field: 0 0 2px light-dark(#18181b12, #00000066), 0 2px 4px light-dark(#18181b0a, #0000004d), 0 8px 20px light-dark(#18181b1f, #00000080);
   --c-field-bg: light-dark(var(--card), #2c2c2e);   /* the message field: the card in light; in dark one step lighter than the feed (#1c1c1f), without a border */
+  --c-tab-fill: light-dark(rgb(0 0 0 / 0.05), var(--c-field-bg));   /* the tokens tab over the field: the fill as it was in light; in dark the field's own color (opaque), so the tab and the field read as one piece */
   --ease-io: cubic-bezier(0.77, 0, 0.175, 1);
   --font-ui: -apple-system, "Helvetica Neue", system-ui, "Segoe UI", sans-serif;   /* fallback for Geist — without the core's Onest, only Geist and Geist Mono */
   --shell: var(--c-shell);
@@ -1481,11 +1482,11 @@ html.th-clean .dock-inner:has(form.composer.rec) form.composer .bar:not(.reply-b
   html.th-clean .dock .status > .stat-left { position: absolute; z-index: 0; box-sizing: border-box; height: calc(8px + 24px * var(--c-rel)); padding: 4px 12px 0; gap: 0;
     left: calc(anchor(--clean-card left) + 20px); right: calc(anchor(--clean-card right) + 20px); bottom: calc(anchor(--clean-card top) - 8px);   /* physical: the card's own edges, mirrored with it */
     border-radius: 12px 12px 0 0; overflow: hidden; align-items: flex-start;
-    background: linear-gradient(var(--c-fill), var(--c-fill)), var(--background); }
+    background: linear-gradient(var(--c-tab-fill), var(--c-tab-fill)), var(--background); }
   /* the feed must not show through the tab: blur 32 behind it (88% background plus 5% fill — almost opaque, the blur covers the
      rest), without backdrop-filter support the fill is fully opaque */
   @supports (backdrop-filter: blur(1px)) {
-    html.th-clean .dock .status > .stat-left { background: linear-gradient(var(--c-fill), var(--c-fill)), color-mix(in srgb, var(--background) 88%, transparent);
+    html.th-clean .dock .status > .stat-left { background: linear-gradient(var(--c-tab-fill), var(--c-tab-fill)), color-mix(in srgb, var(--background) 88%, transparent);
       -webkit-backdrop-filter: blur(32px); backdrop-filter: blur(32px); }
   }
   /* nothing to show (no folder, no conversation size, no model words) — no tab: an empty gray strip over the field said nothing */
