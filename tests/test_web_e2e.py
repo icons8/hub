@@ -29212,8 +29212,9 @@ class CleanTheme(PageInChrome):
             for what, at, script in views:
                 with self.subTest(theme=theme, view=what):
                     def look(ua):
+                        # one text step for both: the app may start Clean at a larger step of its own, which is not the bar
                         got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
-                                        {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
+                                        {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"}), "hub.textScale": "1.0667"}},
                                         {"go": f"http://127.0.0.1:{self.port}/{at}", "look": None, "init": ua + script},
                                         {"until": ready, "ms": 10000}, {"sleep": 400}, {"eval": probe})
                         self.assertTrue(got[-3]["until"], got)
