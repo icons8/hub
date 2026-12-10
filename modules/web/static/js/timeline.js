@@ -4,6 +4,7 @@
 // row changes in place ("running" -> "done"). A different reader (page server restart, new journal) — the whole feed.
 import { S, renderLive } from "./state.js";
 import { failedOnce } from "./backoff.js";
+import { feedSkeletonDone } from "./skeleton.js";
 
 const LIMIT = 400;   // feed rows kept in page memory per session; older ones load on scroll (/api/history)
 const tl = Object.create(null); // session -> {key, epoch, rev, items, busy, again}
@@ -17,6 +18,7 @@ const current = (name, t, snap = S.snap) => !!t && t.key === identity(snap, name
 function discard(name) {
   const t = tl[name];
   delete tl[name];
+  feedSkeletonDone(name);   // a session that is gone (or replaced) takes its plates' wait with it
   if (t) { clearTimeout(t.timer); t.cancel?.(); }
 }
 
@@ -120,6 +122,7 @@ export async function sync(name) {
     t.older = r.older;   // whether anything exists before what was served — if not, no "Show earlier" is drawn
     t.epoch = r.epoch;
     t.rev = r.rev;
+    feedSkeletonDone(name);   // the feed is here, in view or not: its next wait counts its 300 ms anew
     t.error = false;
     t.fails = 0;
     t.nextAt = 0;
