@@ -5214,7 +5214,7 @@
  "web.clean.counts": "목록의 개수",
  "web.clean.counts_hint": "‘전체’, ‘지금’ 필터와 그룹 이름 옆에 숫자",
  "web.clean.detail": "자세한 세션 목록",
- "web.clean.detail_hint": "이름 아래에 마지막 메시지의 앞부분, 오른쪽에 시간",
+ "web.clean.detail_hint": "이름 아래에 마지막 메시지의 앞부분, 오른쪽에 시간. 휴대폰에서는 항상 켜져 있음",
  "web.clean.find": "찾기…",
  "web.clean.finish_item": "마치고 재우기",
  "web.clean.finish_ok": "마치기",

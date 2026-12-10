@@ -118,6 +118,20 @@ test("the room for the time is the measured width of its text in the time's own 
   assert.match(css, /html\.th-clean\.th-clean-detail \.clean-ago-probe \{[^}]*font: 400 var\(--c-fs-s\)/);
 });
 
+test("the hint of \"Detailed session list\" says the switch does not apply on a phone, in every language, and ends without a full stop", () => {
+  const dir = path.join(DIR, "..", "..", "..", "..", "i18n");
+  const english = JSON.parse(fs.readFileSync(path.join(dir, "en.json"), "utf8"))["web.clean.detail_hint"];
+  assert.match(english, /phone/);
+  const ready = JSON.parse(fs.readFileSync(path.join(dir, "stage.json"), "utf8")).ready;
+  assert.ok(ready.length >= 2, "the ready languages are read");
+  for (const lang of ready) {
+    const hint = JSON.parse(fs.readFileSync(path.join(dir, `${lang}.json`), "utf8"))["web.clean.detail_hint"];
+    assert.ok(hint, `${lang}: the hint is there`);
+    assert.doesNotMatch(hint, /[.。]$/, `${lang}: a short hint ends without a full stop`);
+    if (lang !== "en") assert.notEqual(hint, english, `${lang}: translated`);
+  }
+});
+
 test("the unread dot of a phone row is the list's 3 px in a 20 px box, not a bigger one", () => {
   assert.match(css, /html\.th-clean\.th-clean-detail #list \.srow > \.dot \{ width: 20px; height: 20px; \}/);
   assert.doesNotMatch(css, /th-clean-detail #list \.srow > \.dot::before \{ width: 8px/);

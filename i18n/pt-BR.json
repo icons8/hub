@@ -5275,7 +5275,7 @@
  "web.clean.counts": "Contadores na lista",
  "web.clean.counts_hint": "Números nos filtros «Todos» e «Agora» e ao lado dos nomes dos grupos",
  "web.clean.detail": "Lista de sessões detalhada",
- "web.clean.detail_hint": "Sob o nome, o início da última mensagem; à direita, o horário",
+ "web.clean.detail_hint": "Sob o nome, o início da última mensagem; à direita, o horário. No celular, está sempre ativado",
  "web.clean.find": "Encontrar…",
  "web.clean.finish_item": "Encerrar e dormir",
  "web.clean.finish_ok": "Encerrar",

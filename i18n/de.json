@@ -5265,7 +5265,7 @@
  "web.clean.counts": "Zähler in der Liste",
  "web.clean.counts_hint": "Zahlen an den Filtern „Alle“ und „Jetzt“ und neben den Gruppennamen",
  "web.clean.detail": "Ausführliche Sitzungsliste",
- "web.clean.detail_hint": "Unter dem Namen der Anfang der letzten Nachricht, rechts die Zeit",
+ "web.clean.detail_hint": "Unter dem Namen der Anfang der letzten Nachricht, rechts die Zeit. Auf dem Smartphone immer aktiv",
  "web.clean.find": "Suchen…",
  "web.clean.finish_item": "Abschließen und schlafen legen",
  "web.clean.finish_ok": "Abschließen",

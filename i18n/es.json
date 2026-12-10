@@ -5302,7 +5302,7 @@
  "web.clean.counts": "Contadores en la lista",
  "web.clean.counts_hint": "Números en los filtros «Todos» y «Ahora» y junto a los nombres de grupo",
  "web.clean.detail": "Lista de sesiones detallada",
- "web.clean.detail_hint": "Bajo el nombre, el comienzo del último mensaje; a la derecha, la hora",
+ "web.clean.detail_hint": "Bajo el nombre, el comienzo del último mensaje; a la derecha, la hora. En el teléfono siempre está activado",
  "web.clean.find": "Buscar…",
  "web.clean.finish_item": "Terminar y dormir",
  "web.clean.finish_ok": "Terminar",

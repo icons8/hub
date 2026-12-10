@@ -5469,7 +5469,7 @@
  "web.clean.counts": "العدّادات في القائمة",
  "web.clean.counts_hint": "أرقام عند المرشحين «الكل» و«الآن» وبجانب أسماء المجموعات",
  "web.clean.detail": "قائمة جلسات مفصّلة",
- "web.clean.detail_hint": "تحت الاسم بداية آخر رسالة، وعلى الجانب الوقت",
+ "web.clean.detail_hint": "تحت الاسم بداية آخر رسالة، وعلى الجانب الوقت. على الهاتف يكون مفعّلًا دائمًا",
  "web.clean.find": "بحث…",
  "web.clean.finish_item": "إنهاء وإنامة",
  "web.clean.finish_ok": "إنهاء",

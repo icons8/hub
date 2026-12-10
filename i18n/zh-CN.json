@@ -5214,7 +5214,7 @@
  "web.clean.counts": "列表中的计数",
  "web.clean.counts_hint": "“全部”和“现在”筛选及分组名称旁的数字",
  "web.clean.detail": "详细会话列表",
- "web.clean.detail_hint": "名称下方显示最后一条消息的开头，右侧显示时间",
+ "web.clean.detail_hint": "名称下方显示最后一条消息的开头，右侧显示时间。手机上始终开启",
  "web.clean.find": "查找…",
  "web.clean.finish_item": "结束并休眠",
  "web.clean.finish_ok": "结束",
