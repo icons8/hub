@@ -1214,15 +1214,15 @@ class Bot:
         return isinstance(cfg.get("sidebar"), dict) and cfg["sidebar"].get("roles") is True
 
     def role_word(self, name):
-        """Who the session is, in a word: the hub, an agent, a direction, an executor, a session (+ its icon)."""
+        """Who the session is, in a word: the hub, an agent, a direction, an executor, a session. No icon beside it: a
+        session's icon is a picture of the page, and an emoji in a message is not one of them."""
         sess = self.reader.state["sessions"].get(name) or {}
         if sess.get("kind") == "hub":
             return i18n.t("telegram.hub")
         key = "telegram.group.role_direction" if sess.get("backlog") else "telegram.group.role_agent" \
             if sess.get("role") == "agent" else ("telegram.roles.role_task" if self.roles() else "telegram.group.role_executor") \
             if minihub.runner(sess) else "telegram.group.role_session"
-        icon = sess.get("own_icon") or sess.get("icon")
-        return i18n.t(key) + (f" {icon}" if icon else "")
+        return i18n.t(key)
 
     def topic_link(self, thread):
         """A link to a topic of the bound supergroup (t.me/c/<id>/<topic>: its members open it), or None."""

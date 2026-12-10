@@ -285,6 +285,13 @@ class Group(unittest.TestCase):
             self.assertNotIn(tg.i18n.t("telegram.group.role_executor"), card["text"])
         self.assertEqual(self.bot.role_word("anim"), tg.i18n.t("telegram.group.role_executor"))   # off: as before
 
+    def test_the_role_word_carries_no_icon(self):
+        # a session's icon is a picture of the page: a message does not wear one (an emoji next to the role was one)
+        self.j.append("session.iconed", "maps", {"icon": "\U0001F52C", "channel": "web", "owner": True})
+        self.bot.tick()
+        self.assertEqual(self.bot.reader.state["sessions"]["maps"]["own_icon"], "\U0001F52C")
+        self.assertEqual(self.bot.role_word("maps"), tg.i18n.t("telegram.group.role_agent"))
+
     def test_an_admins_press_makes_it_an_agent_and_binds_the_topic(self):
         self.executor(busy=True)
         _, (agent, _, _) = self.offer()
