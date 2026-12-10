@@ -4,6 +4,7 @@
 // No browser: the page is a handful of stubs.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 
@@ -75,6 +76,21 @@ function page({ anchored = true, app = true, narrow = true } = {}) {
   return w;
 }
 const resting = (x) => x.d.classList.contains("clean-rest");
+
+test("the theme names no slot class the core never makes: every .slot-<place> of the sources is a place of SLOTS", () => {
+  // the core puts `slot slot-<place with dashes>` on a plugin's root (ext.js); a selector for a place that is not in SLOTS matches nothing
+  const dir = path.join(import.meta.dirname, "..", "..", "modules", "web", "static");
+  const read = (...p) => fs.readFileSync(path.join(dir, ...p), "utf8");
+  const block = read("js", "ext.js").match(/export const SLOTS = \{([^}]*)\}/)[1];
+  const places = new Set([...block.matchAll(/^\s+"([a-z.]+)":/gm)].map((m) => m[1].replaceAll(".", "-")));
+  assert.ok(places.has("session-composer") && places.size >= 8, "the places are read");
+  const named = new Set();
+  for (const f of ["clean.css", "fit.js", "rest.js", "clean.js"]) {
+    for (const m of read("clean", f).matchAll(/\.slot-([a-z][a-z-]*)/g)) named.add(m[1]);
+  }
+  named.delete("host");   // the dock's own box for the places above the field (dock.js)
+  for (const n of named) assert.ok(places.has(n), `.slot-${n} is not a place of SLOTS: nothing makes it`);
+});
 
 test("an empty field without the focus rests; a field with text does not", () => {
   const w = page();

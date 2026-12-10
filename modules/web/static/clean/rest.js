@@ -71,7 +71,7 @@ export function mountRest(on, say = (k, fb) => fb) {
     const tab = d.querySelector(":scope > .status > .stat-left");
     if (tab?.getClientRects().length) tab.animate({ transform: [`translateY(${dy}px)`, "none"], opacity: [0, 0, 1] }, { duration: ms, easing: EASE });
     // the model labels and the plugin buttons appear once the card is open: they fade in late, without moving
-    const late = d.querySelectorAll(":scope > .status > :is(.stat-par, .stat-spec, .stat-mod, .stat-eff), :scope > .slot-host.composer, form.composer > .bar > .slot-composer-tools");
+    const late = d.querySelectorAll(":scope > .status > :is(.stat-par, .stat-spec, .stat-mod, .stat-eff), :scope > .slot-host.composer");
     for (const e of late) if (e.getClientRects().length) e.animate({ opacity: [0, 0, 1] }, { duration: ms, easing: EASE });
   };
 
