@@ -153,10 +153,10 @@ class HubWindow(
     /**
      * Whether the window keeps its strip: not when the phone has one hub (nothing to switch to) and the page offers "Hubs" in
      * its own ☰ menu (it says so by the class app-switch, set for a window with the mark in its User-Agent). An earlier hub's
-     * page, without that item, keeps the strip: the way to the list is never taken away.
+     * page, without that item, keeps the strip: the way to the list is never taken away. PageProbe.steps decides it from the
+     * page's answer.
      */
-    private fun stripFor(pageHasHubs: Boolean) {
-        val gone = pageHasHubs && hub.hubs.size <= 1
+    private fun stripFor(gone: Boolean) {
         strip.visibility = if (gone) View.GONE else View.VISIBLE
         web.layoutParams = (web.layoutParams as FrameLayout.LayoutParams).apply { topMargin = if (gone) 0 else dp(SWITCHER_DP) }
     }
@@ -329,16 +329,17 @@ class HubWindow(
         // the page is there when its own document finished with its styles in (not a page the proxy answered with an
         // error, not a blank one): the loading screen goes
         override fun onPageFinished(view: WebView, url: String) {
-            if (loading.stage != LoadingView.Stage.LOADING) return
             if (origin(url) != origin(hub.web)) {
                 // a hub by address: its sign-in page is another origin (Cloudflare Access): the window shows it
-                if (hub.direct) loading.ready()
+                if (hub.direct && loading.stage == LoadingView.Stage.LOADING) loading.ready()
                 return
             }
+            // every document of the hub decides the strip, also one that comes after a sign-in the window already shows;
+            // the loading steps go on only while the window loads (PageProbe)
             view.evaluateJavascript("document.styleSheets.length + ',' + document.documentElement.classList.contains('app-switch')") { v ->
-                val seen = v?.trim('"')?.split(',') ?: emptyList()
-                if ((seen.getOrNull(0)?.toIntOrNull() ?: 0) > 0 && loading.stage == LoadingView.Stage.LOADING) {
-                    stripFor(seen.getOrNull(1) == "true")
+                val steps = PageProbe.steps(v, loading.stage == LoadingView.Stage.LOADING, hub.hubs.size)
+                steps.stripGone?.let { stripFor(it) }
+                if (steps.waits) {
                     loading.waitingState()
                     waitForState(view, SystemClock.elapsedRealtime())
                 }
