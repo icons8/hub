@@ -103,15 +103,19 @@ export function mountRest(on, say = (k, fb) => fb) {
     if (!a) return;
     const full = rest && !!d.querySelector(".stat-ctx[data-level=\"high\"]");
     const words = say("web.clean.attach_near_limit", "Attach a file. The conversation is near its limit");
+    // cleanWords is the last phrase written here: a label that is that phrase (of another language, if the language changed while
+    // the dot showed) is ours, not the button's own, and is never kept as the label to go back to
     if (full) {
-      if (a.getAttribute("aria-label") === words) return;
-      a.dataset.cleanLabel = a.getAttribute("aria-label") ?? "";
+      const now = a.getAttribute("aria-label");
+      if (now === words) return;
+      if (now !== a.dataset.cleanWords) a.dataset.cleanLabel = now ?? "";
+      a.dataset.cleanWords = words;
       a.setAttribute("aria-label", words);
     } else if (a.dataset.cleanLabel !== undefined) {
-      if (a.getAttribute("aria-label") === words) {
+      if (a.getAttribute("aria-label") === a.dataset.cleanWords) {
         if (a.dataset.cleanLabel) a.setAttribute("aria-label", a.dataset.cleanLabel); else a.removeAttribute("aria-label");
       }
-      delete a.dataset.cleanLabel;
+      delete a.dataset.cleanLabel; delete a.dataset.cleanWords;
     }
   };
 

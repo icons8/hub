@@ -261,6 +261,23 @@ test("while the red dot shows, «+» says in words that the conversation is near
   assert.equal(calm.attach.getAttribute("aria-label"), "Attach a file", "no dot, no extra words");
 });
 
+test("the language changes while the red dot shows: the old words are not kept as the button's own label", () => {
+  const w = page();
+  w.dock = dock({ level: "high" });
+  let lang = "en";
+  const words = { en: "Attach a file. The conversation is near its limit", de: "Datei anhängen. Das Gespräch ist fast voll" };
+  const rest = mountRest(() => true, (k, fb) => (k === "web.clean.attach_near_limit" ? words[lang] : fb));
+  rest.hook();
+  assert.equal(w.dock.attach.getAttribute("aria-label"), words.en);
+  lang = "de";
+  rest.hook();
+  assert.equal(w.dock.attach.getAttribute("aria-label"), words.de, "the new language's words");
+  document.activeElement = w.dock.ta;
+  w.fire("focusin", w.dock.ta);   // the card opens: the dot is not on «+» any more
+  assert.equal(w.dock.attach.getAttribute("aria-label"), "Attach a file", "the button's own label is back, not the English words of the dot");
+  assert.equal(w.dock.attach.dataset.cleanLabel, undefined);
+});
+
 test("at rest the placeholder ends 8 before the nearest button on its right, however many there are", () => {
   const w = page();
   w.dock = dock();
