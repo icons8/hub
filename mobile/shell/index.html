@@ -37,6 +37,12 @@
   :focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
   body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--t1); font: 17px/22px var(--font);
     overscroll-behavior: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  /* the page scrolls (a tap on iOS's status bar takes it back to the top), and the list fades out where it goes under
+     the screen's edges: a fixed veil of the page's own solid color under the status bar and 32 px above the home
+     indicator, solid under it. It takes no taps; the dialogs and the sheet are in the top layer, above it */
+  body::before, body::after { content: ""; position: fixed; inset-inline: 0; z-index: 2; pointer-events: none; }
+  body::before { top: 0; height: env(safe-area-inset-top); background: linear-gradient(var(--bg), transparent); }
+  body::after { bottom: 0; height: calc(env(safe-area-inset-bottom) + 32px); background: linear-gradient(transparent, var(--bg) 32px); }
   main { padding: 0 16px 32px; max-width: 560px; margin: 0 auto; }
   button, a { font: inherit; color: inherit; touch-action: manipulation; }
   button { background: none; border: 0; padding: 0; text-align: start; cursor: pointer; }
@@ -75,7 +81,12 @@
   .group-note .where-link { margin: -12px 0; padding: 12px 0; font: inherit; color: var(--t1); }
 
   /* ---- a hub's row */
-  .hubrow { touch-action: pan-y; transition: transform 250ms var(--ease); }
+  /* the icon sets the row's height, the name's first line sits in its middle, the chevron and the tick in the middle of
+     that line: a one-line row is even above and below, a name wrapped to 2-3 lines keeps its marks with its first line.
+     iOS: the 32 icon, the 22 line, the 20 mark */
+  .hubrow { align-items: flex-start; min-height: 0; padding-block: 10px; touch-action: pan-y; transition: transform 250ms var(--ease); }
+  .hubrow > .hubbox { padding-block: 5px; }
+  .hubrow > .chev, .hubrow > .tick { margin-top: 6px; }
   .hubicon, .picked { width: 32px; height: 32px; border-radius: 8px; flex: none; }
   .hubbox { display: flex; flex-direction: column; min-width: 0; flex: 1; }
   .hub { overflow-wrap: anywhere; }
@@ -193,7 +204,10 @@
   .android .face.two { align-items: center; padding-block: 12px; padding-inline: 16px 24px; }
   .android .face.two .rowtext { gap: 2px; }
   .android .sub { font-size: 14px; }
-  .android .hubrow { min-height: 80px; padding-block: 16px; }
+  /* Android: the 40 icon, the 24 line, the 24 tick; the row 80 high, as M3's list item with an avatar */
+  .android .hubrow { min-height: 0; padding-block: 20px; }
+  .android .hubrow > .hubbox { padding-block: 8px; }
+  .android .hubrow > .tick { margin-top: 8px; }
   .android .hubicon, .android .picked { width: 40px; height: 40px; border-radius: 10px; }
   .android .path { font-size: 14px; line-height: 20px; }
   .android .group.hubs { padding-bottom: 8px; }
