@@ -262,7 +262,12 @@ function choose(item) {
   applyBuiltIn(item?.id || DEFAULT);
 }
 
-// "Text size": one group with one row, the three steps on the right
+// the label of the chosen step ("Large") and the address of the phone's own screen for the three steps
+const scaleLabel = () => (SCALES.find(([v]) => v === savedScale()) || SCALES[0])[1];
+export const TEXT_SIZE_ADDRESS = "#/settings/theme/text-size";
+
+// "Text size": on a wide screen one group with one row, the three steps on the right; on a phone (css/settings.css shows one
+// of the two) a line with the chosen step and a chevron, which opens the steps as a screen of their own (textSizeScreen)
 function textScaleBlock() {
   const seg = el("div", "seg");
   seg.setAttribute("role", "group");
@@ -279,7 +284,43 @@ function textScaleBlock() {
     seg.append(b);
   }
   draw();
-  return spGroup(t("web.themes.text_size"), [spRow({ label: t("web.themes.text_size"), hint: t("web.themes.text_size_row"), value: seg })], { cls: "text-scale" });
+  const wide = spGroup(t("web.themes.text_size"), [spRow({ label: t("web.themes.text_size"), hint: t("web.themes.text_size_row"), value: seg })], { cls: "text-scale" });
+  const link = linkRow(t("web.themes.text_size"), TEXT_SIZE_ADDRESS, scaleLabel());
+  const phone = spGroup(null, [link], { cls: "text-scale-link" });
+  // the step may have been chosen on the phone's screen: the line and the three buttons say the same
+  const sync = () => { draw(); link.querySelector(".sp-v").textContent = scaleLabel(); };
+  return { nodes: [wide, phone], sync };
+}
+
+// a phone's screen "Text size": the hint, then the three steps as the rows of the themes (a sample "Aa" at the step's own size,
+// the name, the mark of the chosen one)
+export function textSizeScreen() {
+  const list = el("div", "theme-list");
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", t("web.themes.text_size"));
+  const draw = () => { for (const b of list.children) b.setAttribute("aria-pressed", String(b.dataset.v === savedScale())); };
+  for (const [v, label] of SCALES) {
+    const b = el("button", "sp-row theme-row");
+    b.type = "button";
+    b.dataset.v = v;
+    const sample = el("span", "preview aa", "Aa");
+    sample.style.setProperty("--aa", v);
+    sample.setAttribute("aria-hidden", "true");
+    const txt = el("span", "sp-l");
+    txt.append(el("span", "sp-lb nm", label));
+    const radio = el("span", "theme-radio");
+    radio.setAttribute("aria-hidden", "true");
+    b.append(sample, txt, radio);
+    b.addEventListener("click", () => {
+      setTextScale(v);
+      draw();
+    });
+    list.append(b);
+  }
+  draw();
+  const box = el("div", "text-size-screen");
+  box.append(el("p", "hint sp-gsub", t("web.themes.text_size_row")), list);
+  return box;
 }
 
 // what a group says about itself: a short phrase stands on the right of its heading, a longer one is a line under it
@@ -334,7 +375,8 @@ export function themesSection() {
   own.setAttribute("aria-expanded", "false");
   own.addEventListener("click", () => { intro.hidden = !intro.hidden; own.setAttribute("aria-expanded", String(!intro.hidden)); });
   // settings-sec: the class the group was known by (the page's checks look for the folder line in it)
-  sec.append(textScaleBlock(), spGroup(t("web.themes.title"), [intro, list, find], { action: own, cls: "settings-sec" }), optsHost);
+  const scale = textScaleBlock();
+  sec.append(...scale.nodes, spGroup(t("web.themes.title"), [intro, list, find], { action: own, cls: "settings-sec" }), optsHost);
   const titles = new Map();   // theme id -> the name its row shows (the heading of its own settings)
   const row = (item, title, sub, colors, badge = "") => {
     titles.set(item.id, title);
@@ -390,6 +432,7 @@ export function themesSection() {
     optsHost.replaceChildren(...(opts ? [opts] : []));
   };
   sec.sync = () => {
+    scale.sync();
     if (optionsSig(chosenId()) !== drawnSig) draw();
     else for (const l of optsHost.querySelectorAll("label.opt")) l.sync?.();
   };

@@ -22,7 +22,7 @@ import { engineRows, enginesSection, refreshEngines } from "./engines.js";
 const claudeOn = () => !!engineRows().find((e) => e.id === "claude")?.allowed;
 import { instancesSection, refreshInstances } from "./instances.js";
 import { phoneSection, refreshPhone } from "./phone.js";
-import { themesSection, groupHint } from "./themes.js";
+import { themesSection, groupHint, textSizeScreen, TEXT_SIZE_ADDRESS } from "./themes.js";
 import { hubsSection, refreshHubs } from "./hubs.js";
 import { settingsTabs, hasSettingsTab, hasView, pluginOptions, optionValue, setOption } from "./ext.js";
 import { t } from "./i18n.js";
@@ -391,13 +391,21 @@ export function settingsView() {
   sideNav(list, cur);
   // the header is the phone's (and a folded side column's): back to the list of sections and the section's title; on a
   // wide screen the side column says both
+  // a phone's own screen inside "Look" (#/settings/theme/text-size): its back leads to the section, not to the list of sections
+  const screen = narrowScreen.matches && cur.id === "theme" && location.hash === TEXT_SIZE_ADDRESS;
   const h = el("div", "head set-head");
-  const back = el("button", "btn quiet back set-back", t("web.settings.tab.general"));   // the theme draws its arrow
+  const back = el("button", "btn quiet back set-back", screen ? cur.title : t("web.settings.tab.general"));   // the theme draws its arrow
   back.type = "button";
-  back.addEventListener("click", () => { location.hash = "#/settings"; });
-  h.append(back, el("h2", null, cur.title));
+  back.addEventListener("click", () => { location.hash = screen ? "#/settings/theme" : "#/settings"; });
+  h.append(back, el("h2", null, screen ? t("web.themes.text_size") : cur.title));
   const f = el("div", "feed"), inner = el("div", "feed-inner set-page");
   inner.dataset.section = cur.id;
+  if (screen) {
+    inner.append(textSizeScreen());
+    f.append(inner);
+    wrap.append(h, f);
+    return wrap;
+  }
   const node = cur.node || (cur.keep ? (keep[cur.id] ||= cur.make()) : cur.make());
   if (cur.keep && cur.refresh) cur.refresh(node);   // the tab keeps its fields (focus, typed text), values come from the snapshot
   const ph = el("header", "set-ph");
