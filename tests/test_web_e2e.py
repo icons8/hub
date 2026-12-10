@@ -28972,17 +28972,18 @@ class CleanTheme(PageInChrome):
             " row: Math.round(r('.search-row').height), list: Math.round(r('#list').top), tabs: [...document.querySelectorAll('#active-bar > button')]"
             ".map((b) => Math.round(b.getBoundingClientRect().width)), cancel: !!c && c.checkVisibility(), head: h ? Math.round(h.getBoundingClientRect().height) : null,"
             " focused: document.activeElement === f, text: f.value, fieldTop: Math.round(r('.search')?.top ?? -1) }; })())")
-    HEAD = ("{ const h = document.createElement('div'); h.id = 'hub-switch-row'; h.style.cssText = 'display:flex;flex:none'; h.innerHTML = '<div style=height:48px></div>';"
-            " document.querySelector('aside').prepend(h); }")
+    # the app's message channel: with it the page heads the list with its own row of the hub's name (sidebar.js appSwitch, 48 high
+    # in Clean); a row put in by the test was taken away by the page's next render, which keeps that row only with the channel
+    CHAN = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
 
     def pull_run(self, look, ua, *steps, head=True, opts=None):
-        """The list of the app (or of a browser, ua None) in a look, 390 wide with a phone's safe area, a block of the app's list head
-        over it (head): the answers of PULL at the steps' `{"eval": PULL}` in order. `opts` — the look's options (hub.opt.core:<look>)"""
+        """The list of the app (or of a browser, ua None) in a look, 390 wide with a phone's safe area, the app's list head over it
+        (head): the answers of PULL at the steps' `{"eval": PULL}` in order. `opts` — the look's options (hub.opt.core:<look>)"""
         local = {"local": {"hub.theme": json.dumps({"id": f"core:{look}"}), **({f"hub.opt.core:{look}": json.dumps(opts)} if opts else {})}}
-        go = {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, **({"init": ua} if ua else {})}
-        stub = ({"eval": self.HEAD + "; 1"}, {"sleep": 200}) if head else ()
+        init = "; ".join(s for s in (ua, self.CHAN if head and ua else None) if s)
+        go = {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, **({"init": init} if init else {})}
         got = self.page({"size": [390, 844]}, {"safe": {"top": 47, "bottom": 34} if ua else None}, {"touch": True}, {"go": "about:blank"},
-                        local, go, {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 8000}, *stub, {"sleep": 600}, *steps,
+                        local, go, {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 8000}, {"sleep": 600}, *steps,
                         {"touch": False})
         return [json.loads(g["eval"]) for g in got if isinstance(g.get("eval"), str) and g["eval"].startswith("{")]
 
@@ -29132,8 +29133,9 @@ class CleanTheme(PageInChrome):
         slash, esc, find = self.pull_run(
             "clean", self.AS_APP_SWITCH, {"key": "/", "text": True}, {"sleep": 400}, st, away, {"sleep": 400}, st,
             {"key": "f", "mods": ["meta"]}, {"sleep": 400}, st)[:3]
-        # a fresh page: the first Tab of it (the focus starts at the top, not after a field that was just left)
-        tab, hint = self.pull_run("clean", self.AS_APP_SWITCH, {"key": "Tab"}, {"sleep": 400}, st,
+        # a fresh page: the first Tab of the list (the focus starts at the top, not after a field that was just left); the hub's name row
+        # heads the list in the app and is visually first, so its stops come first and the list's first one follows its ☰
+        tab, hint = self.pull_run("clean", self.AS_APP_SWITCH, {"eval": "document.getElementById('navmenu').focus(), 1"}, {"key": "Tab"}, {"sleep": 400}, st,
                                   {"eval": "JSON.stringify({ name: document.querySelector('.find-way').textContent })"})[:2]
         for name, got in (("slash", slash), ("find", find), ("tab", tab)):
             self.assertEqual((got["open"], got["focused"], got["cancel"]), (True, True, True), f"{name}: {got}")
