@@ -30897,6 +30897,34 @@ class CleanTheme(PageInChrome):
                 box = json.loads(sent[0])
                 self.assertEqual([box["x"], box["y"], box["w"], box["h"]], rect)
 
+    def test_in_the_phone_app_the_hub_switcher_wears_the_colour_the_phone_gave_the_hub(self):
+        # the phone gives each hub a colour (the shell's hubcolor.mjs, from the hub's id) and hands it to the window as
+        # __hubAppColor, as the name: a dot before the name in the list's head, so a person with many hubs sees which one
+        # this is. Only a hex colour is taken (the app's script is the only writer, but the page does not trust a string
+        # into a style); none, and the head is as it was, with no dot and no room kept for it
+        dot = ("JSON.stringify((() => { const b = document.getElementById('hub-switch'), d = b && b.querySelector('.hub-switch-dot'),"
+               " n = b && b.querySelector('.nm'), r = d && d.getBoundingClientRect(), q = n && n.getBoundingClientRect();"
+               " return { shown: !!d && d.checkVisibility(), w: r && Math.round(r.width), h: r && Math.round(r.height),"
+               " bg: d && getComputedStyle(d).backgroundColor, radius: d && getComputedStyle(d).borderRadius, before: !!r && r.right <= q.left,"
+               " middle: !!r && Math.abs((r.top + r.bottom) / 2 - (q.top + q.bottom) / 2) <= 2,"
+               " text: b && b.textContent, label: b && b.getAttribute('aria-label') }; })())")
+        listed = {"until": "!!document.querySelector('#list .srow') && !!document.getElementById('hub-switch')", "ms": 8000}
+        for theme in ("clean", "classic"):
+            local = {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}
+            for color, want in (("#0a8a78", "rgb(10, 138, 120)"), ("#D0489C", "rgb(208, 72, 156)"), ("red", None),
+                                ("url(//x.test/a)", None), ("", None)):
+                with self.subTest(theme=theme, color=color):
+                    init = self.AS_APP_SWITCH + self.APP_CHANNEL + (f" window.__hubAppColor = {json.dumps(color)};" if color else "")
+                    got = json.loads(self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, local,
+                                               {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": init},
+                                               listed, {"eval": dot})[-1]["eval"])
+                    self.assertEqual((got["text"], got["label"]), ("Home hub\u25be", "Switch hub, Home hub"), got)   # the dot is no text
+                    if want is None:
+                        self.assertFalse(got["shown"], got)
+                        continue
+                    self.assertTrue(got["shown"] and got["before"] and got["middle"], got)
+                    self.assertEqual((got["w"], got["h"], got["bg"], got["radius"]), (10, 10, want, "50%"), got)
+
     def test_in_the_phone_app_the_hub_switcher_heads_the_list_with_one_hub_too(self):
         # the owner (10.12): "Hub ▾" heads the list in an app with the channel whatever the number of hubs, one too (its
         # menu then: the hub and "Add a hub"); the app's strip goes, "Hubs" in ☰ stays (q778888: the only way to the list of

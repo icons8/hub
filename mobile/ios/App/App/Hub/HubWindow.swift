@@ -19,7 +19,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         let to: String?
         /// The hubs of this phone (id, name) for the strip's list in the window; empty: the strip leaves for the list.
         var hubs: [Entry] = []
-        struct Entry { let id: String; let name: String }
+        /// `color`: the one the shell gave this hub (HubColor), for the dot in the strip and the menu and for the page's switcher.
+        struct Entry { let id: String; let name: String; var color: HubColor? = nil }
         /// A hub opened by its own http(s) address, as a browser would (no channel, no proxy): the window follows its
         /// page's sign-in (another origin, Cloudflare Access) instead of handing that to the system browser.
         var direct = false
@@ -233,7 +234,14 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         let chevron = UIImageView(image: UIImage(systemName: "chevron.down"))
         chevron.tintColor = .secondaryLabel
         chevron.setContentHuggingPriority(.required, for: .horizontal)
-        let row = UIStackView(arrangedSubviews: [label, chevron])
+        var parts: [UIView] = [label, chevron]
+        if let dot = Self.dot(ownColor) {
+            let mark = UIImageView(image: dot)
+            mark.isAccessibilityElement = false
+            mark.setContentHuggingPriority(.required, for: .horizontal)
+            parts.insert(mark, at: 0)
+        }
+        let row = UIStackView(arrangedSubviews: parts)
         row.axis = .horizontal
         row.spacing = 6
         row.alignment = .center
@@ -256,13 +264,26 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
 
     @objc private func switchHub() { close("switch") }
 
+    /// The hub's colour as a round dot: the menu's icon and the strip's (nil: none, as before the colours).
+    private static func dot(_ color: HubColor?, size: CGFloat = 12) -> UIImage? {
+        guard let c = color else { return nil }
+        let ui = UIColor(red: CGFloat(c.red) / 255, green: CGFloat(c.green) / 255, blue: CGFloat(c.blue) / 255, alpha: 1)
+        return UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { _ in
+            ui.setFill()
+            UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: size, height: size)).fill()
+        }.withRenderingMode(.alwaysOriginal)
+    }
+
+    /// This hub's own colour, from the shell's list of hubs.
+    private var ownColor: HubColor? { hubs.first { $0.id == hub.id }?.color }
+
     /// The hubs of this phone, the current one ticked, and "Add a hub": another one closes this window for its own
     /// ("switch:<id>", the shell opens it), "Add a hub" for the scanner ("add"). nil when the shell sent no list (an
     /// earlier one): the press leaves for the list of hubs.
     private func hubsMenu() -> UIMenu? {
         guard !self.hubs.isEmpty else { return nil }
         let hubs = self.hubs.map { h in
-            UIAction(title: h.name.isEmpty ? h.id : h.name, state: h.id == hub.id ? .on : .off) { [weak self] _ in
+            UIAction(title: h.name.isEmpty ? h.id : h.name, image: Self.dot(h.color), state: h.id == hub.id ? .on : .off) { [weak self] _ in
                 if h.id != self?.hub.id { self?.close("switch:\(h.id)") }
             }
         }
@@ -444,6 +465,12 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         c.addUserScript(WKUserScript(
             source: "Object.defineProperty(window,'__hubAppName',{value:\(Self.quote(name)),writable:false});",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // ... and the colour it gave the hub (HubColor: "#rrggbb" only, none from an earlier shell): the dot before the name
+        if let color = ownColor {
+            c.addUserScript(WKUserScript(
+                source: "Object.defineProperty(window,'__hubAppColor',{value:\(Self.quote(color.hex)),writable:false});",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         c.addUserScript(WKUserScript(source: Fold.write(fold, guardTop: true), injectionTime: .atDocumentStart,
                                      forMainFrameOnly: true, in: Self.foldWorld))
     }

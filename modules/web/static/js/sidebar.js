@@ -858,7 +858,7 @@ function appSwitch() {
     b.id = "hub-switch";
     b.type = "button";
     b.setAttribute("aria-haspopup", "menu");
-    b.append(el("span", "nm"), chevron(true, "hub-switch-chev"));
+    b.append(el("span", "hub-switch-dot"), el("span", "nm"), chevron(true, "hub-switch-chev"));
     b.addEventListener("click", () => {
       const r = b.getBoundingClientRect();
       chan.postMessage(JSON.stringify({ x: r.left, y: r.top, w: r.width, h: r.height }));
@@ -880,7 +880,13 @@ function appSwitch() {
   placeEnd();
   html.classList.add("hub-row");
   const name = String(window.__hubAppName || "").trim() || hubLabel();
-  if (b.firstChild.textContent !== name) b.firstChild.textContent = name;
+  const nm = b.querySelector(".nm"), dot = b.querySelector(".hub-switch-dot");
+  if (nm.textContent !== name) nm.textContent = name;
+  // the colour the phone gave this hub (__hubAppColor, a script of the app, as the name): the same one the app's list of hubs
+  // and its menu show, so the hub's name is not the only way to tell which hub this is; none, or not a colour — no dot
+  const color = /^#[0-9a-f]{6}$/i.test(String(window.__hubAppColor || "")) ? window.__hubAppColor : "";
+  dot.hidden = !color;
+  dot.style.setProperty("--hub-c", color);
   b.setAttribute("aria-label", `${t("web.sidebar.hub_switch")}, ${name}`);
 }
 

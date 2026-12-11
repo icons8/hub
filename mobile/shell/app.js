@@ -6,6 +6,7 @@
 // yet — the groups "Add a hub" and "No hub yet?"; hubs — their group on top. Errors and messages are a card above the
 // list. Pairing and removing ask as the system asks: Capacitor's Dialog plugin where the build has it, else a dialog
 // drawn in the same look. Removing is a gesture: a swipe to the left (iOS), a long press (Android).
+import { hubColor } from "./hubcolor.mjs";
 import { addAddress, lastHub, load, remove, save, setLast, startHub, withPath, withPorts } from "./hubs.mjs";
 import { cameraRefused, firstTime, forgetOldLinks, pairError, pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { select } from "./gesture.mjs";
@@ -197,7 +198,7 @@ function hubRow(r, hub) {
   const sub = r.sub ? el("span", { class: r.sub.down ? "path down" : "path" }, r.sub.down ? icon("error") : "", t(r.sub.key)) : "";
   const face = el("button", { type: "button", class: "face hubrow", "aria-current": r.current ? "true" : undefined,
     "aria-pressed": PLATFORM === "android" && ui.selected ? String(selected) : undefined },
-    selected ? el("span", { class: "picked" }, icon("check")) : el("img", { class: "hubicon", src: "icon.png", alt: "" }),
+    selected ? el("span", { class: "picked" }, icon("check")) : el("span", { class: "hubicon", style: `--hc: ${hubColor(r.id)}`, "aria-hidden": "true" }),
     el("span", { class: "hubbox" }, el("span", { class: "hub" }, r.name), sub),
     r.current && !selected ? icon("check", "tick") : PLATFORM === "android" ? "" : chevron());
   if (r.current) face.setAttribute("aria-label", `${r.name}, ${t("mobile.shell.current")}`);
@@ -463,7 +464,7 @@ async function open(hub, to = "") {
   if (!HubView) return say(t("mobile.shell.err_no_window"));
   try {
     // the hubs of this phone go with it: the strip's list in the window offers them (the current one marked)
-    const hubs = load(localStorage).map((h) => ({ id: h.id, name: h.name || h.id }));
+    const hubs = load(localStorage).map((h) => ({ id: h.id, name: h.name || h.id, color: hubColor(h.id) }));
     const r = hub.address
       ? await HubView.open({ id: hub.id, name: hub.name || "", address: hub.address, hubs })
       : hub.channel
