@@ -1,6 +1,6 @@
 import Foundation
 
-/// The colour the shell gave a hub (shell/hubcolor.mjs, from the hub's id: the same on both platforms), as it arrives from the shell: "#rrggbb", nothing else.
+/// The colour the shell gave a hub (shell/hubcolor.mjs: the shell gives them out and keeps them, the window only draws what it is given), as it arrives from the shell: "#rrggbb", nothing else.
 /// Anything else — no colour: the window draws no dot, as an earlier shell would.
 public struct HubColor: Equatable {
     public let red: UInt8, green: UInt8, blue: UInt8

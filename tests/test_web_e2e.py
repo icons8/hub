@@ -30898,7 +30898,7 @@ class CleanTheme(PageInChrome):
                 self.assertEqual([box["x"], box["y"], box["w"], box["h"]], rect)
 
     def test_in_the_phone_app_the_hub_switcher_wears_the_colour_the_phone_gave_the_hub(self):
-        # the phone gives each hub a colour (the shell's hubcolor.mjs, from the hub's id) and hands it to the window as
+        # the phone gives each hub a colour (the shell's hubcolor.mjs) and hands it to the window as
         # __hubAppColor, as the name: a dot before the name in the list's head, so a person with many hubs sees which one
         # this is. Only a hex colour is taken (the app's script is the only writer, but the page does not trust a string
         # into a style); none, and the head is as it was, with no dot and no room kept for it

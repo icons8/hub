@@ -205,35 +205,43 @@ async function hubOpens() {
 // each hub its own colour (spec: the phone gives them out and keeps them): the list's tiles, the dot at the head of the hub's page
 // (window.__hubAppColor, a script of the window) and the dots in the menu of hubs the page's switcher opens
 test("hubs wear the colours the phone gave them: the list, the page's switcher, the menu of hubs", { skip, timeout: 180000 }, async () => {
-  // two more hubs on the phone (by address: nothing to open, the window offers them in its menu); the shell draws the list again
-  await cdp("localhost", `(() => { const h = JSON.parse(localStorage.getItem('hubs.v1')); h.push(
-    { id: "home-lab", name: "Home lab", address: "http://203.0.113.9:8787" }, { id: "docs", name: "Docs hub", address: "http://203.0.113.10:8787" });
-    localStorage.setItem('hubs.v1', JSON.stringify(h)); location.reload(); return 1; })()`);
-  const tiles = () => cdp("localhost", `JSON.stringify([...document.querySelectorAll('.hubrow')].map((r) => [r.querySelector('.hub').textContent,
-    getComputedStyle(r.querySelector('.hubicon')).backgroundColor]))`);
-  const list = JSON.parse(await until("three hubs listed", async () => { const t = await tiles(); return JSON.parse(t).length === 3 && t; }));
-  assert.equal(new Set(list.map((r) => r[1])).size, 3, `three colours: ${JSON.stringify(list)}`);
-  await shots("hubs-list");
-  const kept = JSON.parse(await cdp("localhost", "localStorage.getItem('hubs.colors.v1')"));
-  assert.deepEqual(Object.keys(kept).sort(), ["docs", "home-lab", ROUTE].sort());
-  const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
-  await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
-  const port = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""));
-  const win = `127.0.0.1:${port}`;
-  await until("the page's switcher", () => cdp(win, "!!document.getElementById('hub-switch')"));
-  assert.equal(await cdp(win, "window.__hubAppColor"), kept[ROUTE], "the window's script has this hub's colour");
-  const dot = await until("the dot", () => cdp(win, "(() => { const d = document.querySelector('.hub-switch-dot');" +
-    " return d && !d.hidden && d.checkVisibility() ? getComputedStyle(d).backgroundColor : ''; })()"));
-  assert.equal(dot, rgb(kept[ROUTE]), "the dot at the head of the page is the colour of the list's tile");
-  assert.equal(dot, list.find((r) => r[0] === "Stand hub")[1]);
-  await shots("hubs-head");
-  await cdp(win, "document.getElementById('hub-switch').click()", 15000, true);   // the page asks the app for its menu of hubs
-  const names = await until("the menu", () => { const x = uiDump(); return ["Stand hub", "Home lab", "Docs hub", "Add a hub"].every((n) => x.includes(`text="${n}"`)) && x; });
-  assert.ok(names);
-  await shots("hubs-menu");
-  adb("shell", "input", "keyevent", "KEYCODE_BACK");   // the menu
-  adb("shell", "input", "keyevent", "KEYCODE_BACK");   // the window: the list
-  await until("the window closed", async () => !(await windowPage()));
+  const before = await cdp("localhost", "JSON.stringify([localStorage.getItem('hubs.v1'), localStorage.getItem('hubs.colors.v1')])");
+  try {
+    // two more hubs on the phone (by address: nothing to open, the window offers them in its menu); the shell draws the list again
+    await cdp("localhost", `(() => { const h = JSON.parse(localStorage.getItem('hubs.v1')); h.push(
+      { id: "home-lab", name: "Home lab", address: "http://203.0.113.9:8787" }, { id: "docs", name: "Docs hub", address: "http://203.0.113.10:8787" });
+      localStorage.setItem('hubs.v1', JSON.stringify(h)); location.reload(); return 1; })()`);
+    const tiles = () => cdp("localhost", `JSON.stringify([...document.querySelectorAll('.hubrow')].map((r) => [r.querySelector('.hub').textContent,
+      getComputedStyle(r.querySelector('.hubicon')).backgroundColor]))`);
+    const list = JSON.parse(await until("three hubs listed", async () => { const t = await tiles(); return JSON.parse(t).length === 3 && t; }));
+    assert.equal(new Set(list.map((r) => r[1])).size, 3, `three colours: ${JSON.stringify(list)}`);
+    await shots("hubs-list");
+    const kept = JSON.parse(await cdp("localhost", "localStorage.getItem('hubs.colors.v1')"));
+    assert.ok(["docs", "home-lab", ROUTE].every((id) => id in kept), JSON.stringify(kept));
+    const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+    await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+    const port = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""));
+    const win = `127.0.0.1:${port}`;
+    await until("the page's switcher", () => cdp(win, "!!document.getElementById('hub-switch')"));
+    assert.equal(await cdp(win, "window.__hubAppColor"), kept[ROUTE], "the window's script has this hub's colour");
+    const dot = await until("the dot", () => cdp(win, "(() => { const d = document.querySelector('.hub-switch-dot');" +
+      " return d && !d.hidden && d.checkVisibility() ? getComputedStyle(d).backgroundColor : ''; })()"));
+    assert.equal(dot, rgb(kept[ROUTE]), "the dot at the head of the page is the colour of the list's tile");
+    assert.equal(dot, list.find((r) => r[0] === "Stand hub")[1]);
+    await shots("hubs-head");
+    await cdp(win, "document.getElementById('hub-switch').click()", 15000, true);   // the page asks the app for its menu of hubs
+    const names = await until("the menu", () => { const x = uiDump(); return ["Stand hub", "Home lab", "Docs hub", "Add a hub"].every((n) => x.includes(`text="${n}"`)) && x; });
+    assert.ok(names);
+    await shots("hubs-menu");
+    adb("shell", "input", "keyevent", "KEYCODE_BACK");   // the menu
+    await sleep(700);
+    // the window: the list (a back may be spent on the menu's dismissal on a slow emulator: asked again until it is gone)
+    await until("the window closed", async () => { if (await windowPage()) { adb("shell", "input", "keyevent", "KEYCODE_BACK"); await sleep(1500); } return !(await windowPage()); }, 30000);
+  } finally {   // the other tests find the phone as it was: one hub
+    const [hubs, colors] = JSON.parse(before);
+    await cdp("localhost", `(() => { localStorage.setItem('hubs.v1', ${JSON.stringify(hubs)});
+      ${colors === null ? "localStorage.removeItem('hubs.colors.v1')" : `localStorage.setItem('hubs.colors.v1', ${JSON.stringify(colors)})`}; location.reload(); return 1; })()`).catch(() => {});
+  }
 });
 
 // the audit (08.12): pairing again dropped the working key first — a spent or expired QR, a network gone, and the

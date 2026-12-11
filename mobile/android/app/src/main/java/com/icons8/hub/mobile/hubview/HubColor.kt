@@ -1,7 +1,7 @@
 package com.icons8.hub.mobile.hubview
 
 /**
- * The colour the shell gave a hub (shell/hubcolor.mjs, from the hub's id: the same on both platforms), as it arrives from
+ * The colour the shell gave a hub (shell/hubcolor.mjs: the shell gives them out and keeps them, the window only draws what it is given), as it arrives from
  * the shell: "#rrggbb", nothing else. Anything else - no colour: the window draws no dot, as an earlier shell would.
  */
 object HubColor {

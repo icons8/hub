@@ -106,6 +106,24 @@ test("the colours are kept in a key of their own; a list from before the colours
   assert.deepEqual(hubColors(broken, ids), first);
 });
 
+test("no hubs read is no hubs removed; names of Object are ids; a colour held twice is given anew while another is free", () => {
+  const ids = [...same, "alpha"];
+  const s = memory({});
+  const first = hubColors(s, ids);
+  assert.deepEqual(hubColors(s, []), {}, "a list that read as empty gives no colours ...");
+  assert.deepEqual(JSON.parse(s.m.get(COLORS)), first, "... and does not wipe the kept ones: they come back with the list");
+  assert.deepEqual(hubColors(s, ids), first);
+  const odd = assign({}, ["constructor", "toString", "__proto__", "hasOwnProperty"]);
+  assert.equal(Object.keys(odd).length, 4);
+  for (const c of Object.values(odd)) assert.ok(PALETTE.includes(c), String(c));
+  assert.equal(new Set(Object.values(odd)).size, 4);
+  const twice = assign({ a: PALETTE[0], b: PALETTE[0], c: PALETTE[0] }, ["a", "b", "c"]);
+  assert.equal(twice.a, PALETTE[0], "the first keeps it");
+  assert.equal(new Set(Object.values(twice)).size, 3, "the others are given anew");
+  const full = assign(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`h${i}`, PALETTE[i % 10]])), Array.from({ length: 12 }, (_, i) => `h${i}`));
+  assert.equal(full.h10, PALETTE[0], "no free colour left: what was kept stays, twice");
+});
+
 test("the list's tile and the colours given to the hub's window", () => {
   const page = read("shell", "index.html"), app = read("shell", "app.js");
   assert.match(page, /\n {2}\.hubicon \{ background: var\(--hc, var\(--primary\)\) url\("hubmark\.svg"\)/);
