@@ -32,6 +32,8 @@ class LoopbackProxy(
     wantFiles: Int = 0,
     /** the hub's two ways (through the service, directly at home — hub spec d3212826 §5); null — the service only */
     private val paths: com.icons8.hub.mobile.channel.HubPaths? = null,
+    /** the page's document and strings kept on the phone (PageStore); null — none kept */
+    private val store: PageStore? = null,
 ) {
     interface Events {
         /** The page's own document could not come: the window shows the reason (offline, key_changed…). */
@@ -53,6 +55,8 @@ class LoopbackProxy(
     // the WebView's connections in this window: closed with it, else the next window on the same port (the cache's
     // origin) would get the WebView's idle ones still served by this stopped proxy and its old launch secret
     private val clients: MutableSet<Socket> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+    // the kept files (PageStore) this window has asked for already: only the first ask is answered from the phone
+    private val firstAsk: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
 
     private fun bind(port: Int): ServerSocket {
         val s = ServerSocket()
@@ -134,8 +138,29 @@ class LoopbackProxy(
         }
         val base = if (port == webPort) hubWeb else hubFiles
         val dest = req.header("Sec-Fetch-Dest")
+        // the page's document and strings (PageStore): the window's first ask of each is answered from the phone at once
+        // and asked of the hub beside; a later one (the page reloading itself) goes to the hub as any request
+        val kept = if (store != null && port == webPort && req.method == "GET") PageStore.name(req.target) else null
+        val lang = req.header("Accept-Language") ?: ""
+        if (kept != null && firstAsk.add(kept)) {
+            store!!.get(kept, lang)?.let { e ->
+                val h = rules.withPolicy(e.headers, port, dest) + ("Content-Length" to e.body.size.toString()) +
+                    ("Connection" to if (req.keepAlive) "keep-alive" else "close")
+                Http.writeHead(out, 200, "OK", h)
+                out.write(e.body)
+                out.flush()
+                if (open) events.answered()
+                pool.execute { revalidate(kept, base + req.target, req, e) }
+                return req.keepAlive
+            }
+        }
+        // nothing kept yet: the whole answer, not the WebView's 304, so that there is something to keep
+        val whole = kept != null && !store!!.has(kept)
         val headers = Headers.Builder()
-        for ((k, v) in rules.upstreamHeaders(req.headers)) headers.addUnsafeNonAscii(k, v)
+        for ((k, v) in rules.upstreamHeaders(req.headers)) {
+            if (whole && (k.equals("If-None-Match", true) || k.equals("If-Modified-Since", true))) continue
+            headers.addUnsafeNonAscii(k, v)
+        }
         val body = when {
             req.body != null -> req.body.toRequestBody(req.header("Content-Type")?.toMediaTypeOrNull())
             req.stream != null -> StreamBody(req.header("Content-Type")?.toMediaTypeOrNull(), req.stream)
@@ -167,11 +192,25 @@ class LoopbackProxy(
                 val peek = r.peekBody(4096).string()
                 if (peek.contains("\"device_revoked\"") && open) events.revoked()
             }
-            var h = rules.downstreamHeaders(r.headers.map { it.first to it.second })
-            h = rules.withPolicy(h, port, dest)
+            val down = rules.downstreamHeaders(r.headers.map { it.first to it.second })
+            var h = rules.withPolicy(down, port, dest)
             val noBody = req.method == "HEAD" || r.code == 204 || r.code == 304 || r.code in 100..199
             val keep = req.keepAlive
             h = h + ("Connection" to if (keep) "keep-alive" else "close")
+            if (kept != null && r.code != 304) {
+                // the document or the strings: whole (a copy for the next start), or the copy goes (a refusal, a sign-in)
+                val body = if (r.code == 200) r.body.source().let { it.request(PageStore.MAX + 1L); it.buffer.size } else 0L
+                if (r.code == 200 && body <= PageStore.MAX) {
+                    val bytes = r.body.bytes()
+                    store!!.put(kept, down, bytes, lang)
+                    Http.writeHead(out, r.code, r.message, h + ("Content-Length" to bytes.size.toString()))
+                    out.write(bytes)
+                    out.flush()
+                    if (open) events.answered()
+                    return keep
+                }
+                store!!.remove(kept)
+            }
             if (noBody) {
                 Http.writeHead(out, r.code, r.message, h + ("Content-Length" to "0"))
                 out.flush()
@@ -181,6 +220,41 @@ class LoopbackProxy(
             }
             if (open) events.answered()
             return keep
+        }
+    }
+
+    /**
+     * A file answered from the phone (PageStore) asked of the hub beside: unchanged (304) — kept; another (200) — kept
+     * for the next start; any other answer — dropped. A phone the hub no longer knows, or a hub whose key changed, is
+     * said as for any request; no network — the copy stays.
+     */
+    private fun revalidate(name: String, url: String, req: Request, e: PageStore.Entry) {
+        val headers = Headers.Builder()
+        for ((k, v) in rules.upstreamHeaders(req.headers)) {
+            if (!k.equals("If-None-Match", true) && !k.equals("If-Modified-Since", true)) headers.addUnsafeNonAscii(k, v)
+        }
+        headers.addUnsafeNonAscii("If-None-Match", e.etag)
+        val request = OkRequest.Builder().url(url).headers(headers.build()).get().build()
+        try {
+            (paths?.execute(false, request) ?: client.newCall(request).execute()).use { r ->
+                when {
+                    r.code == 304 -> {}
+                    r.code == 200 -> {
+                        val bytes = r.body.source().let { it.request(PageStore.MAX + 1L); if (it.buffer.size > PageStore.MAX) null else r.body.bytes() }
+                        if (bytes == null) store?.remove(name)
+                        else store?.put(name, rules.downstreamHeaders(r.headers.map { it.first to it.second }), bytes, e.lang)
+                    }
+                    else -> {
+                        if (r.code == 403 && r.header("Content-Type")?.startsWith("application/json") == true &&
+                            r.peekBody(4096).string().contains("\"device_revoked\"") && open) events.revoked()
+                        store?.remove(name)
+                    }
+                }
+            }
+        } catch (ex: IOException) {
+            if (reason(ex) == "key_changed" && open) events.failed("key_changed")
+        } catch (ex: Exception) {
+            if (open) Log.w(TAG, "revalidate: $ex")
         }
     }
 

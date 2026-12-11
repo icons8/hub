@@ -18,14 +18,19 @@ import com.icons8.hub.mobile.channel.LocalNet
 import com.icons8.hub.mobile.channel.PathState
 import com.icons8.hub.mobile.channel.Seal
 import com.icons8.hub.mobile.proxy.LoopbackProxy
+import com.icons8.hub.mobile.proxy.PageStore
 import java.io.File
 import java.net.InetSocketAddress
 
 /**
- * The shell's handle on the hub's window: open(hub) and close(); back come only events — "closed" (the person went
- * back to the list, or the window was replaced), "failed" (the channel could not bring the page: its reason) and
- * "revoked" (the hub no longer knows this phone). The bridge lives only in the shell's own WebView: the hub's window
- * has none.
+ * The shell's handle on the hubs' windows: open(hub), close() and drop(hub); back come only events — "closed" (the
+ * person went back to the list, or to another hub), "failed" (the channel could not bring the page: its reason) and
+ * "revoked" (the hub no longer knows this phone). The bridge lives only in the shell's own WebView: the hub's windows
+ * have none.
+ *
+ * A window whose page is there lives on hidden when the person leaves it (Live): opened again — from the list, the
+ * strip's menu, a push — it is shown as it was, with no hello and no loading. At most LIVE windows live; the one shown
+ * longest ago goes first, all hidden ones go when the system is short of memory or takes their page's process.
  *
  * A paired hub comes as {id: route, name, channel: {s, k}, ports: {web, files}}: the window loads the loopback proxy,
  * the proxy carries the page over the pinned channel. A debug build also takes channel.dial ("127.0.0.1:<port>", a
@@ -33,20 +38,43 @@ import java.net.InetSocketAddress
  */
 @CapacitorPlugin(name = "HubView")
 class HubViewPlugin : Plugin() {
-    private var window: HubWindow? = null
-    private var proxy: LoopbackProxy? = null
+    /** One hub's window and what serves it; `sig` — what it was opened with (another channel or address: opened anew). */
+    private inner class Live(val window: HubWindow, val proxy: LoopbackProxy?, val paths: HubPaths?, val sig: String) {
+        val id get() = window.hub.id
+        var pending: PluginCall? = null
+        var retry: (() -> Unit)? = null
+        val brought = java.util.concurrent.atomic.AtomicInteger()
+        val ready get() = window.loading.stage == LoadingView.Stage.READY
+    }
+
+    // by id, the order they were shown in (the last shown last)
+    private val live = LinkedHashMap<String, Live>()
+    private var shown: Live? = null
 
     private fun debuggable() = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
+    override fun load() {
+        super.load()
+        wipeLeft()   // a store an earlier unpairing could not delete (a window still held it then)
+    }
+
+    // the windows are looked at and changed on the main thread only (the plugin's calls come on its own thread)
     @PluginMethod
-    fun open(call: PluginCall) {
+    fun open(call: PluginCall) = activity.runOnUiThread { openNow(call) }
+
+    private fun openNow(call: PluginCall) {
         val id = call.getString("id")
         val name = call.getString("name") ?: ""
         if (id.isNullOrEmpty()) return call.reject("bad hub", "bad_hub")
         val ch = call.getObject("channel")
-        if (ch != null) return openChannel(call, id, name, ch)
+        val address = call.getString("address")
+        val sig = ch?.let { "c " + it.getString("s") + " " + it.getString("k") + " " + it.getString("dial") }
+            ?: address?.let { "a $it" } ?: ("l " + call.getString("web") + " " + call.getString("files"))
+        // its window alive (hidden, or this one): shown as it was, at the place asked
+        if (again(call, id, sig)) return
+        if (ch != null) return openChannel(call, id, name, ch, sig)
         // a hub by its own address: its page in the window as a browser would load it, no hello, no key, no proxy
-        call.getString("address")?.let { return openAddress(call, id, name, it) }
+        if (address != null) return openAddress(call, id, name, address, sig)
         val web = call.getString("web")
         val files = call.getString("files")
         // without a channel: only a debug build, only this phone's loopback
@@ -54,11 +82,25 @@ class HubViewPlugin : Plugin() {
             (files != null && origin(files)?.startsWith("http://127.0.0.1:") != true)) {
             return call.reject("bad hub", "bad_hub")
         }
-        show(call, HubWindow.Hub(id, name, web!!, files, to = call.getString("to")), null)
+        show(call, HubWindow.Hub(id, name, web!!, files, to = call.getString("to")), null, null, sig)
     }
 
+    /** A live window of this hub opened the same way: on the screen at once. -> false when there is none. */
+    private fun again(call: PluginCall, id: String, sig: String): Boolean {
+        val e = live[id] ?: return false
+        if (e.sig != sig || !e.ready) return false
+        bringUp(e, call)
+        call.getString("to")?.let { e.window.go(it) }
+        com.icons8.hub.mobile.push.Pushes(activity).clearHub(id)
+        call.resolve(answer(e, false))
+        return true
+    }
+
+    private fun answer(e: Live, updateApp: Boolean) = JSObject().put("id", e.id).put("web", e.window.hub.web).put("updateApp", updateApp)
+        .apply { e.proxy?.let { p -> put("ports", JSObject().put("web", p.webPort).put("files", p.filesPort)) } }
+
     /** http(s) and a host, nothing else of a link's (no user, no path): the origin the window loads. */
-    private fun openAddress(call: PluginCall, id: String, name: String, address: String) {
+    private fun openAddress(call: PluginCall, id: String, name: String, address: String, sig: String) {
         val u = LinkPolicy.parse(address)
         val scheme = u?.scheme?.lowercase()
         if (u == null || (scheme != "http" && scheme != "https") || u.host.isNullOrEmpty() || u.rawUserInfo != null ||
@@ -66,7 +108,7 @@ class HubViewPlugin : Plugin() {
             return call.reject("bad hub", "bad_hub")
         }
         val web = scheme + "://" + u.rawAuthority
-        show(call, HubWindow.Hub(id, name, web, null, direct = true), null)
+        show(call, HubWindow.Hub(id, name, web, null, direct = true), null, null, sig)
     }
 
     /** Each hub's window has its own WebView profile (cookies, storage, cache) only where the system WebView has
@@ -79,7 +121,7 @@ class HubViewPlugin : Plugin() {
     private fun pairedHubs() = File(context.filesDir, "hubs").listFiles()
         ?.count { File(com.icons8.hub.mobile.channel.Slots.dir(it), "device").isFile } ?: 0
 
-    private fun openChannel(call: PluginCall, route: String, name: String, ch: JSObject) {
+    private fun openChannel(call: PluginCall, route: String, name: String, ch: JSObject, sig: String) {
         if (!profilesIsolated() && pairedHubs() > 1) {
             return call.reject("the system WebView has no profiles: one store for every hub", "webview_old")
         }
@@ -94,59 +136,69 @@ class HubViewPlugin : Plugin() {
         } catch (e: IllegalArgumentException) {
             return call.reject("bad channel: ${e.message}", "bad_hub")
         }
+        // its own ports again: the window of before (a failed one, another channel) lets them go first
+        live[route]?.let { end(it, "replaced") }
+        openChannelAnew(call, route, name, channel, sig)
+    }
+
+    private fun openChannelAnew(call: PluginCall, route: String, name: String, channel: Channel, sig: String) {
         val dir = File(context.filesDir, "hubs/$route").apply { mkdirs() }
         val cookies = HubCookies(File(dir, "cookies.bin"), Seal::seal, Seal::open)
         val keys = DeviceKeys(com.icons8.hub.mobile.channel.Slots.alias(context, route))
         val client = HubClient.build(channel, keys, cookies)
+        val store = PageStore(File(dir, "page"))
         // the hub's two ways (hub spec d3212826 §5): the direct port at home its last hello named, until hello says again
         val net = localNet()
         val hubPaths = HubPaths(channel, client, keys, cookies, network = { net.factory() }) { files, way -> pathChanged(route, files, way) }
-        paths = hubPaths
         hubPaths.learned(savedDirect(route))
         val ports = call.getObject("ports")
+        var me: Live? = null
         val events = object : LoopbackProxy.Events {
             // the page's own document could not come: a changed key is the list's to say (the window closes); the rest
             // — no network, no hub, a broken channel — the window's loading screen says, with "Try again"
             override fun failed(reason: String) {
                 if (reason == "key_changed") notifyListeners("failed", JSObject().put("id", route).put("reason", reason))
-                else activity.runOnUiThread { if (window?.hub?.id == route) window?.loading?.failed(reason) }
+                else activity.runOnUiThread { me?.takeIf { live[route] === it }?.window?.loading?.failed(reason) }
             }
             override fun revoked() = notifyListeners("revoked", JSObject().put("id", route))
             override fun answered() {
-                val n = brought.incrementAndGet()
-                activity.runOnUiThread { if (window?.hub?.id == route) window?.loading?.progress(n) }
+                val e = me ?: return
+                val n = e.brought.incrementAndGet()
+                activity.runOnUiThread { if (live[route] === e) e.window.loading.progress(n) }
             }
         }
         // the proxy and the window at once — the person sees the hub's name and "Connecting…" — then the hub's hello:
         // a hub too old, a phone unpaired, a changed key go back to the list; no network or no hub — the window says
-        // so with "Try again"; an app below mobile_min opens the hub and is told to update
+        // so with "Try again"; an app below mobile_min opens the hub and is told to update. A hub whose page the phone
+        // keeps (PageStore) starts its page at once, its hello beside: its refusals close the window all the same
         if (debuggable()) {   // the e2e's short silence for a dead stream (seconds)
             LoopbackProxy.streamSilence = File(context.filesDir, "e2e-stream-silence").takeIf { it.isFile }
                 ?.readText()?.trim()?.toLongOrNull() ?: 45L
         }
         val p = LoopbackProxy(client, channel.webBase, channel.filesBase, events,
-            ports?.optInt("web", 0) ?: 0, ports?.optInt("files", 0) ?: 0, hubPaths)
+            ports?.optInt("web", 0) ?: 0, ports?.optInt("files", 0) ?: 0, hubPaths, store)
         p.start()
         val hub = HubWindow.Hub(route, name, p.rules.localWeb, p.rules.localFiles, p.secret, call.getString("to"))
-        show(call, hub, p) { hello(call, hubPaths, channel.webBase, hub, p) }
+        val kept = store.has("doc") && store.has("i18n")
+        show(call, hub, p, hubPaths, sig) { e -> me = e; hello(call, e, hubPaths, channel.webBase, kept) }
     }
 
     // ---- the direct way at home (hub spec d3212826 §5): the network, the permission, the label, the stream moved
 
-    private var paths: HubPaths? = null
     private var net: LocalNet? = null
 
     private fun localNet(): LocalNet = net ?: LocalNet(context) {
-        paths?.reset()          // a new network: both destinations start over; the page's stream follows the new way
-        reroute()
+        // a new network: both destinations of every window start over; the pages' streams follow the new way
+        activity?.runOnUiThread { for (e in live.values.toList()) { e.paths?.reset(); reroute(e) } }
     }.also { net = it; it.start() }
 
     /** back from the background: the network may be another one (the phone left home or came back) */
     override fun handleOnResume() {
         super.handleOnResume()
-        if (paths != null) {
-            paths?.reset()
-            reroute()
+        for (e in live.values.toList()) {
+            if (e.paths == null) continue
+            e.paths.reset()
+            reroute(e)
         }
     }
 
@@ -165,17 +217,22 @@ class HubViewPlugin : Plugin() {
 
     /** a destination's way changed: the shell's list says how the hub is reached; direct now — the stream moves too */
     private fun pathChanged(route: String, files: Boolean, way: PathState.Way) {
-        val p = paths ?: return
+        activity?.runOnUiThread { live[route]?.let { pathChanged(it, files, way) } }
+    }
+
+    private fun pathChanged(e: Live, files: Boolean, way: PathState.Way) {
+        val route = e.id
+        val p = e.paths ?: return
         // a direct port known, Wi-Fi there, the local network not allowed: through the service, and the list says why
         val denied = p.direct != null && net?.present() == true && net?.allowed() == false
         notifyListeners("path", JSObject().put("id", route).put("web", if (denied) "relay" else p.web.way.name.lowercase())
             .put("files", p.files.way.name.lowercase()).put("allowed", !denied))
-        if (way == PathState.Way.DIRECT && !files) reroute()
+        if (way == PathState.Way.DIRECT && !files) reroute(e)
     }
 
     /** the page's stream to the way the proxy takes now, with no break (the page's window.__hubReroute) */
-    private fun reroute() {
-        activity?.runOnUiThread { window?.web?.evaluateJavascript("window.__hubReroute && window.__hubReroute()", null) }
+    private fun reroute(e: Live) {
+        activity?.runOnUiThread { if (live[e.id] === e) e.window.web.evaluateJavascript("window.__hubReroute && window.__hubReroute()", null) }
     }
 
     /**
@@ -194,84 +251,87 @@ class HubViewPlugin : Plugin() {
                 .setTitle(com.icons8.hub.mobile.R.string.direct_ask_title)
                 .setMessage(com.icons8.hub.mobile.R.string.direct_ask_text)
                 .setPositiveButton(com.icons8.hub.mobile.R.string.direct_ask_yes) { _, _ ->
-                    a.askPermission(LocalNet.PERMISSION) { ok -> if (ok) { paths?.reset(); reroute() } }
+                    a.askPermission(LocalNet.PERMISSION) { ok -> if (ok) for (e in live.values.toList()) { e.paths?.reset(); reroute(e) } }
                 }
                 .setNegativeButton(com.icons8.hub.mobile.R.string.direct_ask_no, null)
                 .show()
         }
     }
 
-    /** Asks the hub's hello (again after "Try again"), then loads its page — or says why not. */
-    private fun hello(call: PluginCall, hubPaths: HubPaths, webBase: String, hub: HubWindow.Hub, p: LoopbackProxy) {
-        retry = null
+    /**
+     * Asks the hub's hello (again after "Try again"), then loads its page — or says why not. `beside`: the page is
+     * started at once (the phone keeps its document) and the hello only says no, or that the app is old.
+     */
+    private fun hello(call: PluginCall, e: Live, hubPaths: HubPaths, webBase: String, beside: Boolean) {
+        e.retry = null
+        if (beside) begin(call, e, false)
         kotlin.concurrent.thread(name = "hub-hello") {
             val hello = try {
                 Hello.ask({ hubPaths.execute(false, it) }, webBase, appVersion())
-            } catch (e: Exception) {
-                val reason = LoopbackProxy.reason(e)
+            } catch (ex: Exception) {
+                val reason = LoopbackProxy.reason(ex)
                 if (reason == "key_changed") {   // (the call answered first: the list's closing would answer "closed")
-                    pendingDone(call) { it.reject(reason, reason) }
-                    return@thread notifyListeners("failed", JSObject().put("id", hub.id).put("reason", reason))
+                    pendingDone(e, call) { it.reject(reason, reason) }
+                    return@thread notifyListeners("failed", JSObject().put("id", e.id).put("reason", reason))
                 }
+                if (beside) return@thread   // the page is on its way from the phone; the channel's state is the page's to show
                 return@thread activity.runOnUiThread {
-                    if (window?.hub?.id != hub.id) return@runOnUiThread
-                    window?.loading?.failed(reason)
-                    retry = { window?.loading?.connecting(); hello(call, hubPaths, webBase, hub, p) }
+                    if (live[e.id] !== e) return@runOnUiThread
+                    e.window.loading.failed(reason)
+                    e.retry = { e.window.loading.connecting(); hello(call, e, hubPaths, webBase, false) }
                 }
             }
             when (hello) {
                 Hello.Answer.HubTooOld -> return@thread activity.runOnUiThread {
-                    pendingDone(call) { it.reject("hub_old", "hub_old") }   // the list says it
-                    if (window?.hub?.id == hub.id) quietly { window?.close("hub_old") }
+                    pendingDone(e, call) { it.reject("hub_old", "hub_old") }   // the list says it
+                    if (live[e.id] !== e) return@runOnUiThread
+                    end(e, "hub_old", notify = shown === e)
+                    // the page had started from the phone: the call was answered, the list learns it this way
+                    if (beside) notifyListeners("failed", JSObject().put("id", e.id).put("reason", "hub_old"))
                 }
                 Hello.Answer.Revoked -> {
-                    pendingDone(call) { it.reject("revoked", "revoked") }
-                    return@thread notifyListeners("revoked", JSObject().put("id", hub.id))
+                    pendingDone(e, call) { it.reject("revoked", "revoked") }
+                    return@thread notifyListeners("revoked", JSObject().put("id", e.id))
                 }
                 is Hello.Answer.Ok -> {
                     hubPaths.learned(hello.direct)
-                    keepDirect(hub.id, hello.direct)
+                    keepDirect(e.id, hello.direct)
                     askLocalNetwork(hello.direct)
                 }
             }
             activity.runOnUiThread {
-                val w = window?.takeIf { it.hub.id == hub.id } ?: return@runOnUiThread
-                startPage(w)
-                retry = { startPage(w) }
-                if ((hello as Hello.Answer.Ok).updateApp) {
+                if (live[e.id] !== e) return@runOnUiThread
+                val updateApp = (hello as Hello.Answer.Ok).updateApp
+                if (!beside) begin(call, e, updateApp)
+                if (updateApp) {
                     android.widget.Toast.makeText(activity, com.icons8.hub.mobile.R.string.update_app, android.widget.Toast.LENGTH_LONG).show()
-                }
-                pendingDone(call) {
-                    it.resolve(JSObject().put("id", hub.id).put("web", hub.web).put("updateApp", hello.updateApp)
-                        .put("ports", JSObject().put("web", p.webPort).put("files", p.filesPort)))
                 }
             }
         }
     }
 
-    private fun startPage(w: HubWindow) {
-        brought.set(0)
-        w.start(pages().getInt(w.hub.id, 0))
+    /** The page starts: the open call is answered (its ports — the same origins next time, the WebView's cache stays). */
+    private fun begin(call: PluginCall, e: Live, updateApp: Boolean) {
+        startPage(e)
+        e.retry = { startPage(e) }
+        pendingDone(e, call) { it.resolve(answer(e, updateApp)) }
+    }
+
+    private fun startPage(e: Live) {
+        e.brought.set(0)
+        e.window.start(pages().getInt(e.id, 0))
     }
 
     // ---- the open call: answered once — when the page starts, or with why not (the window closed first: "closed")
 
-    private var pending: PluginCall? = null
-    private var retry: (() -> Unit)? = null
-    private val brought = java.util.concurrent.atomic.AtomicInteger()
     private var quiet = false
 
-    private fun pendingDone(call: PluginCall, answer: (PluginCall) -> Unit) {
+    private fun pendingDone(e: Live, call: PluginCall, answer: (PluginCall) -> Unit) {
         synchronized(this) {
-            if (pending !== call) return
-            pending = null
+            if (e.pending !== call) return
+            e.pending = null
         }
         answer(call)
-    }
-
-    private fun quietly(close: () -> Unit) {
-        quiet = true
-        try { close() } finally { quiet = false }
     }
 
     /** How many files each hub's page took last time (the loading bar's whole). */
@@ -285,26 +345,54 @@ class HubViewPlugin : Plugin() {
 
     /**
      * The window on the screen with its loading screen; then — a channel's hub: its hello (`then`), the call answered
-     * when the page starts; a plain loopback hub (a debug build): its page at once.
+     * when the page starts; a plain loopback hub (a debug build) and a hub by address: its page at once.
      */
-    private fun show(call: PluginCall, hub: HubWindow.Hub, p: LoopbackProxy?, then: (() -> Unit)? = null) {
+    private fun show(call: PluginCall, hub: HubWindow.Hub, p: LoopbackProxy?, paths: HubPaths?, sig: String,
+                     then: ((Live) -> Unit)? = null): Live? {
         val activity = activity as MainActivity
-        activity.runOnUiThread {
-            window?.close("replaced")
-            proxy = p
+        var made: Live? = null
+        val build = {
+            live[hub.id]?.let { end(it, "replaced") }
+            val w = HubWindow(activity, activity.windowHost(::closed, { id -> live[id]?.retry?.invoke() }, ::ready, ::gone),
+                hub.copy(hubs = hubsOf(call)))
+            val e = Live(w, p, paths, sig)
+            made = e
+            live[hub.id] = e
+            bringUp(e, null)
             com.icons8.hub.mobile.push.Pushes(activity).clearHub(hub.id)   // its banners are no news once it is open
-            val w = HubWindow(activity, activity.windowHost(::closed, { retry?.invoke() }, ::ready), hub.copy(hubs = hubsOf(call)))
-            window = w
-            w.show()
             if (then == null) {
-                startPage(w)
-                retry = { startPage(w) }
-                return@runOnUiThread call.resolve(JSObject().put("id", hub.id).put("web", hub.web).put("updateApp", false))
+                startPage(e)
+                e.retry = { startPage(e) }
+                call.resolve(JSObject().put("id", hub.id).put("web", hub.web).put("updateApp", false))
+            } else {
+                synchronized(this) { e.pending = call }
+                then(e)
             }
-            synchronized(this) { pending = call }
-            then()
         }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) build() else activity.runOnUiThread(build)
+        return made
     }
+
+    /** `e` on the screen, the last one shown: the window that was there leaves for good or hidden (its page there). */
+    private fun bringUp(e: Live, call: PluginCall?) {
+        val was = shown
+        if (was != null && was !== e) quietly { was.window.close("replaced") }
+        call?.let { e.window.hubs = hubsOf(it) }
+        live.remove(e.id)
+        live[e.id] = e
+        shown = e
+        e.window.show()
+        trim()
+    }
+
+    /** At most LIVE windows: the ones shown longest ago end first (never the one on the screen). */
+    private fun trim(keep: Int = LIVE) {
+        val over = live.values.filter { it !== shown }.take(maxOf(0, live.size - keep))
+        for (e in over) end(e, "memory", notify = false)
+    }
+
+    /** The system is short of memory (MainActivity.onTrimMemory): every hidden window ends, the one shown stays. */
+    fun trimHidden() = activity?.runOnUiThread { trim(1) }
 
     /** The shell's hubs (id, name) for the window's list: bad entries are left out, at most 50. */
     private fun hubsOf(call: PluginCall): List<Pair<String, String>> {
@@ -317,30 +405,116 @@ class HubViewPlugin : Plugin() {
     }
 
     private fun ready(id: String) {
-        if (window?.hub?.id == id) pages().edit().putInt(id, brought.get()).apply()
+        val e = live[id] ?: return
+        pages().edit().putInt(id, e.brought.get()).apply()
     }
 
+    /**
+     * The shell leaves the window on the screen (no id), or ends one hub's window for good ({id, drop: true}: its
+     * channel failed, the hub no longer knows this phone).
+     */
     @PluginMethod
     fun close(call: PluginCall) {
+        val id = call.getString("id")
+        val drop = call.getBoolean("drop", false) == true
         activity.runOnUiThread {
-            window?.close("shell")
+            val e = if (id != null) live[id] else shown
+            when {
+                e == null -> {}
+                drop -> end(e, "shell", notify = shown === e)
+                shown === e -> e.window.close("shell")
+            }
             call.resolve()
         }
     }
 
+    /**
+     * The hub is forgotten on this phone (unpaired here, or by the hub): its window ends and its WebView store goes —
+     * cookies, storage (the page's kept first screen, appcache.js), cache. {id, ports: {web, files}}: the ports name
+     * the hub's origins in a WebView without profiles, where only those origins' storage can go.
+     */
+    @PluginMethod
+    fun drop(call: PluginCall) {
+        val id = call.getString("id")
+        if (id.isNullOrEmpty()) return call.reject("bad hub", "bad_hub")
+        val ports = call.getObject("ports")
+        activity.runOnUiThread {
+            live[id]?.let { end(it, "forgotten", notify = shown === it) }
+            File(context.filesDir, "hubs/$id/page").deleteRecursively()
+            wipe(id, listOfNotNull(ports?.optInt("web", 0), ports?.optInt("files", 0)).filter { it > 0 })
+            call.resolve()
+        }
+    }
+
+    private fun wipePrefs() = context.getSharedPreferences("hub-wipe", android.content.Context.MODE_PRIVATE)
+
+    /** The hub's WebView store: its profile; without profiles — its two origins' storage. Retried at the next start
+     *  when the profile is still held. */
+    private fun wipe(id: String, ports: List<Int>) {
+        val name = HubWindow.profileOf(id)
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE)) {
+            val gone = try {
+                val store = androidx.webkit.ProfileStore.getInstance()
+                store.getProfile(name) == null || store.deleteProfile(name)
+            } catch (e: Exception) {
+                false
+            }
+            if (gone) wipePrefs().edit().remove(id).apply() else wipePrefs().edit().putString(id, name).apply()
+        } else {
+            val s = android.webkit.WebStorage.getInstance()
+            for (p in ports) s.deleteOrigin("http://127.0.0.1:$p")
+        }
+    }
+
+    private fun wipeLeft() {
+        val left = wipePrefs().all.keys.toList()
+        if (left.isEmpty()) return
+        activity?.runOnUiThread { for (id in left) if (live[id] == null) wipe(id, emptyList()) }
+    }
+
+    /** A window's page process is gone: it ends; the one on the screen opens anew (the shell's "lost"). */
+    private fun gone(id: String) {
+        val e = live[id] ?: return
+        val wasShown = shown === e
+        end(e, "gone", notify = false)
+        if (wasShown) notifyListeners("failed", JSObject().put("id", id).put("reason", "lost"))
+    }
+
+    /** A window ends for good: off the screen, its WebView and proxy gone, its open call answered "closed". */
+    private fun end(e: Live, why: String, notify: Boolean = false) {
+        if (live[e.id] === e) live.remove(e.id)
+        if (shown === e) shown = null
+        e.retry = null
+        e.window.destroy()
+        e.proxy?.stop()   // a new launch secret on the next open
+        e.pending?.let { c -> pendingDone(e, c) { it.reject("closed", "closed") } }   // ended before its page came
+        if (notify && !quiet) notifyListeners("closed", JSObject().put("id", e.id).put("why", why))
+    }
+
+    private fun quietly(close: () -> Unit) {
+        quiet = true
+        try { close() } finally { quiet = false }
+    }
+
+    /** The window left the screen (HubWindow.close): it lives on hidden when its page is there, else it ends. */
     private fun closed(id: String, why: String) {
-        if (window?.hub?.id == id) {
-            window = null
-            retry = null
-            proxy?.stop()   // a new launch secret on the next open
-            proxy = null
-            paths = null
-            pending?.let { c -> pendingDone(c) { it.reject("closed", "closed") } }   // closed before its page came
+        val e = live[id]
+        if (e != null) {
+            if (shown === e) shown = null
+            if (!e.ready || why !in KEEP && !why.startsWith("switch:")) end(e, why)
         }
         if (!quiet) notifyListeners("closed", JSObject().put("id", id).put("why", why))
     }
 
     companion object {
         private const val ASKED = "local-net-asked"   // the app asked for the local network once: not again
+        /**
+         * Windows alive at once (the one shown and two hidden): a hub's page with a long feed takes some 60–90 MB of
+         * the WebView's renderer (measured on the emulator, the stand's busy hub); three keep the app under ~300 MB
+         * while switching between the two or three hubs a person works with is instant.
+         */
+        const val LIVE = 3
+        /** Why a window left that keeps it alive hidden: the back gesture, the strip, "Add a hub", another hub over it. */
+        private val KEEP = setOf("back", "switch", "add", "shell", "replaced")
     }
 }

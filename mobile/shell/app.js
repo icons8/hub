@@ -447,12 +447,17 @@ async function askRemove(hub, li) {
 
 // a hub is forgotten here: its keys and cookies go too (the hub's own "Unpair" is on its page)
 async function forget(hub) {
+  await drop(hub);
   if (hub.channel && HubPair) await HubPair.forget({ r: hub.id }).catch(() => {});
   save(localStorage, remove(load(localStorage), hub.id));
   delete ui.down[hub.id];
   rows.forget();
   render();
 }
+
+// the hub's window ends and its WebView store goes (cookies, storage with the page's kept first screen, cache): before
+// its keys, so that nothing of it is left on the phone
+const drop = (hub) => HubView?.drop?.({ id: hub.id, ports: hub.ports || undefined }).catch(() => {});
 
 async function open(hub, to = "") {
   if (!HubView) return say(t("mobile.shell.err_no_window"));
@@ -581,21 +586,23 @@ HubView?.addListener("path", (e) => {
   const sub = subOf(hub, ui.down);
   if (sub) box.append(el("span", { class: sub.down ? "path down" : "path" }, sub.down ? icon("error") : "", t(sub.key)));
 });
+// a window's failure ends that hub's window only (another hub's, shown or kept hidden, stays as it is)
 HubView?.addListener("failed", async (e) => {
-  await HubView.close();
-  // the window's proxy lost a port in the background (iOS): the window stopped; the hub opens anew — a new proxy and
-  // a new launch secret (the audit, 08.12)
+  await HubView.close({ id: e.id, drop: true });
+  // the window's proxy lost a port in the background (iOS), or its page's process was taken: the window stopped; the
+  // hub opens anew — a new proxy and a new launch secret (the audit, 08.12)
   const hub = e.reason === "lost" && load(localStorage).find((h) => h.id === e.id);
   if (hub) return open(hub);
   if (e.reason === "unreachable" && e.id) ui.down[e.id] = true;   // which one did not answer: its row says so
+  if (e.reason === "hub_old") return say(t("mobile.shell.err_hub_old"));
   say(failure(e.reason));
 });
 HubView?.addListener("revoked", async (e) => {
   const hubs = load(localStorage);
   const gone = hubs.find((h) => h.id === e.id);
   save(localStorage, remove(hubs, e.id));
+  await drop(gone || { id: e.id });
   await HubPair?.forget({ r: e.id }).catch(() => {});
-  await HubView.close();
   say(t("mobile.shell.revoked", { name: gone?.name || e.id }));
 });
 // a new intent is always acted on (a second tap on the same push opens it again) and remembered, so that only the

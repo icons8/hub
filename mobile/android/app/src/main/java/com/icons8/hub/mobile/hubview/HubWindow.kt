@@ -77,12 +77,17 @@ class HubWindow(
         fun retry(id: String) {}
         /** The page is there (the plugin keeps how many files it took: the next open's bar goes by them). */
         fun ready(id: String) {}
+        /** The page's process is gone (the system took it for memory, or it crashed): this window can show nothing more. */
+        fun gone(id: String) {}
     }
+
+    /** The phone's hubs (id, name) for the strip's list: given again each time the shell shows the window. */
+    var hubs: List<Pair<String, String>> = hub.hubs
 
     private val origins = HubOrigins(hub.web, hub.files)
     private val container = FrameLayout(activity)
     val web: WebView = WebView(activity)
-    private val profile = "hub-" + hub.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+    private val profile = profileOf(hub.id)
     private val chrome = Chrome()
     /** The hub's Files over its page (opened by a link of the page, closed by its arrow or the system's back). */
     private val files by lazy {
@@ -235,17 +240,18 @@ class HubWindow(
      * (an earlier one): the strip leaves for the list of hubs.
      */
     private fun menu(anchor: View, dismissed: () -> Unit = {}) {
-        if (hub.hubs.isEmpty()) return close("switch")
+        val hubs = hubs
+        if (hubs.isEmpty()) return close("switch")
         val m = PopupMenu(activity, anchor, Gravity.START)
         m.setOnDismissListener { dismissed() }
-        hub.hubs.forEachIndexed { i, (id, name) ->
+        hubs.forEachIndexed { i, (id, name) ->
             m.menu.add(HUBS, i, i, name.ifEmpty { id }).isChecked = id == hub.id
         }
         m.menu.setGroupCheckable(HUBS, true, true)
-        m.menu.add(MORE, ADD, hub.hubs.size, R.string.add_hub)
+        m.menu.add(MORE, ADD, hubs.size, R.string.add_hub)
         m.setOnMenuItemClickListener { item ->
             if (item.itemId == ADD) close("add")
-            else hub.hubs.getOrNull(item.itemId)?.let { if (it.first != hub.id) close("switch:" + it.first) }
+            else hubs.getOrNull(item.itemId)?.let { if (it.first != hub.id) close("switch:" + it.first) }
             true
         }
         m.show()
@@ -289,8 +295,9 @@ class HubWindow(
         s.setSupportMultipleWindows(true)   // window.open comes to onCreateWindow, where LinkPolicy decides
         s.javaScriptCanOpenWindowsAutomatically = false
         // "AgentsHubSwitch/1": this window takes the way to the list of hubs from the page (LinkPolicy.HUBS_LINK), so the page offers
-        // "Hubs" in its ☰ menu and the window may drop its own strip (a phone with one hub)
-        s.userAgentString = s.userAgentString + " AgentsHub/" + appVersion() + " (Android) AgentsHubSwitch/1"
+        // "Hubs" in its ☰ menu and the window may drop its own strip (a phone with one hub); "AgentsHubCache/1": the window
+        // lives on hidden and the hub's store is deleted at unpairing, so the page may keep its first screen (appcache.js)
+        s.userAgentString = s.userAgentString + " AgentsHub/" + appVersion() + " (Android) AgentsHubSwitch/1 AgentsHubCache/1"
         // the one script before the page: where its Files live (window.__hubFilesOrigin), written, never read back
         val filesOrigin = hub.files?.let { origin(it) }
         if (filesOrigin != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -315,14 +322,36 @@ class HubWindow(
         web.setDownloadListener { url, _, disposition, mime, _ -> download(url, disposition, mime) }
     }
 
-    /** The window on the screen with its loading screen; the page comes with start(). */
+    /** The window on the screen with its loading screen (the page comes with start()); a window kept hidden comes back
+     *  as it was — its page, its scroll, a draft in its field. */
     fun show() {
-        (activity.findViewById<ViewGroup>(android.R.id.content)).addView(container,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        if (container.parent == null) {
+            (activity.findViewById<ViewGroup>(android.R.id.content)).addView(container,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
         ViewCompat.requestApplyInsets(container)
+        back.remove()
         activity.onBackPressedDispatcher.addCallback(activity, back)
         fold?.stop()
         fold = Fold(activity, web, setOf(ruleOrigin()), origin(hub.web)!!).also { it.start() }
+        web.onResume()
+    }
+
+    /** Off the screen, alive: the page goes on hidden (its stream lets go after a while, api.js), shown again by show(). */
+    fun hide() {
+        fold?.stop()
+        fold = null
+        back.remove()
+        files.close()
+        (container.parent as? ViewGroup)?.removeView(container)
+        web.onPause()
+    }
+
+    val shown get() = container.parent != null
+
+    /** A place of the page (a session, a question: a push's tap, a link) in a window already open. */
+    fun go(to: String) {
+        if (TO.matches(to)) web.evaluateJavascript("location.hash = ${PageScript.string("#/$to")}", null)
     }
 
     /** The page: loaded (again after "Try again"); expected — its files last time, for the bar. */
@@ -353,15 +382,22 @@ class HubWindow(
         return cookies.getCookie(url)
     }
 
+    /** The person (or the shell) leaves the window: off the screen, and the plugin decides whether it lives on hidden
+     *  (a page that is there) or ends (destroy). */
     fun close(why: String) {
-        fold?.stop()
-        fold = null
-        back.remove()
-        (container.parent as? ViewGroup)?.removeView(container)
+        hide()
+        host.closed(hub.id, why)
+    }
+
+    private var destroyed = false
+
+    fun destroy() {
+        if (destroyed) return
+        destroyed = true
+        hide()
         web.stopLoading()
         web.destroy()
         files.destroy()
-        host.closed(hub.id, why)
     }
 
     private fun openExternal(url: String) {
@@ -374,6 +410,14 @@ class HubWindow(
     }
 
     private inner class Client : WebViewClient() {
+        // the page's process is gone (the system took it for memory while the window was hidden, or it crashed): the
+        // WebView can show nothing more — the plugin ends this window (unanswered, the system would end the whole app)
+        override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+            Log.w(TAG, "page process gone (crash: ${detail.didCrash()})")
+            if (!destroyed) host.gone(hub.id)
+            return true
+        }
+
         // the page is there when its own document finished with its styles in (not a page the proxy answered with an
         // error, not a blank one): the loading screen goes
         override fun onPageFinished(view: WebView, url: String) {
@@ -386,7 +430,7 @@ class HubWindow(
             // for every document of the hub, also one that comes after a sign-in the window already shows (PageProbe)
             view.evaluateJavascript("document.styleSheets.length + ',' + document.documentElement.classList.contains('app-switch') + ',' + " +
                 "((document.querySelector('meta[name=hub-app-switcher]') || {}).content || '')") { v ->
-                val steps = PageProbe.steps(v, loading.stage == LoadingView.Stage.LOADING, hub.hubs.size,
+                val steps = PageProbe.steps(v, loading.stage == LoadingView.Stage.LOADING, hubs.size,
                     WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
                 steps.stripGone?.let { stripFor(it) }
                 if (steps.waits) {
@@ -404,7 +448,7 @@ class HubWindow(
                 val s = v?.trim('"') ?: ""
                 val took = SystemClock.elapsedRealtime() - since
                 when {
-                    s == "ok" || s == "old" -> {
+                    s == "ok" || s == "old" || s == "cached" -> {
                         Log.i(TAG, "state in $took ms")
                         loading.ready()
                         host.ready(hub.id)
@@ -562,9 +606,15 @@ class HubWindow(
         const val SWITCHER_DP = 32   // the strip of a phone with several hubs: a line, the whole width is the touch
         const val STATE_FOR = 45_000L   // ms the hub's first state may take after its page (megabytes on a big hub)
         // the page's own mark of its first state (as the iOS window's): "ok" — its stream brought the snapshot (the
-        // mark goes on in the step that draws the list); "old" — a page without the mark (an earlier hub); else the mark
+        // mark goes on in the step that draws the list); "cached" — the hub as last seen, drawn from the page's own store
+        // while the stream is on its way (appcache.js: the page says it is connecting); "old" — a page without the mark
+        // (an earlier hub); else the mark
         const val STATE_PROBE = "(() => { const d = document.querySelector('#conn .dot'); if (!d) return 'old';" +
+            " if (document.documentElement.classList.contains('from-cache')) return 'cached';" +
             " const s = d.dataset.s || 'wait'; return s === 'ok' || s === 'warn' ? 'ok' : s; })()"
         val TO = Regex("^s/[A-Za-z0-9._-]{1,80}(/q\\d{1,9})?$")
+
+        /** The hub's own WebView profile (its cookies, storage, cache), deleted when the hub is forgotten. */
+        fun profileOf(id: String) = "hub-" + id.replace(Regex("[^A-Za-z0-9_-]"), "_")
     }
 }

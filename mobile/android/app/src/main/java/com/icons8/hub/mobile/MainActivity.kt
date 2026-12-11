@@ -63,11 +63,23 @@ class MainActivity : BridgeActivity() {
         bridge?.webView?.setBackgroundColor(background)
     }
 
-    fun windowHost(closed: (String, String) -> Unit, retry: (String) -> Unit = {}, ready: (String) -> Unit = {}) =
+    // the system is short of memory while the app is in front: the hubs' hidden windows go (the one shown stays)
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_COMPLETE) {
+            (bridge?.getPlugin("HubView")?.instance as? HubViewPlugin)?.trimHidden()
+        }
+    }
+
+    fun windowHost(closed: (String, String) -> Unit, retry: (String) -> Unit = {}, ready: (String) -> Unit = {},
+                   gone: (String) -> Unit = {}) =
         object : HubWindow.Host {
         override fun retry(id: String) = retry(id)
 
         override fun ready(id: String) = ready(id)
+
+        override fun gone(id: String) = gone(id)
 
         override fun chooseFiles(intent: Intent, done: (Array<Uri>?) -> Unit) {
             filesDone?.invoke(null)   // a chooser still open is answered "nothing" first: the page's callback must fire once
