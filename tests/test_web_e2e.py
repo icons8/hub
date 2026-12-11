@@ -27763,8 +27763,8 @@ class TwoEngines(PageInChrome):
                  " clear: left - chip.right, inrow: lines.every((l) => l.getBoundingClientRect().top >= bar.top - 2 && l.getBoundingClientRect().bottom <= bar.bottom + 2),"
                  " apart: lines.length < 2 || lines[0].getBoundingClientRect().bottom <= lines[1].getBoundingClientRect().top + 0.5,"
                  " right: Math.max(...lines.map((l) => l.getBoundingClientRect().right)) <= bar.right + 1,"
-                 " owned: document.getElementById('hub-switch-row').getAttribute('aria-owns') === 'hub-switch-end'"
-                 " && document.getElementById('active-bar').contains(document.getElementById('hub-switch-end')) }; })())")
+                 " order: [...document.getElementById('active-bar').children].map((n) => n.id || n.tagName.toLowerCase()).join()"
+                 " === 'button,button,hub-switch-end', named: lines.every((l) => l.getAttribute('role') === 'link' && l.title.startsWith(l.dataset.engine === 'codex' ? 'Codex' : 'Claude')) }; })())")
         shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the head as pictures
         for width, scale, counts in ((320, 1.2, False), (390, 1.2, False), (390, 1.0667, False), (360, 1.2, False),
                                      (320, 1.3333, True), (390, 1.3333, True)):   # the last two: the widest chips (the largest text step, the counts on)
@@ -27783,7 +27783,7 @@ class TwoEngines(PageInChrome):
                 self.assertTrue(all(p for p in seen["pct"]), seen)   # each engine keeps a percent
                 self.assertGreaterEqual(seen["clear"], 8, seen)
                 self.assertTrue(seen["inrow"] and seen["apart"] and seen["right"], seen)
-                self.assertTrue(seen["owned"], seen)   # the limits' links are the name row's for a screen reader, not a choice of the chips' group
+                self.assertTrue(seen["order"] and seen["named"], seen)   # read after the chips, each link named by its engine (what a screen reader says in the group)
 
     def off_engine_limits(self, sleeping):
         """Codex turned off — with a session asleep on it, or with only its old reading left: the limits are the one line of a
@@ -30496,6 +30496,80 @@ class CleanTheme(PageInChrome):
                 seen = json.loads(got[-1]["eval"])
                 self.assertEqual((seen["badges"], seen["cut"], seen["inside"], seen["edge"]), (2, False, True, True), seen)
                 self.assertTrue(seen["pct"], seen)   # at least one percent is on the screen
+
+    def test_in_the_phone_app_the_count_on_a_chip_reads_on_the_chip_pressed_or_not_in_both_looks(self):
+        # review of #128: "Counts in the list" on, the pressed chip is filled with --c-t1 and the number in it was --c-t1 too: dark on dark
+        # in light, light on light in dark. The number is read against what is under it — the page, the chip's fill, the plate of the
+        # badge, in that order — and must keep 4.5:1 on both chips of both looks, at the widest chips
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        probe = ("JSON.stringify((() => {"
+                 " const num = (s) => s.match(/[\\d.]+/g).map(Number), rgba = (s) => { const v = num(s); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };"
+                 " const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };"
+                 " const lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);"
+                 " const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);"
+                 " return [...document.querySelectorAll('#active-bar > button')].map((b) => { const n = b.querySelector('.c-n');"
+                 " const layers = []; for (let e = n; e; e = e.parentElement) { layers.push(rgba(getComputedStyle(e).backgroundColor)); if (layers[layers.length - 1][3] === 1) break; }"
+                 " let under = layers.pop() || [255, 255, 255, 1]; while (layers.length) under = over(layers.pop(), under);"
+                 " const text = rgba(getComputedStyle(n).color), seen = over(text, under), a = lum(seen) + 0.05, c = lum(under) + 0.05;"
+                 " return [b.getAttribute('aria-pressed'), Math.round(Math.max(a, c) / Math.min(a, c) * 100) / 100]; }); })())")
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the chips as pictures
+        for look, scheme in (("core:clean-light", "light"), ("core:clean-dark", "dark")):
+            with self.subTest(look=look):
+                got = self.page({"size": [320, 741], "scheme": scheme}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": look}), "hub.textScale": "1.3333", "hub.opt.core:clean": json.dumps({"counts": True})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan},
+                                {"until": "document.querySelectorAll('#active-bar .c-n').length === 2", "ms": 8000}, {"sleep": 500}, {"eval": probe},
+                                *([{"shot": os.path.join(shots, f"chip-count-{scheme}.png"), "width": 320, "height": 741, "clip": [0, 40, 320, 150], "scale": 3}] if shots else []))
+                self.assertTrue(got[5]["until"], got)
+                chips = json.loads(got[7]["eval"])
+                self.assertEqual([p for p, _ in chips], ["true", "false"], chips)   # one pressed, one not
+                for pressed, ratio in chips:
+                    self.assertGreaterEqual(ratio, 4.5, f"{look}: the number on the {'pressed' if pressed == 'true' else 'plain'} chip: {chips}")
+
+    def test_in_the_phone_app_a_pull_down_or_a_swipe_up_that_starts_on_the_limits_works_as_on_the_chips(self):
+        # review of #128: the limits stand inside the chips' row now, so the gesture that starts on the row (a swipe up that puts the
+        # pulled-in field away) starts on them as well; a pull down brings the field in wherever it starts on the list's top
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.48, "resets": hour}, "seven_day": {"used": 0.83, "resets": days}})
+        st = {"eval": self.PULL}
+        for what, x in (("the chips", 40), ("the limits", 330)):
+            with self.subTest(start=what):
+                rest, pulled, away = self.pull_run(
+                    "clean", self.AS_APP_SWITCH, {"until": "!!document.querySelector('#hub-switch-end .clean-lim .limseg')", "ms": 6000}, st,
+                    {"swipe": [x, 124, x, 180]}, {"sleep": 500}, st,
+                    {"swipe": [x, 168, x, 100]}, {"sleep": 500}, st)[:3]
+                self.assertEqual((rest["pulled"], rest["row"]), (False, 0), rest)
+                self.assertEqual((pulled["pulled"], pulled["row"]), (True, 44), f"a pull down from {what}: {pulled}")
+                self.assertEqual((away["pulled"], away["row"], away["list"]), (False, 0, rest["list"]), f"a swipe up from {what}: {away}")
+
+    def test_when_the_page_leaves_the_apps_head_the_limits_are_back_in_the_footer_at_once(self):
+        # review of #128: the limits' place is taken off with the head; the footer shows them in the same redraw, not at the next snapshot
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.48, "resets": hour}, "seven_day": {"used": 0.83, "resets": days}})
+        probe = ("JSON.stringify({ end: !!document.getElementById('hub-switch-end'), top: document.querySelectorAll('#hub-switch-end .limseg').length,"
+                 " foot: document.querySelectorAll('.aside-foot .clean-lim .limseg').length })")
+        got = self.pull_run("clean", self.AS_APP_SWITCH, {"until": "!!document.querySelector('#hub-switch-end .clean-lim .limseg')", "ms": 6000}, {"eval": probe},
+                            {"eval": "(() => { delete window.webkit; window.dispatchEvent(new Event('hub-redraw')); return 1; })()"}, {"eval": probe})
+        self.assertEqual(got, [{"end": True, "top": 2, "foot": 0}, {"end": False, "top": 0, "foot": 2}])
+
+    def test_the_chips_words_fit_the_limits_again_only_when_a_width_moved(self):
+        # review of #128: the core writes the chips' words on each redraw and Clean takes the numbers off again; the limits' fit is not
+        # made for that when no width moved (fit takes the lines' windows once per fit — counted here)
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.48, "resets": time.time() + 3600}})
+        count = ("{ window.__fits = 0; const q = Element.prototype.querySelectorAll; Element.prototype.querySelectorAll = function (s) {"
+                 " if (s === ':scope > .limseg[data-win]') window.__fits++; return q.call(this, s); }; }")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        words = ("(() => { const b = document.querySelector('#active-bar > button'); const t = b.textContent; window.__fits = 0;"
+                 " b.textContent = t + ' 3'; return t; })()")
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan + count},
+                        {"until": "document.querySelectorAll('#hub-switch-end .clean-lim > .limseg').length >= 1", "ms": 8000}, {"sleep": 800},
+                        {"eval": words}, {"sleep": 600},
+                        {"eval": "JSON.stringify([window.__fits, document.querySelector('#active-bar > button').textContent.trim()])"})
+        fits, word = json.loads(got[-1]["eval"])
+        self.assertEqual(fits, 0, "the limits were fitted for words that took the same room")
+        self.assertEqual(word, got[-3]["eval"], "the number was not taken off")
 
     def test_in_a_right_to_left_list_head_the_rows_mirror(self):
         # mirrored: ☰ 10 from the row's left edge (as from its right one in a left-to-right page), the chips at the right edge in

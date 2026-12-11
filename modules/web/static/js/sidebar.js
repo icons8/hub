@@ -870,9 +870,6 @@ function appSwitch() {
     end.id = "hub-switch-end";
     const row = el("div", "hub-switch-row");
     row.id = "hub-switch-row";
-    // the limits stand inside the chips' group on the page, but they are not a filter: this row owns them for a screen reader (a
-    // link in a group named "All | Now" read as one of its choices), which reads them after the name and ☰
-    row.setAttribute("aria-owns", "hub-switch-end");
     row.append(b, end);
     document.querySelector("aside")?.prepend(row);
   }

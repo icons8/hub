@@ -3595,6 +3595,7 @@ html.th-clean.in-app .hub-switch { margin: 0 12px 4px; gap: 6px; border-radius: 
 html.th-clean.hub-row .active-bar { gap: 8px; padding: calc(2px * var(--c-head-k)) 0; height: calc(38px * var(--c-head-k)); align-items: center; background: none; }
 html.th-clean.hub-row .active-bar button { flex: none; height: calc(34px * var(--c-head-k)); padding: 0 calc(14px * var(--c-head-k)); border-radius: 9999px; background: var(--c-fill); }
 html.th-clean.hub-row .active-bar button[aria-pressed="true"] { background: var(--c-t1); color: var(--background); }
+html.th-clean.hub-row .active-bar button[aria-pressed="true"] .c-n { color: inherit; }   /* "Counts in the list": the number is the chip's own inverse (--background) on the --c-badge plate; --c-t1 was the chip's fill itself */
 @media (hover: hover) and (pointer: fine) {
   html.th-clean.hub-row .active-bar button:not([aria-pressed="true"]):hover { background: var(--c-badge); }
   html.th-clean.hub-row .active-bar button[aria-pressed="true"]:hover { background: var(--c-t1); }

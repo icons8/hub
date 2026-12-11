@@ -1387,10 +1387,12 @@ export default function register(hub, core = {}) {
   // the name's serif and the line's font may come after a fit: the widths change with no change of the row's, so a fit made
   // while fonts load is made again once they are in (a promise, not a listener of its own: the page has its "loadingdone")
   let fitFonts = false;
-  // the row's and the line's width at the last fit: a size observer skips a change that fit already took, so the fit the chips'
-  // words call themselves (splitTabs) is not made twice. The observer alone is not enough: it tells a size only when it differs
-  // from the one it told last, and a fit made while the chips had no badges yet leaves the line too wide for the ones that come
+  // the row's and the line's width at the last fit: a change that fit already took is not fitted again — not by the size observer, and
+  // not by the chips' words (splitTabs calls on every redraw of a badge, whether or not a width moved). The observer alone is not
+  // enough: it tells a size only when it differs from the one it told last, and a fit made while the chips had no badges yet leaves
+  // the line too wide for the ones that come
   let fitKey = "";
+  const widthsKey = () => `${document.getElementById("hub-switch-row")?.clientWidth}|${document.getElementById("hub-switch-end")?.clientWidth}`;
   // one line of limits: the windows go one by one (the rule above), then the label of the one left, then — in a line that begins with
   // the engine's name (two engines) — the name: the percent is the last to go, and never does
   const fitLine = (line) => {
@@ -1425,7 +1427,7 @@ export default function register(hub, core = {}) {
     }
     if (fitWatch?.row !== row || fitWatch.end !== end) {   // a new row (the core built it again): watch its width, the line's room, the name in it and the text step
       unwatch();
-      const ro = new ResizeObserver(() => { if (`${row.clientWidth}|${end.clientWidth}` !== fitKey) topFit(); }), mo = new MutationObserver(() => topFit());
+      const ro = new ResizeObserver(() => { if (widthsKey() !== fitKey) topFit(); }), mo = new MutationObserver(() => topFit());
       ro.observe(row);
       ro.observe(end);
       mo.observe(nm, { childList: true, characterData: true, subtree: true });
@@ -1462,13 +1464,13 @@ export default function register(hub, core = {}) {
       b.style.maxWidth = `${Math.ceil(width(cut(lo)) + rest) + 1}px`;
     }
     probe.remove();
-    fitKey = `${row.clientWidth}|${end.clientWidth}`;
+    fitKey = widthsKey();
     if (!fitFonts && document.fonts?.status === "loading" && document.fonts.ready) {
       fitFonts = true;
       document.fonts.ready.then(() => { fitFonts = false; topFit(); });
     }
   };
-  fitHook.run = () => { if (fitWatch) topFit(); };
+  fitHook.run = () => { if (fitWatch && widthsKey() !== fitKey) topFit(); };
   hub.addSlot("sidebar.footer", {
     id: "clean-limits",
     render(root, snap) {
