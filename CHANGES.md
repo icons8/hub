@@ -50,6 +50,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   earlier and it returns. The "‹" button and Android's system back gesture make the same motion; with "reduce motion"
   nothing moves and the back is immediate. A browser and a computer are unchanged. The page part works after updating the
   hub; the app part comes with the app's next store build — thanks: @kalimullin (PR #123)
+- The Hub app, "back" from the other screens: the schedule, the updates, a linked hub's page, the skills of a session and a
+  plugin's view go back with the same motion as a chat — the screen follows the finger and the one it came from lies under
+  it. A plugin's "close" button (`ctx.close()`) makes the motion too, with no change in the plugin. A pull that does not go
+  leaves the screen as it was: the text typed in a plugin's view and its scroll stay, and the view is not opened again. A
+  plugin's view has no strip at the edge, so what a plugin puts there keeps its taps and scrolls; Android's system back
+  follows the finger on it, on iPhone "‹" makes the motion without a finger. A browser and a computer are unchanged. The
+  page part works after updating the hub; the app part comes with the app's next store build — thanks: @kalimullin (PR #126)
 - Settings → Secrets, the window of a secret: the login, the password and the fields of your own are boxes with a border and
   room inside, and their "…" stands beside the field. Before, a field had neither, so an empty one was not seen and what a
   browser draws in or around a password field (a show-password button, a fill, a focus ring) sat on the text. Classic and
@@ -74,6 +81,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   of its start) and is deleted when the hub is removed from the app or unpaired on the hub; before, a removed hub's cookies
   and storage stayed on the phone. A browser keeps nothing. The page part works after updating the hub (`hub restart web`);
   the app part comes with the app's next store build
+- The iOS app no longer closes its window on a back swipe when the page did not answer in time (a reload or a reconnect
+  between the finger and the answer): only an explicit "no" from the page falls to the app's own back. On a phone the Settings
+  back button builds its label and its target from one answer. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #133)
+- Clean in the phone app: the list's head is two rows. The first has the hub's name with ▾ and the ☰; the second has the "All |
+  Now" chips, as pills, and the account's limits at its right end. The chips keep their words and widths; when the limits do not
+  fit, the freest window gives way first and the busiest keeps its percent, and with two engines each one's line is fitted the
+  same way. The search field that is pulled down comes in between the two rows, and the loading placeholder draws the same
+  row. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #128)
 - An executor's working copy of a repo that lies in a cloud-synced folder (OneDrive, Dropbox, Google Drive, iCloud and
   the like) is now made outside that folder, in the hub's own folder (`<state>/worktrees/<repo>-<hash>/<name>`). Before,
   the copy went into `<repo>/.claude/worktrees`: the cloud client uploaded every copy, often hundreds of MB each, and

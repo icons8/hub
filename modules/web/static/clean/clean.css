@@ -16,6 +16,7 @@ html.th-clean {
   /* "Text size" (Settings → Look): the page sets --ui-scale on <html>; Clean's 14/20 and 12/16 follow it, and at the default step
      (--ui-base) --c-rel is exactly 1, so the pixels are the design's */
   --c-rel: calc(var(--ui-scale) / var(--ui-base));
+  --c-head-k: calc(var(--c-rel) / 1.125);   /* the phone app's list head is drawn at the text step 1.2 (rel 1.125): its sizes are N * this */
   --c-fs: calc(14px * var(--c-rel)); --c-lh: calc(20px * var(--c-rel));
   --c-fs-s: calc(12px * var(--c-rel)); --c-lh-s: calc(16px * var(--c-rel));
   --c-fs-13: calc(13px * var(--c-rel));
@@ -3587,21 +3588,32 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
    as the layout) */
 html.th-clean.in-app .hub-switch { margin: 0 12px 4px; gap: 6px; border-radius: 8px; user-select: none; font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font);
   letter-spacing: -0.2px; color: var(--c-t1); }
-/* the limits at the row's right end, centred on the 44 target (clean.js moves them out of the footer); the percent darker,
-   as the layout */
-html.th-clean.in-app .hub-switch-end { margin-block: 0 4px; margin-inline: auto 12px; }   /* logical: an rtl page mirrors the row */
+/* the chips' row (variant C of the layout): "All" filled with the text color, "Now" with the fill, 34 pills 8 apart with no track under
+   them, the limits at its right end (sidebar.js placeEnd; clean.js moves them out of the footer): the percent darker, as the layout.
+   The layout is drawn at the text step 1.2 (--c-rel 1.125): there the pills are 34 high with 14 at the sides (57 and 85 wide, the text
+   at its usual 14), the limits 13.5, the row 38 (the pills and 2 above and under them); at another step they follow the ratio */
+html.th-clean.hub-row .active-bar { gap: 8px; padding: calc(2px * var(--c-head-k)) 0; height: calc(38px * var(--c-head-k)); align-items: center; background: none; }
+html.th-clean.hub-row .active-bar button { flex: none; height: calc(34px * var(--c-head-k)); padding: 0 calc(14px * var(--c-head-k)); border-radius: 9999px; background: var(--c-fill); }
+html.th-clean.hub-row .active-bar button[aria-pressed="true"] { background: var(--c-t1); color: var(--background); }
+html.th-clean.hub-row .active-bar button[aria-pressed="true"] .c-n { color: inherit; }   /* "Counts in the list": the number is the chip's own inverse (--background) on the --c-badge plate; --c-t1 was the chip's fill itself */
+@media (hover: hover) and (pointer: fine) {
+  html.th-clean.hub-row .active-bar button:not([aria-pressed="true"]):hover { background: var(--c-badge); }
+  html.th-clean.hub-row .active-bar button[aria-pressed="true"]:hover { background: var(--c-t1); }
+}
+html.th-clean.in-app .hub-switch-end { margin-inline-start: 0; }   /* the row's gap is the room between the chips and the limits */
 html.th-clean.in-app .hub-switch-end .clean-lim .limseg:not([data-tone="warn"], [data-tone="high"], [data-tone="eco"]) .limpct { color: var(--c-t1); }
-/* a row that is short of room (clean.js topFit): the name shrinks first, down to its min-width (7 characters and "…"), then
-   the line, which drops whole windows instead of wrapping; 12 between the chevron and the limits is the button's margin */
-html.th-clean.in-app .hub-switch-row .hub-switch { flex-shrink: 1000; }
+/* a row that is short of room (clean.js topFit): the line drops whole windows instead of wrapping, the chips keep their width; what
+   does not fit runs out on the right, where scrollWidth sees it */
+html.th-clean.in-app .hub-switch-end .clean-lim { flex-wrap: nowrap; justify-content: flex-start; margin-inline-start: auto; font-size: calc(12px * var(--c-rel)); }   /* 13.5 at the step 1.2 */
+html.th-clean.in-app .hub-switch-end .clean-lim-engines { margin-inline-start: auto; }   /* two engines: the lines stand at the row's end as the one line does, the room left over goes between them and the chips */
+html.th-clean.in-app .hub-switch-end .clean-lim .limseg { flex: none; }
+html.th-clean.in-app .hub-switch-end .clean-lim :is(.limseg, .limname)[hidden] { display: none; }
 /* the ☰ at the row's end (base.css html.hub-row): a 44 target with the footer ☰'s icon, no plate at rest; its menu — a sheet
    from below, the items 48 as the list's rows, "Settings" last under a line across the sheet */
-html.th-clean.hub-row .hub-switch-row > .navmenu { position: relative; inset: auto; bottom: auto; width: 44px; height: 44px; margin-block: 0 4px; margin-inline: 0 12px; border-radius: 8px; background: none; }   /* the icon 31 from the edge, ~21 after the limits, as the layout */
-html.th-clean.hub-row .hub-switch-row > .navmenu .icon { width: 20px; height: 20px; }
-html.th-clean.hub-row .hub-switch-row > .navmenu .dot { top: 10px; inset-inline-end: 10px; }   /* on the icon's corner, not the 44 target's */
+html.th-clean.hub-row .hub-switch-row > .navmenu { position: relative; inset: auto; bottom: auto; width: 44px; height: 44px; margin-block: 0 4px; margin-inline: auto 10px; border-radius: 8px; background: none; color: var(--c-t2); }   /* the lines 31 from the edge, as the layout: a quiet gray, as the second-level text */
+html.th-clean.hub-row .hub-switch-row > .navmenu .icon { width: 24px; height: 24px; }   /* the lines 18 by 16 in the box */
+html.th-clean.hub-row .hub-switch-row > .navmenu .dot { top: 8px; inset-inline-end: 8px; }   /* on the icon's corner, not the 44 target's */
 html.th-clean.hub-row .hub-switch-row > .navmenu[aria-expanded="true"] { background: none; }   /* the sheet is the open state */
-html.th-clean.hub-row .hub-switch-end { margin-inline-end: 8px; }
-html.th-clean.hub-row .hub-switch-end:empty + .navmenu { margin-inline-start: auto; }   /* no limits yet: the ☰ still at the right edge */
 /* no row at the bottom (base.css): ☰ and the limits are up in the row; the footer comes back for a plugin's nodes in it and
    for "State counts under the list", which the person turned on; with no ☰ there it has no room kept for one */
 html.th-clean.hub-row:not(.th-clean-footcounts) .aside-foot:not(:has(> .slot:not([data-empty]))) { display: none; }
@@ -3617,10 +3629,6 @@ html.th-clean.hub-row .nav-pop > :is(#app-hubs, #conn:not(#app-hubs + #conn)) { 
 html.th-clean.hub-row .nav-pop #conn .icon.kit-img { width: 20px; height: 20px; }
 html.th-clean.hub-row .hub-switch-row > .navmenu { z-index: auto; }   /* under the sheet's dimming, as the rest of the page */
 html.th-clean.hub-row .nav-pop .srow.nav .nm { font: 400 calc(16px * var(--c-rel))/calc(24px * var(--c-rel)) var(--font); }
-html.th-clean.in-app .hub-switch-end.fit { flex: 0 1 auto; max-width: none; }
-html.th-clean.in-app .hub-switch-end.fit .clean-lim { flex-wrap: nowrap; justify-content: flex-start; }   /* what does not fit runs out on the right, where scrollWidth sees it */
-html.th-clean.in-app .hub-switch-end.fit .clean-lim .limseg { flex: none; }
-html.th-clean.in-app .hub-switch-end.fit .clean-lim :is(.limseg, .limname)[hidden] { display: none; }
 html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; font-size: 0; color: var(--c-t2); background: currentColor;
   -webkit-mask: url("chevron-down.svg") center / 24px no-repeat; mask: url("chevron-down.svg") center / 24px no-repeat; }
 
@@ -3645,6 +3653,17 @@ html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; f
   html.th-clean.th-clean-counts .sk-tabs button::after { content: ""; flex: none; height: calc(16px * var(--c-rel)); }
   html.th-clean.th-clean-counts .sk-tabs button:first-child::after { width: 22px; }
   html.th-clean.th-clean-counts .sk-tabs button:nth-child(2)::after { width: 16px; }
+  /* in the app whose window switches hubs (html.app-switch, set before the first paint) the track is drawn as the list head will have
+     it: the chips (the live rules of .hub-row, same sizes) and the limits' plate at the right end of their row, not in the footer,
+     which that head leaves empty; the plate goes with the track at the first snapshot */
+  html.th-clean .sk-tabs > .sk-lim { display: none; }
+  html.th-clean.app-switch .active-bar.sk-tabs { gap: 8px; padding: calc(2px * var(--c-head-k)) 0; height: calc(38px * var(--c-head-k)); align-items: center; background: none; }
+  html.th-clean.app-switch .sk-tabs > button { flex: none; height: calc(34px * var(--c-head-k)); padding: 0 calc(14px * var(--c-head-k)); border-radius: 9999px; background: var(--c-fill); color: var(--c-t1); }
+  html.th-clean.app-switch .sk-tabs > button[aria-pressed="true"] { background: var(--c-t1); color: var(--background); }
+  html.th-clean.app-switch.sk-now .sk-tabs > button:first-child { background: var(--c-fill); color: var(--c-t1); }
+  html.th-clean.app-switch.sk-now .sk-tabs > button:nth-child(2) { background: var(--c-t1); color: var(--background); }
+  html.th-clean.app-switch .sk-tabs > .sk-lim { display: block; flex: none; margin-inline-start: auto; }
+  html.th-clean.app-switch #sk-lim { display: none; }
   html.th-clean .sk-sec { display: block; }
   html.th-clean .sk-sec + .sk-sec { margin-top: 8px; }
   html.th-clean .sk-gh { display: block; height: 44px; position: relative; }

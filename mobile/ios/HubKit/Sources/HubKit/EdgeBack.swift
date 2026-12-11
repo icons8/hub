@@ -47,11 +47,13 @@ public enum EdgeBack {
         }
     }
 
-    /// What the app does after it ran the page's own back (`pageBack`) and the page answered (nil: no answer, an error): the
-    /// page took it, nothing more; the page could not (a window of its own is open over it), the app's own back as for a page
-    /// with none.
+    /// What the app does after it ran the page's own back (`pageBack`) and the page answered: the page took it (true), nothing
+    /// more; the page could not (false: a window of its own is open over it), the app's own back as for a page with none. No
+    /// answer (nil, or anything but a Bool: the page was reloaded or went away between the finger and the answer) is not a
+    /// "could not": the window is not closed and the history is not pulled under a page that did not say.
     public static func afterPageBack(_ answer: Any?, canGoBack: Bool) -> Act {
-        if (answer as? Bool) == true { return .nothing }
+        guard let took = answer as? Bool else { return .nothing }
+        if took { return .nothing }
         return canGoBack ? .goBack : .close
     }
 }

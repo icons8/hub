@@ -142,6 +142,7 @@ import { isOpen, setOpen } from "./fold.js";
 import { messageOf } from "./feed.js";
 import { cardAt } from "./markdown.js";
 import { addMessageAction } from "./msgmenu.js";
+import { goBack } from "./swipeback.js";   // the phone app: a view goes away with the finger
 
 export const SLOTS = {
   "sidebar.header": "the sidebar header: in the hub row, at the right edge",
@@ -176,6 +177,9 @@ addEventListener("hashchange", (e) => {
   // address: otherwise two views would point to each other
   if (back !== to.id && !(back && origins.get(back) === location.hash)) origins.set(to.id, from || null);
 });
+
+// where "back" from a view leads: where it was entered from, else the list (ctx.close(), the phone app's swipe)
+export const viewBack = (id) => origins.get(id) || "#/sessions";
 
 // navigation params: a plain object with plain values; null/undefined means no value
 function routeParams(params) {
@@ -659,7 +663,7 @@ export function extView(id) {
   if (views.get(id)?.root === v.root) v = views.get(id);   // render registered the view again: enter the new registration
   const entered = shown !== v;
   if (entered) {
-    extHide();
+    hideShown();   // (another view takes the place: the one held under a copy goes at once)
     shown = v;
     syncSearch();
     if (v.show) requestAnimationFrame(() => { const cur = current(v);   // already in the page
@@ -678,12 +682,26 @@ function opened(v, hash) {
     const cur = current(v);
     if (!cur?.open || location.hash !== hash) return;
     const from = origins.get(cur.id) ?? null;
-    const ctx = { from, close: () => { location.hash = origins.get(cur.id) || "#/sessions"; } };
+    const ctx = { from, close: () => { const to = viewBack(cur.id); if (!goBack(to)) location.hash = to; } };
     draw(cur.ext, t("web.ext.view_open_failed", { id: cur.id }), () => cur.open(cur.root, routeOf(hash)?.params || {}, ctx));
   });
 }
 
+// The phone app's back draws the screen to go back to under a copy of the open view while a finger holds it (swipeback.js): the
+// view is not hidden then, so a pull that stays leaves it as it was (its `hide`, `show` and `open` are not called again). A pull
+// that goes lets it go for good: dropped, the view is hidden as it is when the page leaves it — if it is still the one shown (the
+// screen under the copy may be a view of its own: that one took the place at the start, and it stays).
+let held = null;   // the view kept under a copy (none: the screen being left is not a plugin's view)
+export function extHold(on, dropped) {
+  const v = held;
+  held = on ? shown : null;
+  if (!on && dropped && v && current(v)) hideShown();   // (a registration made again meanwhile is still the same view)
+}
+
 export function extHide() {
+  if (!held) hideShown();
+}
+function hideShown() {
   const v = shown;
   shown = null;
   syncSearch();
