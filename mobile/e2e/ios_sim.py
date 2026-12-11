@@ -182,6 +182,7 @@ class Run:
                              **getattr(self, "env_extra", {})}, timeout=self.ui_timeout)
         except subprocess.TimeoutExpired:
             self.check(f"ui {test}", False, f"no answer in {self.ui_timeout} s")
+            self.leave(test)   # what the app said and showed meanwhile: a step that hangs says nothing else
             raise
         self.log(f"ui {test}: {round(time.time() - t0)} s")
         ok = r.returncode == 0 and "** TEST EXECUTE SUCCEEDED **" in r.stdout
@@ -191,17 +192,23 @@ class Run:
         for l in r.stdout.splitlines():   # a test's own measures ("HUBE2E …")
             if l.startswith("HUBE2E "):
                 self.log(l)
-        if not ok:   # the app's own words of the step (NSLog: HubPair, HubProxy, HubPush, HubVault, HubWindow)
-            lg = self.sh(["xcrun", "simctl", "spawn", self.udid, "log", "show", "--last", "10m", "--style", "compact",
-                          "--predicate", '((process == "App" OR process == "HubPush") AND eventMessage BEGINSWITH "Hub") OR '
-                          'process == "HubPush" OR eventMessage CONTAINS[c] "hub.mobile.push" OR '
-                          '(eventMessage CONTAINS[c] "com.icons8.hub.mobile" AND eventMessage CONTAINS[c] "extension")'],
-                         timeout=120)
-            open(os.path.join(self.out, f"{test}.log"), "w").write(lg.stdout[-200000:])
-            self.log("\n".join([l for l in lg.stdout.splitlines() if "Hub" in l][-15:]))
-        shot = os.path.join(self.out, f"{test}.png")
-        self.sh(["xcrun", "simctl", "io", self.udid, "screenshot", shot])
+        if not ok:
+            self.leave(test)
+        else:
+            self.sh(["xcrun", "simctl", "io", self.udid, "screenshot", os.path.join(self.out, f"{test}.png")])
         return ok
+
+    def leave(self, test):
+        """A failed or hung step's traces: the app's own words (NSLog: HubPair, HubProxy, HubPush, HubVault, HubWindow)
+        and the screen."""
+        lg = self.sh(["xcrun", "simctl", "spawn", self.udid, "log", "show", "--last", "10m", "--style", "compact",
+                      "--predicate", '((process == "App" OR process == "HubPush") AND eventMessage BEGINSWITH "Hub") OR '
+                      'process == "HubPush" OR eventMessage CONTAINS[c] "hub.mobile.push" OR '
+                      '(eventMessage CONTAINS[c] "com.icons8.hub.mobile" AND eventMessage CONTAINS[c] "extension")'],
+                     timeout=120)
+        open(os.path.join(self.out, f"{test}.log"), "w").write(lg.stdout[-200000:])
+        self.log("\n".join([l for l in lg.stdout.splitlines() if "Hub" in l][-15:]))
+        self.sh(["xcrun", "simctl", "io", self.udid, "screenshot", os.path.join(self.out, f"{test}.png")])
 
     def read(self, name):
         p = os.path.join(self.tmp, name)

@@ -548,12 +548,22 @@ final class HubE2E: XCTestCase {
         back()
     }
 
-    /// The live hub opened from the list three times (a debug build logs each open's timing, the orchestrator reads it).
+    /// The hub's page on the screen: its own feed ("All sessions") or its list ("Find a session") — a window kept alive
+    /// comes back where the person left it.
+    func hubShown(_ timeout: TimeInterval) -> Bool {
+        let either = NSPredicate(format: "label == %@ OR label == %@", "All sessions", "Find a session")
+        return app.buttons.matching(either).firstMatch.waitForExistence(timeout: timeout)
+    }
+
+    /// The live hub opened from the list three times (a debug build logs each open's timing, the orchestrator reads it;
+    /// the second and third come back as the first was left, with no open of their own).
     func test9LiveOpenedThrice() {
         launch()
-        for _ in 0..<3 {
+        for i in 0..<3 {
+            let t0 = Date()
             openHub()
-            XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 90), "the hub's page")
+            XCTAssertTrue(hubShown(90), "the hub's page")
+            print("HUBE2E open \(i + 1): \(Int(Date().timeIntervalSince(t0) * 1000)) ms to the hub's page")
             Thread.sleep(forTimeInterval: 3)
             back()
         }
@@ -568,7 +578,7 @@ final class HubE2E: XCTestCase {
             Thread.sleep(forTimeInterval: 2)
             let t0 = Date()
             app.launch()
-            let shown = app.buttons["All sessions"].waitForExistence(timeout: 90)
+            let shown = hubShown(90)
             print("HUBE2E cold start \(i + 1): \(Int(Date().timeIntervalSince(t0) * 1000)) ms to the hub's page")
             XCTAssertTrue(shown, "the hub's page")
             Thread.sleep(forTimeInterval: 8)   // the hub's state on the page and kept (the next start shows it)
