@@ -245,6 +245,10 @@ class Supervisor:
         if b.get("problem"):
             return {**status, "problem": b["problem"]}
         version = self.probe(b["url"])
+        if _taken(b, version):   # not up, and not started: a Chrome launched onto a taken port runs without CDP
+            self.seen.pop(name, None)
+            return {**status, "problem": i18n.tr(i18n.owner(), "cli.browser.port_taken", port=b["port"],
+                                                 program=str(version))}
         if version:
             self.backoff.pop(name, None)
             self.crashes.pop(name, None)
@@ -533,7 +537,12 @@ def wait_for_browser(cfg, state_dir, name, b, probe=browsers.probe, launch=start
     start a new one: eight sessions after a restart each launched a Chrome, as children of themselves). True if it answers."""
     global _launch_lock
     start, tried = clock(), False
-    while not probe(b["url"]):
+    while True:
+        version = probe(b["url"])
+        if _taken(b, version):
+            return False   # another program holds the port: waiting brings no Chrome there (taken has the reason)
+        if version:
+            break
         if b["kind"] == "local" and not tried and clock() - start >= 5:
             tried = True
             if not supervised(state_dir) and not running(browsers.profile_dir(state_dir, name, b)):
@@ -595,7 +604,12 @@ def ensure_browser(cfg, state_dir, name, b, probe=browsers.probe, launch=start_l
     start, tried, launched = clock(), False, False
     profile = browsers.profile_dir(state_dir, name, b)
     blank = (b.get("open") or "about:blank") == "about:blank" and not browsers.restoring(profile)   # before the launch
-    while not probe(b["url"]):
+    while True:
+        version = probe(b["url"])
+        if _taken(b, version):
+            return False   # another program holds the port: no launch onto it and no wait (taken has the reason)
+        if version:
+            break
         if not tried:
             tried = True
             os.makedirs(os.path.join(state_dir, "browsers"), exist_ok=True)
@@ -615,6 +629,22 @@ def ensure_browser(cfg, state_dir, name, b, probe=browsers.probe, launch=start_l
     if launched and blank:   # another start page, or the tabs of the last session, are not an empty tab
         note_launch_tabs(b["url"], clock=clock, sleep=sleep)
     return True
+
+
+def _taken(b, version):
+    """A local browser's port is answered by another program, no browser (browsers.NotBrowser)."""
+    return b.get("kind") == "local" and isinstance(version, browsers.NotBrowser)
+
+
+def taken(name, b, probe=browsers.probe):
+    """The reason for a session when another program answers on a local browser's port, None otherwise: it gets this
+    instead of chrome-devtools-mcp's "Could not connect to Chrome" from that program."""
+    version = probe(b["url"]) if b.get("kind") == "local" else None
+    if not _taken(b, version):
+        return None
+    return (f"Browser {name} cannot start: its port {b['port']} is answered by another program ({version}), not a "
+            "Chrome, and the hub does not drive that program. The browser needs another port in hub.json "
+            f"(browsers.{name}.port) or that program closed: tell the owner or the hub; reconnect this tool after that.")
 
 
 def unreachable(name, b, pid, log):
@@ -1155,13 +1185,13 @@ def mcp(name):
         def ensure():
             if ensure_browser(cfg, state_dir, name, b):
                 return None
-            return unreachable(name, b, alive(browsers.profile_dir(state_dir, name, b)),
-                               os.path.join(state_dir, "browsers", f"{name}.log"))
+            return taken(name, b) or unreachable(name, b, alive(browsers.profile_dir(state_dir, name, b)),
+                                                 os.path.join(state_dir, "browsers", f"{name}.log"))
         sys.exit(proxy(cmd, browsers.env(cfg), ensure, tidy=lambda: close_launch_tabs(b["url"]),
                        touch=lambda: browsers.touch_active(state_dir, name), changed=chrome_watch(b["url"]),
                        mask=mask))
     if not wait_for_browser(cfg, state_dir, name, b):
-        sys.exit(i18n.t("cli.browser.mcp_no_answer", name=name, url=b["url"], seconds=MCP_WAIT))
+        sys.exit(taken(name, b) or i18n.t("cli.browser.mcp_no_answer", name=name, url=b["url"], seconds=MCP_WAIT))
     # not exec: its answers go through the mask. npx on Windows is npx.cmd, found only by shutil.which (PATHEXT)
     env = browsers.env(cfg)
     sys.exit(relay([shutil.which(cmd[0], path=env.get("PATH")) or cmd[0], *cmd[1:]], env, mask))
@@ -1174,6 +1204,8 @@ def status(as_json):
     for name, b in browsers.configured(cfg).items():
         v = None if b.get("problem") else browsers.probe(b["url"])
         problem = b.get("problem") or (missing and i18n.t("cli.browser.mcp_missing", name=name, program=missing))
+        if _taken(b, v):   # another program on its port: down, as the supervisor reports it
+            v, problem = None, i18n.t("cli.browser.port_taken", port=b["port"], program=str(v))
         rows.append({"name": name, "kind": b.get("kind"), "url": b.get("url"), "up": bool(v), "version": v,
                      "problem": problem, "risk": b.get("risk")})
     if as_json:

@@ -59,6 +59,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   in the words is still not read, and the punctuation that ends a sentence, a closing bracket, a closing quote or a backtick
   stays outside the link. A hub whose code you have not compared yet gets no links: its addresses stay text until you press
   "Codes match". Nothing to enable: reload the page — thanks: @DeValar (PR #132)
+- A local browser whose port another program has taken (a desktop app's inspector, `node --inspect`) is no longer taken
+  for the browser. Before, the other program's answer made the hub report the browser up, no Chrome was started and every
+  session's browser call failed with "Could not connect to Chrome" and no reason. Now the browser shows as down with the
+  reason (the page, `hub-browser status`: another program answers on the port, give the browser another port in hub.json or
+  close that program), no Chrome is started onto the taken port, and a session's call is told the same at once. A remote
+  browser's address is judged as before. Nothing to enable: update the hub — thanks: @skalingclouds (PR #131)
 
 ## 2026-12-10
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap

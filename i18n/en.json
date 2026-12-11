@@ -250,6 +250,7 @@
  "cli.browser.mcp_missing": "browser {name}: its MCP program {program} is not found — install it or put the full command in hub.json browser.mcp, for example [\"npx\", \"-y\", \"chrome-devtools-mcp@latest\"]",
  "cli.browser.no_cdp": "does not answer over CDP",
  "cli.browser.port_foreign": "port {port} is answered by another Chrome (pid {pid}, not this browser's profile): the hub does not drive it. Give this browser another port in hub.json, or kind remote for a Chrome you start yourself",
+ "cli.browser.port_taken": "port {port} is answered by another program ({program}), not a browser: the hub does not drive it and does not start this browser there. Give this browser another port in hub.json, or close that program",
  "cli.browser.no_chrome": "Chrome/Chromium not found: set browser.chrome in the settings",
  "cli.browser.none": "no browsers in the settings (the browsers section of hub.json)",
  "cli.browser.not_configured": "browser {name} is not in the settings",

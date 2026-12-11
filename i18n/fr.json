@@ -271,6 +271,7 @@
  "cli.browser.not_configured": "le navigateur {name} n'est pas dans les paramètres",
  "cli.browser.not_configured_problem": "le navigateur {name} n'est pas dans les paramètres : {problem}",
  "cli.browser.port_foreign": "le port {port} répond pour un autre Chrome (pid {pid}, pas le profil de ce navigateur) : le hub ne le pilote pas. Donnez un autre port à ce navigateur dans hub.json, ou kind remote pour un Chrome que vous lancez vous-même",
+ "cli.browser.port_taken": "le port {port} est occupé par un autre programme ({program}), pas par un navigateur : le hub ne le pilote pas et n'y lance pas ce navigateur. Attribuez un autre port à ce navigateur dans hub.json, ou fermez ce programme",
  "cli.browser.profile_running_no_cdp": "Chrome avec ce profil tourne (pid {pid}) mais ne répond pas via CDP",
  "cli.browser.remote_description": "Navigateur distant «{name}»",
  "cli.browser.reset_hung_tab": "un onglet figé a été fermé",

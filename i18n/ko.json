@@ -270,6 +270,7 @@
  "cli.browser.not_configured": "설정에 브라우저 {name} 없음",
  "cli.browser.not_configured_problem": "설정에 브라우저 {name} 없음: {problem}",
  "cli.browser.port_foreign": "포트 {port}에서 다른 Chrome(pid {pid}, 이 브라우저의 프로필 아님)이 응답합니다: 허브는 이를 제어하지 않습니다. hub.json에서 이 브라우저에 다른 포트를 지정하거나, 직접 실행하는 Chrome이라면 kind remote를 지정하세요",
+ "cli.browser.port_taken": "포트 {port}에서 브라우저가 아닌 다른 프로그램({program})이 응답합니다. 허브는 이 프로그램을 제어하지 않으며 이 포트에서 브라우저를 시작하지 않습니다. hub.json에서 이 브라우저에 다른 포트를 지정하거나 해당 프로그램을 종료하세요",
  "cli.browser.profile_running_no_cdp": "이 프로필의 Chrome이 실행 중(pid {pid})이지만 CDP로 응답하지 않음",
  "cli.browser.remote_description": "원격 브라우저 «{name}»",
  "cli.browser.reset_hung_tab": "멈춘 탭을 닫음",

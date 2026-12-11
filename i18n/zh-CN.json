@@ -270,6 +270,7 @@
  "cli.browser.not_configured": "设置中没有浏览器 {name}",
  "cli.browser.not_configured_problem": "设置中没有浏览器 {name}：{problem}",
  "cli.browser.port_foreign": "端口 {port} 上响应的是另一个 Chrome（pid {pid}，并非此浏览器的配置文件）：Hub 不会控制它。请在 hub.json 中为此浏览器指定其他端口，或对自行启动的 Chrome 使用 kind remote",
+ "cli.browser.port_taken": "端口 {port} 被其他程序（{program}）占用，而不是浏览器：Hub 无法控制它，也不会在该端口启动此浏览器。请在 hub.json 中为此浏览器指定其他端口，或关闭该程序",
  "cli.browser.profile_running_no_cdp": "使用此配置文件的 Chrome 正在运行（pid {pid}），但 CDP 无响应",
  "cli.browser.remote_description": "远程浏览器“{name}”",
  "cli.browser.reset_hung_tab": "已关闭一个卡死的标签页",

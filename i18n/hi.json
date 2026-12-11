@@ -271,6 +271,7 @@
  "cli.browser.not_configured": "ब्राउज़र {name} सेटिंग्स में नहीं है",
  "cli.browser.not_configured_problem": "ब्राउज़र {name} सेटिंग्स में नहीं है: {problem}",
  "cli.browser.port_foreign": "पोर्ट {port} पर कोई दूसरा Chrome जवाब देता है (pid {pid}, इस ब्राउज़र की प्रोफ़ाइल नहीं): हब इसे नहीं चलाता। hub.json में इस ब्राउज़र को दूसरा पोर्ट दें, या खुद शुरू किए Chrome के लिए kind remote दें",
+ "cli.browser.port_taken": "पोर्ट {port} पर ब्राउज़र नहीं, कोई दूसरा प्रोग्राम ({program}) जवाब दे रहा है: हब उसे नियंत्रित नहीं करता और यह ब्राउज़र वहाँ शुरू नहीं करेगा। hub.json में इस ब्राउज़र को दूसरा पोर्ट दें या उस प्रोग्राम को बंद करें",
  "cli.browser.profile_running_no_cdp": "इस प्रोफ़ाइल वाला Chrome चल रहा है (pid {pid}), पर CDP पर उत्तर नहीं दे रहा",
  "cli.browser.remote_description": "रिमोट ब्राउज़र «{name}»",
  "cli.browser.reset_hung_tab": "अटका हुआ टैब बंद किया गया",

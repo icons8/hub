@@ -271,6 +271,7 @@
  "cli.browser.not_configured": "Browser {name} ist nicht in den Einstellungen",
  "cli.browser.not_configured_problem": "Browser {name} fehlt in den Einstellungen: {problem}",
  "cli.browser.port_foreign": "Auf Port {port} antwortet ein anderes Chrome (PID {pid}, nicht das Profil dieses Browsers): Der Hub steuert es nicht. Geben Sie diesem Browser in hub.json einen anderen Port oder kind remote für ein Chrome, das Sie selbst starten",
+ "cli.browser.port_taken": "Port {port} wird von einem anderen Programm ({program}) beantwortet, nicht von einem Browser: Der Hub steuert es nicht und startet diesen Browser dort nicht. Weisen Sie diesem Browser in hub.json einen anderen Port zu oder schließen Sie das Programm",
  "cli.browser.profile_running_no_cdp": "Chrome mit diesem Profil läuft (pid {pid}), antwortet aber nicht über CDP",
  "cli.browser.remote_description": "Entfernter Browser „{name}“",
  "cli.browser.reset_hung_tab": "ein hängender Tab wurde geschlossen",

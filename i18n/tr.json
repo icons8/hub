@@ -271,6 +271,7 @@
  "cli.browser.not_configured": "{name} tarayıcısı ayarlarda yok",
  "cli.browser.not_configured_problem": "{name} tarayıcısı ayarlarda yok: {problem}",
  "cli.browser.port_foreign": "{port} portuna başka bir Chrome yanıt veriyor (pid {pid}, bu tarayıcının profili değil): hub onu yönetmez. hub.json'da bu tarayıcıya başka bir port verin ya da kendi başlattığınız bir Chrome için kind remote kullanın",
+ "cli.browser.port_taken": "{port} portunu bir tarayıcı değil, başka bir program ({program}) yanıtlıyor: hub onu yönetmez ve bu tarayıcıyı orada başlatmaz. hub.json içinde bu tarayıcıya başka bir port verin ya da o programı kapatın",
  "cli.browser.profile_running_no_cdp": "Bu profille Chrome çalışıyor (pid {pid}) ama CDP üzerinden yanıt vermiyor",
  "cli.browser.remote_description": "Uzak tarayıcı «{name}»",
  "cli.browser.reset_hung_tab": "donmuş bir sekme kapatıldı",

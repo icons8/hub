@@ -270,6 +270,7 @@
  "cli.browser.not_configured": "ブラウザ {name} は設定にありません",
  "cli.browser.not_configured_problem": "ブラウザ {name} は設定にありません: {problem}",
  "cli.browser.port_foreign": "ポート {port} では別の Chrome（pid {pid}、このブラウザーのプロファイルではありません）が応答しているため、ハブは操作しません。hub.json でこのブラウザーに別のポートを指定するか、自分で起動する Chrome なら kind remote を指定してください",
+ "cli.browser.port_taken": "ポート {port} はブラウザではなく別のプログラム（{program}）が応答しています。ハブはこれを操作できないため、このブラウザをそこで起動しません。hub.json でこのブラウザに別のポートを指定するか、そのプログラムを終了してください",
  "cli.browser.profile_running_no_cdp": "このプロファイルの Chrome は起動中 (pid {pid}) ですが、CDP で応答しません",
  "cli.browser.remote_description": "リモートブラウザ「{name}」",
  "cli.browser.reset_hung_tab": "フリーズしたタブを閉じました",
