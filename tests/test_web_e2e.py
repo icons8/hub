@@ -30924,6 +30924,16 @@ class CleanTheme(PageInChrome):
                         continue
                     self.assertTrue(got["shown"] and got["before"] and got["middle"], got)
                     self.assertEqual((got["w"], got["h"], got["bg"], got["radius"]), (10, 10, want, "50%"), got)
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the list's head as pictures, with the colour and without it (the page as it was)
+        if shots:
+            for theme in ("clean", "classic"):
+                for scheme in ("light", "dark"):
+                    for tag, color in (("before", ""), ("after", " window.__hubAppColor = '#0a8a78';")):
+                        self.page({"size": [390, 741], "scheme": scheme}, {"touch": True}, {"go": "about:blank"},
+                                  {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
+                                  {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None,
+                                   "init": self.AS_APP_SWITCH + self.APP_CHANNEL + color}, listed, {"sleep": 400},
+                                  {"shot": os.path.join(shots, f"switch-{theme}-{scheme}-{tag}.png"), "clip": [0, 0, 390, 150]})
 
     def test_in_the_phone_app_the_hub_switcher_heads_the_list_with_one_hub_too(self):
         # the owner (10.12): "Hub ▾" heads the list in an app with the channel whatever the number of hubs, one too (its
