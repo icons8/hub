@@ -280,6 +280,15 @@ export default function register(hub, core = {}) {
       if (av.classList.contains("kit-img")) { setKit(av, url); continue; }
       putFace(av, url);
     }
+    // the name's capsule of a chat's head in the phone app shows the same character as the list's row (the avatar is drawn in the app only)
+    if (document.documentElement.classList.contains("in-app")) {
+      for (const av of document.querySelectorAll("main > .head h2 .head-av")) {
+        const who = av.closest("h2").title, d = who ? directionOf(who, dirs) : null;
+        if (!who) continue;
+        putTile(av, dirTile(d, who));
+        if (av.classList.contains("kit-img")) setKit(av, d ? dirFace(d) : characterFor(who)); else putFace(av, d ? dirFace(d) : characterFor(who));
+      }
+    }
     // "task of hub-dev" in the header: the glyph in the chip is the character of the session that raised this one, in colour, as the
     // list shows it (a direction with no head of its own, or a name that is not a session's, keeps the core's glyph)
     for (const c of document.querySelectorAll("main > .head .chip.task-of")) {

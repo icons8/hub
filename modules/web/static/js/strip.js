@@ -186,8 +186,10 @@ function fyiRow(it, label) {
   return r;
 }
 
-function toggle(key, label, open) {
+function toggle(key, label, open, count = 0) {
+  // the number is a node of its own so a theme can draw a count badge; the chevron is the node the theme draws as a Forma chevron
   const b = el("button", "strip-toggle", `${label} `);
+  if (count) b.append(el("span", "strip-n", String(count)), " ");
   b.append(chevron(open));   // the theme draws this node as a Forma chevron; Classic keeps its text
   b.type = "button";
   b.setAttribute("aria-expanded", String(open));
@@ -203,7 +205,7 @@ function queueRows(s, queued, head = HEAD_QUEUE) {
   const base = `q${head}${sig}|${s.state}|${open}`;
   if (phone()) {
     // on a phone the queue must not cover the feed: one row "In queue · N ▸" that expands in place when tapped
-    const sum = { sig: base + "p", make: () => { const r = el("div", "strip-row strip-sum"); r.dataset.k = "queue"; r.append(toggle(key, n > 1 ? `${head} ${n}` : head, open)); return r; } };
+    const sum = { sig: base + "p", make: () => { const r = el("div", "strip-row strip-sum"); r.dataset.k = "queue"; r.append(toggle(key, head, open, n > 1 ? n : 0)); return r; } };
     return open ? [sum, ...queued.map((it, i) => ({ sig: base + "p" + i, make: () => queueRow(s, it, false, n) }))] : [sum];
   }
   const shown = open ? queued : queued.slice(0, SHOWN_QUEUE);
