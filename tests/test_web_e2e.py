@@ -27744,6 +27744,47 @@ class TwoEngines(PageInChrome):
                 self.assertTrue(claude.startswith("Claude") and "40%" in claude and "12%" in claude, claude)
                 self.assertTrue(codex.startswith("Codex") and "63%" in codex, codex)   # used, as Claude's: not "37% left"
 
+    def test_in_the_phone_app_two_engines_limits_fit_the_chips_row_with_no_number_cut(self):
+        # review of #128: the app's chips row fitted only the one line; two engines' lines (one under the other) kept every window,
+        # so at 320 a number ran out of its line and at 390 with the text step 1.2 the lines touched the chips. Each engine's line
+        # drops its own windows now: no number cut, 8 clear of the chips, both lines inside the row, each engine keeps a percent
+        self.hub()
+        app = ("{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS) AgentsHubSwitch/1';"
+               " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }"
+               " window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };")
+        probe = ("JSON.stringify((() => { const bar = document.getElementById('active-bar').getBoundingClientRect(),"
+                 " chip = [...document.querySelectorAll('#active-bar > button')].pop().getBoundingClientRect(),"
+                 " lines = [...document.querySelectorAll('#hub-switch-end .clean-lim-eng')];"
+                 " const seen = (l) => [...l.querySelectorAll('.limseg, .limname, .limpct')].filter((e) => e.getClientRects().length);"
+                 " const left = Math.min(...lines.flatMap((l) => seen(l).map((e) => e.getBoundingClientRect().left)));"
+                 " return { lines: lines.length, cut: lines.map((l) => l.scrollWidth > l.clientWidth + 0.5),"
+                 " pct: lines.map((l) => [...l.querySelectorAll('.limpct')].filter((e) => e.getClientRects().length).map((e) => e.textContent)),"
+                 " outside: lines.map((l) => seen(l).some((e) => e.getBoundingClientRect().right > l.getBoundingClientRect().right + 0.5)),"
+                 " clear: left - chip.right, inrow: lines.every((l) => l.getBoundingClientRect().top >= bar.top - 2 && l.getBoundingClientRect().bottom <= bar.bottom + 2),"
+                 " apart: lines.length < 2 || lines[0].getBoundingClientRect().bottom <= lines[1].getBoundingClientRect().top + 0.5,"
+                 " right: Math.max(...lines.map((l) => l.getBoundingClientRect().right)) <= bar.right + 1,"
+                 " owned: document.getElementById('hub-switch-row').getAttribute('aria-owns') === 'hub-switch-end'"
+                 " && document.getElementById('active-bar').contains(document.getElementById('hub-switch-end')) }; })())")
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the head as pictures
+        for width, scale, counts in ((320, 1.2, False), (390, 1.2, False), (390, 1.0667, False), (360, 1.2, False),
+                                     (320, 1.3333, True), (390, 1.3333, True)):   # the last two: the widest chips (the largest text step, the counts on)
+            with self.subTest(width=width, scale=scale, counts=counts):
+                got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.textScale": str(scale),
+                                           **({"hub.opt.core:clean": json.dumps({"counts": True})} if counts else {})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": app},
+                                {"until": "document.querySelectorAll('#hub-switch-end .clean-lim-eng').length === 2", "ms": 8000},
+                                {"sleep": 600}, {"eval": probe},
+                                *([{"shot": os.path.join(shots, f"two-engines-{width}-{scale}.png"), "width": width, "height": 741,
+                                    "clip": [0, 40, width, 130], "scale": 2}] if shots else []))
+                self.assertTrue(got[5]["until"], got)
+                seen = json.loads(got[7]["eval"])
+                self.assertEqual((seen["lines"], seen["cut"], seen["outside"]), (2, [False, False], [False, False]), seen)
+                self.assertTrue(all(p for p in seen["pct"]), seen)   # each engine keeps a percent
+                self.assertGreaterEqual(seen["clear"], 8, seen)
+                self.assertTrue(seen["inrow"] and seen["apart"] and seen["right"], seen)
+                self.assertTrue(seen["owned"], seen)   # the limits' links are the name row's for a screen reader, not a choice of the chips' group
+
     def off_engine_limits(self, sleeping):
         """Codex turned off — with a session asleep on it, or with only its old reading left: the limits are the one line of a
         hub with one engine, in the height of main's: no line per engine, none for an engine that is off."""
@@ -30416,6 +30457,45 @@ class CleanTheme(PageInChrome):
                                 {"sleep": 300}, {"eval": probe})
                 self.assertTrue(got[-3]["until"], got)
                 self.assertEqual(json.loads(got[-1]["eval"]), want, what)
+
+    def test_in_the_phone_app_the_chips_with_counts_leave_the_busiest_window_its_percent(self):
+        # review of #128: "Counts in the list" on and the text step 1.4 make the chips wide — the percent of the window that stays
+        # is on the screen all the same (not cut off the line's end, not hidden), its label goes first
+        cfg = os.path.join(self.state, "hub-ru.json")   # Russian: the widest words on the chips
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": False}, "language": "ru"}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(i18n.use, i18n.current())
+        i18n.use("ru")
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.62, "resets": hour}, "seven_day": {"used": 0.97, "resets": days},
+                         "seven_day_opus": {"used": 0.4, "resets": days}})
+        for i in range(120):   # "All 123": the widest badge of the chips
+            self.ev("session.requested", f"c{i}", cwd=f"/srv/x/c{i}", session_id=f"s-c{i}", channel="cli", owner=True)
+            self.ev("session.started", f"c{i}", session_id=f"s-c{i}")
+        self.settle()
+        probe = ("JSON.stringify((() => { const end = document.getElementById('hub-switch-end'), line = end.querySelector('.clean-lim'),"
+                 " bar = document.getElementById('active-bar').getBoundingClientRect(), chip = [...document.querySelectorAll('#active-bar > button')].pop().getBoundingClientRect(),"
+                 " pct = [...line.querySelectorAll('.limpct')].filter((e) => e.getClientRects().length);"
+                 " return { badges: document.querySelectorAll('#active-bar .c-n').length, pct: pct.map((e) => e.textContent),"
+                 " cut: line.scrollWidth > line.clientWidth + 0.5, inside: pct.every((e) => e.getBoundingClientRect().right <= line.getBoundingClientRect().right + 0.5"
+                 " && e.getBoundingClientRect().left >= chip.right + 7.5), edge: line.getBoundingClientRect().right <= bar.right + 1 }; })())")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        for width, scale in ((320, 1.3333), (320, 1.2), (360, 1.3333)):
+            with self.subTest(width=width, scale=scale):
+                got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.textScale": str(scale),
+                                           "hub.opt.core:clean": json.dumps({"counts": True})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan},
+                                {"until": "document.querySelectorAll('#hub-switch-end .clean-lim > .limseg').length >= 1 && document.querySelectorAll('#active-bar .c-n').length === 2", "ms": 8000},
+                                {"sleep": 600}, {"eval": probe})
+                self.assertTrue(got[5]["until"], got)
+                seen = json.loads(got[-1]["eval"])
+                self.assertEqual((seen["badges"], seen["cut"], seen["inside"], seen["edge"]), (2, False, True, True), seen)
+                self.assertTrue(seen["pct"], seen)   # at least one percent is on the screen
 
     def test_in_a_right_to_left_list_head_the_rows_mirror(self):
         # mirrored: ☰ 10 from the row's left edge (as from its right one in a left-to-right page), the chips at the right edge in

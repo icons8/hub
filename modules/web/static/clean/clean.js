@@ -70,7 +70,7 @@ export default function register(hub, core = {}) {
   // "All · 38" → "All" and a "38" badge; the "Counts in the list" option off (the default) — the tab keeps its word alone: a count
   // of everyone is decoration next to the red "waiting for you" number on a row. The core writes the number again on each
   // redraw, the sweep takes it off again
-  const fitHook = { run: null };   // the app's limits line (topFit): the chips' widths set its room, so it is fitted again once they settle
+  const fitHook = { run: null };   // the app's limits line (topFit): the chips set its room, so it is fitted once they have their final words
   const splitTabs = () => {
     const bar = document.getElementById("active-bar");
     if (!bar || !on()) return;
@@ -1387,6 +1387,32 @@ export default function register(hub, core = {}) {
   // the name's serif and the line's font may come after a fit: the widths change with no change of the row's, so a fit made
   // while fonts load is made again once they are in (a promise, not a listener of its own: the page has its "loadingdone")
   let fitFonts = false;
+  // the row's and the line's width at the last fit: a size observer skips a change that fit already took, so the fit the chips'
+  // words call themselves (splitTabs) is not made twice. The observer alone is not enough: it tells a size only when it differs
+  // from the one it told last, and a fit made while the chips had no badges yet leaves the line too wide for the ones that come
+  let fitKey = "";
+  // one line of limits: the windows go one by one (the rule above), then the label of the one left, then — in a line that begins with
+  // the engine's name (two engines) — the name: the percent is the last to go, and never does
+  const fitLine = (line) => {
+    const segs = [...line.querySelectorAll(":scope > .limseg[data-win]")], eng = line.querySelector(":scope > .limeng");
+    for (const s of segs) {
+      s.hidden = false;
+      const label = s.querySelector(".limname");
+      label.hidden = false;
+      label.textContent = T(...SHORT[s.dataset.win]);
+    }
+    if (eng) eng.hidden = false;
+    const over = () => line.scrollWidth > line.clientWidth + 0.5;
+    const order = [...segs].sort((x, y) => (+x.dataset.used - +y.dataset.used) || ((KEEP[x.dataset.win] ?? 0) - (KEEP[y.dataset.win] ?? 0)));
+    while (order.length > 1 && over()) order.shift().hidden = true;
+    const last = order[0];
+    if (last) {
+      const tiny = TINY[last.dataset.win], label = last.querySelector(".limname");
+      if (tiny && (order.length < segs.length || over())) label.textContent = T(...tiny);
+      if (over()) label.hidden = true;
+    }
+    if (eng && over()) eng.hidden = true;
+  };
   const topFit = () => {
     const row = document.getElementById("hub-switch-row"), end = document.getElementById("hub-switch-end");
     const b = document.getElementById("hub-switch"), nm = b?.querySelector(".nm");
@@ -1399,7 +1425,7 @@ export default function register(hub, core = {}) {
     }
     if (fitWatch?.row !== row || fitWatch.end !== end) {   // a new row (the core built it again): watch its width, the line's room, the name in it and the text step
       unwatch();
-      const ro = new ResizeObserver(() => topFit()), mo = new MutationObserver(() => topFit());
+      const ro = new ResizeObserver(() => { if (`${row.clientWidth}|${end.clientWidth}` !== fitKey) topFit(); }), mo = new MutationObserver(() => topFit());
       ro.observe(row);
       ro.observe(end);
       mo.observe(nm, { childList: true, characterData: true, subtree: true });
@@ -1425,25 +1451,8 @@ export default function register(hub, core = {}) {
     // +1: the browser draws a cut text with its "…" only with a hair to spare over the measured width (else one character less)
     const min = `${Math.ceil(least + rest) + 1}px`;
     if (b.style.minWidth !== min) b.style.minWidth = min;
-    const line = end.querySelector(":scope > .clean-lim");
-    if (line) {
-      const segs = [...line.querySelectorAll(":scope > .limseg[data-win]")];
-      for (const s of segs) {
-        s.hidden = false;
-        const label = s.querySelector(".limname");
-        label.hidden = false;
-        label.textContent = T(...SHORT[s.dataset.win]);
-      }
-      const over = () => line.scrollWidth > line.clientWidth + 0.5;
-      const order = [...segs].sort((x, y) => (+x.dataset.used - +y.dataset.used) || ((KEEP[x.dataset.win] ?? 0) - (KEEP[y.dataset.win] ?? 0)));
-      while (order.length > 1 && over()) order.shift().hidden = true;
-      const last = order[0];
-      if (last) {
-        const tiny = TINY[last.dataset.win], label = last.querySelector(".limname");
-        if (tiny && (order.length < segs.length || over())) label.textContent = T(...tiny);
-        if (over()) label.hidden = true;
-      }
-    }
+    // the one line, or a line per engine (two engines): each is fitted alone, in the room the box gives it
+    for (const line of end.querySelectorAll(":scope > .clean-lim, :scope > .clean-lim-engines > .clean-lim")) fitLine(line);
     // a cut name: the button as wide as the longest start of the name that fits with "…", so the chevron stands right after
     // the "…" (the ellipsis alone cuts at a whole character and leaves the rest of the room empty before the chevron)
     if (nm.scrollWidth > nm.clientWidth + 0.5) {
@@ -1453,6 +1462,7 @@ export default function register(hub, core = {}) {
       b.style.maxWidth = `${Math.ceil(width(cut(lo)) + rest) + 1}px`;
     }
     probe.remove();
+    fitKey = `${row.clientWidth}|${end.clientWidth}`;
     if (!fitFonts && document.fonts?.status === "loading" && document.fonts.ready) {
       fitFonts = true;
       document.fonts.ready.then(() => { fitFonts = false; topFit(); });
