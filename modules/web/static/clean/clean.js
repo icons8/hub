@@ -1055,7 +1055,10 @@ export default function register(hub, core = {}) {
   // the engines that get a line: the ones turned on (js/engines.js limitEngines is the same rule); fewer than two — the one line as before
   const lineEngines = (snap) => engineRows(snap).filter((e) => e.allowed);
   const hasEngineLines = (snap) => lineEngines(snap).length > 1;   // not the page's "two engines" (js/engines.js twoEngines: the badges, the model menu)
-  const engineLines = (root, snap) => {
+  // `worst` (the phone app's chips row, which has room for one line only): the engines side by side, each the name and the share
+  // of its fullest window ("Claude 48%  Codex 41%"), the colour by the same thresholds; the windows are in the tooltip and in the
+  // link's name. Which engine and window go when the room is short — fitWorst
+  const engineLines = (root, snap, worst = false) => {
     const now = Date.now() / 1000, lines = [];
     for (const e of lineEngines(snap)) {
       const short = e.id === "codex" ? "Codex" : "Claude";   // the products' names, alike in every language
@@ -1074,12 +1077,20 @@ export default function register(hub, core = {}) {
       const wins = Object.entries(e.limits?.windows || {}).filter(([name, w]) => name in SHORT && typeof w.used === "number");
       const order = Object.keys(SHORT);
       wins.sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
-      for (const [name, w] of wins) line.append(winSeg(name, w, now, false, "", tone));
+      const segs = wins.map(([name, w]) => winSeg(name, w, now, false, "", tone));
+      // the fullest window; at an equal share the longer one (the week before 5 h), as the fit keeps them
+      const top = worst ? segs.reduce((a, b) => (+b.dataset.used > +a.dataset.used || (+b.dataset.used === +a.dataset.used && (KEEP[b.dataset.win] ?? 0) > (KEEP[a.dataset.win] ?? 0)) ? b : a), segs[0]) : null;
+      for (const seg of worst ? [top].filter(Boolean) : segs) line.append(seg);
       if (!wins.length) line.append(hub.el("span", "limseg", "—"));
-      line.title = [e.label, ...[...line.querySelectorAll(".limseg[data-full]")].map((x) => x.dataset.full)].join(", ");
+      line.title = [e.label, ...segs.map((x) => x.dataset.full)].join(", ");
+      if (worst) {
+        line.dataset.used = top ? top.dataset.used : "-1";   // what the fit reads: the engine with the smaller share goes first
+        top?.querySelector(".limname")?.remove();   // the share alone after the engine's name; which window it is — in the tooltip
+        line.setAttribute("aria-label", line.title);   // a reader hears every window, not only the one on show
+      }
       lines.push(line);
     }
-    const box = hub.el("span", "clean-lim-engines");   // one under the other
+    const box = hub.el("span", worst ? "clean-lim-engines clean-lim-worst" : "clean-lim-engines");   // one under the other, or side by side
     box.append(...lines);
     root.replaceChildren(box);
   };
@@ -1415,6 +1426,19 @@ export default function register(hub, core = {}) {
     }
     if (eng && over()) eng.hidden = true;
   };
+  // two engines side by side (engineLines worst): both while they fit; when the room is short, the engine with the smaller share
+  // goes, the other stays (at an equal share the first one), and when even that one does not fit it loses its name before its
+  // percent: the percent never goes
+  const fitWorst = (box) => {
+    const lines = [...box.children], names = lines.map((l) => l.querySelector(":scope > .limeng"));
+    for (const l of lines) l.hidden = false;
+    for (const n of names) if (n) n.hidden = false;
+    // a line is as wide as the box at most (its own max-width), so the one that is too long for the room shows as its own overflow
+    const over = () => box.scrollWidth > box.clientWidth + 0.5 || lines.some((l) => !l.hidden && l.scrollWidth > l.clientWidth + 0.5);
+    const order = lines.map((l, i) => [l, i]).sort(([x, i], [y, j]) => (+x.dataset.used - +y.dataset.used) || (j - i));
+    while (order.length > 1 && over()) order.shift()[0].hidden = true;
+    if (over()) { const n = order[0]?.[0].querySelector(":scope > .limeng"); if (n) n.hidden = true; }
+  };
   const topFit = () => {
     const row = document.getElementById("hub-switch-row"), end = document.getElementById("hub-switch-end");
     const b = document.getElementById("hub-switch"), nm = b?.querySelector(".nm");
@@ -1454,7 +1478,8 @@ export default function register(hub, core = {}) {
     const min = `${Math.ceil(least + rest) + 1}px`;
     if (b.style.minWidth !== min) b.style.minWidth = min;
     // the one line, or a line per engine (two engines): each is fitted alone, in the room the box gives it
-    for (const line of end.querySelectorAll(":scope > .clean-lim, :scope > .clean-lim-engines > .clean-lim")) fitLine(line);
+    for (const line of end.querySelectorAll(":scope > .clean-lim, :scope > .clean-lim-engines:not(.clean-lim-worst) > .clean-lim")) fitLine(line);
+    for (const box of end.querySelectorAll(":scope > .clean-lim-worst")) fitWorst(box);
     // a cut name: the button as wide as the longest start of the name that fits with "…", so the chevron stands right after
     // the "…" (the ellipsis alone cuts at a whole character and leaves the rest of the room empty before the chevron)
     if (nm.scrollWidth > nm.clientWidth + 0.5) {
@@ -1480,7 +1505,7 @@ export default function register(hub, core = {}) {
       if (top) {
         usage.ro?.disconnect(); usage.root = null; usage.box = null; usage.key = "";
         root.replaceChildren();
-        if (on() && hasEngineLines(snap)) engineLines(top, snap); else limitsLine(top, snap);
+        if (on() && hasEngineLines(snap)) engineLines(top, snap, true); else limitsLine(top, snap);
         topFit();
         return;
       }
