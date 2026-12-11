@@ -54,6 +54,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   room inside, and their "…" stands beside the field. Before, a field had neither, so an empty one was not seen and what a
   browser draws in or around a password field (a show-password button, a fill, a focus ring) sat on the text. Classic and
   Clean, light and dark. Nothing to enable: reload the page
+- A linked hub's tab: an http(s) address in the words of the other hub (the owners' chat and the liaison's threads, both
+  ways) is a link that opens in a new tab; before, it could only be selected and copied. Everything else stays text, markup
+  in the words is still not read, and the punctuation that ends a sentence, a closing bracket, a closing quote or a backtick
+  stays outside the link. A hub whose code you have not compared yet gets no links: its addresses stay text until you press
+  "Codes match". Nothing to enable: reload the page — thanks: @DeValar (PR #132)
 
 ## 2026-12-10
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap

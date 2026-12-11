@@ -1292,6 +1292,9 @@ function inFate(r, outcomes) {
   return [t("web.bus.oc_pending"), "mute"];
 }
 
+// the addresses in the words of a hub whose code was not compared stay text: they open nothing until the owner has checked who wrote
+const words = (c, node) => c.verified ? linkUrls(node) : node;
+
 function msgNode(r, c, statuses, outcomes) {
   const m = el("div", "bus-m " + r.way);
   m.dataset.id = r.id;
@@ -1300,7 +1303,7 @@ function msgNode(r, c, statuses, outcomes) {
   by.append(el("span", "bus-who", r.way === "in" ? t("web.bus.m_in", { from: agent, to: (r.passed_to || []).length ? r.passed_to.join(", ") : t("web.bus.liaison_name") })
       : t("web.bus.m_out", { from: r.source || t("web.bus.liaison_name"), to: agent })),
     el("span", "bus-when", when(r.ts)));
-  m.append(by, linkUrls(el("div", "bus-t", r.text ?? t("web.bus.archived"))));   // its addresses open in a new tab
+  m.append(by, words(c, el("div", "bus-t", r.text ?? t("web.bus.archived"))));   // its addresses open in a new tab
   const foot = el("div", "bus-foot");
   if (r.way === "in") {
     const [word, tone] = inFate(r, outcomes);
@@ -1361,7 +1364,7 @@ function draw(inner, st, c) {
       const row = el("div", "bus-bub " + (r.way === "out" ? "me" : "you"));
       row.dataset.id = r.id;
       if (r.way === "in") row.append(el("div", "fr", t(r.reply ? "web.bus.reply_from" : "web.bus.from_other", { label: hubName(c) })));
-      row.append(linkUrls(el("div", "bub" + (r.text == null ? " gone" : ""), r.text ?? t("web.bus.archived"))));
+      row.append(words(c, el("div", "bub" + (r.text == null ? " gone" : ""), r.text ?? t("web.bus.archived"))));
       const [mark, word] = r.way === "out" ? statuses[r.status] || ["", r.status || ""] : ["", ""];
       const meta = el("div", "st " + (r.status || ""), [mark, word, when(r.ts)].filter(Boolean).join(" "));
       if (r.way === "out") meta.dataset.status = r.status || "";

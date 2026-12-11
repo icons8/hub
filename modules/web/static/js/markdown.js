@@ -247,16 +247,22 @@ export function linkJira(root, jira) {
 // the rest stays text nodes, nothing in it is read as markup. As GFM's autolinks do, the punctuation that ends a sentence
 // and a closing bracket with no opening one inside the address stay outside it; so do closing quotes (» ” ’) and an
 // ellipsis (…)
-const URL_RE = /\bhttps?:\/\/[^\s<>"]+/gi;
+const URL_RE = /\bhttps?:\/\/[^\s<>"`]+/gi;   // a backtick closes a code span the words wrote: it is not in the address
 const OPENS = { ")": "(", "]": "[", "}": "{" };
 const count = (s, c) => s.split(c).length - 1;
+// one pass over the tail: the brackets are counted once and then kept as the tail is cut (counting the whole address again
+// at every cut made a long run of ")" — a message is up to 60 KB — freeze the page for seconds)
 function urlEnd(u) {
-  for (;;) {
-    const c = u.at(-1);
-    if (".,;:!?'\"*_~»”’…".includes(c)) u = u.slice(0, -1);
-    else if (OPENS[c] && count(u, c) > count(u, OPENS[c])) u = u.slice(0, -1);
-    else return u;
+  const n = {};
+  for (const c of "()[]{}") n[c] = count(u, c);
+  let end = u.length;
+  while (end > 0) {
+    const c = u[end - 1];
+    if (".,;:!?'\"*_~»”’…".includes(c)) end--;
+    else if (OPENS[c] && n[c] > n[OPENS[c]]) { n[c]--; end--; }
+    else break;
   }
+  return u.slice(0, end);
 }
 export function linkUrls(root) {
   if (!/https?:\/\//i.test(root.textContent)) return root;
