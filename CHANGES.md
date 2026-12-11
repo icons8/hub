@@ -50,6 +50,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   earlier and it returns. The "‹" button and Android's system back gesture make the same motion; with "reduce motion"
   nothing moves and the back is immediate. A browser and a computer are unchanged. The page part works after updating the
   hub; the app part comes with the app's next store build — thanks: @kalimullin (PR #123)
+- Settings → Secrets, the window of a secret: the login, the password and the fields of your own are boxes with a border and
+  room inside, and their "…" stands beside the field. Before, a field had neither, so an empty one was not seen and what a
+  browser draws in or around a password field (a show-password button, a fill, a focus ring) sat on the text. Classic and
+  Clean, light and dark. Nothing to enable: reload the page
 
 ## 2026-12-10
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap
