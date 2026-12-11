@@ -70,21 +70,25 @@ export default function register(hub, core = {}) {
   // "All · 38" → "All" and a "38" badge; the "Counts in the list" option off (the default) — the tab keeps its word alone: a count
   // of everyone is decoration next to the red "waiting for you" number on a row. The core writes the number again on each
   // redraw, the sweep takes it off again
+  const fitHook = { run: null };   // the app's limits line (topFit): the chips' widths set its room, so it is fitted again once they settle
   const splitTabs = () => {
     const bar = document.getElementById("active-bar");
     if (!bar || !on()) return;
     const counts = !!hub.option?.("counts");
-    for (const b of bar.children) {
+    let moved = false;   // a chip changed its width: the room of the limits line beside them did too
+    for (const b of bar.querySelectorAll(":scope > button")) {
       const badge = b.querySelector(".c-n");
-      if (badge) { if (!counts) b.replaceChildren(document.createTextNode(b.firstChild?.textContent || "")); continue; }
+      if (badge) { if (!counts) { b.replaceChildren(document.createTextNode(b.firstChild?.textContent || "")); moved = true; } continue; }
       const m = /^(.*?)[\s\p{Bidi_Control}]+(\d+)\p{Bidi_Control}*$/u.exec(b.textContent || "");   // a right-to-left page isolates the number (i18n.js: first strong isolate … pop) and may mark directions: they are not part of the word
       if (!m) continue;
+      moved = true;
       if (!counts) { b.replaceChildren(document.createTextNode(m[1])); continue; }
       const n = document.createElement("span");
       n.className = "c-n";
       n.textContent = m[2];
       b.replaceChildren(document.createTextNode(m[1]), n);
     }
+    if (moved) fitHook.run?.();
   };
   // the theme hides the session row caption (what it does, what it waits for), as in the mockup — it stays in the row tooltip
   const rowTitles = () => {
@@ -1371,12 +1375,11 @@ export default function register(hub, core = {}) {
     }, 300);
   }
   setInterval(() => { if (usage.root?.isConnected) usageDraw(); }, 60000);   // "resets in …", the even mark, the reading's age
-  // The "Hub ▾" row of the phone app with the limits at its right end, when the two do not fit (the owner's rule, 10.12):
-  // 1. the hub's name comes first: it keeps about 7 characters and "…" (a short name whole), and takes what the shown
-  //    limits leave; 2. the windows go one by one until the row fits — the freest first (the smaller share), the busiest
-  //    stays; at an equal share the one that resets later stays (the week before 5 h); 3. one window that still does not fit
-  //    shortens its label ("week" → "wk"), then drops it; the percent never goes. The name shrinks before the limits by its
-  //    flex-shrink (clean.css), down to the min-width set here
+  // The limits at the right end of the chips' row under the phone app's "Hub ▾" row (sidebar.js placeEnd; the owner's layout, 10.12):
+  // the name has its row to itself and the ☰, the chips keep their width and the line takes what they leave. 1. When the line does not
+  // fit, the windows go one by one — the freest first (the smaller share), the busiest stays; at an equal share the one that resets
+  // later stays (the week before 5 h); 2. the window that stays carries the short label once another went ("week" → "wk"), and
+  // goes without a label only when even that does not fit; the percent never goes. The name has 7 characters and "…" at least
   const KEEP = { five_hour: 0, seven_day_sonnet: 1, seven_day_opus: 1, seven_day: 2 };   // at an equal share: the longer window stays
   const TINY = { seven_day: ["web.limits.tiny_week", "wk"] };
   const NAME_MIN = 7;
@@ -1392,18 +1395,18 @@ export default function register(hub, core = {}) {
     if (!on()) {   // another theme: none of the fit stays on the core's nodes, and nothing watches them
       unwatch();
       b.style.minWidth = b.style.maxWidth = "";
-      end.classList.remove("fit");
       return;
     }
-    if (fitWatch?.row !== row) {   // a new row (the core built it again): watch its width, the name in it and the text step
+    if (fitWatch?.row !== row || fitWatch.end !== end) {   // a new row (the core built it again): watch its width, the line's room, the name in it and the text step
       unwatch();
       const ro = new ResizeObserver(() => topFit()), mo = new MutationObserver(() => topFit());
       ro.observe(row);
+      ro.observe(end);
       mo.observe(nm, { childList: true, characterData: true, subtree: true });
       // "Text size" sets --ui-scale in <html>'s style with no event of its own: the widths change, the row's does not
       const scale = new MutationObserver(() => topFit());
       scale.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
-      fitWatch = { row, ro, mo, scale };
+      fitWatch = { row, end, ro, mo, scale };
     }
     // the name's least width: its first 7 characters and "…", or the whole name when it is not longer than that
     const name = nm.textContent || "", chars = [...name];
@@ -1413,7 +1416,6 @@ export default function register(hub, core = {}) {
     const cut = (n) => chars.slice(0, n).join("").trimEnd() + "…";
     const width = (text) => { probe.textContent = text; return probe.getBoundingClientRect().width; };
     const least = width(chars.length > NAME_MIN + 1 ? cut(NAME_MIN) : name);
-    let shortest = NAME_MIN;   // the fewest characters the name keeps: 7, fewer only after the limits gave all they could
     if (b.style.maxWidth) b.style.maxWidth = "";
     const cs = getComputedStyle(b);
     const parts = [...b.children].filter((c) => c !== probe);
@@ -1424,7 +1426,6 @@ export default function register(hub, core = {}) {
     const min = `${Math.ceil(least + rest) + 1}px`;
     if (b.style.minWidth !== min) b.style.minWidth = min;
     const line = end.querySelector(":scope > .clean-lim");
-    end.classList.toggle("fit", !!line);
     if (line) {
       const segs = [...line.querySelectorAll(":scope > .limseg[data-win]")];
       for (const s of segs) {
@@ -1437,27 +1438,17 @@ export default function register(hub, core = {}) {
       const order = [...segs].sort((x, y) => (+x.dataset.used - +y.dataset.used) || ((KEEP[x.dataset.win] ?? 0) - (KEEP[y.dataset.win] ?? 0)));
       while (order.length > 1 && over()) order.shift().hidden = true;
       const last = order[0];
-      if (last && over()) {
+      if (last) {
         const tiny = TINY[last.dataset.win], label = last.querySelector(".limname");
-        if (tiny) label.textContent = T(...tiny);
-        // 3. only then the name goes under its 7 characters (down to its first one and "…"); a label is dropped only
-        // when even that is not enough — the busiest window and its percent stay
-        if (over() && chars.length > 1) {
-          shortest = 1;
-          b.style.minWidth = `${Math.ceil(width(cut(1)) + rest) + 1}px`;
-        }
+        if (tiny && (order.length < segs.length || over())) label.textContent = T(...tiny);
         if (over()) label.hidden = true;
       }
     }
     // a cut name: the button as wide as the longest start of the name that fits with "…", so the chevron stands right after
     // the "…" (the ellipsis alone cuts at a whole character and leaves the rest of the room empty before the chevron)
-    // the name's room: its own width and what stands free before the limits (the button shrank to its least for the fit)
-    const er = end.getBoundingClientRect(), br = b.getBoundingClientRect();
-    const free = !line ? 0 : cs.direction === "rtl" ? br.left - er.right - parseFloat(cs.marginLeft) : er.left - br.right - parseFloat(cs.marginRight);
-    const room = nm.clientWidth + Math.max(0, Math.floor(free));
     if (nm.scrollWidth > nm.clientWidth + 0.5) {
-      const floor = Math.min(shortest, NAME_MIN);
-      let lo = floor, hi = chars.length - 1;
+      const room = nm.clientWidth;
+      let lo = NAME_MIN, hi = chars.length - 1;
       while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (width(cut(mid)) + 1 <= room) lo = mid; else hi = mid - 1; }
       b.style.maxWidth = `${Math.ceil(width(cut(lo)) + rest) + 1}px`;
     }
@@ -1467,6 +1458,7 @@ export default function register(hub, core = {}) {
       document.fonts.ready.then(() => { fitFonts = false; topFit(); });
     }
   };
+  fitHook.run = () => { if (fitWatch) topFit(); };
   hub.addSlot("sidebar.footer", {
     id: "clean-limits",
     render(root, snap) {

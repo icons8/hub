@@ -847,6 +847,7 @@ function appSwitch() {
     if ($("hub-switch-row")) {   // the ☰ goes back to its row (it stood in this one)
       const menu = $("navmenu");
       if (menu) document.querySelector("aside .search-row")?.append(menu);
+      $("hub-switch-end")?.remove();   // the limits' place stands in the chips' row, not in this one
       $("hub-switch-row").remove();
     }
     html.classList.remove("hub-row");
@@ -862,8 +863,9 @@ function appSwitch() {
       const r = b.getBoundingClientRect();
       chan.postMessage(JSON.stringify({ x: r.left, y: r.top, w: r.width, h: r.height }));
     });
-    // the row's right end is the place of the account's limits (a theme's: Clean moves its footer line there, so a list
-    // headed by the button has them at the top and no longer in the footer, a tab bar's too)
+    // the place of the account's limits (a theme's: Clean moves its footer line there, so a list headed by the button has
+    // them at the top and no longer in the footer): at the right end of the row of the "All | Now" chips under this one
+    // (placeEnd), a row of its own beside them, not this row's: the name has this one to itself and the ☰
     const end = el("span", "hub-switch-end");
     end.id = "hub-switch-end";
     const row = el("div", "hub-switch-row");
@@ -871,14 +873,22 @@ function appSwitch() {
     row.append(b, end);
     document.querySelector("aside")?.prepend(row);
   }
-  // the ☰ stands at the row's end, after the limits (the owner's choice for the app, 10.12): with it and the limits up there
-  // the list has no row at the bottom (base.css hides the footer by html.hub-row), and its menu opens as a sheet from below
+  // the ☰ stands at the row's end (the owner's choice for the app, 10.12): with it and the limits up there the list has no
+  // row at the bottom (base.css hides the footer by html.hub-row), and its menu opens as a sheet from below
   const menu = $("navmenu"), row = $("hub-switch-row");
   if (menu && row && menu.parentElement !== row) row.append(menu);
+  placeEnd();
   html.classList.add("hub-row");
   const name = String(window.__hubAppName || "").trim() || hubLabel();
   if (b.firstChild.textContent !== name) b.firstChild.textContent = name;
   b.setAttribute("aria-label", `${t("web.sidebar.hub_switch")}, ${name}`);
+}
+
+// the limits' place goes to the end of the chips' row (the layout: the hub's name and ☰ in the first row, the chips and the
+// limits in the second); until that row is built it waits in the first, hidden (base.css)
+function placeEnd() {
+  const end = $("hub-switch-end"), bar = $("active-bar");
+  if (end && bar && end.parentElement !== bar) bar.append(end);
 }
 
 function buildList() {
@@ -1146,6 +1156,7 @@ function activeBar(n, a) {
     }
     document.querySelector("aside .search-row").after(bar);
   }
+  placeEnd();
   syncFind();   // the phone app's folded field (pullfind.js)
   const [all, act] = bar.children;
   // the base theme shows the word alone: the number is in the tooltip and in the name a screen reader reads; Clean splits
