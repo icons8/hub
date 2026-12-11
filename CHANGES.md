@@ -83,12 +83,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   reason (the page, `hub-browser status`: another program answers on the port, give the browser another port in hub.json or
   close that program), no Chrome is started onto the taken port, and a session's call is told the same at once. A remote
   browser's address is judged as before. Nothing to enable: update the hub — thanks: @skalingclouds (PR #131)
-- A browser call that chrome-devtools-mcp never answers no longer holds the session's turn for ever. Before, a `close_page`
-  could close its page and its reply be lost, and the turn waited until it was interrupted by hand. Now after 5 minutes
-  (plus the call's own `timeout`) the session gets an error that says the call may have been carried out, and to look at the
-  pages before repeating it; a late reply is dropped. A browser brought up on demand also replaces that chrome-devtools-mcp
-  before the next call; an always-on or remote one restarts nothing. A call the session cancelled gets no error. Nothing to
-  enable: update the hub — thanks: @skalingclouds (PR #136)
 - The Hub app (iPhone and Android) opens a hub at once. Back in the list and into the hub again, or to another hub and
   back, the hub's page is there as it was (its place, its field) with no "Connecting…" and no loading: the app keeps the
   windows of the last 3 hubs alive and lets the hidden ones go when the phone is short of memory. Started anew (or after
@@ -122,6 +116,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   life there. Such a copy gets the repo's `CLAUDE.local.md` (when git ignores it); a `CLAUDE.md` in folders above the
   repo no longer applies in it. A repo outside such folders is unchanged. Takes effect after a restart
   — thanks: @Eugenius-S (PR #110)
+- A browser call that chrome-devtools-mcp never answers no longer holds the session's turn for ever. Before, a `close_page`
+  could close its page and its reply be lost, and the turn waited until it was interrupted by hand. Now after 5 minutes
+  (plus the call's own `timeout`) the session gets an error that says the call may have been carried out, and to look at the
+  pages before repeating it; a late reply is dropped. A browser brought up on demand also replaces that chrome-devtools-mcp
+  before the next call; an always-on or remote one restarts nothing. A call the session cancelled gets no error. Nothing to
+  enable: update the hub — thanks: @skalingclouds (PR #136)
 
 ## 2026-12-10
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap
