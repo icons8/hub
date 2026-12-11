@@ -557,6 +557,8 @@ def events_for(st, name, run, cwd, worktree, here=False, repo_tools=(), shared=F
         session.update({k: run[k] for k in ("model", "effort") if run.get(k)})
         if worktree:
             session["worktree"] = worktree
+        if shared:   # the reducer puts SHARED_NOTE after the message: right in the raiser's folder, no copy of its own
+            session["shared"] = True
         return [("session.requested", name, session)]
     rule = REPORT_RULE.format(raiser=raiser or RAISER)
     base = (worktree or {}).get("base")

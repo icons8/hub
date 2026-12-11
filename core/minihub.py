@@ -70,6 +70,26 @@ def liftable(sess):
     return auto_code((sess or {}).get("solo_auto")) == SHARED_FOLDER
 
 
+def crowd(st, sess):
+    """The other live sessions of the hub that work in this session's folder (their cwd is it or inside it: the same
+    check as the daemon's uncommitted()), sorted. Its own executors are not among them, and a critic only reads."""
+    from core import executors   # it imports this module
+    top, me = (sess or {}).get("cwd"), (sess or {}).get("name")
+    if not top:
+        return []
+    return sorted(n for n, s in st["sessions"].items()
+                  if n != me and s.get("cwd") and s["state"] not in GONE and not executors.reader(st, s)
+                  and not (s.get("role") == "executor" and s.get("raised_by") == me)
+                  and executors._inside_text(s["cwd"], top))
+
+
+def may_lift(st, sess):
+    """The owner can lift "solo" for this session: its folder is not git and no other live session of the hub works in
+    it (its executors would write, and its own edit ban would reach, into the folder those sessions use). A session
+    that cannot be a mini-hub (the liaison) is not lifted."""
+    return lead(sess) and liftable(sess) and not crowd(st, sess)
+
+
 # a line of the system note (like EXECUTOR_NOTE for an executor) — for the mini-hub
 NOTE = ("You are a mini-hub: you do not carry out tasks yourself — you break them down, hand them to your executors "
         "(`hub task run <name> \"<brief>\" --work normal|risky`; on an existing branch — `--branch <branch>`, in a ready "
@@ -197,10 +217,12 @@ def limit(st, sess):
 
 
 def why_not(sess):
-    """Why a session cannot be a mini-hub, or None: a hub is a hub already; a direction (with a backlog) can, whatever
-    its role; a specialist can; the rest cannot."""
+    """Why a session cannot be a mini-hub, or None: a hub is a hub already; the liaison has no executors (core/liaison
+    COMMANDS); a direction (with a backlog) can, whatever its role; a specialist can; the rest cannot."""
     if sess.get("kind") == "hub":
         return T("core.minihub.hub_already", "the hub is a hub already")
+    if sess.get("liaison"):
+        return T("core.minihub.liaison_own", "the liaison talks to other hubs itself")
     if sess.get("backlog") or sess.get("role") == "agent":
         return None
     return T("core.minihub.only_leads", "a mini-hub is a specialist or a direction")
@@ -219,21 +241,30 @@ def lead(sess):
     return bool(sess) and why_not(sess) is None
 
 
-def solo(sess):
+def solo(sess, st=None):
     """Why a session works itself at any N — the owner's checkbox or a folder where executors would get in each
-    other's way (not git, a repo without commits: daemon fact session.folder) — or None."""
+    other's way (not git, a repo without commits: daemon fact session.folder) — or None. st — the state, to name the
+    sessions that share a folder that is not git (auto)."""
     if (sess or {}).get("solo"):
         return T("core.minihub.solo_chosen", "\"solo\" is chosen")
-    return auto(sess)
+    return auto(sess, st)
 
 
-def auto(sess):
+AUTO_CROWDED = T("core.minihub.auto_crowded", "the folder is not git and {who} work in it too")
+
+
+def auto(sess, st=None):
     """The folder's reason for "solo" by itself (solo_auto) as the core's phrase — a human reads it through
     coretext.human — or None. The phrase itself, not the stored text: an earlier core's text reads as the English one.
-    A folder that is not git, lifted by the owner for this session (shared), is no reason."""
+    A folder that is not git, lifted by the owner for this session (shared), is no reason. With the state (st) a
+    folder that is not git and that other sessions work in says so: it cannot be lifted."""
     if shared(sess):
         return None
     why = (sess or {}).get("solo_auto")
+    if st is not None and liftable(sess):
+        who = crowd(st, sess)
+        if who:
+            return AUTO_CROWDED.format(who=", ".join(who))
     return AUTO.get(auto_code(why)) or why
 
 
@@ -271,7 +302,7 @@ def alone(st, sess):
     n = limit(st, sess)
     if n is None:
         return None
-    why = solo(sess)
+    why = solo(sess, st)
     if auto_code(why) == "empty":   # work in another repo (16.10): a first commit in its folder makes it a mini-hub
         return SOLO_EMPTY.format(name=sess["name"], why=why)
     if why:

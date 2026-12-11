@@ -2159,9 +2159,11 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
 - Mini-hubs (API 1.18): a session's `minihub` is a mini-hub (it assigns tasks to its executors), `minihub_pending` means it
   will become one (what it is waiting for), `solo` means "on its own" (since 1.23 the same as `parallel: 0`), and
   `solo_auto` means "on its own" automatically (why); `solo_lift` (API 1.46) is `true` when that reason is "the folder is
-  not git", which a number of executors ≥ 1 (`POST /api/session/parallel`) lifts for this one session: its executors then
-  work right in the folder, with no copy of their own, and `solo_auto` turns `null` (a repo without commits or a missing
-  folder is not lifted). Since 1.23 a session's `parallel` is its own number of executors for
+  not git" and no other live session of the hub works in that folder, which a number of executors ≥ 1
+  (`POST /api/session/parallel`) lifts for this one session: its executors then work right in the folder, with no copy
+  of their own, and `solo_auto` turns `null` (a repo without commits, a missing folder, a folder other sessions work in
+  and the liaison are not lifted; for the shared folder `solo_auto` names those sessions). Moving the session to another
+  folder takes the lift back. Since 1.23 a session's `parallel` is its own number of executors for
   a specialist or direction (`0` means on its own, `null` the default), `executors_live` is how many places its live
   executors occupy, and `parallel` at the snapshot's root is the hub's overall parallelism; to set it, use `POST /api/session/parallel` `{session, n}` (`n` is an integer ≥ 0 or `"default"`; a core refusal is 409 with a reason). Since
   1.19 `queue` in the snapshot holds the mini-hub executors' requests waiting in the queue `[{name, by, pos, wake, task, why}]` (`by` is the mini-hub, `pos` is the number in the common queue, `wake` means finishing work for an executor that

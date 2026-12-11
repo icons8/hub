@@ -2446,8 +2446,8 @@ def _session_event(st, ev, data, actions):
         sess["cwd"] = cwd
         if _typed_to(st, sess):   # the hub changes the folder right after the task, before the first turn: without --resume it is lost
             sess["has_history"] = True   # (and the process is left alone while the line is typed: _pump)
-        for k in ("minihub_since", "folder_dirty", "folder_error"):   # the mini-hub is re-evaluated for the new folder
-            sess.pop(k, None)                                           # (core/minihub.py)
+        for k in ("minihub_since", "folder_dirty", "folder_error", "shared"):   # the mini-hub is re-evaluated for the new
+            sess.pop(k, None)                                                    # folder (core/minihub.py); the lift was for the old one
         _modes_follow(st, ev, before)
         _respawn(sess)
         did = _stalled_task(st, sess, ev["ts"]) if data.get("channel") == "session" else None
@@ -2532,11 +2532,11 @@ def _session_event(st, ev, data, actions):
             raise Rejected(T("core.reducer.solo_kind",
                              "{name}: \"solo\" is for a specialist or a direction — {why}").format(
                 name=name, why=minihub.why_not(sess)))
-        lift = not want and minihub.liftable(sess)   # unticked for a folder that is not git: shared with its executors
+        lift = not want and minihub.may_lift(st, sess)   # unticked for a folder that is not git, and nobody else works in: shared with its executors
         if not want and not sess.get("solo") and sess.get("solo_auto") and not lift:
             raise Rejected(T("core.reducer.solo_auto",
                              "{name} works solo not by the checkbox: {why} — executors would get in each other's way "
-                             "there").format(name=name, why=minihub.auto(sess)))
+                             "there").format(name=name, why=minihub.auto(sess, st)))
         before = _modes(st)
         if want:
             sess["solo"] = True
@@ -2581,7 +2581,7 @@ def _session_event(st, ev, data, actions):
             sess["solo"] = True
         elif n != "default":
             sess["parallel"] = int(n)
-            if minihub.liftable(sess):   # a number >= 1 for a folder that is not git: its executors share the folder
+            if minihub.may_lift(st, sess):   # a number >= 1 for a folder that is not git and is no one else's: its executors share it
                 sess["shared"] = True
                 _shared_switch(st, ev, sess)
         _modes_follow(st, ev, before)
@@ -2858,6 +2858,9 @@ def _session_event(st, ev, data, actions):
             note = executors.source_note(data.get("worktree"))   # its copy lacks the raiser's folder: where to find it
             if note:   # after the message and its quote above: the marks of its text keep their places
                 takes["text"] += "\n\n" + note
+            if data.get("shared"):   # right in the raiser's not-git folder (the lift): nothing else tells it that others work there
+                takes["text"] += "\n\n" + executors.SHARED_NOTE.format(cwd=data.get("cwd"),
+                                                                         raiser=data.get("raised_by") or executors.RAISER)
         if data.get("executor"):  # an executor for a task: the profile and set of whoever raised it (spec, release 2)
             raiser = st["sessions"].get(data.get("raised_by") or "") or {}
             sess.update(role="executor", raised_by=data.get("raised_by"), worktree=data.get("worktree"),

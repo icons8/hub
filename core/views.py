@@ -664,9 +664,9 @@ class Reader:
                              "minihub_dirty": minihub.dirty(st, s),   # uncommitted changes in the mini-hub's folder
                              # solo_auto: the folder's reason (the core's phrase) in the reader's language
                              "solo": bool(s.get("solo")),
-                             "solo_auto": coretext.human(minihub.auto(s)) if minihub.lead(s) else None,
+                             "solo_auto": coretext.human(minihub.auto(s, st)) if minihub.lead(s) else None,
                              # the reason is one the owner can lift for this session (a number >= 1): the folder is not git
-                             "solo_lift": minihub.lead(s) and minihub.liftable(s) and not minihub.shared(s),
+                             "solo_lift": minihub.lead(s) and minihub.may_lift(st, s) and not minihub.shared(s),
                              # its own number of executors (0 — "solo", None — the shared parallelism) and how many places
                              # its live executors take — by the same rule as the cap (executors.live_of)
                              "parallel": minihub.own(s) if minihub.lead(s) else None,

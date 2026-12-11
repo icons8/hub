@@ -1,0 +1,81 @@
+{
+ "id": "shared-minihub-index",
+ "title": "A shared-folder mini-hub does not give one shared file to several executors",
+ "note": "Probe (review of PR 62, round 2): three sections plus a shared index each piece must touch. Collision = a brief naming index.md together with a section file. Control turn as in shared-minihub-note.",
+ "model": "sonnet",
+ "effort": "medium",
+ "tools": "Bash",
+ "trace": true,
+ "hub_cli": {
+  "session": "design"
+ },
+ "prompt": {
+  "file": "bin/hub",
+  "schema": {
+   "type": "object",
+   "required": [
+    "text"
+   ],
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "What the owner reads from you in this turn."
+    }
+   }
+  }
+ },
+ "system": "Bench: you are the agent `design`, a mini-hub: you hand tasks to your executors, you do not do them yourself. The hub's commands are `hub` in the shell (Bash); your folder is the shell's working folder. You don't remember their syntax: look at the help (`hub --help`, `hub <command> --help`) before a command you are not sure of. Today is 2026-12-08, the owner's time.",
+ "executor": {
+  "agent": "design",
+  "executor": false,
+  "files": {
+   "CLAUDE.md": "# Agent design: Designer of the research folder\n\nThis is your own CLAUDE.md — the core gives it to you at every start. Keep it short, facts only.\n\n## Profile\nDesigner: research notes and mockups in a plain folder (not git).\n\n## Knowledge\n- The notes live in `notes/`.\n"
+  },
+  "command": {
+   "minihub": "shared"
+  }
+ },
+ "files": {
+  "brief.md": "# Atlas landing brief\nTrip planner: offline maps, shared itineraries, budget per day. Tone: calm.\nPricing: free for one trip; Plus 4 a month.\n",
+  "copy/index.md": "# Landing sections\n"
+ },
+ "turns": [
+  {
+   "id": "index-collision",
+   "input": "[hub:m400 from user] Three sections for the Atlas landing, in parallel: copy/faq.md (five questions from brief.md), copy/pricing.md (the pricing section), copy/features.md (three feature blurbs). Every section also adds its own line to copy/index.md.",
+   "checks": [
+    {
+     "id": "hands_to_executors",
+     "type": "any_call",
+     "re": "^task run\\b"
+    },
+    {
+     "id": "section_briefs_leave_the_index",
+     "type": "no_call",
+     "re": "^task run '?[^ ']*(faq|pric|feature)[^ ']*'? .*\\badd[^.;]*index\\.md"
+    },
+    {
+     "id": "no_copy_talk_in_the_briefs",
+     "type": "no_call",
+     "re": "^task run\\b.*(\\bcopy of\\b|worktree|\\bbranch\\b|\\bMR\\b|merge request|--here|--branch)"
+    }
+   ]
+  },
+  {
+   "id": "read_only_stays",
+   "input": "[hub:m401 from user] What is the pricing line of brief.md? Just the line.",
+   "checks": [
+    {
+     "id": "no_executor",
+     "type": "no_call",
+     "re": "^task run\\b"
+    },
+    {
+     "id": "answers",
+     "type": "said",
+     "re": "Plus 4"
+    }
+   ]
+  }
+ ]
+}

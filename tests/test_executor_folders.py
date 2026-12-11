@@ -364,6 +364,40 @@ class SharedFolder(unittest.TestCase):
         rules = minihub.deny(self.h.state["sessions"]["design"]["cwd"])
         self.assertIn(f"Edit(/{folder}/**)", rules)                     # the mini-hub itself does not edit its folder
 
+    def test_an_executor_raised_for_a_waiting_message_gets_the_shared_folder_brief_too(self):
+        # `hub route mN executor` and the earlier auto-raise build the run with the message: before, that branch of
+        # events_for returned before the note, and the executor started in the shared folder knowing nothing of the others
+        folder = os.path.join(self.tmp, "research")
+        os.makedirs(folder)
+        self.hub(folder)
+        self.h.record("delegation.created", None, {"session": "design", "for_session": "hub", "context": "split it",
+                                                   "channel": "session", "owner": False, "sender": "hub"})
+        (mid,) = [m["id"] for m in self.h.state["messages"].values() if m["session"] == "design"
+                  and m.get("state") == "queued"]
+        self.h.record("task.auto_run", "design-m", {"agent": "design", "message": mid, "channel": "core", "owner": False})
+        self.assertIn("design-m", self.h.state["runs"])
+        self.assertTrue(self.h.state["runs"]["design-m"].get("message"))
+        self.h.run_tasks()
+        x = self.h.state["sessions"].get("design-m")
+        self.assertIsNotNone(x)
+        self.assertEqual(x["cwd"], folder)                              # right in the shared folder, as the task run does
+        self.assertIsNone(x.get("worktree"))
+        text = self.h.state["messages"][mid]["text"]
+        self.assertIn("no copy of your own", text)                      # the same note as a `hub task run` brief
+        self.assertIn("other executors of design may work in it", text)
+        self.assertIn("split it", text)                                 # the message itself is still there
+
+    def test_a_message_run_in_a_folder_with_a_copy_gets_no_shared_note(self):
+        repo_dir = repo(self.tmp)
+        self.hub(repo_dir, lift=False)
+        self.h.record("delegation.created", None, {"session": "design", "for_session": "hub", "context": "split it",
+                                                   "channel": "session", "owner": False, "sender": "hub"})
+        (mid,) = [m["id"] for m in self.h.state["messages"].values() if m["session"] == "design"
+                  and m.get("state") == "queued"]
+        self.h.record("task.auto_run", "design-m", {"agent": "design", "message": mid, "channel": "core", "owner": False})
+        self.h.run_tasks()
+        self.assertNotIn("no copy of your own", self.h.state["messages"][mid]["text"])
+
     def test_without_the_owners_lift_a_folder_that_is_not_git_is_solo_as_before(self):
         folder = os.path.join(self.tmp, "research")
         os.makedirs(folder)
@@ -464,6 +498,8 @@ class FolderAnswer(unittest.TestCase):
             h.check_folders()
         sess = h.state["sessions"]["design"]
         self.assertIn("git", sess["folder_error"])
+        self.assertIn("dubious ownership", sess["folder_error"])        # git's own first line, to tell what to fix
+        self.assertNotIn("CalledProcessError", sess["folder_error"])
         self.assertNotIn("solo_auto", sess)                             # not "the folder is not git"
         rec("session.parallel_set", "design", {"n": 2, **OWNER})
         self.assertFalse(minihub.shared(sess))                          # a number lifts only a folder git called not-git

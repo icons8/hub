@@ -557,6 +557,87 @@ class After(Delegating):
         self.folder("notes", git="ok")                                           # a git folder: the plain mini-hub
         self.assertIs(reducer.spawn_action(self.st["sessions"]["notes"], st=self.st)["minihub"], True)
 
+    def test_moving_the_session_takes_the_lift_back(self):
+        # the lift was for that folder: after `hub session cwd` the next folder (a git repo, say) is not the owner's choice
+        self.parallel(3)
+        self.folder("notes", git="none", dirty=None)
+        self.assertIsNone(self.ev("session.parallel_set", "notes", n=2, **OWNER))
+        self.assertTrue(minihub.shared(self.st["sessions"]["notes"]))
+        self.assertIsNone(self.ev("session.cwd_set", "notes", cwd="/elsewhere", **OWNER))
+        notes = self.st["sessions"]["notes"]
+        self.assertNotIn("shared", notes)
+        self.assertFalse(minihub.shared(notes))
+        self.assertNotEqual(reducer.spawn_action(notes, st=self.st).get("minihub"), "shared")   # no "shared" note
+        self.assertFalse(executors.in_raisers_folder({"task": "x"}, notes))        # an executor would get its own copy
+
+    def test_the_liaison_cannot_be_lifted_or_made_a_minihub(self):
+        # it may not raise executors (core/liaison.COMMANDS): a lift would give it a note it can act on none of
+        self.ev("session.requested", "liaison", cwd="/liaison", session_id="s-l", role="agent", liaison=True,
+                channel="core", owner=False)
+        self.ev("session.started", "liaison")
+        self.parallel(3)
+        self.folder("liaison", git="none", dirty=None)
+        liaison = self.st["sessions"]["liaison"]
+        self.assertIn("talks to other hubs itself", minihub.why_not(liaison))
+        self.assertFalse(minihub.lead(liaison))
+        self.assertIn("talks to other hubs itself", self.ev("session.parallel_set", "liaison", n=2, **OWNER))
+        self.assertFalse(minihub.shared(self.st["sessions"]["liaison"]))
+        self.assertIn("not by the checkbox", self.solo("liaison", on=False))   # unticking lifts nothing for it
+        from core import views
+        r = views.Reader()
+        r.state = self.st
+        rows = {s["name"]: s for s in r.snapshot()["sessions"]}
+        self.assertFalse(rows["liaison"]["solo_lift"])
+
+    def test_a_folder_other_sessions_work_in_is_not_lifted(self):
+        from core import views
+        self.parallel(3)
+        for name in ("notes", "api-x"):
+            self.folder(name, git="none", dirty=None)
+        self.assertIsNone(self.ev("session.cwd_set", "api-x", cwd="/notes/sub", **OWNER))   # inside notes' folder
+        notes = self.st["sessions"]["notes"]
+        self.assertEqual(minihub.crowd(self.st, notes), ["api-x"])
+        self.assertFalse(minihub.may_lift(self.st, notes))
+        r = views.Reader()
+        r.state = self.st
+        rows = {s["name"]: s for s in r.snapshot()["sessions"]}
+        self.assertIs(rows["notes"]["solo_lift"], False)                                    # the menu offers no lift
+        self.assertIn("api-x work in it too", rows["notes"]["solo_auto"])                  # and says why
+        self.assertIsNone(self.ev("session.parallel_set", "notes", n=2, **OWNER))         # the number is kept ...
+        self.assertEqual(self.st["sessions"]["notes"]["parallel"], 2)
+        notes = self.st["sessions"]["notes"]
+        self.assertNotIn("shared", notes)                                                   # ... the folder stays solo
+        self.assertFalse(minihub.on(self.st, notes))
+        self.assertIn("api-x work in it too", minihub.alone(self.st, notes))
+        why = self.solo("notes", on=False)                                                  # unticking is refused, naming them
+        self.assertIn("api-x", why)
+        self.assertFalse(minihub.shared(self.st["sessions"]["notes"]))
+        self.assertIsNotNone(self.run_task("notes-a"))
+        # a folder of its own: the lift works as before (the other session moves out)
+        self.assertIsNone(self.ev("session.cwd_set", "api-x", cwd="/api-x", **OWNER))
+        self.folder("api-x", git="none", dirty=None)
+        self.assertEqual(minihub.crowd(self.st, self.st["sessions"]["notes"]), [])
+        self.assertIsNone(self.ev("session.parallel_set", "notes", n=2, **OWNER))
+        self.assertTrue(minihub.shared(self.st["sessions"]["notes"]))
+        r.state = self.st
+        rows = {s["name"]: s for s in r.snapshot()["sessions"]}
+        self.assertEqual((rows["notes"]["solo_auto"], rows["notes"]["solo_lift"]), (None, False))   # lifted now
+        self.assertIs(rows["api-x"]["solo_lift"], True)
+
+    def test_a_sessions_own_executors_and_gone_sessions_do_not_crowd_its_folder(self):
+        self.parallel(3)
+        self.folder("notes", git="none", dirty=None)
+        self.assertIsNone(self.ev("session.parallel_set", "notes", n=2, **OWNER))
+        self.assertIsNone(self.run_task("notes-a"))
+        self.ev("session.requested", "notes-a", cwd="/notes", session_id="s-na", executor=True, raised_by="notes",
+                channel="core", owner=False)
+        self.assertEqual(minihub.crowd(self.st, self.st["sessions"]["notes"]), [])       # its own executor in its folder
+        self.assertTrue(minihub.shared(self.st["sessions"]["notes"]))
+        self.ev("session.requested", "other", cwd="/notes", session_id="s-o", role="agent", **OWNER)
+        self.assertEqual(minihub.crowd(self.st, self.st["sessions"]["notes"]), ["other"])
+        self.st["sessions"]["other"]["state"] = "removed"   # the fold of its removal
+        self.assertEqual(minihub.crowd(self.st, self.st["sessions"]["notes"]), [])       # gone: no longer there
+
     def test_only_the_core_reports_the_folder(self):
         self.parallel(3, clean=False)
         why = self.ev("session.folder", "notes", channel="cli", owner=True, git="ok", clean=True, src="spool")

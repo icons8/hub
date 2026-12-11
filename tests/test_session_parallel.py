@@ -253,6 +253,14 @@ class Cli(Own):
         self.assertNotIn("hub session cwd", r.stdout)
         r, _ = self.hub("session", "parallel", "notes", "default")             # "default" takes the lift back
         self.assertIn("hub session cwd notes", r.stdout)
+        self.assertIn("hub session parallel notes 2", r.stdout)                # and says a number lifts it again
+        self.ev("session.cwd_set", "api-x", cwd="/notes/sub", **OWNER)          # another session works in that folder:
+        r, _ = self.hub("session", "parallel", "notes", "4")                   # a number would not lift it — and the
+        self.assertIn("api-x work in it too", r.stdout)                        # command names them, no false promise
+        self.assertNotIn("hub session parallel notes 2", r.stdout)
+        r, _ = self.hub("session", "parallel", "notes", "default")
+        self.assertNotIn("hub session parallel notes 2", r.stdout)
+        self.ev("session.cwd_set", "api-x", cwd="/api-x", **OWNER)
         r, _ = self.hub("session", "parallel", "notes", "0")                   # "solo" by choice: nothing to add
         self.assertNotIn("hub session cwd", r.stdout)
         self.folder("notes", git="empty")                                       # a repo with no commits: a commit

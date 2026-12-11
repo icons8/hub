@@ -124,7 +124,8 @@ def git_failure(e):
         return i18n.t("core.daemon.git_timeout", op=op)
     if isinstance(e, FileNotFoundError):
         return i18n.t("core.daemon.git_missing", op=op)
-    return f"{op}: {type(e).__name__}"
+    first = (getattr(e, "stderr", None) or "").strip().split("\n")[0][:160] if isinstance(e, subprocess.CalledProcessError) else ""
+    return f"{op}: {first or type(e).__name__}"   # git's own first line tells what to fix ("dubious ownership …")
 
 
 def req_key(fact):
