@@ -89,13 +89,6 @@ def _given_up(give_up):
         give_up(held)
 
 
-def _committed(store, url, commit):
-    """When the commit was made (its committer time, seconds) by the source's clone, or None. The clones are shallow
-    (codestore: one commit per fetch), so it is the commit's own date, not its place in the history."""
-    r = codestore.git(f"--git-dir={store.git_dir(url)}", "log", "-1", "--format=%ct", commit, "--")
-    return int(r.stdout.strip()) if not r.returncode and r.stdout.strip().isdigit() else None
-
-
 def _version(ext, sets):
     """The installed plugin's version: its extension record's, else its skills record's, else the manifest's in its
     folder (a plugin with skills only, installed before its `sets` record carried the version)."""
@@ -109,18 +102,15 @@ def _version(ext, sets):
 def _held(cfg, was, store, url, commit, version_now, version_then):
     """An unattended update that stays the owner's -> Held or None: the record is gone or changed, or the code is older
     than the installed one — a lower version (version_then: the installed one's; a plugin's — its manifest's, whichever
-    of its records the pass came by), or a commit made before the installed one (the catalog pinned an earlier commit
-    or its history went back). An unknown date or version is not "older"."""
+    of its records the pass came by), or a commit made before the installed one (codestore.older: the catalog pinned an
+    earlier commit or its history went back). An unknown date or version is not "older"."""
     if not _unchanged(cfg, was):
         return Held("changed")
-    old = was[2]
     if marketplaces.version_order(version_now, version_then) == -1:
         return Held("older")
-    have = old.get("commit")
-    if isinstance(have, str) and have and have != commit:
-        then, now = _committed(store, url, have), _committed(store, url, commit)
-        if then is not None and now is not None and now < then:
-            return Held("older")
+    have = was[2].get("commit")
+    if isinstance(have, str) and have and have != commit and codestore.older(store.git_dir(url), commit, have):
+        return Held("older")
     return None
 
 

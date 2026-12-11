@@ -1030,6 +1030,17 @@ class AutoUpdate(Base):
                 self.kept(self.records(), self.auto())
         self.each_shape(check)
 
+    def test_on_a_catalog_gone_back_to_an_earlier_commit_no_shape_of_a_plugin_is_rolled_back(self):
+        """The same version at a commit made before the installed one (the catalog's history went back): older code,
+        whichever record of the install the pass comes by."""
+        def check(shape):
+            early = self.shaped(shape, "1.1.0", "early", 1_699_000_000)
+            before = self.installed_shape(shape, "1.1.0")
+            git(self.src.src.work, "reset", "-q", "--hard", early)
+            git(self.src.src.work, "push", "-q", "-f", self.src.bare, "HEAD:main")
+            self.kept(before, self.auto())
+        self.each_shape(check)
+
     def test_on_an_entry_version_lagging_behind_the_manifest_every_shape_of_a_plugin_is_updated(self):
         """A catalog entry's `version` may stay lower than its manifest's (_newer): the installed manifest says 1.1.0,
         the entry 1.0.0; a newer manifest, 1.2.0, under the same entry version is installed by the pass — the

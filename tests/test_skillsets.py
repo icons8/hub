@@ -241,6 +241,12 @@ class ClaudeCatalog(Base):
         self.assertEqual(rec["version"], "1.2.0")
         with open(os.path.join(rec["path"], "skills", "tiles", "SKILL.md")) as f:
             self.assertIn("Higher.", f.read())
+        with mock.patch.dict(os.environ, GIT_COMMITTER_DATE="1700000000 +0000", GIT_AUTHOR_DATE="1700000000 +0000"):
+            pin("1.2.0", "Made earlier.")                                         # the same version, an older commit
+        text = auto()
+        self.assertIn("can be updated: tiles@geo", text)
+        self.assertNotIn("updated by itself", text)
+        self.assertEqual(self.sets(), [rec])
 
     def test_with_auto_update_a_record_changed_right_before_the_write_leaves_no_download_in_the_store(self):
         """The owner gives the set a risk word after the pass's last look before the hub.json lock: nothing is written,
