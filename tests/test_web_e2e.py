@@ -30897,6 +30897,64 @@ class CleanTheme(PageInChrome):
                 box = json.loads(sent[0])
                 self.assertEqual([box["x"], box["y"], box["w"], box["h"]], rect)
 
+    def test_in_the_phone_app_the_hub_switcher_wears_the_colour_the_phone_gave_the_hub(self):
+        # the phone gives each hub a colour (the shell's hubcolor.mjs) and hands it to the window as
+        # __hubAppColor, as the name: a dot before the name in the list's head, so a person with many hubs sees which one
+        # this is. Only a hex colour is taken (the app's script is the only writer, but the page does not trust a string
+        # into a style); none, and the head is as it was, with no dot and no room kept for it
+        dot = ("JSON.stringify((() => { const b = document.getElementById('hub-switch'), d = b && b.querySelector('.hub-switch-dot'),"
+               " n = b && b.querySelector('.nm'), r = d && d.getBoundingClientRect(), q = n && n.getBoundingClientRect();"
+               " return { shown: !!d && d.checkVisibility(), w: r && Math.round(r.width), h: r && Math.round(r.height),"
+               " bg: d && getComputedStyle(d).backgroundColor, radius: d && getComputedStyle(d).borderRadius, before: !!r && r.right <= q.left,"
+               " middle: !!r && Math.abs((r.top + r.bottom) / 2 - (q.top + q.bottom) / 2) <= 2,"
+               " text: b && b.textContent, label: b && b.getAttribute('aria-label') }; })())")
+        listed = {"until": "!!document.querySelector('#list .srow') && !!document.getElementById('hub-switch')", "ms": 8000}
+        for theme in ("clean", "classic"):
+            local = {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}
+            for color, want in (("#0a8a78", "rgb(10, 138, 120)"), ("#D0489C", "rgb(208, 72, 156)"), ("red", None),
+                                ("url(//x.test/a)", None), ("", None)):
+                with self.subTest(theme=theme, color=color):
+                    init = self.AS_APP_SWITCH + self.APP_CHANNEL + (f" window.__hubAppColor = {json.dumps(color)};" if color else "")
+                    got = json.loads(self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, local,
+                                               {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": init},
+                                               listed, {"eval": dot})[-1]["eval"])
+                    self.assertEqual((got["text"], got["label"]), ("Home hub\u25be", "Switch hub, Home hub"), got)   # the dot is no text
+                    if want is None:
+                        self.assertFalse(got["shown"], got)
+                        continue
+                    self.assertTrue(got["shown"] and got["before"] and got["middle"], got)
+                    self.assertEqual((got["w"], got["h"], got["bg"], got["radius"]), (10, 10, want, "50%"), got)
+        # a name too long for the row: cut, with the chevron right after its "…" (Clean fits the button to the name), with the
+        # colour dot as without it — the dot is one more part of the button, and a hidden one is none
+        tail = ("JSON.stringify((() => { const b = document.getElementById('hub-switch'), n = b.querySelector('.nm'),"
+                " c = b.querySelector('.hub-switch-chev'), g = document.createRange(), r = c.getBoundingClientRect();"
+                " g.selectNodeContents(n); const q = [...g.getClientRects()].pop();"   # where the text ends, "..." too
+                " return { cut: n.scrollWidth > n.clientWidth, gap: Math.round(r.left - q.right), inside: r.right <= innerWidth - 4 }; })())")
+        long = " window.__hubAppName = 'The hub of the design team and its long name';"
+        for theme in ("clean", "classic"):
+            gaps = []
+            for color in ("", " window.__hubAppColor = '#0a8a78';"):
+                with self.subTest(theme=theme, long=bool(color)):
+                    got = json.loads(self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},
+                                               {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
+                                               {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None,
+                                                "init": self.AS_APP_SWITCH + self.APP_CHANNEL + long + color},
+                                               listed, {"sleep": 600}, {"eval": tail})[-1]["eval"])
+                    self.assertTrue(got["cut"] and got["inside"], got)
+                    gaps.append(got["gap"])
+            if theme == "clean":   # Clean fits the button to the cut name (clean.js topFit); Classic cuts at a whole character, a dot's room moves it
+                self.assertLessEqual(abs(gaps[0] - gaps[1]), 1, (theme, gaps))
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the list's head as pictures, with the colour and without it (the page as it was)
+        if shots:
+            for theme in ("clean", "classic"):
+                for scheme in ("light", "dark"):
+                    for tag, color in (("before", ""), ("after", " window.__hubAppColor = '#0a8a78';")):
+                        self.page({"size": [390, 741], "scheme": scheme}, {"touch": True}, {"go": "about:blank"},
+                                  {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
+                                  {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None,
+                                   "init": self.AS_APP_SWITCH + self.APP_CHANNEL + color}, listed, {"sleep": 400},
+                                  {"shot": os.path.join(shots, f"switch-{theme}-{scheme}-{tag}.png"), "clip": [0, 0, 390, 150]})
+
     def test_in_the_phone_app_the_hub_switcher_heads_the_list_with_one_hub_too(self):
         # the owner (10.12): "Hub ▾" heads the list in an app with the channel whatever the number of hubs, one too (its
         # menu then: the hub and "Add a hub"); the app's strip goes, "Hubs" in ☰ stays (q778888: the only way to the list of

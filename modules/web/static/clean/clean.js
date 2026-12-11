@@ -1508,8 +1508,9 @@ export default function register(hub, core = {}) {
     const least = width(chars.length > NAME_MIN + 1 ? cut(NAME_MIN) : name);
     if (b.style.maxWidth) b.style.maxWidth = "";
     const cs = getComputedStyle(b);
-    const parts = [...b.children].filter((c) => c !== probe);
-    const rest = parts.filter((c) => c !== nm).reduce((s, c) => s + c.getBoundingClientRect().width, 0)
+    const parts = [...b.children].filter((c) => c !== probe && !c.hidden);   // the colour dot (sidebar.js) stands in the row only with a colour
+    const outer = (c) => { const m = getComputedStyle(c); return c.getBoundingClientRect().width + (parseFloat(m.marginLeft) || 0) + (parseFloat(m.marginRight) || 0); };
+    const rest = parts.filter((c) => c !== nm).reduce((s, c) => s + outer(c), 0)
       + (parts.length - 1) * (parseFloat(cs.columnGap) || 0) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
       + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
     // +1: the browser draws a cut text with its "…" only with a hair to spare over the measured width (else one character less)

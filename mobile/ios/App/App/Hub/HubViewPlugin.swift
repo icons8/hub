@@ -456,7 +456,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     private func hubsOf(_ call: CAPPluginCall) -> [HubWindow.Hub.Entry] {
         (call.getArray("hubs", JSObject.self) ?? []).prefix(50).compactMap { o in
             guard let id = o["id"] as? String, !id.isEmpty else { return nil }
-            return HubWindow.Hub.Entry(id: id, name: String((o["name"] as? String ?? "").prefix(80)))
+            return HubWindow.Hub.Entry(id: id, name: String((o["name"] as? String ?? "").prefix(80)), color: HubColor(o["color"] as? String))
         }
     }
 

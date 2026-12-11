@@ -452,13 +452,13 @@ class HubViewPlugin : Plugin() {
     /** The system is short of memory (MainActivity.onTrimMemory): every hidden window ends, the one shown stays. */
     fun trimHidden() = activity?.runOnUiThread { trim(1) }
 
-    /** The shell's hubs (id, name) for the window's list: bad entries are left out, at most 50. */
-    private fun hubsOf(call: PluginCall): List<Pair<String, String>> {
+    /** The shell's hubs (id, name, colour) for the window's list: bad entries are left out, at most 50. */
+    private fun hubsOf(call: PluginCall): List<HubWindow.Entry> {
         val a = call.getArray("hubs") ?: return emptyList()
         return (0 until minOf(a.length(), 50)).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             val id = o.optString("id")
-            if (id.isEmpty()) null else id to o.optString("name").take(80)
+            if (id.isEmpty()) null else HubWindow.Entry(id, o.optString("name").take(80), HubColor.parse(o.optString("color", null)))
         }
     }
 

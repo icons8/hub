@@ -362,6 +362,8 @@ html.in-app .hub-switch-end { display: flex; align-items: center; flex: 1 1 0; m
 html.in-app .hub-switch-end:empty, html.in-app .hub-switch-row > .hub-switch-end { display: none; }
 html.in-app .hub-switch { display: flex; align-items: center; gap: 4px; align-self: flex-start; flex: 0 1 auto; min-width: 0; max-width: calc(100% - 2 * var(--space-3)); min-height: 44px; margin: 4px var(--space-3) 0;   /* inset as the search row under it */
   padding: 0; border: 0; background: none; color: var(--foreground); font: 700 var(--text-xl) / 1.2 var(--font-display, var(--font)); cursor: pointer; }
+html.in-app .hub-switch-dot { flex: none; width: 10px; height: 10px; margin-inline-end: 2px; border-radius: 50%; background: var(--hub-c); }   /* the hub's colour from the app (sidebar.js appSwitch) */
+html.in-app .hub-switch-dot[hidden] { display: none; }
 html.in-app .hub-switch .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.in-app .hub-switch-chev { flex: none; color: var(--muted-foreground); font-size: var(--text-base); }
 /* the ☰ at the row's end (sidebar.js appSwitch, html.hub-row): the list has no row at the bottom, and the ☰ menu is a sheet from
