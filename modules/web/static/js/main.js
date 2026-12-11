@@ -17,7 +17,7 @@ import { settingsView, settingsListScreen, settingsBackTo, narrowScreen, leaveSe
 import { hubView, busNews } from "./hubs.js";
 import { jumpDown } from "./jumpdown.js";
 import { boardChoices, boardFrame, boardOpen, boardSwitch, markOpen } from "./boards.js";
-import { extView, extToolbar, extHide, extLoading, focusSearch, loadExtensions, registerBuiltIn, routeOf, slotNodes } from "./ext.js";
+import { extView, extToolbar, extHide, extLoading, focusSearch, loadExtensions, registerBuiltIn, routeOf, slotNodes, viewBack } from "./ext.js";
 import { applySavedTheme, reconcileSavedTheme, themeFromLink } from "./themes.js";
 import { applySavedTextScale } from "./textscale.js";
 import { updatesView } from "./updates.js";
@@ -1695,13 +1695,18 @@ window.addEventListener("hashchange", () => {
 });
 S.selected = readHash();
 lastHash = location.hash;
-// where "back" leads on a phone, for the edge swipe and "‹" (swipeback.js): a chat (and the hub feed) to the list of sessions, a
-// section of Settings to the list of sections; the other views have no motion of their own
+// where "back" leads on a phone, for the edge swipe and "‹" (swipeback.js): the list of sessions from a chat, the schedule, the
+// updates and a linked hub's page; the list of sections from a section of Settings; the session from its skills; a plugin's view
+// goes back to where it was opened from. The list and the Settings' list have none
 initSwipeBack(() => {
   if (sideSheet) return null;   // the session's panel is open over the feed: it closes by its own button
+  const at = S.selected;
   // a section to the list of sections; the phone's screen inside "Look" (text size) to its section
-  if (S.selected === ":settings") return settingsListScreen() ? null : settingsBackTo();
-  if (S.selected?.startsWith(":")) return null;
+  if (at === ":settings") return settingsListScreen() ? null : settingsBackTo();
+  if (at === ":kit") return S.kitFor ? "#/s/" + encodeURIComponent(S.kitFor) : null;
+  if (at?.startsWith(":x:")) return viewBack(at.slice(3));
+  if (at === ":schedule" || at === ":updates" || at?.startsWith(":hub:")) return "#/sessions";
+  if (at?.startsWith(":")) return null;
   return $("app").dataset.view === "session" ? "#/sessions" : null;
 });
 // while Settings are open the side column holds their sections instead of the sessions (settings.js sideNav)

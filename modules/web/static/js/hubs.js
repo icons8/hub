@@ -9,6 +9,7 @@
 // here depends on a new server: an older one has no /api/bus… and no "bus" in the snapshot's features — then the tab
 // says so and the list has no group.
 import { el, time, chevron, icon } from "./dom.js";
+import { goBack } from "./swipeback.js";   // the phone app: "back" moves the screen away
 import { group, row, foldRow } from "./setrows.js";
 import { post, banner } from "./api.js";
 import { S, render } from "./state.js";
@@ -1120,7 +1121,7 @@ function buildView(name) {
   feed.append(inner);
   const back = el("button", "btn quiet back", t("web.nav.all_sessions"));
   back.type = "button";
-  back.addEventListener("click", () => { location.hash = "#/sessions"; });
+  back.addEventListener("click", () => { if (!goBack("#/sessions")) location.hash = "#/sessions"; });
   const title = el("h2"), chips = el("span", "bus-hchips"), tools = el("span", "bus-htools");
   head.append(back, title, chips, tools);
   // the field is the session field's own component (composer.js): the same look, Enter/Shift+Enter, voice; the bus carries

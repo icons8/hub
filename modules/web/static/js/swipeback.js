@@ -71,31 +71,69 @@ function parts() {
   return { app, main: app?.querySelector(":scope > main"), aside: app?.querySelector(":scope > aside") };
 }
 
+// The screen under: the list of sessions or of Settings' sections is the page's side column (aside), and it is there already. Any
+// other screen to go back to (a chat from the skills of a session, a plugin's view from where it was opened) is drawn by the page
+// in main, where the screen being left is: it is held as a copy of itself (the ghost) that goes with the finger, and the screen to
+// go back to is drawn under it at once (the address changes as the pull begins). Let go short, and the address goes back.
+const sideScreen = (to) => to === "#/sessions" || to === "#/settings";
+
+// the copy of main as it stands: the same markup, no ids, the scrolled blocks where they were, nothing to press
+function ghostOf(main, app) {
+  const ghost = main.cloneNode(true);
+  ghost.removeAttribute("id");
+  for (const n of ghost.querySelectorAll("[id]")) n.removeAttribute("id");
+  ghost.classList.add("sb-ghost");
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.inert = true;
+  app.append(ghost);
+  const was = [main, ...main.querySelectorAll("*")], now = [ghost, ...ghost.querySelectorAll("*")];
+  was.forEach((n, i) => { if (n.scrollTop || n.scrollLeft) { now[i].scrollTop = n.scrollTop; now[i].scrollLeft = n.scrollLeft; } });
+  return ghost;
+}
+
 function start(dir = sign()) {
-  const { app, main, aside } = parts();
-  if (!app || !main || !aside) return null;
+  const { app, main, aside } = parts(), to = target();
+  if (!app || !main || !aside || !to) return null;
   const dim = document.createElement("div");
   dim.className = "sb-dim";
   app.append(dim);
   root.classList.add("sb");
   root.classList.toggle("sb-rev", dir < 0);   // the screen goes toward the left: its shadow is on the other side
-  return (run = { main, aside, dim, to: target(), W: app.clientWidth || innerWidth, dir });
+  const r = { top: main, below: aside, ghost: null, dim, to, W: app.clientWidth || innerWidth, dir };
+  if (!sideScreen(to)) {
+    r.ghost = r.top = ghostOf(main, app);
+    r.below = main;
+    root.classList.add("sb-m");
+    // the page draws the screen to go back to under the ghost at once, by the same way the finished back goes (no entry is left
+    // for the screen being left); `undo` puts the address back as it was when the finger lets go short
+    if (location.hash !== to) {
+      if (marked().sbFrom === to) { history.back(); r.undo = () => history.forward(); }
+      else {
+        const was = location.hash, from = marked().sbFrom ?? null;
+        replacing = { from };
+        location.replace(to);
+        r.undo = () => { replacing = { from }; location.replace(was); };
+      }
+    }
+  }
+  return (run = r);
 }
 
 // the screens at p (0 — as it was, 1 — gone), set at once
 function place(p) {
-  const { main, aside, dim, W, dir } = run;
+  const { top, below, dim, W, dir } = run;
   run.p = p;
-  main.style.transform = `translate3d(${dir * p * W}px, 0, 0)`;
-  aside.style.transform = `translate3d(${dir * -PARALLAX * (1 - p) * W}px, 0, 0)`;
+  top.style.transform = `translate3d(${dir * p * W}px, 0, 0)`;
+  below.style.transform = `translate3d(${dir * -PARALLAX * (1 - p) * W}px, 0, 0)`;
   dim.style.opacity = String(DIM * (1 - p));
 }
 
 function clear() {
   if (!run) return;
-  for (const n of [run.main, run.aside]) n.style.transform = "";
+  for (const n of [run.top, run.below]) n.style.transform = "";
   run.dim.remove();
-  root.classList.remove("sb", "sb-rev");
+  run.ghost?.remove();
+  root.classList.remove("sb", "sb-rev", "sb-m");
   run = null;
   busy = false;
 }
@@ -112,27 +150,35 @@ function settle(from, end, done) {
   };
   const [m0, a0, d0] = at(from), [m1, a1, d1] = at(end);
   const opts = { duration: ms, easing: EASE, fill: "forwards" };
-  const anims = [r.main.animate([{ transform: m0 }, { transform: m1 }], opts),
-    r.aside.animate([{ transform: a0 }, { transform: a1 }], opts),
+  const anims = [r.top.animate([{ transform: m0 }, { transform: m1 }], opts),
+    r.below.animate([{ transform: a0 }, { transform: a1 }], opts),
     r.dim.animate([{ opacity: d0 }, { opacity: d1 }], opts)];
   place(end);   // what stays when the animations are gone (finish() cancels them)
   Promise.all(anims.map((a) => a.finished)).then(() => finish(end, done), () => finish(end, done));
 }
 
+// the address, changed under the screens as they are; the page draws in the same step, and only then the screens stop being
+// held (nothing shows in between: both are in place)
+function after(change, done) {
+  let over = false;
+  const out = () => { if (over) return; over = true; done(); };
+  addEventListener("hashchange", () => setTimeout(out, 0), { once: true });
+  setTimeout(out, 400);   // the address was already that one: no event
+  if (!change()) out();
+}
+
 function finish(end, done) {
   const r = run;
   if (!r) return;
-  r.main.getAnimations().forEach((a) => a.cancel());
-  r.aside.getAnimations().forEach((a) => a.cancel());
-  r.dim.getAnimations().forEach((a) => a.cancel());
-  if (end < 1) { clear(); done?.(false); return; }
-  // gone: the address changes under the screens as they are, the page draws the list in the same step, and only then the
-  // screens stop being held (nothing shows in between: both are in place)
-  let over = false;
-  const out = () => { if (over) return; over = true; clear(); done?.(true); };
-  addEventListener("hashchange", () => setTimeout(out, 0), { once: true });
-  setTimeout(out, 400);   // the address was already that one: no event
-  if (location.hash !== r.to) leave(r.to); else out();
+  for (const n of [r.top, r.below, r.dim]) n.getAnimations().forEach((a) => a.cancel());
+  const over = (went) => () => { clear(); done?.(went); };
+  if (end < 1) {
+    // staying: a screen that was drawn under the ghost goes away with the pull's step of history, and the page draws this one again
+    if (r.undo) after(() => (r.undo(), true), over(false)); else over(false)();
+    return;
+  }
+  // gone: the address is the target's already (a ghost screen) or changes now (a side screen: the page draws it in the same step)
+  after(() => location.hash !== r.to && (leave(r.to), true), over(true));
 }
 
 // ---- the finger

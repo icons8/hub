@@ -142,6 +142,7 @@ import { isOpen, setOpen } from "./fold.js";
 import { messageOf } from "./feed.js";
 import { cardAt } from "./markdown.js";
 import { addMessageAction } from "./msgmenu.js";
+import { goBack } from "./swipeback.js";   // the phone app: a view goes away with the finger
 
 export const SLOTS = {
   "sidebar.header": "the sidebar header: in the hub row, at the right edge",
@@ -176,6 +177,9 @@ addEventListener("hashchange", (e) => {
   // address: otherwise two views would point to each other
   if (back !== to.id && !(back && origins.get(back) === location.hash)) origins.set(to.id, from || null);
 });
+
+// where "back" from a view leads: where it was entered from, else the list (ctx.close(), the phone app's swipe)
+export const viewBack = (id) => origins.get(id) || "#/sessions";
 
 // navigation params: a plain object with plain values; null/undefined means no value
 function routeParams(params) {
@@ -678,7 +682,7 @@ function opened(v, hash) {
     const cur = current(v);
     if (!cur?.open || location.hash !== hash) return;
     const from = origins.get(cur.id) ?? null;
-    const ctx = { from, close: () => { location.hash = origins.get(cur.id) || "#/sessions"; } };
+    const ctx = { from, close: () => { const to = viewBack(cur.id); if (!goBack(to)) location.hash = to; } };
     draw(cur.ext, t("web.ext.view_open_failed", { id: cur.id }), () => cur.open(cur.root, routeOf(hash)?.params || {}, ctx));
   });
 }
