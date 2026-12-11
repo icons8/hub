@@ -484,6 +484,32 @@ class Compact(unittest.TestCase):
             hits, info = history.grep(self.old, "long", ["b"])
         self.assertGreater(info["unparsed"], 0)   # skipped as unparsed, the terminal's search goes on
 
+    def test_a_parse_gone_in_the_middle_of_an_archive_leaves_none_of_its_hits(self):
+        for p in self.parsed_then_compacted():   # each row in one archive only: its hits are that archive's
+            history.build(p)
+        self.old = self.dir
+        newest = journal.archives(self.old)[-1] + history.CACHE
+        opened = []
+
+        def second_gone(path, *a, **kw):   # the first session's piece is read, then the parse is gone
+            if path == newest:
+                opened.append(path)
+                if len(opened) > 1:
+                    raise FileNotFoundError(path)
+            return open(path, *a, **kw)
+        real = history._load_index
+
+        def newest_unparsed(path, *a, **kw):
+            return None if path + history.CACHE == newest else real(path, *a, **kw)
+        with mock.patch.object(history, "open", second_gone, create=True):
+            found = history.search(self.old, None, "long", 10 ** 18, terminal=True, budget=60)
+        self.assertEqual(len(opened), 2)
+        with mock.patch.object(history, "_load_index", newest_unparsed):
+            unparsed = history.search(self.old, None, "long", 10 ** 18, terminal=True, budget=60)
+        self.assertEqual(found["skipped"], 1)
+        self.assertEqual([(h["session"], h["seq"]) for h in found["hits"]],
+                         [(h["session"], h["seq"]) for h in unparsed["hits"]])
+
     def test_words_are_in_the_feed_of_the_session_the_core_typed_them_to(self):
         # a compacted archive keeps no later snapshots: the fold by the current code may route words otherwise than the
         # core did then (a real journal: the owner's words for an executor stopped meanwhile went to whoever raised it)
@@ -517,6 +543,61 @@ class Compact(unittest.TestCase):
         hub.rotate_if_big()
         got = [it for it in rows(self.dir, "a") if it.get("kind") == "reply"]
         self.assertEqual([(it["seq"], it["delegation"], it["text"]) for it in got], [(done, "d1", "done it")])
+
+    def test_words_typed_to_a_session_renamed_later_are_in_its_feed_under_the_new_name(self):
+        # the reader moves a renamed session's feed to the new name: the name the core typed to is resolved through the
+        # renames after it, as on every archive, compacted or not
+        hub = Hub(self.dir, NullHost(), registry_dir=self.dir, clock=clock)
+        hub.record("session.requested", "a", {"session_id": "s-a", "cwd": "/w", **OWNER})
+        hub.record("session.started", "a", {})
+        hub.record("message.received", None, {"to": "a", "text": "the words", **OWNER})
+        mid = "m%d" % [e for e in journal.read(os.path.join(self.dir, "journal.jsonl"))
+                       if e["type"] == "message.received"][-1]["seq"]
+        hub.record("host.done", "a", {"do": "type", "message": mid, "attempt": 1, "result": "sent"})
+        hub.record("session.renamed", "a", {"to": "c", **OWNER})
+        hub.rotate_bytes, hub.carried = 1, 0
+        hub.rotate_if_big()
+        self.assertEqual([it["text"] for it in rows(self.dir, "c") if it.get("id") == mid], ["the words"])
+        self.assertEqual([it for it in rows(self.dir, "a") if it.get("id") == mid], [])
+
+    def test_a_result_whose_task_left_the_state_gets_no_row_in_a_feed_the_fold_did_not_make(self):
+        # the task's message is gone from the core's state at the archive's end (made in an archive before): the end
+        # state no longer says where the owner asked, and the row must not go to the hub's feed instead
+        hub = Hub(self.dir, NullHost(), registry_dir=self.dir, clock=clock)
+        for name in ("a", "b"):
+            hub.record("session.requested", name, {"session_id": f"s-{name}", "cwd": "/w", **OWNER})
+            hub.record("session.started", name, {})
+        hub.record("turn.result", "b", {"text": "done it"})
+        done = journal.read(os.path.join(self.dir, "journal.jsonl"))[-1]["seq"]
+        hub.state.setdefault("delegations", {})["d1"] = {
+            "id": "d1", "for": "m1", "session": "b", "words": "do it", "replies": 1, "replied_seq": done,
+            "state": "replied"}
+        hub.rotate_bytes, hub.carried = 1, 0
+        hub.rotate_if_big()
+        history.History(self.dir).build_all()
+        feeds = json.load(open(journal.archives(self.dir)[-1] + history.CACHE, encoding="utf-8"))
+        self.assertEqual([(who, it["seq"]) for who, line in feeds.items() for it in line if it.get("kind") == "reply"], [])
+
+    def test_a_running_page_sees_an_archive_compacted_after_it_read_the_pointer(self):
+        paths = self.whole() or journal.archives(self.old)
+        for p in paths:
+            history.build(p)
+        h = history.History(self.old)
+        self.assertTrue(h.ready())   # the pointers are read and kept
+        self.assertTrue(journal.compact_archives(self.old, apply=True))
+        self.assertFalse(h.ready())   # without a restart of the page
+        with mock.patch.object(h, "build_in_background") as background:
+            got = h.older("b", 10 ** 9, 10 ** 6, [], build=False)
+        self.assertTrue(got["items"])
+        background.assert_called()
+        h.build_all()
+        self.assertTrue(h.ready())
+
+    def test_an_archive_gone_before_its_parse_is_not_an_error(self):
+        os.makedirs(os.path.join(self.dir, journal.ARCHIVE))
+        path = os.path.join(self.dir, journal.ARCHIVE, "journal-1-2.jsonl")
+        history.build(path)   # listed, then removed by hand: the parse is empty, as before
+        self.assertEqual(json.load(open(path + history.CACHE, encoding="utf-8")), {})
 
 
 if __name__ == "__main__":
