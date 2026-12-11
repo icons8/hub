@@ -30294,7 +30294,7 @@ class CleanTheme(PageInChrome):
             " apart: !!top && nm.left >= top.left && nm.right <= m.left,"
             " cut: q('#hub-switch .nm').scrollWidth > q('#hub-switch .nm').clientWidth,"
             " height: Math.round(list.top - top.top),"
-            " type: [parseFloat(getComputedStyle(q('#active-bar > button:nth-child(1)')).fontSize), parseFloat(getComputedStyle(q('#hub-switch-end .limpct')).fontSize)],"
+            " type: [q('#active-bar > button:nth-child(1)'), q('#hub-switch-end .limpct')].map((e) => Math.round(parseFloat(getComputedStyle(e).fontSize) * 10) / 10),"
             " burger: [Math.round(q('#navmenu .icon').getBoundingClientRect().width), getComputedStyle(q('#navmenu')).color === sec] }; })())")
 
     def head_run(self, width, script, *steps, scale=None):
@@ -30310,8 +30310,8 @@ class CleanTheme(PageInChrome):
 
     def test_in_the_phone_app_the_list_head_is_the_name_and_menu_over_the_chips_and_the_limits(self):
         # the owner's variant C (10.12, "only do not change the fonts"): the first row is "Hub ▾" and ☰, the second the chips —
-        # "All" filled with the text color, "Now" with the fill, 34 high and 8 apart, text 16 and sides 14, no track — and the limits
-        # at its right end, 13.5; ☰ is 18 by 16 in the second-level gray (the designer's check, 10.12); the list starts 94 under
+        # "All" filled with the text color, "Now" with the fill, 34 high and 8 apart, sides 14, no track — and the limits
+        # at its right end, 13.5 (the layout is drawn at the text step 1.2; at the default step the sizes follow the ratio); ☰ is 18 by 16 in the second-level gray (the designer's check, 10.12); the list starts 94 under
         # the first row's top (the 48 and the 38 under it with its 8: the pills' 34 and 2 above and under). One hub and two are the
         # same to the page (the app asks the number of hubs itself); the footer keeps no limits
         hour, days = time.time() + 3600, time.time() + 3 * 86400
@@ -30319,10 +30319,13 @@ class CleanTheme(PageInChrome):
                 windows={"five_hour": {"used": 0.48, "resets": hour}, "seven_day": {"used": 0.83, "resets": days}})
         for what, script in (("one hub", " window.__hubAppHubs = 1;"), ("two hubs", " window.__hubAppHubs = 2;")):
             with self.subTest(case=what):
-                got = self.head_run(390, script)[0]
+                got = self.head_run(390, script, scale=1.2)[0]
                 self.assertEqual(got, {"rows": True, "menu": True, "chips": [34, 34, 8, 0], "ink": True, "plain": True, "track": True,
                                        "limits": ["five_hour", "seven_day"], "inrow": True, "beside": True, "edge": True, "foot": 0,
-                                       "apart": True, "cut": False, "height": 94, "type": [16, 13.5], "burger": [24, True]})
+                                       "apart": True, "cut": False, "height": 94, "type": [15.7, 13.5], "burger": [24, True]})
+        # the default step 1.0667: the same layout one ratio smaller (the pills 34 / 1.125, the text 14 and 12, no bigger font)
+        got = self.head_run(390, "", scale=1.0667)[0]
+        self.assertEqual((got["chips"], got["type"], got["height"], got["limits"]), ([30, 30, 8, 0], [14, 12], 90, ["five_hour", "seven_day"]), got)
 
     def test_in_a_narrow_list_head_the_freest_window_goes_first_and_the_last_keeps_its_short_label(self):
         # the owner's rule for 320 (the layout 1094:49706, 1094:49817, 1094:49901): the chips keep their width, the limits line
@@ -30347,21 +30350,22 @@ class CleanTheme(PageInChrome):
         # (the core keeps a window it was once told of, so every case has all three)
         base = {"rows": True, "menu": True, "chips": [34, 34, 8, 0], "ink": True, "plain": True, "track": True, "inrow": True,
                 "beside": True, "edge": True, "foot": 0, "apart": True, "height": 94, "burger": [24, True]}
-        cases = (("two windows", "", 1.0667, {"five_hour": 0.3, "seven_day": 0.81, "seven_day_opus": 0.2},
+        cases = (("two windows", "", 1.2, {"five_hour": 0.3, "seven_day": 0.81, "seven_day_opus": 0.2},
                   dict(base, limits=["seven_day"], cut=False), [[wk, True]]),
-                 ("the busiest is the week at 100%, a long name", long, 1.0667, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
+                 ("the busiest is the week at 100%, a long name", long, 1.2, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
                   dict(base, limits=["seven_day"], cut=True), [[wk, True]]),
-                 ("equal shares: the week stays", "", 1.0667, {"five_hour": 0.5, "seven_day": 0.5, "seven_day_opus": 0.0},
+                 ("equal shares: the week stays", "", 1.2, {"five_hour": 0.5, "seven_day": 0.5, "seven_day_opus": 0.0},
                   dict(base, limits=["seven_day"], cut=False), [[wk, True]]),
-                 ("the text 120%: still one window, its percent kept", long, 1.2, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
-                  dict(base, limits=["seven_day"], cut=True), None))
+                 ("the text 133%: still one window, its percent kept", long, 1.3333, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
+                  dict(base, limits=["seven_day"], cut=True, chips=[38, 38, 8, 0], height=98), None))   # the pills grow with the step
         for what, name, scale, used, want, shown in cases:
             with self.subTest(case=what):
                 self.ev("account.limits", None, status="allowed",
                         windows={k: {"used": u, "resets": hour if k == "five_hour" else days} for k, u in used.items()})
                 got, (seen,) = self.head_run(320, name, {"eval": labels}, scale=scale)
-                type_ = got.pop("type")   # 16 and 13.5 at the default text size, in the ratio of the chosen one
-                self.assertEqual([round(t / w, 2) for t, w in zip(type_, (16, 13.5))], [round(scale / 1.0667, 2)] * 2, type_)
+                type_ = got.pop("type")   # the chips' text 14 and the limits' 12 at the default step, in the ratio of the chosen one
+                for t, w in zip(type_, (14, 12)):
+                    self.assertAlmostEqual(t / w, scale / 1.0667, delta=0.02, msg=type_)
                 self.assertEqual(got, want, what)
                 if shown:
                     self.assertEqual(seen, shown, what)
