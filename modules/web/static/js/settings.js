@@ -293,7 +293,7 @@ export const narrowScreen = matchMedia("(max-width: 760px)");
 // where "back" leads from a section of Settings on a phone: the phone's own screen inside "Look" (text size) to its section,
 // any other section to the list of sections (the header's "‹" and the edge swipe both ask this)
 export const settingsBackTo = () => narrowScreen.matches && location.hash === TEXT_SIZE_ADDRESS ? "#/settings/theme" : "#/settings";
-export const settingsListScreen =() => narrowScreen.matches && !/^#\/(settings\/.|browsers$)/.test(location.hash);
+export const settingsListScreen = () => narrowScreen.matches && !/^#\/(settings\/.|browsers$)/.test(location.hash);
 
 const count = (tab) => { try { return Math.max(0, Number(tab.warn?.()) || 0); } catch { return 0; } };
 
@@ -396,11 +396,11 @@ export function settingsView() {
   // the header is the phone's (and a folded side column's): back to the list of sections and the section's title; on a
   // wide screen the side column says both
   // a phone's own screen inside "Look" (#/settings/theme/text-size): its back leads to the section, not to the list of sections
-  const screen = narrowScreen.matches && cur.id === "theme" && location.hash === TEXT_SIZE_ADDRESS;
+  // (built from the same answer the back goes by, so the button's label and its target cannot part)
+  const to = settingsBackTo(), screen = to !== "#/settings";
   const h = el("div", "head set-head");
   const back = el("button", "btn quiet back set-back", screen ? cur.title : t("web.settings.tab.general"));   // the theme draws its arrow
   back.type = "button";
-  const to = settingsBackTo();
   back.addEventListener("click", () => { if (!goBack(to)) location.hash = to; });
   h.append(back, el("h2", null, screen ? t("web.themes.text_size") : cur.title));
   const f = el("div", "feed"), inner = el("div", "feed-inner set-page");
