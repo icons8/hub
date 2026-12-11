@@ -1746,7 +1746,9 @@ pass installs (a session's `hub marketplace update --auto` only says what can be
 more, an entry whose source or folder is not the installed one's, older code than the installed (a lower version or an
 earlier commit), a revoked entry, a core module and an install from before catalogs still wait for the owner's
 "Update"; a plugin removed or changed while the pass runs is left as it is. It installs by itself only from the same
-catalog and source the plugin was installed from; one installed before this version waits for one "Update" by the owner.
+catalog the plugin was installed from — its source and ref (`hub marketplace add <source> --ref` that moves the catalog
+to another commit leaves the plugin to the owner); one installed before this version, or one the core moved between
+the two official catalogs, waits for one "Update" by the owner.
 An entry:
 
 ```json

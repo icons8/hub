@@ -33,10 +33,11 @@ OLD_STORE = "market"   # the earlier plugin storage (modules/market): <state>/ma
 # record keys written by an installation (the rest of the record is the owner's settings, they survive an update)
 FROM_MANIFEST = ("web", "run", "themes", "css", "hub", "version")
 # THIRD_PARTY - the warning about a third-party catalog: read through __getattr__ below, in the language of the moment
-MANAGED = {"path", "source", "subdir", "commit", "market", "market_source", "entry", "approved", "revoked", "disabled",
-           "bound", *FROM_MANIFEST}   # bound: bound to its entry after it was installed (core/marketplaces._retire)
-# market_source: the catalog's own source at the install (`market` is only its name): the hub's pass updates by itself
-# only from the very catalog the owner installed from (core/marketplaces._unattended)
+MANAGED = {"path", "source", "subdir", "commit", "market", "market_source", "market_ref", "entry", "approved",
+           "revoked", "disabled", "bound", *FROM_MANIFEST}   # bound: bound to its entry after it was installed
+# (core/marketplaces._retire); market_source, market_ref: the catalog's own source and ref (null — its default branch)
+# at the install (`market` is only its name): the hub's pass updates by itself only from the very catalog the owner
+# installed from, read by the same ref (core/marketplaces._unattended)
 def set_own(records):
     """The owner's settings on the `sets` records an installation writes anew, which survive an update: the risk words
     (`hub tools risk`), all the replaced records' together — a risk only stays or grows."""
@@ -347,7 +348,7 @@ def install(state_dir, cfg_path, text, accept=False, despite_revoked=False, via=
             notes.append(i18n.t("core.mpinstall.note_revoked_off", why=ext_now["revoked"]))
         own = {k: v for k, v in (ext_now or {}).items() if k not in MANAGED}
         rec = {"path": root, "source": stored(url), **({"subdir": sub} if sub else {}), "commit": commit, "market": n,
-               "market_source": m["source"], "entry": e["name"], "approved": rights,
+               "market_source": m["source"], "market_ref": m.get("ref"), "entry": e["name"], "approved": rights,
                **({"revoked": e["revoked"]} if e.get("revoked") else {})}
         if man["web"] or man["run"] or man["themes"]:
             exts[key] = {**own, **rec, **{f: man[f] for f in FROM_MANIFEST if man[f]}, **({"disabled": True} if off else {})}
@@ -413,11 +414,12 @@ def install(state_dir, cfg_path, text, accept=False, despite_revoked=False, via=
 def _skillset(state_dir, cfg_path, n, m, e, src, label, accept, official, via, events, preview, was=None):
     """A skill set entry (a plugin of a Claude Code or Codex catalog) -> lines. Its folder only goes into the storage
     (marketplace.fetch_code name) and into `sets` as one plugin: {name: <catalog>, entry, plugin: true, path, source,
-    subdir, commit, market, market_source, approved}; the session gets it as <entry>@<catalog> — the same id as in
-    Claude Code and from `hub tools import set`, so what was granted keeps working. Nothing of it runs until it is
-    granted to a session, so the first install asks no consent: the grant does, by what the plugin runs (catalog._runs,
-    owner 2026-11-17). An update that asks more than the installed rights waits for --accept: granted sessions would
-    run it at once. An entry the catalog does not pin is pinned here, at the current commit of its ref."""
+    subdir, commit, market, market_source, market_ref, approved}; the session gets it as <entry>@<catalog> — the same
+    id as in Claude Code and from `hub tools import set`, so what was granted keeps working. Nothing of it runs until it
+    is granted to a session, so the first install asks no consent: the grant does, by what the plugin runs
+    (catalog._runs, owner 2026-11-17). An update that asks more than the installed rights waits for --accept:
+    granted sessions would run it at once. An entry the catalog does not pin is pinned here, at the current commit of
+    its ref."""
     url, sub = src["url"], src.get("subdir")
     store = marketplace.plugins_store(state_dir)
     try:
@@ -458,7 +460,7 @@ def _skillset(state_dir, cfg_path, n, m, e, src, label, accept, official, via, e
         give_up(NeedsConsent(_consent_text(tool, commit, wider, f"hub marketplace install {label}"), wider))
     rec = {"name": n, "entry": e["name"], "plugin": True, "path": root, "source": stored(url),
            **({"subdir": sub} if sub else {}), "commit": commit, "market": n, "market_source": m["source"],
-           "approved": rights, **({"version": e["version"]} if e.get("version") else {}),
+           "market_ref": m.get("ref"), "approved": rights, **({"version": e["version"]} if e.get("version") else {}),
            **({"pinned_here": True} if not e["pinned"] else {})}
     with catalog.edit_settings(cfg_path) as raw:
         if was is not None and not _unchanged(raw, was):

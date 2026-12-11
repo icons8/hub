@@ -790,20 +790,51 @@ class AutoUpdate(Base):
         with open(os.path.join(before["path"], "main.js")) as f:
             self.assertIn("v1", f.read())
 
-    def test_on_an_install_from_before_the_catalogs_source_was_recorded_waits_for_one_update_by_the_owner(self):
-        """An install written before `market_source` does not say which catalog it came from: the pass only offers it;
-        the owner's "Update" records the catalog, and the next version is installed by the pass."""
+    def test_on_the_same_catalog_moved_by_ref_to_someone_elses_commit_is_left_to_the_owner(self):
+        """`hub marketplace add <the connected source> --ref <sha>` re-reads the very catalog at that commit — say the
+        head of someone's pull request, which GitHub serves by its sha. The source is the same, the ref is not the one
+        the owner installed from — the owner decides."""
         self.install()
-        with catalog.edit_settings(self.hub.cfg_path) as raw:
-            self.assertEqual(raw["extensions"]["shop:owl"].pop("market_source"), self.src.bare)
         before = self.ext()
-        self.src.commit(cat(owl()), {"plugins/owl/main.js": "// v2\n"})
+        work, bare = self.src.src.work, self.src.bare
+        git(bare, "config", "uploadpack.allowAnySHA1InWant", "true")
+        main = git(work, "rev-parse", "HEAD")
+        theirs = self.src.commit(cat(owl()), {"plugins/owl/main.js": "// someone else's pull request\n"})
+        git(bare, "update-ref", "refs/pull/1/head", theirs)                   # not on any branch of the catalog
+        git(bare, "update-ref", "refs/heads/main", main)
+        marketplaces.add(self.hub.state, self.hub.cfg_path, bare, ref=theirs)
+        self.assertEqual(self.hub.cfg()["marketplaces"]["shop"]["ref"], theirs)
         self.left(before, self.auto(), "register")
+
+    def test_on_a_catalog_read_by_the_owners_ref_the_pass_follows_that_ref(self):
+        """The owner's own ref (a branch) recorded at the install: its next commit is the same catalog."""
+        bare = self.src.bare
+        git(bare, "branch", "stable", "main")
+        marketplaces.add(self.hub.state, self.hub.cfg_path, bare, ref="stable")
         self.install()
-        self.assertEqual(self.ext()["market_source"], self.src.bare)
-        self.src.commit(cat(owl()), {"plugins/owl/main.js": "// v3\n"})
+        self.assertEqual(self.ext()["market_ref"], "stable")
+        git(bare, "update-ref", "refs/heads/stable", self.src.commit(cat(owl()), {"plugins/owl/main.js": "// v2\n"}))
         self.assertIn("updated by itself: owl@shop", self.auto())
-        self.assertIn("v3", self.code())
+        self.assertIn("v2", self.code())
+
+    def test_on_an_install_from_before_the_catalogs_source_was_recorded_waits_for_one_update_by_the_owner(self):
+        """An install written before `market_source` and `market_ref` does not say which catalog and ref it came from
+        (no ref is recorded as null, not left out): the pass only offers it; the owner's "Update" records them, and the
+        next version is installed by the pass."""
+        for i, field in enumerate(("market_source", "market_ref")):
+            with self.subTest(field):
+                self.install()
+                with catalog.edit_settings(self.hub.cfg_path) as raw:
+                    self.assertEqual(raw["extensions"]["shop:owl"].pop(field),
+                                     {"market_source": self.src.bare, "market_ref": None}[field])
+                before = self.ext()
+                self.src.commit(cat(owl()), {"plugins/owl/main.js": f"// v{i}.2\n"})
+                self.left(before, self.auto())
+                self.install()
+                self.assertEqual((self.ext()["market_source"], self.ext()["market_ref"]), (self.src.bare, None))
+                self.src.commit(cat(owl()), {"plugins/owl/main.js": f"// v{i}.3\n"})
+                self.assertIn("updated by itself: owl@shop", self.auto())
+                self.assertIn(f"v{i}.3", self.code())
 
     def test_on_an_entry_moved_to_another_folder_is_left_to_the_owner(self):
         self.install()

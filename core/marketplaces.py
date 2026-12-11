@@ -701,16 +701,19 @@ def auto_update_of(cfg):
     return cfg.get("marketplaces_auto_update") is True
 
 
-def _unattended(rec, what, name, source, e, src):
+def _unattended(rec, what, name, source, ref, e, src):
     """An install the pass may update by itself: a plugin or a skill set entry installed from this catalog's entry
-    (`market`) while the catalog had the source it has now (`market_source`: another repo connected under the catalog's
-    name picks the commit, and an entry of the same outside url may pin someone else's commit, say of a pull request),
-    from the very source and subdir the entry has now (src: an entry moved to another repo or folder is new code from
-    elsewhere), not bound to it later (`bound`: it may stand on its author's head), not installed despite a revocation,
-    and not to a lower version (a rollback). A core module, an install from before catalogs or from before
-    `market_source` was written — the owner's word, as without the setting (the owner's next "Update" writes it)."""
+    (`market`) while the catalog had the source and ref it has now (`market_source`, `market_ref`: the catalog picks
+    the commit — another repo connected under the catalog's name, or the same one read by another ref, may pin
+    someone else's commit, say the head of a pull request, which GitHub serves by its sha), from the very source and
+    subdir the entry has now (src: an entry moved to another repo or folder is new code from elsewhere), not bound to it
+    later (`bound`: it may stand on its author's head), not installed despite a revocation, and not to a lower version
+    (a rollback). A core module, an install from before catalogs or from before `market_source` and `market_ref` were
+    written, one the core moved to the other official catalog (_retire, _follow) — the owner's word, as without the
+    setting (the owner's next "Update" writes them)."""
     return what in ("plugin", "skillset") and bool(rec) and rec.get("market") == name and not rec.get("bound") \
         and same(rec.get("market_source"), source) \
+        and "market_ref" in rec and (rec["market_ref"] or None) == (ref or None) \
         and not rec.get("revoked") and same(_installed_url(rec.get("source")), src["url"]) \
         and (rec.get("subdir") or None) == src.get("subdir") \
         and version_order(e.get("version"), rec.get("version")) != -1
@@ -788,7 +791,7 @@ def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None
                 cats = readable(state_dir, cfg) if cats is None else cats
                 if entry_for(state_dir, cfg, key, cats) != f"{e['name']}@{n}":
                     continue
-            if unattended and _unattended(rec, what, n, m["source"], e,
+            if unattended and _unattended(rec, what, n, m["source"], ref or m.get("ref"), e,
                                           marketplace.source_of(m["source"], got["commit"], e)):
                 if e["name"] in tried:   # a plugin with a page and skills is two rows of one install: tried once
                     continue

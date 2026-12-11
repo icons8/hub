@@ -183,6 +183,7 @@ class ClaudeCatalog(Base):
 
     def test_with_auto_update_on_the_hubs_pass_installs_a_new_text_and_leaves_a_new_hook_to_the_owner(self):
         self.install("tiles@geo")
+        self.assertEqual((self.sets()[0]["market_source"], self.sets()[0]["market_ref"]), (self.src.bare, None))
         with catalog.edit_settings(self.hub.cfg_path) as raw:
             raw["marketplaces_auto_update"] = True
         now = [10 ** 10]
