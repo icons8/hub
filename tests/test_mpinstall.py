@@ -791,6 +791,47 @@ class AutoUpdate(Base):
         self.assertIn("updated by itself: owl@shop", run())
         self.assertIn("v2", self.code())
 
+    def test_on_an_install_removed_or_changed_meanwhile_is_not_written(self):
+        """The pass picks entries from hub.json read once: the owner uninstalls the plugin (or switches it off) while
+        its code downloads, or right before the write — it is not installed anew, the change is not written over, and
+        no line offers it."""
+        real_fetch, real_clash = marketplace.fetch_code, mpinstall._clash
+
+        def gone(raw):
+            raw["extensions"].pop("shop:owl")
+
+        def off(raw):
+            raw["extensions"]["shop:owl"]["disabled"] = True
+
+        for where in ("download", "write"):
+            for change in (off, gone):
+                with self.subTest(where=where, change=change.__name__):
+                    self.install()
+                    old = self.ext()["commit"]
+                    self.src.commit(cat(owl()), {"plugins/owl/main.js": f"// {where} {change.__name__}\n"})
+                    once = []
+
+                    def meanwhile(real):
+                        def call(*a, **kw):
+                            if not once:
+                                once.append(1)
+                                with catalog.edit_settings(self.hub.cfg_path) as raw:
+                                    change(raw)
+                            return real(*a, **kw)
+                        return call
+                    patch = mock.patch.object(marketplace, "fetch_code", meanwhile(real_fetch)) if where == "download" \
+                        else mock.patch.object(mpinstall, "_clash", meanwhile(real_clash))
+                    with patch:
+                        text = self.auto()
+                    self.assertEqual(once, [1])
+                    self.assertNotIn("owl@shop", text)
+                    exts = self.hub.cfg().get("extensions") or {}
+                    if change is gone:
+                        self.assertNotIn("shop:owl", exts)
+                    else:
+                        self.assertEqual((exts["shop:owl"]["commit"], exts["shop:owl"]["disabled"]), (old, True))
+                    self.assertEqual(self.events, [])
+
     def test_on_one_entrys_failure_the_pass_goes_on_and_tries_each_install_once(self):
         """Any failure of one install is its line, the rest of the pass still runs; a plugin with a page and skills (two
         rows of one install) is downloaded and reported once, whatever the result."""

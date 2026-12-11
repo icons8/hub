@@ -59,6 +59,21 @@ class NeedsConsent(Error):
         self.wider, self.shown = wider, shown if shown is not None else [plugrights.shown(w) for w in wider]
 
 
+class Held(Error):
+    """An unattended update (install(was=...), the hub's catalog pass) left to the owner, nothing written. why:
+    "changed" — the installed record is gone or changed since the pass read it (the owner uninstalled it meanwhile)."""
+
+    def __init__(self, why):
+        super().__init__(why)
+        self.why = why
+
+
+def _unchanged(cfg, was):
+    """The installed record (what, key, record) the pass read is still there as it was."""
+    what, key, rec = was
+    return marketplaces._installation(cfg, what, key) == rec
+
+
 def github_of(url):
     """`owner/repo` of a GitHub address (https), otherwise None."""
     m = GH_URL.fullmatch(str(url or ""))
@@ -205,12 +220,14 @@ def _old_folder(state_dir, path):
 
 
 def install(state_dir, cfg_path, text, accept=False, despite_revoked=False, via="cli", events=None, restart=None,
-            preview=False, at=None):
+            preview=False, at=None, was=None):
     """Install a catalog entry or update it to the catalog's version -> lines. New rights without accept -
     NeedsConsent, nothing changes. preview - only the plugin's rights from the manifest at the catalog commit (as lines),
     before installing: the page shows them when the catalog did not name rights; hub.json is untouched. at - the catalog
     commit at which the owner looked at the entry (the page): the catalog has been updated since - a refusal, the rights
-    must be seen again."""
+    must be seen again. was - an unattended update (the hub's catalog pass): the installed record (what, key, record) it
+    starts from; gone or changed by the time of writing (checked again under the hub.json lock) - Held, nothing
+    written."""
     n, m, cat, e = find(state_dir, cfg_path, text)
     if at is not None and m.get("commit") != at:
         raise Error(i18n.t("core.mpinstall.err_catalog_moved", catalog=n, entry=e["name"]))
@@ -229,7 +246,7 @@ def install(state_dir, cfg_path, text, accept=False, despite_revoked=False, via=
         return _module(state_dir, cfg_path, n, m, e, accept, official)
     src = marketplace.source_of(m["source"], m["commit"], e)
     if e["type"] == "skillset":
-        return _skillset(state_dir, cfg_path, n, e, src, label, accept, official, via, events, preview)
+        return _skillset(state_dir, cfg_path, n, e, src, label, accept, official, via, events, preview, was)
     url, sub = src["url"], src.get("subdir")
     store = marketplace.plugins_store(state_dir)
     try:
@@ -261,6 +278,8 @@ def install(state_dir, cfg_path, text, accept=False, despite_revoked=False, via=
         give_up(Error(i18n.t("core.mpinstall.err_lied", label=label, lied="; ".join(lied))))
     cfg = catalog.read_settings(cfg_path)
     key, ext, sets = _records(cfg, url, sub, n, e["name"])
+    if was is not None and not _unchanged(cfg, was):
+        give_up(Held("changed"))
     if key is None:
         key = key_for(url, n, man["name"])   # for "./path" the url is the catalog's own address: the author is its owner
     if ext is None and not sets:   # first installation: executable things the catalog did not name are shown first
@@ -283,6 +302,8 @@ def install(state_dir, cfg_path, text, accept=False, despite_revoked=False, via=
         give_up(Error(clash))
     old = {}
     with catalog.edit_settings(cfg_path) as raw:
+        if was is not None and not _unchanged(raw, was):
+            raise Held("changed")
         exts = raw.get("extensions") if isinstance(raw.get("extensions"), dict) else {}
         k2, ext_now, sets_now = _records(raw, url, sub, n, e["name"])
         if k2 is not None and k2 != key:
@@ -360,7 +381,7 @@ def install(state_dir, cfg_path, text, accept=False, despite_revoked=False, via=
 
 
 
-def _skillset(state_dir, cfg_path, n, e, src, label, accept, official, via, events, preview):
+def _skillset(state_dir, cfg_path, n, e, src, label, accept, official, via, events, preview, was=None):
     """A skill set entry (a plugin of a Claude Code or Codex catalog) -> lines. Its folder only goes into the storage
     (marketplace.fetch_code name) and into `sets` as one plugin: {name: <catalog>, entry, plugin: true, path, source,
     subdir, commit, market, approved}; the session gets it as <entry>@<catalog> — the same id as in Claude Code and from
@@ -395,6 +416,8 @@ def _skillset(state_dir, cfg_path, n, e, src, label, accept, official, via, even
     cfg = catalog.read_settings(cfg_path)
     sets = cfg.get("sets") if isinstance(cfg.get("sets"), list) else []
     old = next((x for x in sets if mine(x)), None)
+    if was is not None and not _unchanged(cfg, was):
+        give_up(Held("changed"))
     other = next((x for x in sets if isinstance(x, dict) and x.get("name") == n and x.get("market")
                   and not (x.get("plugin") and x.get("market") == n)), None)
     if other:   # a whole set installed under this name from another catalog: the ids would mix
@@ -407,6 +430,8 @@ def _skillset(state_dir, cfg_path, n, e, src, label, accept, official, via, even
            **({"subdir": sub} if sub else {}), "commit": commit, "market": n, "approved": rights,
            **({"version": e["version"]} if e.get("version") else {}), **({"pinned_here": True} if not e["pinned"] else {})}
     with catalog.edit_settings(cfg_path) as raw:
+        if was is not None and not _unchanged(raw, was):
+            raise Held("changed")
         now = raw.get("sets") if isinstance(raw.get("sets"), list) else []
         # a set of the same name from `hub tools import set` stays: its other plugins are still in the catalog, and this
         # record comes after it, so <entry>@<catalog> is this one (catalog.build: the later set wins)
