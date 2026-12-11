@@ -138,6 +138,9 @@ final class LoopbackProxy {
     /// process taken meanwhile, its reload rode the WebView's kept connections onto channel connections dead without a
     /// word — its files never came, the list stayed a skeleton for good).
     func suspend() {
+        // the channel's new epoch first: a request that reads the count below as passed (forward's `began`) finds every
+        // channel connection of before not fitting (HubClient.fits), the pool's ones closed
+        client.drain(forever: false)
         lock.lock()
         let ls = listeners
         listeners = []
@@ -157,7 +160,6 @@ final class LoopbackProxy {
             Darwin.close(l)
         }
         for u in ending.values { u.close() }   // its read fails, its thread closes the WebView's socket on the way out
-        client.drain(forever: false)
         NSLog("HubProxy suspended: %d listeners closed, %d requests ended", ls.count, ending.count)
     }
 
@@ -410,6 +412,11 @@ final class LoopbackProxy {
         // the channel connection is this request's until its answer is read to the end; any other way out closes it
         var cur = up
         up = nil
+        // the backgrounds passed so far, read before the kept connection is judged: suspend() starts the channel's new
+        // epoch before it counts, so a request that sees its count sees a connection of before as not fitting
+        lock.lock()
+        let began = suspends
+        lock.unlock()
         // one kept from before the background or a new network, or idle past the pool's limit: its way may be gone
         // without a word — closed, the request goes on a connection of now
         if let held = cur, !client.fits(held) {
@@ -429,17 +436,18 @@ final class LoopbackProxy {
         // a whole snapshot). Any request ends when the app goes to the background (suspend). From its request on: a kept
         // connection may be dead before the head as well
         let stream = !files && target.hasPrefix("/api/stream")
-        lock.lock()
-        let began = suspends
-        lock.unlock()
-        func track(_ u: Upstream?) {
+        // -> false: a suspend() passed since the request began — it could not end this one (not on its way yet), and the
+        // request has nothing to go on after it; the WebView sees its connection end, as for the ones suspend() ended
+        func track(_ u: Upstream?) -> Bool {
             lock.lock()
-            if u == nil || suspends == began { flying[s.fd] = u }   // one suspend() already passed is not left for the next
-            lock.unlock()
+            defer { lock.unlock() }
+            guard u == nil || suspends == began else { return false }
+            flying[s.fd] = u
+            return true
         }
         defer {
             if stream { cur?.readFor = nil }
-            track(nil)
+            _ = track(nil)
         }
         var answer: HttpResponseHead
         var hubReader: Reader
@@ -454,7 +462,7 @@ final class LoopbackProxy {
                     reused = t.reused
                 }
                 if stream { cur!.readFor = Self.streamSilence }
-                track(cur)
+                guard track(cur) else { return false }   // the deferred close takes `cur` (keep is false)
                 if let big = req.stream {
                     try cur!.write(head)
                     while let block = try big.next() { try cur!.write(block) }   // a big body: as it is read, never held
