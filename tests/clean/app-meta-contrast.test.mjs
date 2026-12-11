@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-const css = fs.readFileSync(path.join(import.meta.dirname, "..", "..", "modules", "web", "static", "clean", "clean.css"), "utf8");
+const css = fs.readFileSync(path.join(import.meta.dirname, "..", "..", "modules", "web", "static", "clean", "clean.css"), "utf8").replace(/\r\n/g, "\n");   // a Windows checkout: CRLF
 const phone = (() => {
   const i = css.indexOf("@media (max-width: 760px) {\n  html.th-clean { --c-meta:");
   assert.ok(i >= 0, "the phone's block of the two tokens");

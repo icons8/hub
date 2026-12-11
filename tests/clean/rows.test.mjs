@@ -8,8 +8,8 @@ import { pathToFileURL } from "node:url";
 
 const DIR = path.join(import.meta.dirname, "..", "..", "modules", "web", "static", "clean");
 const { AGO, agoText, flat, sessionFor, detailOf, liveLine, lastAt, byRecent } = await import(pathToFileURL(path.join(DIR, "rows.js")).href);
-const css = fs.readFileSync(path.join(DIR, "clean.css"), "utf8");
-const js = fs.readFileSync(path.join(DIR, "clean.js"), "utf8");
+const css = fs.readFileSync(path.join(DIR, "clean.css"), "utf8").replace(/\r\n/g, "\n");   // a Windows checkout: CRLF
+const js = fs.readFileSync(path.join(DIR, "clean.js"), "utf8").replace(/\r\n/g, "\n");
 const NOW = 1_800_000_000;
 // the page's words come from the catalogs (web.clean.ago_*); here another language's, to see they are the ones used
 const WORDS = { now: "jetzt", m: (n) => `${n} Min.`, h: (n) => `${n} Std.`, d: (n) => `${n} T.` };
