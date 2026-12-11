@@ -12,8 +12,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   update the hub and the app — thanks: @kalimullin (PR #139)
 - Clean in the phone app: the list's head is two rows. The first has the hub's name with ▾ and the ☰; the second has the "All |
   Now" chips, as pills, and the account's limits at its right end. The chips keep their words and widths; when the limits do not
-  fit, the freest window gives way first and the busiest keeps its percent, and with two engines each one's line is fitted the
-  same way. The search field that is pulled down comes in between the two rows, and the loading placeholder draws the same
+  fit, the freest window gives way first and the busiest keeps its percent, and with two engines the one line holds both
+  (see the entry above). The search field that is pulled down comes in between the two rows, and the loading placeholder draws the same
   row. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #128)
 - The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
   chips under it. The list is headed by one row: the hub's name with ▾ (it opens the app's menu of hubs and "Add a hub", with
