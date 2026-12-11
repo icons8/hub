@@ -27876,6 +27876,47 @@ class TwoEngines(PageInChrome):
                 self.assertTrue(claude.startswith("Claude") and "40%" in claude and "12%" in claude, claude)
                 self.assertTrue(codex.startswith("Codex") and "63%" in codex, codex)   # used, as Claude's: not "37% left"
 
+    def test_in_the_phone_app_two_engines_limits_fit_the_chips_row_with_no_number_cut(self):
+        # review of #128: the app's chips row fitted only the one line; two engines' lines (one under the other) kept every window,
+        # so at 320 a number ran out of its line and at 390 with the text step 1.2 the lines touched the chips. Each engine's line
+        # drops its own windows now: no number cut, 8 clear of the chips, both lines inside the row, each engine keeps a percent
+        self.hub()
+        app = ("{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS) AgentsHubSwitch/1';"
+               " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }"
+               " window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };")
+        probe = ("JSON.stringify((() => { const bar = document.getElementById('active-bar').getBoundingClientRect(),"
+                 " chip = [...document.querySelectorAll('#active-bar > button')].pop().getBoundingClientRect(),"
+                 " lines = [...document.querySelectorAll('#hub-switch-end .clean-lim-eng')];"
+                 " const seen = (l) => [...l.querySelectorAll('.limseg, .limname, .limpct')].filter((e) => e.getClientRects().length);"
+                 " const left = Math.min(...lines.flatMap((l) => seen(l).map((e) => e.getBoundingClientRect().left)));"
+                 " return { lines: lines.length, cut: lines.map((l) => l.scrollWidth > l.clientWidth + 0.5),"
+                 " pct: lines.map((l) => [...l.querySelectorAll('.limpct')].filter((e) => e.getClientRects().length).map((e) => e.textContent)),"
+                 " outside: lines.map((l) => seen(l).some((e) => e.getBoundingClientRect().right > l.getBoundingClientRect().right + 0.5)),"
+                 " clear: left - chip.right, inrow: lines.every((l) => l.getBoundingClientRect().top >= bar.top - 2 && l.getBoundingClientRect().bottom <= bar.bottom + 2),"
+                 " apart: lines.length < 2 || lines[0].getBoundingClientRect().bottom <= lines[1].getBoundingClientRect().top + 0.5,"
+                 " right: Math.max(...lines.map((l) => l.getBoundingClientRect().right)) <= bar.right + 1,"
+                 " order: [...document.getElementById('active-bar').children].map((n) => n.id || n.tagName.toLowerCase()).join()"
+                 " === 'button,button,hub-switch-end', named: lines.every((l) => l.getAttribute('role') === 'link' && l.title.startsWith(l.dataset.engine === 'codex' ? 'Codex' : 'Claude')) }; })())")
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the head as pictures
+        for width, scale, counts in ((320, 1.2, False), (390, 1.2, False), (390, 1.0667, False), (360, 1.2, False),
+                                     (320, 1.3333, True), (390, 1.3333, True)):   # the last two: the widest chips (the largest text step, the counts on)
+            with self.subTest(width=width, scale=scale, counts=counts):
+                got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.textScale": str(scale),
+                                           **({"hub.opt.core:clean": json.dumps({"counts": True})} if counts else {})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": app},
+                                {"until": "document.querySelectorAll('#hub-switch-end .clean-lim-eng').length === 2", "ms": 8000},
+                                {"sleep": 600}, {"eval": probe},
+                                *([{"shot": os.path.join(shots, f"two-engines-{width}-{scale}.png"), "width": width, "height": 741,
+                                    "clip": [0, 40, width, 130], "scale": 2}] if shots else []))
+                self.assertTrue(got[5]["until"], got)
+                seen = json.loads(got[7]["eval"])
+                self.assertEqual((seen["lines"], seen["cut"], seen["outside"]), (2, [False, False], [False, False]), seen)
+                self.assertTrue(all(p for p in seen["pct"]), seen)   # each engine keeps a percent
+                self.assertGreaterEqual(seen["clear"], 8, seen)
+                self.assertTrue(seen["inrow"] and seen["apart"] and seen["right"], seen)
+                self.assertTrue(seen["order"] and seen["named"], seen)   # read after the chips, each link named by its engine (what a screen reader says in the group)
+
     def off_engine_limits(self, sleeping):
         """Codex turned off — with a session asleep on it, or with only its old reading left: the limits are the one line of a
         hub with one engine, in the height of main's: no line per engine, none for an engine that is off."""
@@ -29943,13 +29984,13 @@ class CleanTheme(PageInChrome):
         # the owner's tester (09.12): "I do not use the search, yet the block takes part of the screen all the time". In the phone app
         # Clean has no field on the list: a pull down from its top brings it in above the tabs (it follows the finger; let go past half and
         # it stays, short of it it goes back), a tap in it opens the search (the hub's name row steps aside, "Cancel" stands by the field,
-        # the tabs stay as two halves), "Cancel" puts the field away. The list is the tabs' and the rows' otherwise
+        # the tabs stay as they are), "Cancel" puts the field away. The list is the tabs' and the rows' otherwise
         st = {"eval": self.PULL}
         rest, mid, stays, opened, cancelled, short = self.pull_run(
             "clean", self.AS_APP_SWITCH, st, self.pull(56, hold=True), st, {"lift": 1}, {"until": "document.documentElement.classList.contains('find-pulled')", "ms": 3000}, st,
             {"tap": "#filter"}, {"sleep": 400}, st, {"tap": ".find-cancel"}, {"sleep": 400}, st, self.pull(30), {"sleep": 400}, st)[:6]
         self.assertEqual((rest["open"], rest["pulled"], rest["field"], rest["row"], rest["cancel"]), (False, False, False, 0, False), rest)
-        self.assertLessEqual(abs(rest["tabs"][0] - rest["tabs"][1]), 1, f"the tabs are not two equal halves: {rest}")
+        self.assertTrue(all(w > 0 for w in rest["tabs"]), rest)   # the chips of the list head, each as wide as its word
         self.assertEqual(rest["head"], 48, rest)
         # under the finger: the field is in, partly, and the list went down by as much as the row grew
         self.assertTrue(mid["field"] and 0 < mid["row"] < 44, mid)
@@ -29959,11 +30000,11 @@ class CleanTheme(PageInChrome):
         self.assertEqual((stays["pulled"], stays["open"], stays["field"], stays["row"], stays["cancel"]), (True, False, True, 44, False), stays)
         self.assertEqual(stays["list"] - rest["list"], 44, stays)
         self.assertEqual(stays["head"], 48, "the hub's name row stays while the field only waits")
-        self.assertLessEqual(abs(stays["tabs"][0] - stays["tabs"][1]), 1, stays)
+        self.assertEqual(stays["tabs"], rest["tabs"], stays)
         # the tap opens: the focus is in, "Cancel" is there, the hub's name row is gone and the tabs stay
         self.assertEqual((opened["open"], opened["focused"], opened["cancel"], opened["field"], opened["head"]), (True, True, True, True, 0), opened)
         self.assertEqual(opened["list"] - rest["list"], 44 - 48, opened)
-        self.assertLessEqual(abs(opened["tabs"][0] - opened["tabs"][1]), 1, opened)
+        self.assertEqual(opened["tabs"], rest["tabs"], opened)
         # "Cancel": all as at rest
         self.assertEqual((cancelled["open"], cancelled["pulled"], cancelled["field"], cancelled["row"], cancelled["cancel"], cancelled["head"], cancelled["focused"]),
                          (False, False, False, 0, False, 48, False), cancelled)
@@ -30707,58 +30748,66 @@ class CleanTheme(PageInChrome):
             tall, top = tops[what]
             self.assertEqual((tall, top - tops["no channel"][1]), (44, 48), tops)
 
-    def test_in_the_phone_app_the_limits_stand_in_the_hub_switchers_row_and_not_in_the_footer(self):
-        # the owner (10.12): the limits go up from the footer by ☰ into the "Hub ▾" row, on the right; with no row (a
-        # browser, an app without the channel) they stay in the footer. The name gives way to its ellipsis first: three
-        # windows at 100% at 320 do not run into "Hub ▾"
-        self.ev("account.limits", None, status="allowed",
-                windows={"five_hour": {"used": 1.0, "resets": time.time() + 3600},
-                         "seven_day": {"used": 1.0, "resets": time.time() + 3 * 86400},
-                         "seven_day_opus": {"used": 1.0, "resets": time.time() + 3 * 86400}})
-        probe = ("JSON.stringify((() => { const q = (s) => document.querySelectorAll(s).length, r = (s) => document.querySelector(s)?.getBoundingClientRect(),"
-                 " nm = document.querySelector('#hub-switch .nm'), chev = r('#hub-switch .hub-switch-chev'), end = r('#hub-switch-end .clean-lim');"
-                 " return { top: q('#hub-switch-end .clean-lim .limseg'), foot: q('.aside-foot .clean-lim .limseg'),"
-                 " apart: !end || !chev || chev.right <= end.left, inside: !end || end.right <= innerWidth,"
-                 " cut: !!nm && nm.scrollWidth > nm.clientWidth }; })())")
-        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
-        cases = (("the channel", 390, chan, {"top": 3, "foot": 0, "apart": True, "inside": True, "cut": False}),
-                 ("the channel, 320", 320, chan + " window.__hubAppName = 'The hub of the design team';",
-                  {"top": 3, "foot": 0, "apart": True, "inside": True, "cut": True}),
-                 ("no channel", 390, "", {"top": 0, "foot": 3, "apart": True, "inside": True, "cut": False}))
-        for what, width, script, want in cases:
-            with self.subTest(case=what):
-                got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
-                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
-                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + script},
-                                {"until": "document.querySelectorAll('.clean-lim .limseg').length === 3", "ms": 8000},
-                                {"sleep": 300}, {"eval": probe})
-                self.assertTrue(got[-3]["until"], got)
-                self.assertEqual(json.loads(got[-1]["eval"]), want, what)
+    # the list's head in the app (the layout, variant C): "Hub ▾" and ☰ in the first row; in the second the "All | Now" chips and the
+    # limits at its right end. The probe reads both rows' boxes
+    HEAD = ("JSON.stringify((() => { const r = (s) => document.querySelector(s)?.getBoundingClientRect(), q = (s) => document.querySelector(s),"
+            " nm = r('#hub-switch'), m = r('#navmenu'), bar = r('#active-bar'), a = r('#active-bar > button:nth-child(1)'),"
+            " n = r('#active-bar > button:nth-child(2)'), top = r('#hub-switch-row'), list = r('#list'),"
+            " paint = (v) => { const e = document.createElement('i'); e.style.color = v; document.body.append(e);"
+            " const c = getComputedStyle(e).color; e.remove(); return c; }, ink = paint('var(--c-t1)'), sec = paint('var(--c-t2)'),"
+            " shown = [...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0),"
+            " box = shown.map((s) => s.getBoundingClientRect()), last = box[box.length - 1];"
+            " return { rows: nm.bottom <= bar.top + 1 && m.bottom <= bar.top + 1, menu: m.right <= innerWidth && m.top < bar.top,"
+            " chips: [Math.round(a.height), Math.round(n.height), Math.round(n.left - a.right), Math.round(a.left - bar.left)],"
+            " ink: getComputedStyle(q('#active-bar > button:nth-child(1)')).backgroundColor === ink,"
+            " plain: getComputedStyle(q('#active-bar > button:nth-child(2)')).backgroundColor !== ink,"
+            " track: getComputedStyle(q('#active-bar')).backgroundColor === 'rgba(0, 0, 0, 0)',"
+            " limits: shown.map((s) => s.dataset.win), inrow: box.every((b) => b.top >= bar.top - 1 && b.bottom <= bar.bottom + 1),"
+            " beside: box.length === 0 || box[0].left >= n.right + 7.5, edge: !last || last.right <= bar.right + 1 && last.right >= bar.right - 1,"
+            " foot: document.querySelectorAll('.aside-foot .clean-lim .limseg').length,"
+            " apart: !!top && nm.left >= top.left && nm.right <= m.left,"
+            " cut: q('#hub-switch .nm').scrollWidth > q('#hub-switch .nm').clientWidth,"
+            " height: Math.round(list.top - top.top),"
+            " type: [q('#active-bar > button:nth-child(1)'), q('#hub-switch-end .limpct')].map((e) => Math.round(parseFloat(getComputedStyle(e).fontSize) * 10) / 10),"
+            " burger: [Math.round(q('#navmenu .icon').getBoundingClientRect().width), getComputedStyle(q('#navmenu')).color === sec] }; })())")
 
-    def test_in_a_narrow_hub_row_the_name_keeps_seven_characters_and_the_freest_windows_go_first(self):
-        # the owner's rule for a narrow "Hub ▾" row (10.12): the name keeps about 7 characters and "…" (a short one whole);
-        # the windows go one by one — the freest first, at an equal share the week stays before 5 h; one window that still
-        # does not fit shortens its label, and its percent never goes; 12 between the chevron and the limits. The ☰ at the
-        # row's end never goes (the owner's choice A, 10.12)
-        hour, days = time.time() + 3600, time.time() + 3 * 86400
-        probe = ("JSON.stringify((() => { const b = document.querySelector('#hub-switch'), nm = b.querySelector('.nm'),"
-                 " chev = b.querySelector('.hub-switch-chev').getBoundingClientRect(), end = document.querySelector('#hub-switch-end');"
-                 " const all = [...end.querySelectorAll('.clean-lim > .limseg:not(.limacc)')], wins = %s;"
-                 " const shown = all.filter((s) => s.offsetWidth > 0);"
-                 " const first = shown[0]?.getBoundingClientRect(), last = shown[shown.length - 1]?.getBoundingClientRect();"
-                 " const name = nm.textContent, c = nm.cloneNode(false); c.style.cssText = 'position: absolute; visibility: hidden';"
-                 " c.textContent = name.length > 8 ? name.slice(0, 7) + '\\u2026' : name; b.append(c); const least = c.getBoundingClientRect().width; c.remove();"
-                 " return { shown: shown.map((s) => wins[all.indexOf(s)]), labels: shown.map((s) => { const l = s.querySelector('.limname');"
-                 " return l.offsetWidth > 0 ? l.textContent : ''; }), pct: shown.every((s) => s.querySelector('.limpct').offsetWidth > 0),"
-                 " whole: name.length > 8 ? nm.scrollWidth > nm.clientWidth : nm.scrollWidth <= nm.clientWidth,"
-                 " seven: nm.getBoundingClientRect().width >= least - 1, gap: !!first && first.left - chev.right >= 11.5,"
-                 " inside: !!last && last.right <= innerWidth, menu: (() => { const m = document.getElementById('navmenu'), r = m.getBoundingClientRect();"
-                 " return m.parentElement.id === 'hub-switch-row' && r.width >= 44 && r.right <= innerWidth && !!last && last.right <= r.left; })() }; })())")
+    def head_run(self, width, script, *steps, scale=None):
+        """The list of the app with the channel at `width`, 741 high: the answer of HEAD after the steps, and the answers of the steps' evals."""
         chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        local = {"hub.theme": json.dumps({"id": "core:clean-light"}), **({"hub.textScale": str(scale)} if scale else {})}
+        got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"}, {"local": local},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan + script},
+                        {"until": "document.querySelectorAll('#hub-switch-end .clean-lim > .limseg').length >= 1", "ms": 8000}, {"sleep": 500},
+                        *steps, {"eval": self.HEAD})
+        self.assertTrue(got[5]["until"], got)
+        return json.loads(got[-1]["eval"]), [json.loads(g["eval"]) for g in got[7:-1] if "eval" in g]
+
+    def test_in_the_phone_app_the_list_head_is_the_name_and_menu_over_the_chips_and_the_limits(self):
+        # the owner's variant C (10.12, "only do not change the fonts"): the first row is "Hub ▾" and ☰, the second the chips —
+        # "All" filled with the text color, "Now" with the fill, 34 high and 8 apart, sides 14, no track — and the limits
+        # at its right end, 13.5 (the layout is drawn at the text step 1.2; at the default step the sizes follow the ratio); ☰ is 18 by 16 in the second-level gray (the designer's check, 10.12); the list starts 94 under
+        # the first row's top (the 48 and the 38 under it with its 8: the pills' 34 and 2 above and under). One hub and two are the
+        # same to the page (the app asks the number of hubs itself); the footer keeps no limits
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.48, "resets": hour}, "seven_day": {"used": 0.83, "resets": days}})
+        for what, script in (("one hub", " window.__hubAppHubs = 1;"), ("two hubs", " window.__hubAppHubs = 2;")):
+            with self.subTest(case=what):
+                got = self.head_run(390, script, scale=1.2)[0]
+                self.assertEqual(got, {"rows": True, "menu": True, "chips": [34, 34, 8, 0], "ink": True, "plain": True, "track": True,
+                                       "limits": ["five_hour", "seven_day"], "inrow": True, "beside": True, "edge": True, "foot": 0,
+                                       "apart": True, "cut": False, "height": 94, "type": [15.7, 13.5], "burger": [24, True]})
+        # the default step 1.0667: the same layout one ratio smaller (the pills 34 / 1.125, the text 14 and 12, no bigger font)
+        got = self.head_run(390, "", scale=1.0667)[0]
+        self.assertEqual((got["chips"], got["type"], got["height"], got["limits"]), ([30, 30, 8, 0], [14, 12], 90, ["five_hour", "seven_day"]), got)
+
+    def test_in_a_narrow_list_head_the_freest_window_goes_first_and_the_last_keeps_its_short_label(self):
+        # the owner's rule for 320 (the layout 1094:49706, 1094:49817, 1094:49901): the chips keep their width, the limits line
+        # drops windows one by one — the freest first, at an equal share the week stays before 5 h — and once one went the one left
+        # says "wk"; a window that still does not fit goes without a label, its percent never goes. The name has its row to itself
+        # and the ☰: a long one is cut by an ellipsis there
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
         long = " window.__hubAppName = 'The hub of the design team';"
-        order = ("five_hour", "seven_day", "seven_day_opus")
-        # in Russian, as the layout (its labels are the longest of the windows'); the core keeps a window it was once told
-        # of, so every case has all three
         cfg = os.path.join(self.state, "hub-ru.json")
         with open(cfg, "w") as f:
             json.dump({"update": {"enabled": False}, "language": "ru"}, f)
@@ -30769,35 +30818,195 @@ class CleanTheme(PageInChrome):
         i18n.use("ru")
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "i18n", "ru.json"), encoding="utf-8") as f:
             ru = json.load(f)
-        week, wk = ru["web.limits.short_week"], ru["web.limits.tiny_week"]
-        base = {"pct": True, "whole": True, "seven": True, "gap": True, "inside": True, "menu": True}
-        # the layout's frames at 320 with the ☰: three windows — "Hub ▾ · week 81% · ☰" (the freer two go); a long name —
-        # one window with the short label; the name goes under its 7 characters only after that
-        cases = (("three windows", "", 1.0667, {"five_hour": 0.64, "seven_day": 0.81, "seven_day_opus": 0.4},
-                  dict(base, shown=["seven_day"], labels=[week])),
-                 ("equal shares", "", 1.0667, {"five_hour": 0.5, "seven_day": 0.5, "seven_day_opus": 0.0},
-                  dict(base, shown=["seven_day"], labels=[week])),
-                 ("a long name, one window with a short label", long, 1.0667, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
-                  dict(base, shown=["seven_day"], labels=[wk])),
-                 ("the name under seven, once the limits gave all they could", long, 1.2,
-                  {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1}, dict(base, shown=["seven_day"], labels=[wk], seven=False)))
-        for what, name, scale, used, want in cases:
+        wk = ru["web.limits.tiny_week"]
+        labels = ("JSON.stringify([...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0)"
+                  ".map((s) => { const l = s.querySelector('.limname'); return [l.offsetWidth > 0 ? l.textContent : '', s.querySelector('.limpct').offsetWidth > 0]; }))")
+        # (the core keeps a window it was once told of, so every case has all three)
+        base = {"rows": True, "menu": True, "chips": [34, 34, 8, 0], "ink": True, "plain": True, "track": True, "inrow": True,
+                "beside": True, "edge": True, "foot": 0, "apart": True, "height": 94, "burger": [24, True]}
+        cases = (("two windows", "", 1.2, {"five_hour": 0.3, "seven_day": 0.81, "seven_day_opus": 0.2},
+                  dict(base, limits=["seven_day"], cut=False), [[wk, True]]),
+                 ("the busiest is the week at 100%, a long name", long, 1.2, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
+                  dict(base, limits=["seven_day"], cut=True), [[wk, True]]),
+                 ("equal shares: the week stays", "", 1.2, {"five_hour": 0.5, "seven_day": 0.5, "seven_day_opus": 0.0},
+                  dict(base, limits=["seven_day"], cut=False), [[wk, True]]),
+                 ("the text 133%: still one window, its percent kept", long, 1.3333, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
+                  dict(base, limits=["seven_day"], cut=True, chips=[38, 38, 8, 0], height=98), None))   # the pills grow with the step
+        for what, name, scale, used, want, shown in cases:
             with self.subTest(case=what):
                 self.ev("account.limits", None, status="allowed",
                         windows={k: {"used": u, "resets": hour if k == "five_hour" else days} for k, u in used.items()})
-                got = self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},
-                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.textScale": str(scale)}},
-                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan + name},
-                                {"until": f"document.querySelectorAll('#hub-switch-end .clean-lim > .limseg:not(.limacc)').length === {len(used)}", "ms": 8000},
-                                {"sleep": 400}, {"eval": probe % json.dumps([k for k in order if k in used])})
+                got, (seen,) = self.head_run(320, name, {"eval": labels}, scale=scale)
+                type_ = got.pop("type")   # the chips' text 14 and the limits' 12 at the default step, in the ratio of the chosen one
+                for t, w in zip(type_, (14, 12)):
+                    self.assertAlmostEqual(t / w, scale / 1.0667, delta=0.02, msg=type_)
+                self.assertEqual(got, want, what)
+                if shown:
+                    self.assertEqual(seen, shown, what)
+                else:
+                    self.assertTrue(all(pct for _, pct in seen), seen)   # the percent stays whatever the label does
+        # 390: both windows fit beside the chips, with the full labels
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.48, "resets": hour}, "seven_day": {"used": 0.83, "resets": days}})
+        got = self.head_run(390, "")[0]
+        self.assertEqual(got["limits"], ["five_hour", "seven_day"])
+
+    def test_in_the_phone_app_the_pulled_search_field_stands_between_the_name_and_the_chips(self):
+        # pulled in, the field stands under the first row and over the chips; the chips and the limits stay in their row
+        probe = ("JSON.stringify((() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), f = r('.search-row .search'),"
+                 " nm = r('#hub-switch'), bar = r('#active-bar'), end = document.getElementById('hub-switch-end');"
+                 " return { pulled: document.documentElement.classList.contains('find-pulled'),"
+                 " between: f.height > 0 && f.top >= nm.bottom - 1 && f.bottom <= bar.top + 1,"
+                 " limits: end.parentElement === document.getElementById('active-bar') && end.querySelectorAll('.limseg').length === 2 }; })())")
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.48, "resets": time.time() + 3600}, "seven_day": {"used": 0.83, "resets": time.time() + 3 * 86400}})
+        got = self.pull_run("clean", self.AS_APP_SWITCH, {"eval": "1"}, self.pull(56), {"until": "document.documentElement.classList.contains('find-pulled')", "ms": 3000},
+                            {"sleep": 400}, {"eval": probe})
+        self.assertEqual(got[-1], {"pulled": True, "between": True, "limits": True}, got)
+
+    def test_in_the_phone_app_the_limits_stand_in_the_chips_row_and_not_in_the_footer(self):
+        # the owner (10.12): the limits go up from the footer into the app's list head; with no head (a browser, an app without
+        # the channel) they stay in the footer. Three windows at 100% at 320 and a long name do not run into one another
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 1.0, "resets": time.time() + 3600},
+                         "seven_day": {"used": 1.0, "resets": time.time() + 3 * 86400},
+                         "seven_day_opus": {"used": 1.0, "resets": time.time() + 3 * 86400}})
+        probe = ("JSON.stringify((() => { const q = (s) => document.querySelectorAll(s).length, bar = document.getElementById('active-bar'),"
+                 " end = document.getElementById('hub-switch-end'), nm = document.querySelector('#hub-switch .nm');"
+                 " return { top: q('#hub-switch-end .clean-lim .limseg'), foot: q('.aside-foot .clean-lim .limseg'),"
+                 " place: !end ? 'none' : end.parentElement === bar ? 'chips' : 'name',"
+                 " cut: !!nm && nm.scrollWidth > nm.clientWidth }; })())")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        cases = (("the channel", 390, chan, {"top": 3, "foot": 0, "place": "chips", "cut": False}),
+                 ("the channel, 320", 320, chan + " window.__hubAppName = 'The hub of the design team';",
+                  {"top": 3, "foot": 0, "place": "chips", "cut": True}),
+                 ("no channel", 390, "", {"top": 0, "foot": 3, "place": "none", "cut": False}))
+        for what, width, script, want in cases:
+            with self.subTest(case=what):
+                got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + script},
+                                {"until": "document.querySelectorAll('.clean-lim .limseg').length === 3", "ms": 8000},
+                                {"sleep": 300}, {"eval": probe})
                 self.assertTrue(got[-3]["until"], got)
                 self.assertEqual(json.loads(got[-1]["eval"]), want, what)
 
-    def test_in_a_right_to_left_hub_row_the_limits_and_the_name_mirror_with_no_room_lost(self):
-        # the review of the narrow row: the row's end had physical margins and the name's free room was measured left to
-        # right, so in Arabic the ☰ stuck to the edge and the name was cut 12 px shorter than its room. Mirrored: ☰ 12 from
-        # the row's left edge (as from its right one in a left-to-right page), then the limits, 12 to the chevron, the name
-        # on the right, cut right at its room
+    def test_in_the_phone_app_the_chips_with_counts_leave_the_busiest_window_its_percent(self):
+        # review of #128: "Counts in the list" on and the text step 1.4 make the chips wide — the percent of the window that stays
+        # is on the screen all the same (not cut off the line's end, not hidden), its label goes first
+        cfg = os.path.join(self.state, "hub-ru.json")   # Russian: the widest words on the chips
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": False}, "language": "ru"}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(i18n.use, i18n.current())
+        i18n.use("ru")
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.62, "resets": hour}, "seven_day": {"used": 0.97, "resets": days},
+                         "seven_day_opus": {"used": 0.4, "resets": days}})
+        for i in range(120):   # "All 123": the widest badge of the chips
+            self.ev("session.requested", f"c{i}", cwd=f"/srv/x/c{i}", session_id=f"s-c{i}", channel="cli", owner=True)
+            self.ev("session.started", f"c{i}", session_id=f"s-c{i}")
+        self.settle()
+        probe = ("JSON.stringify((() => { const end = document.getElementById('hub-switch-end'), line = end.querySelector('.clean-lim'),"
+                 " bar = document.getElementById('active-bar').getBoundingClientRect(), chip = [...document.querySelectorAll('#active-bar > button')].pop().getBoundingClientRect(),"
+                 " pct = [...line.querySelectorAll('.limpct')].filter((e) => e.getClientRects().length);"
+                 " return { badges: document.querySelectorAll('#active-bar .c-n').length, pct: pct.map((e) => e.textContent),"
+                 " cut: line.scrollWidth > line.clientWidth + 0.5, inside: pct.every((e) => e.getBoundingClientRect().right <= line.getBoundingClientRect().right + 0.5"
+                 " && e.getBoundingClientRect().left >= chip.right + 7.5), edge: line.getBoundingClientRect().right <= bar.right + 1 }; })())")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        for width, scale in ((320, 1.3333), (320, 1.2), (360, 1.3333)):
+            with self.subTest(width=width, scale=scale):
+                got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.textScale": str(scale),
+                                           "hub.opt.core:clean": json.dumps({"counts": True})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan},
+                                {"until": "document.querySelectorAll('#hub-switch-end .clean-lim > .limseg').length >= 1 && document.querySelectorAll('#active-bar .c-n').length === 2", "ms": 8000},
+                                {"sleep": 600}, {"eval": probe})
+                self.assertTrue(got[5]["until"], got)
+                seen = json.loads(got[-1]["eval"])
+                self.assertEqual((seen["badges"], seen["cut"], seen["inside"], seen["edge"]), (2, False, True, True), seen)
+                self.assertTrue(seen["pct"], seen)   # at least one percent is on the screen
+
+    def test_in_the_phone_app_the_count_on_a_chip_reads_on_the_chip_pressed_or_not_in_both_looks(self):
+        # review of #128: "Counts in the list" on, the pressed chip is filled with --c-t1 and the number in it was --c-t1 too: dark on dark
+        # in light, light on light in dark. The number is read against what is under it — the page, the chip's fill, the plate of the
+        # badge, in that order — and must keep 4.5:1 on both chips of both looks, at the widest chips
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        probe = ("JSON.stringify((() => {"
+                 " const num = (s) => s.match(/[\\d.]+/g).map(Number), rgba = (s) => { const v = num(s); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };"
+                 " const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };"
+                 " const lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);"
+                 " const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);"
+                 " return [...document.querySelectorAll('#active-bar > button')].map((b) => { const n = b.querySelector('.c-n');"
+                 " const layers = []; for (let e = n; e; e = e.parentElement) { layers.push(rgba(getComputedStyle(e).backgroundColor)); if (layers[layers.length - 1][3] === 1) break; }"
+                 " let under = layers.pop() || [255, 255, 255, 1]; while (layers.length) under = over(layers.pop(), under);"
+                 " const text = rgba(getComputedStyle(n).color), seen = over(text, under), a = lum(seen) + 0.05, c = lum(under) + 0.05;"
+                 " return [b.getAttribute('aria-pressed'), Math.round(Math.max(a, c) / Math.min(a, c) * 100) / 100]; }); })())")
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the chips as pictures
+        for look, scheme in (("core:clean-light", "light"), ("core:clean-dark", "dark")):
+            with self.subTest(look=look):
+                got = self.page({"size": [320, 741], "scheme": scheme}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": look}), "hub.textScale": "1.3333", "hub.opt.core:clean": json.dumps({"counts": True})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan},
+                                {"until": "document.querySelectorAll('#active-bar .c-n').length === 2", "ms": 8000}, {"sleep": 500}, {"eval": probe},
+                                *([{"shot": os.path.join(shots, f"chip-count-{scheme}.png"), "width": 320, "height": 741, "clip": [0, 40, 320, 150], "scale": 3}] if shots else []))
+                self.assertTrue(got[5]["until"], got)
+                chips = json.loads(got[7]["eval"])
+                self.assertEqual([p for p, _ in chips], ["true", "false"], chips)   # one pressed, one not
+                for pressed, ratio in chips:
+                    self.assertGreaterEqual(ratio, 4.5, f"{look}: the number on the {'pressed' if pressed == 'true' else 'plain'} chip: {chips}")
+
+    def test_in_the_phone_app_a_pull_down_or_a_swipe_up_that_starts_on_the_limits_works_as_on_the_chips(self):
+        # review of #128: the limits stand inside the chips' row now, so the gesture that starts on the row (a swipe up that puts the
+        # pulled-in field away) starts on them as well; a pull down brings the field in wherever it starts on the list's top
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.48, "resets": hour}, "seven_day": {"used": 0.83, "resets": days}})
+        st = {"eval": self.PULL}
+        for what, x in (("the chips", 40), ("the limits", 330)):
+            with self.subTest(start=what):
+                rest, pulled, away = self.pull_run(
+                    "clean", self.AS_APP_SWITCH, {"until": "!!document.querySelector('#hub-switch-end .clean-lim .limseg')", "ms": 6000}, st,
+                    {"swipe": [x, 124, x, 180]}, {"sleep": 500}, st,
+                    {"swipe": [x, 168, x, 100]}, {"sleep": 500}, st)[:3]
+                self.assertEqual((rest["pulled"], rest["row"]), (False, 0), rest)
+                self.assertEqual((pulled["pulled"], pulled["row"]), (True, 44), f"a pull down from {what}: {pulled}")
+                self.assertEqual((away["pulled"], away["row"], away["list"]), (False, 0, rest["list"]), f"a swipe up from {what}: {away}")
+
+    def test_when_the_page_leaves_the_apps_head_the_limits_are_back_in_the_footer_at_once(self):
+        # review of #128: the limits' place is taken off with the head; the footer shows them in the same redraw, not at the next snapshot
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.48, "resets": hour}, "seven_day": {"used": 0.83, "resets": days}})
+        probe = ("JSON.stringify({ end: !!document.getElementById('hub-switch-end'), top: document.querySelectorAll('#hub-switch-end .limseg').length,"
+                 " foot: document.querySelectorAll('.aside-foot .clean-lim .limseg').length })")
+        got = self.pull_run("clean", self.AS_APP_SWITCH, {"until": "!!document.querySelector('#hub-switch-end .clean-lim .limseg')", "ms": 6000}, {"eval": probe},
+                            {"eval": "(() => { delete window.webkit; window.dispatchEvent(new Event('hub-redraw')); return 1; })()"}, {"eval": probe})
+        self.assertEqual(got, [{"end": True, "top": 2, "foot": 0}, {"end": False, "top": 0, "foot": 2}])
+
+    def test_the_chips_words_fit_the_limits_again_only_when_a_width_moved(self):
+        # review of #128: the core writes the chips' words on each redraw and Clean takes the numbers off again; the limits' fit is not
+        # made for that when no width moved (fit takes the lines' windows once per fit — counted here)
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.48, "resets": time.time() + 3600}})
+        count = ("{ window.__fits = 0; const q = Element.prototype.querySelectorAll; Element.prototype.querySelectorAll = function (s) {"
+                 " if (s === ':scope > .limseg[data-win]') window.__fits++; return q.call(this, s); }; }")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        words = ("(() => { const b = document.querySelector('#active-bar > button'); const t = b.textContent; window.__fits = 0;"
+                 " b.textContent = t + ' 3'; return t; })()")
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan + count},
+                        {"until": "document.querySelectorAll('#hub-switch-end .clean-lim > .limseg').length >= 1", "ms": 8000}, {"sleep": 800},
+                        {"eval": words}, {"sleep": 600},
+                        {"eval": "JSON.stringify([window.__fits, document.querySelector('#active-bar > button').textContent.trim()])"})
+        fits, word = json.loads(got[-1]["eval"])
+        self.assertEqual(fits, 0, "the limits were fitted for words that took the same room")
+        self.assertEqual(word, got[-3]["eval"], "the number was not taken off")
+
+    def test_in_a_right_to_left_list_head_the_rows_mirror(self):
+        # mirrored: ☰ 10 from the row's left edge (as from its right one in a left-to-right page), the chips at the right edge in
+        # the second row and the limits at its left end
         cfg = os.path.join(self.state, "hub-ar.json")
         with open(cfg, "w") as f:
             json.dump({"update": {"enabled": False}, "language": "ar"}, f)
@@ -30809,13 +31018,13 @@ class CleanTheme(PageInChrome):
         self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.3, "resets": time.time() + 3600},
                 "seven_day": {"used": 1.0, "resets": time.time() + 3 * 86400}})
         probe = ("JSON.stringify((() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), m = r('#navmenu'),"
-                 " chev = r('#hub-switch .hub-switch-chev'), nm = document.querySelector('#hub-switch .nm'), n = nm.getBoundingClientRect(),"
+                 " row = r('#hub-switch-row'), bar = r('#active-bar'), a = r('#active-bar > button:nth-child(1)'),"
+                 " n = r('#active-bar > button:nth-child(2)'), nm = r('#hub-switch'),"
                  " shown = [...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0).map((s) => s.getBoundingClientRect());"
-                 " const lo = Math.min(...shown.map((s) => s.left)), hi = Math.max(...shown.map((s) => s.right));"
+                 " const hi = Math.max(...shown.map((s) => s.right));"
                  " return { rtl: getComputedStyle(document.getElementById('hub-switch-row')).direction === 'rtl',"
-                 " menu: Math.abs(m.left - r('#hub-switch-row').left - 12) <= 1,"
-                 " order: m.right <= lo && hi <= chev.left && chev.right <= n.left + 1, gap: chev.left - hi >= 11.5 && chev.left - hi <= 30,"
-                 " cut: nm.scrollWidth > nm.clientWidth, inside: n.right <= innerWidth }; })())")
+                 " menu: Math.abs(m.left - row.left - 10) <= 1, name: nm.right <= row.right + 1 && nm.left >= m.right,"
+                 " chips: Math.abs(a.right - bar.right) <= 1 && n.right <= a.left - 7.5, limits: hi <= n.left - 7.5 && shown.length > 0 }; })())")
         chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
         got = self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},
                         {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
@@ -30824,7 +31033,7 @@ class CleanTheme(PageInChrome):
                         {"until": "document.querySelectorAll('#hub-switch-end .limseg').length >= 2", "ms": 8000}, {"sleep": 600},
                         {"eval": probe})
         self.assertTrue(got[-3]["until"], got)
-        self.assertEqual(json.loads(got[-1]["eval"]), {"rtl": True, "menu": True, "order": True, "gap": True, "cut": True, "inside": True})
+        self.assertEqual(json.loads(got[-1]["eval"]), {"rtl": True, "menu": True, "name": True, "chips": True, "limits": True})
 
     def test_in_the_phone_app_the_menu_button_stands_in_the_hub_row_and_opens_a_sheet(self):
         # the owner's choice A (10.12): in the app with the channel the ☰ stands at the "Hub ▾" row's end, after the limits,
@@ -32067,6 +32276,34 @@ class CleanTheme(PageInChrome):
             time.sleep(seconds)
             return original(h)
         return mock.patch.object(cls, "stream", delayed)
+
+    def test_in_the_phone_app_the_limits_plate_stands_in_the_chips_row_and_the_limits_come_to_its_place(self):
+        # the app that switches hubs (html.app-switch) heads its list with the chips' row and the limits at its right end: until the
+        # first snapshot the plate of the limits stands there (not in the footer, which that head leaves empty) and the live limits then
+        # take its place; without the channel the plate stays in the footer (the test below)
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.48, "resets": time.time() + 3600}, "seven_day": {"used": 0.83, "resets": time.time() + 3 * 86400}})
+        plate = ("JSON.stringify((() => { const p = document.querySelector('.sk-tabs > .sk-lim'), f = document.getElementById('sk-lim'),"
+                 " bar = document.querySelector('.sk-tabs').getBoundingClientRect(), r = p.getBoundingClientRect(), b = [...document.querySelectorAll('.sk-tabs > button')].map((x) => x.getBoundingClientRect());"
+                 " return { shown: getComputedStyle(p).display !== 'none', foot: getComputedStyle(f).display !== 'none', inside: r.top >= bar.top && r.bottom <= bar.bottom,"
+                 " right: Math.round(r.right), after: r.left >= b[1].right, chip: Math.round(b[0].height) }; })())")
+        live = ("JSON.stringify((() => { const l = document.querySelector('#active-bar .clean-lim').getBoundingClientRect();"
+                " return { right: Math.round(l.right), plate: !!document.querySelector('.sk-lim'), chip: Math.round(document.querySelector('#active-bar > button').getBoundingClientRect().height) }; })())")
+        ua = "{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS) AgentsHubSwitch/1';" \
+             " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }; " + self.CHAN
+        with self.sk_stream_held():
+            got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                            {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                            {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": ua},
+                            {"until": "!!document.querySelector('.sk-tabs')", "ms": 8000}, {"sleep": 450}, {"eval": plate},
+                            {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 15000}, {"sleep": 700},
+                            {"until": "!!document.querySelector('#active-bar .clean-lim .limseg')", "ms": 8000}, {"eval": live}, {"touch": False})
+        early = json.loads(got[7]["eval"])
+        late = json.loads(got[-2]["eval"])
+        self.assertEqual((early["shown"], early["foot"], early["inside"], early["after"]), (True, False, True, True), early)
+        self.assertEqual(early["chip"], late["chip"], (early, late))   # the chips are the head's own from the first frame
+        self.assertLessEqual(abs(early["right"] - late["right"]), 1, (early, late))   # the live line ends where the plate did
+        self.assertFalse(late["plate"], "the plates left in the page after the first snapshot")
 
     def test_the_phone_list_shows_plates_after_300_ms_and_swaps_to_the_rows_without_a_shift(self):
         # until the first snapshot the list is plates (a heading, rows 64 high, the limits), not an
