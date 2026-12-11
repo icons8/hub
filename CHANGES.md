@@ -50,6 +50,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   earlier and it returns. The "‹" button and Android's system back gesture make the same motion; with "reduce motion"
   nothing moves and the back is immediate. A browser and a computer are unchanged. The page part works after updating the
   hub; the app part comes with the app's next store build — thanks: @kalimullin (PR #123)
+- The Hub app, "back" from the other screens: the schedule, the updates, a linked hub's page, the skills of a session and a
+  plugin's view go back with the same motion as a chat — the screen follows the finger and the one it came from lies under
+  it. A plugin's "close" button (`ctx.close()`) makes the motion too, with no change in the plugin. A pull that does not go
+  leaves the screen as it was: the text typed in a plugin's view and its scroll stay, and the view is not opened again. A
+  plugin's view has no strip at the edge, so what a plugin puts there keeps its taps and scrolls; Android's system back
+  follows the finger on it, on iPhone "‹" makes the motion without a finger. A browser and a computer are unchanged. The
+  page part works after updating the hub; the app part comes with the app's next store build — thanks: @kalimullin (PR #126)
 - Settings → Secrets, the window of a secret: the login, the password and the fields of your own are boxes with a border and
   room inside, and their "…" stands beside the field. Before, a field had neither, so an empty one was not seen and what a
   browser draws in or around a password field (a show-password button, a fill, a focus ring) sat on the text. Classic and
