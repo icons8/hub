@@ -339,8 +339,9 @@ export default function register(hub, core = {}) {
       for (const av of document.querySelectorAll("main > .head h2 .head-av")) {
         const who = av.closest("h2").title, d = who ? directionOf(who, dirs) : null;
         if (!who) continue;
-        putTile(av, dirTile(d, who));
-        if (av.classList.contains("kit-img")) setKit(av, d ? dirFace(d) : characterFor(who)); else putFace(av, d ? dirFace(d) : characterFor(who));
+        putTile(av, dirTile(d, who), d);
+        const url = d ? "" : characterFor(who);   // a direction is a tile, never a head
+        if (av.classList.contains("kit-img")) setKit(av, url); else putFace(av, url);
       }
     }
     // "task of hub-dev" in the header: the glyph in the chip is the character of the session that raised this one, in colour, as the

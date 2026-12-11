@@ -268,13 +268,13 @@ const byline = (who) => {
   return node("div", { querySelector: (q) => (q === ":scope > b" ? b : null) });
 };
 
-async function scene({ sessions, rows, bylines = [], avs = [], replies = [], marks = [], hubRow = null, avatars = true, directions = ["roadmap"] }) {
-  const cls = new Set(["th-clean"]);
+async function scene({ sessions, rows, bylines = [], avs = [], replies = [], marks = [], heads = [], inApp = false, hubRow = null, avatars = true, directions = ["roadmap"] }) {
+  const cls = new Set(inApp ? ["th-clean", "in-app"] : ["th-clean"]);
   const root = node("html", { classList: { contains: (c) => cls.has(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)), add: (c) => cls.add(c), remove: (c) => cls.delete(c) } });
   const doc = {
     documentElement: root, body: node("body"), activeElement: null, readyState: "complete", head: node("head"),
     querySelector: (q) => (q === "#list .sgroup.bare .srow" ? hubRow : null),
-    querySelectorAll: (q) => (q === "#list .srow:not(.nav, .queued)" ? rows : q === ".byline:not([data-clean])" ? bylines.filter((b) => !("clean" in b.dataset)) : q === ".byline .av" ? avs : q === ".row > .b > .reply-box[data-clean]" ? replies : q === ".gpop.menu .gi-m" ? marks : []),
+    querySelectorAll: (q) => (q === "#list .srow:not(.nav, .queued)" ? rows : q === ".byline:not([data-clean])" ? bylines.filter((b) => !("clean" in b.dataset)) : q === ".byline .av" ? avs : q === ".row > .b > .reply-box[data-clean]" ? replies : q === ".gpop.menu .gi-m" ? marks : q === "main > .head h2 .head-av" ? heads : []),
     getElementById: () => null, createElement: (x) => node(x), addEventListener() {},
   };
   Object.assign(globalThis, {
@@ -925,4 +925,19 @@ test("a direction's menu mark is not a head; a session's is", async () => {
   await scene({ sessions: [{ name: "hub", kind: "hub" }, { name: "stats", backlog: true, own_icon: "\u{1F4CA}" }, { name: "writer", own_icon: "\u{1F4CA}" }], rows: [], marks: [dirM, sesM], directions: ["stats"] });
   assert.equal(av(dirM), undefined);
   assert.ok(av(sesM));
+});
+
+test("the phone app's chat head: a direction is a tile with its emoji's icon, not a head; a session keeps its head", async () => {
+  const head = (name) => node("span", { closest: (q) => (q === "h2" ? { title: name } : null) });
+  const dirH = head("stats"), sesH = head("writer"), bareH = head("roadmap");
+  const sessions = [{ name: "hub", kind: "hub" }, { name: "stats", backlog: true, own_icon: "\u{1F4CA}" }, { name: "roadmap", backlog: true },
+    { name: "writer", role: "agent", own_icon: "\u{1F3A8}" }];
+  await scene({ sessions, rows: [], heads: [dirH, sesH, bareH], inApp: true, directions: ["stats", "roadmap"] });
+  assert.equal(dirH.dataset.cleanDir, "1", "a direction's name capsule: the tile");
+  assert.equal(dirH.style.props["--clean-ic"], 'url("/static/clean/i/usage.svg")', "…with the icon its emoji stands for");
+  assert.equal(av(dirH), undefined, "…and no head");
+  assert.equal(bareH.dataset.cleanDir, "1");
+  assert.equal(bareH.style.props["--clean-ic"], undefined, "no emoji: the compass");
+  assert.equal(sesH.dataset.cleanDir, undefined);
+  assert.ok(av(sesH), "a session: the head of its icon");
 });
