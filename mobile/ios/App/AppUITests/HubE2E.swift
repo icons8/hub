@@ -184,15 +184,20 @@ final class HubE2E: XCTestCase {
     /// A tester on a slow network (11.12): back in the list and into the hub again went "Connecting…", "Loading the hub…"
     /// every time — the window was destroyed with its page. It lives on hidden now: back into it, the page is there at
     /// once, no loading screen (the orchestrator counts the stand's hellos: one, the start's)
-    func test3bBackIntoTheHubAgain() {
+    func test3bBackIntoTheHubAgain() throws {
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        let hellos = { ((try? String(contentsOfFile: "\(dir)/requests.log", encoding: .utf8)) ?? "")
+            .components(separatedBy: "/api/app/hello").count }
         launch()
         openHub()
         XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
         back()
+        let before = hellos()
         let t0 = Date()
         openHub()
-        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 3), "the page at once")
+        XCTAssertTrue(hubShown(3), "the page at once, where it was left")
         print("HUBE2E back into the hub: \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
+        XCTAssertEqual(hellos(), before, "no hello: the window was there")
         let loading = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Loading the hub", "Connecting")
         XCTAssertFalse(app.descendants(matching: .any).matching(loading).firstMatch.exists, "no loading screen")
         shot("back-into-hub")
