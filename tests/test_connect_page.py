@@ -102,6 +102,53 @@ class Page(unittest.TestCase):
         self.assertTrue(h["name"])
         self.assertEqual(h["waits"], 0)   # the app's icon says what the page's tab says: no question waits
 
+    def test_a_hub_with_a_password_asks_the_phone_to_sign_in_first(self):
+        # the contract the phone app reads (mobile Hello): 401 {code: "signin"} — not a break, the window shows the hub's
+        # own form at "/"; signed in there (the cookie the app's proxy keeps), hello and the push register answer
+        from core import pagepass
+        with mock.patch.object(pagepass, "ROUNDS", 1000):
+            pagepass.set_password("correct horse 1")
+        status, h = self.phone("/api/app/hello")
+        self.assertEqual((status, h.get("code")), (401, "signin"), h)
+        status, _ = self.phone("/api/push/register", body={"token": "fcm:APA91b", "platform": "fcm", "mode": "asks"})
+        self.assertEqual(status, 401)
+        status, page = self.phone("/")
+        self.assertEqual(status, 200)
+        self.assertIn(b'action="/signin"', page)
+        self.assertIn(b'type="password"', page)
+        status, head = self.signin("wrong password")
+        self.assertEqual(status, 401)   # the form again, with what was wrong
+        status, head = self.signin("correct horse 1")
+        self.assertEqual(status, 303, head)
+        cookie = [x.split(":", 1)[1].strip().split(";")[0] for x in head.split("\r\n")
+                  if x.lower().startswith("set-cookie:")]
+        self.assertEqual(len(cookie), 1, head)
+        status, h = self.phone("/api/app/hello", headers=f"Cookie: {cookie[0]}\r\n")
+        self.assertEqual((status, h["v"]), (200, 1))
+        status, got = self.phone("/api/push/register", headers=f"Cookie: {cookie[0]}\r\n",
+                                 body={"token": "fcm:APA91b", "platform": "fcm", "mode": "asks"})
+        self.assertEqual(status, 200, got)
+
+    def signin(self, password):
+        """the hub's form sent through the channel, as the app's proxy carries it: (status, the head)"""
+        a, b = socket.socketpair()
+        b.settimeout(20)
+        self.server.process_request(b, ("connect:" + self.dev, 0))
+        data = urllib.parse.urlencode({"password": password}).encode()
+        a.sendall(f"POST /signin HTTP/1.1\r\nHost: {self.route}.s1.connect.example.test\r\n"
+                  f"Content-Type: application/x-www-form-urlencoded\r\nContent-Length: {len(data)}\r\n"
+                  f"Connection: close\r\n\r\n".encode() + data)
+        a.settimeout(20)
+        out = b""
+        while True:
+            c = a.recv(65536)
+            if not c:
+                break
+            out += c
+        a.close()
+        head = out.partition(b"\r\n\r\n")[0].decode()
+        return int(head.split(" ")[1]), head
+
     def test_hello_says_how_many_questions_wait_not_how_many_notices_are_open(self):
         sessions = [{"name": "a", "status": "waiting", "pending": [{"request_id": "1"}],
                      "requests": [{"state": "needs-owner", "tool": "t"}, {"state": "allowed", "tool": "u"}]},
