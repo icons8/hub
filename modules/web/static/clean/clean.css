@@ -3783,7 +3783,6 @@ html.th-clean.in-app {
   html.th-clean.in-app main > .head > .head-name > h2 { font: 600 calc(17px * var(--c-rel) / 1.125)/normal var(--font); }
   html.th-clean.in-app main > .head > .head-name > .head-sub > .pill:not(.chip) { padding: 0; background: none; color: var(--c-t2);
     font: 400 calc(12px * var(--c-rel) / 1.125)/normal var(--font); }
-  html.th-clean.in-app main > .head > .head-name > .head-sub > .pill:not(.chip):is([data-s="busy"], [data-s="starting"]) { color: var(--c-busy); }
   html.th-clean.in-app main > .head > .head-name > .head-sub > .pill:not(.chip):is([data-s="dialog"], [data-s="failed"]) { color: var(--destructive); }
   /* the actions are one capsule of 88 × 44: the magnifier's button is the glass and is as wide as both, the "More" button lies over its second half */
   html.th-clean.in-app main > .head:has(> .head-name) > .fs-lupa.btn { box-sizing: border-box; width: 88px; height: 44px; padding: 0; padding-inline-end: 44px; border-radius: 22px; color: var(--c-t1); }

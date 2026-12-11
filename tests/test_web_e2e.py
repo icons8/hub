@@ -29568,6 +29568,7 @@ class CleanTheme(PageInChrome):
                 " return { w: innerWidth, back: pick('main > .head > .back'), name: pick('main > .head > .head-name'), stop: pick('main > .head > .stop-turn'),"
                 " lupa: pick('main > .head > .fs-lupa'), more: pick('main > .head > .menu-wrap'), head: box(q('main > .head')),"
                 " pad: getComputedStyle(q('main > .head > .head-name')).paddingInlineStart, av: !!q('main > .head .head-av'),"
+                " status: getComputedStyle(q('main > .head > .head-name .pill')).color,"
                 " said: stop ? [stop.textContent.trim(), stop.title] : null, first: rows.length ? box(rows[0]) : null }; })())")
 
     def test_in_the_phone_app_the_head_is_one_row_stop_takes_the_magnifiers_place_and_the_name_never_covers_the_first_message(self):
@@ -29606,6 +29607,7 @@ class CleanTheme(PageInChrome):
                     self.assertGreaterEqual(r["name"][0] - r["back"][2], 4, r)
                     if busy:   # the words stay for a screen reader (font-size 0 hides them, not the node)
                         self.assertTrue(r["said"][0] and r["said"][1], r)
+                    self.assertEqual(r["status"], "rgba(0, 0, 0, 0.55)", r)   # the status is the secondary grey whatever it says, "working" too (the layout)
                     self.assertEqual(r["pad"], "50px" if name == "iconed" else "16px", r)   # the avatar's room only with an avatar
                     self.assertEqual(r["av"], name == "iconed", r)
                     self.assertGreaterEqual(r["first"][1], r["head"][3], r)   # the first message is under the head, whatever its height
