@@ -517,6 +517,26 @@ class Run:
         self.ui("test5NewerAppWanted")
         unmark("mobile_min")
 
+        # a hub whose page has a password (11.12): the window shows its own sign-in form (both themes shot, left for
+        # the list and opened again), then the right password brings its page and hello is asked again with the cookie
+        open(os.path.join(self.tmp, "password"), "w").write("correct horse 1")
+        open(os.path.join(self.tmp, "requests.log"), "w").close()
+        try:
+            for theme in ("dark", "light"):
+                self.sh(["xcrun", "simctl", "ui", self.udid, "appearance", theme])
+                self.env_extra = {"TEST_RUNNER_HUB_E2E_THEME": theme}
+                self.ui("test5aSignInForm")
+        finally:
+            self.env_extra = {}
+            self.sh(["xcrun", "simctl", "ui", self.udid, "appearance", "light"])
+        self.ui("test5bSignIn")
+        unmark("password")
+        lines = [l for l in self.read("requests.log").splitlines() if l]
+        at = next((i for i, l in enumerate(lines) if l.startswith("303 POST /signin")), None)
+        self.check("sign-in: hello heard 401, then the form let the phone in and hello answered",
+                   any(l.startswith("401 GET /api/app/hello") for l in lines) and at is not None
+                   and any(l.startswith("200 GET /api/app/hello") for l in lines[at:]), "; ".join(lines[-12:]))
+
         self.rekey(keep=False)
         self.ui("test6KeyChanged")
         self.rekey(keep=True)

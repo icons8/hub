@@ -607,6 +607,52 @@ test("the hub out of reach: the window says so, and Try again opens it once it a
   }
 }));
 
+// the owner (11.12): a hub whose page has a password answered the paired phone's hello 401 and the window said the
+// connection broke, with no way in — now the hub's own sign-in form is the window's page: a wrong password is said as
+// on the page, the right one brings the hub's page, and hello is asked again with the cookie (the stand's gate is
+// fakehub's <dir>/password; tests/test_connect_page.py holds the hub's real answers)
+test("a hub with a password: the window shows its sign-in form, signed in — the hub's page", { skip, timeout: 120000 }, () => nothingKept(async () => {
+  fs.writeFileSync(path.join(tmp, "password"), "correct horse 1");
+  const log = () => fs.readFileSync(path.join(tmp, "requests.log"), "utf8").split("\n");
+  const was = log().length - 1;
+  try {
+    await cdp("localhost", `(() => { window.__opened = Capacitor.Plugins.HubView.open({ id: "${ROUTE}", name: "Stand hub",
+      channel: JSON.parse(localStorage.getItem("hubs.v1")).find(h => h.id === "${ROUTE}").channel })
+      .then(() => "opened", e => e.code); return 1; })()`);
+    const form = `!!document.querySelector('form[action="/signin"] input[type=password]')`;
+    const port = await until("the sign-in form in the window", async () => {
+      const p = (await windowPage()).split(":")[2]?.replace(/\D.*$/, "");
+      return p && await cdp(`127.0.0.1:${p}`, form) && p;
+    }, 30000);
+    assert.equal(await until("the open call answered", () => cdp("localhost", "window.__opened")), "opened");
+    // the window's own screen gone: the form is what the person sees, not a broken connection with "Try again"
+    const seen = await until("the loading screen gone", () => {
+      const x = screen();
+      return !/Connecting…|Loading the hub|Getting the hub|Try again/.test(x) && x;
+    }, 20000);
+    assert.doesNotMatch(seen, /connection to the hub broke/);
+    assert.match(log().slice(was).join("\n"), /^401 GET \/api\/app\/hello/m);
+    const send = (pw) => cdp(`127.0.0.1:${port}`, `(() => { const f = document.querySelector('form[action="/signin"]');
+      f.querySelector('input[type=password]').value = ${JSON.stringify(pw)}; f.requestSubmit(); return 1; })()`);
+    await send("not it");
+    assert.equal(await until("the form again, with what was wrong",
+      () => cdp(`127.0.0.1:${port}`, "document.querySelector('.warn')?.textContent")), "Wrong password");
+    await send("correct horse 1");
+    await until("the hub's page", () => cdp(`127.0.0.1:${port}`, "document.styleSheets.length").then((n) => n > 5 && n), 30000);
+    // asked again with the cookie: the hub said who it is this time
+    const after = await until("hello again", () => {
+      const l = log().slice(was);
+      const at = l.findIndex((x) => /^303 POST \/signin/.test(x));
+      return at >= 0 && l.slice(at).some((x) => /^200 GET \/api\/app\/hello/.test(x)) && l;
+    });
+    assert.ok(after.some((x) => /^401 POST \/signin/.test(x)), "the wrong try reached the hub");
+  } finally {
+    fs.rmSync(path.join(tmp, "password"), { force: true });
+    adb("shell", "input", "keyevent", "KEYCODE_BACK");
+    await until("back in the list", async () => !(await windowPage()));
+  }
+}));
+
 test("the hub's key changed: the window says so and opens nothing", { skip, timeout: 120000 }, async () => {
   const got = await cdp("localhost", `(async () => {
     const seen = []; await Capacitor.Plugins.HubView.addListener("failed", e => seen.push(e.reason));

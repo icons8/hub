@@ -478,11 +478,12 @@ class HubWindow(
                 val s = v?.trim('"') ?: ""
                 val took = SystemClock.elapsedRealtime() - since
                 when {
-                    s == "ok" || s == "old" || s == "cached" -> {
+                    s == "ok" || s == "old" || s == "cached" || s == "signin" -> {
                         Log.i(TAG, "state ($s) in $took ms")
                         loading.ready()
-                        // the page's files counted for the next open's bar: not when it came from the phone (a few)
-                        if (s != "cached") host.ready(hub.id)
+                        // the page's files counted for the next open's bar: not when it came from the phone (a few), not
+                        // the sign-in form's one
+                        if (s != "cached" && s != "signin") host.ready(hub.id)
                     }
                     took > STATE_FOR -> {
                         Log.w(TAG, "state not in ${STATE_FOR / 1000} s ($s)")
@@ -640,8 +641,10 @@ class HubWindow(
         // the page's own mark of its first state (as the iOS window's): "ok" — its stream brought the snapshot (the
         // mark goes on in the step that draws the list); "cached" — the hub as last seen, drawn from the page's own store
         // while the stream is on its way (appcache.js: the page says it is connecting); "old" — a page without the mark
-        // (an earlier hub); else the mark
-        const val STATE_PROBE = "(() => { const d = document.querySelector('#conn .dot'); if (!d) return 'old';" +
+        // (an earlier hub); "signin" — the hub's own sign-in form (its page's password): shown, nothing to wait for;
+        // else the mark
+        const val STATE_PROBE = "(() => { if (document.querySelector('form[action=\"/signin\"]')) return 'signin';" +
+            " const d = document.querySelector('#conn .dot'); if (!d) return 'old';" +
             " if (document.documentElement.classList.contains('from-cache')) return 'cached';" +
             " const s = d.dataset.s || 'wait'; return s === 'ok' || s === 'warn' ? 'ok' : s; })()"
         val TO = Regex("^s/[A-Za-z0-9._-]{1,80}(/q\\d{1,9})?$")

@@ -42,6 +42,8 @@ class LoopbackProxy(
         fun revoked()
         /** One answer of the hub carried to the WebView whole (the window's loading bar counts them). */
         fun answered() {}
+        /** The hub's own sign-in form (its page's password, core/pagepass.py) let this phone in: the jar has its cookie. */
+        fun signedIn() {}
     }
 
     val secret: String = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
@@ -188,6 +190,9 @@ class LoopbackProxy(
             return req.keepAlive
         }
         resp.use { r ->
+            // the form passed: 303 to the page (its cookie is in the jar already); a wrong try is the form again (401, 429)
+            if (port == webPort && req.method == "POST" && req.target.substringBefore('?') == SIGNIN && r.code == 303 &&
+                open) events.signedIn()
             if (r.code == 403 && r.header("Content-Type")?.startsWith("application/json") == true) {
                 val peek = r.peekBody(4096).string()
                 if (peek.contains("\"device_revoked\"") && open) events.revoked()
@@ -284,6 +289,8 @@ class LoopbackProxy(
          * byte is a dead connection. A debug build's e2e sets it shorter (HubViewPlugin, <files>/e2e-stream-silence). */
         @Volatile var streamSilence = 45L
         private val WITH_BODY = setOf("POST", "PUT", "PATCH", "PROPPATCH", "REPORT")
+        /** Where the hub's sign-in form posts (modules/web/signin.py). */
+        const val SIGNIN = "/signin"
         /** What the page gets (as text) when a request is over what the app passes on. */
         const val TOO_LARGE = "This upload is too large to send from the app"
 

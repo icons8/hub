@@ -597,6 +597,40 @@ final class HubE2E: XCTestCase {
         XCTAssertTrue(windowURL().hasPrefix("http://127.0.0.1:"), "and still opens")
     }
 
+    /// A hub whose page has a password (11.12): its hello said 401 and the window said the connection broke, with no way
+    /// in. Now the hub's own sign-in form is the window's page; left for the list (the person's "not now"), the hub opens
+    /// into its form again. Shot for the design pass (HUB_E2E_THEME).
+    func test5aSignInForm() {
+        launch()
+        openHub()
+        XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 60), "the hub's sign-in form in the window")
+        XCTAssertFalse(text("connection to the hub broke", 1), "not a broken connection")
+        XCTAssertFalse(app.buttons["Try again"].exists, "no loading screen over the form")
+        shot("signin-" + (env["HUB_E2E_THEME"] ?? "light"))
+        back()
+        openHub()
+        XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 60), "the form again")
+        back()
+    }
+
+    /// The form: a wrong password is said as on the page; the right one brings the hub's page (the orchestrator checks
+    /// that hello was asked again, with the cookie).
+    func test5bSignIn() {
+        launch()
+        openHub()
+        let field = app.secureTextFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 60), "the hub's sign-in form in the window")
+        field.tap()
+        field.typeText("not it\n")
+        XCTAssertTrue(text("Wrong password"), "the wrong try said")
+        let again = app.secureTextFields.firstMatch
+        XCTAssertTrue(again.waitForExistence(timeout: 30))
+        again.tap()
+        again.typeText("correct horse 1\n")
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the hub's page after the sign-in")
+        back()
+    }
+
     func test6KeyChanged() {
         launch()
         openHub()

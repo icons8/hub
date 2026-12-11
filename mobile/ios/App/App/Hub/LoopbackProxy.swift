@@ -44,7 +44,12 @@ final class LoopbackProxy {
         func answered()
         /// A listener of `proxy` gone and its port not had again: the window's origin is no longer this proxy's.
         func lost(_ proxy: LoopbackProxy)
+        /// The hub's own sign-in form (its page's password, core/pagepass.py) let this phone in: the jar has its cookie.
+        func signedIn()
     }
+
+    /// Where the hub's sign-in form posts (modules/web/signin.py).
+    static let signin = "/signin"
 
     let client: HubClient
     weak var events: Events?
@@ -465,6 +470,9 @@ final class LoopbackProxy {
             }
         }
         client.keep(answer, files: files, target: target)
+        // the hub's sign-in form passed: 303 to the page, its cookie in the jar now; a wrong try is the form again (401, 429)
+        if !files, req.method == "POST", target.split(separator: "?", maxSplits: 1).first == Self.signin[...],
+           answer.status == 303, isOpen { events?.signedIn() }
         let body = try BodyReader(hubReader, head: answer, method: req.method)
         if answer.status == 403, answer.header("Content-Type")?.hasPrefix("application/json") == true {
             let text = try body.all(limit: 64 * 1024)

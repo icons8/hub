@@ -186,6 +186,7 @@ class HubViewPlugin : Plugin() {
                 else activity.runOnUiThread { me?.takeIf { live[route] === it }?.window?.loading?.failed(reason) }
             }
             override fun revoked() { me?.let { tell(it, "revoked") } }
+            override fun signedIn() { me?.let { signedIn(it, hubPaths, channel.webBase) } }
             override fun answered() {
                 val e = me ?: return
                 val n = e.brought.incrementAndGet()
@@ -314,6 +315,11 @@ class HubViewPlugin : Plugin() {
                     pendingDone(e, call) { it.reject("revoked", "revoked") }
                     return@thread tell(e, "revoked")
                 }
+                // the hub's page has a password: its own form is its page "/" (wrong tries and the lock as in a browser),
+                // shown in the window; once passed, the proxy says so (signedIn) and hello is asked again
+                Hello.Answer.SignIn -> return@thread activity.runOnUiThread {
+                    if (live[e.id] === e) begin(call, e, false, started = beside)
+                }
                 is Hello.Answer.Ok -> {
                     hubPaths.learned(hello.direct)
                     keepDirect(e.id, hello.direct)
@@ -328,6 +334,30 @@ class HubViewPlugin : Plugin() {
                     android.widget.Toast.makeText(activity, com.icons8.hub.mobile.R.string.update_app, android.widget.Toast.LENGTH_LONG).show()
                 }
             }
+        }
+    }
+
+    /**
+     * The hub's sign-in form let this phone in (the proxy's jar has the cookie): hello again for what the first one
+     * could not say — the direct way at home, an app below the hub's floor — and the push token to this hub, which
+     * refused it (401) until now. A refusal of this hello is said by the page's own requests, as for any page.
+     */
+    private fun signedIn(e: Live, hubPaths: HubPaths, webBase: String) {
+        kotlin.concurrent.thread(name = "hub-hello") {
+            val hello = try {
+                Hello.ask({ hubPaths.execute(false, it) }, webBase, appVersion())
+            } catch (ex: Exception) {
+                null
+            }
+            if (hello is Hello.Answer.Ok) {
+                hubPaths.learned(hello.direct)
+                keepDirect(e.id, hello.direct)
+                askLocalNetwork(hello.direct)
+                if (hello.updateApp) activity.runOnUiThread {
+                    android.widget.Toast.makeText(activity, com.icons8.hub.mobile.R.string.update_app, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            com.icons8.hub.mobile.push.Pushes.registerNow(context, e.id)
         }
     }
 

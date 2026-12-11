@@ -383,7 +383,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// The page's own mark of its first state: "ok" — its stream brought the snapshot (the connection mark goes on in
     /// the same step that draws the list); "old" — a page without the mark (a hub of an earlier version): nothing to
     /// wait for; else what the mark says ("wait" — the stream on its way, "off" — it failed and the page tries again).
-    static let stateProbe = "(() => { const d = document.querySelector('#conn .dot'); if (!d) return 'old';"
+    static let stateProbe = "(() => { if (document.querySelector('form[action=\"/signin\"]')) return 'signin';"
+        + " const d = document.querySelector('#conn .dot'); if (!d) return 'old';"
         + " if (document.documentElement.classList.contains('from-cache')) return 'cached';"
         + " const s = d.dataset.s || 'wait'; return s === 'ok' || s === 'warn' ? 'ok' : s; })()"
 
@@ -394,12 +395,14 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             guard let self, self.loading.stage == .state else { return }
             let s = v as? String ?? ""
             // "cached": the hub as last seen, drawn from the page's own store while its stream is on its way (appcache.js)
-            if s == "ok" || s == "old" || s == "cached" {
+            // "signin": the hub's own sign-in form (its page's password) — shown, nothing to wait for
+            if s == "ok" || s == "old" || s == "cached" || s == "signin" {
                 NSLog("HubTiming state %d ms", Int(Date().timeIntervalSince(since) * 1000))
                 self.loading.ready()
                 self.refreshEdge()
-                // the page's files counted for the next open's bar: not when it came from the phone (a few)
-                if s != "cached" { self.onReady?(self.hub.id) }
+                // the page's files counted for the next open's bar: not when it came from the phone (a few), not the
+                // sign-in form's one
+                if s != "cached" && s != "signin" { self.onReady?(self.hub.id) }
                 #if DEBUG
                 // e2e (HUB_E2E_FILES_LINK): a link into Files as the page makes them (target=_blank), big and on top —
                 // the test presses it whatever a theme does with the page's own small ones

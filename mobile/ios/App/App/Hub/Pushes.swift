@@ -24,7 +24,17 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// The token to each paired hub over its channel: the same /api/push/register the page's push module has.
+    /// The token again (it comes to `register`), when notifications are allowed: a hub that refused it until this phone
+    /// signed in to its page (401) takes it now.
+    static func again() {
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            guard s.authorizationStatus == .authorized || s.authorizationStatus == .provisional else { return }
+            DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
+        }
+    }
+
+    /// The token to each paired hub over its channel: the same /api/push/register the page's push module has. With
+    /// the hub's cookies as its window keeps them: a hub whose page has a password takes it only from a signed-in phone.
     static func register(_ token: Data) {
         let hex = token.map { String(format: "%02x", $0) }.joined()
         #if DEBUG

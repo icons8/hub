@@ -95,6 +95,9 @@ public enum Hello {
         case ok(name: String, version: String, updateApp: Bool)
         case hubTooOld
         case revoked
+        /// The hub's page has a password and this phone is not signed in (401 {code: "signin"}): the window shows the
+        /// hub's own sign-in form — its page "/" — and hello is asked again once it is passed.
+        case signIn
     }
 
     public struct Failed: Error { public let status: Int }
@@ -103,6 +106,9 @@ public enum Hello {
         let text = String(decoding: body, as: UTF8.self)
         if status == 403 && text.contains("\"device_revoked\"") { return .revoked }
         if status == 404 { return .hubTooOld }
+        if status == 401, (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["code"] as? String == "signin" {
+            return .signIn
+        }
         if status != 200 { throw Failed(status: status) }
         guard let j = try? JSONSerialization.jsonObject(with: body) as? [String: Any], PushRules.int(j["v"]) == 1
         else { return .hubTooOld }

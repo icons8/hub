@@ -55,13 +55,7 @@ class PairPlugin : Plugin() {
         a.runOnUiThread {
             a.windowHost(closed = { _, _ -> }).askPermission(android.Manifest.permission.POST_NOTIFICATIONS) { }
         }
-        try {
-            com.google.firebase.messaging.FirebaseMessaging.getInstance().token.addOnSuccessListener { t ->
-                thread(name = "hub-push-register") { com.icons8.hub.mobile.push.Pushes(context).register(t) }
-            }
-        } catch (e: IllegalStateException) {
-            // no google-services.json in this build: no FCM, the settings say so
-        }
+        com.icons8.hub.mobile.push.Pushes.registerNow(context)
     }
 
     /** The app's page in the phone's settings (the camera refused: the system asks only once, the rest is there). */

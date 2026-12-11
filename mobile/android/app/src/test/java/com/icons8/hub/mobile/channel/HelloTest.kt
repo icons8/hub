@@ -1,0 +1,41 @@
+package com.icons8.hub.mobile.channel
+
+import java.io.IOException
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The hub's hello as the window reads it (tests/test_connect_page.py holds the hub's side of the contract). */
+class HelloTest {
+    private fun answer(code: Int, body: String): Hello.Answer = Hello.ask({ req: Request ->
+        Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(code).message("x")
+            .body(body.toResponseBody("application/json".toMediaType())).build()
+    }, "https://hub.example.test", "0.1.0")
+
+    @Test
+    fun `a hub with a password asks for its sign-in - not a break of the channel`() {
+        assertEquals(Hello.Answer.SignIn, answer(401, """{"error":"Sign in to the hub","code":"signin"}"""))
+    }
+
+    @Test
+    fun `any other refusal is still a break the window says with Try again`() {
+        assertThrows(IOException::class.java) { answer(401, """{"error":"x"}""") }
+        assertThrows(IOException::class.java) { answer(401, "<html>") }
+        assertThrows(IOException::class.java) { answer(403, """{"error":"x","code":"signin"}""") }
+        assertThrows(IOException::class.java) { answer(502, "") }
+    }
+
+    @Test
+    fun `the answers it knew before stay`() {
+        assertEquals(Hello.Answer.Revoked, answer(403, """{"code":"device_revoked"}"""))
+        assertEquals(Hello.Answer.HubTooOld, answer(404, ""))
+        val ok = answer(200, """{"v":1,"name":"h","version":"1.9","mobile_min":"0.2"}""")
+        assertTrue(ok is Hello.Answer.Ok && ok.name == "h" && ok.updateApp)
+    }
+}
