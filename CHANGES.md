@@ -6,6 +6,9 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-11
+- In the phone app the ☰ menu rises from below while the page dims, and goes down as it clears, instead of appearing and
+  vanishing at once; a quick tap on ☰ or outside turns it where it is. A browser, a wide window and "reduce motion": as
+  before. Nothing to enable: reload the page — thanks: @kalimullin (PR #147)
 - The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
   chips under it. The list is headed by one row: the hub's name with ▾ (it opens the app's menu of hubs and "Add a hub", with
   one hub too), the account's limits and the ☰, whose menu opens as a sheet from below with "Settings" last; the app's own
