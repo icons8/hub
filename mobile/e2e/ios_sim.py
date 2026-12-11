@@ -517,6 +517,26 @@ class Run:
         self.ui("test5NewerAppWanted")
         unmark("mobile_min")
 
+        self.signin()
+
+        self.rekey(keep=False)
+        self.ui("test6KeyChanged")
+        self.rekey(keep=True)
+
+        mark("revoked")
+        self.ui("test7Unpaired")
+
+    def signin_steps(self):
+        """The sign-in alone (conf "signin"): paired, then a hub whose page has a password — what an earlier step's
+        cascade (the system's questions on a cold simulator) cannot hide."""
+        for name, step in (("stand", self.stand), ("build", self.build), ("simulator", self.simulator)):
+            step()
+        self.ui("test1PairingAsksFirstThenPairs")
+        paired = json.loads(self.read("paired.json") or "{}")
+        self.check("paired", re.fullmatch(r"[a-z2-7]{26}", paired.get("device") or ""), json.dumps(paired)[:300])
+        self.signin()
+
+    def signin(self):
         # a hub whose page has a password (11.12): the window shows its own sign-in form (both themes shot, left for
         # the list and opened again), then the right password brings its page and hello is asked again with the cookie
         open(os.path.join(self.tmp, "password"), "w").write("correct horse 1")
@@ -529,20 +549,15 @@ class Run:
         finally:
             self.env_extra = {}
             self.sh(["xcrun", "simctl", "ui", self.udid, "appearance", "light"])
-        self.ui("test5bSignIn")
-        unmark("password")
+        try:
+            self.ui("test5bSignIn")
+        finally:
+            os.remove(os.path.join(self.tmp, "password"))
         lines = [l for l in self.read("requests.log").splitlines() if l]
         at = next((i for i, l in enumerate(lines) if l.startswith("303 POST /signin")), None)
         self.check("sign-in: hello heard 401, then the form let the phone in and hello answered",
                    any(l.startswith("401 GET /api/app/hello") for l in lines) and at is not None
                    and any(l.startswith("200 GET /api/app/hello") for l in lines[at:]), "; ".join(lines[-12:]))
-
-        self.rekey(keep=False)
-        self.ui("test6KeyChanged")
-        self.rekey(keep=True)
-
-        mark("revoked")
-        self.ui("test7Unpaired")
 
     def stale_streams(self):
         """The owner (08.12): the page showed an old state as the live one after the background — its stream's
@@ -641,6 +656,8 @@ def main(app=None, out=None, log=print, run=None, conf=None):
     try:
         if conf.get("live_link"):
             r.live(conf["live_link"], conf.get("live_name", "Hub"), conf.get("live_session", "maps-01"))
+        elif conf.get("signin"):
+            r.signin_steps()
         else:
             r.steps()
     except StopIteration as e:
