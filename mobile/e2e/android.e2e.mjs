@@ -683,7 +683,9 @@ test("a hub with a password whose page the phone keeps: its form comes in place 
     assert.equal(await until("the open call answered", () => cdp("localhost", "window.__opened")), "opened");
     const l = log().slice(was);
     assert.ok(l.some((x) => /^401 GET \/api\/app\/hello/.test(x)), l.join("\n"));
-    assert.ok(l.some((x) => /^200 GET \/ /.test(x)), `the form from the hub: ${l.join("\n")}`);
+    // the kept page started from the phone (its "/" asked of the hub beside it), then "/" again — the form from the hub
+    assert.ok(await until("the kept page asked beside, then the form", () => log().slice(was)
+      .filter((x) => /^200 GET \/ /.test(x)).length >= 2), `twice: ${log().slice(was).join("\n")}`);
     await until("the loading screen gone", () => !/Connecting…|Loading the hub|Getting the hub|Try again/.test(screen()), 20000);
   } finally {
     fs.rmSync(path.join(tmp, "password"), { force: true });

@@ -94,10 +94,12 @@ def signin_gate(conn, lines, rest, d, web):
     (modules/web/signin.py; tests/test_connect_page.py holds the hub's real answers). Without the cookie hello and the
     page's requests hear 401 {code: "signin"}, the page's document is the sign-in form, and POST /signin sets the cookie
     (303 to the page) or shows the form again with what was wrong. True — answered here."""
-    mark = os.path.join(d, "password")
-    if not web or not os.path.exists(mark):
+    if not web:
         return False
-    password = open(mark).read().strip()
+    try:
+        password = open(os.path.join(d, "password")).read().strip()
+    except FileNotFoundError:   # (a test takes it away while the page's requests still come)
+        return False
     if any(l.lower().startswith(b"cookie:") and signed(password) in l for l in lines[1:]):
         return False
     method, target = lines[0].split(b" ")[:2]

@@ -28,12 +28,18 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
     private static var token: Data?
     private static let tokenLock = NSLock()
 
-    /// The token to one hub again: one that refused it until this phone signed in to its page (401) takes it now.
+    /// The token to one hub again: one that refused it until this phone signed in to its page (401) takes it now. No
+    /// token yet in this start (the system's answer late, or failed): asked of the system again, when notifications are
+    /// allowed — it comes to `register`, for every hub.
     static func again(_ route: String) {
         tokenLock.lock()
         let t = token
         tokenLock.unlock()
-        if let t { register(t, only: route) }
+        if let t { return register(t, only: route) }
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            guard s.authorizationStatus == .authorized || s.authorizationStatus == .provisional else { return }
+            DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
+        }
     }
 
     /// The token to each paired hub (or to `only`) over its channel: the same /api/push/register the page's push module

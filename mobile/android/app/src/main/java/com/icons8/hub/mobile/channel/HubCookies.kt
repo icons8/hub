@@ -45,7 +45,7 @@ class HubCookies(
     @Synchronized
     fun clear() {
         jar.clear()
-        file?.delete()
+        if (writes) file?.delete()
     }
 
     private fun write() {
