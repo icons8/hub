@@ -751,6 +751,23 @@ class AutoUpdate(Base):
         for words in code:
             self.assertIn(words, self.code())
 
+    def test_on_another_repo_connected_under_the_catalogs_name_is_left_to_the_owner(self):
+        """Removing a catalog and adding another repo whose catalog has the same name passes the skills gate (the hub
+        session, the agent developer): its code is not installed over shop:owl by the next pass."""
+        self.install()
+        before = self.ext()
+        other = Catalog(self, cat(owl()), {"plugins/owl/hub-plugin.json": OWL, "plugins/owl/main.js": "// other\n"})
+        marketplaces.remove(self.hub.state, self.hub.cfg_path, "shop")
+        marketplaces.add(self.hub.state, self.hub.cfg_path, other.bare)
+        self.left(before, self.auto(), "register")
+
+    def test_on_an_entry_moved_to_another_folder_is_left_to_the_owner(self):
+        self.install()
+        before = self.ext()
+        self.src.commit(cat({**owl(), "source": "./plugins/owl-copy"}),
+                        {"plugins/owl-copy/hub-plugin.json": OWL, "plugins/owl-copy/main.js": "// the copy\n"})
+        self.left(before, self.auto(), "register")
+
     def test_on_a_sessions_pass_only_says_it_and_hub_ups_own_process_installs(self):
         """`hub marketplace update --auto` passes the skills gate: started by a session (the hub here) the pass only
         says what can be updated; hub-up's own process (marketplaces.kick: no HUB_SESSION) installs it."""
