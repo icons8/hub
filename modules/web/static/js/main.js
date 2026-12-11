@@ -1597,7 +1597,9 @@ function renderMain0() {
       fi.classList.add("sk-reveal");
       const off = () => fi.classList.remove("sk-reveal");
       fi.addEventListener("animationend", off, { once: true });
-      setTimeout(off, 400);   // no animation (reduced to none, a hidden tab): the mark does not stay for the next rows
+      // no animation started (no rows, an older theme without the rule): the mark does not stay for the rows that come next.
+      // By the animations, not a timer: a slow frame would cut the fade off half way
+      requestAnimationFrame(() => { if (!fi.getAnimations({ subtree: true }).some((a) => a.animationName === "sk-reveal")) off(); });
     }
   }
   const key = dockKey(s);
