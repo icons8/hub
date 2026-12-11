@@ -272,6 +272,18 @@ class Cli(Own):
         r, _ = self.hub("session", "parallel", "notes", "4")                   # a git folder: nothing to add
         self.assertNotIn("hub session cwd", r.stdout)
 
+    def test_a_number_on_a_folder_git_refuses_says_git_s_line_and_is_no_lift(self):
+        self.parallel(3)
+        self.folder("notes", git="none")
+        line = "fatal: detected dubious ownership in repository"
+        self.ev("session.folder", "notes", src="core", channel="core", git="error", why=line)
+        r, got = self.hub("session", "parallel", "notes", "4")
+        self.assertEqual((r.returncode, got), (0, [("session.parallel_set", "notes", {"n": 4})]), r.stderr)   # no lift mark
+        self.assertIn(line, r.stdout)                                           # and the reason is git's, said plainly
+        self.assertNotIn("hub session cwd", r.stdout)                           # (not "move the session": it may be a repo)
+        r, got = self.hub("session", "solo", "notes", "off")
+        self.assertEqual(got, [("session.solo_set", "notes", {"on": False})])
+
     def test_the_fact_of_a_lift_says_it_is_one(self):
         # the fold lifts a folder that is not git only on `lift: true`, which the writers put when they see such a folder
         # nobody else works in (a fact of an older core has none and folds as solo)

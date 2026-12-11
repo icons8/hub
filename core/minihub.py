@@ -74,9 +74,10 @@ def liftable(sess):
 
 
 def crowd(st, sess):
-    """The other live sessions of the hub that work in this session's folder (their cwd is it or inside it, or the
-    session's own folder is inside theirs: the same check as the daemon's uncommitted()), sorted. Its own executors are
-    not among them, and a critic only reads."""
+    """The other live sessions of the hub that work in this session's folder (their cwd is it or inside it: the same
+    one-way check as the daemon's uncommitted()), sorted. A session whose folder is above this one (a home folder, a
+    parent of many projects) is not among them: it does not claim this folder, and it cannot be lifted over it either,
+    because this session is inside its folder. Its own executors are not among them, and a critic only reads."""
     from core import executors   # it imports this module
     top, me = (sess or {}).get("cwd"), (sess or {}).get("name")
     if not top:
@@ -89,17 +90,19 @@ def crowd(st, sess):
         if n == me or not c or s["state"] in GONE:
             continue
         p = str(c).replace("\\", "/").rstrip("/")
-        if (p == t or p.startswith(t + "/") or t.startswith(p + "/")) and (inside(c, top) or inside(top, c)):
+        if (p == t or p.startswith(t + "/")) and inside(c, top):
             near.append((n, s))
     return sorted(n for n, s in near if not executors.reader(st, s)
                   and not (s.get("role") == "executor" and s.get("raised_by") == me))
 
 
 def may_lift(st, sess, crowded=None):
-    """The owner can lift "solo" for this session: its folder is not git and no other live session of the hub works in
-    it (its executors would write, and its own edit ban would reach, into the folder those sessions use). A session
-    that cannot be a mini-hub (the liaison) is not lifted. crowded — crowd(st, sess) when the caller has it already."""
-    return lead(sess) and liftable(sess) and not (crowd(st, sess) if crowded is None else crowded)
+    """The owner can lift "solo" for this session: its folder is not git, git does not refuse it (folder_error: it may
+    be a repo, so no executor goes in) and no other live session of the hub works in it (its executors would write, and
+    its own edit ban would reach, into the folder those sessions use). A session that cannot be a mini-hub (the
+    liaison) is not lifted. crowded — crowd(st, sess) when the caller has it already."""
+    return lead(sess) and liftable(sess) and not sess.get("folder_error") \
+        and not (crowd(st, sess) if crowded is None else crowded)
 
 
 # a line of the system note (like EXECUTOR_NOTE for an executor) — for the mini-hub
@@ -284,11 +287,14 @@ def auto(sess, st=None, crowded=None):
     """The folder's reason for "solo" by itself (solo_auto) as the core's phrase — a human reads it through
     coretext.human — or None. The phrase itself, not the stored text: an earlier core's text reads as the English one.
     A folder that is not git, lifted by the owner for this session (shared), is no reason. With the state (st) a
-    folder that is not git and that other sessions work in says so: it cannot be lifted. crowded — crowd(st, sess)
+    folder that is not git and that other sessions work in says so: it cannot be lifted. A folder that is not git and
+    that git refuses to read (folder_error) gives git's own line: it cannot be lifted either. crowded — crowd(st, sess)
     when the caller has it already (the snapshot asks once per session)."""
     if shared(sess):
         return None
     why = (sess or {}).get("solo_auto")
+    if liftable(sess) and sess.get("folder_error"):
+        return sess["folder_error"]
     if st is not None and liftable(sess):
         who = crowd(st, sess) if crowded is None else crowded
         if who:

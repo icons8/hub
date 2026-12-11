@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 import platforms
-from core import minihub
+from core import executors, minihub
 from core.daemon import Hub
 from hosts import worktree
 from tests.test_modapi_prompt import Base
@@ -464,12 +464,52 @@ class SharedFolder(unittest.TestCase):
         self.h.record("session.folder", "design", {"channel": "core", "git": "error",
                                                    "why": "git rev-parse: fatal: detected dubious ownership"})
         self.assertFalse(minihub.shared(sess))
-        self.assertIn("the folder is not git", minihub.alone(self.h.state, sess))
+        self.assertIn("dubious ownership", minihub.alone(self.h.state, sess))   # git's line, not "the folder is not git"
         self.assertIsNone(self.raise_("design-a"))
         self.assertNotIn("design-a", self.h.state.get("runs") or {})
         self.assertNotIn("design-a", self.h.state["sessions"])
         self.h.record("session.folder", "design", {"channel": "core", "git": "none"})   # git reads it again: the lift is back
         self.assertTrue(minihub.shared(self.h.state["sessions"]["design"]))   # (the state is a new object after a refusal)
+
+    def test_an_error_and_its_end_on_a_lifted_folder_move_the_mini_hub_with_the_rules(self):
+        # git errors on a lifted folder (a timeout on a slow drive counts too): the session is alone for as long as the
+        # error stands, so the queue is dropped with git's line, the switch mark goes, and a new task is refused; when
+        # git answers "not git" again the session is a mini-hub as it was (the next task is accepted again). A free
+        # session may be parked meanwhile, so the next raise is what is looked at, not a process
+        folder = os.path.join(self.tmp, "research")
+        os.makedirs(folder)
+        self.hub(folder)
+        self.h.record("session.parallel_set", "design", {"n": 3, "lift": True, **OWNER})
+        for name in ("design-a", "design-b", "design-c"):
+            self.assertIsNotNone(self.raise_(name), name)
+        self.h.record("task.run_requested", "design-d", {"task": "x", "channel": "session", "owner": False,
+                                                         "sender": "design"})
+        self.assertEqual(self.h.state["runs"]["design-d"]["state"], "queued")   # no place for a fourth
+        sess = self.h.state["sessions"]["design"]
+        self.assertTrue(minihub.on(self.h.state, sess))
+        line = "fatal: detected dubious ownership in repository"
+        self.h.record("session.folder", "design", {"channel": "core", "git": "error", "why": line})
+        sess = self.h.state["sessions"]["design"]
+        self.assertFalse(minihub.on(self.h.state, sess))
+        self.assertIsNone(sess.get("minihub_since"))
+        self.assertFalse(executors.in_raisers_folder({"task": "x"}, sess))   # no executor into the live folder meanwhile
+        self.assertNotIn("design-d", self.h.state["runs"])            # the queued request is dropped, not left "ready"
+        self.assertIn(line, self.h.state["messages"][max(
+            (k for k, m in self.h.state["messages"].items() if m["session"] == "design"
+             and "Executor requests are dropped" in m["text"]), default="")]["text"])
+        self.h.record("task.run_requested", "design-e", {"task": "x", "channel": "session", "owner": False,
+                                                         "sender": "design"})
+        self.assertNotIn("design-e", self.h.state["runs"])            # refused: the session works alone for now
+        why = minihub.alone(self.h.state, self.h.state["sessions"]["design"])   # the text of that refusal
+        self.assertIn(line, why)                                       # git's line, not "the folder is not git"
+        self.assertNotIn("the folder is not git", why)
+        self.h.record("session.folder", "design", {"channel": "core", "git": "none"})
+        sess = self.h.state["sessions"]["design"]
+        self.assertTrue(minihub.shared(sess))                         # the lift is back: executors go into the folder again
+        self.assertTrue(executors.in_raisers_folder({"task": "x"}, sess))
+        self.h.record("task.run_requested", "design-f", {"task": "x", "channel": "session", "owner": False,
+                                                         "sender": "design"})
+        self.assertIn("design-f", self.h.state["runs"])               # accepted again (it waits for a place)
 
 
 class SharedPrompt(Base):
@@ -519,6 +559,22 @@ class FolderAnswer(unittest.TestCase):
             patch, _ = self.refuse(text)
             with patch, self.assertRaises(subprocess.CalledProcessError, msg=text):
                 worktree.folder(self.tmp)
+
+    def test_a_repo_that_answers_the_second_time_is_a_repo(self):
+        # the first ask (the owner's language) fails, the English one answers: that answer counts, the copy is made
+        folder = repo(self.tmp)
+        real, asked = worktree._git, []
+
+        def fake(cwd, *args, **kw):
+            if args[:2] == ("rev-parse", "--show-toplevel") and not asked and not kw.get("english"):
+                asked.append(args)
+                return 128, "", "fatal: no wording the core knows"
+            return real(cwd, *args, **kw)
+        with mock.patch.object(worktree, "_git", fake):
+            cwd, info, err = worktree.prepare(folder, "x-a")
+        self.assertIsNone(err)
+        self.assertEqual(info["repo"], folder)
+        self.assertTrue(os.path.isdir(cwd))
 
     def test_the_reason_is_gits_fatal_line_not_a_warning_before_it(self):
         from core import daemon

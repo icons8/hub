@@ -2619,11 +2619,13 @@ def _session_event(st, ev, data, actions):
             raise Rejected(T("core.reducer.folder_who", "the core checks a specialist's folder"))
         if not sess or sess["state"] == "removed":
             raise Rejected("unknown session")
-        if data.get("git") == "error":   # git did not answer (timeout, no git): the folder is unchecked, so change nothing
+        before = _modes(st)   # before folder_error comes or goes: a lifted folder (minihub.shared) follows it
+        if data.get("git") == "error":   # git did not answer (timeout, no git, refused): the folder is unchecked, so its
+            # mode and solo_auto stay as they were; only what depends on the error moves (a lifted folder is solo meanwhile)
             sess["folder_error"] = str(data.get("why") or _state_text(st, "core.reducer.git_silent"))[:300]
+            _modes_follow(st, ev, before)
             return
         sess.pop("folder_error", None)
-        before = _modes(st)
         auto = minihub.AUTO.get(data.get("git"))
         if auto:
             sess["solo_auto"] = auto

@@ -2162,9 +2162,11 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   not git" and no other live session of the hub works in that folder, which a number of executors ≥ 1
   (`POST /api/session/parallel`) lifts for this one session: its executors then work right in the folder, with no copy
   of their own, and `solo_auto` turns `null` (a repo without commits, a missing folder, a folder other sessions work in
-  and the liaison are not lifted; for the shared folder `solo_auto` names those sessions). Moving the session to another
-  folder, a session coming into the folder later (or around it) and git refusing to read it ("dubious ownership") take
-  the lift back (the last one for as long as the error stands). The core lifts only on a fact that asks for it:
+  and the liaison are not lifted; for the shared folder `solo_auto` names those sessions, and for a folder git refuses
+  to read it is git's own line). Moving the session to another
+  folder, a session coming into the folder later (its folder is the same or inside it; one above it, such as a home
+  folder, does not count) and git refusing to read it ("dubious ownership") take
+  the lift back (the last one for as long as the error stands, switching the mini-hub off and on with it). The core lifts only on a fact that asks for it:
   the page and `hub session parallel` put `lift: true` into `session.parallel_set` and `session.solo_set` when the
   folder can be lifted, a client that writes these facts itself puts it too, and a fact without it leaves such a
   folder on its own. Since 1.23 a session's `parallel` is its own number of executors for
