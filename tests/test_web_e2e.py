@@ -29602,13 +29602,14 @@ class CleanTheme(PageInChrome):
         # right to left: from the right edge, toward the start of the line
         swipe = [self.down(386, 300), {"move": [386 - 234, 300], "steps": 6}, {"sleep": 200}, {"eval": self.SB}, {"lift": 1},
                  {"until": f"location.hash === {json.dumps(back)} && !document.documentElement.classList.contains('sb') && !!document.querySelector('main .head .pill')", "ms": 8000}, {"eval": self.SB}]
-        got = self.back_page(view, {"until": "!!document.querySelector('main .kit-head')", "ms": 8000}, *swipe, rtl=True)
+        # (the finger goes down when the strip is under it: a view transition still running takes the touches)
+        got = self.back_page(view, {"until": "!!document.querySelector('main .kit-head') && !!document.elementFromPoint(386, 300)?.classList.contains('sb-edge')", "ms": 8000}, *swipe, rtl=True)
         self.assertEqual((got[0]["ghost"], got[0]["ghosts"]), (-234, 1), got)
         self.assertEqual((got[1]["hash"], got[1]["view"], got[1]["ghosts"]), (back, "session", 0), got)
         # reduced motion: no copy, nothing moves, a pull past a few steps goes back at once
         swipe = [self.down(4, 300), {"move": [4 + 90, 300], "steps": 6}, {"sleep": 150}, {"eval": self.SB}, {"lift": 1},
                  {"until": f"location.hash === {json.dumps(back)} && !!document.querySelector('main .head .pill')", "ms": 8000}, {"eval": self.SB}]
-        got = self.back_page(view, {"until": "!!document.querySelector('main .kit-head')", "ms": 8000}, *swipe, reduce=True)
+        got = self.back_page(view, {"until": "!!document.querySelector('main .kit-head') && !!document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 8000}, *swipe, reduce=True)
         self.assertEqual((got[0]["sb"], got[0]["ghosts"], got[0]["main"], got[0]["hash"]), (False, 0, 0, view), got)
         self.assertEqual((got[1]["hash"], got[1]["view"], got[1]["sb"]), (back, "session", False), got)
         # the button of the view: the same motion, the chat drawn under the copy
