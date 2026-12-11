@@ -30924,6 +30924,26 @@ class CleanTheme(PageInChrome):
                         continue
                     self.assertTrue(got["shown"] and got["before"] and got["middle"], got)
                     self.assertEqual((got["w"], got["h"], got["bg"], got["radius"]), (10, 10, want, "50%"), got)
+        # a name too long for the row: cut, with the chevron right after its "…" (Clean fits the button to the name), with the
+        # colour dot as without it — the dot is one more part of the button, and a hidden one is none
+        tail = ("JSON.stringify((() => { const b = document.getElementById('hub-switch'), n = b.querySelector('.nm'),"
+                " c = b.querySelector('.hub-switch-chev'), g = document.createRange(), r = c.getBoundingClientRect();"
+                " g.selectNodeContents(n); const q = [...g.getClientRects()].pop();"   # where the text ends, "..." too
+                " return { cut: n.scrollWidth > n.clientWidth, gap: Math.round(r.left - q.right), inside: r.right <= innerWidth - 4 }; })())")
+        long = " window.__hubAppName = 'The hub of the design team and its long name';"
+        for theme in ("clean", "classic"):
+            gaps = []
+            for color in ("", " window.__hubAppColor = '#0a8a78';"):
+                with self.subTest(theme=theme, long=bool(color)):
+                    got = json.loads(self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},
+                                               {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
+                                               {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None,
+                                                "init": self.AS_APP_SWITCH + self.APP_CHANNEL + long + color},
+                                               listed, {"sleep": 600}, {"eval": tail})[-1]["eval"])
+                    self.assertTrue(got["cut"] and got["inside"], got)
+                    gaps.append(got["gap"])
+            if theme == "clean":   # Clean fits the button to the cut name (clean.js topFit); Classic cuts at a whole character, a dot's room moves it
+                self.assertLessEqual(abs(gaps[0] - gaps[1]), 1, (theme, gaps))
         shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the list's head as pictures, with the colour and without it (the page as it was)
         if shots:
             for theme in ("clean", "classic"):

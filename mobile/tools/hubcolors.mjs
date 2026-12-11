@@ -2,6 +2,9 @@
 // surfaces of the app in both themes and against the white mark drawn on it, and any two stay apart for the eye, also
 // for the three common kinds of colour blindness. `node tools/hubcolors.mjs` prints the table and exits 1 when it fails;
 // test/hubcolor.test.mjs runs the same check.
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { PALETTE } from "../shell/hubcolor.mjs";
 
 // the app's surfaces: the page behind the rows and the rows' own plate, light and dark (shell/index.html, iOS and Android)
@@ -64,7 +67,7 @@ export function check(palette = PALETTE) {
   return bad;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   for (const c of PALETTE) {
     console.log(c, Object.entries({ ...SURFACES, "white mark": "#ffffff" }).map(([n, s]) => `${n} ${contrast(c, s).toFixed(2)}`).join("  "));
   }
