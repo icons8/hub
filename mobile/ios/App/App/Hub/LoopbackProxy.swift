@@ -133,10 +133,10 @@ final class LoopbackProxy {
     /// stream ends too: a connection left over the background may be dead without a word (the network moved on, a
     /// NAT forgot it), and the page would keep the state of before as the live one — ended, the page sees its stream
     /// drop, says it is reconnecting, and on its way back to the front asks a new one, which starts with a whole snapshot.
-    /// So does every request on its way and every WebView connection with the channel connection it keeps between its
-    /// requests (a tester, 11.12: back after a long while, the page's process taken meanwhile, its reload rode the WebView's
-    /// kept connections onto channel connections dead without a word — its files never came, the list stayed a skeleton
-    /// for good): nothing of before the background carries a request after it.
+    /// So does every request on its way, and no channel connection of before — kept in the pool or by a WebView
+    /// connection between its requests — carries a request after it (a tester, 11.12: back after a long while, the page's
+    /// process taken meanwhile, its reload rode the WebView's kept connections onto channel connections dead without a
+    /// word — its files never came, the list stayed a skeleton for good).
     func suspend() {
         lock.lock()
         let ls = listeners
@@ -145,10 +145,12 @@ final class LoopbackProxy {
         suspends += 1
         let ending = flying
         flying = [:]
-        // the WebView's side at once (its thread still holds the socket: it leaves `clients` and `flying` under this
-        // lock before it closes it), whatever the channel's side does — a read there may not wake on its cancel; an idle
-        // one's thread wakes from its read and closes it, its kept channel connection with it (HubClient.give: of before)
-        for fd in clients { shutdown(fd, SHUT_RDWR) }
+        // the WebView's side of a request on its way at once (its thread still holds the socket: it leaves `flying` under
+        // this lock before it closes it), whatever the channel's side does — a read there may not wake on its cancel.
+        // An idle WebView connection stays (shut, the page in the background would dial the port anew, which may be
+        // another app's by then — test4e): the channel connection its thread keeps is of before, and the next request
+        // closes it (HubClient.fits)
+        for fd in ending.keys { shutdown(fd, SHUT_RDWR) }
         lock.unlock()
         for l in ls {
             shutdown(l, SHUT_RDWR)
