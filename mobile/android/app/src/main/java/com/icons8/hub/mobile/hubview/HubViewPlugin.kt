@@ -79,6 +79,11 @@ class HubViewPlugin : Plugin() {
         val address = call.getString("address")
         val sig = ch?.let { "c " + it.getString("s") + " " + it.getString("k") + " " + it.getString("dial") }
             ?: address?.let { "a $it" } ?: ("l " + call.getString("web") + " " + call.getString("files"))
+        // a paired hub on a WebView without profiles, a second one paired since: none opens, its window kept alive from
+        // when it was the only one included (that window would show while the shell says the WebView is too old)
+        if (ch != null && !profilesIsolated() && pairedHubs() > 1) {
+            return call.reject("the system WebView has no profiles: one store for every hub", "webview_old")
+        }
         // its window alive (hidden, or this one): shown as it was, at the place asked
         if (again(call, id, sig)) return
         if (ch != null) return openChannel(call, id, name, ch, sig)
@@ -135,9 +140,6 @@ class HubViewPlugin : Plugin() {
         ?.count { File(com.icons8.hub.mobile.channel.Slots.dir(it), "device").isFile } ?: 0
 
     private fun openChannel(call: PluginCall, route: String, name: String, ch: JSObject, sig: String) {
-        if (!profilesIsolated() && pairedHubs() > 1) {
-            return call.reject("the system WebView has no profiles: one store for every hub", "webview_old")
-        }
         val dial = ch.getString("dial")?.takeIf { debuggable() }?.let {
             val host = it.substringBeforeLast(':')
             val port = it.substringAfterLast(':').toIntOrNull() ?: return call.reject("bad dial", "bad_hub")
