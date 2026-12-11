@@ -5,6 +5,7 @@
 import { dayTime, el } from "./dom.js";
 import { S, sessionName } from "./state.js";
 import { t } from "./i18n.js";
+import { goBack } from "./swipeback.js";   // the phone app: "back" moves the screen away
 
 const PERIODS = [["7", "web.kit.days_7"], ["30", "web.kit.days_30"], ["all", "web.kit.days_all"]];
 const DAYS = "hub.kit.days";   // the chosen period: the same for every session
@@ -175,7 +176,7 @@ export function kitView() {
   const h = el("div", "head kit-head");
   const back = el("button", "btn quiet back", t("web.kit.back"));
   back.type = "button";
-  back.addEventListener("click", () => { location.hash = "#/s/" + encodeURIComponent(name); });
+  back.addEventListener("click", () => { const to = "#/s/" + encodeURIComponent(name); if (!goBack(to)) location.hash = to; });
   h.append(back, el("h2", "page-title", t("web.kit.title", { name: sessionName(name) })));
   const seg = el("div", "seg kit-period");
   seg.setAttribute("role", "group");

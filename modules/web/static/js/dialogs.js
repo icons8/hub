@@ -3,6 +3,7 @@ import { $, el } from "./dom.js";
 import { S, RESTING, isRunner, render, resting, sessionName } from "./state.js";
 import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
+import { goBack } from "./swipeback.js";   // the phone app: "back" moves the screen away
 import { rolesOn, stopTaskLabel } from "./roles.js";
 
 export function confirmDlg(title, text, okLabel, onOk, kind = "danger") {
@@ -35,7 +36,7 @@ export function goCard(name, id) {
   render();
 }
 // "All sessions": the session list (a separate screen on a phone, on a wide screen the hub feed sits next to the list)
-export function toList() { location.hash = "#/sessions"; }
+export function toList() { if (!goBack("#/sessions")) location.hash = "#/sessions"; }
 
 export function askSleep(name) {
   confirmDlg(t("web.dialogs.sleep_title", { name: sessionName(name) }),
