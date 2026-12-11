@@ -13,7 +13,9 @@ gets the error of a page whose Network.enable timed out (puppeteer keeps that fa
 first one after FAKE_MCP_STUCK_FIRST seconds; FAKE_MCP_STUCK_AFTER: how many tools/call of such a process go well before
 (its own tab opened before the page broke). FAKE_MCP_TIMEOUT_ONCE: seconds after which the first tools/call of a process
 gets that error, the later ones go well (a page that was slow once). FAKE_MCP_SLOW_FIRST — seconds
-the first process (of FAKE_MCP_PROCS) takes to answer its first new_page. FAKE_MCP_OK_TEXT — the text of a plain reply."""
+the first process (of FAKE_MCP_PROCS) takes to answer its first new_page. FAKE_MCP_OK_TEXT — the text of a plain reply.
+FAKE_MCP_LATE — "<tool>:<seconds>|never": the first call of that tool is carried out, and its answer comes that much
+later or never (a close_page whose page is gone and whose reply never came); the calls after it are answered."""
 import json
 import os
 import sys
@@ -58,6 +60,9 @@ stuck_first = float(os.environ.get("FAKE_MCP_STUCK_FIRST") or 0)
 stuck_after = int(os.environ.get("FAKE_MCP_STUCK_AFTER") or 0)
 TIMED_OUT = ("Network.enable timed out. Increase the 'protocolTimeout' setting in launch/connect calls for a higher "
              "timeout if needed.")
+
+
+late = (os.environ.get("FAKE_MCP_LATE") or "").split(":") if os.environ.get("FAKE_MCP_LATE") else None
 
 
 url = sys.argv[sys.argv.index("--browserUrl") + 1]
@@ -131,4 +136,9 @@ for line in sys.stdin:
             threading.Thread(target=answer, args=(out, slow)).start()
             continue
     out.setdefault("result", {"content": [{"type": "text", "text": os.environ.get("FAKE_MCP_OK_TEXT") or "ok"}]})   # a JSON-RPC reply always has one
+    if late and msg.get("method") == "tools/call" and (msg.get("params") or {}).get("name") == late[0]:
+        when, late = late[1], None
+        if when != "never":
+            threading.Thread(target=answer, args=(out, float(when))).start()
+        continue
     answer(out)
