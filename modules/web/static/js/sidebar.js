@@ -1080,12 +1080,12 @@ function navMenu(nodes) {
   b.dataset.bound = "1";
   b.addEventListener("click", (e) => {
     if (!box.hidden && !box.dataset.closing) return shutNav(false);
-    if (box.dataset.closing) {   // going down: it comes back up from where it is
+    const row = b.closest(".search-row");
+    if (box.dataset.closing) {   // going down: it comes back up from where it is, and takes the focus back
       sheetMotion(box, true);
       b.setAttribute("aria-expanded", "true");
-      return;
+      return sheetFocus(box, row, e);
     }
-    const row = b.closest(".search-row");
     if (row) {   // below the search row and not lower than the panel
       const top = row.getBoundingClientRect().bottom - box.parentElement.getBoundingClientRect().top;
       box.style.top = `${top}px`;
@@ -1094,10 +1094,7 @@ function navMenu(nodes) {
     box.hidden = false;
     sheetMotion(box, true);
     b.setAttribute("aria-expanded", "true");
-    // the app's sheet opened by a tap (a click with a count) takes the focus itself, with no ring on an item (the layout);
-    // from the keyboard (Enter, Space: no count) the first item gets it, as before
-    if (!row && e.detail > 0) { box.tabIndex = -1; box.focus({ preventScroll: true }); }
-    else navItems()[0]?.focus({ preventScroll: true });
+    sheetFocus(box, row, e);
   });
   box.addEventListener("click", (e) => { if (e.target.closest(NAV)) shutNav(true); });   // a section was chosen
   box.addEventListener("keydown", (e) => {
@@ -1112,12 +1109,18 @@ function navMenu(nodes) {
   // Esc in the menu closes it and only it: not an answer to a question and not a stop of the open session's turn
   // (main.js); with focus outside the menu, Esc goes to whoever it is meant for
   addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || box.hidden || !document.activeElement?.closest("#nav-extra, #navmenu")) return;
+    if (e.key !== "Escape" || box.hidden || box.dataset.closing || !document.activeElement?.closest("#nav-extra, #navmenu")) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     shutNav(true);
   }, true);
   addEventListener("hashchange", () => shutNav(false));
+}
+// the app's sheet opened by a tap (a click with a count) takes the focus itself, with no ring on an item (the layout);
+// from the keyboard (Enter, Space: no count) the first item gets it, as before
+function sheetFocus(box, row, e) {
+  if (!row && e.detail > 0) { box.tabIndex = -1; box.focus({ preventScroll: true }); }
+  else navItems()[0]?.focus({ preventScroll: true });
 }
 // close the menu; if focus was inside it, move focus to the ☰ button rather than nowhere
 function shutNav(focus) {
@@ -1144,12 +1147,15 @@ function sheetMotion(box, open) {
     open ? delete box.dataset.closing : (box.dataset.closing = "1");
     return true;
   }
-  if (!document.documentElement.classList.contains("hub-row") || matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  // not on its way (or just at its end, before it is let go): what was going stops, and an opening sheet is open at once
   was?.cancel();
+  box.__sheet = null;
+  if (open) delete box.dataset.closing;
+  if (!document.documentElement.classList.contains("hub-row") || matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
   const shade = getComputedStyle(box).boxShadow, clear = shade.replace(/rgba?\([^)]*\)/, "rgba(0, 0, 0, 0)");
   const frames = [{ transform: "translateY(100%)", boxShadow: clear }, { transform: "none", boxShadow: shade }];
   const a = box.animate(open ? frames : frames.reverse(), open
-    ? { duration: SHEET_IN, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }   // --ease-drawer (css/tokens.css)
+    ? { duration: SHEET_IN, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "both" }   // --ease-drawer (css/tokens.css)
     : { duration: SHEET_OUT, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" });  // --ease-out; held down until hidden
   a.open = open;
   box.__sheet = a;

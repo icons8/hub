@@ -30526,6 +30526,27 @@ class CleanTheme(PageInChrome):
         got = self.sheet_page({"tap": "#navmenu"}, {"eval": now}, {"key": "Escape"}, {"eval": now}, reduce=True)
         self.assertEqual([(s["count"], s["hidden"], s["y"]) for s in got], [(0, False, 0), (0, True, 0)], got)
 
+    def test_the_menu_sheet_opened_at_the_very_end_of_going_down_is_open_and_closes_again(self):
+        # the review of #147: ☰ tapped just as the going down reached its end (not "on its way" any more, not yet hidden)
+        # started a new rise but left the sheet "closing" — it took no taps and a tap outside did not close it
+        state = ("JSON.stringify((() => { const box = document.getElementById('nav-extra');"
+                 " return { closing: !!box.dataset.closing, hidden: box.hidden, count: box.getAnimations().length,"
+                 " expanded: document.getElementById('navmenu').getAttribute('aria-expanded') }; })())")
+        end = ("document.getElementById('nav-extra').getAnimations().forEach((n) => { n.currentTime = n.effect.getTiming().duration; }), 1")
+        done = "document.getElementById('nav-extra').getAnimations().forEach((n) => { n.play(); n.finish(); }), 1"
+        got = self.sheet_page({"eval": self.SHEET_HOLD}, {"tap": "#navmenu"}, {"eval": done}, {"key": "Escape"}, {"eval": end},
+                              {"eval": state}, {"tap": "#navmenu"}, {"eval": state}, {"eval": "document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 1"}, {"eval": state})
+        at_end, opened, shut = got[3], got[4], got[6]
+        self.assertEqual((at_end["closing"], at_end["hidden"]), (True, False), got)   # at the end, before it is let go
+        self.assertEqual((opened["closing"], opened["hidden"], opened["count"], opened["expanded"]), (False, False, 1, "true"), got)
+        self.assertEqual((shut["closing"], shut["expanded"]), (True, "false"), got)    # a tap outside closes it again
+        # and while it goes down, Esc is not the menu's any more: it goes on to whoever it is meant for
+        seen = "(window.__esc = 0, document.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.__esc++; }), 1)"
+        got = self.sheet_page({"eval": self.SHEET_HOLD}, {"eval": seen}, {"tap": "#navmenu"}, {"eval": done}, {"key": "Escape"},
+                              {"eval": state}, {"key": "Escape"}, {"eval": "window.__esc"})
+        self.assertEqual(got[3]["closing"], True, got)
+        self.assertEqual(got[-1], 1, got)
+
     def test_in_the_phone_app_the_line_under_a_chats_header_stands_under_the_bar(self):
         # the review of the one bar: a session with a line under its header (.head-meta: background work, a direction's
         # board, a mini-hub's note) had the line in the bar's row — the name's column went to 0 and the name was drawn a
