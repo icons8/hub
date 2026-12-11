@@ -36,7 +36,7 @@ import { mountRest } from "./rest.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
-import { characterOf, faceByName, faceOf, glyphOf, hubCharacter, isEmoji, loadTags } from "./faces.js";
+import { characterOf, faceByName, glyphOf, hubCharacter, isEmoji, loadTags, tileOf } from "./faces.js";
 
 const on = () => document.documentElement.classList.contains("th-clean");
 
@@ -220,15 +220,17 @@ export default function register(hub, core = {}) {
   };
   // the direction a named author belongs to (a byline, a reply line), or null
   const directionOf = (name, dirs) => { const s = sessionOf(name); return s ? dirOf(s, sessions().byName, dirs) : null; };
-  // the head of a direction's own icon (the owner chose it), "" when it has none: the tile
-  const dirFace = (d) => (d.own_icon ? faceOf(d.own_icon) : "");
-  // the compass tile for an author of the feed: a direction with no head of its own icon, but not when the author is that direction
-  // and its icon is no emoji (the core's node stays, as in the list); an emoji with no head of its own is the tile too
-  const dirTile = (d, name) => !!d && !dirFace(d) && !(d.name === name && d.own_icon && !isEmoji(d.own_icon));
-  // the tile of a direction on the picture node of the feed (data-clean-dir; clean.css draws the compass), or taken off it
-  const putTile = (n, d) => {
-    if (d && !n.dataset.cleanDir) n.dataset.cleanDir = "1";
-    else if (!d && n.dataset.cleanDir) delete n.dataset.cleanDir;
+  // a direction is never a head, whatever its own icon is: a tile, with the Forma icon its emoji stands for (faces.js tileOf), else the compass
+  // the tile for an author of the feed: a direction's, or its executor's; but not when the author is that direction and its icon is no
+  // emoji (the core's node stays, as in the list)
+  const dirTile = (d, name) => !!d && !(d.name === name && d.own_icon && !isEmoji(d.own_icon));
+  // the tile of a direction on the picture node of the feed (data-clean-dir; clean.css draws the icon, --clean-ic, or the compass), or taken off it
+  const putTile = (n, on, d) => {
+    if (on && !n.dataset.cleanDir) n.dataset.cleanDir = "1";
+    else if (!on && n.dataset.cleanDir) delete n.dataset.cleanDir;
+    const ic = on ? tileOf(d.own_icon) : "", v = ic ? `url("${ic}")` : "";
+    if ((n.style.getPropertyValue("--clean-ic") || "") === v) return;
+    if (v) n.style.setProperty("--clean-ic", v); else n.style.removeProperty("--clean-ic");
   };
   // the character on a node (data-clean-av + --clean-av), or taken off it when there is none; asked on every pass: the author
   // or the icon of a node the core kept may have changed
@@ -271,8 +273,8 @@ export default function register(hub, core = {}) {
         continue;
       }
       if (b.dataset.clean === "hub") continue;   // no hub session in the snapshot yet: the stylesheet's head
-      const d = who ? directionOf(who, dirs) : null, url = !who ? "" : d ? dirFace(d) : characterFor(who);
-      putTile(av, dirTile(d, who));
+      const d = who ? directionOf(who, dirs) : null, url = !who || d ? "" : characterFor(who);
+      putTile(av, dirTile(d, who), d);
       if (av.classList.contains("kit-img")) { setKit(av, url); continue; }
       putFace(av, url);
     }
@@ -284,7 +286,7 @@ export default function register(hub, core = {}) {
       let name = "";
       try { name = decodeURIComponent(c.hash.slice(4)); } catch { /* a broken link keeps the core's glyph */ }
       const d = name ? directionOf(name, dirs) : null, s = sessionOf(name);
-      putFace(g, !s ? "" : d ? dirFace(d) : characterFor(name));
+      putFace(g, !s || d ? "" : characterFor(name));
     }
     // "hub-dev replied to your message": the name in bold, the replier's face in the left column instead of ●. The name is the
     // first word only where it is a session's name (the order of the words is the language's)
@@ -301,8 +303,8 @@ export default function register(hub, core = {}) {
       if (!a) continue;
       const text = faceText(name), d = directionOf(name, dirs);
       if (a.textContent !== text) a.textContent = text;
-      const url = d ? dirFace(d) : characterFor(name);
-      putTile(a, dirTile(d, name));
+      const url = d ? "" : characterFor(name);
+      putTile(a, dirTile(d, name), d);
       putFace(a, url);
     }
     // the row menu's "Icon" item has the session's own emoji for its mark: its character instead. The session is the one the menu
@@ -311,7 +313,7 @@ export default function register(hub, core = {}) {
     for (const m of document.querySelectorAll(".gpop.menu .gi-m")) {
       if (!isEmoji(m.textContent)) continue;
       const by = sessions().byName, s = by.get(m.closest(".gpop")?.dataset.name);
-      putFace(m, s && s.own_icon ? characterOf(s, by) : "");
+      putFace(m, s && s.own_icon && !dirOf(s, by, dirs) ? characterOf(s, by) : "");   // a direction is no head: its emoji stays
     }
   };
   // "Board · 3": the number of open tasks on the tab — the core's summary line no longer sits under the header
@@ -827,10 +829,10 @@ export default function register(hub, core = {}) {
       const k = hubRow ? "hub" : s.role === "agent" ? "agent" : isDir(s, dirs) ? "dir" : r.closest("li.forks") ? "exec" : "other";
       put(r, "cleanK", k);
       const droot = dirOf(s, ix.byName, dirs), own = droot && droot.own_icon;   // a direction, or whoever it raised: the direction's picture, never a character of their own
-      const u = droot ? dirFace(droot) : hubRow ? hubCharacter(s) : characterOf(s, ix.byName), v = u ? `url("${u}")` : "";
+      const u = droot ? "" : hubRow ? hubCharacter(s) : characterOf(s, ix.byName), v = u ? `url("${u}")` : "";
       // ⏰ 🔔 ⛔ the core draws as the theme's icon, a background the frame wipes: no character — a tile with that icon instead of an empty square
-      const glyph = u ? "" : glyphOf(droot ? (droot === s ? own : "") : s.own_icon || s.icon), ic = glyph ? `url("${glyph}")` : "";
-      put(r, "cleanTile", (droot && !u && (droot !== s || !own || isEmoji(own))) || glyph ? "1" : "");   // the compass; a direction whose own icon is no emoji shows that icon
+      const glyph = u ? "" : droot ? tileOf(own) : glyphOf(s.own_icon || s.icon), ic = glyph ? `url("${glyph}")` : "";
+      put(r, "cleanTile", (droot && (droot !== s || !own || isEmoji(own))) || glyph ? "1" : "");   // the tile (the compass, or the icon of the direction's emoji); a direction whose own icon is no emoji shows that icon
       put(r, "cleanFace", hubRow && !s.icon && !u && !glyph ? "1" : "");   // no head of its own to draw: the hub's icon (CSS)
       if (v) { if (r.style.getPropertyValue("--clean-face") !== v) r.style.setProperty("--clean-face", v); }
       else if (r.style.getPropertyValue("--clean-face")) r.style.removeProperty("--clean-face");

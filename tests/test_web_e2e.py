@@ -13087,6 +13087,56 @@ class PageInChrome(test_web.WebTest):
         self.assertIn("/clean/a/clay-indigo-beret.png", listed, got)   # the role's head, not the 🤖 one
         self.assertIn("/clean/a/clay-indigo-beret.png", face, got)
 
+    def test_clean_an_emoji_of_the_table_gives_the_same_head_in_the_list_and_in_the_feed(self):
+        # an emoji the owner picked that is not one of the 24 (🔍, 💻) is a head by its meaning (faces.js TAGS), not a head by the name;
+        # the owner's pick is before the specialist's role (the beret of a designer). The byline is what the row is
+        for name, emoji, role, head in (("zz-scout", "\U0001F50D", "agent", "tomato-glasses"), ("zz-coder", "\U0001F4BB", None, "sky-cap")):
+            extra = {"role": "agent", "about": "Designer: mockups"} if role else {}
+            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/d", channel="core", owner=True, **extra)
+            self.ev("session.started", name, session_id=f"s-{name}")
+            self.ev("session.iconed", name, icon=emoji, channel="web", owner=True)
+            e = self.j.append("message.received", None, {"to": name, "text": "hello", "channel": "web", "owner": True})
+            self.ev("turn.started", name, marker=f"m{e['seq']}", prompt_head="x")
+            self.ev("session.said", name, text=f"Answer of {name}")
+            self.ev("turn.result", name, text=f"Answer of {name}")
+            self.ev("turn.stopped", name)
+        for name, head in (("zz-scout", "tomato-glasses"), ("zz-coder", "sky-cap")):
+            feed = (f"(() => {{ const a = [...document.querySelectorAll('.feed .byline')].find((b) => b.textContent.includes('{name}'))"
+                    "?.querySelector('.av'); return a ? getComputedStyle(a).backgroundImage : ''; })()")
+            row = (f"([...document.querySelectorAll('#list .srow')].find((r) => r.textContent.includes('{name}'))"
+                   "?.style.getPropertyValue('--clean-face') || '')")
+            got = self.page({"go": "about:blank", "look": None}, {"go": f"http://127.0.0.1:{self.port}/#/s/{name}", "look": None},
+                            {"wait": f"Answer of {name}"}, {"until": f"{row}.includes('{head}')"},
+                            {"until": f"{feed}.includes('{head}')"}, {"eval": feed}, {"eval": row})
+            face, listed = got[-2]["eval"], got[-1]["eval"]
+            self.assertIn(f"/clean/a/clay-{head}.png", listed, got)
+            self.assertIn(f"/clean/a/clay-{head}.png", face, got)
+
+    def test_clean_a_direction_with_an_emoji_is_a_tile_with_its_icon_never_a_head(self):
+        # a direction's emoji (📊, one of the 24 heads before) is the Forma icon on the tile, in the list and in the feed; 🧭 — the compass
+        self.ev("session.requested", "zz-atlas", session_id="s-a", cwd="/a", channel="cli", owner=True)
+        self.ev("session.started", "zz-atlas", session_id="s-a")
+        self.ev("task.backlog", None, slug="zz-atlas", channel="session", owner=False, sender="zz-atlas")
+        self.ev("session.iconed", "zz-atlas", icon="\U0001F4CA", channel="web", owner=True)
+        e = self.j.append("message.received", None, {"to": "zz-atlas", "text": "hello", "channel": "web", "owner": True})
+        self.ev("turn.started", "zz-atlas", marker=f"m{e['seq']}", prompt_head="x")
+        self.ev("session.said", "zz-atlas", text="Atlas answer")
+        self.ev("turn.result", "zz-atlas", text="Atlas answer")
+        self.ev("turn.stopped", "zz-atlas")
+        feed = ("(() => { const a = [...document.querySelectorAll('.feed .byline')].find((b) => b.textContent.includes('zz-atlas'))"
+                "?.querySelector('.av'); return a ? [a.dataset.cleanDir || '', a.style.getPropertyValue('--clean-ic'), a.style.getPropertyValue('--clean-av')] : null; })()")
+        row = ("(() => { const r = [...document.querySelectorAll('#list .srow')].find((r) => r.textContent.includes('zz-atlas'));"
+               " return r ? [r.dataset.cleanTile || '', r.style.getPropertyValue('--clean-ic'), r.style.getPropertyValue('--clean-face')] : null; })()")
+        got = self.page({"go": "about:blank", "look": None}, {"go": f"http://127.0.0.1:{self.port}/#/s/zz-atlas", "look": None},
+                        {"wait": "Atlas answer"}, {"until": f"({row} || [''])[0] === '1'"}, {"until": f"({feed} || [''])[0] === '1'"},
+                        {"eval": feed}, {"eval": row})
+        fed, listed = got[-2]["eval"], got[-1]["eval"]
+        self.assertEqual(listed[0], "1", got)
+        self.assertIn("/clean/i/usage.svg", listed[1], got)
+        self.assertEqual(listed[2], "", got)                    # no head
+        self.assertIn("/clean/i/usage.svg", fed[1], got)
+        self.assertEqual(fed[2], "", got)
+
     def test_clean_hub_with_an_icon_of_its_own_has_the_same_head_in_the_feed_and_in_the_list(self):
         # the Hub's byline was always the Hub's own head, whatever the row said: with an icon the owner picked, the row shows
         # that icon's character and the feed showed another head. The byline is what the row is
@@ -13113,7 +13163,7 @@ class PageInChrome(test_web.WebTest):
         # otherwise than "hub" was once given the letter "H" there instead of its emoji)
         self.ev("session.requested", "zz-hub", session_id="s-h", cwd="/h", kind="hub", channel="cli", owner=True)
         self.ev("session.started", "zz-hub", session_id="s-h")
-        self.ev("session.iconed", "zz-hub", icon="\U0001F4E6", channel="web", owner=True)
+        self.ev("session.iconed", "zz-hub", icon="\U0001F989", channel="web", owner=True)   # 🦉: in neither FACES nor TAGS
         e = self.j.append("message.received", None, {"to": "zz-hub", "text": "hello", "channel": "web", "owner": True})
         self.ev("turn.started", "zz-hub", marker=f"m{e['seq']}", prompt_head="x")
         self.ev("session.said", "zz-hub", text="Hub answer")

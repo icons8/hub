@@ -978,12 +978,12 @@ html.th-clean .byline[data-clean-hub="mark"] .av { background: url("/static/clea
 html.th-clean .byline[data-clean="core"] .av { background: url("/static/clean/a/hub.png") center / cover; }
 html.th-clean .byline:is([data-clean="hub"]:not([data-clean-hub="emoji"]), [data-clean="core"]) .av.av, html.th-clean .byline .av.av[data-clean-av] { font-size: 0; color: transparent; }
 html.th-clean .byline .av[data-clean-av] { background: var(--clean-av) center / cover var(--c-head-bg); }
-/* a direction (and whoever it raised) in the feed is the tile of the list, not a character: gray 32 r6 with the compass, 20, in the secondary text
+/* a direction (and whoever it raised) in the feed is the tile of the list, not a character: gray 32 r6 with the compass (or the icon its emoji stands for), 20, in the secondary text
    color (clean.js putTile); the picture the core drew under it is not seen */
 html.th-clean :is(.byline .av, .row > .g > .clean-av)[data-clean-dir] { display: grid; place-items: center; font-size: 0; color: transparent;
   background: var(--c-fill) !important; box-shadow: none; }
 html.th-clean :is(.byline .av, .row > .g > .clean-av)[data-clean-dir]::before { content: ""; width: 20px; height: 20px; background: var(--c-t2);
-  -webkit-mask: url("compass.svg") center / contain no-repeat; mask: url("compass.svg") center / contain no-repeat; }
+  -webkit-mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; }   /* --clean-ic: the icon of the direction's emoji (clean.js putTile) */
 html.th-clean .byline:is([data-clean="core"], [data-clean-owner]) > b::first-letter { text-transform: uppercase; }   /* "Core" and "Owner", like "Hub" and "Schedule" */
 html.th-clean .row .meta { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); letter-spacing: 0; color: var(--c-meta); }
 html.th-clean .row.out > .b:has(> .byline) > .meta { align-self: center; }
