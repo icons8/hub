@@ -16,6 +16,7 @@ html.th-clean {
   /* "Text size" (Settings → Look): the page sets --ui-scale on <html>; Clean's 14/20 and 12/16 follow it, and at the default step
      (--ui-base) --c-rel is exactly 1, so the pixels are the design's */
   --c-rel: calc(var(--ui-scale) / var(--ui-base));
+  --c-head-k: calc(var(--c-rel) / 1.125);   /* the phone app's list head is drawn at the text step 1.2 (rel 1.125): its sizes are N * this */
   --c-fs: calc(14px * var(--c-rel)); --c-lh: calc(20px * var(--c-rel));
   --c-fs-s: calc(12px * var(--c-rel)); --c-lh-s: calc(16px * var(--c-rel));
   --c-fs-13: calc(13px * var(--c-rel));
@@ -3591,8 +3592,8 @@ html.th-clean.in-app .hub-switch { margin: 0 12px 4px; gap: 6px; border-radius: 
    them, the limits at its right end (sidebar.js placeEnd; clean.js moves them out of the footer): the percent darker, as the layout.
    The layout is drawn at the text step 1.2 (--c-rel 1.125): there the pills are 34 high with 14 at the sides (57 and 85 wide, the text
    at its usual 14), the limits 13.5, the row 38 (the pills and 2 above and under them); at another step they follow the ratio */
-html.th-clean.hub-row .active-bar { gap: 8px; padding: calc(2px * var(--c-rel) / 1.125) 0; height: calc(38px * var(--c-rel) / 1.125); align-items: center; background: none; }
-html.th-clean.hub-row .active-bar button { flex: none; height: calc(34px * var(--c-rel) / 1.125); padding: 0 calc(14px * var(--c-rel) / 1.125); border-radius: 9999px; background: var(--c-fill); }
+html.th-clean.hub-row .active-bar { gap: 8px; padding: calc(2px * var(--c-head-k)) 0; height: calc(38px * var(--c-head-k)); align-items: center; background: none; }
+html.th-clean.hub-row .active-bar button { flex: none; height: calc(34px * var(--c-head-k)); padding: 0 calc(14px * var(--c-head-k)); border-radius: 9999px; background: var(--c-fill); }
 html.th-clean.hub-row .active-bar button[aria-pressed="true"] { background: var(--c-t1); color: var(--background); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean.hub-row .active-bar button:not([aria-pressed="true"]):hover { background: var(--c-badge); }
@@ -3603,8 +3604,8 @@ html.th-clean.in-app .hub-switch-end .clean-lim .limseg:not([data-tone="warn"], 
 /* a row that is short of room (clean.js topFit): the line drops whole windows instead of wrapping, the chips keep their width; what
    does not fit runs out on the right, where scrollWidth sees it */
 html.th-clean.in-app .hub-switch-end .clean-lim { flex-wrap: nowrap; justify-content: flex-start; margin-inline-start: auto; font-size: calc(12px * var(--c-rel)); }   /* 13.5 at the step 1.2 */
-html.th-clean.in-app .hub-switch-end .clean-lim .limseg { flex: none; }
 html.th-clean.in-app .hub-switch-end .clean-lim-engines { margin-inline-start: auto; }   /* two engines: the lines stand at the row's end as the one line does, the room left over goes between them and the chips */
+html.th-clean.in-app .hub-switch-end .clean-lim .limseg { flex: none; }
 html.th-clean.in-app .hub-switch-end .clean-lim :is(.limseg, .limname)[hidden] { display: none; }
 /* the ☰ at the row's end (base.css html.hub-row): a 44 target with the footer ☰'s icon, no plate at rest; its menu — a sheet
    from below, the items 48 as the list's rows, "Settings" last under a line across the sheet */
@@ -3655,8 +3656,8 @@ html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; f
      it: the chips (the live rules of .hub-row, same sizes) and the limits' plate at the right end of their row, not in the footer,
      which that head leaves empty; the plate goes with the track at the first snapshot */
   html.th-clean .sk-tabs > .sk-lim { display: none; }
-  html.th-clean.app-switch .active-bar.sk-tabs { gap: 8px; padding: calc(2px * var(--c-rel) / 1.125) 0; height: calc(38px * var(--c-rel) / 1.125); align-items: center; background: none; }
-  html.th-clean.app-switch .sk-tabs > button { flex: none; height: calc(34px * var(--c-rel) / 1.125); padding: 0 calc(14px * var(--c-rel) / 1.125); border-radius: 9999px; background: var(--c-fill); color: var(--c-t1); }
+  html.th-clean.app-switch .active-bar.sk-tabs { gap: 8px; padding: calc(2px * var(--c-head-k)) 0; height: calc(38px * var(--c-head-k)); align-items: center; background: none; }
+  html.th-clean.app-switch .sk-tabs > button { flex: none; height: calc(34px * var(--c-head-k)); padding: 0 calc(14px * var(--c-head-k)); border-radius: 9999px; background: var(--c-fill); color: var(--c-t1); }
   html.th-clean.app-switch .sk-tabs > button[aria-pressed="true"] { background: var(--c-t1); color: var(--background); }
   html.th-clean.app-switch.sk-now .sk-tabs > button:first-child { background: var(--c-fill); color: var(--c-t1); }
   html.th-clean.app-switch.sk-now .sk-tabs > button:nth-child(2) { background: var(--c-t1); color: var(--background); }
