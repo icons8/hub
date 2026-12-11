@@ -733,11 +733,11 @@ def _stale(m, now, period=REFRESH):
     return bool(m.get("source")) and (now - last >= period or last > now + period)
 
 
-def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None, events=None, auto=False):
+def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None, events=None, unattended=False):
     """One catalog (m is a _clean record) -> (lines, ok): a fresh commit in hub.json and what of the installed can be
     updated. If the download failed — `error` (or `pending` if there was no commit yet) and `tried`. ref — new from the
-    owner: written only together with the commit downloaded by it, a failure does not record it. auto — the hub's own
-    pass: with `marketplaces_auto_update` it installs what asks for no new rights (_auto_install)."""
+    owner: written only together with the commit downloaded by it, a failure does not record it. unattended — the
+    hub's own pass (update): with `marketplaces_auto_update` it installs what asks for no new rights (_auto_install)."""
     if not m.get("source"):
         return [i18n.t("core.marketplaces.refresh_no_source", name=n)], False
     official = bool(m.get("official")) and is_official(m["source"])
@@ -765,7 +765,7 @@ def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None
     if official:   # a revocation by the official one disables what was installed from the entry; a third-party one — a warning
         from core import mpinstall
         lines += ["  " + x for x in mpinstall.revoke(cfg_path, n, rows, restart=restart, notify=notify, events=events)]
-    cats, unattended, updated = None, auto and auto_update_of(cfg), set()
+    cats, unattended, updated = None, unattended and auto_update_of(cfg), set()
     for e, what, key, have in rows:
         rec = _installation(cfg, what, key)
         if e.get("revoked") and not official:
@@ -789,23 +789,24 @@ def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None
     return lines, True
 
 
-def update(state_dir, cfg_path, name=None, now=None, auto=False, **hooks):
+def update(state_dir, cfg_path, name=None, now=None, auto=False, unattended=False, **hooks):
     """`hub marketplace update [<catalog>]` -> (lines, ok): a fresh commit of the catalog(s) and what of the installed
-    can be updated. auto (hub-up) — the official one at first start and only those that are due (REFRESH), and with
-    `marketplaces_auto_update` it installs what asks for no new rights; a second such process, while the first runs
-    (hub-up restarted in the middle), exits at once."""
+    can be updated. auto (hub-up) — the official one at first start and only those that are due (REFRESH); a second such
+    process, while the first runs (hub-up restarted in the middle), exits at once. unattended — the pass is hub-up's
+    own process, not a session's command (bin/hub: no HUB_SESSION): with `marketplaces_auto_update` it installs what
+    asks for no new rights."""
     now = time.time() if now is None else now
     if not auto:
-        return _update(state_dir, cfg_path, name, now, auto, hooks)
+        return _update(state_dir, cfg_path, name, now, auto, False, hooks)
     os.makedirs(marketplace.store_root(state_dir), exist_ok=True)
     held = lock.acquire(os.path.join(marketplace.store_root(state_dir), AUTO_LOCK))
     if held is None:
         return [i18n.t("core.marketplaces.update_running")], True
     with held:
-        return _update(state_dir, cfg_path, name, now, auto, hooks)
+        return _update(state_dir, cfg_path, name, now, auto, unattended, hooks)
 
 
-def _update(state_dir, cfg_path, name, now, auto, hooks):
+def _update(state_dir, cfg_path, name, now, auto, unattended, hooks):
     lines, ok = (_retire(state_dir, cfg_path, now, **hooks), True) if auto else ([], True)
     if auto:
         more, ok = adopt(state_dir, cfg_path, now, **hooks)
@@ -816,7 +817,7 @@ def _update(state_dir, cfg_path, name, now, auto, hooks):
         raise RuntimeError(i18n.t("core.marketplaces.no_catalog", name=name))
     names = [name] if name is not None else sorted(mps)
     for n in [x for x in names if _stale(mps[x], now, period)] if auto else names:
-        more, good = _refresh(state_dir, cfg_path, n, mps[n], now, auto=auto, **hooks)
+        more, good = _refresh(state_dir, cfg_path, n, mps[n], now, unattended=unattended, **hooks)
         lines += more
         ok = ok and good
     lines += ["  " + x for x in _follow(state_dir, cfg_path, **hooks)]

@@ -189,7 +189,7 @@ class ClaudeCatalog(Base):
 
         def auto():
             now[0] += 2 * marketplaces.REFRESH
-            lines, ok = marketplaces.update(self.hub.state, self.hub.cfg_path, now=now[0], auto=True,
+            lines, ok = marketplaces.update(self.hub.state, self.hub.cfg_path, now=now[0], auto=True, unattended=True,
                                             events=lambda kind, data: self.events.append((kind, data)))
             self.assertTrue(ok, lines)
             return "\n".join(lines)

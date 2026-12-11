@@ -661,7 +661,7 @@ class AutoUpdate(Base):
         with catalog.edit_settings(self.hub.cfg_path) as raw:
             raw["marketplaces_auto_update"] = on
         self.at += 2 * marketplaces.REFRESH
-        lines, ok = marketplaces.update(self.hub.state, self.hub.cfg_path, now=self.at, auto=True,
+        lines, ok = marketplaces.update(self.hub.state, self.hub.cfg_path, now=self.at, auto=True, unattended=True,
                                         restart=self.started.append,
                                         events=lambda kind, data: self.events.append((kind, data)))
         self.assertTrue(ok, lines)
@@ -742,6 +742,37 @@ class AutoUpdate(Base):
                     rec.pop(k)
             self.assertIn("can be updated: owl@shop", self.auto())
             self.assertNotIn("v2", self.code())
+
+    def left(self, before, text, *code):
+        """The pass left the install as it was: a "can be updated" line for the owner, the same record and code."""
+        self.assertIn("can be updated: owl@shop", text)
+        self.assertNotIn("updated by itself", text)
+        self.assertEqual(self.ext(), before)
+        for words in code:
+            self.assertIn(words, self.code())
+
+    def test_on_a_sessions_pass_only_says_it_and_hub_ups_own_process_installs(self):
+        """`hub marketplace update --auto` passes the skills gate: started by a session (the hub here) the pass only
+        says what can be updated; hub-up's own process (marketplaces.kick: no HUB_SESSION) installs it."""
+        journal.Journal(os.path.join(self.hub.state, "journal.jsonl")).append(
+            "session.requested", "hub", {"cwd": "/h", "kind": "hub", "channel": "cli", "owner": True})
+        self.install()
+        before = self.ext()
+        self.src.commit(cat(owl()), {"plugins/owl/main.js": "// v2\n"})
+
+        def run(**who):
+            with catalog.edit_settings(self.hub.cfg_path) as raw:
+                raw["marketplaces_auto_update"] = True
+                raw["marketplaces"]["shop"]["updated"] = 0                     # due
+            env = {k: v for k, v in os.environ.items() if k not in ("HUB_SESSION", "HUB_EXTENSION", "HUB_MODULE")}
+            env.update(HUB_STATE_DIR=self.hub.state, HUB_CONFIG=self.hub.cfg_path, HUB_CLI_WAIT="0", **who)
+            r = subprocess.run([sys.executable, HUB, "marketplace", "update", "--auto"], env=env, capture_output=True,
+                               text=True, encoding="utf-8", errors="replace")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            return r.stdout
+        self.left(before, run(HUB_SESSION="hub"), "register")
+        self.assertIn("updated by itself: owl@shop", run())
+        self.assertIn("v2", self.code())
 
 
 if __name__ == "__main__":
