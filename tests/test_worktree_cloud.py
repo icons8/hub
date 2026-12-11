@@ -330,6 +330,25 @@ class Copies(unittest.TestCase):
         self.assertIn(os.path.join(self.state, worktree.OUTSIDE), done[0])
         self.assertTrue(any(cwd in line for line in said), said)
 
+    def test_a_copy_finished_before_the_purge_runs_is_not_said_to_stay(self):
+        # review of PR #110: unfinished when the plan was made, finished before halt — the copies' folder went with the
+        # state while the ✓ line still said it stays
+        from core import uninstall
+        repo = self.repo("Dropbox", "maps")
+        cwd = worktree.prepare(repo, "maps-1", state=self.state)[0]
+        late = os.path.join(cwd, "late.txt")
+        with open(late, "w") as f:
+            f.write("late")
+        steps, step = self.purge_step()
+        self.assertIn(os.path.join(self.state, worktree.OUTSIDE), step["what"])
+        os.remove(late)   # the executor hands in before the hub stops
+        said = []
+        self.assertEqual(uninstall.execute([step], say=said.append), 0)
+        self.assertFalse(os.path.exists(os.path.join(self.state, worktree.OUTSIDE)))
+        done = [line for line in said if line.startswith("  ✓ ")]
+        self.assertEqual(len(done), 1, said)
+        self.assertNotIn(os.path.join(self.state, worktree.OUTSIDE), done[0])
+
     def test_a_copy_that_cannot_be_read_is_held_and_the_plan_does_not_crash(self):
         # point 2: git timed out, git missing, an unreadable folder raised out of plan() — `--purge --dry-run` too
         from core import uninstall

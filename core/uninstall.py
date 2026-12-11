@@ -608,8 +608,10 @@ def _outside_step(s):
     """The purge's step of <state> (plan: "outside") as it runs, after the hub has stopped: with an unfinished copy under
     <state>/worktrees that folder stays (hold) and is named, so does it with --keep-copies (hold set by plan); otherwise
     the repos' records of the finished copies go first (release_outside) and the folder with the state."""
-    if not os.path.isdir(os.path.join(s["path"], OUTSIDE)):   # nothing to hold: the state goes whole
-        return {k: v for k, v in s.items() if k != "hold"}
+    # the state goes whole: its line no longer says the copies' folder stays (plan may have seen one held)
+    whole = {**{k: v for k, v in s.items() if k != "hold"}, "what": i18n.t("cli.uninstall.state", path=s["path"])}
+    if not os.path.isdir(os.path.join(s["path"], OUTSIDE)):   # nothing to hold
+        return whole
     if s.get("hold"):
         return {**s, "what": _held_what(s["path"])}
     finished = []
@@ -617,7 +619,7 @@ def _outside_step(s):
     if held:
         return {**s, "hold": OUTSIDE, "kept": _kept_lines(held), "what": _held_what(s["path"])}
     release_outside(finished)
-    return s
+    return whole
 
 
 def release_outside(finished):
