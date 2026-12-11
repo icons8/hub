@@ -361,6 +361,14 @@ class HubWindow(
 
     val shown get() = container.parent != null
 
+    private var forgetForm = false
+
+    /** The hub's sign-in form let the phone in (its 303 to the page): once the page is there the form's entries leave
+     *  the history — back from the hub's page goes to the list, not to the form or its wrong tries. */
+    fun signedIn() {
+        forgetForm = true
+    }
+
     /** A place of the page (a session, a question: a push's tap, a link) in a window already open. */
     fun go(to: String) {
         if (TO.matches(to)) web.evaluateJavascript("location.hash = ${PageScript.string("#/$to")}", null)
@@ -450,6 +458,10 @@ class HubWindow(
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            if (forgetForm && origin(url) == origin(hub.web)) {
+                forgetForm = false
+                view.clearHistory()   // everything before this page: the form and its tries
+            }
             if (origin(url) != origin(hub.web)) {
                 // a hub by address: its sign-in page is another origin (Cloudflare Access): the window shows it
                 if (hub.direct && loading.stage == LoadingView.Stage.LOADING) loading.ready()

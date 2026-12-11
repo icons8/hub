@@ -24,18 +24,25 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// The token again (it comes to `register`), when notifications are allowed: a hub that refused it until this phone
-    /// signed in to its page (401) takes it now.
-    static func again() {
-        UNUserNotificationCenter.current().getNotificationSettings { s in
-            guard s.authorizationStatus == .authorized || s.authorizationStatus == .provisional else { return }
-            DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
-        }
+    /// The token this start of the app got (none yet: notifications not allowed, or the system has not answered).
+    private static var token: Data?
+    private static let tokenLock = NSLock()
+
+    /// The token to one hub again: one that refused it until this phone signed in to its page (401) takes it now.
+    static func again(_ route: String) {
+        tokenLock.lock()
+        let t = token
+        tokenLock.unlock()
+        if let t { register(t, only: route) }
     }
 
-    /// The token to each paired hub over its channel: the same /api/push/register the page's push module has. With
-    /// the hub's cookies as its window keeps them: a hub whose page has a password takes it only from a signed-in phone.
-    static func register(_ token: Data) {
+    /// The token to each paired hub (or to `only`) over its channel: the same /api/push/register the page's push module
+    /// has. With the hub's cookies as its window keeps them: a hub whose page has a password takes it only from a
+    /// signed-in phone.
+    static func register(_ token: Data, only: String? = nil) {
+        tokenLock.lock()
+        Self.token = token
+        tokenLock.unlock()
         let hex = token.map { String(format: "%02x", $0) }.joined()
         #if DEBUG
         let env = "sandbox"
@@ -43,7 +50,7 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
         let env = "production"
         #endif
         DispatchQueue.global(qos: .utility).async {
-            for route in Vault.routes() {
+            for route in Vault.routes() where only == nil || route == only {
                 guard let ch = Vault.channel(route) else { continue }
                 let body: [String: Any] = ["token": hex, "platform": "apns", "env": env, "mode": "asks", "caps": ["clear"]]
                 do {

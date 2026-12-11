@@ -349,6 +349,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             loading.ready()   // a hub by address: its sign-in page is another origin; the window shows it
             return
         }
+        if forgetForm, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
+            forgetForm = false
+            historyFloor = webView.backForwardList.backList.count   // the form and its tries: behind the floor
+        }
         if LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
             // the page's own viewport says whether it keeps the safe area itself (viewport-fit=cover): then the window
             // reaches the screen's edges, else it stays inside the safe area (a hub of an earlier version); its own
@@ -629,8 +633,18 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     private func edgeEnd() {
         let takes = edgePage
         edgePage = nil
-        perform(EdgeBack.act(page: takes, ready: loading.stage == .ready, canGoBack: web.canGoBack))
+        perform(EdgeBack.act(page: takes, ready: loading.stage == .ready, canGoBack: canGoBack))
     }
+
+    /// A step back in the page's history — none to the hub's sign-in form and its tries once it let the phone in
+    var canGoBack: Bool { web.canGoBack && web.backForwardList.backList.count > historyFloor }
+    /// the entries before the hub's page that came after its sign-in (WKWebView cannot clear its history)
+    private var historyFloor = 0
+    private var forgetForm = false
+
+    /// The hub's sign-in form let the phone in (its 303 to the page): once the page is there, back from it leaves for
+    /// the list, not to the form or its wrong tries.
+    func signedIn() { forgetForm = true }
 
     private func perform(_ act: EdgeBack.Act) {
         switch act {
@@ -642,8 +656,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         // window of its own may be open over it): if not, the app's own back, as for a page with none
         case .pageBack:
             web.evaluateJavaScript(EdgeBack.pageBack) { [weak self] answer, _ in
-                guard let self, let web = self.web else { return }
-                self.perform(EdgeBack.afterPageBack(answer, canGoBack: web.canGoBack))
+                guard let self, self.web != nil else { return }
+                self.perform(EdgeBack.afterPageBack(answer, canGoBack: self.canGoBack))
             }
         }
     }

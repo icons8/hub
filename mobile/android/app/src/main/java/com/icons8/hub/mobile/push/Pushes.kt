@@ -124,7 +124,7 @@ class Pushes(private val context: Context) {
             val ch = hub.channel ?: continue
             try {
                 val client = HubClient.build(ch, DeviceKeys(com.icons8.hub.mobile.channel.Slots.alias(context, hub.route)),
-                    HubCookies(File(context.filesDir, "hubs/${hub.route}/cookies.bin"), Seal::seal, Seal::open))
+                    HubCookies(File(context.filesDir, "hubs/${hub.route}/cookies.bin"), Seal::seal, Seal::open, writes = false))
                 val body = JSONObject().put("token", token).put("env", "production").put("mode", "asks")
                     .put("caps", org.json.JSONArray().put("clear")).put("platform", "fcm")   // §3.7, hub-connect C4
                 client.newCall(Request.Builder().url(ch.webBase + "/api/push/register").header("X-Hub", "1")

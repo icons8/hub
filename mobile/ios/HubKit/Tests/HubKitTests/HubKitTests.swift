@@ -340,6 +340,8 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(try Hello.read(status: 200, body: Data("<html>".utf8), appVersion: "0.1.0"), .hubTooOld)
         XCTAssertThrowsError(try Hello.read(status: 502, body: Data(), appVersion: "0.1.0"))
         XCTAssertTrue(Hello.older("0.1.0", "0.2"))
+        XCTAssertFalse(Hello.older("0.2", "0.2.0"))
+        XCTAssertFalse(Hello.older("1.0", "0.9.9"))
     }
 
     /// A hub with a password (tests/test_connect_page.py holds the hub's side): its sign-in, not a break of the channel;
@@ -350,8 +352,6 @@ final class PushTests: XCTestCase {
         XCTAssertThrowsError(try Hello.read(status: 401, body: Data(#"{"error":"x"}"#.utf8), appVersion: "0.1.0"))
         XCTAssertThrowsError(try Hello.read(status: 401, body: Data("<html>".utf8), appVersion: "0.1.0"))
         XCTAssertThrowsError(try Hello.read(status: 403, body: Data(#"{"code":"signin"}"#.utf8), appVersion: "0.1.0"))
-        XCTAssertFalse(Hello.older("0.2", "0.2.0"))
-        XCTAssertFalse(Hello.older("1.0", "0.9.9"))
     }
 
     func testChannelFields() throws {

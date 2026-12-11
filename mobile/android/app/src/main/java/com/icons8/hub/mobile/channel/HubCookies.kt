@@ -17,6 +17,8 @@ class HubCookies(
     private val seal: (ByteArray) -> ByteArray = { it },
     private val open: (ByteArray) -> ByteArray = { it },
     private val now: () -> Long = System::currentTimeMillis,
+    /** false — a reader of the file the hub's window keeps (the push token's request): what it is told stays in memory */
+    private val writes: Boolean = true,
 ) : CookieJar {
     private val jar = LinkedHashMap<String, Pair<String, Cookie>>()   // name|domain|path -> (url it came from, cookie)
 
@@ -47,7 +49,7 @@ class HubCookies(
     }
 
     private fun write() {
-        val f = file ?: return
+        val f = file?.takeIf { writes } ?: return
         val keep = JSONArray()
         for ((from, c) in jar.values) if (c.persistent) keep.put(JSONArray().put(from).put(c.toString()))
         val tmp = File(f.path + ".tmp")

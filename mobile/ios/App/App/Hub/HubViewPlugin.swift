@@ -377,9 +377,11 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
                     self.tell(e, "revoked")
                 case .signIn:
                     // the hub's page has a password: its own form is its page "/" (wrong tries and the lock as in a
-                    // browser), shown in the window; once passed, the proxy says so (signedIn) and hello is asked again
+                    // browser), shown in the window; once passed, the proxy says so (signedIn) and hello is asked again.
+                    // A page started from the phone's copy goes: it would show the hub as last seen until its stream
+                    // failed (the window's second ask of "/" is the hub's)
                     guard self.isLive(e) else { return }
-                    self.begin(call, e, updateApp: false, started: beside)
+                    self.begin(call, e, updateApp: false, started: false)
                 case .ok(_, _, let updateApp):
                     guard self.isLive(e) else { return }
                     self.begin(call, e, updateApp: updateApp, started: beside)
@@ -390,9 +392,10 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// The hub's sign-in form let this phone in (the jar has the cookie): hello again for what the first one could not
-    /// say — the direct way at home, an app below the hub's floor — and the push token to the hubs, which this one
-    /// refused (401) until now. A refusal of this hello is said by the page's own requests, as for any page.
+    /// say — the direct way at home, an app below the hub's floor — and the push token to this hub, which refused it
+    /// (401) until now. A refusal of this hello is said by the page's own requests, as for any page.
     func signedIn(_ e: Live) {
+        e.window.signedIn()   // back from the hub's page: the list, not the form
         guard let client = e.client else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             if let got = try? client.request("GET", "/api/app/hello"),
@@ -406,7 +409,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
                     }
                 }
             }
-            Pushes.again()
+            Pushes.again(e.id)
         }
     }
 

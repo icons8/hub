@@ -628,7 +628,10 @@ final class HubE2E: XCTestCase {
         again.tap()
         again.typeText("correct horse 1\n")
         XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the hub's page after the sign-in")
-        back()
+        // one back from the hub's page: the list, not the form or its wrong try
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)))
+        XCTAssertTrue(text("Hubs", 10), "one back: the list")
     }
 
     func test6KeyChanged() {

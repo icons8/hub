@@ -290,6 +290,15 @@ async function windowPage() {
   return "";
 }
 
+// a window's page on the screen, whatever its address — an error page of the WebView too (the shell's is not one)
+async function anyWindowPage() {
+  const t = await (await fetch(`http://127.0.0.1:${devtools}/json`, { signal: AbortSignal.timeout(5000) })).json();
+  for (const u of t.filter((x) => x.type === "page" && !x.url.includes("localhost")).map((x) => x.url)) {
+    if (await cdp(u, "document.visibilityState", 3000).catch(() => "") === "visible") return u;
+  }
+  return "";
+}
+
 // the hub's window ends for good (as when its channel fails): its next open is a new window — hello, loading screen
 const fresh = () => cdp("localhost", `Capacitor.Plugins.HubView.close({ id: "${ROUTE}", drop: true }).then(() => 1)`);
 // a debug build's window as before anything was kept: no kept document, no first screen of the page's own
@@ -646,12 +655,42 @@ test("a hub with a password: the window shows its sign-in form, signed in — th
       return at >= 0 && l.slice(at).some((x) => /^200 GET \/api\/app\/hello/.test(x)) && l;
     });
     assert.ok(after.some((x) => /^401 POST \/signin/.test(x)), "the wrong try reached the hub");
+    // one back from the hub's page: the list — not the form, nor its wrong try's POST (an error page off the hub's origin)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK");
+    await until("back in the list at once", async () => !(await anyWindowPage()), 10000);
   } finally {
     fs.rmSync(path.join(tmp, "password"), { force: true });
-    adb("shell", "input", "keyevent", "KEYCODE_BACK");
-    await until("back in the list", async () => !(await windowPage()));
+    if (await anyWindowPage()) adb("shell", "input", "keyevent", "KEYCODE_BACK");   // (a back in the list leaves the app)
+    await until("back in the list", async () => !(await anyWindowPage()));
   }
 }));
+
+// a page the phone keeps starts at once, its hello beside: hello's sign-in loads the hub's "/" again — its form — so the
+// hub as last seen does not stay on the screen until its stream fails
+test("a hub with a password whose page the phone keeps: its form comes in place of the kept page", { skip, timeout: 120000 }, async () => {
+  fs.writeFileSync(path.join(tmp, "password"), "another horse 2");   // a new password: the phone is signed out
+  const log = () => fs.readFileSync(path.join(tmp, "requests.log"), "utf8").split("\n");
+  try {
+    await fresh();
+    const was = log().length - 1;
+    await cdp("localhost", `(() => { window.__opened = Capacitor.Plugins.HubView.open({ id: "${ROUTE}", name: "Stand hub",
+      channel: JSON.parse(localStorage.getItem("hubs.v1")).find(h => h.id === "${ROUTE}").channel })
+      .then(() => "opened", e => e.code); return 1; })()`);
+    await until("the sign-in form in the window", async () => {
+      const p = (await windowPage()).split(":")[2]?.replace(/\D.*$/, "");
+      return p && await cdp(`127.0.0.1:${p}`, `!!document.querySelector('form[action="/signin"]')`);
+    }, 30000);
+    assert.equal(await until("the open call answered", () => cdp("localhost", "window.__opened")), "opened");
+    const l = log().slice(was);
+    assert.ok(l.some((x) => /^401 GET \/api\/app\/hello/.test(x)), l.join("\n"));
+    assert.ok(l.some((x) => /^200 GET \/ /.test(x)), `the form from the hub: ${l.join("\n")}`);
+    await until("the loading screen gone", () => !/Connecting…|Loading the hub|Getting the hub|Try again/.test(screen()), 20000);
+  } finally {
+    fs.rmSync(path.join(tmp, "password"), { force: true });
+    if (await anyWindowPage()) adb("shell", "input", "keyevent", "KEYCODE_BACK");
+    await until("back in the list", async () => !(await anyWindowPage()));
+  }
+});
 
 test("the hub's key changed: the window says so and opens nothing", { skip, timeout: 120000 }, async () => {
   const got = await cdp("localhost", `(async () => {

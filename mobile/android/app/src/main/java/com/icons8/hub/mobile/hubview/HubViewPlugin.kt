@@ -316,9 +316,11 @@ class HubViewPlugin : Plugin() {
                     return@thread tell(e, "revoked")
                 }
                 // the hub's page has a password: its own form is its page "/" (wrong tries and the lock as in a browser),
-                // shown in the window; once passed, the proxy says so (signedIn) and hello is asked again
+                // shown in the window; once passed, the proxy says so (signedIn) and hello is asked again. A page started
+                // from the phone's copy goes: it would show the hub as last seen until its stream failed (the window's
+                // second ask of "/" is the hub's)
                 Hello.Answer.SignIn -> return@thread activity.runOnUiThread {
-                    if (live[e.id] === e) begin(call, e, false, started = beside)
+                    if (live[e.id] === e) begin(call, e, false)
                 }
                 is Hello.Answer.Ok -> {
                     hubPaths.learned(hello.direct)
@@ -343,6 +345,7 @@ class HubViewPlugin : Plugin() {
      * refused it (401) until now. A refusal of this hello is said by the page's own requests, as for any page.
      */
     private fun signedIn(e: Live, hubPaths: HubPaths, webBase: String) {
+        activity.runOnUiThread { if (live[e.id] === e) e.window.signedIn() }
         kotlin.concurrent.thread(name = "hub-hello") {
             val hello = try {
                 Hello.ask({ hubPaths.execute(false, it) }, webBase, appVersion())

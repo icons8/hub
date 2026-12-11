@@ -83,7 +83,10 @@ def answer(conn, status, obj):
                  % (status, len(body)) + body)
 
 
-SIGNED = b"hub_e2e_pass=ok"   # the stand's sign-in cookie (the hub's own is signed, core/pagepass.py)
+def signed(password):
+    """The stand's sign-in cookie: of this password (a new one signs every phone out, as the hub's does; the hub's own
+    cookie is signed, core/pagepass.py)."""
+    return b"hub_e2e_pass=" + hashlib.sha256(password.encode()).hexdigest()[:16].encode()
 
 
 def signin_gate(conn, lines, rest, d, web):
@@ -94,22 +97,24 @@ def signin_gate(conn, lines, rest, d, web):
     mark = os.path.join(d, "password")
     if not web or not os.path.exists(mark):
         return False
-    if any(l.lower().startswith(b"cookie:") and SIGNED in l for l in lines[1:]):
+    password = open(mark).read().strip()
+    if any(l.lower().startswith(b"cookie:") and signed(password) in l for l in lines[1:]):
         return False
     method, target = lines[0].split(b" ")[:2]
     path = target.split(b"?")[0]
+    # the whole body first, whatever the answer: one left unread would reset the connection under it
+    length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
+    while len(rest) < length:
+        part = conn.recv(65536)
+        if not part:
+            break
+        rest += part
     if method == b"POST" and path == b"/signin":
-        length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
-        while len(rest) < length:
-            part = conn.recv(65536)
-            if not part:
-                break
-            rest += part
         got = urllib.parse.parse_qs(rest[:length].decode("utf-8", "replace")).get("password", [""])[0]
-        log_request(d, lines[0].decode(errors="replace"), "303" if got == open(mark).read().strip() else "401")
-        if got == open(mark).read().strip():
+        log_request(d, lines[0].decode(errors="replace"), "303" if got == password else "401")
+        if got == password:
             conn.sendall(b"HTTP/1.1 303 See Other\r\nLocation: /\r\nCache-Control: no-store\r\nContent-Length: 0\r\n"
-                         b"Set-Cookie: " + SIGNED + b"; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax\r\n"
+                         b"Set-Cookie: " + signed(password) + b"; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax\r\n"
                          b"Connection: close\r\n\r\n")
         else:
             signin_form(conn, 401, "Wrong password")
