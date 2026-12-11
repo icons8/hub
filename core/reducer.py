@@ -1274,18 +1274,27 @@ def _apply(st, ev, actions):
             # (network cuts before it do not use up its RACE_TRIES)
             count, waits = ("race_tries", RACE_WAIT) if race else ("net_tries", NET_WAIT)
             tries = sess.get(count, 0)
-            if tries < (RACE_TRIES if race else NET_TRIES):
-                sess[count] = tries + 1
-                sess["net_cut"] = {"ts": ev["ts"], "due": ev["ts"] + waits[min(tries, len(waits) - 1)],
+            # NET_TRIES is for continuations that fail while the probe passes. A turn the queue started while the network
+            # was still down (09.12: twelve STOPPED notes of its executors in half an hour, each failing in three
+            # minutes) is the same outage as the cut before it: it waits the same term and uses up no try, or nothing
+            # continues the session when the API answers. The count goes one past the cap when the last continuation
+            # fails, so a note after it does not start the series again
+            same = bool(tries) and not race and sess.get("net_go") not in _took(sess)
+            if tries < (RACE_TRIES if race else NET_TRIES) + same:
+                sess[count] = tries + (not same)
+                sess["net_cut"] = {"ts": ev["ts"], "due": ev["ts"] + waits[min(tries - same, len(waits) - 1)],
                                    **_continues(st, _head(sess), cut_task), **({"login": True} if race else {}),
                                    # the API refused the network: hubd asks a request it would refuse (netprobe.allowed)
                                    **({"route": True} if NO_ROUTE_TEXT.search(data.get("text") or "") else {})}
+            elif not race and not same:
+                sess[count] = NET_TRIES + 1   # the last continuation failed: given up until a turn goes through
         elif sess and sess.get("net_cut") and net_cut(data) and NO_ROUTE_TEXT.search(data.get("text") or ""):
             sess["net_cut"]["route"] = True   # a later result of the same turn names the refused network: its probe, not the generic
         elif sess and not data.get("is_error") and data.get("turns") != 0:   # (a built-in command is not a turn that went through)
             sess.pop("net_tries", None)   # a turn went through: the next network cut starts from the short pause again
             sess.pop("race_tries", None)
-        codex_acct = data.get("account", (sess or {}).get("account")) if data.get("engine") == "codex" else None
+            sess.pop("net_go", None)
+        codex_acct =data.get("account", (sess or {}).get("account")) if data.get("engine") == "codex" else None
         if data.get("auth_lost") and codex_acct and _codex_pool_on(st):
             # the Codex account pool: the sign-in of this process's account is lost, not necessarily the hub's
             _codex_lost(st, ev, codex_acct, {"why": data.get("text")})
@@ -7969,6 +7978,8 @@ def _continue_cut(st, ev, sess, text=LIMIT_CUT_SEAMLESS, mark="limit_cut"):
                      **({"root": sess["turn_root"]} if sess.get("turn_root") else {}))
     go.update({k: limit[k] for k in ("re", "for_delegation") if limit.get(k)})
     sess["resume"] = go["id"]
+    if mark == "net_cut":
+        sess["net_go"] = go["id"]   # a cut of the turn that takes it is a continuation that failed (NET_TRIES)
 
 
 def net_cut(data):
@@ -7996,10 +8007,27 @@ def _net_resume(st, ev):
         return   # a stale timer: a turn began, the session went
     if any(limitresume._ends_cut(m) for m in _messages_of(st, sess["name"])):
         return   # a message on its way starts the turn and its start clears the mark; removed — the timer is back
+    if executors.dormant(sess) and not limitresume.stopped(sess) and not sess.get("limit_cut") \
+            and not sess.get("cut_turn") and sess["name"] not in (st.get("runs") or {}):
+        # idle with its task stopped by the cut, the core put it to sleep RETIRE_AFTER later, the network still down
+        # (11.12: four executors, each found and woken by its lead): woken with its task, as one cut by a limit is
+        # when the window resets. One a person stopped sleeps on purpose
+        return _wake_cut(st, ev, sess, _net_text(sess["net_cut"]), mark="net_cut")
     if sess["state"] not in NET_CONTINUABLE or sess.get("limit_cut") or sess.get("cut_turn"):
         sess.pop("net_cut")
         return
-    _continue_cut(st, ev, sess, LOGIN_CUT if sess["net_cut"].get("login") else NET_CUT, mark="net_cut")
+    _continue_cut(st, ev, sess, _net_text(sess["net_cut"]), mark="net_cut")
+
+
+def _net_text(cut):
+    """The words of the continuation after a network cut (net_cut), or after the login refusal that waits like one."""
+    return LOGIN_CUT if cut.get("login") else NET_CUT
+
+
+def _net_mark(cut):
+    """The cut kept with a queued wake (runs[...]["wake"]["cut"]) is a network one (net_cut has its term, `due`), not a
+    limit's."""
+    return "due" in cut
 
 
 def _limit_reset(st, ev, data, sess, actions):
@@ -8024,6 +8052,10 @@ CUT_STAYS_ASLEEP = T("core.msg.cut_stays_asleep",
                      "{why}. To wake it when possible - hub session wake {name}.")
 TRAIL_WOKEN_RESET = T("core.msg.trail_woken_reset", "{name} woken: the limit window has reset")
 # continued on another account (_cut_text: LIMIT_CUT, LIMIT_CUT_CODEX_POOL): no window has reset
+CUT_STAYS_ASLEEP_NET = T("core.msg.cut_stays_asleep_net",
+                         "The Claude API answers again, but executor {name}, cut by the network on task {did}, stayed "
+                         "asleep: {why}. To wake it when possible - hub session wake {name}.")
+TRAIL_WOKEN_NET = T("core.msg.trail_woken_net", "{name} woken: the network cut its turn, the Claude API answers again")
 CUT_STAYS_ASLEEP_POOL = T("core.msg.cut_stays_asleep_pool",
                           "The account pool has room again, but executor {name}, cut by the limit on task {did}, stayed "
                           "asleep: {why}. To wake it when possible - hub session wake {name}.")
@@ -8074,11 +8106,12 @@ def _woken_elsewhere(text):
     return text in (LIMIT_CUT, LIMIT_CUT_CODEX_POOL)
 
 
-def _wake_cut(st, ev, sess, text=LIMIT_RESET):
-    """A retired executor cut by the limit: its task (the cut one, else its last) continues. No task - nothing to continue
+def _wake_cut(st, ev, sess, text=LIMIT_RESET, mark="limit_cut"):
+    """A retired executor cut by the limit (or, mark net_cut, by the network: _net_resume): its task (the cut one, else its
+    last) continues. No task - nothing to continue
     (the mark is dropped). The raiser may not have executors, or the copy is taken: the raiser gets one line instead. Places
     or the budget are taken: the same queue as a raiser's wake (_raiser_wakes), raised by itself (_wake_ready)."""
-    name, cut = sess["name"], sess.pop("limit_cut")
+    name, cut = sess["name"], sess.pop(mark)
     did = cut.get("for_delegation") or _last_task(st, name)
     d = st["delegations"].get(did or "") or {}
     if d.get("session") != name or d.get("state") in ENDED:   # accepted or archived meanwhile: nothing to continue
@@ -8091,8 +8124,9 @@ def _wake_cut(st, ev, sess, text=LIMIT_RESET):
     except Rejected as e:
         if by and by != name:
             why = e.args[0] if len(e.args) == 1 and isinstance(e.args[0], str) else str(e)   # with its phrases' marks
-            new_message(st, f"m{ev['seq']}x5-{name}", by,
-                        (CUT_STAYS_ASLEEP_POOL if _woken_elsewhere(text) else CUT_STAYS_ASLEEP).format(name=name, did=did, why=why),
+            stays = CUT_STAYS_ASLEEP_NET if _net_mark(cut) else \
+                CUT_STAYS_ASLEEP_POOL if _woken_elsewhere(text) else CUT_STAYS_ASLEEP
+            new_message(st, f"m{ev['seq']}x5-{name}", by, stays.format(name=name, did=did, why=why),
                         ev["ts"], origin=forms.ORIGIN_CORE)
         return
     eng = _engine(st, sess)   # a wake: the budget of its conversation's engine (as _raiser_wakes)
@@ -8113,12 +8147,15 @@ def _core_wake(st, ev, sess, did, cut, text=LIMIT_RESET):
     in progress again (the same as the wake by the hub with `--about`, _received)."""
     name = sess["name"]
     sess["state"] = step(SESSION, "retired", "_unretire")[0]
-    delegations.trail(st, did, delegations.BY_CORE, (TRAIL_WOKEN_POOL if _woken_elsewhere(text) else TRAIL_WOKEN_RESET).format(name=name))
+    woken = TRAIL_WOKEN_NET if _net_mark(cut) else TRAIL_WOKEN_POOL if _woken_elsewhere(text) else TRAIL_WOKEN_RESET
+    delegations.trail(st, did, delegations.BY_CORE, woken.format(name=name))
     go = new_message(st, f"m{ev['seq']}x5-{name}", name, text, ev["ts"], origin=forms.ORIGIN_CORE,
                      **({"root": sess["turn_root"]} if sess.get("turn_root") else {}))
     go.update({k: cut[k] for k in ("re", "for_delegation") if cut.get(k)})
     delegations.continued(st, name, go["id"], ev, did)
     sess["resume"] = go["id"]
+    if _net_mark(cut):
+        sess["net_go"] = go["id"]   # woken and cut again while the probe passes: a continuation that failed, not for ever
 
 
 def _job_wakes(st, ev, job, text):
@@ -9430,7 +9467,7 @@ def _wake_ready(st, ev, name, actions):
     if w.get("cut"):   # a retired executor cut by the limit (_wake_cut): the core's continuation, not the raiser's message
         # the words by the pool as it is now: it may have moved to another account while this waited (the text kept with
         # the run is what the raiser's queue shows)
-        text = _cut_text(st, sleeper, w["cut"])
+        text = _net_text(w["cut"]) if _net_mark(w["cut"]) else _cut_text(st, sleeper, w["cut"])
         return _core_wake(st, ev, sleeper, w["about"], w["cut"], text) \
             if executors.dormant(sleeper) else None   # woken meanwhile: its turn is its own
     if executors.dormant(sleeper):
