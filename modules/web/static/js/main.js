@@ -42,7 +42,7 @@ import "./quotesel.js";   // the panel by a selection in the feed: reply, reacti
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
 import { V as voiceNow } from "./recorder.js";   // the microphone stream Clean's live recording wave listens to
-import { initSwipeBack, syncSwipeBack, goBack } from "./swipeback.js";   // the phone app: back by the edge swipe and by "‹", the screen follows the finger
+import { initSwipeBack, syncSwipeBack, goBack, comeIn } from "./swipeback.js";   // the phone app: back by the edge swipe and by "‹", the screen follows the finger; a chat comes in over the list
 
 const readHash = () => {
   S.card = null;
@@ -1662,6 +1662,14 @@ window.addEventListener("hub-kit", () => { if (S.snap && S.selected === ":kit") 
 // pane swap when moving between sessions: the built-in View Transition, opacity only (css/base.css);
 // without support, with "reduce motion", or if the address did not change — immediately, as before. A new transition replaces the previous one
 function swap(fn, changed) {
+  // the phone app opening a chat from the list: the chat comes in over it from the trailing edge (swipeback.js comeIn), the
+  // mirror of its "back"; nothing dissolves. Other pages opened from the list: as before
+  if (changed && narrow.matches && document.documentElement.classList.contains("in-app") && $("app").dataset.view === "list"
+      && location.hash.startsWith("#/s/")) {
+    fn();
+    if ($("app").dataset.view === "session") comeIn();
+    return;
+  }
   // (a "back" that has just moved the screen away: the list comes in the same step, there is nothing to dissolve)
   if (!changed || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches
       || document.documentElement.classList.contains("sb")) return fn();
