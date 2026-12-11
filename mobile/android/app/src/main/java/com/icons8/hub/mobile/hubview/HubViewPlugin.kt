@@ -169,7 +169,11 @@ class HubViewPlugin : Plugin() {
         val store = if (keepsNothing()) null else PageStore(File(dir, "page"))
         // the hub's two ways (hub spec d3212826 §5): the direct port at home its last hello named, until hello says again
         val net = localNet()
-        val hubPaths = HubPaths(channel, client, keys, cookies, network = { net.factory() }) { files, way -> pathChanged(route, files, way) }
+        var own: HubPaths? = null
+        val hubPaths = HubPaths(channel, client, keys, cookies, network = { net.factory() }) { files, way ->
+            own?.let { pathChanged(route, it, files, way) }
+        }
+        own = hubPaths
         hubPaths.learned(savedDirect(route))
         val ports = call.getObject("ports")
         var me: Live? = null
@@ -236,18 +240,13 @@ class HubViewPlugin : Plugin() {
     }
 
     /** a destination's way changed: the shell's list says how the hub is reached; direct now — the stream moves too */
-    private fun pathChanged(route: String, files: Boolean, way: PathState.Way) {
-        activity?.runOnUiThread { live[route]?.let { pathChanged(it, files, way) } }
-    }
-
-    private fun pathChanged(e: Live, files: Boolean, way: PathState.Way) {
-        val route = e.id
-        val p = e.paths ?: return
+    // (from the hub's own ways, not its window: the first change comes while the window is still being made)
+    private fun pathChanged(route: String, p: HubPaths, files: Boolean, way: PathState.Way) {
         // a direct port known, Wi-Fi there, the local network not allowed: through the service, and the list says why
         val denied = p.direct != null && net?.present() == true && net?.allowed() == false
         notifyListeners("path", JSObject().put("id", route).put("web", if (denied) "relay" else p.web.way.name.lowercase())
             .put("files", p.files.way.name.lowercase()).put("allowed", !denied))
-        if (way == PathState.Way.DIRECT && !files) reroute(e)
+        if (way == PathState.Way.DIRECT && !files) activity?.runOnUiThread { live[route]?.takeIf { it.paths === p }?.let { reroute(it) } }
     }
 
     /** the page's stream to the way the proxy takes now, with no break (the page's window.__hubReroute) */

@@ -575,8 +575,9 @@ function tapText(xml, text) {
 }
 
 // the hub out of reach: the window opens at once with the hub's name and says why, with "Try again" — no trip back to
-// the list; once the hub is there again, "Try again" brings the page and the open call is answered then
-test("the hub out of reach: the window says so, and Try again opens it once it answers", { skip, timeout: 120000 }, async () => {
+// the list; once the hub is there again, "Try again" brings the page and the open call is answered then. (A hub whose
+// page the phone keeps shows it as last seen instead: "started again with the hub out of reach" above)
+test("the hub out of reach: the window says so, and Try again opens it once it answers", { skip, timeout: 120000 }, () => nothingKept(async () => {
   const away = await freePort();   // nothing behind it on the phone: refused until the reverse below
   await cdp("localhost", `(() => {
     const ch = JSON.parse(localStorage.getItem("hubs.v1")).find(h => h.id === "${ROUTE}").channel;
@@ -604,7 +605,7 @@ test("the hub out of reach: the window says so, and Try again opens it once it a
   } finally {
     adb("reverse", "--remove", `tcp:${away}`);
   }
-});
+}));
 
 test("the hub's key changed: the window says so and opens nothing", { skip, timeout: 120000 }, async () => {
   const got = await cdp("localhost", `(async () => {
@@ -678,7 +679,9 @@ test("at home the page comes by the hub's direct port, and the list says so", { 
     adb("shell", "input", "keyevent", "KEYCODE_BACK");
     const line = () => cdp("localhost", "document.querySelector('.hubbox .path')?.textContent");
     await until("the list's line says where to allow it", async () => /allow Hub the local network/.test(await line() || ""))
-      .catch(async (e) => { throw new Error(`${e.message}; the line: ${await line()}`); });
+      .catch(async (e) => {
+        throw new Error(`${e.message}; the line: ${await line()}; kept: ${await cdp("localhost", "JSON.stringify(JSON.parse(localStorage.getItem('hubs.v1')).map(h => h.path))")}`);
+      });
     shot("list-denied");
   } finally {
     sh("rm -f files/e2e-stream-silence");
