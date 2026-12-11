@@ -314,7 +314,9 @@ def one(conn, head, rest, port, ports, pairing, d, fixed, direct):
     try:
         up.sendall(head + b"\r\n\r\n" + rest)
         if not stream and os.path.exists(os.path.join(d, "keep-alive")):
-            return whole(conn, up, lines[0], d, fixed)
+            # the next request read on this connection must start where this one ended: a body of its length only
+            plain = len(rest) <= length and not any(l.lower().startswith(b"transfer-encoding:") for l in kept)
+            return whole(conn, up, lines[0], d, fixed, plain)
         first = up.recv(65536)   # the status of every answer, for a test that wants no failed resource
         status = first.split(b" ", 2)[1].decode(errors="replace") if first.startswith(b"HTTP/") else "?"
         log_request(d, lines[0].decode(errors="replace") + (" direct" if fixed else ""), status)
@@ -327,9 +329,10 @@ def one(conn, head, rest, port, ports, pairing, d, fixed, direct):
         up.close()
 
 
-def whole(conn, up, line, d, fixed):
+def whole(conn, up, line, d, fixed, keepable=True):
     """The page server's whole answer (it closes after each), to the phone on a connection kept open when the answer
-    says where it ends (a length, chunks, or no body); else as it is, and the connection closes."""
+    says where it ends (a length, chunks, or no body) and the request ended where its length said (`keepable`); else as
+    it is, and the connection closes."""
     data = b""
     while True:
         part = up.recv(65536)
@@ -344,7 +347,7 @@ def whole(conn, up, line, d, fixed):
     framed = end >= 0 and (status in ("204", "304") or line.startswith(b"HEAD ")
                            or any(h.startswith(b"content-length:") for h in low)
                            or any(h.startswith(b"transfer-encoding:") and b"chunked" in h for h in low))
-    if not framed:
+    if not framed or not keepable:
         conn.sendall(data)
         return False
     hl = [h for h in hl if not h.lower().startswith(b"connection:")] + [b"Connection: keep-alive"]

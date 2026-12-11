@@ -71,6 +71,8 @@ final class LoopbackProxy {
     /// The listeners' generation: suspend(), resume() and stop() start a new one. An accept thread of an older one only
     /// ends — the number of the descriptor it held may be a new listener's by now
     private var gen = 0
+    /// The backgrounds passed (suspend()): a request that began before one has nothing to answer after it.
+    private var suspends = 0
 
     /// The page's document and strings kept on the phone (PageStore); nil — none kept.
     let store: PageStore?
@@ -140,6 +142,7 @@ final class LoopbackProxy {
         let ls = listeners
         listeners = []
         gen += 1
+        suspends += 1
         let ending = flying
         flying = [:]
         // the WebView's side at once (its thread still holds the socket: it leaves `clients` and `flying` under this
@@ -425,11 +428,11 @@ final class LoopbackProxy {
         // connection may be dead before the head as well
         let stream = !files && target.hasPrefix("/api/stream")
         lock.lock()
-        let began = gen   // the listeners' generation: suspend() starts a new one
+        let began = suspends
         lock.unlock()
         func track(_ u: Upstream?) {
             lock.lock()
-            if u == nil || gen == began { flying[s.fd] = u }   // one suspend() already passed is not left for the next
+            if u == nil || suspends == began { flying[s.fd] = u }   // one suspend() already passed is not left for the next
             lock.unlock()
         }
         defer {
@@ -463,7 +466,7 @@ final class LoopbackProxy {
                 cur?.close()
                 cur = nil
                 lock.lock()
-                let ended = gen != began   // suspend() took it: the WebView's socket is shut, nothing to answer
+                let ended = suspends != began   // suspend() took it: the WebView's socket is shut, nothing to answer
                 flying[s.fd] = nil
                 lock.unlock()
                 if ended { return false }

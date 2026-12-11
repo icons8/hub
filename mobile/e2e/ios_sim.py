@@ -604,6 +604,16 @@ class Run:
             if os.path.exists(os.path.join(self.tmp, n)):
                 os.remove(os.path.join(self.tmp, n))
         mark("keep-alive")
+        at = []   # the stand's log lines when the network forgot (the test's `frozen` mark)
+
+        def at_mark():
+            for _ in range(2400):
+                if os.path.exists(os.path.join(self.tmp, "frozen")):
+                    at.append(len(self.read("requests.log").splitlines()))
+                    return
+                time.sleep(0.1)
+        th = threading.Thread(target=at_mark, daemon=True)
+        th.start()
         t0 = time.time()
         try:
             ok = self.ui("test4iConnectionsOfBeforeTheBackgroundGo")
@@ -611,6 +621,7 @@ class Run:
             for n in ("keep-alive", "frozen"):
                 if os.path.exists(os.path.join(self.tmp, n)):
                     os.remove(os.path.join(self.tmp, n))
+        th.join(1)
         lg = self.sh(["xcrun", "simctl", "spawn", self.udid, "log", "show", "--start",
                       time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t0 - 5)), "--style", "compact",
                       "--predicate", 'process == "App" AND (eventMessage BEGINSWITH "HubE2E" OR eventMessage BEGINSWITH '
@@ -619,6 +630,13 @@ class Run:
         frozen = [l for l in self.read("requests.log").splitlines() if l.endswith(" frozen")]
         self.check("background: no request rode a connection of before it", ok and not frozen,
                    f"page drawn again: {ok}; requests on forgotten connections: {len(frozen)} " + "; ".join(frozen[:5]))
+        # live, not only drawn: the page's new stream reached the hub after the network forgot the old connections
+        after = self.read("requests.log").splitlines()[at[0] if at else 0:]
+        streams = [l for l in after if l.startswith("200 GET /api/stream")]
+        self.check("background: the page's stream came again on a connection of now", at and streams,
+                   f"mark seen: {bool(at)}; new streams after it: {len(streams)}")
+        # the window's own watch: a reload whose state does not come says so with "Try again" (no skeleton for good)
+        self.ui("test4jAReloadWithNoStateSaysSo")
 
     def close(self):
         for n in list(self.procs):

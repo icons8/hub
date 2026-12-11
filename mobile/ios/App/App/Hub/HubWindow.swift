@@ -773,6 +773,12 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// A page whose load was refused outright (the loopback port was not listening): it will not come by itself.
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let e = error as NSError
+        // the watched new document will not come by itself, and that is no failure: replaced by another (which has a
+        // watch of its own), or turned into a download — the page on the screen stays as it is
+        if navigation === againNav, (e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled)
+            || (e.domain == "WebKitErrorDomain" && e.code == 102) {
+            againGen += 1
+        }
         if e.domain == NSURLErrorDomain, e.code == NSURLErrorCancelled { return }   // a navigation replaced by another
         guard e.domain == NSURLErrorDomain, [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost,
                                              NSURLErrorTimedOut].contains(e.code) else { return }
@@ -790,39 +796,53 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         if webView === web, loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
             keptShown(since: Date())
         }
-        // a new document of the hub in a window already shown — the page brought back after iOS took its process, or
-        // reloaded by itself (a new version of the hub): no loading screen over it, but its state is waited for as at the
-        // open — none in stateFor (its files or its stream stuck) and the window says so with "Try again", never a
-        // skeleton for good
-        if webView === web, loading.stage == .ready, !hub.direct,
-           LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
+        // the new document came: its state is looked for now (anew: the wait for the document is over)
+        if webView === web, loading.stage == .ready, navigation === againNav {
             againGen += 1
-            stateAgain(since: Date(), gen: againGen)
+            stateAgain(since: Date(), gen: againGen, committed: true)
         }
     }
 
-    private var againGen = 0
+    // ---- a new document of the hub in a window already shown — the page brought back after iOS took its process, or
+    // reloaded by itself (a new version of the hub): no loading screen over it, but it is watched as at the open. Its
+    // document not there in stateFor, or its state not there in stateFor after it (its files or its stream stuck): the
+    // window says so with "Try again" — never a skeleton for good (a tester, 11.12)
 
-    /// The new document's state looked for every half second (the next look does not wait for this one's answer: a page
-    /// whose process hangs answers nothing); there — the watch ends; none in stateFor — the window says so. Counted in
-    /// looks, not by the clock: a suspended app looks at nothing, and its time in the background is not the page's.
-    private func stateAgain(since: Date, gen: Int, looks: Int = 0) {
+    private var againGen = 0
+    private var againNav: WKNavigation?   // held: the document's commit is told by the very same object
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        guard webView === web, loading.stage == .ready, !hub.direct,
+              LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) else { return }
+        againNav = navigation
+        againGen += 1
+        stateAgain(since: Date(), gen: againGen, committed: false)
+    }
+
+    /// Looked at every half second (the next look does not wait for this one's answer: a page whose process hangs
+    /// answers nothing), counted in looks, not by the clock: a suspended app looks at nothing, and its time in the
+    /// background is not the page's. Before the document (`committed` false) only the time runs; after it, the page's
+    /// mark — once the document is parsed ("old" before it only means its #conn is not there yet).
+    private func stateAgain(since: Date, gen: Int, committed: Bool, looks: Int = 0) {
         guard gen == againGen, loading.stage == .ready, let web else { return }
         if Double(looks) * 0.5 > Self.stateFor {
-            NSLog("HubWindow state not in %d s after a new document", Int(Self.stateFor))
+            NSLog("HubWindow %@ not in %d s in a window already shown", committed ? "state" : "document", Int(Self.stateFor))
             againGen += 1
             return loading.failed("state")
         }
-        web.evaluateJavaScript(Self.stateProbe) { [weak self] v, _ in
-            guard let self, gen == self.againGen else { return }
-            let s = v as? String ?? ""
-            if s == "ok" || s == "old" || s == "cached" {
-                NSLog("HubTiming state again %d ms", Int(Date().timeIntervalSince(since) * 1000))
-                self.againGen += 1
+        if committed {
+            web.evaluateJavaScript("document.readyState === 'loading' ? 'parsing' : " + Self.stateProbe) { [weak self] v, _ in
+                guard let self, gen == self.againGen else { return }
+                let s = v as? String ?? ""
+                // "cached": the hub as last seen, saying it is connecting while its own stream tries (as at the open)
+                if s == "ok" || s == "old" || s == "cached" {
+                    NSLog("HubTiming state again %d ms", Int(Date().timeIntervalSince(since) * 1000))
+                    self.againGen += 1
+                }
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            self?.stateAgain(since: since, gen: gen, looks: looks + 1)
+            self?.stateAgain(since: since, gen: gen, committed: committed, looks: looks + 1)
         }
     }
 

@@ -444,6 +444,45 @@ final class HubE2E: XCTestCase {
         back()
     }
 
+    /// The same window's reload whose state does not come (the hub's stream held for a minute — anything stuck on the
+    /// way): the window says so with "Try again" within its 45 s, not a skeleton for good; pressed once the stream flows,
+    /// the page comes. A page that keeps nothing (HUB_E2E_NOTHING_KEPT): the hub as last seen would be a state of its own.
+    func test4jAReloadWithNoStateSaysSo() throws {
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        try? FileManager.default.removeItem(atPath: "\(dir)/web-killed")
+        app.launchEnvironment["HUB_E2E_KILL_PAGE"] = dir
+        app.launchEnvironment["HUB_E2E_NOTHING_KEPT"] = "1"
+        defer {
+            app.launchEnvironment["HUB_E2E_KILL_PAGE"] = nil
+            app.launchEnvironment["HUB_E2E_NOTHING_KEPT"] = nil
+            try? FileManager.default.removeItem(atPath: "\(dir)/slow-stream")
+        }
+        launch()
+        openHub()
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
+        Thread.sleep(forTimeInterval: 3)
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
+        try "60".write(toFile: "\(dir)/slow-stream", atomically: true, encoding: .utf8)
+        let t0 = Date()
+        while !FileManager.default.fileExists(atPath: "\(dir)/web-killed"), Date().timeIntervalSince(t0) < 30 {
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: "\(dir)/web-killed"), "the page's process ended")
+        Thread.sleep(forTimeInterval: 2)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
+        let retry = app.buttons["Try again"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 70), "no state in 45 s: the window says so")
+        XCTAssertTrue(text("did not come in 45 seconds", 2), "why: the sessions did not come")
+        shot("reload-no-state")
+        try? FileManager.default.removeItem(atPath: "\(dir)/slow-stream")
+        retry.tap()
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "Try again brought the page")
+        back()
+    }
+
     /// Files over the page (the owner, 08.12: from Files there was no way back): the session folder's link opens a sheet
     /// titled "Files" with a close button; closing it shows the same session, the page not loaded again (no loading
     /// screen comes back). Shot for the design pass (HUB_E2E_THEME).
