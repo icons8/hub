@@ -7,7 +7,8 @@ import { failedOnce } from "./backoff.js";
 import { feedSkeletonDone } from "./skeleton.js";
 
 const LIMIT = 400;   // feed rows kept in page memory per session; older ones load on scroll (/api/history)
-// the feeds of this many sessions stay in the page's memory (never on disk: a conversation is not kept in the browser's storage):
+// the feeds of this many sessions stay in the page's memory (never on disk: a conversation is not kept in the browser's storage;
+// only the phone app keeps a few last rows for its first screen, in the hub's own store it deletes at unpairing — appcache.js):
 // the chat opened a moment ago, or gone back to, is drawn at once and asks the core only for what is new; the one that has not
 // been looked at for the longest goes when an eleventh is opened
 const KEEP = 10;
@@ -69,6 +70,23 @@ export function retryFailed(fresh) {
 // nothing exists before what was served (fresh session, the whole feed): false; unknown (old server) — undefined
 export const olderKnown = (name) => current(name, tl[name]) ? tl[name].older : undefined;
 
+// The phone app's first screen (appcache.js): the feeds of the `most` sessions looked at last, their last `rows` rows,
+// each with its identity (the page server run, the name, the conversation) — what the next start draws before the hub
+// answers. Seeded back, a feed counts as the one of that conversation only while the live snapshot names the same identity:
+// adopt() drops any other, and the same one asks only for the rows after its revision
+export function keptFeeds(most, rows) {
+  return Object.entries(tl).filter(([, t]) => t.epoch && t.items.length && !t.error).sort((a, b) => b[1].used - a[1].used)
+    .slice(0, most).map(([name, t]) => ({ name, key: t.key, epoch: t.epoch, rev: t.rev, older: t.older || t.items.length > rows,
+      items: t.items.slice(-rows) }));
+}
+export function seedFeeds(feeds, snap) {
+  feeds.forEach((f, i) => {
+    if (!f || typeof f.name !== "string" || !Array.isArray(f.items) || !Number.isFinite(f.rev) || f.key !== identity(snap, f.name)) return;
+    tl[f.name] = { key: f.key, epoch: f.epoch, rev: f.rev, items: f.items, older: f.older, used: -1 - i };
+  });
+  adopt(snap);
+}
+
 // the streamed snapshot carries no feeds — fill in the ones the page already knows
 export function adopt(snap) {
   for (const [name, t] of Object.entries(tl)) if (!current(name, t, snap)) discard(name, snap);
@@ -95,7 +113,8 @@ function merge(items, fresh, name) {
 // bring the feed of `name` to the revision from the snapshot; one fetch per session at a time, revisions that arrive
 // during it wait for the next one
 export async function sync(name) {
-  if (!S.snap || !name || name.startsWith(":") || oldServer()) return;
+  // a first screen kept on the phone (appcache.js) names an earlier run: the feed is asked with the live snapshot
+  if (!S.snap || S.fromCache || !name || name.startsWith(":") || oldServer()) return;
   const key = identity(S.snap, name);
   if (tl[name] && !current(name, tl[name])) discard(name);
   if (!key) return;

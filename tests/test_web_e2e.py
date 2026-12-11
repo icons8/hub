@@ -983,6 +983,71 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[0]["until"])
         self.assertTrue(got[1]["until"])
 
+    # the phone app that keeps a hub in its own WebView store and deletes it at unpairing marks its User-Agent so
+    APP_CACHE = ("{ const u = navigator.userAgent + ' AgentsHub/0.2.0 (Android) AgentsHubSwitch/1 AgentsHubCache/1';"
+                 " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }")
+    # no hub on the other end: the stream never answers (the phone's network held, the hub's machine asleep)
+    NO_STREAM = "window.EventSource = class { constructor() { this.readyState = 0; } close() {} addEventListener() {} };"
+    FEED_ASKED = ("performance.getEntriesByType('resource').filter((e) => e.name.includes('/api/timeline?session=a&'))"
+                  ".map((e) => new URL(e.name).searchParams.get('since'))")
+
+    def test_the_phone_apps_first_screen_is_the_hub_as_last_seen(self):
+        # a tester on a slow network (11.12): every start of the app went "Connecting…" → "Loading the hub…" →
+        # "Loading the feed…". The app that keeps the hub (AgentsHubCache/1) draws the hub as last seen at once — the list
+        # and the chat's last rows — with the status still "connecting"; the live snapshot replaces it, and the feed asks
+        # only for the rows after the kept revision. A browser keeps nothing on disk
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", **self.OWNER)
+        self.ev("session.started", "a", session_id="s-a")
+        self.turn("a", "where is the lighthouse?", said="Kept answer about the lighthouse")
+        url = f"http://127.0.0.1:{self.port}/#/s/a"
+        kept = "localStorage.getItem('hub.first_screen.v1')"
+        got = self.page({"go": url}, {"wait": "Kept answer about the lighthouse", "ms": 15000}, {"go": "about:blank"},
+                        {"go": url}, {"wait": "Kept answer about the lighthouse", "ms": 15000}, {"eval": kept})
+        self.assertIsNone(got[-1]["eval"], "a browser keeps nothing")
+        # (about:blank first: the same address with a hash is no new document, the app's mark would not be in it)
+        got = self.page({"go": "about:blank"}, {"go": url, "init": self.APP_CACHE}, {"wait": "Kept answer about the lighthouse", "ms": 15000},
+                        {"go": "about:blank"},
+                        {"go": url, "init": self.NO_STREAM},
+                        {"until": "document.documentElement.classList.contains('from-cache')"
+                                  " && !!document.querySelector('.feed')?.textContent.includes('Kept answer about the lighthouse')", "ms": 8000},
+                        {"eval": "document.querySelector('#conn .dot')?.dataset.s"}, {"eval": self.FEED_ASKED})
+        self.assertTrue(got[-3]["until"], "the kept hub is on the screen with no hub to answer")
+        self.assertEqual(got[-2]["eval"], "wait", "the status says it is still connecting")
+        self.assertEqual(got[-1]["eval"], [], "no feed asked of a run that may be gone")
+        # the hub answers: the live snapshot replaces the kept one, the feed asks for what came after it
+        self.turn("a", "and the harbour?", said="Fresh answer about the harbour")
+        got = self.page({"go": "about:blank"}, {"go": url, "init": self.APP_CACHE},
+                        {"wait": "Fresh answer about the harbour", "ms": 15000},
+                        {"until": "!document.documentElement.classList.contains('from-cache')", "ms": 5000},
+                        {"eval": self.FEED_ASKED})
+        self.assertTrue(got[-2]["until"])
+        self.assertTrue(got[-1]["eval"] and all(int(s) > 0 for s in got[-1]["eval"]), got[-1])   # only the new rows
+        # another conversation under the same name (same page server run, a lower revision): its feed is asked whole
+        self.ev("session.started", "a", session_id="s-b")
+        self.turn("a", "a new start", said="Answer of the new conversation")
+        got = self.page({"go": "about:blank"}, {"go": url, "init": self.APP_CACHE},
+                        {"wait": "Answer of the new conversation", "ms": 15000}, {"eval": self.FEED_ASKED})
+        self.assertIn("0", got[-1]["eval"], "a conversation the kept rows are not of: its whole feed")
+
+    def test_a_page_the_app_started_from_an_earlier_document_reloads_once(self):
+        # the app answers the hub's document from its store at once (an earlier copy) and asks the hub beside: a page whose
+        # files are behind the snapshot's page_v reloads itself — once, not in a loop when the new document is the same;
+        # a browser's page is never such a copy and is left alone
+        from modules.web import server as web_server
+        walk = web_server.pagecache.walk
+        with mock.patch.object(web_server.pagecache, "walk", lambda d, fresh=None: ("0" * 12, {}) if fresh == 5 else walk(d, fresh)):
+            url = f"http://127.0.0.1:{self.port}/"
+            nav = "performance.getEntriesByType('navigation')[0].type"
+            got = self.page({"go": "about:blank"}, {"go": url}, {"until": "document.querySelector('#conn .dot')?.dataset.s === 'ok'", "ms": 15000},
+                            {"sleep": 1500}, {"eval": nav})
+            self.assertEqual(got[-1]["eval"], "navigate", "a browser: no reload")
+            got = self.page({"go": "about:blank"}, {"go": url, "init": self.APP_CACHE},
+                            {"until": "performance.getEntriesByType('navigation')[0].type === 'reload'", "ms": 15000},
+                            {"until": "document.querySelector('#conn .dot')?.dataset.s === 'ok'", "ms": 15000}, {"sleep": 2500},
+                            {"eval": f"[{nav}, sessionStorage.getItem('hub.reloaded_for'), performance.timeOrigin < Date.now() - 2000]"})
+        self.assertTrue(got[2]["until"], "the app's page behind the files reloaded")
+        self.assertEqual(got[-1]["eval"], ["reload", "0" * 12, True], "once: the same document stays")
+
     def test_back_in_a_tab_that_let_its_stream_go_the_new_has_its_border(self):
         # the session was open and read, the tab let its stream go in the background, a result came: back in front the
         # "New" border is built from the fresh snapshot (the old one knew no new), and the result is not marked read unseen

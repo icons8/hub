@@ -1977,6 +1977,9 @@ class Web:
                 # as tasks under their agent — words and layout only, the data are the same
                 "roles_view": isinstance(cfg.get("sidebar"), dict) and cfg["sidebar"].get("roles") is True,
                 "version": self.version(),
+                # the version of the page's files (/static/v/<ver>/, pagecache.py): a page the phone app started from its
+                # stored document (an earlier copy, shown at once) compares its own and reloads when it is behind
+                "page_v": pagecache.walk(STATIC, fresh=5)[0],
                 # optional for clients outside the page: notifications are sent only when a key is set (modules/web/push.py)
                 # pushes: "push" — the hub's own APNs key (any client registers on /api/push/register); "push.connect"
                 # — a phone paired through hub-connect registers through its channel (the server sends them)

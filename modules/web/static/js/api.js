@@ -9,6 +9,11 @@ import { failedOnce, showWait } from "./backoff.js";
 import { applyPatch } from "./stream-delta.js";
 import { shareTextScale } from "./textscale.js";
 import { lead, leads, setLive } from "./tabs.js";
+import { on as appCache, live as cacheGone, saveSoon } from "./appcache.js";
+
+// the version of this page's own files (/static/v/<ver>/js/api.js): the phone app may start a page from its stored
+// document, an earlier copy — the snapshot's page_v says when it is behind (reloadIfUpdated)
+const PAGE_V = new URL(import.meta.url).pathname.match(/\/static\/v\/([^/]+)\//)?.[1] || "";
 
 let bannerTimer, bannerStays = false;
 // another banner faded or was closed while there is no connection: the connection status comes back at once, not with
@@ -127,9 +132,11 @@ addEventListener("pageshow", (e) => { if (e.persisted) { resume(); if (!es) conn
 const HIDDEN_MS = 30000;
 let idle = false, hiding = null, behind = false;
 export const caughtUp = () => !behind;
+// The phone app keeps a hub's window alive under another one or in the background (AgentsHubCache/1): the page there is
+// the only one of its hub, so it always leads — but a hidden window needs no stream; it lets it go like a background tab
 function letGo() {
   hiding = null;
-  if (!document.hidden || leads() || idle) return;
+  if (!document.hidden || (leads() && !appCache) || idle) return;
   if (recording() || awaiting) return hide();   // later, when it is done
   clearTimeout(wait.timer);
   wait.timer = null;
@@ -235,11 +242,13 @@ function stream() {
   const quiet = setTimeout(() => me.onerror(), window.__hubStreamFirstMs || OPEN_MS * Math.min(3, 1 + (wait.fails || 0)));
   const take = () => {
     behind = false;
+    cacheGone();   // the first screen kept on the phone (appcache.js) is replaced by the live one
     setConn(true);
     shareTextScale();   // "Files" learns the text size once the snapshot names its port
     applyUnread();
     adopt(S.snap);  // the stream has no feeds — only the ones the page already knows (timeline.js)
     if (reloadIfUpdated()) return;
+    saveSoon();
     renderLive();   // do not break the text selection (state.js)
     sync(S.cur?.name || S.selected);   // without #/s/... the hub is shown — load its feed (otherwise "Loading the feed..." hung forever)
   };
@@ -427,11 +436,24 @@ function unsaved() {
   }
   return false;
 }
+// In the phone app the page may be an earlier copy of the document (the app's store answers it at once and asks the hub
+// beside): its files behind the snapshot's page_v — the same as a new version. Once per version (sessionStorage): a
+// document that is still the old one after the reload is not reloaded in a loop
+function behindFiles() {
+  const v = S.snap.page_v;
+  if (!appCache || !v || !PAGE_V || v === PAGE_V) return false;
+  try {
+    if (sessionStorage.getItem("hub.reloaded_for") === v) return false;
+    sessionStorage.setItem("hub.reloaded_for", v);
+  } catch { return false; }
+  return true;
+}
 function reloadIfUpdated() {
   const v = S.snap.version;
   if (!v) return false;
-  if (!loaded) { loaded = v; return false; }
-  if (v === loaded) return false;
+  const old = behindFiles();
+  if (!loaded && !old) { loaded = v; return false; }
+  if (v === loaded && !old) return false;
   // and while the tab holds a recording (voice, data-hub-hold — pageHolds): a reload would cut it off
   const typing = unsaved() || pageHolds().length > 0 || awaiting > 0;
   if (typing) { banner(t("web.api.updated"), true); return false; }

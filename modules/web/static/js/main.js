@@ -22,6 +22,7 @@ import { applySavedTheme, reconcileSavedTheme, themeFromLink } from "./themes.js
 import { applySavedTextScale } from "./textscale.js";
 import { updatesView } from "./updates.js";
 import { failed, loaded, nextTry, olderKnown, retry, sync } from "./timeline.js";
+import { restore as firstScreen } from "./appcache.js";
 import { waiting as waitingOut } from "./outgoing.js";
 import { showWait } from "./backoff.js";
 import { feedSkeleton, feedSkeletonDone } from "./skeleton.js";
@@ -1790,3 +1791,5 @@ applySavedTheme();   // the selected theme (the core's, a plugin's or its own; n
 registerBuiltIn("core:clean", "/static/clean/", (hub) => registerClean(hub, { micStream: () => voiceNow.stream }));   // after the theme: Clean's code reads its class
 reconcileSavedTheme();   // then: the plugin that provided it may no longer be in the catalog — check and drop it
 bindModuleViews();   // HTML views of core modules inside frames — wired to their own module's endpoints (modview.js)
+// the phone app: the hub as it was last seen, while the stream is on its way (appcache.js); after the theme, as a snapshot is drawn
+if (firstScreen()) render();
