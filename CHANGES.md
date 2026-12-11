@@ -6,11 +6,11 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-11
-- The phone app tells hubs apart by colour. Each hub gets its own colour from its id (ten colours, readable on the light and on the
-  dark screens; the same hub is the same colour on iOS and on Android): a coloured tile with the hub's mark in the app's list of
-  hubs, a dot before the hub's name at the head of the list (and in the app's strip), and a dot in the menu of hubs. Nothing to
-  set: update the app and the hub; an older app shows no dots. With ten colours two of your hubs may share one — the name stays
-  beside it.
+- The phone app tells hubs apart by colour. The phone gives each hub its own colour (ten colours, readable on the light and on the
+  dark screens; a hub's first choice comes from its id, and a hub whose colour is taken gets the next free one, so no two hubs of a
+  phone share a colour until there are more than ten): a coloured tile with the hub's mark in the app's list of hubs, a dot before
+  the hub's name at the head of the list (and in the app's strip), and a dot in the menu of hubs. The colours are kept on the phone;
+  removing a hub frees its colour and changes none of the others. Nothing to set: update the app and the hub; an older app shows no dots.
 - Clean in the phone app: liquid glass. What floats over the content is a glass capsule of one material (the backdrop blurred, a
   lit top edge, no rim and no shadow): ☰, the "All | Now" chips, the three capsules of a chat's header (back, the name with its status
   under it, the magnifier with More), the folded "In queue" row and the message field. The header lies over the feed, which
