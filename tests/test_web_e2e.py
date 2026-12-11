@@ -29159,11 +29159,15 @@ class CleanTheme(PageInChrome):
                  " const n = document.elementFromPoint(x, y)?.closest('a, button, input, select, textarea, label, summary, [role=button], [tabindex], .row');"
                  " if (n) hit.push(n.tagName + '.' + n.className + ' at ' + Math.round(x)); }"
                  " s.style.pointerEvents = ''; return [Math.round(r.width), [...new Set(hit)]]; })())")
-        for look in ("core:clean-light", "core:classic"):
-            for start in ("#/s/a", "#/s/h", "#/settings/look", "#/settings/engines", "#/settings/notify", "#/settings/about"):
-                with self.subTest(look=look, start=start):
-                    got = self.back_page(start, {"eval": under}, look=look)
+        shown = "document.querySelector('.setnav-item[aria-current=page]')?.dataset.settingsTab || null"
+        sections = ("about", "general", "accounts", "secrets", "hubs", "modules", "plugins", "theme")
+        for look, rtl in (("core:clean-light", False), ("core:classic", False), ("core:clean-light", True)):
+            for start in ("#/s/a", "#/s/h", *(f"#/settings/{s}" for s in sections)):
+                with self.subTest(look=look, rtl=rtl, start=start):
+                    got = self.back_page(start, {"eval": under}, {"eval": shown}, look=look, rtl=rtl)
                     self.assertEqual(got[0], [16, []], got)
+                    if start.startswith("#/settings/"):   # the section asked for is the one shown (an unknown id shows "About")
+                        self.assertEqual(got[1], start.rsplit("/", 1)[1], got)
 
     def test_the_back_button_does_the_same_motion_without_a_finger_and_the_settings_have_it_too(self):
         # "‹" (the chat's, a settings section's): the screen goes away as it does after a swipe, then the list is there
