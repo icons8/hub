@@ -1571,7 +1571,7 @@
  "cli.tools.request_from_lead": "  연결됨: {tool} — 네 리드 {lead}가 갖고 있어",
  "cli.tools.request_lead_gives": "  요청은 네 리드 {lead}에게 갔어: {lead}가 {tool}을 갖고 있고 너에게 줄지 정해. 허브나 소유자에게 묻지 마",
  "cli.tools.request_to_lead": "  요청은 네 리드 {lead}에게 갔어: {lead}에게는 {tool}이 없어 — {lead}가 받으면 너도 자동으로 받게 돼. 허브나 소유자에게 묻지 마",
- "core.minihub.auto_crowded": "폴더가 git이 아니며 {who}도 그 안에서 작업합니다",
+ "core.minihub.auto_crowded": "폴더가 git이 아니며 다른 세션도 그 안에서 작업합니다: {who}",
  "core.minihub.liaison_own": "liaison은 다른 허브와 직접 대화합니다",
  "core.tools.lead_ask": "네 실행자 {name}가 {tool}을 요청해: {why}. 너한테는 없어. 필요하면 직접 요청해 — hub tools request {tool} \"<why>\" — 받으면 코어가 {name}와 다음 실행자들에게 자동으로 줘. 필요 없으면 — hub tools deny {name} {tool} \"<why>\".",
  "core.tools.lead_denied": "{lead}는 {tool}을 받지 못했어{reason}. 그래서 너도 {lead}에게서 받을 수 없어. 기다리지 말고 없이 진행하거나 사유대로 해.",

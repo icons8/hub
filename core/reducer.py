@@ -2406,6 +2406,23 @@ def _shared_switch(st, ev, sess):
         sess["minihub_since"] = ev["seq"]
 
 
+def _crowd_takes_lift(st, ev, before=None):
+    """Another session came into a lifted folder that is not git (session.requested, or session.cwd_set into it or
+    around it): the lift is taken back — the folder is no longer the mini-hub's alone, and the reason says who works in
+    it (minihub.AUTO_CROWDED). Its own executors and a critic do not count (minihub.crowd). before — the modes the
+    caller took (it follows them itself); without it the modes follow here."""
+    crowded = [s for s in st["sessions"].values() if s.get("shared") and s["state"] not in minihub.GONE
+               and minihub.crowd(st, s)]
+    if not crowded:
+        return
+    follow = before is None
+    before = _modes(st) if follow else before
+    for sess in crowded:
+        sess.pop("shared", None)
+    if follow:
+        _modes_follow(st, ev, before)
+
+
 def _session_event(st, ev, data, actions):
     name, kind, ts = ev.get("entity"), ev["type"], ev["ts"]
     sess = st["sessions"].get(name)
@@ -2448,6 +2465,7 @@ def _session_event(st, ev, data, actions):
             sess["has_history"] = True   # (and the process is left alone while the line is typed: _pump)
         for k in ("minihub_since", "folder_dirty", "folder_error", "shared"):   # the mini-hub is re-evaluated for the new
             sess.pop(k, None)                                                    # folder (core/minihub.py); the lift was for the old one
+        _crowd_takes_lift(st, ev, before)   # and a lift of the folder it moved into is taken back
         _modes_follow(st, ev, before)
         _respawn(sess)
         did = _stalled_task(st, sess, ev["ts"]) if data.get("channel") == "session" else None
@@ -2532,7 +2550,9 @@ def _session_event(st, ev, data, actions):
             raise Rejected(T("core.reducer.solo_kind",
                              "{name}: \"solo\" is for a specialist or a direction — {why}").format(
                 name=name, why=minihub.why_not(sess)))
-        lift = not want and minihub.may_lift(st, sess)   # unticked for a folder that is not git, and nobody else works in: shared with its executors
+        # unticked for a folder that is not git, and nobody else works in: shared with its executors. Only on a fact that
+        # says so (lift: the writer saw the folder): one written before the lift existed folds as it did, solo
+        lift = not want and data.get("lift") is True and minihub.may_lift(st, sess)
         if not want and not sess.get("solo") and sess.get("solo_auto") and not lift:
             raise Rejected(T("core.reducer.solo_auto",
                              "{name} works solo not by the checkbox: {why} — executors would get in each other's way "
@@ -2581,7 +2601,8 @@ def _session_event(st, ev, data, actions):
             sess["solo"] = True
         elif n != "default":
             sess["parallel"] = int(n)
-            if minihub.may_lift(st, sess):   # a number >= 1 for a folder that is not git and is no one else's: its executors share it
+            if data.get("lift") is True and minihub.may_lift(st, sess):   # a number >= 1 (the writer saw a folder that is
+                # not git) and nobody else works there: its executors share the folder; an older fact has no `lift`
                 sess["shared"] = True
                 _shared_switch(st, ev, sess)
         _modes_follow(st, ev, before)
@@ -3392,6 +3413,7 @@ def _session_event(st, ev, data, actions):
                 _msg_move(msg, "_fail", ts)
                 msg["reason"] = f"session {to}"
     if kind == "session.requested":
+        _crowd_takes_lift(st, ev)   # a session that came into a lifted folder ends the lift (its own executors do not)
         _first_task(st, ev, data, name, actions)
 
 

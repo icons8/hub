@@ -1621,7 +1621,7 @@
  "cli.tools.request_from_lead": "  متصل: {tool} — متوفر لدى قائدك {lead}",
  "cli.tools.request_lead_gives": "  أُرسل الطلب إلى قائدك {lead}: لديه {tool} وهو يقرر إن كان سيعطيك إياه؛ لا تطلبه من المركز أو المالك",
  "cli.tools.request_to_lead": "  أُرسل الطلب إلى قائدك {lead}: ليس لديه {tool} — بمجرد أن يحصل عليه ستحصل عليه منه تلقائيًا؛ لا تطلبه من المركز أو المالك",
- "core.minihub.auto_crowded": "المجلد ليس git ويعمل فيه أيضًا: {who}",
+ "core.minihub.auto_crowded": "المجلد ليس git وتعمل فيه أيضًا جلسات أخرى: {who}",
  "core.minihub.liaison_own": "الـ liaison يتحدث مع المراكز الأخرى بنفسه",
  "core.tools.lead_ask": "منفّذك {name} يطلب {tool}: {why}. ليس لديك: إن كان لازمًا فاطلبه لنفسك — hub tools request {tool} \"<why>\" — وبمجرد أن تحصل عليه تعطيه النواة لـ{name} ولمنفّذيك التالين تلقائيًا؛ وإن لم يكن لازمًا — hub tools deny {name} {tool} \"<why>\".",
  "core.tools.lead_denied": "لم يحصل {lead} على {tool}{reason}، لذا لن تحصل عليه منه أنت أيضًا. لا تنتظره: تابع بدونه أو كما يقول السبب.",

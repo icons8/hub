@@ -1581,7 +1581,7 @@
  "cli.tools.request_from_lead": "  conectado: {tool} — seu condutor {lead} já tem",
  "cli.tools.request_lead_gives": "  o pedido foi para seu condutor {lead}: ele tem {tool} e decide se passa para você; não peça ao hub nem ao titular",
  "cli.tools.request_to_lead": "  o pedido foi para seu condutor {lead}: ele não tem {tool} — quando receber, você recebe dele automaticamente; não peça ao hub nem ao titular",
- "core.minihub.auto_crowded": "a pasta não é git e {who} também trabalham nela",
+ "core.minihub.auto_crowded": "a pasta não é git e outras sessões também trabalham nela: {who}",
  "core.minihub.liaison_own": "o liaison conversa com outros hubs por conta própria",
  "core.tools.lead_ask": "Seu executor {name} pede {tool}: {why}. Você não tem: se for necessário, peça para você — hub tools request {tool} \"<why>\" — e, quando tiver, o núcleo passa para {name} e para seus próximos executores automaticamente; se não for necessário — hub tools deny {name} {tool} \"<why>\".",
  "core.tools.lead_denied": "{lead} não recebeu {tool}{reason}, então você também não vai receber dele. Não espere: siga sem isso ou conforme o motivo indica.",

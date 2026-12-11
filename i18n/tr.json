@@ -1581,7 +1581,7 @@
  "cli.tools.request_from_lead": "  bağlandı: {tool} — yöneticin {lead} oturumunda var",
  "cli.tools.request_lead_gives": "  istek yöneticin {lead} oturumuna gitti: {tool} onda var ve sana verip vermeyeceğine o karar verir; hub'a veya sahibe sorma",
  "cli.tools.request_to_lead": "  istek yöneticin {lead} oturumuna gitti: {tool} onda yok — o alınca sen de ondan kendiliğinden alırsın; hub'a veya sahibe sorma",
- "core.minihub.auto_crowded": "klasör git değil ve {who} de içinde çalışıyor",
+ "core.minihub.auto_crowded": "klasör git değil ve diğer oturumlar da içinde çalışıyor: {who}",
  "core.minihub.liaison_own": "liaison diğer hub'larla kendisi konuşur",
  "core.tools.lead_ask": "Yürütücün {name}, {tool} istiyor: {why}. Sende yok: gerekiyorsa kendin iste — hub tools request {tool} \"<why>\" — aldığında çekirdek onu {name} oturumuna ve sonraki yürütücülerine kendiliğinden verir; gerekmiyorsa — hub tools deny {name} {tool} \"<why>\".",
  "core.tools.lead_denied": "{lead}, {tool} aracını alamadı{reason}, bu yüzden sen de ondan alamayacaksın. Bekleme: onsuz ya da gerekçenin dediği gibi devam et.",

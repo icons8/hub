@@ -2149,12 +2149,12 @@ def main(argv):
         ev = minihub.own_event("default" if arg == "default" else int(arg) if arg.isascii() and arg.isdigit() and len(arg) <= 3 else None)
         if not ev:
             sys.exit(i18n.t("cli.session.parallel_usage", max=minihub.OWN_MAX))
-        seq = put(ev[0], rest[1], ev[1])
+        now = current()
+        sess = now["sessions"].get(rest[1]) or {}
+        seq = put(ev[0], rest[1], minihub.lift_mark(now, sess, *ev))   # a folder that is not git: the fact says it is a lift
         # a number >= 1 does not lift "solo" by folder (06.11: the hub set it on the owner's "become a mini-hub", the
         # core said only "accepted", the direction stayed solo): say it, and how to fix it. A folder that is not git is
         # lifted for this session by a number >= 1 (its executors work right in the folder): nothing to add
-        now = current()
-        sess = now["sessions"].get(rest[1]) or {}
         why = {v: k for k, v in minihub.AUTO.items()}.get(sess.get("solo_auto"))
         if why == "none" and minihub.may_lift(now, sess):   # a number lifts it (not "default": it takes the lift back)
             why = "lift" if ev[1].get("n") == "default" else None
@@ -2174,7 +2174,9 @@ def main(argv):
         # "self" (a synonym of hub session parallel <name> 0): works by itself, without executors; off clears "self"
         if rest[2] not in ("on", "off"):
             sys.exit(i18n.t("cli.session.solo_usage"))
-        put("session.solo_set", rest[1], {"on": rest[2] == "on"})
+        now = current()
+        put("session.solo_set", rest[1], minihub.lift_mark(now, now["sessions"].get(rest[1]) or {}, "session.solo_set",
+                                                           {"on": rest[2] == "on"}))
     elif cmd == "session" and rest[:1] == ["compact"] and len(rest) <= 2:
         # compact the conversation (/compact): `hub session compact <name>`; from a session for itself, `hub session compact`
         name = rest[1] if len(rest) == 2 else ME

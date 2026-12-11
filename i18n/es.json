@@ -1590,7 +1590,7 @@
  "cli.tools.request_from_lead": "  conectado: {tool}; lo tiene tu líder {lead}",
  "cli.tools.request_lead_gives": "  la solicitud fue a tu líder {lead}: tiene {tool} y decide si dártelo; no se lo pidas al hub ni al titular",
  "cli.tools.request_to_lead": "  la solicitud fue a tu líder {lead}: no tiene {tool}; cuando lo reciba, te llegará de él automáticamente; no se lo pidas al hub ni al titular",
- "core.minihub.auto_crowded": "la carpeta no es git y {who} también trabajan en ella",
+ "core.minihub.auto_crowded": "la carpeta no es git y otras sesiones también trabajan en ella: {who}",
  "core.minihub.liaison_own": "el liaison habla por sí mismo con otros hubs",
  "core.tools.lead_ask": "Tu ejecutor {name} pide {tool}: {why}. Tú no lo tienes: si hace falta, pídelo para ti (hub tools request {tool} \"<why>\") y, cuando lo tengas, el núcleo se lo dará automáticamente a {name} y a tus próximos ejecutores; si no hace falta: hub tools deny {name} {tool} \"<why>\".",
  "core.tools.lead_denied": "{lead} no obtuvo {tool}{reason}, así que tú tampoco lo recibirás de él. No lo esperes: sigue sin él o como indique el motivo.",

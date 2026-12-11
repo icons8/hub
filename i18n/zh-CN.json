@@ -1571,7 +1571,7 @@
  "cli.tools.request_from_lead": "  已连接：{tool}——你的负责人 {lead} 有它",
  "cli.tools.request_lead_gives": "  请求已发给你的负责人 {lead}：它有 {tool}，由它决定是否给你；不要去问 Hub 或所有者",
  "cli.tools.request_to_lead": "  请求已发给你的负责人 {lead}：它没有 {tool}——它一拿到，你就会自动从它那里获得；不要去问 Hub 或所有者",
- "core.minihub.auto_crowded": "文件夹不是 git，{who} 也在其中工作",
+ "core.minihub.auto_crowded": "文件夹不是 git，其他会话也在其中工作：{who}",
  "core.minihub.liaison_own": "联络员自己与其他 Hub 沟通",
  "core.tools.lead_ask": "你的执行者 {name} 请求 {tool}：{why}。你没有它：如果需要，就为自己申请——hub tools request {tool} \"<why>\"——你拿到后，核心会自动把它给 {name} 和你之后的执行者；如果不需要——hub tools deny {name} {tool} \"<why>\"。",
  "core.tools.lead_denied": "{lead} 没有获得 {tool}{reason}，所以你也不会从它那里获得。别等了：不用它继续，或按原因说明去做。",

@@ -1290,12 +1290,16 @@ class Web:
             # on: true from the page, "on" | "off" from a client that passes the typed argument (commands.list)
             return self.put_decided("session.spec_set", name, {"on": body.get("on") in (True, "on")})
         if path == "/api/session/solo":  # the "solo" checkbox in the session menu: works on its own, without workers (minihub)
-            return self.put_decided("session.solo_set", name, {"on": body.get("on") is True})
+            st = self.tail.reader.state   # a folder that is not git: the fact says it is a lift (core/minihub.lift_mark)
+            return self.put_decided("session.solo_set", name,
+                                    minihub.lift_mark(st, st["sessions"].get(name) or {}, "session.solo_set",
+                                                      {"on": body.get("on") is True}))
         if path == "/api/session/parallel":  # an own number of workers in the line under the input field (core/minihub.limit)
             ev = minihub.own_event(body.get("n"))   # 0 is "solo" via the old event (rollback), 1…20 and default are parallel_set
             if not ev:
                 return 400, self.t("web.srv.parallel_range", max=minihub.OWN_MAX)
-            return self.put_decided(ev[0], name, ev[1])
+            st = self.tail.reader.state
+            return self.put_decided(ev[0], name, minihub.lift_mark(st, st["sessions"].get(name) or {}, *ev))
         if path == "/api/session/model":  # model choice under the input field (the model can be changed for any session)
             # level — its level picked in the same menu: one fact, one restart (d3193556)
             level, known = body.get("level"), self.known_levels()

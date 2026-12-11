@@ -1581,7 +1581,7 @@
  "cli.tools.request_from_lead": "  verbunden: {tool} — deine leitende Sitzung {lead} hat es",
  "cli.tools.request_lead_gives": "  die Anfrage ging an deine leitende Sitzung {lead}: sie hat {tool} und entscheidet, ob sie es dir gibt; frag nicht den Hub oder den Inhaber",
  "cli.tools.request_to_lead": "  die Anfrage ging an deine leitende Sitzung {lead}: sie hat {tool} nicht — sobald sie es bekommt, bekommst du es automatisch von ihr; frag nicht den Hub oder den Inhaber",
- "core.minihub.auto_crowded": "der Ordner ist kein Git-Ordner und {who} arbeiten ebenfalls darin",
+ "core.minihub.auto_crowded": "der Ordner ist kein Git-Ordner und andere Sitzungen arbeiten ebenfalls darin: {who}",
  "core.minihub.liaison_own": "der Liaison spricht selbst mit anderen Hubs",
  "core.tools.lead_ask": "Dein Executor {name} bittet um {tool}: {why}. Du hast es nicht: Wenn es nötig ist, frag selbst danach — hub tools request {tool} \"<why>\" — und sobald du es hast, gibt der Kern es automatisch an {name} und an deine nächsten Executors weiter; nicht nötig — hub tools deny {name} {tool} \"<why>\".",
  "core.tools.lead_denied": "{lead} hat {tool} nicht bekommen{reason}, also bekommst du es auch nicht von dort. Warte nicht darauf: Mach ohne weiter oder so, wie der Grund es nahelegt.",

@@ -1333,7 +1333,7 @@
  "core.mine.bad_risk": "unknown risk word: {words} — the words are {known}; nothing written",
  "core.mine.installed": "{name} was installed from a catalog: it goes out with its stored code — hub marketplace uninstall (hub market remove for a plugin by link)",
  "core.mine.link_stays": "{name}: {path} is a folder, not the link the hub made — nothing removed",
- "core.minihub.auto_crowded": "the folder is not git and {who} work in it too",
+ "core.minihub.auto_crowded": "the folder is not git and other sessions work in it too: {who}",
  "core.minihub.liaison_own": "the liaison talks to other hubs itself",
  "core.msg.ask_away_hub": " What you leave for them, the hub looks at after your turn and may answer for them unless it is their own decision; either answer comes as an ordinary message on {qid}.",
  "core.msg.away_card": "The owner is away. Card {qid} from {name}{task}: {questions}. Answer it for the owner unless it is their own decision: hub answer {name} --card {qid} \"<answer>\" --why \"<why · how to roll back>\" (one answer per question, in order). {rule}",

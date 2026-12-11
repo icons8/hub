@@ -1582,7 +1582,7 @@
  "cli.tools.request_from_lead": "  connecté : {tool} — ton pilote {lead} l'a",
  "cli.tools.request_lead_gives": "  la demande est partie à ton pilote {lead} : il a {tool} et décide s'il te le donne ; ne demande ni au hub ni au propriétaire",
  "cli.tools.request_to_lead": "  la demande est partie à ton pilote {lead} : il n'a pas {tool} — dès qu'il l'obtiendra, tu le recevras de lui automatiquement ; ne demande ni au hub ni au propriétaire",
- "core.minihub.auto_crowded": "le dossier n'est pas git et {who} y travaillent aussi",
+ "core.minihub.auto_crowded": "le dossier n'est pas git et d'autres sessions y travaillent aussi : {who}",
  "core.minihub.liaison_own": "le liaison parle lui-même aux autres hubs",
  "core.tools.lead_ask": "Ton exécutant {name} demande {tool} : {why}. Tu ne l'as pas : s'il est utile, demande-le pour toi — hub tools request {tool} \"<why>\" — et dès que tu l'auras, le cœur le donnera automatiquement à {name} et à tes prochains exécutants ; s'il n'est pas utile — hub tools deny {name} {tool} \"<why>\".",
  "core.tools.lead_denied": "{lead} n'a pas obtenu {tool}{reason}, tu ne l'obtiendras donc pas de lui non plus. Ne l'attends pas : continue sans, ou comme l'indique la raison.",

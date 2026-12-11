@@ -319,7 +319,7 @@ class SharedFolder(unittest.TestCase):
         rec("session.started", "design", {})
         self.h.check_folders()   # the daemon looks at the folder itself: not git / no commits
         if lift:
-            rec("session.parallel_set", "design", {"n": 2, **OWNER})   # the owner's lift for this session
+            rec("session.parallel_set", "design", {"n": 2, "lift": True, **OWNER})   # the owner's lift for this session
 
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="exshared-"))
@@ -355,6 +355,8 @@ class SharedFolder(unittest.TestCase):
             self.assertIn("no copy of your own", d["context"])
             self.assertNotIn("your own working copy", d["context"])    # one hand-in, not two
             self.assertNotIn("git merge --ff-only", d["context"])
+            self.assertNotIn("the copy", d["context"])                 # no copy is kept: the rule says what is
+            self.assertIn("the conversation is kept", d["context"])
             self.assertIn("name", d["context"].split("no copy of your own")[1])
         self.assertFalse(os.path.exists(os.path.join(folder, ".claude", "worktrees")))
         self.h.record("task.run_requested", "design-c", {"task": "x", "channel": "session", "owner": False,
@@ -434,6 +436,41 @@ class SharedFolder(unittest.TestCase):
         self.assertIsNone(self.raise_("design-a"))
         self.assertNotIn("design-a", self.h.state.get("runs") or {})
 
+    def failures(self, name):
+        """The words of every refusal to raise `name`, as the raiser read them."""
+        return [m["text"] for m in self.h.state["messages"].values() if m["session"] == "design"
+                and f"Could not raise executor {name}" in m["text"]]
+
+    def test_a_repo_git_refuses_to_read_gets_no_executor_in_the_live_tree(self):
+        # "dubious ownership" (another user's repo, a network drive): git cannot say whether the folder is a repo, so a
+        # task is refused with git's own line — it is not raised right in the folder as if it were not git
+        repo_dir = repo(self.tmp)
+        with mock.patch.dict(os.environ, {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}):
+            self.hub(repo_dir, lift=False)
+            self.assertIsNone(self.raise_("design-a"))
+            self.assertNotIn("design-a", self.h.state["sessions"])
+            (fail,) = self.failures("design-a")
+            self.assertIn("dubious ownership", fail)
+        self.assertEqual(git(repo_dir, "branch", "--list", "task/*"), "")
+
+    def test_a_lift_does_not_outlive_a_folder_git_stopped_reading(self):
+        # the folder was not git (lifted for the session), then git refuses it: while the error stands the session works
+        # alone — the lift is not used, no executor goes into the live tree
+        folder = os.path.join(self.tmp, "research")
+        os.makedirs(folder)
+        self.hub(folder)
+        sess = self.h.state["sessions"]["design"]
+        self.assertTrue(minihub.shared(sess))
+        self.h.record("session.folder", "design", {"channel": "core", "git": "error",
+                                                   "why": "git rev-parse: fatal: detected dubious ownership"})
+        self.assertFalse(minihub.shared(sess))
+        self.assertIn("the folder is not git", minihub.alone(self.h.state, sess))
+        self.assertIsNone(self.raise_("design-a"))
+        self.assertNotIn("design-a", self.h.state.get("runs") or {})
+        self.assertNotIn("design-a", self.h.state["sessions"])
+        self.h.record("session.folder", "design", {"channel": "core", "git": "none"})   # git reads it again: the lift is back
+        self.assertTrue(minihub.shared(self.h.state["sessions"]["design"]))   # (the state is a new object after a refusal)
+
 
 class SharedPrompt(Base):
     """The system note of a mini-hub speaks of copies, branches, `git worktree list` and MRs; one whose folder is shared
@@ -482,6 +519,15 @@ class FolderAnswer(unittest.TestCase):
             patch, _ = self.refuse(text)
             with patch, self.assertRaises(subprocess.CalledProcessError, msg=text):
                 worktree.folder(self.tmp)
+
+    def test_the_reason_is_gits_fatal_line_not_a_warning_before_it(self):
+        from core import daemon
+        e = subprocess.CalledProcessError(128, ["git", "-C", "/x", "rev-parse"],
+                                          stderr="warning: unable to access '/srv/u/.config/git/attributes'\n"
+                                                 "fatal: detected dubious ownership in repository at '/x'\nhint: …")
+        self.assertEqual(daemon.git_failure(e), "git rev-parse: fatal: detected dubious ownership in repository at '/x'")
+        bare = subprocess.CalledProcessError(1, ["git", "-C", "/x", "status"], stderr="")
+        self.assertEqual(daemon.git_failure(bare), "git status: CalledProcessError")
 
     def test_the_daemon_reports_git_error_and_changes_nothing(self):
         h = Hub(os.path.join(self.tmp, "state"), types.SimpleNamespace())

@@ -2163,7 +2163,11 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   (`POST /api/session/parallel`) lifts for this one session: its executors then work right in the folder, with no copy
   of their own, and `solo_auto` turns `null` (a repo without commits, a missing folder, a folder other sessions work in
   and the liaison are not lifted; for the shared folder `solo_auto` names those sessions). Moving the session to another
-  folder takes the lift back. Since 1.23 a session's `parallel` is its own number of executors for
+  folder, a session coming into the folder later (or around it) and git refusing to read it ("dubious ownership") take
+  the lift back (the last one for as long as the error stands). The core lifts only on a fact that asks for it:
+  the page and `hub session parallel` put `lift: true` into `session.parallel_set` and `session.solo_set` when the
+  folder can be lifted, a client that writes these facts itself puts it too, and a fact without it leaves such a
+  folder on its own. Since 1.23 a session's `parallel` is its own number of executors for
   a specialist or direction (`0` means on its own, `null` the default), `executors_live` is how many places its live
   executors occupy, and `parallel` at the snapshot's root is the hub's overall parallelism; to set it, use `POST /api/session/parallel` `{session, n}` (`n` is an integer ≥ 0 or `"default"`; a core refusal is 409 with a reason). Since
   1.19 `queue` in the snapshot holds the mini-hub executors' requests waiting in the queue `[{name, by, pos, wake, task, why}]` (`by` is the mini-hub, `pos` is the number in the common queue, `wake` means finishing work for an executor that

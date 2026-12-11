@@ -1571,7 +1571,7 @@
  "cli.tools.request_from_lead": "  接続済み: {tool} — リード {lead} が持っている",
  "cli.tools.request_lead_gives": "  要求はリード {lead} に送った: {lead} は {tool} を持っていて、渡すかどうかを決める。ハブやオーナーには頼まないこと",
  "cli.tools.request_to_lead": "  要求はリード {lead} に送った: {lead} は {tool} を持っていない — {lead} が得たら自動的に受け取れる。ハブやオーナーには頼まないこと",
- "core.minihub.auto_crowded": "フォルダは git ではなく、{who} もその中で作業しています",
+ "core.minihub.auto_crowded": "フォルダは git ではなく、他のセッションもその中で作業しています: {who}",
  "core.minihub.liaison_own": "liaison は他のハブと自分でやり取りします",
  "core.tools.lead_ask": "実行役 {name} が {tool} を求めている: {why}。君は持っていない: 必要なら自分で要求する — hub tools request {tool} \"<why>\" — 得られたら、コアが {name} と次の実行役に自動で渡す。不要なら — hub tools deny {name} {tool} \"<why>\"。",
  "core.tools.lead_denied": "{lead} は {tool} を得られなかった{reason}。だから君もそこから受け取れない。待たずに、それなしで、または理由に従って進めて。",

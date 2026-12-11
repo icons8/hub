@@ -1126,6 +1126,13 @@ def prepare(cwd, name, branch=None, from_main=False, with_base=False, space=None
     repo's lock (repo_lock) while owner is set. state — the hub's state folder: a repo in a synced folder (cloud; clouds —
     hub.json executors.copies_outside) gets its copy there, outside the repo (copies_dir)."""
     code, top, _ = _git(cwd, "rev-parse", "--show-toplevel")
+    if code != 0:
+        err = _git(cwd, "rev-parse", "--show-toplevel", english=True)[2]   # the wording is parsed: asked again in English
+        if "not a git repository" not in err.lower():
+            # git refuses to read the folder (another user's repo: "dubious ownership"; a drive it cannot read): not
+            # "not git" — the caller would start the executor right in the live tree. Refuse with git's own line
+            return None, None, next((x for x in err.splitlines() if x.startswith(("fatal:", "error:"))),
+                                    (err.splitlines() or ["git rev-parse failed"])[0])[:300]
     if code != 0 or not top:
         return None, None, None
     top = os.path.realpath(top)

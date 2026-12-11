@@ -583,6 +583,8 @@ class Reader:
         for s in st["sessions"].values():
             if s["state"] == "removed":
                 continue  # deleted — not in the list or the timelines (like a closed tab)
+            # who else works in a folder that is not git: asked once per session, the reason and the lift below read it
+            crowded = minihub.crowd(st, s) if minihub.lead(s) and minihub.liftable(s) and not minihub.shared(s) else []
             sessions.append({**{k: s.get(k) for k in ("name", "state", "since", "cwd", "mode", "session_id",
                                                         "restarts", "kind", "tools", "requests",
                                                         "context",   # tokens in the conversation (the last model call)
@@ -664,9 +666,9 @@ class Reader:
                              "minihub_dirty": minihub.dirty(st, s),   # uncommitted changes in the mini-hub's folder
                              # solo_auto: the folder's reason (the core's phrase) in the reader's language
                              "solo": bool(s.get("solo")),
-                             "solo_auto": coretext.human(minihub.auto(s, st)) if minihub.lead(s) else None,
+                             "solo_auto": coretext.human(minihub.auto(s, st, crowded)) if minihub.lead(s) else None,
                              # the reason is one the owner can lift for this session (a number >= 1): the folder is not git
-                             "solo_lift": minihub.lead(s) and minihub.may_lift(st, s) and not minihub.shared(s),
+                             "solo_lift": minihub.lead(s) and minihub.may_lift(st, s, crowded) and not minihub.shared(s),
                              # its own number of executors (0 — "solo", None — the shared parallelism) and how many places
                              # its live executors take — by the same rule as the cap (executors.live_of)
                              "parallel": minihub.own(s) if minihub.lead(s) else None,

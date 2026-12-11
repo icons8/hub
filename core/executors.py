@@ -29,14 +29,14 @@ LESSON_BAR = ("; only what will change the next decision of a future session and
 # the hand-in of an executor with a copy of its own; one in the raiser's shared folder (SHARED_NOTE) has no copy to merge
 COPY_HAND_IN = ("Code goes in your own working copy; hand-in: rebase on a fresh main, tests, `git merge --ff-only` into "
                 "main (in a project with MRs — an MR). ")
+KEPT_COPY = "the conversation and the copy are kept"   # no copy in the shared folder: "the conversation is kept"
 REPORT_RULE = ("You are the executor of this task, {raiser} raised you: the result of this turn goes to it by itself. The "
                "task record is `hub task show` (everyone reads and writes it: {raiser}, the owner, the hub): read it first; "
                "context, decisions and progress — `hub task note \"<what>\"`. In the result, as a separate \"Lessons\" "
                "block — what is worth writing into the profession's CLAUDE.md, if anything" + LESSON_HINT + LESSON_BAR + ". The owner's "
                "decisions that were voiced — `hub decided \"<what> · why\"`. " + COPY_HAND_IN + "Missing "
-               "information — ask {raiser} (`hub send {raiser} \"…\"`). Once handed in, you fall asleep (the "
-               "conversation and the copy are kept, you will be woken if needed); new work outside the task — tell "
-               "{raiser}, do not take it yourself.")
+               "information — ask {raiser} (`hub send {raiser} \"…\"`). Once handed in, you fall asleep (" + KEPT_COPY +
+               ", you will be woken if needed); new work outside the task — tell {raiser}, do not take it yourself.")
 # an executor's copy started from another branch merges into it (worktree.base_of)
 MERGE_MAIN = "rebase on a fresh main, tests, `git merge --ff-only` into main"
 MERGE_INTO = "rebase on a fresh branch {base}, tests, `git merge --ff-only` into {base}"
@@ -565,7 +565,7 @@ def events_for(st, name, run, cwd, worktree, here=False, repo_tools=(), shared=F
     if base and base != "main":   # experiment, slice C: it merges into the base of its copy, not into main (on_unmerged)
         rule = rule.replace(MERGE_MAIN, MERGE_INTO.format(base=base), 1)
     if shared:   # no copy, nothing to merge: the hand-in is in SHARED_NOTE (two hand-ins made an executor decide its own)
-        rule = rule.replace(COPY_HAND_IN, "", 1)
+        rule = rule.replace(COPY_HAND_IN, "", 1).replace(KEPT_COPY, "the conversation is kept", 1)
     words = run["task"] + "\n\n" + rule   # for a mini-hub from birth it is BORN_RULE (born_brief)
     if here:   # slice 3: whose copy and which branch — otherwise "your own copy, merge to main" from the rule above misleads
         words += (f"\n\nYou work right in the ready copy {cwd} — it is not yours: do not change its branch, do not remove "
