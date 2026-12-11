@@ -196,8 +196,6 @@ def _line_start(fd, end):
 ARCHIVE = "journal-archive"   # old journals — whole, as they were (owner decision 2026-10-01: needed for evals); with
                               # journal.compact_on_rotate on (off by default) or after `hub journal compact` the earlier
                               # ones lose what rotation repeated, the intermediate state snapshots among it (compact)
-PARSES = (".items.json", ".index.json", ".sessions.json")   # the feed parse next to an archive (history.CACHE, INDEX,
-                                                            # OLD_INDEX): compact drops it, history parses anew
 STATE_FILE = "state.json"     # the last state and the journal position to continue reading from
 KEEP = 3000                   # recent events in the new journal: the page feed does not go empty
 ROTATE_BYTES = 50 << 20       # above this hubd starts a new journal, on the fly and at start (10.10: at 20 MiB rotation
@@ -761,16 +759,14 @@ def compact(path, backup_dir=None, apply=True):
                 os.link(path, os.path.join(backup_dir, os.path.basename(path)))
             platforms.current.replace(tmp, path)
             tmp = None
-        # the feed parse of the whole archive stays valid but holds the carry too, many times the size of the parse of
-        # the compacted one: it goes, and history parses the archive anew in the background (history.parse reads the
-        # lead-in for a compacted one)
-        for side in PARSES:
-            try:
-                os.remove(path + side)
-            except FileNotFoundError:
-                pass
-            except OSError:   # held by a reader (Windows): the old parse stays, still valid
-                pass
+        # the feed parse of the whole archive holds the carry too, many times the size of the parse of the compacted
+        # one: it stays readable and history parses the archive anew in the background, replacing it in one step (a
+        # parse records the archive size it read; one of an earlier core is marked here)
+        from core import history   # history reads the journal: imported here, not at the top
+        try:
+            history.rewritten(path, st.st_size)
+        except OSError:   # held by a reader (Windows): the old parse stays, still valid
+            pass
     except BaseException:
         if tmp:
             try:
