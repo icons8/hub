@@ -3731,7 +3731,7 @@ html.th-clean.in-app {
 @media (max-width: 760px) {
   html.th-clean.in-app aside { --c-glass: var(--c-glass-list); }
   /* the material, one rule for every capsule: the backdrop blurred and a lit top edge; no rim and no shadow (the layout hides its stroke) */
-  html.th-clean.in-app :is(.navmenu, .active-bar, main > .head:has(> .head-name) > :is(.btn.back, .head-name, .fs-lupa.btn, .btn.stop-turn),
+  html.th-clean.in-app :is(.navmenu, .active-bar:not(.app-switch .sk-tabs), main > .head:has(> .head-name) > :is(.btn.back, .head-name, .fs-lupa.btn, .btn.stop-turn),
     .clean-queue:has(> .strip-sum:only-child), .dock-inner form.composer:not(.dragging)) {
     background: var(--c-glass); -webkit-backdrop-filter: var(--c-glass-filter); backdrop-filter: var(--c-glass-filter);
     box-shadow: inset 0 1px 0 var(--c-glass-shine); }
@@ -3752,7 +3752,7 @@ html.th-clean.in-app {
   html.th-clean.in-app.sk-now .active-bar.sk-tabs > button:nth-child(1) { background: none; }
   html.th-clean.in-app.sk-now .active-bar.sk-tabs > button:nth-child(2) { background: var(--c-fill); }
   /* the early track of the hub-switching app draws the live chips' size (the layout's 34 and 14 through the ratio), not the fixed one above */
-  html.th-clean.in-app.app-switch .sk-tabs > button:not(.bar-find) { height: calc(34px * var(--c-head-k)); padding-inline: calc(14px * var(--c-head-k)); }
+  html.th-clean.in-app.app-switch .sk-tabs > button:not(.bar-find) { height: calc(34px * var(--c-head-k)); padding-inline: 14px; }   /* the live chips' 14 is not scaled: the words and the chips are the same width as the first snapshot's */
   html.th-clean.in-app.app-switch .active-bar.sk-tabs { width: auto; max-width: none; height: calc(34px * var(--c-head-k)); margin-block: 10px 2px; margin-inline: 11px 8px; padding: 0; gap: 0; border-radius: 0; }   /* the live row's box: the limits' plate ends where the live line does */
   html.th-clean.in-app.app-switch .sk-tabs > button[aria-pressed="false"] { background: none; }
   html.th-clean.in-app.app-switch .sk-tabs > button[aria-pressed="true"] { background: var(--c-fill); color: var(--c-t1); }
@@ -3861,7 +3861,7 @@ html.th-clean.in-app {
     html.th-clean.in-app.hub-row #active-bar > button:nth-child(2) { anchor-name: --lg-chip-b; }
     html.th-clean.in-app.hub-row #active-bar:has(> button:nth-child(2))::after { content: ""; position: absolute; z-index: -1; pointer-events: none;
       inset-inline-start: calc(anchor(--lg-chip-a start) - 3px); inset-inline-end: calc(anchor(--lg-chip-b end) - 3px);
-      inset-block-start: calc(anchor(--lg-chip-a start) - 3px); inset-block-end: calc(anchor(--lg-chip-a end) - 3px);
+      inset-block-start: calc(min(anchor(--lg-chip-a start), anchor(--lg-chip-b start)) - 3px); inset-block-end: calc(min(anchor(--lg-chip-a end), anchor(--lg-chip-b end)) - 3px);   /* both chips' edges: a taller or moved second chip is not cut off */
       border-radius: 20px; background: var(--c-glass); -webkit-backdrop-filter: var(--c-glass-filter); backdrop-filter: var(--c-glass-filter);
       box-shadow: inset 0 1px 0 var(--c-glass-shine); }
   }

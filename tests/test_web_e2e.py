@@ -30530,6 +30530,21 @@ class CleanTheme(PageInChrome):
         got = self.head_run(390, "", scale=1.0667)[0]
         self.assertEqual((got["chips"], got["type"], got["height"], got["limits"]), ([30, 30, 0, 0], [14, 12], 98, ["five_hour", "seven_day"]), got)
 
+    def test_in_the_phone_app_the_chips_plate_takes_its_top_and_bottom_from_both_chips(self):
+        # the plate under "All | Now" is anchored to the two chips: a second chip taller than the first (a longer word, a wrapped one)
+        # is inside it, not cut off at the first chip's edge
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.48, "resets": time.time() + 3600}, "seven_day": {"used": 0.83, "resets": time.time() + 3 * 86400}})
+        taller = ("(() => { const s = document.createElement('style'); s.textContent = '#active-bar > button:nth-child(2) { height: 46px !important; }';"
+                  " document.head.append(s); return 'null'; })()")
+        probe = ("(() => { const b = document.getElementById('active-bar'), p = getComputedStyle(b, '::after'), r = b.getBoundingClientRect(),"
+                 " k = [...b.querySelectorAll(':scope > button')].map((x) => x.getBoundingClientRect());"
+                 " const top = Math.min(k[0].top, k[1].top), bottom = Math.max(k[0].bottom, k[1].bottom);"
+                 " return JSON.stringify({ taller: k[1].height > k[0].height + 8, top: Math.round(r.top + parseFloat(p.top) - (top - 3)),"
+                 " bottom: Math.round(r.top + parseFloat(p.top) + parseFloat(p.height) - (bottom + 3)) }); })()")
+        got = self.head_run(390, " window.__hubAppHubs = 2;", {"eval": taller}, {"sleep": 300}, {"eval": probe}, scale=1.2)[1][1]
+        self.assertEqual(got, {"taller": True, "top": 0, "bottom": 0}, got)
+
     def test_in_a_narrow_list_head_the_freest_window_goes_first_and_the_last_keeps_its_short_label(self):
         # the owner's rule for 320 (the layout 1094:49706, 1094:49817, 1094:49901): the chips keep their width, the limits line
         # drops windows one by one — the freest first, at an equal share the week stays before 5 h — and once one went the one left
@@ -32033,6 +32048,27 @@ class CleanTheme(PageInChrome):
         self.assertEqual(early["chip"], late["chip"], (early, late))   # the chips are the head's own from the first frame
         self.assertLessEqual(abs(early["right"] - late["right"]), 1, (early, late))   # the live line ends where the plate did
         self.assertFalse(late["plate"], "the plates left in the page after the first snapshot")
+
+    def test_in_the_phone_app_the_early_chips_row_is_no_plate_and_the_chips_are_the_live_size_in_both_themes(self):
+        # the early track of the hub-switching app is the live row drawn early: the glass of the capsules belongs to the live plate, so
+        # the track has no fill, blur or shadow (a flat white bar for a few hundred ms otherwise), and its chips are as wide as the live ones
+        probe = ("JSON.stringify((() => { const b = document.querySelector('.active-bar'), cs = getComputedStyle(b),"
+                 " k = [...b.querySelectorAll(':scope > button')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.x * 10) / 10, Math.round(r.width * 10) / 10]; });"
+                 " return { early: b.classList.contains('sk-tabs'), bg: cs.backgroundColor, img: cs.backgroundImage, blur: cs.backdropFilter, shadow: cs.boxShadow, chips: k }; })())")
+        ua = "{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS) AgentsHubSwitch/1';" \
+             " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }; " + self.CHAN
+        for theme in ("core:clean-light", "core:clean-dark"):
+            with self.sk_stream_held():
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": theme})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": ua},
+                                {"until": "!!document.querySelector('.sk-tabs')", "ms": 8000}, {"sleep": 450}, {"eval": probe},
+                                {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 15000}, {"sleep": 700},
+                                {"eval": probe}, {"touch": False})
+            early, late = json.loads(got[7]["eval"]), json.loads(got[-2]["eval"])
+            self.assertTrue(early["early"] and not late["early"], (theme, early, late))
+            self.assertEqual((early["bg"], early["img"], early["blur"], early["shadow"]), ("rgba(0, 0, 0, 0)", "none", "none", "none"), (theme, early))
+            self.assertEqual(early["chips"], late["chips"], (theme, early, late))   # the same x and width, not 3 px narrower
 
     def test_the_phone_list_shows_plates_after_300_ms_and_swaps_to_the_rows_without_a_shift(self):
         # until the first snapshot the list is plates (a heading, rows 64 high, the limits), not an

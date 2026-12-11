@@ -212,10 +212,14 @@ export default function register(hub, core = {}) {
   };
   // the feed back to its end through the page's own setScroll: it marks the scroll as ours, so the page does not take it for the reader's
   // (that would hold the "New N" mark and defer redraws). Loaded when first needed: the page's state module is not for a test's bare DOM
-  let lgSet = null;
+  // One load in flight, however many measures come before it ends; the last feed asked for is the one pinned when it does. A module that
+  // fails to load leaves the plain scrollTop (the reader's mark is then the page's guess, but the feed still stays at its end)
+  let lgSet = null, lgLoad = null, lgFeed = null;
+  const lgDone = () => { if (lgFeed && lgFeed.isConnected && lgFeed.__pinned) lgSet(lgFeed, lgFeed.scrollHeight); };
   const lgPin = (feed) => {
-    if (lgSet) { lgSet(feed, feed.scrollHeight); return; }
-    import("../js/state.js").then((m) => { lgSet = m.setScroll; if (feed.isConnected && feed.__pinned) lgSet(feed, feed.scrollHeight); });
+    lgFeed = feed;
+    if (lgSet) { lgDone(); return; }
+    lgLoad ||= import("../js/state.js").then((m) => m.setScroll, () => (el, y) => { el.scrollTop = y; }).then((fn) => { lgSet = fn; lgDone(); });
   };
   const lgMeasure = () => {
     const main = document.querySelector("#app > main");

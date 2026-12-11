@@ -124,6 +124,14 @@ test("the list's chips capsule on a head with the limits is a plate anchored to 
   const row = /html\.th-clean\.in-app\.hub-row #active-bar \{([^}]*)\}/.exec(rulesText)?.[1] || "";
   assert.match(row, /backdrop-filter: none/);
   assert.match(rulesText, /#active-bar:has\(> button:nth-child\(2\)\)::after \{[^}]*anchor\(--lg-chip-a start\)[^}]*anchor\(--lg-chip-b end\)/);
+  // the top and the bottom come from both chips: a taller or moved second chip is inside the plate
+  assert.match(rulesText, /inset-block-start: calc\(min\(anchor\(--lg-chip-a start\), anchor\(--lg-chip-b start\)\) - 3px\)/);
+  assert.match(rulesText, /inset-block-end: calc\(min\(anchor\(--lg-chip-a end\), anchor\(--lg-chip-b end\)\) - 3px\)/);
+});
+
+test("the material skips the early track of the hub-switching app: it is no capsule, the live row's plate is", () => {
+  // the early track's glass would be a flat bar of 355 by 30 until the first snapshot; the generic early capsule (no hub switching) keeps it
+  assert.match(rulesText, /html\.th-clean\.in-app :is\(\.navmenu, \.active-bar:not\(\.app-switch \.sk-tabs\),/);
 });
 
 test("without anchor positioning each chip of the hub row is a glass pill, the chosen one keeps the fill over the glass", () => {
@@ -135,6 +143,6 @@ test("the queue capsule stands over the status tab when the field is in use, and
   const over = rules.find(([s]) => /:has\(\.status > \.stat-left > :is\(\.stat-ctx, \.stat-dir, \.stat-main:not\(:empty\)\)\) > \.strip-host:has\(> \.clean-queue > \.strip-sum:only-child\)$/.test(s) && /:not\(\.clean-rest\)/.test(s));
   assert.ok(over, "no rule lifts the queue capsule over the tab");
   assert.match(over[1], /margin-bottom: calc\(4px \+ 24px \* var\(--c-rel\)\)/);   // the capsule's 10 + the tab's 24 over the card
-  assert.match(js, /import\("\.\.\/js\/state\.js"\)\.then\(\(m\) => \{ lgSet = m\.setScroll;/);
+  assert.match(js, /lgLoad \|\|= import\("\.\.\/js\/state\.js"\)\.then\(\(m\) => m\.setScroll, \(\) => \(el, y\) => \{ el\.scrollTop = y; \}\)/);   // one load in flight; a failed one leaves the plain scrollTop
   assert.ok(!/feed\.scrollTop = feed\.scrollHeight/.test(js), "the feed is put back by assigning scrollTop: the page takes it for the reader's scroll");
 });
