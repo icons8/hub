@@ -60,7 +60,8 @@ def _events(state_dir):
 
 
 def repo(cwd):
-    return (cwd or "").split("/.claude/worktrees/")[0].rstrip("/")
+    from hosts import worktree
+    return (worktree.repo_of(cwd) or cwd or "").rstrip("/")
 
 
 def _sessions(state_dir, now):

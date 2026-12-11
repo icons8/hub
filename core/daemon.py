@@ -998,7 +998,8 @@ class Hub:
         if ok:
             return False
         if worktree.says_disk_full(why):
-            self.disk_force = wt.get("repo") or wt.get("path")   # the owner hears it too (watch_disk), as for a new copy
+            # the owner hears it too (watch_disk), as for a new copy; the copy's disk (outside a synced repo: the state's)
+            self.disk_force = worktree.nearest(wt["path"]) if wt.get("path") else wt.get("repo")
         self.record("host.error", name, {"do": "spawn", "message": action.get("message"), "error": str(why)[:300]})
         return True
 
@@ -2536,7 +2537,9 @@ class Hub:
         except OSError:
             pass
         try:
-            out += [(os.path.join(self.state_dir, n), None) for n in sorted(os.listdir(self.state_dir)) if n != "workspaces"]
+            # <state>/worktrees: its copies are counted one by one (copy_folders), as the workspaces are
+            out += [(os.path.join(self.state_dir, n), None) for n in sorted(os.listdir(self.state_dir))
+                    if n not in ("workspaces", worktree.OUTSIDE)]
         except OSError:
             pass
         return out
@@ -2850,9 +2853,12 @@ class Hub:
                     if moved and info:
                         info["checks"].append([moved, True])
             except (OSError, subprocess.SubprocessError) as e:
-                cwd, info, err = None, None, worktree.disk_full(base) if worktree.no_room(repr(e)) else repr(e)[:300]
+                cwd, info = None, None
+                err = worktree.disk_full(self.copy_disk(base)) if worktree.no_room(repr(e)) else repr(e)[:300]
             if err and worktree.says_disk_full(err):
-                self.disk_force = base   # the owner hears it too, with what took the room (watch_disk), not only the raiser
+                # the owner hears it too, with what took the room (watch_disk), not only the raiser; the disk of the
+                # copy's folder (outside a synced repo: the state's)
+                self.disk_force = worktree.nearest(info["path"]) if info and info.get("path") else self.copy_disk(base)
             if err:   # the mini-hub's folder was already switched but the copy failed — report that too
                 # the reason with the marks of its phrases (reason_l10n): the message about it reads in the owner's language
                 self.record("task.run_failed", name,
@@ -2876,6 +2882,17 @@ class Hub:
     # continues in the background
     PREPARE_WAIT = 2
 
+    def copies_outside(self):
+        """hub.json executors.copies_outside: the owner's own synced folders (worktree.cloud)."""
+        ex = self.config.get("executors") if isinstance(self.config.get("executors"), dict) else {}
+        clouds = ex.get("copies_outside")
+        return [c for c in clouds if isinstance(c, str) and c] if isinstance(clouds, list) else []
+
+    def copy_disk(self, base):
+        """The disk a copy of the repo at base goes to, for a refusal of a full one: the state's for a repo in a synced
+        folder (worktree.copies_dir), the repo's otherwise."""
+        return self.state_dir if worktree.cloud(base, self.copies_outside()) else base
+
     def start_prepare(self, name, base, branch, moved, key=None, from_main=False):
         """The executor's working copy — in the background (hosts/worktree.prepare): `git worktree add` of a big repo on a slow
         disk takes minutes, the tick would stand still (10-21: a 30 s timeout in the tick — git killed, the executor did not spawn). The background
@@ -2886,6 +2903,8 @@ class Hub:
         # another hub's copy refused, and the repo's file lock across the hubs
         machine = self.machine_hubs()
         hubs = {"space": machine["space"]} if machine["space"] else {}
+        # a repo in a synced folder (OneDrive, Dropbox, ...): the copy goes under the state, outside it (worktree.copies_dir)
+        hubs.update(state=self.state_dir, clouds=self.copies_outside())
         if machine["owner"]:
             hubs.update(owner=machine["owner"], foreign=lambda path: self.foreign_in(machine, path))
 
@@ -2903,7 +2922,8 @@ class Hub:
             except TimeoutError:
                 job["result"] = (None, None, worktree.LOCK_BUSY.format(seconds=worktree.COPY_TIMEOUT))
             except Exception as e:   # noqa: BLE001 — the background is not silent: whoever spawned it gets the reason
-                job["result"] = (None, None, worktree.disk_full(base) if worktree.no_room(repr(e)) else repr(e)[:300])
+                job["result"] = (None, None, worktree.disk_full(self.copy_disk(base)) if worktree.no_room(repr(e))
+                                 else repr(e)[:300])
             job["done"].set()
         job["thread"] = threading.Thread(target=work, name=f"worktree-{name}", daemon=True)
         self.preparing[name] = job

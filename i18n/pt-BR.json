@@ -1655,6 +1655,7 @@
  "cli.uninstall.shells_busy": "permanece: {path} — uma linha de instalação está em execução lá agora",
  "cli.uninstall.shells_kept": "permanecem: os ambientes dos outros hubs deste computador em {path}",
  "cli.uninstall.state": "excluir os dados do hub {path} (diário, conversas, agenda)",
+ "cli.uninstall.state_held": "excluir os dados do hub {path}, exceto {folder}: as cópias de trabalho dos executores ficam lá",
  "cli.uninstall.still_up": "o hub-up (pid {pid}) ainda está rodando — pare-o (hub stop) e execute hub uninstall novamente",
  "cli.uninstall.stop": "parar o hub (hub stop)",
  "cli.uninstall.stub": "{path}: o stub que indica os outros hubs deste computador",

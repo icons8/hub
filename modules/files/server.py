@@ -31,6 +31,7 @@ from core import catalog, coretext, delegations, i18n, journal, langdata, reduce
 from core.coretext import T  # noqa: E402
 from core.reducer import NAME  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
+from hosts import worktree  # noqa: E402
 from modules.files import paths  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 
@@ -892,8 +893,9 @@ class Files:
             if s["state"] in ("removed", "closed", "failed"):
                 continue
             cwd = os.path.realpath(s.get("cwd") or "/nonexistent")
+            repo = worktree.repo_of(cwd)   # an executor's copy (in the repo or outside it): its repo's files are its too
             here = bool(real) and (real.startswith(cwd + os.sep) or
-                                   real.startswith(cwd.split(os.sep + ".claude" + os.sep + "worktrees")[0] + os.sep))
+                                   real.startswith(os.path.realpath(repo or cwd) + os.sep))
             # in the words of the page snapshot: a parked one is free, a finished executor is asleep
             out.append({"name": s["name"], "state": views.shown(s["state"]), "cwd": s.get("cwd"), "here": here,
                         "hub": s.get("kind") == "hub"})

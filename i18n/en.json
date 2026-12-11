@@ -1420,6 +1420,7 @@
  "cli.uninstall.service_off": "stop and remove the service {id}",
  "cli.uninstall.service_holds": "hub-up is held by its service, which would start it again — stop it ({service}) and run hub uninstall again",
  "cli.uninstall.state": "delete the hub's data {path} (journal, conversations, schedule)",
+ "cli.uninstall.state_held": "delete the hub's data {path}, except {folder}: the executors' working copies stay there",
  "cli.uninstall.still_up": "hub-up (pid {pid}) is still running — stop it (hub stop) and run hub uninstall again",
  "cli.uninstall.stop": "stop the hub (hub stop)",
  "cli.uninstall.usage": "hub uninstall [--purge] [--keep-copies] [--yes] [--dry-run]",

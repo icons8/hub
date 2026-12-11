@@ -1434,6 +1434,7 @@
  "cli.uninstall.service_off": "остановить и снять службу {id}",
  "cli.uninstall.service_holds": "hub-up держит служба — она подняла бы его снова; остановите её ({service}) и запустите hub uninstall снова",
  "cli.uninstall.state": "удалить данные хаба {path} (журнал, разговоры, расписание)",
+ "cli.uninstall.state_held": "удалить данные хаба {path}, кроме {folder}: рабочие копии исполнителей остаются там",
  "cli.uninstall.still_up": "hub-up (pid {pid}) всё ещё работает — остановите его (hub stop) и запустите hub uninstall снова",
  "cli.uninstall.stop": "остановить хаб (hub stop)",
  "cli.uninstall.usage": "hub uninstall [--purge] [--keep-copies] [--yes] [--dry-run]",

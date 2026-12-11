@@ -96,6 +96,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   without a password is unchanged. Comes with the app's next store build; nothing to change on the hub. The sign-in form
   itself follows the dark scheme now (its title and the field's label were black on the phone's dark screen, and stayed
   on a white page in a dark browser): update the hub
+- An executor's working copy of a repo that lies in a cloud-synced folder (OneDrive, Dropbox, Google Drive, iCloud and
+  the like) is now made outside that folder, in the hub's own folder (`<state>/worktrees/<repo>-<hash>/<name>`). Before,
+  the copy went into `<repo>/.claude/worktrees`: the cloud client uploaded every copy, often hundreds of MB each, and
+  every copy removed after the hand-in filled the cloud's trash. The folder is recognized by its name in the repo's path
+  (and the OneDrive variables on Windows); `executors.copies_outside` in hub.json adds folders of your own. The branch
+  stays `task/<name>`, the hand-in and the cleanup are as before, copies already made inside the repo live out their
+  life there. Such a copy gets the repo's `CLAUDE.local.md` (when git ignores it); a `CLAUDE.md` in folders above the
+  repo no longer applies in it. A repo outside such folders is unchanged. Takes effect after a restart
+  — thanks: @Eugenius-S (PR #110)
 
 ## 2026-12-10
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap

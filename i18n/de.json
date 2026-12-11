@@ -1655,6 +1655,7 @@
  "cli.uninstall.shells_busy": "Bleibt: {path} – dort läuft gerade eine Installationszeile",
  "cli.uninstall.shells_kept": "Bleiben: die Umgebungen der anderen Hubs dieses Computers in {path}",
  "cli.uninstall.state": "Daten des Hubs {path} löschen (Journal, Unterhaltungen, Zeitplan)",
+ "cli.uninstall.state_held": "Daten des Hubs {path} löschen, außer {folder}: die Arbeitskopien der Ausführenden bleiben dort",
  "cli.uninstall.still_up": "hub-up (PID {pid}) läuft noch – stoppen (hub stop) und hub uninstall erneut ausführen",
  "cli.uninstall.stop": "Hub stoppen (hub stop)",
  "cli.uninstall.stub": "{path}: der Platzhalter, der die anderen Hubs dieses Computers nennt",
