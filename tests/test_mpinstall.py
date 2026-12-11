@@ -791,6 +791,39 @@ class AutoUpdate(Base):
         self.assertIn("updated by itself: owl@shop", run())
         self.assertIn("v2", self.code())
 
+    def test_on_one_entrys_failure_the_pass_goes_on_and_tries_each_install_once(self):
+        """Any failure of one install is its line, the rest of the pass still runs; a plugin with a page and skills (two
+        rows of one install) is downloaded and reported once, whatever the result."""
+        kit = {"plugins/owl/hub-plugin.json": {**OWL, "skills": True},
+               "plugins/owl/.claude-plugin/marketplace.json": {"name": "kit",
+                                                               "plugins": [{"name": "k", "source": "./k"}]},
+               "plugins/owl/k/.claude-plugin/plugin.json": {"name": "k"},
+               "plugins/owl/k/skills/k/SKILL.md": "---\nname: k\ndescription: v1\n---\n"}
+        fox = {"name": "fox", "description": "A fox", "web": "main.js", "version": "1.0.0"}
+        two = cat(owl(), {"name": "fox", "source": "./plugins/fox", "version": "1.0.0"})
+        self.src.commit(two, {**kit, "plugins/fox/hub-plugin.json": fox, "plugins/fox/main.js": "// fox v1\n"})
+        marketplaces.update(self.hub.state, self.hub.cfg_path, "shop")
+        self.install()
+        self.install("fox@shop")
+        self.assertEqual(len(self.hub.cfg()["sets"]), 1)                       # owl: an extension and a set
+        self.src.commit(two, {"plugins/owl/main.js": "// v2\n", "plugins/fox/main.js": "// fox v2\n"})
+        real, calls = mpinstall.install, []
+
+        def install(state_dir, cfg_path, text, **kw):
+            calls.append(text)
+            if text.startswith("owl@"):
+                raise ValueError("a bug")
+            return real(state_dir, cfg_path, text, **kw)
+        with mock.patch.object(mpinstall, "install", install):
+            text = self.auto()
+        self.assertEqual(sorted(calls), ["fox@shop", "owl@shop"])
+        self.assertEqual(text.count("not updated by itself: owl@shop"), 1)
+        self.assertIn("a bug", text)
+        self.assertIn("updated by itself: fox@shop", text)
+        with open(os.path.join(self.hub.cfg()["extensions"]["shop:fox"]["path"], "main.js")) as f:
+            self.assertIn("fox v2", f.read())
+        self.assertNotIn("v2", self.code())
+
 
 if __name__ == "__main__":
     unittest.main()

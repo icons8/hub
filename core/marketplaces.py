@@ -714,19 +714,19 @@ def _unattended(rec, what, name, src):
 
 def _auto_install(state_dir, cfg_path, name, e, what, key, commit, restart, events):
     """The owner's "Update" (mpinstall.install, without consent) of a newer entry at the catalog commit just read ->
-    (lines, installed). A version that asks for new rights is not installed and says nothing here: its "can be
-    updated" line stays for the owner's word; a failed install — its reason, and that line too."""
+    (lines, offer): offer — the "can be updated" line stays for the owner's word. A version that asks for new rights
+    is not installed and offered; any failure — its reason and the offer, and the pass goes on with the next entry."""
     from core import mpinstall
     label = f"{e['name']}@{name}"
     try:
         said = mpinstall.install(state_dir, cfg_path, label, via="auto", events=events, restart=restart, at=commit)
     except mpinstall.NeedsConsent:
-        return [], False
-    except (RuntimeError, OSError) as err:
+        return [], True
+    except Exception as err:   # one entry's failure does not stop the pass: it is in the log, the rest is updated
         return [i18n.t("core.marketplaces.auto_update_failed", entry=e["name"], catalog=name, what=_what(what),
-                       name=key, error=err)], False
+                       name=key, error=err)], True
     return [i18n.t("core.marketplaces.auto_updated", entry=e["name"], catalog=name, what=_what(what), name=key)] + \
-        ["  " + x for x in said], True
+        ["  " + x for x in said], False
 
 
 def _stale(m, now, period=REFRESH):
@@ -768,7 +768,7 @@ def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None
     if official:   # a revocation by the official one disables what was installed from the entry; a third-party one — a warning
         from core import mpinstall
         lines += ["  " + x for x in mpinstall.revoke(cfg_path, n, rows, restart=restart, notify=notify, events=events)]
-    cats, unattended, updated = None, unattended and auto_update_of(cfg), set()
+    cats, unattended, tried = None, unattended and auto_update_of(cfg), set()
     for e, what, key, have in rows:
         rec = _installation(cfg, what, key)
         if e.get("revoked") and not official:
@@ -780,12 +780,12 @@ def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None
                 if entry_for(state_dir, cfg, key, cats) != f"{e['name']}@{n}":
                     continue
             if unattended and _unattended(rec, what, n, marketplace.source_of(m["source"], got["commit"], e)):
-                if e["name"] in updated:   # a plugin with a page and skills is two rows of one install
+                if e["name"] in tried:   # a plugin with a page and skills is two rows of one install: tried once
                     continue
-                said, done = _auto_install(state_dir, cfg_path, n, e, what, key, got["commit"], restart, events)
+                tried.add(e["name"])
+                said, offer = _auto_install(state_dir, cfg_path, n, e, what, key, got["commit"], restart, events)
                 lines += ["  " + x for x in said]
-                if done:
-                    updated.add(e["name"])
+                if not offer:
                     continue
             lines.append("  " + i18n.t("core.marketplaces.can_update", entry=e["name"], catalog=n, what=_what(what),
                                          name=key))
