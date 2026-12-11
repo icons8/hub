@@ -27929,46 +27929,68 @@ class TwoEngines(PageInChrome):
                 self.assertTrue(claude.startswith("Claude") and "40%" in claude and "12%" in claude, claude)
                 self.assertTrue(codex.startswith("Codex") and "63%" in codex, codex)   # used, as Claude's: not "37% left"
 
-    def test_in_the_phone_app_two_engines_limits_fit_the_chips_row_with_no_number_cut(self):
-        # review of #128: the app's chips row fitted only the one line; two engines' lines (one under the other) kept every window,
-        # so at 320 a number ran out of its line and at 390 with the text step 1.2 the lines touched the chips. Each engine's line
-        # drops its own windows now: no number cut, 8 clear of the chips, both lines inside the row, each engine keeps a percent
+    def test_in_the_phone_app_two_engines_limits_are_one_line_in_the_chips_row(self):
+        # the layout (variant A of the limits' compact set): in the chips row the two engines stand side by side, each the name and the
+        # share of its fullest window ("Claude 48%  Codex 41%"), the colour by the usual thresholds; where both do not fit (320) only
+        # the engine with the larger share stays. No number cut, 12 clear of the chips, one row (not one engine under the other)
         self.hub()
         app = ("{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS) AgentsHubSwitch/1';"
                " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }"
                " window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };")
         probe = ("JSON.stringify((() => { const bar = document.getElementById('active-bar').getBoundingClientRect(),"
                  " chip = [...document.querySelectorAll('#active-bar > button')].pop().getBoundingClientRect(),"
-                 " lines = [...document.querySelectorAll('#hub-switch-end .clean-lim-eng')];"
-                 " const seen = (l) => [...l.querySelectorAll('.limseg, .limname, .limpct')].filter((e) => e.getClientRects().length);"
+                 " all = [...document.querySelectorAll('#hub-switch-end .clean-lim-eng')], lines = all.filter((l) => l.getClientRects().length);"
+                 " const seen = (l) => [...l.querySelectorAll('.limseg, .limname, .limpct, .limeng')].filter((e) => e.getClientRects().length);"
                  " const left = Math.min(...lines.flatMap((l) => seen(l).map((e) => e.getBoundingClientRect().left)));"
-                 " return { lines: lines.length, cut: lines.map((l) => l.scrollWidth > l.clientWidth + 0.5),"
-                 " pct: lines.map((l) => [...l.querySelectorAll('.limpct')].filter((e) => e.getClientRects().length).map((e) => e.textContent)),"
+                 " return { all: all.length, shown: lines.map((l) => l.innerText.replace(/\\s+/g, ' ').trim()),"
+                 " tones: lines.map((l) => l.querySelector('.limseg[data-tone]')?.dataset.tone),"
+                 " cut: lines.map((l) => l.scrollWidth > l.clientWidth + 0.5),"
                  " outside: lines.map((l) => seen(l).some((e) => e.getBoundingClientRect().right > l.getBoundingClientRect().right + 0.5)),"
                  " clear: left - chip.right, inrow: lines.every((l) => l.getBoundingClientRect().top >= bar.top - 2 && l.getBoundingClientRect().bottom <= bar.bottom + 2),"
-                 " apart: lines.length < 2 || lines[0].getBoundingClientRect().bottom <= lines[1].getBoundingClientRect().top + 0.5,"
+                 " onerow: lines.every((l) => Math.abs(l.getBoundingClientRect().top - lines[0].getBoundingClientRect().top) < 1),"
+                 " apart: lines.every((l, i) => !i || l.getBoundingClientRect().left >= lines[i - 1].getBoundingClientRect().right + 11.5),"
                  " right: Math.max(...lines.map((l) => l.getBoundingClientRect().right)) <= bar.right + 1,"
                  " order: [...document.getElementById('active-bar').children].map((n) => n.id || n.tagName.toLowerCase()).join()"
-                 " === 'button,button,hub-switch-end', named: lines.every((l) => l.getAttribute('role') === 'link' && l.title.startsWith(l.dataset.engine === 'codex' ? 'Codex' : 'Claude')) }; })())")
+                 " === 'button,button,hub-switch-end',"
+                 " named: lines.every((l) => l.getAttribute('role') === 'link' && l.title.startsWith(l.dataset.engine === 'codex' ? 'Codex' : 'Claude')"
+                 " && l.getAttribute('aria-label') === l.title && l.title.includes(%s) && l.title.includes(%s)) }; })())"
+                 % (json.dumps(ru("web.limits.name_five_hour")), json.dumps(ru("web.limits.name_week"))))
         shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the head as pictures
-        for width, scale, counts in ((320, 1.2, False), (390, 1.2, False), (390, 1.0667, False), (360, 1.2, False),
-                                     (320, 1.3333, True), (390, 1.3333, True)):   # the last two: the widest chips (the largest text step, the counts on)
-            with self.subTest(width=width, scale=scale, counts=counts):
-                got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
-                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.textScale": str(scale),
-                                           **({"hub.opt.core:clean": json.dumps({"counts": True})} if counts else {})}},
-                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": app},
-                                {"until": "document.querySelectorAll('#hub-switch-end .clean-lim-eng').length === 2", "ms": 8000},
-                                {"sleep": 600}, {"eval": probe},
-                                *([{"shot": os.path.join(shots, f"two-engines-{width}-{scale}.png"), "width": width, "height": 741,
-                                    "clip": [0, 40, width, 130], "scale": 2}] if shots else []))
-                self.assertTrue(got[5]["until"], got)
-                seen = json.loads(got[7]["eval"])
-                self.assertEqual((seen["lines"], seen["cut"], seen["outside"]), (2, [False, False], [False, False]), seen)
-                self.assertTrue(all(p for p in seen["pct"]), seen)   # each engine keeps a percent
-                self.assertGreaterEqual(seen["clear"], 8, seen)
-                self.assertTrue(seen["inrow"] and seen["apart"] and seen["right"], seen)
-                self.assertTrue(seen["order"] and seen["named"], seen)   # read after the chips, each link named by its engine (what a screen reader says in the group)
+        soon = time.time() + 3600
+        for state, claude, codex, tone in (("both", (0.48, 0.32), (0.12, 0.41), "ok"), ("near", (0.91, 0.32), (0.12, 0.41), "warn")):
+            self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": claude[0], "resets": soon},
+                                                                        "seven_day": {"used": claude[1], "resets": soon + 86400}})
+            self.ev("account.limits", None, engine="codex", status="allowed", windows={"five_hour": {"used": codex[0], "resets": soon},
+                                                                                      "seven_day": {"used": codex[1], "resets": soon + 86400}})
+            self.settle()
+            for width, scale, counts in ((320, 1.2, False), (320, 1.0667, False), (390, 1.2, False), (390, 1.0667, False), (360, 1.2, False),
+                                         (320, 1.3333, True), (390, 1.3333, True)):   # the last two: the widest chips (the largest text step, the counts on)
+                with self.subTest(state=state, width=width, scale=scale, counts=counts):
+                    got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
+                                    {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.textScale": str(scale),
+                                               "hub.opt.core:clean": json.dumps({"counts": counts})}},   # always: the page keeps the last one's
+                                    {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": app},
+                                    {"until": "document.querySelectorAll('#hub-switch-end .clean-lim-eng').length === 2", "ms": 8000},
+                                    {"sleep": 600}, {"eval": probe},
+                                    *([{"shot": os.path.join(shots, f"two-engines-{state}-{width}-{scale}.png"), "width": width, "height": 741,
+                                        "clip": [0, 40, width, 130], "scale": 2}] if shots else []))
+                    self.assertTrue(got[5]["until"], got)
+                    seen = json.loads(got[7]["eval"])
+                    self.assertEqual(seen["all"], 2, seen)   # both are built; the room decides which show
+                    self.assertTrue(seen["shown"] and not any(seen["cut"]) and not any(seen["outside"]), seen)
+                    # one row: both engines when they fit, else the one with the larger share (Claude's here); each the name and one percent
+                    if len(seen["shown"]) == 2:
+                        self.assertEqual(seen["shown"], [f"Claude {round(claude[0] * 100)}%", f"Codex {round(codex[1] * 100)}%"], seen)
+                        self.assertEqual(seen["tones"], [tone, "ok"], seen)
+                    else:   # the percent never goes; the name goes only in the widest chips (the largest step with the counts), after the other engine
+                        pct = f"{round(claude[0] * 100)}%"
+                        self.assertIn(seen["shown"], ([f"Claude {pct}"], [pct] if counts and scale > 1.3 else []), seen)
+                        self.assertEqual(seen["tones"], [tone], seen)
+                    if width >= 390 and scale <= 1.2:
+                        self.assertEqual(len(seen["shown"]), 2, seen)   # the room the layout shows both in
+                    self.assertGreaterEqual(seen["clear"], 12, seen)
+                    self.assertTrue(seen["inrow"] and seen["onerow"] and seen["apart"] and seen["right"], seen)
+                    self.assertTrue(seen["order"] and seen["named"], seen)   # read after the chips, each link named by its engine with every window (what a screen reader says)
 
     def off_engine_limits(self, sleeping):
         """Codex turned off — with a session asleep on it, or with only its old reading left: the limits are the one line of a

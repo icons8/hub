@@ -132,6 +132,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   its name; no fitting head means what it was. A direction is never a head: its emoji (🔍, 📊, 🎨 …) is a Forma icon on its
   tile, the compass when there is none, and its executors wear the same tile. The list and the feed agree. Classic is
   unchanged. Nothing to enable: reload the page — thanks: @kalimullin (PR #137)
+- Clean in the phone app: with two engines on, their limits are one line in the chips row, each engine's name and the share of
+  its fullest window ("Claude 48%  Codex 41%"), coloured as before; every window stays in the tooltip. On a narrow screen only
+  the engine with the larger share stays. There are 12 between the chips and the limits on every width. Nothing to enable:
+  update the hub and the app — thanks: @kalimullin (PR #139)
 
 ## 2026-12-10
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap
