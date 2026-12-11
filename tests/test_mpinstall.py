@@ -1046,6 +1046,36 @@ class AutoUpdate(Base):
             self.assertEqual(self.started, [["ext:shop:owl"]] if shape == "process" else [])
         self.each_shape(check)
 
+    def test_on_an_install_changed_right_before_the_write_no_shape_leaves_the_download_in_the_store(self):
+        """The record changes after the pass's last look before the hub.json lock (the owner switches the plugin off or
+        gives it a risk word): under the lock nothing is written, and the commit downloaded in vain leaves the store,
+        as when the change is seen before the lock."""
+        real = mpinstall._held
+
+        def check(shape):
+            ext, sets = self.installed_shape(shape, "1.0.0")
+            have = (ext or sets[0])["commit"]
+            store = os.path.dirname(os.path.dirname(os.path.dirname((ext or sets[0])["path"])))   # <source>/<commit>/plugins/owl
+            self.shaped(shape, "1.1.0", "newer", 1_700_100_000)
+
+            def held(*a, **kw):
+                got = real(*a, **kw)
+                with catalog.edit_settings(self.hub.cfg_path) as raw:
+                    if "shop:owl" in (raw.get("extensions") or {}):
+                        raw["extensions"]["shop:owl"]["disabled"] = True
+                    for s in raw.get("sets") or []:
+                        s["risk"] = ["prod"]
+                return got
+            with mock.patch.object(mpinstall, "_held", held):
+                text = self.auto()
+            self.assertNotIn("owl@shop", text)
+            ext, sets = self.records()
+            self.assertEqual({r["commit"] for r in [ext, *sets] if r}, {have})
+            self.assertIn("installed", self.owl_code())
+            self.assertEqual(sorted(n for n in os.listdir(store) if len(n) == 40), [have])
+            self.assertEqual((self.started, self.events), ([], []))
+        self.each_shape(check)
+
 
 if __name__ == "__main__":
     unittest.main()

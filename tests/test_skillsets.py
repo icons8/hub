@@ -242,6 +242,31 @@ class ClaudeCatalog(Base):
         with open(os.path.join(rec["path"], "skills", "tiles", "SKILL.md")) as f:
             self.assertIn("Higher.", f.read())
 
+    def test_with_auto_update_a_record_changed_right_before_the_write_leaves_no_download_in_the_store(self):
+        """The owner gives the set a risk word after the pass's last look before the hub.json lock: nothing is written,
+        and the commit downloaded in vain leaves the store."""
+        self.install("tiles@geo")
+        (rec,) = self.sets()
+        store = os.path.dirname(os.path.dirname(rec["path"]))   # <source>/<commit>~tiles-<hash>/tiles
+        with catalog.edit_settings(self.hub.cfg_path) as raw:
+            raw["marketplaces_auto_update"] = True
+        self.src.commit({"plugins/tiles/skills/tiles/SKILL.md": SKILL.format(n="tiles") + "Now also this.\n"})
+        real = mpinstall._held
+
+        def held(*a, **kw):
+            got = real(*a, **kw)
+            with catalog.edit_settings(self.hub.cfg_path) as raw:
+                raw["sets"][0]["risk"] = ["prod"]
+            return got
+        with mock.patch.object(mpinstall, "_held", held):
+            lines, ok = marketplaces.update(self.hub.state, self.hub.cfg_path, now=10 ** 10, auto=True,
+                                            unattended=True)
+        self.assertTrue(ok, lines)
+        self.assertNotIn("tiles@geo", "\n".join(lines))
+        self.assertEqual(self.sets(), [{**rec, "risk": ["prod"]}])
+        self.assertEqual(sorted(n.split("~")[0] for n in os.listdir(store)
+                                if "~" in n and os.path.isdir(os.path.join(store, n))), [rec["commit"]])
+
     def test_the_official_catalog_revokes_a_skill_set_entry(self):
         self.install("tiles@geo")
         cat, _ = marketplaces._read(self.hub.state, "geo", self.hub.cfg()["marketplaces"]["geo"])

@@ -20,6 +20,7 @@ removed once the new one is in place.
 A revoked entry (`revoked`) is installed only with `--despite-revoked`; the official catalog on update disables what was
 installed from a revoked entry (revoke), a third-party one only warns.
 """
+import contextlib
 import json
 import os
 import re
@@ -76,6 +77,16 @@ def _unchanged(cfg, was):
     """The installed record (what, key, record) the pass read is still there as it was."""
     what, key, rec = was
     return marketplaces._installation(cfg, what, key) == rec
+
+
+@contextlib.contextmanager
+def _given_up(give_up):
+    """Held raised in the block — under the hub.json lock, outside this one — goes through give_up once the lock is
+    released: the commit downloaded in vain leaves the store, as with a Held before the lock."""
+    try:
+        yield
+    except Held as held:
+        give_up(held)
 
 
 def _committed(store, url, commit):
@@ -341,7 +352,7 @@ def install(state_dir, cfg_path, text, accept=False, despite_revoked=False, via=
     if clash:   # before the hub.json lock - away with the downloaded (under the lock - the same, in case of a write in the same second)
         give_up(Error(clash))
     old = {}
-    with catalog.edit_settings(cfg_path) as raw:
+    with _given_up(give_up), catalog.edit_settings(cfg_path) as raw:
         if was is not None and not _unchanged(raw, was):
             raise Held("changed")
         exts = raw.get("extensions") if isinstance(raw.get("extensions"), dict) else {}
@@ -474,7 +485,7 @@ def _skillset(state_dir, cfg_path, n, m, e, src, label, accept, official, via, e
            **({"subdir": sub} if sub else {}), "commit": commit, "market": n, "market_source": m["source"],
            "market_ref": m.get("ref"), "approved": rights, **({"version": e["version"]} if e.get("version") else {}),
            **({"pinned_here": True} if not e["pinned"] else {})}
-    with catalog.edit_settings(cfg_path) as raw:
+    with _given_up(give_up), catalog.edit_settings(cfg_path) as raw:
         if was is not None and not _unchanged(raw, was):
             raise Held("changed")
         now = raw.get("sets") if isinstance(raw.get("sets"), list) else []
