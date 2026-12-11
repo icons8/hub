@@ -275,6 +275,7 @@
  "cli.browser.not_configured": "المتصفح {name} غير موجود في الإعدادات",
  "cli.browser.not_configured_problem": "المتصفح {name} غير موجود في الإعدادات: {problem}",
  "cli.browser.port_foreign": "يستجيب على المنفذ {port} متصفح Chrome آخر (pid {pid}، ليس ملف تعريف هذا المتصفح): المركز لا يتحكم فيه. خصّص لهذا المتصفح منفذًا آخر في hub.json، أو استخدم النوع remote لمتصفح Chrome تشغّله بنفسك",
+ "cli.browser.port_taken": "المنفذ {port} يستجيب له برنامج آخر ({program})، وليس متصفحًا: لا يتحكم فيه المركز ولا يشغّل هذا المتصفح عليه. خصّص لهذا المتصفح منفذًا آخر في hub.json، أو أغلق ذلك البرنامج",
  "cli.browser.profile_running_no_cdp": "Chrome بهذا الملف الشخصي يعمل (pid {pid}) لكنه لا يستجيب عبر CDP",
  "cli.browser.remote_description": "متصفح بعيد «{name}»",
  "cli.browser.reset_hung_tab": "أُغلق تبويب معلّق",

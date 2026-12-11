@@ -273,6 +273,7 @@
  "cli.browser.not_configured": "браузера {name} немає в налаштуваннях",
  "cli.browser.not_configured_problem": "браузера {name} немає в налаштуваннях: {problem}",
  "cli.browser.port_foreign": "на порту {port} відповідає інший Chrome (pid {pid}, не профіль цього браузера): хаб ним не керує. Призначте цьому браузеру інший порт у hub.json або kind remote для Chrome, який ви запускаєте самі",
+ "cli.browser.port_taken": "на порту {port} відповідає інша програма ({program}), а не браузер: хаб нею не керує і не запускає там цей браузер. Призначте цьому браузеру інший порт у hub.json або закрийте ту програму",
  "cli.browser.profile_running_no_cdp": "Chrome із цим профілем запущено (pid {pid}), але він не відповідає через CDP",
  "cli.browser.remote_description": "Віддалений браузер «{name}»",
  "cli.browser.reset_hung_tab": "закрито завислу вкладку",

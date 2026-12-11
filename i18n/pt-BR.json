@@ -271,6 +271,7 @@
  "cli.browser.not_configured": "o navegador {name} não está nas configurações",
  "cli.browser.not_configured_problem": "o navegador {name} não está nas configurações: {problem}",
  "cli.browser.port_foreign": "a porta {port} é atendida por outro Chrome (pid {pid}, fora do perfil deste navegador): o hub não o controla. Dê outra porta a este navegador em hub.json, ou kind remote para um Chrome iniciado por você",
+ "cli.browser.port_taken": "a porta {port} está sendo usada por outro programa ({program}), não por um navegador: o hub não o controla e não vai iniciar este navegador nela. Defina outra porta para este navegador em hub.json ou feche esse programa",
  "cli.browser.profile_running_no_cdp": "O Chrome com este perfil está rodando (pid {pid}), mas não responde via CDP",
  "cli.browser.remote_description": "Navegador remoto “{name}”",
  "cli.browser.reset_hung_tab": "uma aba travada foi fechada",
