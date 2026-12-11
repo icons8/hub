@@ -689,11 +689,13 @@ function opened(v, hash) {
 
 // The phone app's back draws the screen to go back to under a copy of the open view while a finger holds it (swipeback.js): the
 // view is not hidden then, so a pull that stays leaves it as it was (its `hide`, `show` and `open` are not called again). A pull
-// that goes lets it go for good: dropped, the view is hidden as it is when the page leaves it.
-let held = false;
+// that goes lets it go for good: dropped, the view is hidden as it is when the page leaves it — if it is still the one shown (the
+// screen under the copy may be a view of its own: that one took the place at the start, and it stays).
+let held = null;   // the view kept under a copy (none: the screen being left is not a plugin's view)
 export function extHold(on, dropped) {
-  held = on;
-  if (!on && dropped) hideShown();
+  const v = held;
+  held = on ? shown : null;
+  if (!on && dropped && v && current(v)) hideShown();   // (a registration made again meanwhile is still the same view)
 }
 
 export function extHide() {

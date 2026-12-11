@@ -90,7 +90,6 @@ const sideScreen = (to) => to === "#/sessions" || to === "#/settings";
 // cannot be (a playing video, a frame, a canvas) is a blank box of the same size: nothing starts again, nothing is drawn twice
 const LIVE = "video, iframe, canvas";
 function ghostOf(main, app) {
-  const sizes = [...main.querySelectorAll(LIVE)].map((n) => n.getBoundingClientRect());
   const ghost = main.cloneNode(true);
   ghost.removeAttribute("id");
   for (const n of ghost.querySelectorAll("[id]")) n.removeAttribute("id");
@@ -98,10 +97,11 @@ function ghostOf(main, app) {
   ghost.setAttribute("aria-hidden", "true");
   ghost.inert = true;
   const was = [main, ...main.querySelectorAll("*")], now = [ghost, ...ghost.querySelectorAll("*")];   // before the boxes below take their places
-  ghost.querySelectorAll(LIVE).forEach((n, i) => {
-    const box = document.createElement("div");
+  now.forEach((n, i) => {   // the node of the copy and the one of main it came from stand at the same place of the walk
+    if (!n.matches(LIVE) || !was[i]?.matches(LIVE)) return;
+    const size = was[i].getBoundingClientRect(), box = document.createElement("div");
     box.className = "sb-box";
-    box.style.cssText = `width:${sizes[i].width}px;height:${sizes[i].height}px`;
+    box.style.cssText = `width:${size.width}px;height:${size.height}px`;
     n.replaceWith(box);
   });
   app.append(ghost);
@@ -114,7 +114,7 @@ function ghostOf(main, app) {
 // its focus. They are noted at the start and given back when the pull stays.
 function noteOf(main) {
   const boxes = [main, ...main.querySelectorAll("*")].filter((n) => n.scrollTop || n.scrollLeft);
-  return { roots: [...main.children], boxes: boxes.map((n) => [n, n.scrollTop, n.scrollLeft]), focus: main.contains(document.activeElement) ? document.activeElement : null };
+  return { boxes: boxes.map((n) => [n, n.scrollTop, n.scrollLeft]), focus: main.contains(document.activeElement) ? document.activeElement : null };
 }
 function giveBack(note) {
   if (!note) return;
@@ -123,10 +123,21 @@ function giveBack(note) {
 }
 
 // the address changes under the held screens and lands a little later (a history step is not made in the same turn): a pull that
-// ends before it must not make the same change again. Resolves when the page has drawn, or after a while if no change comes
-const landing = () => new Promise((resolve) => {
-  const stop = setTimeout(resolve, 600);
-  addEventListener("hashchange", () => { clearTimeout(stop); setTimeout(resolve, 0); }, { once: true });
+// ends before it must not make the same change again (a second step of the history, and the late event of the first one taken for
+// the second's). Resolves when the page has drawn the screen it changed to (the address is that one); a change that never comes
+// (the page sent the address elsewhere, no history entry to go to) is given up after a while
+const landing = (to) => new Promise((resolve) => {
+  let over = false;
+  const end = () => {
+    if (over) return;
+    over = true;
+    clearTimeout(cap);
+    removeEventListener("hashchange", seen);
+    setTimeout(resolve, 0);
+  };
+  const seen = () => { if (location.hash === to) end(); };
+  const cap = setTimeout(end, 3000);
+  addEventListener("hashchange", seen);
 });
 
 function start(dir = sign()) {
@@ -148,7 +159,7 @@ function start(dir = sign()) {
     // kept alive meanwhile (hold): it is neither hidden nor opened again when the pull stays
     if (location.hash !== to) {
       hold(true);
-      r.pending = landing();
+      r.pending = landing(to);
       if (marked().sbFrom === to) { history.back(); r.undo = () => history.forward(); }
       else {
         const was = location.hash, from = marked().sbFrom ?? null;
@@ -218,10 +229,12 @@ function finish(end, done) {
     if (!went) giveBack(r.kept);
     clear();
     done?.(went);
-    // a back asked while the screens were held (ctx.close(), "‹"): made now if the screen stayed; if it went, it is this one
+    // a back asked while the screens were held (ctx.close(), "‹"): made now if the screen stayed (by the motion when it is this
+    // screen's own back, else as the address that was asked); if the screen went, the close is done by that (a view is closed
+    // once, and the place it goes back to is the one the pull went to), so it is dropped here on purpose
     const asked = later;
     later = null;
-    if (!went && asked && asked === target() && !goBack(asked)) location.hash = asked;
+    if (!went && asked && !(asked === target() && goBack(asked))) location.hash = asked;
   };
   const rest = () => {
     if (end < 1) {
@@ -268,7 +281,8 @@ function fit() {
 // called after each redraw of the page: the strip stands only where a back is
 export function syncSwipeBack() {
   const on = usable(), strip = on && stripHere();
-  if (!on) abandon();
+  // a pull by the finger needs its strip, a pull of the app's (a plugin's view has no strip) only a back to go to
+  if (!on || (!strip && !run?.app)) abandon();
   if (strip && !edge) edge = build();
   if (!edge) return;
   edge.hidden = !strip;

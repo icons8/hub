@@ -29506,7 +29506,11 @@ class CleanTheme(PageInChrome):
                     " const s = mk('div', 'bk-scroll'); s.style.cssText = 'position:fixed;left:0;top:450px;width:100%;height:120px;overflow:auto';"
                     " const tall = document.createElement('div'); tall.style.height = '600px'; s.append(tall);"
                     " const c = Object.assign(mk('canvas', 'bk-canvas'), { width: 120, height: 40 });"
-                    " root.append(b, Object.assign(document.createElement('p'), { className: 'bk-body', textContent: 'plugin view' }), mk('input', 'bk-field'), c, e, s); } });\n}\n")
+                    " root.append(b, Object.assign(document.createElement('p'), { className: 'bk-body', textContent: 'plugin view' }), mk('input', 'bk-field'), c, e, s); } });\n"
+                    # a second view, which the first may be opened from
+                    "  window.__bk2n = { show: 0, hide: 0 };\n"
+                    "  hub.addView({ id: 'bk2', title: 'Back test two', show() { window.__bk2n.show++; }, hide() { window.__bk2n.hide++; },"
+                    " render(root) { if (!root.firstChild) root.append(Object.assign(document.createElement('p'), { className: 'bk2-body', textContent: 'second view' })); } });\n}\n")
 
     # what each screen with a "back" is, where it goes back to, and what shows that it is there and drawn
     BACK_VIEWS = {
@@ -29697,6 +29701,39 @@ class CleanTheme(PageInChrome):
             with self.subTest(how=how):
                 got = self.back_page("#/s/a", *open_kit, *go, landed, {"eval": "JSON.stringify({ steps: window.__steps, hash: location.hash })"})
                 self.assertEqual(got[-1], {"steps": 1, "hash": "#/s/a"}, got)
+
+    def test_a_short_pull_waits_for_a_change_of_the_address_that_lands_later_than_any_timer(self):
+        # review of #126 (round 6): the wait for the address to land gave up after 600 ms; a change that came later was met by the
+        # undo (a second step of the history), and its own late event ended the pull before the page had drawn. The change is slowed
+        # past that time here; the pull stays, so the address comes back to where it was, and each step is made once
+        slow = ("(window.__steps = 0, history.back = ((b) => function () { window.__steps++; setTimeout(() => b.call(history), 900); })(history.back), 1)")
+        index = "navigation.currentEntry.index"
+        open_kit = ({"eval": "(location.hash = '#/kit/a', 1)"}, {"until": "!!document.querySelector('main .kit-head')", "ms": 8000},
+                    {"eval": f"({slow}, {index})"})
+        short = [{"until": "(window.__hubBack.started(1), true)", "ms": 1000}, {"until": "(window.__hubBack.pulled(0.3), true)", "ms": 1000},
+                 {"until": "(window.__hubBack.ended(false, 0.3), true)", "ms": 1000}, {"sleep": 2500}]
+        state = ("JSON.stringify({ steps: window.__steps, hash: location.hash, index: " + index + ", sb: document.documentElement.classList.contains('sb'),"
+                 " ghosts: document.querySelectorAll('.sb-ghost').length, kit: !!document.querySelector('main .kit-head') })")
+        got = self.back_page("#/s/a", *open_kit, *short, {"eval": state})
+        was, end = got[1], got[-1]   # (the first answer is the address of the view, the second the slowed step and the index)
+        self.assertEqual(end, {"steps": 1, "hash": "#/kit/a", "index": was, "sb": False, "ghosts": 0, "kit": True}, got)
+
+    def test_a_view_opened_from_another_view_goes_back_to_it_with_its_hooks_in_pairs(self):
+        # review of #126 (round 6): a pull that goes lets the view that was held go by hiding "the one shown", and when the screen under
+        # the copy is a view of its own (a plugin's view opened from another's) that is the one that stays: shown, but hidden by the page
+        self.back_view_plugin()
+        go = [{"until": "(window.__hubBack.started(1), true)", "ms": 1000}, {"until": "(window.__hubBack.pulled(0.6), true)", "ms": 1000},
+              {"until": "(window.__hubBack.ended(true, 0.6), true)", "ms": 1000},
+              {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/x/bk2' && !!document.querySelector('main .bk2-body')", "ms": 8000},
+              {"sleep": 400}]
+        got = self.back_page("#/sessions", {"eval": "(location.hash = '#/x/bk2', 1)"}, {"until": "!!document.querySelector('main .bk2-body')", "ms": 8000},
+                             {"eval": "(location.hash = '#/x/bk', 1)"}, {"until": "!!document.querySelector('main .bk-body') && window.__bkn.open === 1", "ms": 8000},
+                             *go, {"eval": "JSON.stringify({ one: window.__bkn, two: window.__bk2n, hash: location.hash, body: !!document.querySelector('main .bk2-body') })"})
+        end = got[-1]
+        self.assertEqual((end["hash"], end["body"]), ("#/x/bk2", True), end)
+        # the second view: shown, hidden when the first took its place, shown again under the copy, and no hide after that
+        self.assertEqual(end["two"], {"show": 2, "hide": 1}, end)
+        self.assertEqual(end["one"]["hide"], 1, end)
 
     def test_a_close_asked_while_the_screen_is_held_is_made_when_it_is_let_go(self):
         # review of #126: ctx.close() and toList() were taken and dropped while a pull or a settle was on: the plugin closed its view
