@@ -29619,7 +29619,8 @@ class CleanTheme(PageInChrome):
               " const dock = q('main > .dock'), card = q('form.composer'), cap = q('.clean-queue'), jump = q('main > .btn.jumpnew'), cs = getComputedStyle(dock);"
               " return { h: innerHeight, feed: box(feed), card: box(card), last: box(rows[rows.length - 1]), queue: cap && box(cap), jump: jump && box(jump),"
               " gap: Math.round(feed.scrollHeight - feed.scrollTop - feed.clientHeight), dockBg: cs.backgroundColor + ' ' + cs.backgroundImage,"
-              " fade: getComputedStyle(dock, '::before').content, taps: cs.pointerEvents }; })())")
+              " fade: getComputedStyle(dock, '::before').content, taps: cs.pointerEvents,"
+              " tab: (() => { const t = q('.dock .status > .stat-left'); return t && getComputedStyle(t).display !== 'none' && t.offsetHeight ? box(t) : null; })() }; })())")
 
     def test_in_the_phone_app_the_feed_runs_under_the_field_and_ends_above_it_with_the_queue_a_taller_field_and_the_keyboard(self):
         # the owner's layout: the field and the queue capsule lie straight on the feed — no backing of the dock, no fade, the feed is the
@@ -29664,6 +29665,10 @@ class CleanTheme(PageInChrome):
         self.assertGreater(tall["card"][3] - tall["card"][1], plain["card"][3] - plain["card"][1] + 40, tall)   # the field did grow
         self.assertLessEqual(tall["last"][3], min(tall["card"][1], tall["queue"][1]), tall)
         self.assertLessEqual(tall["gap"], 2, tall)
+        # the field in use brings the status tab over the card: the queue capsule stands over the tab, not behind it
+        self.assertIsNotNone(tall["tab"], tall)
+        self.assertLessEqual(tall["queue"][3], tall["tab"][1], tall)
+        self.assertLessEqual(tall["last"][3], tall["tab"][1], tall)
         self.assertEqual(keys["h"], 441, keys)
         self.assertLessEqual(keys["last"][3], min(keys["card"][1], keys["queue"][1]), keys)
         self.assertLessEqual(keys["gap"], 2, keys)
@@ -30477,13 +30482,13 @@ class CleanTheme(PageInChrome):
             " nm = r('#hub-switch'), m = r('#navmenu'), bar = r('#active-bar'), a = r('#active-bar > button:nth-child(1)'),"
             " n = r('#active-bar > button:nth-child(2)'), top = r('#hub-switch-row'), list = r('#list'),"
             " paint = (v) => { const e = document.createElement('i'); e.style.color = v; document.body.append(e);"
-            " const c = getComputedStyle(e).color; e.remove(); return c; }, ink = paint('var(--c-t1)'), sec = paint('var(--c-t2)'),"
+            " const c = getComputedStyle(e).color; e.remove(); return c; }, ink = paint('var(--c-t1)'), fill = paint('var(--c-fill)'),"
             " shown = [...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0),"
             " box = shown.map((s) => s.getBoundingClientRect()), last = box[box.length - 1];"
             " return { rows: nm.bottom <= bar.top + 1 && m.bottom <= bar.top + 1, menu: m.right <= innerWidth && m.top < bar.top,"
             " chips: [Math.round(a.height), Math.round(n.height), Math.round(n.left - a.right), Math.round(a.left - bar.left)],"
-            " ink: getComputedStyle(q('#active-bar > button:nth-child(1)')).backgroundColor === ink,"
-            " plain: getComputedStyle(q('#active-bar > button:nth-child(2)')).backgroundColor !== ink,"
+            " fill: getComputedStyle(q('#active-bar > button:nth-child(1)')).backgroundColor === fill,"
+            " plain: getComputedStyle(q('#active-bar > button:nth-child(2)')).backgroundColor !== fill,"
             " track: getComputedStyle(q('#active-bar')).backgroundColor === 'rgba(0, 0, 0, 0)',"
             " limits: shown.map((s) => s.dataset.win), inrow: box.every((b) => b.top >= bar.top - 1 && b.bottom <= bar.bottom + 1),"
             " beside: box.length === 0 || box[0].left >= n.right + 7.5, edge: !last || last.right <= bar.right + 1 && last.right >= bar.right - 1,"
@@ -30492,7 +30497,7 @@ class CleanTheme(PageInChrome):
             " cut: q('#hub-switch .nm').scrollWidth > q('#hub-switch .nm').clientWidth,"
             " height: Math.round(list.top - top.top),"
             " type: [q('#active-bar > button:nth-child(1)'), q('#hub-switch-end .limpct')].map((e) => Math.round(parseFloat(getComputedStyle(e).fontSize) * 10) / 10),"
-            " burger: [Math.round(q('#navmenu .icon').getBoundingClientRect().width), getComputedStyle(q('#navmenu')).color === sec] }; })())")
+            " burger: [Math.round(q('#navmenu .icon').getBoundingClientRect().width), getComputedStyle(q('#navmenu')).color === ink] }; })())")
 
     def head_run(self, width, script, *steps, scale=None):
         """The list of the app with the channel at `width`, 741 high: the answer of HEAD after the steps, and the answers of the steps' evals."""
@@ -30507,22 +30512,23 @@ class CleanTheme(PageInChrome):
 
     def test_in_the_phone_app_the_list_head_is_the_name_and_menu_over_the_chips_and_the_limits(self):
         # the owner's variant C (10.12, "only do not change the fonts"): the first row is "Hub ▾" and ☰, the second the chips —
-        # "All" filled with the text color, "Now" with the fill, 34 high and 8 apart, sides 14, no track — and the limits
-        # at its right end, 13.5 (the layout is drawn at the text step 1.2; at the default step the sizes follow the ratio); ☰ is 18 by 16 in the second-level gray (the designer's check, 10.12); the list starts 94 under
-        # the first row's top (the 48 and the 38 under it with its 8: the pills' 34 and 2 above and under). One hub and two are the
-        # same to the page (the app asks the number of hubs itself); the footer keeps no limits
+        # "All" filled with the fill, "Now" plain, 34 high and side by side on the glass capsule (the layout's "All | Now", the
+        # liquid glass; the bar itself paints nothing) — and the limits at its right end, 13.5 (the layout is drawn at the text
+        # step 1.2; at the default step the sizes follow the ratio); ☰ is the glass disc, 24, in the text color; the list starts 102
+        # under the first row's top (the 52 of the row and the 10 over the chips, 34, 2 under). One hub and two are the same to
+        # the page (the app asks the number of hubs itself); the footer keeps no limits
         hour, days = time.time() + 3600, time.time() + 3 * 86400
         self.ev("account.limits", None, status="allowed",
                 windows={"five_hour": {"used": 0.48, "resets": hour}, "seven_day": {"used": 0.83, "resets": days}})
         for what, script in (("one hub", " window.__hubAppHubs = 1;"), ("two hubs", " window.__hubAppHubs = 2;")):
             with self.subTest(case=what):
                 got = self.head_run(390, script, scale=1.2)[0]
-                self.assertEqual(got, {"rows": True, "menu": True, "chips": [34, 34, 8, 0], "ink": True, "plain": True, "track": True,
+                self.assertEqual(got, {"rows": True, "menu": True, "chips": [34, 34, 0, 0], "fill": True, "plain": True, "track": True,
                                        "limits": ["five_hour", "seven_day"], "inrow": True, "beside": True, "edge": True, "foot": 0,
-                                       "apart": True, "cut": False, "height": 94, "type": [15.7, 13.5], "burger": [24, True]})
+                                       "apart": True, "cut": False, "height": 102, "type": [15.7, 13.5], "burger": [24, True]})
         # the default step 1.0667: the same layout one ratio smaller (the pills 34 / 1.125, the text 14 and 12, no bigger font)
         got = self.head_run(390, "", scale=1.0667)[0]
-        self.assertEqual((got["chips"], got["type"], got["height"], got["limits"]), ([30, 30, 8, 0], [14, 12], 90, ["five_hour", "seven_day"]), got)
+        self.assertEqual((got["chips"], got["type"], got["height"], got["limits"]), ([30, 30, 0, 0], [14, 12], 98, ["five_hour", "seven_day"]), got)
 
     def test_in_a_narrow_list_head_the_freest_window_goes_first_and_the_last_keeps_its_short_label(self):
         # the owner's rule for 320 (the layout 1094:49706, 1094:49817, 1094:49901): the chips keep their width, the limits line
@@ -30545,8 +30551,8 @@ class CleanTheme(PageInChrome):
         labels = ("JSON.stringify([...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0)"
                   ".map((s) => { const l = s.querySelector('.limname'); return [l.offsetWidth > 0 ? l.textContent : '', s.querySelector('.limpct').offsetWidth > 0]; }))")
         # (the core keeps a window it was once told of, so every case has all three)
-        base = {"rows": True, "menu": True, "chips": [34, 34, 8, 0], "ink": True, "plain": True, "track": True, "inrow": True,
-                "beside": True, "edge": True, "foot": 0, "apart": True, "height": 94, "burger": [24, True]}
+        base = {"rows": True, "menu": True, "chips": [34, 34, 0, 0], "fill": True, "plain": True, "track": True, "inrow": True,
+                "beside": True, "edge": True, "foot": 0, "apart": True, "height": 102, "burger": [24, True]}
         cases = (("two windows", "", 1.2, {"five_hour": 0.3, "seven_day": 0.81, "seven_day_opus": 0.2},
                   dict(base, limits=["seven_day"], cut=False), [[wk, True]]),
                  ("the busiest is the week at 100%, a long name", long, 1.2, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
@@ -30554,7 +30560,7 @@ class CleanTheme(PageInChrome):
                  ("equal shares: the week stays", "", 1.2, {"five_hour": 0.5, "seven_day": 0.5, "seven_day_opus": 0.0},
                   dict(base, limits=["seven_day"], cut=False), [[wk, True]]),
                  ("the text 133%: still one window, its percent kept", long, 1.3333, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
-                  dict(base, limits=["seven_day"], cut=True, chips=[38, 38, 8, 0], height=98), None))   # the pills grow with the step
+                  dict(base, limits=["seven_day"], cut=True, chips=[38, 38, 0, 0], height=106), None))   # the pills grow with the step
         for what, name, scale, used, want, shown in cases:
             with self.subTest(case=what):
                 self.ev("account.limits", None, status="allowed",
@@ -30746,8 +30752,8 @@ class CleanTheme(PageInChrome):
                  " shown = [...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0).map((s) => s.getBoundingClientRect());"
                  " const hi = Math.max(...shown.map((s) => s.right));"
                  " return { rtl: getComputedStyle(document.getElementById('hub-switch-row')).direction === 'rtl',"
-                 " menu: Math.abs(m.left - row.left - 10) <= 1, name: nm.right <= row.right + 1 && nm.left >= m.right,"
-                 " chips: Math.abs(a.right - bar.right) <= 1 && n.right <= a.left - 7.5, limits: hi <= n.left - 7.5 && shown.length > 0 }; })())")
+                 " menu: Math.abs(m.left - row.left - 16) <= 1, name: nm.right <= row.right + 1 && nm.left >= m.right,"
+                 " chips: Math.abs(a.right - bar.right) <= 1 && n.right <= a.left + 1, limits: hi <= n.left - 7.5 && shown.length > 0 }; })())")
         chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
         got = self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},
                         {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},

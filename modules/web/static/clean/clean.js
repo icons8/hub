@@ -210,6 +210,13 @@ export default function register(hub, core = {}) {
     if (v) main.style.setProperty(name, v); else main.style.removeProperty(name);
     return true;
   };
+  // the feed back to its end through the page's own setScroll: it marks the scroll as ours, so the page does not take it for the reader's
+  // (that would hold the "New N" mark and defer redraws). Loaded when first needed: the page's state module is not for a test's bare DOM
+  let lgSet = null;
+  const lgPin = (feed) => {
+    if (lgSet) { lgSet(feed, feed.scrollHeight); return; }
+    import("../js/state.js").then((m) => { lgSet = m.setScroll; if (feed.isConnected && feed.__pinned) lgSet(feed, feed.scrollHeight); });
+  };
   const lgMeasure = () => {
     const main = document.querySelector("#app > main");
     if (!main) return;
@@ -229,7 +236,7 @@ export default function register(hub, core = {}) {
       d = Math.ceil(f.bottom - top);
     }
     const moved = lgVar(main, "--lg-head", h) | lgVar(main, "--lg-dock", d);
-    if (moved && feed?.__pinned) feed.scrollTop = feed.scrollHeight;
+    if (moved && feed?.__pinned) lgPin(feed);
   };
   // the field's own states (focus brings the tab over the card, an ease ends) change what the dock covers without a redraw of the page
   let lgQueued = false;

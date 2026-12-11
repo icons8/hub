@@ -92,7 +92,7 @@ test("the chat's bottom: the field and the queue lie on the feed — no backing,
   assert.ok(rules.some(([s, b]) => /main > \.btn\.jumpnew/.test(s) && /var\(--lg-dock/.test(b)), "\"To the latest\" stands above the field");
   assert.match(js, /--lg-dock/);
   assert.match(js, /--lg-head/);
-  assert.match(js, /feed\?\.__pinned\) feed\.scrollTop = feed\.scrollHeight/);   // a feed at its end stays there when the dock grows
+  assert.match(js, /moved && feed\?\.__pinned\) lgPin\(feed\)/);   // a feed at its end stays there when the dock grows
 });
 
 test("the glass has no shadow and no rim: the lit top edge is all it keeps (the layout hides its stroke)", () => {
@@ -124,4 +124,17 @@ test("the list's chips capsule on a head with the limits is a plate anchored to 
   const row = /html\.th-clean\.in-app\.hub-row #active-bar \{([^}]*)\}/.exec(rulesText)?.[1] || "";
   assert.match(row, /backdrop-filter: none/);
   assert.match(rulesText, /#active-bar:has\(> button:nth-child\(2\)\)::after \{[^}]*anchor\(--lg-chip-a start\)[^}]*anchor\(--lg-chip-b end\)/);
+});
+
+test("without anchor positioning each chip of the hub row is a glass pill, the chosen one keeps the fill over the glass", () => {
+  assert.match(css, /@supports not \(anchor-name: --a\) \{\s*@media \(max-width: 760px\) \{\s*html\.th-clean\.in-app\.hub-row #active-bar > button:not\(\.bar-find\) \{[^}]*background: var\(--c-glass\)[^}]*backdrop-filter: var\(--c-glass-filter\)/);
+  assert.match(css, /@supports not \(anchor-name: --a\)[^]*?hub-row #active-bar > button\[aria-pressed="true"\]:not\(\.bar-find\) \{ background: linear-gradient\(var\(--c-fill\), var\(--c-fill\)\), var\(--c-glass\)/);
+});
+
+test("the queue capsule stands over the status tab when the field is in use, and the feed re-pins through the page's setScroll", () => {
+  const over = rules.find(([s]) => /:has\(\.status > \.stat-left > :is\(\.stat-ctx, \.stat-dir, \.stat-main:not\(:empty\)\)\) > \.strip-host:has\(> \.clean-queue > \.strip-sum:only-child\)$/.test(s) && /:not\(\.clean-rest\)/.test(s));
+  assert.ok(over, "no rule lifts the queue capsule over the tab");
+  assert.match(over[1], /margin-bottom: calc\(4px \+ 24px \* var\(--c-rel\)\)/);   // the capsule's 10 + the tab's 24 over the card
+  assert.match(js, /import\("\.\.\/js\/state\.js"\)\.then\(\(m\) => \{ lgSet = m\.setScroll;/);
+  assert.ok(!/feed\.scrollTop = feed\.scrollHeight/.test(js), "the feed is put back by assigning scrollTop: the page takes it for the reader's scroll");
 });
