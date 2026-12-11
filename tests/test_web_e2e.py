@@ -29150,6 +29150,21 @@ class CleanTheme(PageInChrome):
         got = self.back_page("#/sessions", {"eval": "!document.querySelector('.sb-edge') || document.elementFromPoint(4, 300).className.indexOf('sb-edge') < 0"})
         self.assertTrue(got[0], got)
 
+    def test_nothing_a_finger_taps_lies_under_the_edge_strip(self):
+        # a tap on the strip is the strip's (it never reaches what lies under it): the strip covers only the margin of the chat
+        # and of a section of Settings, and the start of a message, a row's button, a picker lies beside it, in every theme
+        under = ("JSON.stringify((() => { const s = document.querySelector('.sb-edge'); if (!s || s.hidden) return 'no strip';"
+                 " const r = s.getBoundingClientRect(); s.style.pointerEvents = 'none'; const hit = [];"
+                 " for (let y = r.top + 1; y < r.bottom; y += 4) for (let x = r.left; x < r.right; x += 1) {"
+                 " const n = document.elementFromPoint(x, y)?.closest('a, button, input, select, textarea, label, summary, [role=button], [tabindex], .row');"
+                 " if (n) hit.push(n.tagName + '.' + n.className + ' at ' + Math.round(x)); }"
+                 " s.style.pointerEvents = ''; return [Math.round(r.width), [...new Set(hit)]]; })())")
+        for look in ("core:clean-light", "core:classic"):
+            for start in ("#/s/a", "#/s/h", "#/settings/look", "#/settings/engines", "#/settings/notify", "#/settings/about"):
+                with self.subTest(look=look, start=start):
+                    got = self.back_page(start, {"eval": under}, look=look)
+                    self.assertEqual(got[0], [16, []], got)
+
     def test_the_back_button_does_the_same_motion_without_a_finger_and_the_settings_have_it_too(self):
         # "‹" (the chat's, a settings section's): the screen goes away as it does after a swipe, then the list is there
         got = self.back_page("#/s/a", {"eval": "document.querySelector('main .head .btn.back').click(), 1"},

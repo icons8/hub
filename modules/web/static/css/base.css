@@ -195,8 +195,9 @@ button.chip:hover { color: var(--foreground); border-color: var(--input); }
   html.sb-rev .app > main { box-shadow: 1px 0 0 var(--border), 12px 0 32px oklch(0 0 0 / 0.16); }
   .sb-dim { position: absolute; inset: 0; z-index: 1; background: oklch(0 0 0); opacity: 0; pointer-events: none; }
   /* the strip a finger pulls the screen from (the leading edge; the browser takes no pan from it, the script hands a vertical one
-     to the feed beside it); the script sets where it starts under the header and where it ends over the field */
-  .sb-edge { position: fixed; inset-block-start: 0; inset-inline-start: 0; width: 20px; z-index: 1; touch-action: none; }
+     to the feed beside it); the script sets where it starts under the header and where it ends over the field. No wider than
+     the margin of the feed and of a section (16 px): a tap on the strip is lost, so nothing a finger taps may lie under it */
+  .sb-edge { position: fixed; inset-block-start: 0; inset-inline-start: 0; width: 16px; z-index: 1; touch-action: none; }
 }
 @media (min-width: 761px) { .sb-edge { display: none; } }
 
