@@ -18008,13 +18008,33 @@ class PageInChrome(test_web.WebTest):
         }
         return f(u, o); }; })()"""
 
-    def secret_window(self, *steps, conflict=False, fields=True):
+    def secret_window(self, *steps, conflict=False, fields=True, local=None):
         stub = self.WINDOW % {"conflict": "true" if conflict else "false", "fields": "fields: 1," if fields else ""}
-        return self.page({"local": {"hub.settingsTab": "secrets"}}, {"go": "about:blank"},
+        return self.page({"local": {"hub.settingsTab": "secrets", **(local or {})}}, {"go": "about:blank"},
                          {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": stub},
                          {"until": "!!document.querySelector('.sec-card')", "ms": 8000},
                          {"eval": "(document.querySelector('.sec-card .sec-line').click(), 1)"},
                          {"until": "!!document.querySelector('.sec-dlg[open]')", "ms": 8000}, *steps)
+
+    def test_the_fields_of_a_secret_window_are_boxes_with_room_inside_and_clear_of_their_buttons(self):
+        # a field with no border and no padding was not seen when empty, and what a browser puts in or around a password
+        # field (a show-password button, a fill, a focus ring) sat on its text: every field is a box of its own with room
+        # inside, and its buttons stand beside it, not over it
+        probe = """(() => [...document.querySelectorAll('.sec-f')].map((f) => { const i = f.querySelector('.sec-f-in'), c = getComputedStyle(i);
+          const r = i.getBoundingClientRect(), row = f.getBoundingClientRect(), acts = [...f.querySelectorAll('.sec-f-acts .btn')].map((b) => b.getBoundingClientRect());
+          return {key: f.dataset.key, border: parseFloat(c.borderLeftWidth), padStart: parseFloat(c.paddingLeft), padEnd: parseFloat(c.paddingRight),
+                  height: r.height, inset: r.left - row.left, over: acts.some((b) => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top)}; }))()"""
+        for theme in ("core:classic", "core:clean"):
+            with self.subTest(theme=theme):
+                got = self.secret_window({"eval": probe}, local={"hub.theme": json.dumps({"id": theme})})
+                rows = got[-1]["eval"]
+                self.assertEqual([r["key"] for r in rows], ["username", "password", "account"])
+                for r in rows:
+                    self.assertGreaterEqual(r["border"], 1, (theme, r))
+                    self.assertGreaterEqual(min(r["padStart"], r["padEnd"]), 6, (theme, r))
+                    self.assertGreaterEqual(r["height"], 28, (theme, r))
+                    self.assertGreaterEqual(r["inset"], 6, (theme, r))
+                    self.assertFalse(r["over"], (theme, r))
 
     def test_a_secret_opens_in_a_window_with_the_cursor_in_its_password(self):
         got = self.secret_window({"eval": "[document.activeElement.closest('.sec-f')?.dataset.key, "

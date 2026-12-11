@@ -352,12 +352,15 @@ main > .head.set-head { display: none; }
 .sec-f[hidden] { display: none; }
 .sec-f-lb { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0; font-size: var(--text-xs); color: var(--muted-foreground); }
 .sec-f-ref { font-family: var(--font-mono); font-size: var(--text-xs); opacity: 0.8; overflow-wrap: anywhere; }
-.sec-f-acts { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 4px; }
+.sec-f-acts { grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 4px; }
 .sec-f-acts .btn .icon { width: 14px; height: 14px; }
-.sec-f-in, .sec-f-totp { grid-column: 1; }
-.sec-f-in { width: 100%; box-sizing: border-box; padding: 2px 0; border: 0; background: transparent; color: inherit; font: inherit; outline: none; }
+.sec-f-in, .sec-f-totp { grid-column: 1; grid-row: 2; }
+/* a field is a box of its own, as the other inputs of the window: a borderless one with no padding is not seen when empty,
+   and whatever a browser draws in or around it (a show-password button, an autofill fill, a focus ring) sits on its text */
+.sec-f-in { width: 100%; min-height: 32px; box-sizing: border-box; margin-top: 2px; padding: 4px 9px; border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--background); color: inherit; font: inherit; outline: none; }
 .sec-f-in::placeholder { color: var(--muted-foreground); }
-.sec-f-in:focus-visible { box-shadow: 0 1px 0 var(--ring); }
+.sec-f-in:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .sec-f-totp { margin: 0; padding: 2px 0; color: var(--muted-foreground); }
 .sec-f-set { grid-column: 1 / -1; display: grid; gap: var(--space-2); margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px dashed var(--border); }
 .sec-f-set select { max-width: 480px; font: inherit; font-size: var(--text-sm); padding: 4px 6px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--background); color: var(--foreground); }

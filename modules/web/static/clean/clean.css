@@ -3222,7 +3222,7 @@ html.th-clean .sec-more-btn { color: var(--c-t2); }
 html.th-clean .sec-dlg { border-radius: 12px; }
 html.th-clean .sec-dlg-form.set-page { max-width: none; padding: 0; }   /* the page's look, not its margins */
 html.th-clean .sec-dlg-head h2 { font: 700 var(--c-fs-h)/var(--c-lh-h) "Clean Lora", var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
-html.th-clean :is(.sec-fields, .sec-f, .sec-dlg-foot, .sec-f-set, .sec-dlg-menu) { border-color: var(--c-line); }
+html.th-clean :is(.sec-fields, .sec-f, .sec-f-in, .sec-dlg-foot, .sec-f-set, .sec-dlg-menu) { border-color: var(--c-line); }
 html.th-clean :is(.sec-f-lb, .sec-dlg-sub dt, .sec-prev > summary, .sec-dlg-kind small) { color: var(--c-t2); }
 html.th-clean .sec-dlg-sub dd { color: var(--c-t1); }
 html.th-clean :is(.sec-f-totp, .sec-f-in::placeholder) { color: var(--c-t3); }
