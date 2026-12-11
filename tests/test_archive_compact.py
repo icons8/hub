@@ -211,12 +211,14 @@ class Compact(unittest.TestCase):
             self.assertEqual(os.path.getsize(kept), sizes[p])
         self.assertEqual(journal.compact_archives(self.dir, apply=True), [])   # a repeat finds nothing
         usage.reset()
-        for name in ("a", "b"):
-            self.assertEqual(rows(self.dir, name), rows(self.old, name))
-        for p in paths:   # and parsed anew from the compacted archives - the same feed
-            for side in (history.CACHE, history.INDEX, history.OLD_INDEX):
-                os.remove(p + side)
-        for name in ("a", "b"):
+        # the parse of a whole archive holds the carry too: it goes with the compaction and the archive is parsed anew;
+        # the newest archive, not compacted, keeps its parse
+        sides = (history.CACHE, history.INDEX, history.OLD_INDEX)
+        for p in paths[:-1]:
+            self.assertEqual([s for s in sides if os.path.exists(p + s)], [], p)
+        self.assertTrue(os.path.exists(paths[-1] + history.CACHE))
+        self.assertEqual(set(journal.PARSES), set(sides))   # compact's list is the history's
+        for name in ("a", "b"):   # parsed anew from the compacted archives - the same feed
             self.assertEqual(rows(self.dir, name), rows(self.old, name))
         self.assertEqual(usage.facts(self.dir), usage.facts(self.old))
 
