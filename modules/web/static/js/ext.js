@@ -663,7 +663,7 @@ export function extView(id) {
   if (views.get(id)?.root === v.root) v = views.get(id);   // render registered the view again: enter the new registration
   const entered = shown !== v;
   if (entered) {
-    extHide();
+    hideShown();   // (another view takes the place: the one held under a copy goes at once)
     shown = v;
     syncSearch();
     if (v.show) requestAnimationFrame(() => { const cur = current(v);   // already in the page
@@ -687,7 +687,19 @@ function opened(v, hash) {
   });
 }
 
+// The phone app's back draws the screen to go back to under a copy of the open view while a finger holds it (swipeback.js): the
+// view is not hidden then, so a pull that stays leaves it as it was (its `hide`, `show` and `open` are not called again). A pull
+// that goes lets it go for good: dropped, the view is hidden as it is when the page leaves it.
+let held = false;
+export function extHold(on, dropped) {
+  held = on;
+  if (!on && dropped) hideShown();
+}
+
 export function extHide() {
+  if (!held) hideShown();
+}
+function hideShown() {
   const v = shown;
   shown = null;
   syncSearch();

@@ -195,6 +195,8 @@ button.chip:hover { color: var(--foreground); border-color: var(--input); }
   html.sb-rev .app > main { box-shadow: 1px 0 0 var(--border), 12px 0 32px oklch(0 0 0 / 0.16); }
   /* the screen to go back to is another one of main's: it lies under the copy (.sb-ghost) of the one being left */
   html.sb-m .app > main:not(.sb-ghost) { z-index: 0; box-shadow: none; }
+  /* in the copy, a video, a frame or a canvas is a blank box of its size (swipeback.js ghostOf) */
+  .sb-box { display: inline-block; vertical-align: top; background: color-mix(in srgb, currentColor 8%, transparent); }
   .sb-dim { position: absolute; inset: 0; z-index: 1; background: oklch(0 0 0); opacity: 0; pointer-events: none; }
   /* the strip a finger pulls the screen from (the leading edge; the browser takes no pan from it, the script hands a vertical one
      to the feed beside it); the script sets where it starts under the header and where it ends over the field. No wider than

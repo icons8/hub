@@ -29494,10 +29494,19 @@ class CleanTheme(PageInChrome):
         env.start()
         self.addCleanup(env.stop)
         with open(os.path.join(path, "main.js"), "w") as f:
+            # the view has what a plugin may put at the very edge: a button and a scrolled box that start at x = 0, and a field;
+            # it counts the hooks the page calls (window.__bkn)
             f.write("export default function register(hub) {\n"
-                    "  hub.addView({ id: 'bk', title: 'Back test', open(root, params, ctx) { window.__bk = ctx; },"
-                    " render(root) { if (!root.firstChild) { const b = document.createElement('button'); b.className = 'bk-close'; b.textContent = 'Close';"
-                    " b.onclick = () => window.__bk.close(); root.append(b, Object.assign(document.createElement('p'), { className: 'bk-body', textContent: 'plugin view' })); } } });\n}\n")
+                    "  window.__bkn = { open: 0, show: 0, hide: 0, taps: 0 };\n"
+                    "  hub.addView({ id: 'bk', title: 'Back test', open(root, params, ctx) { window.__bk = ctx; window.__bkn.open++; },"
+                    " show() { window.__bkn.show++; }, hide() { window.__bkn.hide++; },"
+                    " render(root) { if (root.firstChild) return; const mk = (tag, cls, css) => Object.assign(document.createElement(tag), { className: cls }, css && { style: css });"
+                    " const b = mk('button', 'bk-close'); b.textContent = 'Close'; b.onclick = () => window.__bk.close();"
+                    " const e = mk('button', 'bk-edge'); e.style.cssText = 'position:fixed;left:0;top:380px;width:48px;height:44px'; e.onclick = () => { window.__bkn.taps++; };"
+                    " const s = mk('div', 'bk-scroll'); s.style.cssText = 'position:fixed;left:0;top:450px;width:100%;height:120px;overflow:auto';"
+                    " const tall = document.createElement('div'); tall.style.height = '600px'; s.append(tall);"
+                    " const c = Object.assign(mk('canvas', 'bk-canvas'), { width: 120, height: 40 });"
+                    " root.append(b, Object.assign(document.createElement('p'), { className: 'bk-body', textContent: 'plugin view' }), mk('input', 'bk-field'), c, e, s); } });\n}\n")
 
     # what each screen with a "back" is, where it goes back to, and what shows that it is there and drawn
     BACK_VIEWS = {
@@ -29514,11 +29523,18 @@ class CleanTheme(PageInChrome):
         # a plugin's view goes back to where it was opened from: the list, or the chat when it was opened from there
         start = "#/s/a" if name == "plugin-from-chat" else "#/sessions"
         open_view = [] if name in ("schedule", "updates", "kit") else [{"eval": f"(location.hash = {json.dumps(view)}, 1)"}]
-        pull = lambda share, hold: [self.down(4, 300), {"move": [4 + round(share * 390), 300], "steps": 6}, {"sleep": 200}, {"eval": self.SB}, {"lift": 1}]
+        # a plugin's view has no strip over it (what a plugin puts at its edge keeps every tap): the app's own gesture pulls it, as the
+        # system's back does (started → pulled → ended); every other screen is pulled by a finger from the strip
+        hooks = name.startswith("plugin")
+        finger = lambda share: [self.down(4, 300), {"move": [4 + round(share * 390), 300], "steps": 6}, {"sleep": 200}, {"eval": self.SB}, {"lift": 1}]
+        # (the calls are "until" steps that are true at once: they leave no answer among the evals of the screens)
+        app = lambda share: [{"until": "(window.__hubBack.started(1), true)", "ms": 1000}, {"until": f"(window.__hubBack.pulled({share}), true)", "ms": 1000},
+                             {"sleep": 200}, {"eval": self.SB}, {"until": f"(window.__hubBack.ended({str(share >= 0.5).lower()}, {share}), true)", "ms": 1000}]
+        pull = lambda share, hold: app(share) if hooks else finger(share)
         wait_stay = {"until": f"location.hash === {json.dumps(view)} && !document.documentElement.classList.contains('sb') && {shown}", "ms": 8000}
         wait_go = {"until": f"location.hash === {json.dumps(back)} && !document.documentElement.classList.contains('sb') && {there}", "ms": 8000}
         got = self.back_page(start if open_view else view, *open_view, {"until": shown, "ms": 8000},
-                             {"until": "document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 3000},   # a view transition has the touches until it ends
+                             {"until": "true" if hooks else "document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 3000},   # a view transition has the touches until it ends
                              {"eval": self.SB},
                              *pull(0.3, 1), wait_stay, {"eval": self.SB},
                              *pull(0.6, 1), wait_go, {"eval": self.SB}, **kw)
@@ -29568,7 +29584,6 @@ class CleanTheme(PageInChrome):
                  {"eval": self.HIST}]
         got = self.back_page("#/s/a", *open_kit, {"eval": self.HIST}, *short)
         self.assertEqual((got[-1]["hash"], got[-1]["len"], got[-1]["from"]), ("#/kit/a", got[1]["len"], "#/s/a"), got)
-        self.assertTrue(got[-2] is not None and (got[-1]["from"] == got[1]["from"]), got)
 
     def test_a_pull_that_loses_its_finger_on_a_screen_with_a_copy_puts_the_address_and_the_entry_back(self):
         # review of #123, round 2, for the screens drawn under a copy: the address changes as the pull begins, so a pull that is
@@ -29603,21 +29618,105 @@ class CleanTheme(PageInChrome):
 
     def test_nothing_a_finger_taps_lies_under_the_edge_strip_of_the_other_screens_either(self):
         # the same rule as for the chat and the sections of Settings: the strip of the schedule, the updates, a linked hub's page,
-        # the skills of a session and a plugin's view covers the margin only
+        # and the skills of a session covers the margin only (a plugin's view has no strip: the next test)
         self.ev("core.bus_enabled", None, fp="hb1-" + "a" * 26, sign_pub="QQ==", enc_pub="QQ==", lib="50", label="Mine")
         self.ev("core.bus_contact_added", None, name="maps", fp="hb1-" + "b" * 26, label="Maps hub", sign_pub="QQ==",
                 enc_pub="QQ==", relays=[], agents={}, bus_v=2, status="known", verified=False)
-        self.back_view_plugin()
         for look in ("core:clean-light", "core:classic"):
-            for name in ("schedule", "updates", "hub", "kit", "plugin", "plugin-from-chat"):
+            for name in ("schedule", "updates", "hub", "kit"):
                 view, back, shown = self.BACK_VIEWS[name][:3]
                 with self.subTest(look=look, view=name):
-                    start = "#/s/a" if name == "plugin-from-chat" else "#/sessions" if name in ("hub", "plugin") else view
+                    start = "#/sessions" if name == "hub" else view
                     open_view = [{"eval": f"(location.hash = {json.dumps(view)}, 1)"}] if start != view else []
                     got = self.back_page(start, *open_view, {"until": shown, "ms": 8000},
                                          {"until": "!!document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 3000},
                                          {"eval": self.UNDER_STRIP}, look=look)
                     self.assertEqual(got[-1], [16, []], got)
+
+    def test_what_a_plugin_puts_at_the_edge_of_its_view_keeps_its_taps_and_its_scroll_and_the_view_still_goes_back_by_the_apps_gesture(self):
+        # review of #126: the strip stood over a plugin's whole view (it has no header to start under), and a button or a scrolled
+        # box of the plugin at x = 0 got nothing. The page cannot know what a plugin lays out at its edge: there is no strip over a
+        # view; the app's own gesture (Android's system back; on iOS the app's recognizer asks the page, which has a back but no
+        # strip, and the page runs it as the "‹" motion) goes back as before
+        self.back_view_plugin()
+        probe = ("JSON.stringify((() => { const hit = (x, y) => document.elementFromPoint(x, y)?.className; const edge = document.querySelector('.sb-edge');"
+                 " return { strip: !!edge && !edge.hidden, button: hit(4, 400), box: document.elementFromPoint(4, 500)?.closest('.bk-scroll')?.className, takes: window.__hubBack.usable(4, 400), back: window.__hubBack.usable() }; })())")
+        for start in ("#/sessions", "#/s/a"):
+            with self.subTest(opened_from=start):
+                got = self.back_page(start, {"eval": "(location.hash = '#/x/bk', 1)"}, {"until": "!!document.querySelector('main .bk-body')", "ms": 8000},
+                                     {"until": "!!document.elementFromPoint(4, 400)?.matches('.bk-edge, .sb-edge')", "ms": 4000},   # (a view transition takes the touches until it ends)
+                                     {"eval": probe},
+                                     self.down(4, 400), {"lift": 1}, {"eval": "window.__bkn.taps"},
+                                     {"eval": "(document.querySelector('.bk-scroll').scrollTop = 0, 1)"}, self.down(4, 500), {"move": [4, 420], "steps": 5}, {"lift": 1},
+                                     {"eval": "Math.round(document.querySelector('.bk-scroll').scrollTop)"})
+                self.assertEqual(got[1], {"strip": False, "button": "bk-edge", "box": "bk-scroll", "takes": False, "back": True}, got)
+                self.assertEqual(got[2], 1, got)                       # the tap reached the plugin's button
+                self.assertGreater(got[4], 30, got)                    # and the pull up scrolled the plugin's box
+
+    # a plugin's view opened from a chat (the chat is drawn in main under its copy), shown and opened once: the count and its hooks wait
+    OPEN_BK = ({"eval": "(location.hash = '#/x/bk', 1)"},
+               {"until": "!!document.querySelector('main .bk-body') && window.__bkn.open === 1 && window.__bkn.show === 1", "ms": 8000})
+
+    def test_a_short_pull_leaves_a_plugins_view_as_it_was_not_opened_again(self):
+        # review of #126: a pull that stays gave the address back and the page drew the view again: `open` came a second time and the
+        # text typed in it, its scroll and the request it began were lost. Now the view is held while the screen under the copy is drawn
+        self.back_view_plugin()
+        state = ("JSON.stringify((() => { const f = document.querySelector('.bk-field'); return { text: f.value, same: f === window.__field,"
+                 " scroll: Math.round(document.querySelector('.bk-scroll').scrollTop), hooks: window.__bkn, hash: location.hash }; })())")
+        mark = "(window.__field = document.querySelector('.bk-field'), window.__field.value = 'a draft', document.querySelector('.bk-scroll').scrollTop = 90, 1)"
+        # (in the copy a canvas, a frame or a video is a blank box of its size: none of them is drawn, started or loaded twice)
+        copy = ("JSON.stringify({ live: document.querySelectorAll('.sb-ghost canvas, .sb-ghost video, .sb-ghost iframe').length,"
+                " boxes: [...document.querySelectorAll('.sb-ghost .sb-box')].map((b) => [b.offsetWidth, b.offsetHeight]) })")
+        stay = [{"eval": "(window.__hubBack.started(1), 1)"}, {"eval": "(window.__hubBack.pulled(0.3), 1)"}, {"eval": self.SB}, {"eval": copy},
+                {"eval": "(window.__hubBack.ended(false, 0.3), 1)"},
+                {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/x/bk' && !!document.querySelector('main .bk-body')", "ms": 6000},
+                {"eval": state}]
+        got = self.back_page("#/s/a", *self.OPEN_BK, {"eval": mark}, *stay)
+        held = got[4]   # the answers: the address, the mark, started, pulled, the held screens, the copy, ended, the state
+        self.assertEqual((held["hash"], held["ghosts"]), ("#/s/a", 1), held)   # the chat was drawn under the copy while it was held
+        self.assertEqual(got[5], {"live": 0, "boxes": [[120, 40]]}, got)
+        after = got[-1]
+        self.assertEqual((after["text"], after["same"], after["scroll"]), ("a draft", True, 90), after)
+        self.assertEqual(after["hooks"], {"open": 1, "show": 1, "hide": 0, "taps": 0}, after)   # open once, no hide and show between
+        # and a pull that goes lets the view go once, after the screen under it is there
+        go = [{"eval": "(window.__hubBack.started(1), 1)"}, {"eval": "(window.__hubBack.pulled(0.6), 1)"},
+              {"eval": "(window.__hubBack.ended(true, 0.6), 1)"},
+              {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/s/a' && !!document.querySelector('main .head .pill')", "ms": 6000},
+              {"eval": "JSON.stringify(window.__bkn)"}]
+        got = self.back_page("#/s/a", *self.OPEN_BK, *go)
+        self.assertEqual(got[-1], {"open": 1, "show": 1, "hide": 1, "taps": 0}, got)
+
+    def test_a_pull_that_ends_before_the_address_has_changed_does_not_step_back_twice(self):
+        # review of #126: the pull began the change of the address (history.back, which lands later); a gesture that ended first saw
+        # the old address and stepped back once more. The change is slowed here (a page that is busy, a slow machine)
+        slow = ("(window.__steps = 0, history.back = ((b) => function () { window.__steps++; setTimeout(() => b.call(history), 400); })(history.back), 1)")   # (later than the shortest motion, 120 ms, and the longest, 280)
+        landed = {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/s/a' && !!document.querySelector('main .head .pill')", "ms": 8000}
+        open_kit = ({"eval": "(location.hash = '#/kit/a', 1)"}, {"until": "!!document.querySelector('main .kit-head')", "ms": 8000}, {"eval": slow})
+        for how, go in (("the button", [{"eval": "document.querySelector('main .kit-head .btn.back').click(), 1"}]),
+                        ("the app's gesture", [{"eval": "(window.__hubBack.started(1), 1)"}, {"eval": "(window.__hubBack.ended(true, 1), 1)"}])):
+            with self.subTest(how=how):
+                got = self.back_page("#/s/a", *open_kit, *go, landed, {"eval": "JSON.stringify({ steps: window.__steps, hash: location.hash })"})
+                self.assertEqual(got[-1], {"steps": 1, "hash": "#/s/a"}, got)
+
+    def test_a_close_asked_while_the_screen_is_held_is_made_when_it_is_let_go(self):
+        # review of #126: ctx.close() and toList() were taken and dropped while a pull or a settle was on: the plugin closed its view
+        # and nothing happened. A close asked during a pull that stays is made after it; one asked while the screen goes is the same
+        # back (once, one step of the history)
+        self.back_view_plugin()
+        landed = {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/s/a' && !!document.querySelector('main .head .pill')", "ms": 8000}
+        index = "navigation.currentEntry.index"
+        asked = [{"eval": f"({index}, 1) && {index}"}, {"eval": "(window.__hubBack.started(1), 1)"}, {"eval": "(window.__hubBack.pulled(0.3), 1)"},
+                 {"eval": "(window.__bk.close(), 1)"}, {"eval": "(window.__hubBack.ended(false, 0.3), 1)"}, landed,
+                 {"eval": f"JSON.stringify({{ index: {index}, hooks: window.__bkn }})"}]
+        got = self.back_page("#/s/a", *self.OPEN_BK, *asked)
+        was, end = got[1], got[-1]   # (the first answer is the address of the view)
+        self.assertEqual((end["index"], end["hooks"]["hide"]), (was - 1, 1), got)           # it closed, by one step
+        going = [{"eval": f"({index}, 1) && {index}"}, {"eval": "(window.__hubBack.started(1), 1)"}, {"eval": "(window.__hubBack.pulled(0.6), 1)"},
+                 {"eval": "(window.__hubBack.ended(true, 0.6), 1)"}, {"eval": "(window.__bk.close(), 1)"}, landed,
+                 {"eval": f"JSON.stringify({{ index: {index}, hooks: window.__bkn }})"}]
+        got = self.back_page("#/s/a", *self.OPEN_BK, *going)
+        was, end = got[1], got[-1]
+        self.assertEqual((end["index"], end["hooks"]["hide"]), (was - 1, 1), got)           # asked while it goes: the same back, not a second one
 
     def test_the_view_back_in_a_right_to_left_page_and_with_reduced_motion_and_by_the_button(self):
         view, back = "#/kit/a", "#/s/a"

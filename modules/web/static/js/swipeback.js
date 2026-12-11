@@ -1,6 +1,11 @@
 // "Back" in the phone app, as a phone's own apps do it: the screen follows the finger and the one it came from lies under it.
-// A chat goes back to the list of sessions, a section of Settings to the list of sections; the "‹" button is the same
-// motion without a finger, and the app's own back (Android's system gesture, through window.__hubBack below) drives it too.
+// A chat, the schedule, the updates and a linked hub's page go back to the list of sessions, a section of Settings to the list of
+// sections, the skills of a session to its chat, a plugin's view to where it was opened from; the "‹" button is the same motion
+// without a finger, and the app's own back (Android's system gesture, through window.__hubBack below) drives it too.
+// Where the screen to go back to is the list, the list lies under the screen; where it is another screen of main's (the chat under
+// the skills, the place a plugin's view was opened from), the screen being left is held as a copy of itself and the other is
+// drawn under it (the address changes as the pull begins; a pull that stays gives it back, and a view of a plugin is kept alive
+// meanwhile: no `hide`, `show` or `open` comes to it, its text and scroll stay).
 //
 //   - from the leading edge (the left one; the right in a right-to-left page) a finger pulls the screen aside; the list under
 //     it shifts a third of the way and is dimmed, both come to rest together. Only transform and opacity move: no layout
@@ -14,8 +19,9 @@
 //
 // The app asks the page whether it takes the swipe that has begun at a point (window.__hubBack.usable(x, y)) and leaves it to
 // the page where the page has its strip. Where the page has a back but no strip (the header, the field, the other edge of a
-// right-to-left page) the iPhone app runs the page's own back (__hubBack.back(), the "‹" motion); an app of an earlier
-// version and a page of an earlier hub (no answer): the app's own back works as it did.
+// right-to-left page, a plugin's view: what a plugin lays out at its edge keeps every tap, so a view has no strip) the iPhone app
+// runs the page's own back (__hubBack.back(), the "‹" motion) and Android's system back drives the pull (started, pulled, ended);
+// an app of an earlier version and a page of an earlier hub (no answer): the app's own back works as it did.
 const root = document.documentElement;
 const narrowQuery = matchMedia("(max-width: 760px)");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -30,9 +36,12 @@ const HALF = 0.5;       // of the width: let go past it and the screen goes
 const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";   // --ease-drawer (css/tokens.css): a decelerating curve that starts gently, so the hand-over from the finger has no jump
 
 let target = () => null;   // set by init: the address of the screen to go back to, or null (there is none from here)
+let stripHere = () => true;   // set by init: does a finger's strip stand over this screen (a plugin's view has none)
+let hold = () => {};       // set by init: (on, dropped) the page keeps the view being left alive while its copy is pulled
 let g = null;              // the finger: { x0, y0, id, rtl, W, samples, mode: "wait"|"drag"|"no" }
-let run = null;            // what moves now: { main, aside, dim, to }
+let run = null;            // what moves now: { top, below, ghost, dim, to, W, dir, p, app, undo, pending, kept }
 let busy = false;          // the screen is settling: a new touch waits
+let later = null;          // a "back" asked (ctx.close(), "‹") while the screen was held: made when it is let go, if it stays
 
 const $ = (id) => document.getElementById(id);
 const sign = () => (getComputedStyle(root).direction === "rtl" ? -1 : 1);
@@ -77,19 +86,48 @@ function parts() {
 // go back to is drawn under it at once (the address changes as the pull begins). Let go short, and the address goes back.
 const sideScreen = (to) => to === "#/sessions" || to === "#/settings";
 
-// the copy of main as it stands: the same markup, no ids, the scrolled blocks where they were, nothing to press
+// the copy of main as it stands: the same markup, no ids, the scrolled blocks where they were, nothing to press. What a copy
+// cannot be (a playing video, a frame, a canvas) is a blank box of the same size: nothing starts again, nothing is drawn twice
+const LIVE = "video, iframe, canvas";
 function ghostOf(main, app) {
+  const sizes = [...main.querySelectorAll(LIVE)].map((n) => n.getBoundingClientRect());
   const ghost = main.cloneNode(true);
   ghost.removeAttribute("id");
   for (const n of ghost.querySelectorAll("[id]")) n.removeAttribute("id");
   ghost.classList.add("sb-ghost");
   ghost.setAttribute("aria-hidden", "true");
   ghost.inert = true;
+  const was = [main, ...main.querySelectorAll("*")], now = [ghost, ...ghost.querySelectorAll("*")];   // before the boxes below take their places
+  ghost.querySelectorAll(LIVE).forEach((n, i) => {
+    const box = document.createElement("div");
+    box.className = "sb-box";
+    box.style.cssText = `width:${sizes[i].width}px;height:${sizes[i].height}px`;
+    n.replaceWith(box);
+  });
   app.append(ghost);
-  const was = [main, ...main.querySelectorAll("*")], now = [ghost, ...ghost.querySelectorAll("*")];
-  was.forEach((n, i) => { if (n.scrollTop || n.scrollLeft) { now[i].scrollTop = n.scrollTop; now[i].scrollLeft = n.scrollLeft; } });
+  was.forEach((n, i) => { if ((n.scrollTop || n.scrollLeft) && now[i]?.tagName === n.tagName) { now[i].scrollTop = n.scrollTop; now[i].scrollLeft = n.scrollLeft; } });
   return ghost;
 }
+
+// What the person leaves behind when the screen under the copy is drawn in main: the page takes the screen being left out of main
+// (a plugin's view is kept by the page and put back as it was, a text typed in it stays), and a node put back loses its scroll and
+// its focus. They are noted at the start and given back when the pull stays.
+function noteOf(main) {
+  const boxes = [main, ...main.querySelectorAll("*")].filter((n) => n.scrollTop || n.scrollLeft);
+  return { roots: [...main.children], boxes: boxes.map((n) => [n, n.scrollTop, n.scrollLeft]), focus: main.contains(document.activeElement) ? document.activeElement : null };
+}
+function giveBack(note) {
+  if (!note) return;
+  for (const [n, top, left] of note.boxes) if (n.isConnected) { n.scrollTop = top; n.scrollLeft = left; }
+  if (note.focus?.isConnected && document.activeElement === document.body) note.focus.focus({ preventScroll: true });
+}
+
+// the address changes under the held screens and lands a little later (a history step is not made in the same turn): a pull that
+// ends before it must not make the same change again. Resolves when the page has drawn, or after a while if no change comes
+const landing = () => new Promise((resolve) => {
+  const stop = setTimeout(resolve, 600);
+  addEventListener("hashchange", () => { clearTimeout(stop); setTimeout(resolve, 0); }, { once: true });
+});
 
 function start(dir = sign()) {
   const { app, main, aside } = parts(), to = target();
@@ -101,12 +139,16 @@ function start(dir = sign()) {
   root.classList.toggle("sb-rev", dir < 0);   // the screen goes toward the left: its shadow is on the other side
   const r = { top: main, below: aside, ghost: null, dim, to, W: app.clientWidth || innerWidth, dir };
   if (!sideScreen(to)) {
+    r.kept = noteOf(main);
     r.ghost = r.top = ghostOf(main, app);
     r.below = main;
     root.classList.add("sb-m");
     // the page draws the screen to go back to under the ghost at once, by the same way the finished back goes (no entry is left
-    // for the screen being left); `undo` puts the address back as it was when the finger lets go short
+    // for the screen being left); `undo` puts the address back as it was when the finger lets go short. The view being left is
+    // kept alive meanwhile (hold): it is neither hidden nor opened again when the pull stays
     if (location.hash !== to) {
+      hold(true);
+      r.pending = landing();
       if (marked().sbFrom === to) { history.back(); r.undo = () => history.forward(); }
       else {
         const was = location.hash, from = marked().sbFrom ?? null;
@@ -171,14 +213,27 @@ function finish(end, done) {
   const r = run;
   if (!r) return;
   for (const n of [r.top, r.below, r.dim]) n.getAnimations().forEach((a) => a.cancel());
-  const over = (went) => () => { clear(); done?.(went); };
-  if (end < 1) {
-    // staying: a screen that was drawn under the ghost goes away with the pull's step of history, and the page draws this one again
-    if (r.undo) after(() => (r.undo(), true), over(false)); else over(false)();
-    return;
-  }
-  // gone: the address is the target's already (a ghost screen) or changes now (a side screen: the page draws it in the same step)
-  after(() => location.hash !== r.to && (leave(r.to), true), over(true));
+  const over = (went) => () => {
+    if (r.pending) hold(false, went);   // the view that was kept goes for good, or stays as it was
+    if (!went) giveBack(r.kept);
+    clear();
+    done?.(went);
+    // a back asked while the screens were held (ctx.close(), "‹"): made now if the screen stayed; if it went, it is this one
+    const asked = later;
+    later = null;
+    if (!went && asked && asked === target() && !goBack(asked)) location.hash = asked;
+  };
+  const rest = () => {
+    if (end < 1) {
+      // staying: a screen that was drawn under the ghost goes away with the pull's step of history, and the page draws this one again
+      if (r.undo) after(() => (r.undo(), true), over(false)); else over(false)();
+      return;
+    }
+    // gone: the address is the target's already (a ghost screen) or changes now (a side screen: the page draws it in the same step)
+    after(() => location.hash !== r.to && (leave(r.to), true), over(true));
+  };
+  // the address the pull changed may not have landed yet: wait for it, whichever way the pull ended
+  if (r.pending) r.pending.then(() => { if (run === r) rest(); }); else rest();
 }
 
 // ---- the finger
@@ -212,11 +267,12 @@ function fit() {
 }
 // called after each redraw of the page: the strip stands only where a back is
 export function syncSwipeBack() {
-  const on = usable();
-  if (on && !edge) edge = build();
+  const on = usable(), strip = on && stripHere();
+  if (!on) abandon();
+  if (strip && !edge) edge = build();
   if (!edge) return;
-  edge.hidden = !on;
-  if (on) fit(); else abandon();
+  edge.hidden = !strip;
+  if (strip) fit();
 }
 // the strip went away (a dialog opened, the screen changed) while a pull was on its way, and no end of it can come: the
 // screens come back as they were. A pull of the app's (started without an ended) goes on to its end as one to be ignored:
@@ -344,9 +400,10 @@ function cancelDrag() {
 // ---- the button and the app's own back
 
 // "‹" of a chat or of a section: the same motion without a finger; false — nothing to move here (the caller goes by itself).
-// Pressed again while the screen is on its way (or a finger pulls it), it does nothing more: true
+// Pressed again while the screen is on its way (or a finger pulls it), it does not start a second motion: true. What was asked
+// is not lost: if the screens come to rest where they were, it is made then (a plugin's own close, "‹" pressed during a pull)
 export function goBack(to) {
-  if (busy || run) return true;
+  if (busy || run) { if (to) later = to; return true; }
   if (!usable() || !to || to !== target()) return false;
   if (reduced.matches || !start()) { leave(to); return true; }
   place(0);
@@ -392,4 +449,10 @@ window.__hubBack = {
   },
 };
 
-export function initSwipeBack(whereTo) { target = whereTo; }
+// whereTo() — the address of the screen to go back to (or null); options: strip() — does the finger's strip stand over this screen,
+// holdView(on, dropped) — the page keeps the view being left alive (on) and lets it go for good (off, dropped) or as it was (off)
+export function initSwipeBack(whereTo, { strip, holdView } = {}) {
+  target = whereTo;
+  if (strip) stripHere = strip;
+  if (holdView) hold = holdView;
+}

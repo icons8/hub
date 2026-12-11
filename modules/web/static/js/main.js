@@ -17,7 +17,7 @@ import { settingsView, settingsListScreen, settingsBackTo, narrowScreen, leaveSe
 import { hubView, busNews } from "./hubs.js";
 import { jumpDown } from "./jumpdown.js";
 import { boardChoices, boardFrame, boardOpen, boardSwitch, markOpen } from "./boards.js";
-import { extView, extToolbar, extHide, extLoading, focusSearch, loadExtensions, registerBuiltIn, routeOf, slotNodes, viewBack } from "./ext.js";
+import { extView, extToolbar, extHide, extHold, extLoading, focusSearch, loadExtensions, registerBuiltIn, routeOf, slotNodes, viewBack } from "./ext.js";
 import { applySavedTheme, reconcileSavedTheme, themeFromLink } from "./themes.js";
 import { applySavedTextScale } from "./textscale.js";
 import { updatesView } from "./updates.js";
@@ -1708,6 +1708,11 @@ initSwipeBack(() => {
   if (at === ":schedule" || at === ":updates" || at?.startsWith(":hub:")) return "#/sessions";
   if (at?.startsWith(":")) return null;
   return $("app").dataset.view === "session" ? "#/sessions" : null;
+}, {
+  // the finger's strip stands over the screens the page lays out itself; what a plugin puts at the edge of its view (a button, a
+  // scrolled box) keeps every tap, so a view has none and goes back by the app's own gesture
+  strip: () => !S.selected?.startsWith(":x:"),
+  holdView: extHold,
 });
 // while Settings are open the side column holds their sections instead of the sessions (settings.js sideNav)
 function inSettings() { $("app").toggleAttribute("data-settings", S.selected === ":settings"); }
