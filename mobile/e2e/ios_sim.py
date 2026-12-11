@@ -508,6 +508,7 @@ class Run:
                    f"lost={'HubProxy lost' in lg} taken={'taken by another listener' in lg} to the taken port: {len(stolen)}")
         self.stale_streams()
         self.web_process_taken()
+        self.kept_connections()
 
         self.loading_screen()
 
@@ -591,6 +592,33 @@ class Run:
             return
         self.check("page process ended in the background: the page was asked of the hub again", ended and docs,
                    f"process ended={ended}; {len(docs)} document requests, {len(after)} requests after the mark")
+
+    def kept_connections(self):
+        """A tester (11.12): after a long while in the background the list stayed a skeleton for good — the page's reload
+        rode connections kept open from before the background, which the network had forgotten without a word. Here the
+        stand keeps its connections open between requests (as the hub's own server does) and, once the app is in the
+        background, forgets them (`frozen`: a request on one is never answered); iOS's taking of the page's process is the
+        app's own (HUB_E2E_KILL_PAGE). Back in front the page must come, and no request may ride a connection of before."""
+        mark = lambda n: open(os.path.join(self.tmp, n), "w").close()   # noqa: E731
+        for n in ("frozen", "web-killed"):
+            if os.path.exists(os.path.join(self.tmp, n)):
+                os.remove(os.path.join(self.tmp, n))
+        mark("keep-alive")
+        t0 = time.time()
+        try:
+            ok = self.ui("test4iConnectionsOfBeforeTheBackgroundGo")
+        finally:
+            for n in ("keep-alive", "frozen"):
+                if os.path.exists(os.path.join(self.tmp, n)):
+                    os.remove(os.path.join(self.tmp, n))
+        lg = self.sh(["xcrun", "simctl", "spawn", self.udid, "log", "show", "--start",
+                      time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t0 - 5)), "--style", "compact",
+                      "--predicate", 'process == "App" AND (eventMessage BEGINSWITH "HubE2E" OR eventMessage BEGINSWITH '
+                                     '"HubWindow" OR eventMessage BEGINSWITH "HubProxy")'], timeout=120).stdout
+        open(os.path.join(self.out, "test4i.window.log"), "w").write(lg[-100000:])
+        frozen = [l for l in self.read("requests.log").splitlines() if l.endswith(" frozen")]
+        self.check("background: no request rode a connection of before it", ok and not frozen,
+                   f"page drawn again: {ok}; requests on forgotten connections: {len(frozen)} " + "; ".join(frozen[:5]))
 
     def close(self):
         for n in list(self.procs):

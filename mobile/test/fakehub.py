@@ -7,8 +7,11 @@ this machine by the name the phone asked for (SNI): the page's port or Files'. T
                [--pair-token TOKEN [--name NAME]]
 
 It prints one JSON line {"route", "s", "k", "listen"} and serves until killed. Each request goes with `Host:
-127.0.0.1:<port>` and `Connection: close`, as a local browser would come. The service in front (splicing by SNI) and
-the hub's own identity of devices are the hub-connect slices; this stand only lets the app's channel be tested."""
+127.0.0.1:<port>` and `Connection: close`, as a local browser would come; the phone's connection closes after each
+answer too, unless the file `keep-alive` is in DIR — then it stays open for the next request, as the hub's own server
+keeps it, and the file `frozen` makes the ones that served before it was written forget their requests without a word.
+The service in front (splicing by SNI) and the hub's own identity of devices are the hub-connect slices; this stand only
+lets the app's channel be tested."""
 import argparse
 import base64
 import hashlib
@@ -229,70 +232,124 @@ def serve(conn, ports, names, pairing, d, fixed=None, direct=None):
     `direct` — hello's `direct` (hub spec d3212826 §3.1) when the stand has direct ports"""
     try:
         port = fixed or ports.get(names.get(id(conn)) or "", ports["web"])
-        head, rest = read_head(conn)
-        if head is None:
-            return
-        lines = head.split(b"\r\n")
-        if pairing:
-            length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
-            if lines[0].startswith(b"POST /connect/v1/pair "):
-                return pair(conn, rest, length, pairing)
-            if not conn.getpeercert():   # every other path: the device's certificate (§3.4)
-                return answer(conn, 403, {"code": "device_needed"})
-            if os.path.exists(os.path.join(pairing["dir"], "revoked")):   # the test unpairs by this mark
-                return answer(conn, 403, {"code": "device_revoked"})
-        if lines[0].startswith(b"GET /api/app/hello"):   # as the hub's connect provider answers it (§3.5)
-            mark = os.path.join(pairing["dir"], "mobile_min") if pairing else ""
-            hello = {"v": 1, "hub": "main", "name": "Stand hub", "version": "0.0.0", "lang": "en",
-                     "files": "https://" + next(n for n in ports if "-f." in n), "local": False,
-                     "mobile_min": open(mark).read().strip() if mark and os.path.exists(mark) else None}
-            if direct and not os.path.exists(os.path.join(d, "no-direct")):
-                hello["direct"] = direct
-            log_request(d, lines[0].decode(errors="replace") + (" direct" if fixed else ""), "200")
-            return answer(conn, 200, hello)
-        if port == ports["web"] and os.path.exists(os.path.join(d, "probe")):
-            return probe(conn, lines, rest, d)
-        if port == ports["web"] and os.path.exists(os.path.join(d, "perf")) and perf(conn, lines, rest, d, port):
-            return
-        kept = []
-        for l in lines[1:]:
-            low = l.lower()
-            if low.startswith((b"host:", b"connection:")):
-                continue
-            if low.startswith((b"origin:", b"referer:")):   # the hub's names back to the page server's own origins
-                for name, p in ports.items():
-                    if "." in name:
-                        l = re.sub(rb"https://" + re.escape(name.encode()) + rb"(:\d+)?", b"http://127.0.0.1:%d" % p, l)
-            kept.append(l)
-        head = b"\r\n".join([lines[0], b"Host: 127.0.0.1:%d" % port, b"Connection: close"] + kept)
-        # the whole body first (an SSL socket is not read and written from two threads at once), then the answer
-        length = 0
-        for l in kept:
-            if l.lower().startswith(b"content-length:"):
-                length = int(l.split(b":", 1)[1].strip() or 0)
-        while len(rest) < length:
-            part = conn.recv(65536)
-            if not part:
-                break
-            rest += part
-        slow = os.path.join(d, "slow-stream")   # a big hub's first state, megabytes through the channel: it comes late
-        if port == ports["web"] and lines[0].startswith(b"GET /api/stream") and os.path.exists(slow):
-            time.sleep(float(open(slow).read().strip() or 6))
-        up = socket.create_connection(("127.0.0.1", port))
+        last = None   # when this connection's last answer ended (kept open: <dir>/keep-alive)
+        while True:
+            head, rest = read_head(conn)
+            if head is None:
+                return
+            frozen = os.path.join(d, "frozen")
+            if last is not None and os.path.exists(frozen) and os.path.getmtime(frozen) > last:
+                # <dir>/frozen: a connection that served before the mark was last written is one the network forgot
+                # without a word (a phone back after a long while in the background): its request is taken and never
+                # answered, the connection stays until the phone closes it
+                log_request(d, head.split(b"\r\n")[0].decode(errors="replace") + " frozen", "-")
+                while conn.recv(65536):
+                    pass
+                return
+            if not one(conn, head, rest, port, ports, pairing, d, fixed, direct):
+                return
+            last = time.time()
+    except OSError:
+        pass
+    finally:
+        conn.close()
+
+
+def one(conn, head, rest, port, ports, pairing, d, fixed, direct):
+    """One request of the phone's connection. -> True when the answer left it open for the next one (<dir>/keep-alive:
+    a framed answer of the page or Files, as the hub's own server keeps its connections; else each answer closes it)."""
+    lines = head.split(b"\r\n")
+    if pairing:
+        length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
+        if lines[0].startswith(b"POST /connect/v1/pair "):
+            pair(conn, rest, length, pairing)
+            return False
+        if not conn.getpeercert():   # every other path: the device's certificate (§3.4)
+            answer(conn, 403, {"code": "device_needed"})
+            return False
+        if os.path.exists(os.path.join(pairing["dir"], "revoked")):   # the test unpairs by this mark
+            answer(conn, 403, {"code": "device_revoked"})
+            return False
+    if lines[0].startswith(b"GET /api/app/hello"):   # as the hub's connect provider answers it (§3.5)
+        mark = os.path.join(pairing["dir"], "mobile_min") if pairing else ""
+        hello = {"v": 1, "hub": "main", "name": "Stand hub", "version": "0.0.0", "lang": "en",
+                 "files": "https://" + next(n for n in ports if "-f." in n), "local": False,
+                 "mobile_min": open(mark).read().strip() if mark and os.path.exists(mark) else None}
+        if direct and not os.path.exists(os.path.join(d, "no-direct")):
+            hello["direct"] = direct
+        log_request(d, lines[0].decode(errors="replace") + (" direct" if fixed else ""), "200")
+        answer(conn, 200, hello)
+        return False
+    if port == ports["web"] and os.path.exists(os.path.join(d, "probe")):
+        probe(conn, lines, rest, d)
+        return False
+    if port == ports["web"] and os.path.exists(os.path.join(d, "perf")) and perf(conn, lines, rest, d, port):
+        return False
+    kept = []
+    for l in lines[1:]:
+        low = l.lower()
+        if low.startswith((b"host:", b"connection:")):
+            continue
+        if low.startswith((b"origin:", b"referer:")):   # the hub's names back to the page server's own origins
+            for name, p in ports.items():
+                if "." in name:
+                    l = re.sub(rb"https://" + re.escape(name.encode()) + rb"(:\d+)?", b"http://127.0.0.1:%d" % p, l)
+        kept.append(l)
+    head = b"\r\n".join([lines[0], b"Host: 127.0.0.1:%d" % port, b"Connection: close"] + kept)
+    # the whole body first (an SSL socket is not read and written from two threads at once), then the answer
+    length = 0
+    for l in kept:
+        if l.lower().startswith(b"content-length:"):
+            length = int(l.split(b":", 1)[1].strip() or 0)
+    while len(rest) < length:
+        part = conn.recv(65536)
+        if not part:
+            break
+        rest += part
+    slow = os.path.join(d, "slow-stream")   # a big hub's first state, megabytes through the channel: it comes late
+    stream = port == ports["web"] and lines[0].startswith(b"GET /api/stream")
+    if stream and os.path.exists(slow):
+        time.sleep(float(open(slow).read().strip() or 6))
+    up = socket.create_connection(("127.0.0.1", port))
+    try:
         up.sendall(head + b"\r\n\r\n" + rest)
+        if not stream and os.path.exists(os.path.join(d, "keep-alive")):
+            return whole(conn, up, lines[0], d, fixed)
         first = up.recv(65536)   # the status of every answer, for a test that wants no failed resource
         status = first.split(b" ", 2)[1].decode(errors="replace") if first.startswith(b"HTTP/") else "?"
         log_request(d, lines[0].decode(errors="replace") + (" direct" if fixed else ""), status)
         conn.sendall(first)
         # <dir>/silent-streams: the page streams open before the mark was last written go silent (new ones flow)
         mark, began = os.path.join(d, "silent-streams"), time.time()
-        stream = port == ports["web"] and lines[0].startswith(b"GET /api/stream")
         pipe(up, conn, quiet=lambda: stream and os.path.exists(mark) and os.path.getmtime(mark) > began)
-        up.close()
-    except OSError:
-        pass
+        return False
     finally:
-        conn.close()
+        up.close()
+
+
+def whole(conn, up, line, d, fixed):
+    """The page server's whole answer (it closes after each), to the phone on a connection kept open when the answer
+    says where it ends (a length, chunks, or no body); else as it is, and the connection closes."""
+    data = b""
+    while True:
+        part = up.recv(65536)
+        if not part:
+            break
+        data += part
+    status = data.split(b" ", 2)[1].decode(errors="replace") if data.startswith(b"HTTP/") else "?"
+    log_request(d, line.decode(errors="replace") + (" direct" if fixed else ""), status)
+    end = data.find(b"\r\n\r\n")
+    hl = data[:end].split(b"\r\n") if end >= 0 else []
+    low = [h.lower() for h in hl]
+    framed = end >= 0 and (status in ("204", "304") or line.startswith(b"HEAD ")
+                           or any(h.startswith(b"content-length:") for h in low)
+                           or any(h.startswith(b"transfer-encoding:") and b"chunked" in h for h in low))
+    if not framed:
+        conn.sendall(data)
+        return False
+    hl = [h for h in hl if not h.lower().startswith(b"connection:")] + [b"Connection: keep-alive"]
+    conn.sendall(b"\r\n".join(hl) + data[end:])
+    return True
 
 
 def main():

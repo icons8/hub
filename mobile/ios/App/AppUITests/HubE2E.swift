@@ -411,6 +411,39 @@ final class HubE2E: XCTestCase {
         back()
     }
 
+    /// A tester (11.12, a hub of 1.16.0): after a long while in the background the app showed the list's skeleton for
+    /// good. The hub keeps its connections open between requests (the stand's keep-alive, set by the orchestrator); in
+    /// the background the network forgot them without a word (the stand's `frozen` mark: a request on one is never
+    /// answered) and iOS took the page's process (HUB_E2E_KILL_PAGE). Back in front, the page's reload must come on
+    /// connections of now — none of before the background may carry a request (the orchestrator counts the frozen ones).
+    func test4iConnectionsOfBeforeTheBackgroundGo() throws {
+        let dir = try XCTUnwrap(env["HUB_E2E_DIR"])
+        try? FileManager.default.removeItem(atPath: "\(dir)/web-killed")
+        app.launchEnvironment["HUB_E2E_KILL_PAGE"] = dir
+        defer { app.launchEnvironment["HUB_E2E_KILL_PAGE"] = nil }
+        launch()
+        openHub()
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
+        Thread.sleep(forTimeInterval: 3)
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
+        try "".write(toFile: "\(dir)/frozen", atomically: true, encoding: .utf8)   // the network forgets what is open
+        let t0 = Date()
+        while !FileManager.default.fileExists(atPath: "\(dir)/web-killed"), Date().timeIntervalSince(t0) < 30 {
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: "\(dir)/web-killed"), "the page's process ended")
+        Thread.sleep(forTimeInterval: 2)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
+        let back0 = Date()
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 30), "the page drawn again, live")
+        print("HUBE2E back after the background, the page anew: \(Int(Date().timeIntervalSince(back0) * 1000)) ms")
+        shot("back-after-background")
+        back()
+    }
+
     /// Files over the page (the owner, 08.12: from Files there was no way back): the session folder's link opens a sheet
     /// titled "Files" with a close button; closing it shows the same session, the page not loaded again (no loading
     /// screen comes back). Shot for the design pass (HUB_E2E_THEME).
