@@ -29284,8 +29284,8 @@ class CleanTheme(PageInChrome):
     HIST = "JSON.stringify({ hash: location.hash, len: history.length, from: history.state ? history.state.sbFrom : null })"
     BACK_DONE = {"until": "location.hash === '#/sessions' && !document.documentElement.classList.contains('sb')", "ms": 6000}
     OPEN_CHAT = ({"eval": "(location.hash = '#/s/a', 1)"},
-                 # (the view transition that draws the chat holds the touches for a moment: the finger goes when the strip is under it)
-                 {"until": "document.getElementById('app').dataset.view === 'session' && location.hash === '#/s/a' && !!document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 6000})
+                 {"until": "document.getElementById('app').dataset.view === 'session' && location.hash === '#/s/a'"
+                          " && document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 6000})   # (a view transition holds touches until it ends)
 
     def test_the_back_leaves_no_entry_in_the_history_for_the_screen_it_left(self):
         # review of #123: the back set the address as a new step, so the system's back from the list returned to the chat and the
@@ -29547,6 +29547,24 @@ class CleanTheme(PageInChrome):
 
     def test_in_the_phone_app_the_skills_of_a_session_go_back_to_its_chat_drawn_under_them(self):
         self.check_a_view_goes_back_by_the_finger("kit")
+
+    def test_a_view_back_with_the_copy_of_the_screen_leaves_no_entry_either_and_a_short_pull_puts_the_address_back(self):
+        # review of #123, for the screens that are drawn under a copy: the chat is the entry before the skills (opened from it): the
+        # history steps back, nothing is added; a pull that stays puts the address and the entry as they were
+        open_kit = ({"eval": "(location.hash = '#/kit/a', 1)"},
+                    {"until": "!!document.querySelector('main .kit-head') && document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 8000})
+        forward = [{"eval": "(history.forward(), 1)"}, {"until": "location.hash === '#/kit/a'", "ms": 6000}, {"eval": "location.hash"}]
+        done = {"until": "location.hash === '#/s/a' && !document.documentElement.classList.contains('sb') && !!document.querySelector('main .head .pill')", "ms": 8000}
+        far = [self.down(4, 300), {"move": [254, 300], "steps": 6}, {"lift": 1}]
+        for how, go in (("a pull", far), ("the button", [{"eval": "document.querySelector('main .kit-head .btn.back').click(), 1"}])):
+            with self.subTest(how=how):
+                got = self.back_page("#/s/a", *open_kit, {"eval": self.HIST}, *go, done, {"eval": self.HIST}, *forward)
+                self.assertEqual((got[-3]["hash"], got[-3]["len"], got[-1]), ("#/s/a", got[1]["len"], "#/kit/a"), got)
+        short = [self.down(4, 300), {"move": [100, 300], "steps": 6}, {"lift": 1}, {"until": "!document.documentElement.classList.contains('sb')", "ms": 6000},
+                 {"sleep": 300}, {"eval": self.HIST}]
+        got = self.back_page("#/s/a", *open_kit, {"eval": self.HIST}, *short)
+        self.assertEqual((got[-1]["hash"], got[-1]["len"], got[-1]["from"]), ("#/kit/a", got[1]["len"], "#/s/a"), got)
+        self.assertTrue(got[-2] is not None and (got[-1]["from"] == got[1]["from"]), got)
 
     def test_in_the_phone_app_a_plugins_view_goes_back_to_where_it_was_opened_from(self):
         self.back_view_plugin()
