@@ -618,15 +618,22 @@ final class HubE2E: XCTestCase {
     func test5bSignIn() {
         launch()
         openHub()
-        let field = app.secureTextFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 60), "the hub's sign-in form in the window")
-        field.tap()
-        field.typeText("not it\n")
+        // typed, then the form's own button (a Return in a password field waits on the system's password bar)
+        func send(_ password: String) {
+            let field = app.secureTextFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 60), "the hub's sign-in form in the window")
+            field.tap()
+            Thread.sleep(forTimeInterval: 1)
+            field.typeText(password)
+            app.buttons["Sign in"].firstMatch.tap()
+        }
+        send("not it")
         XCTAssertTrue(text("Wrong password"), "the wrong try said")
-        let again = app.secureTextFields.firstMatch
-        XCTAssertTrue(again.waitForExistence(timeout: 30))
-        again.tap()
-        again.typeText("correct horse 1\n")
+        send("correct horse 1")
+        for b in ["Not Now", "Never for This Website"] where app.buttons[b].waitForExistence(timeout: 3) {
+            app.buttons[b].tap()   // the system's "save this password?" — not the test's business
+            break
+        }
         XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the hub's page after the sign-in")
         // one back from the hub's page: the list, not the form or its wrong try
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))

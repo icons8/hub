@@ -131,6 +131,13 @@ class LoopbackProxy(
         }
     }
 
+    /** From now on every ask of the kept files goes to the hub (it wants the sign-in: its form, not the hub as last
+     *  seen). Before the window's page starts again — else that start's first ask could still be answered from the phone. */
+    fun keepNothing() {
+        firstAsk.add("doc")
+        firstAsk.add("i18n")
+    }
+
     /** Carries one request to the hub and its answer back; false when the connection must close after it. */
     private fun forward(req: Request, port: Int, out: java.io.OutputStream): Boolean {
         if (port == webPort && req.target.substringBefore('?') == Rules.REPORT) {   // the window's CSP reports stay here

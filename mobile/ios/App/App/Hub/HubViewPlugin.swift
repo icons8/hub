@@ -379,8 +379,10 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
                     // the hub's page has a password: its own form is its page "/" (wrong tries and the lock as in a
                     // browser), shown in the window; once passed, the proxy says so (signedIn) and hello is asked again.
                     // A page started from the phone's copy goes: it would show the hub as last seen until its stream
-                    // failed (the window's second ask of "/" is the hub's)
+                    // failed — and the start below is not answered from the phone either (its first ask may be that
+                    // start's own, when hello came before the kept page asked)
                     guard self.isLive(e) else { return }
+                    e.proxy?.keepNothing()
                     self.begin(call, e, updateApp: false, started: false)
                 case .ok(_, _, let updateApp):
                     guard self.isLive(e) else { return }
