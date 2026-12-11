@@ -75,17 +75,46 @@ test("the chat head: floats over the feed, the feed leaves room, the band never 
   assert.match(head[1], /pointer-events: none/);
   assert.ok(rules.some(([s, b]) => /main > \.head:has\(> \.head-name\) > \*$/.test(s) && /pointer-events: auto/.test(b)), "the capsules take taps");
   const fade = rules.find(([s]) => /\.head:has\(> \.head-name\)::before$/.test(s));
-  assert.ok(fade && /height: 84px/.test(fade[1]) && /85%/.test(fade[1]) && /55%/.test(fade[1]), "the 84 px fade: 100% → 85% at .55 → 0");
+  assert.ok(fade && /height: max\(84px,/.test(fade[1]) && /85%/.test(fade[1]) && /55%/.test(fade[1]), "the 84 px fade (more under a taller head): 100% → 85% at .55 → 0");
   const feed = rules.find(([s]) => /~ \.feed$/.test(s));
-  assert.ok(feed && /padding-top: 64px/.test(feed[1]));
+  assert.ok(feed && /padding-top: calc\(var\(--lg-head, 64px\) \+ 4px\)/.test(feed[1]), "the room at the top is the head's measured height");
+  assert.match(head[1], /min-height: 64px; padding: 4px 12px 0; gap: 8px/);   // the layout's row: 4/12/0/12, gap 8
+  assert.match(head[1], /flex-wrap: nowrap/);                                   // one row, whatever stands in it
+  assert.match(head[1], /align-items: center/);
+});
+
+test("the chat's bottom: the field and the queue lie on the feed — no backing, no fade, the feed's room is measured", () => {
+  const dock = rules.find(([s]) => /^html\.th-clean\.in-app main > \.dock$/.test(s));
+  assert.ok(dock && /grid-row: 4; grid-column: 1; align-self: end; pointer-events: none/.test(dock[1]), "the dock stands in the feed's cell");
+  assert.ok(rules.some(([s, b]) => /main > \.dock::before$/.test(s) && /content: none/.test(b)), "no fade behind the field");
+  const feed = rules.find(([s]) => /main > \.feed:has\(~ \.dock > \.dock-inner\)$/.test(s));
+  assert.ok(feed && /padding-bottom: calc\(var\(--lg-dock, 96px\) \+ 8px\)/.test(feed[1]), "the room at the bottom is the dock's measured height");
+  assert.ok(rules.some(([s, b]) => /main > \.btn\.jumpnew/.test(s) && /var\(--lg-dock/.test(b)), "\"To the latest\" stands above the field");
+  assert.match(js, /--lg-dock/);
+  assert.match(js, /--lg-head/);
+  assert.match(js, /feed\?\.__pinned\) feed\.scrollTop = feed\.scrollHeight/);   // a feed at its end stays there when the dock grows
+});
+
+test("the glass casts no shadow: a rim of 1 px inside and a lit edge only", () => {
+  const t = block.slice(0, tokensEnd);
+  assert.ok(!/--c-glass-drop/.test(block), "a shadow token is back");
+  assert.match(t, /--c-glass-edge: light-dark\(rgb\(0 0 0 \/ 0\.07\), rgb\(255 255 255 \/ 0\.12\)\)/);
+  for (const [sel, body] of rules) if (/box-shadow/.test(body) && /var\(--c-glass-edge\)/.test(body)) assert.ok(!/\d+px \d+px \d+px -?\d+px/.test(body), `a drop shadow in ${sel}`);
 });
 
 test("the head's capsules: back 44, the name box 48 with the avatar 32, the actions one capsule of 88 by 44", () => {
   const body = (re) => rules.find(([s]) => re.test(s))?.[1] || "";
-  assert.match(body(/> \.head-name$/), /min-height: 48px/);   // a long name wraps whole, the capsule grows
+  assert.match(body(/> \.head-name$/), /flex: 1 1 0[^;]*;[^}]*min-height: 48px/);   // fills the room between "back" and the actions; a long name wraps whole, the capsule grows
   assert.match(body(/\.head-name \.head-av$/), /width: 32px; height: 32px/);
   assert.match(body(/> \.fs-lupa\.btn$/), /width: 88px; height: 44px/);
-  assert.match(body(/> \.fs-lupa ~ \.menu-wrap$/), /margin-inline-start: -52px/, "More lies over the second half of the magnifier's capsule");
+  assert.match(body(/> :is\(\.fs-lupa, \.stop-turn\) ~ \.menu-wrap$/), /margin-inline-start: -52px/, "More lies over the second half of the actions capsule");
+  assert.match(body(/> \.head-name:has\(\.head-av\)$/), /padding-inline-start: 50px/);   // the avatar's room only with an avatar
+  // "Stop" takes the magnifier's place while the agent works: the same capsule, the Forma stop-circled 24, the words kept for a screen reader
+  assert.match(body(/> \.btn\.stop-turn$/), /width: 88px; height: 44px/);
+  assert.match(body(/> \.btn\.stop-turn$/), /font-size: 0/);
+  assert.match(body(/> \.btn\.stop-turn::before$/), /i\/stop-circled\.svg/);
+  assert.match(body(/:has\(> \.stop-turn\) > \.fs-lupa$/), /display: none/);
+  assert.ok(fs.existsSync(path.join(dir, "i", "stop-circled.svg")));
 });
 
 test("the list's chips capsule on a head with the limits is a plate anchored to the two chips, the row itself has no plate", () => {

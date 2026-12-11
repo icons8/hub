@@ -273,7 +273,7 @@ function head(s) {
   if (["busy", "dialog"].includes(s.state)) {
     const asked = Date.now() - (stopping.get(s.name) || 0) < 15000;
     // an executor has two stops: this one breaks only the turn (Esc), so it is named so next to "Stop executor"
-    btn("", asked ? t("web.main.stopping") : runner ? t("web.main.stop_turn") : t("web.main.stop"), t("web.main.stop_hint"),
+    btn("stop-turn", asked ? t("web.main.stopping") : runner ? t("web.main.stop_turn") : t("web.main.stop"), t("web.main.stop_hint"),   // stop-turn: the hook of a theme (the phone app's head)
       () => { interrupt(s); render(); }, "stop");
     if (asked) h.lastChild.disabled = true;
   } else stopping.delete(s.name);
