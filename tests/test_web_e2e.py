@@ -29590,6 +29590,25 @@ class CleanTheme(PageInChrome):
         got = self.back_page("#/settings/theme", {"eval": "window.__hubBack.back()"}, {"until": "location.hash === '#/settings'", "ms": 6000}, {"eval": self.HIST})
         self.assertEqual(got[-1]["hash"], "#/settings", got)
 
+    def test_on_a_phone_the_back_buttons_label_and_its_target_agree_on_every_screen_of_settings(self):
+        # review of #123, round 4: the label took "inside Look" from the address and the section, the target from the address
+        # alone; both now come from one answer. A section is labelled "Settings" and leads to the list of sections; the screen
+        # inside "Look" is labelled with its section and leads to it
+        read = ("(() => { const b = document.querySelector('main .set-head .set-back'); return [b.textContent, "
+                "document.querySelector('main .set-head h2').textContent, !!document.querySelector('.text-size-screen')]; })()")
+        steps, want = [], []
+        for address, label, title, inside in (("#/settings/about", "Settings", "About", False), ("#/settings/general", "Settings", "General", False),
+                                              ("#/settings/modules", "Settings", "Modules", False), ("#/settings/theme", "Settings", "Look", False),
+                                              ("#/settings/theme/text-size", "Look", "Text size", True)):
+            steps += [{"eval": f"(location.hash = '{address}', 1)"}, {"until": "!!document.querySelector('main .set-head .set-back')", "ms": 6000},
+                      {"sleep": 150}, {"eval": read}, {"eval": "document.querySelector('main .set-head .set-back').click(), 1"},
+                      {"until": f"location.hash !== '{address}'", "ms": 6000}, {"sleep": 150}, {"eval": "location.hash"}]
+            want.append((label, title, inside, "#/settings/theme" if inside else "#/settings"))
+        got = self.back_page("#/settings", *steps, app=False)
+        for k, (label, title, inside, target) in enumerate(want):
+            shown, went = got[k * 4 + 1], got[k * 4 + 3]   # per screen: the move, the label, the click, the address
+            self.assertEqual((shown, went), ([label, title, inside], target), (k, got))
+
     def test_the_app_asks_whether_the_page_takes_a_swipe_that_began_at_a_point(self):
         # review of #123: the app gave the edge to the page whenever a back was there, so the header, the field and a right-to-left
         # page had a dead edge. The page takes the swipe only where its strip is; elsewhere the app's own back works

@@ -81,6 +81,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   of its start) and is deleted when the hub is removed from the app or unpaired on the hub; before, a removed hub's cookies
   and storage stayed on the phone. A browser keeps nothing. The page part works after updating the hub (`hub restart web`);
   the app part comes with the app's next store build
+- The iOS app no longer closes its window on a back swipe when the page did not answer in time (a reload or a reconnect
+  between the finger and the answer): only an explicit "no" from the page falls to the app's own back. On a phone the Settings
+  back button builds its label and its target from one answer. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #133)
 
 ## 2026-12-10
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap
