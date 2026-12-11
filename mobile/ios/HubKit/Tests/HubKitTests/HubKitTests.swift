@@ -477,8 +477,11 @@ final class EdgeBackTests: XCTestCase {
         XCTAssertEqual(EdgeBack.afterPageBack(NSNumber(value: true), canGoBack: true), .nothing)
         XCTAssertEqual(EdgeBack.afterPageBack(NSNumber(value: false), canGoBack: true), .goBack)
         XCTAssertEqual(EdgeBack.afterPageBack(NSNumber(value: false), canGoBack: false), .close)
-        XCTAssertEqual(EdgeBack.afterPageBack(nil, canGoBack: false), .close)   // no answer: an error, no hook
-        XCTAssertEqual(EdgeBack.afterPageBack("yes", canGoBack: true), .goBack)
+        // no answer (the page was reloaded or gone between the finger and the answer, an error): not a "could not" — the window
+        // is not closed and the history is not pulled
+        XCTAssertEqual(EdgeBack.afterPageBack(nil, canGoBack: false), .nothing)
+        XCTAssertEqual(EdgeBack.afterPageBack(nil, canGoBack: true), .nothing)
+        XCTAssertEqual(EdgeBack.afterPageBack("yes", canGoBack: true), .nothing)
     }
 
     func testThePagesAnswerIsANumberAndAnythingElseIsNoBack() {
