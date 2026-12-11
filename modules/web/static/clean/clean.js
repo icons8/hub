@@ -198,6 +198,58 @@ export default function register(hub, core = {}) {
     else if (now) app.style.removeProperty("--clean-fold-top");
   };
   addEventListener("hub-sidebar-changed", () => { if (on()) requestAnimationFrame(foldTop); });
+  // The phone app's chat (clean.css, "Liquid glass"): the head and the dock float over the feed, so the room the feed keeps at its two ends is
+  // what they cover, measured — --lg-head at the first message, --lg-dock at the last (the field with its plates and the queue capsule, the
+  // home bar's band, a tab above the field when there is one). A feed that sticks to its end is put back to it when the dock grows or shrinks
+  // (the field takes more lines, the keyboard comes): its own box does not change then, so the page's observer of the feed is silent
+  let lgSeen = [];
+  const lgRO = typeof ResizeObserver === "function" ? new ResizeObserver(() => lgMeasure()) : null;
+  const lgVar = (main, name, px) => {
+    const v = px > 0 ? `${px}px` : "";
+    if (main.style.getPropertyValue(name) === v) return false;
+    if (v) main.style.setProperty(name, v); else main.style.removeProperty(name);
+    return true;
+  };
+  // the feed back to its end through the page's own setScroll: it marks the scroll as ours, so the page does not take it for the reader's
+  // (that would hold the "New N" mark and defer redraws). Loaded when first needed: the page's state module is not for a test's bare DOM
+  // One load in flight, however many measures come before it ends; the last feed asked for is the one pinned when it does. A module that
+  // fails to load leaves the plain scrollTop (the reader's mark is then the page's guess, but the feed still stays at its end)
+  let lgSet = null, lgLoad = null, lgFeed = null;
+  const lgDone = () => { if (lgFeed && lgFeed.isConnected && lgFeed.__pinned) lgSet(lgFeed, lgFeed.scrollHeight); };
+  const lgPin = (feed) => {
+    lgFeed = feed;
+    if (lgSet) { lgDone(); return; }
+    lgLoad ||= import("../js/state.js").then((m) => m.setScroll, () => (el, y) => { el.scrollTop = y; }).then((fn) => { lgSet = fn; lgDone(); });
+  };
+  const lgMeasure = () => {
+    const main = document.querySelector("#app > main");
+    if (!main) return;
+    const live = on() && document.documentElement.classList.contains("in-app") && phoneMq.matches;
+    const feed = live ? main.querySelector(":scope > .feed") : null;
+    const head = feed ? main.querySelector(":scope > .head:has(> .head-name)") : null;
+    const dock = feed ? main.querySelector(":scope > .dock") : null;
+    const tab = dock?.querySelector(".status > .stat-left");
+    const watch = [head, dock, tab].filter(Boolean);
+    if (lgRO && (watch.length !== lgSeen.length || watch.some((n, i) => n !== lgSeen[i]))) { lgRO.disconnect(); watch.forEach((n) => lgRO.observe(n)); lgSeen = watch; }
+    const f = feed?.getBoundingClientRect();
+    let h = 0, d = 0;
+    if (head && head.offsetHeight) h = Math.ceil(head.getBoundingClientRect().bottom - f.top);
+    if (dock && dock.offsetHeight) {
+      let top = dock.getBoundingClientRect().top;
+      if (tab && tab.offsetHeight) top = Math.min(top, tab.getBoundingClientRect().top);
+      d = Math.ceil(f.bottom - top);
+    }
+    const moved = lgVar(main, "--lg-head", h) | lgVar(main, "--lg-dock", d);
+    if (moved && feed?.__pinned) lgPin(feed);
+  };
+  // the field's own states (focus brings the tab over the card, an ease ends) change what the dock covers without a redraw of the page
+  let lgQueued = false;
+  const lgSoon = (e) => {
+    if (lgQueued || !e.target.closest?.(".dock")) return;
+    lgQueued = true;
+    requestAnimationFrame(() => { lgQueued = false; if (on()) lgMeasure(); });
+  };
+  for (const type of ["focusin", "focusout", "transitionend", "animationend"]) document.addEventListener(type, lgSoon, true);
   const foldButtons = () => {
     const row = document.querySelector(".search-row"), app = document.getElementById("app");
     if (row && !row.querySelector(".clean-fold")) row.append(foldButton("clean-fold", FOLD.hide));
@@ -279,6 +331,15 @@ export default function register(hub, core = {}) {
       putTile(av, dirTile(d, who));
       if (av.classList.contains("kit-img")) { setKit(av, url); continue; }
       putFace(av, url);
+    }
+    // the name's capsule of a chat's head in the phone app shows the same character as the list's row (the avatar is drawn in the app only)
+    if (document.documentElement.classList.contains("in-app")) {
+      for (const av of document.querySelectorAll("main > .head h2 .head-av")) {
+        const who = av.closest("h2").title, d = who ? directionOf(who, dirs) : null;
+        if (!who) continue;
+        putTile(av, dirTile(d, who));
+        if (av.classList.contains("kit-img")) setKit(av, d ? dirFace(d) : characterFor(who)); else putFace(av, d ? dirFace(d) : characterFor(who));
+      }
     }
     // "task of hub-dev" in the header: the glyph in the chip is the character of the session that raised this one, in colour, as the
     // list shows it (a direction with no head of its own, or a name that is not a session's, keeps the core's glyph)
@@ -965,6 +1026,7 @@ export default function register(hub, core = {}) {
     headFold();   // reads computed style (is a switch hidden by the narrow header?) — after the layout the reads above already paid for
     rest.hook();   // before fit: the bottom row is measured in the card's present form
     fit.hook();
+    lgMeasure();   // the geometry is read last, after the edits above
   };
   loadTags(() => { if (on()) sweep(); });   // faces.json: the heads of the specialists by their role (faces.js)
 

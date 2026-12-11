@@ -1524,10 +1524,13 @@ class PageInChrome(test_web.WebTest):
         gap = ("(() => { const b = document.querySelector('.strip-toggle'), t = b.firstChild, r = document.createRange(); "
                "r.setStart(t, 0); r.setEnd(t, t.textContent.trimEnd().length); return b.querySelector('.chev').getBoundingClientRect().left - r.getBoundingClientRect().right; })()")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, shot(1300), {"wait": "in queue 2"}, {"eval": self.PREP}, {"sleep": 400},
-                        {"eval": queued}, {"sleep": 300}, {"eval": heads}, shot(390), {"sleep": 300}, {"eval": heads}, {"eval": gap})
+                        {"eval": queued}, {"sleep": 300}, {"eval": heads}, shot(390), {"sleep": 300}, {"eval": heads}, {"eval": gap},
+                        {"eval": "[...document.querySelectorAll('.strip-toggle > .strip-n')].map((n) => n.className + ':' + n.textContent)"})
         self.assertEqual(json.loads(got[7]["eval"]), ["In the queue 2"])           # two: the count is back
         self.assertEqual(json.loads(got[10]["eval"]), ["In the queue 2 ▸"])
         self.assertGreater(got[11]["eval"], 2, "Classic, a phone: a gap between the label and the arrow, as one text had it")
+        # the number of the folded row is a node of its own, so a theme can draw a count badge
+        self.assertEqual(got[12]["eval"], ["strip-n:2"])
 
     def test_hooks_for_themes_on_feed_rows_the_hub_thread_chip_and_the_restart_dialog(self):
         # a theme reaches these places by class, not by the row's key or the button's colour: the ask and the terminal
@@ -29970,6 +29973,160 @@ class CleanTheme(PageInChrome):
         self.assertTrue(got[1]["sb"] and got[1]["ghosts"] == 1, got)
         self.assertEqual((got[2]["hash"], got[2]["view"], got[2]["ghosts"]), (back, "session", 0), got)
 
+    GLASS = ("JSON.stringify((() => { const q = (s) => document.querySelector(s), st = (e) => e && getComputedStyle(e),"
+             " blur = (s) => { const e = q(s), c = st(e); if (!c) return null; const own = c.backdropFilter || c.webkitBackdropFilter || 'none';"
+             " return own !== 'none' ? own : (getComputedStyle(e, '::after').backdropFilter || 'none'); },"   # a plate may be the row's pseudo-element
+             " size = (s) => { const b = q(s)?.getBoundingClientRect(); return b && [Math.round(b.width), Math.round(b.height)]; };"
+             " const NAME = 'main > .head > h2, main > .head > .head-name', h2 = q('main > .head h2');"
+             " return { head: st(q('main > .head')).position, back: size('main > .head > .back'), lupa: size('main > .head > .fs-lupa'),"
+             " name: size(NAME), status: h2.dataset.cleanSt || '', said: h2.dataset.cleanSt || q('main > .head .head-sub > .pill')?.textContent || '',"
+             " field: size('form.composer'), fill: st(q('form.composer')).backgroundColor,"
+             " blurs: ['main > .head > .back', NAME, 'main > .head > .fs-lupa', 'form.composer', '.navmenu', '.active-bar'].map(blur),"
+             " flat: ['main', 'main > .feed', 'main > .head', '.app > aside', '#list', '.dock'].map(blur) }; })())")
+
+    def test_in_the_phone_app_the_head_the_field_and_the_list_controls_are_glass_a_browser_and_classic_keep_their_look(self):
+        # the owner's Liquid Glass layout (Figma, App · iOS & Android): in the phone app the controls that float over the content —
+        # a chat's three head capsules (back 44, the name with its status under it 48 or taller for a long name, the magnifier and More 88 × 44), the message
+        # field, ☰ and the "All | Now" capsule of the list — blur what is behind them, and the head lies over the feed instead of
+        # above it. The big layers (the feed, the list, the head's band, the dock) never get the blur, and a browser or Classic keep
+        # the look they had: no glass, the head in the flow, no status words moved under the name
+        ready = {"until": "!!document.querySelector('main .head h2') && !!document.querySelector('form.composer')", "ms": 8000}
+        got = {}
+        for theme in ("clean", "classic"):
+            for name, init in (("app", self.AS_APP), ("browser", None)):
+                local = {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}
+                go = {"go": f"http://127.0.0.1:{self.port}/#/s/maps", "look": None, **({"init": init} if init else {})}
+                run = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, local, go, ready, {"sleep": 600},
+                                {"eval": self.GLASS}, {"touch": False})
+                got[theme, name] = json.loads(run[-2]["eval"])
+        glass = got["clean", "app"]
+        self.assertEqual(glass["head"], "absolute", glass)
+        self.assertEqual((glass["back"], glass["lupa"]), ([44, 44], [88, 44]), glass)
+        self.assertTrue(48 <= glass["name"][1] <= 52, glass)   # the name box: 48, a line of the status or a chip may add a pixel or two
+        self.assertTrue(glass["said"], glass)   # the status is said under the name
+        self.assertEqual(glass["field"][1], 60, glass)
+        self.assertTrue(all(b and "blur" in b for b in glass["blurs"]), glass)
+        self.assertEqual(set(glass["flat"]), {"none"}, glass)   # the layers that scroll or hold the capsules take no blur
+        self.assertRegex(glass["fill"], r"^rgba\(\d+, \d+, \d+, 0\.7\)$", glass)   # the layout's 70%, whatever the page's own light or dark
+        for key in (("clean", "browser"), ("classic", "app"), ("classic", "browser")):
+            seen = got[key]
+            self.assertNotEqual(seen["head"], "absolute", (key, seen))
+            self.assertEqual(seen["status"], "", (key, seen))
+            self.assertTrue(all(b in (None, "none") for b in seen["blurs"] + seen["flat"]), (key, seen))
+
+    HEAD_ROW = ("JSON.stringify((() => { const q = (s) => document.querySelector(s), box = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); };"
+                " const pick = (s) => { const e = q(s); return e && getComputedStyle(e).display !== 'none' ? box(e) : null; };"
+                " const feed = q('main > .feed'), rows = [...feed.querySelectorAll('.feed-inner > *')].filter((n) => n.getBoundingClientRect().height > 0), stop = q('main > .head > .stop-turn');"
+                " return { w: innerWidth, back: pick('main > .head > .back'), name: pick('main > .head > .head-name'), stop: pick('main > .head > .stop-turn'),"
+                " lupa: pick('main > .head > .fs-lupa'), more: pick('main > .head > .menu-wrap'), head: box(q('main > .head')),"
+                " pad: getComputedStyle(q('main > .head > .head-name')).paddingInlineStart, av: !!q('main > .head .head-av'),"
+                " status: getComputedStyle(q('main > .head > .head-name .pill')).color,"
+                " said: stop ? [stop.textContent.trim(), stop.title] : null, first: rows.length ? box(rows[0]) : null }; })())")
+
+    def test_in_the_phone_app_the_head_is_one_row_stop_takes_the_magnifiers_place_and_the_name_never_covers_the_first_message(self):
+        # review of the glass head: while the agent works "Stop" stands in the magnifier's place of the actions capsule (88 × 44, the
+        # magnifier is back when the turn is over), the capsules are one row of the same top on 390 and 320 and the actions end 12 from
+        # the screen's edge, the name box keeps the avatar's room only when there is an avatar, and a name that grows the head leaves
+        # the first message below it (the feed's room at the top is the head's measured height)
+        self.ev("session.requested", "tall-" + "very-long-name-" * 4, session_id="s-t", cwd="/w", channel="cli", owner=True)
+        long = "tall-" + "very-long-name-" * 4
+        self.ev("session.started", long, session_id="s-t")
+        self.ev("session.said", long, text="First line of the feed.")
+        self.ev("session.requested", "iconed", session_id="s-i", cwd="/w", channel="cli", owner=True, icon="🧭")
+        self.ev("session.started", "iconed", session_id="s-i")
+        self.ev("session.said", "iconed", text="First line of the feed.")
+        self.ev("session.said", "maps", text="First line of the feed.")
+        self.ev("session.said", "maps-x", text="First line of the feed.")
+        self.settle()
+        ready = {"until": "!!document.querySelector('main .head h2') && !!document.querySelector('form.composer')", "ms": 8000}
+        for width in (390, 320):
+            for name, busy in (("maps-x", True), ("maps", False), (long, False), ("iconed", False)):
+                with self.subTest(width=width, session=name[:12]):
+                    local = {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}}
+                    go = {"go": f"http://127.0.0.1:{self.port}/#/s/{name}", "look": None, "init": self.AS_APP}
+                    run = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"}, local, go, ready, {"sleep": 600},
+                                    {"eval": "document.querySelector('main > .feed').scrollTop = 0"}, {"sleep": 200},
+                                    {"eval": self.HEAD_ROW}, {"touch": False})
+                    r = json.loads(run[-2]["eval"])
+                    actions = r["stop"] if busy else r["lupa"]
+                    self.assertIsNotNone(actions, r)
+                    self.assertIsNone(r["lupa"] if busy else r["stop"], r)   # the magnifier or "Stop": never both
+                    self.assertEqual([actions[2] - actions[0], actions[3] - actions[1]], [88, 44], r)
+                    self.assertEqual(r["more"][2], width - 12, r)           # the actions end at the right edge less 12
+                    self.assertEqual(r["more"][1], actions[1], r)           # "More" is in the capsule
+                    self.assertEqual(r["back"][1], actions[1], r)           # one row: the capsules hang from the same top
+                    self.assertGreaterEqual(actions[0] - r["name"][2], 4, r)
+                    self.assertGreaterEqual(r["name"][0] - r["back"][2], 4, r)
+                    if busy:   # the words stay for a screen reader (font-size 0 hides them, not the node)
+                        self.assertTrue(r["said"][0] and r["said"][1], r)
+                    self.assertEqual(r["status"], "rgba(0, 0, 0, 0.55)", r)   # the status is the secondary grey whatever it says, "working" too (the layout)
+                    self.assertEqual(r["pad"], "50px" if name == "iconed" else "16px", r)   # the avatar's room only with an avatar
+                    self.assertEqual(r["av"], name == "iconed", r)
+                    self.assertGreaterEqual(r["first"][1], r["head"][3], r)   # the first message is under the head, whatever its height
+                    if name == long:
+                        self.assertGreater(r["head"][3], 80, r)               # this one did make the head taller
+
+    BOTTOM = ("JSON.stringify((() => { const q = (s) => document.querySelector(s), box = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); };"
+              " const feed = q('main > .feed'), rows = [...feed.querySelectorAll('.feed-inner > *')].filter((n) => n.getBoundingClientRect().height > 0);"
+              " const dock = q('main > .dock'), card = q('form.composer'), cap = q('.clean-queue'), jump = q('main > .btn.jumpnew'), cs = getComputedStyle(dock);"
+              " return { h: innerHeight, feed: box(feed), card: box(card), last: box(rows[rows.length - 1]), queue: cap && box(cap), jump: jump && box(jump),"
+              " gap: Math.round(feed.scrollHeight - feed.scrollTop - feed.clientHeight), dockBg: cs.backgroundColor + ' ' + cs.backgroundImage,"
+              " fade: getComputedStyle(dock, '::before').content, taps: cs.pointerEvents,"
+              " tab: (() => { const t = q('.dock .status > .stat-left'); return t && getComputedStyle(t).display !== 'none' && t.offsetHeight ? box(t) : null; })() }; })())")
+
+    def test_in_the_phone_app_the_feed_runs_under_the_field_and_ends_above_it_with_the_queue_a_taller_field_and_the_keyboard(self):
+        # the owner's layout: the field and the queue capsule lie straight on the feed — no backing of the dock, no fade, the feed is the
+        # window's whole height; the last message ends above the field and the queue capsule (the feed's room at the bottom is what they
+        # cover, measured): with the field taking more lines, with the keyboard up (a shorter window), and "To the latest" and the stuck-to-the-end
+        # feed are above the field too
+        self.ev("session.requested", "tall-feed", session_id="s-f", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "tall-feed", session_id="s-f")
+        self.ev("turn.started", "tall-feed", marker=None, prompt_head="long")
+        for i in range(40):
+            self.ev("session.said", "tall-feed", text=f"Message {i}.\n\nA second paragraph of it, long enough to take a line or two on a phone.")
+        self.ev("message.received", None, to="tall-feed", text="in queue 1", channel="web", owner=True)
+        self.ev("message.received", None, to="tall-feed", text="in queue 2", channel="web", owner=True)
+        self.settle()
+        queued = ("(() => { const {S, render} = window.__m; const ids = S.snap.timelines['tall-feed'].filter((i) => i.kind === 'in').map((i) => i.id); "
+                  "ids.forEach((id) => { S.snap.messages[id] = {...S.snap.messages[id], state: 'queued', removable: true}; }); render(); return ids.length; })()")
+        grow = ("(() => { const t = document.querySelector('form.composer textarea'); t.focus(); t.value = 'one\\ntwo\\nthree\\nfour\\nfive\\nsix';"
+                " t.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()")
+        jump = ("(() => { const b = document.createElement('button'); b.className = 'btn jumpnew'; b.textContent = 'x';"
+                " document.querySelector('main > .feed').after(b); return 1; })()")
+        ready = {"until": "document.querySelectorAll('main > .feed .row').length > 10 && !!document.querySelector('form.composer')", "ms": 10000}
+        go = {"go": f"http://127.0.0.1:{self.port}/#/s/tall-feed", "look": None, "init": self.AS_APP}
+        run = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}}, go, ready, {"eval": self.PREP}, {"sleep": 700},
+                        {"eval": self.BOTTOM},                                              # 8: the field alone
+                        {"eval": queued}, {"sleep": 500}, {"eval": self.BOTTOM},           # 11: with the queue capsule
+                        {"eval": grow}, {"sleep": 700}, {"eval": self.BOTTOM},             # 14: a field of six lines
+                        {"size": [390, 441]}, {"sleep": 700}, {"eval": self.BOTTOM},       # 17: the keyboard is up
+                        {"eval": "(document.querySelector('main > .feed').scrollTop = 0, 1)"}, {"eval": jump}, {"sleep": 300},
+                        {"eval": self.BOTTOM}, {"touch": False})                           # 21: read above the end, "To the latest" shown
+        plain, queue, tall, keys, away = (json.loads(run[i]["eval"]) for i in (8, 11, 14, 17, 21))
+        self.assertEqual(plain["dockBg"], "rgba(0, 0, 0, 0) none", plain)               # no backing under the field
+        self.assertEqual(plain["fade"], "none", plain)                                   # and no fade
+        self.assertEqual(plain["taps"], "none", plain)                                   # the dock takes no taps itself
+        self.assertEqual(plain["feed"][3], plain["h"], plain)                            # the feed runs to the window's bottom, under the field
+        self.assertGreater(plain["feed"][3], plain["card"][1], plain)
+        self.assertLessEqual(plain["last"][3], plain["card"][1], plain)                  # the last message is above the field
+        self.assertLessEqual(plain["gap"], 2, plain)
+        self.assertIsNotNone(queue["queue"], queue)
+        self.assertLessEqual(queue["last"][3], queue["queue"][1], queue)                 # above the queue capsule
+        self.assertLessEqual(queue["gap"], 2, queue)                                     # the capsule came up: the feed is still at its end
+        self.assertGreater(tall["card"][3] - tall["card"][1], plain["card"][3] - plain["card"][1] + 40, tall)   # the field did grow
+        self.assertLessEqual(tall["last"][3], min(tall["card"][1], tall["queue"][1]), tall)
+        self.assertLessEqual(tall["gap"], 2, tall)
+        # the field in use brings the status tab over the card: the queue capsule stands over the tab, not behind it
+        self.assertIsNotNone(tall["tab"], tall)
+        self.assertLessEqual(tall["queue"][3], tall["tab"][1], tall)
+        self.assertLessEqual(tall["last"][3], tall["tab"][1], tall)
+        self.assertEqual(keys["h"], 441, keys)
+        self.assertLessEqual(keys["last"][3], min(keys["card"][1], keys["queue"][1]), keys)
+        self.assertLessEqual(keys["gap"], 2, keys)
+        self.assertGreaterEqual(away["gap"], 100, away)                                  # scrolled up: not stuck to the end
+        self.assertLessEqual(away["jump"][3], min(away["card"][1], away["queue"][1]), away)   # "To the latest" is above the field and the capsule
+
     # a window that takes the way to its list of hubs from the page says so after the app's mark: "AgentsHubSwitch/1"
     AS_APP_SWITCH = AS_APP.replace("(iOS)", "(iOS) AgentsHubSwitch/1")
     # what the list's top shows: the classes the css reads, the field, its row, the tabs, "Cancel", the hub's name row (a stub of the
@@ -30009,24 +30166,24 @@ class CleanTheme(PageInChrome):
             "clean", self.AS_APP_SWITCH, st, self.pull(56, hold=True), st, {"lift": 1}, {"until": "document.documentElement.classList.contains('find-pulled')", "ms": 3000}, st,
             {"tap": "#filter"}, {"sleep": 400}, st, {"tap": ".find-cancel"}, {"sleep": 400}, st, self.pull(30), {"sleep": 400}, st)[:6]
         self.assertEqual((rest["open"], rest["pulled"], rest["field"], rest["row"], rest["cancel"]), (False, False, False, 0, False), rest)
-        self.assertTrue(all(w > 0 for w in rest["tabs"]), rest)   # the chips of the list head, each as wide as its word
-        self.assertEqual(rest["head"], 48, rest)
+        self.assertGreaterEqual(min(rest["tabs"]), 40, f"the options of the glass capsule are not their word with 14 at each side: {rest}")
+        self.assertEqual(rest["head"], 56, rest)   # the hub's row: 12 to the 44 (the panel's 4 and 8), 4 under it; the layout's 52 centred on it
         # under the finger: the field is in, partly, and the list went down by as much as the row grew
         self.assertTrue(mid["field"] and 0 < mid["row"] < 44, mid)
-        self.assertEqual(mid["list"] - rest["list"], mid["row"], mid)
+        self.assertAlmostEqual(mid["list"] - rest["list"], mid["row"], delta=1, msg=mid)   # the list's top and the row are each rounded: a pixel apart at most
         self.assertFalse(mid["pulled"], "the field is not 'in' while the finger is down")
         # let go past half: it stays, its row whole, the tabs under it, the list down by the row; nothing opened
         self.assertEqual((stays["pulled"], stays["open"], stays["field"], stays["row"], stays["cancel"]), (True, False, True, 44, False), stays)
         self.assertEqual(stays["list"] - rest["list"], 44, stays)
-        self.assertEqual(stays["head"], 48, "the hub's name row stays while the field only waits")
-        self.assertEqual(stays["tabs"], rest["tabs"], stays)
+        self.assertEqual(stays["head"], 56, "the hub's name row stays while the field only waits")
+        self.assertEqual(stays["tabs"], rest["tabs"], stays)   # the capsule's options stay as they were
         # the tap opens: the focus is in, "Cancel" is there, the hub's name row is gone and the tabs stay
         self.assertEqual((opened["open"], opened["focused"], opened["cancel"], opened["field"], opened["head"]), (True, True, True, True, 0), opened)
-        self.assertEqual(opened["list"] - rest["list"], 44 - 48, opened)
+        self.assertEqual(opened["list"] - rest["list"], 44 - 56, opened)
         self.assertEqual(opened["tabs"], rest["tabs"], opened)
         # "Cancel": all as at rest
         self.assertEqual((cancelled["open"], cancelled["pulled"], cancelled["field"], cancelled["row"], cancelled["cancel"], cancelled["head"], cancelled["focused"]),
-                         (False, False, False, 0, False, 48, False), cancelled)
+                         (False, False, False, 0, False, 56, False), cancelled)
         self.assertEqual(cancelled["list"], rest["list"])
         # short of half: back at rest
         self.assertEqual((short["pulled"], short["field"], short["row"], short["list"]), (False, False, 0, rest["list"]), short)
@@ -30524,13 +30681,16 @@ class CleanTheme(PageInChrome):
         self.assertTrue(rest["dot"], "the red zone shows on «+» while the tab is away")
         self.assertIsNotNone(rest["mic"], rest)
         self.assertLessEqual(rest["text"][0] + rest["text"][2], rest["mic"][0] - 8, "the placeholder ends before the mic")
-        self.assertEqual(rest["feed"], "32px", "no air kept for a tab that is not there")
+        # the feed's room at the bottom is what the dock covers, measured (the card, the home bar's band, the queue capsule if any) and 8 of air:
+        # no 24 kept for a tab that is not there
+        self.assertTrue(68 <= float(rest["feed"][:-2]) <= 112, rest["feed"])
         self.assertFalse(focus["rest"], focus)
         self.assertGreater(focus["card"][3], 90, focus)
         self.assertIsNotNone(focus["tab"], focus)
         self.assertIsNotNone(focus["model"], focus)
         self.assertFalse(focus["dot"], "the tab shows the percent itself")
-        self.assertEqual(focus["feed"], "56px", focus)
+        # the feed ends above the tab as well (it sticks out over the card): the room is the card with its tab, measured, and 8 of air
+        self.assertTrue(160 <= float(focus["feed"][:-2]) <= 176, focus)
         self.assertNotEqual(rest["label"], focus["label"], "while the dot shows, «+» says the conversation is near its limit")
         self.assertIn(focus["label"], rest["label"])
         self.assertEqual(focus["plus"], rest["plus"], "«+» stays where it was: the card grows, it is not replaced")
@@ -30686,7 +30846,8 @@ class CleanTheme(PageInChrome):
                " inset: Math.round(r.left - [...document.querySelectorAll('.search-row > .search, .active-bar')].find((e) => e.checkVisibility())"
                ".getBoundingClientRect().left) } : null,"
                " name: n ? { cut: getComputedStyle(n).textOverflow, wrap: getComputedStyle(n).whiteSpace, whole: n.scrollWidth <= n.clientWidth + 1,"
-               " lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)) > 1 } : null,"
+               " lines: (() => { const tops = new Set(); for (const t of n.childNodes) if (t.nodeType === 3 && t.textContent.trim()) { const r = document.createRange(); r.selectNodeContents(t);"
+               " for (const q of r.getClientRects()) tops.add(Math.round(q.top)); } return tops.size > 1; })() } : null,"
                " under: !!sub && sub.getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 1 && !!sub.querySelector('.pill'),"
                " chips: !h || !h.querySelector('.chips') ? null : h.querySelector(':scope > .chips') ? 'beside'"
                " : getComputedStyle(h.querySelector('.chips')).display === 'none' ? 'hidden' : 'under',"
@@ -30730,7 +30891,7 @@ class CleanTheme(PageInChrome):
                                            ".getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()])"})
                 got = json.loads(steps[-4]["eval"])
                 self.assertEqual(got["button"], {"text": "Home hub▾", "label": "Switch hub, Home hub", "tall": True, "shown": True,
-                                                 "inset": 0}, got)   # in line with the row under it (the search field, or Clean's track with its magnifier)
+                                                 "inset": -3 if theme == "clean" else 0}, got)   # in line with the row under it (Clean: its track's plate, the options 3 in from its edge)
                 sent, rect = json.loads(steps[-1]["eval"])
                 self.assertEqual(len(sent), 1, sent)
                 box = json.loads(sent[0])
@@ -30765,7 +30926,7 @@ class CleanTheme(PageInChrome):
                 tops[what] = json.loads(got[-4]["eval"])
         for what in ("one hub, the channel", "two hubs, the channel"):
             tall, top = tops[what]
-            self.assertEqual((tall, top - tops["no channel"][1]), (44, 48), tops)
+            self.assertEqual((tall, top - tops["no channel"][1]), (44, 58), tops)   # the hub's row (56: its 44 centred in the layout's 52) and the 2 the chips' plate takes before the tabs
 
     # the list's head in the app (the layout, variant C): "Hub ▾" and ☰ in the first row; in the second the "All | Now" chips and the
     # limits at its right end. The probe reads both rows' boxes
@@ -30773,13 +30934,13 @@ class CleanTheme(PageInChrome):
             " nm = r('#hub-switch'), m = r('#navmenu'), bar = r('#active-bar'), a = r('#active-bar > button:nth-child(1)'),"
             " n = r('#active-bar > button:nth-child(2)'), top = r('#hub-switch-row'), list = r('#list'),"
             " paint = (v) => { const e = document.createElement('i'); e.style.color = v; document.body.append(e);"
-            " const c = getComputedStyle(e).color; e.remove(); return c; }, ink = paint('var(--c-t1)'), sec = paint('var(--c-t2)'),"
+            " const c = getComputedStyle(e).color; e.remove(); return c; }, ink = paint('var(--c-t1)'), fill = paint('var(--c-fill)'),"
             " shown = [...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0),"
             " box = shown.map((s) => s.getBoundingClientRect()), last = box[box.length - 1];"
             " return { rows: nm.bottom <= bar.top + 1 && m.bottom <= bar.top + 1, menu: m.right <= innerWidth && m.top < bar.top,"
             " chips: [Math.round(a.height), Math.round(n.height), Math.round(n.left - a.right), Math.round(a.left - bar.left)],"
-            " ink: getComputedStyle(q('#active-bar > button:nth-child(1)')).backgroundColor === ink,"
-            " plain: getComputedStyle(q('#active-bar > button:nth-child(2)')).backgroundColor !== ink,"
+            " fill: getComputedStyle(q('#active-bar > button:nth-child(1)')).backgroundColor === fill,"
+            " plain: getComputedStyle(q('#active-bar > button:nth-child(2)')).backgroundColor !== fill,"
             " track: getComputedStyle(q('#active-bar')).backgroundColor === 'rgba(0, 0, 0, 0)',"
             " limits: shown.map((s) => s.dataset.win), inrow: box.every((b) => b.top >= bar.top - 1 && b.bottom <= bar.bottom + 1),"
             " beside: box.length === 0 || box[0].left >= n.right + 7.5, edge: !last || last.right <= bar.right + 1 && last.right >= bar.right - 1,"
@@ -30788,7 +30949,7 @@ class CleanTheme(PageInChrome):
             " cut: q('#hub-switch .nm').scrollWidth > q('#hub-switch .nm').clientWidth,"
             " height: Math.round(list.top - top.top),"
             " type: [q('#active-bar > button:nth-child(1)'), q('#hub-switch-end .limpct')].map((e) => Math.round(parseFloat(getComputedStyle(e).fontSize) * 10) / 10),"
-            " burger: [Math.round(q('#navmenu .icon').getBoundingClientRect().width), getComputedStyle(q('#navmenu')).color === sec] }; })())")
+            " burger: [Math.round(q('#navmenu .icon').getBoundingClientRect().width), getComputedStyle(q('#navmenu')).color === ink] }; })())")
 
     def head_run(self, width, script, *steps, scale=None):
         """The list of the app with the channel at `width`, 741 high: the answer of HEAD after the steps, and the answers of the steps' evals."""
@@ -30803,22 +30964,38 @@ class CleanTheme(PageInChrome):
 
     def test_in_the_phone_app_the_list_head_is_the_name_and_menu_over_the_chips_and_the_limits(self):
         # the owner's variant C (10.12, "only do not change the fonts"): the first row is "Hub ▾" and ☰, the second the chips —
-        # "All" filled with the text color, "Now" with the fill, 34 high and 8 apart, sides 14, no track — and the limits
-        # at its right end, 13.5 (the layout is drawn at the text step 1.2; at the default step the sizes follow the ratio); ☰ is 18 by 16 in the second-level gray (the designer's check, 10.12); the list starts 94 under
-        # the first row's top (the 48 and the 38 under it with its 8: the pills' 34 and 2 above and under). One hub and two are the
-        # same to the page (the app asks the number of hubs itself); the footer keeps no limits
+        # "All" filled with the fill, "Now" plain, 34 high and side by side on the glass capsule (the layout's "All | Now", the
+        # liquid glass; the bar itself paints nothing) — and the limits at its right end, 13.5 (the layout is drawn at the text
+        # step 1.2; at the default step the sizes follow the ratio); ☰ is the glass disc, 24, in the text color; the list starts 102
+        # under the first row's top (the 52 of the row and the 10 over the chips, 34, 2 under). One hub and two are the same to
+        # the page (the app asks the number of hubs itself); the footer keeps no limits
         hour, days = time.time() + 3600, time.time() + 3 * 86400
         self.ev("account.limits", None, status="allowed",
                 windows={"five_hour": {"used": 0.48, "resets": hour}, "seven_day": {"used": 0.83, "resets": days}})
         for what, script in (("one hub", " window.__hubAppHubs = 1;"), ("two hubs", " window.__hubAppHubs = 2;")):
             with self.subTest(case=what):
                 got = self.head_run(390, script, scale=1.2)[0]
-                self.assertEqual(got, {"rows": True, "menu": True, "chips": [34, 34, 8, 0], "ink": True, "plain": True, "track": True,
+                self.assertEqual(got, {"rows": True, "menu": True, "chips": [34, 34, 0, 0], "fill": True, "plain": True, "track": True,
                                        "limits": ["five_hour", "seven_day"], "inrow": True, "beside": True, "edge": True, "foot": 0,
-                                       "apart": True, "cut": False, "height": 94, "type": [15.7, 13.5], "burger": [24, True]})
+                                       "apart": True, "cut": False, "height": 102, "type": [15.7, 13.5], "burger": [24, True]})
         # the default step 1.0667: the same layout one ratio smaller (the pills 34 / 1.125, the text 14 and 12, no bigger font)
         got = self.head_run(390, "", scale=1.0667)[0]
-        self.assertEqual((got["chips"], got["type"], got["height"], got["limits"]), ([30, 30, 8, 0], [14, 12], 90, ["five_hour", "seven_day"]), got)
+        self.assertEqual((got["chips"], got["type"], got["height"], got["limits"]), ([30, 30, 0, 0], [14, 12], 98, ["five_hour", "seven_day"]), got)
+
+    def test_in_the_phone_app_the_chips_plate_takes_its_top_and_bottom_from_both_chips(self):
+        # the plate under "All | Now" is anchored to the two chips: a second chip taller than the first (a longer word, a wrapped one)
+        # is inside it, not cut off at the first chip's edge
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.48, "resets": time.time() + 3600}, "seven_day": {"used": 0.83, "resets": time.time() + 3 * 86400}})
+        taller = ("(() => { const s = document.createElement('style'); s.textContent = '#active-bar > button:nth-child(2) { height: 46px !important; }';"
+                  " document.head.append(s); return 'null'; })()")
+        probe = ("(() => { const b = document.getElementById('active-bar'), p = getComputedStyle(b, '::after'), r = b.getBoundingClientRect(),"
+                 " k = [...b.querySelectorAll(':scope > button')].map((x) => x.getBoundingClientRect());"
+                 " const top = Math.min(k[0].top, k[1].top), bottom = Math.max(k[0].bottom, k[1].bottom);"
+                 " return JSON.stringify({ taller: k[1].height > k[0].height + 8, top: Math.round(r.top + parseFloat(p.top) - (top - 3)),"
+                 " bottom: Math.round(r.top + parseFloat(p.top) + parseFloat(p.height) - (bottom + 3)) }); })()")
+        got = self.head_run(390, " window.__hubAppHubs = 2;", {"eval": taller}, {"sleep": 300}, {"eval": probe}, scale=1.2)[1][1]
+        self.assertEqual(got, {"taller": True, "top": 0, "bottom": 0}, got)
 
     def test_in_a_narrow_list_head_the_freest_window_goes_first_and_the_last_keeps_its_short_label(self):
         # the owner's rule for 320 (the layout 1094:49706, 1094:49817, 1094:49901): the chips keep their width, the limits line
@@ -30841,8 +31018,8 @@ class CleanTheme(PageInChrome):
         labels = ("JSON.stringify([...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0)"
                   ".map((s) => { const l = s.querySelector('.limname'); return [l.offsetWidth > 0 ? l.textContent : '', s.querySelector('.limpct').offsetWidth > 0]; }))")
         # (the core keeps a window it was once told of, so every case has all three)
-        base = {"rows": True, "menu": True, "chips": [34, 34, 8, 0], "ink": True, "plain": True, "track": True, "inrow": True,
-                "beside": True, "edge": True, "foot": 0, "apart": True, "height": 94, "burger": [24, True]}
+        base = {"rows": True, "menu": True, "chips": [34, 34, 0, 0], "fill": True, "plain": True, "track": True, "inrow": True,
+                "beside": True, "edge": True, "foot": 0, "apart": True, "height": 102, "burger": [24, True]}
         cases = (("two windows", "", 1.2, {"five_hour": 0.3, "seven_day": 0.81, "seven_day_opus": 0.2},
                   dict(base, limits=["seven_day"], cut=False), [[wk, True]]),
                  ("the busiest is the week at 100%, a long name", long, 1.2, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
@@ -30850,7 +31027,7 @@ class CleanTheme(PageInChrome):
                  ("equal shares: the week stays", "", 1.2, {"five_hour": 0.5, "seven_day": 0.5, "seven_day_opus": 0.0},
                   dict(base, limits=["seven_day"], cut=False), [[wk, True]]),
                  ("the text 133%: still one window, its percent kept", long, 1.3333, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
-                  dict(base, limits=["seven_day"], cut=True, chips=[38, 38, 8, 0], height=98), None))   # the pills grow with the step
+                  dict(base, limits=["seven_day"], cut=True, chips=[38, 38, 0, 0], height=106), None))   # the pills grow with the step
         for what, name, scale, used, want, shown in cases:
             with self.subTest(case=what):
                 self.ev("account.limits", None, status="allowed",
@@ -31042,8 +31219,8 @@ class CleanTheme(PageInChrome):
                  " shown = [...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0).map((s) => s.getBoundingClientRect());"
                  " const hi = Math.max(...shown.map((s) => s.right));"
                  " return { rtl: getComputedStyle(document.getElementById('hub-switch-row')).direction === 'rtl',"
-                 " menu: Math.abs(m.left - row.left - 10) <= 1, name: nm.right <= row.right + 1 && nm.left >= m.right,"
-                 " chips: Math.abs(a.right - bar.right) <= 1 && n.right <= a.left - 7.5, limits: hi <= n.left - 7.5 && shown.length > 0 }; })())")
+                 " menu: Math.abs(m.left - row.left - 16) <= 1, name: nm.right <= row.right + 1 && nm.left >= m.right,"
+                 " chips: Math.abs(a.right - bar.right) <= 1 && n.right <= a.left + 1, limits: hi <= n.left - 7.5 && shown.length > 0 }; })())")
         chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
         got = self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},
                         {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
@@ -32324,6 +32501,27 @@ class CleanTheme(PageInChrome):
         self.assertLessEqual(abs(early["right"] - late["right"]), 1, (early, late))   # the live line ends where the plate did
         self.assertFalse(late["plate"], "the plates left in the page after the first snapshot")
 
+    def test_in_the_phone_app_the_early_chips_row_is_no_plate_and_the_chips_are_the_live_size_in_both_themes(self):
+        # the early track of the hub-switching app is the live row drawn early: the glass of the capsules belongs to the live plate, so
+        # the track has no fill, blur or shadow (a flat white bar for a few hundred ms otherwise), and its chips are as wide as the live ones
+        probe = ("JSON.stringify((() => { const b = document.querySelector('.active-bar'), cs = getComputedStyle(b),"
+                 " k = [...b.querySelectorAll(':scope > button')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.x * 10) / 10, Math.round(r.width * 10) / 10]; });"
+                 " return { early: b.classList.contains('sk-tabs'), bg: cs.backgroundColor, img: cs.backgroundImage, blur: cs.backdropFilter, shadow: cs.boxShadow, chips: k }; })())")
+        ua = "{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS) AgentsHubSwitch/1';" \
+             " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }; " + self.CHAN
+        for theme in ("core:clean-light", "core:clean-dark"):
+            with self.sk_stream_held():
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": theme})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": ua},
+                                {"until": "!!document.querySelector('.sk-tabs')", "ms": 8000}, {"sleep": 450}, {"eval": probe},
+                                {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 15000}, {"sleep": 700},
+                                {"eval": probe}, {"touch": False})
+            early, late = json.loads(got[7]["eval"]), json.loads(got[-2]["eval"])
+            self.assertTrue(early["early"] and not late["early"], (theme, early, late))
+            self.assertEqual((early["bg"], early["img"], early["blur"], early["shadow"]), ("rgba(0, 0, 0, 0)", "none", "none", "none"), (theme, early))
+            self.assertEqual(early["chips"], late["chips"], (theme, early, late))   # the same x and width, not 3 px narrower
+
     def test_the_phone_list_shows_plates_after_300_ms_and_swaps_to_the_rows_without_a_shift(self):
         # until the first snapshot the list is plates (a heading, rows 64 high, the limits), not an
         # empty list; nothing before 300 ms; one band moves over them; the rows then take the place the plates stood in, nothing moves
@@ -32407,8 +32605,10 @@ class CleanTheme(PageInChrome):
                             {"eval": "[...document.querySelectorAll('#active-bar .c-n')].map((n) => n.textContent)"}, {"touch": False})
         early, live, numbers = got[-6]["eval"], got[-3]["eval"], got[-2]["eval"]
         self.assertEqual(len(numbers), 2, "the counts are not on the real track")
-        for e, l in zip(early, live):
-            self.assertLessEqual(abs(e[0] - l[0]), 4, (early, live))     # the word stands where it will stand, to a digit's width
+        for i, (e, l) in enumerate(zip(early, live)):
+            # the word stands where it will stand, to a digit's width (the glass capsule is as wide as its words: the early room has to be the
+            # live one's, or the second word steps aside with the first one's badge)
+            self.assertLessEqual(abs(e[0] - l[0]), 4, (early, live))
 
     def test_the_phone_list_plates_stand_still_under_reduce_motion(self):
         with self.sk_stream_held():

@@ -6,6 +6,12 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-11
+- Clean in the phone app: liquid glass. What floats over the content is a glass capsule of one material (the backdrop blurred, a
+  lit top edge, no rim and no shadow): ☰, the "All | Now" chips, the three capsules of a chat's header (back, the name with its status
+  under it, the magnifier with More), the folded "In queue" row and the message field. The header lies over the feed, which
+  scrolls under it through a fade of the feed's own color; the field and the queue lie straight on the feed, which runs under
+  them. While the agent works, "Stop" takes the magnifier's place in the header (the chat's search is back when the turn ends). With the system's
+  "Reduce transparency" the fills are solid and there is no blur. A browser and Classic keep their look. Nothing to enable: update the hub and reload the page — thanks: @kalimullin (PR #135)
 - The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
   chips under it. The list is headed by one row: the hub's name with ▾ (it opens the app's menu of hubs and "Add a hub", with
   one hub too), the account's limits and the ☰, whose menu opens as a sheet from below with "Settings" last; the app's own
