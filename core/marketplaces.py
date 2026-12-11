@@ -707,8 +707,9 @@ def _unattended(rec, what, name, source, ref, e, src):
     the commit — another repo connected under the catalog's name, or the same one read by another ref, may pin
     someone else's commit, say the head of a pull request, which GitHub serves by its sha), from the very source and
     subdir the entry has now (src: an entry moved to another repo or folder is new code from elsewhere), not bound to it
-    later (`bound`: it may stand on its author's head), not installed despite a revocation, and not to a lower version
-    (a rollback). A core module, an install from before catalogs or from before `market_source` and `market_ref` were
+    later (`bound`: it may stand on its author's head), not installed despite a revocation, and for a skill set entry
+    not to a lower version of the entry (a rollback; a plugin's version is its manifest's, which only its code says —
+    mpinstall._held compares it after the download: an entry's `version` may lag behind its manifest). A core module, an install from before catalogs or from before `market_source` and `market_ref` were
     written, one the core moved to the other official catalog (_retire, _follow) — the owner's word, as without the
     setting (the owner's next "Update" writes them)."""
     return what in ("plugin", "skillset") and bool(rec) and rec.get("market") == name and not rec.get("bound") \
@@ -716,7 +717,7 @@ def _unattended(rec, what, name, source, ref, e, src):
         and "market_ref" in rec and (rec["market_ref"] or None) == (ref or None) \
         and not rec.get("revoked") and same(_installed_url(rec.get("source")), src["url"]) \
         and (rec.get("subdir") or None) == src.get("subdir") \
-        and version_order(e.get("version"), rec.get("version")) != -1
+        and (e["type"] != "skillset" or version_order(e.get("version"), rec.get("version")) != -1)
 
 
 def _auto_install(state_dir, cfg_path, name, e, what, key, rec, commit, restart, events):

@@ -1030,6 +1030,22 @@ class AutoUpdate(Base):
                 self.kept(self.records(), self.auto())
         self.each_shape(check)
 
+    def test_on_an_entry_version_lagging_behind_the_manifest_every_shape_of_a_plugin_is_updated(self):
+        """A catalog entry's `version` may stay lower than its manifest's (_newer): the installed manifest says 1.1.0,
+        the entry 1.0.0; a newer manifest, 1.2.0, under the same entry version is installed by the pass — the
+        manifests are compared, not the entry with the manifest."""
+        def check(shape):
+            self.installed_shape(shape, "1.1.0", entry="1.0.0")
+            self.shaped(shape, "1.2.0", "newer", 1_700_100_000, entry="1.0.0")
+            text = self.auto()
+            self.assertIn("updated by itself: owl@shop", text)
+            self.assertNotIn("can be updated", text)
+            self.assertIn("newer", self.owl_code())
+            ext, sets = self.records()
+            self.assertEqual({r["version"] for r in [ext, *sets] if r}, {"1.2.0"})
+            self.assertEqual(self.started, [["ext:shop:owl"]] if shape == "process" else [])
+        self.each_shape(check)
+
 
 if __name__ == "__main__":
     unittest.main()
