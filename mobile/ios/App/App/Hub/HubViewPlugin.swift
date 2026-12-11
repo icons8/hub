@@ -320,7 +320,10 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     private func hello(_ call: CAPPluginCall, _ e: Live, beside: Bool) {
         guard let client = e.client else { return }
         e.retry = nil
-        if beside { startPage(e) }   // the page from the phone at once; the open call is answered when the hello is in
+        if beside {   // the page from the phone at once; the open call is answered when the hello is in
+            client.warm(files: false, count: 3)   // its first requests to the hub find connections ready, as after a hello
+            startPage(e)
+        }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let answer: Hello.Answer
             do {

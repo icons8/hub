@@ -785,6 +785,28 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         lost.remove(ObjectIdentifier(webView))   // a page is there
+        // the hub as last seen (appcache.js) is drawn by the page's own script, long before its load — which waits for
+        // every picture and icon through the channel: the loading screen goes as soon as the page has drawn it
+        if webView === web, loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
+            keptShown(since: Date())
+        }
+    }
+
+    /// How long the page's kept screen is looked for before its load (then the load decides).
+    static let keptFor: TimeInterval = 15
+
+    private func keptShown(since: Date) {
+        guard loading.stage == .loading, Date().timeIntervalSince(since) < Self.keptFor else { return }
+        web.evaluateJavaScript("document.documentElement.classList.contains('from-cache')") { [weak self] v, _ in
+            guard let self, self.loading.stage == .loading else { return }
+            if v as? Bool == true {
+                NSLog("HubTiming kept screen %d ms", Int(Date().timeIntervalSince(since) * 1000))
+                self.loading.ready()
+                self.refreshEdge()
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.keptShown(since: since) }
+            }
+        }
     }
 
     private func bringBack(_ w: WKWebView) {

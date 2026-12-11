@@ -432,6 +432,23 @@ class HubWindow(
 
         // the page is there when its own document finished with its styles in (not a page the proxy answered with an
         // error, not a blank one): the loading screen goes
+        // the hub as last seen (appcache.js) is drawn by the page's own script, long before its load event — which waits
+        // for every picture and icon through the channel: the loading screen goes as soon as the page has drawn it
+        override fun onPageCommitVisible(view: WebView, url: String) {
+            if (origin(url) == origin(hub.web) && loading.stage == LoadingView.Stage.LOADING) keptShown(view, SystemClock.elapsedRealtime())
+        }
+
+        private fun keptShown(view: WebView, since: Long) {
+            if (loading.stage != LoadingView.Stage.LOADING || SystemClock.elapsedRealtime() - since > KEPT_FOR) return
+            view.evaluateJavascript("document.documentElement.classList.contains('from-cache')") { v ->
+                if (loading.stage != LoadingView.Stage.LOADING) return@evaluateJavascript
+                if (v == "true") {
+                    Log.i(TAG, "kept screen in ${SystemClock.elapsedRealtime() - since} ms")
+                    loading.ready()
+                } else view.postDelayed({ keptShown(view, since) }, 150)
+            }
+        }
+
         override fun onPageFinished(view: WebView, url: String) {
             if (origin(url) != origin(hub.web)) {
                 // a hub by address: its sign-in page is another origin (Cloudflare Access): the window shows it
@@ -619,6 +636,7 @@ class HubWindow(
         const val ADD = 1000
         const val SWITCHER_DP = 32   // the strip of a phone with several hubs: a line, the whole width is the touch
         const val STATE_FOR = 45_000L   // ms the hub's first state may take after its page (megabytes on a big hub)
+        const val KEPT_FOR = 15_000L    // ms the page's kept screen is looked for before its load (then the load decides)
         // the page's own mark of its first state (as the iOS window's): "ok" — its stream brought the snapshot (the
         // mark goes on in the step that draws the list); "cached" — the hub as last seen, drawn from the page's own store
         // while the stream is on its way (appcache.js: the page says it is connecting); "old" — a page without the mark
