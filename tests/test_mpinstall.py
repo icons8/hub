@@ -761,6 +761,50 @@ class AutoUpdate(Base):
         marketplaces.add(self.hub.state, self.hub.cfg_path, other.bare)
         self.left(before, self.auto(), "register")
 
+    def test_on_another_repo_under_the_catalogs_name_pinning_the_same_outside_repo_is_left_to_the_owner(self):
+        """The catalog picks the commit: another repo connected as "shop" may name the very GitHub repo of the install
+        and pin someone else's commit there (GitHub serves a pull request's head by its sha). The url and folder match,
+        the catalog does not — the owner decides."""
+        gh = "https://github.com/author/owl.git"
+        code = Catalog(self, cat(), {"hub-plugin.json": OWL, "main.js": "// v1\n"})
+        real = marketplace.fetch_code
+
+        def fetch_code(store, src, **kw):                                     # the GitHub repo is a local one here
+            return real(store, {**src, "url": code.bare} if src["url"] == gh else src, **kw)
+
+        def pinned(sha):
+            return cat({"name": "owl", "source": {"github": "author/owl", "sha": sha}, "version": "1.0.0"})
+        with mock.patch.object(marketplace, "fetch_code", fetch_code):
+            self.src.commit(pinned(git(code.src.work, "rev-parse", "HEAD")))
+            marketplaces.update(self.hub.state, self.hub.cfg_path, "shop")
+            self.install()
+            before = self.hub.cfg()["extensions"]["author:owl"]
+            theirs = code.commit(files={"main.js": "// someone else's pull request\n"})
+            other = Catalog(self, pinned(theirs))
+            marketplaces.remove(self.hub.state, self.hub.cfg_path, "shop")
+            marketplaces.add(self.hub.state, self.hub.cfg_path, other.bare)
+            text = self.auto()
+        self.assertIn("can be updated: owl@shop", text)
+        self.assertNotIn("updated by itself", text)
+        self.assertEqual(self.hub.cfg()["extensions"]["author:owl"], before)
+        with open(os.path.join(before["path"], "main.js")) as f:
+            self.assertIn("v1", f.read())
+
+    def test_on_an_install_from_before_the_catalogs_source_was_recorded_waits_for_one_update_by_the_owner(self):
+        """An install written before `market_source` does not say which catalog it came from: the pass only offers it;
+        the owner's "Update" records the catalog, and the next version is installed by the pass."""
+        self.install()
+        with catalog.edit_settings(self.hub.cfg_path) as raw:
+            self.assertEqual(raw["extensions"]["shop:owl"].pop("market_source"), self.src.bare)
+        before = self.ext()
+        self.src.commit(cat(owl()), {"plugins/owl/main.js": "// v2\n"})
+        self.left(before, self.auto(), "register")
+        self.install()
+        self.assertEqual(self.ext()["market_source"], self.src.bare)
+        self.src.commit(cat(owl()), {"plugins/owl/main.js": "// v3\n"})
+        self.assertIn("updated by itself: owl@shop", self.auto())
+        self.assertIn("v3", self.code())
+
     def test_on_an_entry_moved_to_another_folder_is_left_to_the_owner(self):
         self.install()
         before = self.ext()
