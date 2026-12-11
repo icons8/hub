@@ -878,8 +878,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             web.evaluateJavaScript("document.readyState === 'loading' ? 'parsing' : " + Self.stateProbe) { [weak self] v, _ in
                 guard let self, gen == self.againGen else { return }
                 let s = v as? String ?? ""
-                // "cached": the hub as last seen, saying it is connecting while its own stream tries (as at the open)
-                if s == "ok" || s == "old" || s == "cached" {
+                // "cached": the hub as last seen, saying it is connecting while its own stream tries (as at the open);
+                // "signin": the hub's own sign-in form came (a wrong try posts and reloads it) — shown, nothing to wait for
+                if s == "ok" || s == "old" || s == "cached" || s == "signin" {
                     NSLog("HubTiming state again %d ms", Int(Date().timeIntervalSince(since) * 1000))
                     self.againGen += 1
                 }
