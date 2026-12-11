@@ -96,7 +96,8 @@ export function account() {
   if (S.connOk && down) notes.push(down === 1 ? t("web.api.note_browser_down") : t("web.api.note_browsers_down", { count: down }));
   const warn = S.connOk ? (S.snap?.plugins || []).filter((p) => p.warning && !p.disabled).length : 0;
   if (warn) notes.push(t("web.api.note_plugins", { count: warn }));
-  const state = S.connOk === undefined ? "wait" : !S.connOk ? "off" : notes.length ? "warn" : "ok";
+  // the hub as last seen on the phone (appcache.js) is not live while the stream's first snapshot is on its way: "connecting"
+  const state = S.connOk === undefined ? "wait" : !S.connOk ? "off" : S.fromCache ? "wait" : notes.length ? "warn" : "ok";
   b.querySelector(".dot").dataset.s = state;
   const m = $("navmenu")?.querySelector(".dot");
   if (m) m.dataset.s = state;

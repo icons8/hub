@@ -65,6 +65,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   reason (the page, `hub-browser status`: another program answers on the port, give the browser another port in hub.json or
   close that program), no Chrome is started onto the taken port, and a session's call is told the same at once. A remote
   browser's address is judged as before. Nothing to enable: update the hub — thanks: @skalingclouds (PR #131)
+- The Hub app (iPhone and Android) opens a hub at once. Back in the list and into the hub again, or to another hub and
+  back, the hub's page is there as it was (its place, its field) with no "Connecting…" and no loading: the app keeps the
+  windows of the last 3 hubs alive and lets the hidden ones go when the phone is short of memory. Started anew (or after
+  the phone closed the app in the background) the app shows the hub as it was last seen — the list and the last rows of
+  the 5 chats opened last — right away, even with no network, saying it is connecting; the live state and the new rows
+  come over it. What is kept stays in the app's own store of that hub (at most about 1.5 MB of the page and 2 small files
+  of its start) and is deleted when the hub is removed from the app or unpaired on the hub; before, a removed hub's cookies
+  and storage stayed on the phone. A browser keeps nothing. The page part works after updating the hub (`hub restart web`);
+  the app part comes with the app's next store build
 
 ## 2026-12-10
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap

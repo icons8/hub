@@ -34,6 +34,9 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         var pending: CAPPluginCall?
         var retry: (() -> Void)?
         var brought = 0
+        /// the window's refusal ("revoked", a changed key) is said once: the hello, the kept files' ask and the page's own
+        /// requests may all meet it
+        var told = false
         weak var plugin: HubViewPlugin?
         var id: String { window.hub.id }
         var ready: Bool { window.loading.stage == .ready }
@@ -51,7 +54,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         func failed(_ reason: String) {
             DispatchQueue.main.async { [weak self] in
                 guard let self, let p = self.plugin, p.isLive(self) else { return }
-                if reason == "key_changed" { return p.failed(reason, route: self.id) }
+                if reason == "key_changed" { return p.tell(self, "failed", reason) }
                 self.window.loading.failed(reason)
             }
         }
@@ -59,7 +62,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         func revoked() {
             DispatchQueue.main.async { [weak self] in
                 guard let self, let p = self.plugin else { return }
-                p.revoked(route: self.id)
+                p.tell(self, "revoked")
             }
         }
 
@@ -80,6 +83,15 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     private var shown: Live?
 
     fileprivate func isLive(_ e: Live) -> Bool { live[e.id] === e }
+
+    /// A window's refusal to the shell, once per window. On the main thread.
+    fileprivate func tell(_ e: Live, _ event: String, _ reason: String? = nil) {
+        guard !e.told else { return }
+        e.told = true
+        var data: [String: Any] = ["id": e.id]
+        if let reason { data["reason"] = reason }
+        notifyListeners(event, data: data)
+    }
 
     /// Windows alive at once (the one shown and two hidden): each hub's page has a web content process of its own,
     /// some 80–150 MB with a long feed; three keep the app well inside an iPhone's limit while switching between the two
@@ -308,7 +320,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     private func hello(_ call: CAPPluginCall, _ e: Live, beside: Bool) {
         guard let client = e.client else { return }
         e.retry = nil
-        if beside { begin(call, e, updateApp: false) }
+        if beside { startPage(e) }   // the page from the phone at once; the open call is answered when the hello is in
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let answer: Hello.Answer
             do {
@@ -329,9 +341,11 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
                     guard let self else { return }
                     if reason == "key_changed" {   // the list says it (the call answered first: its closing says "closed")
                         self.answer(call, e) { $0.reject(reason, reason) }
-                        return self.failed(reason, route: e.id)
+                        return self.tell(e, "failed", reason)
                     }
-                    guard !beside, self.isLive(e) else { return }   // the page on its way from the phone shows the channel's state
+                    guard self.isLive(e) else { return }
+                    // the page on its way from the phone shows the channel's state itself; the call is answered as opened
+                    if beside { return self.begin(call, e, updateApp: false, started: true) }
                     e.window.loading.failed(reason)
                     e.retry = { [weak self] in
                         e.window.loading.connecting()
@@ -347,23 +361,22 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
                     self.answer(call, e) { $0.reject("hub_old", "hub_old") }   // the list says it
                     guard self.isLive(e) else { return }
                     self.end(e, "hub_old", notify: self.shown === e)
-                    // the page had started from the phone: the call was answered, the list learns it this way
-                    if beside { self.failed("hub_old", route: e.id) }
                 case .revoked:
                     self.answer(call, e) { $0.reject("revoked", "revoked") }
-                    self.revoked(route: e.id)
+                    self.tell(e, "revoked")
                 case .ok(_, _, let updateApp):
                     guard self.isLive(e) else { return }
-                    if !beside { self.begin(call, e, updateApp: updateApp) }
+                    self.begin(call, e, updateApp: updateApp, started: beside)
                     if updateApp { Toast.show(NSLocalizedString("update_app", tableName: "HubStrings", comment: ""), in: e.window.view) }
                 }
             }
         }
     }
 
-    /// The page starts: the open call is answered (its ports — the same origins next time, the WebView's cache stays).
-    private func begin(_ call: CAPPluginCall, _ e: Live, updateApp: Bool) {
-        startPage(e)
+    /// The page starts (`started`: it did already, from the phone) and the open call is answered — its ports: the same
+    /// origins next time, the WebView's cache stays.
+    private func begin(_ call: CAPPluginCall, _ e: Live, updateApp: Bool, started: Bool = false) {
+        if !started { startPage(e) }
         e.retry = { [weak self] in self?.startPage(e) }
         answer(call, e) { $0.resolve(self.answer(e, updateApp: updateApp)) }
     }

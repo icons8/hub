@@ -83,8 +83,17 @@ class HubWindow(
         fun gone(id: String) {}
     }
 
-    /** The phone's hubs (id, name) for the strip's list: given again each time the shell shows the window. */
+    /** The phone's hubs (id, name) for the strip's list: given again each time the shell shows the window — a hub added
+     *  meanwhile may bring the strip back (the page's last probe decides it again). */
     var hubs: List<Pair<String, String>> = hub.hubs
+        set(value) {
+            field = value
+            probed?.let { PageProbe.steps(it, false, value.size, WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) }
+                ?.stripGone?.let { stripFor(it) }
+        }
+
+    /** The page's last answer to the strip's probe (onPageFinished). */
+    private var probed: String? = null
 
     private val origins = HubOrigins(hub.web, hub.files)
     private val container = FrameLayout(activity)
@@ -433,6 +442,7 @@ class HubWindow(
             // for every document of the hub, also one that comes after a sign-in the window already shows (PageProbe)
             view.evaluateJavascript("document.styleSheets.length + ',' + document.documentElement.classList.contains('app-switch') + ',' + " +
                 "((document.querySelector('meta[name=hub-app-switcher]') || {}).content || '')") { v ->
+                probed = v
                 val steps = PageProbe.steps(v, loading.stage == LoadingView.Stage.LOADING, hubs.size,
                     WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
                 steps.stripGone?.let { stripFor(it) }
@@ -452,9 +462,10 @@ class HubWindow(
                 val took = SystemClock.elapsedRealtime() - since
                 when {
                     s == "ok" || s == "old" || s == "cached" -> {
-                        Log.i(TAG, "state in $took ms")
+                        Log.i(TAG, "state ($s) in $took ms")
                         loading.ready()
-                        host.ready(hub.id)
+                        // the page's files counted for the next open's bar: not when it came from the phone (a few)
+                        if (s != "cached") host.ready(hub.id)
                     }
                     took > STATE_FOR -> {
                         Log.w(TAG, "state not in ${STATE_FOR / 1000} s ($s)")

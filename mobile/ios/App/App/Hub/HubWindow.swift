@@ -74,6 +74,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
 
     init(hub: Hub) {
         self.hub = hub
+        hubs = hub.hubs
         origins = HubOrigins(web: hub.web, files: hub.files)
         super.init(nibName: nil, bundle: nil)
     }
@@ -202,6 +203,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// Nor, whatever the number of hubs, when the page heads its list with its own switcher that opens the window's menu
     /// (pageSwitches: meta hub-app-switcher "page" and iOS 17.4+, where the page's button has the hubSwitch channel).
     func strip(pageHasHubs: Bool, pageSwitches: Bool) {
+        stripSeen = (pageHasHubs, pageSwitches)
         let gone = pageSwitches || (pageHasHubs && hubs.count <= 1)
         bar.isHidden = gone
         barHeight.constant = gone ? 0 : Self.switcherHeight
@@ -327,8 +329,12 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     var onRetry: ((String) -> Void)?
     /// The page's process ended while the window was hidden: the plugin ends the window (it is not brought back unseen).
     var onGone: ((String) -> Void)?
-    /// The phone's hubs for the strip's list: given again each time the shell shows the window.
-    lazy var hubs: [Hub.Entry] = hub.hubs
+    /// The phone's hubs for the strip's list: given again each time the shell shows the window — a hub added meanwhile may
+    /// bring the strip back (the page's last answer decides it again).
+    var hubs: [Hub.Entry] {
+        didSet { if let s = stripSeen, isViewLoaded { strip(pageHasHubs: s.hubs, pageSwitches: s.switches) } }
+    }
+    private var stripSeen: (hubs: Bool, switches: Bool)?
     var onReady: ((String) -> Void)?
 
     /// The page is there when its own document finished with its styles in (not a page the proxy answered with an
@@ -392,7 +398,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
                 NSLog("HubTiming state %d ms", Int(Date().timeIntervalSince(since) * 1000))
                 self.loading.ready()
                 self.refreshEdge()
-                self.onReady?(self.hub.id)
+                // the page's files counted for the next open's bar: not when it came from the phone (a few)
+                if s != "cached" { self.onReady?(self.hub.id) }
                 #if DEBUG
                 // e2e (HUB_E2E_FILES_LINK): a link into Files as the page makes them (target=_blank), big and on top —
                 // the test presses it whatever a theme does with the page's own small ones

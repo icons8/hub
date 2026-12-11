@@ -594,16 +594,16 @@ HubView?.addListener("failed", async (e) => {
   const hub = e.reason === "lost" && load(localStorage).find((h) => h.id === e.id);
   if (hub) return open(hub);
   if (e.reason === "unreachable" && e.id) ui.down[e.id] = true;   // which one did not answer: its row says so
-  if (e.reason === "hub_old") return say(t("mobile.shell.err_hub_old"));
   say(failure(e.reason));
 });
 HubView?.addListener("revoked", async (e) => {
   const hubs = load(localStorage);
   const gone = hubs.find((h) => h.id === e.id);
+  if (!gone) return;   // said already (the window's requests may each meet it)
   save(localStorage, remove(hubs, e.id));
-  await drop(gone || { id: e.id });
+  await drop(gone);
   await HubPair?.forget({ r: e.id }).catch(() => {});
-  say(t("mobile.shell.revoked", { name: gone?.name || e.id }));
+  say(t("mobile.shell.revoked", { name: gone.name || e.id }));
 });
 // a new intent is always acted on (a second tap on the same push opens it again) and remembered, so that only the
 // launch intent a cold start replays is skipped

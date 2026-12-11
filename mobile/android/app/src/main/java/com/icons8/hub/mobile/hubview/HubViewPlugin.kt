@@ -45,6 +45,15 @@ class HubViewPlugin : Plugin() {
         var retry: (() -> Unit)? = null
         val brought = java.util.concurrent.atomic.AtomicInteger()
         val ready get() = window.loading.stage == LoadingView.Stage.READY
+        /** the window's refusal ("revoked", a changed key) is said once: the hello, the kept files' ask and the page's
+         *  own requests may all meet it */
+        val told = java.util.concurrent.atomic.AtomicBoolean()
+    }
+
+    /** A window's refusal to the shell, once per window. */
+    private fun tell(e: Live, event: String, reason: String? = null) {
+        if (!e.told.compareAndSet(false, true)) return
+        notifyListeners(event, JSObject().put("id", e.id).apply { reason?.let { put("reason", it) } })
     }
 
     // by id, the order they were shown in (the last shown last)
@@ -140,9 +149,16 @@ class HubViewPlugin : Plugin() {
         } catch (e: IllegalArgumentException) {
             return call.reject("bad channel: ${e.message}", "bad_hub")
         }
-        // its own ports again: the window of before (a failed one, another channel) lets them go first
+        // its own ports again: the window of before (a failed one, another channel) lets them go first; the keys, the
+        // cookies and the proxy are made off the main thread, the window then on it
         live[route]?.let { end(it, "replaced") }
-        openChannelAnew(call, route, name, channel, sig)
+        kotlin.concurrent.thread(name = "hub-open") {
+            try {
+                openChannelAnew(call, route, name, channel, sig)
+            } catch (e: Exception) {
+                call.reject("open: $e", "channel")
+            }
+        }
     }
 
     private fun openChannelAnew(call: PluginCall, route: String, name: String, channel: Channel, sig: String) {
@@ -161,10 +177,10 @@ class HubViewPlugin : Plugin() {
             // the page's own document could not come: a changed key is the list's to say (the window closes); the rest
             // — no network, no hub, a broken channel — the window's loading screen says, with "Try again"
             override fun failed(reason: String) {
-                if (reason == "key_changed") notifyListeners("failed", JSObject().put("id", route).put("reason", reason))
+                if (reason == "key_changed") me?.let { tell(it, "failed", reason) }
                 else activity.runOnUiThread { me?.takeIf { live[route] === it }?.window?.loading?.failed(reason) }
             }
-            override fun revoked() = notifyListeners("revoked", JSObject().put("id", route))
+            override fun revoked() { me?.let { tell(it, "revoked") } }
             override fun answered() {
                 val e = me ?: return
                 val n = e.brought.incrementAndGet()
@@ -268,7 +284,7 @@ class HubViewPlugin : Plugin() {
      */
     private fun hello(call: PluginCall, e: Live, hubPaths: HubPaths, webBase: String, beside: Boolean) {
         e.retry = null
-        if (beside) begin(call, e, false)
+        if (beside) startPage(e)   // the page from the phone at once; the open call is answered when the hello is in
         kotlin.concurrent.thread(name = "hub-hello") {
             val hello = try {
                 Hello.ask({ hubPaths.execute(false, it) }, webBase, appVersion())
@@ -276,11 +292,12 @@ class HubViewPlugin : Plugin() {
                 val reason = LoopbackProxy.reason(ex)
                 if (reason == "key_changed") {   // (the call answered first: the list's closing would answer "closed")
                     pendingDone(e, call) { it.reject(reason, reason) }
-                    return@thread notifyListeners("failed", JSObject().put("id", e.id).put("reason", reason))
+                    return@thread tell(e, "failed", reason)
                 }
-                if (beside) return@thread   // the page is on its way from the phone; the channel's state is the page's to show
                 return@thread activity.runOnUiThread {
                     if (live[e.id] !== e) return@runOnUiThread
+                    // the page on its way from the phone shows the channel's state itself; the call is answered as opened
+                    if (beside) return@runOnUiThread begin(call, e, false, started = true)
                     e.window.loading.failed(reason)
                     e.retry = { e.window.loading.connecting(); hello(call, e, hubPaths, webBase, false) }
                 }
@@ -288,14 +305,11 @@ class HubViewPlugin : Plugin() {
             when (hello) {
                 Hello.Answer.HubTooOld -> return@thread activity.runOnUiThread {
                     pendingDone(e, call) { it.reject("hub_old", "hub_old") }   // the list says it
-                    if (live[e.id] !== e) return@runOnUiThread
-                    end(e, "hub_old", notify = shown === e)
-                    // the page had started from the phone: the call was answered, the list learns it this way
-                    if (beside) notifyListeners("failed", JSObject().put("id", e.id).put("reason", "hub_old"))
+                    if (live[e.id] === e) end(e, "hub_old", notify = shown === e)
                 }
                 Hello.Answer.Revoked -> {
                     pendingDone(e, call) { it.reject("revoked", "revoked") }
-                    return@thread notifyListeners("revoked", JSObject().put("id", e.id))
+                    return@thread tell(e, "revoked")
                 }
                 is Hello.Answer.Ok -> {
                     hubPaths.learned(hello.direct)
@@ -306,7 +320,7 @@ class HubViewPlugin : Plugin() {
             activity.runOnUiThread {
                 if (live[e.id] !== e) return@runOnUiThread
                 val updateApp = (hello as Hello.Answer.Ok).updateApp
-                if (!beside) begin(call, e, updateApp)
+                begin(call, e, updateApp, started = beside)
                 if (updateApp) {
                     android.widget.Toast.makeText(activity, com.icons8.hub.mobile.R.string.update_app, android.widget.Toast.LENGTH_LONG).show()
                 }
@@ -314,9 +328,10 @@ class HubViewPlugin : Plugin() {
         }
     }
 
-    /** The page starts: the open call is answered (its ports — the same origins next time, the WebView's cache stays). */
-    private fun begin(call: PluginCall, e: Live, updateApp: Boolean) {
-        startPage(e)
+    /** The page starts (`started`: it did already, from the phone) and the open call is answered — its ports: the same
+     *  origins next time, the WebView's cache stays. */
+    private fun begin(call: PluginCall, e: Live, updateApp: Boolean, started: Boolean = false) {
+        if (!started) startPage(e)
         e.retry = { startPage(e) }
         pendingDone(e, call) { it.resolve(answer(e, updateApp)) }
     }
@@ -358,7 +373,9 @@ class HubViewPlugin : Plugin() {
         val build = {
             live[hub.id]?.let { end(it, "replaced") }
             val w = HubWindow(activity, activity.windowHost(::closed, { id -> live[id]?.retry?.invoke() }, ::ready, ::gone),
-                hub.copy(hubs = hubsOf(call)), keeps = !keepsNothing())
+                // the page keeps its first screen only in a store of the hub's own (a profile): a WebView without them
+                // shares one store, whose hub's storage could not be told apart and deleted alone
+                hub.copy(hubs = hubsOf(call)), keeps = !keepsNothing() && profilesIsolated())
             val e = Live(w, p, paths, sig)
             made = e
             live[hub.id] = e
