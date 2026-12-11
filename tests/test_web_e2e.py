@@ -30515,8 +30515,10 @@ class CleanTheme(PageInChrome):
         # (the motions go a hundred times slower here: a turn keeps going where the test can read it)
         slow = ("(Element.prototype.animate = ((o) => function (...a) { const n = o.apply(this, a); n.playbackRate = 0.01; return n; })"
                 "(Element.prototype.animate), 1)")
-        got = self.sheet_page({"eval": slow}, {"tap": "#navmenu"}, {"eval": mid}, {"tap": "#navmenu"}, {"eval": now},
-                              {"tap": "#navmenu"}, {"eval": now})
+        # (reverse() takes the new rate on the next frame: the read waits for it, a wrong turn still fails below)
+        rate = "document.getElementById('nav-extra').getAnimations()[0]?.playbackRate %s 0"
+        got = self.sheet_page({"eval": slow}, {"tap": "#navmenu"}, {"eval": mid}, {"tap": "#navmenu"}, {"until": rate % "<", "ms": 2000},
+                              {"eval": now}, {"tap": "#navmenu"}, {"until": rate % ">", "ms": 2000}, {"eval": now})
         at, back, again = got[1], got[2], got[3]
         self.assertTrue(0 < at["y"] and at["count"] == 1, got)
         self.assertLessEqual(abs(back["y"] - at["y"]), 8, got)                       # no jump: it turned where it was
