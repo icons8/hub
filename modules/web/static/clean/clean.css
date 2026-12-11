@@ -3650,6 +3650,17 @@ html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; f
   html.th-clean.th-clean-counts .sk-tabs button::after { content: ""; flex: none; height: calc(16px * var(--c-rel)); }
   html.th-clean.th-clean-counts .sk-tabs button:first-child::after { width: 22px; }
   html.th-clean.th-clean-counts .sk-tabs button:nth-child(2)::after { width: 16px; }
+  /* in the app whose window switches hubs (html.app-switch, set before the first paint) the track is drawn as the list head will have
+     it: the chips (the live rules of .hub-row, same sizes) and the limits' plate at the right end of their row, not in the footer,
+     which that head leaves empty; the plate goes with the track at the first snapshot */
+  html.th-clean .sk-tabs > .sk-lim { display: none; }
+  html.th-clean.app-switch .active-bar.sk-tabs { gap: 8px; padding: calc(2px * var(--c-rel) / 1.125) 0; height: calc(38px * var(--c-rel) / 1.125); align-items: center; background: none; }
+  html.th-clean.app-switch .sk-tabs > button { flex: none; height: calc(34px * var(--c-rel) / 1.125); padding: 0 calc(14px * var(--c-rel) / 1.125); border-radius: 9999px; background: var(--c-fill); color: var(--c-t1); }
+  html.th-clean.app-switch .sk-tabs > button[aria-pressed="true"] { background: var(--c-t1); color: var(--background); }
+  html.th-clean.app-switch.sk-now .sk-tabs > button:first-child { background: var(--c-fill); color: var(--c-t1); }
+  html.th-clean.app-switch.sk-now .sk-tabs > button:nth-child(2) { background: var(--c-t1); color: var(--background); }
+  html.th-clean.app-switch .sk-tabs > .sk-lim { display: block; flex: none; margin-inline-start: auto; }
+  html.th-clean.app-switch #sk-lim { display: none; }
   html.th-clean .sk-sec { display: block; }
   html.th-clean .sk-sec + .sk-sec { margin-top: 8px; }
   html.th-clean .sk-gh { display: block; height: 44px; position: relative; }

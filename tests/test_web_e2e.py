@@ -31690,6 +31690,34 @@ class CleanTheme(PageInChrome):
             return original(h)
         return mock.patch.object(cls, "stream", delayed)
 
+    def test_in_the_phone_app_the_limits_plate_stands_in_the_chips_row_and_the_limits_come_to_its_place(self):
+        # the app that switches hubs (html.app-switch) heads its list with the chips' row and the limits at its right end: until the
+        # first snapshot the plate of the limits stands there (not in the footer, which that head leaves empty) and the live limits then
+        # take its place; without the channel the plate stays in the footer (the test below)
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.48, "resets": time.time() + 3600}, "seven_day": {"used": 0.83, "resets": time.time() + 3 * 86400}})
+        plate = ("JSON.stringify((() => { const p = document.querySelector('.sk-tabs > .sk-lim'), f = document.getElementById('sk-lim'),"
+                 " bar = document.querySelector('.sk-tabs').getBoundingClientRect(), r = p.getBoundingClientRect(), b = [...document.querySelectorAll('.sk-tabs > button')].map((x) => x.getBoundingClientRect());"
+                 " return { shown: getComputedStyle(p).display !== 'none', foot: getComputedStyle(f).display !== 'none', inside: r.top >= bar.top && r.bottom <= bar.bottom,"
+                 " right: Math.round(r.right), after: r.left >= b[1].right, chip: Math.round(b[0].height) }; })())")
+        live = ("JSON.stringify((() => { const l = document.querySelector('#active-bar .clean-lim').getBoundingClientRect();"
+                " return { right: Math.round(l.right), plate: !!document.querySelector('.sk-lim'), chip: Math.round(document.querySelector('#active-bar > button').getBoundingClientRect().height) }; })())")
+        ua = "{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS) AgentsHubSwitch/1';" \
+             " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }; " + self.CHAN
+        with self.sk_stream_held():
+            got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                            {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                            {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": ua},
+                            {"until": "!!document.querySelector('.sk-tabs')", "ms": 8000}, {"sleep": 450}, {"eval": plate},
+                            {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 15000}, {"sleep": 700},
+                            {"until": "!!document.querySelector('#active-bar .clean-lim .limseg')", "ms": 8000}, {"eval": live}, {"touch": False})
+        early = json.loads(got[7]["eval"])
+        late = json.loads(got[-2]["eval"])
+        self.assertEqual((early["shown"], early["foot"], early["inside"], early["after"]), (True, False, True, True), early)
+        self.assertEqual(early["chip"], late["chip"], (early, late))   # the chips are the head's own from the first frame
+        self.assertLessEqual(abs(early["right"] - late["right"]), 1, (early, late))   # the live line ends where the plate did
+        self.assertFalse(late["plate"], "the plates left in the page after the first snapshot")
+
     def test_the_phone_list_shows_plates_after_300_ms_and_swaps_to_the_rows_without_a_shift(self):
         # until the first snapshot the list is plates (a heading, rows 64 high, the limits), not an
         # empty list; nothing before 300 ms; one band moves over them; the rows then take the place the plates stood in, nothing moves
