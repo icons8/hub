@@ -414,15 +414,27 @@ def env(cfg):
     return {**base, **off, **expand_self_ref((b.get("env") or {}), os.environ)}
 
 
+class NotBrowser(str):
+    """What probe gives when a program answers /json/version at the address and is no browser: its name there (a
+    desktop app's or node's inspector on the port a local browser was given). A str, so it is true like a version: a
+    remote address behind a service that rewrites the answer is up as before; whoever starts and drives a local Chrome
+    asks isinstance (a Chrome started onto a taken port runs without CDP, and chrome-devtools-mcp attached to the
+    other program fails every call)."""
+
+
 def probe(url, timeout=1.5):
-    """The browser version if it answers over CDP; None if it does not. ws(s):// is checked via http(s)."""
+    """The browser version if it answers over CDP; None if it does not. ws(s):// is checked via http(s). Another program
+    that answers there — its CDP address is not a browser's /devtools/browser/<id> — gives NotBrowser."""
     http = url.replace("wss://", "https://").replace("ws://", "http://")
     base = http.split("/devtools/")[0].rstrip("/")
     try:
         with urllib.request.urlopen(base + "/json/version", timeout=timeout) as r:
-            return json.load(r).get("Browser") or "?"
-    except (OSError, ValueError):
+            doc = json.load(r)
+        name, ws = doc.get("Browser") or "?", doc.get("webSocketDebuggerUrl")
+    except (OSError, ValueError, AttributeError):
         return None
+    name = name if isinstance(name, str) else "?"
+    return name if isinstance(ws, str) and "/devtools/browser/" in ws else NotBrowser(name)
 
 
 def identity(url, timeout=5):
