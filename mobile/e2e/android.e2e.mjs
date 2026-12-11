@@ -290,6 +290,17 @@ async function windowPage() {
   return "";
 }
 
+// HUB_E2E_SHOTS=<folder>: the screen as it is, named by the system's scheme (the design pass's pictures: a run with
+// `cmd uimode night yes` set before it gives the dark ones — a window takes its colours when it is made)
+async function shots(name) {
+  const dir = process.env.HUB_E2E_SHOTS;
+  if (!dir) return;
+  await sleep(800);
+  const night = /yes/.test(adb("shell", "cmd", "uimode", "night")) ? "dark" : "light";
+  fs.writeFileSync(path.join(dir, `${name}-${night}.png`), execFileSync(path.join(ANDROID, "platform-tools", "adb"),
+    ["-s", SERIAL, "exec-out", "screencap", "-p"], { maxBuffer: 64 << 20 }));
+}
+
 // a window's page on the screen, whatever its address — an error page of the WebView too (the shell's is not one)
 async function anyWindowPage() {
   const t = await (await fetch(`http://127.0.0.1:${devtools}/json`, { signal: AbortSignal.timeout(5000) })).json();
@@ -632,7 +643,8 @@ test("a hub with a password: the window shows its sign-in form, signed in — th
     const port = await until("the sign-in form in the window", async () => {
       const p = (await windowPage()).split(":")[2]?.replace(/\D.*$/, "");
       return p && await cdp(`127.0.0.1:${p}`, form) && p;
-    }, 30000);
+    }, 30000).catch(async (e) => { await shots("signin-failed"); throw e; });
+    await shots("signin");
     assert.equal(await until("the open call answered", () => cdp("localhost", "window.__opened")), "opened");
     // the window's own screen gone: the form is what the person sees, not a broken connection with "Try again"
     const seen = await until("the loading screen gone", () => {
@@ -646,6 +658,7 @@ test("a hub with a password: the window shows its sign-in form, signed in — th
     await send("not it");
     assert.equal(await until("the form again, with what was wrong",
       () => cdp(`127.0.0.1:${port}`, "document.querySelector('.warn')?.textContent")), "Wrong password");
+    await shots("signin-wrong");
     await send("correct horse 1");
     await until("the hub's page", () => cdp(`127.0.0.1:${port}`, "document.styleSheets.length").then((n) => n > 5 && n), 30000);
     // asked again with the cookie: the hub said who it is this time

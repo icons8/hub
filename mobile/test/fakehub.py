@@ -133,9 +133,10 @@ def signin_form(conn, status, said):
     """The hub's sign-in form, as modules/web/signin.page writes it (no-store, no ETag: the phone keeps no copy)."""
     warn = f'<p class="warn" role="alert">{said}</p>' if said else ""
     doc = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
-           'content="width=device-width,initial-scale=1"><title>Stand hub</title><style>body{font:16px/1.5 system-ui,'
-           'sans-serif;max-width:26em;margin:15vh auto;padding:0 1em;color-scheme:light dark}form{display:flex;'
-           'flex-direction:column;gap:.5em;margin:1em 0}input,button{font:inherit;padding:.5em}.warn{color:#c33}</style>'
+           'content="width=device-width,initial-scale=1"><title>Stand hub</title><style>:root{color-scheme:light dark}'
+           'body{font:16px/1.5 system-ui,sans-serif;max-width:26em;margin:15vh auto;padding:0 1em}form{display:flex;'
+           'flex-direction:column;gap:.5em;margin:1em 0}input,button{font:inherit;padding:.5em}.warn{color:#c33}'
+           '@media(prefers-color-scheme:dark){.warn{color:#ff6b6b}}</style>'
            f'</head><body><h1>Stand hub</h1>{warn}<form method="post" action="/signin"><label for="p">Password</label>'
            '<input id="p" name="password" type="password" autocomplete="current-password" autofocus required>'
            '<button type="submit">Sign in</button></form></body></html>').encode()
