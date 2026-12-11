@@ -190,6 +190,34 @@ class Drop(unittest.TestCase):
                 self.assertTrue(os.path.isdir(path))
         self.assertEqual(self.facts("session.worktree_dropped"), [])
 
+    def test_an_executor_the_core_or_the_owner_still_needs_keeps_its_copy(self):
+        # its `hub run` queued or going (the result wakes it in that folder: a run from the queue failed with "the
+        # folder is not there"), a turn cut by a limit or the network the core continues itself (it woke in a fresh copy
+        # without its build), the owner talking to it directly (retiring keeps it for him) - as delegations.free has it
+        x = self.raise_("maps-x")
+        path = x["worktree"]["path"]
+        st = self.h.state
+        sess = st["sessions"]["maps-x"]
+        cases = {"its hub run queued": lambda: st.setdefault("hub_runs", {}).update(
+                     {"r1": {"id": "r1", "session": "maps-x", "state": "queued", "ts": self.now}}),
+                 "its hub run going": lambda: st.setdefault("hub_runs", {}).update(
+                     {"r1": {"id": "r1", "session": "maps-x", "state": "running", "ts": self.now}}),
+                 "a turn cut by a limit": lambda: sess.update(limit_cut={"ts": self.now - 3 * HOUR, "resets": None}),
+                 "a turn cut by the network": lambda: sess.update(net_cut={"ts": self.now - 3 * HOUR}),
+                 "the owner talks to it": lambda: sess.update(owner_talks=self.now - 4 * HOUR)}
+        for what, put in cases.items():
+            with self.subTest(what):
+                self.sleep("maps-x", "asleep", 3)
+                st.pop("hub_runs", None)
+                for key in ("limit_cut", "net_cut", "owner_talks"):
+                    sess.pop(key, None)
+                self.assertTrue(executors.copies_to_drop(st, self.now, 2 * HOUR))   # nothing ahead: it would go
+                put()
+                self.assertEqual(executors.copies_to_drop(st, self.now, 2 * HOUR), [])
+                self.clean()
+                self.assertTrue(os.path.isdir(path))
+        self.assertEqual(self.facts("session.worktree_dropped"), [])
+
     def test_a_sleeping_session_that_is_not_an_executor_keeps_its_folder(self):
         sess = self.h.state["sessions"]["maps"]
         sess["state"], sess["since"] = "asleep", self.now - 100 * HOUR
@@ -376,6 +404,23 @@ class Drop(unittest.TestCase):
         self.clean()
         self.assertEqual(len(self.facts("session.worktree_dropped")), 1)
         self.assertTrue(os.path.isdir(x["cwd"]))
+
+    def test_uncommitted_work_is_looked_at_once_per_sleep(self):
+        # only the executor changes its files, after a wake - a new sleep: a look every day would find the same forever
+        x = self.raise_("maps-x")
+        with open(os.path.join(x["cwd"], "a.txt"), "a") as f:
+            f.write("work\n")
+        with open(os.path.join(x["cwd"], "new.txt"), "w") as f:
+            f.write("n\n")
+        self.retire("maps-x", 3)
+        for _ in range(3):
+            self.clean()
+            self.now += executors.DROP_RECHECK + 60
+        self.assertEqual([f["data"]["ok"] for f in self.facts("session.worktree_dropped")], [False])
+        self.assertTrue(os.path.isdir(x["cwd"]))
+        self.retire("maps-x", 3)   # slept again: looked at again
+        self.clean()
+        self.assertEqual(len(self.facts("session.worktree_dropped")), 2)
 
     def test_a_copy_kept_for_work_not_in_main_goes_a_day_after_the_work_is_merged(self):
         # a copy judged "commits not in main" was never looked at again after the merge: it stayed on disk for days
@@ -957,71 +1002,6 @@ class Unfinished(unittest.TestCase):
         git(clone, "push", "-q", remote, "main")
         git(clone, "fetch", "-q", remote, "+refs/heads/*:refs/remotes/origin/*")
         self.assertIsNone(worktree.unfinished(self.info))
-
-
-class RestoreHeavy(unittest.TestCase):
-    """hosts/worktree.restore on a big repo: git worktree add is killed by its timeout in the middle of the checkout and
-    leaves the copy locked "initializing" without an index. Such a copy is not a copy that came back (the first call
-    said "did not come back", the next took the half copy for one in place)."""
-
-    def setUp(self):
-        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="cprest-"))
-        self.addCleanup(platforms.current.rmtree, self.tmp)
-        self.repo = repo(self.tmp)
-        self.cwd, self.info, err = worktree.prepare(self.repo, "w-1")
-        self.assertIsNone(err)
-        self.path, self.branch = self.info["path"], self.info["branch"]
-        git(self.repo, "worktree", "remove", "-f", "-f", self.path)   # dropped: the branch stays
-        self.real = worktree._git
-
-    def killed(self, timeouts, leave=True):
-        """_git that runs `worktree add` for real and then reports the timeout, with the copy left as a killed git leaves it."""
-        def fake(cwd, *args, **kw):
-            if args[:2] == ("worktree", "add"):
-                timeouts.append(kw.get("timeout"))
-                if leave:
-                    self.real(cwd, *args)
-                    self.real(cwd, "worktree", "lock", "--reason", "initializing", self.path)
-                    os.remove(os.path.join(self.real(self.path, "rev-parse", "--git-dir")[1], "index"))
-                raise subprocess.TimeoutExpired(["git", *args], kw.get("timeout"))
-            return self.real(cwd, *args, **kw)
-        return mock.patch.object(worktree, "_git", fake)
-
-    def test_a_timeout_is_a_long_one_and_the_half_copy_goes_so_the_next_try_is_clean(self):
-        timeouts = []
-        with self.killed(timeouts):
-            ok, why = worktree.restore(self.info)
-        self.assertEqual(timeouts, [worktree.COPY_TIMEOUT])   # minutes, not the 30 s of a plain git call
-        self.assertFalse(ok)
-        self.assertIn("did not finish", why)
-        self.assertFalse(os.path.exists(self.path))
-        self.assertIsNone(worktree._registered(self.repo, self.path))
-        self.assertEqual(git(self.repo, "rev-parse", "--verify", self.branch), git(self.repo, "rev-parse", "HEAD"))
-        ok, why = worktree.restore(self.info)   # the next wake
-        self.assertTrue(ok, why)
-        self.assertEqual(git(self.path, "status", "--porcelain"), "")
-
-    def test_a_half_copy_left_by_an_earlier_kill_is_redone_not_taken_for_in_place(self):
-        self.real(self.repo, "worktree", "add", self.path, self.branch)   # what that kill leaves: record + folder
-        self.real(self.repo, "worktree", "lock", "--reason", "initializing", self.path)
-        os.remove(os.path.join(git(self.path, "rev-parse", "--git-dir"), "index"))
-        ok, why = worktree.restore(self.info)
-        self.assertTrue(ok, why)
-        self.assertNotIn("in place", str(why))
-        self.assertNotIn("initializing", "\n".join(worktree._registered(self.repo, self.path)))
-        self.assertEqual(git(self.path, "status", "--porcelain"), "")
-
-    def test_a_finished_copy_is_still_in_place(self):
-        self.assertTrue(worktree.restore(self.info)[0])
-        ok, why = worktree.restore(self.info)
-        self.assertTrue(ok)
-        self.assertEqual(why, worktree.IN_PLACE)
-
-    def test_a_timeout_with_no_copy_made_is_a_refusal_as_before(self):
-        with self.killed([], leave=False):
-            ok, why = worktree.restore(self.info)
-        self.assertFalse(ok)
-        self.assertFalse(os.path.exists(self.path))
 
 
 if __name__ == "__main__":

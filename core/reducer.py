@@ -1440,6 +1440,8 @@ def _apply(st, ev, actions):
         sess["copy_drop"] = {"since": data.get("since"), "ok": bool(data.get("ok"))}
         if not data.get("ok"):
             sess["copy_drop"]["at"] = ev.get("ts")
+            if data.get("dirty"):   # kept for what only the executor changes: once per sleep
+                sess["copy_drop"]["dirty"] = True
             if data.get("again"):
                 tries = (prev.get("again") or 0) + 1 if prev.get("since") == data.get("since") else 1
                 sess["copy_drop"]["again"] = tries

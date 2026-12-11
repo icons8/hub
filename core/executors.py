@@ -788,10 +788,16 @@ def handed_in(st, name, s, now):
     """An executor asleep after its task without the retirement tick — put to sleep by its raiser or after its HANDOFF
     (asleep), or by a hub restart (parked) — with nothing ahead that would wake it: no open task or queued message, no
     queued run, no `hub wait` or fresh `hub waiting`, no job that wakes it (any term: a recurring one would drop, wake and
-    bring the copy back over and over). Its copy may go like a retired one's (copies_to_drop)."""
-    from core import schedule
-    return minihub.runner(s) and s["state"] in ("asleep", "parked") and not _open_work(st, name, now) \
-        and not awaits(st, name, s, now) and name not in (st.get("runs") or {}) and not _woken_once(st, name) \
+    bring the copy back over and over), no `hub run` of its queued or going (its result wakes it in that folder), no turn
+    cut by a limit or the network that the core continues itself (delegations.free: the same), and not one the owner
+    talks to directly (owner_talks: retiring keeps it for him). Its copy may go like a retired one's (copies_to_drop).
+    The cheap checks of the session first: it is asked about every sleeping executor on every pass."""
+    if not minihub.runner(s) or s["state"] not in ("asleep", "parked") or s.get("owner_talks") \
+            or s.get("limit_cut") or s.get("net_cut") or name in (st.get("runs") or {}):
+        return False
+    from core import hubrun, schedule
+    return not hubrun.live_of(st, name) and not _open_work(st, name, now) and not awaits(st, name, s, now) \
+        and not _woken_once(st, name) \
         and not any(j["state"] == "active" and schedule.wakes(j, name) for j in st.get("schedule", {}).values())
 
 
@@ -817,12 +823,13 @@ def judged(mark, since, now):
     """This sleep's copy was looked at (copy_drop) and is not due again: a passing reason (copy_drop.again — the count of
     such refusals) holds it retry_after(again) after that look, a lasting one (work not in main) DROP_RECHECK — a
     handed-in executor's sleep does not end, and its work is often merged after the look (a copy kept for
-    days after its merge). A drop done — not again; a kept mark without the time of the look (a fact of an older core) — due
-    once."""
+    days after its merge). Kept for what only the executor changes (copy_drop.dirty: uncommitted or untracked files) —
+    not again in this sleep: nothing changes there until it is woken, and a wake is a new sleep. A drop done — not again;
+    a kept mark without the time of the look (a fact of an older core) — due once."""
     if (mark or {}).get("since") != since:
         return False
     at = mark.get("at")
-    if mark.get("ok"):
+    if mark.get("ok") or mark.get("dirty") and not mark.get("again"):
         return True
     if not isinstance(at, (int, float)) or isinstance(at, bool):
         return False
@@ -842,8 +849,9 @@ def copies_to_drop(st, now, after, early=False):
         return []
     out = []
     for name, s in st["sessions"].items():
-        if not (s["state"] == "retired" and minihub.runner(s) or handed_in(st, name, s, now)) or s.get("here") \
-                or not early and now - s["since"] < after or judged(s.get("copy_drop"), s["since"], now):
+        # the checks of the session itself first: handed_in walks tasks, messages and jobs
+        if s.get("here") or not early and now - s["since"] < after or judged(s.get("copy_drop"), s["since"], now) \
+                or not (s["state"] == "retired" and minihub.runner(s) or handed_in(st, name, s, now)):
             continue
         wt = s.get("worktree") or {}
         if wt.get("path"):
