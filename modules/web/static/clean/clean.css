@@ -3711,7 +3711,7 @@ html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; f
 
 
 /* ---- Liquid glass in the phone app (html.in-app, a window up to 760): the floating controls — ☰, the "All | Now" capsule, the chat head's
-   three capsules, the "In queue" capsule and the message field — are one material: the backdrop blurred, a lit top edge and a thin rim,
+   three capsules, the "In queue" capsule and the message field — are one material: the backdrop blurred, a lit top edge (no rim, no shadow: the layout's glass has neither),
    no lens (the layout's lens is a native effect; the page draws the blur and the light). The fill is one token: --c-glass-list in the list,
    --c-glass-chat in a chat (--c-glass is the one in force), the dark fill is the same in both. The blur sits on the small capsules and the
    field only, never on a layer that scrolls. "Reduce transparency" (the system setting) makes the fills solid and takes the blur off ---- */
@@ -3723,7 +3723,6 @@ html.th-clean.in-app {
   --c-glass: var(--c-glass-chat);
   --c-glass-filter: blur(20px) saturate(1.6);
   --c-glass-shine: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.16));
-  --c-glass-edge: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.12));   /* the layout's 1 px rim INSIDE; the glass casts no shadow */
   --c-glass-fade: var(--background);   /* the feed's own color: the chat's top fade is made of it */
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -3731,11 +3730,11 @@ html.th-clean.in-app {
 }
 @media (max-width: 760px) {
   html.th-clean.in-app aside { --c-glass: var(--c-glass-list); }
-  /* the material, one rule for every capsule: the backdrop blurred, a lit top edge and a thin rim inside, no shadow */
+  /* the material, one rule for every capsule: the backdrop blurred and a lit top edge; no rim and no shadow (the layout hides its stroke) */
   html.th-clean.in-app :is(.navmenu, .active-bar, main > .head:has(> .head-name) > :is(.btn.back, .head-name, .fs-lupa.btn, .btn.stop-turn),
     .clean-queue:has(> .strip-sum:only-child), .dock-inner form.composer:not(.dragging)) {
     background: var(--c-glass); -webkit-backdrop-filter: var(--c-glass-filter); backdrop-filter: var(--c-glass-filter);
-    box-shadow: inset 0 1px 0 var(--c-glass-shine), inset 0 0 0 1px var(--c-glass-edge); }
+    box-shadow: inset 0 1px 0 var(--c-glass-shine); }
 
   /* the list: ☰ is a 44 circle; "All | Now" is a capsule of 40 with 3 around its two options (34 high, 14 at the sides); the chosen option
      is the fill; the magnifier stands outside the capsule, at the end of the row */
@@ -3816,8 +3815,8 @@ html.th-clean.in-app {
   html.th-clean.in-app .clean-queue:has(> .strip-sum:only-child) .strip-row { height: 100%; min-height: 0; gap: 6px; padding-block: 0; padding-inline: 12px 10px; }
   html.th-clean.in-app .clean-queue:has(> .strip-sum:only-child) .strip-row::before { width: 16px; height: 16px; }
   html.th-clean.in-app .clean-queue:has(> .strip-sum:only-child) .strip-toggle { flex: none; gap: 6px; font: 400 calc(13.5px * var(--c-rel) / 1.125)/calc(18px * var(--c-rel) / 1.125) var(--font); color: var(--c-t1); }
-  html.th-clean.in-app .clean-queue .strip-n { display: inline-block; box-sizing: border-box; min-width: calc(16px * var(--c-rel)); padding: 0 5px; border-radius: 4px; background: var(--c-fill);
-    font: 500 var(--c-fs-s)/calc(16px * var(--c-rel)) var(--font); text-align: center; color: var(--c-t1); }
+  html.th-clean.in-app .clean-queue .strip-n { display: inline-block; box-sizing: border-box; min-width: calc(16px * var(--c-rel) / 1.125); padding: 0 5px; border-radius: 4px; background: var(--c-fill);
+    font: 500 calc(12px * var(--c-rel) / 1.125)/calc(16px * var(--c-rel) / 1.125) var(--font); text-align: center; color: var(--c-t1); }
   html.th-clean.in-app main .dock .dock-inner:is(.clean-rest, :has(> form.composer)) > .strip-host:has(> .clean-queue > .strip-sum:only-child) { margin-bottom: 4px; }   /* + the dock's gap of 6: 10 from the card, as in the layout */
 }
 
@@ -3828,15 +3827,20 @@ html.th-clean.in-app {
 @media (max-width: 760px) {
   html.th-clean.in-app.hub-row .hub-switch-row > .navmenu { width: 44px; height: 44px; border-radius: 22px; margin-inline: auto 16px; color: var(--c-t1);
     background: var(--c-glass); -webkit-backdrop-filter: var(--c-glass-filter); backdrop-filter: var(--c-glass-filter);
-    box-shadow: inset 0 1px 0 var(--c-glass-shine), inset 0 0 0 1px var(--c-glass-edge); }
+    box-shadow: inset 0 1px 0 var(--c-glass-shine); }
   html.th-clean.in-app.hub-row .hub-switch-row > .navmenu[aria-expanded="true"] { background: linear-gradient(var(--c-fill), var(--c-fill)), var(--c-glass); }
-  html.th-clean.in-app.hub-row .hub-switch-row > .navmenu .icon { width: 20px; height: 20px; }
+  html.th-clean.in-app.hub-row .hub-switch-row > .navmenu .icon { width: 24px; height: 24px; }
+  /* the limits at the row's end: Geist 13.5 (the words in the secondary colour, the number Medium), 10 between the two */
+  html.th-clean.in-app.hub-row .hub-switch-end .clean-lim { font-size: calc(13.5px * var(--c-rel) / 1.125); line-height: calc(18px * var(--c-rel) / 1.125); gap: 10px; }
+  html.th-clean.in-app.hub-row .hub-switch-end .clean-lim :is(.limseg, .limname, .limpct) { font-size: inherit; line-height: inherit; }
+  html.th-clean.in-app.hub-row .hub-switch-end .clean-lim .limseg { gap: 4px; color: var(--c-t2); }
+  html.th-clean.in-app.hub-row .hub-switch-end .clean-lim .limname { color: var(--c-t2); }
   /* the layout's head: padding 8 / 16, the hub's row 52 with the name and ☰ 44 centred in it; the list's panel keeps 8 at its sides, so the row
      steps 8 out and the chips' track (its plate lies 3 outside the options) starts 11 in: the name, the plate and ☰ are all 16 from the edge */
   html.th-clean.in-app.hub-row .hub-switch-row { margin-inline: -8px; align-items: flex-start; }
   html.th-clean.in-app.hub-row .hub-switch-row > * { margin-block: 8px 4px; }   /* the panel has 4 over the row already: 12 to the 44, 4 under it, the row's 52 centred on it; the row's own height stays the children's, so the search field can fold it to 0 */
   html.th-clean.in-app.hub-row .hub-switch { margin-inline: 16px; }
-  html.th-clean.in-app.hub-row #active-bar { width: auto; max-width: none; height: calc(40px * var(--c-rel) / 1.125); margin-inline: 11px 8px; padding: 0; gap: 0; border-radius: 0;
+  html.th-clean.in-app.hub-row #active-bar { width: auto; max-width: none; height: calc(34px * var(--c-rel) / 1.125); margin-block: 10px 2px; margin-top: 10px !important; margin-inline: 11px 8px; padding: 0; gap: 0; border-radius: 0;
     background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   html.th-clean.in-app.hub-row #active-bar > button:not(.bar-find) { flex: none; height: calc(34px * var(--c-rel) / 1.125); border-radius: 17px; background: none; color: var(--c-t1); }
   html.th-clean.in-app.hub-row #active-bar > button[aria-pressed="true"]:not(.bar-find) { background: var(--c-fill); color: var(--c-t1); }
@@ -3851,6 +3855,6 @@ html.th-clean.in-app {
       inset-inline-start: calc(anchor(--lg-chip-a start) - 3px); inset-inline-end: calc(anchor(--lg-chip-b end) - 3px);
       inset-block-start: calc(anchor(--lg-chip-a start) - 3px); inset-block-end: calc(anchor(--lg-chip-a end) - 3px);
       border-radius: 20px; background: var(--c-glass); -webkit-backdrop-filter: var(--c-glass-filter); backdrop-filter: var(--c-glass-filter);
-      box-shadow: inset 0 1px 0 var(--c-glass-shine), inset 0 0 0 1px var(--c-glass-edge); }
+      box-shadow: inset 0 1px 0 var(--c-glass-shine); }
   }
 }

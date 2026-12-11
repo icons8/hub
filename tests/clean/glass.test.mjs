@@ -95,11 +95,14 @@ test("the chat's bottom: the field and the queue lie on the feed — no backing,
   assert.match(js, /feed\?\.__pinned\) feed\.scrollTop = feed\.scrollHeight/);   // a feed at its end stays there when the dock grows
 });
 
-test("the glass casts no shadow: a rim of 1 px inside and a lit edge only", () => {
-  const t = block.slice(0, tokensEnd);
-  assert.ok(!/--c-glass-drop/.test(block), "a shadow token is back");
-  assert.match(t, /--c-glass-edge: light-dark\(rgb\(0 0 0 \/ 0\.07\), rgb\(255 255 255 \/ 0\.12\)\)/);
-  for (const [sel, body] of rules) if (/box-shadow/.test(body) && /var\(--c-glass-edge\)/.test(body)) assert.ok(!/\d+px \d+px \d+px -?\d+px/.test(body), `a drop shadow in ${sel}`);
+test("the glass has no shadow and no rim: the lit top edge is all it keeps (the layout hides its stroke)", () => {
+  assert.ok(!/--c-glass-drop|--c-glass-edge/.test(block), "a shadow or rim token is back");
+  for (const [sel, body] of rules) {
+    const shadow = /box-shadow:\s*([^;]*)/.exec(body)?.[1];
+    if (!shadow || !/var\(--c-glass-shine\)/.test(shadow)) continue;
+    assert.ok(!/\d+px \d+px \d+px -?\d+px/.test(shadow), `a drop shadow in ${sel}`);   // x y blur spread
+    assert.ok(!/inset 0 0 0 1px/.test(shadow.replace(/,\s*inset 0 0 0 1px var\(--c-line-strong\)/, "")), `a rim in ${sel}`);   // the field's focus ring is a state, not the glass
+  }
 });
 
 test("the head's capsules: back 44, the name box 48 with the avatar 32, the actions one capsule of 88 by 44", () => {

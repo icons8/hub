@@ -231,6 +231,14 @@ export default function register(hub, core = {}) {
     const moved = lgVar(main, "--lg-head", h) | lgVar(main, "--lg-dock", d);
     if (moved && feed?.__pinned) feed.scrollTop = feed.scrollHeight;
   };
+  // the field's own states (focus brings the tab over the card, an ease ends) change what the dock covers without a redraw of the page
+  let lgQueued = false;
+  const lgSoon = (e) => {
+    if (lgQueued || !e.target.closest?.(".dock")) return;
+    lgQueued = true;
+    requestAnimationFrame(() => { lgQueued = false; if (on()) lgMeasure(); });
+  };
+  for (const type of ["focusin", "focusout", "transitionend", "animationend"]) document.addEventListener(type, lgSoon, true);
   const foldButtons = () => {
     const row = document.querySelector(".search-row"), app = document.getElementById("app");
     if (row && !row.querySelector(".clean-fold")) row.append(foldButton("clean-fold", FOLD.hide));

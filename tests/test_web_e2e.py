@@ -29711,7 +29711,7 @@ class CleanTheme(PageInChrome):
         self.assertEqual(rest["head"], 56, rest)   # the hub's row: 12 to the 44 (the panel's 4 and 8), 4 under it; the layout's 52 centred on it
         # under the finger: the field is in, partly, and the list went down by as much as the row grew
         self.assertTrue(mid["field"] and 0 < mid["row"] < 44, mid)
-        self.assertEqual(mid["list"] - rest["list"], mid["row"], mid)
+        self.assertAlmostEqual(mid["list"] - rest["list"], mid["row"], delta=1, msg=mid)   # the list's top and the row are each rounded: a pixel apart at most
         self.assertFalse(mid["pulled"], "the field is not 'in' while the finger is down")
         # let go past half: it stays, its row whole, the tabs under it, the list down by the row; nothing opened
         self.assertEqual((stays["pulled"], stays["open"], stays["field"], stays["row"], stays["cancel"]), (True, False, True, 44, False), stays)
@@ -30467,7 +30467,7 @@ class CleanTheme(PageInChrome):
                 tops[what] = json.loads(got[-4]["eval"])
         for what in ("one hub, the channel", "two hubs, the channel"):
             tall, top = tops[what]
-            self.assertEqual((tall, top - tops["no channel"][1]), (44, 56), tops)   # the hub's row (56: its 44 centred in the layout's 52) over the tabs
+            self.assertEqual((tall, top - tops["no channel"][1]), (44, 58), tops)   # the hub's row (56: its 44 centred in the layout's 52) and the 2 the chips' plate takes before the tabs
 
     # the list's head in the app (the layout, variant C): "Hub ▾" and ☰ in the first row; in the second the "All | Now" chips and the
     # limits at its right end. The probe reads both rows' boxes
