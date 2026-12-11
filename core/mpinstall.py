@@ -61,7 +61,8 @@ class NeedsConsent(Error):
 
 class Held(Error):
     """An unattended update (install(was=...), the hub's catalog pass) left to the owner, nothing written. why:
-    "changed" — the installed record is gone or changed since the pass read it (the owner uninstalled it meanwhile)."""
+    "changed" — the installed record is gone or changed since the pass read it (the owner uninstalled it meanwhile);
+    "older" — the catalog's code is older than the installed one (a rollback)."""
 
     def __init__(self, why):
         super().__init__(why)
@@ -72,6 +73,30 @@ def _unchanged(cfg, was):
     """The installed record (what, key, record) the pass read is still there as it was."""
     what, key, rec = was
     return marketplaces._installation(cfg, what, key) == rec
+
+
+def _committed(store, url, commit):
+    """When the commit was made (its committer time, seconds) by the source's clone, or None. The clones are shallow
+    (codestore: one commit per fetch), so it is the commit's own date, not its place in the history."""
+    r = codestore.git(f"--git-dir={store.git_dir(url)}", "log", "-1", "--format=%ct", commit, "--")
+    return int(r.stdout.strip()) if not r.returncode and r.stdout.strip().isdigit() else None
+
+
+def _held(cfg, was, store, url, commit, version_now):
+    """An unattended update that stays the owner's -> Held or None: the record is gone or changed, or the code is older
+    than the installed one — a lower version, or a commit made before the installed one (the catalog pinned an earlier
+    commit or its history went back). An unknown date or version is not "older"."""
+    if not _unchanged(cfg, was):
+        return Held("changed")
+    old = was[2]
+    if marketplaces.version_order(version_now, old.get("version")) == -1:
+        return Held("older")
+    have = old.get("commit")
+    if isinstance(have, str) and have and have != commit:
+        then, now = _committed(store, url, have), _committed(store, url, commit)
+        if then is not None and now is not None and now < then:
+            return Held("older")
+    return None
 
 
 def github_of(url):
@@ -226,8 +251,8 @@ def install(state_dir, cfg_path, text, accept=False, despite_revoked=False, via=
     before installing: the page shows them when the catalog did not name rights; hub.json is untouched. at - the catalog
     commit at which the owner looked at the entry (the page): the catalog has been updated since - a refusal, the rights
     must be seen again. was - an unattended update (the hub's catalog pass): the installed record (what, key, record) it
-    starts from; gone or changed by the time of writing (checked again under the hub.json lock) - Held, nothing
-    written."""
+    starts from; gone or changed by the time of writing (checked again under the hub.json lock), or older code than the
+    installed one - Held, nothing written."""
     n, m, cat, e = find(state_dir, cfg_path, text)
     if at is not None and m.get("commit") != at:
         raise Error(i18n.t("core.mpinstall.err_catalog_moved", catalog=n, entry=e["name"]))
@@ -278,8 +303,9 @@ def install(state_dir, cfg_path, text, accept=False, despite_revoked=False, via=
         give_up(Error(i18n.t("core.mpinstall.err_lied", label=label, lied="; ".join(lied))))
     cfg = catalog.read_settings(cfg_path)
     key, ext, sets = _records(cfg, url, sub, n, e["name"])
-    if was is not None and not _unchanged(cfg, was):
-        give_up(Held("changed"))
+    held = _held(cfg, was, store, url, commit, man["version"]) if was is not None else None
+    if held:
+        give_up(held)
     if key is None:
         key = key_for(url, n, man["name"])   # for "./path" the url is the catalog's own address: the author is its owner
     if ext is None and not sets:   # first installation: executable things the catalog did not name are shown first
@@ -416,8 +442,9 @@ def _skillset(state_dir, cfg_path, n, e, src, label, accept, official, via, even
     cfg = catalog.read_settings(cfg_path)
     sets = cfg.get("sets") if isinstance(cfg.get("sets"), list) else []
     old = next((x for x in sets if mine(x)), None)
-    if was is not None and not _unchanged(cfg, was):
-        give_up(Held("changed"))
+    held = _held(cfg, was, store, url, commit, e.get("version")) if was is not None else None
+    if held:
+        give_up(held)
     other = next((x for x in sets if isinstance(x, dict) and x.get("name") == n and x.get("market")
                   and not (x.get("plugin") and x.get("market") == n)), None)
     if other:   # a whole set installed under this name from another catalog: the ids would mix

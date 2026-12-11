@@ -1743,8 +1743,9 @@ period), and only the owner installs. With `"marketplaces_auto_update": true` in
 pass also installs a newer version of a plugin or skill set entry installed from the catalog, when it asks for no
 rights beyond the approved ones — the same install as "Update", its line in `logs/marketplaces.log`. Only the hub's own
 pass installs (a session's `hub marketplace update --auto` only says what can be updated); a version that asks for
-more, an entry whose source or folder is not the installed one's, a revoked entry, a core module and an install from
-before catalogs still wait for the owner's "Update"; a plugin removed or changed while the pass runs is left as it is.
+more, an entry whose source or folder is not the installed one's, older code than the installed (a lower version or an
+earlier commit), a revoked entry, a core module and an install from before catalogs still wait for the owner's
+"Update"; a plugin removed or changed while the pass runs is left as it is.
 An entry:
 
 ```json

@@ -832,6 +832,28 @@ class AutoUpdate(Base):
                         self.assertEqual((exts["shop:owl"]["commit"], exts["shop:owl"]["disabled"]), (old, True))
                     self.assertEqual(self.events, [])
 
+    def test_on_a_rollback_is_left_to_the_owner(self):
+        """Older code than the installed one — a lower version, or the catalog went back to an earlier commit — is not
+        "the new version": the owner decides."""
+        def release(words, version, when):
+            stamp = f"{when} +0000"
+            files = {"plugins/owl/main.js": f"// {words}\n", "plugins/owl/hub-plugin.json": {**OWL, "version": version}}
+            with mock.patch.dict(os.environ, GIT_COMMITTER_DATE=stamp, GIT_AUTHOR_DATE=stamp):
+                return self.src.commit(cat(owl(version=version)), files)
+        early = release("early", "1.1.0", 1_700_000_000)
+        release("late", "1.1.0", 1_700_100_000)
+        marketplaces.update(self.hub.state, self.hub.cfg_path, "shop")
+        self.install()
+        before = self.ext()
+        release("lower", "1.0.9", 1_700_200_000)                                  # a lower version, made later
+        self.left(before, self.auto(), "late")
+        git(self.src.src.work, "reset", "-q", "--hard", early)                     # the same version, an earlier commit
+        git(self.src.src.work, "push", "-q", "-f", self.src.bare, "HEAD:main")
+        self.left(before, self.auto(), "late")
+        release("later", "1.1.0", 1_700_300_000)                                   # forward again
+        self.assertIn("updated by itself: owl@shop", self.auto())
+        self.assertIn("later", self.code())
+
     def test_on_one_entrys_failure_the_pass_goes_on_and_tries_each_install_once(self):
         """Any failure of one install is its line, the rest of the pass still runs; a plugin with a page and skills (two
         rows of one install) is downloaded and reported once, whatever the result."""

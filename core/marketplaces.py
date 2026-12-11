@@ -701,23 +701,24 @@ def auto_update_of(cfg):
     return cfg.get("marketplaces_auto_update") is True
 
 
-def _unattended(rec, what, name, src):
+def _unattended(rec, what, name, e, src):
     """An install the pass may update by itself: a plugin or a skill set entry installed from this catalog's entry
     (`market`) and from the very source and subdir the entry has now (src: an entry moved to another repo or folder, or
     another repo connected under the catalog's name, is new code from elsewhere), not bound to it later (`bound`: it may
-    stand on its author's head) and not installed despite a revocation. A core module, an install from before catalogs —
-    the owner's word, as without the setting."""
+    stand on its author's head), not installed despite a revocation, and not to a lower version (a rollback). A core
+    module, an install from before catalogs — the owner's word, as without the setting."""
     return what in ("plugin", "skillset") and bool(rec) and rec.get("market") == name and not rec.get("bound") \
         and not rec.get("revoked") and same(_installed_url(rec.get("source")), src["url"]) \
-        and (rec.get("subdir") or None) == src.get("subdir")
+        and (rec.get("subdir") or None) == src.get("subdir") \
+        and version_order(e.get("version"), rec.get("version")) != -1
 
 
 def _auto_install(state_dir, cfg_path, name, e, what, key, rec, commit, restart, events):
     """The owner's "Update" (mpinstall.install, without consent) of a newer entry at the catalog commit just read, over
     the installed record rec as the pass read it -> (lines, offer): offer — the "can be updated" line stays for the
-    owner's word. A version that asks for new rights is not installed and offered; a record gone or changed meanwhile
-    (mpinstall.Held "changed") — nothing, the next pass reads it anew; any failure — its reason and the offer, and the
-    pass goes on with the next entry."""
+    owner's word. A version that asks for new rights or is older than the installed one (mpinstall.Held "older") is
+    not installed and offered; a record gone or changed meanwhile (Held "changed") — nothing, the next pass reads it
+    anew; any failure — its reason and the offer, and the pass goes on with the next entry."""
     from core import mpinstall
     label = f"{e['name']}@{name}"
     try:
@@ -725,8 +726,8 @@ def _auto_install(state_dir, cfg_path, name, e, what, key, rec, commit, restart,
                                  was=(what, key, rec))
     except mpinstall.NeedsConsent:
         return [], True
-    except mpinstall.Held:
-        return [], False
+    except mpinstall.Held as held:
+        return [], held.why != "changed"
     except Exception as err:   # one entry's failure does not stop the pass: it is in the log, the rest is updated
         return [i18n.t("core.marketplaces.auto_update_failed", entry=e["name"], catalog=name, what=_what(what),
                        name=key, error=err)], True
@@ -784,7 +785,7 @@ def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None
                 cats = readable(state_dir, cfg) if cats is None else cats
                 if entry_for(state_dir, cfg, key, cats) != f"{e['name']}@{n}":
                     continue
-            if unattended and _unattended(rec, what, n, marketplace.source_of(m["source"], got["commit"], e)):
+            if unattended and _unattended(rec, what, n, e, marketplace.source_of(m["source"], got["commit"], e)):
                 if e["name"] in tried:   # a plugin with a page and skills is two rows of one install: tried once
                     continue
                 tried.add(e["name"])
