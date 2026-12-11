@@ -93,7 +93,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   the lock after several tries are said as on the page), and after the sign-in the hub's page opens and the phone's
   notifications reach the hub. Before, such a hub said "The connection to the hub broke" with no way in, and took no
   notifications from the phone. Going back from the form leaves for the list; the hub opens into the form again. A hub
-  without a password is unchanged. Comes with the app's next store build; nothing to change on the hub
+  without a password is unchanged. Comes with the app's next store build; nothing to change on the hub. The sign-in form
+  itself follows the dark scheme now (its title and the field's label were black on the phone's dark screen, and stayed
+  on a white page in a dark browser): update the hub
 
 ## 2026-12-10
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap
