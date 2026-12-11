@@ -63,6 +63,9 @@ class PageStore(private val dir: File) {
         private val KEEP = listOf("Content-Type", "Content-Language", "ETag", "Cache-Control", "Vary",
             "Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy", Rules.HASHES_HEADER)
 
+        /** Every kept file's name. */
+        val NAMES = listOf("doc", "i18n")
+
         /** The name of a kept file for a request target, or null when the target is not one of the two. */
         fun name(target: String): String? = when (target) {
             "/" -> "doc"

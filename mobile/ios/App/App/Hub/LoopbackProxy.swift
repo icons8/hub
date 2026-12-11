@@ -510,12 +510,13 @@ final class LoopbackProxy {
         return firstAsk.insert(name).inserted
     }
 
-    /// From now on every ask of the kept files goes to the hub (it wants the sign-in: its form, not the hub as last seen).
-    /// Before the window's page starts again — else that start's first ask could still be answered from the phone.
-    func keepNothing() {
+    /// From now on every ask of the kept files is answered by the hub, none from the phone (it wants the sign-in: its form,
+    /// not the hub as last seen); its 200s are still kept for the next start. Before the window's page starts again —
+    /// else that start's first ask could still be answered from the phone.
+    func answerFromHub() {
         lock.lock()
         defer { lock.unlock() }
-        firstAsk.formUnion(["doc", "i18n"])
+        firstAsk.formUnion(PageStore.names)
     }
 
     /// A file answered from the phone asked of the hub beside: unchanged (304) — kept; another (200) — kept for the next

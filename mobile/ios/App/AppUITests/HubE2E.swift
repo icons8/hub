@@ -623,18 +623,19 @@ final class HubE2E: XCTestCase {
             let field = app.secureTextFields.firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 60), "the hub's sign-in form in the window")
             field.tap()
-            Thread.sleep(forTimeInterval: 1)
+            _ = app.keyboards.firstMatch.waitForExistence(timeout: 10)   // (none with a hardware keyboard: typed all the same)
             field.typeText(password)
             app.buttons["Sign in"].firstMatch.tap()
         }
         send("not it")
         XCTAssertTrue(text("Wrong password"), "the wrong try said")
         send("correct horse 1")
-        for b in ["Not Now", "Never for This Website"] where app.buttons[b].waitForExistence(timeout: 3) {
-            app.buttons[b].tap()   // the system's "save this password?" — not the test's business
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the hub's page after the sign-in")
+        // the system's "save this password?" — not the test's business; it comes after the page, if at all
+        for b in ["Not Now", "Never for This Website"] where app.buttons[b].waitForExistence(timeout: 5) {
+            app.buttons[b].tap()
             break
         }
-        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the hub's page after the sign-in")
         // one back from the hub's page: the list, not the form or its wrong try
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)))

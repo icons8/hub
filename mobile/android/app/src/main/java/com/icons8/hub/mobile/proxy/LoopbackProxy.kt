@@ -131,11 +131,11 @@ class LoopbackProxy(
         }
     }
 
-    /** From now on every ask of the kept files goes to the hub (it wants the sign-in: its form, not the hub as last
-     *  seen). Before the window's page starts again — else that start's first ask could still be answered from the phone. */
-    fun keepNothing() {
-        firstAsk.add("doc")
-        firstAsk.add("i18n")
+    /** From now on every ask of the kept files is answered by the hub, none from the phone (it wants the sign-in: its
+     *  form, not the hub as last seen); its 200s are still kept for the next start. Before the window's page starts
+     *  again — else that start's first ask could still be answered from the phone. */
+    fun answerFromHub() {
+        firstAsk.addAll(PageStore.NAMES)
     }
 
     /** Carries one request to the hub and its answer back; false when the connection must close after it. */

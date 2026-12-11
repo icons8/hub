@@ -318,9 +318,10 @@ class HubViewPlugin : Plugin() {
                 // the hub's page has a password: its own form is its page "/" (wrong tries and the lock as in a browser),
                 // shown in the window; once passed, the proxy says so (signedIn) and hello is asked again. A page started
                 // from the phone's copy goes: it would show the hub as last seen until its stream failed
-                Hello.Answer.SignIn -> {
-                    e.proxy?.keepNothing()   // the start below must not be answered from the phone either
-                    return@thread activity.runOnUiThread { if (live[e.id] === e) begin(call, e, false) }
+                Hello.Answer.SignIn -> return@thread activity.runOnUiThread {
+                    if (live[e.id] !== e) return@runOnUiThread
+                    e.proxy?.answerFromHub()   // the start below is not answered from the phone either
+                    begin(call, e, false)
                 }
                 is Hello.Answer.Ok -> {
                     hubPaths.learned(hello.direct)
