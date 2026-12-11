@@ -32,6 +32,11 @@ STUB = ("window.Capacitor={Plugins:{HubPair:{environment:async()=>({mac:true}),f
         "decode:async(o)=>{window.__decoded=(o.image||'').length;return{codes:window.__codes||[]}},"
         "paste:async()=>{window.__pasted=(window.__pasted||0)+1;if(window.__nopic)throw{code:'no_picture'};"
         "return{codes:window.__codes||[]}}}}};")
+ANDROID = "Object.defineProperty(navigator,'userAgent',{get:()=>'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36'});"
+# hubs of a phone with many (made-up names); each id's colour is shell/hubcolor.mjs's (test/hubcolor.test.mjs holds the values)
+MANY = [("abcdefghijklmnopqrstuvwxyz", "Maps hub", "rgb(208, 72, 156)"), ("bcdefghijklmnopqrstuvwxyz2", "Docs hub", "rgb(208, 58, 58)"),
+        ("cdefghijklmnopqrstuvwxyz23", "Design team", "rgb(107, 118, 134)"), ("defghijklmnopqrstuvwxyz234", "Home lab", "rgb(138, 79, 214)"),
+        ("efghijklmnopqrstuvwxyz2345", "Support desk", "rgb(26, 133, 196)")]   # its first choice is Maps hub's magenta: it takes the next free one, sky
 SIZES = [(1000, 800), (1440, 900), (600, 800)]   # a default window, a big one, a narrow one
 HUBS = [{"id": "abcdefghijklmnopqrstuvwxyz", "name": "Maps hub", "channel": {"s": "s1.example.test", "k": "A" * 43}},
         {"id": "bcdefghijklmnopqrstuvwxyz2", "name": "Docs hub", "channel": {"s": "s1.example.test", "k": "A" * 43}}]
@@ -57,7 +62,8 @@ class Stand:
             def log_message(self, *a):
                 pass
 
-        handler = functools.partial(Quiet, directory=os.path.join(MOBILE, "shell"))
+        # HUB_SHELL_DIR: another copy of the shell's files (a snapshot "before" of a change)
+        handler = functools.partial(Quiet, directory=os.environ.get("HUB_SHELL_DIR") or os.path.join(MOBILE, "shell"))
         self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), handler)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         chrome = os.environ.get("HUB_TEST_CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
@@ -127,6 +133,41 @@ def main():
                     over = s.steps([{"eval": "document.documentElement.scrollWidth > document.documentElement.clientWidth"}])
                     s.check(f"{what} {size[0]}x{size[1]} {scheme}: nothing sideways", over[0]["eval"] is False)
                     s.shot(f"{what}-{scheme}-{size[0]}x{size[1]}")
+        # a phone with many hubs: each its own colour in the list, the same every time, in both themes and both looks
+        hubs = [{"id": i, "name": n, "channel": {"s": "s1.example.test", "k": "A" * 43}} for i, n, _ in MANY]
+        tile = ("JSON.stringify([...document.querySelectorAll('.hubrow')].map((r) => { const t = r.querySelector('.hubicon');"
+                " return [r.querySelector('.hub').textContent, t && t.tagName, t && getComputedStyle(t).backgroundColor,"
+                " t && Math.round(t.getBoundingClientRect().width), !!r.querySelector('img')]; }))")
+        for look, init in (("ios", ""), ("android", ANDROID)):
+            for scheme in ("light", "dark"):
+                for count in (3, 5):
+                    # one call: a shot of its own keeps the window and the theme of the steps before it only inside it
+                    s.steps([{"go": "about:blank"}, {"local": {"hubs.v1": json.dumps(hubs[:count])}},
+                             {"size": [390, 844], "scheme": scheme},
+                             {"go": f"http://127.0.0.1:{s.port}/index.html", "init": STUB + init}, {"sleep": 600},
+                             *([{"shot": os.path.join(s.shots, f"hubs{count}-{look}-{scheme}-390.png"), "clip": [0, 0, 390, 100 + (80 if look == "android" else 52) * count + 12]}]
+                               if s.shots else [])])
+                    got = json.loads(s.steps([{"eval": tile}])[0]["eval"])
+                    want = [[n, "SPAN", c, 40 if look == "android" else 32, False] for _, n, c in MANY[:count]]
+                    s.check(f"{count} hubs {look} {scheme}: each its own colour, a tile with no picture", got == want, got)
+                    s.check(f"{count} hubs {look} {scheme}: nothing sideways",
+                            s.steps([{"eval": "document.documentElement.scrollWidth <= document.documentElement.clientWidth"}])[0]["eval"] is True)
+        # the colours are kept; a hub removed (here: the list rewritten without it, as an older build would) changes none
+        # of the others', and the key of its own holds only the hubs that are left
+        def tiles(shown):
+            s.steps([{"go": "about:blank"}, {"local": {"hubs.v1": json.dumps(shown)}}, {"size": [390, 844], "scheme": "light"},
+                     {"go": f"http://127.0.0.1:{s.port}/index.html", "init": STUB}, {"sleep": 600}])
+            return json.loads(s.steps([{"eval": tile}])[0]["eval"])
+        tiles(hubs)
+        kept = json.loads(s.steps([{"eval": "localStorage.getItem('hubs.colors.v1')"}])[0]["eval"])
+        s.check("the colours are kept, one per hub", len(kept) == 5 and len(set(kept.values())) == 5, kept)
+        left = [h for h in hubs if h["name"] != "Docs hub"]
+        got = tiles(left)
+        s.check("a hub removed: the others keep their colours", [r[2] for r in got] == [c for _, n, c in MANY if n != "Docs hub"], got)
+        kept = json.loads(s.steps([{"eval": "localStorage.getItem('hubs.colors.v1')"}])[0]["eval"])
+        s.check("a hub removed: its colour is dropped from the kept ones", len(kept) == 4, kept)
+        got = tiles(hubs)
+        s.check("the hub paired again takes its old colour", [r[2] for r in got] == [c for _, _, c in MANY], got)
         s.open()
         s.check("no hub yet: the zone says ⌘V, no camera", "⌘V" in s.text() and "phone's camera" not in s.text())
         for name, codes, want in (

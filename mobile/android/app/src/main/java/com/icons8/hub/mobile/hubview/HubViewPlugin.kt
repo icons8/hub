@@ -186,6 +186,7 @@ class HubViewPlugin : Plugin() {
                 else activity.runOnUiThread { me?.takeIf { live[route] === it }?.window?.loading?.failed(reason) }
             }
             override fun revoked() { me?.let { tell(it, "revoked") } }
+            override fun signedIn() { me?.let { signedIn(it, hubPaths, channel.webBase) } }
             override fun answered() {
                 val e = me ?: return
                 val n = e.brought.incrementAndGet()
@@ -314,6 +315,14 @@ class HubViewPlugin : Plugin() {
                     pendingDone(e, call) { it.reject("revoked", "revoked") }
                     return@thread tell(e, "revoked")
                 }
+                // the hub's page has a password: its own form is its page "/" (wrong tries and the lock as in a browser),
+                // shown in the window; once passed, the proxy says so (signedIn) and hello is asked again. A page started
+                // from the phone's copy goes: it would show the hub as last seen until its stream failed
+                Hello.Answer.SignIn -> return@thread activity.runOnUiThread {
+                    if (live[e.id] !== e) return@runOnUiThread
+                    e.proxy?.answerFromHub()   // the start below is not answered from the phone either
+                    begin(call, e, false)
+                }
                 is Hello.Answer.Ok -> {
                     hubPaths.learned(hello.direct)
                     keepDirect(e.id, hello.direct)
@@ -328,6 +337,31 @@ class HubViewPlugin : Plugin() {
                     android.widget.Toast.makeText(activity, com.icons8.hub.mobile.R.string.update_app, android.widget.Toast.LENGTH_LONG).show()
                 }
             }
+        }
+    }
+
+    /**
+     * The hub's sign-in form let this phone in (the proxy's jar has the cookie): hello again for what the first one
+     * could not say — the direct way at home, an app below the hub's floor — and the push token to this hub, which
+     * refused it (401) until now. A refusal of this hello is said by the page's own requests, as for any page.
+     */
+    private fun signedIn(e: Live, hubPaths: HubPaths, webBase: String) {
+        activity.runOnUiThread { if (live[e.id] === e) e.window.signedIn() }
+        kotlin.concurrent.thread(name = "hub-hello") {
+            val hello = try {
+                Hello.ask({ hubPaths.execute(false, it) }, webBase, appVersion())
+            } catch (ex: Exception) {
+                null
+            }
+            if (hello is Hello.Answer.Ok) {
+                hubPaths.learned(hello.direct)
+                keepDirect(e.id, hello.direct)
+                askLocalNetwork(hello.direct)
+                if (hello.updateApp) activity.runOnUiThread {
+                    android.widget.Toast.makeText(activity, com.icons8.hub.mobile.R.string.update_app, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            com.icons8.hub.mobile.push.Pushes.registerNow(context, e.id)
         }
     }
 
@@ -418,13 +452,13 @@ class HubViewPlugin : Plugin() {
     /** The system is short of memory (MainActivity.onTrimMemory): every hidden window ends, the one shown stays. */
     fun trimHidden() = activity?.runOnUiThread { trim(1) }
 
-    /** The shell's hubs (id, name) for the window's list: bad entries are left out, at most 50. */
-    private fun hubsOf(call: PluginCall): List<Pair<String, String>> {
+    /** The shell's hubs (id, name, colour) for the window's list: bad entries are left out, at most 50. */
+    private fun hubsOf(call: PluginCall): List<HubWindow.Entry> {
         val a = call.getArray("hubs") ?: return emptyList()
         return (0 until minOf(a.length(), 50)).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             val id = o.optString("id")
-            if (id.isEmpty()) null else id to o.optString("name").take(80)
+            if (id.isEmpty()) null else HubWindow.Entry(id, o.optString("name").take(80), HubColor.parse(o.optString("color", null)))
         }
     }
 

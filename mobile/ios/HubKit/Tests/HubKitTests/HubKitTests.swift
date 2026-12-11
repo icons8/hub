@@ -344,6 +344,16 @@ final class PushTests: XCTestCase {
         XCTAssertFalse(Hello.older("1.0", "0.9.9"))
     }
 
+    /// A hub with a password (tests/test_connect_page.py holds the hub's side): its sign-in, not a break of the channel;
+    /// any other refusal is still a break the window says with "Try again".
+    func testAHubWithAPasswordAsksForItsSignIn() {
+        XCTAssertEqual(try Hello.read(status: 401, body: Data(#"{"error":"Sign in to the hub","code":"signin"}"#.utf8),
+                                      appVersion: "0.1.0"), .signIn)
+        XCTAssertThrowsError(try Hello.read(status: 401, body: Data(#"{"error":"x"}"#.utf8), appVersion: "0.1.0"))
+        XCTAssertThrowsError(try Hello.read(status: 401, body: Data("<html>".utf8), appVersion: "0.1.0"))
+        XCTAssertThrowsError(try Hello.read(status: 403, body: Data(#"{"code":"signin"}"#.utf8), appVersion: "0.1.0"))
+    }
+
     func testChannelFields() throws {
         let pin = String(repeating: "A", count: 43)
         let c = try Channel(route: "abcdefghijklmnopqrstuvwxyz", s: "s1.example.test", pin: pin, dialPort: 18453)
@@ -477,8 +487,11 @@ final class EdgeBackTests: XCTestCase {
         XCTAssertEqual(EdgeBack.afterPageBack(NSNumber(value: true), canGoBack: true), .nothing)
         XCTAssertEqual(EdgeBack.afterPageBack(NSNumber(value: false), canGoBack: true), .goBack)
         XCTAssertEqual(EdgeBack.afterPageBack(NSNumber(value: false), canGoBack: false), .close)
-        XCTAssertEqual(EdgeBack.afterPageBack(nil, canGoBack: false), .close)   // no answer: an error, no hook
-        XCTAssertEqual(EdgeBack.afterPageBack("yes", canGoBack: true), .goBack)
+        // no answer (the page was reloaded or gone between the finger and the answer, an error): not a "could not" — the window
+        // is not closed and the history is not pulled
+        XCTAssertEqual(EdgeBack.afterPageBack(nil, canGoBack: false), .nothing)
+        XCTAssertEqual(EdgeBack.afterPageBack(nil, canGoBack: true), .nothing)
+        XCTAssertEqual(EdgeBack.afterPageBack("yes", canGoBack: true), .nothing)
     }
 
     func testThePagesAnswerIsANumberAndAnythingElseIsNoBack() {

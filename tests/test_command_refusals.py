@@ -326,7 +326,7 @@ class CleaningDoesNotHoldTheTick(unittest.TestCase):
         go, calls = threading.Event(), []
         copy = os.path.join(tmp, "copy")
 
-        def slow(base, name, branch=None):
+        def slow(base, name, branch=None, **kw):
             calls.append(name)
             go.wait(10)
             return copy, {"path": copy, "branch": "task/maps-1", "repo": tmp, "checks": []}, None
@@ -405,7 +405,7 @@ class CleaningDoesNotHoldTheTick(unittest.TestCase):
                                                "sender": "maps"})
         go, now, most = threading.Event(), [], []
 
-        def prep(base, name, branch=None):
+        def prep(base, name, branch=None, **kw):
             now.append(name)
             most.append(len(now))
             go.wait(0.3)
@@ -435,7 +435,8 @@ class CleaningDoesNotHoldTheTick(unittest.TestCase):
             h.run_tasks()
             for job in list(h.preparing.values()):
                 job["thread"].join(5)
-        self.assertEqual(seen, [{"from_main": True}])
+        # the hub's state folder and executors.copies_outside go along: a repo in a synced folder gets its copy there
+        self.assertEqual(seen, [{"from_main": True, "state": h.state_dir, "clouds": []}])
 
     def test_the_tick_waits_for_all_new_copies_once_not_once_per_copy(self):
         # PR #236 review: several executors of a large repo at once — the tick waited 2 s for each
@@ -464,7 +465,7 @@ class CleaningDoesNotHoldTheTick(unittest.TestCase):
                                                   "sender": "maps"})
         go, calls = threading.Event(), []
 
-        def prep(base, name, branch=None):
+        def prep(base, name, branch=None, **kw):
             calls.append(base)
             if len(calls) == 1:
                 go.wait(10)

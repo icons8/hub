@@ -51,9 +51,14 @@ def page(web, h, code=200, said=None):
     doc = (f'<!doctype html><html lang="{html.escape(h.lang())}"><head><meta charset="utf-8">'
            '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">'
            f"<title>{html.escape(title)}</title><style>"
-           "body{font:16px/1.5 system-ui,sans-serif;max-width:26em;margin:15vh auto;padding:0 1em;color-scheme:light dark}"
+           # the scheme on the root: its text and canvas follow the dark one too (on the body only the fields did — black
+           # text over the phone app's dark window)
+           ":root{color-scheme:light dark}"
+           "body{font:16px/1.5 system-ui,sans-serif;max-width:26em;margin:15vh auto;padding:0 1em}"
            "form{display:flex;flex-direction:column;gap:.5em;margin:1em 0}input,button{font:inherit;padding:.5em}"
-           ".hint{opacity:.7;font-size:.9em}.warn{color:#c33}</style></head>"
+           # the warning's red: 5.1:1 on white, and a lighter one on the dark canvas (#c33 there is 3.6:1)
+           ".hint{opacity:.7;font-size:.9em}.warn{color:#c33}@media(prefers-color-scheme:dark){.warn{color:#ff6b6b}}"
+           "</style></head>"
            f"<body><h1>{html.escape(title)}</h1>{body}{form}</body></html>").encode()
     h.send_response(code)
     h.send_header("Content-Type", "text/html; charset=utf-8")

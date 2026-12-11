@@ -16,6 +16,9 @@ object Hello {
         data class Ok(val name: String, val version: String, val updateApp: Boolean, val direct: Direct? = null) : Answer()
         object HubTooOld : Answer()
         object Revoked : Answer()
+        /** The hub's page has a password and this phone is not signed in (401 {code: "signin"}): the window shows the
+         *  hub's own sign-in form — its page "/" — and hello is asked again once it is passed */
+        object SignIn : Answer()
     }
 
     fun ask(client: OkHttpClient, base: String, appVersion: String): Answer = ask({ client.newCall(it).execute() }, base, appVersion)
@@ -27,6 +30,7 @@ object Hello {
             val text = it.body.string()
             if (it.code == 403 && text.contains("\"device_revoked\"")) return Answer.Revoked
             if (it.code == 404) return Answer.HubTooOld
+            if (it.code == 401 && signin(text)) return Answer.SignIn
             if (it.code != 200) throw IOException("hello: ${it.code}")
             val j = try { JSONObject(text) } catch (e: Exception) { return Answer.HubTooOld }
             if (j.optInt("v") != 1) return Answer.HubTooOld
@@ -34,6 +38,13 @@ object Hello {
             return Answer.Ok(j.optString("name"), j.optString("version"), min != null && older(appVersion, min),
                 Direct.parse(j.optJSONObject("direct")))
         }
+    }
+
+    /** The hub's refusal for its page's password (core/pagepass.py): {"error": …, "code": "signin"}. */
+    fun signin(text: String): Boolean = try {
+        JSONObject(text).optString("code") == "signin"
+    } catch (e: Exception) {
+        false
     }
 
     /** "0.1.0" < "0.2" by numbers; anything not a number counts as 0. */

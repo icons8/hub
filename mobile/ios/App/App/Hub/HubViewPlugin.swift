@@ -75,6 +75,13 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         func lost(_ proxy: LoopbackProxy) { plugin?.lost(proxy) }
+
+        func signedIn() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let p = self.plugin, p.isLive(self) else { return }
+                p.signedIn(self)
+            }
+        }
     }
 
     /// by id; `order` — the ids in the order they were shown (the last shown last)
@@ -312,6 +319,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         func revoked() {}
         func answered() {}
         func lost(_ proxy: LoopbackProxy) {}
+        func signedIn() {}
     }
 
     /// Asks the hub's hello (again after "Try again"), then loads its page — or says why not. On the main thread.
@@ -367,12 +375,43 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
                 case .revoked:
                     self.answer(call, e) { $0.reject("revoked", "revoked") }
                     self.tell(e, "revoked")
+                case .signIn:
+                    // the hub's page has a password: its own form is its page "/" (wrong tries and the lock as in a
+                    // browser), shown in the window; once passed, the proxy says so (signedIn) and hello is asked again.
+                    // A page started from the phone's copy goes: it would show the hub as last seen until its stream
+                    // failed — and the start below is not answered from the phone either (its first ask may be that
+                    // start's own, when hello came before the kept page asked)
+                    guard self.isLive(e) else { return }
+                    e.proxy?.answerFromHub()
+                    self.begin(call, e, updateApp: false, started: false)
                 case .ok(_, _, let updateApp):
                     guard self.isLive(e) else { return }
                     self.begin(call, e, updateApp: updateApp, started: beside)
                     if updateApp { Toast.show(NSLocalizedString("update_app", tableName: "HubStrings", comment: ""), in: e.window.view) }
                 }
             }
+        }
+    }
+
+    /// The hub's sign-in form let this phone in (the jar has the cookie): hello again for what the first one could not
+    /// say — the direct way at home, an app below the hub's floor — and the push token to this hub, which refused it
+    /// (401) until now. A refusal of this hello is said by the page's own requests, as for any page.
+    func signedIn(_ e: Live) {
+        e.window.signedIn()   // back from the hub's page: the list, not the form
+        guard let client = e.client else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            if let got = try? client.request("GET", "/api/app/hello"),
+               case .ok(_, _, let updateApp)? = try? Hello.read(status: got.0, body: got.1, appVersion: HubWindow.appVersion) {
+                let d = Direct.of(hello: got.1)
+                client.learned(d)
+                _ = Vault.put(e.id, "direct", d?.json ?? Data())
+                if updateApp {
+                    DispatchQueue.main.async {
+                        Toast.show(NSLocalizedString("update_app", tableName: "HubStrings", comment: ""), in: e.window.view)
+                    }
+                }
+            }
+            Pushes.again(e.id)
         }
     }
 
@@ -417,7 +456,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     private func hubsOf(_ call: CAPPluginCall) -> [HubWindow.Hub.Entry] {
         (call.getArray("hubs", JSObject.self) ?? []).prefix(50).compactMap { o in
             guard let id = o["id"] as? String, !id.isEmpty else { return nil }
-            return HubWindow.Hub.Entry(id: id, name: String((o["name"] as? String ?? "").prefix(80)))
+            return HubWindow.Hub.Entry(id: id, name: String((o["name"] as? String ?? "").prefix(80)), color: HubColor(o["color"] as? String))
         }
     }
 

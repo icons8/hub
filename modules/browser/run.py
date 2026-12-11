@@ -672,6 +672,104 @@ HUNG = "waiting for the browser connection"
 # than STUCK_FAST s it is that kept failure, not a slow browser: a real one waits for protocolTimeout (180 s)
 STUCK = "timed out. Increase the 'protocolTimeout'"
 STUCK_FAST = 10
+# A session's tool call chrome-devtools-mcp never answers (10.12: close_page closed the page and its reply never came;
+# the session's turn waited 20 minutes for it, and the next call to the same process answered at once). Neither Claude
+# Code nor chrome-devtools-mcp limits a tool call, so the hub does: after CALL_WAIT s without a reply the session gets
+# an error. Over protocolTimeout (180 s), so a CDP command that hung reports itself first; a call's own `timeout`
+# argument (ms: wait_for, navigate_page) is added to it
+CALL_WAIT = 300
+CALL_GONE = ("Browser: chrome-devtools-mcp did not answer {name} within {seconds} s, and the hub stopped waiting for "
+             "it. The call may have been carried out all the same (a close_page has usually closed its page): look "
+             "at the pages with list_pages before you repeat it — their numbers may have changed.")
+
+
+def call_failed(id, text):
+    """A tool call's answer that says why it was not made (or not answered), as the session reads it."""
+    return (json.dumps({"jsonrpc": "2.0", "id": id, "result": {"isError": True, "content": [
+        {"type": "text", "text": text}]}}, ensure_ascii=False) + "\n").encode()
+
+
+class Unanswered:
+    """The session's tool calls chrome-devtools-mcp has not answered yet, and the ones the hub answered for it.
+    A call's wait runs from when it was sent or from the last reply of chrome-devtools-mcp, whichever is later: it runs
+    the calls one at a time, so a call queued behind a long one is not silent yet. wait, clock — for tests."""
+
+    def __init__(self, clock=time.monotonic, wait=None):
+        self.clock, self.wait = clock, wait
+        self.lock = threading.Lock()
+        self.calls, self.gone, self.heard = {}, set(), 0.0
+
+    def sent(self, msg):
+        """A session's tools/call goes to chrome-devtools-mcp."""
+        id = msg.get("id")
+        if not isinstance(id, (str, int)) or isinstance(id, bool):
+            return
+        params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+        args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+        own = args.get("timeout")
+        own = own / 1000 if type(own) in (int, float) and 0 < own < float("inf") else 0
+        with self.lock:
+            self.gone.discard(id)
+            self.calls[id] = {"name": params.get("name"), "at": self.clock(),
+                              "wait": (CALL_WAIT if self.wait is None else self.wait) + own}
+
+    def withdrawn(self, msg):
+        """The session's notifications/cancelled (an interrupted turn): chrome-devtools-mcp sends no reply to a request
+        that was cancelled, so that call is not silent — it is nobody's any more, and no error is written for it.
+        Returns the id (None: no call of ours is meant)."""
+        params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+        id = params.get("requestId")
+        if not isinstance(id, (str, int)) or isinstance(id, bool):
+            return None
+        with self.lock:
+            self.calls.pop(id, None)
+        return id
+
+    def answered(self, id):
+        """chrome-devtools-mcp replied under id. False: the session already has the hub's answer to that call, the
+        late one is not shown."""
+        if not isinstance(id, (str, int)) or isinstance(id, bool):
+            return True
+        with self.lock:
+            self.heard = self.clock()
+            if id in self.gone:
+                self.gone.discard(id)
+                return False
+            self.calls.pop(id, None)
+            return True
+
+    def late(self):
+        """The calls whose wait is over: [(id, tool, seconds waited)]; each is given once."""
+        with self.lock:
+            now = self.clock()
+            out = [(id, c["name"], int(c["wait"])) for id, c in self.calls.items()
+                   if now - max(c["at"], self.heard) >= c["wait"]]
+            for id, _name, _wait in out:
+                del self.calls[id]
+                self.gone.add(id)
+            return out
+
+    def forget(self):
+        """A new chrome-devtools-mcp instead of the old one: its calls were answered by the replacement."""
+        with self.lock:
+            self.calls.clear()
+            self.gone.clear()
+
+    def watch(self, give_up):
+        """A thread that calls give_up(id, text) for every call whose wait is over."""
+        def run():
+            while True:
+                time.sleep(max(0.05, min(5, CALL_WAIT / 10)))
+                for id, name, seconds in self.late():
+                    print(f"hub-browser: chrome-devtools-mcp did not answer {name} within {seconds} s — the session "
+                          "gets an error instead", file=sys.stderr, flush=True)
+                    try:
+                        give_up(id, CALL_GONE.format(name=name or "the call", seconds=seconds))
+                    except (OSError, ValueError):   # the session is gone
+                        return
+                    except Exception as e:   # one call's failure must not end the watch of the others
+                        print(f"hub-browser: the answer for {name} was not given: {e!r}", file=sys.stderr, flush=True)
+        threading.Thread(target=run, daemon=True).start()
 
 
 def overload_note(load=load_per_core):
@@ -754,6 +852,12 @@ def relay(cmd, env, mask, stdin=None, stdout=None, exit=os._exit):
     stdin, stdout = stdin or sys.stdin.buffer, stdout or sys.stdout.buffer
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
     methods = {}   # id of a session's request -> its method, for `masked`
+    calls, out = Unanswered(), threading.Lock()   # the session's stdout is written from two threads
+
+    def say(data):
+        with out:
+            stdout.write(data)
+            stdout.flush()
 
     def answers():
         for line in proc.stdout:
@@ -762,11 +866,12 @@ def relay(cmd, env, mask, stdin=None, stdout=None, exit=os._exit):
                 id = msg.get("id") if isinstance(msg, dict) and ("result" in msg or "error" in msg) else None
             except ValueError:
                 id = None
+            if id is not None and not calls.answered(id):
+                continue   # the session got the hub's answer to this call (CALL_WAIT): not a second one
             shown = masked(mask, line, methods.pop(id, None) if isinstance(id, (str, int)) else None)
             if shown:
                 try:
-                    stdout.write(shown)
-                    stdout.flush()
+                    say(shown)
                 except OSError:   # the session is gone: so is its server
                     retire(proc)
                     break
@@ -774,6 +879,11 @@ def relay(cmd, env, mask, stdin=None, stdout=None, exit=os._exit):
 
     reader = threading.Thread(target=answers, daemon=True)
     reader.start()
+
+    def give_up(id, text):
+        methods.pop(id, None)
+        say(call_failed(id, text))
+    calls.watch(give_up)
 
     def forward(sig, _frame):
         try:
@@ -789,6 +899,10 @@ def relay(cmd, env, mask, stdin=None, stdout=None, exit=os._exit):
                 msg = json.loads(line)
                 if isinstance(msg, dict) and msg.get("id") is not None and isinstance(msg.get("method"), str):
                     methods[msg["id"]] = msg["method"]
+                    if msg["method"] == "tools/call":
+                        calls.sent(msg)
+                elif isinstance(msg, dict) and msg.get("method") == "notifications/cancelled":
+                    calls.withdrawn(msg)
             except (ValueError, TypeError):   # TypeError: an id that is no key (a list)
                 pass
             proc.stdin.write(line)
@@ -844,9 +958,8 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
             stdout.write(data)
             stdout.flush()
 
-    def failure(id, text):
-        return (json.dumps({"jsonrpc": "2.0", "id": id, "result": {"isError": True, "content": [
-            {"type": "text", "text": text}]}}, ensure_ascii=False) + "\n").encode()
+    failure = call_failed
+    calls = Unanswered()   # the session's tool calls the current child has not answered: CALL_WAIT
 
     def error(id, text):
         say(failure(id, text))
@@ -937,6 +1050,8 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
             try:
                 msg = json.loads(line) or {}
                 reply = "result" in msg or "error" in msg   # not a request of chrome-devtools-mcp to the session
+                if reply and not calls.answered(msg.get("id")):
+                    continue   # the session got the hub's answer to this call (CALL_WAIT): not a second one
                 method = (pending.get(msg.get("id")) or {}).get("method") if reply else None
                 failed = (msg.get("result") or {}).get("isError") or msg.get("error")
                 why = (text_of(msg) + " " + str(msg.get("error") or "")) if failed else ""   # not a page that says so
@@ -1027,6 +1142,7 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
             gone[old] = {"id": own.pop("late"), "done": threading.Event()}
         with write:
             start()
+        calls.forget()   # after the swap: until it the old one is the current one, and its late answer would be shown twice
         threading.Thread(target=let_go, args=(old,), daemon=True).start()
         init = hello.get("initialize")
         if init and init.get("id") not in left:
@@ -1076,6 +1192,26 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
                 return False
 
     start()
+
+    def drop(id):
+        """A call nobody waits for any more (it will get no reply, or the hub's error): True if it was still pending."""
+        had = pending.pop(id, None) is not None
+        asked.pop(id, None)
+        if page.get("adopting") == id:   # the page that stood for its own tab: the next call goes on as after its failure
+            del page["adopting"]
+            page.pop("adopted", None)
+            adopting.set()
+        return had
+
+    def give_up(id, text):
+        """A call the child never answered: the session gets the error, and a process that lost a call is not trusted
+        with the next one — it is replaced before it, as a hung one."""
+        if not drop(id):
+            return   # a replacement took the call first: the session has its error already
+        stuck["hit"] = False   # silence, not the kept page failure
+        hung.set()
+        error(id, text)
+    calls.watch(give_up)
 
     def close_own_tab(*_):
         """The session is gone: close its tab, otherwise empty session tabs pile up in the browser (07.10)."""
@@ -1140,6 +1276,11 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
                 pending[msg["id"]] = msg
                 if msg["method"] == "tools/call":
                     asked[msg["id"]] = time.monotonic()
+                    calls.sent(msg)
+            elif isinstance(msg, dict) and msg.get("method") == "notifications/cancelled":
+                withdrawn = calls.withdrawn(msg)
+                if withdrawn is not None:
+                    drop(withdrawn)   # not in the calls a replacement would answer, and not the page that stands for the own tab
             send(line)
         except OSError:
             break

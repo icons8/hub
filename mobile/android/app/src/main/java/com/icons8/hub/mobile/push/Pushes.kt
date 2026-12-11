@@ -113,13 +113,18 @@ class Pushes(private val context: Context) {
         for (s in nm.activeNotifications) if (s.tag?.startsWith("$route|") == true) nm.cancel(s.tag, s.id)
     }
 
-    /** The push token to every paired hub, over its channel: the same /api/push/register the page's push module has. */
-    fun register(token: String) {
+    /**
+     * The push token to every paired hub (or to `only`), over its channel: the same /api/push/register the page's push
+     * module has. With the hub's cookies as its window keeps them: a hub whose page has a password takes the token only
+     * from a phone signed in to it (an unsigned one hears 401 and gets it after the sign-in, HubViewPlugin.signedIn).
+     */
+    fun register(token: String, only: String? = null) {
         for (hub in hubs()) {
+            if (only != null && hub.route != only) continue
             val ch = hub.channel ?: continue
             try {
                 val client = HubClient.build(ch, DeviceKeys(com.icons8.hub.mobile.channel.Slots.alias(context, hub.route)),
-                    HubCookies(null))
+                    HubCookies(File(context.filesDir, "hubs/${hub.route}/cookies.bin"), Seal::seal, Seal::open, writes = false))
                 val body = JSONObject().put("token", token).put("env", "production").put("mode", "asks")
                     .put("caps", org.json.JSONArray().put("clear")).put("platform", "fcm")   // §3.7, hub-connect C4
                 client.newCall(Request.Builder().url(ch.webBase + "/api/push/register").header("X-Hub", "1")
@@ -142,6 +147,18 @@ class Pushes(private val context: Context) {
     }
 
     companion object {
+        /** The FCM token now, to every paired hub or to `only` (a build without google-services.json has no FCM). */
+        fun registerNow(context: Context, only: String? = null) {
+            val app = context.applicationContext
+            try {
+                com.google.firebase.messaging.FirebaseMessaging.getInstance().token.addOnSuccessListener { t ->
+                    kotlin.concurrent.thread(name = "hub-push-register") { Pushes(app).register(t, only) }
+                }
+            } catch (e: IllegalStateException) {
+                // no FCM in this build: the settings say so
+            }
+        }
+
         const val TAG = "HubPush"
         const val CHANNEL = "asks"
         const val SEEN = 500

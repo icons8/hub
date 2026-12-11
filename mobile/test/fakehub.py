@@ -25,6 +25,7 @@ import ssl
 import subprocess
 import threading
 import time
+import urllib.parse
 
 
 def make_cert(d, route, s):
@@ -83,6 +84,67 @@ def answer(conn, status, obj):
     body = json.dumps(obj).encode()
     conn.sendall(b"HTTP/1.1 %d X\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"
                  % (status, len(body)) + body)
+
+
+def signed(password):
+    """The stand's sign-in cookie: of this password (a new one signs every phone out, as the hub's does; the hub's own
+    cookie is signed, core/pagepass.py)."""
+    return b"hub_e2e_pass=" + hashlib.sha256(password.encode()).hexdigest()[:16].encode()
+
+
+def signin_gate(conn, lines, rest, d, web):
+    """<dir>/password (its text the password): the hub's page with a password as the phone meets it through the channel
+    (modules/web/signin.py; tests/test_connect_page.py holds the hub's real answers). Without the cookie hello and the
+    page's requests hear 401 {code: "signin"}, the page's document is the sign-in form, and POST /signin sets the cookie
+    (303 to the page) or shows the form again with what was wrong. True — answered here."""
+    if not web:
+        return False
+    try:
+        password = open(os.path.join(d, "password")).read().strip()
+    except FileNotFoundError:   # (a test takes it away while the page's requests still come)
+        return False
+    if any(l.lower().startswith(b"cookie:") and signed(password) in l for l in lines[1:]):
+        return False
+    method, target = lines[0].split(b" ")[:2]
+    path = target.split(b"?")[0]
+    # the whole body first, whatever the answer: one left unread would reset the connection under it
+    length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
+    while len(rest) < length:
+        part = conn.recv(65536)
+        if not part:
+            break
+        rest += part
+    if method == b"POST" and path == b"/signin":
+        got = urllib.parse.parse_qs(rest[:length].decode("utf-8", "replace")).get("password", [""])[0]
+        log_request(d, lines[0].decode(errors="replace"), "303" if got == password else "401")
+        if got == password:
+            conn.sendall(b"HTTP/1.1 303 See Other\r\nLocation: /\r\nCache-Control: no-store\r\nContent-Length: 0\r\n"
+                         b"Set-Cookie: " + signed(password) + b"; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax\r\n"
+                         b"Connection: close\r\n\r\n")
+        else:
+            signin_form(conn, 401, "Wrong password")
+        return True
+    log_request(d, lines[0].decode(errors="replace"), "401" if path not in (b"/", b"/index.html", b"/signin") else "200")
+    if method == b"GET" and path in (b"/", b"/index.html", b"/signin"):
+        signin_form(conn, 200, "")
+    else:
+        answer(conn, 401, {"error": "Sign in to the hub", "code": "signin"})
+    return True
+
+
+def signin_form(conn, status, said):
+    """The hub's sign-in form, as modules/web/signin.page writes it (no-store, no ETag: the phone keeps no copy)."""
+    warn = f'<p class="warn" role="alert">{said}</p>' if said else ""
+    doc = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
+           'content="width=device-width,initial-scale=1"><title>Stand hub</title><style>:root{color-scheme:light dark}'
+           'body{font:16px/1.5 system-ui,sans-serif;max-width:26em;margin:15vh auto;padding:0 1em}form{display:flex;'
+           'flex-direction:column;gap:.5em;margin:1em 0}input,button{font:inherit;padding:.5em}.warn{color:#c33}'
+           '@media(prefers-color-scheme:dark){.warn{color:#ff6b6b}}</style>'
+           f'</head><body><h1>Stand hub</h1>{warn}<form method="post" action="/signin"><label for="p">Password</label>'
+           '<input id="p" name="password" type="password" autocomplete="current-password" autofocus required>'
+           '<button type="submit">Sign in</button></form></body></html>').encode()
+    conn.sendall(b"HTTP/1.1 %d X\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %d\r\n"
+                 b"Cache-Control: no-store\r\nConnection: close\r\n\r\n" % (status, len(doc)) + doc)
 
 
 def pair(conn, rest, length, pairing):
@@ -270,6 +332,8 @@ def one(conn, head, rest, port, ports, pairing, d, fixed, direct):
         if os.path.exists(os.path.join(pairing["dir"], "revoked")):   # the test unpairs by this mark
             answer(conn, 403, {"code": "device_revoked"})
             return False
+    if signin_gate(conn, lines, rest, d, port == ports["web"]):
+        return False
     if lines[0].startswith(b"GET /api/app/hello"):   # as the hub's connect provider answers it (§3.5)
         mark = os.path.join(pairing["dir"], "mobile_min") if pairing else ""
         hello = {"v": 1, "hub": "main", "name": "Stand hub", "version": "0.0.0", "lang": "en",

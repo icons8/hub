@@ -672,6 +672,51 @@ final class HubE2E: XCTestCase {
         XCTAssertTrue(windowURL().hasPrefix("http://127.0.0.1:"), "and still opens")
     }
 
+    /// A hub whose page has a password (11.12): its hello said 401 and the window said the connection broke, with no way
+    /// in. Now the hub's own sign-in form is the window's page; left for the list (the person's "not now"), the hub opens
+    /// into its form again. Shot for the design pass (HUB_E2E_THEME).
+    func test5aSignInForm() {
+        launch()
+        openHub()
+        XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 60), "the hub's sign-in form in the window")
+        XCTAssertFalse(text("connection to the hub broke", 1), "not a broken connection")
+        XCTAssertFalse(app.buttons["Try again"].exists, "no loading screen over the form")
+        shot("signin-" + (env["HUB_E2E_THEME"] ?? "light"))
+        back()
+        openHub()
+        XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 60), "the form again")
+        back()
+    }
+
+    /// The form: a wrong password is said as on the page; the right one brings the hub's page (the orchestrator checks
+    /// that hello was asked again, with the cookie).
+    func test5bSignIn() {
+        launch()
+        openHub()
+        // typed, then the form's own button (a Return in a password field waits on the system's password bar)
+        func send(_ password: String) {
+            let field = app.secureTextFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 60), "the hub's sign-in form in the window")
+            field.tap()
+            _ = app.keyboards.firstMatch.waitForExistence(timeout: 10)   // (none with a hardware keyboard: typed all the same)
+            field.typeText(password)
+            app.buttons["Sign in"].firstMatch.tap()
+        }
+        send("not it")
+        XCTAssertTrue(text("Wrong password"), "the wrong try said")
+        send("correct horse 1")
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the hub's page after the sign-in")
+        // the system's "save this password?" — not the test's business; it comes after the page, if at all
+        for b in ["Not Now", "Never for This Website"] where app.buttons[b].waitForExistence(timeout: 5) {
+            app.buttons[b].tap()
+            break
+        }
+        // one back from the hub's page: the list, not the form or its wrong try
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)))
+        XCTAssertTrue(text("Hubs", 10), "one back: the list")
+    }
+
     func test6KeyChanged() {
         launch()
         openHub()

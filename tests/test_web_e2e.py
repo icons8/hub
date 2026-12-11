@@ -1524,10 +1524,13 @@ class PageInChrome(test_web.WebTest):
         gap = ("(() => { const b = document.querySelector('.strip-toggle'), t = b.firstChild, r = document.createRange(); "
                "r.setStart(t, 0); r.setEnd(t, t.textContent.trimEnd().length); return b.querySelector('.chev').getBoundingClientRect().left - r.getBoundingClientRect().right; })()")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, shot(1300), {"wait": "in queue 2"}, {"eval": self.PREP}, {"sleep": 400},
-                        {"eval": queued}, {"sleep": 300}, {"eval": heads}, shot(390), {"sleep": 300}, {"eval": heads}, {"eval": gap})
+                        {"eval": queued}, {"sleep": 300}, {"eval": heads}, shot(390), {"sleep": 300}, {"eval": heads}, {"eval": gap},
+                        {"eval": "[...document.querySelectorAll('.strip-toggle > .strip-n')].map((n) => n.className + ':' + n.textContent)"})
         self.assertEqual(json.loads(got[7]["eval"]), ["In the queue 2"])           # two: the count is back
         self.assertEqual(json.loads(got[10]["eval"]), ["In the queue 2 ▸"])
         self.assertGreater(got[11]["eval"], 2, "Classic, a phone: a gap between the label and the arrow, as one text had it")
+        # the number of the folded row is a node of its own, so a theme can draw a count badge
+        self.assertEqual(got[12]["eval"], ["strip-n:2"])
 
     def test_hooks_for_themes_on_feed_rows_the_hub_thread_chip_and_the_restart_dialog(self):
         # a theme reaches these places by class, not by the row's key or the button's colour: the ask and the terminal
@@ -27876,6 +27879,47 @@ class TwoEngines(PageInChrome):
                 self.assertTrue(claude.startswith("Claude") and "40%" in claude and "12%" in claude, claude)
                 self.assertTrue(codex.startswith("Codex") and "63%" in codex, codex)   # used, as Claude's: not "37% left"
 
+    def test_in_the_phone_app_two_engines_limits_fit_the_chips_row_with_no_number_cut(self):
+        # review of #128: the app's chips row fitted only the one line; two engines' lines (one under the other) kept every window,
+        # so at 320 a number ran out of its line and at 390 with the text step 1.2 the lines touched the chips. Each engine's line
+        # drops its own windows now: no number cut, 8 clear of the chips, both lines inside the row, each engine keeps a percent
+        self.hub()
+        app = ("{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS) AgentsHubSwitch/1';"
+               " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }"
+               " window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };")
+        probe = ("JSON.stringify((() => { const bar = document.getElementById('active-bar').getBoundingClientRect(),"
+                 " chip = [...document.querySelectorAll('#active-bar > button')].pop().getBoundingClientRect(),"
+                 " lines = [...document.querySelectorAll('#hub-switch-end .clean-lim-eng')];"
+                 " const seen = (l) => [...l.querySelectorAll('.limseg, .limname, .limpct')].filter((e) => e.getClientRects().length);"
+                 " const left = Math.min(...lines.flatMap((l) => seen(l).map((e) => e.getBoundingClientRect().left)));"
+                 " return { lines: lines.length, cut: lines.map((l) => l.scrollWidth > l.clientWidth + 0.5),"
+                 " pct: lines.map((l) => [...l.querySelectorAll('.limpct')].filter((e) => e.getClientRects().length).map((e) => e.textContent)),"
+                 " outside: lines.map((l) => seen(l).some((e) => e.getBoundingClientRect().right > l.getBoundingClientRect().right + 0.5)),"
+                 " clear: left - chip.right, inrow: lines.every((l) => l.getBoundingClientRect().top >= bar.top - 2 && l.getBoundingClientRect().bottom <= bar.bottom + 2),"
+                 " apart: lines.length < 2 || lines[0].getBoundingClientRect().bottom <= lines[1].getBoundingClientRect().top + 0.5,"
+                 " right: Math.max(...lines.map((l) => l.getBoundingClientRect().right)) <= bar.right + 1,"
+                 " order: [...document.getElementById('active-bar').children].map((n) => n.id || n.tagName.toLowerCase()).join()"
+                 " === 'button,button,hub-switch-end', named: lines.every((l) => l.getAttribute('role') === 'link' && l.title.startsWith(l.dataset.engine === 'codex' ? 'Codex' : 'Claude')) }; })())")
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the head as pictures
+        for width, scale, counts in ((320, 1.2, False), (390, 1.2, False), (390, 1.0667, False), (360, 1.2, False),
+                                     (320, 1.3333, True), (390, 1.3333, True)):   # the last two: the widest chips (the largest text step, the counts on)
+            with self.subTest(width=width, scale=scale, counts=counts):
+                got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.textScale": str(scale),
+                                           **({"hub.opt.core:clean": json.dumps({"counts": True})} if counts else {})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": app},
+                                {"until": "document.querySelectorAll('#hub-switch-end .clean-lim-eng').length === 2", "ms": 8000},
+                                {"sleep": 600}, {"eval": probe},
+                                *([{"shot": os.path.join(shots, f"two-engines-{width}-{scale}.png"), "width": width, "height": 741,
+                                    "clip": [0, 40, width, 130], "scale": 2}] if shots else []))
+                self.assertTrue(got[5]["until"], got)
+                seen = json.loads(got[7]["eval"])
+                self.assertEqual((seen["lines"], seen["cut"], seen["outside"]), (2, [False, False], [False, False]), seen)
+                self.assertTrue(all(p for p in seen["pct"]), seen)   # each engine keeps a percent
+                self.assertGreaterEqual(seen["clear"], 8, seen)
+                self.assertTrue(seen["inrow"] and seen["apart"] and seen["right"], seen)
+                self.assertTrue(seen["order"] and seen["named"], seen)   # read after the chips, each link named by its engine (what a screen reader says in the group)
+
     def off_engine_limits(self, sleeping):
         """Codex turned off — with a session asleep on it, or with only its old reading left: the limits are the one line of a
         hub with one engine, in the height of main's: no line per engine, none for an engine that is off."""
@@ -29198,6 +29242,8 @@ class CleanTheme(PageInChrome):
           " return { hash: location.hash, view: app.dataset.view, sb: document.documentElement.classList.contains('sb'),"
           " main: Math.round(x(m)), aside: Math.round(x(a)), dim: d ? Math.round(+getComputedStyle(d).opacity * 1000) / 1000 : null,"
           " asideShown: getComputedStyle(a).display !== 'none', mainShown: getComputedStyle(m).display !== 'none',"
+          " ghost: app.querySelector(':scope > .sb-ghost') ? Math.round(x(app.querySelector(':scope > .sb-ghost'))) : null,"
+          " ghosts: app.querySelectorAll(':scope > .sb-ghost').length, sbm: document.documentElement.classList.contains('sb-m'),"
           " usable: window.__hubBack ? window.__hubBack.usable() : null }; })())")
     # the running motion, held still and walked through at the given shares of its length (nothing here waits on a clock)
     SB_WALK = ("(() => { try { const app = document.getElementById('app'), m = app.querySelector(':scope > main'), a = app.querySelector(':scope > aside'),"
@@ -29302,15 +29348,18 @@ class CleanTheme(PageInChrome):
         got = self.back_page("#/sessions", {"eval": "!document.querySelector('.sb-edge') || document.elementFromPoint(4, 300).className.indexOf('sb-edge') < 0"})
         self.assertTrue(got[0], got)
 
+    # what lies under the edge strip that a finger could tap: the strip's width and the list of such nodes (none is the right answer)
+    UNDER_STRIP = ("JSON.stringify((() => { const s = document.querySelector('.sb-edge'); if (!s || s.hidden) return 'no strip';"
+                   " const r = s.getBoundingClientRect(); s.style.pointerEvents = 'none'; const hit = [];"
+                   " for (let y = r.top + 1; y < r.bottom; y += 4) for (let x = r.left; x < r.right; x += 1) {"
+                   " const n = document.elementFromPoint(x, y)?.closest('a, button, input, select, textarea, label, summary, [role=button], [tabindex], .row');"
+                   " if (n) hit.push(n.tagName + '.' + n.className + ' at ' + Math.round(x)); }"
+                   " s.style.pointerEvents = ''; return [Math.round(r.width), [...new Set(hit)]]; })())")
+
     def test_nothing_a_finger_taps_lies_under_the_edge_strip(self):
         # a tap on the strip is the strip's (it never reaches what lies under it): the strip covers only the margin of the chat
         # and of a section of Settings, and the start of a message, a row's button, a picker lies beside it, in every theme
-        under = ("JSON.stringify((() => { const s = document.querySelector('.sb-edge'); if (!s || s.hidden) return 'no strip';"
-                 " const r = s.getBoundingClientRect(); s.style.pointerEvents = 'none'; const hit = [];"
-                 " for (let y = r.top + 1; y < r.bottom; y += 4) for (let x = r.left; x < r.right; x += 1) {"
-                 " const n = document.elementFromPoint(x, y)?.closest('a, button, input, select, textarea, label, summary, [role=button], [tabindex], .row');"
-                 " if (n) hit.push(n.tagName + '.' + n.className + ' at ' + Math.round(x)); }"
-                 " s.style.pointerEvents = ''; return [Math.round(r.width), [...new Set(hit)]]; })())")
+        under = self.UNDER_STRIP
         shown = "document.querySelector('.setnav-item[aria-current=page]')?.dataset.settingsTab || null"
         sections = ("about", "general", "accounts", "secrets", "hubs", "modules", "plugins", "theme")
         for look, rtl in (("core:clean-light", False), ("core:classic", False), ("core:clean-light", True)):
@@ -29414,8 +29463,8 @@ class CleanTheme(PageInChrome):
     HIST = "JSON.stringify({ hash: location.hash, len: history.length, from: history.state ? history.state.sbFrom : null })"
     BACK_DONE = {"until": "location.hash === '#/sessions' && !document.documentElement.classList.contains('sb')", "ms": 6000}
     OPEN_CHAT = ({"eval": "(location.hash = '#/s/a', 1)"},
-                 # (the view transition that draws the chat holds the touches for a moment: the finger goes when the strip is under it)
-                 {"until": "document.getElementById('app').dataset.view === 'session' && location.hash === '#/s/a' && !!document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 6000})
+                 {"until": "document.getElementById('app').dataset.view === 'session' && location.hash === '#/s/a'"
+                          " && document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 6000})   # (a view transition holds touches until it ends)
 
     def test_the_back_leaves_no_entry_in_the_history_for_the_screen_it_left(self):
         # review of #123: the back set the address as a new step, so the system's back from the list returned to the chat and the
@@ -29585,6 +29634,25 @@ class CleanTheme(PageInChrome):
         got = self.back_page("#/settings/theme", {"eval": "window.__hubBack.back()"}, {"until": "location.hash === '#/settings'", "ms": 6000}, {"eval": self.HIST})
         self.assertEqual(got[-1]["hash"], "#/settings", got)
 
+    def test_on_a_phone_the_back_buttons_label_and_its_target_agree_on_every_screen_of_settings(self):
+        # review of #123, round 4: the label took "inside Look" from the address and the section, the target from the address
+        # alone; both now come from one answer. A section is labelled "Settings" and leads to the list of sections; the screen
+        # inside "Look" is labelled with its section and leads to it
+        read = ("(() => { const b = document.querySelector('main .set-head .set-back'); return [b.textContent, "
+                "document.querySelector('main .set-head h2').textContent, !!document.querySelector('.text-size-screen')]; })()")
+        steps, want = [], []
+        for address, label, title, inside in (("#/settings/about", "Settings", "About", False), ("#/settings/general", "Settings", "General", False),
+                                              ("#/settings/modules", "Settings", "Modules", False), ("#/settings/theme", "Settings", "Look", False),
+                                              ("#/settings/theme/text-size", "Look", "Text size", True)):
+            steps += [{"eval": f"(location.hash = '{address}', 1)"}, {"until": "!!document.querySelector('main .set-head .set-back')", "ms": 6000},
+                      {"sleep": 150}, {"eval": read}, {"eval": "document.querySelector('main .set-head .set-back').click(), 1"},
+                      {"until": f"location.hash !== '{address}'", "ms": 6000}, {"sleep": 150}, {"eval": "location.hash"}]
+            want.append((label, title, inside, "#/settings/theme" if inside else "#/settings"))
+        got = self.back_page("#/settings", *steps, app=False)
+        for k, (label, title, inside, target) in enumerate(want):
+            shown, went = got[k * 4 + 1], got[k * 4 + 3]   # per screen: the move, the label, the click, the address
+            self.assertEqual((shown, went), ([label, title, inside], target), (k, got))
+
     def test_the_app_asks_whether_the_page_takes_a_swipe_that_began_at_a_point(self):
         # review of #123: the app gave the edge to the page whenever a back was there, so the header, the field and a right-to-left
         # page had a dead edge. The page takes the swipe only where its strip is; elsewhere the app's own back works
@@ -29608,6 +29676,456 @@ class CleanTheme(PageInChrome):
         (top0, bottom0), (top1, bottom1) = got[1]
         self.assertGreaterEqual(top1 - top0, 20, got)       # the header is taller: the strip starts lower
         self.assertLessEqual(bottom1 - bottom0, -60, got)   # the field is taller: the strip ends higher
+    def back_view_plugin(self):
+        """A plugin whose view is registered as 'bk' (what the page draws for its "back": the origin of the view)."""
+        path = os.path.join(self.state, "plug-bk")
+        os.makedirs(path, exist_ok=True)
+        with open(os.path.join(path, "hub-plugin.json"), "w") as f:
+            json.dump({"name": "bk", "description": "a view", "why": "w", "web": "main.js", "hub": "^1.31"}, f)
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({"extensions": {"bk": {"path": path, "web": "main.js"}}}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        with open(os.path.join(path, "main.js"), "w") as f:
+            # the view has what a plugin may put at the very edge: a button and a scrolled box that start at x = 0, and a field;
+            # it counts the hooks the page calls (window.__bkn)
+            f.write("export default function register(hub) {\n"
+                    "  window.__bkn = { open: 0, show: 0, hide: 0, taps: 0 };\n"
+                    "  hub.addView({ id: 'bk', title: 'Back test', open(root, params, ctx) { window.__bk = ctx; window.__bkn.open++; },"
+                    " show() { window.__bkn.show++; }, hide() { window.__bkn.hide++; },"
+                    " render(root) { if (root.firstChild) return; const mk = (tag, cls, css) => Object.assign(document.createElement(tag), { className: cls }, css && { style: css });"
+                    " const b = mk('button', 'bk-close'); b.textContent = 'Close'; b.onclick = () => window.__bk.close();"
+                    " const e = mk('button', 'bk-edge'); e.style.cssText = 'position:fixed;left:0;top:380px;width:48px;height:44px'; e.onclick = () => { window.__bkn.taps++; };"
+                    " const s = mk('div', 'bk-scroll'); s.style.cssText = 'position:fixed;left:0;top:450px;width:100%;height:120px;overflow:auto';"
+                    " const tall = document.createElement('div'); tall.style.height = '600px'; s.append(tall);"
+                    " const c = Object.assign(mk('canvas', 'bk-canvas'), { width: 120, height: 40 });"
+                    " root.append(b, Object.assign(document.createElement('p'), { className: 'bk-body', textContent: 'plugin view' }), mk('input', 'bk-field'), c, e, s); } });\n"
+                    # a second view, which the first may be opened from
+                    "  window.__bk2n = { show: 0, hide: 0 };\n"
+                    "  hub.addView({ id: 'bk2', title: 'Back test two', show() { window.__bk2n.show++; }, hide() { window.__bk2n.hide++; },"
+                    " render(root) { if (!root.firstChild) root.append(Object.assign(document.createElement('p'), { className: 'bk2-body', textContent: 'second view' })); } });\n}\n")
+
+    # what each screen with a "back" is, where it goes back to, and what shows that it is there and drawn
+    BACK_VIEWS = {
+        "schedule": ("#/schedule", "#/sessions", "!!document.querySelector('main .head .btn.back')", "!!document.querySelector('#list .srow')", "list"),
+        "updates": ("#/updates", "#/sessions", "!!document.querySelector('main .head .btn.back')", "!!document.querySelector('#list .srow')", "list"),
+        "hub": ("#/hub/maps", "#/sessions", "!!document.querySelector('main .bus-dock textarea')", "!!document.querySelector('#list .srow')", "list"),
+        "kit": ("#/kit/a", "#/s/a", "!!document.querySelector('main .kit-head')", "!!document.querySelector('main .head .pill')", "session"),
+        "plugin": ("#/x/bk", "#/sessions", "!!document.querySelector('main .bk-body')", "!!document.querySelector('#list .srow')", "list"),
+        "plugin-from-chat": ("#/x/bk", "#/s/a", "!!document.querySelector('main .bk-body')", "!!document.querySelector('main .head .pill')", "session"),
+    }
+
+    def check_a_view_goes_back_by_the_finger(self, name, **kw):
+        view, back, shown, there, after_view = self.BACK_VIEWS[name]
+        # a plugin's view goes back to where it was opened from: the list, or the chat when it was opened from there
+        start = "#/s/a" if name == "plugin-from-chat" else "#/sessions"
+        open_view = [] if name in ("schedule", "updates", "kit") else [{"eval": f"(location.hash = {json.dumps(view)}, 1)"}]
+        # a plugin's view has no strip over it (what a plugin puts at its edge keeps every tap): the app's own gesture pulls it, as the
+        # system's back does (started → pulled → ended); every other screen is pulled by a finger from the strip
+        hooks = name.startswith("plugin")
+        finger = lambda share: [self.down(4, 300), {"move": [4 + round(share * 390), 300], "steps": 6}, {"sleep": 200}, {"eval": self.SB}, {"lift": 1}]
+        # (the calls are "until" steps that are true at once: they leave no answer among the evals of the screens)
+        app = lambda share: [{"until": "(window.__hubBack.started(1), true)", "ms": 1000}, {"until": f"(window.__hubBack.pulled({share}), true)", "ms": 1000},
+                             {"sleep": 200}, {"eval": self.SB}, {"until": f"(window.__hubBack.ended({str(share >= 0.5).lower()}, {share}), true)", "ms": 1000}]
+        pull = lambda share, hold: app(share) if hooks else finger(share)
+        wait_stay = {"until": f"location.hash === {json.dumps(view)} && !document.documentElement.classList.contains('sb') && {shown}", "ms": 8000}
+        wait_go = {"until": f"location.hash === {json.dumps(back)} && !document.documentElement.classList.contains('sb') && {there}", "ms": 8000}
+        got = self.back_page(start if open_view else view, *open_view, {"until": shown, "ms": 8000},
+                             {"until": "true" if hooks else "document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 3000},   # a view transition has the touches until it ends
+                             {"eval": self.SB},
+                             *pull(0.3, 1), wait_stay, {"eval": self.SB},
+                             *pull(0.6, 1), wait_go, {"eval": self.SB}, **kw)
+        before, held, stayed, held2, went = got[len(open_view):][:5]
+        self.assertEqual((before["hash"], before["view"], before["usable"]), (view, "session", True), before)
+        for h in (held, held2):
+            self.assertTrue(h["sb"], h)
+        if after_view == "session":   # drawn in main, under a copy of the screen being left
+            self.assertEqual((held["ghosts"], held["sbm"], held["hash"]), (1, True, back), held)   # the screen to go back to is drawn already
+            self.assertEqual(held["ghost"], round(0.3 * 390), held)                                # the copy is where the finger is
+            self.assertFalse(held["asideShown"], held)
+        else:                         # the list under it
+            self.assertEqual((held["ghosts"], held["sbm"], held["hash"]), (0, False, view), held)
+            self.assertTrue(held["asideShown"], held)
+            self.assertEqual(held["main"], round(0.3 * 390), held)
+        self.assertEqual((stayed["hash"], stayed["view"], stayed["sb"], stayed["ghosts"], stayed["main"]), (view, "session", False, 0, 0), stayed)
+        self.assertEqual((went["hash"], went["view"], went["sb"], went["ghosts"]), (back, after_view, False, 0), went)
+
+    def test_in_the_phone_app_the_schedule_and_the_updates_go_back_to_the_list_by_the_finger(self):
+        for name in ("schedule", "updates"):
+            with self.subTest(view=name):
+                self.check_a_view_goes_back_by_the_finger(name)
+
+    def test_in_the_phone_app_a_linked_hubs_page_goes_back_to_the_list_by_the_finger(self):
+        self.ev("core.bus_enabled", None, fp="hb1-" + "a" * 26, sign_pub="QQ==", enc_pub="QQ==", lib="50", label="Mine")
+        self.ev("core.bus_contact_added", None, name="maps", fp="hb1-" + "b" * 26, label="Maps hub", sign_pub="QQ==",
+                enc_pub="QQ==", relays=[], agents={}, bus_v=2, status="known", verified=False)
+        self.check_a_view_goes_back_by_the_finger("hub")
+
+    def test_in_the_phone_app_the_skills_of_a_session_go_back_to_its_chat_drawn_under_them(self):
+        self.check_a_view_goes_back_by_the_finger("kit")
+
+    def test_a_view_back_with_the_copy_of_the_screen_leaves_no_entry_either_and_a_short_pull_puts_the_address_back(self):
+        # review of #123, for the screens that are drawn under a copy: the chat is the entry before the skills (opened from it): the
+        # history steps back, nothing is added; a pull that stays puts the address and the entry as they were
+        open_kit = ({"eval": "(location.hash = '#/kit/a', 1)"},
+                    {"until": "!!document.querySelector('main .kit-head') && document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 8000})
+        forward = [{"eval": "(history.forward(), 1)"}, {"until": "location.hash === '#/kit/a'", "ms": 6000}, {"eval": "location.hash"}]
+        done = {"until": "location.hash === '#/s/a' && !document.documentElement.classList.contains('sb') && !!document.querySelector('main .head .pill')", "ms": 8000}
+        far = [self.down(4, 300), {"move": [254, 300], "steps": 6}, {"lift": 1}]
+        for how, go in (("a pull", far), ("the button", [{"eval": "document.querySelector('main .kit-head .btn.back').click(), 1"}])):
+            with self.subTest(how=how):
+                got = self.back_page("#/s/a", *open_kit, {"eval": self.HIST}, *go, done, {"eval": self.HIST}, *forward)
+                self.assertEqual((got[-3]["hash"], got[-3]["len"], got[-1]), ("#/s/a", got[1]["len"], "#/kit/a"), got)
+        # (the touches carry their own time, 100 ms apart: a slow pull whatever the machine does between them, never a flick)
+        short = [{"clock": 100}, self.down(4, 300), {"move": [100, 300], "steps": 6}, {"lift": 1}, {"clock": 0}, {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/kit/a'", "ms": 6000},
+                 {"eval": self.HIST}]
+        got = self.back_page("#/s/a", *open_kit, {"eval": self.HIST}, *short)
+        self.assertEqual((got[-1]["hash"], got[-1]["len"], got[-1]["from"]), ("#/kit/a", got[1]["len"], "#/s/a"), got)
+
+    def test_a_pull_that_loses_its_finger_on_a_screen_with_a_copy_puts_the_address_and_the_entry_back(self):
+        # review of #123, round 2, for the screens drawn under a copy: the address changes as the pull begins, so a pull that is
+        # lost (the pointer goes, no end comes) must give it back with the entry, and "‹" works after it
+        open_kit = ({"eval": "(location.hash = '#/kit/a', 1)"},
+                    {"until": "!!document.querySelector('main .kit-head') && document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 8000})
+        watch = {"eval": "(addEventListener('pointerdown', (e) => { window.__pid = e.pointerId; }, true), 1)"}
+        lose = {"eval": "(document.querySelector('.sb-edge').dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: window.__pid })), 1)"}   # what the browser says when the strip goes away under the finger
+        got = self.back_page("#/s/a", *open_kit, watch, {"eval": self.HIST}, self.down(4, 300), {"move": [154, 300], "steps": 6}, {"eval": self.SB}, lose,
+                             {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/kit/a'", "ms": 6000}, {"eval": self.HIST},
+                             {"eval": "document.querySelector('main .kit-head .btn.back').click(), 1"},
+                             {"until": "location.hash === '#/s/a' && !document.documentElement.classList.contains('sb') && !!document.querySelector('main .head .pill')", "ms": 8000},
+                             {"eval": self.SB})
+        before, held, after = got[2], got[3], got[5]
+        self.assertTrue(held["sb"], got)                                                  # it was held on the way
+        self.assertEqual((after["hash"], after["len"], after["from"]), ("#/kit/a", before["len"], "#/s/a"), got)   # and is as it was
+        self.assertEqual((got[-1]["hash"], got[-1]["sb"]), ("#/s/a", False), got)         # the button goes back after it
+
+    def test_in_the_phone_app_a_plugins_view_goes_back_to_where_it_was_opened_from(self):
+        self.back_view_plugin()
+        for name in ("plugin", "plugin-from-chat"):
+            with self.subTest(view=name):
+                self.check_a_view_goes_back_by_the_finger(name)
+        # the view's own close (ctx.close(), the plugin's button) is the same motion, to the same place
+        got = self.back_page("#/s/a", {"eval": "(location.hash = '#/x/bk', 1)"}, {"until": "!!document.querySelector('main .bk-body')", "ms": 8000},
+                             {"until": "document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 3000},
+                             {"eval": "document.querySelector('.bk-close').click(), 1"}, {"eval": self.SB},
+                             {"until": "location.hash === '#/s/a' && !document.documentElement.classList.contains('sb') && !!document.querySelector('main .head .pill')", "ms": 8000},
+                             {"eval": self.SB})
+        self.assertTrue(got[2]["sb"] and got[2]["ghosts"] == 1, got)
+        self.assertEqual((got[3]["hash"], got[3]["view"], got[3]["ghosts"]), ("#/s/a", "session", 0), got)
+
+    def test_nothing_a_finger_taps_lies_under_the_edge_strip_of_the_other_screens_either(self):
+        # the same rule as for the chat and the sections of Settings: the strip of the schedule, the updates, a linked hub's page,
+        # and the skills of a session covers the margin only (a plugin's view has no strip: the next test)
+        self.ev("core.bus_enabled", None, fp="hb1-" + "a" * 26, sign_pub="QQ==", enc_pub="QQ==", lib="50", label="Mine")
+        self.ev("core.bus_contact_added", None, name="maps", fp="hb1-" + "b" * 26, label="Maps hub", sign_pub="QQ==",
+                enc_pub="QQ==", relays=[], agents={}, bus_v=2, status="known", verified=False)
+        for look in ("core:clean-light", "core:classic"):
+            for name in ("schedule", "updates", "hub", "kit"):
+                view, back, shown = self.BACK_VIEWS[name][:3]
+                with self.subTest(look=look, view=name):
+                    start = "#/sessions" if name == "hub" else view
+                    open_view = [{"eval": f"(location.hash = {json.dumps(view)}, 1)"}] if start != view else []
+                    got = self.back_page(start, *open_view, {"until": shown, "ms": 8000},
+                                         {"until": "!!document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 3000},
+                                         {"eval": self.UNDER_STRIP}, look=look)
+                    self.assertEqual(got[-1], [16, []], got)
+
+    def test_what_a_plugin_puts_at_the_edge_of_its_view_keeps_its_taps_and_its_scroll_and_the_view_still_goes_back_by_the_apps_gesture(self):
+        # review of #126: the strip stood over a plugin's whole view (it has no header to start under), and a button or a scrolled
+        # box of the plugin at x = 0 got nothing. The page cannot know what a plugin lays out at its edge: there is no strip over a
+        # view; the app's own gesture (Android's system back; on iOS the app's recognizer asks the page, which has a back but no
+        # strip, and the page runs it as the "‹" motion) goes back as before
+        self.back_view_plugin()
+        probe = ("JSON.stringify((() => { const hit = (x, y) => document.elementFromPoint(x, y)?.className; const edge = document.querySelector('.sb-edge');"
+                 " return { strip: !!edge && !edge.hidden, button: hit(4, 400), box: document.elementFromPoint(4, 500)?.closest('.bk-scroll')?.className, takes: window.__hubBack.usable(4, 400), back: window.__hubBack.usable() }; })())")
+        for start in ("#/sessions", "#/s/a"):
+            with self.subTest(opened_from=start):
+                got = self.back_page(start, {"eval": "(location.hash = '#/x/bk', 1)"}, {"until": "!!document.querySelector('main .bk-body')", "ms": 8000},
+                                     {"until": "!!document.elementFromPoint(4, 400)?.matches('.bk-edge, .sb-edge')", "ms": 4000},   # (a view transition takes the touches until it ends)
+                                     {"eval": probe},
+                                     self.down(4, 400), {"lift": 1}, {"eval": "window.__bkn.taps"},
+                                     {"eval": "(document.querySelector('.bk-scroll').scrollTop = 0, 1)"}, self.down(4, 500), {"move": [4, 420], "steps": 5}, {"lift": 1},
+                                     {"eval": "Math.round(document.querySelector('.bk-scroll').scrollTop)"})
+                self.assertEqual(got[1], {"strip": False, "button": "bk-edge", "box": "bk-scroll", "takes": False, "back": True}, got)
+                self.assertEqual(got[2], 1, got)                       # the tap reached the plugin's button
+                self.assertGreater(got[4], 30, got)                    # and the pull up scrolled the plugin's box
+
+    # a plugin's view opened from a chat (the chat is drawn in main under its copy), shown and opened once: the count and its hooks wait
+    OPEN_BK = ({"eval": "(location.hash = '#/x/bk', 1)"},
+               {"until": "!!document.querySelector('main .bk-body') && window.__bkn.open === 1 && window.__bkn.show === 1", "ms": 8000})
+
+    def test_a_short_pull_leaves_a_plugins_view_as_it_was_not_opened_again(self):
+        # review of #126: a pull that stays gave the address back and the page drew the view again: `open` came a second time and the
+        # text typed in it, its scroll and the request it began were lost. Now the view is held while the screen under the copy is drawn
+        self.back_view_plugin()
+        state = ("JSON.stringify((() => { const f = document.querySelector('.bk-field'); return { text: f.value, same: f === window.__field,"
+                 " scroll: Math.round(document.querySelector('.bk-scroll').scrollTop), hooks: window.__bkn, hash: location.hash }; })())")
+        mark = "(window.__field = document.querySelector('.bk-field'), window.__field.value = 'a draft', document.querySelector('.bk-scroll').scrollTop = 90, 1)"
+        # (in the copy a canvas, a frame or a video is a blank box of its size: none of them is drawn, started or loaded twice)
+        copy = ("JSON.stringify({ live: document.querySelectorAll('.sb-ghost canvas, .sb-ghost video, .sb-ghost iframe').length,"
+                " boxes: [...document.querySelectorAll('.sb-ghost .sb-box')].map((b) => [b.offsetWidth, b.offsetHeight]) })")
+        stay = [{"eval": "(window.__hubBack.started(1), 1)"}, {"eval": "(window.__hubBack.pulled(0.3), 1)"}, {"eval": self.SB}, {"eval": copy},
+                {"eval": "(window.__hubBack.ended(false, 0.3), 1)"},
+                {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/x/bk' && !!document.querySelector('main .bk-body')", "ms": 6000},
+                {"eval": state}]
+        got = self.back_page("#/s/a", *self.OPEN_BK, {"eval": mark}, *stay)
+        held = got[4]   # the answers: the address, the mark, started, pulled, the held screens, the copy, ended, the state
+        self.assertEqual((held["hash"], held["ghosts"]), ("#/s/a", 1), held)   # the chat was drawn under the copy while it was held
+        self.assertEqual(got[5], {"live": 0, "boxes": [[120, 40]]}, got)
+        after = got[-1]
+        self.assertEqual((after["text"], after["same"], after["scroll"]), ("a draft", True, 90), after)
+        self.assertEqual(after["hooks"], {"open": 1, "show": 1, "hide": 0, "taps": 0}, after)   # open once, no hide and show between
+        # and a pull that goes lets the view go once, after the screen under it is there
+        go = [{"eval": "(window.__hubBack.started(1), 1)"}, {"eval": "(window.__hubBack.pulled(0.6), 1)"},
+              {"eval": "(window.__hubBack.ended(true, 0.6), 1)"},
+              {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/s/a' && !!document.querySelector('main .head .pill')", "ms": 6000},
+              {"eval": "JSON.stringify(window.__bkn)"}]
+        got = self.back_page("#/s/a", *self.OPEN_BK, *go)
+        self.assertEqual(got[-1], {"open": 1, "show": 1, "hide": 1, "taps": 0}, got)
+
+    def test_a_pull_that_ends_before_the_address_has_changed_does_not_step_back_twice(self):
+        # review of #126: the pull began the change of the address (history.back, which lands later); a gesture that ended first saw
+        # the old address and stepped back once more. The change is slowed here (a page that is busy, a slow machine)
+        slow = ("(window.__steps = 0, history.back = ((b) => function () { window.__steps++; setTimeout(() => b.call(history), 400); })(history.back), 1)")   # (later than the shortest motion, 120 ms, and the longest, 280)
+        landed = {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/s/a' && !!document.querySelector('main .head .pill')", "ms": 8000}
+        open_kit = ({"eval": "(location.hash = '#/kit/a', 1)"}, {"until": "!!document.querySelector('main .kit-head')", "ms": 8000}, {"eval": slow})
+        for how, go in (("the button", [{"eval": "document.querySelector('main .kit-head .btn.back').click(), 1"}]),
+                        ("the app's gesture", [{"eval": "(window.__hubBack.started(1), 1)"}, {"eval": "(window.__hubBack.ended(true, 1), 1)"}])):
+            with self.subTest(how=how):
+                got = self.back_page("#/s/a", *open_kit, *go, landed, {"eval": "JSON.stringify({ steps: window.__steps, hash: location.hash })"})
+                self.assertEqual(got[-1], {"steps": 1, "hash": "#/s/a"}, got)
+
+    def test_a_short_pull_waits_for_a_change_of_the_address_that_lands_later_than_any_timer(self):
+        # review of #126 (round 6): the wait for the address to land gave up after 600 ms; a change that came later was met by the
+        # undo (a second step of the history), and its own late event ended the pull before the page had drawn. The change is slowed
+        # past that time here; the pull stays, so the address comes back to where it was, and each step is made once
+        slow = ("(window.__steps = 0, history.back = ((b) => function () { window.__steps++; setTimeout(() => b.call(history), 900); })(history.back), 1)")
+        index = "navigation.currentEntry.index"
+        open_kit = ({"eval": "(location.hash = '#/kit/a', 1)"}, {"until": "!!document.querySelector('main .kit-head')", "ms": 8000},
+                    {"eval": f"({slow}, {index})"})
+        short = [{"until": "(window.__hubBack.started(1), true)", "ms": 1000}, {"until": "(window.__hubBack.pulled(0.3), true)", "ms": 1000},
+                 {"until": "(window.__hubBack.ended(false, 0.3), true)", "ms": 1000}, {"sleep": 2500}]
+        state = ("JSON.stringify({ steps: window.__steps, hash: location.hash, index: " + index + ", sb: document.documentElement.classList.contains('sb'),"
+                 " ghosts: document.querySelectorAll('.sb-ghost').length, kit: !!document.querySelector('main .kit-head') })")
+        got = self.back_page("#/s/a", *open_kit, *short, {"eval": state})
+        was, end = got[1], got[-1]   # (the first answer is the address of the view, the second the slowed step and the index)
+        self.assertEqual(end, {"steps": 1, "hash": "#/kit/a", "index": was, "sb": False, "ghosts": 0, "kit": True}, got)
+
+    def test_a_view_opened_from_another_view_goes_back_to_it_with_its_hooks_in_pairs(self):
+        # review of #126 (round 6): a pull that goes lets the view that was held go by hiding "the one shown", and when the screen under
+        # the copy is a view of its own (a plugin's view opened from another's) that is the one that stays: shown, but hidden by the page
+        self.back_view_plugin()
+        go = [{"until": "(window.__hubBack.started(1), true)", "ms": 1000}, {"until": "(window.__hubBack.pulled(0.6), true)", "ms": 1000},
+              {"until": "(window.__hubBack.ended(true, 0.6), true)", "ms": 1000},
+              {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/x/bk2' && !!document.querySelector('main .bk2-body')", "ms": 8000},
+              {"sleep": 400}]
+        got = self.back_page("#/sessions", {"eval": "(location.hash = '#/x/bk2', 1)"}, {"until": "!!document.querySelector('main .bk2-body')", "ms": 8000},
+                             {"eval": "(location.hash = '#/x/bk', 1)"}, {"until": "!!document.querySelector('main .bk-body') && window.__bkn.open === 1", "ms": 8000},
+                             *go, {"eval": "JSON.stringify({ one: window.__bkn, two: window.__bk2n, hash: location.hash, body: !!document.querySelector('main .bk2-body') })"})
+        end = got[-1]
+        self.assertEqual((end["hash"], end["body"]), ("#/x/bk2", True), end)
+        # the second view: shown, hidden when the first took its place, shown again under the copy, and no hide after that
+        self.assertEqual(end["two"], {"show": 2, "hide": 1}, end)
+        self.assertEqual(end["one"]["hide"], 1, end)
+
+    def test_a_close_asked_while_the_screen_is_held_is_made_when_it_is_let_go(self):
+        # review of #126: ctx.close() and toList() were taken and dropped while a pull or a settle was on: the plugin closed its view
+        # and nothing happened. A close asked during a pull that stays is made after it; one asked while the screen goes is the same
+        # back (once, one step of the history)
+        self.back_view_plugin()
+        landed = {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/s/a' && !!document.querySelector('main .head .pill')", "ms": 8000}
+        index = "navigation.currentEntry.index"
+        asked = [{"eval": f"({index}, 1) && {index}"}, {"eval": "(window.__hubBack.started(1), 1)"}, {"eval": "(window.__hubBack.pulled(0.3), 1)"},
+                 {"eval": "(window.__bk.close(), 1)"}, {"eval": "(window.__hubBack.ended(false, 0.3), 1)"}, landed,
+                 {"eval": f"JSON.stringify({{ index: {index}, hooks: window.__bkn }})"}]
+        got = self.back_page("#/s/a", *self.OPEN_BK, *asked)
+        was, end = got[1], got[-1]   # (the first answer is the address of the view)
+        self.assertEqual((end["index"], end["hooks"]["hide"]), (was - 1, 1), got)           # it closed, by one step
+        going = [{"eval": f"({index}, 1) && {index}"}, {"eval": "(window.__hubBack.started(1), 1)"}, {"eval": "(window.__hubBack.pulled(0.6), 1)"},
+                 {"eval": "(window.__hubBack.ended(true, 0.6), 1)"}, {"eval": "(window.__bk.close(), 1)"}, landed,
+                 {"eval": f"JSON.stringify({{ index: {index}, hooks: window.__bkn }})"}]
+        got = self.back_page("#/s/a", *self.OPEN_BK, *going)
+        was, end = got[1], got[-1]
+        self.assertEqual((end["index"], end["hooks"]["hide"]), (was - 1, 1), got)           # asked while it goes: the same back, not a second one
+
+    def test_the_view_back_in_a_right_to_left_page_and_with_reduced_motion_and_by_the_button(self):
+        view, back = "#/kit/a", "#/s/a"
+        # right to left: from the right edge, toward the start of the line
+        swipe = [self.down(386, 300), {"move": [386 - 234, 300], "steps": 6}, {"sleep": 200}, {"eval": self.SB}, {"lift": 1},
+                 {"until": f"location.hash === {json.dumps(back)} && !document.documentElement.classList.contains('sb') && !!document.querySelector('main .head .pill')", "ms": 8000}, {"eval": self.SB}]
+        # (the finger goes down when the strip is under it: a view transition still running takes the touches)
+        got = self.back_page(view, {"until": "!!document.querySelector('main .kit-head') && !!document.elementFromPoint(386, 300)?.classList.contains('sb-edge')", "ms": 8000}, *swipe, rtl=True)
+        self.assertEqual((got[0]["ghost"], got[0]["ghosts"]), (-234, 1), got)
+        self.assertEqual((got[1]["hash"], got[1]["view"], got[1]["ghosts"]), (back, "session", 0), got)
+        # reduced motion: no copy, nothing moves, a pull past a few steps goes back at once
+        swipe = [self.down(4, 300), {"move": [4 + 90, 300], "steps": 6}, {"sleep": 150}, {"eval": self.SB}, {"lift": 1},
+                 {"until": f"location.hash === {json.dumps(back)} && !!document.querySelector('main .head .pill')", "ms": 8000}, {"eval": self.SB}]
+        got = self.back_page(view, {"until": "!!document.querySelector('main .kit-head') && !!document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 8000}, *swipe, reduce=True)
+        self.assertEqual((got[0]["sb"], got[0]["ghosts"], got[0]["main"], got[0]["hash"]), (False, 0, 0, view), got)
+        self.assertEqual((got[1]["hash"], got[1]["view"], got[1]["sb"]), (back, "session", False), got)
+        # the button of the view: the same motion, the chat drawn under the copy
+        click = "document.querySelector('main .kit-head .btn.back').click(), 1"
+        got = self.back_page(view, {"until": "!!document.querySelector('main .kit-head')", "ms": 8000}, {"eval": click}, {"eval": self.SB},
+                             {"until": f"location.hash === {json.dumps(back)} && !document.documentElement.classList.contains('sb') && !!document.querySelector('main .head .pill')", "ms": 8000},
+                             {"eval": self.SB})
+        self.assertTrue(got[1]["sb"] and got[1]["ghosts"] == 1, got)
+        self.assertEqual((got[2]["hash"], got[2]["view"], got[2]["ghosts"]), (back, "session", 0), got)
+
+    GLASS = ("JSON.stringify((() => { const q = (s) => document.querySelector(s), st = (e) => e && getComputedStyle(e),"
+             " blur = (s) => { const e = q(s), c = st(e); if (!c) return null; const own = c.backdropFilter || c.webkitBackdropFilter || 'none';"
+             " return own !== 'none' ? own : (getComputedStyle(e, '::after').backdropFilter || 'none'); },"   # a plate may be the row's pseudo-element
+             " size = (s) => { const b = q(s)?.getBoundingClientRect(); return b && [Math.round(b.width), Math.round(b.height)]; };"
+             " const NAME = 'main > .head > h2, main > .head > .head-name', h2 = q('main > .head h2');"
+             " return { head: st(q('main > .head')).position, back: size('main > .head > .back'), lupa: size('main > .head > .fs-lupa'),"
+             " name: size(NAME), status: h2.dataset.cleanSt || '', said: h2.dataset.cleanSt || q('main > .head .head-sub > .pill')?.textContent || '',"
+             " field: size('form.composer'), fill: st(q('form.composer')).backgroundColor,"
+             " blurs: ['main > .head > .back', NAME, 'main > .head > .fs-lupa', 'form.composer', '.navmenu', '.active-bar'].map(blur),"
+             " flat: ['main', 'main > .feed', 'main > .head', '.app > aside', '#list', '.dock'].map(blur) }; })())")
+
+    def test_in_the_phone_app_the_head_the_field_and_the_list_controls_are_glass_a_browser_and_classic_keep_their_look(self):
+        # the owner's Liquid Glass layout (Figma, App · iOS & Android): in the phone app the controls that float over the content —
+        # a chat's three head capsules (back 44, the name with its status under it 48 or taller for a long name, the magnifier and More 88 × 44), the message
+        # field, ☰ and the "All | Now" capsule of the list — blur what is behind them, and the head lies over the feed instead of
+        # above it. The big layers (the feed, the list, the head's band, the dock) never get the blur, and a browser or Classic keep
+        # the look they had: no glass, the head in the flow, no status words moved under the name
+        ready = {"until": "!!document.querySelector('main .head h2') && !!document.querySelector('form.composer')", "ms": 8000}
+        got = {}
+        for theme in ("clean", "classic"):
+            for name, init in (("app", self.AS_APP), ("browser", None)):
+                local = {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}
+                go = {"go": f"http://127.0.0.1:{self.port}/#/s/maps", "look": None, **({"init": init} if init else {})}
+                run = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, local, go, ready, {"sleep": 600},
+                                {"eval": self.GLASS}, {"touch": False})
+                got[theme, name] = json.loads(run[-2]["eval"])
+        glass = got["clean", "app"]
+        self.assertEqual(glass["head"], "absolute", glass)
+        self.assertEqual((glass["back"], glass["lupa"]), ([44, 44], [88, 44]), glass)
+        self.assertTrue(48 <= glass["name"][1] <= 52, glass)   # the name box: 48, a line of the status or a chip may add a pixel or two
+        self.assertTrue(glass["said"], glass)   # the status is said under the name
+        self.assertEqual(glass["field"][1], 60, glass)
+        self.assertTrue(all(b and "blur" in b for b in glass["blurs"]), glass)
+        self.assertEqual(set(glass["flat"]), {"none"}, glass)   # the layers that scroll or hold the capsules take no blur
+        self.assertRegex(glass["fill"], r"^rgba\(\d+, \d+, \d+, 0\.7\)$", glass)   # the layout's 70%, whatever the page's own light or dark
+        for key in (("clean", "browser"), ("classic", "app"), ("classic", "browser")):
+            seen = got[key]
+            self.assertNotEqual(seen["head"], "absolute", (key, seen))
+            self.assertEqual(seen["status"], "", (key, seen))
+            self.assertTrue(all(b in (None, "none") for b in seen["blurs"] + seen["flat"]), (key, seen))
+
+    HEAD_ROW = ("JSON.stringify((() => { const q = (s) => document.querySelector(s), box = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); };"
+                " const pick = (s) => { const e = q(s); return e && getComputedStyle(e).display !== 'none' ? box(e) : null; };"
+                " const feed = q('main > .feed'), rows = [...feed.querySelectorAll('.feed-inner > *')].filter((n) => n.getBoundingClientRect().height > 0), stop = q('main > .head > .stop-turn');"
+                " return { w: innerWidth, back: pick('main > .head > .back'), name: pick('main > .head > .head-name'), stop: pick('main > .head > .stop-turn'),"
+                " lupa: pick('main > .head > .fs-lupa'), more: pick('main > .head > .menu-wrap'), head: box(q('main > .head')),"
+                " pad: getComputedStyle(q('main > .head > .head-name')).paddingInlineStart, av: !!q('main > .head .head-av'),"
+                " status: getComputedStyle(q('main > .head > .head-name .pill')).color,"
+                " said: stop ? [stop.textContent.trim(), stop.title] : null, first: rows.length ? box(rows[0]) : null }; })())")
+
+    def test_in_the_phone_app_the_head_is_one_row_stop_takes_the_magnifiers_place_and_the_name_never_covers_the_first_message(self):
+        # review of the glass head: while the agent works "Stop" stands in the magnifier's place of the actions capsule (88 × 44, the
+        # magnifier is back when the turn is over), the capsules are one row of the same top on 390 and 320 and the actions end 12 from
+        # the screen's edge, the name box keeps the avatar's room only when there is an avatar, and a name that grows the head leaves
+        # the first message below it (the feed's room at the top is the head's measured height)
+        self.ev("session.requested", "tall-" + "very-long-name-" * 4, session_id="s-t", cwd="/w", channel="cli", owner=True)
+        long = "tall-" + "very-long-name-" * 4
+        self.ev("session.started", long, session_id="s-t")
+        self.ev("session.said", long, text="First line of the feed.")
+        self.ev("session.requested", "iconed", session_id="s-i", cwd="/w", channel="cli", owner=True, icon="🧭")
+        self.ev("session.started", "iconed", session_id="s-i")
+        self.ev("session.said", "iconed", text="First line of the feed.")
+        self.ev("session.said", "maps", text="First line of the feed.")
+        self.ev("session.said", "maps-x", text="First line of the feed.")
+        self.settle()
+        ready = {"until": "!!document.querySelector('main .head h2') && !!document.querySelector('form.composer')", "ms": 8000}
+        for width in (390, 320):
+            for name, busy in (("maps-x", True), ("maps", False), (long, False), ("iconed", False)):
+                with self.subTest(width=width, session=name[:12]):
+                    local = {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}}
+                    go = {"go": f"http://127.0.0.1:{self.port}/#/s/{name}", "look": None, "init": self.AS_APP}
+                    run = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"}, local, go, ready, {"sleep": 600},
+                                    {"eval": "document.querySelector('main > .feed').scrollTop = 0"}, {"sleep": 200},
+                                    {"eval": self.HEAD_ROW}, {"touch": False})
+                    r = json.loads(run[-2]["eval"])
+                    actions = r["stop"] if busy else r["lupa"]
+                    self.assertIsNotNone(actions, r)
+                    self.assertIsNone(r["lupa"] if busy else r["stop"], r)   # the magnifier or "Stop": never both
+                    self.assertEqual([actions[2] - actions[0], actions[3] - actions[1]], [88, 44], r)
+                    self.assertEqual(r["more"][2], width - 12, r)           # the actions end at the right edge less 12
+                    self.assertEqual(r["more"][1], actions[1], r)           # "More" is in the capsule
+                    self.assertEqual(r["back"][1], actions[1], r)           # one row: the capsules hang from the same top
+                    self.assertGreaterEqual(actions[0] - r["name"][2], 4, r)
+                    self.assertGreaterEqual(r["name"][0] - r["back"][2], 4, r)
+                    if busy:   # the words stay for a screen reader (font-size 0 hides them, not the node)
+                        self.assertTrue(r["said"][0] and r["said"][1], r)
+                    self.assertEqual(r["status"], "rgba(0, 0, 0, 0.55)", r)   # the status is the secondary grey whatever it says, "working" too (the layout)
+                    self.assertEqual(r["pad"], "50px" if name == "iconed" else "16px", r)   # the avatar's room only with an avatar
+                    self.assertEqual(r["av"], name == "iconed", r)
+                    self.assertGreaterEqual(r["first"][1], r["head"][3], r)   # the first message is under the head, whatever its height
+                    if name == long:
+                        self.assertGreater(r["head"][3], 80, r)               # this one did make the head taller
+
+    BOTTOM = ("JSON.stringify((() => { const q = (s) => document.querySelector(s), box = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); };"
+              " const feed = q('main > .feed'), rows = [...feed.querySelectorAll('.feed-inner > *')].filter((n) => n.getBoundingClientRect().height > 0);"
+              " const dock = q('main > .dock'), card = q('form.composer'), cap = q('.clean-queue'), jump = q('main > .btn.jumpnew'), cs = getComputedStyle(dock);"
+              " return { h: innerHeight, feed: box(feed), card: box(card), last: box(rows[rows.length - 1]), queue: cap && box(cap), jump: jump && box(jump),"
+              " gap: Math.round(feed.scrollHeight - feed.scrollTop - feed.clientHeight), dockBg: cs.backgroundColor + ' ' + cs.backgroundImage,"
+              " fade: getComputedStyle(dock, '::before').content, taps: cs.pointerEvents,"
+              " tab: (() => { const t = q('.dock .status > .stat-left'); return t && getComputedStyle(t).display !== 'none' && t.offsetHeight ? box(t) : null; })() }; })())")
+
+    def test_in_the_phone_app_the_feed_runs_under_the_field_and_ends_above_it_with_the_queue_a_taller_field_and_the_keyboard(self):
+        # the owner's layout: the field and the queue capsule lie straight on the feed — no backing of the dock, no fade, the feed is the
+        # window's whole height; the last message ends above the field and the queue capsule (the feed's room at the bottom is what they
+        # cover, measured): with the field taking more lines, with the keyboard up (a shorter window), and "To the latest" and the stuck-to-the-end
+        # feed are above the field too
+        self.ev("session.requested", "tall-feed", session_id="s-f", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "tall-feed", session_id="s-f")
+        self.ev("turn.started", "tall-feed", marker=None, prompt_head="long")
+        for i in range(40):
+            self.ev("session.said", "tall-feed", text=f"Message {i}.\n\nA second paragraph of it, long enough to take a line or two on a phone.")
+        self.ev("message.received", None, to="tall-feed", text="in queue 1", channel="web", owner=True)
+        self.ev("message.received", None, to="tall-feed", text="in queue 2", channel="web", owner=True)
+        self.settle()
+        queued = ("(() => { const {S, render} = window.__m; const ids = S.snap.timelines['tall-feed'].filter((i) => i.kind === 'in').map((i) => i.id); "
+                  "ids.forEach((id) => { S.snap.messages[id] = {...S.snap.messages[id], state: 'queued', removable: true}; }); render(); return ids.length; })()")
+        grow = ("(() => { const t = document.querySelector('form.composer textarea'); t.focus(); t.value = 'one\\ntwo\\nthree\\nfour\\nfive\\nsix';"
+                " t.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()")
+        jump = ("(() => { const b = document.createElement('button'); b.className = 'btn jumpnew'; b.textContent = 'x';"
+                " document.querySelector('main > .feed').after(b); return 1; })()")
+        ready = {"until": "document.querySelectorAll('main > .feed .row').length > 10 && !!document.querySelector('form.composer')", "ms": 10000}
+        go = {"go": f"http://127.0.0.1:{self.port}/#/s/tall-feed", "look": None, "init": self.AS_APP}
+        run = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}}, go, ready, {"eval": self.PREP}, {"sleep": 700},
+                        {"eval": self.BOTTOM},                                              # 8: the field alone
+                        {"eval": queued}, {"sleep": 500}, {"eval": self.BOTTOM},           # 11: with the queue capsule
+                        {"eval": grow}, {"sleep": 700}, {"eval": self.BOTTOM},             # 14: a field of six lines
+                        {"size": [390, 441]}, {"sleep": 700}, {"eval": self.BOTTOM},       # 17: the keyboard is up
+                        {"eval": "(document.querySelector('main > .feed').scrollTop = 0, 1)"}, {"eval": jump}, {"sleep": 300},
+                        {"eval": self.BOTTOM}, {"touch": False})                           # 21: read above the end, "To the latest" shown
+        plain, queue, tall, keys, away = (json.loads(run[i]["eval"]) for i in (8, 11, 14, 17, 21))
+        self.assertEqual(plain["dockBg"], "rgba(0, 0, 0, 0) none", plain)               # no backing under the field
+        self.assertEqual(plain["fade"], "none", plain)                                   # and no fade
+        self.assertEqual(plain["taps"], "none", plain)                                   # the dock takes no taps itself
+        self.assertEqual(plain["feed"][3], plain["h"], plain)                            # the feed runs to the window's bottom, under the field
+        self.assertGreater(plain["feed"][3], plain["card"][1], plain)
+        self.assertLessEqual(plain["last"][3], plain["card"][1], plain)                  # the last message is above the field
+        self.assertLessEqual(plain["gap"], 2, plain)
+        self.assertIsNotNone(queue["queue"], queue)
+        self.assertLessEqual(queue["last"][3], queue["queue"][1], queue)                 # above the queue capsule
+        self.assertLessEqual(queue["gap"], 2, queue)                                     # the capsule came up: the feed is still at its end
+        self.assertGreater(tall["card"][3] - tall["card"][1], plain["card"][3] - plain["card"][1] + 40, tall)   # the field did grow
+        self.assertLessEqual(tall["last"][3], min(tall["card"][1], tall["queue"][1]), tall)
+        self.assertLessEqual(tall["gap"], 2, tall)
+        # the field in use brings the status tab over the card: the queue capsule stands over the tab, not behind it
+        self.assertIsNotNone(tall["tab"], tall)
+        self.assertLessEqual(tall["queue"][3], tall["tab"][1], tall)
+        self.assertLessEqual(tall["last"][3], tall["tab"][1], tall)
+        self.assertEqual(keys["h"], 441, keys)
+        self.assertLessEqual(keys["last"][3], min(keys["card"][1], keys["queue"][1]), keys)
+        self.assertLessEqual(keys["gap"], 2, keys)
+        self.assertGreaterEqual(away["gap"], 100, away)                                  # scrolled up: not stuck to the end
+        self.assertLessEqual(away["jump"][3], min(away["card"][1], away["queue"][1]), away)   # "To the latest" is above the field and the capsule
 
     # a window that takes the way to its list of hubs from the page says so after the app's mark: "AgentsHubSwitch/1"
     AS_APP_SWITCH = AS_APP.replace("(iOS)", "(iOS) AgentsHubSwitch/1")
@@ -29642,30 +30160,30 @@ class CleanTheme(PageInChrome):
         # the owner's tester (09.12): "I do not use the search, yet the block takes part of the screen all the time". In the phone app
         # Clean has no field on the list: a pull down from its top brings it in above the tabs (it follows the finger; let go past half and
         # it stays, short of it it goes back), a tap in it opens the search (the hub's name row steps aside, "Cancel" stands by the field,
-        # the tabs stay as two halves), "Cancel" puts the field away. The list is the tabs' and the rows' otherwise
+        # the tabs stay as they are), "Cancel" puts the field away. The list is the tabs' and the rows' otherwise
         st = {"eval": self.PULL}
         rest, mid, stays, opened, cancelled, short = self.pull_run(
             "clean", self.AS_APP_SWITCH, st, self.pull(56, hold=True), st, {"lift": 1}, {"until": "document.documentElement.classList.contains('find-pulled')", "ms": 3000}, st,
             {"tap": "#filter"}, {"sleep": 400}, st, {"tap": ".find-cancel"}, {"sleep": 400}, st, self.pull(30), {"sleep": 400}, st)[:6]
         self.assertEqual((rest["open"], rest["pulled"], rest["field"], rest["row"], rest["cancel"]), (False, False, False, 0, False), rest)
-        self.assertLessEqual(abs(rest["tabs"][0] - rest["tabs"][1]), 1, f"the tabs are not two equal halves: {rest}")
-        self.assertEqual(rest["head"], 48, rest)
+        self.assertGreaterEqual(min(rest["tabs"]), 40, f"the options of the glass capsule are not their word with 14 at each side: {rest}")
+        self.assertEqual(rest["head"], 56, rest)   # the hub's row: 12 to the 44 (the panel's 4 and 8), 4 under it; the layout's 52 centred on it
         # under the finger: the field is in, partly, and the list went down by as much as the row grew
         self.assertTrue(mid["field"] and 0 < mid["row"] < 44, mid)
-        self.assertEqual(mid["list"] - rest["list"], mid["row"], mid)
+        self.assertAlmostEqual(mid["list"] - rest["list"], mid["row"], delta=1, msg=mid)   # the list's top and the row are each rounded: a pixel apart at most
         self.assertFalse(mid["pulled"], "the field is not 'in' while the finger is down")
         # let go past half: it stays, its row whole, the tabs under it, the list down by the row; nothing opened
         self.assertEqual((stays["pulled"], stays["open"], stays["field"], stays["row"], stays["cancel"]), (True, False, True, 44, False), stays)
         self.assertEqual(stays["list"] - rest["list"], 44, stays)
-        self.assertEqual(stays["head"], 48, "the hub's name row stays while the field only waits")
-        self.assertLessEqual(abs(stays["tabs"][0] - stays["tabs"][1]), 1, stays)
+        self.assertEqual(stays["head"], 56, "the hub's name row stays while the field only waits")
+        self.assertEqual(stays["tabs"], rest["tabs"], stays)   # the capsule's options stay as they were
         # the tap opens: the focus is in, "Cancel" is there, the hub's name row is gone and the tabs stay
         self.assertEqual((opened["open"], opened["focused"], opened["cancel"], opened["field"], opened["head"]), (True, True, True, True, 0), opened)
-        self.assertEqual(opened["list"] - rest["list"], 44 - 48, opened)
-        self.assertLessEqual(abs(opened["tabs"][0] - opened["tabs"][1]), 1, opened)
+        self.assertEqual(opened["list"] - rest["list"], 44 - 56, opened)
+        self.assertEqual(opened["tabs"], rest["tabs"], opened)
         # "Cancel": all as at rest
         self.assertEqual((cancelled["open"], cancelled["pulled"], cancelled["field"], cancelled["row"], cancelled["cancel"], cancelled["head"], cancelled["focused"]),
-                         (False, False, False, 0, False, 48, False), cancelled)
+                         (False, False, False, 0, False, 56, False), cancelled)
         self.assertEqual(cancelled["list"], rest["list"])
         # short of half: back at rest
         self.assertEqual((short["pulled"], short["field"], short["row"], short["list"]), (False, False, 0, rest["list"]), short)
@@ -30163,13 +30681,16 @@ class CleanTheme(PageInChrome):
         self.assertTrue(rest["dot"], "the red zone shows on «+» while the tab is away")
         self.assertIsNotNone(rest["mic"], rest)
         self.assertLessEqual(rest["text"][0] + rest["text"][2], rest["mic"][0] - 8, "the placeholder ends before the mic")
-        self.assertEqual(rest["feed"], "32px", "no air kept for a tab that is not there")
+        # the feed's room at the bottom is what the dock covers, measured (the card, the home bar's band, the queue capsule if any) and 8 of air:
+        # no 24 kept for a tab that is not there
+        self.assertTrue(68 <= float(rest["feed"][:-2]) <= 112, rest["feed"])
         self.assertFalse(focus["rest"], focus)
         self.assertGreater(focus["card"][3], 90, focus)
         self.assertIsNotNone(focus["tab"], focus)
         self.assertIsNotNone(focus["model"], focus)
         self.assertFalse(focus["dot"], "the tab shows the percent itself")
-        self.assertEqual(focus["feed"], "56px", focus)
+        # the feed ends above the tab as well (it sticks out over the card): the room is the card with its tab, measured, and 8 of air
+        self.assertTrue(160 <= float(focus["feed"][:-2]) <= 176, focus)
         self.assertNotEqual(rest["label"], focus["label"], "while the dot shows, «+» says the conversation is near its limit")
         self.assertIn(focus["label"], rest["label"])
         self.assertEqual(focus["plus"], rest["plus"], "«+» stays where it was: the card grows, it is not replaced")
@@ -30325,7 +30846,8 @@ class CleanTheme(PageInChrome):
                " inset: Math.round(r.left - [...document.querySelectorAll('.search-row > .search, .active-bar')].find((e) => e.checkVisibility())"
                ".getBoundingClientRect().left) } : null,"
                " name: n ? { cut: getComputedStyle(n).textOverflow, wrap: getComputedStyle(n).whiteSpace, whole: n.scrollWidth <= n.clientWidth + 1,"
-               " lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)) > 1 } : null,"
+               " lines: (() => { const tops = new Set(); for (const t of n.childNodes) if (t.nodeType === 3 && t.textContent.trim()) { const r = document.createRange(); r.selectNodeContents(t);"
+               " for (const q of r.getClientRects()) tops.add(Math.round(q.top)); } return tops.size > 1; })() } : null,"
                " under: !!sub && sub.getBoundingClientRect().top >= n.getBoundingClientRect().bottom - 1 && !!sub.querySelector('.pill'),"
                " chips: !h || !h.querySelector('.chips') ? null : h.querySelector(':scope > .chips') ? 'beside'"
                " : getComputedStyle(h.querySelector('.chips')).display === 'none' ? 'hidden' : 'under',"
@@ -30369,11 +30891,69 @@ class CleanTheme(PageInChrome):
                                            ".getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()])"})
                 got = json.loads(steps[-4]["eval"])
                 self.assertEqual(got["button"], {"text": "Home hub▾", "label": "Switch hub, Home hub", "tall": True, "shown": True,
-                                                 "inset": 0}, got)   # in line with the row under it (the search field, or Clean's track with its magnifier)
+                                                 "inset": -3 if theme == "clean" else 0}, got)   # in line with the row under it (Clean: its track's plate, the options 3 in from its edge)
                 sent, rect = json.loads(steps[-1]["eval"])
                 self.assertEqual(len(sent), 1, sent)
                 box = json.loads(sent[0])
                 self.assertEqual([box["x"], box["y"], box["w"], box["h"]], rect)
+
+    def test_in_the_phone_app_the_hub_switcher_wears_the_colour_the_phone_gave_the_hub(self):
+        # the phone gives each hub a colour (the shell's hubcolor.mjs) and hands it to the window as
+        # __hubAppColor, as the name: a dot before the name in the list's head, so a person with many hubs sees which one
+        # this is. Only a hex colour is taken (the app's script is the only writer, but the page does not trust a string
+        # into a style); none, and the head is as it was, with no dot and no room kept for it
+        dot = ("JSON.stringify((() => { const b = document.getElementById('hub-switch'), d = b && b.querySelector('.hub-switch-dot'),"
+               " n = b && b.querySelector('.nm'), r = d && d.getBoundingClientRect(), q = n && n.getBoundingClientRect();"
+               " return { shown: !!d && d.checkVisibility(), w: r && Math.round(r.width), h: r && Math.round(r.height),"
+               " bg: d && getComputedStyle(d).backgroundColor, radius: d && getComputedStyle(d).borderRadius, before: !!r && r.right <= q.left,"
+               " middle: !!r && Math.abs((r.top + r.bottom) / 2 - (q.top + q.bottom) / 2) <= 2,"
+               " text: b && b.textContent, label: b && b.getAttribute('aria-label') }; })())")
+        listed = {"until": "!!document.querySelector('#list .srow') && !!document.getElementById('hub-switch')", "ms": 8000}
+        for theme in ("clean", "classic"):
+            local = {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}
+            for color, want in (("#0a8a78", "rgb(10, 138, 120)"), ("#D0489C", "rgb(208, 72, 156)"), ("red", None),
+                                ("url(//x.test/a)", None), ("", None)):
+                with self.subTest(theme=theme, color=color):
+                    init = self.AS_APP_SWITCH + self.APP_CHANNEL + (f" window.__hubAppColor = {json.dumps(color)};" if color else "")
+                    got = json.loads(self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, local,
+                                               {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": init},
+                                               listed, {"eval": dot})[-1]["eval"])
+                    self.assertEqual((got["text"], got["label"]), ("Home hub\u25be", "Switch hub, Home hub"), got)   # the dot is no text
+                    if want is None:
+                        self.assertFalse(got["shown"], got)
+                        continue
+                    self.assertTrue(got["shown"] and got["before"] and got["middle"], got)
+                    self.assertEqual((got["w"], got["h"], got["bg"], got["radius"]), (10, 10, want, "50%"), got)
+        # a name too long for the row: cut, with the chevron right after its "…" (Clean fits the button to the name), with the
+        # colour dot as without it — the dot is one more part of the button, and a hidden one is none
+        tail = ("JSON.stringify((() => { const b = document.getElementById('hub-switch'), n = b.querySelector('.nm'),"
+                " c = b.querySelector('.hub-switch-chev'), g = document.createRange(), r = c.getBoundingClientRect();"
+                " g.selectNodeContents(n); const q = [...g.getClientRects()].pop();"   # where the text ends, "..." too
+                " return { cut: n.scrollWidth > n.clientWidth, gap: Math.round(r.left - q.right), inside: r.right <= innerWidth - 4 }; })())")
+        long = " window.__hubAppName = 'The hub of the design team and its long name';"
+        for theme in ("clean", "classic"):
+            gaps = []
+            for color in ("", " window.__hubAppColor = '#0a8a78';"):
+                with self.subTest(theme=theme, long=bool(color)):
+                    got = json.loads(self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},
+                                               {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
+                                               {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None,
+                                                "init": self.AS_APP_SWITCH + self.APP_CHANNEL + long + color},
+                                               listed, {"sleep": 600}, {"eval": tail})[-1]["eval"])
+                    self.assertTrue(got["cut"] and got["inside"], got)
+                    gaps.append(got["gap"])
+            if theme == "clean":   # Clean fits the button to the cut name (clean.js topFit); Classic cuts at a whole character, a dot's room moves it
+                self.assertLessEqual(abs(gaps[0] - gaps[1]), 1, (theme, gaps))
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the list's head as pictures, with the colour and without it (the page as it was)
+        if shots:
+            for theme in ("clean", "classic"):
+                for scheme in ("light", "dark"):
+                    for tag, color in (("before", ""), ("after", " window.__hubAppColor = '#0a8a78';")):
+                        self.page({"size": [390, 741], "scheme": scheme}, {"touch": True}, {"go": "about:blank"},
+                                  {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
+                                  {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None,
+                                   "init": self.AS_APP_SWITCH + self.APP_CHANNEL + color}, listed, {"sleep": 400},
+                                  {"shot": os.path.join(shots, f"switch-{theme}-{scheme}-{tag}.png"), "clip": [0, 0, 390, 150]})
 
     def test_in_the_phone_app_the_hub_switcher_heads_the_list_with_one_hub_too(self):
         # the owner (10.12): "Hub ▾" heads the list in an app with the channel whatever the number of hubs, one too (its
@@ -30404,60 +30984,84 @@ class CleanTheme(PageInChrome):
                 tops[what] = json.loads(got[-4]["eval"])
         for what in ("one hub, the channel", "two hubs, the channel"):
             tall, top = tops[what]
-            self.assertEqual((tall, top - tops["no channel"][1]), (44, 48), tops)
+            self.assertEqual((tall, top - tops["no channel"][1]), (44, 58), tops)   # the hub's row (56: its 44 centred in the layout's 52) and the 2 the chips' plate takes before the tabs
 
-    def test_in_the_phone_app_the_limits_stand_in_the_hub_switchers_row_and_not_in_the_footer(self):
-        # the owner (10.12): the limits go up from the footer by ☰ into the "Hub ▾" row, on the right; with no row (a
-        # browser, an app without the channel) they stay in the footer. The name gives way to its ellipsis first: three
-        # windows at 100% at 320 do not run into "Hub ▾"
-        self.ev("account.limits", None, status="allowed",
-                windows={"five_hour": {"used": 1.0, "resets": time.time() + 3600},
-                         "seven_day": {"used": 1.0, "resets": time.time() + 3 * 86400},
-                         "seven_day_opus": {"used": 1.0, "resets": time.time() + 3 * 86400}})
-        probe = ("JSON.stringify((() => { const q = (s) => document.querySelectorAll(s).length, r = (s) => document.querySelector(s)?.getBoundingClientRect(),"
-                 " nm = document.querySelector('#hub-switch .nm'), chev = r('#hub-switch .hub-switch-chev'), end = r('#hub-switch-end .clean-lim');"
-                 " return { top: q('#hub-switch-end .clean-lim .limseg'), foot: q('.aside-foot .clean-lim .limseg'),"
-                 " apart: !end || !chev || chev.right <= end.left, inside: !end || end.right <= innerWidth,"
-                 " cut: !!nm && nm.scrollWidth > nm.clientWidth }; })())")
+    # the list's head in the app (the layout, variant C): "Hub ▾" and ☰ in the first row; in the second the "All | Now" chips and the
+    # limits at its right end. The probe reads both rows' boxes
+    HEAD = ("JSON.stringify((() => { const r = (s) => document.querySelector(s)?.getBoundingClientRect(), q = (s) => document.querySelector(s),"
+            " nm = r('#hub-switch'), m = r('#navmenu'), bar = r('#active-bar'), a = r('#active-bar > button:nth-child(1)'),"
+            " n = r('#active-bar > button:nth-child(2)'), top = r('#hub-switch-row'), list = r('#list'),"
+            " paint = (v) => { const e = document.createElement('i'); e.style.color = v; document.body.append(e);"
+            " const c = getComputedStyle(e).color; e.remove(); return c; }, ink = paint('var(--c-t1)'), fill = paint('var(--c-fill)'),"
+            " shown = [...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0),"
+            " box = shown.map((s) => s.getBoundingClientRect()), last = box[box.length - 1];"
+            " return { rows: nm.bottom <= bar.top + 1 && m.bottom <= bar.top + 1, menu: m.right <= innerWidth && m.top < bar.top,"
+            " chips: [Math.round(a.height), Math.round(n.height), Math.round(n.left - a.right), Math.round(a.left - bar.left)],"
+            " fill: getComputedStyle(q('#active-bar > button:nth-child(1)')).backgroundColor === fill,"
+            " plain: getComputedStyle(q('#active-bar > button:nth-child(2)')).backgroundColor !== fill,"
+            " track: getComputedStyle(q('#active-bar')).backgroundColor === 'rgba(0, 0, 0, 0)',"
+            " limits: shown.map((s) => s.dataset.win), inrow: box.every((b) => b.top >= bar.top - 1 && b.bottom <= bar.bottom + 1),"
+            " beside: box.length === 0 || box[0].left >= n.right + 7.5, edge: !last || last.right <= bar.right + 1 && last.right >= bar.right - 1,"
+            " foot: document.querySelectorAll('.aside-foot .clean-lim .limseg').length,"
+            " apart: !!top && nm.left >= top.left && nm.right <= m.left,"
+            " cut: q('#hub-switch .nm').scrollWidth > q('#hub-switch .nm').clientWidth,"
+            " height: Math.round(list.top - top.top),"
+            " type: [q('#active-bar > button:nth-child(1)'), q('#hub-switch-end .limpct')].map((e) => Math.round(parseFloat(getComputedStyle(e).fontSize) * 10) / 10),"
+            " burger: [Math.round(q('#navmenu .icon').getBoundingClientRect().width), getComputedStyle(q('#navmenu')).color === ink] }; })())")
+
+    def head_run(self, width, script, *steps, scale=None):
+        """The list of the app with the channel at `width`, 741 high: the answer of HEAD after the steps, and the answers of the steps' evals."""
         chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
-        cases = (("the channel", 390, chan, {"top": 3, "foot": 0, "apart": True, "inside": True, "cut": False}),
-                 ("the channel, 320", 320, chan + " window.__hubAppName = 'The hub of the design team';",
-                  {"top": 3, "foot": 0, "apart": True, "inside": True, "cut": True}),
-                 ("no channel", 390, "", {"top": 0, "foot": 3, "apart": True, "inside": True, "cut": False}))
-        for what, width, script, want in cases:
-            with self.subTest(case=what):
-                got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
-                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
-                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + script},
-                                {"until": "document.querySelectorAll('.clean-lim .limseg').length === 3", "ms": 8000},
-                                {"sleep": 300}, {"eval": probe})
-                self.assertTrue(got[-3]["until"], got)
-                self.assertEqual(json.loads(got[-1]["eval"]), want, what)
+        local = {"hub.theme": json.dumps({"id": "core:clean-light"}), **({"hub.textScale": str(scale)} if scale else {})}
+        got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"}, {"local": local},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan + script},
+                        {"until": "document.querySelectorAll('#hub-switch-end .clean-lim > .limseg').length >= 1", "ms": 8000}, {"sleep": 500},
+                        *steps, {"eval": self.HEAD})
+        self.assertTrue(got[5]["until"], got)
+        return json.loads(got[-1]["eval"]), [json.loads(g["eval"]) for g in got[7:-1] if "eval" in g]
 
-    def test_in_a_narrow_hub_row_the_name_keeps_seven_characters_and_the_freest_windows_go_first(self):
-        # the owner's rule for a narrow "Hub ▾" row (10.12): the name keeps about 7 characters and "…" (a short one whole);
-        # the windows go one by one — the freest first, at an equal share the week stays before 5 h; one window that still
-        # does not fit shortens its label, and its percent never goes; 12 between the chevron and the limits. The ☰ at the
-        # row's end never goes (the owner's choice A, 10.12)
+    def test_in_the_phone_app_the_list_head_is_the_name_and_menu_over_the_chips_and_the_limits(self):
+        # the owner's variant C (10.12, "only do not change the fonts"): the first row is "Hub ▾" and ☰, the second the chips —
+        # "All" filled with the fill, "Now" plain, 34 high and side by side on the glass capsule (the layout's "All | Now", the
+        # liquid glass; the bar itself paints nothing) — and the limits at its right end, 13.5 (the layout is drawn at the text
+        # step 1.2; at the default step the sizes follow the ratio); ☰ is the glass disc, 24, in the text color; the list starts 102
+        # under the first row's top (the 52 of the row and the 10 over the chips, 34, 2 under). One hub and two are the same to
+        # the page (the app asks the number of hubs itself); the footer keeps no limits
         hour, days = time.time() + 3600, time.time() + 3 * 86400
-        probe = ("JSON.stringify((() => { const b = document.querySelector('#hub-switch'), nm = b.querySelector('.nm'),"
-                 " chev = b.querySelector('.hub-switch-chev').getBoundingClientRect(), end = document.querySelector('#hub-switch-end');"
-                 " const all = [...end.querySelectorAll('.clean-lim > .limseg:not(.limacc)')], wins = %s;"
-                 " const shown = all.filter((s) => s.offsetWidth > 0);"
-                 " const first = shown[0]?.getBoundingClientRect(), last = shown[shown.length - 1]?.getBoundingClientRect();"
-                 " const name = nm.textContent, c = nm.cloneNode(false); c.style.cssText = 'position: absolute; visibility: hidden';"
-                 " c.textContent = name.length > 8 ? name.slice(0, 7) + '\\u2026' : name; b.append(c); const least = c.getBoundingClientRect().width; c.remove();"
-                 " return { shown: shown.map((s) => wins[all.indexOf(s)]), labels: shown.map((s) => { const l = s.querySelector('.limname');"
-                 " return l.offsetWidth > 0 ? l.textContent : ''; }), pct: shown.every((s) => s.querySelector('.limpct').offsetWidth > 0),"
-                 " whole: name.length > 8 ? nm.scrollWidth > nm.clientWidth : nm.scrollWidth <= nm.clientWidth,"
-                 " seven: nm.getBoundingClientRect().width >= least - 1, gap: !!first && first.left - chev.right >= 11.5,"
-                 " inside: !!last && last.right <= innerWidth, menu: (() => { const m = document.getElementById('navmenu'), r = m.getBoundingClientRect();"
-                 " return m.parentElement.id === 'hub-switch-row' && r.width >= 44 && r.right <= innerWidth && !!last && last.right <= r.left; })() }; })())")
-        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.48, "resets": hour}, "seven_day": {"used": 0.83, "resets": days}})
+        for what, script in (("one hub", " window.__hubAppHubs = 1;"), ("two hubs", " window.__hubAppHubs = 2;")):
+            with self.subTest(case=what):
+                got = self.head_run(390, script, scale=1.2)[0]
+                self.assertEqual(got, {"rows": True, "menu": True, "chips": [34, 34, 0, 0], "fill": True, "plain": True, "track": True,
+                                       "limits": ["five_hour", "seven_day"], "inrow": True, "beside": True, "edge": True, "foot": 0,
+                                       "apart": True, "cut": False, "height": 102, "type": [15.7, 13.5], "burger": [24, True]})
+        # the default step 1.0667: the same layout one ratio smaller (the pills 34 / 1.125, the text 14 and 12, no bigger font)
+        got = self.head_run(390, "", scale=1.0667)[0]
+        self.assertEqual((got["chips"], got["type"], got["height"], got["limits"]), ([30, 30, 0, 0], [14, 12], 98, ["five_hour", "seven_day"]), got)
+
+    def test_in_the_phone_app_the_chips_plate_takes_its_top_and_bottom_from_both_chips(self):
+        # the plate under "All | Now" is anchored to the two chips: a second chip taller than the first (a longer word, a wrapped one)
+        # is inside it, not cut off at the first chip's edge
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.48, "resets": time.time() + 3600}, "seven_day": {"used": 0.83, "resets": time.time() + 3 * 86400}})
+        taller = ("(() => { const s = document.createElement('style'); s.textContent = '#active-bar > button:nth-child(2) { height: 46px !important; }';"
+                  " document.head.append(s); return 'null'; })()")
+        probe = ("(() => { const b = document.getElementById('active-bar'), p = getComputedStyle(b, '::after'), r = b.getBoundingClientRect(),"
+                 " k = [...b.querySelectorAll(':scope > button')].map((x) => x.getBoundingClientRect());"
+                 " const top = Math.min(k[0].top, k[1].top), bottom = Math.max(k[0].bottom, k[1].bottom);"
+                 " return JSON.stringify({ taller: k[1].height > k[0].height + 8, top: Math.round(r.top + parseFloat(p.top) - (top - 3)),"
+                 " bottom: Math.round(r.top + parseFloat(p.top) + parseFloat(p.height) - (bottom + 3)) }); })()")
+        got = self.head_run(390, " window.__hubAppHubs = 2;", {"eval": taller}, {"sleep": 300}, {"eval": probe}, scale=1.2)[1][1]
+        self.assertEqual(got, {"taller": True, "top": 0, "bottom": 0}, got)
+
+    def test_in_a_narrow_list_head_the_freest_window_goes_first_and_the_last_keeps_its_short_label(self):
+        # the owner's rule for 320 (the layout 1094:49706, 1094:49817, 1094:49901): the chips keep their width, the limits line
+        # drops windows one by one — the freest first, at an equal share the week stays before 5 h — and once one went the one left
+        # says "wk"; a window that still does not fit goes without a label, its percent never goes. The name has its row to itself
+        # and the ☰: a long one is cut by an ellipsis there
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
         long = " window.__hubAppName = 'The hub of the design team';"
-        order = ("five_hour", "seven_day", "seven_day_opus")
-        # in Russian, as the layout (its labels are the longest of the windows'); the core keeps a window it was once told
-        # of, so every case has all three
         cfg = os.path.join(self.state, "hub-ru.json")
         with open(cfg, "w") as f:
             json.dump({"update": {"enabled": False}, "language": "ru"}, f)
@@ -30468,35 +31072,195 @@ class CleanTheme(PageInChrome):
         i18n.use("ru")
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "i18n", "ru.json"), encoding="utf-8") as f:
             ru = json.load(f)
-        week, wk = ru["web.limits.short_week"], ru["web.limits.tiny_week"]
-        base = {"pct": True, "whole": True, "seven": True, "gap": True, "inside": True, "menu": True}
-        # the layout's frames at 320 with the ☰: three windows — "Hub ▾ · week 81% · ☰" (the freer two go); a long name —
-        # one window with the short label; the name goes under its 7 characters only after that
-        cases = (("three windows", "", 1.0667, {"five_hour": 0.64, "seven_day": 0.81, "seven_day_opus": 0.4},
-                  dict(base, shown=["seven_day"], labels=[week])),
-                 ("equal shares", "", 1.0667, {"five_hour": 0.5, "seven_day": 0.5, "seven_day_opus": 0.0},
-                  dict(base, shown=["seven_day"], labels=[week])),
-                 ("a long name, one window with a short label", long, 1.0667, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
-                  dict(base, shown=["seven_day"], labels=[wk])),
-                 ("the name under seven, once the limits gave all they could", long, 1.2,
-                  {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1}, dict(base, shown=["seven_day"], labels=[wk], seven=False)))
-        for what, name, scale, used, want in cases:
+        wk = ru["web.limits.tiny_week"]
+        labels = ("JSON.stringify([...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0)"
+                  ".map((s) => { const l = s.querySelector('.limname'); return [l.offsetWidth > 0 ? l.textContent : '', s.querySelector('.limpct').offsetWidth > 0]; }))")
+        # (the core keeps a window it was once told of, so every case has all three)
+        base = {"rows": True, "menu": True, "chips": [34, 34, 0, 0], "fill": True, "plain": True, "track": True, "inrow": True,
+                "beside": True, "edge": True, "foot": 0, "apart": True, "height": 102, "burger": [24, True]}
+        cases = (("two windows", "", 1.2, {"five_hour": 0.3, "seven_day": 0.81, "seven_day_opus": 0.2},
+                  dict(base, limits=["seven_day"], cut=False), [[wk, True]]),
+                 ("the busiest is the week at 100%, a long name", long, 1.2, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
+                  dict(base, limits=["seven_day"], cut=True), [[wk, True]]),
+                 ("equal shares: the week stays", "", 1.2, {"five_hour": 0.5, "seven_day": 0.5, "seven_day_opus": 0.0},
+                  dict(base, limits=["seven_day"], cut=False), [[wk, True]]),
+                 ("the text 133%: still one window, its percent kept", long, 1.3333, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
+                  dict(base, limits=["seven_day"], cut=True, chips=[38, 38, 0, 0], height=106), None))   # the pills grow with the step
+        for what, name, scale, used, want, shown in cases:
             with self.subTest(case=what):
                 self.ev("account.limits", None, status="allowed",
                         windows={k: {"used": u, "resets": hour if k == "five_hour" else days} for k, u in used.items()})
-                got = self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},
-                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.textScale": str(scale)}},
-                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan + name},
-                                {"until": f"document.querySelectorAll('#hub-switch-end .clean-lim > .limseg:not(.limacc)').length === {len(used)}", "ms": 8000},
-                                {"sleep": 400}, {"eval": probe % json.dumps([k for k in order if k in used])})
+                got, (seen,) = self.head_run(320, name, {"eval": labels}, scale=scale)
+                type_ = got.pop("type")   # the chips' text 14 and the limits' 12 at the default step, in the ratio of the chosen one
+                for t, w in zip(type_, (14, 12)):
+                    self.assertAlmostEqual(t / w, scale / 1.0667, delta=0.02, msg=type_)
+                self.assertEqual(got, want, what)
+                if shown:
+                    self.assertEqual(seen, shown, what)
+                else:
+                    self.assertTrue(all(pct for _, pct in seen), seen)   # the percent stays whatever the label does
+        # 390: both windows fit beside the chips, with the full labels
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.48, "resets": hour}, "seven_day": {"used": 0.83, "resets": days}})
+        got = self.head_run(390, "")[0]
+        self.assertEqual(got["limits"], ["five_hour", "seven_day"])
+
+    def test_in_the_phone_app_the_pulled_search_field_stands_between_the_name_and_the_chips(self):
+        # pulled in, the field stands under the first row and over the chips; the chips and the limits stay in their row
+        probe = ("JSON.stringify((() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), f = r('.search-row .search'),"
+                 " nm = r('#hub-switch'), bar = r('#active-bar'), end = document.getElementById('hub-switch-end');"
+                 " return { pulled: document.documentElement.classList.contains('find-pulled'),"
+                 " between: f.height > 0 && f.top >= nm.bottom - 1 && f.bottom <= bar.top + 1,"
+                 " limits: end.parentElement === document.getElementById('active-bar') && end.querySelectorAll('.limseg').length === 2 }; })())")
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.48, "resets": time.time() + 3600}, "seven_day": {"used": 0.83, "resets": time.time() + 3 * 86400}})
+        got = self.pull_run("clean", self.AS_APP_SWITCH, {"eval": "1"}, self.pull(56), {"until": "document.documentElement.classList.contains('find-pulled')", "ms": 3000},
+                            {"sleep": 400}, {"eval": probe})
+        self.assertEqual(got[-1], {"pulled": True, "between": True, "limits": True}, got)
+
+    def test_in_the_phone_app_the_limits_stand_in_the_chips_row_and_not_in_the_footer(self):
+        # the owner (10.12): the limits go up from the footer into the app's list head; with no head (a browser, an app without
+        # the channel) they stay in the footer. Three windows at 100% at 320 and a long name do not run into one another
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 1.0, "resets": time.time() + 3600},
+                         "seven_day": {"used": 1.0, "resets": time.time() + 3 * 86400},
+                         "seven_day_opus": {"used": 1.0, "resets": time.time() + 3 * 86400}})
+        probe = ("JSON.stringify((() => { const q = (s) => document.querySelectorAll(s).length, bar = document.getElementById('active-bar'),"
+                 " end = document.getElementById('hub-switch-end'), nm = document.querySelector('#hub-switch .nm');"
+                 " return { top: q('#hub-switch-end .clean-lim .limseg'), foot: q('.aside-foot .clean-lim .limseg'),"
+                 " place: !end ? 'none' : end.parentElement === bar ? 'chips' : 'name',"
+                 " cut: !!nm && nm.scrollWidth > nm.clientWidth }; })())")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        cases = (("the channel", 390, chan, {"top": 3, "foot": 0, "place": "chips", "cut": False}),
+                 ("the channel, 320", 320, chan + " window.__hubAppName = 'The hub of the design team';",
+                  {"top": 3, "foot": 0, "place": "chips", "cut": True}),
+                 ("no channel", 390, "", {"top": 0, "foot": 3, "place": "none", "cut": False}))
+        for what, width, script, want in cases:
+            with self.subTest(case=what):
+                got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + script},
+                                {"until": "document.querySelectorAll('.clean-lim .limseg').length === 3", "ms": 8000},
+                                {"sleep": 300}, {"eval": probe})
                 self.assertTrue(got[-3]["until"], got)
                 self.assertEqual(json.loads(got[-1]["eval"]), want, what)
 
-    def test_in_a_right_to_left_hub_row_the_limits_and_the_name_mirror_with_no_room_lost(self):
-        # the review of the narrow row: the row's end had physical margins and the name's free room was measured left to
-        # right, so in Arabic the ☰ stuck to the edge and the name was cut 12 px shorter than its room. Mirrored: ☰ 12 from
-        # the row's left edge (as from its right one in a left-to-right page), then the limits, 12 to the chevron, the name
-        # on the right, cut right at its room
+    def test_in_the_phone_app_the_chips_with_counts_leave_the_busiest_window_its_percent(self):
+        # review of #128: "Counts in the list" on and the text step 1.4 make the chips wide — the percent of the window that stays
+        # is on the screen all the same (not cut off the line's end, not hidden), its label goes first
+        cfg = os.path.join(self.state, "hub-ru.json")   # Russian: the widest words on the chips
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": False}, "language": "ru"}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(i18n.use, i18n.current())
+        i18n.use("ru")
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.62, "resets": hour}, "seven_day": {"used": 0.97, "resets": days},
+                         "seven_day_opus": {"used": 0.4, "resets": days}})
+        for i in range(120):   # "All 123": the widest badge of the chips
+            self.ev("session.requested", f"c{i}", cwd=f"/srv/x/c{i}", session_id=f"s-c{i}", channel="cli", owner=True)
+            self.ev("session.started", f"c{i}", session_id=f"s-c{i}")
+        self.settle()
+        probe = ("JSON.stringify((() => { const end = document.getElementById('hub-switch-end'), line = end.querySelector('.clean-lim'),"
+                 " bar = document.getElementById('active-bar').getBoundingClientRect(), chip = [...document.querySelectorAll('#active-bar > button')].pop().getBoundingClientRect(),"
+                 " pct = [...line.querySelectorAll('.limpct')].filter((e) => e.getClientRects().length);"
+                 " return { badges: document.querySelectorAll('#active-bar .c-n').length, pct: pct.map((e) => e.textContent),"
+                 " cut: line.scrollWidth > line.clientWidth + 0.5, inside: pct.every((e) => e.getBoundingClientRect().right <= line.getBoundingClientRect().right + 0.5"
+                 " && e.getBoundingClientRect().left >= chip.right + 7.5), edge: line.getBoundingClientRect().right <= bar.right + 1 }; })())")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        for width, scale in ((320, 1.3333), (320, 1.2), (360, 1.3333)):
+            with self.subTest(width=width, scale=scale):
+                got = self.page({"size": [width, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"}), "hub.textScale": str(scale),
+                                           "hub.opt.core:clean": json.dumps({"counts": True})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan},
+                                {"until": "document.querySelectorAll('#hub-switch-end .clean-lim > .limseg').length >= 1 && document.querySelectorAll('#active-bar .c-n').length === 2", "ms": 8000},
+                                {"sleep": 600}, {"eval": probe})
+                self.assertTrue(got[5]["until"], got)
+                seen = json.loads(got[-1]["eval"])
+                self.assertEqual((seen["badges"], seen["cut"], seen["inside"], seen["edge"]), (2, False, True, True), seen)
+                self.assertTrue(seen["pct"], seen)   # at least one percent is on the screen
+
+    def test_in_the_phone_app_the_count_on_a_chip_reads_on_the_chip_pressed_or_not_in_both_looks(self):
+        # review of #128: "Counts in the list" on, the pressed chip is filled with --c-t1 and the number in it was --c-t1 too: dark on dark
+        # in light, light on light in dark. The number is read against what is under it — the page, the chip's fill, the plate of the
+        # badge, in that order — and must keep 4.5:1 on both chips of both looks, at the widest chips
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        probe = ("JSON.stringify((() => {"
+                 " const num = (s) => s.match(/[\\d.]+/g).map(Number), rgba = (s) => { const v = num(s); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };"
+                 " const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };"
+                 " const lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);"
+                 " const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);"
+                 " return [...document.querySelectorAll('#active-bar > button')].map((b) => { const n = b.querySelector('.c-n');"
+                 " const layers = []; for (let e = n; e; e = e.parentElement) { layers.push(rgba(getComputedStyle(e).backgroundColor)); if (layers[layers.length - 1][3] === 1) break; }"
+                 " let under = layers.pop() || [255, 255, 255, 1]; while (layers.length) under = over(layers.pop(), under);"
+                 " const text = rgba(getComputedStyle(n).color), seen = over(text, under), a = lum(seen) + 0.05, c = lum(under) + 0.05;"
+                 " return [b.getAttribute('aria-pressed'), Math.round(Math.max(a, c) / Math.min(a, c) * 100) / 100]; }); })())")
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the chips as pictures
+        for look, scheme in (("core:clean-light", "light"), ("core:clean-dark", "dark")):
+            with self.subTest(look=look):
+                got = self.page({"size": [320, 741], "scheme": scheme}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": look}), "hub.textScale": "1.3333", "hub.opt.core:clean": json.dumps({"counts": True})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan},
+                                {"until": "document.querySelectorAll('#active-bar .c-n').length === 2", "ms": 8000}, {"sleep": 500}, {"eval": probe},
+                                *([{"shot": os.path.join(shots, f"chip-count-{scheme}.png"), "width": 320, "height": 741, "clip": [0, 40, 320, 150], "scale": 3}] if shots else []))
+                self.assertTrue(got[5]["until"], got)
+                chips = json.loads(got[7]["eval"])
+                self.assertEqual([p for p, _ in chips], ["true", "false"], chips)   # one pressed, one not
+                for pressed, ratio in chips:
+                    self.assertGreaterEqual(ratio, 4.5, f"{look}: the number on the {'pressed' if pressed == 'true' else 'plain'} chip: {chips}")
+
+    def test_in_the_phone_app_a_pull_down_or_a_swipe_up_that_starts_on_the_limits_works_as_on_the_chips(self):
+        # review of #128: the limits stand inside the chips' row now, so the gesture that starts on the row (a swipe up that puts the
+        # pulled-in field away) starts on them as well; a pull down brings the field in wherever it starts on the list's top
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.48, "resets": hour}, "seven_day": {"used": 0.83, "resets": days}})
+        st = {"eval": self.PULL}
+        for what, x in (("the chips", 40), ("the limits", 330)):
+            with self.subTest(start=what):
+                rest, pulled, away = self.pull_run(
+                    "clean", self.AS_APP_SWITCH, {"until": "!!document.querySelector('#hub-switch-end .clean-lim .limseg')", "ms": 6000}, st,
+                    {"swipe": [x, 124, x, 180]}, {"sleep": 500}, st,
+                    {"swipe": [x, 168, x, 100]}, {"sleep": 500}, st)[:3]
+                self.assertEqual((rest["pulled"], rest["row"]), (False, 0), rest)
+                self.assertEqual((pulled["pulled"], pulled["row"]), (True, 44), f"a pull down from {what}: {pulled}")
+                self.assertEqual((away["pulled"], away["row"], away["list"]), (False, 0, rest["list"]), f"a swipe up from {what}: {away}")
+
+    def test_when_the_page_leaves_the_apps_head_the_limits_are_back_in_the_footer_at_once(self):
+        # review of #128: the limits' place is taken off with the head; the footer shows them in the same redraw, not at the next snapshot
+        hour, days = time.time() + 3600, time.time() + 3 * 86400
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.48, "resets": hour}, "seven_day": {"used": 0.83, "resets": days}})
+        probe = ("JSON.stringify({ end: !!document.getElementById('hub-switch-end'), top: document.querySelectorAll('#hub-switch-end .limseg').length,"
+                 " foot: document.querySelectorAll('.aside-foot .clean-lim .limseg').length })")
+        got = self.pull_run("clean", self.AS_APP_SWITCH, {"until": "!!document.querySelector('#hub-switch-end .clean-lim .limseg')", "ms": 6000}, {"eval": probe},
+                            {"eval": "(() => { delete window.webkit; window.dispatchEvent(new Event('hub-redraw')); return 1; })()"}, {"eval": probe})
+        self.assertEqual(got, [{"end": True, "top": 2, "foot": 0}, {"end": False, "top": 0, "foot": 2}])
+
+    def test_the_chips_words_fit_the_limits_again_only_when_a_width_moved(self):
+        # review of #128: the core writes the chips' words on each redraw and Clean takes the numbers off again; the limits' fit is not
+        # made for that when no width moved (fit takes the lines' windows once per fit — counted here)
+        self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.48, "resets": time.time() + 3600}})
+        count = ("{ window.__fits = 0; const q = Element.prototype.querySelectorAll; Element.prototype.querySelectorAll = function (s) {"
+                 " if (s === ':scope > .limseg[data-win]') window.__fits++; return q.call(this, s); }; }")
+        chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
+        words = ("(() => { const b = document.querySelector('#active-bar > button'); const t = b.textContent; window.__fits = 0;"
+                 " b.textContent = t + ' 3'; return t; })()")
+        got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                        {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                        {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan + count},
+                        {"until": "document.querySelectorAll('#hub-switch-end .clean-lim > .limseg').length >= 1", "ms": 8000}, {"sleep": 800},
+                        {"eval": words}, {"sleep": 600},
+                        {"eval": "JSON.stringify([window.__fits, document.querySelector('#active-bar > button').textContent.trim()])"})
+        fits, word = json.loads(got[-1]["eval"])
+        self.assertEqual(fits, 0, "the limits were fitted for words that took the same room")
+        self.assertEqual(word, got[-3]["eval"], "the number was not taken off")
+
+    def test_in_a_right_to_left_list_head_the_rows_mirror(self):
+        # mirrored: ☰ 10 from the row's left edge (as from its right one in a left-to-right page), the chips at the right edge in
+        # the second row and the limits at its left end
         cfg = os.path.join(self.state, "hub-ar.json")
         with open(cfg, "w") as f:
             json.dump({"update": {"enabled": False}, "language": "ar"}, f)
@@ -30508,13 +31272,13 @@ class CleanTheme(PageInChrome):
         self.ev("account.limits", None, status="allowed", windows={"five_hour": {"used": 0.3, "resets": time.time() + 3600},
                 "seven_day": {"used": 1.0, "resets": time.time() + 3 * 86400}})
         probe = ("JSON.stringify((() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), m = r('#navmenu'),"
-                 " chev = r('#hub-switch .hub-switch-chev'), nm = document.querySelector('#hub-switch .nm'), n = nm.getBoundingClientRect(),"
+                 " row = r('#hub-switch-row'), bar = r('#active-bar'), a = r('#active-bar > button:nth-child(1)'),"
+                 " n = r('#active-bar > button:nth-child(2)'), nm = r('#hub-switch'),"
                  " shown = [...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0).map((s) => s.getBoundingClientRect());"
-                 " const lo = Math.min(...shown.map((s) => s.left)), hi = Math.max(...shown.map((s) => s.right));"
+                 " const hi = Math.max(...shown.map((s) => s.right));"
                  " return { rtl: getComputedStyle(document.getElementById('hub-switch-row')).direction === 'rtl',"
-                 " menu: Math.abs(m.left - r('#hub-switch-row').left - 12) <= 1,"
-                 " order: m.right <= lo && hi <= chev.left && chev.right <= n.left + 1, gap: chev.left - hi >= 11.5 && chev.left - hi <= 30,"
-                 " cut: nm.scrollWidth > nm.clientWidth, inside: n.right <= innerWidth }; })())")
+                 " menu: Math.abs(m.left - row.left - 16) <= 1, name: nm.right <= row.right + 1 && nm.left >= m.right,"
+                 " chips: Math.abs(a.right - bar.right) <= 1 && n.right <= a.left + 1, limits: hi <= n.left - 7.5 && shown.length > 0 }; })())")
         chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
         got = self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},
                         {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
@@ -30523,7 +31287,7 @@ class CleanTheme(PageInChrome):
                         {"until": "document.querySelectorAll('#hub-switch-end .limseg').length >= 2", "ms": 8000}, {"sleep": 600},
                         {"eval": probe})
         self.assertTrue(got[-3]["until"], got)
-        self.assertEqual(json.loads(got[-1]["eval"]), {"rtl": True, "menu": True, "order": True, "gap": True, "cut": True, "inside": True})
+        self.assertEqual(json.loads(got[-1]["eval"]), {"rtl": True, "menu": True, "name": True, "chips": True, "limits": True})
 
     def test_in_the_phone_app_the_menu_button_stands_in_the_hub_row_and_opens_a_sheet(self):
         # the owner's choice A (10.12): in the app with the channel the ☰ stands at the "Hub ▾" row's end, after the limits,
@@ -31767,6 +32531,55 @@ class CleanTheme(PageInChrome):
             return original(h)
         return mock.patch.object(cls, "stream", delayed)
 
+    def test_in_the_phone_app_the_limits_plate_stands_in_the_chips_row_and_the_limits_come_to_its_place(self):
+        # the app that switches hubs (html.app-switch) heads its list with the chips' row and the limits at its right end: until the
+        # first snapshot the plate of the limits stands there (not in the footer, which that head leaves empty) and the live limits then
+        # take its place; without the channel the plate stays in the footer (the test below)
+        self.ev("account.limits", None, status="allowed",
+                windows={"five_hour": {"used": 0.48, "resets": time.time() + 3600}, "seven_day": {"used": 0.83, "resets": time.time() + 3 * 86400}})
+        plate = ("JSON.stringify((() => { const p = document.querySelector('.sk-tabs > .sk-lim'), f = document.getElementById('sk-lim'),"
+                 " bar = document.querySelector('.sk-tabs').getBoundingClientRect(), r = p.getBoundingClientRect(), b = [...document.querySelectorAll('.sk-tabs > button')].map((x) => x.getBoundingClientRect());"
+                 " return { shown: getComputedStyle(p).display !== 'none', foot: getComputedStyle(f).display !== 'none', inside: r.top >= bar.top && r.bottom <= bar.bottom,"
+                 " right: Math.round(r.right), after: r.left >= b[1].right, chip: Math.round(b[0].height) }; })())")
+        live = ("JSON.stringify((() => { const l = document.querySelector('#active-bar .clean-lim').getBoundingClientRect();"
+                " return { right: Math.round(l.right), plate: !!document.querySelector('.sk-lim'), chip: Math.round(document.querySelector('#active-bar > button').getBoundingClientRect().height) }; })())")
+        ua = "{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS) AgentsHubSwitch/1';" \
+             " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }; " + self.CHAN
+        with self.sk_stream_held():
+            got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                            {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                            {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": ua},
+                            {"until": "!!document.querySelector('.sk-tabs')", "ms": 8000}, {"sleep": 450}, {"eval": plate},
+                            {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 15000}, {"sleep": 700},
+                            {"until": "!!document.querySelector('#active-bar .clean-lim .limseg')", "ms": 8000}, {"eval": live}, {"touch": False})
+        early = json.loads(got[7]["eval"])
+        late = json.loads(got[-2]["eval"])
+        self.assertEqual((early["shown"], early["foot"], early["inside"], early["after"]), (True, False, True, True), early)
+        self.assertEqual(early["chip"], late["chip"], (early, late))   # the chips are the head's own from the first frame
+        self.assertLessEqual(abs(early["right"] - late["right"]), 1, (early, late))   # the live line ends where the plate did
+        self.assertFalse(late["plate"], "the plates left in the page after the first snapshot")
+
+    def test_in_the_phone_app_the_early_chips_row_is_no_plate_and_the_chips_are_the_live_size_in_both_themes(self):
+        # the early track of the hub-switching app is the live row drawn early: the glass of the capsules belongs to the live plate, so
+        # the track has no fill, blur or shadow (a flat white bar for a few hundred ms otherwise), and its chips are as wide as the live ones
+        probe = ("JSON.stringify((() => { const b = document.querySelector('.active-bar'), cs = getComputedStyle(b),"
+                 " k = [...b.querySelectorAll(':scope > button')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.x * 10) / 10, Math.round(r.width * 10) / 10]; });"
+                 " return { early: b.classList.contains('sk-tabs'), bg: cs.backgroundColor, img: cs.backgroundImage, blur: cs.backdropFilter, shadow: cs.boxShadow, chips: k }; })())")
+        ua = "{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS) AgentsHubSwitch/1';" \
+             " Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }; " + self.CHAN
+        for theme in ("core:clean-light", "core:clean-dark"):
+            with self.sk_stream_held():
+                got = self.page({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": theme})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": ua},
+                                {"until": "!!document.querySelector('.sk-tabs')", "ms": 8000}, {"sleep": 450}, {"eval": probe},
+                                {"until": "document.querySelectorAll('#list .srow').length > 1", "ms": 15000}, {"sleep": 700},
+                                {"eval": probe}, {"touch": False})
+            early, late = json.loads(got[7]["eval"]), json.loads(got[-2]["eval"])
+            self.assertTrue(early["early"] and not late["early"], (theme, early, late))
+            self.assertEqual((early["bg"], early["img"], early["blur"], early["shadow"]), ("rgba(0, 0, 0, 0)", "none", "none", "none"), (theme, early))
+            self.assertEqual(early["chips"], late["chips"], (theme, early, late))   # the same x and width, not 3 px narrower
+
     def test_the_phone_list_shows_plates_after_300_ms_and_swaps_to_the_rows_without_a_shift(self):
         # until the first snapshot the list is plates (a heading, rows 64 high, the limits), not an
         # empty list; nothing before 300 ms; one band moves over them; the rows then take the place the plates stood in, nothing moves
@@ -31850,8 +32663,10 @@ class CleanTheme(PageInChrome):
                             {"eval": "[...document.querySelectorAll('#active-bar .c-n')].map((n) => n.textContent)"}, {"touch": False})
         early, live, numbers = got[-6]["eval"], got[-3]["eval"], got[-2]["eval"]
         self.assertEqual(len(numbers), 2, "the counts are not on the real track")
-        for e, l in zip(early, live):
-            self.assertLessEqual(abs(e[0] - l[0]), 4, (early, live))     # the word stands where it will stand, to a digit's width
+        for i, (e, l) in enumerate(zip(early, live)):
+            # the word stands where it will stand, to a digit's width (the glass capsule is as wide as its words: the early room has to be the
+            # live one's, or the second word steps aside with the first one's badge)
+            self.assertLessEqual(abs(e[0] - l[0]), 4, (early, live))
 
     def test_the_phone_list_plates_stand_still_under_reduce_motion(self):
         with self.sk_stream_held():

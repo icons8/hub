@@ -70,21 +70,25 @@ export default function register(hub, core = {}) {
   // "All · 38" → "All" and a "38" badge; the "Counts in the list" option off (the default) — the tab keeps its word alone: a count
   // of everyone is decoration next to the red "waiting for you" number on a row. The core writes the number again on each
   // redraw, the sweep takes it off again
+  const fitHook = { run: null };   // the app's limits line (topFit): the chips set its room, so it is fitted once they have their final words
   const splitTabs = () => {
     const bar = document.getElementById("active-bar");
     if (!bar || !on()) return;
     const counts = !!hub.option?.("counts");
-    for (const b of bar.children) {
+    let moved = false;   // a chip changed its width: the room of the limits line beside them did too
+    for (const b of bar.querySelectorAll(":scope > button")) {
       const badge = b.querySelector(".c-n");
-      if (badge) { if (!counts) b.replaceChildren(document.createTextNode(b.firstChild?.textContent || "")); continue; }
+      if (badge) { if (!counts) { b.replaceChildren(document.createTextNode(b.firstChild?.textContent || "")); moved = true; } continue; }
       const m = /^(.*?)[\s\p{Bidi_Control}]+(\d+)\p{Bidi_Control}*$/u.exec(b.textContent || "");   // a right-to-left page isolates the number (i18n.js: first strong isolate … pop) and may mark directions: they are not part of the word
       if (!m) continue;
+      moved = true;
       if (!counts) { b.replaceChildren(document.createTextNode(m[1])); continue; }
       const n = document.createElement("span");
       n.className = "c-n";
       n.textContent = m[2];
       b.replaceChildren(document.createTextNode(m[1]), n);
     }
+    if (moved) fitHook.run?.();
   };
   // the theme hides the session row caption (what it does, what it waits for), as in the mockup — it stays in the row tooltip
   const rowTitles = () => {
@@ -194,6 +198,58 @@ export default function register(hub, core = {}) {
     else if (now) app.style.removeProperty("--clean-fold-top");
   };
   addEventListener("hub-sidebar-changed", () => { if (on()) requestAnimationFrame(foldTop); });
+  // The phone app's chat (clean.css, "Liquid glass"): the head and the dock float over the feed, so the room the feed keeps at its two ends is
+  // what they cover, measured — --lg-head at the first message, --lg-dock at the last (the field with its plates and the queue capsule, the
+  // home bar's band, a tab above the field when there is one). A feed that sticks to its end is put back to it when the dock grows or shrinks
+  // (the field takes more lines, the keyboard comes): its own box does not change then, so the page's observer of the feed is silent
+  let lgSeen = [];
+  const lgRO = typeof ResizeObserver === "function" ? new ResizeObserver(() => lgMeasure()) : null;
+  const lgVar = (main, name, px) => {
+    const v = px > 0 ? `${px}px` : "";
+    if (main.style.getPropertyValue(name) === v) return false;
+    if (v) main.style.setProperty(name, v); else main.style.removeProperty(name);
+    return true;
+  };
+  // the feed back to its end through the page's own setScroll: it marks the scroll as ours, so the page does not take it for the reader's
+  // (that would hold the "New N" mark and defer redraws). Loaded when first needed: the page's state module is not for a test's bare DOM
+  // One load in flight, however many measures come before it ends; the last feed asked for is the one pinned when it does. A module that
+  // fails to load leaves the plain scrollTop (the reader's mark is then the page's guess, but the feed still stays at its end)
+  let lgSet = null, lgLoad = null, lgFeed = null;
+  const lgDone = () => { if (lgFeed && lgFeed.isConnected && lgFeed.__pinned) lgSet(lgFeed, lgFeed.scrollHeight); };
+  const lgPin = (feed) => {
+    lgFeed = feed;
+    if (lgSet) { lgDone(); return; }
+    lgLoad ||= import("../js/state.js").then((m) => m.setScroll, () => (el, y) => { el.scrollTop = y; }).then((fn) => { lgSet = fn; lgDone(); });
+  };
+  const lgMeasure = () => {
+    const main = document.querySelector("#app > main");
+    if (!main) return;
+    const live = on() && document.documentElement.classList.contains("in-app") && phoneMq.matches;
+    const feed = live ? main.querySelector(":scope > .feed") : null;
+    const head = feed ? main.querySelector(":scope > .head:has(> .head-name)") : null;
+    const dock = feed ? main.querySelector(":scope > .dock") : null;
+    const tab = dock?.querySelector(".status > .stat-left");
+    const watch = [head, dock, tab].filter(Boolean);
+    if (lgRO && (watch.length !== lgSeen.length || watch.some((n, i) => n !== lgSeen[i]))) { lgRO.disconnect(); watch.forEach((n) => lgRO.observe(n)); lgSeen = watch; }
+    const f = feed?.getBoundingClientRect();
+    let h = 0, d = 0;
+    if (head && head.offsetHeight) h = Math.ceil(head.getBoundingClientRect().bottom - f.top);
+    if (dock && dock.offsetHeight) {
+      let top = dock.getBoundingClientRect().top;
+      if (tab && tab.offsetHeight) top = Math.min(top, tab.getBoundingClientRect().top);
+      d = Math.ceil(f.bottom - top);
+    }
+    const moved = lgVar(main, "--lg-head", h) | lgVar(main, "--lg-dock", d);
+    if (moved && feed?.__pinned) lgPin(feed);
+  };
+  // the field's own states (focus brings the tab over the card, an ease ends) change what the dock covers without a redraw of the page
+  let lgQueued = false;
+  const lgSoon = (e) => {
+    if (lgQueued || !e.target.closest?.(".dock")) return;
+    lgQueued = true;
+    requestAnimationFrame(() => { lgQueued = false; if (on()) lgMeasure(); });
+  };
+  for (const type of ["focusin", "focusout", "transitionend", "animationend"]) document.addEventListener(type, lgSoon, true);
   const foldButtons = () => {
     const row = document.querySelector(".search-row"), app = document.getElementById("app");
     if (row && !row.querySelector(".clean-fold")) row.append(foldButton("clean-fold", FOLD.hide));
@@ -275,6 +331,15 @@ export default function register(hub, core = {}) {
       putTile(av, dirTile(d, who));
       if (av.classList.contains("kit-img")) { setKit(av, url); continue; }
       putFace(av, url);
+    }
+    // the name's capsule of a chat's head in the phone app shows the same character as the list's row (the avatar is drawn in the app only)
+    if (document.documentElement.classList.contains("in-app")) {
+      for (const av of document.querySelectorAll("main > .head h2 .head-av")) {
+        const who = av.closest("h2").title, d = who ? directionOf(who, dirs) : null;
+        if (!who) continue;
+        putTile(av, dirTile(d, who));
+        if (av.classList.contains("kit-img")) setKit(av, d ? dirFace(d) : characterFor(who)); else putFace(av, d ? dirFace(d) : characterFor(who));
+      }
     }
     // "task of hub-dev" in the header: the glyph in the chip is the character of the session that raised this one, in colour, as the
     // list shows it (a direction with no head of its own, or a name that is not a session's, keeps the core's glyph)
@@ -961,6 +1026,7 @@ export default function register(hub, core = {}) {
     headFold();   // reads computed style (is a switch hidden by the narrow header?) — after the layout the reads above already paid for
     rest.hook();   // before fit: the bottom row is measured in the card's present form
     fit.hook();
+    lgMeasure();   // the geometry is read last, after the edits above
   };
   loadTags(() => { if (on()) sweep(); });   // faces.json: the heads of the specialists by their role (faces.js)
 
@@ -1371,12 +1437,11 @@ export default function register(hub, core = {}) {
     }, 300);
   }
   setInterval(() => { if (usage.root?.isConnected) usageDraw(); }, 60000);   // "resets in …", the even mark, the reading's age
-  // The "Hub ▾" row of the phone app with the limits at its right end, when the two do not fit (the owner's rule, 10.12):
-  // 1. the hub's name comes first: it keeps about 7 characters and "…" (a short name whole), and takes what the shown
-  //    limits leave; 2. the windows go one by one until the row fits — the freest first (the smaller share), the busiest
-  //    stays; at an equal share the one that resets later stays (the week before 5 h); 3. one window that still does not fit
-  //    shortens its label ("week" → "wk"), then drops it; the percent never goes. The name shrinks before the limits by its
-  //    flex-shrink (clean.css), down to the min-width set here
+  // The limits at the right end of the chips' row under the phone app's "Hub ▾" row (sidebar.js placeEnd; the owner's layout, 10.12):
+  // the name has its row to itself and the ☰, the chips keep their width and the line takes what they leave. 1. When the line does not
+  // fit, the windows go one by one — the freest first (the smaller share), the busiest stays; at an equal share the one that resets
+  // later stays (the week before 5 h); 2. the window that stays carries the short label once another went ("week" → "wk"), and
+  // goes without a label only when even that does not fit; the percent never goes. The name has 7 characters and "…" at least
   const KEEP = { five_hour: 0, seven_day_sonnet: 1, seven_day_opus: 1, seven_day: 2 };   // at an equal share: the longer window stays
   const TINY = { seven_day: ["web.limits.tiny_week", "wk"] };
   const NAME_MIN = 7;
@@ -1384,6 +1449,34 @@ export default function register(hub, core = {}) {
   // the name's serif and the line's font may come after a fit: the widths change with no change of the row's, so a fit made
   // while fonts load is made again once they are in (a promise, not a listener of its own: the page has its "loadingdone")
   let fitFonts = false;
+  // the row's and the line's width at the last fit: a change that fit already took is not fitted again — not by the size observer, and
+  // not by the chips' words (splitTabs calls on every redraw of a badge, whether or not a width moved). The observer alone is not
+  // enough: it tells a size only when it differs from the one it told last, and a fit made while the chips had no badges yet leaves
+  // the line too wide for the ones that come
+  let fitKey = "";
+  const widthsKey = () => `${document.getElementById("hub-switch-row")?.clientWidth}|${document.getElementById("hub-switch-end")?.clientWidth}`;
+  // one line of limits: the windows go one by one (the rule above), then the label of the one left, then — in a line that begins with
+  // the engine's name (two engines) — the name: the percent is the last to go, and never does
+  const fitLine = (line) => {
+    const segs = [...line.querySelectorAll(":scope > .limseg[data-win]")], eng = line.querySelector(":scope > .limeng");
+    for (const s of segs) {
+      s.hidden = false;
+      const label = s.querySelector(".limname");
+      label.hidden = false;
+      label.textContent = T(...SHORT[s.dataset.win]);
+    }
+    if (eng) eng.hidden = false;
+    const over = () => line.scrollWidth > line.clientWidth + 0.5;
+    const order = [...segs].sort((x, y) => (+x.dataset.used - +y.dataset.used) || ((KEEP[x.dataset.win] ?? 0) - (KEEP[y.dataset.win] ?? 0)));
+    while (order.length > 1 && over()) order.shift().hidden = true;
+    const last = order[0];
+    if (last) {
+      const tiny = TINY[last.dataset.win], label = last.querySelector(".limname");
+      if (tiny && (order.length < segs.length || over())) label.textContent = T(...tiny);
+      if (over()) label.hidden = true;
+    }
+    if (eng && over()) eng.hidden = true;
+  };
   const topFit = () => {
     const row = document.getElementById("hub-switch-row"), end = document.getElementById("hub-switch-end");
     const b = document.getElementById("hub-switch"), nm = b?.querySelector(".nm");
@@ -1392,18 +1485,18 @@ export default function register(hub, core = {}) {
     if (!on()) {   // another theme: none of the fit stays on the core's nodes, and nothing watches them
       unwatch();
       b.style.minWidth = b.style.maxWidth = "";
-      end.classList.remove("fit");
       return;
     }
-    if (fitWatch?.row !== row) {   // a new row (the core built it again): watch its width, the name in it and the text step
+    if (fitWatch?.row !== row || fitWatch.end !== end) {   // a new row (the core built it again): watch its width, the line's room, the name in it and the text step
       unwatch();
-      const ro = new ResizeObserver(() => topFit()), mo = new MutationObserver(() => topFit());
+      const ro = new ResizeObserver(() => { if (widthsKey() !== fitKey) topFit(); }), mo = new MutationObserver(() => topFit());
       ro.observe(row);
+      ro.observe(end);
       mo.observe(nm, { childList: true, characterData: true, subtree: true });
       // "Text size" sets --ui-scale in <html>'s style with no event of its own: the widths change, the row's does not
       const scale = new MutationObserver(() => topFit());
       scale.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
-      fitWatch = { row, ro, mo, scale };
+      fitWatch = { row, end, ro, mo, scale };
     }
     // the name's least width: its first 7 characters and "…", or the whole name when it is not longer than that
     const name = nm.textContent || "", chars = [...name];
@@ -1413,60 +1506,34 @@ export default function register(hub, core = {}) {
     const cut = (n) => chars.slice(0, n).join("").trimEnd() + "…";
     const width = (text) => { probe.textContent = text; return probe.getBoundingClientRect().width; };
     const least = width(chars.length > NAME_MIN + 1 ? cut(NAME_MIN) : name);
-    let shortest = NAME_MIN;   // the fewest characters the name keeps: 7, fewer only after the limits gave all they could
     if (b.style.maxWidth) b.style.maxWidth = "";
     const cs = getComputedStyle(b);
-    const parts = [...b.children].filter((c) => c !== probe);
-    const rest = parts.filter((c) => c !== nm).reduce((s, c) => s + c.getBoundingClientRect().width, 0)
+    const parts = [...b.children].filter((c) => c !== probe && !c.hidden);   // the colour dot (sidebar.js) stands in the row only with a colour
+    const outer = (c) => { const m = getComputedStyle(c); return c.getBoundingClientRect().width + (parseFloat(m.marginLeft) || 0) + (parseFloat(m.marginRight) || 0); };
+    const rest = parts.filter((c) => c !== nm).reduce((s, c) => s + outer(c), 0)
       + (parts.length - 1) * (parseFloat(cs.columnGap) || 0) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
       + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
     // +1: the browser draws a cut text with its "…" only with a hair to spare over the measured width (else one character less)
     const min = `${Math.ceil(least + rest) + 1}px`;
     if (b.style.minWidth !== min) b.style.minWidth = min;
-    const line = end.querySelector(":scope > .clean-lim");
-    end.classList.toggle("fit", !!line);
-    if (line) {
-      const segs = [...line.querySelectorAll(":scope > .limseg[data-win]")];
-      for (const s of segs) {
-        s.hidden = false;
-        const label = s.querySelector(".limname");
-        label.hidden = false;
-        label.textContent = T(...SHORT[s.dataset.win]);
-      }
-      const over = () => line.scrollWidth > line.clientWidth + 0.5;
-      const order = [...segs].sort((x, y) => (+x.dataset.used - +y.dataset.used) || ((KEEP[x.dataset.win] ?? 0) - (KEEP[y.dataset.win] ?? 0)));
-      while (order.length > 1 && over()) order.shift().hidden = true;
-      const last = order[0];
-      if (last && over()) {
-        const tiny = TINY[last.dataset.win], label = last.querySelector(".limname");
-        if (tiny) label.textContent = T(...tiny);
-        // 3. only then the name goes under its 7 characters (down to its first one and "…"); a label is dropped only
-        // when even that is not enough — the busiest window and its percent stay
-        if (over() && chars.length > 1) {
-          shortest = 1;
-          b.style.minWidth = `${Math.ceil(width(cut(1)) + rest) + 1}px`;
-        }
-        if (over()) label.hidden = true;
-      }
-    }
+    // the one line, or a line per engine (two engines): each is fitted alone, in the room the box gives it
+    for (const line of end.querySelectorAll(":scope > .clean-lim, :scope > .clean-lim-engines > .clean-lim")) fitLine(line);
     // a cut name: the button as wide as the longest start of the name that fits with "…", so the chevron stands right after
     // the "…" (the ellipsis alone cuts at a whole character and leaves the rest of the room empty before the chevron)
-    // the name's room: its own width and what stands free before the limits (the button shrank to its least for the fit)
-    const er = end.getBoundingClientRect(), br = b.getBoundingClientRect();
-    const free = !line ? 0 : cs.direction === "rtl" ? br.left - er.right - parseFloat(cs.marginLeft) : er.left - br.right - parseFloat(cs.marginRight);
-    const room = nm.clientWidth + Math.max(0, Math.floor(free));
     if (nm.scrollWidth > nm.clientWidth + 0.5) {
-      const floor = Math.min(shortest, NAME_MIN);
-      let lo = floor, hi = chars.length - 1;
+      const room = nm.clientWidth;
+      let lo = NAME_MIN, hi = chars.length - 1;
       while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (width(cut(mid)) + 1 <= room) lo = mid; else hi = mid - 1; }
       b.style.maxWidth = `${Math.ceil(width(cut(lo)) + rest) + 1}px`;
     }
     probe.remove();
+    fitKey = widthsKey();
     if (!fitFonts && document.fonts?.status === "loading" && document.fonts.ready) {
       fitFonts = true;
       document.fonts.ready.then(() => { fitFonts = false; topFit(); });
     }
   };
+  fitHook.run = () => { if (fitWatch && widthsKey() !== fitKey) topFit(); };
   hub.addSlot("sidebar.footer", {
     id: "clean-limits",
     render(root, snap) {

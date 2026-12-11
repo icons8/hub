@@ -60,9 +60,12 @@ class HubWindow(
     /** the page may keep its first screen (the mark AgentsHubCache/1); false only in a debug build's e2e */
     private val keeps: Boolean = true,
 ) {
+    /** One of the phone's hubs in the shell's list: its id, its name and the colour the shell gave it (HubColor, none from an earlier shell). */
+    data class Entry(val id: String, val name: String, val color: Int? = null)
+
     /** A hub as the shell opens it: an id (the route), a name, and the loopback origins of its page and Files. */
     data class Hub(val id: String, val name: String, val web: String, val files: String?, val launchSecret: String? = null,
-                   val to: String? = null, val hubs: List<Pair<String, String>> = emptyList(),
+                   val to: String? = null, val hubs: List<Entry> = emptyList(),
                    /** A hub opened by its own http(s) address, as a browser would (no channel, no proxy): the window follows its
                     *  page's sign-in (another origin, Cloudflare Access) instead of handing that to the system browser. */
                    val direct: Boolean = false) {
@@ -85,7 +88,7 @@ class HubWindow(
 
     /** The phone's hubs (id, name) for the strip's list: given again each time the shell shows the window — a hub added
      *  meanwhile may bring the strip back (the page's last probe decides it again). */
-    var hubs: List<Pair<String, String>> = hub.hubs
+    var hubs: List<Entry> = hub.hubs
         set(value) {
             field = value
             probed?.let { PageProbe.steps(it, false, value.size, WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) }
@@ -199,6 +202,17 @@ class HubWindow(
 
     private fun dp(v: Int) = (v * activity.resources.displayMetrics.density).toInt()
 
+    /** The hub's colour as a round dot: the menu's icon and the strip's. */
+    private fun dot(color: Int, size: Int = 12): android.graphics.drawable.Drawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(color)
+            setSize(dp(size), dp(size))
+        }
+
+    /** This hub's own colour, from the shell's list of hubs. */
+    private val ownColor: Int? get() = hubs.firstOrNull { it.id == hub.id }?.color
+
     /**
      * The strip with the hub's name and a chevron: a press leaves for the list of hubs, where the person picks another
      * one or adds a new one (the other way beside the back gesture, which stays).
@@ -226,6 +240,13 @@ class HubWindow(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), 0, dp(16), 0)
+            ownColor?.let { c ->   // the hub's colour before its name
+                addView(android.widget.ImageView(activity).apply {
+                    setImageDrawable(dot(c, 10))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    setPadding(0, 0, dp(8), 0)
+                })
+            }
             addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(chevron)
         }
@@ -255,14 +276,18 @@ class HubWindow(
         if (hubs.isEmpty()) return close("switch")
         val m = PopupMenu(activity, anchor, Gravity.START)
         m.setOnDismissListener { dismissed() }
-        hubs.forEachIndexed { i, (id, name) ->
-            m.menu.add(HUBS, i, i, name.ifEmpty { id }).isChecked = id == hub.id
+        // the hub's colour as a dot before its name (the icons of a popup menu are shown from Android 10; before, only names)
+        if (Build.VERSION.SDK_INT >= 29) m.setForceShowIcon(true)
+        hubs.forEachIndexed { i, (id, name, color) ->
+            val item = m.menu.add(HUBS, i, i, name.ifEmpty { id })
+            item.isChecked = id == hub.id
+            if (color != null) item.icon = dot(color)
         }
         m.menu.setGroupCheckable(HUBS, true, true)
         m.menu.add(MORE, ADD, hubs.size, R.string.add_hub)
         m.setOnMenuItemClickListener { item ->
             if (item.itemId == ADD) close("add")
-            else hubs.getOrNull(item.itemId)?.let { if (it.first != hub.id) close("switch:" + it.first) }
+            else hubs.getOrNull(item.itemId)?.let { if (it.id != hub.id) close("switch:" + it.id) }
             true
         }
         m.show()
@@ -323,6 +348,12 @@ class HubWindow(
             WebViewCompat.addDocumentStartJavaScript(web,
                 "Object.defineProperty(window,'__hubAppName',{value:${PageScript.string(hub.name.ifEmpty { hub.id })},writable:false});",
                 setOf(ruleOrigin()))
+            // ... and the colour it gave the hub (HubColor: "#rrggbb" only, none from an earlier shell): the dot before the name
+            ownColor?.let { c ->
+                WebViewCompat.addDocumentStartJavaScript(web,
+                    "Object.defineProperty(window,'__hubAppColor',{value:${PageScript.string(HubColor.hex(c))},writable:false});",
+                    setOf(ruleOrigin()))
+            }
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "hubSwitch", setOf(ruleOrigin())) { _, message, _, isMainFrame, _ ->
@@ -360,6 +391,14 @@ class HubWindow(
     }
 
     val shown get() = container.parent != null
+
+    private var forgetForm = false
+
+    /** The hub's sign-in form let the phone in (its 303 to the page): once the page is there the form's entries leave
+     *  the history — back from the hub's page goes to the list, not to the form or its wrong tries. */
+    fun signedIn() {
+        forgetForm = true
+    }
 
     /** A place of the page (a session, a question: a push's tap, a link) in a window already open. */
     fun go(to: String) {
@@ -450,6 +489,10 @@ class HubWindow(
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            if (forgetForm && origin(url) == origin(hub.web)) {
+                forgetForm = false
+                view.clearHistory()   // everything before this page: the form and its tries
+            }
             if (origin(url) != origin(hub.web)) {
                 // a hub by address: its sign-in page is another origin (Cloudflare Access): the window shows it
                 if (hub.direct && loading.stage == LoadingView.Stage.LOADING) loading.ready()
@@ -478,11 +521,12 @@ class HubWindow(
                 val s = v?.trim('"') ?: ""
                 val took = SystemClock.elapsedRealtime() - since
                 when {
-                    s == "ok" || s == "old" || s == "cached" -> {
+                    s == "ok" || s == "old" || s == "cached" || s == "signin" -> {
                         Log.i(TAG, "state ($s) in $took ms")
                         loading.ready()
-                        // the page's files counted for the next open's bar: not when it came from the phone (a few)
-                        if (s != "cached") host.ready(hub.id)
+                        // the page's files counted for the next open's bar: not when it came from the phone (a few), not
+                        // the sign-in form's one
+                        if (s != "cached" && s != "signin") host.ready(hub.id)
                     }
                     took > STATE_FOR -> {
                         Log.w(TAG, "state not in ${STATE_FOR / 1000} s ($s)")
@@ -640,8 +684,10 @@ class HubWindow(
         // the page's own mark of its first state (as the iOS window's): "ok" — its stream brought the snapshot (the
         // mark goes on in the step that draws the list); "cached" — the hub as last seen, drawn from the page's own store
         // while the stream is on its way (appcache.js: the page says it is connecting); "old" — a page without the mark
-        // (an earlier hub); else the mark
-        const val STATE_PROBE = "(() => { const d = document.querySelector('#conn .dot'); if (!d) return 'old';" +
+        // (an earlier hub); "signin" — the hub's own sign-in form (its page's password): shown, nothing to wait for;
+        // else the mark
+        const val STATE_PROBE = "(() => { if (document.querySelector('form[action=\"/signin\"]')) return 'signin';" +
+            " const d = document.querySelector('#conn .dot'); if (!d) return 'old';" +
             " if (document.documentElement.classList.contains('from-cache')) return 'cached';" +
             " const s = d.dataset.s || 'wait'; return s === 'ok' || s === 'warn' ? 'ok' : s; })()"
         val TO = Regex("^s/[A-Za-z0-9._-]{1,80}(/q\\d{1,9})?$")

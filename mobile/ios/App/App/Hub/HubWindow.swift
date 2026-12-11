@@ -19,7 +19,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         let to: String?
         /// The hubs of this phone (id, name) for the strip's list in the window; empty: the strip leaves for the list.
         var hubs: [Entry] = []
-        struct Entry { let id: String; let name: String }
+        /// `color`: the one the shell gave this hub (HubColor), for the dot in the strip and the menu and for the page's switcher.
+        struct Entry { let id: String; let name: String; var color: HubColor? = nil }
         /// A hub opened by its own http(s) address, as a browser would (no channel, no proxy): the window follows its
         /// page's sign-in (another origin, Cloudflare Access) instead of handing that to the system browser.
         var direct = false
@@ -233,7 +234,14 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         let chevron = UIImageView(image: UIImage(systemName: "chevron.down"))
         chevron.tintColor = .secondaryLabel
         chevron.setContentHuggingPriority(.required, for: .horizontal)
-        let row = UIStackView(arrangedSubviews: [label, chevron])
+        var parts: [UIView] = [label, chevron]
+        if let dot = Self.dot(ownColor) {
+            let mark = UIImageView(image: dot)
+            mark.isAccessibilityElement = false
+            mark.setContentHuggingPriority(.required, for: .horizontal)
+            parts.insert(mark, at: 0)
+        }
+        let row = UIStackView(arrangedSubviews: parts)
         row.axis = .horizontal
         row.spacing = 6
         row.alignment = .center
@@ -256,13 +264,26 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
 
     @objc private func switchHub() { close("switch") }
 
+    /// The hub's colour as a round dot: the menu's icon and the strip's (nil: none, as before the colours).
+    private static func dot(_ color: HubColor?, size: CGFloat = 12) -> UIImage? {
+        guard let c = color else { return nil }
+        let ui = UIColor(red: CGFloat(c.red) / 255, green: CGFloat(c.green) / 255, blue: CGFloat(c.blue) / 255, alpha: 1)
+        return UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { _ in
+            ui.setFill()
+            UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: size, height: size)).fill()
+        }.withRenderingMode(.alwaysOriginal)
+    }
+
+    /// This hub's own colour, from the shell's list of hubs.
+    private var ownColor: HubColor? { hubs.first { $0.id == hub.id }?.color }
+
     /// The hubs of this phone, the current one ticked, and "Add a hub": another one closes this window for its own
     /// ("switch:<id>", the shell opens it), "Add a hub" for the scanner ("add"). nil when the shell sent no list (an
     /// earlier one): the press leaves for the list of hubs.
     private func hubsMenu() -> UIMenu? {
         guard !self.hubs.isEmpty else { return nil }
         let hubs = self.hubs.map { h in
-            UIAction(title: h.name.isEmpty ? h.id : h.name, state: h.id == hub.id ? .on : .off) { [weak self] _ in
+            UIAction(title: h.name.isEmpty ? h.id : h.name, image: Self.dot(h.color), state: h.id == hub.id ? .on : .off) { [weak self] _ in
                 if h.id != self?.hub.id { self?.close("switch:\(h.id)") }
             }
         }
@@ -349,6 +370,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             loading.ready()   // a hub by address: its sign-in page is another origin; the window shows it
             return
         }
+        if forgetForm, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
+            forgetForm = false
+            historyFloor = webView.backForwardList.backList.count   // the form and its tries: behind the floor
+        }
         if LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
             // the page's own viewport says whether it keeps the safe area itself (viewport-fit=cover): then the window
             // reaches the screen's edges, else it stays inside the safe area (a hub of an earlier version); its own
@@ -383,7 +408,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// The page's own mark of its first state: "ok" — its stream brought the snapshot (the connection mark goes on in
     /// the same step that draws the list); "old" — a page without the mark (a hub of an earlier version): nothing to
     /// wait for; else what the mark says ("wait" — the stream on its way, "off" — it failed and the page tries again).
-    static let stateProbe = "(() => { const d = document.querySelector('#conn .dot'); if (!d) return 'old';"
+    static let stateProbe = "(() => { if (document.querySelector('form[action=\"/signin\"]')) return 'signin';"
+        + " const d = document.querySelector('#conn .dot'); if (!d) return 'old';"
         + " if (document.documentElement.classList.contains('from-cache')) return 'cached';"
         + " const s = d.dataset.s || 'wait'; return s === 'ok' || s === 'warn' ? 'ok' : s; })()"
 
@@ -394,12 +420,14 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
             guard let self, self.loading.stage == .state else { return }
             let s = v as? String ?? ""
             // "cached": the hub as last seen, drawn from the page's own store while its stream is on its way (appcache.js)
-            if s == "ok" || s == "old" || s == "cached" {
+            // "signin": the hub's own sign-in form (its page's password) — shown, nothing to wait for
+            if s == "ok" || s == "old" || s == "cached" || s == "signin" {
                 NSLog("HubTiming state %d ms", Int(Date().timeIntervalSince(since) * 1000))
                 self.loading.ready()
                 self.refreshEdge()
-                // the page's files counted for the next open's bar: not when it came from the phone (a few)
-                if s != "cached" { self.onReady?(self.hub.id) }
+                // the page's files counted for the next open's bar: not when it came from the phone (a few), not the
+                // sign-in form's one
+                if s != "cached" && s != "signin" { self.onReady?(self.hub.id) }
                 #if DEBUG
                 // e2e (HUB_E2E_FILES_LINK): a link into Files as the page makes them (target=_blank), big and on top —
                 // the test presses it whatever a theme does with the page's own small ones
@@ -437,6 +465,12 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         c.addUserScript(WKUserScript(
             source: "Object.defineProperty(window,'__hubAppName',{value:\(Self.quote(name)),writable:false});",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // ... and the colour it gave the hub (HubColor: "#rrggbb" only, none from an earlier shell): the dot before the name
+        if let color = ownColor {
+            c.addUserScript(WKUserScript(
+                source: "Object.defineProperty(window,'__hubAppColor',{value:\(Self.quote(color.hex)),writable:false});",
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         c.addUserScript(WKUserScript(source: Fold.write(fold, guardTop: true), injectionTime: .atDocumentStart,
                                      forMainFrameOnly: true, in: Self.foldWorld))
     }
@@ -626,8 +660,18 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     private func edgeEnd() {
         let takes = edgePage
         edgePage = nil
-        perform(EdgeBack.act(page: takes, ready: loading.stage == .ready, canGoBack: web.canGoBack))
+        perform(EdgeBack.act(page: takes, ready: loading.stage == .ready, canGoBack: canGoBack))
     }
+
+    /// A step back in the page's history — none to the hub's sign-in form and its tries once it let the phone in
+    var canGoBack: Bool { web.canGoBack && web.backForwardList.backList.count > historyFloor }
+    /// the entries before the hub's page that came after its sign-in (WKWebView cannot clear its history)
+    private var historyFloor = 0
+    private var forgetForm = false
+
+    /// The hub's sign-in form let the phone in (its 303 to the page): once the page is there, back from it leaves for
+    /// the list, not to the form or its wrong tries.
+    func signedIn() { forgetForm = true }
 
     private func perform(_ act: EdgeBack.Act) {
         switch act {
@@ -639,8 +683,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         // window of its own may be open over it): if not, the app's own back, as for a page with none
         case .pageBack:
             web.evaluateJavaScript(EdgeBack.pageBack) { [weak self] answer, _ in
-                guard let self, let web = self.web else { return }
-                self.perform(EdgeBack.afterPageBack(answer, canGoBack: web.canGoBack))
+                guard let self, self.web != nil else { return }
+                self.perform(EdgeBack.afterPageBack(answer, canGoBack: self.canGoBack))
             }
         }
     }

@@ -28,6 +28,9 @@ public final class PageStore {
 
     public init(dir: URL) { self.dir = dir }
 
+    /// Every kept file's name.
+    public static let names = ["doc", "i18n"]
+
     /// The name of a kept file for a request target, or nil when the target is not one of the two.
     public static func name(_ target: String) -> String? {
         switch target {

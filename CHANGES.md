@@ -6,6 +6,17 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-11
+- The phone app tells hubs apart by colour. The phone gives each hub its own colour (ten colours, readable on the light and on the
+  dark screens; a hub's first choice comes from its id, and a hub whose colour is taken gets the next free one, so no two hubs of a
+  phone share a colour until there are more than ten): a coloured tile with the hub's mark in the app's list of hubs, a dot before
+  the hub's name at the head of the list (and in the app's strip), and a dot in the menu of hubs. The colours are kept on the phone;
+  removing a hub frees its colour and changes none of the others. Nothing to set: update the app and the hub; an older app shows no dots.
+- Clean in the phone app: liquid glass. What floats over the content is a glass capsule of one material (the backdrop blurred, a
+  lit top edge, no rim and no shadow): ☰, the "All | Now" chips, the three capsules of a chat's header (back, the name with its status
+  under it, the magnifier with More), the folded "In queue" row and the message field. The header lies over the feed, which
+  scrolls under it through a fade of the feed's own color; the field and the queue lie straight on the feed, which runs under
+  them. While the agent works, "Stop" takes the magnifier's place in the header (the chat's search is back when the turn ends). With the system's
+  "Reduce transparency" the fills are solid and there is no blur. A browser and Classic keep their look. Nothing to enable: update the hub and reload the page — thanks: @kalimullin (PR #135)
 - The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
   chips under it. The list is headed by one row: the hub's name with ▾ (it opens the app's menu of hubs and "Add a hub", with
   one hub too), the account's limits and the ☰, whose menu opens as a sheet from below with "Settings" last; the app's own
@@ -50,6 +61,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   earlier and it returns. The "‹" button and Android's system back gesture make the same motion; with "reduce motion"
   nothing moves and the back is immediate. A browser and a computer are unchanged. The page part works after updating the
   hub; the app part comes with the app's next store build — thanks: @kalimullin (PR #123)
+- The Hub app, "back" from the other screens: the schedule, the updates, a linked hub's page, the skills of a session and a
+  plugin's view go back with the same motion as a chat — the screen follows the finger and the one it came from lies under
+  it. A plugin's "close" button (`ctx.close()`) makes the motion too, with no change in the plugin. A pull that does not go
+  leaves the screen as it was: the text typed in a plugin's view and its scroll stay, and the view is not opened again. A
+  plugin's view has no strip at the edge, so what a plugin puts there keeps its taps and scrolls; Android's system back
+  follows the finger on it, on iPhone "‹" makes the motion without a finger. A browser and a computer are unchanged. The
+  page part works after updating the hub; the app part comes with the app's next store build — thanks: @kalimullin (PR #126)
 - Settings → Secrets, the window of a secret: the login, the password and the fields of your own are boxes with a border and
   room inside, and their "…" stands beside the field. Before, a field had neither, so an empty one was not seen and what a
   browser draws in or around a password field (a show-password button, a fill, a focus ring) sat on the text. Classic and
@@ -79,6 +97,36 @@ attaches to each session's next message only what it has not seen yet; the page 
   because the phone had taken its process, waited on them for an answer that never came. Now nothing opened before the
   background carries a request after it, and a page reloaded in an open window that does not show the hub's state within
   45 seconds says so with "Try again". With any hub version; comes with the app's next store build
+- The iOS app no longer closes its window on a back swipe when the page did not answer in time (a reload or a reconnect
+  between the finger and the answer): only an explicit "no" from the page falls to the app's own back. On a phone the Settings
+  back button builds its label and its target from one answer. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #133)
+- Clean in the phone app: the list's head is two rows. The first has the hub's name with ▾ and the ☰; the second has the "All |
+  Now" chips, as pills, and the account's limits at its right end. The chips keep their words and widths; when the limits do not
+  fit, the freest window gives way first and the busiest keeps its percent, and with two engines each one's line is fitted the
+  same way. The search field that is pulled down comes in between the two rows, and the loading placeholder draws the same
+  row. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #128)
+- The phone app opens a hub whose page has a password: the window shows the hub's own sign-in form (a wrong password and
+  the lock after several tries are said as on the page), and after the sign-in the hub's page opens and the phone's
+  notifications reach the hub. Before, such a hub said "The connection to the hub broke" with no way in, and took no
+  notifications from the phone. Going back from the form leaves for the list; the hub opens into the form again. A hub
+  without a password is unchanged. Comes with the app's next store build; nothing to change on the hub. The sign-in form
+  itself follows the dark scheme now (its title and the field's label were black on the phone's dark screen, and stayed
+  on a white page in a dark browser): update the hub
+- An executor's working copy of a repo that lies in a cloud-synced folder (OneDrive, Dropbox, Google Drive, iCloud and
+  the like) is now made outside that folder, in the hub's own folder (`<state>/worktrees/<repo>-<hash>/<name>`). Before,
+  the copy went into `<repo>/.claude/worktrees`: the cloud client uploaded every copy, often hundreds of MB each, and
+  every copy removed after the hand-in filled the cloud's trash. The folder is recognized by its name in the repo's path
+  (and the OneDrive variables on Windows); `executors.copies_outside` in hub.json adds folders of your own. The branch
+  stays `task/<name>`, the hand-in and the cleanup are as before, copies already made inside the repo live out their
+  life there. Such a copy gets the repo's `CLAUDE.local.md` (when git ignores it); a `CLAUDE.md` in folders above the
+  repo no longer applies in it. A repo outside such folders is unchanged. Takes effect after a restart
+  — thanks: @Eugenius-S (PR #110)
+- A browser call that chrome-devtools-mcp never answers no longer holds the session's turn for ever. Before, a `close_page`
+  could close its page and its reply be lost, and the turn waited until it was interrupted by hand. Now after 5 minutes
+  (plus the call's own `timeout`) the session gets an error that says the call may have been carried out, and to look at the
+  pages before repeating it; a late reply is dropped. A browser brought up on demand also replaces that chrome-devtools-mcp
+  before the next call; an always-on or remote one restarts nothing. A call the session cancelled gets no error. Nothing to
+  enable: update the hub — thanks: @skalingclouds (PR #136)
 
 ## 2026-12-10
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap

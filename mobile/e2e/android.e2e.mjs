@@ -202,6 +202,48 @@ async function hubOpens() {
   return sheets;
 }
 
+// each hub its own colour (spec: the phone gives them out and keeps them): the list's tiles, the dot at the head of the hub's page
+// (window.__hubAppColor, a script of the window) and the dots in the menu of hubs the page's switcher opens
+test("hubs wear the colours the phone gave them: the list, the page's switcher, the menu of hubs", { skip, timeout: 180000 }, async () => {
+  const before = await cdp("localhost", "JSON.stringify([localStorage.getItem('hubs.v1'), localStorage.getItem('hubs.colors.v1')])");
+  try {
+    // two more hubs on the phone (by address: nothing to open, the window offers them in its menu); the shell draws the list again
+    await cdp("localhost", `(() => { const h = JSON.parse(localStorage.getItem('hubs.v1')); h.push(
+      { id: "home-lab", name: "Home lab", address: "http://203.0.113.9:8787" }, { id: "docs", name: "Docs hub", address: "http://203.0.113.10:8787" });
+      localStorage.setItem('hubs.v1', JSON.stringify(h)); location.reload(); return 1; })()`);
+    const tiles = () => cdp("localhost", `JSON.stringify([...document.querySelectorAll('.hubrow')].map((r) => [r.querySelector('.hub').textContent,
+      getComputedStyle(r.querySelector('.hubicon')).backgroundColor]))`);
+    const list = JSON.parse(await until("three hubs listed", async () => { const t = await tiles(); return JSON.parse(t).length === 3 && t; }));
+    assert.equal(new Set(list.map((r) => r[1])).size, 3, `three colours: ${JSON.stringify(list)}`);
+    await shots("hubs-list");
+    const kept = JSON.parse(await cdp("localhost", "localStorage.getItem('hubs.colors.v1')"));
+    assert.ok(["docs", "home-lab", ROUTE].every((id) => id in kept), JSON.stringify(kept));
+    const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+    await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+    const port = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""));
+    const win = `127.0.0.1:${port}`;
+    await until("the page's switcher", () => cdp(win, "!!document.getElementById('hub-switch')"));
+    assert.equal(await cdp(win, "window.__hubAppColor"), kept[ROUTE], "the window's script has this hub's colour");
+    const dot = await until("the dot", () => cdp(win, "(() => { const d = document.querySelector('.hub-switch-dot');" +
+      " return d && !d.hidden && d.checkVisibility() ? getComputedStyle(d).backgroundColor : ''; })()"));
+    assert.equal(dot, rgb(kept[ROUTE]), "the dot at the head of the page is the colour of the list's tile");
+    assert.equal(dot, list.find((r) => r[0] === "Stand hub")[1]);
+    await shots("hubs-head");
+    await cdp(win, "document.getElementById('hub-switch').click()", 15000, true);   // the page asks the app for its menu of hubs
+    const names = await until("the menu", () => { const x = uiDump(); return ["Stand hub", "Home lab", "Docs hub", "Add a hub"].every((n) => x.includes(`text="${n}"`)) && x; });
+    assert.ok(names);
+    await shots("hubs-menu");
+    adb("shell", "input", "keyevent", "KEYCODE_BACK");   // the menu
+    await sleep(700);
+    // the window: the list (a back may be spent on the menu's dismissal on a slow emulator: asked again until it is gone)
+    await until("the window closed", async () => { if (await windowPage()) { adb("shell", "input", "keyevent", "KEYCODE_BACK"); await sleep(1500); } return !(await windowPage()); }, 30000);
+  } finally {   // the other tests find the phone as it was: one hub
+    const [hubs, colors] = JSON.parse(before);
+    await cdp("localhost", `(() => { localStorage.setItem('hubs.v1', ${JSON.stringify(hubs)});
+      ${colors === null ? "localStorage.removeItem('hubs.colors.v1')" : `localStorage.setItem('hubs.colors.v1', ${JSON.stringify(colors)})`}; location.reload(); return 1; })()`).catch(() => {});
+  }
+});
+
 // the audit (08.12): pairing again dropped the working key first — a spent or expired QR, a network gone, and the
 // phone that worked had no key left. Now the new key waits beside the old one until the hub's answer is kept
 test("pairing again with a spent code keeps the pairing that works", { skip, timeout: 120000 }, async () => {
@@ -286,6 +328,26 @@ async function windowPage() {
   for (const u of t.filter((x) => x.type === "page").map((x) => x.url).filter((u) => u.startsWith("http://127.0.0.1:"))) {
     const port = u.split(":")[2].replace(/\D.*$/, "");
     if (await cdp(`127.0.0.1:${port}`, "document.visibilityState", 3000).catch(() => "") === "visible") return u;
+  }
+  return "";
+}
+
+// HUB_E2E_SHOTS=<folder>: the screen as it is, named by the system's scheme (the design pass's pictures: a run with
+// `cmd uimode night yes` set before it gives the dark ones — a window takes its colours when it is made)
+async function shots(name) {
+  const dir = process.env.HUB_E2E_SHOTS;
+  if (!dir) return;
+  await sleep(800);
+  const night = /yes/.test(adb("shell", "cmd", "uimode", "night")) ? "dark" : "light";
+  fs.writeFileSync(path.join(dir, `${name}-${night}.png`), execFileSync(path.join(ANDROID, "platform-tools", "adb"),
+    ["-s", SERIAL, "exec-out", "screencap", "-p"], { maxBuffer: 64 << 20 }));
+}
+
+// a window's page on the screen, whatever its address — an error page of the WebView too (the shell's is not one)
+async function anyWindowPage() {
+  const t = await (await fetch(`http://127.0.0.1:${devtools}/json`, { signal: AbortSignal.timeout(5000) })).json();
+  for (const u of t.filter((x) => x.type === "page" && !x.url.includes("localhost")).map((x) => x.url)) {
+    if (await cdp(u, "document.visibilityState", 3000).catch(() => "") === "visible") return u;
   }
   return "";
 }
@@ -606,6 +668,86 @@ test("the hub out of reach: the window says so, and Try again opens it once it a
     adb("reverse", "--remove", `tcp:${away}`);
   }
 }));
+
+// the owner (11.12): a hub whose page has a password answered the paired phone's hello 401 and the window said the
+// connection broke, with no way in — now the hub's own sign-in form is the window's page: a wrong password is said as
+// on the page, the right one brings the hub's page, and hello is asked again with the cookie (the stand's gate is
+// fakehub's <dir>/password; tests/test_connect_page.py holds the hub's real answers)
+test("a hub with a password: the window shows its sign-in form, signed in — the hub's page", { skip, timeout: 120000 }, () => nothingKept(async () => {
+  fs.writeFileSync(path.join(tmp, "password"), "correct horse 1");
+  const log = () => fs.readFileSync(path.join(tmp, "requests.log"), "utf8").split("\n");
+  const was = log().length - 1;
+  try {
+    await cdp("localhost", `(() => { window.__opened = Capacitor.Plugins.HubView.open({ id: "${ROUTE}", name: "Stand hub",
+      channel: JSON.parse(localStorage.getItem("hubs.v1")).find(h => h.id === "${ROUTE}").channel })
+      .then(() => "opened", e => e.code); return 1; })()`);
+    const form = `!!document.querySelector('form[action="/signin"] input[type=password]')`;
+    const port = await until("the sign-in form in the window", async () => {
+      const p = (await windowPage()).split(":")[2]?.replace(/\D.*$/, "");
+      return p && await cdp(`127.0.0.1:${p}`, form) && p;
+    }, 30000).catch(async (e) => { await shots("signin-failed"); throw e; });
+    await shots("signin");
+    assert.equal(await until("the open call answered", () => cdp("localhost", "window.__opened")), "opened");
+    // the window's own screen gone: the form is what the person sees, not a broken connection with "Try again"
+    const seen = await until("the loading screen gone", () => {
+      const x = screen();
+      return !/Connecting…|Loading the hub|Getting the hub|Try again/.test(x) && x;
+    }, 20000);
+    assert.doesNotMatch(seen, /connection to the hub broke/);
+    assert.match(log().slice(was).join("\n"), /^401 GET \/api\/app\/hello/m);
+    const send = (pw) => cdp(`127.0.0.1:${port}`, `(() => { const f = document.querySelector('form[action="/signin"]');
+      f.querySelector('input[type=password]').value = ${JSON.stringify(pw)}; f.requestSubmit(); return 1; })()`);
+    await send("not it");
+    assert.equal(await until("the form again, with what was wrong",
+      () => cdp(`127.0.0.1:${port}`, "document.querySelector('.warn')?.textContent")), "Wrong password");
+    await shots("signin-wrong");
+    await send("correct horse 1");
+    await until("the hub's page", () => cdp(`127.0.0.1:${port}`, "document.styleSheets.length").then((n) => n > 5 && n), 30000);
+    // asked again with the cookie: the hub said who it is this time
+    const after = await until("hello again", () => {
+      const l = log().slice(was);
+      const at = l.findIndex((x) => /^303 POST \/signin/.test(x));
+      return at >= 0 && l.slice(at).some((x) => /^200 GET \/api\/app\/hello/.test(x)) && l;
+    });
+    assert.ok(after.some((x) => /^401 POST \/signin/.test(x)), "the wrong try reached the hub");
+    // one back from the hub's page: the list — not the form, nor its wrong try's POST (an error page off the hub's origin)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK");
+    await until("back in the list at once", async () => !(await anyWindowPage()), 10000);
+  } finally {
+    fs.rmSync(path.join(tmp, "password"), { force: true });
+    if (await anyWindowPage()) adb("shell", "input", "keyevent", "KEYCODE_BACK");   // (a back in the list leaves the app)
+    await until("back in the list", async () => !(await anyWindowPage()));
+  }
+}));
+
+// a page the phone keeps starts at once, its hello beside: hello's sign-in loads the hub's "/" again — its form — so the
+// hub as last seen does not stay on the screen until its stream fails
+test("a hub with a password whose page the phone keeps: its form comes in place of the kept page", { skip, timeout: 120000 }, async () => {
+  fs.writeFileSync(path.join(tmp, "password"), "another horse 2");   // a new password: the phone is signed out
+  const log = () => fs.readFileSync(path.join(tmp, "requests.log"), "utf8").split("\n");
+  try {
+    await fresh();
+    const was = log().length - 1;
+    await cdp("localhost", `(() => { window.__opened = Capacitor.Plugins.HubView.open({ id: "${ROUTE}", name: "Stand hub",
+      channel: JSON.parse(localStorage.getItem("hubs.v1")).find(h => h.id === "${ROUTE}").channel })
+      .then(() => "opened", e => e.code); return 1; })()`);
+    await until("the sign-in form in the window", async () => {
+      const p = (await windowPage()).split(":")[2]?.replace(/\D.*$/, "");
+      return p && await cdp(`127.0.0.1:${p}`, `!!document.querySelector('form[action="/signin"]')`);
+    }, 30000);
+    assert.equal(await until("the open call answered", () => cdp("localhost", "window.__opened")), "opened");
+    const l = log().slice(was);
+    assert.ok(l.some((x) => /^401 GET \/api\/app\/hello/.test(x)), l.join("\n"));
+    // the kept page started from the phone (its "/" asked of the hub beside it), then "/" again — the form from the hub
+    assert.ok(await until("the kept page asked beside, then the form", () => log().slice(was)
+      .filter((x) => /^200 GET \/ /.test(x)).length >= 2), `twice: ${log().slice(was).join("\n")}`);
+    await until("the loading screen gone", () => !/Connecting…|Loading the hub|Getting the hub|Try again/.test(screen()), 20000);
+  } finally {
+    fs.rmSync(path.join(tmp, "password"), { force: true });
+    if (await anyWindowPage()) adb("shell", "input", "keyevent", "KEYCODE_BACK");
+    await until("back in the list", async () => !(await anyWindowPage()));
+  }
+});
 
 test("the hub's key changed: the window says so and opens nothing", { skip, timeout: 120000 }, async () => {
   const got = await cdp("localhost", `(async () => {

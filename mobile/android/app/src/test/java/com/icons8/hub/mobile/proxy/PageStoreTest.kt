@@ -107,6 +107,17 @@ class PageStoreTest {
     }
 
     @Test
+    fun aHubThatWantsItsSignInIsAskedEvenForTheWindowsFirstStart() {
+        get(window(), "/")
+        doc = "<html>the form</html>"   // the hub's "/" now: its sign-in form
+        val w = window()
+        w.answerFromHub()   // hello said "sign in" before the page's first ask (a fast hello)
+        asked.clear()
+        assertEquals(200 to "<html>the form</html>", get(w, "/"))   // not the copy of the hub as last seen
+        assertEquals("/ -", asked.single())
+    }
+
+    @Test
     fun aNewDocumentOfTheHubIsTheNextStartsAndTheSameWindowAsksTheHubAgain() {
         get(window(), "/")
         doc = "<html>two</html>"
