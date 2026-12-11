@@ -437,7 +437,7 @@ With the pull requests, bug reports and ideas of (most first; the whole list wit
 [CONTRIBUTORS.md](CONTRIBUTORS.md)):
 
 - [@visualpharm](https://github.com/visualpharm): 195 pull requests, 2 reports and ideas
-- [@kalimullin](https://github.com/kalimullin): 127 pull requests, 5 reports and ideas
+- [@kalimullin](https://github.com/kalimullin): 134 pull requests, 5 reports and ideas
 - [@Eugenius-S](https://github.com/Eugenius-S): 94 pull requests
 - [@ManyLattice](https://github.com/ManyLattice): 63 pull requests, 5 reports and ideas
 - [@Serjiios](https://github.com/Serjiios): 45 pull requests, 3 reports and ideas
