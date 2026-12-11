@@ -174,6 +174,7 @@ class HubViewPlugin : Plugin() {
             own?.let { pathChanged(route, it, files, way) }
         }
         own = hubPaths
+        ways.add(hubPaths)
         hubPaths.learned(savedDirect(route))
         val ports = call.getObject("ports")
         var me: Live? = null
@@ -210,20 +211,23 @@ class HubViewPlugin : Plugin() {
     // ---- the direct way at home (hub spec d3212826 §5): the network, the permission, the label, the stream moved
 
     private var net: LocalNet? = null
+    /** every hub's ways from the moment they are made (a window being made is not among `live` yet): the network's news
+     *  is theirs too — the first one comes right after LocalNet starts */
+    private val ways = java.util.concurrent.CopyOnWriteArraySet<HubPaths>()
 
-    private fun localNet(): LocalNet = net ?: LocalNet(context) {
-        // a new network: both destinations of every window start over; the pages' streams follow the new way
-        activity?.runOnUiThread { for (e in live.values.toList()) { e.paths?.reset(); reroute(e) } }
-    }.also { net = it; it.start() }
+    /** both destinations of every hub start over; the pages' streams follow the new way */
+    private fun startOver() {
+        for (p in ways) p.reset()
+        activity?.runOnUiThread { for (e in live.values.toList()) reroute(e) }
+    }
+
+    private fun localNet(): LocalNet = net ?: LocalNet(context) { startOver() }   // a new network
+        .also { net = it; it.start() }
 
     /** back from the background: the network may be another one (the phone left home or came back) */
     override fun handleOnResume() {
         super.handleOnResume()
-        for (e in live.values.toList()) {
-            if (e.paths == null) continue
-            e.paths.reset()
-            reroute(e)
-        }
+        if (ways.isNotEmpty()) startOver()
     }
 
     private fun directPrefs() = context.getSharedPreferences("hub-direct", android.content.Context.MODE_PRIVATE)
@@ -270,7 +274,7 @@ class HubViewPlugin : Plugin() {
                 .setTitle(com.icons8.hub.mobile.R.string.direct_ask_title)
                 .setMessage(com.icons8.hub.mobile.R.string.direct_ask_text)
                 .setPositiveButton(com.icons8.hub.mobile.R.string.direct_ask_yes) { _, _ ->
-                    a.askPermission(LocalNet.PERMISSION) { ok -> if (ok) for (e in live.values.toList()) { e.paths?.reset(); reroute(e) } }
+                    a.askPermission(LocalNet.PERMISSION) { ok -> if (ok) startOver() }
                 }
                 .setNegativeButton(com.icons8.hub.mobile.R.string.direct_ask_no, null)
                 .show()
@@ -507,6 +511,7 @@ class HubViewPlugin : Plugin() {
         e.retry = null
         e.window.destroy()
         e.proxy?.stop()   // a new launch secret on the next open
+        e.paths?.let { ways.remove(it) }
         e.pending?.let { c -> pendingDone(e, c) { it.reject("closed", "closed") } }   // ended before its page came
         if (notify && !quiet) notifyListeners("closed", JSObject().put("id", e.id).put("why", why))
     }
