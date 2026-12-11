@@ -29172,15 +29172,18 @@ class CleanTheme(PageInChrome):
         got = self.back_page("#/sessions", {"eval": "!document.querySelector('.sb-edge') || document.elementFromPoint(4, 300).className.indexOf('sb-edge') < 0"})
         self.assertTrue(got[0], got)
 
+    # what lies under the edge strip that a finger could tap: the strip's width and the list of such nodes (none is the right answer)
+    UNDER_STRIP = ("JSON.stringify((() => { const s = document.querySelector('.sb-edge'); if (!s || s.hidden) return 'no strip';"
+                   " const r = s.getBoundingClientRect(); s.style.pointerEvents = 'none'; const hit = [];"
+                   " for (let y = r.top + 1; y < r.bottom; y += 4) for (let x = r.left; x < r.right; x += 1) {"
+                   " const n = document.elementFromPoint(x, y)?.closest('a, button, input, select, textarea, label, summary, [role=button], [tabindex], .row');"
+                   " if (n) hit.push(n.tagName + '.' + n.className + ' at ' + Math.round(x)); }"
+                   " s.style.pointerEvents = ''; return [Math.round(r.width), [...new Set(hit)]]; })())")
+
     def test_nothing_a_finger_taps_lies_under_the_edge_strip(self):
         # a tap on the strip is the strip's (it never reaches what lies under it): the strip covers only the margin of the chat
         # and of a section of Settings, and the start of a message, a row's button, a picker lies beside it, in every theme
-        under = ("JSON.stringify((() => { const s = document.querySelector('.sb-edge'); if (!s || s.hidden) return 'no strip';"
-                 " const r = s.getBoundingClientRect(); s.style.pointerEvents = 'none'; const hit = [];"
-                 " for (let y = r.top + 1; y < r.bottom; y += 4) for (let x = r.left; x < r.right; x += 1) {"
-                 " const n = document.elementFromPoint(x, y)?.closest('a, button, input, select, textarea, label, summary, [role=button], [tabindex], .row');"
-                 " if (n) hit.push(n.tagName + '.' + n.className + ' at ' + Math.round(x)); }"
-                 " s.style.pointerEvents = ''; return [Math.round(r.width), [...new Set(hit)]]; })())")
+        under = self.UNDER_STRIP
         shown = "document.querySelector('.setnav-item[aria-current=page]')?.dataset.settingsTab || null"
         sections = ("about", "general", "accounts", "secrets", "hubs", "modules", "plugins", "theme")
         for look, rtl in (("core:clean-light", False), ("core:classic", False), ("core:clean-light", True)):
@@ -29560,7 +29563,8 @@ class CleanTheme(PageInChrome):
             with self.subTest(how=how):
                 got = self.back_page("#/s/a", *open_kit, {"eval": self.HIST}, *go, done, {"eval": self.HIST}, *forward)
                 self.assertEqual((got[-3]["hash"], got[-3]["len"], got[-1]), ("#/s/a", got[1]["len"], "#/kit/a"), got)
-        short = [self.down(4, 300), {"move": [100, 300], "steps": 6}, {"lift": 1}, {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/kit/a'", "ms": 6000},
+        # (the touches carry their own time, 100 ms apart: a slow pull whatever the machine does between them, never a flick)
+        short = [{"clock": 100}, self.down(4, 300), {"move": [100, 300], "steps": 6}, {"lift": 1}, {"clock": 0}, {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/kit/a'", "ms": 6000},
                  {"eval": self.HIST}]
         got = self.back_page("#/s/a", *open_kit, {"eval": self.HIST}, *short)
         self.assertEqual((got[-1]["hash"], got[-1]["len"], got[-1]["from"]), ("#/kit/a", got[1]["len"], "#/s/a"), got)
@@ -29596,6 +29600,24 @@ class CleanTheme(PageInChrome):
                              {"eval": self.SB})
         self.assertTrue(got[2]["sb"] and got[2]["ghosts"] == 1, got)
         self.assertEqual((got[3]["hash"], got[3]["view"], got[3]["ghosts"]), ("#/s/a", "session", 0), got)
+
+    def test_nothing_a_finger_taps_lies_under_the_edge_strip_of_the_other_screens_either(self):
+        # the same rule as for the chat and the sections of Settings: the strip of the schedule, the updates, a linked hub's page,
+        # the skills of a session and a plugin's view covers the margin only
+        self.ev("core.bus_enabled", None, fp="hb1-" + "a" * 26, sign_pub="QQ==", enc_pub="QQ==", lib="50", label="Mine")
+        self.ev("core.bus_contact_added", None, name="maps", fp="hb1-" + "b" * 26, label="Maps hub", sign_pub="QQ==",
+                enc_pub="QQ==", relays=[], agents={}, bus_v=2, status="known", verified=False)
+        self.back_view_plugin()
+        for look in ("core:clean-light", "core:classic"):
+            for name in ("schedule", "updates", "hub", "kit", "plugin", "plugin-from-chat"):
+                view, back, shown = self.BACK_VIEWS[name][:3]
+                with self.subTest(look=look, view=name):
+                    start = "#/s/a" if name == "plugin-from-chat" else "#/sessions" if name in ("hub", "plugin") else view
+                    open_view = [{"eval": f"(location.hash = {json.dumps(view)}, 1)"}] if start != view else []
+                    got = self.back_page(start, *open_view, {"until": shown, "ms": 8000},
+                                         {"until": "!!document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 3000},
+                                         {"eval": self.UNDER_STRIP}, look=look)
+                    self.assertEqual(got[-1], [16, []], got)
 
     def test_the_view_back_in_a_right_to_left_page_and_with_reduced_motion_and_by_the_button(self):
         view, back = "#/kit/a", "#/s/a"
