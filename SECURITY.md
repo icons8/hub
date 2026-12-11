@@ -273,8 +273,9 @@ We list these so you can decide with open eyes. They are known and accepted for 
   hub session or the agent developer without asking you — nothing of it runs until it is given to a session, and giving
   one that runs code needs your word; an entry such a catalog does not pin is pinned by the hub at the commit current at
   install. New code with the same rights — a new version of a page plugin, say — installs
-  with a plain "Update". What protects you there is who maintains the catalog and whether they read the change; a
-  third-party catalog is only as trustworthy as its author.
+  with a plain "Update", and with `"marketplaces_auto_update": true` in `hub.json` (off by default) the hub's daily
+  catalog pass installs it by itself. What protects you there is who maintains the catalog and whether they read the
+  change; a third-party catalog is only as trustworthy as its author.
 - **The text of a skill is an instruction to a session.** A plugin of text only is given to sessions without your yes,
   and sessions run with `bypassPermissions`: a skill that tells the model to run a command or send a file out is obeyed
   like a request. The agent developer reads a skill before giving it; that catches the plain cases, not every one. You

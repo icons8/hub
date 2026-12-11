@@ -1738,7 +1738,12 @@ each pinned to a commit (`sha`), so exactly that commit is installed, not whatev
 official `agents-hub` catalog by itself; connect your own or someone else's with `hub marketplace add <owner/repo | git address | folder>` (someone else's catalog is someone else's code on your machine with your access). What they contain is
 in Settings → Plugins or `hub marketplace list|search`; to install or update to the catalog's version use "Install" /
 "Update" (`hub marketplace install <entry>[@<catalog>]`), and to remove use `hub marketplace uninstall <key>`; catalogs
-refresh themselves once a day (`hub marketplace update`), and only the owner installs. An entry:
+refresh themselves once a day (`hub marketplace update`; `"marketplaces_refresh_hours"` in `hub.json` sets another
+period), and only the owner installs. With `"marketplaces_auto_update": true` in `hub.json` (off by default) that daily
+pass also installs a newer version of a plugin or skill set entry installed from the catalog, when it asks for no
+rights beyond the approved ones — the same install as "Update", its line in `logs/marketplaces.log`; a version that
+asks for more, a revoked entry, a core module and an install from before catalogs still wait for the owner's "Update".
+An entry:
 
 ```json
 {"name": "kanban", "type": "plugin", "source": {"github": "acme/hub-plugin-kanban", "sha": "<40 characters>"},

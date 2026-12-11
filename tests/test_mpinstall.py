@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -637,6 +638,110 @@ class RefreshPeriod(unittest.TestCase):
             self.assertTrue(marketplaces.due(three, 1000 + 3 * 3600))
             for bad in (0, -1, "3", True, None):                   # a typo — the default day
                 self.assertFalse(marketplaces.due({**mps, "marketplaces_refresh_hours": bad}, 1000 + 3 * 3600))
+
+
+class AutoUpdate(Base):
+    """`marketplaces_auto_update: true` in hub.json: the hub's own catalog pass (hub-up, `update --auto`) installs a
+    newer version of what was installed from a catalog when it asks for no new rights, the same way the owner's
+    "Update" does; one that asks for more stays a "can be updated" line for the owner's word. Off by default."""
+
+    def setUp(self):
+        super().setUp()
+        self.at = time.time()
+
+    def install(self, text="owl@shop", **kw):
+        """The owner's install before the pass: what it started and said is not the pass's."""
+        lines = super().install(text, **kw)
+        self.started.clear()
+        self.events.clear()
+        return lines
+
+    def auto(self, on=True):
+        """The hub-up pass of the catalogs, a period after the last one."""
+        with catalog.edit_settings(self.hub.cfg_path) as raw:
+            raw["marketplaces_auto_update"] = on
+        self.at += 2 * marketplaces.REFRESH
+        lines, ok = marketplaces.update(self.hub.state, self.hub.cfg_path, now=self.at, auto=True,
+                                        restart=self.started.append,
+                                        events=lambda kind, data: self.events.append((kind, data)))
+        self.assertTrue(ok, lines)
+        return "\n".join(lines)
+
+    def code(self):
+        with open(os.path.join(self.ext()["path"], "main.js")) as f:
+            return f.read()
+
+    def test_off_by_default_the_pass_only_says_it_can_be_updated(self):
+        self.install()
+        before = self.ext()
+        self.src.commit(cat(owl()), {"plugins/owl/main.js": "// v2\n"})
+        for off in (None, False, "true", 1):                         # not set, or not the plain true — off
+            text = self.auto(off)
+            self.assertIn("can be updated: owl@shop", text)
+            self.assertEqual(self.ext(), before)
+        self.assertEqual(self.events, [])
+
+    def test_on_a_version_with_the_same_rights_is_installed_by_the_pass(self):
+        self.install()
+        old = self.ext()["commit"]
+        self.src.commit(cat(owl(version="1.1.0")), {"plugins/owl/main.js": "// v2\n",
+                                                    "plugins/owl/hub-plugin.json": {**OWL, "version": "1.1.0"}})
+        text = self.auto()
+        self.assertIn("v2", self.code())
+        self.assertNotEqual(self.ext()["commit"], old)
+        self.assertEqual((self.ext()["version"], self.ext()["market"]), ("1.1.0", "shop"))
+        self.assertIn("updated by itself: owl@shop", text)
+        self.assertNotIn("can be updated", text)
+        self.assertEqual(self.events, [("plugins.changed", {"what": "install", "name": "shop:owl"})])
+        self.assertEqual(self.consented(), [])
+        self.assertNotIn("can be updated", self.auto())               # installed: nothing more to offer
+
+    def test_on_a_running_plugin_is_restarted_on_its_new_code(self):
+        self.src.commit(cat(owl()), {"plugins/owl/hub-plugin.json": {**OWL, "run": ["python3", "main.py"]}})
+        marketplaces.update(self.hub.state, self.hub.cfg_path, "shop")
+        self.install()
+        self.src.commit(cat(owl()), {"plugins/owl/main.js": "// v2\n"})
+        self.auto()
+        self.assertIn("v2", self.code())
+        self.assertEqual(self.started, [["ext:shop:owl"]])
+
+    def test_on_a_version_that_asks_for_new_rights_waits_for_the_owner(self):
+        self.install()
+        before = self.ext()
+        self.src.commit(cat(owl()), {"plugins/owl/hub-plugin.json": {**OWL, "run": ["python3", "main.py"]},
+                                     "plugins/owl/main.js": "// v2\n"})
+        text = self.auto()
+        self.assertIn("can be updated: owl@shop", text)
+        self.assertNotIn("updated by itself", text)
+        self.assertEqual(self.ext(), before)
+        self.assertNotIn("v2", self.code())
+        self.assertEqual((self.started, self.events), ([], []))
+
+    def test_on_a_revoked_entry_is_not_installed(self):
+        self.install()
+        before = self.ext()
+        self.src.commit(cat(owl(revoked="steals keys")), {"plugins/owl/main.js": "// v2\n"})
+        text = self.auto()
+        self.assertIn("steals keys", text)
+        self.assertNotIn("updated by itself", text)
+        self.assertEqual(self.ext(), before)
+
+    def test_on_an_install_not_bound_to_this_catalog_entry_and_a_manual_update_only_say_it(self):
+        self.install()
+        self.src.commit(cat(owl()), {"plugins/owl/main.js": "// v2\n"})
+        with catalog.edit_settings(self.hub.cfg_path) as raw:
+            raw["marketplaces_auto_update"] = True
+        lines, _ = marketplaces.update(self.hub.state, self.hub.cfg_path, "shop")   # a command, not the hub's pass
+        self.assertIn("can be updated: owl@shop", "\n".join(lines))
+        self.assertNotIn("v2", self.code())
+        for edit in ({"bound": True}, {"market": None, "entry": None}):   # bound later, or from before catalogs
+            with catalog.edit_settings(self.hub.cfg_path) as raw:
+                rec = raw["extensions"]["shop:owl"]
+                rec.update({k: v for k, v in edit.items() if v is not None})
+                for k in [k for k, v in edit.items() if v is None]:
+                    rec.pop(k)
+            self.assertIn("can be updated: owl@shop", self.auto())
+            self.assertNotIn("v2", self.code())
 
 
 if __name__ == "__main__":

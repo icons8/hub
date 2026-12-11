@@ -694,6 +694,38 @@ def refresh_of(cfg):
     return REFRESH
 
 
+def auto_update_of(cfg):
+    """hub.json `marketplaces_auto_update`: true — the hub's own catalog pass (hub-up, `update --auto`) installs a newer
+    version of what was installed from a catalog when it asks for no new rights (_auto_install); anything else — off,
+    the pass only says what can be updated."""
+    return cfg.get("marketplaces_auto_update") is True
+
+
+def _unattended(rec, what, name):
+    """An install the pass may update by itself: a plugin or a skill set entry installed from this catalog's entry
+    (`market`), not bound to it later (`bound`: it may stand on its author's head) and not installed despite a
+    revocation. A core module, an install from before catalogs — the owner's word, as without the setting."""
+    return what in ("plugin", "skillset") and bool(rec) and rec.get("market") == name and not rec.get("bound") \
+        and not rec.get("revoked")
+
+
+def _auto_install(state_dir, cfg_path, name, e, what, key, commit, restart, events):
+    """The owner's "Update" (mpinstall.install, without consent) of a newer entry at the catalog commit just read ->
+    (lines, installed). A version that asks for new rights is not installed and says nothing here: its "can be
+    updated" line stays for the owner's word; a failed install — its reason, and that line too."""
+    from core import mpinstall
+    label = f"{e['name']}@{name}"
+    try:
+        said = mpinstall.install(state_dir, cfg_path, label, via="auto", events=events, restart=restart, at=commit)
+    except mpinstall.NeedsConsent:
+        return [], False
+    except (RuntimeError, OSError) as err:
+        return [i18n.t("core.marketplaces.auto_update_failed", entry=e["name"], catalog=name, what=_what(what),
+                       name=key, error=err)], False
+    return [i18n.t("core.marketplaces.auto_updated", entry=e["name"], catalog=name, what=_what(what), name=key)] + \
+        ["  " + x for x in said], True
+
+
 def _stale(m, now, period=REFRESH):
     """A catalog is due for an update: the period since the last attempt has passed (or it is "in the future" — a typo,
     the machine clock). Without a source — never (the owner fixes it)."""
@@ -701,10 +733,11 @@ def _stale(m, now, period=REFRESH):
     return bool(m.get("source")) and (now - last >= period or last > now + period)
 
 
-def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None, events=None):
+def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None, events=None, auto=False):
     """One catalog (m is a _clean record) -> (lines, ok): a fresh commit in hub.json and what of the installed can be
     updated. If the download failed — `error` (or `pending` if there was no commit yet) and `tried`. ref — new from the
-    owner: written only together with the commit downloaded by it, a failure does not record it."""
+    owner: written only together with the commit downloaded by it, a failure does not record it. auto — the hub's own
+    pass: with `marketplaces_auto_update` it installs what asks for no new rights (_auto_install)."""
     if not m.get("source"):
         return [i18n.t("core.marketplaces.refresh_no_source", name=n)], False
     official = bool(m.get("official")) and is_official(m["source"])
@@ -732,7 +765,7 @@ def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None
     if official:   # a revocation by the official one disables what was installed from the entry; a third-party one — a warning
         from core import mpinstall
         lines += ["  " + x for x in mpinstall.revoke(cfg_path, n, rows, restart=restart, notify=notify, events=events)]
-    cats = None
+    cats, unattended, updated = None, auto and auto_update_of(cfg), set()
     for e, what, key, have in rows:
         rec = _installation(cfg, what, key)
         if e.get("revoked") and not official:
@@ -743,6 +776,14 @@ def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None
                 cats = readable(state_dir, cfg) if cats is None else cats
                 if entry_for(state_dir, cfg, key, cats) != f"{e['name']}@{n}":
                     continue
+            if unattended and _unattended(rec, what, n):
+                if e["name"] in updated:   # a plugin with a page and skills is two rows of one install
+                    continue
+                said, done = _auto_install(state_dir, cfg_path, n, e, what, key, got["commit"], restart, events)
+                lines += ["  " + x for x in said]
+                if done:
+                    updated.add(e["name"])
+                    continue
             lines.append("  " + i18n.t("core.marketplaces.can_update", entry=e["name"], catalog=n, what=_what(what),
                                          name=key))
     return lines, True
@@ -750,8 +791,9 @@ def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None
 
 def update(state_dir, cfg_path, name=None, now=None, auto=False, **hooks):
     """`hub marketplace update [<catalog>]` -> (lines, ok): a fresh commit of the catalog(s) and what of the installed
-    can be updated. auto (hub-up) — the official one at first start and only those that are due (REFRESH); a second such
-    process, while the first runs (hub-up restarted in the middle), exits at once."""
+    can be updated. auto (hub-up) — the official one at first start and only those that are due (REFRESH), and with
+    `marketplaces_auto_update` it installs what asks for no new rights; a second such process, while the first runs
+    (hub-up restarted in the middle), exits at once."""
     now = time.time() if now is None else now
     if not auto:
         return _update(state_dir, cfg_path, name, now, auto, hooks)
@@ -774,7 +816,7 @@ def _update(state_dir, cfg_path, name, now, auto, hooks):
         raise RuntimeError(i18n.t("core.marketplaces.no_catalog", name=name))
     names = [name] if name is not None else sorted(mps)
     for n in [x for x in names if _stale(mps[x], now, period)] if auto else names:
-        more, good = _refresh(state_dir, cfg_path, n, mps[n], now, **hooks)
+        more, good = _refresh(state_dir, cfg_path, n, mps[n], now, auto=auto, **hooks)
         lines += more
         ok = ok and good
     lines += ["  " + x for x in _follow(state_dir, cfg_path, **hooks)]
