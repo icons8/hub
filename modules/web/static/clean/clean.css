@@ -1334,7 +1334,7 @@ html.th-clean main > .btn.jumpnew:has(~ .dock .menu-btn[aria-expanded="true"]) {
 html.th-clean .composer { border: 0; border-radius: 20px; background: var(--c-field-bg); box-shadow: var(--c-field); padding: 12px; gap: 12px; }
 /* focus — on the field itself; the plugin slot above the field is also a div.composer, it gets neither the field's border nor its shadow (otherwise the record button
    grew an r20 capsule with a border and shadow after a press) */
-html.th-clean form.composer:focus-within { background: var(--c-field-bg); box-shadow: 0 0 0 1px var(--c-field-edge), var(--c-field); }
+html.th-clean form.composer:focus-within { box-shadow: 0 0 0 1px var(--c-field-edge), var(--c-field); }
 html.th-clean .slot-host.composer:focus-within { box-shadow: none; }
 html.th-clean .composer textarea { min-height: 28px; padding: 4px; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
 html.th-clean .composer textarea::placeholder { color: var(--c-t2); }
@@ -2425,7 +2425,7 @@ html.th-clean form.composer > p.error-text > :is(.btn.quiet, .linkbtn ~ .linkbtn
 html.th-clean form.composer.dragging { padding: 11px; border: 1px dashed var(--c-field-edge); box-shadow: none;
   background: linear-gradient(var(--c-hover), var(--c-hover)), var(--c-field-bg); }
 /* a file just added: the focus frame for a moment, not the core's accent ring */
-html.th-clean form.composer.flash { background: var(--c-field-bg); box-shadow: 0 0 0 1px var(--c-field-edge), var(--c-field); }
+html.th-clean form.composer.flash { box-shadow: 0 0 0 1px var(--c-field-edge), var(--c-field); }
 /* no composer (the session crashed or is closed): the reason in text size, grey */
 html.th-clean .dock-inner > p.hint { margin: 0; padding: 0; font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t2); }
 

@@ -1,6 +1,8 @@
 // The message field in dark Clean sits two steps lighter than the feed (#3a3a3c, 1.50:1) and does not change fill in focus; its
-// only edge is a neutral 1 px frame (--c-line-strong, 3.91:1 to the feed) in focus, flash and drag. The card was the same #1c1c1f
-// as the feed, so its edge showed only by the shadow (1.08:1). Light Clean keeps the card color. No browser: read as text.
+// only edge is a neutral 1 px frame (--c-line-strong) in focus, flash and drag. The frame is a box-shadow ring drawn outside the
+// field, so it lies on the feed: the token over the feed is 2.91:1 to the feed (about 2.6:1 on a screenshot pixel) and 1.94:1 to
+// the field fill. The contrast test below keeps those two as lower bounds. The card was the same #1c1c1f as the feed, so its
+// edge showed only by the shadow (1.08:1). Light Clean keeps the card color. No browser: read as text.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -78,5 +80,25 @@ test("the field keeps its fill in focus and after a file was added: no lighter s
   assert.doesNotMatch(css, /--c-field-focus/, "no separate focus fill");
   const states = [...css.matchAll(/^[ \t]*html\.th-clean form\.composer(?::focus-within|\.flash)\s*\{([^}]*)\}/gm)].map((m) => m[1]);
   assert.equal(states.length, 2, "focus and flash rules");
-  for (const body of states) assert.match(body, /background: var\(--c-field-bg\)/);
+  for (const body of states) assert.doesNotMatch(body, /background/, "the fill comes from the base .composer rule alone");
+});
+
+// WCAG relative luminance and contrast of opaque sRGB colors given as [r, g, b].
+const lum = (rgb) => {
+  const [r, g, b] = rgb.map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
+test("the focus frame stays visible: --c-line-strong in dark keeps its contrast to the feed and to the field", () => {
+  const strong = /--c-line-strong: light-dark\([^,]+, rgb\(255 255 255 \/ ([0-9.]+)\)\)/.exec(css);
+  assert.ok(strong, "the dark side of --c-line-strong is white with an alpha");
+  const alpha = Number(strong[1]);
+  const feed = hex(darkBackground);
+  const fill = hex(field[2]);
+  // The frame is a box-shadow ring outside the field: it lies on the feed.
+  const ring = feed.map((c) => c + (255 - c) * alpha);
+  assert.ok(contrast(ring, feed) >= 2.9, `frame to feed ${contrast(ring, feed).toFixed(2)}:1, was 2.91:1`);
+  assert.ok(contrast(ring, fill) >= 1.9, `frame to field ${contrast(ring, fill).toFixed(2)}:1, was 1.94:1`);
 });
