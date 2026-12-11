@@ -102,8 +102,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   back button builds its label and its target from one answer. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #133)
 - Clean in the phone app: the list's head is two rows. The first has the hub's name with ▾ and the ☰; the second has the "All |
   Now" chips, as pills, and the account's limits at its right end. The chips keep their words and widths; when the limits do not
-  fit, the freest window gives way first and the busiest keeps its percent, and with two engines each one's line is fitted the
-  same way. The search field that is pulled down comes in between the two rows, and the loading placeholder draws the same
+  fit, the freest window gives way first and the busiest keeps its percent, and with two engines the one line holds both
+  (see the entry on two engines' limits above). The search field that is pulled down comes in between the two rows, and the loading placeholder draws the same
   row. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #128)
 - The phone app opens a hub whose page has a password: the window shows the hub's own sign-in form (a wrong password and
   the lock after several tries are said as on the page), and after the sign-in the hub's page opens and the phone's

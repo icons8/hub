@@ -27946,7 +27946,8 @@ class TwoEngines(PageInChrome):
                  " tones: lines.map((l) => l.querySelector('.limseg[data-tone]')?.dataset.tone),"
                  " cut: lines.map((l) => l.scrollWidth > l.clientWidth + 0.5),"
                  " outside: lines.map((l) => seen(l).some((e) => e.getBoundingClientRect().right > l.getBoundingClientRect().right + 0.5)),"
-                 " clear: left - chip.right, inrow: lines.every((l) => l.getBoundingClientRect().top >= bar.top - 2 && l.getBoundingClientRect().bottom <= bar.bottom + 2),"
+                 " clear: left - chip.right, block: document.getElementById('hub-switch-end').getBoundingClientRect().left - chip.right,"
+                 " pad: getComputedStyle(document.getElementById('hub-switch-end')).paddingInlineStart, inrow: lines.every((l) => l.getBoundingClientRect().top >= bar.top - 2 && l.getBoundingClientRect().bottom <= bar.bottom + 2),"
                  " onerow: lines.every((l) => Math.abs(l.getBoundingClientRect().top - lines[0].getBoundingClientRect().top) < 1),"
                  " apart: lines.every((l, i) => !i || l.getBoundingClientRect().left >= lines[i - 1].getBoundingClientRect().right + 11.5),"
                  " right: Math.max(...lines.map((l) => l.getBoundingClientRect().right)) <= bar.right + 1,"
@@ -27989,6 +27990,8 @@ class TwoEngines(PageInChrome):
                     if width >= 390 and scale <= 1.2:
                         self.assertEqual(len(seen["shown"]), 2, seen)   # the room the layout shows both in
                     self.assertGreaterEqual(seen["clear"], 12, seen)
+                    self.assertAlmostEqual(seen["block"], 12, delta=0.5, msg=seen)   # the block's edge stands at the row's 12 ...
+                    self.assertEqual(seen["pad"], "0px", seen)   # ... with no padding of its own to push the limits to 16 or take the name's room
                     self.assertTrue(seen["inrow"] and seen["onerow"] and seen["apart"] and seen["right"], seen)
                     self.assertTrue(seen["order"] and seen["named"], seen)   # read after the chips, each link named by its engine with every window (what a screen reader says)
 
