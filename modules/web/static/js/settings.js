@@ -293,7 +293,7 @@ export const narrowScreen = matchMedia("(max-width: 760px)");
 // where "back" leads from a section of Settings on a phone: the phone's own screen inside "Look" (text size) to its section,
 // any other section to the list of sections (the header's "‹" and the edge swipe both ask this)
 export const settingsBackTo = () => narrowScreen.matches && location.hash === TEXT_SIZE_ADDRESS ? "#/settings/theme" : "#/settings";
-export const settingsListScreen =() => narrowScreen.matches && !/^#\/(settings\/.|browsers$)/.test(location.hash);
+export const settingsListScreen = () => narrowScreen.matches && !/^#\/(settings\/.|browsers$)/.test(location.hash);
 
 const count = (tab) => { try { return Math.max(0, Number(tab.warn?.()) || 0); } catch { return 0; } };
 
