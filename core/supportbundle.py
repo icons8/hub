@@ -26,7 +26,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG_LINES = 2000
 LOGS = ("hub-up.log", "setup.log")
 SECRET_PARTS = ("env", "headers")   # whole sections: MCP servers' keys and tokens
-SKIP_LIST = ("journal-archive", "workspaces", "browsers", "cache", "downloads", "runtime", "spool", "gh")
+SKIP_LIST = ("journal-archive", "workspaces", "browsers", "cache", "downloads", "runtime", "spool", "gh", "worktrees")
 TIMEOUT = 60
 
 

@@ -1655,6 +1655,7 @@
  "cli.uninstall.shells_busy": "रहेगा: {path} — वहाँ अभी इंस्टॉल कमांड चल रही है",
  "cli.uninstall.shells_kept": "रहेंगे: {path} में इस कंप्यूटर के अन्य हबों के परिवेश",
  "cli.uninstall.state": "हब का डेटा {path} हटाएँ (जर्नल, बातचीत, शेड्यूल)",
+ "cli.uninstall.state_held": "हब का डेटा {path} हटाएँ, {folder} को छोड़कर: निष्पादकों की कार्य प्रतियाँ वहीं रहती हैं",
  "cli.uninstall.still_up": "hub-up (pid {pid}) अभी भी चल रहा है — उसे रोकें (hub stop) और hub uninstall फिर चलाएँ",
  "cli.uninstall.stop": "हब रोकें (hub stop)",
  "cli.uninstall.stub": "{path}: स्टब, जो इस कंप्यूटर के दूसरे हब बताता है",

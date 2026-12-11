@@ -1645,6 +1645,7 @@
  "cli.uninstall.shells_busy": "保留：{path} — 安装命令正在其中运行",
  "cli.uninstall.shells_kept": "保留：{path} 中这台电脑上其他 Hub 的环境",
  "cli.uninstall.state": "删除 Hub 数据 {path}（日志、对话、定时任务）",
+ "cli.uninstall.state_held": "删除 Hub 数据 {path}，{folder} 除外：执行者的工作副本留在那里",
  "cli.uninstall.still_up": "hub-up（pid {pid}）仍在运行 — 请停止它（hub stop）后再次运行 hub uninstall",
  "cli.uninstall.stop": "停止 Hub（hub stop）",
  "cli.uninstall.stub": "{path}：列出本机其他 Hub 的占位程序",

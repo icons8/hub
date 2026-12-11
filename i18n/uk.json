@@ -1675,6 +1675,7 @@
  "cli.uninstall.shells_busy": "залишається: {path} — там зараз виконується рядок встановлення",
  "cli.uninstall.shells_kept": "залишаються: оточення інших хабів цього комп’ютера в {path}",
  "cli.uninstall.state": "видалити дані хаба {path} (журнал, розмови, розклад)",
+ "cli.uninstall.state_held": "видалити дані хаба {path}, крім {folder}: робочі копії виконавців залишаються там",
  "cli.uninstall.still_up": "hub-up (pid {pid}) досі працює — зупиніть його (hub stop) і знову виконайте hub uninstall",
  "cli.uninstall.stop": "зупинити хаб (hub stop)",
  "cli.uninstall.stub": "{path}: заглушка, що називає інші хаби цього комп’ютера",

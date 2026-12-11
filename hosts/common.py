@@ -232,11 +232,8 @@ def existing_cwd(cwd):
         return os.path.expanduser("~")
     if os.path.isdir(cwd):
         return cwd
-    parent, tail = os.path.split(os.path.normpath(cwd))
-    if os.path.basename(parent).startswith("@"):   # several hubs on one machine: an instance's namespace
-        parent = os.path.dirname(parent)
-    if tail and os.path.basename(parent) == "worktrees" and os.path.basename(os.path.dirname(parent)) == ".claude":
-        repo = os.path.dirname(os.path.dirname(parent))
-        if os.path.isdir(repo):
-            return repo
+    from hosts import worktree
+    repo = worktree.repo_of(cwd)   # a copy in the repo or outside it (a repo in a synced folder)
+    if repo and os.path.isdir(repo):
+        return repo
     return os.path.expanduser("~")

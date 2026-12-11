@@ -1695,6 +1695,7 @@
  "cli.uninstall.shells_busy": "يبقى: {path} — يجري هناك الآن سطر تثبيت",
  "cli.uninstall.shells_kept": "تبقى: بيئات المراكز الأخرى على هذا الكمبيوتر في {path}",
  "cli.uninstall.state": "حذف بيانات المركز {path} (السجل، المحادثات، الجدول)",
+ "cli.uninstall.state_held": "حذف بيانات المركز {path} باستثناء {folder}: تبقى نسخ العمل الخاصة بالمنفذين هناك",
  "cli.uninstall.still_up": "hub-up (pid {pid}) لا يزال يعمل — أوقفه (hub stop) ثم نفّذ hub uninstall مرة أخرى",
  "cli.uninstall.stop": "إيقاف المركز (hub stop)",
  "cli.uninstall.stub": "{path}: ملف بديل يذكر المراكز الأخرى على هذا الحاسوب",

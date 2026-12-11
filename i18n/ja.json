@@ -1645,6 +1645,7 @@
  "cli.uninstall.shells_busy": "残るもの: {path} — 現在インストール行が実行中です",
  "cli.uninstall.shells_kept": "残るもの: {path} 内の、このコンピューターの他のハブの環境",
  "cli.uninstall.state": "ハブのデータ {path} を削除（ジャーナル、会話、スケジュール）",
+ "cli.uninstall.state_held": "ハブのデータ {path} を削除（{folder} を除く：実行者の作業コピーはそこに残ります）",
  "cli.uninstall.still_up": "hub-up（pid {pid}）がまだ動作中です — 停止して（hub stop）hub uninstall を再実行してください",
  "cli.uninstall.stop": "ハブを停止（hub stop）",
  "cli.uninstall.stub": "{path}：このコンピューターの他のハブを案内するスタブ",

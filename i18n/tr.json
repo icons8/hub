@@ -1655,6 +1655,7 @@
  "cli.uninstall.shells_busy": "kalıyor: {path} — orada şu anda bir kurulum satırı çalışıyor",
  "cli.uninstall.shells_kept": "kalıyor: bu bilgisayardaki diğer hub'ların {path} içindeki ortamları",
  "cli.uninstall.state": "hub'ın verilerini sil {path} (günlük, konuşmalar, zamanlama)",
+ "cli.uninstall.state_held": "hub'ın verilerini sil {path}, {folder} hariç: yürütücülerin çalışma kopyaları orada kalır",
  "cli.uninstall.still_up": "hub-up (pid {pid}) hâlâ çalışıyor — durdurun (hub stop) ve hub uninstall komutunu yeniden çalıştırın",
  "cli.uninstall.stop": "hub'ı durdur (hub stop)",
  "cli.uninstall.stub": "{path}: bu bilgisayardaki diğer hub'ları gösteren yer tutucu",

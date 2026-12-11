@@ -22,7 +22,7 @@ UMASK_ENV = "HUB_USER_UMASK"
 KEEP_ENV = "HUB_PERMS_KEEP"   # perms.keep: hub processes run with the user's umask (set by hub-up)
 RECORD = "perms-before.jsonl"
 # the state folder holds session work: its files keep the user's permissions (the closed state folder above them is enough)
-SKIP = ("workspaces",)
+SKIP = ("workspaces", "worktrees")   # worktrees: executors' copies of repos in synced folders (hosts/worktree.OUTSIDE)
 # getattr: a process of v1.4.0 (the page server during the update's self-check) imports this file with its own
 # platforms in memory, without file_modes: it does nothing with modes, as v1.4.0 did (tests/test_old_page_server)
 POSIX = getattr(platforms.current, "file_modes", lambda: False)()
