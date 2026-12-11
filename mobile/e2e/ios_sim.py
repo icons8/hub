@@ -342,6 +342,7 @@ class Run:
         self.log(f"live pairing: {round(time.time() - t0)} s")
         self.ui("test8LivePage")
         self.ui("test9LiveOpenedThrice")
+        self.ui("test10LiveColdStarts")
         self.timings(start)
 
     def timings(self, since):
@@ -414,6 +415,12 @@ class Run:
         # "All sessions"; the window turns ready only with the page's style sheets)
         drawn = any(n == "ui test3WindowPage" and ok for n, ok, _ in self.results)
         self.check("page: its style sheets came", len(css) >= 5 or drawn, f"{len(css)} css of {len(lines)}, drawn {drawn}")
+
+        # back into the hub (11.12): the window lived on hidden — one hello, the start's; none for the way back in
+        open(os.path.join(self.tmp, "requests.log"), "w").close()
+        self.ui("test3bBackIntoTheHubAgain")
+        hellos = [l for l in self.read("requests.log").splitlines() if "/api/app/hello" in l]
+        self.check("back into the hub: no hello, the window was there", len(hellos) == 1, f"{len(hellos)} hellos")
 
         self.sh(["xcrun", "simctl", "terminate", self.udid, BUNDLE])
         h = self.seal("question", "q12", "Ship the tile cache to the CDN?")

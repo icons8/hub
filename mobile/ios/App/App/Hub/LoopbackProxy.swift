@@ -70,9 +70,15 @@ final class LoopbackProxy {
     /// ends — the number of the descriptor it held may be a new listener's by now
     private var gen = 0
 
-    init(client: HubClient, events: Events, wantWeb: Int = 0, wantFiles: Int = 0) throws {
+    /// The page's document and strings kept on the phone (PageStore); nil — none kept.
+    let store: PageStore?
+    /// The kept files this window has asked for already: only the first ask is answered from the phone.
+    private var firstAsk = Set<String>()
+
+    init(client: HubClient, events: Events, wantWeb: Int = 0, wantFiles: Int = 0, store: PageStore? = nil) throws {
         self.client = client
         self.events = events
+        self.store = store
         var b = [UInt8](repeating: 0, count: 32)
         guard SecRandomCopyBytes(kSecRandomDefault, 32, &b) == errSecSuccess else { throw POSIXError(.EIO) }
         secret = b.map { String(format: "%02x", $0) }.joined()
@@ -369,6 +375,23 @@ final class LoopbackProxy {
         if !headers.contains(where: { $0.name.lowercased() == "user-agent" }) {
             headers.append(("User-Agent", HubWindow.userAgentMark))
         }
+        // the page's document and strings (PageStore): the window's first ask of each is answered from the phone at once
+        // and asked of the hub beside; a later one (the page reloading itself) goes to the hub as any request
+        let kept = !files && req.method == "GET" ? PageStore.name(target) : nil
+        let lang = req.header("Accept-Language") ?? ""
+        if let kept, let store, firstAskOf(kept), let e = store.get(kept, lang: lang) {
+            var h = rules.withPolicy(e.headers, port: port, dest: dest)
+            h.append(("Content-Length", String(e.body.count)))
+            h.append(("Connection", req.keepAlive ? "keep-alive" : "close"))
+            try s.write(Http.head(200, "OK", h) + e.body)
+            if isOpen { events?.answered() }
+            DispatchQueue.global(qos: .utility).async { [weak self] in self?.revalidate(kept, target: target, headers: headers, entry: e) }
+            return req.keepAlive
+        }
+        // nothing kept yet: the whole answer, not the WebView's 304, so that there is something to keep
+        if let kept, store?.has(kept) == false {
+            headers.removeAll { ["if-none-match", "if-modified-since"].contains($0.name.lowercased()) }
+        }
         let withBody = req.body != nil || ["POST", "PUT", "PATCH"].contains(req.method)
         let head = client.head(method: req.method, target: target, files: files, headers: headers,
                                bodyLength: withBody ? (req.stream?.length ?? req.body?.count ?? 0) : nil)
@@ -455,6 +478,57 @@ final class LoopbackProxy {
         }
         var h = rules.withPolicy(rules.downstreamHeaders(answer.headers), port: port, dest: dest)
         h.append(("Connection", req.keepAlive ? "keep-alive" : "close"))
+        if let kept, let store, answer.status != 304 {
+            // the document or the strings: whole (a copy for the next start), or the copy goes (a refusal, a sign-in)
+            guard answer.status == 200 else {
+                store.remove(kept)
+                return try pass(answer, body, h, to: s, req: req, keep: &keep)
+            }
+            let data = try body.all(limit: 8 << 20)
+            store.put(kept, headers: rules.downstreamHeaders(answer.headers), body: data, lang: lang)
+            h.append(("Content-Length", String(data.count)))
+            try s.write(Http.head(answer.status, answer.reason, h) + data)
+            keep = body.reusable
+            if isOpen { events?.answered() }
+            return req.keepAlive
+        }
+        return try pass(answer, body, h, to: s, req: req, keep: &keep, stream: stream)
+    }
+
+    /// The window's first ask of a kept file (true once per name).
+    private func firstAskOf(_ name: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return firstAsk.insert(name).inserted
+    }
+
+    /// A file answered from the phone asked of the hub beside: unchanged (304) — kept; another (200) — kept for the next
+    /// start; any other answer — dropped. A phone the hub no longer knows, or a hub whose key changed, is said as for
+    /// any request; no network — the copy stays.
+    private func revalidate(_ name: String, target: String, headers: [Header], entry e: PageStore.Entry) {
+        guard let store, isOpen else { return }
+        var h = headers.filter { !["if-none-match", "if-modified-since"].contains($0.name.lowercased()) }
+        h.append(("If-None-Match", e.etag))
+        do {
+            let (answer, data) = try client.get(target, headers: h, limit: 8 << 20)
+            switch answer.status {
+            case 304: break
+            case 200: store.put(name, headers: rules.downstreamHeaders(answer.headers), body: data, lang: e.lang)
+            default:
+                if answer.status == 403, String(decoding: data.prefix(4096), as: UTF8.self).contains("\"device_revoked\""), isOpen {
+                    events?.revoked()
+                }
+                store.remove(name)
+            }
+        } catch {
+            if (error as? ChannelFailure)?.reason == "key_changed", isOpen { events?.failed("key_changed") }
+        }
+    }
+
+    /// The hub's answer to the WebView as it comes: its head, then its body in chunks.
+    private func pass(_ answer: HttpResponseHead, _ body: BodyReader, _ head: [Header], to s: SocketStream, req: HttpRequest,
+                      keep: inout Bool, stream: Bool = false) throws -> Bool {
+        var h = head
         if !Http.hasBody(answer, method: req.method) {
             h.append(("Content-Length", "0"))
             try s.write(Http.head(answer.status, answer.reason, h))

@@ -35,7 +35,17 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// The app's mark in the User-Agent (§3-8): the page knows it runs in the app (no Web Notifications offered).
     /// "AgentsHubSwitch/1": this window takes the way to the list of hubs from the page (LinkPolicy.hubsLink), so the page offers
     /// "Hubs" in its ☰ menu and the window may drop its own strip (a phone with one hub).
-    static var userAgentMark: String { "AgentsHub/\(appVersion) (iOS) AgentsHubSwitch/1" }
+    /// "AgentsHubCache/1": the window lives on hidden and the hub's store is deleted when it is forgotten, so the page may
+    /// keep its first screen (appcache.js).
+    static var userAgentMark: String { "AgentsHub/\(appVersion) (iOS) AgentsHubSwitch/1" + (keeps ? " AgentsHubCache/1" : "") }
+    /// The windows live on hidden, the page's document is kept, the page may keep its first screen; a debug build's e2e
+    /// of the window as it was before (HUB_E2E_NOTHING_KEPT=1: its loading screen, its hello first) — none of it.
+    static var keeps: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["HUB_E2E_NOTHING_KEPT"] == "1" { return false }
+        #endif
+        return true
+    }
     static let foldWorld = WKContentWorld.world(name: "hub-fold")
     /// An iPhone app on an Apple Silicon Mac: a window the person resizes, no Dynamic Island, no home bar, no keyboard
     /// over the page. The window stays inside the safe area (the title bar's) and the page keeps none of its own: it
@@ -72,13 +82,15 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
 
     /// Each hub its own store of cookies, storage and cache, under an id made of its route: one hub's page never
     /// reads another's, and the same hub finds its cache again.
-    static func store(_ id: String) -> WKWebsiteDataStore {
+    static func store(_ id: String) -> WKWebsiteDataStore { WKWebsiteDataStore(forIdentifier: storeId(id)) }
+
+    /// The id of the hub's store (deleted when the hub is forgotten, HubViewPlugin.drop).
+    static func storeId(_ id: String) -> UUID {
         var h = [UInt8](repeating: 0, count: 16)
         for (i, b) in Array("hub-window|\(id)".utf8).enumerated() { h[i % 16] = h[i % 16] &* 31 &+ b }
         h[6] = (h[6] & 0x0f) | 0x40
         h[8] = (h[8] & 0x3f) | 0x80
-        let u = UUID(uuid: (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8], h[9], h[10], h[11], h[12], h[13], h[14], h[15]))
-        return WKWebsiteDataStore(forIdentifier: u)
+        return UUID(uuid: (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8], h[9], h[10], h[11], h[12], h[13], h[14], h[15]))
     }
 
     override func loadView() {
@@ -190,7 +202,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// Nor, whatever the number of hubs, when the page heads its list with its own switcher that opens the window's menu
     /// (pageSwitches: meta hub-app-switcher "page" and iOS 17.4+, where the page's button has the hubSwitch channel).
     func strip(pageHasHubs: Bool, pageSwitches: Bool) {
-        let gone = pageSwitches || (pageHasHubs && hub.hubs.count <= 1)
+        let gone = pageSwitches || (pageHasHubs && hubs.count <= 1)
         bar.isHidden = gone
         barHeight.constant = gone ? 0 : Self.switcherHeight
     }
@@ -246,8 +258,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// ("switch:<id>", the shell opens it), "Add a hub" for the scanner ("add"). nil when the shell sent no list (an
     /// earlier one): the press leaves for the list of hubs.
     private func hubsMenu() -> UIMenu? {
-        guard !hub.hubs.isEmpty else { return nil }
-        let hubs = hub.hubs.map { h in
+        guard !self.hubs.isEmpty else { return nil }
+        let hubs = self.hubs.map { h in
             UIAction(title: h.name.isEmpty ? h.id : h.name, state: h.id == hub.id ? .on : .off) { [weak self] _ in
                 if h.id != self?.hub.id { self?.close("switch:\(h.id)") }
             }
@@ -313,6 +325,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     #endif
     private(set) var loading: LoadingView!
     var onRetry: ((String) -> Void)?
+    /// The page's process ended while the window was hidden: the plugin ends the window (it is not brought back unseen).
+    var onGone: ((String) -> Void)?
+    /// The phone's hubs for the strip's list: given again each time the shell shows the window.
+    lazy var hubs: [Hub.Entry] = hub.hubs
     var onReady: ((String) -> Void)?
 
     /// The page is there when its own document finished with its styles in (not a page the proxy answered with an
@@ -362,6 +378,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     /// the same step that draws the list); "old" — a page without the mark (a hub of an earlier version): nothing to
     /// wait for; else what the mark says ("wait" — the stream on its way, "off" — it failed and the page tries again).
     static let stateProbe = "(() => { const d = document.querySelector('#conn .dot'); if (!d) return 'old';"
+        + " if (document.documentElement.classList.contains('from-cache')) return 'cached';"
         + " const s = d.dataset.s || 'wait'; return s === 'ok' || s === 'warn' ? 'ok' : s; })()"
 
     /// The loading screen stays until the page shows the hub's state, not only its files; in stateFor — why not.
@@ -370,7 +387,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         web.evaluateJavaScript(Self.stateProbe) { [weak self] v, _ in
             guard let self, self.loading.stage == .state else { return }
             let s = v as? String ?? ""
-            if s == "ok" || s == "old" {
+            // "cached": the hub as last seen, drawn from the page's own store while its stream is on its way (appcache.js)
+            if s == "ok" || s == "old" || s == "cached" {
                 NSLog("HubTiming state %d ms", Int(Date().timeIntervalSince(since) * 1000))
                 self.loading.ready()
                 self.refreshEdge()
@@ -633,18 +651,34 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
     // beside the page's own touches and its scrolling, only while the page has a back to move (else the app's back, alone)
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { pageHasBack }
 
+    /// The person (or the shell) leaves the window: off the screen, and the plugin decides whether it lives on hidden (a
+    /// page that is there: shown again as it was, `shownAgain()`) or ends (`destroy()`).
     func close(_ why: String) {
         guard closedWhy == nil else { return }
         closedWhy = why
         closeFiles()
-        if Self.pageMenus { web?.configuration.userContentController.removeScriptMessageHandler(forName: "hubSwitch", contentWorld: .page) }
-        web?.stopLoading()
-        web?.navigationDelegate = nil
-        web?.uiDelegate = nil
         willMove(toParent: nil)
         view.removeFromSuperview()
         removeFromParent()
         onClosed?(hub.id, why)
+    }
+
+    /// Back on the screen (the plugin added it again): it may be left again.
+    func shownAgain() { closedWhy = nil }
+
+    /// The window ends: off the screen if it was there, nothing of its page runs on.
+    func destroy() {
+        if closedWhy == nil {
+            closedWhy = "ended"
+            closeFiles()
+            willMove(toParent: nil)
+            view.removeFromSuperview()
+            removeFromParent()
+        }
+        if Self.pageMenus { web?.configuration.userContentController.removeScriptMessageHandler(forName: "hubSwitch", contentWorld: .page) }
+        web?.stopLoading()
+        web?.navigationDelegate = nil
+        web?.uiDelegate = nil
     }
 
     private func openExternal(_ url: URL) {
@@ -721,6 +755,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         NSLog("HubWindow page process ended (reachable %d)", reachable ? 1 : 0)
+        if webView === web, view.window == nil, closedWhy != nil {   // a hidden window: it ends, not brought back unseen
+            onGone?(hub.id)
+            return
+        }
         lost.insert(ObjectIdentifier(webView))
         if reachable || hub.direct { bringBack(webView) }
     }

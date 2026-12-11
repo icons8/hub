@@ -450,6 +450,29 @@ final class HubClient {
         if changed { saveCookies(cookies.saved()) }
     }
 
+    /// A GET of the page's own beside its answer from the phone (the kept files asked again, LoopbackProxy): the
+    /// answer's head and body (at most `limit` bytes), on a connection of the pool.
+    func get(_ target: String, headers: [Header], limit: Int) throws -> (HttpResponseHead, Data) {
+        let (u, _) = try take(files: false)
+        var kept = false
+        defer { if !kept { u.close() } }
+        try u.write(head(method: "GET", target: target, files: false, headers: headers, bodyLength: nil))
+        let r = Reader(u)
+        do {
+            let h = try Http.readResponse(r)
+            keep(h, files: false, target: target)
+            let b = try BodyReader(r, head: h, method: "GET")
+            let data = try b.all(limit: limit)
+            if b.reusable {
+                kept = true
+                give(u, files: false)
+            }
+            return (h, data)
+        } catch let e as BadRequest {
+            throw ChannelFailure(reason: "channel", detail: e.description)
+        }
+    }
+
     /// One whole request of the app itself (hello, pairing): its status and body.
     func request(_ method: String, _ target: String, json: Data? = nil) throws -> (Int, Data) {
         // a kept connection: the hello's one carries the window's first requests then

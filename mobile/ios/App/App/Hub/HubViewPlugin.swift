@@ -2,52 +2,124 @@ import Capacitor
 import HubKit
 import Network
 import UIKit
+import WebKit
 
-/// The shell's handle on the hub's window: open(hub) and close(); back come only events — "closed", "failed" (the
-/// channel could not bring the page: its reason) and "revoked" (the hub no longer knows this phone). The bridge lives
-/// only in the shell's own WebView: the hub's window has none. The same contract as the Android plugin.
+/// The shell's handle on the hubs' windows: open(hub), close() and drop(hub); back come only events — "closed",
+/// "failed" (the channel could not bring the page: its reason) and "revoked" (the hub no longer knows this phone). The
+/// bridge lives only in the shell's own WebView: the hub's windows have none. The same contract as the Android plugin.
+///
+/// A window whose page is there lives on hidden when the person leaves it (Live): opened again — from the list, the
+/// strip's menu, a push — it is shown as it was, with no hello and no loading. At most `live` windows live; the one shown
+/// longest ago goes first, all hidden ones go when iOS warns of memory or takes their page's process.
 ///
 /// A paired hub comes as {id: route, name, channel: {s, k}, ports: {web, files}}. A debug build also takes
 /// channel.dial ("127.0.0.1:<port>", a local stand) and a plain loopback hub {id, name, web, files} without a channel.
 @objc(HubViewPlugin)
-public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
+public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "HubViewPlugin"
     public let jsName = "HubView"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "close", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "drop", returnType: CAPPluginReturnPromise),
     ]
 
-    private var window: HubWindow?
-    private var proxy: LoopbackProxy?
-    private var openRoute: String?
+    /// One hub's window and what serves it; `sig` — what it was opened with (another channel or address: opened anew).
+    /// Its proxy's events come here (`LoopbackProxy.Events`), for this window only. All on the main thread.
+    final class Live: LoopbackProxy.Events {
+        let window: HubWindow
+        var proxy: LoopbackProxy?
+        let client: HubClient?
+        let sig: String
+        var pending: CAPPluginCall?
+        var retry: (() -> Void)?
+        var brought = 0
+        weak var plugin: HubViewPlugin?
+        var id: String { window.hub.id }
+        var ready: Bool { window.loading.stage == .ready }
+
+        init(window: HubWindow, proxy: LoopbackProxy?, client: HubClient?, sig: String, plugin: HubViewPlugin) {
+            self.window = window
+            self.proxy = proxy
+            self.client = client
+            self.sig = sig
+            self.plugin = plugin
+        }
+
+        // the page's own document could not come: a changed key is the list's to say (the window ends); the rest — no
+        // network, no hub, a broken channel — the window's loading screen says, with "Try again"
+        func failed(_ reason: String) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let p = self.plugin, p.isLive(self) else { return }
+                if reason == "key_changed" { return p.failed(reason, route: self.id) }
+                self.window.loading.failed(reason)
+            }
+        }
+
+        func revoked() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let p = self.plugin else { return }
+                p.revoked(route: self.id)
+            }
+        }
+
+        func answered() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let p = self.plugin, p.isLive(self) else { return }
+                self.brought += 1
+                self.window.loading.progress(self.brought)
+            }
+        }
+
+        func lost(_ proxy: LoopbackProxy) { plugin?.lost(proxy) }
+    }
+
+    /// by id; `order` — the ids in the order they were shown (the last shown last)
+    private var live: [String: Live] = [:]
+    private var order: [String] = []
+    private var shown: Live?
+
+    fileprivate func isLive(_ e: Live) -> Bool { live[e.id] === e }
+
+    /// Windows alive at once (the one shown and two hidden): each hub's page has a web content process of its own,
+    /// some 80–150 MB with a long feed; three keep the app well inside an iPhone's limit while switching between the two
+    /// or three hubs a person works with is instant.
+    static let liveMost = 3
 
     override public func load() {
         let c = NotificationCenter.default
         c.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
             #if DEBUG
             if ProcessInfo.processInfo.environment["HUB_E2E_TAKE_LISTENERS"] == "1" {
-                self?.proxy?.takeListenersForTest()
+                self.shown?.proxy?.takeListenersForTest()
                 return
             }
             #endif
-            self?.proxy?.suspend()
-            self?.window?.unreachable()   // a page that dies now waits for the listeners (HubWindow.revive)
+            for e in self.live.values {
+                e.proxy?.suspend()
+                e.window.unreachable()   // a page that dies now waits for the listeners (HubWindow.revive)
+            }
             #if DEBUG
-            if ProcessInfo.processInfo.environment["HUB_E2E_STEAL_PORTS"] == "1" { self?.proxy?.stealWebPortForTest() }
-            if let dir = ProcessInfo.processInfo.environment["HUB_E2E_KILL_PAGE"] { self?.endPageForTest(dir) }
+            if ProcessInfo.processInfo.environment["HUB_E2E_STEAL_PORTS"] == "1" { self.shown?.proxy?.stealWebPortForTest() }
+            if let dir = ProcessInfo.processInfo.environment["HUB_E2E_KILL_PAGE"] { self.endPageForTest(dir) }
             #endif
         }
         c.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, let p = self.proxy, self.window != nil else {
-                NSLog("HubProxy foreground: no window open")
-                return
+            guard let self else { return }
+            if self.live.isEmpty { NSLog("HubProxy foreground: no window open") }
+            for e in Array(self.live.values) {
+                guard let p = e.proxy else { continue }
+                if !p.resume() { self.lost(p); continue }   // its ports taken meanwhile: the window's origin is someone else's now
+                e.window.revive()   // a page whose process iOS took meanwhile comes back now that its ports listen
+                // back from the background: the phone may have left home or come back — both ways start over
+                e.client?.reset()
+                self.reroute(e)
             }
-            if !p.resume() { return self.lost(p) }   // its ports taken meanwhile: the window's origin is someone else's now
-            self.window?.revive()   // a page whose process iOS took meanwhile comes back now that its ports listen
-            // back from the background: the phone may have left home or come back — both ways start over
-            self.client?.reset()
-            self.reroute()
+        }
+        // iOS is short of memory: the hidden windows go (each has a web content process of its own), the shown one stays
+        c.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.trim(keep: 1)
         }
         // the phone's network (hub spec d3212826 §5.5): Wi-Fi or cable there or not, another one — the ways start over
         net.pathUpdateHandler = { [weak self] path in
@@ -59,12 +131,15 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
                 self.netSig = sig
                 self.localLock.lock(); self.local = on; self.localLock.unlock()
                 if !first {
-                    self.client?.reset()
-                    self.reroute()
+                    for e in self.live.values {
+                        e.client?.reset()
+                        self.reroute(e)
+                    }
                 }
             }
         }
         net.start(queue: DispatchQueue(label: "hub-net"))
+        DispatchQueue.main.async { [weak self] in self?.wipeLeft() }   // a store an earlier forgetting could not delete
     }
 
     #if DEBUG
@@ -73,7 +148,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
     /// WebKit's own test door, and leaves the mark `web-killed` in the folder when it is done
     private func endPageForTest(_ dir: String) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            guard let w = self?.window?.web else { return }
+            guard let w = self?.shown?.window.web else { return }
             for name in ["_killWebContentProcess", "_killWebContentProcessAndResetState"] {
                 let sel = NSSelectorFromString(name)
                 if w.responds(to: sel) {
@@ -93,14 +168,14 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
     private var netSig = ""
     private var local = false
     private let localLock = NSLock()
-    private var client: HubClient?
 
     private var onLocalNetwork: Bool { localLock.lock(); defer { localLock.unlock() }; return local }
 
     /// the page's stream to the way the proxy takes now, with no break (the page's window.__hubReroute)
-    private func reroute() {
+    private func reroute(_ e: Live) {
         DispatchQueue.main.async { [weak self] in
-            self?.window?.web?.evaluateJavaScript("window.__hubReroute && window.__hubReroute()", completionHandler: nil)
+            guard let self, self.isLive(e) else { return }
+            e.window.web?.evaluateJavaScript("window.__hubReroute && window.__hubReroute()", completionHandler: nil)
         }
     }
 
@@ -108,7 +183,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
     private func pathChanged(_ route: String, _ c: HubClient, files: Bool) {
         notifyListeners("path", data: ["id": route, "web": c.web.way.rawValue, "files": c.filesWay.way.rawValue,
                                        "allowed": !c.localNetworkDenied])
-        if !files && c.web.way == .direct { reroute() }
+        if !files && c.web.way == .direct { DispatchQueue.main.async { [weak self] in self?.live[route].map { self?.reroute($0) } } }
     }
 
     static var debug: Bool {
@@ -120,11 +195,21 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
     }
 
     @objc func open(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in self?.openNow(call) }
+    }
+
+    private func openNow(_ call: CAPPluginCall) {
         guard let id = call.getString("id"), !id.isEmpty else { return call.reject("bad hub", "bad_hub") }
         let name = call.getString("name") ?? ""
-        if let ch = call.getObject("channel") { return openChannel(call, route: id, name: name, ch: ch) }
+        let ch = call.getObject("channel")
+        let address = call.getString("address")
+        let sig = ch.map { "c \($0["s"] as? String ?? "") \($0["k"] as? String ?? "") \($0["dial"] as? String ?? "")" }
+            ?? address.map { "a \($0)" } ?? "l \(call.getString("web") ?? "") \(call.getString("files") ?? "")"
+        // its window alive (hidden, or this one): shown as it was, at the place asked
+        if again(call, id: id, sig: sig) { return }
+        if let ch { return openChannel(call, route: id, name: name, ch: ch, sig: sig) }
         // a hub by its own address: its page in the window as a browser would load it, no hello, no key, no proxy
-        if let address = call.getString("address") { return openAddress(call, id: id, name: name, address: address) }
+        if let address { return openAddress(call, id: id, name: name, address: address, sig: sig) }
         // without a channel: only a debug build, only this phone's loopback
         let web = call.getString("web")
         let files = call.getString("files")
@@ -133,16 +218,33 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
             return call.reject("bad hub", "bad_hub")
         }
         show(call, HubWindow.Hub(id: id, name: name, web: web!, files: files, launchSecret: nil, to: call.getString("to")),
-             proxy: nil)
+             proxy: nil, client: nil, sig: sig)
+    }
+
+    /// A live window of this hub opened the same way: on the screen at once. -> false when there is none.
+    private func again(_ call: CAPPluginCall, id: String, sig: String) -> Bool {
+        guard let e = live[id], e.sig == sig, e.ready, let host = bridge?.viewController else { return false }
+        bringUp(e, in: host, hubs: hubsOf(call))
+        if let to = call.getString("to") { e.window.go(to) }
+        Pushes.clearHub(id)
+        call.resolve(answer(e, updateApp: false))
+        return true
+    }
+
+    private func answer(_ e: Live, updateApp: Bool) -> [String: Any] {
+        var a: [String: Any] = ["id": e.id, "web": e.window.hub.web, "updateApp": updateApp]
+        if let p = e.proxy { a["ports"] = ["web": p.webPort, "files": p.filesPort] }
+        return a
     }
 
     /// http(s) and a host, nothing else of a link's (no user, no path): the origin the window loads.
-    private func openAddress(_ call: CAPPluginCall, id: String, name: String, address: String) {
+    private func openAddress(_ call: CAPPluginCall, id: String, name: String, address: String, sig: String) {
         guard let c = URLComponents(string: address), let scheme = c.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = c.host, !host.isEmpty, c.user == nil, c.password == nil, c.path.isEmpty || c.path == "/",
               c.query == nil, c.fragment == nil else { return call.reject("bad hub", "bad_hub") }
         let web = "\(scheme)://\(host.contains(":") ? "[\(host)]" : host)\(c.port.map { ":\($0)" } ?? "")"
-        show(call, HubWindow.Hub(id: id, name: name, web: web, files: nil, launchSecret: nil, to: nil, direct: true), proxy: nil)
+        show(call, HubWindow.Hub(id: id, name: name, web: web, files: nil, launchSecret: nil, to: nil, direct: true),
+             proxy: nil, client: nil, sig: sig)
     }
 
     static func dialPort(_ v: String?) -> Int?? {
@@ -152,31 +254,14 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
         return .some(p)
     }
 
-    private func openChannel(_ call: CAPPluginCall, route: String, name: String, ch: JSObject) {
-        // this hub's page already open (a push's tap, a link): it goes to the place, its proxy and page stay
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            if let w = self.window, w.hub.id == route, let p = self.proxy, w.loading.stage == .ready {
-                if let to = call.getString("to") { w.go(to) }
-                Pushes.clearHub(route)
-                return call.resolve(["id": route, "web": w.hub.web, "updateApp": false,
-                                     "ports": ["web": p.webPort, "files": p.filesPort]])
-            }
-            self.openChannelAnew(call, route: route, name: name, ch: ch)
-        }
-    }
-
-    private func openChannelAnew(_ call: CAPPluginCall, route: String, name: String, ch: JSObject) {
+    private func openChannel(_ call: CAPPluginCall, route: String, name: String, ch: JSObject, sig: String) {
         guard let dial = Self.dialPort(ch["dial"] as? String) else { return call.reject("bad dial", "bad_hub") }
         guard let channel = try? Channel(route: route, s: ch["s"] as? String ?? "", pin: ch["k"] as? String ?? "",
                                          dialPort: dial) else {
             return call.reject("bad channel", "bad_hub")
         }
         let ports = call.getObject("ports")
-        if window?.hub.id == route, let old = proxy {   // its own ports again: the old proxy lets them go first
-            old.stop()
-            proxy = nil
-        }
+        if let old = live[route] { end(old, "replaced") }   // its own ports again: the old proxy lets them go first
         let client = Self.client(channel)
         // the hub's two ways: the direct port at home its last hello named, until hello says again
         client.learned(Direct.read(Vault.get(route, "direct")))
@@ -185,26 +270,45 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
             guard let self, let client else { return }
             self.pathChanged(route, client, files: files)
         }
-        self.client = client
         // the proxy and the window at once — the person sees the hub's name and "Connecting…" — then the hub's hello:
         // a hub too old, a phone unpaired, a changed key go back to the list; no network or no hub — the window says
-        // so with "Try again"; an app below mobile_min opens the hub and is told to update
+        // so with "Try again"; an app below mobile_min opens the hub and is told to update. A hub whose page the phone
+        // keeps (PageStore) starts its page at once, its hello beside: its refusals close the window all the same
+        let store = HubWindow.keeps ? PageStore.of(route: route) : nil
         let p: LoopbackProxy
         do {
-            p = try LoopbackProxy(client: client, events: self, wantWeb: ports?["web"] as? Int ?? 0,
-                                  wantFiles: ports?["files"] as? Int ?? 0)
+            // its events go to its window's Live, set right below (the proxy does not call before its first request)
+            p = try LoopbackProxy(client: client, events: Self.placeholder, wantWeb: ports?["web"] as? Int ?? 0,
+                                  wantFiles: ports?["files"] as? Int ?? 0, store: store)
         } catch {
             return call.reject("proxy: \(error)", "channel")
         }
-        p.start()
         let hub = HubWindow.Hub(id: route, name: name, web: p.rules.localWeb, files: p.rules.localFiles,
                                 launchSecret: p.secret, to: call.getString("to"))
-        show(call, hub, proxy: p) { [weak self] in self?.hello(call, client: client, hub: hub, proxy: p) }
+        let beside = store.map { $0.has("doc") && $0.has("i18n") } ?? false
+        show(call, hub, proxy: p, client: client, sig: sig) { [weak self] e in
+            p.events = e
+            p.start()
+            self?.hello(call, e, beside: beside)
+        }
+    }
+
+    /// The events of a proxy before its window's Live holds them: none come (the proxy is not started yet).
+    private static let placeholder = Placeholder()
+    private final class Placeholder: LoopbackProxy.Events {
+        func failed(_ reason: String) {}
+        func revoked() {}
+        func answered() {}
+        func lost(_ proxy: LoopbackProxy) {}
     }
 
     /// Asks the hub's hello (again after "Try again"), then loads its page — or says why not. On the main thread.
-    private func hello(_ call: CAPPluginCall, client: HubClient, hub: HubWindow.Hub, proxy p: LoopbackProxy) {
-        retry = nil
+    /// `beside`: the page is started at once (the phone keeps its document) and the hello only says no, or that the app
+    /// is old.
+    private func hello(_ call: CAPPluginCall, _ e: Live, beside: Bool) {
+        guard let client = e.client else { return }
+        e.retry = nil
+        if beside { begin(call, e, updateApp: false) }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let answer: Hello.Answer
             do {
@@ -214,7 +318,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
                 if case .ok = answer {   // where the hub listens at home now — kept for a start without the internet
                     let d = Direct.of(hello: body)
                     client.learned(d)
-                    _ = Vault.put(hub.id, "direct", d?.json ?? Data())
+                    _ = Vault.put(e.id, "direct", d?.json ?? Data())
                 }
                 #if DEBUG
                 NSLog("HubTiming hello %d ms", Int(Date().timeIntervalSince(t0) * 1000))
@@ -224,57 +328,59 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
                 return DispatchQueue.main.async {
                     guard let self else { return }
                     if reason == "key_changed" {   // the list says it (the call answered first: its closing says "closed")
-                        self.answer(call) { $0.reject(reason, reason) }
-                        return self.failed(reason, route: hub.id)
+                        self.answer(call, e) { $0.reject(reason, reason) }
+                        return self.failed(reason, route: e.id)
                     }
-                    guard let w = self.window, w.hub.id == hub.id else { return }
-                    w.loading.failed(reason)
-                    self.retry = { [weak self] in
-                        w.loading.connecting()
-                        self?.hello(call, client: client, hub: hub, proxy: p)
+                    guard !beside, self.isLive(e) else { return }   // the page on its way from the phone shows the channel's state
+                    e.window.loading.failed(reason)
+                    e.retry = { [weak self] in
+                        e.window.loading.connecting()
+                        self?.hello(call, e, beside: false)
                     }
                 }
             }
-            if case .ok = answer { client.warm(files: false, count: 3) }   // the page's first requests find them ready
+            if case .ok = answer, !beside { client.warm(files: false, count: 3) }   // the page's first requests find them ready
             DispatchQueue.main.async {
                 guard let self else { return }
                 switch answer {
                 case .hubTooOld:
-                    self.answer(call) { $0.reject("hub_old", "hub_old") }   // the list says it
-                    if self.window?.hub.id == hub.id { self.quietly { self.window?.close("hub_old") } }
+                    self.answer(call, e) { $0.reject("hub_old", "hub_old") }   // the list says it
+                    guard self.isLive(e) else { return }
+                    self.end(e, "hub_old", notify: self.shown === e)
+                    // the page had started from the phone: the call was answered, the list learns it this way
+                    if beside { self.failed("hub_old", route: e.id) }
                 case .revoked:
-                    self.answer(call) { $0.reject("revoked", "revoked") }
-                    self.revoked(route: hub.id)
+                    self.answer(call, e) { $0.reject("revoked", "revoked") }
+                    self.revoked(route: e.id)
                 case .ok(_, _, let updateApp):
-                    guard let w = self.window, w.hub.id == hub.id else { return }
-                    self.startPage(w)
-                    self.retry = { [weak self] in self?.startPage(w) }
-                    if updateApp { Toast.show(NSLocalizedString("update_app", tableName: "HubStrings", comment: ""), in: w.view) }
-                    self.answer(call) {
-                        $0.resolve(["id": hub.id, "web": hub.web, "updateApp": updateApp,
-                                    "ports": ["web": p.webPort, "files": p.filesPort]])
-                    }
+                    guard self.isLive(e) else { return }
+                    if !beside { self.begin(call, e, updateApp: updateApp) }
+                    if updateApp { Toast.show(NSLocalizedString("update_app", tableName: "HubStrings", comment: ""), in: e.window.view) }
                 }
             }
         }
     }
 
-    private func startPage(_ w: HubWindow) {
-        brought = 0
-        w.start(expected: UserDefaults.standard.integer(forKey: "hub.pages.\(w.hub.id)"))
+    /// The page starts: the open call is answered (its ports — the same origins next time, the WebView's cache stays).
+    private func begin(_ call: CAPPluginCall, _ e: Live, updateApp: Bool) {
+        startPage(e)
+        e.retry = { [weak self] in self?.startPage(e) }
+        answer(call, e) { $0.resolve(self.answer(e, updateApp: updateApp)) }
+    }
+
+    private func startPage(_ e: Live) {
+        e.brought = 0
+        e.window.start(expected: UserDefaults.standard.integer(forKey: "hub.pages.\(e.id)"))
     }
 
     // ---- the open call: answered once — when the page starts, or with why not (the window closed first: "closed").
     // All on the main thread.
 
-    private var pending: CAPPluginCall?
-    private var retry: (() -> Void)?
-    private var brought = 0
     private var quiet = false
 
-    private func answer(_ call: CAPPluginCall, _ how: (CAPPluginCall) -> Void) {
-        guard pending === call else { return }
-        pending = nil
+    private func answer(_ call: CAPPluginCall, _ e: Live, _ how: (CAPPluginCall) -> Void) {
+        guard e.pending === call else { return }
+        e.pending = nil
         how(call)
     }
 
@@ -292,102 +398,172 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin, LoopbackProxy.Events {
                          saveCookies: { Vault.put(route, "cookies", $0) })
     }
 
+    private func hubsOf(_ call: CAPPluginCall) -> [HubWindow.Hub.Entry] {
+        (call.getArray("hubs", JSObject.self) ?? []).prefix(50).compactMap { o in
+            guard let id = o["id"] as? String, !id.isEmpty else { return nil }
+            return HubWindow.Hub.Entry(id: id, name: String((o["name"] as? String ?? "").prefix(80)))
+        }
+    }
+
     /// The window on the screen with its loading screen; then — a channel's hub: its hello (`then`), the call answered
-    /// when the page starts; a plain loopback hub (a debug build): its page at once.
-    private func show(_ call: CAPPluginCall, _ hub: HubWindow.Hub, proxy p: LoopbackProxy?, then: (() -> Void)? = nil) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let host = self.bridge?.viewController else {
-                p?.stop()
-                return call.reject("no window", "no_window")
-            }
-            self.window?.close("replaced")
-            self.proxy = p
-            self.openRoute = hub.id
-            Pushes.clearHub(hub.id)   // its banners are no news once it is open
-            var shown = hub
-            shown.hubs = (call.getArray("hubs", JSObject.self) ?? []).prefix(50).compactMap { o in
-                guard let id = o["id"] as? String, !id.isEmpty else { return nil }
-                return HubWindow.Hub.Entry(id: id, name: String((o["name"] as? String ?? "").prefix(80)))
-            }
-            let w = HubWindow(hub: shown)
-            w.onClosed = { [weak self] id, why in self?.closed(id, why) }
-            w.onRetry = { [weak self] _ in self?.retry?() }
-            w.onReady = { [weak self] id in
-                guard let self else { return }
-                UserDefaults.standard.set(self.brought, forKey: "hub.pages.\(id)")
-            }
-            self.window = w
+    /// when the page starts; a plain loopback hub (a debug build) and a hub by address: its page at once.
+    private func show(_ call: CAPPluginCall, _ hub: HubWindow.Hub, proxy p: LoopbackProxy?, client: HubClient?, sig: String,
+                      then: ((Live) -> Void)? = nil) {
+        guard let host = bridge?.viewController else {
+            p?.stop()
+            return call.reject("no window", "no_window")
+        }
+        if let old = live[hub.id] { end(old, "replaced") }
+        Pushes.clearHub(hub.id)   // its banners are no news once it is open
+        var made = hub
+        made.hubs = hubsOf(call)
+        let w = HubWindow(hub: made)
+        let e = Live(window: w, proxy: p, client: client, sig: sig, plugin: self)
+        w.onClosed = { [weak self] id, why in self?.closed(id, why) }
+        w.onRetry = { [weak self] id in self?.live[id]?.retry?() }
+        w.onGone = { [weak self] id in self?.gone(id) }
+        w.onReady = { [weak self] id in
+            guard let e = self?.live[id] else { return }
+            UserDefaults.standard.set(e.brought, forKey: "hub.pages.\(id)")
+        }
+        live[hub.id] = e
+        bringUp(e, in: host, hubs: nil)
+        guard let then else {
+            startPage(e)
+            e.retry = { [weak self] in self?.startPage(e) }
+            return call.resolve(["id": hub.id, "web": hub.web, "updateApp": false])
+        }
+        e.pending = call
+        then(e)
+    }
+
+    /// `e` on the screen, the last one shown: the window that was there leaves for good or hidden (its page there).
+    private func bringUp(_ e: Live, in host: UIViewController, hubs: [HubWindow.Hub.Entry]?) {
+        if let was = shown, was !== e { quietly { was.window.close("replaced") } }
+        if let hubs { e.window.hubs = hubs }
+        order.removeAll { $0 == e.id }
+        order.append(e.id)
+        shown = e
+        let w = e.window
+        if w.parent == nil {
             host.addChild(w)
             w.view.frame = host.view.bounds
             w.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             host.view.addSubview(w.view)
             w.didMove(toParent: host)
-            guard let then else {
-                self.startPage(w)
-                self.retry = { [weak self] in self?.startPage(w) }
-                return call.resolve(["id": hub.id, "web": hub.web, "updateApp": false])
-            }
-            self.pending = call
-            then()
+        }
+        w.shownAgain()
+        trim(keep: Self.liveMost)
+    }
+
+    /// At most `keep` windows: the ones shown longest ago end first (never the one on the screen).
+    private func trim(keep: Int) {
+        for id in order where live.count > keep {
+            guard let e = live[id], e !== shown else { continue }
+            end(e, "memory")
         }
     }
 
+    /// The shell leaves the window on the screen (no id), or ends one hub's window for good ({id, drop: true}: its
+    /// channel failed, the hub no longer knows this phone).
     @objc func close(_ call: CAPPluginCall) {
         DispatchQueue.main.async { [weak self] in
-            self?.window?.close("shell")
+            guard let self else { return }
+            let id = call.getString("id")
+            let e = id.flatMap { self.live[$0] } ?? (id == nil ? self.shown : nil)
+            if let e {
+                if call.getBool("drop") == true { self.end(e, "shell", notify: self.shown === e) }
+                else if self.shown === e { e.window.close("shell") }
+            }
             call.resolve()
         }
     }
 
+    /// The hub is forgotten on this phone (unpaired here, or by the hub): its window ends and its store goes — cookies,
+    /// storage (the page's kept first screen, appcache.js), cache — with the page's kept document and strings.
+    @objc func drop(_ call: CAPPluginCall) {
+        guard let id = call.getString("id"), !id.isEmpty else { return call.reject("bad hub", "bad_hub") }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if let e = self.live[id] { self.end(e, "forgotten", notify: self.shown === e) }
+            PageStore.forget(route: id)
+            self.wipe(id) { call.resolve() }
+        }
+    }
+
+    private static let wipeKey = "hub.wipe"
+
+    /// The hub's WebView store deleted; one still held (its web view not gone yet) is tried again at the next start.
+    private func wipe(_ id: String, done: @escaping () -> Void = {}) {
+        var left = Set(UserDefaults.standard.stringArray(forKey: Self.wipeKey) ?? [])
+        left.insert(id)
+        UserDefaults.standard.set(Array(left), forKey: Self.wipeKey)
+        WKWebsiteDataStore.remove(forIdentifier: HubWindow.storeId(id)) { error in
+            DispatchQueue.main.async {
+                if error == nil {
+                    var now = Set(UserDefaults.standard.stringArray(forKey: Self.wipeKey) ?? [])
+                    now.remove(id)
+                    UserDefaults.standard.set(Array(now), forKey: Self.wipeKey)
+                } else {
+                    NSLog("HubWindow store not deleted yet: %@", String(describing: error))
+                }
+                done()
+            }
+        }
+    }
+
+    private func wipeLeft() {
+        for id in UserDefaults.standard.stringArray(forKey: Self.wipeKey) ?? [] where live[id] == nil { wipe(id) }
+    }
+
+    /// The window left the screen (HubWindow.close): it lives on hidden when its page is there, else it ends.
     private func closed(_ id: String, _ why: String) {
-        if window?.hub.id == id {
-            window = nil
-            retry = nil
-            proxy?.stop()   // a new launch secret on the next open
-            proxy = nil
-            client = nil
-            openRoute = nil
-            if let c = pending { answer(c) { $0.reject("closed", "closed") } }   // closed before its page came
+        if let e = live[id] {
+            if shown === e { shown = nil }
+            if !e.ready || !HubWindow.keeps || !(Self.keep.contains(why) || why.hasPrefix("switch:")) { end(e, why) }
         }
         if !quiet { notifyListeners("closed", data: ["id": id, "why": why]) }
     }
 
-    // LoopbackProxy.Events — of the open window's hub (from the proxy's threads). The page's own document could not
-    // come: a changed key is the list's to say (the window closes); the rest — no network, no hub, a broken channel —
-    // the window's loading screen says, with "Try again"
-    func failed(_ reason: String) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let r = self.openRoute else { return }
-            if reason == "key_changed" { return self.failed(reason, route: r) }
-            self.window?.loading.failed(reason)
-        }
+    /// Why a window left that keeps it alive hidden: the edge swipe, the strip, "Add a hub", another hub over it.
+    private static let keep: Set<String> = ["back", "switch", "add", "shell", "replaced"]
+
+    /// A hidden window's page process is gone: it ends (the next open loads it anew).
+    private func gone(_ id: String) {
+        guard let e = live[id] else { return }
+        end(e, "gone")
     }
 
-    func revoked() { if let r = openRoute { revoked(route: r) } }
+    /// A window ends for good: off the screen, its page stopped, its proxy gone, its open call answered "closed".
+    private func end(_ e: Live, _ why: String, notify: Bool = false) {
+        if live[e.id] === e {
+            live[e.id] = nil
+            order.removeAll { $0 == e.id }
+        }
+        if shown === e { shown = nil }
+        e.retry = nil
+        e.window.destroy()
+        e.proxy?.stop()   // a new launch secret on the next open
+        e.proxy = nil
+        if let c = e.pending { answer(c, e) { $0.reject("closed", "closed") } }   // ended before its page came
+        if notify && !quiet { notifyListeners("closed", data: ["id": e.id, "why": why]) }
+    }
 
     /// A listener lost and its port not had again (iOS took it in the background, another app holds it now): the
     /// window's origin and its cookie are no longer this proxy's. The page and Files stop at once (no request of theirs
-    /// goes to whoever listens there), the proxy closes, and the shell opens the hub anew — a new proxy listening on
-    /// both its ports first, then a window with a new launch secret (the audit, 08.12).
+    /// goes to whoever listens there), the proxy closes; the window on the screen is opened anew by the shell — a new
+    /// proxy listening on both its ports first, then a window with a new launch secret (the audit, 08.12); a hidden one
+    /// simply ends.
     func lost(_ p: LoopbackProxy) {
         DispatchQueue.main.async { [weak self] in
-            // once, and only for the open window's own proxy: both listeners may be lost at once, and a proxy closed
-            // for another hub's window may still report from its thread
-            guard let self, p === self.proxy, let r = self.openRoute else { return }
+            // once, and only for a live window's own proxy: both listeners may be lost at once, and a proxy closed for
+            // a window that ended may still report from its thread
+            guard let self, let e = self.live.values.first(where: { $0.proxy === p }) else { return }
             NSLog("HubProxy lost: the window stops, the hub opens anew")
-            self.window?.halt()
-            self.retry = nil
-            self.proxy?.stop()
-            self.proxy = nil
-            self.failed("lost", route: r)
-        }
-    }
-
-    func answered() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.brought += 1
-            self.window?.loading.progress(self.brought)
+            let wasShown = self.shown === e
+            e.window.halt()
+            self.end(e, "lost")
+            if wasShown { self.failed("lost", route: e.id) }
         }
     }
 

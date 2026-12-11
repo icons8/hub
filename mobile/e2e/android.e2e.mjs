@@ -279,10 +279,29 @@ test("a stream the network dropped without a word: the page says so, reconnects 
   }
 });
 
-// the hub's window on the screen: its page's address among the app's WebViews (none — the list alone)
+// the hub's window on the screen: its page's address among the app's WebViews (none — the list alone). A window left
+// for the list lives on hidden (its page is still among them): only a visible page counts
 async function windowPage() {
   const t = await (await fetch(`http://127.0.0.1:${devtools}/json`, { signal: AbortSignal.timeout(5000) })).json();
-  return t.map((x) => x.url).find((u) => u.startsWith("http://127.0.0.1:")) || "";
+  for (const u of t.filter((x) => x.type === "page").map((x) => x.url).filter((u) => u.startsWith("http://127.0.0.1:"))) {
+    const port = u.split(":")[2].replace(/\D.*$/, "");
+    if (await cdp(`127.0.0.1:${port}`, "document.visibilityState", 3000).catch(() => "") === "visible") return u;
+  }
+  return "";
+}
+
+// the hub's window ends for good (as when its channel fails): its next open is a new window — hello, loading screen
+const fresh = () => cdp("localhost", `Capacitor.Plugins.HubView.close({ id: "${ROUTE}", drop: true }).then(() => 1)`);
+// a debug build's window as before anything was kept: no kept document, no first screen of the page's own
+const sh = (cmd) => adb("shell", "run-as", PKG, "sh", "-c", `'${cmd}'`);
+async function nothingKept(run) {
+  sh("touch files/e2e-nothing-kept");
+  try {
+    await fresh();
+    await run();
+  } finally {
+    sh("rm -f files/e2e-nothing-kept");
+  }
 }
 
 test("started again with one hub paired, the app opens it by itself; back — the list", { skip, timeout: 120000 }, async () => {
@@ -323,6 +342,7 @@ test("the hub's window: no bridge, the page whole over mutual TLS, the launch se
 // the WebView's idle connections still reaches the closed window's proxy
 test("opened again: the same origin, the page's files from the cache", { skip, timeout: 120000 }, async () => {
   assert.ok(windowPort, "the window's test ran first");
+  await fresh();   // a new window, not the one kept alive
   await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
   const port = await until("the window", async () => {
     const t = await (await fetch(`http://127.0.0.1:${devtools}/json`)).json();
@@ -341,11 +361,67 @@ test("opened again: the same origin, the page's files from the cache", { skip, t
   await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
 });
 
+// a tester on a slow network (11.12): back in the list and into the hub again — or to another hub and back — went
+// "Connecting…", "Loading the hub…" every time: the window was destroyed with its page. Now it lives on hidden: the same
+// page comes back as it was (a mark set on it is still there), with no hello and no load
+test("back to the list and into the hub again: the same page, not loaded again", { skip, timeout: 120000 }, async () => {
+  await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+  const port = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""));
+  await until("the page live", () => cdp(`127.0.0.1:${port}`, "['ok', 'warn'].includes(document.querySelector('#conn .dot')?.dataset.s)"));
+  const born = await cdp(`127.0.0.1:${port}`, "(window.__stay = 7, performance.timeOrigin)");
+  await cdp("localhost", "Capacitor.Plugins.HubView.close().then(() => 1)");   // the list, as the back gesture leaves
+  await until("the window off the screen", async () => !(await windowPage()));
+  const hellos = () => fs.readFileSync(path.join(tmp, "requests.log"), "utf8").split("\n").filter((l) => l.includes("/api/app/hello")).length;
+  const before = hellos();
+  const t0 = Date.now();
+  await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+  await until("the window again", windowPage, 10000, );
+  const took = Date.now() - t0;
+  const page = await cdp(`127.0.0.1:${port}`, "({ stay: window.__stay, born: performance.timeOrigin, seen: document.visibilityState })");
+  console.log(`HUBE2E back into the hub: ${took} ms`);
+  assert.deepEqual(page, { stay: 7, born, seen: "visible" }, "the page as it was, not loaded again");
+  assert.equal(hellos(), before, "no hello: the window was there");
+  assert.ok(!/Loading the hub|Connecting|Getting the hub/.test(screen()), "no loading screen");
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
+});
+
+// the same tester: every start of the app waited for the hub before showing anything. Now the app answers the page's
+// document and strings from the phone and the page draws the hub as it was last seen — with the hub out of reach too —
+// saying it is connecting; the hub back, the live state replaces it
+test("started again with the hub out of reach: the hub as last seen, then live once it answers", { skip, timeout: 180000 }, async () => {
+  await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+  const port = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""));
+  await until("the page live", () => cdp(`127.0.0.1:${port}`, "['ok', 'warn'].includes(document.querySelector('#conn .dot')?.dataset.s)"));
+  const title = await cdp(`127.0.0.1:${port}`, "document.title");
+  adb("shell", "input", "keyevent", "KEYCODE_HOME");   // hidden: the page writes down what it shows
+  await sleep(6000);                                    // (the WebView's storage reaches the disk a few seconds after)
+  adb("reverse", "--remove", `tcp:${hubPort}`);         // the hub out of reach
+  try {
+    const t0 = Date.now();
+    await relaunch();   // the last hub opens by itself
+    const p2 = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""), 30000);
+    const kept = await until("the kept hub on the screen", () => cdp(`127.0.0.1:${p2}`,
+      "document.documentElement.classList.contains('from-cache') && ({ title: document.title, rows: document.querySelectorAll('[data-session], .srow, .feed [data-key]').length, s: document.querySelector('#conn .dot')?.dataset.s })"), 30000);
+    console.log(`HUBE2E first screen with no hub: ${Date.now() - t0} ms`);
+    assert.equal(kept.title, title);
+    assert.ok(kept.rows > 0, `the list as it was: ${JSON.stringify(kept)}`);
+    assert.notEqual(kept.s, "ok", "not said to be live");
+    await until("the loading screen gone", () => !/Loading the hub|Connecting|Getting the hub/.test(screen()), 15000);
+    adb("reverse", `tcp:${hubPort}`, `tcp:${hubPort}`);   // the hub back
+    await until("live", () => cdp(`127.0.0.1:${p2}`, "!document.documentElement.classList.contains('from-cache') && ['ok', 'warn'].includes(document.querySelector('#conn .dot')?.dataset.s)"), 90000);
+  } finally {
+    adb("reverse", `tcp:${hubPort}`, `tcp:${hubPort}`);
+  }
+  adb("shell", "input", "keyevent", "KEYCODE_BACK");
+  await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
+});
+
 // the owner (08.12): the loading screen went with the page's files, the hub's state came long after — an empty list
 // with no sign of loading. Now the screen stays, saying the sessions are on their way, until the page has drawn them
 test("a slow first state: the loading screen stays until the list is drawn", { skip, timeout: 120000 }, async () => {
   fs.writeFileSync(path.join(tmp, "slow-stream"), "8");   // the stand holds the page's stream this long
-  try {
+  try { await nothingKept(async () => {
     await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
     const port = await until("the window", async () => {
       const t = await (await fetch(`http://127.0.0.1:${devtools}/json`)).json();
@@ -359,7 +435,7 @@ test("a slow first state: the loading screen stays until the list is drawn", { s
     await until("the screen gone", () => !/Getting the hub's sessions|Loading the hub|Connecting/.test(screen()), 30000);
     const s = await cdp(`127.0.0.1:${port}`, "document.querySelector('#conn .dot')?.dataset.s");
     assert.ok(["ok", "warn"].includes(s), `the state there when the screen went: ${s}`);
-  } finally {
+  }); } finally {
     fs.rmSync(path.join(tmp, "slow-stream"), { force: true });
   }
   adb("shell", "input", "keyevent", "KEYCODE_BACK");
@@ -475,6 +551,7 @@ test("a push is shown in the hub's words, a replay is not, closed takes it away,
 test("a hub that wants a newer app still opens, and says so", { skip, timeout: 120000 }, async () => {
   fs.writeFileSync(path.join(tmp, "mobile_min"), "99.0.0");
   try {
+    await fresh();   // a new window: its hello says it
     const r = await cdp("localhost", `Capacitor.Plugins.HubView.open({ id: "${ROUTE}", name: "Stand hub",
       channel: JSON.parse(localStorage.getItem("hubs.v1")).find(h => h.id === "${ROUTE}").channel }).then(r => r.updateApp)`);
     assert.equal(r, true);
@@ -610,6 +687,7 @@ test("at home the page comes by the hub's direct port, and the list says so", { 
 });
 
 test("unpaired on the hub: the phone drops the hub with its keys", { skip, timeout: 120000 }, async () => {
+  await fresh();   // its next open asks the hub (a window kept alive would show what it had)
   fs.writeFileSync(path.join(tmp, "revoked"), "");
   // the list may still be redrawn after the last test (its "failed" closes a window): a press on a button about to be
   // replaced is lost — press again every few seconds until the shell says the phone was unpaired

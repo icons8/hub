@@ -118,6 +118,10 @@ class HubViewPlugin : Plugin() {
     private fun profilesIsolated() = androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE) &&
         !(debuggable() && File(context.filesDir, "e2e-no-multi-profile").exists())
 
+    /** A debug build's e2e of a window as it was before anything was kept (<files>/e2e-nothing-kept): its loading screen,
+     *  its hello before the page — no kept document, no mark for the page to keep its first screen, no life hidden. */
+    private fun keepsNothing() = debuggable() && File(context.filesDir, "e2e-nothing-kept").exists()
+
     private fun pairedHubs() = File(context.filesDir, "hubs").listFiles()
         ?.count { File(com.icons8.hub.mobile.channel.Slots.dir(it), "device").isFile } ?: 0
 
@@ -146,7 +150,7 @@ class HubViewPlugin : Plugin() {
         val cookies = HubCookies(File(dir, "cookies.bin"), Seal::seal, Seal::open)
         val keys = DeviceKeys(com.icons8.hub.mobile.channel.Slots.alias(context, route))
         val client = HubClient.build(channel, keys, cookies)
-        val store = PageStore(File(dir, "page"))
+        val store = if (keepsNothing()) null else PageStore(File(dir, "page"))
         // the hub's two ways (hub spec d3212826 §5): the direct port at home its last hello named, until hello says again
         val net = localNet()
         val hubPaths = HubPaths(channel, client, keys, cookies, network = { net.factory() }) { files, way -> pathChanged(route, files, way) }
@@ -179,7 +183,7 @@ class HubViewPlugin : Plugin() {
             ports?.optInt("web", 0) ?: 0, ports?.optInt("files", 0) ?: 0, hubPaths, store)
         p.start()
         val hub = HubWindow.Hub(route, name, p.rules.localWeb, p.rules.localFiles, p.secret, call.getString("to"))
-        val kept = store.has("doc") && store.has("i18n")
+        val kept = store != null && store.has("doc") && store.has("i18n")
         show(call, hub, p, hubPaths, sig) { e -> me = e; hello(call, e, hubPaths, channel.webBase, kept) }
     }
 
@@ -354,7 +358,7 @@ class HubViewPlugin : Plugin() {
         val build = {
             live[hub.id]?.let { end(it, "replaced") }
             val w = HubWindow(activity, activity.windowHost(::closed, { id -> live[id]?.retry?.invoke() }, ::ready, ::gone),
-                hub.copy(hubs = hubsOf(call)))
+                hub.copy(hubs = hubsOf(call)), keeps = !keepsNothing())
             val e = Live(w, p, paths, sig)
             made = e
             live[hub.id] = e
@@ -501,7 +505,7 @@ class HubViewPlugin : Plugin() {
         val e = live[id]
         if (e != null) {
             if (shown === e) shown = null
-            if (!e.ready || why !in KEEP && !why.startsWith("switch:")) end(e, why)
+            if (!e.ready || keepsNothing() || why !in KEEP && !why.startsWith("switch:")) end(e, why)
         }
         if (!quiet) notifyListeners("closed", JSObject().put("id", id).put("why", why))
     }

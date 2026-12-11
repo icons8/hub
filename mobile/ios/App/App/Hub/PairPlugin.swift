@@ -191,6 +191,7 @@ public class PairPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let r = call.getString("r") else { return call.reject("no route") }
         guard LinkPolicy.matches(r, "^[a-z2-7]{26}$") else { return call.reject("bad route") }
         Vault.forget(r)
+        PageStore.forget(route: r)   // the page's document and strings kept for its start
         Pushes.clearHub(r)
         call.resolve()
     }

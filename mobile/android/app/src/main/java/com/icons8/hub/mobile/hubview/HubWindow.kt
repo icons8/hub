@@ -57,6 +57,8 @@ class HubWindow(
     private val activity: AppCompatActivity,
     private val host: Host,
     val hub: Hub,
+    /** the page may keep its first screen (the mark AgentsHubCache/1); false only in a debug build's e2e */
+    private val keeps: Boolean = true,
 ) {
     /** A hub as the shell opens it: an id (the route), a name, and the loopback origins of its page and Files. */
     data class Hub(val id: String, val name: String, val web: String, val files: String?, val launchSecret: String? = null,
@@ -297,7 +299,8 @@ class HubWindow(
         // "AgentsHubSwitch/1": this window takes the way to the list of hubs from the page (LinkPolicy.HUBS_LINK), so the page offers
         // "Hubs" in its ☰ menu and the window may drop its own strip (a phone with one hub); "AgentsHubCache/1": the window
         // lives on hidden and the hub's store is deleted at unpairing, so the page may keep its first screen (appcache.js)
-        s.userAgentString = s.userAgentString + " AgentsHub/" + appVersion() + " (Android) AgentsHubSwitch/1 AgentsHubCache/1"
+        s.userAgentString = s.userAgentString + " AgentsHub/" + appVersion() + " (Android) AgentsHubSwitch/1" +
+            (if (keeps) " AgentsHubCache/1" else "")
         // the one script before the page: where its Files live (window.__hubFilesOrigin), written, never read back
         val filesOrigin = hub.files?.let { origin(it) }
         if (filesOrigin != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {

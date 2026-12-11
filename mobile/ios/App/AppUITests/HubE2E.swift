@@ -181,6 +181,24 @@ final class HubE2E: XCTestCase {
         back()
     }
 
+    /// A tester on a slow network (11.12): back in the list and into the hub again went "Connecting…", "Loading the hub…"
+    /// every time — the window was destroyed with its page. It lives on hidden now: back into it, the page is there at
+    /// once, no loading screen (the orchestrator counts the stand's hellos: one, the start's)
+    func test3bBackIntoTheHubAgain() {
+        launch()
+        openHub()
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
+        back()
+        let t0 = Date()
+        openHub()
+        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 3), "the page at once")
+        print("HUBE2E back into the hub: \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
+        let loading = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Loading the hub", "Connecting")
+        XCTAssertFalse(app.descendants(matching: .any).matching(loading).firstMatch.exists, "no loading screen")
+        shot("back-into-hub")
+        back()
+    }
+
     /// A simulated push (simctl) never runs the notification extension — Apple's simulator does that only for a real
     /// APNs push — so the banner keeps its neutral "New in the hub" (the loc-key of §3.7), as on a phone whose extension
     /// ran out of time. A tap on it must still open the hub at the question: the app opens the push itself.
@@ -463,6 +481,8 @@ final class HubE2E: XCTestCase {
         let theme = env["HUB_E2E_THEME"] ?? "light"
         func mark(_ m: String) throws { try "".write(toFile: "\(dir)/\(m)", atomically: true, encoding: .utf8) }
         func unmark(_ m: String) { try? FileManager.default.removeItem(atPath: "\(dir)/\(m)") }
+        // the window as before anything was kept: its hello first, its loading screen; left, it ends (opened again: anew)
+        app.launchEnvironment["HUB_E2E_NOTHING_KEPT"] = "1"
         launch()
         openHub()
         XCTAssertTrue(text("Connecting", 10), "connecting, with the hub's name")
@@ -536,6 +556,22 @@ final class HubE2E: XCTestCase {
             XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 90), "the hub's page")
             Thread.sleep(forTimeInterval: 3)
             back()
+        }
+    }
+
+    /// The live hub, the app started anew three times (its only hub opens by itself): how long until its page shows
+    /// the hub — its list's "All sessions" (the orchestrator's timing lines; the page as last seen counts, the stream on
+    /// its way)
+    func test10LiveColdStarts() {
+        for i in 0..<3 {
+            app.terminate()
+            Thread.sleep(forTimeInterval: 2)
+            let t0 = Date()
+            app.launch()
+            let shown = app.buttons["All sessions"].waitForExistence(timeout: 90)
+            print("HUBE2E cold start \(i + 1): \(Int(Date().timeIntervalSince(t0) * 1000)) ms to the hub's page")
+            XCTAssertTrue(shown, "the hub's page")
+            Thread.sleep(forTimeInterval: 8)   // the hub's state on the page and kept (the next start shows it)
         }
     }
 
