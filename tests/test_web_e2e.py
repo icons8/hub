@@ -30279,8 +30279,8 @@ class CleanTheme(PageInChrome):
     HEAD = ("JSON.stringify((() => { const r = (s) => document.querySelector(s)?.getBoundingClientRect(), q = (s) => document.querySelector(s),"
             " nm = r('#hub-switch'), m = r('#navmenu'), bar = r('#active-bar'), a = r('#active-bar > button:nth-child(1)'),"
             " n = r('#active-bar > button:nth-child(2)'), top = r('#hub-switch-row'), list = r('#list'),"
-            " ink = (() => { const e = document.createElement('i'); e.style.color = 'var(--c-t1)'; document.body.append(e);"
-            " const c = getComputedStyle(e).color; e.remove(); return c; })(),"
+            " paint = (v) => { const e = document.createElement('i'); e.style.color = v; document.body.append(e);"
+            " const c = getComputedStyle(e).color; e.remove(); return c; }, ink = paint('var(--c-t1)'), sec = paint('var(--c-t2)'),"
             " shown = [...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0),"
             " box = shown.map((s) => s.getBoundingClientRect()), last = box[box.length - 1];"
             " return { rows: nm.bottom <= bar.top + 1 && m.bottom <= bar.top + 1, menu: m.right <= innerWidth && m.top < bar.top,"
@@ -30293,7 +30293,9 @@ class CleanTheme(PageInChrome):
             " foot: document.querySelectorAll('.aside-foot .clean-lim .limseg').length,"
             " apart: !!top && nm.left >= top.left && nm.right <= m.left,"
             " cut: q('#hub-switch .nm').scrollWidth > q('#hub-switch .nm').clientWidth,"
-            " height: Math.round(list.top - top.top) }; })())")
+            " height: Math.round(list.top - top.top),"
+            " type: [parseFloat(getComputedStyle(q('#active-bar > button:nth-child(1)')).fontSize), parseFloat(getComputedStyle(q('#hub-switch-end .limpct')).fontSize)],"
+            " burger: [Math.round(q('#navmenu .icon').getBoundingClientRect().width), getComputedStyle(q('#navmenu')).color === sec] }; })())")
 
     def head_run(self, width, script, *steps, scale=None):
         """The list of the app with the channel at `width`, 741 high: the answer of HEAD after the steps, and the answers of the steps' evals."""
@@ -30308,8 +30310,9 @@ class CleanTheme(PageInChrome):
 
     def test_in_the_phone_app_the_list_head_is_the_name_and_menu_over_the_chips_and_the_limits(self):
         # the owner's variant C (10.12, "only do not change the fonts"): the first row is "Hub ▾" and ☰, the second the chips —
-        # "All" filled with the text color, "Now" with the fill, 32 high and 8 apart, no track — and the limits at its right end;
-        # the list does not move (92 under the first row's top: the 48 and the 36 under it with its 8). One hub and two are the
+        # "All" filled with the text color, "Now" with the fill, 34 high and 8 apart, text 16 and sides 14, no track — and the limits
+        # at its right end, 13.5; ☰ is 18 by 16 in the second-level gray (the designer's check, 10.12); the list starts 94 under
+        # the first row's top (the 48 and the 38 under it with its 8: the pills' 34 and 2 above and under). One hub and two are the
         # same to the page (the app asks the number of hubs itself); the footer keeps no limits
         hour, days = time.time() + 3600, time.time() + 3 * 86400
         self.ev("account.limits", None, status="allowed",
@@ -30317,9 +30320,9 @@ class CleanTheme(PageInChrome):
         for what, script in (("one hub", " window.__hubAppHubs = 1;"), ("two hubs", " window.__hubAppHubs = 2;")):
             with self.subTest(case=what):
                 got = self.head_run(390, script)[0]
-                self.assertEqual(got, {"rows": True, "menu": True, "chips": [32, 32, 8, 0], "ink": True, "plain": True, "track": True,
+                self.assertEqual(got, {"rows": True, "menu": True, "chips": [34, 34, 8, 0], "ink": True, "plain": True, "track": True,
                                        "limits": ["five_hour", "seven_day"], "inrow": True, "beside": True, "edge": True, "foot": 0,
-                                       "apart": True, "cut": False, "height": 92})
+                                       "apart": True, "cut": False, "height": 94, "type": [16, 13.5], "burger": [24, True]})
 
     def test_in_a_narrow_list_head_the_freest_window_goes_first_and_the_last_keeps_its_short_label(self):
         # the owner's rule for 320 (the layout 1094:49706, 1094:49817, 1094:49901): the chips keep their width, the limits line
@@ -30342,8 +30345,8 @@ class CleanTheme(PageInChrome):
         labels = ("JSON.stringify([...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0)"
                   ".map((s) => { const l = s.querySelector('.limname'); return [l.offsetWidth > 0 ? l.textContent : '', s.querySelector('.limpct').offsetWidth > 0]; }))")
         # (the core keeps a window it was once told of, so every case has all three)
-        base = {"rows": True, "menu": True, "chips": [32, 32, 8, 0], "ink": True, "plain": True, "track": True, "inrow": True,
-                "beside": True, "edge": True, "foot": 0, "apart": True, "height": 92}
+        base = {"rows": True, "menu": True, "chips": [34, 34, 8, 0], "ink": True, "plain": True, "track": True, "inrow": True,
+                "beside": True, "edge": True, "foot": 0, "apart": True, "height": 94, "burger": [24, True]}
         cases = (("two windows", "", 1.0667, {"five_hour": 0.3, "seven_day": 0.81, "seven_day_opus": 0.2},
                   dict(base, limits=["seven_day"], cut=False), [[wk, True]]),
                  ("the busiest is the week at 100%, a long name", long, 1.0667, {"five_hour": 0.3, "seven_day": 1.0, "seven_day_opus": 0.1},
@@ -30357,6 +30360,8 @@ class CleanTheme(PageInChrome):
                 self.ev("account.limits", None, status="allowed",
                         windows={k: {"used": u, "resets": hour if k == "five_hour" else days} for k, u in used.items()})
                 got, (seen,) = self.head_run(320, name, {"eval": labels}, scale=scale)
+                type_ = got.pop("type")   # 16 and 13.5 at the default text size, in the ratio of the chosen one
+                self.assertEqual([round(t / w, 2) for t, w in zip(type_, (16, 13.5))], [round(scale / 1.0667, 2)] * 2, type_)
                 self.assertEqual(got, want, what)
                 if shown:
                     self.assertEqual(seen, shown, what)
@@ -30409,7 +30414,7 @@ class CleanTheme(PageInChrome):
                 self.assertEqual(json.loads(got[-1]["eval"]), want, what)
 
     def test_in_a_right_to_left_list_head_the_rows_mirror(self):
-        # mirrored: ☰ 12 from the row's left edge (as from its right one in a left-to-right page), the chips at the right edge in
+        # mirrored: ☰ 10 from the row's left edge (as from its right one in a left-to-right page), the chips at the right edge in
         # the second row and the limits at its left end
         cfg = os.path.join(self.state, "hub-ar.json")
         with open(cfg, "w") as f:
@@ -30427,7 +30432,7 @@ class CleanTheme(PageInChrome):
                  " shown = [...document.querySelectorAll('#hub-switch-end .limseg')].filter((s) => s.offsetWidth > 0).map((s) => s.getBoundingClientRect());"
                  " const hi = Math.max(...shown.map((s) => s.right));"
                  " return { rtl: getComputedStyle(document.getElementById('hub-switch-row')).direction === 'rtl',"
-                 " menu: Math.abs(m.left - row.left - 12) <= 1, name: nm.right <= row.right + 1 && nm.left >= m.right,"
+                 " menu: Math.abs(m.left - row.left - 10) <= 1, name: nm.right <= row.right + 1 && nm.left >= m.right,"
                  " chips: Math.abs(a.right - bar.right) <= 1 && n.right <= a.left - 7.5, limits: hi <= n.left - 7.5 && shown.length > 0 }; })())")
         chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
         got = self.page({"size": [320, 741]}, {"touch": True}, {"go": "about:blank"},

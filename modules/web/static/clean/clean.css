@@ -3587,11 +3587,11 @@ html.th-clean.th-clean-detail .clean-ago-probe { position: absolute; visibility:
    as the layout) */
 html.th-clean.in-app .hub-switch { margin: 0 12px 4px; gap: 6px; border-radius: 8px; user-select: none; font: 700 calc(24px * var(--c-rel))/calc(32px * var(--c-rel)) "Clean Lora", var(--font);
   letter-spacing: -0.2px; color: var(--c-t1); }
-/* the chips' row (variant C of the layout): "All" filled with the text color, "Now" with the fill, 32 pills 8 apart with no track under
-   them, the limits at its right end (sidebar.js placeEnd; clean.js moves them out of the footer): the percent darker, as the layout.
-   The track's own 36 stay: the list does not move */
-html.th-clean.hub-row .active-bar { gap: 8px; padding-inline: 0; align-items: center; background: none; }
-html.th-clean.hub-row .active-bar button { flex: none; padding: 6px 16px; border-radius: 9999px; background: var(--c-fill); }
+/* the chips' row (variant C of the layout): "All" filled with the text color, "Now" with the fill, 34 pills 8 apart with no track under
+   them (text 16, sides 14: the layout's 57 and 85 wide), the limits at its right end (sidebar.js placeEnd; clean.js moves them out
+   of the footer): the percent darker, as the layout. The row is the pills' 34 and 2 above and under them */
+html.th-clean.hub-row .active-bar { gap: 8px; padding: 2px 0; height: 38px; align-items: center; background: none; }
+html.th-clean.hub-row .active-bar button { flex: none; height: 34px; padding: 0 14px; border-radius: 9999px; background: var(--c-fill); font-size: calc(16px * var(--c-rel)); }
 html.th-clean.hub-row .active-bar button[aria-pressed="true"] { background: var(--c-t1); color: var(--background); }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean.hub-row .active-bar button:not([aria-pressed="true"]):hover { background: var(--c-badge); }
@@ -3601,14 +3601,14 @@ html.th-clean.in-app .hub-switch-end { margin-inline-start: 0; }   /* the row's 
 html.th-clean.in-app .hub-switch-end .clean-lim .limseg:not([data-tone="warn"], [data-tone="high"], [data-tone="eco"]) .limpct { color: var(--c-t1); }
 /* a row that is short of room (clean.js topFit): the line drops whole windows instead of wrapping, the chips keep their width; what
    does not fit runs out on the right, where scrollWidth sees it */
-html.th-clean.in-app .hub-switch-end .clean-lim { flex-wrap: nowrap; justify-content: flex-start; margin-inline-start: auto; }
+html.th-clean.in-app .hub-switch-end .clean-lim { flex-wrap: nowrap; justify-content: flex-start; margin-inline-start: auto; font-size: calc(13.5px * var(--c-rel)); }
 html.th-clean.in-app .hub-switch-end .clean-lim .limseg { flex: none; }
 html.th-clean.in-app .hub-switch-end .clean-lim :is(.limseg, .limname)[hidden] { display: none; }
 /* the ☰ at the row's end (base.css html.hub-row): a 44 target with the footer ☰'s icon, no plate at rest; its menu — a sheet
    from below, the items 48 as the list's rows, "Settings" last under a line across the sheet */
-html.th-clean.hub-row .hub-switch-row > .navmenu { position: relative; inset: auto; bottom: auto; width: 44px; height: 44px; margin-block: 0 4px; margin-inline: auto 12px; border-radius: 8px; background: none; }   /* the icon 31 from the edge, as the layout */
-html.th-clean.hub-row .hub-switch-row > .navmenu .icon { width: 20px; height: 20px; }
-html.th-clean.hub-row .hub-switch-row > .navmenu .dot { top: 10px; inset-inline-end: 10px; }   /* on the icon's corner, not the 44 target's */
+html.th-clean.hub-row .hub-switch-row > .navmenu { position: relative; inset: auto; bottom: auto; width: 44px; height: 44px; margin-block: 0 4px; margin-inline: auto 10px; border-radius: 8px; background: none; color: var(--c-t2); }   /* the lines 31 from the edge, as the layout: a quiet gray, as the second-level text */
+html.th-clean.hub-row .hub-switch-row > .navmenu .icon { width: 24px; height: 24px; }   /* the lines 18 by 16 in the box */
+html.th-clean.hub-row .hub-switch-row > .navmenu .dot { top: 8px; inset-inline-end: 8px; }   /* on the icon's corner, not the 44 target's */
 html.th-clean.hub-row .hub-switch-row > .navmenu[aria-expanded="true"] { background: none; }   /* the sheet is the open state */
 /* no row at the bottom (base.css): ☰ and the limits are up in the row; the footer comes back for a plugin's nodes in it and
    for "State counts under the list", which the person turned on; with no ☰ there it has no room kept for one */
