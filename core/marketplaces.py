@@ -780,7 +780,7 @@ def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None
     if official:   # a revocation by the official one disables what was installed from the entry; a third-party one — a warning
         from core import mpinstall
         lines += ["  " + x for x in mpinstall.revoke(cfg_path, n, rows, restart=restart, notify=notify, events=events)]
-    cats, unattended, tried = None, unattended and auto_update_of(cfg), set()
+    cats, unattended, tried = None, unattended and auto_update_of(cfg), {}   # tried: entry -> offered to the owner
     for e, what, key, have in rows:
         rec = _installation(cfg, what, key)
         if e.get("revoked") and not official:
@@ -791,14 +791,15 @@ def _refresh(state_dir, cfg_path, n, m, now, ref=None, restart=None, notify=None
                 cats = readable(state_dir, cfg) if cats is None else cats
                 if entry_for(state_dir, cfg, key, cats) != f"{e['name']}@{n}":
                     continue
-            if unattended and _unattended(rec, what, n, m["source"], ref or m.get("ref"), e,
-                                          marketplace.source_of(m["source"], got["commit"], e)):
-                if e["name"] in tried:   # a plugin with a page and skills is two rows of one install: tried once
-                    continue
-                tried.add(e["name"])
-                said, offer = _auto_install(state_dir, cfg_path, n, e, what, key, rec, got["commit"], restart, events)
-                lines += ["  " + x for x in said]
-                if not offer:
+            if unattended:   # a plugin with a page and skills is two rows of one install: decided once, by either row
+                if e["name"] not in tried:
+                    tried[e["name"]] = True
+                    if _unattended(rec, what, n, m["source"], ref or m.get("ref"), e,
+                                   marketplace.source_of(m["source"], got["commit"], e)):
+                        said, tried[e["name"]] = _auto_install(state_dir, cfg_path, n, e, what, key, rec,
+                                                               got["commit"], restart, events)
+                        lines += ["  " + x for x in said]
+                if not tried[e["name"]]:   # installed by itself, or left as it is (removed or changed meanwhile)
                     continue
             lines.append("  " + i18n.t("core.marketplaces.can_update", entry=e["name"], catalog=n, what=_what(what),
                                          name=key))

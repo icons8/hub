@@ -85,14 +85,25 @@ def _committed(store, url, commit):
     return int(r.stdout.strip()) if not r.returncode and r.stdout.strip().isdigit() else None
 
 
-def _held(cfg, was, store, url, commit, version_now):
+def _version(ext, sets):
+    """The installed plugin's version: its extension record's, else its skills record's, else the manifest's in its
+    folder (a plugin with skills only, installed before its `sets` record carried the version)."""
+    prev = ext or (sets[0] if sets else {})
+    if prev.get("version"):
+        return prev["version"]
+    man = _manifest(prev["path"]) if isinstance(prev.get("path"), str) and prev["path"] else None
+    return (man or {}).get("version")
+
+
+def _held(cfg, was, store, url, commit, version_now, version_then):
     """An unattended update that stays the owner's -> Held or None: the record is gone or changed, or the code is older
-    than the installed one — a lower version, or a commit made before the installed one (the catalog pinned an earlier
-    commit or its history went back). An unknown date or version is not "older"."""
+    than the installed one — a lower version (version_then: the installed one's; a plugin's — its manifest's, whichever
+    of its records the pass came by), or a commit made before the installed one (the catalog pinned an earlier commit
+    or its history went back). An unknown date or version is not "older"."""
     if not _unchanged(cfg, was):
         return Held("changed")
     old = was[2]
-    if marketplaces.version_order(version_now, old.get("version")) == -1:
+    if marketplaces.version_order(version_now, version_then) == -1:
         return Held("older")
     have = old.get("commit")
     if isinstance(have, str) and have and have != commit:
@@ -306,7 +317,7 @@ def install(state_dir, cfg_path, text, accept=False, despite_revoked=False, via=
         give_up(Error(i18n.t("core.mpinstall.err_lied", label=label, lied="; ".join(lied))))
     cfg = catalog.read_settings(cfg_path)
     key, ext, sets = _records(cfg, url, sub, n, e["name"])
-    held = _held(cfg, was, store, url, commit, man["version"]) if was is not None else None
+    held = _held(cfg, was, store, url, commit, man["version"], _version(ext, sets)) if was is not None else None
     if held:
         give_up(held)
     if key is None:
@@ -357,8 +368,9 @@ def install(state_dir, cfg_path, text, accept=False, despite_revoked=False, via=
         raw["extensions"] = exts
         rest = [s for s in raw.get("sets") or [] if not _same(s, url, sub) and s not in sets_now] \
             if isinstance(raw.get("sets"), list) else []
-        if man["skills"]:
-            rest.append({"name": key, **set_own(sets_now), **rec})
+        if man["skills"]:   # the version too: a plugin with skills only has no other record that says it
+            rest.append({"name": key, **set_own(sets_now), **rec,
+                         **({"version": man["version"]} if man["version"] else {})})
         if man["skills"] or isinstance(raw.get("sets"), list):
             raw["sets"] = rest
     folder = _old_folder(state_dir, old["path"])
@@ -447,7 +459,7 @@ def _skillset(state_dir, cfg_path, n, m, e, src, label, accept, official, via, e
     cfg = catalog.read_settings(cfg_path)
     sets = cfg.get("sets") if isinstance(cfg.get("sets"), list) else []
     old = next((x for x in sets if mine(x)), None)
-    held = _held(cfg, was, store, url, commit, e.get("version")) if was is not None else None
+    held = _held(cfg, was, store, url, commit, e.get("version"), (old or {}).get("version")) if was is not None else None
     if held:
         give_up(held)
     other = next((x for x in sets if isinstance(x, dict) and x.get("name") == n and x.get("market")

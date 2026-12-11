@@ -962,6 +962,74 @@ class AutoUpdate(Base):
             self.assertIn("fox v2", f.read())
         self.assertNotIn("v2", self.code())
 
+    # the shapes of a hub plugin: an extension record only, an extension and a `sets` record, a `sets` record only
+    SHAPES = {"page": {"web": "main.js"}, "page and skills": {"web": "main.js", "skills": True},
+              "skills only": {"skills": True}, "process": {"run": ["python3", "main.py"]}}
+
+    def each_shape(self, check, names=None):
+        """check(shape) for each shape, on a hub and a catalog of its own."""
+        for name in names or self.SHAPES:
+            with self.subTest(name):
+                AutoUpdate.setUp(self)
+                check(name)
+
+    def shaped(self, shape, version, words, when, entry=None):
+        """A release of owl in a shape: its manifest's version, its code saying words, made at when; the catalog entry
+        says the version entry (by default the manifest's)."""
+        man = {"name": "owl", "description": "An owl", "version": version, **self.SHAPES[shape]}
+        files = {"plugins/owl/hub-plugin.json": man, "plugins/owl/main.js": f"// {words}\n"}
+        if man.get("skills"):
+            files.update({"plugins/owl/.claude-plugin/marketplace.json": {"name": "kit", "plugins": [
+                {"name": "k", "source": "./k"}]}, "plugins/owl/k/.claude-plugin/plugin.json": {"name": "k"},
+                "plugins/owl/k/skills/k/SKILL.md": f"---\nname: k\ndescription: {words}\n---\n"})
+        stamp = f"{when} +0000"
+        with mock.patch.dict(os.environ, GIT_COMMITTER_DATE=stamp, GIT_AUTHOR_DATE=stamp):
+            return self.src.commit(cat(owl(version=entry or version)), files)
+
+    def records(self):
+        """owl's extension record (or None) and its `sets` records."""
+        cfg = self.hub.cfg()
+        return (cfg.get("extensions") or {}).get("shop:owl"), [s for s in cfg.get("sets") or []
+                                                             if s.get("name") == "shop:owl"]
+
+    def owl_code(self):
+        ext, sets = self.records()
+        with open(os.path.join((ext or sets[0])["path"], "main.js")) as f:
+            return f.read()
+
+    def installed_shape(self, shape, version, entry=None):
+        """The owner installed owl of a shape at version (its code says "installed")."""
+        self.shaped(shape, version, "installed", 1_700_000_000, entry)
+        marketplaces.update(self.hub.state, self.hub.cfg_path, "shop")
+        self.install(accept=True)
+        ext, sets = self.records()
+        self.assertEqual((ext is not None, len(sets)), (shape != "skills only", 1 if "skills" in shape else 0))
+        return ext, sets
+
+    def kept(self, before, text):
+        """The pass left owl of any shape as it was: a "can be updated" line for each of its records."""
+        self.assertIn("can be updated: owl@shop", text)
+        self.assertNotIn("updated by itself", text)
+        self.assertNotIn("rolled back", text)
+        self.assertEqual(self.records(), before)
+        self.assertIn("installed", self.owl_code())
+        self.assertEqual((self.started, self.events), ([], []))
+
+    def test_on_a_lower_version_pinned_later_no_shape_of_a_plugin_is_rolled_back(self):
+        """Installed 1.1.0, a later catalog commit pins 1.0.9 (made later too): whichever record of the install the
+        pass comes by, the version it compares is the installed manifest's — a page with skills is decided once, a
+        plugin with skills only (its `sets` record is the only one; one written before it carried the version too)
+        is not "updated" to older skill text."""
+        def check(shape):
+            before = self.installed_shape(shape, "1.1.0")
+            self.shaped(shape, "1.0.9", "lower", 1_700_100_000)
+            self.kept(before, self.auto())
+            if shape == "skills only":   # a record from before the version was written: the folder's manifest says it
+                with catalog.edit_settings(self.hub.cfg_path) as raw:
+                    self.assertEqual(raw["sets"][0].pop("version"), "1.1.0")
+                self.kept(self.records(), self.auto())
+        self.each_shape(check)
+
 
 if __name__ == "__main__":
     unittest.main()
