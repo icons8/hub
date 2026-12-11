@@ -6,6 +6,9 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-11
+- The iOS app no longer closes its window on a back swipe when the page did not answer in time (a reload or a reconnect
+  between the finger and the answer): only an explicit "no" from the page falls to the app's own back. On a phone the Settings
+  back button builds its label and its target from one answer. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #133)
 - The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
   chips under it. The list is headed by one row: the hub's name with ▾ (it opens the app's menu of hubs and "Add a hub", with
   one hub too), the account's limits and the ☰, whose menu opens as a sheet from below with "Settings" last; the app's own
