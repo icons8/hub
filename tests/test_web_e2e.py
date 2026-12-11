@@ -14534,6 +14534,33 @@ class PageInChrome(test_web.WebTest):
             self.assertEqual(f.read(), "v9.0.0")                       # the release the button named: a repeat goes no further
         self.assertEqual([e for e in self.spooled() if e["type"] == "message.received"], [])
 
+    def test_a_release_held_for_the_persons_edits_says_why_and_takes_it_without_them_by_its_button(self):
+        # modules/update/layer.py _hold: a newer release waits while the edits are merged over it — no "Restart"; the
+        # button is the person's own install, which takes the release clean
+        from unittest import mock
+        from core import packaged
+        mark = os.path.join(self.state, "PACKAGED-app")
+        with open(mark, "w") as f:
+            json.dump({"format": "app", "runtime": 1}, f)
+        p = mock.patch.object(packaged, "MARK", mark)
+        p.start()
+        self.addCleanup(p.stop)
+        self.ev("update.checked", None, result="held", version="9.1.0", have_version="9.0.0", app=True, layer=True,
+                held={"version": "9.1.0", "edits": 2}, channel="cli", owner=True)
+        box = "((document.querySelector('.upd-check') || {}).innerText || '')"
+        got = self.page({"local": {"hub.settingsTab": "about"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"until": f"{box}.includes('9.1.0 waits')"}, {"eval": box},
+                        {"eval": "[...document.querySelectorAll('.upd-check button')].map(b => b.textContent)"},
+                        {"eval": "[...document.querySelectorAll('.upd-check button')]"
+                                 ".find(b => b.textContent === 'Update without the edits').click()"},
+                        {"until": "performance.getEntriesByType('resource').some((e) => e.name.endsWith('/api/update/install')"
+                                  " && e.responseEnd > 0)"})
+        self.assertTrue(got[2]["until"])
+        self.assertIn("(2)", got[3]["eval"])
+        self.assertNotIn("Restart", got[4]["eval"])
+        self.assertIn("Update without the edits", got[4]["eval"])
+        self.assertTrue(os.path.exists(os.path.join(self.state, "update.install")))   # the person's own install
+
     def test_the_app_without_github_and_with_an_old_environment_says_what_to_do(self):
         self.ev("update.checked", None, result="no-access", app=True, git_kind="auth", channel="cli", owner=True,
                 error="git fetch: fatal: could not read Username for 'https://github.com': terminal prompts disabled")

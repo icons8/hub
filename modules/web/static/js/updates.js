@@ -253,6 +253,9 @@ const CHECK = {
   "no-source": () => t("web.updates.check_no_source"),
   restarting: (c) => (c.ask_restart ? t("web.updates.check_ready_layer", { version: c.version || "?" })
     : t("web.updates.check_restarting", { version: c.version || "?" })),
+  // a newer release held while the person's edits are merged over it (layer.py _hold): no "Restart" — the button
+  // under it takes the release without the edits
+  held: (c) => t("web.updates.check_held", { version: c.held?.version || c.version || "?", count: c.held?.edits ?? "?" }),
 };
 
 // the hub's private modules (modules/update/private.py): installed — which ones; not — why (no access to the modules repository...)
@@ -361,11 +364,14 @@ function updateCheck(about = false) {
   const row = el("div", "upd-actions");
   // a layer's download that broke off or did not pass the check: "Update" tries again
   // the new app that "Update" puts in place, or one that did not pass the check (it is downloaded again)
-  const available = !waiting && !testing && (c?.result === "available" || (c?.layer && ["broken", "bad-archive", "bad-shell"].includes(c?.result))
+  // a release held for the person's edits: "Update without the edits" is the owner's own install, which takes it clean
+  const held = c?.layer && c?.result === "held";
+  const available = !waiting && !testing && (c?.result === "available" || held || (c?.layer && ["broken", "bad-archive", "bad-shell"].includes(c?.result))
     || (c?.result === "needs-runtime" && c.shell?.auto));
   const hub = (S.snap.sessions || []).find((x) => x.kind === "hub");
   if (available && (hub || c.app) && !sentToHub) {
-    const b = el("button", "btn small primary", c.app ? t("web.updates.update_app") : t("web.updates.install"));
+    const b = el("button", held ? "btn small" : "btn small primary", held ? t("web.updates.install_clean")
+      : c.app ? t("web.updates.update_app") : t("web.updates.install"));
     b.type = "button";
     b.addEventListener("click", async () => {
       sentToHub = Date.now(); failed = null;

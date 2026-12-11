@@ -1778,7 +1778,7 @@ def app_apply(rest, wait=60):
         print(i18n.t("cli.app.apply_bad", error="no answer"), file=sys.stderr)
         return 1
     if result == "applied":
-        print(i18n.t("cli.app.apply_ready", release=got["release"]))
+        print(i18n.t("cli.app.apply_ready", release=got.get("back") or got["release"]))   # where it goes back to
         return 0
     print(i18n.t(f"cli.app.apply_{result.replace('-', '_')}" if result in (
         "current", "moved", "waits", "busy", "needs-runtime", "needs-claude") else "cli.app.apply_bad",

@@ -1808,6 +1808,11 @@ def _apply(st, ev, actions):
                               **({"own": {"release": built["release"][:64], "edits": built["edits"]}}
                                  if isinstance(built := data.get("own"), dict) and isinstance(built.get("release"), str)
                                  and isinstance(built.get("edits"), int) and not isinstance(built["edits"], bool) else {}),
+                              # a newer release held while the person's edits are merged over it (layer.py _hold): the
+                              # page says why it waits, and "Update without the edits"
+                              **({"held": {"version": held["version"][:64], "edits": held["edits"]}}
+                                 if isinstance(held := data.get("held"), dict) and isinstance(held.get("version"), str)
+                                 and isinstance(held.get("edits"), int) and not isinstance(held["edits"], bool) else {}),
                               **{k: data[k] for k in ("need_runtime", "have_runtime")
                                  if isinstance(data.get(k), int) and not isinstance(data[k], bool)},
                               **({"download": data["download"]} if isinstance(data.get("download"), str)

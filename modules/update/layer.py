@@ -45,8 +45,13 @@ layer next to the current one, and the pointer <state>/code moves to it at the n
   takes it from layers/.own-<sha> and leaves it for the person's restart under the same watchdog, its way back the
   clean release it is over (not a previous build); no report to the developers of a build of the person's (nor of its
   not coming up — the Hub Developer is told why). On it the hub stands on that release: the same release is "current",
-  "Return" is to it ("Return the released"), and a newer release installs as always — clean, with one line that the
-  edits are off and stay in the working copy.
+  "Return" is to it ("Return the released").
+- A newer release while the person's edits run or a build of them waits for the restart: held, not staged (_hold) —
+  unpacked whole, named in layers/held.json, next.json and the trial untouched, the page saying why ("held"); the
+  working copy follows it (ownsrc.release_of) and `hub app apply` builds `local` over it, which takes the hold off:
+  one restart onto <new release>+local, its way back the clean release that ran. The person's own install (`hub
+  update`, "Update") takes the held release clean in one step, with one line that the edits are off and stay in the
+  working copy; with no edits running or waiting a pass stages it as any release. A hub without edits never holds.
 - Kept on disk: the current layer, the one left for the restart, the previous ones of the history (HISTORY_KEEP), their
   archives and the last copy of an edit; the rest goes (on Windows when no process holds it)."""
 import contextlib
@@ -69,6 +74,7 @@ DELIVER = "deliver.json"
 HISTORY = "history.json"
 FAILED = "failed.json"
 FRESH = "fresh.json"
+HELD = "held.json"   # a newer release held while the person's edits are merged over it (_hold; core/ownsrc.release_of)
 ARCHIVES = "archives"
 SHELLS = "shells"           # the downloaded new apps (tools/package/shellswap.py SHELLS)
 SHELL_ASKED = "shell-asked.json"   # the restart already asked for a newer app installed under the running hub
@@ -346,9 +352,13 @@ class LayerUpdater(base.Updater):
             self.info["min"] = low
         if self.reporter.configured():   # the page's line "reports of failed updates go to the developers"
             self.info["report"] = {"on": (self.cfg.get("update") or {}).get("report") is not False}
-        own = appcode.own_of(self.running()[1])
+        running = self.running()[1]
+        own = appcode.own_of(running)
         if own:   # "About the hub": the release + your edits (N), "Return the released"
             self.info["own"] = {"release": own["release"], "edits": own["edits"]}
+        held, edits = self._held(), self._edits_on(running)
+        if held and edits:   # the page: why the newer release waits, and that "Update" takes it without the edits
+            self.info["held"] = {"version": str(held.get("version") or held["name"]), "edits": edits["edits"]}
         hist = self._history()
         # a switch waits for the restart: the last entry is the running layer itself — no "Return" to it
         if hist and hist[-1].get("version") and not self._pending():
@@ -475,6 +485,9 @@ class LayerUpdater(base.Updater):
             return self._shell(src, entry, entry["runtime_min"])
         if not self.apply:
             return "available"
+        edits = None if self.manual else self._edits_on(man)
+        if edits and self._held().get("name") == theirs:   # held already: nothing downloaded or checked again
+            return self._hold(entry, theirs, edits)
         return self._install_layer(src, entry, theirs, name, man)
 
     def _needs_runtime_of(self, need):
@@ -576,10 +589,16 @@ class LayerUpdater(base.Updater):
         """The new layer is whole: the history, the watchdog's trial, next.json — then the restart that moves the pointer.
         own — the person's own build ("own" of its manifest): the way back is the clean release, the restart theirs."""
         from core.restart import FLAG, UP
-        self.stage = "switch"
         # the person's edits ran, or a build of them waited for the restart: a release takes them off (read before the
-        # switch note below replaces a waiting build's)
-        was_own = None if own else appcode.own_of(man) or self._waiting_own()
+        # switch note below replaces a waiting build's) — only on the person's own install; a background pass holds it
+        # for `hub app apply` to build the edits over it
+        was_own = None if own else self._edits_on(man)
+        if was_own and not self.manual:
+            return self._hold(entry, name, was_own)
+        self.stage = "switch"
+        held = self._held().get("name")
+        if held and (not own or own["layer"] == held):   # the held release staged clean, or the edits built over it
+            self._drop_held()
         # the shell's PACKAGED along (the launcher writes it only into the layer of its own start): the new code knows it
         # is the app — its environment, the download address; not an edit of the layer (appcode.IGNORED)
         mark = os.path.join(self.codes(), before, "PACKAGED")
@@ -619,7 +638,7 @@ class LayerUpdater(base.Updater):
         # the whole hub, when sessions are free: hub-up moves the pointer between stopping its parts and starting again
         why = self._t("update.restart_layer", version=entry["version"])
         if own:   # the restart is the person's (apply_own): "Restart" under the notice
-            line = self._t("update.own_ready", count=own["edits"], version=own["release"])
+            line = self._own_line(own, clean, clean_man)
             self._restart_or_ask(why, line, entry["version"], ask=line)
             return "applied"
         shown = news.bullets(entry["notes"], NOTES_MAX)
@@ -639,6 +658,47 @@ class LayerUpdater(base.Updater):
         if note.get("why") != "own" or not isinstance(note.get("name"), str) or not appcode.NAME.match(note["name"]):
             return None
         return appcode.own_of(self._layers_read(os.path.join(note["name"], appcode.MANIFEST), dict))
+
+    def _edits_on(self, man):
+        """"own" of the person's edits that run (man, the running layer's manifest) or wait for the restart, or None."""
+        return appcode.own_of(man) or self._waiting_own()
+
+    def _own_line(self, own, clean, clean_man):
+        """The line under a build of the edits left for the restart: over the release that runs, or over a newer one
+        held for it (then the way back is the clean release that ran, not the one the build is over)."""
+        if own["layer"] == clean:
+            return self._t("update.own_ready", count=own["edits"], version=own["release"])
+        return self._t("update.own_ready_over", count=own["edits"], version=own["release"],
+                       previous=clean_man.get("version") or clean)
+
+    def _held(self):
+        """layers/held.json {name, version, commit, at} — a newer release unpacked whole and held while the person's
+        edits are merged over it — or {}: none, or its layer is not there."""
+        rec = self._layers_read(HELD, dict)
+        name = rec.get("name")
+        if not (isinstance(name, str) and appcode.NAME.match(name) and appcode.OWN not in name
+                and os.path.isfile(os.path.join(self.codes(), name, appcode.MANIFEST))):
+            return {}
+        return rec
+
+    def _drop_held(self):
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(os.path.join(self.codes(), HELD))
+
+    def _hold(self, entry, name, edits):
+        """A newer release while the person's edits run or wait for the restart: not staged — a restart onto it would
+        take the edits off. Named in layers/held.json for `hub app apply` (the copy follows it, the build goes over it);
+        next.json and the trial stay as they are. The notice of a build waiting for the restart is replaced (the same
+        id, no "Restart" under it): the page says the release waits for the edits. -> "held"; said once per release."""
+        self.stage = None
+        if self._held().get("name") != name:
+            self._layers_write(HELD, {"name": name, "version": entry["version"], "commit": entry["commit"],
+                                      "at": round(self.now())})
+            self.put("owner.notify", None, {"title": self._t("core.update.title"), "id": self.READY_ID,
+                                            "text": self._t("update.held", version=entry["version"],
+                                                            count=edits["edits"])})
+        self.info["version"] = entry["version"]
+        return "held"
 
     def apply_own(self):
         """The build `hub app apply` left (update/own-apply.json): into the layers, then left for the person's restart as
@@ -681,8 +741,8 @@ class LayerUpdater(base.Updater):
             return "current"
         note = appcode.pending(self.state_dir) or {}
         trial = self._read(base.TRIAL, dict)
-        if self._release(running, man)[0] != own["layer"]:
-            no = "moved"     # the hub runs another release now: the copy merges it first
+        if own["layer"] not in (self._release(running, man)[0], self._held().get("name")):
+            no = "moved"     # the hub runs another release now, none is held for the edits: the copy merges it first
         elif note.get("why") == "update" and note.get("name") != running:
             no = "waits"     # an installed release waits for the restart: not pushed aside by a build of the older one
         elif trial.get("status") == "waiting" and note.get("why") != "own" and self._watchdog_alive(trial):
@@ -709,7 +769,7 @@ class LayerUpdater(base.Updater):
             os.makedirs(os.path.join(self.codes(), ARCHIVES), exist_ok=True)
             os.replace(archive, os.path.join(self.codes(), ARCHIVES, f"code-{name}.tar.gz"))
         appcode.remove_tree(stage)
-        line = self._t("update.own_ready", count=own["edits"], version=own["release"])
+        line = self._own_line(own, *self._release(running, man))
         got = self._stage({"version": new["version"], "commit": new.get("commit") or "", "notes": [line]}, name, running,
                           man, own=own)
         self.info["version"] = new["version"]
@@ -1175,7 +1235,7 @@ class LayerUpdater(base.Updater):
         """Old layers and their archives off the disk: kept are the current, the one left for the restart, the history,
         the last copy of an edit. A layer a process still holds (Windows) stays for the next pass."""
         codes = self.codes()
-        keep = {name, self._next(), *(h["name"] for h in self._history())}
+        keep = {name, self._next(), self._held().get("name"), *(h["name"] for h in self._history())}
         trial = self._read(base.TRIAL, dict)
         if trial.get("status") == "waiting" and isinstance(trial.get("layer"), dict):   # the watchdog's way back (review)
             keep.update(v for v in (trial["layer"].get("from"), trial["layer"].get("to")) if isinstance(v, str))

@@ -227,13 +227,13 @@ class Apply(Base):
         self.assertEqual(self.read("layers", "next.json")["name"], "1.3.0-team")
         self.assertFalse(os.path.exists(os.path.join(self.codes(), got["name"])))
 
-    def test_a_new_release_brings_the_clean_code_and_one_line_that_the_edits_are_off(self):
+    def test_the_persons_own_install_of_a_new_release_brings_the_clean_code_and_one_line_that_the_edits_are_off(self):
         copy, sha, got = self.applied()
         appcode.take_next(self.state)
         self.events()
         self.release("v1.3.0")
         self.publish("v1.3.0")
-        self.assertEqual(self.updater().check(apply=True), "applied")
+        self.assertEqual(self.updater().check(apply=True, manual=True), "applied")
         nxt = self.read("layers", "next.json")
         self.assertEqual((nxt["name"], nxt["why"]), ("1.3.0-team", "update"))
         trial = self.read("update", "trial.json")
@@ -303,7 +303,7 @@ class Apply(Base):
         appcode.take_next(self.state)
         self.release("v1.3.0")
         self.publish("v1.3.0")
-        self.assertEqual(self.updater().check(apply=True), "applied")
+        self.assertEqual(self.updater().check(apply=True, manual=True), "applied")   # the person's own install
         appcode.take_next(self.state)
         self.assertEqual(trial.roll_layer(self.state, self.read("update", "trial.json"), "timeout"), "rolled-back")
         self.assertEqual(self.current(), got["name"])
@@ -314,12 +314,12 @@ class Apply(Base):
         self.assertIn("with your edits of the core (1)", line)
         self.assertNotIn("+local.", line)
 
-    def test_a_new_release_over_a_build_still_waiting_says_the_edits_will_not_run(self):
+    def test_the_persons_own_install_over_a_build_still_waiting_says_the_edits_will_not_run(self):
         self.applied()
         self.events()
         self.release("v1.3.0")
         self.publish("v1.3.0")
-        self.assertEqual(self.updater().check(apply=True), "applied")
+        self.assertEqual(self.updater().check(apply=True, manual=True), "applied")
         self.assertEqual(self.read("layers", "next.json")["name"], "1.3.0-team")
         notice = [e for e in self.events() if e["type"] == "owner.notify"][-1]["data"]["text"]
         self.assertIn("working copy", notice)
@@ -393,6 +393,150 @@ class Apply(Base):
         self.assertEqual(self.updater().apply_own(), "none")
 
 
+class Held(Base):
+    """A newer release while the person's edits run or a build of them waits for the restart: held (layers/held.json),
+    not staged — the restart keeps the edits; `hub app apply` builds them over it (one restart for both); the person's
+    own install takes it clean in one step; a hub without edits updates as before."""
+
+    def new_release(self):
+        self.release("v1.3.0")
+        self.publish("v1.3.0")
+
+    def notices(self, events):
+        return [e["data"] for e in events if e["type"] == "owner.notify"]
+
+    def test_a_new_release_does_not_push_aside_a_build_waiting_for_the_restart(self):
+        # the race: apply leaves <release>+local for the restart, a release comes before it, the restart ran clean code
+        _, _, got = self.applied()
+        self.events()
+        self.new_release()
+        self.assertEqual(self.updater().check(apply=True), "held")
+        nxt = self.read("layers", "next.json")
+        self.assertEqual((nxt["name"], nxt["why"]), (got["name"], "own"))
+        self.assertEqual(self.read("update", "trial.json")["layer"]["to"], got["name"])
+        self.assertEqual(self.read("layers", "held.json")["name"], "1.3.0-team")
+        events = self.events()
+        notice = self.notices(events)[-1]
+        self.assertEqual(notice["id"], "update-ready")   # the build's "Restart" notice is replaced, with no button
+        self.assertNotIn("ready", notice)
+        self.assertIn("1.3.0", notice["text"])
+        self.assertIn("(1)", notice["text"])
+        check = [e["data"] for e in events if e["type"] == "update.checked"][-1]
+        self.assertEqual((check["result"], check["held"]), ("held", {"version": "1.3.0", "edits": 1}))
+        self.assertNotIn("ask_restart", check)
+        self.assertEqual(self.updater().check(apply=True), "held")   # said once: no second notice, nothing staged
+        self.assertEqual(self.notices(self.events()), [])
+        self.assertTrue(os.path.isfile(os.path.join(self.codes(), "1.3.0-team", appcode.MANIFEST)))   # kept by prune
+        appcode.take_next(self.state)   # the person's restart
+        self.assertEqual(self.current(), got["name"])
+
+    def test_a_new_release_over_a_running_build_is_held_too(self):
+        _, _, got = self.applied()
+        appcode.take_next(self.state)
+        self.new_release()
+        self.assertEqual(self.updater().check(apply=True), "held")
+        self.assertFalse(self.exists("layers", "next.json"))
+        self.assertEqual(self.current(), got["name"])
+
+    def test_a_hub_without_edits_updates_as_before(self):
+        # a working copy with a commit that was never applied runs no edits either: the same path
+        self.edit(self.copy())
+        self.new_release()
+        self.events()
+        self.assertEqual(self.updater().check(apply=True), "applied")
+        nxt = self.read("layers", "next.json")
+        self.assertEqual((nxt["name"], nxt["from"], nxt["why"], nxt["ask"]), ("1.3.0-team", "1.2.3-team", "update", True))
+        trial = self.read("update", "trial.json")
+        self.assertEqual((trial["status"], trial["layer"]["from"], trial["layer"]["to"], trial["previous"]),
+                         ("waiting", "1.2.3-team", "1.3.0-team", "1.2.3"))
+        self.assertEqual(self.read("layers", "history.json")[-1], {"name": "1.2.3-team", "version": "1.2.3"})
+        self.assertFalse(self.exists("layers", "held.json"))
+        notice = self.notices(self.events())[-1]
+        self.assertEqual(notice["ready"], {"version": "1.3.0"})
+        self.assertNotIn("working copy", notice["text"])
+        from modules.update import trial as watch
+        appcode.take_next(self.state)
+        self.assertEqual(watch.roll_layer(self.state, self.read("update", "trial.json"), "timeout"), "rolled-back")
+        self.updater().recover()
+        self.assertIn("1.3.0-team", self.read("layers", "failed.json"))
+        self.assertEqual(self.current(), "1.2.3-team")
+
+    def test_the_persons_own_install_takes_the_held_release_clean_in_one_step(self):
+        self.applied()
+        self.new_release()
+        self.assertEqual(self.updater().check(apply=True), "held")
+        self.events()
+        self.assertEqual(self.updater().check(apply=True, manual=True), "applied")   # "Update without the edits"
+        self.assertEqual(self.read("layers", "next.json")["name"], "1.3.0-team")
+        self.assertFalse(self.exists("layers", "held.json"))
+        self.assertIn("working copy", self.notices(self.events())[-1]["text"])
+        appcode.take_next(self.state)
+        self.assertEqual(self.current(), "1.3.0-team")
+
+    def test_cancelling_the_waiting_build_lets_the_held_release_in(self):
+        self.applied()
+        self.new_release()
+        self.assertEqual(self.updater().check(apply=True), "held")
+        self.assertEqual(self.updater().roll_back(), "cancelled")   # `hub update rollback`: the build taken back
+        self.assertEqual(self.updater().check(apply=True), "applied")
+        self.assertEqual(self.read("layers", "next.json")["name"], "1.3.0-team")
+        self.assertFalse(self.exists("layers", "held.json"))
+
+    def held_build(self):
+        """The build waits for the restart, 1.3.0 is held; the Hub Developer merges it into local and applies: the
+        copy follows the held release and the build goes over it."""
+        copy, _, first = self.applied()
+        self.new_release()
+        self.assertEqual(self.updater().check(apply=True), "held")
+        st = ownsrc.make(self.state, self.code(), say=lambda line: None)
+        self.assertEqual(st["version"], "1.3.0")   # `release` of the copy is the held release
+        with self.assertRaises(ownsrc.Refused) as e:   # local must carry the new release first
+            self.build()
+        self.assertIn("git merge release", str(e.exception))
+        git(copy, "merge", "-q", "--no-edit", "release")
+        self.events()
+        got, result = self.apply()
+        self.assertEqual((result, got["release"], got["back"]), ("applied", "1.3.0", "1.2.3"))   # `hub app apply` says back
+        self.assertTrue(got["name"].startswith("1.3.0+local."))
+        return first, got
+
+    def test_apply_builds_the_edits_over_the_held_release_and_one_restart_brings_both(self):
+        _, got = self.held_build()
+        nxt = self.read("layers", "next.json")
+        self.assertEqual((nxt["name"], nxt["from"], nxt["why"]), (got["name"], "1.2.3-team", "own"))
+        trial = self.read("update", "trial.json")   # the way back: the clean release that ran, never a build
+        self.assertEqual((trial["layer"]["from"], trial["previous"]), ("1.2.3-team", "1.2.3"))
+        self.assertFalse([h for h in self.read("layers", "history.json") if appcode.OWN in h["name"]])
+        self.assertFalse(self.exists("layers", "held.json"))
+        notice = self.notices(self.events())[-1]
+        self.assertEqual(notice["ready"], {"version": got["version"]})
+        self.assertIn("1.3.0", notice["text"])
+        self.assertIn("1.2.3", notice["text"])
+        appcode.take_next(self.state)   # the one restart
+        self.assertEqual(self.current(), got["name"])
+        u = self.updater()
+        u.prune(self.current())
+        self.assertTrue(os.path.isfile(os.path.join(self.codes(), "1.2.3-team", appcode.MANIFEST)))   # the way back
+        self.assertTrue(os.path.isfile(os.path.join(self.codes(), "1.3.0-team", appcode.MANIFEST)))   # its release
+        self.assertEqual(u.check(apply=True), "current")
+        info = self.events("update.checked")[-1]["data"]
+        self.assertEqual((info["own"], info["previous"]), ({"release": "1.3.0", "edits": 1}, "1.2.3"))
+        self.assertNotIn("held", info)
+
+    def test_a_build_over_the_held_release_that_does_not_come_up_goes_back_to_the_clean_release(self):
+        from modules.update import trial
+        first, got = self.held_build()
+        appcode.take_next(self.state)
+        self.assertEqual(trial.roll_layer(self.state, self.read("update", "trial.json"), "timeout"), "rolled-back")
+        self.assertEqual(self.current(), "1.2.3-team")
+        self.events()
+        self.updater().recover()
+        self.assertIn(got["name"], self.read("layers", "failed.json"))
+        self.assertEqual(self.reported, [])
+        self.assertFalse([h for h in self.read("layers", "history.json") if appcode.OWN in h["name"]])
+        self.assertNotEqual(self.current(), first["name"])
+
+
 class Shown(unittest.TestCase):
     """What the page and `hub version` say on a build of the person's edits."""
 
@@ -422,6 +566,16 @@ class Shown(unittest.TestCase):
                                                                    "owner": True}})
             self.assertIsNone(why)
             self.assertEqual(st["update_check"].get("own"), want, own)
+
+    def test_the_check_carries_a_held_release_to_the_page_and_nothing_else(self):
+        from core import reducer
+        for held, want in (({"version": "1.3.0", "edits": 2, "x": 1}, {"version": "1.3.0", "edits": 2}), ("1.3.0", None),
+                           ({"version": "1.3.0", "edits": True}, None), ({"version": 3, "edits": 1}, None), (None, None)):
+            st, _, why = reducer.reduce(reducer.empty(), {"seq": 1, "ts": 1, "type": "update.checked", "entity": None,
+                                                          "data": {"result": "held", "held": held, "channel": "cli",
+                                                                   "owner": True}})
+            self.assertIsNone(why)
+            self.assertEqual(st["update_check"].get("held"), want, held)
 
     def hub(self, *args, code=REPO, **env):
         base = {k: v for k, v in os.environ.items() if k not in ("HUB_SESSION", "HUB_EXTENSION", "HUB_MODULE")}

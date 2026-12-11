@@ -6,8 +6,10 @@ here and makes a PR from here.
 `hub app src` makes it and keeps it on the release: a clone of the release's source repository (MANIFEST.json "source",
 or the address the Hub Developer names) on the release's commit, when this machine has access to it; otherwise a
 repository of the release's own files — one commit "release X" without tests (the layer carries none, appcode.LEFT_OUT).
-The branch `release` is always the release the hub runs; `git log release..local` is the person's edits. A newer release
-moves `release` and never touches `local`: merging it is the Hub Developer's step, on the person's request.
+The branch `release` is always the release the hub runs — or a newer one the update holds for the edits (release_of
+held: downloaded, not switched to while the edits run or wait for the restart); `git log release..local` is the person's
+edits. A newer release moves `release` and never touches `local`: merging it is the Hub Developer's step, on the
+person's request; `hub app apply` then builds over it, and one restart brings the release and the edits.
 
 `hub app apply` (build(), request()) makes the hub's code of it: the running release's own factory
 (tools/package/layer.py) builds `local` into a layer <release>+local.<sha> whose manifest names the release it is over
@@ -204,9 +206,10 @@ def _set_aside(own, copy, meta, say):
     return aside
 
 
-def release_of(code):
+def release_of(code, held=False):
     """(manifest, layer folder) of the release the hub runs — on a build of the person's edits, the release it is over;
-    Refused on a hub that does not run from a code layer."""
+    Refused on a hub that does not run from a code layer. held — the release the edits go over: a newer one the update
+    holds for them (layers/held.json, modules/update/layer.py _hold), else the running one."""
     root = appwatch.layer(code)
     if root is None:
         raise Refused(f"the hub's code ({code}) is not a code layer of the one-line install")
@@ -216,9 +219,33 @@ def release_of(code):
         if own:
             root = os.path.join(os.path.dirname(root), own["layer"])
             man = appcode.load(root)
-        return man, root
     except appcode.Bad as e:
         raise Refused(str(e)) from None
+    return (_held(root, man) if held else None) or (man, root)
+
+
+HELD = "held.json"   # modules/update/layer.py HELD
+
+
+def _held(root, man):
+    """(manifest, folder) of the release held for the edits in the layers beside root: whole, a release (not a build),
+    of the same flavor and newer than man; else None."""
+    layers = os.path.dirname(root)
+    try:
+        with open(os.path.join(layers, HELD), encoding="utf-8") as f:
+            name = json.load(f).get("name")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not (isinstance(name, str) and appcode.NAME.match(name) and appcode.OWN not in name):
+        return None
+    try:
+        got = appcode.load(os.path.join(layers, name))
+    except (appcode.Bad, OSError):
+        return None
+    if appcode.own_of(got) or got.get("flavor") != man.get("flavor") or \
+            appcode.version_key(str(got.get("version") or "")) <= appcode.version_key(man["version"]):
+        return None
+    return got, os.path.join(layers, name)
 
 
 def placed(man):
@@ -313,7 +340,7 @@ def make(state, code, url=None, say=print):
 
 def _made(state, code, url, say):
     """make() under its lock."""
-    man, root = release_of(code)
+    man, root = release_of(code, held=True)
     own = folder(state)
     copy = path(state)
     _sweep(own)
@@ -405,7 +432,7 @@ def _make(own, man, root, url, say, named=False):
 def follow(state, code, say=print):
     """The branch `release` of an existing copy onto the release the hub runs now (a clone fetches it, a copy of files
     gets one more commit of the release's files); `local`, the working tree and HEAD are never touched. -> status()."""
-    man, root = release_of(code)
+    man, root = release_of(code, held=True)
     copy, meta = path(state), _meta(path(state))
     commit = man.get("commit") or ""
     if meta.get("version") == man["version"] and meta.get("commit") == commit:
@@ -440,7 +467,7 @@ def status(state, code=None):
         out.update(edits=None, dirty=None)
     if code is not None:
         try:
-            man, _ = release_of(code)
+            man, _ = release_of(code, held=True)
         except Refused:
             man = {}
         out["behind"] = bool(man) and (man.get("version"), man.get("commit")) != (out["version"], out["commit"])
@@ -493,9 +520,11 @@ def _embeds_apart(copy, sha, man):
 
 def build(state, code, python=None, say=print):
     """`hub app apply`, its first half: `local` of the working copy built into layers/.own-<sha>/<name> by the release's
-    own factory -> {name, stage, version, release, edits}. Refused: no copy, uncommitted changes, nothing over the
-    release, `local` not over the release the hub runs (merge it first), the factory's refusal (a syntax error)."""
-    man, root = release_of(code)
+    own factory -> {name, stage, version, release, edits, back}: release — the one the build is over (the running one, or a
+    newer one the update holds for the edits), back — the clean release the hub goes back to when the build does not
+    come up. Refused: no copy, uncommitted changes, nothing over the release, `local` not over that release (merge it
+    first), the factory's refusal (a syntax error)."""
+    man, root = release_of(code, held=True)
     own_dir = settle(state)
     with lock.exclusive(os.path.join(own_dir, ".core.lock")):   # one lock with the copy's follow: `release` stays put
         copy = _made(state, code, None, say)["path"]   # the copy's `release` onto the release the hub runs
@@ -534,7 +563,9 @@ def build(state, code, python=None, say=print):
         except BaseException:
             appcode.remove_tree(stage)
             raise
-    return {"name": name, "stage": stage, "version": version, "release": man["version"], "edits": edits}
+    # the build's way back: the clean release the hub runs — over a held newer release, not the one the build is over
+    back = release_of(code)[0]["version"]
+    return {"name": name, "stage": stage, "version": version, "release": man["version"], "edits": edits, "back": back}
 
 
 def request(state, built):
