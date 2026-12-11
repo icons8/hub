@@ -1741,8 +1741,9 @@ in Settings → Plugins or `hub marketplace list|search`; to install or update t
 refresh themselves once a day (`hub marketplace update`; `"marketplaces_refresh_hours"` in `hub.json` sets another
 period), and only the owner installs. With `"marketplaces_auto_update": true` in `hub.json` (off by default) that daily
 pass also installs a newer version of a plugin or skill set entry installed from the catalog, when it asks for no
-rights beyond the approved ones — the same install as "Update", its line in `logs/marketplaces.log`. Only the hub's own
-pass installs (a session's `hub marketplace update --auto` only says what can be updated); a version that asks for
+rights beyond the approved ones — the same install as "Update", its line in `logs/marketplaces.log`. The hub's own
+pass installs, and so does `hub marketplace update --auto` from the owner's terminal (a session's only says what can be
+updated); a version that asks for
 more, an entry whose source or folder is not the installed one's, older code than the installed (a lower version or an
 earlier commit), a revoked entry, a core module and an install from before catalogs still wait for the owner's
 "Update"; a plugin removed or changed while the pass runs is left as it is. It installs by itself only from the same
