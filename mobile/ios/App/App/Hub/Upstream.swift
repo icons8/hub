@@ -25,6 +25,12 @@ final class Upstream: ByteSource {
     let isDirect: Bool
     /// the direct way ended on the local network refused by the person (Settings → Privacy → Local Network)
     private(set) var localNetworkDenied = false
+    /// The client's epoch when it was made (HubClient.drain starts a new one: the background, a new network): one of an
+    /// earlier epoch is never used again — its way may be gone without a word, and a request on it would wait for good.
+    var epoch = 0
+    /// When its last answer was read to the end (the proxy keeps it for the WebView connection's next request): idle
+    /// longer than HubClient.idleFor — not used again, as in the client's pool.
+    var idleSince: Date?
 
     /// host — the name the service routes by (SNI); dialPort — a debug build's local stand instead of DNS; direct —
     /// the hub's address and direct port at home instead of the service.
@@ -284,7 +290,15 @@ final class HubClient {
     private var waitFor: TimeInterval { UserDefaults.standard.bool(forKey: Self.askedKey) ? 1.5 : 60 }
     static let askedKey = "hub.direct.asked"
 
+    /// A new connection, of the epoch it was begun in (a drain meanwhile makes it one of before).
     func connect(files: Bool) throws -> Upstream {
+        let e = epochNow
+        let u = try connectNow(files: files)
+        u.epoch = e
+        return u
+    }
+
+    private func connectNow(files: Bool) throws -> Upstream {
         let st = state(files)
         let d = direct
         let port = d?.port(files: files)
@@ -325,9 +339,13 @@ final class HubClient {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             let first = !UserDefaults.standard.bool(forKey: Self.askedKey)
+            let e = self.epochNow
             let got = self.reach(files: files, direct: d, port: port, wait: self.waitFor)
             if first { UserDefaults.standard.set(true, forKey: Self.askedKey) }
-            if let got { self.give(got, files: files) }
+            if let got {
+                got.epoch = e
+                self.give(got, files: files)
+            }
             self.state(files).probed(g, ok: got != nil)
             self.changed(files)
         }
@@ -367,6 +385,22 @@ final class HubClient {
     private let poolLock = NSLock()
     private var idle: [Bool: [(u: Upstream, at: Date)]] = [:]
     private var drained = false
+    /// drain() starts a new epoch: a connection made before it is never lent or used again
+    private var epoch = 0
+
+    var epochNow: Int {
+        poolLock.lock()
+        defer { poolLock.unlock() }
+        return epoch
+    }
+
+    /// A connection the proxy kept for a WebView connection's next request may carry it: made in this epoch (not
+    /// before the background or a new network) and idle no longer than the pool's own.
+    func fits(_ u: Upstream) -> Bool {
+        poolLock.lock()
+        defer { poolLock.unlock() }
+        return u.epoch == epoch && Date().timeIntervalSince(u.idleSince ?? Date()) < Self.idleFor
+    }
 
     /// A ready connection: the freshest idle one (`reused` — a failure on it may only mean the hub closed it
     /// meanwhile), else a new one; `fresh` — a new one whatever is idle.
@@ -391,11 +425,12 @@ final class HubClient {
         return (try connect(files: files), false)
     }
 
-    /// A connection whose answer was read to its end, back for the next request; beyond the room it closes.
+    /// A connection whose answer was read to its end, back for the next request (idle since its last answer, not since
+    /// the WebView let it go); beyond the room, or made before the last drain, it closes.
     func give(_ u: Upstream, files: Bool) {
         poolLock.lock()
-        let room = !drained && (idle[files]?.count ?? 0) < Self.idleMost
-        if room { idle[files, default: []].append((u, Date())) }
+        let room = !drained && u.epoch == epoch && (idle[files]?.count ?? 0) < Self.idleMost
+        if room { idle[files, default: []].append((u, u.idleSince ?? Date())) }
         poolLock.unlock()
         if !room { u.close() }
     }
@@ -411,10 +446,14 @@ final class HubClient {
     }
 
     /// The window closed (`forever`): the idle ones close, and so does any given back later. The app went to the
-    /// background (not `forever`): only the idle ones close — back in front, the window keeps its connections again.
+    /// background or the network changed (not `forever`): the idle ones close and a new epoch starts — a connection
+    /// of before (one a WebView connection keeps, one on its way back) is closed when it comes, never used again: after
+    /// a while in the background its way may be gone without a word (a NAT forgot it), and a request written on it
+    /// waited for good (a tester, 11.12: the page's files never came, the list stayed a skeleton).
     func drain(forever: Bool = true) {
         poolLock.lock()
         if forever { drained = true }
+        epoch += 1
         let all = idle.values.flatMap { $0.map(\.u) }
         idle = [:]
         poolLock.unlock()

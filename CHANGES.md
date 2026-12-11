@@ -74,6 +74,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   of its start) and is deleted when the hub is removed from the app or unpaired on the hub; before, a removed hub's cookies
   and storage stayed on the phone. A browser keeps nothing. The page part works after updating the hub (`hub restart web`);
   the app part comes with the app's next store build
+- The iPhone app no longer stays on the hub's skeleton for good after a long while in the background. The app kept its
+  connections to the hub open across the background; the network had forgotten them meanwhile, and the page, reloaded
+  because the phone had taken its process, waited on them for an answer that never came. Now nothing opened before the
+  background carries a request after it, and a page reloaded in an open window that does not show the hub's state within
+  45 seconds says so with "Try again". With any hub version; comes with the app's next store build
 
 ## 2026-12-10
 - Clean in the phone app: while nobody writes, the message card is one row — «+», the placeholder and the mic — and a tap

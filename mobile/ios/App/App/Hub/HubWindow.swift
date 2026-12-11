@@ -790,6 +790,40 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate, WKD
         if webView === web, loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
             keptShown(since: Date())
         }
+        // a new document of the hub in a window already shown — the page brought back after iOS took its process, or
+        // reloaded by itself (a new version of the hub): no loading screen over it, but its state is waited for as at the
+        // open — none in stateFor (its files or its stream stuck) and the window says so with "Try again", never a
+        // skeleton for good
+        if webView === web, loading.stage == .ready, !hub.direct,
+           LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
+            againGen += 1
+            stateAgain(since: Date(), gen: againGen)
+        }
+    }
+
+    private var againGen = 0
+
+    /// The new document's state looked for every half second (the next look does not wait for this one's answer: a page
+    /// whose process hangs answers nothing); there — the watch ends; none in stateFor — the window says so. Counted in
+    /// looks, not by the clock: a suspended app looks at nothing, and its time in the background is not the page's.
+    private func stateAgain(since: Date, gen: Int, looks: Int = 0) {
+        guard gen == againGen, loading.stage == .ready, let web else { return }
+        if Double(looks) * 0.5 > Self.stateFor {
+            NSLog("HubWindow state not in %d s after a new document", Int(Self.stateFor))
+            againGen += 1
+            return loading.failed("state")
+        }
+        web.evaluateJavaScript(Self.stateProbe) { [weak self] v, _ in
+            guard let self, gen == self.againGen else { return }
+            let s = v as? String ?? ""
+            if s == "ok" || s == "old" || s == "cached" {
+                NSLog("HubTiming state again %d ms", Int(Date().timeIntervalSince(since) * 1000))
+                self.againGen += 1
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.stateAgain(since: since, gen: gen, looks: looks + 1)
+        }
     }
 
     /// How long the page's kept screen is looked for before its load (then the load decides).
