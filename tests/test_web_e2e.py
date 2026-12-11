@@ -29560,11 +29560,28 @@ class CleanTheme(PageInChrome):
             with self.subTest(how=how):
                 got = self.back_page("#/s/a", *open_kit, {"eval": self.HIST}, *go, done, {"eval": self.HIST}, *forward)
                 self.assertEqual((got[-3]["hash"], got[-3]["len"], got[-1]), ("#/s/a", got[1]["len"], "#/kit/a"), got)
-        short = [self.down(4, 300), {"move": [100, 300], "steps": 6}, {"lift": 1}, {"until": "!document.documentElement.classList.contains('sb')", "ms": 6000},
-                 {"sleep": 300}, {"eval": self.HIST}]
+        short = [self.down(4, 300), {"move": [100, 300], "steps": 6}, {"lift": 1}, {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/kit/a'", "ms": 6000},
+                 {"eval": self.HIST}]
         got = self.back_page("#/s/a", *open_kit, {"eval": self.HIST}, *short)
         self.assertEqual((got[-1]["hash"], got[-1]["len"], got[-1]["from"]), ("#/kit/a", got[1]["len"], "#/s/a"), got)
         self.assertTrue(got[-2] is not None and (got[-1]["from"] == got[1]["from"]), got)
+
+    def test_a_pull_that_loses_its_finger_on_a_screen_with_a_copy_puts_the_address_and_the_entry_back(self):
+        # review of #123, round 2, for the screens drawn under a copy: the address changes as the pull begins, so a pull that is
+        # lost (the pointer goes, no end comes) must give it back with the entry, and "‹" works after it
+        open_kit = ({"eval": "(location.hash = '#/kit/a', 1)"},
+                    {"until": "!!document.querySelector('main .kit-head') && document.elementFromPoint(4, 300)?.classList.contains('sb-edge')", "ms": 8000})
+        watch = {"eval": "(addEventListener('pointerdown', (e) => { window.__pid = e.pointerId; }, true), 1)"}
+        lose = {"eval": "(document.querySelector('.sb-edge').dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: window.__pid })), 1)"}   # what the browser says when the strip goes away under the finger
+        got = self.back_page("#/s/a", *open_kit, watch, {"eval": self.HIST}, self.down(4, 300), {"move": [154, 300], "steps": 6}, {"eval": self.SB}, lose,
+                             {"until": "!document.documentElement.classList.contains('sb') && location.hash === '#/kit/a'", "ms": 6000}, {"eval": self.HIST},
+                             {"eval": "document.querySelector('main .kit-head .btn.back').click(), 1"},
+                             {"until": "location.hash === '#/s/a' && !document.documentElement.classList.contains('sb') && !!document.querySelector('main .head .pill')", "ms": 8000},
+                             {"eval": self.SB})
+        before, held, after = got[2], got[3], got[5]
+        self.assertTrue(held["sb"], got)                                                  # it was held on the way
+        self.assertEqual((after["hash"], after["len"], after["from"]), ("#/kit/a", before["len"], "#/s/a"), got)   # and is as it was
+        self.assertEqual((got[-1]["hash"], got[-1]["sb"]), ("#/s/a", False), got)         # the button goes back after it
 
     def test_in_the_phone_app_a_plugins_view_goes_back_to_where_it_was_opened_from(self):
         self.back_view_plugin()
