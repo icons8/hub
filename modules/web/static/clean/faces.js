@@ -148,7 +148,7 @@ export function kitFaces() {
 // the character of the Hub: that of the icon it has (the owner's, else its declared one), else its own mark. "" — an emoji with no
 // character is drawn as the hub's mark; "" — an icon that is no emoji (it stays), or no pictures at all. One rule of the Hub's row in
 // the list and of its byline in the feed
-export const hubCharacter = (s) => { const icon = s.own_icon || s.icon; return faceOf(icon) || (decides(icon) ? "" : hubFace()); };
+export const hubCharacter = (s) => { const icon = s.own_icon || s.icon; return headOf(icon) || (decides(icon) ? "" : hubFace()); };
 // the character of a session: that of the icon the owner chose, else — for a specialist — that of its role, else that of the icon it
 // declares, else that of whoever raised it, else one by the name of the last in the chain. An executor's icon is its raiser's, copied
 // when it was raised (the owner's own pick of it is its own_icon): without its own pick it shows its raiser's character, so an

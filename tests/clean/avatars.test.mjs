@@ -870,6 +870,18 @@ test("characterOf: a session with an emoji of the table wears its head, the owne
   assert.equal(of("scout"), before.scout, "the tags gone: as at the start");
 });
 
+test("hubCharacter: the Hub with an emoji of the table wears its head, never a blank; with no tags yet — its own mark", async () => {
+  const f = await faces();
+  const hub = { name: "hub", kind: "hub", own_icon: "\u{1F50D}" };
+  assert.equal(f.hubCharacter(hub), f.hubFace(), "the tags are not read yet: the Hub's mark");
+  f.setTags(TAGS);
+  try {
+    assert.equal(f.hubCharacter(hub), "/static/clean/a/clay-tomato-glasses.png", "🔍 is research, as for any session");
+    assert.equal(f.characterOf(hub, new Map([["hub", hub]])), f.hubCharacter(hub), "the list and the feed agree");
+    assert.equal(f.hubCharacter({ name: "hub", kind: "hub", own_icon: "\u{1F98A}" }), f.hubFace(), "no meaning in the table: the Hub's mark");
+  } finally { f.setTags([]); }
+});
+
 test("the list and the feed give one head for an emoji of the table; the heads come when the tags are read", async () => {
   const f = await faces();
   const sessions = [{ name: "hub", kind: "hub" }, { name: "scout", role: "agent", own_icon: "\u{1F50D}", icon: "\u{1F50D}" },

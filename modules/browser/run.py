@@ -1124,8 +1124,13 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
         """A new chrome-devtools-mcp instead of the hung one, introduced to it as the session was: initialize (its reply is
         not shown) and notifications/initialized. The session's unanswered calls get an error (a call may have been done,
         so it is not repeated), the other requests (tools/list and the like) go to the new one."""
-        old, left = kid["proc"], dict(pending)
-        pending.clear()
+        # each call is taken out of pending by one pop: the watch's give_up (drop) pops too, so a call gets the error of
+        # one of the two, never both
+        old, left = kid["proc"], {}
+        for id in list(pending):
+            msg = pending.pop(id, None)
+            if msg is not None:
+                left[id] = msg
         asked.clear()
         # the new one numbers the pages anew and selects the first one (a foreign tab): the session gets a tab of its own again
         for k in ("id", "adopted", "adopting"):
