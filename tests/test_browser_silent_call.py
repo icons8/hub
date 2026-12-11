@@ -106,6 +106,16 @@ class Counted(unittest.TestCase):
             with self.subTest(id=id):
                 self.assertTrue(self.calls.answered(id))
 
+    def test_a_call_the_session_withdrew_is_not_silent(self):
+        self.calls.sent(tool(7, "wait_for"))
+        self.calls.sent(tool(8, "take_snapshot"))
+        for junk in ({"method": "notifications/cancelled"}, {"params": {"requestId": [7]}}, {"params": {"requestId": True}},
+                     {"params": []}, {"params": {"requestId": 99}}):
+            self.calls.withdrawn(junk)   # no call of that id, or no id: nothing happens
+        self.calls.withdrawn({"method": "notifications/cancelled", "params": {"requestId": 7}})
+        self.clock.now += 1000
+        self.assertEqual(self.calls.late(), [(8, "take_snapshot", 300)])   # the other one is still the hub's to answer
+
     def test_forgetting_the_calls_of_a_replaced_process(self):
         self.calls.sent(tool(1, "take_snapshot"))
         self.calls.forget()
@@ -229,6 +239,37 @@ class Called(unittest.TestCase):
                 self.assertTrue(got["result"]["isError"], got)
                 self.assertIsNone(s.heard(4), "the late answer under the same id is dropped")
                 s.close()
+
+    def test_a_call_the_session_cancelled_gets_no_error_and_costs_no_process(self):
+        # an interrupted turn: Claude Code sends notifications/cancelled, and the server never replies to a cancelled request
+        for how in ("proxy", "relay"):
+            with self.subTest(how=how):
+                for f in (self.log, self.procs):
+                    if os.path.exists(f):
+                        os.remove(f)
+                s = self.session(how, "take_snapshot:never")
+                self.assertIsNotNone(s.ask(tool(1, "new_page", url="https://example.com/")))
+                s.p.stdin.write(json.dumps(tool(2, "take_snapshot")) + "\n")
+                s.p.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled",
+                                            "params": {"requestId": 2, "reason": "interrupted"}}) + "\n")
+                s.p.stdin.flush()
+                self.assertIsNone(s.heard(3), f"an error for a call the session withdrew ({how})")
+                after = s.ask(tool(3, "list_pages"))
+                self.assertIsNotNone(after)
+                self.assertEqual((after["id"], after["result"].get("isError")), (3, None))
+                self.assertEqual(self.started(), 1)   # the process was not replaced for a call nobody waits for
+                s.close()
+
+    def test_the_session_cancels_the_new_page_that_stands_for_its_own_tab_the_next_call_does_not_wait_for_it(self):
+        s = self.session("proxy", "new_page:never", wait=PATIENCE)
+        s.p.stdin.write(json.dumps(tool(1, "new_page", url="https://example.com/")) + "\n")
+        s.p.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 1}}) + "\n")
+        s.p.stdin.flush()
+        t = time.monotonic()
+        got = s.ask(tool(2, "list_pages"), wait=run.OWN_TAB_WAIT - 5)   # not the 30 s the proxy waits for a page that is not coming
+        self.assertIsNotNone(got, "the call after the cancelled new_page was held")
+        self.assertEqual((got["id"], got["result"].get("isError")), (2, None), got)
+        self.assertLess(time.monotonic() - t, run.OWN_TAB_WAIT - 5)
 
     def test_a_slow_call_within_the_limit_gets_its_own_answer(self):
         for how in ("proxy", "relay"):

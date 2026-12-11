@@ -713,6 +713,18 @@ class Unanswered:
             self.calls[id] = {"name": params.get("name"), "at": self.clock(),
                               "wait": (CALL_WAIT if self.wait is None else self.wait) + own}
 
+    def withdrawn(self, msg):
+        """The session's notifications/cancelled (an interrupted turn): chrome-devtools-mcp sends no reply to a request
+        that was cancelled, so that call is not silent — it is nobody's any more, and no error is written for it.
+        Returns the id (None: no call of ours is meant)."""
+        params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+        id = params.get("requestId")
+        if not isinstance(id, (str, int)) or isinstance(id, bool):
+            return None
+        with self.lock:
+            self.calls.pop(id, None)
+        return id
+
     def answered(self, id):
         """chrome-devtools-mcp replied under id. False: the session already has the hub's answer to that call, the
         late one is not shown."""
@@ -755,6 +767,8 @@ class Unanswered:
                         give_up(id, CALL_GONE.format(name=name or "the call", seconds=seconds))
                     except (OSError, ValueError):   # the session is gone
                         return
+                    except Exception as e:   # one call's failure must not end the watch of the others
+                        print(f"hub-browser: the answer for {name} was not given: {e!r}", file=sys.stderr, flush=True)
         threading.Thread(target=run, daemon=True).start()
 
 
@@ -887,6 +901,8 @@ def relay(cmd, env, mask, stdin=None, stdout=None, exit=os._exit):
                     methods[msg["id"]] = msg["method"]
                     if msg["method"] == "tools/call":
                         calls.sent(msg)
+                elif isinstance(msg, dict) and msg.get("method") == "notifications/cancelled":
+                    calls.withdrawn(msg)
             except (ValueError, TypeError):   # TypeError: an id that is no key (a list)
                 pass
             proc.stdin.write(line)
@@ -1111,7 +1127,6 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
         old, left = kid["proc"], dict(pending)
         pending.clear()
         asked.clear()
-        calls.forget()
         # the new one numbers the pages anew and selects the first one (a foreign tab): the session gets a tab of its own again
         for k in ("id", "adopted", "adopting"):
             page.pop(k, None)
@@ -1127,6 +1142,7 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
             gone[old] = {"id": own.pop("late"), "done": threading.Event()}
         with write:
             start()
+        calls.forget()   # after the swap: until it the old one is the current one, and its late answer would be shown twice
         threading.Thread(target=let_go, args=(old,), daemon=True).start()
         init = hello.get("initialize")
         if init and init.get("id") not in left:
@@ -1177,11 +1193,21 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
 
     start()
 
+    def drop(id):
+        """A call nobody waits for any more (it will get no reply, or the hub's error): True if it was still pending."""
+        had = pending.pop(id, None) is not None
+        asked.pop(id, None)
+        if page.get("adopting") == id:   # the page that stood for its own tab: the next call goes on as after its failure
+            del page["adopting"]
+            page.pop("adopted", None)
+            adopting.set()
+        return had
+
     def give_up(id, text):
         """A call the child never answered: the session gets the error, and a process that lost a call is not trusted
         with the next one — it is replaced before it, as a hung one."""
-        pending.pop(id, None)
-        asked.pop(id, None)
+        if not drop(id):
+            return   # a replacement took the call first: the session has its error already
         stuck["hit"] = False   # silence, not the kept page failure
         hung.set()
         error(id, text)
@@ -1251,6 +1277,10 @@ def proxy(cmd, env, ensure, stdin=None, stdout=None, tidy=lambda: None, touch=la
                 if msg["method"] == "tools/call":
                     asked[msg["id"]] = time.monotonic()
                     calls.sent(msg)
+            elif isinstance(msg, dict) and msg.get("method") == "notifications/cancelled":
+                withdrawn = calls.withdrawn(msg)
+                if withdrawn is not None:
+                    drop(withdrawn)   # not in the calls a replacement would answer, and not the page that stands for the own tab
             send(line)
         except OSError:
             break
