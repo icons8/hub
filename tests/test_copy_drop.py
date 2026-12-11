@@ -204,12 +204,15 @@ class Drop(unittest.TestCase):
                      {"r1": {"id": "r1", "session": "maps-x", "state": "running", "ts": self.now}}),
                  "a turn cut by a limit": lambda: sess.update(limit_cut={"ts": self.now - 3 * HOUR, "resets": None}),
                  "a turn cut by the network": lambda: sess.update(net_cut={"ts": self.now - 3 * HOUR}),
+                 # session.exited while busy: the core tells it to continue on its next launch
+                 "a turn cut with its process": lambda: sess.update(cut_turn={"ts": self.now - 3 * HOUR, "background": []}),
+                 "a cut turn to continue": lambda: sess.update(resume_due=True),
                  "the owner talks to it": lambda: sess.update(owner_talks=self.now - 4 * HOUR)}
         for what, put in cases.items():
             with self.subTest(what):
                 self.sleep("maps-x", "asleep", 3)
                 st.pop("hub_runs", None)
-                for key in ("limit_cut", "net_cut", "owner_talks"):
+                for key in ("limit_cut", "net_cut", "cut_turn", "resume_due", "owner_talks"):
                     sess.pop(key, None)
                 self.assertTrue(executors.copies_to_drop(st, self.now, 2 * HOUR))   # nothing ahead: it would go
                 put()

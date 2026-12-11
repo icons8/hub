@@ -789,11 +789,13 @@ def handed_in(st, name, s, now):
     (asleep), or by a hub restart (parked) — with nothing ahead that would wake it: no open task or queued message, no
     queued run, no `hub wait` or fresh `hub waiting`, no job that wakes it (any term: a recurring one would drop, wake and
     bring the copy back over and over), no `hub run` of its queued or going (its result wakes it in that folder), no turn
-    cut by a limit or the network that the core continues itself (delegations.free: the same), and not one the owner
+    cut by a limit, the network or its process's exit that the core continues itself (limit_cut, net_cut, cut_turn,
+    resume_due: the continuation would start in a fresh copy without its build), and not one the owner
     talks to directly (owner_talks: retiring keeps it for him). Its copy may go like a retired one's (copies_to_drop).
     The cheap checks of the session first: it is asked about every sleeping executor on every pass."""
     if not minihub.runner(s) or s["state"] not in ("asleep", "parked") or s.get("owner_talks") \
-            or s.get("limit_cut") or s.get("net_cut") or name in (st.get("runs") or {}):
+            or s.get("limit_cut") or s.get("net_cut") or s.get("cut_turn") or s.get("resume_due") \
+            or name in (st.get("runs") or {}):
         return False
     from core import hubrun, schedule
     return not hubrun.live_of(st, name) and not _open_work(st, name, now) and not awaits(st, name, s, now) \
