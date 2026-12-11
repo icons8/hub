@@ -368,6 +368,11 @@ class TestKeys(unittest.TestCase):
         env = mock.patch.dict(os.environ, {"HUB_CONFIG": os.path.join(self.tmp, "conf", "hub.json")})
         env.start()
         self.addCleanup(env.stop)
+        # a build's own server (modules/private.json of an embed) is not part of these cases: none named anywhere
+        # is the starting point; test_the_build_names_the_server brings its own
+        nobody = mock.patch("core.embed.file", lambda rel, repo=None: None)
+        nobody.start()
+        self.addCleanup(nobody.stop)
 
     def test_reset_keeps_the_route_and_changes_the_pin(self):
         r = self.keys.ensure(self.state, "s1.example.test")
