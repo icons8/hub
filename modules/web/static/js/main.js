@@ -47,13 +47,6 @@ import { initSwipeBack, syncSwipeBack, goBack } from "./swipeback.js";   // the 
 const readHash = () => {
   S.card = null;
   themeFromLink();
-  const fps = location.hash.match(/^#\/fps\/(on|off)$/);   // the frame counter's switch (below, js/fps.js): a link that sets the flag and reloads the page
-  if (fps) {
-    try { if (fps[1] === "on") localStorage.setItem("hub.debug.fps", "1"); else localStorage.removeItem("hub.debug.fps"); } catch { /* no storage */ }
-    history.replaceState(null, "", "#/sessions");
-    location.reload();
-    return ":sessions";
-  }
   // schedule: everything is #/schedule, one session's is #/schedule/<session> (the URL says where you are)
   const sch = location.hash.match(/^#\/schedule(?:\/(.+))?$/);
   if (sch) { S.scheduleFor = sch[1] ? decodeURIComponent(sch[1]) : null; return ":schedule"; }   // a session name never contains ":"
@@ -1797,6 +1790,3 @@ applySavedTheme();   // the selected theme (the core's, a plugin's or its own; n
 registerBuiltIn("core:clean", "/static/clean/", (hub) => registerClean(hub, { micStream: () => voiceNow.stream }));   // after the theme: Clean's code reads its class
 reconcileSavedTheme();   // then: the plugin that provided it may no longer be in the catalog — check and drop it
 bindModuleViews();   // HTML views of core modules inside frames — wired to their own module's endpoints (modview.js)
-// A frame counter for measuring smoothness on a device (js/fps.js, a debug tool): off unless localStorage "hub.debug.fps" is "1" (the
-// address #/fps/on sets it and reloads the page, #/fps/off clears it); without the flag nothing is loaded, no loop runs, no node is made
-try { if (localStorage.getItem("hub.debug.fps") === "1") import("./fps.js").then((m) => m.startFps()); } catch { /* no storage, no counter */ }

@@ -29668,26 +29668,6 @@ class CleanTheme(PageInChrome):
         self.assertGreaterEqual(away["gap"], 100, away)                                  # scrolled up: not stuck to the end
         self.assertLessEqual(away["jump"][3], min(away["card"][1], away["queue"][1]), away)   # "To the latest" is above the field and the capsule
 
-    def test_the_frame_counter_is_there_only_with_its_flag(self):
-        # a debug tool for measuring smoothness on a device: a plate with the frames per second, the lowest of the last 5 seconds and the
-        # frames over 20 ms. Without localStorage "hub.debug.fps" the page has no plate and loads no code of it; ?fps=1 sets the flag
-        # (the app's window opens the page without a query), ?fps=0 takes it away
-        plate = "JSON.stringify({ plate: document.getElementById('fps-meter')?.textContent || null, flag: localStorage.getItem('hub.debug.fps') })"
-        base = f"http://127.0.0.1:{self.port}/#/s/maps"
-        ready = {"until": "!!document.querySelector('main .head h2')", "ms": 8000}
-        off = self.page({"go": "about:blank"}, {"go": base, "look": None}, ready, {"sleep": 1500}, {"eval": plate})
-        self.assertEqual(json.loads(off[-1]["eval"]), {"plate": None, "flag": None})
-        on = self.page({"go": "about:blank"}, {"local": {"hub.debug.fps": "1"}}, {"go": base, "look": None}, ready,
-                       {"until": "!!document.getElementById('fps-meter')?.textContent", "ms": 8000}, {"eval": plate})
-        seen = json.loads(on[-1]["eval"])
-        self.assertRegex(seen["plate"], r"^\d+ fps · min \d+ · \d+ > 20 ms$")
-        asked = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/fps/on", "look": None},
-                          {"until": "!!document.getElementById('fps-meter')?.textContent", "ms": 12000}, {"eval": plate},
-                          {"eval": "location.hash"}, {"hash": "#/fps/off"}, {"sleep": 2500}, {"eval": plate})
-        self.assertEqual(json.loads(asked[-5]["eval"])["flag"], "1")
-        self.assertEqual(asked[-4]["eval"], "#/sessions")   # the link is not left in the address
-        self.assertEqual(json.loads(asked[-1]["eval"]), {"plate": None, "flag": None})   # the other link takes the flag away and the plate with it
-
     # a window that takes the way to its list of hubs from the page says so after the app's mark: "AgentsHubSwitch/1"
     AS_APP_SWITCH = AS_APP.replace("(iOS)", "(iOS) AgentsHubSwitch/1")
     # what the list's top shows: the classes the css reads, the field, its row, the tabs, "Cancel", the hub's name row (a stub of the
