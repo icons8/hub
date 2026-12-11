@@ -36,7 +36,7 @@ ANDROID = "Object.defineProperty(navigator,'userAgent',{get:()=>'Mozilla/5.0 (Li
 # hubs of a phone with many (made-up names); each id's colour is shell/hubcolor.mjs's (test/hubcolor.test.mjs holds the values)
 MANY = [("abcdefghijklmnopqrstuvwxyz", "Maps hub", "rgb(208, 72, 156)"), ("bcdefghijklmnopqrstuvwxyz2", "Docs hub", "rgb(208, 58, 58)"),
         ("cdefghijklmnopqrstuvwxyz23", "Design team", "rgb(107, 118, 134)"), ("defghijklmnopqrstuvwxyz234", "Home lab", "rgb(138, 79, 214)"),
-        ("ghijklmnopqrstuvwxyz234567", "Support desk", "rgb(47, 158, 68)")]
+        ("efghijklmnopqrstuvwxyz2345", "Support desk", "rgb(26, 133, 196)")]   # its first choice is Maps hub's magenta: it takes the next free one, sky
 SIZES = [(1000, 800), (1440, 900), (600, 800)]   # a default window, a big one, a narrow one
 HUBS = [{"id": "abcdefghijklmnopqrstuvwxyz", "name": "Maps hub", "channel": {"s": "s1.example.test", "k": "A" * 43}},
         {"id": "bcdefghijklmnopqrstuvwxyz2", "name": "Docs hub", "channel": {"s": "s1.example.test", "k": "A" * 43}}]
@@ -152,6 +152,22 @@ def main():
                     s.check(f"{count} hubs {look} {scheme}: each its own colour, a tile with no picture", got == want, got)
                     s.check(f"{count} hubs {look} {scheme}: nothing sideways",
                             s.steps([{"eval": "document.documentElement.scrollWidth <= document.documentElement.clientWidth"}])[0]["eval"] is True)
+        # the colours are kept; a hub removed (here: the list rewritten without it, as an older build would) changes none
+        # of the others', and the key of its own holds only the hubs that are left
+        def tiles(shown):
+            s.steps([{"go": "about:blank"}, {"local": {"hubs.v1": json.dumps(shown)}}, {"size": [390, 844], "scheme": "light"},
+                     {"go": f"http://127.0.0.1:{s.port}/index.html", "init": STUB}, {"sleep": 600}])
+            return json.loads(s.steps([{"eval": tile}])[0]["eval"])
+        tiles(hubs)
+        kept = json.loads(s.steps([{"eval": "localStorage.getItem('hubs.colors.v1')"}])[0]["eval"])
+        s.check("the colours are kept, one per hub", len(kept) == 5 and len(set(kept.values())) == 5, kept)
+        left = [h for h in hubs if h["name"] != "Docs hub"]
+        got = tiles(left)
+        s.check("a hub removed: the others keep their colours", [r[2] for r in got] == [c for _, n, c in MANY if n != "Docs hub"], got)
+        kept = json.loads(s.steps([{"eval": "localStorage.getItem('hubs.colors.v1')"}])[0]["eval"])
+        s.check("a hub removed: its colour is dropped from the kept ones", len(kept) == 4, kept)
+        got = tiles(hubs)
+        s.check("the hub paired again takes its old colour", [r[2] for r in got] == [c for _, _, c in MANY], got)
         s.open()
         s.check("no hub yet: the zone says ⌘V, no camera", "⌘V" in s.text() and "phone's camera" not in s.text())
         for name, codes, want in (

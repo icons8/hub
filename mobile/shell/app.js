@@ -6,7 +6,7 @@
 // yet — the groups "Add a hub" and "No hub yet?"; hubs — their group on top. Errors and messages are a card above the
 // list. Pairing and removing ask as the system asks: Capacitor's Dialog plugin where the build has it, else a dialog
 // drawn in the same look. Removing is a gesture: a swipe to the left (iOS), a long press (Android).
-import { hubColor } from "./hubcolor.mjs";
+import { hubColors } from "./hubcolor.mjs";
 import { addAddress, lastHub, load, remove, save, setLast, startHub, withPath, withPorts } from "./hubs.mjs";
 import { cameraRefused, firstTime, forgetOldLinks, pairError, pairedHub, parseOpen, parsePair } from "./pair.mjs";
 import { select } from "./gesture.mjs";
@@ -193,12 +193,12 @@ function rowOf(r) {
   return el("li", {}, el("button", { type: "button", class: "face", id: r.kind === "scan" ? "scan" : undefined, onclick: run }, ...kids));
 }
 
-function hubRow(r, hub) {
+function hubRow(r, hub, color) {
   const selected = ui.selected === r.id;
   const sub = r.sub ? el("span", { class: r.sub.down ? "path down" : "path" }, r.sub.down ? icon("error") : "", t(r.sub.key)) : "";
   const face = el("button", { type: "button", class: "face hubrow", "aria-current": r.current ? "true" : undefined,
     "aria-pressed": PLATFORM === "android" && ui.selected ? String(selected) : undefined },
-    selected ? el("span", { class: "picked" }, icon("check")) : el("span", { class: "hubicon", style: `--hc: ${hubColor(r.id)}`, "aria-hidden": "true" }),
+    selected ? el("span", { class: "picked" }, icon("check")) : el("span", { class: "hubicon", style: `--hc: ${color}`, "aria-hidden": "true" }),
     el("span", { class: "hubbox" }, el("span", { class: "hub" }, r.name), sub),
     r.current && !selected ? icon("check", "tick") : PLATFORM === "android" ? "" : chevron());
   if (r.current) face.setAttribute("aria-label", `${r.name}, ${t("mobile.shell.current")}`);
@@ -219,6 +219,7 @@ function hubRow(r, hub) {
 function list() {
   const hubs = load(localStorage);
   const current = lastHub(localStorage);
+  const colors = hubColors(localStorage, hubs.map((h) => h.id));
   const groups = sections({ hubs, current, down: ui.down, scanner: !!Scanner && !mac, platform: PLATFORM });
   const top = ui.selected && PLATFORM === "android"
     ? el("header", { class: "top picking" },
@@ -231,7 +232,7 @@ function list() {
   return [top, ui.note ? card(ui.note) : "", ...groups.map((g) => el("section", { class: `group ${g.id}` },
     g.title ? el("h2", { class: "group-title" }, t(g.title)) : "",
     mac && g.id === "add" ? codeZone() : "",
-    el("ul", { class: "rows" }, ...g.rows.map((r) => (r.kind === "hub" ? hubRow(r, hubs.find((h) => h.id === r.id)) : rowOf(r)))),
+    el("ul", { class: "rows" }, ...g.rows.map((r) => (r.kind === "hub" ? hubRow(r, hubs.find((h) => h.id === r.id), colors[r.id]) : rowOf(r)))),
     groupFoot(g)))];
 }
 
@@ -464,7 +465,8 @@ async function open(hub, to = "") {
   if (!HubView) return say(t("mobile.shell.err_no_window"));
   try {
     // the hubs of this phone go with it: the strip's list in the window offers them (the current one marked)
-    const hubs = load(localStorage).map((h) => ({ id: h.id, name: h.name || h.id, color: hubColor(h.id) }));
+    const all = load(localStorage), colors = hubColors(localStorage, all.map((h) => h.id));
+    const hubs = all.map((h) => ({ id: h.id, name: h.name || h.id, color: colors[h.id] }));
     const r = hub.address
       ? await HubView.open({ id: hub.id, name: hub.name || "", address: hub.address, hubs })
       : hub.channel
