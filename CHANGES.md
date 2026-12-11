@@ -6,6 +6,11 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-11
+- A hub with your own edits of the core (`hub app apply`) no longer loses them to a newer release: while a build of the
+  edits runs or waits for the restart, the new release waits too, and "About the hub" says why. Once the Hub Developer
+  merges it into the working copy and runs `hub app apply`, one restart brings the new release with the edits; if the hub
+  does not come up on them, it goes back to the release that ran. "Update without the edits" takes the new release clean
+  at once. A hub without edits updates as before. Nothing to enable: update the hub — thanks: @kalimullin (PR #141)
 - The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
   chips under it. The list is headed by one row: the hub's name with ▾ (it opens the app's menu of hubs and "Add a hub", with
   one hub too), the account's limits and the ☰, whose menu opens as a sheet from below with "Settings" last; the app's own
