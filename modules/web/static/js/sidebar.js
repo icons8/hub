@@ -1079,7 +1079,12 @@ function navMenu(nodes) {
   if (b.dataset.bound) return;
   b.dataset.bound = "1";
   b.addEventListener("click", (e) => {
-    if (!box.hidden) return shutNav(false);
+    if (!box.hidden && !box.dataset.closing) return shutNav(false);
+    if (box.dataset.closing) {   // going down: it comes back up from where it is
+      sheetMotion(box, true);
+      b.setAttribute("aria-expanded", "true");
+      return;
+    }
     const row = b.closest(".search-row");
     if (row) {   // below the search row and not lower than the panel
       const top = row.getBoundingClientRect().bottom - box.parentElement.getBoundingClientRect().top;
@@ -1087,6 +1092,7 @@ function navMenu(nodes) {
       box.style.maxHeight = `calc(100% - ${top + 8}px)`;
     } else box.style.top = box.style.maxHeight = "";   // the app's ☰ in the "Hub ▾" row: a sheet from below (base.css)
     box.hidden = false;
+    sheetMotion(box, true);
     b.setAttribute("aria-expanded", "true");
     // the app's sheet opened by a tap (a click with a count) takes the focus itself, with no ring on an item (the layout);
     // from the keyboard (Enter, Space: no count) the first item gets it, as before
@@ -1116,11 +1122,45 @@ function navMenu(nodes) {
 // close the menu; if focus was inside it, move focus to the ☰ button rather than nowhere
 function shutNav(focus) {
   const b = $("navmenu"), box = $("nav-extra");
-  if (box.hidden) return;
+  if (box.hidden || box.dataset.closing) return;
   const inside = box.contains(document.activeElement);
-  box.hidden = true;
+  if (!sheetMotion(box, false)) box.hidden = true;
   b?.setAttribute("aria-expanded", "false");
   if (focus || inside) b?.focus();
+}
+
+// The app's sheet (html.hub-row) rises from below over the dimming page in SHEET_IN ms on the drawer curve, and goes down
+// in SHEET_OUT ms as the page clears; only transform and its shadow (the dim, base.css) move. Turned on its way (☰ again, a
+// tap outside), it goes back from where it is. While it goes down it is closed: it takes no taps and is hidden at the end.
+// "Reduce motion", the menu of a wide page: it is simply there and gone. false — nothing moves, the caller does it at once
+const SHEET_IN = 300, SHEET_OUT = 200;
+function sheetMotion(box, open) {
+  const was = box.__sheet;
+  const going = was && was.playState !== "finished" && was.playState !== "idle"
+    && (was.playbackRate > 0 ? was.currentTime < was.effect.getTiming().duration : was.currentTime > 0);
+  if (going && was.open !== open) {   // on its way the other way: it turns where it is
+    was.open = open;
+    was.reverse();
+    open ? delete box.dataset.closing : (box.dataset.closing = "1");
+    return true;
+  }
+  if (!document.documentElement.classList.contains("hub-row") || matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  was?.cancel();
+  const shade = getComputedStyle(box).boxShadow, clear = shade.replace(/rgba?\([^)]*\)/, "rgba(0, 0, 0, 0)");
+  const frames = [{ transform: "translateY(100%)", boxShadow: clear }, { transform: "none", boxShadow: shade }];
+  const a = box.animate(open ? frames : frames.reverse(), open
+    ? { duration: SHEET_IN, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }   // --ease-drawer (css/tokens.css)
+    : { duration: SHEET_OUT, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" });  // --ease-out; held down until hidden
+  a.open = open;
+  box.__sheet = a;
+  if (!open) box.dataset.closing = "1";
+  a.finished.then(() => {
+    if (box.__sheet !== a) return;
+    box.__sheet = null;
+    if (!a.open) { box.hidden = true; delete box.dataset.closing; }
+    a.cancel();
+  }, () => {});
+  return true;
 }
 
 // the toggle above the list: "All · N | Now · M" — top-level rows
