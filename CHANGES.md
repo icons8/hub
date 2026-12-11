@@ -11,6 +11,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   fit, the freest window gives way first and the busiest keeps its percent, and with two engines each one's line is fitted the
   same way. The search field that is pulled down comes in between the two rows, and the loading placeholder draws the same
   row. Nothing to enable: update the hub and the app — thanks: @kalimullin (PR #128)
+- Clean in the phone app: liquid glass. What floats over the content is a glass capsule of one material (the backdrop blurred, a
+  lit top edge, a thin rim): ☰, the "All | Now" chips, the three capsules of a chat's header (back, the name with its status
+  under it, the magnifier with More), the folded "In queue" row and the message field. The header lies over the feed, which
+  scrolls under it through a fade of the feed's own color. With the system's "Reduce transparency" the fills are solid and
+  there is no blur. A browser and Classic keep their look. Nothing to enable: update the hub and reload the page — thanks: @kalimullin (PR #135)
+- A frame counter for measuring how smooth the page is on a device: a small plate with the frames per second now, the lowest
+  rate of the last 5 seconds and the frames over 20 ms. Off by default; open `#/fps/on` to turn it on and `#/fps/off` to turn it off
+  — thanks: @kalimullin (PR #135)
 - The phone app has one bar instead of two. A chat's header in the app keeps the session's name whole, with its status and
   chips under it. The list is headed by one row: the hub's name with ▾ (it opens the app's menu of hubs and "Add a hub", with
   one hub too), the account's limits and the ☰, whose menu opens as a sheet from below with "Settings" last; the app's own
