@@ -6,6 +6,10 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-11
+- Clean in the phone app: with two engines on, their limits are one line in the chips row, each engine's name and the share of
+  its fullest window ("Claude 48%  Codex 41%"), coloured as before; every window stays in the tooltip. On a narrow screen only
+  the engine with the larger share stays. There are 12 between the chips and the limits on every width. Nothing to enable:
+  update the hub and the app — thanks: @kalimullin (PR #139)
 - Clean in the phone app: the list's head is two rows. The first has the hub's name with ▾ and the ☰; the second has the "All |
   Now" chips, as pills, and the account's limits at its right end. The chips keep their words and widths; when the limits do not
   fit, the freest window gives way first and the busiest keeps its percent, and with two engines each one's line is fitted the
