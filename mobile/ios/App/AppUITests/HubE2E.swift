@@ -428,12 +428,15 @@ final class HubE2E: XCTestCase {
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
-        try "".write(toFile: "\(dir)/frozen", atomically: true, encoding: .utf8)   // the network forgets what is open
         let t0 = Date()
         while !FileManager.default.fileExists(atPath: "\(dir)/web-killed"), Date().timeIntervalSince(t0) < 30 {
             Thread.sleep(forTimeInterval: 0.25)
         }
         XCTAssertTrue(FileManager.default.fileExists(atPath: "\(dir)/web-killed"), "the page's process ended")
+        // the network forgets what is open — only once the app is in the background for sure (its proxy suspended before
+        // the page's process ended): the home screen shows before the app hears it left, and a request of the living page
+        // in that gap is a foreground one
+        try "".write(toFile: "\(dir)/frozen", atomically: true, encoding: .utf8)
         Thread.sleep(forTimeInterval: 2)
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
