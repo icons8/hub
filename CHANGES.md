@@ -88,6 +88,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   kept everything rotation had carried into it, several times the size of the parse of the compacted archive; after the
   compaction the page reads the old parse as before and replaces it with the smaller one in the background, so the feed's
   past and its search stay open meanwhile. Nothing to enable: update the hub — thanks: @kalimullin (PR #149)
+- A client no longer sends a voice recording twice (as an attachment and again for transcription): `POST /api/voice`
+  takes `{path}` and `POST /api/voice/raw?path=` (empty body) takes the path of an attachment it has already uploaded,
+  and transcribes that file. The path must be a plain string that leads inside the hub's attachments (a real path;
+  `..`, links out and any other value are refused with 400). The feature `voice.send` in the snapshot says the hub can
+  do it; old clients work as before. Nothing to enable: restart the hub (`hub restart web`)
 
 ### For sessions
 - `hub send liaison --to <hub> --attach <file> "…"` — a file goes with your words to another hub (up to 10, 1 GB together;
