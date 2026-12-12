@@ -2443,7 +2443,9 @@ def _session_event(st, ev, data, actions):
         for k in ("minihub_since", "folder_dirty", "folder_error"):   # the mini-hub is re-evaluated for the new folder
             sess.pop(k, None)                                           # (core/minihub.py)
         _modes_follow(st, ev, before)
-        _respawn(sess)
+        for k in ("solo_auto", "hub_folder"):   # what the core knew of the old folder: the daemon looks at this one at once
+            sess.pop(k, None)                    # (after the modes: the session does not flip to a mini-hub for the unchecked
+        _respawn(sess)                           # folder), and a number the owner gave asks about it if it is not git
         did = _stalled_task(st, sess, ev["ts"]) if data.get("channel") == "session" else None
         if did:   # a session asked (via the hub) and waits: nobody can start a turn in the new folder, so continue the task
             # (the result goes to whoever set it)
@@ -2592,7 +2594,8 @@ def _session_event(st, ev, data, actions):
             return
         sess.pop("folder_error", None)
         before = _modes(st)
-        was_none = minihub.auto_code(sess.get("solo_auto")) == "none"
+        # the card was asked about this folder already (or its repository is half made: git was at work between two checks)
+        known = minihub.auto_code(sess.get("solo_auto")) in ("none", "empty")
         auto = minihub.AUTO.get(data.get("git"))
         if auto:
             sess["solo_auto"] = auto
@@ -2619,8 +2622,9 @@ def _session_event(st, ev, data, actions):
             if minihub.want(st, sess) and minihub.free(st, sess):
                 sess["minihub_since"] = ev["seq"]
         _modes_follow(st, ev, before)
-        if data.get("git") == "none" and not was_none and repocard.wanted(st, sess):
+        if data.get("git") == "none" and not known and repocard.wanted(st, sess):
             repocard.ask(st, ev, sess)   # the number was there before the core found the folder: asked once, when it turned "not git"
+            # ("no repository" after "no commits" is the same folder and the same answer: a failed «Yes» does not ask again)
         return
     if kind == "session.repo_made":   # the core made (or failed to make) the folder a repository after the owner's «Yes»
         if ev.get("src") != "core":

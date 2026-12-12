@@ -1645,6 +1645,8 @@ class Hub:
                 return   # git — up to 30 s per call: the rest wait for the next tick
             if not minihub.lead(sess) or sess["state"] in minihub.GONE:
                 continue
+            if self.repo_busy(sess.get("cwd")):   # git is making a repository there: what it shows now is half of the work
+                continue                           # (the job's end asks for the check at once: repo_done)
             key, last = (sess["state"], sess.get("cwd")), seen.get(name)
             if last and last[1] == key and now - last[0] < FOLDER_EVERY:
                 continue
@@ -1680,7 +1682,7 @@ class Hub:
         name = action["name"]
         if any(j["name"] == name for j in self.repo_jobs):
             return
-        job = {"name": name, "of": action["of"], "result": None}
+        job = {"name": name, "cwd": action["cwd"], "of": action["of"], "result": None}
 
         hub = (self.state_dir, (self.state["sessions"].get(reducer._hub(self.state) or "") or {}).get("cwd"))
 
@@ -1695,6 +1697,12 @@ class Hub:
         job["thread"] = threading.Thread(target=work, name=f"repo-make-{name}", daemon=True)
         self.repo_jobs.append(job)
         job["thread"].start()
+
+    def repo_busy(self, cwd):
+        """A job of repo_make works in this folder, or in a folder that holds it or lies inside it (git finds the new .git
+        from any of them)."""
+        return bool(cwd) and any(executors._inside_text(cwd, j["cwd"]) or executors._inside_text(j["cwd"], cwd)
+                                 for j in self.repo_jobs)
 
     def repo_done(self):
         """The finished jobs of repo_make: the fact session.repo_made (ok — the repository stands or git saw one already; not ok —
@@ -1718,25 +1726,32 @@ class Hub:
         """Once, at the first folder check after a start: a folder whose first commit the core was making when the hub
         stopped (worktree.repo_unfinished) has a .git with no commit — "the repo has no commits", with no word to the
         owner. The half-made .git goes (the folder is as it was), the sessions there are told (session.repo_made, stopped:
-        the owner's notice), and the folder is checked at once."""
-        if self.repo_swept:
+        the owner's notice), and the folder is checked at once. Only a .git git plainly calls "no commit" goes; one it cannot
+        read is left as it is and the owner is told so (worktree.repo_unfinished). It takes the job lock like a job, so
+        it never takes a repository a job is making: when a job runs, it waits for the next tick."""
+        if self.repo_swept or not self.repo_lock.acquire(blocking=False):
             return
-        self.repo_swept = True
-        lang = i18n.human(self.config, self.state)
-        done = set()
-        for name, sess in list(self.state["sessions"].items()):
-            cwd = sess.get("cwd")
-            if not cwd or sess["state"] in minihub.GONE or not minihub.lead(sess):
-                continue
-            try:
-                if cwd not in done and not worktree.repo_unfinished(cwd):
+        try:
+            self.repo_swept = True
+            lang = i18n.human(self.config, self.state)
+            done = {}
+            for name, sess in list(self.state["sessions"].items()):
+                cwd = sess.get("cwd")
+                if not cwd or sess["state"] in minihub.GONE or not minihub.lead(sess) or self.repo_busy(cwd):
                     continue
-            except (OSError, subprocess.SubprocessError, ValueError):
-                continue
-            done.add(cwd)
-            self.record("session.repo_made", name, {"channel": "core", "ok": False, "how": "stopped", "of": None,
-                                                    "why": i18n.tr(lang, "core.minihub.repo_stopped")})
-            self.__dict__.setdefault("folders_at", {}).pop(name, None)
+                try:
+                    if cwd not in done:
+                        done[cwd] = worktree.repo_unfinished(cwd)
+                except (OSError, subprocess.SubprocessError, ValueError):
+                    continue
+                if done[cwd] is None:
+                    continue
+                self.record("session.repo_made", name, {
+                    "channel": "core", "ok": False, "how": "stopped" if done[cwd] == "removed" else "error", "of": None,
+                    "why": i18n.tr(lang, "core.minihub.repo_stopped") if done[cwd] == "removed" else worktree.REPO_BROKEN})
+                self.__dict__.setdefault("folders_at", {}).pop(name, None)
+        finally:
+            self.repo_lock.release()
 
     def forward_on(self):
         """Fast-forwarding leads' folders works here: not on Windows (platforms FORWARDS_FOLDERS: a file held open by

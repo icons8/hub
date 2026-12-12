@@ -23,16 +23,25 @@ repo without commits (a first commit is the owner's), for a folder inside a repo
 is nothing to make: the executors get copies of it, as always), and for the hub's own folders (hub_folder, the
 daemon's fact: the state folder with its sandbox and workspaces, the hub session's home). The folder is checked once more
 when the core makes the repository, with the same refusals, and a nested repository (a gitlink would take its place)
-and a size limit (hosts/worktree.REPO_FILES, REPO_BYTES) added. The first commit leaves out SKIP: it is told on the card.
+and a size limit (hosts/worktree.REPO_FILES, REPO_BYTES) added. The first commit leaves out SKIP and what the scan finds
+(a few words on the card, not the patterns): the folder's own .gitignore cannot take them back, the index is checked
+against the same rules before the commit. A card is not asked again by itself: a repository without commits is not
+a new reason after «Yes» failed (the daemon looks at the folder while git works), and a session that moves to another
+folder is asked about that one.
 """
 from core import executors, i18n, minihub, questions
 
 KIND = "repo"
 YES, NO = "yes", "no"
 # What the first commit leaves out (written to .git/info/exclude before `git add`, so it stays out of every executor's copy
-# and of any push): secrets, dependencies, litter of the OS; "/" at the end — a directory (hosts/worktree.repo_scan)
-SKIP = (".env*", "*.pem", "*.key", "*.p12", "*.pfx", "*_rsa", "*_dsa", "*_ecdsa", "*_ed25519", ".claude/settings.local.json",
-        "node_modules/", ".venv/", "venv/", "__pycache__/", ".claude/worktrees/", ".DS_Store")
+# and of any push): real secrets, dependencies, litter of the OS. Narrow on purpose: whatever is left out is invisible in
+# `git status` for good, so a work file never belongs here (a Keynote *.key, .envrc, .env.example, a notes folder named
+# venv). "/" at the end — a directory, "!" — taken back (the git form, the last match wins: hosts/worktree.repo_skipped).
+# What a name cannot tell is found by the scan (hosts/worktree.repo_scan): a virtual environment is a folder with a
+# pyvenv.cfg, and a *.pem or *.key is a secret only when it holds a private key.
+SKIP = (".env", ".env.*", "!.env.example", "!.env.sample", "!.env.template", "*.p12", "*.pfx", "*_rsa", "*_dsa",
+        "*_ecdsa", "*_ed25519", ".claude/settings.local.json", "node_modules/", "__pycache__/", ".claude/worktrees/",
+        ".DS_Store")
 
 
 def number(sess):
@@ -72,7 +81,8 @@ def form(lang, name, cwd, also):
     if also:
         question += " " + t("core.minihub.repo_others", who=", ".join(also))
     labels = {YES: t("core.minihub.repo_yes"), NO: t("core.minihub.repo_no")}
-    options = [{"label": labels[YES], "description": t("core.minihub.repo_yes_why", name=name, skipped=", ".join(SKIP))},
+    options = [{"label": labels[YES], "description": t("core.minihub.repo_yes_why", name=name,
+                                                        skipped=t("core.minihub.repo_yes_skipped"))},
                {"label": labels[NO], "description": t("core.minihub.repo_no_why", name=name)}]
     # buttons only: words never answer this card (the page shows no field of its own answer: options_only)
     return {"input": {"questions": [{"question": question, "header": t("core.minihub.repo_header"),

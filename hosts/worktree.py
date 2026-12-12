@@ -563,12 +563,54 @@ def hub_folder(cwd, state_dir, hub_cwd=None):
     return False
 
 
-def repo_scan(cwd, files, size, skip):
+KEY_HEAD = 16384   # how much of a *.pem / *.key repo_scan reads to tell a private key from a certificate or a Keynote file
+
+
+def _private_key(path):
+    """The file holds a private key (a PEM block "… PRIVATE KEY-----"). A file that cannot be read is not one."""
+    try:
+        with open(path, "rb") as f:
+            return b"PRIVATE KEY-----" in f.read(KEY_HEAD)
+    except OSError:
+        return False
+
+
+def _pattern_hits(parts, pat):
+    """One exclude pattern of core/repocard.SKIP against a path from the folder (its parts), in the git form that
+    matters here: a name or a name with *, anywhere; a path (with a "/" inside), from the folder; "/" at the end — a
+    directory, so what lies under it. Case is not told apart (the owner's disk may not)."""
+    where = pat.rstrip("/").casefold()
+    low = [p.casefold() for p in parts]
+    if "/" in where:
+        want = where.split("/")
+        head = low[:len(want)]
+        return len(head) == len(want) and all(fnmatch.fnmatchcase(a, b) for a, b in zip(head, want)) \
+            and (len(low) > len(want) or not pat.endswith("/"))
+    return any(fnmatch.fnmatchcase(p, where) for p in (low[:-1] if pat.endswith("/") else low))
+
+
+def repo_skipped(rel, skip, found=None):
+    """The path (from the folder, "/" between) is left out of the first commit: by skip (the patterns of
+    core/repocard.SKIP, the last match wins, "!" takes back) or by what the scan found (found: {"venvs": the folders of
+    virtual environments, "keys": the files with a private key})."""
+    parts = rel.split("/")
+    hit = False
+    for pat in skip:
+        if _pattern_hits(parts, pat[1:] if pat.startswith("!") else pat):
+            hit = not pat.startswith("!")
+    if not hit and found:
+        hit = rel in found["keys"] or any(rel.startswith(v + "/") for v in found["venvs"])
+    return hit
+
+
+def repo_scan(cwd, files, size, skip, found=None):
     """What the first commit of the folder would take -> (files, bytes, over, nested): counted up to the limits (the walk
     stops at the first one passed, over is True) and without what the exclude file keeps out (skip: the directory
     patterns of core/repocard.SKIP, "node_modules/", ".claude/worktrees/"); nested is the path (from the folder) of the
     first other git repository found inside, a directory or a file named .git, else None: git would take it as a
-    gitlink with nothing behind it. Links are not followed; a folder that cannot be read counts as empty."""
+    gitlink with nothing behind it. Links are not followed; a folder that cannot be read counts as empty. found (a dict
+    with "venvs" and "keys" lists/sets) gets what a name cannot tell: a folder with a pyvenv.cfg (a virtual
+    environment: not walked, not counted) and a *.pem or *.key file that holds a private key."""
     names = {p.rstrip("/") for p in skip if p.endswith("/") and "/" not in p.rstrip("/")}
     paths = {p.rstrip("/") for p in skip if p.endswith("/") and "/" in p.rstrip("/")}
     n = total = 0
@@ -584,9 +626,13 @@ def repo_scan(cwd, files, size, skip):
                             return n, total, False, rel
                         continue
                     if e.is_dir(follow_symlinks=False):
-                        if e.name not in names and rel not in paths:
+                        if found is not None and os.path.isfile(os.path.join(e.path, "pyvenv.cfg")):
+                            found["venvs"].append(rel)
+                        elif e.name not in names and rel not in paths:
                             stack.append(e.path)
                         continue
+                    if found is not None and e.name.lower().endswith((".pem", ".key")) and _private_key(e.path):
+                        found["keys"].add(rel)
                     n += 1
                     try:
                         total += e.stat(follow_symlinks=False).st_size
@@ -600,17 +646,49 @@ def repo_scan(cwd, files, size, skip):
 
 
 def repo_unfinished(cwd):
-    """A folder the core began to make a repository (REPO_MARK in its .git) and was stopped in the middle: the .git has no
-    commit, so it goes (the folder is as it was) -> True; with a commit only the mark goes -> False."""
+    """A folder the core began to make a repository (REPO_MARK in its .git) and was stopped in the middle -> what was
+    done: "removed" — git says plainly there is no commit (no HEAD, no ref at all), so the .git goes and the folder is as
+    it was; None — nothing of ours there, or the repository has its commit and only the mark goes; "kept" — git cannot
+    tell (it will not read the repository: another user's, one made by a newer git, a damaged one), so nothing is
+    removed, history or not: the caller says so. Only that exact answer removes anything."""
     dot = os.path.join(cwd or "", ".git")
     mark = os.path.join(dot, REPO_MARK)
     if not cwd or not os.path.isfile(mark):
-        return False
-    if _git(cwd, "rev-parse", "--verify", "--quiet", "HEAD")[0] == 0:
+        return None
+    code, _, err = _git(cwd, "rev-parse", "--verify", "--quiet", "HEAD")
+    if code == 0:
         os.remove(mark)
-        return False
+        return None
+    refs = _git(cwd, "for-each-ref", "--count=1") if code == 1 and not err else None
+    if refs is None or refs[0] != 0 or refs[1]:
+        return "kept"
     platforms.current.rmtree(dot)
-    return True
+    return "removed"
+
+
+def _exclude_lines(skip, found):
+    """The text of .git/info/exclude: skip, then the folders and files the scan found, each as a path from the
+    folder (a leading "/" holds a "#" or "!" at the start of a name; * ? [ and a trailing space are escaped). A name with
+    a line break cannot be written: repo_skipped still keeps it out of the commit."""
+    def path(rel):
+        return "/" + re.sub(r"([\\*?\[])", r"\\\1", rel).replace(" ", "\\ ") if "\n" not in rel else None
+    lines = [*skip, *(p + "/" for p in map(path, sorted(found["venvs"])) if p), *filter(None, map(path, sorted(found["keys"])))]
+    return "# Agents Hub: kept out of the first commit, so out of every executor's copy and push\n" + "\n".join(lines) + "\n"
+
+
+def _unstage(cwd, safe, skip, found):
+    """After `git add -A`, before the commit: what the exclude file was meant to keep out and the folder's own
+    .gitignore took back ("!.env") is taken out of the index again -> (git's code, its line). The files stay in the folder."""
+    code, out, err = _git(cwd, *safe, "ls-files", "-z", raw=True, timeout=REPO_GIT_WAIT)
+    if code != 0:
+        return code, err
+    drop = [p for p in out.split("\0") if p and repo_skipped(p, skip, found)]
+    for i in range(0, len(drop), 100):
+        code, _, err = _git(cwd, *safe, "rm", "--cached", "-q", "--ignore-unmatch", "--",
+                            *(":(literal)" + p for p in drop[i:i + 100]), timeout=REPO_GIT_WAIT)
+        if code != 0:
+            return code, err
+    return 0, ""
 
 
 def make_repo(cwd, skip=None, hub=None):
@@ -641,7 +719,8 @@ def make_repo(cwd, skip=None, hub=None):
     dot = os.path.join(cwd, ".git")
     if os.path.lexists(dot):   # a .git git cannot read: it is not ours to remove or to build on
         return "error", REPO_BROKEN
-    files, total, over, nested = repo_scan(cwd, REPO_FILES, REPO_BYTES, skip)
+    found = {"venvs": [], "keys": set()}
+    files, total, over, nested = repo_scan(cwd, REPO_FILES, REPO_BYTES, skip, found)
     if nested:
         return "nested", nested
     if over:
@@ -654,16 +733,16 @@ def make_repo(cwd, skip=None, hub=None):
         if code == 0:
             os.makedirs(os.path.join(dot, "info"), exist_ok=True)
             with open(os.path.join(dot, "info", "exclude"), "w", encoding="utf-8") as f:
-                f.write("# Agents Hub: kept out of the first commit, so out of every executor's copy and push\n"
-                        + "\n".join(skip) + "\n")
+                f.write(_exclude_lines(skip, found))
             with open(os.path.join(dot, REPO_MARK), "w", encoding="utf-8") as f:
                 f.write("The hub is making this repository: its first commit is not done yet.\n")
-            for step in (("add", "-A"), (*who, "commit", "-q", "--allow-empty", "--no-verify", "-m",
-                                         "Agents Hub: the folder as it was before its executors")):
-                code, _, err = _git(cwd, *safe, *step, timeout=REPO_GIT_WAIT)
-                if code != 0:
-                    break
-            else:
+            code, _, err = _git(cwd, *safe, "add", "-A", timeout=REPO_GIT_WAIT)
+            if code == 0:   # the folder's own .gitignore ("!.env") beats the exclude file: the index is checked again
+                code, err = _unstage(cwd, safe, skip, found)
+            if code == 0:
+                code, _, err = _git(cwd, *safe, *who, "commit", "-q", "--allow-empty", "--no-verify", "-m",
+                                    "Agents Hub: the folder as it was before its executors", timeout=REPO_GIT_WAIT)
+            if code == 0:
                 os.remove(os.path.join(dot, REPO_MARK))
                 return "made", None
     except BaseException:   # a timeout or a stop in the middle: the folder is as it was, the caller reports

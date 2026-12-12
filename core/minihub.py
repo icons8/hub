@@ -45,6 +45,8 @@ AUTO = {"none": T("core.minihub.auto_none", "the folder is not git"),
         "empty": T("core.minihub.auto_empty", "the repo has no commits"),
         "gone": T("core.minihub.auto_gone", "the session folder is missing")}
 AUTO_OLD = langdata.legacy("solo_auto")
+# the same "none" in the hub's own folder (state, sandbox, workspaces, home: session.folder hub_folder) — the words a reader gets
+AUTO_HUB = T("core.minihub.auto_hub", "the folder belongs to the hub itself")
 
 
 def auto_code(why):
@@ -205,6 +207,8 @@ def auto(sess):
     """The folder's reason for "solo" by itself (solo_auto) as the core's phrase — a human reads it through
     coretext.human — or None. The phrase itself, not the stored text: an earlier core's text reads as the English one."""
     why = (sess or {}).get("solo_auto")
+    if auto_code(why) == "none" and (sess or {}).get("hub_folder"):   # no card is ever asked there: not "not git, make it one"
+        return AUTO_HUB
     return AUTO.get(auto_code(why)) or why
 
 

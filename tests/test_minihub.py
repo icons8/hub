@@ -2866,6 +2866,24 @@ class RepoCard(Delegating):
         self.folder("notes", git="none", dirty=None)                            # one again is a new question
         self.assertEqual(len(self.cards()), 1)
 
+    def test_a_session_moved_to_another_folder_is_asked_about_that_folder_not_silenced_by_the_old_one(self):
+        self.number(2)
+        self.press(self.one(), "no")
+        self.assertEqual(self.cards(), [])
+        ev = self.ev("session.cwd_set", "notes", cwd="/elsewhere", **OWNER)
+        self.assertIsNone(ev)
+        self.assertNotIn("solo_auto", self.st["sessions"]["notes"])
+        self.assertNotIn("hub_folder", self.st["sessions"]["notes"])
+        self.folder("notes", git="none", dirty=None)
+        self.assertIn("/elsewhere", self.one()["input"]["questions"][0]["question"])
+
+    def test_a_repository_without_commits_that_is_gone_again_does_not_ask_a_second_time(self):
+        self.number(2)
+        self.press(self.one(), "yes")
+        self.folder("notes", git="empty", dirty=None)                           # a check that came while git worked
+        self.folder("notes", git="none", dirty=None)                            # and the work failed
+        self.assertEqual(self.cards(), [])
+
     def test_a_number_that_was_not_set_by_the_owner_for_the_session_asks_nothing_when_the_folder_is_found(self):
         self.fresh()
         self.folder("fresh", git="none", dirty=None)                            # the hub's general parallelism (3) only
@@ -2882,6 +2900,15 @@ class RepoCard(Delegating):
         self.assertNotIn("hub_folder", self.st["sessions"]["notes"])
         self.number(2)
         self.assertEqual(len(self.cards()), 1)
+
+    def test_a_session_in_the_hubs_own_folder_is_told_why_it_works_alone_not_that_the_folder_is_not_git(self):
+        self.ev("session.folder", "notes", src="core", channel="core", git="none", hub_folder=True)
+        sess = self.st["sessions"]["notes"]
+        self.assertEqual(minihub.auto_code(sess["solo_auto"]), "none")          # what the core keeps is unchanged
+        self.assertIn("hub itself", minihub.auto(sess))                         # what the page and the refusals say
+        self.assertIn("hub itself", minihub.alone(self.st, sess))
+        self.ev("session.folder", "notes", src="core", channel="core", git="none")
+        self.assertEqual(minihub.auto(self.st["sessions"]["notes"]), "the folder is not git")
 
     def test_a_card_open_when_the_core_finds_the_folder_is_the_hubs_goes_and_its_yes_makes_nothing(self):
         self.number(2)
@@ -2927,8 +2954,10 @@ class RepoCard(Delegating):
     def test_the_yes_says_what_goes_into_the_commit_and_what_is_left_out(self):
         self.number(2)
         yes = self.one()["input"]["questions"][0]["options"][0]["description"]
-        for kept_out in (".env*", "*_ed25519", ".claude/settings.local.json", "node_modules/", ".DS_Store"):
+        for kept_out in ("secrets", ".env", "private keys", "node_modules", "virtual environments"):   # in words, not patterns
             self.assertIn(kept_out, yes)
+        for jargon in ("*", "__pycache__", "_ed25519", ".DS_Store", "settings.local"):
+            self.assertNotIn(jargon, yes)
         self.assertIn("without secrets and dependencies", self.one()["input"]["questions"][0]["question"])
 
     def test_the_card_on_the_hub_says_what_it_is_not_the_hubs_own_question(self):
