@@ -473,6 +473,7 @@ def parse(path):
     ones this archive changed. The messages the core sent in an archive come from the facts of sending (_sent): compact
     drops the later snapshots of any archive, the first one too."""
     r = views.Reader(limit=10 ** 9)
+    r.renames = []   # the renames the fold accepted: _sent follows only them
     events = journal.read(path)
     if not events:
         return r.timelines
@@ -556,11 +557,8 @@ def _sent(r, path, events, end, first, lead=()):
         elif e["type"] == "turn.started" and d.get("marker"):
             sent.setdefault(d["marker"], e)
             heads.setdefault(d["marker"], d.get("prompt_head") or "")
-    renames = [(e["seq"], e.get("entity"), (e.get("data") or {}).get("to")) for e in events
-               if e["type"] == "session.renamed"]
-
-    def now_named(name, seq):   # the reader moved a renamed session's feed to the new name (session.renamed)
-        for at, was, to in renames:
+    def now_named(name, seq):   # the reader moved a renamed session's feed to the new name: only on a rename it accepted
+        for at, was, to in r.renames or ():
             if at > seq and was == name and to:
                 name = to
         return name

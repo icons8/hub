@@ -554,11 +554,34 @@ class Compact(unittest.TestCase):
         mid = "m%d" % [e for e in journal.read(os.path.join(self.dir, "journal.jsonl"))
                        if e["type"] == "message.received"][-1]["seq"]
         hub.record("host.done", "a", {"do": "type", "message": mid, "attempt": 1, "result": "sent"})
+        hub.record("turn.started", "a", {"marker": mid})
+        hub.record("turn.result", "a", {"text": "ok"})   # free: the core renames it at once
         hub.record("session.renamed", "a", {"to": "c", **OWNER})
+        self.assertEqual(sorted(hub.state["sessions"]), ["c"])
         hub.rotate_bytes, hub.carried = 1, 0
         hub.rotate_if_big()
         self.assertEqual([it["text"] for it in rows(self.dir, "c") if it.get("id") == mid], ["the words"])
         self.assertEqual([it for it in rows(self.dir, "a") if it.get("id") == mid], [])
+
+    def test_words_typed_to_a_session_whose_rename_the_core_rejected_stay_in_its_feed(self):
+        # the reader moves a feed only on a rename the fold accepted: one the core rejected (the name is taken) moves
+        # nothing, and the words stay where the core typed them
+        hub = Hub(self.dir, NullHost(), registry_dir=self.dir, clock=clock)
+        for name in ("a", "c"):
+            hub.record("session.requested", name, {"session_id": f"s-{name}", "cwd": "/w", **OWNER})
+            hub.record("session.started", name, {})
+        hub.record("message.received", None, {"to": "a", "text": "the words", **OWNER})
+        mid = "m%d" % [e for e in journal.read(os.path.join(self.dir, "journal.jsonl"))
+                       if e["type"] == "message.received"][-1]["seq"]
+        hub.record("host.done", "a", {"do": "type", "message": mid, "attempt": 1, "result": "sent"})
+        hub.record("session.renamed", "a", {"to": "c", **OWNER})
+        got = journal.read(os.path.join(self.dir, "journal.jsonl"))
+        self.assertEqual(got[-1]["type"], "core.rejected")   # the name is taken
+        self.assertEqual(sorted(hub.state["sessions"]), ["a", "c"])
+        hub.rotate_bytes, hub.carried = 1, 0
+        hub.rotate_if_big()
+        self.assertEqual([it["text"] for it in rows(self.dir, "a") if it.get("id") == mid], ["the words"])
+        self.assertEqual([it for it in rows(self.dir, "c") if it.get("id") == mid], [])
 
     def test_a_result_whose_task_left_the_state_gets_no_row_in_a_feed_the_fold_did_not_make(self):
         # the task's message is gone from the core's state at the archive's end (made in an archive before): the end
