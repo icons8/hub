@@ -2695,7 +2695,8 @@ class Bot:
             if card is None:
                 return
             kind, name, data = "permission.requested", card[0], card[1]
-        elif kind == "session.parallel_set":   # a number for a folder that is not git: the core's card "make it a repository"
+        elif kind in ("session.parallel_set", "session.folder"):   # the number meeting a folder that is not git (whichever
+            # came last): the core's card "make it a repository"
             card = self.repo_card(st, ev)
             if card is not None:
                 kind, name, data = "permission.requested", card[0], card[1]

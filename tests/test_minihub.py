@@ -2843,6 +2843,101 @@ class RepoCard(Delegating):
         self.press(card, "yes")
         self.assertEqual(self.makes(), [])
 
+    def fresh(self, name="fresh", cwd="/fresh"):
+        """A session the core has not looked at yet (no session.folder)."""
+        self.ev("session.requested", name, cwd=cwd, session_id=f"s-{name}", role="agent", **OWNER)
+        self.ev("session.started", name)
+
+    def test_a_number_set_before_the_core_found_the_folder_asks_when_it_does(self):
+        self.fresh()
+        self.number(2, "fresh")
+        self.assertEqual(self.cards(), [])                                      # nothing is known about the folder yet
+        self.folder("fresh", git="none", dirty=None)
+        self.assertEqual(self.one()["hubbus"]["session"], "fresh")              # the check came after the number: asked now
+
+    def test_the_card_is_asked_when_the_folder_turns_not_git_and_not_again_on_each_fact_about_it(self):
+        self.number(2)
+        self.press(self.one(), "no")
+        self.folder("notes", git="none", dirty=None)                            # the same folder, the same answer: the same silence
+        self.ev("session.folder", "notes", src="core", channel="core", git="none", hub_folder=True)
+        self.ev("session.folder", "notes", src="core", channel="core", git="none")
+        self.assertEqual(self.cards(), [])
+        self.folder("notes", git="ok")                                          # but a folder that was a repository and is not
+        self.folder("notes", git="none", dirty=None)                            # one again is a new question
+        self.assertEqual(len(self.cards()), 1)
+
+    def test_a_number_that_was_not_set_by_the_owner_for_the_session_asks_nothing_when_the_folder_is_found(self):
+        self.fresh()
+        self.folder("fresh", git="none", dirty=None)                            # the hub's general parallelism (3) only
+        self.assertEqual(self.cards(), [])
+        self.number("default", "fresh")
+        self.assertEqual(self.cards(), [])
+
+    def test_the_hubs_own_folders_get_no_card(self):
+        self.ev("session.folder", "notes", src="core", channel="core", git="none", hub_folder=True)
+        self.number(2)
+        self.assertEqual(self.cards(), [])                                      # state, sandbox, workspaces, hub-home
+        self.assertTrue(self.st["sessions"]["notes"]["hub_folder"])
+        self.ev("session.folder", "notes", src="core", channel="core", git="none")   # the folder is no longer one of them
+        self.assertNotIn("hub_folder", self.st["sessions"]["notes"])
+        self.number(2)
+        self.assertEqual(len(self.cards()), 1)
+
+    def test_a_card_open_when_the_core_finds_the_folder_is_the_hubs_goes_and_its_yes_makes_nothing(self):
+        self.number(2)
+        card = self.one()
+        self.ev("session.folder", "notes", src="core", channel="core", git="none", hub_folder=True)
+        self.assertEqual(self.cards(), [])
+        self.actions.clear()
+        q = card["input"]["questions"][0]["question"]                           # a press of a card the page still shows
+        self.ev("permission.answered", "hub", request_id=card["request_id"], behavior="allow",
+                answers={q: card["hubbus"]["labels"]["yes"]}, channel="web", owner=True)
+        self.assertEqual(self.makes(), [])
+
+    def test_the_number_going_away_takes_the_card_back(self):
+        for n in (0, "default"):
+            self.number(2)
+            self.assertEqual(len(self.cards()), 1, n)
+            self.number(n)
+            self.assertEqual(self.cards(), [], n)
+            self.assertNotIn("repo_ask", self.st["sessions"]["notes"])
+
+    def test_yes_after_the_number_went_away_makes_nothing(self):
+        self.number(2)
+        card = self.one()
+        self.ev("session.solo_set", "notes", on=True, **OWNER)                  # the checkbox "solo": no executors, whatever the number
+        self.actions.clear()
+        self.press(card, "yes")
+        self.assertEqual(self.makes(), [])
+
+    def test_the_card_goes_with_its_session(self):
+        self.number(2)
+        card = self.one()
+        self.ev("session.remove_requested", "notes", **OWNER)
+        self.assertEqual(self.cards(), [])
+        self.assertNotIn(f"q:hub:{card['request_id']}", self.st["owner"]["reminders"])
+        self.assertEqual(self.st["sessions"]["hub"].get("asks") or [], [])      # nothing waits for the owner any more
+
+    def test_the_card_has_buttons_only(self):
+        self.number(2)
+        (q,) = self.one()["input"]["questions"]
+        self.assertTrue(q["options_only"])                                      # the page draws no field of an own answer
+        self.assertEqual(len(q["options"]), 2)
+
+    def test_the_yes_says_what_goes_into_the_commit_and_what_is_left_out(self):
+        self.number(2)
+        yes = self.one()["input"]["questions"][0]["options"][0]["description"]
+        for kept_out in (".env*", "*_ed25519", ".claude/settings.local.json", "node_modules/", ".DS_Store"):
+            self.assertIn(kept_out, yes)
+        self.assertIn("without secrets and dependencies", self.one()["input"]["questions"][0]["question"])
+
+    def test_the_card_on_the_hub_says_what_it_is_not_the_hubs_own_question(self):
+        from core import reducer
+        self.number(2)
+        why = reducer._owners_own(self.st, self.st["sessions"]["hub"], self.one())   # it lies on the hub session
+        self.assertEqual(why, reducer.OWNERS_OWN["repo"])
+        self.assertIn("git repository", why)
+
     def test_the_result_of_the_core_only_from_the_core_and_a_failure_is_told_with_gits_line(self):
         self.assertIn("only the core", self.ev("session.repo_made", "notes", ok=False, why="x", **OWNER) or "")
         self.assertIn("only the core", self.ev("session.repo_made", "notes", ok=False, why="x", **by("hub")) or "")

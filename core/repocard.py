@@ -11,27 +11,48 @@ alone.
 
 The card is an ask of the hub (the owner reads it there; the session itself when the hub has none) with the mark
 hubbus.kind "repo", the way the bus cards are (core/busstate.card_answered): only the owner's buttons answer it, never
-words, and the hub does not answer it for an owner who is away. One card per session at a time; setting the number
-again asks again. The text is in the owner's language (the fold keeps what it formats, as the bus cards do).
+words, and the hub does not answer it for an owner who is away. One card per session at a time. It is asked when the
+owner's number for the session meets a folder that is not git, in whichever order they come: the number set on a folder
+the core has found (session.parallel_set) or the core finding the folder with the number already there (session.folder,
+only when the folder newly turned "not git"). The card goes when the number goes (0, "default"), the folder changes, a
+repository stands there, or the session is gone. The text is in the owner's language (the fold keeps what it formats,
+as the bus cards do), and the card has buttons only.
 
 Never offered: for the liaison and a hub (they are no mini-hubs), for a folder git cannot read (folder_error), for a
-repo without commits (a first commit is the owner's), and for a folder inside a repository (git sees that repo, there
-is nothing to make: the executors get copies of it, as always). The folder is checked once more when the core makes the
-repository, with the same refusals, and a size limit (hosts/worktree.REPO_FILES, REPO_BYTES).
+repo without commits (a first commit is the owner's), for a folder inside a repository (git sees that repo, there
+is nothing to make: the executors get copies of it, as always), and for the hub's own folders (hub_folder, the
+daemon's fact: the state folder with its sandbox and workspaces, the hub session's home). The folder is checked once more
+when the core makes the repository, with the same refusals, and a nested repository (a gitlink would take its place)
+and a size limit (hosts/worktree.REPO_FILES, REPO_BYTES) added. The first commit leaves out SKIP: it is told on the card.
 """
 from core import executors, i18n, minihub, questions
 
 KIND = "repo"
 YES, NO = "yes", "no"
+# What the first commit leaves out (written to .git/info/exclude before `git add`, so it stays out of every executor's copy
+# and of any push): secrets, dependencies, litter of the OS; "/" at the end — a directory (hosts/worktree.repo_scan)
+SKIP = (".env*", "*.pem", "*.key", "*.p12", "*.pfx", "*_rsa", "*_dsa", "*_ecdsa", "*_ed25519", ".claude/settings.local.json",
+        "node_modules/", ".venv/", "venv/", "__pycache__/", ".claude/worktrees/", ".DS_Store")
+
+
+def number(sess):
+    """The owner's own number of executors for the session: a whole number from 1 ("default" and solo are not one)."""
+    n = (sess or {}).get("parallel")
+    return isinstance(n, int) and not isinstance(n, bool) and n >= 1 and not (sess or {}).get("solo")
 
 
 def wanted(st, sess):
-    """The owner's number of executors for this session is a reason to ask: a specialist or direction whose folder the
-    core found not to be git (solo_auto), git answers for it, and no card is open for it."""
+    """The owner gave this session a number of executors (number) and its folder the core found not to be git
+    (solo_auto), not the hub's own (hub_folder: the daemon's fact), git answers for it, and no card is open for it."""
     sess = sess or {}
-    return bool(sess.get("cwd")) and sess.get("state") not in minihub.GONE and minihub.lead(sess) \
+    return bool(sess.get("cwd")) and sess.get("state") not in minihub.GONE and minihub.lead(sess) and number(sess) \
         and minihub.auto_code(sess.get("solo_auto")) == "none" and not sess.get("folder_error") \
-        and not sess.get("repo_ask")
+        and not sess.get("hub_folder") and not sess.get("repo_ask")
+
+
+def is_card(ask):
+    """The ask is the card of this module."""
+    return (ask.get("hubbus") or {}).get("kind") == KIND
 
 
 def others(st, sess):
@@ -51,10 +72,11 @@ def form(lang, name, cwd, also):
     if also:
         question += " " + t("core.minihub.repo_others", who=", ".join(also))
     labels = {YES: t("core.minihub.repo_yes"), NO: t("core.minihub.repo_no")}
-    options = [{"label": labels[YES], "description": t("core.minihub.repo_yes_why", name=name)},
+    options = [{"label": labels[YES], "description": t("core.minihub.repo_yes_why", name=name, skipped=", ".join(SKIP))},
                {"label": labels[NO], "description": t("core.minihub.repo_no_why", name=name)}]
+    # buttons only: words never answer this card (the page shows no field of its own answer: options_only)
     return {"input": {"questions": [{"question": question, "header": t("core.minihub.repo_header"),
-                                     "multiSelect": False, "options": options}]}, "labels": labels}
+                                     "multiSelect": False, "options_only": True, "options": options}]}, "labels": labels}
 
 
 def ask(st, ev, sess):
@@ -87,14 +109,14 @@ def withdraw(st, name):
 def answered(st, ev, ask, pick, actions):
     """The owner pressed a button of the card, closed it or wrote words (busstate.card_answered has already taken the card
     off its holder). Only «Yes» does something, and only while it still holds: the session lives, its folder is the one
-    asked about and still not git."""
+    asked about and still not git, and the owner's number for it still stands (it went back to 0 or "default": no)."""
     name = ask["hubbus"].get("session")
     sess = st["sessions"].get(name or "")
     if sess is None:
         return
     sess.pop("repo_ask", None)
     if pick != YES or sess["state"] in minihub.GONE or minihub.auto_code(sess.get("solo_auto")) != "none" \
-            or sess.get("folder_error") or not sess.get("cwd"):
+            or sess.get("folder_error") or not sess.get("cwd") or not number(sess) or sess.get("hub_folder"):
         return
     actions.append({"do": "repo_make", "session": None, "name": name, "cwd": sess["cwd"], "of": ev["seq"]})
 

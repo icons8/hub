@@ -532,6 +532,8 @@ REPO_FILES = 20000        # a folder past these is not made a repository by the 
 REPO_BYTES = 512 << 20    # a long job that copies the whole folder into .git — its owner makes the repo and its .gitignore
 REPO_GIT_WAIT = 120       # seconds for one git call of make_repo (add of a big folder)
 REPO_IDENTITY = ("-c", "user.name=Agents Hub", "-c", "user.email=hub@localhost")   # only where git has no author of its own
+REPO_MARK = "hub-making"   # a file in the .git make_repo builds, until its first commit stands (repo_unfinished)
+REPO_BROKEN = "the folder has a .git that git cannot read: the hub leaves it as it is"
 
 
 def fatal_line(err, default="git failed"):
@@ -541,18 +543,49 @@ def fatal_line(err, default="git failed"):
     return next((x for x in lines if x.startswith(("fatal:", "error:"))), lines[0] if lines else default)[:300].strip()
 
 
-def repo_size(cwd, files, size):
-    """(files, bytes) of the folder, counted up to the limits: the walk stops at the first one passed, the result is
-    then the count so far and over is True -> (files, bytes, over). Links are not followed; a folder that cannot be
-    read counts as empty."""
+def _real(path):
+    return os.path.normcase(os.path.realpath(path))
+
+
+def hub_folder(cwd, state_dir, hub_cwd=None):
+    """The folder is the hub's own: inside the hub's state folder (its sandbox, workspaces, other people's secret files
+    there), the hub session's own folder, or a folder that holds either of them (a first commit of it would take the
+    hub's state in). The daemon tells the core (session.folder, hub_folder), and make_repo asks again."""
+    if not cwd:
+        return False
+    here = _real(cwd)
+    inside = lambda a, b: a == b or a.startswith(b.rstrip(os.sep) + os.sep)   # noqa: E731
+    for own, whole in ((state_dir, True), (hub_cwd, False)):   # the state folder with all below it, the hub's folder itself
+        if own:
+            mine = _real(own)
+            if (inside(here, mine) if whole else here == mine) or inside(mine, here):
+                return True
+    return False
+
+
+def repo_scan(cwd, files, size, skip):
+    """What the first commit of the folder would take -> (files, bytes, over, nested): counted up to the limits (the walk
+    stops at the first one passed, over is True) and without what the exclude file keeps out (skip: the directory
+    patterns of core/repocard.SKIP, "node_modules/", ".claude/worktrees/"); nested is the path (from the folder) of the
+    first other git repository found inside, a directory or a file named .git, else None: git would take it as a
+    gitlink with nothing behind it. Links are not followed; a folder that cannot be read counts as empty."""
+    names = {p.rstrip("/") for p in skip if p.endswith("/") and "/" not in p.rstrip("/")}
+    paths = {p.rstrip("/") for p in skip if p.endswith("/") and "/" in p.rstrip("/")}
     n = total = 0
     stack = [cwd]
     while stack:
+        here = stack.pop()
         try:
-            with os.scandir(stack.pop()) as it:
+            with os.scandir(here) as it:
                 for e in it:
+                    rel = os.path.relpath(e.path, cwd).replace(os.sep, "/")
+                    if e.name == ".git":
+                        if here != cwd:
+                            return n, total, False, rel
+                        continue
                     if e.is_dir(follow_symlinks=False):
-                        stack.append(e.path)
+                        if e.name not in names and rel not in paths:
+                            stack.append(e.path)
                         continue
                     n += 1
                     try:
@@ -560,19 +593,42 @@ def repo_size(cwd, files, size):
                     except OSError:
                         pass
                     if n > files or total > size:
-                        return n, total, True
+                        return n, total, True, None
         except OSError:
             continue
-    return n, total, False
+    return n, total, False, None
 
 
-def make_repo(cwd):
-    """The owner said yes to "make this folder a git repository" (core/repocard.py): `git init` and a first commit of every
-    file in it -> ("made", None); ("exists", top) when git sees a repository there already (a folder inside one is never
-    made a nested repo; the same for a repo that appeared since the card); ("big", (files, bytes)) past REPO_FILES /
-    REPO_BYTES; ("error", git's line) when git refuses the folder (another user's repo, "dubious ownership"), or
-    init, add or commit failed: the .git this call made is removed then, so the folder is as it was. A git that does not
-    answer in time raises (the caller reports it). The author of the commit is the owner's git identity, else the hub's."""
+def repo_unfinished(cwd):
+    """A folder the core began to make a repository (REPO_MARK in its .git) and was stopped in the middle: the .git has no
+    commit, so it goes (the folder is as it was) -> True; with a commit only the mark goes -> False."""
+    dot = os.path.join(cwd or "", ".git")
+    mark = os.path.join(dot, REPO_MARK)
+    if not cwd or not os.path.isfile(mark):
+        return False
+    if _git(cwd, "rev-parse", "--verify", "--quiet", "HEAD")[0] == 0:
+        os.remove(mark)
+        return False
+    platforms.current.rmtree(dot)
+    return True
+
+
+def make_repo(cwd, skip=None, hub=None):
+    """The owner said yes to "make this folder a git repository" (core/repocard.py): `git init` and a first commit of its
+    files -> ("made", None), without what the exclude file keeps out (secrets, dependencies, OS litter: skip, the
+    patterns of core/repocard.SKIP; they go into .git/info/exclude first, so every copy and push keeps them out too);
+    ("exists", top) when git sees a repository there already (a folder inside one is never made a nested repo; the same
+    for a repo that appeared since the card); ("hub", None) for the hub's own folder (hub: (state folder, the hub
+    session's folder)); ("nested", path) when another repository is inside (git would commit it as an empty gitlink);
+    ("big", (files, bytes)) past REPO_FILES / REPO_BYTES; ("error", git's line) when git refuses the folder (another
+    user's repo, "dubious ownership"), or init, add or commit failed: the .git this call made is removed then, so the
+    folder is as it was (a stop in the middle leaves REPO_MARK in it: repo_unfinished takes it at the next start). A git
+    that does not answer in time raises (the caller reports it). Git runs with no hooks, no templates and no signing:
+    the owner's global hooks and a signing prompt do not belong to a background job. The author of the commit is the
+    owner's git identity, else the hub's."""
+    if skip is None:
+        from core import repocard
+        skip = repocard.SKIP
     if not cwd or not os.path.isdir(cwd):
         return "error", "the folder is gone"
     code, top, err = _git(cwd, "rev-parse", "--show-toplevel", english=True)
@@ -580,25 +636,42 @@ def make_repo(cwd):
         return "exists", top
     if code != 0 and "not a git repository" not in err.lower():
         return "error", fatal_line(err)
-    files, total, over = repo_size(cwd, REPO_FILES, REPO_BYTES)
+    if hub and hub_folder(cwd, *hub):
+        return "hub", None
+    dot = os.path.join(cwd, ".git")
+    if os.path.lexists(dot):   # a .git git cannot read: it is not ours to remove or to build on
+        return "error", REPO_BROKEN
+    files, total, over, nested = repo_scan(cwd, REPO_FILES, REPO_BYTES, skip)
+    if nested:
+        return "nested", nested
     if over:
         return "big", (files, total)
-    dot, had = os.path.join(cwd, ".git"), os.path.lexists(os.path.join(cwd, ".git"))
     who = () if _git(cwd, "config", "user.email")[1] else REPO_IDENTITY
+    quiet = tempfile.mkdtemp(prefix="hub-nohooks-")
+    safe = ("-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + quiet, "-c", "core.fsmonitor=false")
     try:
-        for step in (("init", "-q"), ("add", "-A"), (*who, "commit", "-q", "--allow-empty", "--no-verify", "-m",
-                                                    "Agents Hub: the folder as it was before its executors")):
-            code, _, err = _git(cwd, *step, timeout=REPO_GIT_WAIT)
-            if code != 0:
-                break
-        else:
-            return "made", None
+        code, _, err = _git(cwd, *safe, "init", "-q", "--template=", timeout=REPO_GIT_WAIT)
+        if code == 0:
+            os.makedirs(os.path.join(dot, "info"), exist_ok=True)
+            with open(os.path.join(dot, "info", "exclude"), "w", encoding="utf-8") as f:
+                f.write("# Agents Hub: kept out of the first commit, so out of every executor's copy and push\n"
+                        + "\n".join(skip) + "\n")
+            with open(os.path.join(dot, REPO_MARK), "w", encoding="utf-8") as f:
+                f.write("The hub is making this repository: its first commit is not done yet.\n")
+            for step in (("add", "-A"), (*who, "commit", "-q", "--allow-empty", "--no-verify", "-m",
+                                         "Agents Hub: the folder as it was before its executors")):
+                code, _, err = _git(cwd, *safe, *step, timeout=REPO_GIT_WAIT)
+                if code != 0:
+                    break
+            else:
+                os.remove(os.path.join(dot, REPO_MARK))
+                return "made", None
     except BaseException:   # a timeout or a stop in the middle: the folder is as it was, the caller reports
-        if not had:
-            platforms.current.rmtree(dot)
-        raise
-    if not had:
         platforms.current.rmtree(dot)
+        raise
+    finally:
+        platforms.current.rmtree(quiet)
+    platforms.current.rmtree(dot)
     return "error", fatal_line(err)
 
 

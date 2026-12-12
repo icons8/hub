@@ -4,6 +4,7 @@ and its executors get copies of the new repository; every refusal leaves the fol
 import tests  # noqa: F401 — do not see the machine's settings
 import os
 import subprocess
+import sys
 import tempfile
 import types
 import unittest
@@ -126,7 +127,7 @@ class Make(Tmp):
         real = worktree._git
 
         def fake(cwd, *args, **kw):
-            if args[:1] == ("add",):
+            if "add" in args:
                 raise subprocess.TimeoutExpired(["git"], 1)
             return real(cwd, *args, **kw)
         with mock.patch.object(worktree, "_git", fake), self.assertRaises(subprocess.TimeoutExpired):
@@ -135,6 +136,105 @@ class Make(Tmp):
 
     def test_a_missing_folder_is_an_error(self):
         self.assertEqual(worktree.make_repo(os.path.join(self.tmp, "gone"))[0], "error")
+
+    def test_secrets_dependencies_and_litter_stay_out_of_the_first_commit(self):
+        files = ["src/main.py", "README.md", ".claude/settings.json", ".env", ".env.local", "keys/id_ed25519",
+                 "keys/id_rsa", "deploy/cert.pem", "deploy/tls.key", ".claude/settings.local.json",
+                 "node_modules/dep/index.js", "web/node_modules/x.js", ".venv/bin/python", "pkg/__pycache__/m.pyc",
+                 ".DS_Store", "src/.DS_Store", ".claude/worktrees/copy/a.txt"]
+        folder = plain(self.tmp, files=files)
+        self.assertEqual(worktree.make_repo(folder), ("made", None))
+        self.assertEqual(sorted(git(folder, "ls-files").split("\n")), [".claude/settings.json", "README.md", "src/main.py"])
+        self.assertEqual(git(folder, "status", "--short"), "")
+        for rel in files:                                                       # nothing is removed from the folder
+            self.assertTrue(os.path.exists(os.path.join(folder, *rel.split("/"))), rel)
+        git(folder, "add", "-A")                                                # and the owner's own `git add` keeps them out too
+        self.assertEqual(len(git(folder, "ls-files").split("\n")), 3)
+        with open(os.path.join(folder, ".git", "info", "exclude"), encoding="utf-8") as f:
+            self.assertIn(".env*", f.read())
+        self.assertFalse(os.path.exists(os.path.join(folder, ".git", worktree.REPO_MARK)))   # finished: no mark left
+
+    def test_a_folder_with_another_repository_inside_is_refused_and_nothing_is_made(self):
+        folder = plain(self.tmp, files=["a.txt"])
+        inner = os.path.join(folder, "vendor", "lib")
+        os.makedirs(inner)
+        git(inner, "init", "-q")
+        self.assertEqual(worktree.make_repo(folder), ("nested", "vendor/lib/.git"))   # git would take it as an empty gitlink
+        self.assertFalse(os.path.exists(os.path.join(folder, ".git")))
+        linked = plain(self.tmp, "two", files=["a.txt", "mod/.git"])            # a file named .git (a worktree, a submodule)
+        self.assertEqual(worktree.make_repo(linked), ("nested", "mod/.git"))
+        self.assertFalse(os.path.exists(os.path.join(linked, ".git")))
+
+    def test_a_repository_inside_what_the_commit_leaves_out_does_not_count(self):
+        folder = plain(self.tmp, files=["a.txt", "node_modules/dep/.git/HEAD", ".claude/worktrees/x/.git"])
+        self.assertEqual(worktree.make_repo(folder), ("made", None))
+        self.assertEqual(git(folder, "ls-files"), "a.txt")
+
+    def test_the_hubs_own_folders_are_refused(self):
+        state = os.path.join(self.tmp, "state")
+        sandbox = plain(state, "sandbox")
+        home = plain(self.tmp, "hub-home", files=["CLAUDE.md"])
+        inside_home = plain(home, "notes")
+        hub = (state, home)
+        for folder in (sandbox, state, home, self.tmp):                         # in the state, the state, the home, a folder holding both
+            self.assertEqual(worktree.make_repo(folder, hub=hub), ("hub", None), folder)
+            self.assertFalse(os.path.exists(os.path.join(folder, ".git")), folder)
+        self.assertEqual(worktree.make_repo(inside_home, hub=hub)[0], "made")   # a folder some hub session picked inside home
+        self.assertEqual(worktree.make_repo(plain(self.tmp, "mine"), hub=hub)[0], "made")
+
+    def test_the_owners_global_hooks_templates_and_signing_do_not_run_in_the_background_job(self):
+        if sys.platform == "win32":
+            self.skipTest("the hooks and the signing program below are POSIX scripts")
+        marks = os.path.join(self.tmp, "marks")
+        os.makedirs(marks)
+
+        def script(path, body):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write("#!/bin/sh\n" + body + "\n")
+            os.chmod(path, 0o755)
+        hooks, template, gpg = (os.path.join(self.tmp, x) for x in ("hooks", "template", "gpg.sh"))
+        for hook in ("pre-commit", "commit-msg", "post-commit"):
+            script(os.path.join(hooks, hook), f"touch '{marks}/{hook}'")        # the owner's global core.hooksPath
+        script(os.path.join(template, "hooks", "post-commit"), f"touch '{marks}/template'")   # init.templateDir
+        script(gpg, f"touch '{marks}/gpg'\nexit 1")                             # the signing a background job cannot answer
+        cfg = os.path.join(self.tmp, "gitconfig")
+        with open(cfg, "w") as f:
+            f.write(f"[user]\n\tname = Some Owner\n\temail = owner@example.test\n[core]\n\thooksPath = {hooks}\n"
+                    f"[init]\n\ttemplateDir = {template}\n[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = {gpg}\n")
+        folder = plain(self.tmp)
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": cfg}):
+            self.assertEqual(worktree.make_repo(folder), ("made", None))
+        self.assertEqual(os.listdir(marks), [])                                 # no hook, no signing program ran
+        self.assertNotIn("gpgsig", git(folder, "cat-file", "-p", "HEAD"))
+        self.assertEqual(git(folder, "log", "-1", "--format=%an"), "Some Owner")   # but the commit is the owner's
+
+    def test_a_repository_the_hub_was_making_when_it_stopped_goes_and_a_made_one_stays(self):
+        folder = plain(self.tmp)
+        git(folder, "init", "-q")                                               # what a hub killed in the middle of `git add` leaves
+        with open(os.path.join(folder, ".git", worktree.REPO_MARK), "w") as f:
+            f.write("x")
+        self.assertTrue(worktree.repo_unfinished(folder))
+        self.assertFalse(os.path.exists(os.path.join(folder, ".git")))
+        self.assertEqual(sorted(os.listdir(folder)), [".hidden", "a.txt", "sub"])
+        done = plain(self.tmp, "done")
+        worktree.make_repo(done)
+        mark = os.path.join(done, ".git", worktree.REPO_MARK)
+        with open(mark, "w") as f:                                              # killed between the commit and the mark's removal
+            f.write("x")
+        self.assertFalse(worktree.repo_unfinished(done))
+        self.assertTrue(os.path.isdir(os.path.join(done, ".git")))
+        self.assertFalse(os.path.exists(mark))
+        mine = plain(self.tmp, "mine")
+        git(mine, "init", "-q")                                                 # the owner's own empty repository: not ours
+        self.assertFalse(worktree.repo_unfinished(mine))
+        self.assertTrue(os.path.isdir(os.path.join(mine, ".git")))
+
+    def test_a_dot_git_git_cannot_read_is_left_as_it_is(self):
+        folder = plain(self.tmp, files=["a.txt"])
+        os.makedirs(os.path.join(folder, ".git"))                               # a .git that is no repository (git skips it)
+        self.assertEqual(worktree.make_repo(folder), ("error", worktree.REPO_BROKEN))
+        self.assertTrue(os.path.isdir(os.path.join(folder, ".git")))            # not ours to build on or to remove
 
 
 class Flow(Tmp):
@@ -146,7 +246,9 @@ class Flow(Tmp):
         self.actions = []
         self.h.execute = self.actions.append                                    # the core's actions are run by the test
         self.rec = self.h.record
-        self.rec("session.requested", "hub", {"cwd": "/h", "session_id": "s-h", "kind": "hub", **OWNER})
+        self.home = os.path.join(self.tmp, "hub-home")                          # the hub session's own folder
+        os.makedirs(self.home)
+        self.rec("session.requested", "hub", {"cwd": self.home, "session_id": "s-h", "kind": "hub", **OWNER})
         self.rec("owner.settings", None, {"parallel": 2, "channel": "core"})
 
     def session(self, folder, name="design"):
@@ -302,14 +404,16 @@ class Flow(Tmp):
         real = worktree._git
 
         def fake(cwd, *args, **kw):
-            if args[:1] == ("add",):
-                raise subprocess.TimeoutExpired(["git"], 1)
+            if "add" in args:   # the command as the core runs it: global settings first, then the folder, then the word
+                raise subprocess.TimeoutExpired(["git", "-c", "core.longpaths=true", "-C", "/srv/u/x", *args], 1)
             return real(cwd, *args, **kw)
         with mock.patch.object(worktree, "_git", fake):
             self.settle()
         (note,) = self.notices()
         self.assertIn("design stays solo", note["text"])
-        self.assertIn("git", note["text"])
+        self.assertIn("git add", note["text"])                                  # the action, not "git -c"
+        self.assertNotIn("git -c", note["text"])
+        self.assertNotIn("/srv/u/x", note["text"])
         self.assertFalse(os.path.exists(os.path.join(folder, ".git")))
 
     def test_a_second_yes_while_the_first_job_runs_is_one_job(self):
@@ -324,6 +428,96 @@ class Flow(Tmp):
         self.actions.remove(a)
         self.settle()
         self.assertEqual(git(folder, "rev-list", "--count", "HEAD"), "1")
+
+    def test_the_hubs_own_folders_are_offered_no_card(self):
+        sandbox = plain(os.path.join(self.tmp, "state"), "sandbox")            # <state>/sandbox: other people's secret files
+        for where, name in ((sandbox, "tool"), (self.home, "homebody"), (self.tmp, "wide")):
+            self.session(where, name)                                           # (wide: a folder that holds the state)
+            self.rec("session.parallel_set", name, {"n": 2, **OWNER})
+            self.assertEqual(self.cards(), [], where)
+            self.assertTrue(self.sess(name)["hub_folder"], where)
+            self.assertFalse(os.path.exists(os.path.join(where, ".git")), where)
+        self.assertIsNone(self.raise_("tool-a"))                                # and solo, as before
+
+    def test_a_yes_that_arrives_when_the_folder_is_the_hubs_makes_nothing_and_says_so(self):
+        folder = plain(self.tmp)
+        self.session(folder)
+        self.rec("session.parallel_set", "design", {"n": 2, **OWNER})
+        self.press("yes")
+        self.h.state_dir = self.tmp                                             # (the card was asked before the hub knew)
+        self.settle()
+        self.assertFalse(os.path.exists(os.path.join(folder, ".git")))
+        (note,) = self.notices()
+        self.assertIn("belongs to the hub itself", note["text"])
+        self.assertIn("design stays solo", note["text"])
+
+    def test_a_folder_with_another_repository_inside_is_refused_with_the_path_and_a_way_out(self):
+        folder = plain(self.tmp)
+        inner = os.path.join(folder, "vendor", "lib")
+        os.makedirs(inner)
+        git(inner, "init", "-q")
+        self.session(folder)
+        self.rec("session.parallel_set", "design", {"n": 2, **OWNER})
+        self.press("yes")
+        self.settle()
+        self.assertFalse(os.path.exists(os.path.join(folder, ".git")))
+        (note,) = self.notices()
+        self.assertIn("vendor/lib/.git", note["text"])
+        self.assertIn("make the repository yourself", note["text"])
+
+    def test_a_number_set_before_the_first_check_of_the_folder_asks_at_the_check(self):
+        folder = plain(self.tmp)
+        self.rec("session.requested", "design", {"cwd": folder, "session_id": "s-design", "role": "agent", **OWNER})
+        self.rec("session.started", "design", {})
+        self.rec("session.parallel_set", "design", {"n": 2, **OWNER})           # the daemon has not looked at the folder yet
+        self.assertEqual(self.cards(), [])
+        self.h.check_folders()
+        self.assertEqual(len(self.cards()), 1)
+        self.press("yes")
+        self.settle()
+        self.assertEqual(git(folder, "rev-list", "--count", "HEAD"), "1")
+
+    def test_a_repository_the_hub_was_making_when_it_stopped_is_taken_and_the_owner_told(self):
+        folder = plain(self.tmp)
+        git(folder, "init", "-q")                                               # a hub killed in the middle of `git add` leaves this
+        with open(os.path.join(folder, ".git", "hub-making"), "w") as f:
+            f.write("x")
+        self.session(folder)                                                    # the first check of the hub that starts now
+        self.assertFalse(os.path.exists(os.path.join(folder, ".git")))
+        (note,) = self.notices()
+        self.assertIn("stopped before the first commit", note["text"])
+        self.assertIn("design stays solo", note["text"])
+        self.assertEqual(self.sess()["solo_auto"], "the folder is not git")     # at once, not "the repo has no commits"
+        self.rec("session.parallel_set", "design", {"n": 2, **OWNER})           # and the number asks again
+        self.assertEqual(len(self.cards()), 1)
+
+    def test_two_yes_for_two_sessions_in_one_folder_make_one_repository_one_after_the_other(self):
+        folder = plain(self.tmp)
+        self.session(folder, "design")
+        self.session(folder, "helper")
+        for name in ("design", "helper"):
+            self.rec("session.parallel_set", name, {"n": 2, **OWNER})
+        cards = self.cards()
+        self.assertEqual(len(cards), 2)
+        for card in cards:
+            holder = next(n for n, s in self.h.state["sessions"].items() if card in (s.get("asks") or []))
+            self.rec("permission.answered", holder, {"request_id": card["request_id"], "behavior": "allow",
+                                                     "answers": {card["input"]["questions"][0]["question"]:
+                                                                 card["hubbus"]["labels"]["yes"]},
+                                                     "channel": "web", "owner": True})
+        real, held = worktree.make_repo, []
+
+        def watching(cwd, **kw):
+            lock = getattr(self.h, "repo_lock", None)                           # each job runs holding the daemon's one lock
+            held.append(bool(lock and lock.locked()))
+            return real(cwd, **kw)
+        with mock.patch.object(worktree, "make_repo", watching):
+            self.settle()
+        self.assertEqual(held, [True, True])
+        self.assertEqual(git(folder, "rev-list", "--count", "HEAD"), "1")       # the second found the first one's repository
+        self.assertEqual(self.notices(), [])
+        for name in ("design", "helper"):
+            self.assertNotIn("solo_auto", self.sess(name))
 
 
 class Telegram(unittest.TestCase):

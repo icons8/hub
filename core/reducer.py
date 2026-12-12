@@ -2570,8 +2570,10 @@ def _session_event(st, ev, data, actions):
         elif n != "default":
             sess["parallel"] = int(n)
         _modes_follow(st, ev, before)
-        if n not in (0, "default") and repocard.wanted(st, sess):   # a number for a folder that is not git: the card "make
-            repocard.ask(st, ev, sess)                               # it a repository" (core/repocard.py), not a silent solo
+        if n in (0, "default"):
+            repocard.withdraw(st, name)   # no own number any more: nothing to make a repository for
+        elif repocard.wanted(st, sess):   # a number for a folder that is not git: the card "make it a repository"
+            repocard.ask(st, ev, sess)    # (core/repocard.py), not a silent solo
         return
     if kind in ("session.folder_forwarding", "session.folder_forwarded"):
         return _folder_forward(st, ev, data, kind)
@@ -2590,12 +2592,17 @@ def _session_event(st, ev, data, actions):
             return
         sess.pop("folder_error", None)
         before = _modes(st)
+        was_none = minihub.auto_code(sess.get("solo_auto")) == "none"
         auto = minihub.AUTO.get(data.get("git"))
         if auto:
             sess["solo_auto"] = auto
         else:
             sess.pop("solo_auto", None)
-        if data.get("git") != "none":
+        if data.get("hub_folder"):   # the hub's own folder (state, home): no card for it, ever
+            sess["hub_folder"] = True
+        else:
+            sess.pop("hub_folder", None)
+        if data.get("git") != "none" or sess.get("hub_folder"):
             repocard.withdraw(st, name)   # a repository stands there now (the owner's, or the card's «Yes»): nothing to ask
         if "dirty" in data:   # null means not counted (awaiting the switch, a sleeping mini-hub): the previous number stays
             n = data["dirty"]
@@ -2612,6 +2619,8 @@ def _session_event(st, ev, data, actions):
             if minihub.want(st, sess) and minihub.free(st, sess):
                 sess["minihub_since"] = ev["seq"]
         _modes_follow(st, ev, before)
+        if data.get("git") == "none" and not was_none and repocard.wanted(st, sess):
+            repocard.ask(st, ev, sess)   # the number was there before the core found the folder: asked once, when it turned "not git"
         return
     if kind == "session.repo_made":   # the core made (or failed to make) the folder a repository after the owner's «Yes»
         if ev.get("src") != "core":
@@ -3333,6 +3342,8 @@ def _session_event(st, ev, data, actions):
     sess["state"] = to
     if to in ("retired", "closed", "failed", "removed"):
         delegations.forget(sess)   # it left: its questions to neighbours wait for no answer (questions)
+    if to in ("closed", "failed", "removed"):
+        repocard.withdraw(st, name)   # and the card about its folder (it waits on the hub, not on the session)
     if to in ("closed", "failed", "removed") or (current in chain.BUSY and to in (*SLEEP, "held")):
         _gone(st, sess)
     if (current in LIVE and to not in LIVE) or (current == "held" and to != "held") or kind == "session.ended" \
@@ -6139,12 +6150,14 @@ TRAIL_HUB_ANSWER = T("core.msg.trail_hub_answer", "the hub answered {id} for the
 
 def _owners_own(st, sess, ask):
     """Why card ask of sess is the owner's whatever the hub thinks (OWNERS_OWN), or None."""
+    if repocard.is_card(ask):   # it sits on the hub, but says what it is, not "the hub's own question"
+        return OWNERS_OWN["repo"]
     if sess.get("kind") == "hub":
         return OWNERS_OWN["hub"]
     if liaison.is_liaison(st, sess["name"]):
         return OWNERS_OWN["liaison"]
     if busstate.is_card(ask):
-        return OWNERS_OWN["repo" if ask["hubbus"].get("kind") == repocard.KIND else "bus"]
+        return OWNERS_OWN["bus"]
     if ask.get("budget_card"):
         return OWNERS_OWN["budget"]
     if owner.urgent(owner.ask_texts(ask)):
