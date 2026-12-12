@@ -2164,8 +2164,8 @@ def main(argv):
                              cwd=sess.get("cwd") or "<folder>"))
             elif why == "lift":
                 print(i18n.t("cli.session.parallel_solo_lift", name=rest[1]))
-            elif why == "none" and sess.get("folder_error"):   # git refuses the folder: a number would not lift it, and a
-                print(i18n.t("cli.session.parallel_solo_error", name=rest[1], why=sess["folder_error"]))   # move is no cure
+            elif why == "none" and sess.get("folder_error"):   # git gives no answer for the folder: a number would not lift
+                print(i18n.t("cli.session.parallel_solo_error", name=rest[1], why=sess["folder_error"]))   # it, a move is no cure
             elif why == "none" and minihub.crowd(now, sess):   # other sessions work in it: a number would not lift it
                 from core import coretext
                 print(i18n.t("cli.session.parallel_solo", name=rest[1], why=coretext.human(minihub.auto(sess, now))))

@@ -2408,8 +2408,9 @@ def _shared_switch(st, ev, sess):
 
 def _crowd_takes_lift(st, ev, before=None):
     """Another session came into a lifted folder that is not git (session.requested, or session.cwd_set into it or
-    around it): the lift is taken back — the folder is no longer the mini-hub's alone, and the reason says who works in
-    it (minihub.AUTO_CROWDED). Its own executors and a critic do not count (minihub.crowd). before — the modes the
+    below it): the lift is taken back — the folder is no longer the mini-hub's alone, and the reason says who works in
+    it (minihub.AUTO_CROWDED). A session whose folder is above it does not claim it (the check goes one way, like
+    uncommitted()); its own executors and a critic do not count either (minihub.crowd). before — the modes the
     caller took (it follows them itself); without it the modes follow here."""
     crowded = [s for s in st["sessions"].values() if s.get("shared") and s["state"] not in minihub.GONE
                and minihub.crowd(st, s)]
