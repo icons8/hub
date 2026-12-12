@@ -26,15 +26,17 @@ LESSON_HINT = " (an owner's correction as \"do it like this\", not \"ask them be
 # what goes into the block (owner decision 2026-11-08, "yes, stricter"): the profiles grew by a lesson rephrased again
 LESSON_BAR = ("; only what will change the next decision of a future session and the profile does not say yet — one fact, "
               "one line, no PR or commit numbers and no dates unless the date is the point")
+# the hand-in of an executor with a copy of its own; one in the raiser's shared folder (SHARED_NOTE) has no copy to merge
+COPY_HAND_IN = ("Code goes in your own working copy; hand-in: rebase on a fresh main, tests, `git merge --ff-only` into "
+                "main (in a project with MRs — an MR). ")
+KEPT_COPY = "the conversation and the copy are kept"   # no copy in the shared folder: "the conversation is kept"
 REPORT_RULE = ("You are the executor of this task, {raiser} raised you: the result of this turn goes to it by itself. The "
                "task record is `hub task show` (everyone reads and writes it: {raiser}, the owner, the hub): read it first; "
                "context, decisions and progress — `hub task note \"<what>\"`. In the result, as a separate \"Lessons\" "
                "block — what is worth writing into the profession's CLAUDE.md, if anything" + LESSON_HINT + LESSON_BAR + ". The owner's "
-               "decisions that were voiced — `hub decided \"<what> · why\"`. Code goes in your own working copy; hand-in: "
-               "rebase on a fresh main, tests, `git merge --ff-only` into main (in a project with MRs — an MR). Missing "
-               "information — ask {raiser} (`hub send {raiser} \"…\"`). Once handed in, you fall asleep (the "
-               "conversation and the copy are kept, you will be woken if needed); new work outside the task — tell "
-               "{raiser}, do not take it yourself.")
+               "decisions that were voiced — `hub decided \"<what> · why\"`. " + COPY_HAND_IN + "Missing "
+               "information — ask {raiser} (`hub send {raiser} \"…\"`). Once handed in, you fall asleep (" + KEPT_COPY +
+               ", you will be woken if needed); new work outside the task — tell {raiser}, do not take it yourself.")
 # an executor's copy started from another branch merges into it (worktree.base_of)
 MERGE_MAIN = "rebase on a fresh main, tests, `git merge --ff-only` into main"
 MERGE_INTO = "rebase on a fresh branch {base}, tests, `git merge --ff-only` into {base}"
@@ -305,6 +307,20 @@ def copy_of(sess):
     return (sess.get("worktree") or {}).get("path") or (sess.get("cwd") if sess.get("here") else None)
 
 
+def in_raisers_folder(run, raiser):
+    """The executor works right in its raiser's folder, without a copy or a branch: the raiser is a mini-hub whose
+    folder is not git and the owner lifted "solo" for it (core/minihub.shared), and the task names no other repo,
+    branch or ready copy (`--repo`, `--branch`, `--here`)."""
+    return minihub.shared(raiser) and not (run.get("repo") or run.get("branch") or run.get("here"))
+
+
+# the brief of an executor without a copy of its own: the raiser's folder is shared by its executors at once
+SHARED_NOTE = ("You work right in the folder {cwd} of {raiser} — it is not git, so there is no copy of your own and no "
+               "branch: other executors of {raiser} may work in it at the same time. Change only the files your task "
+               "needs; do not delete, move or rewrite others' files, and do not run `git init` or `git checkout` here; "
+               "your hand-in is the changed files themselves, named in your result.")
+
+
 def here_refused(st, path, raiser, me=None, inside=None):
     """`hub task run … --repo W --here` (mini-hubs, slice 3): the executor works right in the ready copy W — not in the
     raiser's folder and not where a live session already works (two in one copy would get in each other's way). -> the
@@ -529,9 +545,10 @@ def position(st, name):
     return sum(1 for r in runs.values() if r.get("state") == "queued" and (r.get("ts") or 0) <= mine)
 
 
-def events_for(st, name, run, cwd, worktree, here=False, repo_tools=()):
+def events_for(st, name, run, cwd, worktree, here=False, repo_tools=(), shared=False):
     """The events with which the daemon raises an executor: the session and its task. here — it works right in the ready
-    copy cwd (`--here`): the copy is not its own, cleanup does not touch it. repo_tools — those of the task's --tools
+    copy cwd (`--here`): the copy is not its own, cleanup does not touch it. shared — right in the raiser's folder that
+    is not git (SHARED_NOTE: no copy, no branch, others may work there). repo_tools — those of the task's --tools
     that its folder's .mcp.json brings anyway (catalog.repo_tools): no request to the owner for them, the brief says so."""
     raiser = run.get("by")
     if run.get("message"):   # raised by the core for a busy specialist: its waiting message passes to the executor
@@ -540,11 +557,15 @@ def events_for(st, name, run, cwd, worktree, here=False, repo_tools=()):
         session.update({k: run[k] for k in ("model", "effort") if run.get(k)})
         if worktree:
             session["worktree"] = worktree
+        if shared:   # the reducer puts SHARED_NOTE after the message: right in the raiser's folder, no copy of its own
+            session["shared"] = True
         return [("session.requested", name, session)]
     rule = REPORT_RULE.format(raiser=raiser or RAISER)
     base = (worktree or {}).get("base")
     if base and base != "main":   # experiment, slice C: it merges into the base of its copy, not into main (on_unmerged)
         rule = rule.replace(MERGE_MAIN, MERGE_INTO.format(base=base), 1)
+    if shared:   # no copy, nothing to merge: the hand-in is in SHARED_NOTE (two hand-ins made an executor decide its own)
+        rule = rule.replace(COPY_HAND_IN, "", 1).replace(KEPT_COPY, "the conversation is kept", 1)
     words = run["task"] + "\n\n" + rule   # for a mini-hub from birth it is BORN_RULE (born_brief)
     if here:   # slice 3: whose copy and which branch — otherwise "your own copy, merge to main" from the rule above misleads
         words += (f"\n\nYou work right in the ready copy {cwd} — it is not yours: do not change its branch, do not remove "
@@ -552,6 +573,8 @@ def events_for(st, name, run, cwd, worktree, here=False, repo_tools=()):
     elif run.get("branch"):
         words += (f"\n\nYour copy is on the existing branch {run['branch']}: continue it (and its MR), do not start a new "
                   "branch.")
+    elif shared:
+        words += "\n\n" + SHARED_NOTE.format(cwd=cwd, raiser=raiser or RAISER)
     note = source_note(worktree)
     if note:
         words += "\n\n" + note

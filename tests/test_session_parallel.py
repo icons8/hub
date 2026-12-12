@@ -24,7 +24,8 @@ class Own(Delegating):
     def own(self, name, n, who=None):
         self.actions.clear()
         live = self.live()
-        why = self.ev("session.parallel_set", name, n=n, **(by(who) if who else OWNER))
+        data = minihub.lift_mark(self.st, self.st["sessions"].get(name) or {}, "session.parallel_set", {"n": n})   # as the writers do
+        why = self.ev("session.parallel_set", name, **data, **(by(who) if who else OWNER))
         self.respawned()
         self.unpark(live)
         return why
@@ -94,15 +95,25 @@ class Limit(Own):
         self.assertEqual(self.state_of("notes-b"), "queued")
         self.assertIn("the hub's ceiling", self.st["runs"]["notes-b"]["why"])
 
-    def test_folder_without_git_wins_and_the_number_waits_for_it(self):
+    def test_a_repo_without_commits_wins_and_the_number_waits_for_it(self):
         self.parallel(3)
-        self.folder("notes", git="none")
+        self.folder("notes", git="empty")
         self.assertIsNone(self.own("notes", 4))                               # the write goes through
         self.assertEqual(self.sess()["parallel"], 4)
         self.assertFalse(minihub.want(self.st, self.sess()))
-        self.assertIn("the folder is not git", minihub.alone(self.st, self.sess()))
+        self.assertIn("the repo has no commits", minihub.alone(self.st, self.sess()))
         self.folder("notes")
         self.assertTrue(minihub.want(self.st, self.sess()))
+
+    def test_a_number_lifts_solo_for_a_folder_that_is_not_git_for_that_session_only(self):
+        self.parallel(3)
+        self.folder("notes", git="none", dirty=None)
+        self.folder("api-x", git="none", dirty=None)
+        self.assertIn("the folder is not git", minihub.alone(self.st, self.sess()))   # off by default
+        self.assertIsNone(self.own("notes", 4))
+        self.assertTrue(minihub.want(self.st, self.sess()))
+        self.assertEqual(minihub.limit(self.st, self.sess()), 4)
+        self.assertFalse(minihub.want(self.st, self.st["sessions"]["api-x"]))
 
 
 class Fields(Own):
@@ -212,7 +223,7 @@ class Cli(Own):
             env["HUB_SESSION"] = me
         r = subprocess.run([sys.executable, os.path.join(ROOT, "bin", "hub"), *args], env=env, capture_output=True,
                            text=True)
-        return r, [(e["type"], e["entity"], {k: e["data"][k] for k in ("n", "on") if k in e["data"]})
+        return r, [(e["type"], e["entity"], {k: e["data"][k] for k in ("n", "on", "lift") if k in e["data"]})
                    for _, e in spool.take(os.path.join(tmp, "spool"))]
 
     def test_command(self):
@@ -233,11 +244,24 @@ class Cli(Own):
         # 06.11: the hub set a direction's number on the owner's "become a mini-hub", the core said only "accepted", the
         # direction stayed solo (its folder is not git) and nobody learned why. The command says it and how to fix it
         self.parallel(3)
-        self.folder("notes", git="none")
+        self.folder("notes", git="gone")
         r, got = self.hub("session", "parallel", "notes", "4")
         self.assertEqual((r.returncode, got), (0, [("session.parallel_set", "notes", {"n": 4})]), r.stderr)
         self.assertIn("hub session cwd notes", r.stdout)
         self.assertIn("git", r.stdout)
+        self.folder("notes", git="none")                                        # not git: a number lifts "solo" for it
+        r, _ = self.hub("session", "parallel", "notes", "4")                   # (its executors work right in the folder)
+        self.assertNotIn("hub session cwd", r.stdout)
+        r, _ = self.hub("session", "parallel", "notes", "default")             # "default" takes the lift back
+        self.assertIn("hub session cwd notes", r.stdout)
+        self.assertIn("hub session parallel notes 2", r.stdout)                # and says a number lifts it again
+        self.ev("session.cwd_set", "api-x", cwd="/notes/sub", **OWNER)          # another session works in that folder:
+        r, _ = self.hub("session", "parallel", "notes", "4")                   # a number would not lift it — and the
+        self.assertIn("other sessions work in it too: api-x", r.stdout)                      # command names them, no false promise
+        self.assertNotIn("hub session parallel notes 2", r.stdout)
+        r, _ = self.hub("session", "parallel", "notes", "default")
+        self.assertNotIn("hub session parallel notes 2", r.stdout)
+        self.ev("session.cwd_set", "api-x", cwd="/api-x", **OWNER)
         r, _ = self.hub("session", "parallel", "notes", "0")                   # "solo" by choice: nothing to add
         self.assertNotIn("hub session cwd", r.stdout)
         self.folder("notes", git="empty")                                       # a repo with no commits: a commit
@@ -247,6 +271,38 @@ class Cli(Own):
         self.folder("notes", git="ok")
         r, _ = self.hub("session", "parallel", "notes", "4")                   # a git folder: nothing to add
         self.assertNotIn("hub session cwd", r.stdout)
+
+    def test_a_number_on_a_folder_git_refuses_says_git_s_line_and_is_no_lift(self):
+        self.parallel(3)
+        self.folder("notes", git="none")
+        line = "fatal: detected dubious ownership in repository"
+        self.ev("session.folder", "notes", src="core", channel="core", git="error", why=line)
+        r, got = self.hub("session", "parallel", "notes", "4")
+        self.assertEqual((r.returncode, got), (0, [("session.parallel_set", "notes", {"n": 4})]), r.stderr)   # no lift mark
+        self.assertIn(line, r.stdout)                                           # and the reason is git's, said plainly
+        self.assertNotIn("hub session cwd", r.stdout)                           # (not "move the session": it may be a repo)
+        r, got = self.hub("session", "solo", "notes", "off")
+        self.assertEqual(got, [("session.solo_set", "notes", {"on": False})])
+
+    def test_the_fact_of_a_lift_says_it_is_one(self):
+        # the fold lifts a folder that is not git only on `lift: true`, which the writers put when they see such a folder
+        # nobody else works in (a fact of an older core has none and folds as solo)
+        self.parallel(3)
+        self.folder("notes", git="none")
+        for args, want in ((("parallel", "notes", "4"), ("session.parallel_set", "notes", {"n": 4, "lift": True})),
+                           (("solo", "notes", "off"), ("session.solo_set", "notes", {"on": False, "lift": True})),
+                           (("parallel", "notes", "default"), ("session.parallel_set", "notes", {"n": "default"})),
+                           (("parallel", "notes", "0"), ("session.solo_set", "notes", {"on": True})),
+                           (("solo", "notes", "on"), ("session.solo_set", "notes", {"on": True}))):
+            r, got = self.hub("session", *args)
+            self.assertEqual((r.returncode, got), (0, [want]), (args, r.stderr))
+        self.ev("session.cwd_set", "api-x", cwd="/notes/sub", **OWNER)          # another session works in that folder
+        r, got = self.hub("session", "parallel", "notes", "4")
+        self.assertEqual(got, [("session.parallel_set", "notes", {"n": 4})])   # a lift is not asked for
+        self.ev("session.cwd_set", "api-x", cwd="/api-x", **OWNER)
+        self.folder("notes", git="ok")                                          # a git folder: a number is only a number
+        r, got = self.hub("session", "parallel", "notes", "4")
+        self.assertEqual(got, [("session.parallel_set", "notes", {"n": 4})])
 
     def test_status_says_what_works(self):
         self.parallel(3)
@@ -291,7 +347,7 @@ class Web(unittest.TestCase):
     def spooled(self):
         out = []
         for path, e in spool.take(os.path.join(self.state, "spool")):
-            out.append((e["type"], e["entity"], {k: e["data"][k] for k in ("n", "on") if k in e["data"]}))
+            out.append((e["type"], e["entity"], {k: e["data"][k] for k in ("n", "on", "lift") if k in e["data"]}))
             os.unlink(path)
         return out
 
@@ -332,6 +388,18 @@ class Web(unittest.TestCase):
             self.assertEqual(code, 400, n)
             self.assertTrue(json.loads(out)["error"])
         self.assertEqual(self.spooled(), [])
+
+    def test_the_page_marks_the_lift_of_a_folder_that_is_not_git(self):
+        self.seed()
+        a = {"channel": "core", "src": "core"}
+        self.j.append("session.folder", "notes", {"git": "none", "dirty": None, **a})
+        self.web.tail.poll()
+        self.assertEqual(self.req("POST", "/api/session/parallel", {"session": "notes", "n": 4})[0], 202)
+        self.assertEqual(self.spooled(), [("session.parallel_set", "notes", {"n": 4, "lift": True})])
+        self.assertEqual(self.req("POST", "/api/session/solo", {"session": "notes", "on": False})[0], 202)
+        self.assertEqual(self.spooled(), [("session.solo_set", "notes", {"on": False, "lift": True})])
+        self.assertEqual(self.req("POST", "/api/session/parallel", {"session": "notes", "n": "default"})[0], 202)
+        self.assertEqual(self.spooled(), [("session.parallel_set", "notes", {"n": "default"})])   # taking it back is no lift
 
 
 if __name__ == "__main__":

@@ -1072,8 +1072,10 @@ class StreamHost(Trees):
             named.append(("lessons", LESSONS + (" " + EVICTED if profcap.has_evicted(os.path.dirname(agent_file))
                                                 else "")))
         if minihub:   # a mini-hub: assigns, does not do (core/minihub.py)
-            from core.minihub import NOTE, dirty_note
+            from core.minihub import NOTE, SHARED_NOTE, dirty_note
             named.append(("minihub", NOTE))
+            if minihub == "shared":   # its folder is not git and its executors work right in it (core/minihub.shared)
+                named.append(("minihub_shared", SHARED_NOTE))
             if uncommitted:   # executors do not see the uncommitted in its folder: assign sorting it out (owner decision 2026-10-16);
                 # the note is the same while the folder stays dirty: the list would change the system prompt and drop its cache
                 named.append(("minihub_dirty", dirty_note(name, **uncommitted)))

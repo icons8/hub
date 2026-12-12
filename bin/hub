@@ -2149,15 +2149,26 @@ def main(argv):
         ev = minihub.own_event("default" if arg == "default" else int(arg) if arg.isascii() and arg.isdigit() and len(arg) <= 3 else None)
         if not ev:
             sys.exit(i18n.t("cli.session.parallel_usage", max=minihub.OWN_MAX))
-        seq = put(ev[0], rest[1], ev[1])
+        now = current()
+        sess = now["sessions"].get(rest[1]) or {}
+        seq = put(ev[0], rest[1], minihub.lift_mark(now, sess, *ev))   # a folder that is not git: the fact says it is a lift
         # a number >= 1 does not lift "solo" by folder (06.11: the hub set it on the owner's "become a mini-hub", the
-        # core said only "accepted", the direction stayed solo): say it, and how to fix it
-        sess = current()["sessions"].get(rest[1]) or {}
+        # core said only "accepted", the direction stayed solo): say it, and how to fix it. A folder that is not git is
+        # lifted for this session by a number >= 1 (its executors work right in the folder): nothing to add
         why = {v: k for k, v in minihub.AUTO.items()}.get(sess.get("solo_auto"))
+        if why == "none" and minihub.may_lift(now, sess):   # a number lifts it (not "default": it takes the lift back)
+            why = "lift" if ev[1].get("n") == "default" else None
         if why and ev[0] == "session.parallel_set" and seq not in REJECTED:   # also when only spooled: the folder is
             if why == "empty":                                                 # what it is either way
                 print(i18n.t("cli.session.parallel_solo_empty", name=rest[1],
                              cwd=sess.get("cwd") or "<folder>"))
+            elif why == "lift":
+                print(i18n.t("cli.session.parallel_solo_lift", name=rest[1]))
+            elif why == "none" and sess.get("folder_error"):   # git refuses the folder: a number would not lift it, and a
+                print(i18n.t("cli.session.parallel_solo_error", name=rest[1], why=sess["folder_error"]))   # move is no cure
+            elif why == "none" and minihub.crowd(now, sess):   # other sessions work in it: a number would not lift it
+                from core import coretext
+                print(i18n.t("cli.session.parallel_solo", name=rest[1], why=coretext.human(minihub.auto(sess, now))))
             else:
                 print(i18n.t("cli.session.parallel_solo", name=rest[1], why=i18n.t("cli.session.solo_auto_none")
                              if why == "none" else i18n.t("cli.session.solo_auto_gone")))
@@ -2165,7 +2176,9 @@ def main(argv):
         # "self" (a synonym of hub session parallel <name> 0): works by itself, without executors; off clears "self"
         if rest[2] not in ("on", "off"):
             sys.exit(i18n.t("cli.session.solo_usage"))
-        put("session.solo_set", rest[1], {"on": rest[2] == "on"})
+        now = current()
+        put("session.solo_set", rest[1], minihub.lift_mark(now, now["sessions"].get(rest[1]) or {}, "session.solo_set",
+                                                           {"on": rest[2] == "on"}))
     elif cmd == "session" and rest[:1] == ["compact"] and len(rest) <= 2:
         # compact the conversation (/compact): `hub session compact <name>`; from a session for itself, `hub session compact`
         name = rest[1] if len(rest) == 2 else ME

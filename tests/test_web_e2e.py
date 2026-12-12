@@ -4196,6 +4196,8 @@ class PageInChrome(test_web.WebTest):
                         {"sleep": 500})
         self.assertEqual(got[2]["eval"], "solo")
         self.assertIn("the folder is not git", got[5]["eval"])
+        self.assertIn("A number below lets them work right in the folder", got[5]["eval"])   # not git: a number lifts it
+        self.assertNotIn("takes effect once", got[5]["eval"])
         self.assertEqual([(e["type"], e["data"].get("n")) for e in self.spooled() if e["type"].startswith("session.")],
                          [("session.parallel_set", 3)])
 

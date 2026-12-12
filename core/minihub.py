@@ -9,7 +9,10 @@ number (owner decision 2026-10-16, in the row under the composer): "solo" (0, fi
 (field parallel, session.parallel_set); limit() applies: its own or N. ≥ 1 — a mini-hub, up to that many executors at
 once, the excess goes to the core queue; 0 — no executors, it works itself. Stronger than any number is "solo" set by
 the core itself if the session folder is not git or the repo has no commits (executors would get in each other's way
-there; the daemon fact session.folder); above all is max_live. The hub is not a mini-hub (it is a hub already); the
+there; the daemon fact session.folder); above all is max_live. A folder that is not git is the one exception the
+owner can lift for one session (field shared: a number ≥ 1 or "solo" unticked for it): its executors then work right
+in that folder, no copy of their own and no branch (a designer's or researcher's plain folder). A repo without commits
+stays solo: a first commit gives each executor its own copy. The hub is not a mini-hub (it is a hub already); the
 executors of the hub and the owner are outside the rule.
 
 A session becomes a mini-hub after its current task (owner decision 2026-10-15): when it has no task in progress and
@@ -51,6 +54,57 @@ def auto_code(why):
     """The code (none, empty, gone) of a solo_auto text, English or the earlier one; another text — None."""
     return next((k for k, v in AUTO.items() if why in (v, AUTO_OLD.get(k))), None)
 
+
+SHARED_FOLDER = "none"   # the folder is not git: the only solo_auto reason the owner can lift for one session
+
+
+def shared(sess):
+    """The owner lifted "solo by folder" for this session and its folder is not git (field shared, set by
+    session.parallel_set N ≥ 1 or session.solo_set off): its executors work right in the folder, side by side. Not
+    while git refuses the folder (folder_error: "dubious ownership", a drive it cannot read): it may be a repo, and an
+    executor must not start in its live tree — the session works alone until git answers again."""
+    sess = sess or {}
+    return sess.get("shared") is True and auto_code(sess.get("solo_auto")) == SHARED_FOLDER \
+        and not sess.get("folder_error")
+
+
+def liftable(sess):
+    """The folder's reason for "solo" is one the owner can lift for the session: the folder is not git."""
+    return auto_code((sess or {}).get("solo_auto")) == SHARED_FOLDER
+
+
+def crowd(st, sess):
+    """The other live sessions of the hub that work in this session's folder (their cwd is it or inside it: the same
+    one-way check as the daemon's uncommitted()), sorted. A session whose folder is above this one (a home folder, a
+    parent of many projects) is not among them: it does not claim this folder, and it cannot be lifted over it either,
+    because this session is inside its folder. Its own executors are not among them, and a critic only reads."""
+    from core import executors   # it imports this module
+    top, me = (sess or {}).get("cwd"), (sess or {}).get("name")
+    if not top:
+        return []
+    inside = executors._inside_text
+    t = str(top).replace("\\", "/").rstrip("/")
+    near = []
+    for n, s in st["sessions"].items():   # a plain prefix test first: nearly every session is far from the folder
+        c = s.get("cwd")
+        if n == me or not c or s["state"] in GONE:
+            continue
+        p = str(c).replace("\\", "/").rstrip("/")
+        if (p == t or p.startswith(t + "/")) and inside(c, top):
+            near.append((n, s))
+    return sorted(n for n, s in near if not executors.reader(st, s)
+                  and not (s.get("role") == "executor" and s.get("raised_by") == me))
+
+
+def may_lift(st, sess, crowded=None):
+    """The owner can lift "solo" for this session: its folder is not git, git does not refuse it (folder_error: it may
+    be a repo, so no executor goes in) and no other live session of the hub works in it (its executors would write, and
+    its own edit ban would reach, into the folder those sessions use). A session that cannot be a mini-hub (the
+    liaison) is not lifted. crowded — crowd(st, sess) when the caller has it already."""
+    return lead(sess) and liftable(sess) and not sess.get("folder_error") \
+        and not (crowd(st, sess) if crowded is None else crowded)
+
+
 # a line of the system note (like EXECUTOR_NOTE for an executor) — for the mini-hub
 NOTE = ("You are a mini-hub: you do not carry out tasks yourself — you break them down, hand them to your executors "
         "(`hub task run <name> \"<brief>\" --work normal|risky`; on an existing branch — `--branch <branch>`, in a ready "
@@ -74,6 +128,15 @@ NOTE = ("You are a mini-hub: you do not carry out tasks yourself — you break t
         "plugin) you or your executors need — ask for yourself: `hub tools request <id> \"<why>\"` (a risky one is one "
         "card for the owner, yours); what you have, your executors get without the owner — `hub task run … --tools "
         "<id>` or their own request — so do not ask the hub or the owner to connect it to an executor.")
+
+# an addendum for a mini-hub whose folder is shared with its executors (shared): the note above speaks of copies and
+# branches, which there are none of
+SHARED_NOTE = ("Your folder is not git and your executors work right in it, side by side: they have no copy and no "
+               "branch, so the part of the note above about their copies, branches, `git worktree list`, diffs and MRs "
+               "does not apply to you. An executor's result is the files its hand-in names: split a task by files, "
+               "give each executor its own files and name them in its brief (two executors never write the same file), "
+               "and check the named files after the hand-in. `--branch` and `--here` do not fit your folder; `--repo "
+               "<git repo>` still gives an executor an ordinary copy of that repo.")
 
 # for a mini-hub's executor (the bus; owner decision 2026-10-15: the owner talks only to the mini-hub, the executors do
 # the work) — a line of the system note, the refusal of an owner form, and a replacement for the question rule in the
@@ -158,6 +221,21 @@ def own_event(n):
     return ("session.solo_set", {"on": True}) if n == 0 else ("session.parallel_set", {"n": n})
 
 
+def lifting(type, data):
+    """The fact asks for the lift of a folder that is not git: an own number ≥ 1, or "solo" unticked."""
+    n = (data or {}).get("n")
+    if type == "session.solo_set":
+        return (data or {}).get("on") is False
+    return type == "session.parallel_set" and isinstance(n, int) and not isinstance(n, bool) and n >= 1
+
+
+def lift_mark(st, sess, type, data):
+    """The data of the owner's fact with `lift: true` when it asks for the lift (lifting) and the session can be lifted
+    now (may_lift). The writers (the page, `hub session parallel`) put it; the fold lifts only on it, so a fact of an
+    older core, which said nothing of a lift, folds as it did: the folder stays solo."""
+    return {**data, "lift": True} if lifting(type, data) and may_lift(st, sess) else data
+
+
 def limit(st, sess):
     """How many own executors a specialist or direction has at once: the own number or the overall parallelism; None —
     a journal before parallelism (old rules) or not a specialist. "Solo" by folder (solo_auto) is separate: solo()."""
@@ -169,10 +247,12 @@ def limit(st, sess):
 
 
 def why_not(sess):
-    """Why a session cannot be a mini-hub, or None: a hub is a hub already; a direction (with a backlog) can, whatever
-    its role; a specialist can; the rest cannot."""
+    """Why a session cannot be a mini-hub, or None: a hub is a hub already; the liaison has no executors (core/liaison
+    COMMANDS); a direction (with a backlog) can, whatever its role; a specialist can; the rest cannot."""
     if sess.get("kind") == "hub":
         return T("core.minihub.hub_already", "the hub is a hub already")
+    if sess.get("liaison"):
+        return T("core.minihub.liaison_own", "the liaison talks to other hubs itself")
     if sess.get("backlog") or sess.get("role") == "agent":
         return None
     return T("core.minihub.only_leads", "a mini-hub is a specialist or a direction")
@@ -191,18 +271,34 @@ def lead(sess):
     return bool(sess) and why_not(sess) is None
 
 
-def solo(sess):
+def solo(sess, st=None):
     """Why a session works itself at any N — the owner's checkbox or a folder where executors would get in each
-    other's way (not git, a repo without commits: daemon fact session.folder) — or None."""
+    other's way (not git, a repo without commits: daemon fact session.folder) — or None. st — the state, to name the
+    sessions that share a folder that is not git (auto)."""
     if (sess or {}).get("solo"):
         return T("core.minihub.solo_chosen", "\"solo\" is chosen")
-    return auto(sess)
+    return auto(sess, st)
 
 
-def auto(sess):
+AUTO_CROWDED = T("core.minihub.auto_crowded", "the folder is not git and other sessions work in it too: {who}")
+
+
+def auto(sess, st=None, crowded=None):
     """The folder's reason for "solo" by itself (solo_auto) as the core's phrase — a human reads it through
-    coretext.human — or None. The phrase itself, not the stored text: an earlier core's text reads as the English one."""
+    coretext.human — or None. The phrase itself, not the stored text: an earlier core's text reads as the English one.
+    A folder that is not git, lifted by the owner for this session (shared), is no reason. With the state (st) a
+    folder that is not git and that other sessions work in says so: it cannot be lifted. A folder that is not git and
+    that git refuses to read (folder_error) gives git's own line: it cannot be lifted either. crowded — crowd(st, sess)
+    when the caller has it already (the snapshot asks once per session)."""
+    if shared(sess):
+        return None
     why = (sess or {}).get("solo_auto")
+    if liftable(sess) and sess.get("folder_error"):
+        return sess["folder_error"]
+    if st is not None and liftable(sess):
+        who = crowd(st, sess) if crowded is None else crowded
+        if who:
+            return AUTO_CROWDED.format(who=", ".join(who))
     return AUTO.get(auto_code(why)) or why
 
 
@@ -240,7 +336,7 @@ def alone(st, sess):
     n = limit(st, sess)
     if n is None:
         return None
-    why = solo(sess)
+    why = solo(sess, st)
     if auto_code(why) == "empty":   # work in another repo (16.10): a first commit in its folder makes it a mini-hub
         return SOLO_EMPTY.format(name=sess["name"], why=why)
     if why:
