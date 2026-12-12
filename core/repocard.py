@@ -36,11 +36,11 @@ KIND = "repo"
 YES, NO = "yes", "no"
 # What the first commit leaves out (written to .git/info/exclude before `git add`, so it stays out of every executor's copy
 # and of any push): real secrets, dependencies, litter of the OS. Narrow on purpose: whatever is left out is invisible in
-# `git status` for good, so a work file never belongs here (.envrc, .env.example, a notes folder named venv).
+# `git status` for good, so a work file never belongs here (.env.example, a notes folder named venv). A direnv .envrc is left out: it often exports tokens.
 # "/" at the end — a directory, "!" — taken back (the git form, the last match wins: hosts/worktree.repo_skipped).
 # What a name cannot tell is found by the scan (hosts/worktree.repo_scan): an environment is a folder with a pyvenv.cfg, a
 # conda-meta or a bin/activate, and a *.pem or *.key is left out unless it is a Keynote file or holds certificates only.
-SKIP = (".env*", "!.env.example", "!.env.sample", "!.env.template", "!.envrc", "*.p12", "*.pfx", "*_rsa", "*_dsa",
+SKIP = (".env*", "!.env.example", "!.env.sample", "!.env.template", "*.p12", "*.pfx", "*_rsa", "*_dsa",
         "*_ecdsa", "*_ed25519", ".claude/settings.local.json", "node_modules/", "__pycache__/", ".claude/worktrees/",
         ".DS_Store")
 

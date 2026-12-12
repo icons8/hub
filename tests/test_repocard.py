@@ -226,9 +226,9 @@ class Make(Tmp):
         self.assertNotIn("link.pem", opened)                                    # a link is not followed
 
     def test_what_the_commit_leaves_out_is_narrow_secrets_and_dependencies_only(self):
-        keep = ["Pitch.key", ".envrc", ".env.example", ".env.sample", ".env.template", "venv/notes.txt", "certs/public.pem",
+        keep = ["Pitch.key", ".env.example", ".env.sample", ".env.template", "venv/notes.txt", "certs/public.pem",
                 "certs/chain.pem", "docs/envs.md", "web/package.json", "tools/virtualenv.md", "Talk.key/Index/Slide.iwa"]
-        out = [".env", "app/.env.production", ".env-prod", ".env_local", "private/server.pem", "deploy/tls.key", "keys/der.key",
+        out = [".env", ".envrc", "app/.env.production", ".env-prod", ".env_local", "private/server.pem", "deploy/tls.key", "keys/der.key",
                "keys/late.pem", "tools/venv/pyvenv.cfg", "tools/venv/lib/x.py", "tools/conda/conda-meta/history",
                "tools/conda/lib/y.py", "old/.venv/bin/activate", "old/.venv/bin/python", "node_modules/a.js"]
         texts = {"Pitch.key": "PK\x03\x04 a Keynote file\n", "certs/public.pem": PUBLIC, "certs/chain.pem": PUBLIC * 3,
