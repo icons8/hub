@@ -528,6 +528,80 @@ def folder(cwd, dirty=False):
     return "ok", None if lines is None else len(lines)
 
 
+REPO_FILES = 20000        # a folder past these is not made a repository by the core (make_repo): its first commit would be
+REPO_BYTES = 512 << 20    # a long job that copies the whole folder into .git — its owner makes the repo and its .gitignore
+REPO_GIT_WAIT = 120       # seconds for one git call of make_repo (add of a big folder)
+REPO_IDENTITY = ("-c", "user.name=Agents Hub", "-c", "user.email=hub@localhost")   # only where git has no author of its own
+
+
+def fatal_line(err, default="git failed"):
+    """The line of git's stderr that says what is wrong ("fatal: detected dubious ownership …"): the first fatal: or
+    error:, else the first line; a "warning:" before it is not the cause."""
+    lines = (err or "").strip().splitlines()
+    return next((x for x in lines if x.startswith(("fatal:", "error:"))), lines[0] if lines else default)[:300].strip()
+
+
+def repo_size(cwd, files, size):
+    """(files, bytes) of the folder, counted up to the limits: the walk stops at the first one passed, the result is
+    then the count so far and over is True -> (files, bytes, over). Links are not followed; a folder that cannot be
+    read counts as empty."""
+    n = total = 0
+    stack = [cwd]
+    while stack:
+        try:
+            with os.scandir(stack.pop()) as it:
+                for e in it:
+                    if e.is_dir(follow_symlinks=False):
+                        stack.append(e.path)
+                        continue
+                    n += 1
+                    try:
+                        total += e.stat(follow_symlinks=False).st_size
+                    except OSError:
+                        pass
+                    if n > files or total > size:
+                        return n, total, True
+        except OSError:
+            continue
+    return n, total, False
+
+
+def make_repo(cwd):
+    """The owner said yes to "make this folder a git repository" (core/repocard.py): `git init` and a first commit of every
+    file in it -> ("made", None); ("exists", top) when git sees a repository there already (a folder inside one is never
+    made a nested repo; the same for a repo that appeared since the card); ("big", (files, bytes)) past REPO_FILES /
+    REPO_BYTES; ("error", git's line) when git refuses the folder (another user's repo, "dubious ownership"), or
+    init, add or commit failed: the .git this call made is removed then, so the folder is as it was. A git that does not
+    answer in time raises (the caller reports it). The author of the commit is the owner's git identity, else the hub's."""
+    if not cwd or not os.path.isdir(cwd):
+        return "error", "the folder is gone"
+    code, top, err = _git(cwd, "rev-parse", "--show-toplevel", english=True)
+    if code == 0 and top:
+        return "exists", top
+    if code != 0 and "not a git repository" not in err.lower():
+        return "error", fatal_line(err)
+    files, total, over = repo_size(cwd, REPO_FILES, REPO_BYTES)
+    if over:
+        return "big", (files, total)
+    dot, had = os.path.join(cwd, ".git"), os.path.lexists(os.path.join(cwd, ".git"))
+    who = () if _git(cwd, "config", "user.email")[1] else REPO_IDENTITY
+    try:
+        for step in (("init", "-q"), ("add", "-A"), (*who, "commit", "-q", "--allow-empty", "--no-verify", "-m",
+                                                    "Agents Hub: the folder as it was before its executors")):
+            code, _, err = _git(cwd, *step, timeout=REPO_GIT_WAIT)
+            if code != 0:
+                break
+        else:
+            return "made", None
+    except BaseException:   # a timeout or a stop in the middle: the folder is as it was, the caller reports
+        if not had:
+            platforms.current.rmtree(dot)
+        raise
+    if not had:
+        platforms.current.rmtree(dot)
+    return "error", fatal_line(err)
+
+
 def changes(cwd, timeout=30):
     """Uncommitted changes in the folder's repo, one git call -> (repo root, lines as in `git -C <root> status --short`:
     paths from the root, as is, without git's C-quoting; without executors' working copies in .claude/worktrees; []
@@ -1133,8 +1207,7 @@ def prepare(cwd, name, branch=None, from_main=False, with_base=False, space=None
         if code != 0 and "not a git repository" not in err.lower():
             # git refuses to read the folder (another user's repo: "dubious ownership"; a drive it cannot read): not
             # "not git" — the caller would start the executor right in the live tree. Refuse with git's own line
-            return None, None, next((x for x in err.splitlines() if x.startswith(("fatal:", "error:"))),
-                                    (err.splitlines() or ["git rev-parse failed"])[0])[:300]
+            return None, None, fatal_line(err, "git rev-parse failed")
     if code != 0 or not top:
         return None, None, None
     top = os.path.realpath(top)

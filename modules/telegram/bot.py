@@ -2695,6 +2695,10 @@ class Bot:
             if card is None:
                 return
             kind, name, data = "permission.requested", card[0], card[1]
+        elif kind == "session.parallel_set":   # a number for a folder that is not git: the core's card "make it a repository"
+            card = self.repo_card(st, ev)
+            if card is not None:
+                kind, name, data = "permission.requested", card[0], card[1]
         if kind == "permission.requested" and name in st["sessions"]:
             if data.get("auto") == "allow" and ev.get("src") == "host":   # the core allowed it itself (permissions.auto_allow)
                 return
@@ -3020,6 +3024,18 @@ class Bot:
             for a in sess.get("asks") or []:
                 if a.get("request_id") == rid and a.get("hubbus"):
                     return sname, {"request_id": rid, "tool": "AskUserQuestion", "input": a.get("input") or {},
+                                   "interactive": True}
+        return None
+
+    @staticmethod
+    def repo_card(st, ev):
+        """(session, form data) of the card "make this folder a repository" that this session.parallel_set opened
+        (core/repocard.py: the card's number is the fact's), or None."""
+        qid = f"q{ev.get('seq')}"
+        for sname, sess in st["sessions"].items():
+            for a in sess.get("asks") or []:
+                if a.get("id") == qid and (a.get("hubbus") or {}).get("kind") == "repo":
+                    return sname, {"request_id": a["request_id"], "tool": "AskUserQuestion", "input": a.get("input") or {},
                                    "interactive": True}
         return None
 
