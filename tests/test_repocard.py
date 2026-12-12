@@ -159,23 +159,83 @@ class Make(Tmp):
             self.assertIn(".env", f.read())
         self.assertFalse(os.path.exists(os.path.join(folder, ".git", worktree.REPO_MARK)))   # finished: no mark left
 
-    def test_a_gitignore_of_the_folder_that_takes_a_secret_back_does_not_put_it_in_the_commit(self):
-        files = [".gitignore", "a.txt", ".env", ".env.local", "server.key", "id_ed25519", "keys/cert.p12", "ok/.env.example"]
-        folder = plain(self.tmp, files=files, texts={".gitignore": "!.env\n!.env.*\n!*.key\n!*_ed25519\n!*.p12\n",
-                                                     "server.key": PRIVATE})
-        self.assertEqual(worktree.make_repo(folder), ("made", None))            # the folder's own rules beat .git/info/exclude
-        self.assertEqual(sorted(git(folder, "ls-files").split("\n")), [".gitignore", "a.txt", "ok/.env.example"])
-        for rel in files:                                                       # and what was taken out of the commit is still there
-            self.assertTrue(os.path.exists(os.path.join(folder, *rel.split("/"))), rel)
-        self.assertFalse(os.path.exists(os.path.join(folder, ".git", worktree.REPO_MARK)))
+    def test_a_gitignore_of_the_folder_that_takes_a_secret_back_refuses_the_repository_and_names_the_path(self):
+        cases = (("!.env\n", ".env", ".env"), ("!.env*\n", ".env.local", ".env.local"), ("!*.key\n", "server.key", "server.key"),
+                 ("!*_ed25519\n", "id_ed25519", "id_ed25519"), ("!*.p12\n", "keys/cert.p12", "keys/cert.p12"))
+        for i, (ignore, secret, path) in enumerate(cases):
+            with self.subTest(ignore=ignore):
+                folder = plain(self.tmp, f"folder{i}", files=[".gitignore", "a.txt", secret],
+                               texts={".gitignore": ignore, "server.key": PRIVATE})
+                self.assertEqual(worktree.make_repo(folder), ("taken", path))   # the folder's own rules beat .git/info/exclude
+                self.assertFalse(os.path.exists(os.path.join(folder, ".git")))  # nothing is made, nothing is left half done
+                self.assertEqual(sorted(os.listdir(folder)), sorted({".gitignore", "a.txt", secret.split("/")[0]}))
+
+    def test_a_name_git_and_the_rules_read_by_different_case_is_refused_not_left_untracked(self):
+        folder = plain(self.tmp, files=["a.txt", ".ENV"])
+        # the git of a case-sensitive disk (Linux): .env in the exclude file does not match .ENV, so git adds it
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.ignorecase",
+                                          "GIT_CONFIG_VALUE_0": "false"}):
+            self.assertEqual(worktree.make_repo(folder), ("taken", ".ENV"))
+        self.assertFalse(os.path.exists(os.path.join(folder, ".git")))          # not a repository with "?? .ENV" for a stash
+
+    def test_a_path_that_is_not_utf8_is_checked_like_any_other(self):
+        folder = plain(self.tmp, files=[".gitignore", "a.txt"], texts={".gitignore": "!.env\n"})
+        odd = os.path.join(os.fsencode(folder), b"caf\xe9")
+        try:
+            os.makedirs(odd)
+            with open(os.path.join(odd, b".env"), "w") as f:
+                f.write("x")
+        except OSError:
+            self.skipTest("this disk takes only UTF-8 names")
+        self.assertEqual(worktree.make_repo(folder), ("taken", "caf�/.env"))
+        self.assertFalse(os.path.exists(os.path.join(folder, ".git")))
+
+    def test_the_index_is_read_as_bytes(self):
+        folder = plain(self.tmp, files=["a.txt"])
+        real = worktree._git
+        seen = []
+
+        def fake(cwd, *args, **kw):
+            if "ls-files" in args:
+                seen.append(kw.get("binary"))
+                if kw.get("binary"):
+                    return 0, b"a.txt\0caf\xe9/.env\0", ""
+                return 0, "a.txt\0caf�/.env\0", ""                          # what a text reading made of it
+            return real(cwd, *args, **kw)
+        with mock.patch.object(worktree, "_git", fake):
+            self.assertEqual(worktree.make_repo(folder), ("taken", "caf�/.env"))
+        self.assertEqual(seen, [True])
+
+    def test_a_pipe_named_like_a_key_is_never_opened(self):
+        if not hasattr(os, "mkfifo"):
+            self.skipTest("no named pipes here")
+        folder = plain(self.tmp, files=["a.txt"])
+        pipe = os.path.join(folder, "pipe.key")
+        os.mkfifo(pipe)
+        os.symlink(os.path.join(folder, "a.txt"), os.path.join(folder, "link.pem"))   # portable: POSIX only, no mkfifo = skipped above
+        opened, real = [], open
+
+        def watching(path, *a, **kw):
+            opened.append(os.path.basename(str(path)))
+            if os.path.basename(str(path)) == "pipe.key":
+                raise OSError("a pipe would block the job here")
+            return real(path, *a, **kw)
+        with mock.patch("hosts.worktree.open", watching, create=True):
+            self.assertEqual(worktree.make_repo(folder), ("made", None))
+        self.assertNotIn("pipe.key", opened)                                    # a pipe blocks the reader for good, under the job lock
+        self.assertNotIn("link.pem", opened)                                    # a link is not followed
 
     def test_what_the_commit_leaves_out_is_narrow_secrets_and_dependencies_only(self):
-        keep = ["Pitch.key", ".envrc", ".env.example", ".env.sample", "venv/notes.txt", "certs/public.pem", "docs/envs.md",
-                "web/package.json", "tools/virtualenv.md"]
-        out = [".env", "app/.env.production", "private/server.pem", "deploy/tls.key", "tools/venv/pyvenv.cfg",
-               "tools/venv/lib/x.py", "node_modules/a.js"]
-        folder = plain(self.tmp, files=keep + out, texts={"Pitch.key": "PK\x03\x04 a Keynote file\n", "certs/public.pem": PUBLIC,
-                                                          "private/server.pem": PRIVATE, "deploy/tls.key": PRIVATE})
+        keep = ["Pitch.key", ".envrc", ".env.example", ".env.sample", ".env.template", "venv/notes.txt", "certs/public.pem",
+                "certs/chain.pem", "docs/envs.md", "web/package.json", "tools/virtualenv.md", "Talk.key/Index/Slide.iwa"]
+        out = [".env", "app/.env.production", ".env-prod", ".env_local", "private/server.pem", "deploy/tls.key", "keys/der.key",
+               "keys/late.pem", "tools/venv/pyvenv.cfg", "tools/venv/lib/x.py", "tools/conda/conda-meta/history",
+               "tools/conda/lib/y.py", "old/.venv/bin/activate", "old/.venv/bin/python", "node_modules/a.js"]
+        texts = {"Pitch.key": "PK\x03\x04 a Keynote file\n", "certs/public.pem": PUBLIC, "certs/chain.pem": PUBLIC * 3,
+                 "private/server.pem": PRIVATE, "deploy/tls.key": PRIVATE, "keys/der.key": "\x30\x82\x04\xa4 no header at all\n",
+                 "keys/late.pem": PUBLIC * 400 + PRIVATE}                       # the key after more than 16 KB of certificates
+        folder = plain(self.tmp, files=keep + out, texts=texts)
+        self.assertGreater(len(texts["keys/late.pem"]), 16384)
         self.assertEqual(worktree.make_repo(folder), ("made", None))
         self.assertEqual(sorted(git(folder, "ls-files").split("\n")), sorted(keep))
         self.assertEqual(git(folder, "status", "--short"), "")                  # and the rest is ignored, not left to look like news
@@ -269,12 +329,27 @@ class Make(Tmp):
         self.assertNotEqual(worktree._git(folder, "rev-parse", "HEAD")[0], 0, "the repository is meant to be unreadable")
         self.assertEqual(worktree.repo_unfinished(folder), "kept")              # not "removed": said, and left as it is
         self.assertTrue(os.path.isdir(os.path.join(folder, ".git", "objects")))
-        self.assertTrue(os.path.isfile(os.path.join(folder, ".git", worktree.REPO_MARK)))
+        self.assertFalse(os.path.isfile(os.path.join(folder, ".git", worktree.REPO_MARK)))   # said once: the mark goes
+        self.assertIsNone(worktree.repo_unfinished(folder))                     # the next start finds nothing of ours there
+
+    def test_a_warning_on_gits_stderr_is_not_a_refusal_the_return_code_decides(self):
+        folder = plain(self.tmp)
+        git(folder, "init", "-q")
+        with open(os.path.join(folder, ".git", worktree.REPO_MARK), "w") as f:
+            f.write("x")
+        real = worktree._git
+
+        def fake(cwd, *args, **kw):
+            code, out, err = real(cwd, *args, **kw)
+            return code, out, "warning: some setting of the owner's config is deprecated\n" + err
+        with mock.patch.object(worktree, "_git", fake):
+            self.assertEqual(worktree.repo_unfinished(folder), "removed")       # git said plainly: no commit
+        self.assertFalse(os.path.exists(os.path.join(folder, ".git")))
 
     def test_a_dot_git_git_cannot_read_is_left_as_it_is(self):
         folder = plain(self.tmp, files=["a.txt"])
         os.makedirs(os.path.join(folder, ".git"))                               # a .git that is no repository (git skips it)
-        self.assertEqual(worktree.make_repo(folder), ("error", worktree.REPO_BROKEN))
+        self.assertEqual(worktree.make_repo(folder), ("broken", None))
         self.assertTrue(os.path.isdir(os.path.join(folder, ".git")))            # not ours to build on or to remove
 
 
@@ -615,6 +690,55 @@ class Flow(Tmp):
         (note,) = self.notices()
         self.assertIn("git cannot read", note["text"])
 
+    def test_an_unreadable_repository_is_told_once_not_at_every_start_and_in_the_owners_language(self):
+        from core import i18n
+        folder = plain(self.tmp, files=["a.txt"])
+        git(folder, "init", "-q")
+        git(folder, "add", "-A")
+        git(folder, "commit", "-q", "-m", "one")
+        with open(os.path.join(folder, ".git", worktree.REPO_MARK), "w") as f:
+            f.write("x")
+        with open(os.path.join(folder, ".git", "config"), "a") as f:
+            f.write("[core]\n\trepositoryformatversion = 1\n[extensions]\n\tfromafuturegit = true\n")
+        with mock.patch.dict(os.environ, {"HUB_LANG": "ru"}):
+            self.session(folder)
+        (note,) = self.notices()
+        self.assertIn(i18n.tr("ru", "core.minihub.repo_broken"), note["text"])
+        self.assertNotIn(i18n.tr("en", "core.minihub.repo_broken"), note["text"])
+        self.h.repo_swept = False                                               # the hub starts again, and again
+        self.h.folders_at = {}
+        self.h.check_folders()
+        self.assertEqual(len(self.notices()), 1, "the same notice came again at the next start")
+
+    def test_the_sweep_comes_back_to_a_folder_it_had_to_skip(self):
+        folder = plain(self.tmp)
+        git(folder, "init", "-q")                                               # what the hub that stopped left in the middle
+        with open(os.path.join(folder, ".git", worktree.REPO_MARK), "w") as f:
+            f.write("x")
+        alive = types.SimpleNamespace(is_alive=lambda: True)
+        self.h.repo_jobs.append({"name": "design", "cwd": folder, "of": 1, "result": None, "thread": alive})
+        self.session(folder)                                                    # the first tick: a job is at work there
+        self.assertTrue(os.path.isdir(os.path.join(folder, ".git")))
+        self.h.repo_jobs.clear()                                                # the job is over
+        self.h.check_folders()
+        self.assertFalse(os.path.exists(os.path.join(folder, ".git")), "the half-made .git stayed for good")
+        (note,) = self.notices()
+        self.assertIn("stopped before the first commit", note["text"])
+
+    def test_a_repository_the_owner_removes_after_he_said_no_is_a_new_question(self):
+        folder = plain(self.tmp)
+        self.session(folder)
+        self.rec("session.parallel_set", "design", {"n": 2, **OWNER})
+        self.press("no")
+        git(folder, "init", "-q")                                               # he starts a repository of his own, no commit yet
+        self.h.folders_at = {}
+        self.h.check_folders()
+        self.assertEqual(self.sess()["solo_auto"], "the repo has no commits")
+        platforms.current.rmtree(os.path.join(folder, ".git"))                  # and removes the .git again
+        self.h.folders_at = {}
+        self.h.check_folders()
+        self.assertEqual(len(self.cards()), 1)
+
     def test_the_sweep_waits_for_a_job_that_is_making_a_repository(self):
         folder = plain(self.tmp)
         self.session(folder)
@@ -641,10 +765,22 @@ class Flow(Tmp):
         self.rec("session.parallel_set", "design", {"n": 2, **OWNER})
         self.press("no")
         self.rec("session.cwd_set", "design", {"cwd": other, **OWNER})
-        self.assertNotIn("solo_auto", self.sess())                              # what was known of the old folder is gone
+        self.assertEqual(self.sess().get("solo_auto"), "the folder is not checked yet")   # nothing is known of the new one
         self.h.check_folders()
         (card,) = self.cards()
         self.assertIn(other, card["input"]["questions"][0]["question"])
+
+    def test_a_session_that_moved_is_solo_until_its_new_folder_is_checked(self):
+        folder, other = repo(self.tmp), plain(self.tmp, "other")
+        self.session(folder)
+        self.rec("session.parallel_set", "design", {"n": 2, **OWNER})
+        self.assertIsNotNone(self.raise_("design-a"))                           # a mini-hub in the repository it was in
+        self.rec("session.cwd_set", "design", {"cwd": other, **OWNER})
+        self.assertIsNone(self.raise_("design-b"), "an executor was raised into a folder nobody has looked at yet")
+        self.assertIn("not checked yet", minihub.alone(self.h.state, self.sess()))   # the refusal says why, in words that are true
+        self.h.check_folders()                                                # the daemon looks: not git, and a number is set
+        self.assertEqual(len(self.cards()), 1)
+        self.assertEqual(self.sess()["solo_auto"], "the folder is not git")
 
     def test_the_card_does_not_name_a_dozen_patterns_and_says_what_stays_out_in_words(self):
         folder = plain(self.tmp)

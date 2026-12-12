@@ -1717,27 +1717,32 @@ class Hub:
                    "big": lambda: i18n.tr(lang, "core.minihub.repo_big", files=worktree.REPO_FILES,
                                           mb=worktree.REPO_BYTES >> 20),
                    "nested": lambda: i18n.tr(lang, "core.minihub.repo_nested", path=detail),
+                   "taken": lambda: i18n.tr(lang, "core.minihub.repo_taken", path=detail),
+                   "broken": lambda: i18n.tr(lang, "core.minihub.repo_broken"),
                    "hub": lambda: i18n.tr(lang, "core.minihub.repo_hub")}.get(how, lambda: None)()
             self.record("session.repo_made", job["name"], {"channel": "core", "ok": ok, "how": how, "of": job["of"],
                                                            **({"why": why} if why else {})})
             self.__dict__.setdefault("folders_at", {}).pop(job["name"], None)
 
     def repo_sweep(self):
-        """Once, at the first folder check after a start: a folder whose first commit the core was making when the hub
+        """At the first folder checks after a start: a folder whose first commit the core was making when the hub
         stopped (worktree.repo_unfinished) has a .git with no commit — "the repo has no commits", with no word to the
         owner. The half-made .git goes (the folder is as it was), the sessions there are told (session.repo_made, stopped:
         the owner's notice), and the folder is checked at once. Only a .git git plainly calls "no commit" goes; one it cannot
-        read is left as it is and the owner is told so (worktree.repo_unfinished). It takes the job lock like a job, so
-        it never takes a repository a job is making: when a job runs, it waits for the next tick."""
+        read is left as it is and the owner is told so, once (worktree.repo_unfinished takes its mark). It takes the job
+        lock like a job, so it never takes a repository a job is making: when a job runs, it waits for the next tick. A
+        folder a job works in is not looked at and is not forgotten: the sweep is done only when every folder was."""
         if self.repo_swept or not self.repo_lock.acquire(blocking=False):
             return
         try:
-            self.repo_swept = True
             lang = i18n.human(self.config, self.state)
-            done = {}
+            done, skipped = {}, False
             for name, sess in list(self.state["sessions"].items()):
                 cwd = sess.get("cwd")
-                if not cwd or sess["state"] in minihub.GONE or not minihub.lead(sess) or self.repo_busy(cwd):
+                if not cwd or sess["state"] in minihub.GONE or not minihub.lead(sess):
+                    continue
+                if self.repo_busy(cwd):
+                    skipped = True
                     continue
                 try:
                     if cwd not in done:
@@ -1748,8 +1753,9 @@ class Hub:
                     continue
                 self.record("session.repo_made", name, {
                     "channel": "core", "ok": False, "how": "stopped" if done[cwd] == "removed" else "error", "of": None,
-                    "why": i18n.tr(lang, "core.minihub.repo_stopped") if done[cwd] == "removed" else worktree.REPO_BROKEN})
+                    "why": i18n.tr(lang, "core.minihub.repo_stopped" if done[cwd] == "removed" else "core.minihub.repo_broken")})
                 self.__dict__.setdefault("folders_at", {}).pop(name, None)
+            self.repo_swept = not skipped
         finally:
             self.repo_lock.release()
 

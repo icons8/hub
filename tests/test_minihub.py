@@ -1753,7 +1753,8 @@ class Review1(Delegating):
         self.respawned()
         notes = self.st["sessions"]["notes"]
         self.assertFalse(minihub.on(self.st, notes))
-        self.assertEqual(minihub.pending(self.st, notes), PENDING_TASK)
+        self.assertIsNone(minihub.pending(self.st, notes))                      # alone until the new folder is looked at
+        self.assertIn("not checked yet", minihub.alone(self.st, notes))
         self.folder("notes")
         self.assertTrue(minihub.on(self.st, self.st["sessions"]["notes"]))
 
@@ -2872,7 +2873,8 @@ class RepoCard(Delegating):
         self.assertEqual(self.cards(), [])
         ev = self.ev("session.cwd_set", "notes", cwd="/elsewhere", **OWNER)
         self.assertIsNone(ev)
-        self.assertNotIn("solo_auto", self.st["sessions"]["notes"])
+        self.assertEqual(self.st["sessions"]["notes"].get("solo_auto"), "the folder is not checked yet")   # solo until looked at
+        self.assertEqual(minihub.auto_code(self.st["sessions"]["notes"].get("solo_auto")), "unchecked")
         self.assertNotIn("hub_folder", self.st["sessions"]["notes"])
         self.folder("notes", git="none", dirty=None)
         self.assertIn("/elsewhere", self.one()["input"]["questions"][0]["question"])
@@ -2883,6 +2885,33 @@ class RepoCard(Delegating):
         self.folder("notes", git="empty", dirty=None)                           # a check that came while git worked
         self.folder("notes", git="none", dirty=None)                            # and the work failed
         self.assertEqual(self.cards(), [])
+
+    def test_a_repository_without_commits_the_owner_removed_himself_is_a_new_question(self):
+        self.number(2)
+        self.press(self.one(), "no")                                            # no job of the card is there
+        self.folder("notes", git="empty", dirty=None)                           # he started a repository of his own
+        self.folder("notes", git="none", dirty=None)                            # and took the .git away again
+        self.assertEqual(len(self.cards()), 1)
+
+    def test_a_job_that_ended_or_was_stopped_leaves_no_mark_for_the_next_question(self):
+        self.number(2)
+        card = self.one()
+        self.press(card, "yes")
+        self.ev("session.repo_made", "notes", src="core", channel="core", ok=False, how="error", of=7, why="x")
+        self.folder("notes", git="empty", dirty=None)
+        self.folder("notes", git="none", dirty=None)
+        self.assertEqual(len(self.cards()), 1)                                  # an empty repository now is the owner's doing
+        self.assertNotIn("repo_job", self.st["sessions"]["notes"])              # the job is over
+
+    def test_a_stop_in_the_middle_and_the_sweep_after_it_do_not_ask_again(self):
+        self.number(2)
+        self.press(self.one(), "yes")
+        self.folder("notes", git="empty", dirty=None)                           # a check saw the half-made .git
+        self.ev("session.repo_made", "notes", src="core", channel="core", ok=False, how="stopped", of=None, why="x")
+        self.assertTrue(self.st["sessions"]["notes"].get("repo_job"))           # the sweep has no job of its own to end
+        self.folder("notes", git="none", dirty=None)                            # the sweep took it away
+        self.assertEqual(self.cards(), [])
+        self.assertNotIn("repo_job", self.st["sessions"]["notes"])              # and the next fact finds no mark
 
     def test_a_number_that_was_not_set_by_the_owner_for_the_session_asks_nothing_when_the_folder_is_found(self):
         self.fresh()

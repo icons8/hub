@@ -43,7 +43,9 @@ DEFAULT = 3   # default parallelism (owner decision 2026-10-15)
 # (the state keeps the text: solo_auto; the page shows it). Earlier cores wrote the Russian (AUTO_OLD): read as the same
 AUTO = {"none": T("core.minihub.auto_none", "the folder is not git"),
         "empty": T("core.minihub.auto_empty", "the repo has no commits"),
-        "gone": T("core.minihub.auto_gone", "the session folder is missing")}
+        "gone": T("core.minihub.auto_gone", "the session folder is missing"),
+        # the session moved to another folder: the core has not looked at it yet (session.folder is on its way)
+        "unchecked": T("core.minihub.auto_unchecked", "the folder is not checked yet")}
 AUTO_OLD = langdata.legacy("solo_auto")
 # the same "none" in the hub's own folder (state, sandbox, workspaces, home: session.folder hub_folder) — the words a reader gets
 AUTO_HUB = T("core.minihub.auto_hub", "the folder belongs to the hub itself")
@@ -51,7 +53,7 @@ AUTO_HUB = T("core.minihub.auto_hub", "the folder belongs to the hub itself")
 
 def auto_code(why):
     """The code (none, empty, gone) of a solo_auto text, English or the earlier one; another text — None."""
-    return next((k for k, v in AUTO.items() if why in (v, AUTO_OLD.get(k))), None)
+    return next((k for k, v in AUTO.items() if why in (v, AUTO_OLD.get(k, v))), None)
 
 # a line of the system note (like EXECUTOR_NOTE for an executor) — for the mini-hub
 NOTE = ("You are a mini-hub: you do not carry out tasks yourself — you break them down, hand them to your executors "

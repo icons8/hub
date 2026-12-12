@@ -24,10 +24,11 @@ is nothing to make: the executors get copies of it, as always), and for the hub'
 daemon's fact: the state folder with its sandbox and workspaces, the hub session's home). The folder is checked once more
 when the core makes the repository, with the same refusals, and a nested repository (a gitlink would take its place)
 and a size limit (hosts/worktree.REPO_FILES, REPO_BYTES) added. The first commit leaves out SKIP and what the scan finds
-(a few words on the card, not the patterns): the folder's own .gitignore cannot take them back, the index is checked
-against the same rules before the commit. A card is not asked again by itself: a repository without commits is not
-a new reason after «Yes» failed (the daemon looks at the folder while git works), and a session that moves to another
-folder is asked about that one.
+(a few words on the card, not the patterns): the folder's own .gitignore cannot take them back — the index is checked
+against the same rules before the commit, and a folder whose .gitignore does take one back is refused, with the path
+named, not mended. A card is not asked again by itself while its job works or right after it failed (session.repo_job:
+the repository without commits that git leaves for a moment is not a new reason); the owner's own doing (he removed
+the .git he had) is a new question. A session that moves to another folder is asked about that one.
 """
 from core import executors, i18n, minihub, questions
 
@@ -35,11 +36,11 @@ KIND = "repo"
 YES, NO = "yes", "no"
 # What the first commit leaves out (written to .git/info/exclude before `git add`, so it stays out of every executor's copy
 # and of any push): real secrets, dependencies, litter of the OS. Narrow on purpose: whatever is left out is invisible in
-# `git status` for good, so a work file never belongs here (a Keynote *.key, .envrc, .env.example, a notes folder named
-# venv). "/" at the end — a directory, "!" — taken back (the git form, the last match wins: hosts/worktree.repo_skipped).
-# What a name cannot tell is found by the scan (hosts/worktree.repo_scan): a virtual environment is a folder with a
-# pyvenv.cfg, and a *.pem or *.key is a secret only when it holds a private key.
-SKIP = (".env", ".env.*", "!.env.example", "!.env.sample", "!.env.template", "*.p12", "*.pfx", "*_rsa", "*_dsa",
+# `git status` for good, so a work file never belongs here (.envrc, .env.example, a notes folder named venv).
+# "/" at the end — a directory, "!" — taken back (the git form, the last match wins: hosts/worktree.repo_skipped).
+# What a name cannot tell is found by the scan (hosts/worktree.repo_scan): an environment is a folder with a pyvenv.cfg, a
+# conda-meta or a bin/activate, and a *.pem or *.key is left out unless it is a Keynote file or holds certificates only.
+SKIP = (".env*", "!.env.example", "!.env.sample", "!.env.template", "!.envrc", "*.p12", "*.pfx", "*_rsa", "*_dsa",
         "*_ecdsa", "*_ed25519", ".claude/settings.local.json", "node_modules/", "__pycache__/", ".claude/worktrees/",
         ".DS_Store")
 
@@ -128,14 +129,18 @@ def answered(st, ev, ask, pick, actions):
     if pick != YES or sess["state"] in minihub.GONE or minihub.auto_code(sess.get("solo_auto")) != "none" \
             or sess.get("folder_error") or not sess.get("cwd") or not number(sess) or sess.get("hub_folder"):
         return
+    sess["repo_job"] = True   # until the job's end (made): the half-made repository git shows meanwhile is not a new reason
     actions.append({"do": "repo_make", "session": None, "name": name, "cwd": sess["cwd"], "of": ev["seq"]})
 
 
 def made(st, ev, data):
     """session.repo_made (the core, after the background work): ok — the repository stands (or git saw one already: the
     next folder check says so and the session switches); not ok — git's line or the size refusal in why, told to the
-    owner; the session stays alone. Actions for the daemon."""
+    owner; the session stays alone. Actions for the daemon. The job is over (of: its «Yes»; a start-up sweep has none and
+    leaves the mark: its folder check is still to come, reducer session.folder)."""
     sess = st["sessions"].get(ev.get("entity") or "")
+    if sess is not None and data.get("of") is not None:
+        sess.pop("repo_job", None)
     if sess is None or data.get("ok"):
         return []
     lang, name = i18n.state_lang(st) or i18n.SOURCE, sess["name"]

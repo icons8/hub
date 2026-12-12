@@ -325,18 +325,21 @@ def slug(path):
     return re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(path))
 
 
-def _git(cwd, *args, raw=False, timeout=30, english=False, group=False):
+def _git(cwd, *args, raw=False, timeout=30, english=False, group=False, binary=False):
     # git output is UTF-8 (paths, branch names): the system encoding (Windows cp1251) broke parsing on a Cyrillic letter
     # in a path; raw is the output as is (`status -z`). GIT_OPTIONAL_LOCKS=0: the core's status does not rewrite the
     # index, otherwise it holds index.lock, and a stash, merge or commit in the same folder at that moment fails with
     # "index.lock exists". english: the core parses a git refusal by its text: LC_ALL=C for this call only (git hooks
     # inherit it too, and they should get the owner's locale). group: a timeout stops git's children too (POSIX: its
-    # own group; Windows stops the tree anyway)
+    # own group; Windows stops the tree anyway). binary: the output stays bytes (a path that is not UTF-8 survives: `ls-files -z`)
     # the user's repo: working copy files get the user's umask, not the hub's closed one (core/perms.py)
     env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", **({"LC_ALL": "C"} if english else {})}
+    text = {} if binary else {"text": True, "encoding": "utf-8", "errors": "replace"}
     r = platforms.current.run(["git", "-c", "core.longpaths=true", "-C", cwd, *args], timeout, capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", env=env, umask=perms.user_umask(),
+                              **text, env=env, umask=perms.user_umask(),
                               **(platforms.current.no_terminal() if group else {}))
+    if binary:
+        return r.returncode, r.stdout or b"", (r.stderr or b"").decode("utf-8", "replace").strip()
     out = r.stdout or ""
     return r.returncode, out if raw else out.strip(), (r.stderr or "").strip()
 
@@ -533,7 +536,6 @@ REPO_BYTES = 512 << 20    # a long job that copies the whole folder into .git �
 REPO_GIT_WAIT = 120       # seconds for one git call of make_repo (add of a big folder)
 REPO_IDENTITY = ("-c", "user.name=Agents Hub", "-c", "user.email=hub@localhost")   # only where git has no author of its own
 REPO_MARK = "hub-making"   # a file in the .git make_repo builds, until its first commit stands (repo_unfinished)
-REPO_BROKEN = "the folder has a .git that git cannot read: the hub leaves it as it is"
 
 
 def fatal_line(err, default="git failed"):
@@ -563,16 +565,31 @@ def hub_folder(cwd, state_dir, hub_cwd=None):
     return False
 
 
-KEY_HEAD = 16384   # how much of a *.pem / *.key repo_scan reads to tell a private key from a certificate or a Keynote file
+KEY_MAX = 1 << 20   # a *.pem / *.key is read whole up to this (repo_scan); a bigger one that is not a Keynote file is a secret
+PEM_PUBLIC = (b"CERTIFICATE", b"TRUSTED CERTIFICATE", b"X509 CRL", b"CERTIFICATE REQUEST", b"NEW CERTIFICATE REQUEST", b"PUBLIC KEY")
+_PEM_LABEL = re.compile(rb"-----BEGIN ([A-Z0-9 ]+)-----")
 
 
-def _private_key(path):
-    """The file holds a private key (a PEM block "… PRIVATE KEY-----"). A file that cannot be read is not one."""
+def _secret_key(path):
+    """A *.pem or *.key file the first commit keeps out: any but a Keynote file (a zip) and a PEM text that holds
+    certificates and public keys only (read whole). A key in DER form, one after a pile of certificates, a file too big to
+    read or one that cannot be read is a secret: the name tells what a work file is, the content only clears it."""
     try:
         with open(path, "rb") as f:
-            return b"PRIVATE KEY-----" in f.read(KEY_HEAD)
+            data = f.read(KEY_MAX + 1)
     except OSError:
+        return True
+    if data.startswith(b"PK\x03\x04"):
         return False
+    labels = _PEM_LABEL.findall(data)
+    return len(data) > KEY_MAX or not labels or any(x not in PEM_PUBLIC for x in labels)
+
+
+def _environment(path):
+    """The folder is a virtual or conda environment (not work: dependencies): a pyvenv.cfg, a conda-meta folder or a
+    bin/activate in it, whatever the folder is named."""
+    return os.path.isfile(os.path.join(path, "pyvenv.cfg")) or os.path.isdir(os.path.join(path, "conda-meta")) \
+        or os.path.isfile(os.path.join(path, "bin", "activate"))
 
 
 def _pattern_hits(parts, pat):
@@ -609,8 +626,8 @@ def repo_scan(cwd, files, size, skip, found=None):
     patterns of core/repocard.SKIP, "node_modules/", ".claude/worktrees/"); nested is the path (from the folder) of the
     first other git repository found inside, a directory or a file named .git, else None: git would take it as a
     gitlink with nothing behind it. Links are not followed; a folder that cannot be read counts as empty. found (a dict
-    with "venvs" and "keys" lists/sets) gets what a name cannot tell: a folder with a pyvenv.cfg (a virtual
-    environment: not walked, not counted) and a *.pem or *.key file that holds a private key."""
+    with "venvs" and "keys" lists/sets) gets what a name cannot tell: an environment (_environment: not walked, not
+    counted) and a *.pem or *.key regular file that may hold a secret (_secret_key)."""
     names = {p.rstrip("/") for p in skip if p.endswith("/") and "/" not in p.rstrip("/")}
     paths = {p.rstrip("/") for p in skip if p.endswith("/") and "/" in p.rstrip("/")}
     n = total = 0
@@ -626,12 +643,13 @@ def repo_scan(cwd, files, size, skip, found=None):
                             return n, total, False, rel
                         continue
                     if e.is_dir(follow_symlinks=False):
-                        if found is not None and os.path.isfile(os.path.join(e.path, "pyvenv.cfg")):
+                        if found is not None and _environment(e.path):
                             found["venvs"].append(rel)
                         elif e.name not in names and rel not in paths:
                             stack.append(e.path)
                         continue
-                    if found is not None and e.name.lower().endswith((".pem", ".key")) and _private_key(e.path):
+                    if found is not None and e.name.lower().endswith((".pem", ".key")) \
+                            and e.is_file(follow_symlinks=False) and _secret_key(e.path):   # a pipe or a link is never opened
                         found["keys"].add(rel)
                     n += 1
                     try:
@@ -650,17 +668,20 @@ def repo_unfinished(cwd):
     done: "removed" — git says plainly there is no commit (no HEAD, no ref at all), so the .git goes and the folder is as
     it was; None — nothing of ours there, or the repository has its commit and only the mark goes; "kept" — git cannot
     tell (it will not read the repository: another user's, one made by a newer git, a damaged one), so nothing is
-    removed, history or not: the caller says so. Only that exact answer removes anything."""
+    removed, history or not: the caller says so, once (the mark goes, so the next start finds nothing of ours there). Only
+    that exact answer removes anything; git's return codes decide, not what it prints (a warning of the user's config on
+    stderr is not a refusal)."""
     dot = os.path.join(cwd or "", ".git")
     mark = os.path.join(dot, REPO_MARK)
     if not cwd or not os.path.isfile(mark):
         return None
-    code, _, err = _git(cwd, "rev-parse", "--verify", "--quiet", "HEAD")
+    code = _git(cwd, "rev-parse", "--verify", "--quiet", "HEAD")[0]
     if code == 0:
         os.remove(mark)
         return None
-    refs = _git(cwd, "for-each-ref", "--count=1") if code == 1 and not err else None
+    refs = _git(cwd, "for-each-ref", "--count=1") if code == 1 else None   # 1 — no such commit; 128 — git cannot read it
     if refs is None or refs[0] != 0 or refs[1]:
+        os.remove(mark)
         return "kept"
     platforms.current.rmtree(dot)
     return "removed"
@@ -669,26 +690,31 @@ def repo_unfinished(cwd):
 def _exclude_lines(skip, found):
     """The text of .git/info/exclude: skip, then the folders and files the scan found, each as a path from the
     folder (a leading "/" holds a "#" or "!" at the start of a name; * ? [ and a trailing space are escaped). A name with
-    a line break cannot be written: repo_skipped still keeps it out of the commit."""
+    a line break, or one that is not UTF-8, cannot be written: _taken still finds it in the index and the repository is
+    refused."""
     def path(rel):
-        return "/" + re.sub(r"([\\*?\[])", r"\\\1", rel).replace(" ", "\\ ") if "\n" not in rel else None
+        try:
+            rel.encode("utf-8")
+        except UnicodeEncodeError:   # a name that is not UTF-8 (surrogates of os.scandir)
+            return None
+        return None if "\n" in rel else "/" + re.sub(r"([\\*?\[])", r"\\\1", rel).replace(" ", "\\ ")
     lines = [*skip, *(p + "/" for p in map(path, sorted(found["venvs"])) if p), *filter(None, map(path, sorted(found["keys"])))]
     return "# Agents Hub: kept out of the first commit, so out of every executor's copy and push\n" + "\n".join(lines) + "\n"
 
 
-def _unstage(cwd, safe, skip, found):
-    """After `git add -A`, before the commit: what the exclude file was meant to keep out and the folder's own
-    .gitignore took back ("!.env") is taken out of the index again -> (git's code, its line). The files stay in the folder."""
-    code, out, err = _git(cwd, *safe, "ls-files", "-z", raw=True, timeout=REPO_GIT_WAIT)
+def _taken(cwd, safe, skip, found):
+    """After `git add -A`, before the commit: the first path of the index that the rules keep out -> (git's code, its
+    line, that path or None). The folder's own .gitignore beats the exclude file ("!.env" takes a secret back) and git
+    tells case apart where the rules do not (".ENV" on Linux): the hub does not mend that in the index, the caller refuses.
+    The paths are read as bytes (a name that is not UTF-8 is checked like any other)."""
+    code, out, err = _git(cwd, *safe, "ls-files", "-z", binary=True, timeout=REPO_GIT_WAIT)
     if code != 0:
-        return code, err
-    drop = [p for p in out.split("\0") if p and repo_skipped(p, skip, found)]
-    for i in range(0, len(drop), 100):
-        code, _, err = _git(cwd, *safe, "rm", "--cached", "-q", "--ignore-unmatch", "--",
-                            *(":(literal)" + p for p in drop[i:i + 100]), timeout=REPO_GIT_WAIT)
-        if code != 0:
-            return code, err
-    return 0, ""
+        return code, err, None
+    for raw in out.split(b"\0"):
+        path = raw.decode("utf-8", "surrogateescape")
+        if raw and repo_skipped(path, skip, found):
+            return 0, "", path
+    return 0, "", None
 
 
 def make_repo(cwd, skip=None, hub=None):
@@ -698,7 +724,10 @@ def make_repo(cwd, skip=None, hub=None):
     ("exists", top) when git sees a repository there already (a folder inside one is never made a nested repo; the same
     for a repo that appeared since the card); ("hub", None) for the hub's own folder (hub: (state folder, the hub
     session's folder)); ("nested", path) when another repository is inside (git would commit it as an empty gitlink);
-    ("big", (files, bytes)) past REPO_FILES / REPO_BYTES; ("error", git's line) when git refuses the folder (another
+    ("big", (files, bytes)) past REPO_FILES / REPO_BYTES; ("taken", path) when, after the add, the index holds a path
+    the rules keep out (the folder's own .gitignore took a secret back, or git and the rules tell the case apart
+    differently): nothing is mended in the index, the .git goes and the owner is told which path; ("broken", None) for a
+    .git that git cannot read (it is not ours to remove); ("error", git's line) when git refuses the folder (another
     user's repo, "dubious ownership"), or init, add or commit failed: the .git this call made is removed then, so the
     folder is as it was (a stop in the middle leaves REPO_MARK in it: repo_unfinished takes it at the next start). A git
     that does not answer in time raises (the caller reports it). Git runs with no hooks, no templates and no signing:
@@ -718,7 +747,7 @@ def make_repo(cwd, skip=None, hub=None):
         return "hub", None
     dot = os.path.join(cwd, ".git")
     if os.path.lexists(dot):   # a .git git cannot read: it is not ours to remove or to build on
-        return "error", REPO_BROKEN
+        return "broken", None
     found = {"venvs": [], "keys": set()}
     files, total, over, nested = repo_scan(cwd, REPO_FILES, REPO_BYTES, skip, found)
     if nested:
@@ -737,8 +766,11 @@ def make_repo(cwd, skip=None, hub=None):
             with open(os.path.join(dot, REPO_MARK), "w", encoding="utf-8") as f:
                 f.write("The hub is making this repository: its first commit is not done yet.\n")
             code, _, err = _git(cwd, *safe, "add", "-A", timeout=REPO_GIT_WAIT)
-            if code == 0:   # the folder's own .gitignore ("!.env") beats the exclude file: the index is checked again
-                code, err = _unstage(cwd, safe, skip, found)
+            if code == 0:   # the folder's own .gitignore ("!.env") beats the exclude file: the index is checked, not mended
+                code, err, taken = _taken(cwd, safe, skip, found)
+                if taken is not None:
+                    platforms.current.rmtree(dot)
+                    return "taken", taken.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
             if code == 0:
                 code, _, err = _git(cwd, *safe, *who, "commit", "-q", "--allow-empty", "--no-verify", "-m",
                                     "Agents Hub: the folder as it was before its executors", timeout=REPO_GIT_WAIT)

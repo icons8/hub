@@ -2442,10 +2442,14 @@ def _session_event(st, ev, data, actions):
             sess["has_history"] = True   # (and the process is left alone while the line is typed: _pump)
         for k in ("minihub_since", "folder_dirty", "folder_error"):   # the mini-hub is re-evaluated for the new folder
             sess.pop(k, None)                                           # (core/minihub.py)
+        sess.pop("hub_folder", None)   # what the core knew of the old folder: the daemon looks at this one at once
+        sess.pop("repo_job", None)
+        if minihub.lead(sess):   # unchecked counts as solo until session.folder: no executor is raised into a folder the
+            sess["solo_auto"] = minihub.AUTO["unchecked"]   # core has not looked at (a number the owner gave asks about it
+        else:                                               # if it is not git)
+            sess.pop("solo_auto", None)
         _modes_follow(st, ev, before)
-        for k in ("solo_auto", "hub_folder"):   # what the core knew of the old folder: the daemon looks at this one at once
-            sess.pop(k, None)                    # (after the modes: the session does not flip to a mini-hub for the unchecked
-        _respawn(sess)                           # folder), and a number the owner gave asks about it if it is not git
+        _respawn(sess)
         did = _stalled_task(st, sess, ev["ts"]) if data.get("channel") == "session" else None
         if did:   # a session asked (via the hub) and waits: nobody can start a turn in the new folder, so continue the task
             # (the result goes to whoever set it)
@@ -2594,8 +2598,12 @@ def _session_event(st, ev, data, actions):
             return
         sess.pop("folder_error", None)
         before = _modes(st)
-        # the card was asked about this folder already (or its repository is half made: git was at work between two checks)
-        known = minihub.auto_code(sess.get("solo_auto")) in ("none", "empty")
+        # the card was asked about this folder already, or its repository is half made and the owner said yes (repo_job:
+        # a stopped hub's sweep takes the .git away after a check saw it); a repository the owner removed is a new question
+        was = minihub.auto_code(sess.get("solo_auto"))
+        known = was == "none" or (was == "empty" and bool(sess.get("repo_job")))
+        if data.get("git") != "empty":
+            sess.pop("repo_job", None)
         auto = minihub.AUTO.get(data.get("git"))
         if auto:
             sess["solo_auto"] = auto
