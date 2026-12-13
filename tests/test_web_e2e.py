@@ -31904,6 +31904,26 @@ class CleanTheme(PageInChrome):
         self.assertEqual([json.loads(s["eval"]) for s in got if "eval" in s],
                          [dict(rest, focus="other"), dict(opened, focus="sheet"), dict(rest, focus="menu"),
                           dict(opened, focus="item"), dict(rest, focus="other")])
+        # the menu keeps to its button: in a wide window (the list is a column: the menu's far edge on the button's, and it
+        # stays inside the window), after the window turns, when the button moves under the open menu (the list is asked
+        # again) and in a theme with glass (the list's panel, not the window, is then what the menu's place counts from)
+        at = ("JSON.stringify((() => { const r = document.getElementById('nav-extra').getBoundingClientRect(),"
+              " m = document.getElementById('navmenu').getBoundingClientRect();"
+              " return { under: r.top >= m.bottom && r.top - m.bottom <= 12, edge: Math.abs(r.right - m.right) <= 1,"
+              " inside: r.left >= 8 && r.right <= innerWidth - 8 && r.bottom <= innerHeight - 8, wide: r.width >= 200 }; })())")
+        moved = ("(document.getElementById('hub-switch-row').style.marginTop = '40px', window.dispatchEvent(new Event('hub-redraw')), 1)")
+        for what, size, before in (("a wide window", [1024, 768], "0"), ("glass", [390, 741], "document.documentElement.classList.add('glass'), 1")):
+            with self.subTest(case=what):
+                got = self.page({"size": size}, {"touch": True}, {"motion": "reduce"}, {"go": "about:blank"},
+                                {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                                {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan},
+                                {"until": "!!document.querySelector('#hub-switch')", "ms": 8000}, {"sleep": 400},
+                                {"eval": before}, {"tap": "#navmenu"}, {"sleep": 300}, {"eval": at},
+                                {"size": [size[1], size[0]]}, {"sleep": 300}, {"eval": at},
+                                {"eval": moved}, {"sleep": 300}, {"eval": at})
+                self.assertTrue(got[6]["until"], got)
+                for place in [json.loads(s["eval"]) for s in got if str(s.get("eval", "")).startswith("{")]:
+                    self.assertEqual(place, {"under": True, "edge": True, "inside": True, "wide": True}, (what, got))
         # the footer: nothing by default (the state counts go too); it comes back for a plugin's node in its sidebar.footer
         # place, and for Clean's "State counts under the list"; Classic keeps the ☰ at the row's right edge with no limits
         # beside it, and Clean's fit leaves the core's nodes alone there

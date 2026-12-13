@@ -3654,7 +3654,7 @@ html.th-clean.in-app .hub-switch-end .clean-lim-worst .limeng { color: var(--mut
 html.th-clean.hub-row .hub-switch-row > .navmenu { position: relative; inset: auto; bottom: auto; width: 44px; height: 44px; margin-block: 0 4px; margin-inline: auto 10px; border-radius: 8px; background: none; color: var(--c-t2); }   /* the lines 31 from the edge, as the layout: a quiet gray, as the second-level text */
 html.th-clean.hub-row .hub-switch-row > .navmenu .icon { width: 24px; height: 24px; }   /* the lines 18 by 16 in the box */
 html.th-clean.hub-row .hub-switch-row > .navmenu .dot { top: 8px; inset-inline-end: 8px; }   /* on the icon's corner, not the 44 target's */
-html.th-clean.hub-row .hub-switch-row > .navmenu[aria-expanded="true"] { background: none; }   /* the sheet is the open state */
+html.th-clean.hub-row .hub-switch-row > .navmenu[aria-expanded="true"] { background: none; }   /* the menu under it is the open state */
 /* no row at the bottom (base.css): ☰ and the limits are up in the row; the footer comes back for a plugin's nodes in it and
    for "State counts under the list", which the person turned on; with no ☰ there it has no room kept for one */
 html.th-clean.hub-row:not(.th-clean-footcounts) .aside-foot:not(:has(> .slot:not([data-empty]))) { display: none; }
@@ -3665,10 +3665,10 @@ html.th-clean.hub-row .nav-pop { inset: var(--nav-top, 60px) auto auto var(--nav
   border-radius: 16px; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .32); }
 html.th-clean.hub-row .nav-pop .srow.nav { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; min-height: 48px; padding: 0 12px; }
 html.th-clean.hub-row .nav-pop .srow.nav > .glyph, html.th-clean.hub-row .nav-pop .srow.nav > .glyph .icon { width: 20px; height: 20px; }
-html.th-clean.hub-row .nav-pop > :is(#app-hubs, #conn) { margin-inline: -8px; width: calc(100% + 16px); padding-inline: 20px; border-radius: 0; }   /* the line runs across the sheet */
+html.th-clean.hub-row .nav-pop > :is(#app-hubs, #conn) { margin-inline: -8px; width: calc(100% + 16px); padding-inline: 20px; border-radius: 0; }   /* the line runs across the menu */
 html.th-clean.hub-row .nav-pop > :is(#app-hubs, #conn:not(#app-hubs + #conn)) { margin-top: 8px; border-top: 0; box-shadow: 0 -1px 0 var(--c-line); }
 html.th-clean.hub-row .nav-pop #conn .icon.kit-img { width: 20px; height: 20px; }
-html.th-clean.hub-row .hub-switch-row > .navmenu { z-index: auto; }   /* under the sheet's dimming, as the rest of the page */
+html.th-clean.hub-row .hub-switch-row > .navmenu { z-index: auto; }   /* under the menu's dimming, as the rest of the page */
 html.th-clean.hub-row .nav-pop .srow.nav .nm { font: 400 calc(16px * var(--c-rel))/calc(24px * var(--c-rel)) var(--font); }
 html.th-clean.in-app .hub-switch-chev { flex: none; width: 24px; height: 24px; font-size: 0; color: var(--c-t2); background: currentColor;
   -webkit-mask: url("chevron-down.svg") center / 24px no-repeat; mask: url("chevron-down.svg") center / 24px no-repeat; }

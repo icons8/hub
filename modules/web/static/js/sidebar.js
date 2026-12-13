@@ -830,6 +830,9 @@ export function renderList() {
   // The group title field survives a rebuild: the same node moves into the new heading (groups.js keepingEditor)
   if (isDragging()) { markDirty(); return; }
   keepingEditor(buildList);
+  // the list was rebuilt: an open menu of the app stays at its button — measured again once a theme has laid the rows
+  // out in its frame (Clean's fit moves the hub's row then)
+  if (!$("nav-extra").hidden) requestAnimationFrame(() => requestAnimationFrame(placeNav));
 }
 
 // The hub's phone app draws no strip of its own over a page that says it switches hubs itself (index.html,
@@ -1078,12 +1081,12 @@ function navMenu(nodes) {
     $("conn").after(a);
   }
   const sheet = document.documentElement.classList.contains("hub-row"), hubs = $("app-hubs");
-  if (hubs && hubs.dataset.icon !== (sheet ? "link" : "back")) {   // in the sheet the link sign of Settings' "Linked hubs" (the layout)
+  if (hubs && hubs.dataset.icon !== (sheet ? "link" : "back")) {   // in the app's menu the link sign of Settings' "Linked hubs" (the layout)
     hubs.dataset.icon = sheet ? "link" : "back";
     hubs.querySelector(".glyph").replaceChildren(icon(hubs.dataset.icon));
   }
   const conn = [...box.children].filter((n) => n.id === "conn" || n.id === "app-hubs");
-  // the app's sheet: the sections first, then under a line "Hubs" and "Settings" (the owner's q778888: "Hubs" stays in ☰)
+  // the app's menu: the sections first, then under a line "Hubs" and "Settings" (the owner's q778888: "Hubs" stays in ☰)
   const pick = (...ids) => ids.map((id) => conn.find((n) => n.id === id)).filter(Boolean);
   const want = sheet ? [...nodes, ...pick("app-hubs", "conn")] : [...pick("conn", "app-hubs"), ...nodes];
   for (const n of [...box.children]) if (!want.includes(n)) n.remove();
@@ -1097,7 +1100,8 @@ function navMenu(nodes) {
   b.addEventListener("click", (e) => {
     if (!box.hidden && !box.dataset.closing) return shutNav(false);
     const row = b.closest(".search-row");
-    if (box.dataset.closing) {   // going down: it comes back up from where it is, and takes the focus back
+    if (box.dataset.closing) {   // going away: it comes back from where it is, and takes the focus back
+      if (!row) placeNav();
       sheetMotion(box, true);
       b.setAttribute("aria-expanded", "true");
       return sheetFocus(box, row, e);
@@ -1132,19 +1136,37 @@ function navMenu(nodes) {
     shutNav(true);
   }, true);
   addEventListener("hashchange", () => shutNav(false));
-  addEventListener("resize", () => { if (!box.hidden && !$("navmenu")?.closest(".search-row")) placeNav(); });
+  addEventListener("resize", placeNav);
 }
 // the app's menu (html.hub-row) stands at the ☰ that opened it: right under the button, its far edge on the button's, and
-// never past the window's edges (base.css reads the two numbers)
+// never past the window's edges: 280 wide, less where the button stands nearer the window's edge than that (a wide window's
+// list column — the menu stays inside it). base.css reads the numbers. Measured again when the list is rebuilt or the
+// window turns, so it follows a button that moved
 function placeNav() {
   const b = $("navmenu"), box = $("nav-extra");
-  if (!b || !document.documentElement.classList.contains("hub-row")) return;
-  const r = b.getBoundingClientRect(), w = box.offsetWidth, rtl = getComputedStyle(b).direction === "rtl";
-  const left = Math.max(8, Math.min(rtl ? r.left : r.right - w, innerWidth - w - 8));
-  box.style.setProperty("--nav-top", `${Math.round(r.bottom + 6)}px`);
-  box.style.setProperty("--nav-left", `${Math.round(left)}px`);
+  if (!b || box.hidden || b.closest(".search-row") || !document.documentElement.classList.contains("hub-row")) return;
+  const r = b.getBoundingClientRect(), rtl = getComputedStyle(b).direction === "rtl";
+  const w = Math.max(200, Math.min(280, innerWidth - 16, (rtl ? innerWidth - r.left : r.right) - 8));
+  const top = Math.round(r.bottom + 6), left = Math.round(Math.max(8, Math.min(rtl ? r.left : r.right - w, innerWidth - w - 8)));
+  const put = (y, x) => { box.style.setProperty("--nav-top", `${y}px`); box.style.setProperty("--nav-left", `${x}px`); };
+  // no transition while it is put in place: a theme's (or reduced motion's near-zero one) would have it measured where it was
+  const was = box.style.transition;
+  box.style.transition = "none";
+  box.style.setProperty("--nav-w", `${w}px`);
+  box.style.transformOrigin = rtl ? "top left" : "top right";   // physical: it grows out of the button's corner
+  // a theme with glass makes the list's panel the box these numbers count from (its backdrop-filter), not the window:
+  // what the menu is off by is taken back (measured while it stands still; on its own way the last measure serves)
+  if (!box.getAnimations().some((a) => !(a instanceof CSSTransition))) {
+    put(top, left);
+    const at = box.getBoundingClientRect();
+    box.__off = [Math.round(at.top) - top, Math.round(at.left) - left];
+  }
+  const [dy, dx] = box.__off || [0, 0];
+  put(top - dy, left - dx);
+  box.getBoundingClientRect();   // the place taken with no transition, then the theme's back
+  box.style.transition = was;
 }
-// the app's sheet opened by a tap (a click with a count) takes the focus itself, with no ring on an item (the layout);
+// the app's menu opened by a tap (a click with a count) takes the focus itself, with no ring on an item (the layout);
 // from the keyboard (Enter, Space: no count) the first item gets it, as before
 function sheetFocus(box, row, e) {
   if (!row && e.detail > 0) { box.tabIndex = -1; box.focus({ preventScroll: true }); }
@@ -1165,7 +1187,7 @@ function shutNav(focus) {
 // it). Turned on its way (☰ again, a tap outside), it goes back from where it is. While it goes away it is closed: it takes
 // no taps and is hidden at the end.
 // "Reduce motion", the menu of a wide page: it is simply there and gone. false — nothing moves, the caller does it at once
-const SHEET_IN = 300, SHEET_OUT = 200, SHEET_RISE = 16;
+const SHEET_IN = 300, SHEET_OUT = 200, SHEET_WAY = 16;
 function sheetMotion(box, open) {
   const was = box.__sheet;
   const going = was && was.playState !== "finished" && was.playState !== "idle"
@@ -1181,10 +1203,10 @@ function sheetMotion(box, open) {
   box.__sheet = null;
   if (open) delete box.dataset.closing;
   if (!document.documentElement.classList.contains("hub-row") || matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
-  const frames = [{ transform: `translateY(${-SHEET_RISE}px)`, opacity: 0 }, { transform: "none", opacity: 1 }];
+  const frames = [{ transform: `translateY(${-SHEET_WAY}px) scale(.96)`, opacity: 0 }, { transform: "none", opacity: 1 }];
   const a = box.animate(open ? frames : frames.reverse(), open
     ? { duration: SHEET_IN, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "both" }   // --ease-drawer (css/tokens.css)
-    : { duration: SHEET_OUT, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" });  // --ease-out; held down until hidden
+    : { duration: SHEET_OUT, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" });  // --ease-out; held away until hidden
   a.open = open;
   box.__sheet = a;
   if (!open) box.dataset.closing = "1";
