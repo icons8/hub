@@ -1147,25 +1147,34 @@ function placeNav() {
   if (!b || box.hidden || b.closest(".search-row") || !document.documentElement.classList.contains("hub-row")) return;
   const r = b.getBoundingClientRect(), rtl = getComputedStyle(b).direction === "rtl";
   const [by, bx] = fixedBase(box);
-  const key = [r.bottom, r.left, r.right, innerWidth, innerHeight, by, bx].join();
-  if (box.__at === key) return;   // nothing moved (the list is rebuilt on every snapshot)
-  box.__at = key;
-  const room = (rtl ? innerWidth - r.left : r.right) - 8;
-  box.style.setProperty("--nav-w", `${Math.min(innerWidth - 16, Math.max(200, Math.min(280, room)))}px`);
+  const room = (rtl ? innerWidth - r.left : r.right) - 8, want = Math.min(innerWidth - 16, Math.max(200, Math.min(280, room)));
+  // no transition while it is put in place: a theme's would give the width it had, not the one it takes
+  const was = box.style.transition;
+  box.style.transition = "none";
+  box.style.setProperty("--nav-w", `${want}px`);
   box.style.transformOrigin = rtl ? "top left" : "top right";   // physical: it grows out of the button's corner
   const w = box.offsetWidth;   // as laid out: a theme may hold its own width
-  const top = Math.round(r.bottom + 6), left = Math.round(Math.max(8, Math.min(rtl ? r.left : r.right - w, innerWidth - w - 8)));
-  box.style.setProperty("--nav-y", `${top}px`);   // in the window: the room under it (base.css max-height)
-  box.style.setProperty("--nav-top", `${Math.round(top - by)}px`);
-  box.style.setProperty("--nav-left", `${Math.round(left - bx)}px`);
+  const key = [r.bottom, r.left, r.right, innerWidth, innerHeight, by, bx, w, rtl].join();
+  if (box.__at !== key) {   // something moved (the list is rebuilt on every snapshot)
+    box.__at = key;
+    const top = Math.round(r.bottom + 6), left = Math.round(Math.max(8, Math.min(rtl ? r.left : r.right - w, innerWidth - w - 8)));
+    box.style.setProperty("--nav-y", `${top}px`);   // in the window: the room under it (base.css max-height)
+    box.style.setProperty("--nav-top", `${Math.round(top - by)}px`);
+    box.style.setProperty("--nav-left", `${Math.round(left - bx)}px`);
+    box.getBoundingClientRect();   // taken with no transition
+  }
+  box.style.transition = was;
 }
-// where a fixed element's inset counts from: the window, or the nearest ancestor that makes a box for it — a transform,
-// a filter, a backdrop filter (a theme with glass: the list's panel), perspective, paint containment
+// where a fixed element's inset counts from: the window, or the nearest ancestor that makes a box for it — a transform
+// (translate, scale, rotate too), a filter, a backdrop filter (a theme with glass: the list's panel), perspective, paint
+// containment. Its place on screen is taken: right for a moved box (a scaled or scrolled one is not the page's)
 function fixedBase(n) {
-  for (let p = n.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+  const none = (v) => !v || v === "none";
+  for (let p = n.parentElement; p; p = p.parentElement) {
     const c = getComputedStyle(p);
-    if (c.transform !== "none" || c.filter !== "none" || (c.backdropFilter || c.webkitBackdropFilter || "none") !== "none" || c.perspective !== "none"
-        || /paint|layout|strict|content/.test(c.contain) || /transform|filter|perspective/.test(c.willChange)) {
+    if (!none(c.transform) || !none(c.translate) || !none(c.scale) || !none(c.rotate) || !none(c.filter) || !none(c.perspective)
+        || !none(c.backdropFilter || c.webkitBackdropFilter) || /paint|layout|strict|content/.test(c.contain)
+        || /transform|translate|scale|rotate|filter|perspective/.test(c.willChange)) {
       const pr = p.getBoundingClientRect();
       return [pr.top + p.clientTop, pr.left + p.clientLeft];
     }

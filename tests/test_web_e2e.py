@@ -31912,9 +31912,10 @@ class CleanTheme(PageInChrome):
               " return { under: r.top >= m.bottom && r.top - m.bottom <= 12, edge: Math.abs(r.right - m.right) <= 1,"
               " inside: r.left >= 8 && r.right <= innerWidth - 8 && r.bottom <= innerHeight - 8, wide: r.width >= 200 }; })())")
         moved = ("(document.getElementById('hub-switch-row').style.marginTop = '40px', window.dispatchEvent(new Event('hub-redraw')), 1)")
-        # (the list's panel moved down by 20 there: what the menu's numbers count from is not the window's corner)
-        glass = "(document.documentElement.classList.add('glass'), document.querySelector('aside').style.translate = '0 20px', 1)"
-        for what, size, before in (("a wide window", [1024, 768], "0"), ("glass", [390, 741], glass)):
+        # (the list's panel moved down by 20 in both: what the menu's numbers count from is then not the window's corner)
+        down = "document.querySelector('aside').style.translate = '0 20px', 1"
+        for what, size, before in (("a wide window", [1024, 768], f"({down})"),
+                                   ("glass", [390, 741], f"(document.documentElement.classList.add('glass'), {down})")):
             with self.subTest(case=what):
                 got = self.page({"size": size}, {"touch": True}, {"motion": "reduce"}, {"go": "about:blank"},
                                 {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
