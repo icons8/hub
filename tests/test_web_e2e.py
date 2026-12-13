@@ -31868,21 +31868,24 @@ class CleanTheme(PageInChrome):
         self.assertTrue(got[-3]["until"], got)
         self.assertEqual(json.loads(got[-1]["eval"]), {"rtl": True, "menu": True, "name": True, "chips": True, "limits": True})
 
-    def test_in_the_phone_app_the_menu_button_stands_in_the_hub_row_and_opens_a_sheet(self):
+    def test_in_the_phone_app_the_menu_button_stands_in_the_hub_row_and_opens_its_menu_at_the_button(self):
         # the owner's choice A (10.12): in the app with the channel the ☰ stands at the "Hub ▾" row's end, after the limits,
-        # and the list has no row at the bottom; ☰ opens its menu as a sheet from below, "Settings" last; Esc closes it and
-        # gives the focus back to ☰, Tab out of it closes it too. A browser and an app without the channel keep the ☰ below
+        # and the list has no row at the bottom; ☰ opens its menu where it was pressed — right under the button, its far edge
+        # on the button's, inside the window (it was a sheet from below: the eye and the finger went the whole screen away
+        # from the button at the top), "Settings" last; Esc closes it and gives the focus back to ☰, Tab out of it closes it
+        # too. A browser and an app without the channel keep the ☰ below
         state = ("JSON.stringify((() => { const m = document.getElementById('navmenu'), box = document.getElementById('nav-extra'),"
-                 " foot = document.getElementById('aside-foot'), r = box.getBoundingClientRect(), items = [...box.children].filter((n) => n.offsetHeight > 0);"
+                 " foot = document.getElementById('aside-foot'), r = box.getBoundingClientRect(), mr = m.getBoundingClientRect(), items = [...box.children].filter((n) => n.offsetHeight > 0);"
                  " return { row: m.parentElement.id === 'hub-switch-row', foot: foot.offsetHeight > 0, open: !box.hidden,"
-                 " sheet: !box.hidden && Math.abs(r.bottom - innerHeight) <= 1 && r.left <= 0 && r.right >= innerWidth,"
+                 " sheet: !box.hidden && r.top >= mr.bottom && r.top - mr.bottom <= 12 && Math.abs(r.right - mr.right) <= 1"
+                 " && r.left >= 8 && r.bottom <= innerHeight - 8,"
                  " last: box.hidden ? null : items[items.length - 1]?.id || null, focus: document.activeElement === box ? 'sheet'"
                  " : box.contains(document.activeElement) ? 'item' : document.activeElement === m ? 'menu' : 'other',"
                  " order: box.hidden ? null : items.map((n) => n.dataset.view || (n.matches('.away-nav') ? 'away' : n.id"
                  " || (n.textContent.startsWith('Schedule') ? 'schedule' : 'other'))),"
                  " sign: box.hidden ? null : document.getElementById('app-hubs')?.dataset.icon || null }; })())")
         chan = "window.webkit = { messageHandlers: { hubSwitch: { postMessage: () => {} } } };"
-        # (the sheet's rise and fall: their own test below; here it is simply there and gone)
+        # (the menu's coming and going: their own test below; here it is simply there and gone)
         got = self.page({"size": [390, 741]}, {"touch": True}, {"motion": "reduce"}, {"go": "about:blank"},
                         {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
                         {"go": f"http://127.0.0.1:{self.port}/#/sessions", "look": None, "init": self.AS_APP_SWITCH + chan},
@@ -31892,7 +31895,7 @@ class CleanTheme(PageInChrome):
                         {"key": "Enter"}, {"sleep": 300}, {"eval": state},
                         {"key": "End"}, {"key": "Tab"}, {"sleep": 200}, {"eval": state})
         self.assertTrue(got[6]["until"], got)
-        # a tap gives the sheet itself the focus (no ring on an item, the layout), Enter its first item; the sheet's order is
+        # a tap gives the menu itself the focus (no ring on an item, the layout), Enter its first item; the menu's order is
         # the layout's 1103:61986: "Flow", "Schedule", "Away", "Spending", the plugins' views, a line, "Settings"
         rest = {"row": True, "foot": False, "open": False, "sheet": False, "last": None, "order": None, "sign": None}
         # (under the line "Hubs" with the link sign, the owner's q778888, then "Settings")
@@ -31961,12 +31964,14 @@ class CleanTheme(PageInChrome):
         self.assertEqual((held["bg"], held["image"]), (held["plate"], "none"), got)   # the plate, nothing over it
         self.assertNotEqual(rest["bg"], rest["plate"], got)
 
-    # the sheet's motion, held still and walked through at the given shares (nothing waits on a clock): its place and its dim
+    # the menu's motion, held still and walked through at the given shares (nothing waits on a clock): its place and how
+    # much of it and of its dim (its shadow) is there
     SHEET_WALK = ("JSON.stringify((() => { const box = document.getElementById('nav-extra'), all = box.getAnimations(); all.forEach((n) => n.pause());"
                   " const ms = all.map((n) => n.effect.getTiming().duration), ease = all.map((n) => n.effect.getTiming().easing),"
                   " rate = all.map((n) => n.playbackRate);"
                   " const read = () => ({ y: Math.round(new DOMMatrix(getComputedStyle(box).transform).m42),"
-                  " dim: Math.round(+(getComputedStyle(box).boxShadow.match(/rgba?\\([^)]*\\)/)[0].match(/[\\d.]+/g)[3] ?? 1) * 100) / 100 });"
+                  " dim: Math.round(+(getComputedStyle(box).boxShadow.match(/rgba?\\([^)]*\\)/)[0].match(/[\\d.]+/g)[3] ?? 1)"
+                  " * +getComputedStyle(box).opacity * 100) / 100 });"
                   " const at = [0, 0.5, 1].map((k) => { all.forEach((n) => { n.currentTime = k * n.effect.getTiming().duration; }); return read(); });"
                   " return { ms, ease, rate, at, h: Math.round(box.offsetHeight), hidden: box.hidden, closing: !!box.dataset.closing }; })())")
     SHEET_HOLD = ("(window.__held = true, Element.prototype.animate = ((o) => function (...a) { const n = o.apply(this, a); if (window.__held) n.pause();"
@@ -31980,9 +31985,10 @@ class CleanTheme(PageInChrome):
                         {"until": "!!document.querySelector('#hub-switch')", "ms": 8000}, {"sleep": 400}, *steps)
         return [json.loads(g["eval"]) if isinstance(g["eval"], str) and g["eval"][:1] in "{[" else g["eval"] for g in got if "eval" in g]
 
-    def test_in_the_phone_app_the_menu_sheet_rises_over_a_dimming_page_and_goes_down_as_it_clears(self):
-        # the owner (11.12) chose the sheet that rises from below with the page dimming: in 300 ms on the drawer curve, the
-        # dim with it; it goes down in 200 ms as the page clears, and is hidden only then (closed at once: no taps on it)
+    def test_in_the_phone_app_the_menu_comes_from_its_button_over_a_dimming_page_and_goes_back_as_it_clears(self):
+        # the owner (11.12) chose the page dimming under the menu: in 300 ms on the drawer curve, the dim with it; it goes
+        # away in 200 ms as the page clears, and is hidden only then (closed at once: no taps on it). The menu comes down
+        # from under its ☰, 16 of the way, and goes back up to it
         got = self.sheet_page({"eval": self.SHEET_HOLD}, {"tap": "#navmenu"}, {"eval": self.SHEET_WALK},
                               {"eval": "document.getElementById('nav-extra').getAnimations().forEach((n) => { n.play(); n.finish(); }), 1"},
                               {"key": "Escape"}, {"eval": self.SHEET_WALK},
@@ -31992,20 +31998,21 @@ class CleanTheme(PageInChrome):
                               {"eval": "[document.getElementById('nav-extra').hidden, !!document.getElementById('nav-extra').dataset.closing]"})
         up, down = got[1], got[3]
         self.assertEqual((up["ms"], up["ease"], up["hidden"]), ([300], ["cubic-bezier(0.32, 0.72, 0, 1)"], False), up)
-        self.assertEqual([p["y"] for p in up["at"]][::2], [up["h"], 0], up)        # from below the screen to its place
+        self.assertEqual([p["y"] for p in up["at"]][::2], [-16, 0], up)            # from the button's side to its place
         self.assertEqual((up["at"][0]["dim"], up["at"][-1]["dim"]), (0, 0.32), up)  # the page dims with it
         self.assertEqual((down["ms"], down["ease"], down["closing"], down["hidden"]), ([200], ["cubic-bezier(0.23, 1, 0.32, 1)"], True, False), down)
-        self.assertEqual(([p["y"] for p in down["at"]][::2], down["at"][0]["dim"], down["at"][-1]["dim"]), ([0, down["h"]], 0.32, 0), down)
+        self.assertEqual(([p["y"] for p in down["at"]][::2], down["at"][0]["dim"], down["at"][-1]["dim"]), ([0, -16], 0.32, 0), down)
         self.assertEqual(got[4], "false", got)                                       # closed at once
         self.assertEqual(got[-1], [True, False], got)                                # and hidden at its end
 
-    def test_the_menu_sheet_turned_on_its_way_goes_back_from_where_it_is(self):
-        # quick taps: ☰ while the sheet rises, a tap outside, ☰ again — each turns the motion where it is, with no jump and no
-        # second motion; with "reduce motion" the sheet is simply there and gone
-        mid = ("JSON.stringify((() => { const box = document.getElementById('nav-extra'), [n] = box.getAnimations(); n.currentTime = 150;"
-               " return { y: Math.round(new DOMMatrix(getComputedStyle(box).transform).m42), count: box.getAnimations().length }; })())")
+    def test_the_apps_menu_turned_on_its_way_goes_back_from_where_it_is(self):
+        # quick taps: ☰ while the menu comes, a tap outside, ☰ again — each turns the motion where it is, with no jump and no
+        # second motion; with "reduce motion" the menu is simply there and gone
+        # (the way is 16: read in tenths, early on the curve, where it is still far from its place)
+        mid = ("JSON.stringify((() => { const box = document.getElementById('nav-extra'), [n] = box.getAnimations(); n.currentTime = 30;"
+               " return { y: Math.round(new DOMMatrix(getComputedStyle(box).transform).m42 * 10) / 10, count: box.getAnimations().length }; })())")
         now = ("JSON.stringify((() => { const box = document.getElementById('nav-extra'), all = box.getAnimations();"
-               " return { y: Math.round(new DOMMatrix(getComputedStyle(box).transform).m42), count: all.length, rate: all.map((n) => n.playbackRate),"
+               " return { y: Math.round(new DOMMatrix(getComputedStyle(box).transform).m42 * 10) / 10, count: all.length, rate: all.map((n) => n.playbackRate),"
                " closing: !!box.dataset.closing, hidden: box.hidden, expanded: document.getElementById('navmenu').getAttribute('aria-expanded') }; })())")
         # (the motions go a hundred times slower here: a turn keeps going where the test can read it)
         slow = ("(Element.prototype.animate = ((o) => function (...a) { const n = o.apply(this, a); n.playbackRate = 0.01; return n; })"
@@ -32015,17 +32022,17 @@ class CleanTheme(PageInChrome):
         got = self.sheet_page({"eval": slow}, {"tap": "#navmenu"}, {"eval": mid}, {"tap": "#navmenu"}, {"until": rate % "<", "ms": 2000},
                               {"eval": now}, {"tap": "#navmenu"}, {"until": rate % ">", "ms": 2000}, {"eval": now})
         at, back, again = got[1], got[2], got[3]
-        self.assertTrue(0 < at["y"] and at["count"] == 1, got)
-        self.assertLessEqual(abs(back["y"] - at["y"]), 8, got)                       # no jump: it turned where it was
+        self.assertTrue(-16 < at["y"] < -4 and at["count"] == 1, got)
+        self.assertLessEqual(abs(back["y"] - at["y"]), 2, got)                       # no jump: it turned where it was
         self.assertEqual((back["count"], back["rate"], back["closing"], back["expanded"]), (1, [-0.01], True, "false"), got)
-        self.assertLessEqual(abs(again["y"] - at["y"]), 16, got)
+        self.assertLessEqual(abs(again["y"] - at["y"]), 4, got)
         self.assertEqual((again["count"], again["rate"], again["closing"], again["hidden"], again["expanded"]), (1, [0.01], False, False, "true"), got)
         got = self.sheet_page({"tap": "#navmenu"}, {"eval": now}, {"key": "Escape"}, {"eval": now}, reduce=True)
         self.assertEqual([(s["count"], s["hidden"], s["y"]) for s in got], [(0, False, 0), (0, True, 0)], got)
 
-    def test_the_menu_sheet_opened_at_the_very_end_of_going_down_is_open_and_closes_again(self):
-        # the review of #147: ☰ tapped just as the going down reached its end (not "on its way" any more, not yet hidden)
-        # started a new rise but left the sheet "closing" — it took no taps and a tap outside did not close it
+    def test_the_apps_menu_opened_at_the_very_end_of_going_away_is_open_and_closes_again(self):
+        # the review of #147: ☰ tapped just as the going away reached its end (not "on its way" any more, not yet hidden)
+        # started a new coming but left the menu "closing" — it took no taps and a tap outside did not close it
         state = ("JSON.stringify((() => { const box = document.getElementById('nav-extra');"
                  " return { closing: !!box.dataset.closing, hidden: box.hidden, count: box.getAnimations().length,"
                  " expanded: document.getElementById('navmenu').getAttribute('aria-expanded') }; })())")

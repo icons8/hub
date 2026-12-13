@@ -874,7 +874,7 @@ function appSwitch() {
     document.querySelector("aside")?.prepend(row);
   }
   // the ☰ stands at the row's end (the owner's choice for the app, 10.12): with it and the limits up there the list has no
-  // row at the bottom (base.css hides the footer by html.hub-row), and its menu opens as a sheet from below
+  // row at the bottom (base.css hides the footer by html.hub-row), and its menu opens at the button, under it
   const menu = $("navmenu"), row = $("hub-switch-row");
   if (menu && row && menu.parentElement !== row) row.append(menu);
   placeEnd();
@@ -1106,8 +1106,9 @@ function navMenu(nodes) {
       const top = row.getBoundingClientRect().bottom - box.parentElement.getBoundingClientRect().top;
       box.style.top = `${top}px`;
       box.style.maxHeight = `calc(100% - ${top + 8}px)`;
-    } else box.style.top = box.style.maxHeight = "";   // the app's ☰ in the "Hub ▾" row: a sheet from below (base.css)
+    } else box.style.top = box.style.maxHeight = "";   // the app's ☰ in the "Hub ▾" row: a menu at the button (base.css)
     box.hidden = false;
+    if (!row) placeNav();
     sheetMotion(box, true);
     b.setAttribute("aria-expanded", "true");
     sheetFocus(box, row, e);
@@ -1131,6 +1132,17 @@ function navMenu(nodes) {
     shutNav(true);
   }, true);
   addEventListener("hashchange", () => shutNav(false));
+  addEventListener("resize", () => { if (!box.hidden && !$("navmenu")?.closest(".search-row")) placeNav(); });
+}
+// the app's menu (html.hub-row) stands at the ☰ that opened it: right under the button, its far edge on the button's, and
+// never past the window's edges (base.css reads the two numbers)
+function placeNav() {
+  const b = $("navmenu"), box = $("nav-extra");
+  if (!b || !document.documentElement.classList.contains("hub-row")) return;
+  const r = b.getBoundingClientRect(), w = box.offsetWidth, rtl = getComputedStyle(b).direction === "rtl";
+  const left = Math.max(8, Math.min(rtl ? r.left : r.right - w, innerWidth - w - 8));
+  box.style.setProperty("--nav-top", `${Math.round(r.bottom + 6)}px`);
+  box.style.setProperty("--nav-left", `${Math.round(left)}px`);
 }
 // the app's sheet opened by a tap (a click with a count) takes the focus itself, with no ring on an item (the layout);
 // from the keyboard (Enter, Space: no count) the first item gets it, as before
@@ -1148,11 +1160,12 @@ function shutNav(focus) {
   if (focus || inside) b?.focus();
 }
 
-// The app's sheet (html.hub-row) rises from below over the dimming page in SHEET_IN ms on the drawer curve, and goes down
-// in SHEET_OUT ms as the page clears; only transform and its shadow (the dim, base.css) move. Turned on its way (☰ again, a
-// tap outside), it goes back from where it is. While it goes down it is closed: it takes no taps and is hidden at the end.
+// The app's menu (html.hub-row) comes out from under its ☰ over the dimming page in SHEET_IN ms on the drawer curve, and goes
+// back in SHEET_OUT ms as the page clears; only transform and opacity move (the dim is its shadow, base.css, and fades with
+// it). Turned on its way (☰ again, a tap outside), it goes back from where it is. While it goes away it is closed: it takes
+// no taps and is hidden at the end.
 // "Reduce motion", the menu of a wide page: it is simply there and gone. false — nothing moves, the caller does it at once
-const SHEET_IN = 300, SHEET_OUT = 200;
+const SHEET_IN = 300, SHEET_OUT = 200, SHEET_RISE = 16;
 function sheetMotion(box, open) {
   const was = box.__sheet;
   const going = was && was.playState !== "finished" && was.playState !== "idle"
@@ -1168,8 +1181,7 @@ function sheetMotion(box, open) {
   box.__sheet = null;
   if (open) delete box.dataset.closing;
   if (!document.documentElement.classList.contains("hub-row") || matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
-  const shade = getComputedStyle(box).boxShadow, clear = shade.replace(/rgba?\([^)]*\)/, "rgba(0, 0, 0, 0)");
-  const frames = [{ transform: "translateY(100%)", boxShadow: clear }, { transform: "none", boxShadow: shade }];
+  const frames = [{ transform: `translateY(${-SHEET_RISE}px)`, opacity: 0 }, { transform: "none", opacity: 1 }];
   const a = box.animate(open ? frames : frames.reverse(), open
     ? { duration: SHEET_IN, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "both" }   // --ease-drawer (css/tokens.css)
     : { duration: SHEET_OUT, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" });  // --ease-out; held down until hidden
