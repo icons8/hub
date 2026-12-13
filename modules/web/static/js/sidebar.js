@@ -1146,25 +1146,31 @@ function placeNav() {
   const b = $("navmenu"), box = $("nav-extra");
   if (!b || box.hidden || b.closest(".search-row") || !document.documentElement.classList.contains("hub-row")) return;
   const r = b.getBoundingClientRect(), rtl = getComputedStyle(b).direction === "rtl";
-  const w = Math.max(200, Math.min(280, innerWidth - 16, (rtl ? innerWidth - r.left : r.right) - 8));
-  const top = Math.round(r.bottom + 6), left = Math.round(Math.max(8, Math.min(rtl ? r.left : r.right - w, innerWidth - w - 8)));
-  const put = (y, x) => { box.style.setProperty("--nav-top", `${y}px`); box.style.setProperty("--nav-left", `${x}px`); };
-  // no transition while it is put in place: a theme's (or reduced motion's near-zero one) would have it measured where it was
-  const was = box.style.transition;
-  box.style.transition = "none";
-  box.style.setProperty("--nav-w", `${w}px`);
+  const [by, bx] = fixedBase(box);
+  const key = [r.bottom, r.left, r.right, innerWidth, innerHeight, by, bx].join();
+  if (box.__at === key) return;   // nothing moved (the list is rebuilt on every snapshot)
+  box.__at = key;
+  const room = (rtl ? innerWidth - r.left : r.right) - 8;
+  box.style.setProperty("--nav-w", `${Math.min(innerWidth - 16, Math.max(200, Math.min(280, room)))}px`);
   box.style.transformOrigin = rtl ? "top left" : "top right";   // physical: it grows out of the button's corner
-  // a theme with glass makes the list's panel the box these numbers count from (its backdrop-filter), not the window:
-  // what the menu is off by is taken back (measured while it stands still; on its own way the last measure serves)
-  if (!box.getAnimations().some((a) => !(a instanceof CSSTransition))) {
-    put(top, left);
-    const at = box.getBoundingClientRect();
-    box.__off = [Math.round(at.top) - top, Math.round(at.left) - left];
+  const w = box.offsetWidth;   // as laid out: a theme may hold its own width
+  const top = Math.round(r.bottom + 6), left = Math.round(Math.max(8, Math.min(rtl ? r.left : r.right - w, innerWidth - w - 8)));
+  box.style.setProperty("--nav-y", `${top}px`);   // in the window: the room under it (base.css max-height)
+  box.style.setProperty("--nav-top", `${Math.round(top - by)}px`);
+  box.style.setProperty("--nav-left", `${Math.round(left - bx)}px`);
+}
+// where a fixed element's inset counts from: the window, or the nearest ancestor that makes a box for it — a transform,
+// a filter, a backdrop filter (a theme with glass: the list's panel), perspective, paint containment
+function fixedBase(n) {
+  for (let p = n.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+    const c = getComputedStyle(p);
+    if (c.transform !== "none" || c.filter !== "none" || (c.backdropFilter || c.webkitBackdropFilter || "none") !== "none" || c.perspective !== "none"
+        || /paint|layout|strict|content/.test(c.contain) || /transform|filter|perspective/.test(c.willChange)) {
+      const pr = p.getBoundingClientRect();
+      return [pr.top + p.clientTop, pr.left + p.clientLeft];
+    }
   }
-  const [dy, dx] = box.__off || [0, 0];
-  put(top - dy, left - dx);
-  box.getBoundingClientRect();   // the place taken with no transition, then the theme's back
-  box.style.transition = was;
+  return [0, 0];
 }
 // the app's menu opened by a tap (a click with a count) takes the focus itself, with no ring on an item (the layout);
 // from the keyboard (Enter, Space: no count) the first item gets it, as before

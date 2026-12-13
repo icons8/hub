@@ -379,7 +379,7 @@ html.hub-row .aside-foot > .slot[data-empty] { display: none; }   /* nothing to 
 html.hub-row .aside-foot:not(:has(> .slot:not([data-empty]))) { display: none; }
 html.hub-row .nav-pop { position: fixed; inset: var(--nav-top, 60px) auto auto var(--nav-left, 8px) !important;   /* physical: the place is the button's, measured (sidebar.js placeNav) */
   width: var(--nav-w, min(280px, calc(100vw - 16px)));
-  max-height: calc(100dvh - var(--nav-top, 60px) - 16px - env(safe-area-inset-bottom, 0px)) !important; overflow-y: auto;
+  max-height: calc(100dvh - var(--nav-y, 60px) - 16px - env(safe-area-inset-bottom, 0px)) !important; overflow-y: auto;
   padding: var(--space-2) 0; border-radius: 16px; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .32); overscroll-behavior: contain; }
 html.hub-row .nav-pop[data-closing] { pointer-events: none; }   /* going away (sidebar.js sheetMotion): closed, a tap goes through */
 html.hub-row .nav-pop:focus { outline: none; }   /* a tap gives the menu the focus (sidebar.js navMenu): no ring around it */

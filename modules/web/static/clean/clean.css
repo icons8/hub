@@ -3661,7 +3661,7 @@ html.th-clean.hub-row:not(.th-clean-footcounts) .aside-foot:not(:has(> .slot:not
 html.th-clean.hub-row .aside-foot > .slot[data-empty] { display: none; }   /* the counts' own row keeps no empty 40 under them */
 html.th-clean.th-clean-footcounts.hub-row .aside-foot { display: flex; }   /* after base.css's hiding, of its weight */
 html.th-clean.hub-row .aside-foot { padding-inline-start: 12px; }
-html.th-clean.hub-row .nav-pop { inset: var(--nav-top, 60px) auto auto var(--nav-left, 8px) !important; max-height: calc(100dvh - var(--nav-top, 60px) - 16px - env(safe-area-inset-bottom, 0px)) !important; padding: 8px;
+html.th-clean.hub-row .nav-pop { inset: var(--nav-top, 60px) auto auto var(--nav-left, 8px) !important; max-height: calc(100dvh - var(--nav-y, 60px) - 16px - env(safe-area-inset-bottom, 0px)) !important; padding: 8px;
   border-radius: 16px; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .32); }
 html.th-clean.hub-row .nav-pop .srow.nav { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; min-height: 48px; padding: 0 12px; }
 html.th-clean.hub-row .nav-pop .srow.nav > .glyph, html.th-clean.hub-row .nav-pop .srow.nav > .glyph .icon { width: 20px; height: 20px; }
