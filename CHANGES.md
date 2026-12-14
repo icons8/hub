@@ -6,6 +6,9 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-14
+- Clean theme: the model label under the message field no longer lies over the red stop of a voice recording. It
+  happened when the recording was started in one session and you went to another (on a phone the stop could not be
+  pressed), and over the spinner while a recording opened or was being recognized. Reload the page
 - Files over the hub bus now arrive through a relay that sits behind a proxy which sends answers in pieces (Cloudflare,
   a reverse proxy that compresses answers). Such a proxy sends the file's bytes without their length, and the receiving
   hub refused every one of them: the file stayed "pending" for days and the transport's log said `bad_answer`. Now the
