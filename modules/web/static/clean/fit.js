@@ -79,7 +79,10 @@ export function mountFit(on) {
       const sr = box(status), cr = box(card);
       const left = shown(plus) ? box(plus).right + GAP : cr.left + 12;
       let right = cr.right - 12;
-      const occupants = [...bar.querySelectorAll(":scope > .mic, :scope > .send, :scope > .dictate"), ...d.querySelectorAll(".vf-slot .btn")];
+      // every round button of the row, whatever its mode: the stop of a recording into a field no longer on screen (another
+      // session's, a closed panel) stays here without the card's .rec, and the spinner of "opening"/"recognizing" has no
+      // class of its own — named by mode (.mic, .send), they were not counted and the model label lay over the stop
+      const occupants = [...bar.querySelectorAll(":scope > .btn.round:not(.rec-cancel)"), ...d.querySelectorAll(".vf-slot .btn")];
       for (const e of occupants) {
         if (!shown(e)) continue;
         const r = box(e);

@@ -58,7 +58,7 @@ test("clean.css: 8 between neighbours, the status room comes from the measure, t
 
 // A page stub: a tree of nodes with rectangles. The width of the status line and the place of the buttons on the right follow
 // the classes on .dock-inner the way clean.css does; the plugin buttons wrap (clean-up) when they do not fit.
-function page({ cardW = 366, tools = 0, vf = true, rtl = false, dict = false, spec = false, tab = true }) {
+function page({ cardW = 366, tools = 0, vf = true, rtl = false, dict = false, spec = false, tab = true, action = "send" }) {
   const d = { cls: new Set(), style: {}, dataset: {} };
   d.classList = { add: (c) => d.cls.add(c), remove: (c) => d.cls.delete(c), toggle: (c, on) => (on ? d.cls.add(c) : d.cls.delete(c)), contains: (c) => d.cls.has(c) };
   d.style = { props: {}, setProperty(k, v) { this.props[k] = v; }, removeProperty(k) { delete this.props[k]; } };
@@ -94,9 +94,12 @@ function page({ cardW = 366, tools = 0, vf = true, rtl = false, dict = false, sp
   const bar = { scrollWidth: cardW - 2 * PAD + 4, clientWidth: cardW - 2 * PAD, classList: { contains: () => false },
     getBoundingClientRect: () => flip(rect(PAD, cardW - 2 * PAD, rowTop)),
     children: [el(() => rect(PAD, Math.max(need, cardW - 2 * PAD), rowTop))],
-    querySelectorAll: (q) => [
-      el(send), ...(dict && q.includes(":scope > .dictate") ? [el(dictR)] : []), ...(tools ? [el(toolsR)] : []),
-    ] };
+    // the action button (its class by mode: mic, send, stop, or none for the spinner) and the dictation button are round
+    // buttons of the row; a query finds them by what it names
+    querySelectorAll: (q) => {
+      const finds = (cls) => q.includes(":scope > .btn.round") || (cls && q.includes(`:scope > .${cls}`));
+      return [...(finds(action) ? [el(send)] : []), ...(dict && finds("dictate") ? [el(dictR)] : []), ...(tools ? [el(toolsR)] : [])];
+    } };
   const card = { classList: { contains: () => false }, getBoundingClientRect: () => flip(rect(0, cardW, 90, 80)),
     querySelector: (q) => (q.includes(".bar") ? bar : q.includes(".attach") ? plus : null) };
   d.querySelector = (q) => (q.includes("form.composer") ? card : q.includes(".status") ? status : null);
@@ -257,4 +260,16 @@ test("fit.js: the dictation button next to send takes room from the status; the 
   }
   const p = await fitted({ cardW: 366, tools: 5, vf: false, dict: true });
   assert.equal(p.up(), true, "the buttons that do not fit still go above");
+});
+
+test("fit.js: the stop of a recording and the spinner take the same room as the mic — the model label never lies over them", async () => {
+  // a recording into a field no longer on screen (another session's) keeps its stop in this row without the card's .rec,
+  // so the status stays; "opening the microphone" and "recognizing" show a spinner with no mode class
+  for (const rtl of [false, true]) for (const w of [700, 390, 320]) {
+    const mic = await fitted({ cardW: w, rtl, vf: false, action: "mic" });
+    for (const action of ["stop", ""]) {
+      const p = await fitted({ cardW: w, rtl, vf: false, action });
+      assert.equal(p.d.style.props["--fit-r"], mic.d.style.props["--fit-r"], `${w}${rtl ? " rtl" : ""} ${action || "spinner"}: the status ends before the button`);
+    }
+  }
 });
