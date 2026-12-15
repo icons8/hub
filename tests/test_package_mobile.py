@@ -540,6 +540,26 @@ class LoadingScreen(unittest.TestCase):
         stand = self.read("test", "fakehub.py")
         self.assertIn('while stream and os.path.exists(os.path.join(d, "hold-stream")):', stand)
 
+    def test_the_android_slow_first_state_check_of_no_words_cannot_pass_empty(self):
+        # a slow stand took no uiautomator dump within the first seconds (3–4 s each), so "no words" looked at nothing.
+        # The test looks at raw captures from the tap on, counts those that show the loading screen's skeleton by their
+        # pixels, fails when none ended within LATE of the tap, and holds the page until the same look has found the words
+        # that come after LATE (it sees them when they are there)
+        e2e = self.read("e2e", "android.e2e.mjs")
+        t = e2e[e2e.index('test("a slow first state:'):]
+        t = t[:t.index("\n});\n")]
+        self.assertIn('import * as pixels from "./ink.mjs";', e2e)
+        self.assertIn('"exec-out", "screencap"', e2e)
+        self.assertIn("&& pixels.loading(f)) early.push(f)", t)
+        self.assertNotIn("screen()", t[:t.index("assert.ok(early.length > 0, ")])
+        self.assertIn("assert.ok(early.length > 0, ", t)
+        self.assertLess(t.index("assert.ok(early.length > 0, "), t.index("for (const f of early) assert.ok(!pixels.words(f)"))
+        self.assertNotIn("!words(x)", t)
+        self.assertLess(t.index('fs.writeFileSync(path.join(tmp, "hold-page"), "")'), t.index(".click()"))
+        self.assertLess(t.index('until("the long wait\'s words", () => pixels.words(capture())'),
+                        t.index('fs.rmSync(path.join(tmp, "hold-page")'))
+        self.assertTrue(os.path.exists(os.path.join(mobile.MOBILE, "test", "ink.test.mjs")))
+
     def test_a_sign_in_page_after_the_hubs_page_keeps_the_strip_when_the_hubs_are_given_again(self):
         # the hub page's answer (probed) is dropped when another origin's page (a sign-in) is shown: the hubs given again
         # (back to the list and into the hub) must not apply it and take the strip away over the sign-in
