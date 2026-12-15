@@ -31,15 +31,16 @@ export function grabs(log) {
   return list;
 }
 
-/** The first line with the message in the dump (seconds), or null. */
-function first(log, what) {
-  const line = log.split("\n").find((l) => /^\s*\d+\.\d+\s/.test(l) && l.includes(`: ${what}`));
-  return line ? stamp(line) : null;
-}
-
-/** The loading screen's count: when its LATE started, and when the window was first drawn on the screen. */
+/** The loading screen's count of one window: the first window drawn on the screen in the dump (the one the test opened;
+ *  each line names its screen), when it was, and when that screen's LATE last started before it (its first wait starts
+ *  at the attach, before the first frame). A line of another window, earlier or later, is not read. */
 export function wait(log) {
-  return { start: first(log, "a wait starts"), shown: first(log, "the window is on the screen") };
+  const lines = log.split("\n").filter((l) => /^\s*\d+\.\d+\s/.test(l));
+  const on = lines.find((l) => /: the window is on the screen \(screen [0-9a-f]+\)\s*$/.test(l));
+  if (!on) return { screen: null, start: null, shown: null };
+  const screen = /\(screen ([0-9a-f]+)\)/.exec(on)[1], shown = stamp(on);
+  const starts = lines.filter((l) => l.includes(`: a wait starts (screen ${screen}),`)).map(stamp).filter((s) => s <= shown);
+  return { screen, start: starts.length ? starts[starts.length - 1] : null, shown };
 }
 
 /** The grabs made wholly while the loading screen could be on the screen and its words could not: after the window's

@@ -420,7 +420,7 @@ class HubWindow(
             override fun onPreDraw(): Boolean {
                 if (!insetsIn || container.isLayoutRequested) return true
                 unplaced()
-                Log.i(TAG, "the window is on the screen")   // the device test places its screen grabs by it
+                Log.i(TAG, "the window is on the screen (screen ${loading.mark})")   // the device test places its grabs by it
                 host.onScreen()
                 return true
             }

@@ -42,6 +42,9 @@ class LoadingView(context: Context, private val name: String, private val dark: 
     private var waiting = false
     /** The count was set before the screen was on a window: its timer starts when it is attached (a view's run queue). */
     private var countOnAttach = false
+    /** This screen in the system's log: its window's lines carry it, so the device test reads one window's lines, not
+     *  another's (an id of the object, nothing of the hub). Set before init, which may count a wait already. */
+    val mark: String = Integer.toHexString(System.identityHashCode(this))
     /** On its way out (the fade runs): away() starts it once — a second start would cancel the first, and a cancelled
      *  animator never runs its end action, leaving the screen over the page, invisible and catching its taps. */
     private var going = false
@@ -125,7 +128,7 @@ class LoadingView(context: Context, private val name: String, private val dark: 
     /** The count's start in the system's log: its words come LATE after it (the device test places its screen grabs by it). */
     private fun counts() {
         countOnAttach = false
-        Log.i(HubWindow.TAG, "a wait starts, its words in $LATE ms")
+        Log.i(HubWindow.TAG, "a wait starts (screen $mark), its words in $LATE ms")
     }
 
     /** The wait's count ends (the screen goes, or it failed): the next one counts anew. */

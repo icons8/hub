@@ -15,24 +15,33 @@ const LOG = [
   "--------- beginning of main",
   "  1233.900  9001  9001 I HubE2E  : grab 0 from",
   "  1234.012  4242  4242 I HubWindow: state (ok) in 120 ms",
-  "  1234.217  4242  4242 I HubWindow: a wait starts, its words in 3000 ms",
+  "  1233.950  4242  4242 I HubWindow: a wait starts (screen 77aa1), its words in 3000 ms",   // another window's
+  "  1234.100  4242  4242 I HubWindow: a wait starts (screen 5d2c0f1), its words in 3000 ms",   // its open: the first wait
+  "  1234.217  4242  4242 I HubWindow: a wait starts (screen 5d2c0f1), its words in 3000 ms",   // anew before its frame
   "  1234.700  9001  9001 I HubE2E  : grab 0 to",
   "  1235.060  9001  9001 I HubE2E  : grab 1 from",
-  "  1235.300  4242  4242 I HubWindow: the window is on the screen",
+  "  1235.300  4242  4242 I HubWindow: the window is on the screen (screen 5d2c0f1)",
+  "  1235.500  4242  4242 I HubWindow: the window is on the screen (screen 77aa1)",
   "  1235.400  9001  9001 I HubE2E  : grab 1 to",
   "  1235.650  9001  9001 I HubE2E  : grab 2 from",
   "  1236.020  9001  9001 I HubE2E  : grab 2 to",
   "  1236.300  9001  9001 I HubE2E  : grab 3 from",
   "  1236.900  9001  9001 I HubE2E  : grab 3 to",
   "  1237.150  9001  9001 I HubE2E  : grab 4 from",
-  "  1237.180  4242  4242 I HubWindow: a wait starts, its words in 3000 ms",
+  "  1237.180  4242  4242 I HubWindow: a wait starts (screen 5d2c0f1), its words in 3000 ms",   // after its frame
 ].join("\n");
 
 test("the grabs, the count's start and the window's first frame read from one dump, on its clock", () => {
   assert.deepEqual(grabs(LOG), [{ n: 0, from: 1233.9, to: 1234.7 }, { n: 1, from: 1235.06, to: 1235.4 },
     { n: 2, from: 1235.65, to: 1236.02 }, { n: 3, from: 1236.3, to: 1236.9 }]);   // grab 4 never ended: left out
-  assert.deepEqual(wait(LOG), { start: 1234.217, shown: 1235.3 });   // the first of each
-  assert.deepEqual(wait("--------- beginning of main\n  1.000  1  1 I HubWindow: kept screen in 9 ms\n"), { start: null, shown: null });
+  // the first window on the screen, and its own count's last start before that frame: no other window's line
+  assert.deepEqual(wait(LOG), { screen: "5d2c0f1", start: 1234.217, shown: 1235.3 });
+  assert.deepEqual(wait("--------- beginning of main\n  1.000  1  1 I HubWindow: kept screen in 9 ms\n"),
+    { screen: null, start: null, shown: null });
+  // a window drawn with no count of its own before its frame: no start, not another window's
+  assert.deepEqual(wait("  1.000  1  1 I HubWindow: a wait starts (screen aa), its words in 3000 ms\n" +
+    "  2.000  1  1 I HubWindow: the window is on the screen (screen bb)\n" +
+    "  3.000  1  1 I HubWindow: a wait starts (screen bb), its words in 3000 ms\n"), { screen: "bb", start: null, shown: 2 });
   assert.deepEqual(grabs(""), []);
 });
 

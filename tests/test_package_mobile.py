@@ -594,11 +594,15 @@ class LoadingScreen(unittest.TestCase):
         self.assertLess(ground.index("postDelayed(late, LATE)"),
                         ground.index("if (isAttachedToWindow) counts() else countOnAttach = true"))
         self.assertIn("if (countOnAttach) counts()", self.body(kt, "override fun onAttachedToWindow()"))
-        self.assertIn('Log.i(HubWindow.TAG, "a wait starts, its words in $LATE ms")', self.body(kt, "private fun counts()"))
+        # both lines name their screen: the test reads the window it opened, not a line of another one
+        self.assertIn('Log.i(HubWindow.TAG, "a wait starts (screen $mark), its words in $LATE ms")',
+                      self.body(kt, "private fun counts()"))
+        self.assertLess(kt.index("val mark: String = "), kt.index("    init {"))
         self.assertIn("countOnAttach = false", self.body(kt, "private fun waited()"))
         hw = self.read(self.HUB, "HubWindow.kt")
         placed = self.body(hw, "private fun onScreenWhenPlaced()")
-        self.assertLess(placed.index('Log.i(TAG, "the window is on the screen")'), placed.index("host.onScreen()"))
+        self.assertLess(placed.index('Log.i(TAG, "the window is on the screen (screen ${loading.mark})")'),
+                        placed.index("host.onScreen()"))
         self.assertIn('const val TAG = "HubWindow"', hw)
         self.assertIn("const late = 3000, ", t)
         self.assertIn("const val LATE = 3000L", kt)
