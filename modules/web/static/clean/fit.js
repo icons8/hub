@@ -39,7 +39,8 @@ export function pickStep({ long, short }, room) {
 // The recording row (REC_STEPS): the first step after which nothing in the row ends past the row's end. Measured along the line,
 // as the status line below: in a right-to-left page the record button sticks out on the left. The row's nodes are the bar's and
 // the recording strip's (display: contents, its nodes are grid items of the bar). Classes go on .dock-inner (d), as the status
-// line's; the time ticking or a larger text size reruns it through the same observers.
+// line's. Nothing observes the text size: the clock's ticks rerun it, and the key in run() measures again when the text size
+// (or the row's width, nodes, language, direction, the dock's classes) changed.
 export function fitRec(d, card, bar) {
   const rtl = getComputedStyle(card).direction === "rtl";
   const end = (e) => { const r = e.getBoundingClientRect(); return rtl ? -r.left : r.right; };

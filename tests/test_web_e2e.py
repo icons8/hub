@@ -32816,23 +32816,26 @@ class CleanTheme(PageInChrome):
                 " seen = (q) => !!card.querySelector(q)?.getClientRects().length;"
                 " return {inside: s.left >= c.left - 0.5 && s.right <= c.right + 0.5 && s.left >= 0 && s.right <= innerWidth,"
                 " hit: !!hit && stop.contains(hit), cancel: seen('.recstrip > .rec-cancel'), clock: seen('[data-rec-clock]'),"
-                " name: card.querySelector('.recstrip > .rec-done')?.textContent.trim() || null, dir: getComputedStyle(card).direction}; })()")
+                " name: card.querySelector('.recstrip > .rec-done')?.textContent.trim() || null, dir: getComputedStyle(card).direction,"
+                " scale: getComputedStyle(document.documentElement).getPropertyValue('--ui-scale').trim()}; })()")
         seen = {}
         with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
             for rtl in (False, True):   # right to left as the class's other mirrored checks do it: the page's dir, set before the recording
                 mirror = "document.documentElement.dir = 'rtl'" if rtl else "0"
-                for scale in ("1.0667", "1.3333"):
-                    got = self.page({"local": {"hub.textScale": scale}}, {"size": [320, 700]}, {"touch": True}, self.go("#/s/a"),
+                for scale in ("1.0667", "1.3333"):   # the text size is read on a document's load: each pass loads the page anew
+                    got = self.page({"local": {"hub.textScale": scale}}, {"size": [320, 700]}, {"touch": True},
+                                    {"go": "about:blank", "look": None}, self.go("#/s/a"),
                                     {"until": f"!!document.querySelector('{mic}')", "ms": 8000}, {"eval": f"({mirror}, {stub})"}, {"mclick": mic},
                                     {"until": "!!document.querySelector('form.composer.rec .recstrip [data-rec-clock]')", "ms": 5000},
                                     {"sleep": 600}, {"eval": look}, {"errors": 300})
-                    self.assertTrue(got[7]["until"], (rtl, scale, got))
-                    seen[rtl, scale] = got[9]["eval"]
+                    self.assertTrue(got[8]["until"], (rtl, scale, got))
+                    seen[rtl, scale] = got[10]["eval"]
                     self.assertEqual(got[-1]["errors"], [], (rtl, scale))
         for key, g in seen.items():
             self.assertEqual({k: g[k] for k in ("inside", "hit", "cancel", "clock")}, {"inside": True, "hit": True, "cancel": True, "clock": True}, key)
             self.assertTrue(g["name"], key)   # «Done» as a mark keeps its words as its name
             self.assertEqual(g["dir"], "rtl" if key[0] else "ltr", key)
+            self.assertAlmostEqual(float(g["scale"] or 0), float(key[1]), 3, (key, g))   # the pass measures the text size it set
 
     # The bottom row of the field (fit.js): buttons a plugin puts in the row itself, after the spacer, with a class of its own
     # (PR #170). PLUG(n, ghost) puts n of them there and keeps them there on every redraw (the core's composer brings the row
