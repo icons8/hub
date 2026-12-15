@@ -569,7 +569,16 @@ class LoadingScreen(unittest.TestCase):
         self.assertIn("assert.ok(w.start !== null && w.shown !== null, ", check)
         self.assertIn("grab.inWait(list, w, late)", check)
         self.assertIn("const early = seen.filter((g) => pixels.loading(g.f));", check)
-        self.assertIn("t.skip(", check[check.index("if (early.length === 0) {"):])
+        # the skip is of the "no words" subtest only: a skip of the test itself would report every later failure of it as
+        # a skip (node 22 and 24), so "gone", the long wait's words and the state would go silent on a slow stand
+        sub = t[t.index('await t.test("no words over the skeleton in its first seconds", async (st) => {'):]
+        sub = sub[:sub.index("\n    });\n")]
+        self.assertIn("st.skip(", sub[sub.index("if (early.length === 0) {"):])
+        self.assertIn("for (const g of early) assert.ok(!pixels.words(g.f)", sub)
+        self.assertNotIn("t.skip(", t.replace("st.skip(", ""))
+        self.assertLess(t.index(".click()"), t.index('await t.test("no words over'))
+        self.assertLess(t.index("\n    });\n", t.index('await t.test("no words over')), t.index('until("the long wait\'s words"'))
+        self.assertTrue(os.path.exists(os.path.join(mobile.MOBILE, "test", "skip.test.mjs")))
         self.assertIn("assert.ok(early.length > 0 || grab.settled(inside, w).length === 0, ", check)
         self.assertNotIn("/proc/uptime", self.read("e2e", "grabs.mjs"))
         self.assertNotIn("early.push(f)", t)
