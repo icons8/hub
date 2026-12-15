@@ -560,6 +560,19 @@ class LoadingScreen(unittest.TestCase):
                         t.index('fs.rmSync(path.join(tmp, "hold-page")'))
         self.assertTrue(os.path.exists(os.path.join(mobile.MOBILE, "test", "ink.test.mjs")))
 
+    def test_the_android_slow_first_state_checks_the_loading_screen_went_by_what_would_stay(self):
+        # "no words" after the loading screen went could not fail (the words are only on that screen): the test checks what
+        # a loading screen left on the window would keep — its view in the activity's tree, and the page's taps it takes
+        e2e = self.read("e2e", "android.e2e.mjs")
+        t = e2e[e2e.index('test("a slow first state:'):]
+        t = t[:t.index("\n});\n")]
+        self.assertNotIn("!words(gone)", t)
+        gone = t[t.index('"the window\'s loading screen gone"'):t.index('fs.rmSync(path.join(tmp, "hold-stream")')]
+        self.assertIn('assert.equal(loadingUp(), false, ', gone)
+        self.assertIn('adb("shell", "input", "tap", ', gone)
+        self.assertIn('until("the tap on the page", ', gone)
+        self.assertIn('/hubview\\.LoadingView\\{[0-9a-f]+ V/', e2e)
+
     def test_a_sign_in_page_after_the_hubs_page_keeps_the_strip_when_the_hubs_are_given_again(self):
         # the hub page's answer (probed) is dropped when another origin's page (a sign-in) is shown: the hubs given again
         # (back to the list and into the hub) must not apply it and take the strip away over the sign-in

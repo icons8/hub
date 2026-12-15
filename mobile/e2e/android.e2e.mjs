@@ -525,7 +525,13 @@ test("a slow first state: no screen over the page's skeleton until the list is d
     assert.ok(!/text="Try again"/.test(gone), "gone to the page, not stopped");
     const waiting = await cdp(`127.0.0.1:${port}`, "({ sheets: document.styleSheets.length, s: document.querySelector('#conn .dot')?.dataset.s })");
     assert.ok(waiting?.sheets > 5 && waiting.s === "wait", `the page's skeleton shown before its state: ${JSON.stringify(waiting)}`);
-    assert.ok(!words(gone), "no screen of the window's own over the skeleton");
+    // gone from the window, not left over the page unseen: its view is off the window, and a tap reaches the page (the
+    // loading screen takes every tap while it is on it)
+    assert.equal(loadingUp(), false, "the loading screen's view left the window");
+    await cdp(`127.0.0.1:${port}`, "(window.__taps = 0, addEventListener('pointerdown', () => window.__taps++, true), true)");
+    const f = capture();
+    adb("shell", "input", "tap", String(f.w >> 1), String(f.h >> 1));
+    await until("the tap on the page", async () => await cdp(`127.0.0.1:${port}`, "window.__taps") > 0, 10000);
     fs.rmSync(path.join(tmp, "hold-stream"), { force: true });
     await until("the state came", async () => ["ok", "warn"].includes(await cdp(`127.0.0.1:${port}`, "document.querySelector('#conn .dot')?.dataset.s")), 30000);
   }); } finally {
@@ -698,6 +704,11 @@ const words = (xml) => /text="[^"]*(Getting the hub's sessions|Loading the hub|C
 // the screen as pixels (ink.mjs): a raw capture, no wait for an idle screen (the skeleton's sweep never gives one)
 const capture = () => pixels.frame(execFileSync(path.join(ANDROID, "platform-tools", "adb"), ["-s", SERIAL, "exec-out", "screencap"],
   { maxBuffer: 64 << 20 }));
+
+// the window's loading screen is on the window: its view shown in the activity's tree; it stays there, invisible, if it
+// never finished going
+const loadingUp = () => /hubview\.LoadingView\{[0-9a-f]+ V/.test(execFileSync(path.join(ANDROID, "platform-tools", "adb"),
+  ["-s", SERIAL, "shell", "dumpsys", "activity", "top"], { encoding: "utf8", maxBuffer: 64 << 20 }));
 
 function tapText(xml, text) {
   const m = new RegExp(`text="${text}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`).exec(xml);
