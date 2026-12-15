@@ -593,15 +593,21 @@ class LoadingScreen(unittest.TestCase):
 
     def test_the_plates_do_not_move_in_view_when_a_sign_in_page_brings_the_strip_back(self):
         # the loading screen fades over another origin's sign-in, not over the hub's skeleton: its plates have nothing to
-        # meet there, so they stay where they are while the screen shows and go under the strip once it has gone
+        # meet there, so they stay where they are while they show and go under the strip once they do not: the screen has
+        # gone, or a failure shows its words on the bare ground — its cancelled fade never ends in onCover(false), and
+        # "Try again" would bring them back 32 dp off (failure, a sign-in, Try again)
         kt = self.read(self.HUB, "HubWindow.kt")
         finished = self.body(kt, "override fun onPageFinished(view: WebView, url: String)")
         other = finished[finished.index("if (origin(url) != origin(hub.web)) {"):]
         other = other[:other.index("return\n")]
-        self.assertIn("stripFor(false, plates = !loading.isShown)", other)
+        self.assertIn("stripFor(false, plates = !loading.skeleton.isShown)", other)
         cover = kt[kt.index("loading.onCover = {"):]
         cover = cover[:cover.index("\n        }\n")]
-        self.assertIn("if (!it) placePlates()", cover)
+        self.assertIn("if (!loading.skeleton.isShown) placePlates()", cover)
+        self.assertNotIn("if (!it) placePlates()", cover)
+        # the failure hides the plates before it says it covers: onCover(true) from failed() finds them not shown
+        failed = self.body(self.read(self.HUB, "LoadingView.kt"), "fun failed(reason: String)")
+        self.assertLess(failed.index("skeleton.visibility = View.GONE"), failed.index("onCover?.invoke(true)"))
 
 
 if __name__ == "__main__":
