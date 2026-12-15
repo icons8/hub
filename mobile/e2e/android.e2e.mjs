@@ -15,6 +15,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import * as pixels from "./ink.mjs";
+import * as views from "./views.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const core = path.join(here, "..", "..");
@@ -705,10 +706,10 @@ const words = (xml) => /text="[^"]*(Getting the hub's sessions|Loading the hub|C
 const capture = () => pixels.frame(execFileSync(path.join(ANDROID, "platform-tools", "adb"), ["-s", SERIAL, "exec-out", "screencap"],
   { maxBuffer: 64 << 20 }));
 
-// the window's loading screen is on the window: its view shown in the activity's tree; it stays there, invisible, if it
-// never finished going
-const loadingUp = () => /hubview\.LoadingView\{[0-9a-f]+ V/.test(execFileSync(path.join(ANDROID, "platform-tools", "adb"),
-  ["-s", SERIAL, "shell", "dumpsys", "activity", "top"], { encoding: "utf8", maxBuffer: 64 << 20 }));
+// the window's loading screen is on the window: its view shown in the app's activity, its parents too (a view's own flag
+// says nothing of a hidden parent); it stays there, invisible, if it never finished going
+const loadingUp = () => views.shown(execFileSync(path.join(ANDROID, "platform-tools", "adb"),
+  ["-s", SERIAL, "shell", "dumpsys", "activity", "top"], { encoding: "utf8", maxBuffer: 64 << 20 }), PKG, `${PKG}.hubview.LoadingView`);
 
 function tapText(xml, text) {
   const m = new RegExp(`text="${text}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`).exec(xml);

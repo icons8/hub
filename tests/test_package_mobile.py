@@ -577,7 +577,14 @@ class LoadingScreen(unittest.TestCase):
         self.assertIn('assert.equal(loadingUp(), false, ', gone)
         self.assertIn('adb("shell", "input", "tap", ', gone)
         self.assertIn('until("the tap on the page", ', gone)
-        self.assertIn('/hubview\\.LoadingView\\{[0-9a-f]+ V/', e2e)
+        # its view counts only shown with all its parents, in the app's own activity (views.mjs, node-tested): a view's own
+        # flag says nothing of a hidden parent
+        self.assertNotIn('/hubview\\.LoadingView\\{[0-9a-f]+ V/', e2e)
+        self.assertIn('import * as views from "./views.mjs";', e2e)
+        up = e2e[e2e.index("const loadingUp = () =>"):]
+        self.assertIn("views.shown(", up[:up.index(";\n")])
+        self.assertIn('"dumpsys", "activity", "top"', up[:up.index(";\n")])
+        self.assertTrue(os.path.exists(os.path.join(mobile.MOBILE, "test", "views.test.mjs")))
 
     def test_a_sign_in_page_after_the_hubs_page_keeps_the_strip_when_the_hubs_are_given_again(self):
         # the hub page's answer (probed) is dropped when another origin's page (a sign-in) is shown: the hubs given again
