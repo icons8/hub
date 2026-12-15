@@ -547,24 +547,54 @@ class LoadingScreen(unittest.TestCase):
         self.assertIn('while stream and os.path.exists(os.path.join(d, "hold-stream")):', stand)
 
     def test_the_android_slow_first_state_check_of_no_words_cannot_pass_empty(self):
-        # a slow stand took no uiautomator dump within the first seconds (3–4 s each), so "no words" looked at nothing.
-        # The test looks at raw captures from the tap on, counts those that show the loading screen's skeleton by their
-        # pixels, fails when none ended within LATE of the tap, and holds the page until the same look has found the words
-        # that come after LATE (it sees them when they are there)
+        # a slow stand took no uiautomator dump within the first seconds (3–4 s each), so "no words" looked at nothing; then
+        # captures over adb (2–3 s each, the ~10 MB after the grab) timed from the tap left none inside LATE. The device
+        # grabs into its own files with a log line before and after each; the window logs its count's start (when LATE's
+        # timer starts: at the attach for the first wait) and its first frame on the screen; all from one logcat dump, one
+        # clock. A grab counts after the first frame and before LATE. No such grab of the loading screen is a skip that
+        # says so, never a pass; grabs well after the first frame without the skeleton are a red. The page is held until
+        # the same look has found the words that come after LATE (it sees them when they are there)
         e2e = self.read("e2e", "android.e2e.mjs")
         t = e2e[e2e.index('test("a slow first state:'):]
         t = t[:t.index("\n});\n")]
         self.assertIn('import * as pixels from "./ink.mjs";', e2e)
-        self.assertIn('"exec-out", "screencap"', e2e)
-        self.assertIn("&& pixels.loading(f)) early.push(f)", t)
-        self.assertNotIn("screen()", t[:t.index("assert.ok(early.length > 0, ")])
-        self.assertIn("assert.ok(early.length > 0, ", t)
-        self.assertLess(t.index("assert.ok(early.length > 0, "), t.index("for (const f of early) assert.ok(!pixels.words(f)"))
+        self.assertIn('import * as grab from "./grabs.mjs";', e2e)
+        check = t[:t.index("for (const g of early) assert.ok(!pixels.words(g.f)")]
+        self.assertNotIn("screen()", check)
+        self.assertNotIn("capture()", check)
+        self.assertLess(t.index('adb("logcat", "-c")'), t.index(".click()"))
+        self.assertLess(t.index(".click()"), t.index('adb("shell", grab.script(dir, '))
+        self.assertIn('adb("logcat", "-d", "-v", "monotonic", "-s", "HubWindow:I", "HubE2E:I")', check)
+        self.assertIn("grab.grabs(log), w = grab.wait(log)", check)
+        self.assertIn("assert.ok(w.start !== null && w.shown !== null, ", check)
+        self.assertIn("grab.inWait(list, w, late)", check)
+        self.assertIn("const early = seen.filter((g) => pixels.loading(g.f));", check)
+        self.assertIn("t.skip(", check[check.index("if (early.length === 0) {"):])
+        self.assertIn("assert.ok(early.length > 0 || grab.settled(inside, w).length === 0, ", check)
+        self.assertNotIn("/proc/uptime", self.read("e2e", "grabs.mjs"))
+        self.assertNotIn("early.push(f)", t)
         self.assertNotIn("!words(x)", t)
         self.assertLess(t.index('fs.writeFileSync(path.join(tmp, "hold-page"), "")'), t.index(".click()"))
         self.assertLess(t.index('until("the long wait\'s words", () => pixels.words(capture())'),
                         t.index('fs.rmSync(path.join(tmp, "hold-page")'))
-        self.assertTrue(os.path.exists(os.path.join(mobile.MOBILE, "test", "ink.test.mjs")))
+        self.assertIn('adb("shell", "rm", "-rf", dir)', t[t.index("} finally {"):])
+        # the count's start in the log when its timer really starts: at once on a window, else at the attach (a view not
+        # on a window posts what it got with the whole delay then); the first frame where the launch cover goes
+        kt = self.read(self.HUB, "LoadingView.kt")
+        ground = self.body(kt, "private fun ground()")
+        self.assertLess(ground.index("postDelayed(late, LATE)"),
+                        ground.index("if (isAttachedToWindow) counts() else countOnAttach = true"))
+        self.assertIn("if (countOnAttach) counts()", self.body(kt, "override fun onAttachedToWindow()"))
+        self.assertIn('Log.i(HubWindow.TAG, "a wait starts, its words in $LATE ms")', self.body(kt, "private fun counts()"))
+        self.assertIn("countOnAttach = false", self.body(kt, "private fun waited()"))
+        hw = self.read(self.HUB, "HubWindow.kt")
+        placed = self.body(hw, "private fun onScreenWhenPlaced()")
+        self.assertLess(placed.index('Log.i(TAG, "the window is on the screen")'), placed.index("host.onScreen()"))
+        self.assertIn('const val TAG = "HubWindow"', hw)
+        self.assertIn("const late = 3000, ", t)
+        self.assertIn("const val LATE = 3000L", kt)
+        for name in ("ink", "grabs"):
+            self.assertTrue(os.path.exists(os.path.join(mobile.MOBILE, "test", f"{name}.test.mjs")))
 
     def test_the_android_slow_first_state_checks_the_loading_screen_went_by_what_would_stay(self):
         # "no words" after the loading screen went could not fail (the words are only on that screen): the test checks what

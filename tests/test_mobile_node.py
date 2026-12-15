@@ -1,5 +1,5 @@
 """The phone app's own Node checks, without a device: mobile/test/*.test.mjs (the shell's list and pairing, the push
-vectors, the page probes, the device test's screen pixels and view tree). `npm test` in mobile/ runs the same files; here
+vectors, the page probes, the device test's screen pixels, view tree and timed grabs). `npm test` in mobile/ runs the same files; here
 each one is a test that runs `node --test <file>`, so tools/test.py runs them too."""
 import tests  # noqa: F401 — keep the machine's settings out
 from pathlib import Path
@@ -10,7 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 FILES = sorted((ROOT / "mobile" / "test").glob("*.test.mjs"))
-EXPECTED = ("hubcolor", "ink", "pair", "qrpick", "rows", "screen", "shell", "stateprobe", "views")
+EXPECTED = ("grabs", "hubcolor", "ink", "pair", "qrpick", "rows", "screen", "shell", "stateprobe", "views")
 
 
 @unittest.skipUnless(NODE, "Node is required for the phone app's checks")
