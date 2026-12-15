@@ -566,6 +566,13 @@ class LoadingScreen(unittest.TestCase):
         self.assertLess(t.index(".click()"), t.index('adb("shell", grab.script(dir, '))
         self.assertIn('adb("logcat", "-d", "-v", "monotonic", "-s", "HubWindow:I", "HubE2E:I")', check)
         self.assertIn("grab.grabs(log), w = grab.wait(log)", check)
+        # a failed screencap is said with its code, not read as a short file; the grabs (about 10 MB each) are few and go
+        # off the device once looked at, not at the end of the test
+        self.assertIn('assert.deepEqual(grab.failures(log), [], ', check)
+        self.assertIn("const late = 3000, count = 8;", t)
+        pulled = check.index('"exec-out", "cat", ')
+        self.assertLess(check.index('adb("shell", "rm", "-rf", dir);', pulled), check.index("const early = ", pulled))
+        self.assertIn("c=$?; if [ $c -eq 0 ]", self.read("e2e", "grabs.mjs"))
         self.assertIn("assert.ok(w.start !== null && w.shown !== null, ", check)
         self.assertIn("grab.inWait(list, w, late)", check)
         self.assertIn("const early = seen.filter((g) => pixels.loading(g.f));", check)

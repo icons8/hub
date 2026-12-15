@@ -9,12 +9,19 @@
 const MARGIN = 0.05;  // s: a log line is stamped a moment after the event it tells
 const SETTLE = 1.0;   // s after the window's first frame: its screen is surely drawn by then, on a slow stand too
 
-/** The device-side loop: up to `count` grabs into `dir`/<n>.raw, a quarter second apart, for `seconds` of its clock; a
- *  log line (tag HubE2E) before and after each grab. */
+/** The device-side loop: up to `count` grabs into `dir`/<n>.raw (about 10 MB each), a quarter second apart, for `seconds`
+ *  of its clock; a log line (tag HubE2E) before and after each grab — after a failed one, its exit code instead, and its
+ *  file goes (a full disk, a screen it may not take). */
 export function script(dir, count, seconds) {
   return `n=0; end=$(( $(date +%s) + ${seconds} )); ` +
     `while [ $n -lt ${count} ] && [ $(date +%s) -lt $end ]; do log -t HubE2E "grab $n from"; ` +
-    `screencap ${dir}/$n.raw; log -t HubE2E "grab $n to"; n=$((n + 1)); sleep 0.25; done`;
+    `screencap ${dir}/$n.raw; c=$?; if [ $c -eq 0 ]; then log -t HubE2E "grab $n to"; ` +
+    `else log -t HubE2E "grab $n failed $c"; rm -f ${dir}/$n.raw; fi; n=$((n + 1)); sleep 0.25; done`;
+}
+
+/** The grabs that failed in the dump: [{ n, code }] (screencap's exit code). */
+export function failures(log) {
+  return [...log.matchAll(/^\s*\d+\.\d+\s.*HubE2E\s*: grab (\d+) failed (\d+)\s*$/gm)].map((m) => ({ n: +m[1], code: +m[2] }));
 }
 
 const stamp = (line) => +/^\s*(\d+\.\d+)\s/.exec(line)[1];

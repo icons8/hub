@@ -498,7 +498,7 @@ test("a slow first state: no screen over the page's skeleton until the list is d
     // its count's start and its first frame on the screen (grabs.mjs): one log, one clock. A grab counts by when the
     // screen was taken, not by when 10 MB of it reached the computer; one that shows the loading screen (its skeleton,
     // by its pixels) after the window's first frame and before LATE shows none of its words
-    const late = 3000, count = 16;
+    const late = 3000, count = 8;   // about 10 MB each on the device, for a moment: removed once looked at
     adb("shell", "rm", "-rf", dir);
     adb("shell", "mkdir", "-p", dir);
     adb("logcat", "-c");
@@ -506,13 +506,15 @@ test("a slow first state: no screen over the page's skeleton until the list is d
     // its own subtest: a skip there skips only "no words" (a skip of the test itself would turn every later failure of
     // it into a skip too — node 22 and 24 report them so); a failure there still fails this test, and the rest goes on
     await t.test("no words over the skeleton in its first seconds", async (st) => {
-      adb("shell", grab.script(dir, count, 8));
+      adb("shell", grab.script(dir, count, 6));
       const log = adb("logcat", "-d", "-v", "monotonic", "-s", "HubWindow:I", "HubE2E:I");
+      assert.deepEqual(grab.failures(log), [], "every grab saved on the device (screencap's exit code)");
       const list = grab.grabs(log), w = grab.wait(log);
       assert.ok(w.start !== null && w.shown !== null, `the window logged its count's start and its first frame: ${JSON.stringify(w)}`);
       const inside = grab.inWait(list, w, late);
       const seen = inside.map((g) => ({ ...g, f: pixels.frame(execFileSync(path.join(ANDROID, "platform-tools", "adb"),
         ["-s", SERIAL, "exec-out", "cat", `${dir}/${g.n}.raw`], { maxBuffer: 64 << 20 })) }));
+      adb("shell", "rm", "-rf", dir);   // looked at: nothing of them stays on the device for the rest of the test
       const early = seen.filter((g) => pixels.loading(g.f));
       const ms = (s) => Math.round((s - w.start) * 1000);
       const when = `window on the screen at ${ms(w.shown)}; grabs ${list.map((g) => `${ms(g.from)}–${ms(g.to)}`).join(", ")}`;

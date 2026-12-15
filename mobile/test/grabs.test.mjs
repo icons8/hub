@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { grabs, inWait, script, settled, wait } from "../e2e/grabs.mjs";
+import { failures, grabs, inWait, script, settled, wait } from "../e2e/grabs.mjs";
 
 test("the device's loop grabs into its folder, numbered, each between two lines of its log", () => {
-  const s = script("/data/local/tmp/x", 16, 8);
-  assert.match(s, /log -t HubE2E "grab \$n from"; screencap \/data\/local\/tmp\/x\/\$n\.raw; log -t HubE2E "grab \$n to"/);
-  assert.match(s, /while \[ \$n -lt 16 \] && \[ \$\(date \+%s\) -lt \$end \]/);
-  assert.match(s, /end=\$\(\( \$\(date \+%s\) \+ 8 \)\)/);
+  const s = script("/data/local/tmp/x", 8, 6);
+  assert.match(s, /log -t HubE2E "grab \$n from"; screencap \/data\/local\/tmp\/x\/\$n\.raw; c=\$\?; /);
+  assert.match(s, /if \[ \$c -eq 0 \]; then log -t HubE2E "grab \$n to"; else log -t HubE2E "grab \$n failed \$c"; rm -f \/data\/local\/tmp\/x\/\$n\.raw; fi/);
+  assert.match(s, /while \[ \$n -lt 8 \] && \[ \$\(date \+%s\) -lt \$end \]/);
+  assert.match(s, /end=\$\(\( \$\(date \+%s\) \+ 6 \)\)/);
+});
+
+test("a grab that failed is named with its exit code and is not a grab", () => {
+  const log = ["  10.000  9  9 I HubE2E  : grab 0 from", "  10.400  9  9 I HubE2E  : grab 0 to",
+    "  10.650  9  9 I HubE2E  : grab 1 from", "  10.700  9  9 I HubE2E  : grab 1 failed 1"].join("\n");
+  assert.deepEqual(failures(log), [{ n: 1, code: 1 }]);
+  assert.deepEqual(grabs(log), [{ n: 0, from: 10, to: 10.4 }]);
+  assert.deepEqual(failures(LOG), []);
 });
 
 // a `logcat -v monotonic -s HubWindow:I HubE2E:I` dump as the device prints it
