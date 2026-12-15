@@ -665,11 +665,15 @@ class LoadingScreen(unittest.TestCase):
         finished = self.body(kt, "override fun onPageFinished(view: WebView, url: String)")
         other = finished[finished.index("if (origin(url) != origin(hub.web)) {"):]
         other = other[:other.index("return\n")]
-        self.assertIn("stripFor(false, plates = !loading.skeleton.isShown)", other)
+        self.assertIn("stripFor(false, plates = !loading.platesUp)", other)
         cover = kt[kt.index("loading.onCover = {"):]
         cover = cover[:cover.index("\n        }\n")]
-        self.assertIn("if (!loading.skeleton.isShown) placePlates()", cover)
+        self.assertIn("if (!loading.platesUp) placePlates()", cover)
         self.assertNotIn("if (!it) placePlates()", cover)
+        # by what is set visible in the window, not isShown: that is false for a window not on the screen too
+        self.assertNotIn(".isShown", kt)
+        self.assertIn("val platesUp get() = visibility == View.VISIBLE && skeleton.visibility == View.VISIBLE",
+                      self.read(self.HUB, "LoadingView.kt"))
         # the failure hides the plates before it says it covers: onCover(true) from failed() finds them not shown
         failed = self.body(self.read(self.HUB, "LoadingView.kt"), "fun failed(reason: String)")
         self.assertLess(failed.index("skeleton.visibility = View.GONE"), failed.index("onCover?.invoke(true)"))

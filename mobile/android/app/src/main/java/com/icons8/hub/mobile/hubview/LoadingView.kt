@@ -56,6 +56,9 @@ class LoadingView(context: Context, private val name: String, private val dark: 
     /** Its ground: the skeleton's (shell/skeleton.json, the page's own). The window's system bars take it while it shows
      *  (onCover): no white or grey bands above and below the plates. */
     val ground = skeleton.ground ?: if (dark) Color.rgb(0x12, 0x12, 0x14) else Color.rgb(0xF1, 0xF1, 0xF3)
+    /** Its plates are up in the window: it and they are set visible, whether the window is on the screen yet or not (a
+     *  view's isShown is false for a window not on the screen too, and would move them where it should not). */
+    val platesUp get() = visibility == View.VISIBLE && skeleton.visibility == View.VISIBLE
     /** It covers the window (true) or has gone (false). */
     var onCover: ((Boolean) -> Unit)? = null
 
