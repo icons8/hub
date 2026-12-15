@@ -434,7 +434,11 @@ class LoadingScreen(unittest.TestCase):
                       "getColor(R.color.hub_launch_background)) as Int }", fade)
         self.assertNotIn("ArgbEvaluator()", fade)
         self.assertIn("private val BLEND = ArgbEvaluator()", main)
-        self.assertLess(fade.index(".setUpdateListener"), fade.index(".withEndAction { gone() }"))
+        self.assertLess(fade.index(".setUpdateListener"), fade.index(".setListener("))
+        # however the fade ends, a cancel too, the cover goes and the fading one is let go: an end action does not run on
+        # a cancel, an end listener does
+        self.assertNotIn(".withEndAction", fade)
+        self.assertIn("override fun onAnimationEnd(animation: Animator) = gone()", fade)
         self.assertLess(uncover.index("fading = c"), uncover.index("c.animate()"))
         self.assertIn("fading = null", uncover[:uncover.index("if (!fade)")])
         changed = self.body(main, "override fun onConfigurationChanged(newConfig: Configuration)")
