@@ -49,7 +49,7 @@ test("a row with room keeps everything as it is", () => {
   const r = row({ bar: 400 });
   assert.equal(r.run(), 0);
   assert.equal(r.cls.size, 0);
-  assert.equal(r.d.dataset.fit, "rec0");
+  assert.equal(r.d.dataset.fit, undefined);
 });
 
 test("320 with the largest text size: «Done» is its mark and the wave goes; the record button ends inside the row", () => {

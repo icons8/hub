@@ -52,8 +52,9 @@ export function fitRec(d, card, bar) {
     for (let i = 1; i < REC_STEPS.length; i++) for (const n of REC_STEPS[i]) d.classList.toggle("clean-rec-" + n, REC_STEPS[step].includes(n));
     if (!out()) break;
   }
-  d.dataset.fit = "rec" + Math.min(step, REC_STEPS.length - 1);
-  return Math.min(step, REC_STEPS.length - 1);
+  step = Math.min(step, REC_STEPS.length - 1);
+  if (step) d.dataset.fit = "rec" + step; else delete d.dataset.fit;   // a row with room: nothing is touched
+  return step;
 }
 
 // Hooks into the page. on() tells whether the theme is selected. Returns { hook, reset }: hook is called on every page redraw
@@ -85,7 +86,7 @@ export function mountFit(on) {
       const key = [bar.getBoundingClientRect().width, bar.querySelector("[data-rec-clock]")?.textContent.length,
         bar.querySelectorAll("*").length, getComputedStyle(document.documentElement).getPropertyValue("--ui-scale"),
         getComputedStyle(bar).fontSize, document.documentElement.lang, document.documentElement.dir].join("|");
-      if (key === recKey && d.dataset.fit?.startsWith("rec")) return;
+      if (key === recKey) return;
       recKey = key;
       clear(d);
       fitRec(d, card, bar);
@@ -164,7 +165,7 @@ export function mountFit(on) {
     const d = on() ? document.querySelector(".dock-inner") : null;
     if (d === dock) return;
     ro?.disconnect(); mo?.disconnect();
-    dock = d;
+    dock = d; recKey = null;   // a new dock carries none of the classes the old one was measured into
     if (!d) return;
     ro = new ResizeObserver(schedule);
     // our own classes on .dock-inner do not count; nor does an attribute written over with the same value (the core sets the form's
@@ -177,7 +178,7 @@ export function mountFit(on) {
     document.fonts?.ready?.then(schedule);
   };
   const reset = () => {
-    ro?.disconnect(); mo?.disconnect(); ro = mo = null;
+    ro?.disconnect(); mo?.disconnect(); ro = mo = null; recKey = null;
     const d = document.querySelector(".dock-inner");
     if (d) clear(d);
     dock = null;
