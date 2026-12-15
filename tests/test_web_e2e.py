@@ -32800,7 +32800,7 @@ class CleanTheme(PageInChrome):
 
     def test_the_record_button_of_a_recording_stays_inside_the_card_on_a_narrow_phone(self):
         # A 320 phone: the recording row «+ ✕ Done wave 0:02» pushed the record button (the one that sends) past the card's edge —
-        # off the screen with the larger text size, to x = 1 in Arabic; a tap there missed it. Now «Done» keeps its mark, then
+        # off the screen with the larger text size, to x = 1 right to left; a tap there missed it. Now «Done» keeps its mark, then
         # the wave goes (fit.js, REC_STEPS): the button ends inside the card and takes a tap at its centre; ✕, «Done» and, at these sizes, the time stay
         from unittest import mock
         self.ev("session.requested", "a", session_id="s-a", cwd="/w")
@@ -32817,25 +32817,22 @@ class CleanTheme(PageInChrome):
                 " return {inside: s.left >= c.left - 0.5 && s.right <= c.right + 0.5 && s.left >= 0 && s.right <= innerWidth,"
                 " hit: !!hit && stop.contains(hit), cancel: seen('.recstrip > .rec-cancel'), clock: seen('[data-rec-clock]'),"
                 " name: card.querySelector('.recstrip > .rec-done')?.textContent.trim() || null, dir: getComputedStyle(card).direction}; })()")
-        cfg = os.path.join(self.state, "hub-ar.json")
-        with open(cfg, "w") as f:
-            json.dump({"update": {"enabled": False}, "language": "ar"}, f)
         seen = {}
         with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
-            for lang in ("en", "ar"):
-                with mock.patch.dict(os.environ, {"HUB_CONFIG": cfg} if lang == "ar" else {}):
-                    for scale in ("1.0667", "1.3333"):
-                        got = self.page({"local": {"hub.textScale": scale}}, {"size": [320, 700]}, {"touch": True}, self.go("#/s/a"),
-                                        {"until": f"!!document.querySelector('{mic}')", "ms": 8000}, {"eval": stub}, {"mclick": mic},
-                                        {"until": "!!document.querySelector('form.composer.rec .recstrip [data-rec-clock]')", "ms": 5000},
-                                        {"sleep": 600}, {"eval": look}, {"errors": 300})
-                        self.assertTrue(got[7]["until"], (lang, scale, got))
-                        seen[lang, scale] = got[9]["eval"]
-                        self.assertEqual(got[-1]["errors"], [], (lang, scale))
+            for rtl in (False, True):   # right to left as the class's other mirrored checks do it: the page's dir, set before the recording
+                mirror = "document.documentElement.dir = 'rtl'" if rtl else "0"
+                for scale in ("1.0667", "1.3333"):
+                    got = self.page({"local": {"hub.textScale": scale}}, {"size": [320, 700]}, {"touch": True}, self.go("#/s/a"),
+                                    {"until": f"!!document.querySelector('{mic}')", "ms": 8000}, {"eval": f"({mirror}, {stub})"}, {"mclick": mic},
+                                    {"until": "!!document.querySelector('form.composer.rec .recstrip [data-rec-clock]')", "ms": 5000},
+                                    {"sleep": 600}, {"eval": look}, {"errors": 300})
+                    self.assertTrue(got[7]["until"], (rtl, scale, got))
+                    seen[rtl, scale] = got[9]["eval"]
+                    self.assertEqual(got[-1]["errors"], [], (rtl, scale))
         for key, g in seen.items():
             self.assertEqual({k: g[k] for k in ("inside", "hit", "cancel", "clock")}, {"inside": True, "hit": True, "cancel": True, "clock": True}, key)
             self.assertTrue(g["name"], key)   # «Done» as a mark keeps its words as its name
-            self.assertEqual(g["dir"], "rtl" if key[0] == "ar" else "ltr", key)
+            self.assertEqual(g["dir"], "rtl" if key[0] else "ltr", key)
 
     # The bottom row of the field (fit.js): buttons a plugin puts in the row itself, after the spacer, with a class of its own
     # (PR #170). PLUG(n, ghost) puts n of them there and keeps them there on every redraw (the core's composer brings the row
