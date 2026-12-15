@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "package"))
 import mobile  # noqa: E402
@@ -30,6 +31,50 @@ class ReleaseCheck(unittest.TestCase):
         with self.assertRaises(mobile.Refused) as e:
             mobile.check(self.bundle, manifest)
         self.assertIn("READ_CONTACTS", str(e.exception))
+
+
+class AndroidBuild(unittest.TestCase):
+    """mobile.py android's Gradle step, the tools faked: which build type it makes and which file it hands over."""
+
+    def build(self, *flags):
+        work = self.enterContext(tempfile.TemporaryDirectory())
+        android, out = os.path.join(work, "android"), os.path.join(work, "out")
+        os.makedirs(android)
+        tasks = []
+
+        def run(cmd, cwd, env, quiet=False):
+            if cmd[0] == "./gradlew":
+                tasks.append(cmd[3])
+                kind = {"assembleDebug": "debug", "assembleE2e": "e2e"}[cmd[3]]
+                apk = os.path.join(android, "app", "build", "outputs", "apk", kind, f"app-{kind}.apk")
+                os.makedirs(os.path.dirname(apk), exist_ok=True)
+                with open(apk, "w") as f:
+                    f.write(kind)
+            return ""
+
+        fakes = {"run": run, "tools_env": lambda: {"ANDROID_HOME": "/srv/x/sdk"}, "clean_tree": lambda: True,
+                 "version_code": lambda: 7, "versions": lambda env: {}, "out": lambda *a, **k: "0" * 40, "ANDROID": android}
+        with mock.patch.multiple(mobile, **fakes):
+            code = mobile.main(["android", "--out", out, *flags])
+        return code, tasks, sorted(os.listdir(out)) if os.path.isdir(out) else []
+
+    def test_the_e2e_build_is_the_r8_shrunk_build_type_the_device_tests_run_on(self):
+        # the e2e build type (initWith release) was there and nothing built it: the device tests ran on the debug APK,
+        # without R8, so a class R8 renames (-keepnames) was never checked there
+        code, tasks, made = self.build("--e2e")
+        self.assertEqual((code, tasks), (0, ["assembleE2e"]))
+        apk = next(m for m in made if m.endswith(".apk"))
+        self.assertTrue(apk.endswith("-7-e2e.apk"), made)
+        self.assertIn(apk + ".json", made)
+
+    def test_without_a_flag_the_test_build_is_the_debug_apk_as_before(self):
+        code, tasks, made = self.build()
+        self.assertEqual((code, tasks), (0, ["assembleDebug"]))
+        self.assertTrue(any(m.endswith("-7-test.apk") for m in made), made)
+
+    def test_the_e2e_build_is_not_a_release(self):
+        code, tasks, made = self.build("--e2e", "--release")
+        self.assertEqual((code, tasks, made), (1, [], []))
 
 
 class LaunchColour(unittest.TestCase):

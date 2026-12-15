@@ -2,7 +2,10 @@
 // channel (test/fakehub.py), the test build of the app, and the paths a person takes — pairing by a link, the window
 // over the channel, the launch secret, the hub's key changed, a push shown, tapped and taken away, unpairing.
 //
-//   HUB_E2E_SERIAL=emulator-5560 HUB_E2E_APK=dist/mobile/hub-…-test.apk node --test --test-concurrency=1 e2e/
+//   HUB_E2E_SERIAL=emulator-5560 HUB_E2E_APK=dist/mobile/hub-…-e2e.apk node --test --test-concurrency=1 e2e/
+//
+// The APK is `tools/package/mobile.py android --e2e`: the release as R8 shrinks it, with a test build's doors, so that
+// what R8 removes or renames breaks a test here, not a phone.
 //
 // Without HUB_E2E_SERIAL the tests skip. The emulator is the caller's (only `adb -s <serial>`: others may run theirs).
 import assert from "node:assert/strict";
