@@ -80,16 +80,17 @@ export function mountFit(on) {
     const card = d.querySelector(":scope > form.composer"), status = d.querySelector(":scope > .status");
     const bar = card?.querySelector(":scope > .bar:not(.reply-bar)");
     // the recording row needs no anchor positioning, so it is fitted in every browser. The clock rewrites itself twice a second:
-    // the row is measured again only when its width, the clock's length, the text size or the language changed
+    // the row is measured again only when its width, its text's length, its nodes, the text size, the language or the classes on
+    // the dock changed (or a font arrived: recKey is dropped then)
     if (card && bar && card.classList.contains("rec")) {
       for (const e of [d, card, bar]) ro?.observe(e);
-      const key = [bar.getBoundingClientRect().width, bar.querySelector("[data-rec-clock]")?.textContent.length,
-        bar.querySelectorAll("*").length, getComputedStyle(document.documentElement).getPropertyValue("--ui-scale"),
-        getComputedStyle(bar).fontSize, document.documentElement.lang, document.documentElement.dir].join("|");
-      if (key === recKey) return;
-      recKey = key;
+      const key = () => [bar.getBoundingClientRect().width, bar.textContent.length, bar.querySelectorAll("*").length,
+        getComputedStyle(document.documentElement).getPropertyValue("--ui-scale"), getComputedStyle(bar).fontSize,
+        document.documentElement.lang, document.documentElement.dir, d.className].join("|");
+      if (key() === recKey) return;
       clear(d);
       fitRec(d, card, bar);
+      recKey = key();
       return;
     }
     recKey = null;
@@ -160,6 +161,7 @@ export function mountFit(on) {
     for (const [k, w] of Object.entries(chips)) w.style.minWidth = best.step >= 2 && short[k] != null ? `${Math.min(Math.ceil(short[k]), MIN[k])}px` : "";
   };
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(run); } };
+  const fontsIn = () => { recKey = null; schedule(); };
 
   const hook = () => {
     const d = on() ? document.querySelector(".dock-inner") : null;
@@ -176,9 +178,11 @@ export function mountFit(on) {
     ro.observe(d);
     schedule();
     document.fonts?.ready?.then(schedule);
+    document.fonts?.addEventListener?.("loadingdone", fontsIn);   // the same function: added once however many docks come
   };
   const reset = () => {
     ro?.disconnect(); mo?.disconnect(); ro = mo = null; recKey = null;
+    document.fonts?.removeEventListener?.("loadingdone", fontsIn);
     const d = document.querySelector(".dock-inner");
     if (d) clear(d);
     dock = null;

@@ -32801,7 +32801,7 @@ class CleanTheme(PageInChrome):
     def test_the_record_button_of_a_recording_stays_inside_the_card_on_a_narrow_phone(self):
         # A 320 phone: the recording row «+ ✕ Done wave 0:02» pushed the record button (the one that sends) past the card's edge —
         # off the screen with the larger text size, to x = 1 in Arabic; a tap there missed it. Now «Done» keeps its mark, then
-        # the wave goes (fit.js, REC_STEPS): the button ends inside the card and takes a tap at its centre, ✕ and the time stay
+        # the wave goes (fit.js, REC_STEPS): the button ends inside the card and takes a tap at its centre; ✕, «Done» and, at these sizes, the time stay
         from unittest import mock
         self.ev("session.requested", "a", session_id="s-a", cwd="/w")
         self.ev("session.started", "a", session_id="s-a")
