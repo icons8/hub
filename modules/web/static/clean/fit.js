@@ -14,7 +14,12 @@ export const GAP = 8;                       // gap between neighbours in the row
 export const MIN = { par: 96, mod: 72, eff: 64 };   // down to how many px a label shrinks with an ellipsis (button padding and chevron included)
 export const CHIPS = ["par", "mod", "eff"];
 export const STEPS = [[], ["short"], ["short", "shrink"], ["short", "shrink", "noeff"], ["short", "shrink", "noeff", "nomod"], ["short", "shrink", "noeff", "nomod", "nopar"]];
-const CLASSES = ["clean-up", ...["short", "shrink", "noeff", "nomod", "nopar"].map((n) => "clean-fit-" + n)];
+// While a voice recording runs the row is «+», ✕, «Done», the wave, the time and the record button. On a narrow phone with a larger
+// text size they did not fit, and the record button — the one that sends — went past the card's edge. Steps the row gives way in,
+// each next one only if the row still sticks out: 1 — «Done» is its check mark alone; 2 — the wave goes; 3 — «Done» goes (the record
+// button stops the recording too). ✕, the time and the record button always stay
+export const REC_STEPS = [[], ["done-short"], ["done-short", "nowave"], ["done-short", "nowave", "nodone"]];
+const CLASSES = ["clean-up", ...["short", "shrink", "noeff", "nomod", "nopar"].map((n) => "clean-fit-" + n), ...["done-short", "nowave", "nodone"].map((n) => "clean-rec-" + n)];
 
 // Which step the status line needs to fit into room px. Button widths by name: long — with full labels, short — with short
 // ones; a missing button (a session without effort) has no key.
@@ -29,6 +34,24 @@ export function pickStep({ long, short }, room) {
   if (sum(short, ["par", "mod"], true) <= room) return 3;
   if (sum(short, ["par"], true) <= room) return 4;
   return 5;
+}
+
+// The recording row (REC_STEPS): the first step after which nothing in the row ends past the row's end. Measured along the line,
+// as the status line below: in a right-to-left page the record button sticks out on the left. The row's nodes are the bar's and
+// the recording strip's (display: contents, its nodes are grid items of the bar). Classes go on .dock-inner (d), as the status
+// line's; the time ticking or a larger text size reruns it through the same observers.
+export function fitRec(d, card, bar) {
+  const rtl = getComputedStyle(card).direction === "rtl";
+  const end = (e) => { const r = e.getBoundingClientRect(); return rtl ? -r.left : r.right; };
+  const nodes = [...bar.children, ...(bar.querySelector(":scope > .recstrip")?.children || [])].filter((e) => e.getClientRects().length > 0);
+  const out = () => { const edge = end(bar); return nodes.some((e) => e.getClientRects().length > 0 && end(e) > edge + 1); };
+  let step = 0;
+  for (; step < REC_STEPS.length; step++) {
+    for (let i = 1; i < REC_STEPS.length; i++) for (const n of REC_STEPS[i]) d.classList.toggle("clean-rec-" + n, REC_STEPS[step].includes(n));
+    if (!out()) break;
+  }
+  d.dataset.fit = "rec" + Math.min(step, REC_STEPS.length - 1);
+  return Math.min(step, REC_STEPS.length - 1);
 }
 
 // Hooks into the page. on() tells whether the theme is selected. Returns { hook, reset }: hook is called on every page redraw
@@ -53,7 +76,14 @@ export function mountFit(on) {
     if (!d || !on() || !supported()) { if (d) clear(d); return; }
     const card = d.querySelector(":scope > form.composer"), status = d.querySelector(":scope > .status");
     const bar = card?.querySelector(":scope > .bar:not(.reply-bar)");
-    if (!card || !status || !bar || card.classList.contains("rec")) { clear(d); return; }
+    if (!card || !bar) { clear(d); return; }
+    if (card.classList.contains("rec")) {
+      clear(d);
+      for (const e of [d, card, bar]) ro?.observe(e);
+      fitRec(d, card, bar);
+      return;
+    }
+    if (!status) { clear(d); return; }
     for (const e of [d, card, bar, d.querySelector(":scope > .slot-host.composer")]) if (e) ro?.observe(e);
 
     const chips = {};
