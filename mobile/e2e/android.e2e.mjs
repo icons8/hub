@@ -524,6 +524,8 @@ test("a slow first state: no screen over the page's skeleton until the list is d
     for (const g of early) assert.ok(!pixels.words(g.f), `no words over the skeleton in its first seconds (grab ${g.n})`);
     // the page held, the wait goes on: its words come, and the same look finds them — it sees words when they are there
     await until("the long wait's words", () => pixels.words(capture()), 30000);
+    // and the dump finds the screen while it shows: the "gone" check below can fail (the class keeps its name under R8)
+    assert.equal(loadingUp(), true, "the loading screen's view found in the dump while it shows");
     const first = screen();
     assert.match(first, /content-desc="Stand hub, Loading the hub…"/, "one label the whole wait");
     assert.match(first, /hub-skeleton/, "the words over the skeleton, not an empty window");

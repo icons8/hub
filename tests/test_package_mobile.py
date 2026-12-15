@@ -615,6 +615,14 @@ class LoadingScreen(unittest.TestCase):
         self.assertIn("views.shown(", up[:up.index(";\n")])
         self.assertIn('"dumpsys", "activity", "top"', up[:up.index(";\n")])
         self.assertTrue(os.path.exists(os.path.join(mobile.MOBILE, "test", "views.test.mjs")))
+        # the e2e build is shrunk by R8 as the release: the class keeps its name, else the dump never names it and the
+        # "gone" check passes on nothing; and the same check finds the screen while it shows, before it may say "gone"
+        rules = self.read("android", "app", "proguard-rules.pro")
+        self.assertIn("\n-keepnames class com.icons8.hub.mobile.hubview.LoadingView\n", rules)
+        self.assertIn("initWith release", self.read("android", "app", "build.gradle"))
+        self.assertLess(t.index('assert.equal(loadingUp(), true, '), t.index('assert.equal(loadingUp(), false, '))
+        self.assertLess(t.index('until("the long wait\'s words"'), t.index('assert.equal(loadingUp(), true, '))
+        self.assertLess(t.index('assert.equal(loadingUp(), true, '), t.index('fs.rmSync(path.join(tmp, "hold-page")'))
 
     def test_a_sign_in_page_after_the_hubs_page_keeps_the_strip_when_the_hubs_are_given_again(self):
         # the hub page's answer (probed) is dropped when another origin's page (a sign-in) is shown: the hubs given again
