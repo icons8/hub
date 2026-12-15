@@ -1,7 +1,7 @@
 // The voice recording row of the composer card: «+», ✕, «Done», the wave, the time and the record button. On a 320 phone (and a
 // larger text size) they did not fit, and the record button — the one that sends — was drawn past the card's edge: off the screen
 // to the right, to x = 1 in a right-to-left page. fit.js now gives way by the real width (REC_STEPS): «Done» keeps its check mark,
-// then the wave goes, then «Done»; ✕, the time and the record button always stay.
+// then the wave goes, then the time; ✕, «Done» (the words into the field, nothing sent) and the record button always stay.
 // No browser: fitRec runs on stub nodes laid out like the grid of clean.css, their widths follow the classes on .dock-inner; the
 // rules of clean.css are read as text.
 import test from "node:test";
@@ -23,9 +23,9 @@ function row({ bar = 272, done = 89, time = 32, rtl = false } = {}) {
   const d = { classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)), contains: (c) => cls.has(c) }, dataset: {} };
   const items = {
     cancel: () => 80,
-    done: () => (cls.has("clean-rec-nodone") ? 0 : cls.has("clean-rec-done-short") ? 36 : done),
+    done: () => (cls.has("clean-rec-done-short") ? 36 : done),
     wave: () => (cls.has("clean-rec-nowave") ? 0 : 54),
-    time: () => time,
+    time: () => (cls.has("clean-rec-notime") ? 0 : time),
     stop: () => 36,
   };
   const X0 = 24;   // the bar's start
@@ -41,8 +41,8 @@ function row({ bar = 272, done = 89, time = 32, rtl = false } = {}) {
   const node = (k) => ({ k, getClientRects: () => (items[k]() > 0 ? [1] : []), getBoundingClientRect: () => { const a = place()[k]; return box(a[0], a[1]); } });
   const strip = { getClientRects: () => [], children: ["cancel", "done", "wave", "time"].map(node) };
   const bar_ = { children: [strip, node("stop")], getBoundingClientRect: () => box(X0, X0 + bar), querySelector: () => strip };
-  globalThis.getComputedStyle = () => ({ direction: rtl ? "rtl" : "ltr" });
-  return { d, card: {}, bar: bar_, cls, place, run: () => fitRec(d, {}, bar_) };
+  globalThis.getComputedStyle = () => ({ direction: rtl ? "rtl" : "ltr", paddingInlineEnd: "0px" });
+  return { d, card: {}, bar: bar_, cls, stop: bar_.children[1], run: () => fitRec(d, {}, bar_) };
 }
 
 test("a row with room keeps everything as it is", () => {
@@ -57,7 +57,8 @@ test("320 with the largest text size: «Done» is its mark and the wave goes; th
     const r = row({ rtl });
     assert.equal(r.run(), 2, rtl ? "rtl" : "ltr");
     assert.deepEqual([...r.cls].sort(), ["clean-rec-done-short", "clean-rec-nowave"]);
-    assert.ok(r.place().stop[1] <= 24 + 272, "the record button ends inside the row");
+    const s = r.stop.getBoundingClientRect(), b = r.bar.getBoundingClientRect();   // on the screen, as the page has it
+    assert.ok(s.left >= b.left && s.right <= b.right, `the record button ends inside the row: ${JSON.stringify([s, b])}`);
   }
 });
 
@@ -77,11 +78,12 @@ test("a longer time (an hour-long recording) or a longer «Done» in another lan
   assert.equal(row({ bar: 340, done: 140 }).run(), 1);
 });
 
-test("the steps are cumulative, each has a rule in clean.css, and none of them hides ✕, the time or the record button", () => {
+test("the steps are cumulative, each has a rule in clean.css, and none of them hides ✕, «Done» or the record button", () => {
   for (let i = 1; i < REC_STEPS.length; i++) assert.deepEqual(REC_STEPS[i].slice(0, REC_STEPS[i - 1].length), REC_STEPS[i - 1]);
-  for (const n of ["done-short", "nowave", "nodone"]) assert.match(css, new RegExp(`\\.dock-inner\\.clean-rec-${n} \\.composer\\.rec`), n);
-  const sels = css.split("\n").filter((l) => l.includes(".clean-rec-") && l.includes("{")).map((l) => l.slice(0, l.indexOf("{")));
-  assert.ok(sels.length >= 3);
-  for (const sel of sels) assert.doesNotMatch(sel, /rec-cancel|\.t\b|\.btn\.round/, sel.trim());
+  for (const n of ["done-short", "nowave", "notime"]) assert.match(css, new RegExp(`\\.dock-inner\\.clean-rec-${n} \\.composer\\.rec`), n);
+  const rules = css.split("\n").filter((l) => l.includes(".clean-rec-") && l.includes("{"));
+  assert.ok(rules.length >= 3);
+  for (const l of rules) assert.doesNotMatch(l.slice(0, l.indexOf("{")), /rec-cancel|\.btn\.round/, l.trim());
+  for (const l of rules.filter((l) => /display: none/.test(l))) assert.doesNotMatch(l, /rec-done/, "«Done» is never hidden");
   assert.match(css, /\.clean-rec-done-short \.composer\.rec \.recstrip > \.rec-done \{[^}]*font-size: 0;/, "the words stay the button's name");
 });

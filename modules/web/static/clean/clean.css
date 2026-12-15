@@ -2533,10 +2533,10 @@ html.th-clean .composer.rec .btn.round.stop::before { display: block; inset-inli
   -webkit-mask-image: url("send.svg"); mask-image: url("send.svg"); }
 html.th-clean .composer.rec .bar > .btn.round:disabled > .spin-dot { box-sizing: border-box; width: 14px; height: 14px; border-width: 1.5px; }
 /* a row too narrow for all of it (fit.js, REC_STEPS): "Done" keeps only its check mark in a square of the row's height, then the wave
-   goes, then "Done"; ✕, the time and the record button stay. The words stay the button's name (font-size 0, not removed) */
+   goes, then the time; ✕, "Done" and the record button stay. The words stay the button's name (font-size 0, not removed) */
 html.th-clean .dock-inner.clean-rec-done-short .composer.rec .recstrip > .rec-done { width: var(--row, 32px); padding: 0; gap: 0; justify-content: center; font-size: 0; }
 html.th-clean .dock-inner.clean-rec-nowave .composer.rec .recstrip > .clean-wave { display: none; }
-html.th-clean .dock-inner.clean-rec-nodone .composer.rec .recstrip > .rec-done { display: none; }
+html.th-clean .dock-inner.clean-rec-notime .composer.rec .recstrip > .t { display: none; }
 @media (max-width: 760px) {
   html.th-clean .dock-inner.clean-rec-done-short .composer.rec .recstrip > .rec-done { width: 36px; height: 36px; }
   html.th-clean .composer.rec .bar > .btn.round:is(.stop, :disabled) { width: 36px; height: 36px; }

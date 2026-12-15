@@ -16,10 +16,10 @@ export const CHIPS = ["par", "mod", "eff"];
 export const STEPS = [[], ["short"], ["short", "shrink"], ["short", "shrink", "noeff"], ["short", "shrink", "noeff", "nomod"], ["short", "shrink", "noeff", "nomod", "nopar"]];
 // While a voice recording runs the row is «+», ✕, «Done», the wave, the time and the record button. On a narrow phone with a larger
 // text size they did not fit, and the record button — the one that sends — went past the card's edge. Steps the row gives way in,
-// each next one only if the row still sticks out: 1 — «Done» is its check mark alone; 2 — the wave goes; 3 — «Done» goes (the record
-// button stops the recording too). ✕, the time and the record button always stay
-export const REC_STEPS = [[], ["done-short"], ["done-short", "nowave"], ["done-short", "nowave", "nodone"]];
-const CLASSES = ["clean-up", ...["short", "shrink", "noeff", "nomod", "nopar"].map((n) => "clean-fit-" + n), ...["done-short", "nowave", "nodone"].map((n) => "clean-rec-" + n)];
+// each next one only if the row still sticks out: 1 — «Done» is its check mark alone; 2 — the wave goes; 3 — the time goes.
+// ✕, «Done» (the words go into the field, nothing is sent) and the record button always stay
+export const REC_STEPS = [[], ["done-short"], ["done-short", "nowave"], ["done-short", "nowave", "notime"]];
+const CLASSES = ["clean-up", ...["short", "shrink", "noeff", "nomod", "nopar"].map((n) => "clean-fit-" + n), ...["done-short", "nowave", "notime"].map((n) => "clean-rec-" + n)];
 
 // Which step the status line needs to fit into room px. Button widths by name: long — with full labels, short — with short
 // ones; a missing button (a session without effort) has no key.
@@ -44,7 +44,9 @@ export function fitRec(d, card, bar) {
   const rtl = getComputedStyle(card).direction === "rtl";
   const end = (e) => { const r = e.getBoundingClientRect(); return rtl ? -r.left : r.right; };
   const nodes = [...bar.children, ...(bar.querySelector(":scope > .recstrip")?.children || [])].filter((e) => e.getClientRects().length > 0);
-  const out = () => { const edge = end(bar); return nodes.some((e) => e.getClientRects().length > 0 && end(e) > edge + 1); };
+  // the row's content edge: an item in the bar's end padding already touches the card's rounded edge
+  const pad = parseFloat(getComputedStyle(bar).paddingInlineEnd) || 0;
+  const out = () => { const edge = end(bar) - pad; return nodes.some((e) => e.getClientRects().length > 0 && end(e) > edge + 1); };
   let step = 0;
   for (; step < REC_STEPS.length; step++) {
     for (let i = 1; i < REC_STEPS.length; i++) for (const n of REC_STEPS[i]) d.classList.toggle("clean-rec-" + n, REC_STEPS[step].includes(n));
@@ -57,7 +59,7 @@ export function fitRec(d, card, bar) {
 // Hooks into the page. on() tells whether the theme is selected. Returns { hook, reset }: hook is called on every page redraw
 // (cheap), reset — when the theme is switched off.
 export function mountFit(on) {
-  let ro = null, mo = null, dock = null, queued = false;
+  let ro = null, mo = null, dock = null, queued = false, recKey = null;
   const supported = () => typeof CSS !== "undefined" && CSS.supports?.("anchor-name: --a");
   const shown = (e) => !!e && e.getClientRects().length > 0;
 
@@ -73,17 +75,24 @@ export function mountFit(on) {
   const run = () => {
     queued = false;
     const d = document.querySelector(".dock-inner");
-    if (!d || !on() || !supported()) { if (d) clear(d); return; }
+    if (!d || !on()) { if (d) clear(d); recKey = null; return; }
     const card = d.querySelector(":scope > form.composer"), status = d.querySelector(":scope > .status");
     const bar = card?.querySelector(":scope > .bar:not(.reply-bar)");
-    if (!card || !bar) { clear(d); return; }
-    if (card.classList.contains("rec")) {
-      clear(d);
+    // the recording row needs no anchor positioning, so it is fitted in every browser. The clock rewrites itself twice a second:
+    // the row is measured again only when its width, the clock's length, the text size or the language changed
+    if (card && bar && card.classList.contains("rec")) {
       for (const e of [d, card, bar]) ro?.observe(e);
+      const key = [bar.getBoundingClientRect().width, bar.querySelector("[data-rec-clock]")?.textContent.length,
+        bar.querySelectorAll("*").length, getComputedStyle(document.documentElement).getPropertyValue("--ui-scale"),
+        getComputedStyle(bar).fontSize, document.documentElement.lang, document.documentElement.dir].join("|");
+      if (key === recKey && d.dataset.fit?.startsWith("rec")) return;
+      recKey = key;
+      clear(d);
       fitRec(d, card, bar);
       return;
     }
-    if (!status) { clear(d); return; }
+    recKey = null;
+    if (!supported() || !card || !status || !bar) { clear(d); return; }
     for (const e of [d, card, bar, d.querySelector(":scope > .slot-host.composer")]) if (e) ro?.observe(e);
 
     const chips = {};

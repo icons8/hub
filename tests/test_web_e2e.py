@@ -32816,7 +32816,7 @@ class CleanTheme(PageInChrome):
                 " seen = (q) => !!card.querySelector(q)?.getClientRects().length;"
                 " return {inside: s.left >= c.left - 0.5 && s.right <= c.right + 0.5 && s.left >= 0 && s.right <= innerWidth,"
                 " hit: !!hit && stop.contains(hit), cancel: seen('.recstrip > .rec-cancel'), clock: seen('[data-rec-clock]'),"
-                " name: card.querySelector('.recstrip > .rec-done')?.textContent.trim() || null}; })()")
+                " name: card.querySelector('.recstrip > .rec-done')?.textContent.trim() || null, dir: getComputedStyle(card).direction}; })()")
         cfg = os.path.join(self.state, "hub-ar.json")
         with open(cfg, "w") as f:
             json.dump({"update": {"enabled": False}, "language": "ar"}, f)
@@ -32835,6 +32835,7 @@ class CleanTheme(PageInChrome):
         for key, g in seen.items():
             self.assertEqual({k: g[k] for k in ("inside", "hit", "cancel", "clock")}, {"inside": True, "hit": True, "cancel": True, "clock": True}, key)
             self.assertTrue(g["name"], key)   # «Done» as a mark keeps its words as its name
+            self.assertEqual(g["dir"], "rtl" if key[0] == "ar" else "ltr", key)
 
     # The bottom row of the field (fit.js): buttons a plugin puts in the row itself, after the spacer, with a class of its own
     # (PR #170). PLUG(n, ghost) puts n of them there and keeps them there on every redraw (the core's composer brings the row
