@@ -2,16 +2,17 @@
 are Node test files in tests/web/*.test.mjs; each one is a test here that runs `node --test <file>`."""
 import tests  # noqa: F401 — keep the machine's settings out
 from pathlib import Path
-import shutil
 import subprocess
 import unittest
 
+from modules.testchrome import chrome as testchrome
+
 ROOT = Path(__file__).resolve().parents[1]
-NODE = shutil.which("node")
+NODE, NODE_WHY = testchrome.node()   # Node 22+ (global navigator, WebSocket)
 FILES = sorted((ROOT / "tests" / "web").glob("*.test.mjs"))
 
 
-@unittest.skipUnless(NODE, "Node is required for the page's own checks")
+@unittest.skipUnless(NODE, NODE_WHY or "Node is required for the page's own checks")
 class WebNames(unittest.TestCase):
     def test_every_check_file_is_there(self):
         self.assertIn("names", {f.name.removesuffix(".test.mjs") for f in FILES}, "the names check would not run")

@@ -200,7 +200,9 @@ def serve(port=8793, state=None):
 
 
 def steps(cdp, *items):
-    r = subprocess.run(["node", CDP, str(cdp), json.dumps(list(items))], capture_output=True, text=True, timeout=120)
+    from modules.testchrome import chrome as testchrome
+    r = subprocess.run([testchrome.node()[0], CDP, str(cdp), json.dumps(list(items))], capture_output=True, text=True,
+                       timeout=120)
     if r.returncode:
         raise SystemExit(f"the step failed: {r.stdout}\n{r.stderr[:1500]}")
     return json.loads(r.stdout)
@@ -217,8 +219,9 @@ class Shooter:
         from modules.testchrome import chrome as testchrome
         self.out = os.path.abspath(out)
         self.chrome_bin = testchrome.find()
-        if not self.chrome_bin or not shutil.which("node"):
-            raise SystemExit(f"node and headless Chrome are needed. {testchrome.INSTALL}")
+        node_why = testchrome.node()[1]   # cdp.mjs needs Node 22+ (global WebSocket)
+        if not self.chrome_bin or node_why:
+            raise SystemExit(f"node and headless Chrome are needed. {testchrome.missing(self.chrome_bin, node_why)}")
         self.work = tempfile.mkdtemp(prefix="readme-shots-")
         self.home = os.path.join(self.work, "home")
         self.stage = os.path.join(self.work, "media")

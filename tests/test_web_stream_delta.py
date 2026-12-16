@@ -6,7 +6,6 @@ import tests  # noqa: F401
 import http.client
 import json
 import random
-import shutil
 import subprocess
 import unittest
 from pathlib import Path
@@ -15,8 +14,10 @@ from unittest import mock
 from tests.test_web_stream_shared import StreamShared
 from modules.web import stream_delta
 
+from modules.testchrome import chrome as testchrome
+
 ROOT = Path(__file__).resolve().parents[1]
-NODE = shutil.which("node")
+NODE, NODE_WHY = testchrome.node()   # Node 22+ (global navigator, WebSocket)
 dumps = lambda v: json.dumps(v, ensure_ascii=False)
 
 
@@ -205,7 +206,7 @@ class Delta(unittest.TestCase):
             self.assertEqual(seen["_n"], 8)
 
 
-@unittest.skipUnless(NODE, "Node is required to run the page's applier")
+@unittest.skipUnless(NODE, NODE_WHY or "Node is required to run the page's applier")
 class PageApplier(unittest.TestCase):
     """static/js/stream-delta.js against the same scenarios: the page ends in the state a whole patch would give."""
 

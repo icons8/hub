@@ -25,7 +25,8 @@ CHROME = testchrome.find()
 HERE = os.path.dirname(os.path.abspath(__file__))
 CDP = os.path.join(HERE, "e2e", "cdp.mjs")
 CLIP = os.path.join(HERE, "e2e", "media", "clip.webm")  # 3 s, 64×36, VP9 — under a kilobyte
-READY = bool(CHROME) and shutil.which("node")
+NODE, NODE_WHY = testchrome.node()   # Node 22+ (global WebSocket, navigator); an older one: skipped with the reason
+READY = bool(CHROME) and bool(NODE)
 CDP_WAIT = 60
 
 
@@ -44,7 +45,7 @@ def png(path, w=40, h=30):
                 + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
-@unittest.skipUnless(READY, f"needs node; {testchrome.INSTALL}")
+@unittest.skipUnless(READY, testchrome.missing(CHROME, NODE_WHY))
 class FilesInChrome(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="files-e2e-")
@@ -99,7 +100,7 @@ class FilesInChrome(unittest.TestCase):
         shutil.rmtree(self.profile, ignore_errors=True)
 
     def page(self, *steps):
-        r = subprocess.run(["node", CDP, str(self.cdp), json.dumps(list(steps))], capture_output=True, text=True,
+        r = subprocess.run([NODE, CDP, str(self.cdp), json.dumps(list(steps))], capture_output=True, text=True,
                            **waiting.steps_helper())
         self.assertEqual(r.returncode, 0, f"the step failed: {r.stdout}\nscreen:\n{r.stderr[:1500]}")
         return json.loads(r.stdout)

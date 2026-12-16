@@ -25,6 +25,8 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MOBILE = os.path.join(ROOT, "mobile")
 CDP = os.path.join(ROOT, "tests", "e2e", "cdp.mjs")
+sys.path.insert(0, ROOT)
+from modules.testchrome import chrome as testchrome  # noqa: E402
 FONTS = os.path.join(ROOT, "modules", "web", "static", "fonts")
 CHROME = os.environ.get("HUB_CHROME", "google-chrome")
 
@@ -61,8 +63,16 @@ def wait_url(url, seconds=30):
     raise SystemExit(f"store_shots: {url} did not answer")
 
 
+def node():
+    """A Node 22+ for cdp.mjs (global WebSocket): PATH or the usual places; none: the reason and out."""
+    path, why = testchrome.node()
+    if not path:
+        raise SystemExit(f"store_shots: {why}")
+    return path
+
+
 def cdp(port, steps):
-    r = subprocess.run(["node", CDP, str(port), json.dumps(steps)], capture_output=True, text=True, timeout=900)
+    r = subprocess.run([node(), CDP, str(port), json.dumps(steps)], capture_output=True, text=True, timeout=900)
     if r.returncode != 0:
         raise SystemExit(f"store_shots: cdp: {r.stdout[-400:]}{r.stderr[-400:]}")
     return json.loads(r.stdout)
@@ -72,7 +82,7 @@ def shell_stand(work):
     """The app's shell as a page: its files, its texts and do-nothing plugins (a scanner, so its button shows)."""
     d = os.path.join(work, "shell")
     shutil.copytree(os.path.join(MOBILE, "shell"), d)
-    subprocess.run(["node", "-e", "import('./tools/i18n.mjs').then(m => process.stdout.write(JSON.stringify("
+    subprocess.run([node(), "-e", "import('./tools/i18n.mjs').then(m => process.stdout.write(JSON.stringify("
                     "m.collect('../i18n'))))"], cwd=MOBILE, check=True, stdout=open(os.path.join(d, "i18n.json"), "w"))
     with open(os.path.join(d, "stand.js"), "w") as f:
         f.write("window.Capacitor = { Plugins: { CapacitorBarcodeScanner: { scanBarcode: async () => ({}) },"

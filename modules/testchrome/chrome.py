@@ -11,11 +11,13 @@ The hub installs the browser for the system and writes the path when the owner a
 the module itself downloads nothing. The same browser takes `hub shot`/`hub video` and draws mermaid diagrams. The path is passed to tests
 by the hub update (modules/update) and tests/__init__.py (a run from a session: the tests do not see the machine's hub.json).
 """
+import functools
 import glob
 import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -201,3 +203,65 @@ def find(cfg=None):
     The Chrome the hub downloaded itself goes before the system one, on every OS (macOS: it is its own build, not the owner's Chrome)."""
     first = system() if not MAC and sandbox_blocked() else None
     return (configured(cfg) or first or shell() or testing_build() or downloaded() or (None if MAC else system()))
+
+
+# the page tests drive Chrome from node over a WebSocket and read `navigator`: both are globals only from Node 22
+NODE_MIN = 22
+NODE_PLACES = ["~/.nvm/versions/node/*/bin/node", "~/.local/share/fnm/node-versions/*/installation/bin/node",
+               "~/.volta/tools/image/node/*/bin/node", "/opt/homebrew/opt/node*/bin/node", "/opt/homebrew/bin/node",
+               "/usr/local/opt/node*/bin/node", "/usr/local/bin/node", "/usr/bin/node"]
+# Windows: the folder comes from the environment (nvm-windows, fnm, Volta, the installer of nodejs.org)
+NODE_PLACES_WINDOWS = [("NVM_HOME", "v*/node.exe"), ("APPDATA", "nvm/v*/node.exe"),
+                       ("APPDATA", "fnm/node-versions/*/installation/node.exe"),
+                       ("LOCALAPPDATA", "Volta/tools/image/node/*/node.exe"), ("ProgramFiles", "nodejs/node.exe")]
+
+
+def node_places(windows=None, environ=None):
+    """The patterns of the usual places of node on this system, after PATH; a Windows place whose variable is not set is left out."""
+    environ = os.environ if environ is None else environ
+    if not (os.name == "nt" if windows is None else windows):
+        return [os.path.expanduser(p) for p in NODE_PLACES]
+    return [os.path.join(environ[var], *tail.split("/")) for var, tail in NODE_PLACES_WINDOWS if environ.get(var)]
+
+
+def _node_version(path):
+    try:
+        out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"v(\d+)\.(\d+)\.(\d+)", out)   # search, not match: a wrapper may print its own line first
+    return (tuple(int(n) for n in m.groups()), m.group(0)) if m else None
+
+
+def find_node():
+    """-> (path, None) of a node of NODE_MIN+ (PATH first, then the usual places, the newest of a place), or
+    (None, why): no node at all, or the newest found is too old, named with its version. Looks every time: node() keeps
+    the answer."""
+    seen, found = set(), []
+    candidates = [shutil.which("node")] + [p for pat in node_places() for p in sorted(glob.glob(pat), key=_version,
+                                                                                      reverse=True)]
+    for path in candidates:
+        if not path or path in seen or not os.access(path, os.X_OK):
+            continue
+        seen.add(path)
+        v = _node_version(path)
+        if not v:
+            continue
+        if v[0][0] >= NODE_MIN:
+            return path, None
+        found.append(v)
+    if not found:
+        return None, f"Node {NODE_MIN} or newer is needed for the page tests; no node found"
+    return None, f"Node {NODE_MIN} or newer is needed for the page tests; found {max(found)[1]}"
+
+
+@functools.lru_cache(maxsize=1)
+def node():
+    """find_node(), looked up once per process: a dozen test modules ask at import, and each look runs `node --version`."""
+    return find_node()
+
+
+def missing(chrome, node_why):
+    """Why the page tests in Chrome are skipped: what is missing, each with its own hint (the Chrome install line only when
+    Chrome is the one missing)."""
+    return "; ".join(why for why in (node_why, None if chrome else INSTALL) if why)

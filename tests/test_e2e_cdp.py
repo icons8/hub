@@ -5,14 +5,14 @@ import hashlib
 import http.server
 import json
 import os
-import shutil
 import subprocess
 import threading
 import unittest
 
+from modules.testchrome import chrome as testchrome
 from tests.waiting import seconds
 
-NODE = shutil.which("node")
+NODE, NODE_WHY = testchrome.node()   # Node 22+ (global WebSocket); an older one: skipped with the reason
 CDP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "e2e", "cdp.mjs")
 
 
@@ -66,7 +66,7 @@ def silent_tab(silent=lambda method, params: True, calls=None):
     return srv
 
 
-@unittest.skipUnless(NODE, "no node")
+@unittest.skipUnless(NODE, NODE_WHY or "no node")
 class SilentTab(unittest.TestCase):
     def helper(self, steps, calls=None, silent=None, **env):
         """The helper against a tab that answers no call (`silent`, `calls` — see silent_tab), with `env` over an

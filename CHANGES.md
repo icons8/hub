@@ -26,6 +26,12 @@ attaches to each session's next message only what it has not seen yet; the page 
 - iPhone app: a file downloaded from Files (the sheet over the hub's page) now opens the share sheet ("Save to Files",
   AirDrop, another app). Before, nothing appeared and the downloaded copy stayed in the app's storage. Comes with the
   next app build.
+- Tests: the page tests need Node 22 or newer (it has the global `WebSocket` and `navigator`). With an older Node first in
+  PATH, a dozen tests failed with "navigator is not defined" or "WebSocket is not defined". They now take a Node 22+ from
+  PATH or the usual places (nvm, fnm, Volta, Homebrew, `/usr/local/bin`; on Windows nvm-windows in `%NVM_HOME%` or
+  `%APPDATA%\nvm`, fnm, Volta and `%ProgramFiles%\nodejs`), and if there is none they are skipped with "Node 22 or newer
+  is needed for the page tests; found v20.19.2" (no node at all: "Node 22 or newer is needed for the page tests; no node
+  found"). The README demo and the phone app's shot tools take the same Node. No restart needed.
 
 ## 2026-12-15
 - The page in Chrome on Android: the keyboard no longer pushes the chat's header and the top of the feed off the screen.

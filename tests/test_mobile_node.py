@@ -3,17 +3,18 @@ vectors, the page probes, the device test's screen pixels, view tree and timed g
 each one is a test that runs `node --test <file>`, so tools/test.py runs them too."""
 import tests  # noqa: F401 — keep the machine's settings out
 from pathlib import Path
-import shutil
 import subprocess
 import unittest
 
+from modules.testchrome import chrome as testchrome
+
 ROOT = Path(__file__).resolve().parents[1]
-NODE = shutil.which("node")
+NODE, NODE_WHY = testchrome.node()   # Node 22+ (global navigator, WebSocket)
 FILES = sorted((ROOT / "mobile" / "test").glob("*.test.mjs"))
 EXPECTED = ("grabs", "hubcolor", "ink", "pair", "qrpick", "rows", "screen", "shell", "skip", "stateprobe", "views")
 
 
-@unittest.skipUnless(NODE, "Node is required for the phone app's checks")
+@unittest.skipUnless(NODE, NODE_WHY or "Node is required for the phone app's checks")
 class MobileNode(unittest.TestCase):
     def run_file(self, path):
         result = subprocess.run([NODE, "--test", str(path.relative_to(ROOT))], cwd=ROOT, capture_output=True, text=True,

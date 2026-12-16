@@ -4,15 +4,16 @@ value waits for the page's next turn in front), every change with X-Hub; and not
 a fake fetch and a manual clock."""
 import tests  # noqa: F401
 from pathlib import Path
-import shutil
 import subprocess
 import unittest
 
+from modules.testchrome import chrome as testchrome
+
 ROOT = Path(__file__).resolve().parents[1]
-NODE = shutil.which("node")
+NODE, NODE_WHY = testchrome.node()   # Node 22+ (global navigator, WebSocket)
 
 
-@unittest.skipUnless(NODE, "Node is required for the appdata fixture")
+@unittest.skipUnless(NODE, NODE_WHY or "Node is required for the appdata fixture")
 class AppData(unittest.TestCase):
     def js(self, body, agent="Mozilla/5.0 AgentsHub/1.0 (iOS) AgentsHubSwitch/1 AgentsHubCache/1 AgentsHubData/1"):
         prelude = r'''

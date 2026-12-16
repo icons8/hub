@@ -25,6 +25,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MOBILE = os.path.dirname(HERE)
 CORE = os.path.dirname(MOBILE)
 CDP = os.path.join(CORE, "tests", "e2e", "cdp.mjs")
+sys.path.insert(0, CORE)
+from modules.testchrome import chrome as testchrome  # noqa: E402
+
+
+def node():
+    """A Node 22+ for cdp.mjs (global WebSocket): PATH or the usual places; none: the reason and out."""
+    path, why = testchrome.node()
+    if not path:
+        raise SystemExit(why)
+    return path
 LINK = ("https://connect.example.test/pair#v=1&s=s1.example.test&r=abcdefghijklmnopqrstuvwxyz&k=" + "A" * 43
         + "&t=" + "b" * 22 + "&n=Maps%20hub")
 LEGACY = ("icons8-hub://pair?v=1&s=s1.example.test&r=abcdefghijklmnopqrstuvwxyz&k=" + "A" * 43 + "&t=" + "b" * 22)
@@ -57,7 +67,7 @@ class Stand:
         self.port, self.cdp = free_port(), free_port()
 
     def up(self):
-        subprocess.run(["node", os.path.join(MOBILE, "tools", "i18n.mjs")], check=True, capture_output=True)
+        subprocess.run([node(), os.path.join(MOBILE, "tools", "i18n.mjs")], check=True, capture_output=True)
         class Quiet(http.server.SimpleHTTPRequestHandler):
             def log_message(self, *a):
                 pass
@@ -90,7 +100,7 @@ class Stand:
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def steps(self, steps):
-        r = subprocess.run(["node", CDP, str(self.cdp), json.dumps(steps)], capture_output=True, text=True, timeout=120)
+        r = subprocess.run([node(), CDP, str(self.cdp), json.dumps(steps)], capture_output=True, text=True, timeout=120)
         if r.returncode:
             raise RuntimeError(r.stdout[-600:] + r.stderr[-300:])
         return json.loads(r.stdout)

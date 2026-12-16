@@ -4,12 +4,13 @@ rows.js (the detailed list), clean.js on stub nodes (voice recording keys, "Fini
 are Node test files in tests/clean/*.test.mjs; each one is a test here that runs `node --test <file>`."""
 import tests  # noqa: F401 — keep the machine's settings out
 from pathlib import Path
-import shutil
 import subprocess
 import unittest
 
+from modules.testchrome import chrome as testchrome
+
 ROOT = Path(__file__).resolve().parents[1]
-NODE = shutil.which("node")
+NODE, NODE_WHY = testchrome.node()   # Node 22+ (global navigator, WebSocket)
 FILES = sorted((ROOT / "tests" / "clean").glob("*.test.mjs"))
 EXPECTED = ("alert-contrast", "avatars", "board-hint", "code-blocks", "composer-notice", "composer-rec-overlap", "css-balance", "feed-rows",
             "filter-counts", "finish-sleep", "icons", "image-view", "limit-pause", "list-look", "markdown-tilde", "message-actions", "model-button", "nav-menus", "phone-header",
@@ -17,7 +18,7 @@ EXPECTED = ("alert-contrast", "avatars", "board-hint", "code-blocks", "composer-
             "settings-toggles", "status-row", "typing-perf", "usage-bars", "voice-keys")
 
 
-@unittest.skipUnless(NODE, "Node is required for the Clean theme's checks")
+@unittest.skipUnless(NODE, NODE_WHY or "Node is required for the Clean theme's checks")
 class CleanTheme(unittest.TestCase):
     def run_file(self, path):
         result = subprocess.run([NODE, "--test", str(path.relative_to(ROOT))], cwd=ROOT, capture_output=True, text=True,

@@ -27,7 +27,8 @@ from tests.fakes import cut
 CHROME = testchrome.find()   # HUB_TEST_CHROME, else headless-shell / Chrome for Testing, else the system Chrome (with its
 # own profile; never on macOS); none: tests skipped
 CDP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "e2e", "cdp.mjs")
-READY = bool(CHROME) and shutil.which("node")
+NODE, NODE_WHY = testchrome.node()   # Node 22+ (global WebSocket, navigator); an older one: skipped with the reason
+READY = bool(CHROME) and bool(NODE)
 # the Plugins page keeps its long lists (the catalog, the Claude and Codex plugins, the marketplaces, the rest of the installed)
 # behind rows that open in place: a page step that reads the text opens them first
 OPEN_JS = "document.querySelectorAll('main details.plugin-fold').forEach((d) => { d.open = true; })"
@@ -59,7 +60,7 @@ def free_port():
         return s.getsockname()[1]
 
 
-@unittest.skipUnless(READY, f"node is needed; {testchrome.INSTALL}")
+@unittest.skipUnless(READY, testchrome.missing(CHROME, NODE_WHY))
 def inherited_test(test):
     """The test is written in a base class, not in the class that runs it: one of test_web.WebTest (it runs there, on the
     bare server) or of PageInChrome run under a subclass of it (it runs in PageInChrome; load_tests never ran it in a subclass,
@@ -134,7 +135,7 @@ class PageInChrome(test_web.WebTest):
     def page(self, *steps):
         if self.zone:   # its step goes first and is not among the results: the steps keep their numbers
             steps = ({"tz": self.zone}, *steps)
-        r = subprocess.run(["node", CDP, str(self.cdp), json.dumps(list(steps))], capture_output=True, text=True,
+        r = subprocess.run([NODE, CDP, str(self.cdp), json.dumps(list(steps))], capture_output=True, text=True,
                            encoding="utf-8", **waiting.steps_helper())   # node writes UTF-8; Windows' default code page garbles the page's text
         self.assertEqual(r.returncode, 0, f"step failed: {r.stdout}\nscreen:\n{r.stderr[:1500]}")
         got = json.loads(r.stdout)

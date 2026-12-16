@@ -3,15 +3,16 @@ sent draft is removed at once, two tabs do not wipe each other and take each oth
 storage and a manual clock."""
 import tests  # noqa: F401
 from pathlib import Path
-import shutil
 import subprocess
 import unittest
 
+from modules.testchrome import chrome as testchrome
+
 ROOT = Path(__file__).resolve().parents[1]
-NODE = shutil.which("node")
+NODE, NODE_WHY = testchrome.node()   # Node 22+ (global navigator, WebSocket)
 
 
-@unittest.skipUnless(NODE, "Node is required for the drafts fixture")
+@unittest.skipUnless(NODE, NODE_WHY or "Node is required for the drafts fixture")
 class KeptDrafts(unittest.TestCase):
     def js(self, body):
         prelude = r'''
