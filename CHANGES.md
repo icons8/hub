@@ -15,6 +15,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   ones already shown. On Linux and Windows picture tiles now come as small copies made by the ffmpeg voice already
   uses (four times less to load on a phone); without ffmpeg the pictures come whole, as before. Reload the page;
   the rest needs `hub restart web`
+- The app's hub check with a problem no longer puts a red band over every screen. It is a card in Settings → About the
+  hub, with "Check again" and the way to fix it, and a red count beside "About the hub" in the side column. Problems that
+  hold the hub (Claude Code missing, not signed in) stay in the band. Reload the page, no restart needed.
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while

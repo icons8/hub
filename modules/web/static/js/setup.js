@@ -82,6 +82,12 @@ const otherLang = (doc) => !!doc?.job?.lang && doc.job.lang !== lang;
 // not shown: a check of another language while this page's is being asked (a page of another language next to this
 // one may ask it back: after LANG_WAIT it is shown as it is)
 const hiddenCheck = (doc) => otherLang(doc) && (!langAsked || Date.now() - langAsked < LANG_WAIT);
+// a hub check that failed: one more for the red count beside «About the hub», where its card is (a check of another
+// language waits for its run in this page's, as before)
+export function checkWarn() {
+  const doc = item("doctor");
+  return doc && doc.state === "fail" && !hiddenCheck(doc) ? 1 : 0;
+}
 
 async function run(step) {
   pressedUntil = Date.now() + 15000;
@@ -264,7 +270,8 @@ export function appBand(status, snap) {
   if (c && c.state !== "ok") return forGit(claudeBand(c, waits, !!s.steps_running));
   if (l && !["ok", "unknown", "wait"].includes(l.state)) return forGit(loginBand(l));
   if (!appOn()) return null;   // a hub from git: the band is for what holds the hub; the rest is in "About the hub"
-  // 2. a failure: the update's, the agents' browser, the hub check
+  // 2. a failure: the update's, the agents' browser. A hub check with remarks is not here: it is a card in Settings → About
+  // the hub with the red count beside the section (checkWarn), not a band over every screen
   if (check.layer && ["broken", "bad-archive"].includes(check.result))
     return { kind: "update_failed", level: "fail", text: t("web.setup.app_update_broken", { version: check.version || "?" }),
       why: check.error || "", acts: [{ label: t("web.setup.again"), update: true, primary: true }] };
@@ -281,10 +288,6 @@ export function appBand(status, snap) {
       { label: t("web.setup.later"), hide: libs }] };
   if (ch && ch.state === "failed" && !ch.system) return { kind: "chrome_failed", level: "fail", text: t("web.setup.app_chrome_failed"),
     why: reason(ch.job), acts: [{ label: t("web.setup.again"), run: "chrome", primary: true }] };
-  const d = items.doctor, bad = (d?.rows || []).find((r) => r[0] === "fail");
-  if (d && d.state === "fail" && !hiddenCheck(d)) return { kind: "doctor", level: "fail",
-    text: bad ? t("web.setup.app_doctor_bad", { what: bad[1] }) : t("web.setup.app_doctor_failed"), why: bad?.[2] || reason(d.job),
-    acts: [{ label: t("web.setup.again"), run: "doctor", primary: true }, { label: t("web.setup.app_more"), about: true }] };
   // 3. progress: the layer's download, the restart it waits for, the agents' browser
   const u = s?.update;
   if (u) {
@@ -387,7 +390,6 @@ function act(a) {
   b.addEventListener("click", () => {
     if (a.retry) return connect();
     if (a.run) return a.open ? runOpening(a.run) : run(a.run);
-    if (a.about) return dispatchEvent(new CustomEvent("hub-open-settings", { detail: "about", cancelable: true }));
     if (a.post) {
       const kind = setupBar.dataset.kind;
       mine.band = { busy: true, kind };

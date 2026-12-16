@@ -16,7 +16,7 @@ import { modulesSection } from "./modules.js";
 import { pluginsSection, pluginsWarn } from "./plugins.js";
 import { accountsSection } from "./accounts.js";
 import { secretsSection, refreshSecrets, secretsWarn } from "./secrets.js";
-import { appSetupSection, setupOn } from "./setup.js";
+import { appSetupSection, checkWarn, setupOn } from "./setup.js";
 import { codexSection } from "./codex.js";
 import { engineRows, enginesSection, refreshEngines } from "./engines.js";
 // Claude Code is on (a hub with Codex too has both sign-ins); a server without snap.engines — as a hub entirely on Codex
@@ -38,7 +38,8 @@ let pendingTabFocus = null;   // the focused tab — across several re-renders u
 const builtinTabs = () => [
   // no «Setup» tab: what is not set up yet (modules/setup) is a card on top of "About" — a page server without it (older,
   // before its restart) has none
-  { id: "about", title: t("web.settings.tab.about"), make: () => (setupOn() ? withSetup(aboutSection()) : aboutSection()), warn: aboutWarn },
+  { id: "about", title: t("web.settings.tab.about"), make: () => (setupOn() ? withSetup(aboutSection()) : aboutSection()),
+    warn: () => aboutWarn() + (setupOn() ? checkWarn() : 0) },   // a failed hub check counts here, not as a band on top
   { id: "general", title: t("web.settings.tab.main"), make: generalSection, keep: true, refresh: refreshGeneral },   // right after "About"
   // «Accounts»: which engines run the sessions and the main one (spec d3155086 §3.2), each engine's sign-in and its pool of
   // accounts under its row — always here, in every build (a build without the pools has the engines' rows alone)

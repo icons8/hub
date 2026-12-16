@@ -455,24 +455,37 @@ class PageInChrome(test_web.WebTest):
                             update={"version": "1.9.4", "phase": "download", "done": 6_000_000, "total": 11_000_000})
         self.assertEqual((got[0]["kind"], got[0]["level"], got[0]["why"]), ("chrome_failed", "fail", "no room"), got[0])
         self.assertEqual(self.ran, ["chrome"])
-        doctor = {"id": "doctor", "state": "fail", "rows": [["ok", "hubd", ""], ["fail", "the page", "no answer"]], "job": None}
-        band = self.app_band(doctor=doctor)[0]
-        self.assertEqual((band["kind"], band["why"], len(band["buttons"])), ("doctor", "no answer", 2), band)
-        self.assertIn("the page", band["text"])
 
-    def test_the_app_band_asks_the_check_again_in_its_own_language(self):
-        # a fresh hub checked itself in the machine's language: its rows are another's words — the band does not show
-        # them and the page asks the check again in its own (owner 2026-11-19)
+    # Settings → About the hub, its card of the check and the red count beside the section in the side column
+    ABOUT_CHECK = [{"eval": "location.hash = '#/settings', 1"},
+                   {"until": "!!document.querySelector('[data-settings-tab=about]')", "ms": 10000}, {"sleep": 500},
+                   {"eval": "[document.querySelector('[data-settings-tab=about] .setnav-warn')?.textContent || '',"
+                            " !!document.querySelector('.app-setup .su-item[data-id=doctor]')]"}]
+
+    def test_a_failed_hub_check_is_said_in_about_not_in_a_band(self):
+        # the band stood 56–96 px over every screen for a check whose remedy is in Settings; the check with remarks is a
+        # card in «About the hub», and the section has the red count beside it
+        doctor = {"id": "doctor", "state": "fail", "rows": [["ok", "hubd", ""], ["fail", "the page", "no answer"]], "job": None}
+        got = self.app_band(*self.ABOUT_CHECK, doctor=doctor)
+        self.assertIsNone(got[0], got[0])
+        self.assertTrue(got[2]["until"], got)
+        self.assertEqual(got[4]["eval"], ["1", True], got)
+
+    def test_the_check_is_asked_again_in_its_own_language(self):
+        # a fresh hub checked itself in the machine's language: its rows are another's words — they are not counted and
+        # the page asks the check again in its own (owner 2026-11-19)
         rows = [["ok", "hubd", ""], ["fail", "Claude-Anmeldung", "nicht angemeldet"]]
         other = {"id": "doctor", "state": "fail", "rows": rows, "stale": False, "job": {"state": "done", "lang": "de"}}
-        band = self.app_band(doctor=other)[0]
-        self.assertIsNone(band)
-        self.assertEqual(self.ran, ["doctor"])
+        got = self.app_band(*self.ABOUT_CHECK, doctor=other)
+        self.assertIsNone(got[0])
+        self.assertEqual(got[4]["eval"][0], "", got)
+        self.assertEqual(self.ran[0], "doctor")
         mine = {**other, "rows": [["ok", "hubd", ""], ["fail", "Claude sign-in", "not signed in"]],
                 "job": {"state": "done", "lang": "en"}}
-        band = self.app_band(doctor=mine)[0]
-        self.assertEqual((band["kind"], band["why"]), ("doctor", "not signed in"), band)
-        self.assertEqual(self.ran, [])
+        got = self.app_band(*self.ABOUT_CHECK, doctor=mine)
+        self.assertIsNone(got[0])
+        self.assertEqual(got[4]["eval"][0], "1", got)
+        self.assertNotIn("doctor", self.ran)
 
     def test_the_sign_in_by_code_clears_the_red_check_without_a_reload(self):
         # the first sign-in timed out and the hub check made then said "not signed in"; the person signs in again with
