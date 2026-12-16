@@ -60,6 +60,7 @@ class Supervised(unittest.TestCase):
         self.sup.launch = lambda *a: self.launched.append(a)
         self.sup.running = lambda profile: None
         self.sup.listed = lambda: []
+        self.sup.disk_version = lambda cfg, b=None: None         # not the Chrome installed on this machine: a newer one restarts it
 
     def test_a_local_browser_whose_port_another_program_answers_is_down_with_the_reason_and_not_started(self):
         for start in ("always", "demand", "login"):

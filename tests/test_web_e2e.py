@@ -12412,7 +12412,11 @@ class PageInChrome(test_web.WebTest):
         self.assertFalse(still, got)
         self.assertEqual(where, "#/s/a", got)
         # a run() that opens another chat: the page stays there, the menu's step is not given back over it
-        got = self.page(*self.PHONE, {"eval": "window.__ran = null; window.__nav = true; 1"},
+        # (the row above was cloned by hand: a clone has no entry the feed keeps for its rows (feed.js messageOf), the feed
+        # itself builds a row anew with it; a fresh page gives the feed's own rows)
+        got = self.page(*self.PHONE, {"go": "about:blank"}, {"go": url, "init": self.APP}, {"wait": "Report ready"},
+                        {"until": "window.__ready === true", "ms": 8000},
+                        {"eval": "window.__ran = null; window.__nav = true; 1"},
                         {"press": ".feed .row.out .md", "ms": 650}, {"until": "!!document.querySelector('.msg-menu.on')", "ms": 3000},
                         {"eval": tap}, {"until": "!!window.__ran && location.hash === '#/s/b'", "ms": 3000}, {"sleep": 500},
                         {"eval": "[!!document.querySelector('.msg-menu.on'), location.hash, (history.state || {}).hubMsgMenu || null]"})
