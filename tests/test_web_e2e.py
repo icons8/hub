@@ -18517,7 +18517,8 @@ class PageInChrome(test_web.WebTest):
             {"id": "schedule", "title": "Schedule", "icon": "clock", "order": 1, "owner": None},
         ])
         row = next(v for v in got if v["id"] == "registry")
-        self.assertEqual(row, {"id": "registry", "title": "Registry", "icon": "/ext/registry/mark.svg",
+        self.assertRegex(row["icon"], r"^/ext/registry/~[0-9a-f]{12}/mark\.svg$")
+        self.assertEqual(row, {"id": "registry", "title": "Registry", "icon": row["icon"],
                                "order": got.index(row), "owner": "registry"})
         self.assertTrue(any(v["id"] == "flow" for v in got))
         self.assertTrue(all(set(v) == {"id", "title", "icon", "order", "owner"} for v in got))
@@ -18879,7 +18880,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[!!document.querySelector('.ext-view.full .flow canvas'), window.__flowRec.running(), "
                                  "document.querySelector('canvas').getBoundingClientRect().height > 300]"},
                         {"eval": "[...document.querySelectorAll('#nav-extra .nm')].map(n => n.textContent)"},
-                        {"eval": "!!document.querySelector('link[href=\"/ext/flow/flow.css\"]')"},
+                        {"eval": "!!document.querySelector('link[href^=\"/ext/flow/\"][href$=\"/flow.css\"]')"},
                         {"hash": "#/s/a"}, {"sleep": 300}, {"eval": "window.__flowRec.running()"},
                         {"hash": "#/flow"}, {"sleep": 500}, {"eval": "window.__flowRec.running()"},
                         {"errors": 1500})

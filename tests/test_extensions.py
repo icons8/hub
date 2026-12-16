@@ -49,16 +49,46 @@ class Web(unittest.TestCase):
         h = self.helper
         h.seed()
         snap = json.loads(h.req("GET", "/api/snapshot")[1])
+        bases = {e["name"]: e.pop("base") for e in snap["extensions"]}
         self.assertEqual(snap["extensions"], [{"name": "flow", "main": "main.js", "css": ["flow.css"]},   # bundled Flow and Usage
                                               {"name": "usage", "main": "main.js"},
                                               {"name": "hello", "main": "web/main.js"},
                                               {"name": "alice:hello", "main": "web/main.js"}])
+        for name, base in bases.items():
+            self.assertRegex(base, rf"^/ext/{name}/~[0-9a-f]{{12}}/$")
+        self.assertEqual(bases["hello"].split("/")[3], bases["alice:hello"].split("/")[3])   # the same folder, the same tag
+        code, js = h.req("GET", bases["hello"] + "web/main.js")
+        self.assertEqual((code, b"addView" in js), (200, True))
         self.assertEqual(h.req("GET", "/ext/alice:hello/web/main.js")[0], 200)
         code, js = h.req("GET", "/ext/hello/web/main.js")
         self.assertEqual(code, 200)
         self.assertIn(b"addView", js)
-        for bad in ("/ext/hello/../../core/reducer.py", "/ext/hello/main.py", "/ext/nobody/web/main.js"):
+        for bad in ("/ext/hello/../../core/reducer.py", "/ext/hello/main.py", "/ext/nobody/web/main.js",
+                    bases["hello"] + "../../../core/reducer.py", bases["hello"] + "main.py", "/ext/hello/~zz/web/main.js"):
             self.assertEqual(h.req("GET", bad)[0], 404, bad)
+
+    def test_a_changed_plugin_file_gets_a_new_address(self):
+        # Safari runs a plugin's module from its cache after a reload whatever Cache-Control says: only a new address
+        # makes it fetch the updated code
+        from modules.web import extver
+        tmp = os.path.join(os.environ["HUB_STATE_DIR"], "plug")
+        shutil.copytree(EXAMPLE, tmp)
+        cfg = os.environ["HUB_CONFIG"]
+        with open(cfg, "w") as f:
+            json.dump({"dev": {"enabled": False}, "update": {"enabled": False},
+                       "extensions": {"hello": {"path": tmp, "web": "web/main.js"}}}, f)
+        base = lambda: next(e["base"] for e in json.loads(self.helper.req("GET", "/api/snapshot")[1])["extensions"]
+                            if e["name"] == "hello")
+        first = base()
+        extver._seen.clear()
+        self.assertEqual(base(), first)
+        with open(os.path.join(tmp, "web", "main.js"), "a") as f:
+            f.write("\n// v2\n")
+        extver._seen.clear()
+        second = base()
+        self.assertNotEqual(second, first)
+        code, js = self.helper.req("GET", second + "web/main.js")
+        self.assertEqual((code, js.endswith(b"// v2\n")), (200, True))
 
     def test_hub_up_runs_extension_processes(self):
         import importlib.machinery

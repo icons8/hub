@@ -34,7 +34,7 @@ from modules.scheduler.clock import read_status  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
-from modules.web import pagecache, preload, refusallog, stream_feed  # noqa: E402
+from modules.web import extver, pagecache, preload, refusallog, stream_feed  # noqa: E402
 from modules.web import stream_delta  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
 
@@ -2027,7 +2027,7 @@ class Web:
                 "context_limit": parking.compact_min(parking.compact_section(cfg).get("min_tokens")) or parking.COMPACT_MIN_TOKENS,
                 # an agent's own threshold (compact_idle.min_tokens_for): its bar counts toward it
                 **({"context_limit_for": own} if (own := parking.min_tokens_for(parking.compact_section(cfg))) else {}),
-                "extensions": [{"name": e["name"], "main": e["main"], **({"css": e["css"]} if e["css"] else {})}
+                "extensions": [{"name": e["name"], "base": e["base"], "main": e["main"], **({"css": e["css"]} if e["css"] else {})}
                                for e in self.extensions() if e["main"]] + plugins,
                 "plugins": self.plugins(lang), "plugin_api": PLUGIN_API, **self.accounts(), **self.codex_view(cfg),
                 "settings": self.settings_view(cfg, lang),
@@ -3140,7 +3140,7 @@ class Web:
                 continue
             if (ext.get("web") or ext.get("themes")) and os.path.isdir(path) and re.fullmatch(EXT_NAME, name):
                 # css: only with a page module (a plugin of themes alone changes the look only while its theme is chosen)
-                out.append({"name": name, "dir": path, "main": ext.get("web"), "css": pluginstyle.css_files(ext.get("css")) if ext.get("web") else []})
+                out.append({"name": name, "dir": path, "base": extver.base(name, path), "main": ext.get("web"), "css": pluginstyle.css_files(ext.get("css")) if ext.get("web") else []})
         return out
 
     def ext_style_links(self):
@@ -3150,7 +3150,7 @@ class Web:
         sheet a second time."""
         import html
         q = lambda x: html.escape(x, quote=True)  # noqa: E731 — the values are already vetted (EXT_NAME, pluginstyle.css_files)
-        sheets = [(e["name"], f"/ext/{e['name']}/{f}") for e in self.extensions() if e["main"] for f in e["css"]]
+        sheets = [(e["name"], f"{e['base']}{f}") for e in self.extensions() if e["main"] for f in e["css"]]
         return "".join(f'<link rel="stylesheet" href="{q(href)}" data-plugin="{q(name)}">\n'
                        for name, href in sheets + modstate.web_styles(self.state_dir))
 
@@ -3603,7 +3603,7 @@ class Web:
                 if self.path.startswith("/ext/"):  # page extension files (EXTENDING.md)
                     parts = urlsplit(self.path).path.split("/", 3)   # urlsplit: a ";" stays in the file name
                     ext = next((e for e in web.extensions() if len(parts) == 4 and e["name"] == parts[2]), None)
-                    rel = unquote(parts[3]) if ext else ""   # "my clip.mp4" comes as my%20clip.mp4
+                    rel = extver.strip(unquote(parts[3])) if ext else ""   # "my clip.mp4" comes as my%20clip.mp4
                     real = os.path.realpath(os.path.join(ext["dir"], rel)) if ext and "\0" not in rel else ""
                     if not real or not real.startswith(os.path.realpath(ext["dir"]) + os.sep) or not os.path.isfile(real):
                         return self.send(404, self.err(self.t("web.srv.err_no_ext_file")))

@@ -298,7 +298,7 @@ class ModulePluginsEarly(PageInChrome):
         # registers; "broken" between them fails on import and costs only itself
         code = {
             "a": "await new Promise((r) => { const t = setInterval(() => { if (performance.getEntriesByType('resource')"
-                 ".some((x) => x.name.endsWith('/ext/b/main.js'))) { clearInterval(t); r(); } }, 20); });\n",
+                 ".some((x) => /\\/ext\\/b\\/(~[0-9a-f]+\\/)?main\\.js$/.test(x.name))) { clearInterval(t); r(); } }, 20); });\n",
             "broken": "throw new Error('broken on import');\n",
             "b": "",
         }

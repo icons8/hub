@@ -365,7 +365,7 @@ class NoModules(unittest.TestCase):
         snap = web.with_clock(r.snapshot())
         self.assertFalse({"mods", "mod_versions"} & set(snap))
         self.assertEqual(snap["features"], ["upload.raw", *POOL, "send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "page.password", "file.thumb", "file.poster"])
-        self.assertFalse([e for e in snap["extensions"] if e.get("base")])
+        self.assertFalse([e for e in snap["extensions"] if e.get("base", "").startswith("/mod/")])
 
 
 class Snapshot(unittest.TestCase):

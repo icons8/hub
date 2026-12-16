@@ -2026,7 +2026,9 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   error?}]}` (`error` — why that account was not measured, in the page language); 404 — not in the pool; 409 `{error}` — the
   sign-in module refused or cannot measure, another reading is running, or there is nothing to measure.
 - A client learns about page plugin sections the same way the page does: the snapshot's `extensions` and their
-  `/ext/<name>/<main>` (for a core module's plugin, `base` + `main`, API 1.21).
+  `base` + `main` (`/ext/<name>/~<tag>/` for a plugin folder: the tag changes with the folder's files, so a browser that
+  keeps a module in its cache after a reload still fetches the updated code; a core module's plugin, API 1.21). The plain
+  `/ext/<name>/<main>` is served as before.
 - Core modules (API 1.21): while at least one is loaded, the snapshot has `mods`, their state `{module: {key: {value, rev}}}`,
   `mod_versions` is `{module: version}`, and `modules` is in `features`; without modules these keys are absent ("Core modules:
   own state and a page plugin").

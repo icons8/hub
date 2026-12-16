@@ -31,7 +31,10 @@ class Bundled(unittest.TestCase):
         self.env.stop()
 
     def snap(self):
-        return json.loads(self.h.req("GET", "/api/snapshot")[1])
+        snap = json.loads(self.h.req("GET", "/api/snapshot")[1])
+        for e in snap.get("extensions") or []:   # the folder's tag in the address is tested in test_extensions
+            self.assertRegex(e.pop("base"), rf"^/ext/{e['name']}/~[0-9a-f]{{12}}/$")
+        return snap
 
     def test_flow_ships_as_a_valid_plugin_of_api_1_1(self):
         with open(os.path.join(server.BUNDLED, "flow", "hub-plugin.json")) as f:
