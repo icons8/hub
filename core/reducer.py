@@ -1533,8 +1533,9 @@ def _session_upkeep(st, ev, kind, data, actions, ctx):
         sess = st["sessions"].get(ev.get("entity"))
         if not sess or not sess.get("worktree"):
             raise Rejected(T("core.reducer.no_worktree", "no working copy"))
-        sess["worktree"].update(cleaned=True, cleanup=data.get("why"))
-        if not data.get("ok"):  # the work stayed on disk; the hub should know where (why_l10n: in the owner's language)
+        # kept: looked at again later (executors.kept_due); the hub hears of the work left on disk once (why_l10n: in
+        # the hub's language)
+        if executors.worktree_result(sess["worktree"], data.get("ok"), data.get("why"), ev["ts"]):
             ctx["notify"](ev, T("core.msg.worktree_kept", "The working copy of the removed session {name} is kept: {why}.")
                           .format(name=sess["name"], why=coretext.got(data, "why")))
         return

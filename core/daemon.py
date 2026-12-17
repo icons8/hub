@@ -22,7 +22,7 @@ import platforms
 from core import admit, appwatch, askexpired, board, budget, busd, busstate, catalog, codexslot, configwatch, coretext, corewrite, cutout, delegations, engines, executors, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, specmode, spool, \
     statemark, system, taskrec, workspace, zones
-from core import archivepass, machines, ownclaude, questions, runjobs
+from core import archivepass, keptcopies, machines, ownclaude, questions, runjobs
 from core.machines import LIVE
 # getattr: a process of v1.4.0 (the stats report, the watchdog) may import this file during the update's self-check with
 # its own core.machines in memory, without SLEEP (tests/test_old_page_server)
@@ -2511,7 +2511,7 @@ class Hub:
             return
         self.cleaning = {}
         todo = []
-        waiting = executors.worktrees_to_clean(self.state)
+        waiting = keptcopies.waiting(self)   # a kept copy again after executors.KEPT_RETRY
         now = self.mono()
         self.clean_retry = {p: v for p, v in self.clean_retry.items() if any(s["worktree"]["path"] == p for s in waiting)}
         for sess in waiting:

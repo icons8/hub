@@ -778,10 +778,41 @@ def _asks(st, s, now):
     return bool(owner.open_asks(s, now) or askexpired.holds(s, now, st["delegations"]))
 
 
-def worktrees_to_clean(st):
-    """Removed sessions whose working copy is still on disk — to clean up (hubd, hosts/worktree.remove)."""
+def worktrees_to_clean(st, now=None):
+    """Removed sessions whose working copy is still on disk — to clean up (hubd, hosts/worktree.remove). A copy the
+    cleanup kept (worktree.kept) is in again once kept_due at `now`; without `now` — only the ones never looked at."""
     return [s for s in st["sessions"].values() if s["state"] == "removed" and (s.get("worktree") or {}).get("path")
-            and not s["worktree"].get("cleaned")]
+            and not s["worktree"].get("cleaned")
+            and (kept_due(s["worktree"], now) if now is not None else not s["worktree"].get("kept"))]
+
+
+def kept_due(wt, now):
+    """A removed session's copy the cleanup kept is due for another look: KEPT_RETRY after the last look that kept it
+    (worktree.kept: its time — the event's — and how many looks in a row kept it). A copy never kept is due."""
+    kept = wt.get("kept")
+    at = kept.get("at") if isinstance(kept, dict) else None
+    if not isinstance(at, (int, float)) or isinstance(at, bool):
+        return True
+    tries = kept.get("tries")
+    return now - at >= retry_after(tries if isinstance(tries, int) else 1, KEPT_RETRY)
+
+
+def worktree_result(wt, ok, why, ts):
+    """A cleanup result (session.worktree_removed) into the copy's record. Removed: cleaned, done with. Kept (a
+    successor works in it, uncommitted work, another hub's): not done with — the time of this look and the count of
+    looks that kept it (kept_due), the copy goes on a later look once it is no longer needed.
+    -> whether the hub is told: only on the first keep, not on every look (an older core's cleaned mark on a kept copy
+    was told back then)."""
+    first = not (wt.get("kept") or wt.get("cleaned"))
+    wt["cleanup"] = why
+    if ok:
+        wt.pop("kept", None)
+        wt["cleaned"] = True
+        return False
+    tries = wt["kept"].get("tries") if isinstance(wt.get("kept"), dict) else None
+    wt.pop("cleaned", None)
+    wt["kept"] = {"at": ts, "tries": (tries if isinstance(tries, int) else 0) + 1}
+    return first
 
 
 def handed_in(st, name, s, now):
@@ -813,11 +844,14 @@ DROP_BATCH = 5   # copies dropped per background pass: a wake of one of them wai
 # s: a copy kept for a passing reason (a program works in it, git failed) is looked at again after the first, then twice
 # as long each time, at most the second apart
 DROP_RETRY = (600, 6 * 3600)
+# s: a removed session's copy the cleanup kept (worktrees_to_clean, kept_due) is looked at again after the first, then
+# twice as long each time, at most the second apart: a copy that stays kept for good costs a fact a day, not one a tick
+KEPT_RETRY = (3600, 24 * 3600)
 
 
-def retry_after(tries):
-    """How long after its `tries`-th passing refusal a kept copy is looked at again (DROP_RETRY)."""
-    first, most = DROP_RETRY
+def retry_after(tries, steps=DROP_RETRY):
+    """How long after its `tries`-th passing refusal a kept copy is looked at again (DROP_RETRY, or the steps given)."""
+    first, most = steps
     return min(first * 2 ** min(max(tries, 1) - 1, 30), most)
 
 

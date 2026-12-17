@@ -303,11 +303,11 @@ class CleaningDoesNotHoldTheTick(unittest.TestCase):
             for _ in range(60):
                 self.tick(h)
                 self.clock[0] += 61
-                if h.state["sessions"]["x"]["worktree"].get("cleaned"):
+                if h.state["sessions"]["x"]["worktree"].get("kept"):
                     break
         self.assertEqual(len(calls), 30)
         wt = h.state["sessions"]["x"]["worktree"]
-        self.assertTrue(wt.get("cleaned"))
+        self.assertFalse(wt.get("cleaned"))   # kept: looked at again later (tests/test_kept_copies.py)
         self.assertIn("the root is locked", wt.get("cleanup"))
 
     def test_a_slow_worktree_add_runs_aside_and_the_executor_is_raised_on_a_later_tick(self):

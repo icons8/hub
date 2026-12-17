@@ -15,6 +15,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   ones already shown. On Linux and Windows picture tiles now come as small copies made by the ffmpeg voice already
   uses (four times less to load on a phone); without ffmpeg the pictures come whole, as before. Reload the page;
   the rest needs `hub restart web`
+- The working copy of a removed executor that the hub kept (a session started with `--here` still worked in it, or it
+  held uncommitted changes) no longer stays on disk for good. The hub looks at it again an hour later, then less and
+  less often, at most once a day, and removes it once nobody works in it and its work is committed — with the same
+  checks as before, so no work is lost. Copies kept by an earlier version are looked at again too: the first hour
+  after the update frees the disk they held. The hub hears about a kept copy once, as before, not on every look.
+  Needs `hub restart`
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while
