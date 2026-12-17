@@ -3,7 +3,7 @@ anyone else's: the shell guard and `hub` itself let this one command through, th
 import tests  # noqa: F401 — keep the machine's settings out
 import unittest
 
-from core import liaison, reducer
+from core import busstate, liaison, reducer
 from hooks import liaison_guard
 
 CORE = {"channel": "core", "owner": False}
@@ -58,14 +58,14 @@ class Core(unittest.TestCase):
         for n in ("liaison", "api"):
             self.ev("turn.started", n, marker=None)
 
-    def ev(self, type, entity=None, **data):
+    def ev(self, type, entity=None, at=None, **data):
         self.seq += 1
-        self.st, _, why = reducer.reduce(self.st, {"seq": self.seq, "ts": 1000 + self.seq, "type": type,
+        self.st, _, why = reducer.reduce(self.st, {"seq": self.seq, "ts": at or 1000 + self.seq, "type": type,
                                                    "entity": entity, "data": data})
         return why
 
-    def ask(self, name, rid):
-        self.ev("permission.requested", name, request_id=rid, tool="AskUserQuestion", interactive=True, input=Q)
+    def ask(self, name, rid, at=None):
+        self.ev("permission.requested", name, at=at, request_id=rid, tool="AskUserQuestion", interactive=True, input=Q)
         return self.st["sessions"][name]["asks"][-1]["id"]
 
     def test_the_liaison_withdraws_its_own_card_but_not_a_sessions(self):
@@ -85,6 +85,25 @@ class Core(unittest.TestCase):
         self.assertIsNotNone(self.ev("question.withdrawn", "liaison", id=cid, why="x", **by("liaison")))
         self.assertEqual([a["id"] for a in self.st["sessions"]["liaison"]["asks"]], [cid])
         self.assertIsNone(self.ev("question.withdrawn", "liaison", id=cid, why="x", **OWNER))   # the owner may
+
+    def test_a_withdrawn_form_gives_its_item_back_to_the_liaison_from_the_withdrawal(self):
+        # the form held an incoming item (asked): once it is gone the item's 30 minutes count from the withdrawal, not
+        # from the old question — else a form older than 30 minutes makes it "not handled" at once
+        cid = self.ask("liaison", "r1", at=10000)
+        busstate._bus(self.st)["inbox"]["b1"] = {"contact": "c", "outcome": None, "ts": 9990,
+                                         "asked": {"rid": "r1", "ts": 10000, "qid": cid}}
+        self.assertIsNone(busstate._clock(self.st, busstate._bus(self.st)["inbox"]["b1"], 10000 + 40 * 60))   # open: not counted
+        later = 10000 + 40 * 60
+        self.assertIsNone(self.ev("question.withdrawn", "liaison", at=later, id=cid, why="replaced", **by("liaison")))
+        item = busstate._bus(self.st)["inbox"]["b1"]   # the reducer copies the state
+        self.assertEqual(busstate._clock(self.st, item, later + 60), later)
+        self.assertNotIn("asked", item)
+
+    def test_a_form_of_another_session_withdrawn_leaves_the_items_alone(self):
+        cid = self.ask("api", "r2", at=10000)
+        busstate._bus(self.st)["inbox"]["b2"] = {"contact": "c", "outcome": None, "ts": 9990, "asked": {"rid": "r2", "ts": 10000}}
+        self.assertIsNone(self.ev("question.withdrawn", "api", at=20000, id=cid, why="x", **OWNER))
+        self.assertEqual(busstate._bus(self.st)["inbox"]["b2"]["asked"]["rid"], "r2")
 
 
 if __name__ == "__main__":
