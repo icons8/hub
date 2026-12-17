@@ -7651,6 +7651,7 @@
  "web.setup.doctor_open": "打开“{section}”",
  "web.setup.doctor_running": "正在检查 Hub…",
  "web.setup.doctor_todo": "尚未运行检查",
+ "web.setup.doctor_unfinished": "检查未完成",
  "web.setup.gone": "此步骤被中断（Hub 重启了？）— 请重试",
  "web.setup.later": "稍后",
  "web.setup.login_bad_code": "代码无效 — 请重新开始登录，并完整粘贴新代码",

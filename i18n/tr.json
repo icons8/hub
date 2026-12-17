@@ -7769,6 +7769,7 @@
  "web.setup.doctor_open": "“{section}” bölümünü aç",
  "web.setup.doctor_running": "Hub kontrol ediliyor…",
  "web.setup.doctor_todo": "Kontrol henüz çalıştırılmadı",
+ "web.setup.doctor_unfinished": "Kontrol tamamlanmadı",
  "web.setup.gone": "Adım yarıda kesildi (hub yeniden mi başladı?) — tekrar deneyin",
  "web.setup.later": "Sonra",
  "web.setup.login_bad_code": "Kod çalışmadı — girişi yeniden başlatın ve yeni kodu eksiksiz yapıştırın",

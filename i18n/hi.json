@@ -7769,6 +7769,7 @@
  "web.setup.doctor_open": "“{section}” खोलें",
  "web.setup.doctor_running": "हब की जाँच हो रही है…",
  "web.setup.doctor_todo": "जाँच अभी नहीं चली है",
+ "web.setup.doctor_unfinished": "जाँच पूरी नहीं हुई",
  "web.setup.gone": "चरण बीच में रुक गया (क्या हब पुनरारंभ हुआ?) — फिर से कोशिश करें",
  "web.setup.later": "बाद में",
  "web.setup.login_bad_code": "कोड काम नहीं किया — साइन-इन फिर से शुरू करें और नया कोड पूरा पेस्ट करें",

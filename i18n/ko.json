@@ -7651,6 +7651,7 @@
  "web.setup.doctor_open": "“{section}” 열기",
  "web.setup.doctor_running": "허브 점검 중…",
  "web.setup.doctor_todo": "아직 점검하지 않았습니다",
+ "web.setup.doctor_unfinished": "검사가 완료되지 않았습니다",
  "web.setup.gone": "단계가 중단되었습니다(허브가 재시작되었나요?) — 다시 시도하세요",
  "web.setup.later": "나중에",
  "web.setup.login_bad_code": "코드가 맞지 않습니다 — 로그인을 다시 시작하고 새 코드를 전부 붙여 넣으세요",

@@ -639,6 +639,9 @@ function doctorRow(it) {
   const bad = rows.filter((r) => r[0] !== "ok");
   if (it.state === "running") body.push(p(t("web.setup.doctor_running"), "su-text su-wait"));
   else if (!rows.length && it.state === "todo") body.push(p(t("web.setup.doctor_todo")));
+  // a check that did not finish (timed out, its process gone) has no rows: it says so and why, not "All checks are fine (0)";
+  // it.state is the level, the job's own state is it.job.state
+  else if (!rows.length && it.job?.state === "failed") body.push(p(t("web.setup.doctor_unfinished"), "su-err"), failure(it.job));
   else {
     body.push(p(bad.length ? t("web.setup.doctor_bad", { n: bad.length, all: rows.length }) : t("web.setup.doctor_ok", { all: rows.length })));
     if (bad.length) {
@@ -658,7 +661,6 @@ function doctorRow(it) {
       }
       body.push(list);
     }
-    if (it.state === "failed" && !rows.length) body.push(failure(it.job));
   }
   const acts = el("div", "su-acts");
   if (it.state !== "running") acts.append(button(t("web.setup.doctor_again"), () => run("doctor")));

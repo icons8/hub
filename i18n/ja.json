@@ -7651,6 +7651,7 @@
  "web.setup.doctor_open": "「{section}」を開く",
  "web.setup.doctor_running": "ハブをチェック中…",
  "web.setup.doctor_todo": "チェックはまだ実行されていません",
+ "web.setup.doctor_unfinished": "チェックが完了しませんでした",
  "web.setup.gone": "ステップが中断されました（ハブが再起動しましたか？）。もう一度お試しください",
  "web.setup.later": "後で",
  "web.setup.login_bad_code": "コードが無効でした。サインインをやり直し、新しいコードを全部貼り付けてください",

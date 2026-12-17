@@ -7741,6 +7741,7 @@
  "web.setup.doctor_ok": "Все проверки в порядке ({all})",
  "web.setup.doctor_running": "Проверяю хаб…",
  "web.setup.doctor_todo": "Проверка ещё не запускалась",
+ "web.setup.doctor_unfinished": "Проверка не завершилась",
  "web.setup.gone": "Шаг прервался (хаб перезапускался?) — повторите",
  "web.setup.later": "Позже",
  "web.setup.login_bad_code": "Код не подошёл — начните вход заново и вставьте свежий код целиком",

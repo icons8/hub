@@ -8241,6 +8241,7 @@
  "web.setup.doctor_open": "فتح «{section}»",
  "web.setup.doctor_running": "جارٍ فحص المركز…",
  "web.setup.doctor_todo": "لم يُجرَ الفحص بعد",
+ "web.setup.doctor_unfinished": "لم يكتمل الفحص",
  "web.setup.gone": "انقطعت الخطوة (هل أُعيد تشغيل المركز؟) — حاول مجددًا",
  "web.setup.later": "لاحقًا",
  "web.setup.login_bad_code": "لم ينجح الرمز — ابدأ تسجيل الدخول من جديد والصق الرمز الجديد كاملًا",

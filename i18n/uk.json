@@ -8005,6 +8005,7 @@
  "web.setup.doctor_open": "Відкрити «{section}»",
  "web.setup.doctor_running": "Перевіряю хаб…",
  "web.setup.doctor_todo": "Перевірку ще не запускали",
+ "web.setup.doctor_unfinished": "Перевірка не завершилася",
  "web.setup.gone": "Крок перервано (хаб перезапускався?) — спробуйте ще раз",
  "web.setup.later": "Пізніше",
  "web.setup.login_bad_code": "Код не спрацював — почніть вхід заново й вставте свіжий код повністю",

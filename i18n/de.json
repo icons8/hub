@@ -7769,6 +7769,7 @@
  "web.setup.doctor_open": "„{section}“ öffnen",
  "web.setup.doctor_running": "Hub wird geprüft…",
  "web.setup.doctor_todo": "Die Prüfung wurde noch nicht ausgeführt",
+ "web.setup.doctor_unfinished": "Die Prüfung wurde nicht abgeschlossen",
  "web.setup.gone": "Der Schritt wurde unterbrochen (Neustart des Hubs?) – versuch es erneut",
  "web.setup.later": "Später",
  "web.setup.login_bad_code": "Der Code hat nicht funktioniert – starte die Anmeldung neu und füge den neuen Code vollständig ein",

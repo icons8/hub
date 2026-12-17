@@ -7811,6 +7811,7 @@
  "web.setup.doctor_open": "Ouvrir « {section} »",
  "web.setup.doctor_running": "Vérification du hub…",
  "web.setup.doctor_todo": "La vérification n'a pas encore été lancée",
+ "web.setup.doctor_unfinished": "La vérification n'a pas abouti",
  "web.setup.gone": "L'étape a été interrompue (redémarrage du hub ?) — réessayez",
  "web.setup.later": "Plus tard",
  "web.setup.login_bad_code": "Le code n'a pas fonctionné — relancez la connexion et collez le nouveau code en entier",

@@ -532,6 +532,20 @@ class PageInChrome(test_web.WebTest):
                             {"eval": "document.querySelector('#conn .lb').textContent"}, doctor=doctor)
         self.assertEqual((got[1]["until"], got[2]["eval"]), (True, "connected, the hub check did not finish"), got)
 
+    def test_about_says_a_check_did_not_finish_and_why(self):
+        # ☰ leads to About the hub: there the same check says it did not finish and why, not "All checks are fine (0)"
+        doctor = {"id": "doctor", "state": "fail", "rows": [], "stale": False, "job": {"state": "failed", "why": "gone"}}
+        card = "document.querySelector('.su-item[data-id=doctor]')"
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the card as a picture
+        got = self.app_band({"eval": "(location.hash = '#/settings/about', 1)"},
+                            {"until": f"!!{card}", "ms": 8000}, {"eval": f"{card}.innerText"},
+                            *([{"shot": os.path.join(shots, "about-unfinished-check.png"), "width": 1000, "height": 700}]
+                              if shots else []), doctor=doctor)
+        text = got[3]["eval"]
+        self.assertTrue(got[2]["until"], got)
+        self.assertEqual(("The check did not finish" in text, "The step was interrupted" in text,
+                          "All checks are fine" in text), (True, True, False), text)
+
     def git_hub_with_check(self, lang, rows):
         """A hub from git whose last check ran in `lang` with `rows`: the real «Setup», Claude Code a fake; -> the steps
         it was asked to run (none is run)."""

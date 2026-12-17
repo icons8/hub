@@ -7529,6 +7529,7 @@
  "web.setup.doctor_ok": "All checks are fine ({all})",
  "web.setup.doctor_running": "Checking the hub…",
  "web.setup.doctor_todo": "The check has not run yet",
+ "web.setup.doctor_unfinished": "The check did not finish",
  "web.setup.gone": "The step was interrupted (did the hub restart?) — try again",
  "web.setup.later": "Later",
  "web.setup.login_bad_code": "The code did not work — start the sign-in again and paste the fresh code whole",

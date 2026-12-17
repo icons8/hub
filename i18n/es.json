@@ -7833,6 +7833,7 @@
  "web.setup.doctor_open": "Abrir «{section}»",
  "web.setup.doctor_running": "Comprobando el hub…",
  "web.setup.doctor_todo": "La comprobación aún no se ha ejecutado",
+ "web.setup.doctor_unfinished": "La comprobación no terminó",
  "web.setup.gone": "El paso se interrumpió (¿se reinició el hub?). Inténtalo de nuevo",
  "web.setup.later": "Más tarde",
  "web.setup.login_bad_code": "El código no funcionó: vuelve a iniciar sesión y pega el código nuevo completo",
