@@ -3,7 +3,7 @@ anyone else's: the shell guard and `hub` itself let this one command through, th
 import tests  # noqa: F401 — keep the machine's settings out
 import unittest
 
-from core import busstate, liaison, reducer
+from core import busstate, i18n, liaison, reducer
 from hooks import liaison_guard
 
 CORE = {"channel": "core", "owner": False}
@@ -48,7 +48,6 @@ class Guard(unittest.TestCase):
 
 class Refusal(unittest.TestCase):
     def test_the_refusals_name_the_withdrawal_among_what_is_open(self):
-        from core import i18n
         st = reducer.empty()
         st["sessions"]["liaison"] = {"name": "liaison", "liaison": True}
         why = busstate.liaison_refusal(st, "task.run_requested", {"sender": "liaison", "channel": "session"})
@@ -100,20 +99,22 @@ class Core(unittest.TestCase):
         # the form held an incoming item (asked): once it is gone the item's 30 minutes count from the withdrawal, not
         # from the old question — else a form older than 30 minutes makes it "not handled" at once
         cid = self.ask("liaison", "r1", at=10000)
-        busstate._bus(self.st)["inbox"]["b1"] = {"contact": "c", "outcome": None, "ts": 9990,
-                                         "asked": {"rid": "r1", "ts": 10000, "qid": cid}}
-        self.assertIsNone(busstate._clock(self.st, busstate._bus(self.st)["inbox"]["b1"], 10000 + 40 * 60))   # open: not counted
+        inbox = busstate._bus(self.st)["inbox"]
+        inbox["b1"] = {"contact": "c", "outcome": None, "ts": 9990, "asked": {"rid": "r1", "ts": 10000, "qid": cid}}
+        inbox["b2"] = {"contact": "c", "outcome": None, "ts": 9990, "asked": {"rid": "r9", "ts": 10000}}   # another form's
         later = 10000 + 40 * 60
+        self.assertIsNone(busstate._clock(self.st, inbox["b1"], later))   # while the form is open: not counted
         self.assertIsNone(self.ev("question.withdrawn", "liaison", at=later, id=cid, why="replaced", **by("liaison")))
         item = busstate._bus(self.st)["inbox"]["b1"]   # the reducer copies the state
         self.assertEqual(busstate._clock(self.st, item, later + 60), later)
         self.assertNotIn("asked", item)
+        self.assertEqual(busstate._bus(self.st)["inbox"]["b2"]["asked"]["rid"], "r9")   # not this form's: left alone
 
-    def test_a_form_of_another_session_withdrawn_leaves_the_items_alone(self):
-        cid = self.ask("api", "r2", at=10000)
-        busstate._bus(self.st)["inbox"]["b2"] = {"contact": "c", "outcome": None, "ts": 9990, "asked": {"rid": "r2", "ts": 10000}}
-        self.assertIsNone(self.ev("question.withdrawn", "api", at=20000, id=cid, why="x", **OWNER))
-        self.assertEqual(busstate._bus(self.st)["inbox"]["b2"]["asked"]["rid"], "r2")
+    def test_an_answer_without_a_request_id_touches_no_item(self):
+        inbox = busstate._bus(self.st)["inbox"]
+        inbox["b3"] = {"contact": "c", "outcome": None, "ts": 9990}
+        busstate.liaison_answered(self.st, None, 20000)
+        self.assertEqual(inbox["b3"], {"contact": "c", "outcome": None, "ts": 9990})
 
 
 if __name__ == "__main__":

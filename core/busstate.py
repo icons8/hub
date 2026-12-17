@@ -2889,7 +2889,7 @@ def _asked_since(st, item):
 
 def liaison_answered(st, rid, ts):
     """The owner answered the liaison's question: the item it held is the liaison's again, 30 minutes from now."""
-    for item in ((st.get("bus") or {}).get("inbox") or {}).values():
+    for item in ((st.get("bus") or {}).get("inbox") or {}).values() if rid else ():
         if (item.get("asked") or {}).get("rid") == rid:
             item.pop("asked")
             item.pop("stale", None)
@@ -3038,7 +3038,8 @@ def liaison_refusal(st, kind, data):
     if kind == "owner.decided" and _deputy_answered(st, data.get("card")):
         return None   # its own form answered by a deputy who decides everything: it closes it (core/deputyroute.py)
     return T("core.busstate.liaison_closed", "this is closed to the liaison ({kind}): only hub bus "
-                                             "send/pass/done/note/decline, hub question withdraw qN (its own card) and a form to the owner").format(kind=kind)
+                                             "send/pass/done/note/decline, hub question withdraw qN (its own "
+                                             "card) and a form to the owner").format(kind=kind)
 
 
 def _deputy_answered(st, qid):

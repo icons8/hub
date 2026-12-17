@@ -2500,7 +2500,7 @@
  "core.busstate.label_bad": "تسمية المركز سطر حتى 100 حرف بلا أحرف تحكم أو أحرف غير مرئية",
  "core.busstate.liaison_asleep": "ناقل المراكز متوقف — المراسل نائم؛ يشغّله المالك: hub bus on",
  "core.busstate.liaison_busy": "المراسل غير متاح الآن",
- "core.busstate.liaison_closed": "هذا مغلق أمام المراسل ({kind}): فقط hub bus send/pass/done/note/decline, hub question withdraw qN (بطاقتها الخاصة) ونموذج إلى المالك",
+ "core.busstate.liaison_closed": "هذا مغلق أمام المراسل ({kind}): فقط hub bus send/pass/done/note/decline، hub question withdraw qN (بطاقتها الخاصة) ونموذج إلى المالك",
  "core.busstate.liaison_name_taken": "الاسم {name} تستخدمه جلسة عادية — أعد تسميتها (hub session rename)، ثم hub bus on",
  "core.busstate.liaison_no_sleep": "لا يُنوَّم المراسل: الناقل يعمل أو لا يوجد مراسل",
  "core.busstate.liaison_pass_only": "يكتب المراسل إلى الجلسات فقط عبر hub bus pass (تضع النواة إطار \"من مركز آخر\")",

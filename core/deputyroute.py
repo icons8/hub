@@ -499,8 +499,8 @@ def void(st, ev, sess, ask, why, k="", anew=False):
 
 
 def withdrawn(st, ev, sess, ask):
-    """The card is withdrawn (by the session, the hub or the owner) while at a deputy: their channel's session stops.
-    The liaison's form withdrawn: the item it held is the liaison's again, 30 minutes from now."""
+    """The card is withdrawn or dismissed (by the session, the hub or the owner): while at a deputy, their channel's
+    session stops. The liaison's form gone: the item it held is the liaison's again, 30 minutes from now."""
     void(st, ev, sess, ask, WHY_WITHDRAWN)
     if liaison.is_liaison(st, sess["name"]):
         busstate.liaison_answered(st, ask.get("request_id"), ev["ts"])
