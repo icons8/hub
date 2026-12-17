@@ -8,6 +8,7 @@ export function components(hub) {
   const el = hub.el, ic = hub.icon;
   const by = (cls, text, tag = "button") => { const n = el(tag, cls, text); if (tag === "button") n.type = "button"; return n; };
   const each = (list, make, none = "default") => list.map((raw) => ({ value: String(raw) || none, make: () => make(raw) }));
+  const round = (cls, name) => { const b = by(`btn ${cls}`); b.setAttribute("aria-label", cls); b.append(ic(name)); return b; };
   const wrap = (cls, ...kids) => { const n = el("div", cls); n.append(...kids); return n; };
   const check = (cls, on, off) => { const i = el("input", cls); i.type = "checkbox"; i.checked = on; i.disabled = off; i.setAttribute("aria-label", "switch"); return i; };
   const row = (text, input) => { const l = el("label", "opt"); l.append(el("span", null, text), input); return l; };
@@ -17,7 +18,10 @@ export function components(hub) {
     { group: "common", name: "Button", about: "`.btn`: a kind is a class next to it; a size is `small`; an icon button is `round`.", props: [
       { prop: "kind", note: "plain, primary, quiet, danger, action", values: each(["", "primary", "quiet", "danger", "action"], (k) => by(`btn ${k}`.trim(), k || "plain"), "plain") },
       { prop: "size", values: each(["", "small"], (s) => by(`btn ${s}`.trim(), s || "default")) },
-      { prop: "shape", note: "round: an icon only", values: each(["round", "round quiet", "round send", "round stop"], (c) => { const b = by(`btn ${c}`); b.setAttribute("aria-label", c); b.append(ic(c.includes("send") ? "send" : c.includes("stop") ? "close" : "plus")); return b; }) },
+      { prop: "shape", note: "round: an icon only, drawn as the composer draws it", values: [
+        ...each(["round", "round quiet", "round send", "round mic", "round stop"], (c) => round(c, c.includes("send") ? "send" : c.includes("mic") ? "mic" : c.includes("stop") ? "stop" : "plus")),
+        { value: "round stop (held)", make: () => round("round stop", "mic") },
+      ] },
       { prop: "state", values: [
         { value: "disabled", make: () => { const b = by("btn primary", "disabled"); b.disabled = true; return b; } },
         { value: "with an icon", make: () => { const b = by("btn"); b.append(ic("plus"), el("span", null, "New")); return b; } },

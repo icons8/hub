@@ -87,6 +87,65 @@ class ComponentsCatalog(PageInChrome):
         tones = got[8]["eval"]
         self.assertEqual(len({json.dumps(t) for t in tones}), 1, "today every band is one colour whatever its class")
 
+    def switch(self, theme):
+        """A step that chooses a built-in theme the way the page does: the saved choice applied, then the event the core listens to."""
+        return {"eval": f"(localStorage.setItem('hub.theme', JSON.stringify({{ id: '{theme}' }})), import('/static/js/themes.js')"
+                        ".then((m) => { m.applySavedTheme(); window.dispatchEvent(new CustomEvent('hub-theme')); }), 1)"}
+
+    def test_the_catalog_is_drawn_again_when_the_theme_changes_under_an_open_view(self):
+        self.config({"components": {"enabled": True}})
+        frames = ("[...document.querySelector('.cat-story').querySelectorAll('.cat-frame')]"
+                  ".map((f) => [f.dataset.scheme || '', f.style.length > 4 ? 'tokens' : 'plain'].join(':'))")
+        note = "!!document.querySelector('.cat-note')"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/x/components"}, {"until": "!!document.querySelector('.cat-item')"},
+                        self.switch("core:classic"), {"until": note}, {"eval": frames},
+                        self.switch("core:clean-light"), {"until": f"!{note}"}, {"eval": frames},
+                        self.switch("core:clean-dark"), {"until": "document.documentElement.classList.contains('th-clean-dark')"},
+                        {"sleep": 300}, {"eval": f"[{note}, {frames}]"},
+                        self.switch("core:classic"), {"until": note}, {"eval": frames}, {"errors": 800})
+        self.assertEqual(got[4]["eval"], [":plain"], "Classic: one frame and the note")
+        self.assertEqual(got[7]["eval"], ["light:tokens", "dark:tokens"], "Clean after a switch, no reload")
+        self.assertEqual(got[11]["eval"], [False, ["light:tokens", "dark:tokens"]], "the dark Clean page keeps both frames")
+        self.assertEqual(got[14]["eval"], [":plain"], "back in Classic the frames let go of Clean's tokens")
+        self.assertEqual(got[-1]["errors"], [])
+
+    def test_tokens_survive_a_selector_the_split_cannot_read_a_feature_the_page_lacks_and_a_late_rule(self):
+        self.config({"components": {"enabled": True}})
+        css = ("html.th-clean .zz:where(:not(.a, .b)) { color: red }\n"
+               ".nope, html.th-clean { --probe-list: 1 }\n"
+               ":is(.nope, html.th-clean) { --probe-is: 1 }\n"
+               "html.th-clean { --probe-after: 1 }\n"
+               "@supports (display: grid) { html.th-clean { --probe-yes: 1 } }\n"
+               "@supports not (display: grid) { html.th-clean { --probe-no: 1 } }\n"
+               "@supports (display: grid) { @media (min-width: 1px) { html.th-clean { --probe-nested: 1 } } }\n"
+               "html.th-clean.th-clean-dark { --probe-dark: 1 }")
+        mount = (f"(() => {{ const s = document.createElement('style'); s.textContent = {json.dumps(css)}; document.head.append(s);"
+                 " window.__m = null; import('/ext/components/tokens.js').then((m) => { window.__m = m; }); return 1; })()")
+        read = ("(() => { const m = window.__m; const names = (d) => m.tokens(d).map(([k]) => k).filter((k) => k.startsWith('--probe'));"
+                " const before = names(false), dark = names(true); const s = document.createElement('style');"
+                " s.textContent = 'html.th-clean { --probe-late: 1 }'; document.head.append(s);"
+                " return { light: before, dark, late: names(false), split: m.selectors('.a:where(:not(.b, .c)), d, [x=\\'y,z\\']') }; })()")
+        got = self.page(*self.clean(), {"until": "!!document.querySelector('.cat-item')"}, {"eval": mount},
+                        {"until": "!!window.__m"}, {"eval": read}, {"errors": 800})
+        r = got[-2]["eval"]
+        self.assertEqual(r["light"], ["--probe-list", "--probe-is", "--probe-after", "--probe-yes", "--probe-nested"])
+        self.assertEqual(r["dark"], r["light"] + ["--probe-dark"], "the dark rule is for the dark frame only")
+        self.assertEqual(r["late"], r["light"] + ["--probe-late"], "a rule added after the first reading is read, nothing is remembered")
+        self.assertEqual(r["split"], [".a:where(:not(.b, .c))", "d", "[x='y,z']"])
+        self.assertEqual(got[-1]["errors"], [])
+
+    def test_the_round_buttons_wear_the_icons_the_voice_button_draws(self):
+        self.config({"components": {"enabled": True}})
+        icon = ("(() => Object.fromEntries([...document.querySelectorAll(\"[data-story^='common/Button/shape=']\")]"
+                ".map((s) => [s.dataset.story.split('=')[1], s.querySelector('.cat-frame .btn .icon')?.outerHTML || ''])))()")
+        got = self.page(*self.clean(), {"until": "!!document.querySelector('.cat-story')"}, {"eval": icon}, {"errors": 800})
+        icons = got[-2]["eval"]
+        self.assertEqual(list(icons), ["round", "round quiet", "round send", "round mic", "round stop", "round stop (held)"])
+        for story, name in (("round send", "send"), ("round mic", "mic"), ("round stop", "stop"), ("round stop (held)", "mic")):
+            self.assertRegex(icons[story], rf"/{name}\.svg", story)
+        self.assertNotIn("close", "".join(icons.values()), "no cross where the voice button draws a stop")
+        self.assertEqual(got[-1]["errors"], [])
+
 
 def load_tests(loader, standard, pattern):
     return unittest.TestSuite(ComponentsCatalog(n) for n in ComponentsCatalog.__dict__ if n.startswith("test_"))
