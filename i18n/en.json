@@ -2830,6 +2830,7 @@
  "core.guards.term_not_over": "the job's term is not over yet",
  "core.guards.timed_out": "the term has already fired",
  "core.journal.rejected": "rejected",
+ "core.keptcopies.again": "kept by an earlier version — looked at again",
  "core.layout.bad_id": "a group id is Latin letters, digits, hyphen, up to 40 characters",
  "core.layout.bad_title": "a group title is 1–{max} characters",
  "core.layout.objects": "place and order are objects",

@@ -2872,6 +2872,7 @@
  "core.guards.term_not_over": "срок задания ещё не вышел",
  "core.guards.timed_out": "срок уже сработал",
  "core.journal.rejected": "отклонено",
+ "core.keptcopies.again": "оставлена прежней версией — смотрю ещё раз",
  "core.layout.bad_id": "у группы id — латиница, цифры, дефис, до 40 знаков",
  "core.layout.bad_title": "у группы название — 1–{max} знаков",
  "core.layout.objects": "place и order — объекты",

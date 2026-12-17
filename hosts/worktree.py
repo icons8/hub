@@ -1924,6 +1924,14 @@ def merges_away(why):
     return _key(why) == DROP_AHEAD.key
 
 
+def in_use(path, cwds):
+    """Why a copy is not removed now: a program works in it (its working folder is the copy or inside it), or it cannot
+    be told (cwds None: cwd_folders found no lsof, or it failed). Nothing (None) when no program stands in it."""
+    top = os.path.realpath(path)
+    if cwds is None or any(os.path.realpath(c) == top or os.path.realpath(c).startswith(top + os.sep) for c in cwds):
+        return (DROP_UNKNOWN if cwds is None else DROP_IN_USE).format(path=path)
+
+
 def drop(info, owner=None, foreign=None, cwds=frozenset()):
     """A handed-in executor's finished copy goes, its branch stays (`hub session wake` brings the copy back from it:
     restore). The check is made here, under the caller's repo_lock, right before git removes the copy; cwds — the
@@ -1934,11 +1942,8 @@ def drop(info, owner=None, foreign=None, cwds=frozenset()):
     why = unfinished(info)
     if why:
         return (None if _key(why) == DROP_GIT.key else False), why, 0
-    if cwds is None:
-        return None, DROP_UNKNOWN.format(path=path), 0
-    top = os.path.realpath(path)
-    if any(os.path.realpath(c) == top or os.path.realpath(c).startswith(top + os.sep) for c in cwds):
-        return None, DROP_IN_USE.format(path=path), 0
+    if why := in_use(path, cwds):
+        return None, why, 0
     repo = info.get("repo")
     reason = _lock_reason(repo, path)
     if reason == "initializing":
