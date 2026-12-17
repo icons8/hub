@@ -2239,6 +2239,30 @@ class WebTest(unittest.TestCase):
         self.assertEqual(past["messages"][mid]["state"], "delivered")
         self.assertEqual(Counted.n, 1)
 
+    def test_a_page_of_the_feeds_past_from_the_archive_keeps_its_delivery_records(self):
+        # review of the cut snapshot: /api/history built the records only from the live feed, so a delivered
+        # message whose row went to the archive in a rotation came without its record (the core still has it)
+        from core import reducer, views
+        self.enterContext(mock.patch("core.snapcut.MESSAGES_SETTLED_SHOWN", 0))
+        self.seed()
+        mid = "m%d" % self.j.append("message.received", "a", {"to": "a", "text": "old words", "owner": True, "src": "web"})["seq"]
+        self.j.append("turn.started", "a", {"marker": mid})
+        self.j.append("turn.stopped", "a", {})
+        self.settle()
+        journal.rotate(self.state, reducer.replay(journal.read(self.j.path)), keep=3, per_session=3)
+        self.settle()
+        self.j = journal.Journal(os.path.join(self.state, "journal.jsonl"))
+        for n in range(views.TIMELINE_LIMIT + 10):   # the live feed keeps the newest 400 rows
+            self.j.append("session.said", "a", {"text": f"line {n}"})
+        self.settle()
+        self.assertNotIn(mid, [it.get("id") for it in self.web.tail.reader.timelines["a"]])   # only in the archive now
+        self.web.history.build_in_background(appeared=True)   # the archive's parse, as after the page saw the rotation
+        self.web.history.building.join(60)
+        before = int(mid[1:]) + 1   # the page that holds the message's row, as the page scrolls up to it
+        past = json.loads(self.req("GET", f"/api/history?session=a&before={before}&n=50")[1])
+        self.assertIn(mid, [it.get("id") for it in past["items"]], {k: v for k, v in past.items() if k != "items"})
+        self.assertEqual((past["messages"].get(mid) or {}).get("state"), "delivered")
+
     def test_the_feed_answer_reads_the_journal_on_once_for_all_its_pictures(self):
         # the sizes of the pictures are asked of the shown-files index (core/shown.py); each ask of a picture read the journal on
         # (a lock and two stats): a chat of hundreds of photos did that hundreds of times before one answer

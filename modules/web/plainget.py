@@ -64,23 +64,29 @@ def schedule_ended(web, handler):
 
 def past_rows(web, handler, name):
     """What /api/history reads of the reader, under one hold of its lock: the session's live feed, the names of its
-    conversations and the delivery records of the feed's messages (the core keeps a delivered one for a day or so —
-    an archived row has none; core/views.Reader.message_records). A second hold for a page already built could
-    answer 503 under load."""
+    conversations and what the delivery records of the page's messages are built from — the page comes from the live
+    feed or the journal's archive, and the core keeps a delivered message for a day or so either way. A copy of the
+    two maps, not of the records: they are built for the page's rows only. A second hold for a page already built
+    could answer 503 under load."""
     from core.history import names
     with handler.reading():
-        reader = web.tail.reader
-        live = list(reader.timelines.get(name) or [])
-        return live, names(reader.state, name), reader.message_records(live)
+        st = web.tail.reader.state
+        live = list(web.tail.reader.timelines.get(name) or [])
+        known = {"messages": dict(st["messages"]),   # core/snapcut.records reads these two
+                 "sessions": {k: {"inserted_unread": list(s.get("inserted_unread") or ())}
+                              for k, s in st["sessions"].items() if s.get("inserted_unread")}}
+        return live, names(st, name), known
 
 
-def past_page(web, page, records):
+def past_page(web, page, known):
     """A page of the feed's past (/api/history) as the page reads it: the pictures' sizes, as in /api/timeline, and the
-    delivery records of its messages — the snapshot carries only the newest delivered"""
+    delivery records of its messages (core/views.Reader.message_records) — the snapshot carries only the newest
+    delivered; known — what past_rows took under the reader's lock"""
+    from core import snapcut, views
     from modules.web import attach
-    ids = {it.get("id") for it in page["items"]}
+    found = (known["messages"].get(it.get("id") or "") for it in page["items"] if it.get("kind") == "in")
     return {**page, "items": attach.sized(page["items"], web.shown.servable_many),
-            "messages": {k: m for k, m in records.items() if k in ids}}
+            "messages": snapcut.records(known, [m for m in found if m], views.MESSAGE_LABELS)}
 
 
 PLAIN = {"/api/health": health, "/api/signin": signin, "/api/connect": connect, "/api/instances": instances,
