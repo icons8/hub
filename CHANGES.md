@@ -8,7 +8,7 @@ attaches to each session's next message only what it has not seen yet; the page 
 ## 2026-12-17
 - The bus liaison can now take back its own question card: `hub question withdraw qN "why"`. A card it replaced with
   a newer one no longer waits in your list; before, only the hub or you could remove it. It can withdraw only its own
-  cards (the core refuses any other), and still cannot run other `hub question` commands. No restart needed.
+  cards (the core refuses any other), and still cannot run other `hub question` commands. Needs `hub restart`.
 - "Files" now has a visible way out: × at the right of its header (on a phone, "←" before the title), or Esc. Each
   goes back to the chat or list you opened "Files" from. A file's line no longer breaks off where the agent named a
   path ("the draft is in"): a path inside the words now shows as the file's name ("the draft is in draft.md"); older
