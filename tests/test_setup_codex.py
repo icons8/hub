@@ -168,7 +168,8 @@ class CodexChecklist(Base):
         self.sign_in()
         st = self.make().status(full=False, working=True)
         self.assertTrue(st["ready"])
-        self.assertEqual([i["id"] for i in st["items"]], ["codex", "codex_login"])
+        # the hub check's last result rides along (read from its file: the red count of About), nothing is run for it
+        self.assertEqual([i["id"] for i in st["items"]], ["codex", "codex_login", "doctor"])
         self.assertEqual(self.item(st, "codex_login")["via"], "working")
         self.assertEqual(self.servers(), [])
 
