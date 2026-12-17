@@ -5271,6 +5271,7 @@
  "web.api.no_conn_in": "허브에 연결하는 중… {count}초 후",
  "web.api.note_browser_down": "브라우저가 응답하지 않음",
  "web.api.note_browsers_down": "응답하지 않는 브라우저: {count}",
+ "web.api.note_check": "허브 점검에서 문제가 발견되었습니다",
  "web.api.note_plugins": "경고가 있는 플러그인: {count}",
  "web.api.note_reader": "페이지가 허브 이벤트를 받지 못해 다시 시도하는 중",
  "web.api.note_update": "새 버전이 있습니다",

@@ -5327,6 +5327,7 @@
  "web.api.no_conn_in": "Conectando ao hub… em {count} s",
  "web.api.note_browser_down": "um navegador não responde",
  "web.api.note_browsers_down": "navegadores sem resposta: {count}",
+ "web.api.note_check": "a verificação do hub encontrou um problema",
  "web.api.note_plugins": "plugins com aviso: {count}",
  "web.api.note_reader": "a página não está recebendo os eventos do hub, tentando de novo",
  "web.api.note_update": "há uma nova versão disponível",

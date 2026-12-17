@@ -16,8 +16,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   uses (four times less to load on a phone); without ffmpeg the pictures come whole, as before. Reload the page;
   the rest needs `hub restart web`
 - The app's hub check with a problem no longer puts a red band over every screen. It is a card in Settings → About the
-  hub, with "Check again" and the way to fix it, and a red count beside "About the hub" in the side column. Problems that
-  hold the hub (Claude Code missing, not signed in) stay in the band. Reload the page, no restart needed.
+  hub, with "Check again" and the way to fix it, and a red count beside "About the hub" in the side column (on a hub from
+  git too, from any section). Off Settings, ☰ and its "Settings" item turn yellow and say "the hub check found a
+  problem", and lead to About the hub. Problems that hold the hub (Claude Code missing, not signed in) stay in the band.
+  Restart the hub's page server (`hub restart web`) for the count on a hub from git; reload the page for the rest.
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while

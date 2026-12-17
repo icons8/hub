@@ -118,6 +118,7 @@ export function account() {
   if (S.connOk && down) notes.push(down === 1 ? t("web.api.note_browser_down") : t("web.api.note_browsers_down", { count: down }));
   const warn = S.connOk ? (S.snap?.plugins || []).filter((p) => p.warning && !p.disabled).length : 0;
   if (warn) notes.push(t("web.api.note_plugins", { count: warn }));
+  if (S.connOk && S.checkFailed) notes.push(t("web.api.note_check"));   // setup.js: its card is in "About the hub"
   // the hub as last seen on the phone (appcache.js) is not live while the stream's first snapshot is on its way: "connecting"
   const state = S.connOk === undefined ? "wait" : !S.connOk ? "off" : S.fromCache ? "wait" : notes.length ? "warn" : "ok";
   b.querySelector(".dot").dataset.s = state;
@@ -132,7 +133,8 @@ export function account() {
   b.setAttribute("aria-label", text);
   b.title = text;
   b.setAttribute("aria-current", String(S.selected === ":settings"));
-  b.onclick = () => { location.hash = notes[0] === t("web.api.note_update") ? "#/settings/about" : "#/settings"; };
+  const about = [t("web.api.note_update"), t("web.api.note_check")].includes(notes[0]);
+  b.onclick = () => { location.hash = about ? "#/settings/about" : "#/settings"; };
 }
 
 // Left the page — close the stream: Chrome keeps the page in the back/forward cache together with the open

@@ -2,6 +2,7 @@
 import { t } from "./i18n.js";
 export const S = {
   snap: null,          // core snapshot from /api/stream
+  checkFailed: false,  // the last hub check found a problem (setup.js): a note on ☰, its card in "About the hub"
   unread: [],          // plugins: (session, snapshot) → "unread" instead of the core (hub.addUnread)
   selected: null,      // session name from the address #/s/<name>
   cur: null,           // the session currently on screen

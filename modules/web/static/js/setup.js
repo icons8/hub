@@ -9,8 +9,8 @@
 // a hub entirely on Codex has `codex` and `codex_login` instead of Claude Code
 // and its sign-in; the sign-in is Codex's device code (POST /api/codex/login, as "Settings → Codex").
 import { el, OWN } from "./dom.js";
-import { post, connect, nextTryAt } from "./api.js";
-import { S } from "./state.js";
+import { account, post, connect, nextTryAt } from "./api.js";
+import { S, render } from "./state.js";
 import { t, lang } from "./i18n.js";
 import { copyText } from "./markdown.js";
 
@@ -36,9 +36,10 @@ addEventListener("hub-update-pressed", () => { quickUntil = Date.now() + 15 * 60
 addEventListener("hub-link", paintBand);
 
 export const setupOn = () => !!S.snap?.features?.includes("setup");
-// the app (app spec §4a): its steps run by themselves (modules/setup/auto.py) and the band is their only view: what
-// holds the hub, then a failure with its reason and "Retry", then progress (the update's too). A hub from git has the
-// band for what holds it (Claude Code, the sign-in) and its steps are the person's buttons
+// the app (app spec §4a): its steps run by themselves (modules/setup/auto.py) and the band says what holds the hub, then
+// a failure of the update or of the agents' browser with its reason and "Retry", then progress (the update's too); a
+// hub check with remarks is a card in "About the hub" (checkWarn). A hub from git has the band for what holds it
+// (Claude Code, the sign-in) and its steps are the person's buttons
 export const appOn = () => setupOn() && !!S.snap?.features?.includes("setup.app");
 
 async function load() {
@@ -669,6 +670,18 @@ function doctorRow(it) {
 function paint() {
   paintBand();
   paintAbout();
+  paintCheck();
+}
+
+// a failed hub check is said off "About the hub" too: the red count beside the section and the mark on ☰ (api.js
+// account()) are drawn again as soon as it changes ("Check again", a new result), not at the next snapshot
+let checkSaid = false;
+function paintCheck() {
+  const failed = setupOn() && checkWarn() > 0;
+  if (failed === checkSaid) return;
+  checkSaid = S.checkFailed = failed;
+  account();
+  if (S.selected === ":settings") render();
 }
 
 // Settings → About the hub: a card for each thing that is not done — the agents' browser that is not there, the team's

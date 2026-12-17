@@ -5613,6 +5613,7 @@
  "web.api.no_conn_in": "Connecting to the hub… in {count} s",
  "web.api.note_browser_down": "a browser is not responding",
  "web.api.note_browsers_down": "browsers not responding: {count}",
+ "web.api.note_check": "the hub check found a problem",
  "web.api.note_plugins": "plugins with a warning: {count}",
  "web.api.note_reader": "the page is not getting the hub's events, retrying",
  "web.api.note_update": "a new version is available",

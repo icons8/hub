@@ -350,9 +350,10 @@ class PageInChrome(test_web.WebTest):
             " links: [...b.querySelectorAll('a.btn')].map((x) => x.getAttribute('href')),"
             " code: !!b.querySelector('input[name=code]'), bar: !!b.querySelector('.su-bar')}; })()")
 
-    def app_band(self, *steps, update=None, waits=None, local=False, screen=None, running=False, look=None, theme=None, **items):
+    def app_band(self, *steps, update=None, waits=None, local=False, screen=None, running=False, look=None, theme=None,
+                 on_run=None, **items):
         """The page of an app hub whose checklist says `items` over APP_OK: [the band after it settles, *steps' results];
-        self.ran — the steps the band started, self.given — the codes it sent."""
+        self.ran — the steps the band started, self.given — the codes it sent; on_run(step) — what a started step changes."""
         self.ran, self.given = [], []
         test = self
         merged = {**self.APP_OK, **items}
@@ -369,6 +370,8 @@ class PageInChrome(test_web.WebTest):
 
             def run(self, step, lang=None):
                 test.ran.append(step)
+                if on_run:
+                    on_run(step)
                 return 202, {"ok": True, "step": step}
 
             def give(self, step, text):
@@ -458,7 +461,8 @@ class PageInChrome(test_web.WebTest):
 
     # Settings → About the hub, its card of the check and the red count beside the section in the side column
     ABOUT_CHECK = [{"eval": "location.hash = '#/settings', 1"},
-                   {"until": "!!document.querySelector('[data-settings-tab=about]')", "ms": 10000}, {"sleep": 500},
+                   {"until": "!!document.querySelector('[data-settings-tab=about]')"
+                             " && !!document.querySelector('.app-setup .su-item[data-id=doctor]')", "ms": 10000},
                    {"eval": "[document.querySelector('[data-settings-tab=about] .setnav-warn')?.textContent || '',"
                             " !!document.querySelector('.app-setup .su-item[data-id=doctor]')]"}]
 
@@ -469,7 +473,7 @@ class PageInChrome(test_web.WebTest):
         got = self.app_band(*self.ABOUT_CHECK, doctor=doctor)
         self.assertIsNone(got[0], got[0])
         self.assertTrue(got[2]["until"], got)
-        self.assertEqual(got[4]["eval"], ["1", True], got)
+        self.assertEqual(got[3]["eval"], ["1", True], got)
 
     def test_the_check_is_asked_again_in_its_own_language(self):
         # a fresh hub checked itself in the machine's language: its rows are another's words — they are not counted and
@@ -478,19 +482,79 @@ class PageInChrome(test_web.WebTest):
         other = {"id": "doctor", "state": "fail", "rows": rows, "stale": False, "job": {"state": "done", "lang": "de"}}
         got = self.app_band(*self.ABOUT_CHECK, doctor=other)
         self.assertIsNone(got[0])
-        self.assertEqual(got[4]["eval"][0], "", got)
+        self.assertEqual(got[3]["eval"][0], "", got)
         self.assertEqual(self.ran[0], "doctor")
         mine = {**other, "rows": [["ok", "hubd", ""], ["fail", "Claude sign-in", "not signed in"]],
                 "job": {"state": "done", "lang": "en"}}
         got = self.app_band(*self.ABOUT_CHECK, doctor=mine)
         self.assertIsNone(got[0])
-        self.assertEqual(got[4]["eval"][0], "1", got)
+        self.assertEqual(got[3]["eval"][0], "1", got)
         self.assertNotIn("doctor", self.ran)
+
+    FAILED_CHECK = {"id": "doctor", "state": "fail", "rows": [["ok", "hubd", ""], ["fail", "the page", "no answer"]],
+                    "stale": False, "job": None}
+
+    def test_a_failed_hub_check_marks_the_menu_and_leads_to_about(self):
+        # off Settings a failed check left ☰ green: its «Settings» item says it, as it says a new version, and leads to
+        # «About the hub», where the check's card is
+        got = self.app_band({"until": "document.querySelector('#conn .dot').dataset.s === 'warn'", "ms": 6000},
+                            {"eval": "[document.querySelector('#conn .lb').textContent,"
+                                     " document.querySelector('#navmenu .dot')?.dataset.s || '']"},
+                            {"eval": "document.getElementById('conn').click(), 1"},
+                            {"until": "location.hash === '#/settings/about'", "ms": 5000},
+                            doctor=dict(self.FAILED_CHECK))
+        self.assertTrue(got[1]["until"], got)
+        self.assertIn("the hub check found a problem", got[2]["eval"][0], got)
+        self.assertIn(got[2]["eval"][1], ("warn", ""), got)   # ☰ carries the same mark where it has one
+        self.assertTrue(got[4]["until"], got)
+
+    def test_check_again_takes_the_red_count_off_at_once(self):
+        # «Check again» on the card: the next look says the check runs, and the red count beside «About the hub» goes
+        # with it, not at the next snapshot
+        doctor = dict(self.FAILED_CHECK)
+
+        def ran(step):
+            if step == "doctor":
+                doctor.update(state="running", rows=[])
+        got = self.app_band(*self.ABOUT_CHECK,
+                            {"eval": "[...document.querySelectorAll('.app-setup .su-item[data-id=doctor] button')]"
+                                     ".find((b) => b.textContent === 'Check again').click(), 1"},
+                            {"until": "!document.querySelector('[data-settings-tab=about] .setnav-warn')", "ms": 4000},
+                            doctor=doctor, on_run=ran)
+        self.assertEqual(got[3]["eval"], ["1", True], got)
+        self.assertEqual(self.ran, ["doctor"])
+        self.assertTrue(got[5]["until"], got)
+
+    def test_a_hub_from_git_keeps_the_red_count_off_about(self):
+        # a hub from git asks the short status while «About the hub» is not open: it carries the check's last result, so
+        # the red count beside the section is there from another section as well. The real «Setup»; Claude Code is a fake
+        import time as _time
+        from modules.setup import job as setup_job, setup as setup_mod
+        from tests import test_setup
+        from tests.fakes import exe
+        home = os.path.join(self.state, "fake-home")
+        os.makedirs(home)
+        claude = exe.script(os.path.join(self.state, "claude"), test_setup.FAKE_CLAUDE)
+        env = mock.patch.dict(os.environ, {"FAKE_HOME": home, "HUB_CLAUDE": claude})
+        env.start()
+        self.addCleanup(env.stop)
+        now = _time.time()
+        os.makedirs(setup_job.folder(self.state), exist_ok=True)
+        with open(setup_job.status_path(self.state, "doctor"), "w") as f:
+            json.dump({"step": "doctor", "state": "done", "started": now - 100, "ts": now - 100, "lang": "en",
+                       "rows": [["ok", "hubd", "running"], ["fail", "the page", "no answer"]]}, f)
+        self.web._setup = setup_mod.Setup(self.state, lambda: {}, claude=[claude])
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/settings/general"},
+                        {"until": "document.querySelector('[data-settings-tab=about] .setnav-warn')?.textContent === '1'",
+                         "ms": 10000},
+                        {"eval": "location.hash"})
+        self.assertTrue(got[2]["until"], got)
+        self.assertEqual(got[3]["eval"], "#/settings/general", got)
 
     def test_the_sign_in_by_code_clears_the_red_check_without_a_reload(self):
         # the first sign-in timed out and the hub check made then said "not signed in"; the person signs in again with
-        # a code: the old red band does not come back once the sign-in is done, with no Retry and no reload (owner
-        # 2026-11-19). The real «Setup», its steps' processes and `hub doctor`; Claude Code is a fake
+        # a code: the old failure, said on ☰ while the code is asked, does not come back once it is gone, with no Retry
+        # and no reload (owner 2026-11-19). The real «Setup», its steps' processes and `hub doctor`; Claude Code is a fake
         import time as _time
         from modules.setup import job as setup_job, setup as setup_mod
         from tests import test_setup
@@ -512,25 +576,28 @@ class PageInChrome(test_web.WebTest):
             def status(self, local=False, **kw):
                 return super().status(local=False, **kw)
         self.web._setup = Remote(self.state, lambda: {}, claude=[claude], app=True)
-        sample = ("window.__seen = []; setInterval(() => { const b = document.querySelector('.setupbar');"
-                  " window.__seen.push(b.hidden ? '' : b.innerText); }, 200); 1")
+        sample = ("window.__seen = []; setInterval(() => window.__seen.push([!!window.__sent,"
+                  " document.querySelector('#conn .lb').textContent.includes('the hub check found a problem')]), 200); 1")
         got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/"},
                         {"until": "!!document.querySelector('.setupbar:not([hidden])')", "ms": 10000},
                         {"eval": "window.__loaded = 1; [...document.querySelectorAll('.setupbar button')]"
                                  ".find((b) => b.textContent.includes('Claude')).click(), 1"},
                         {"until": "!!document.querySelector('.setupbar:not([hidden]) input[name=code]')", "ms": 15000},
-                        {"eval": sample},
+                        {"eval": sample}, {"until": "window.__seen.length >= 3", "ms": 3000},
                         {"eval": "(() => { const i = document.querySelector('.setupbar input[name=code]');"
                                  " i.value = 'good-code#s1'; i.dispatchEvent(new Event('input'));"
-                                 " document.querySelector('.setupbar form').requestSubmit(); return 1; })()"},
+                                 " window.__sent = 1; document.querySelector('.setupbar form').requestSubmit(); return 1; })()"},
                         {"until": "!document.querySelector('.setupbar:not([hidden]) input[name=code]')", "ms": 15000},
                         {"sleep": 6000},
-                        {"eval": "[window.__loaded === 1, window.__seen.filter((x) => x.includes('not signed in')).length,"
-                                 " window.__seen.length]"})
-        self.assertTrue(got[2]["until"] and got[4]["until"] and got[7]["until"], got)
-        loaded, red, looks = got[9]["eval"]
-        self.assertTrue(loaded and looks > 20, got)   # the same page, looked at all along
-        self.assertEqual(red, 0, got)                 # never the old red after the code went in
+                        {"eval": "[window.__loaded === 1, window.__seen]"})
+        self.assertTrue(got[2]["until"] and got[4]["until"] and got[6]["until"] and got[8]["until"], got)
+        loaded, seen = got[10]["eval"]
+        self.assertTrue(loaded and len(seen) > 20, got)   # the same page, looked at all along
+        self.assertTrue(any(on for sent, on in seen if not sent), got)   # the old failure was said while the code was asked
+        after = [on for sent, on in seen if sent]
+        gone = after.index(False) if False in after else len(after)
+        self.assertLess(gone, len(after), got)            # it went once the code was in
+        self.assertNotIn(True, after[gone:], got)         # and never came back
         with open(setup_job.status_path(self.state, "doctor")) as f:
             self.assertGreater(json.load(f)["started"], now)   # checked again after the sign-in
 

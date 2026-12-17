@@ -5320,6 +5320,7 @@
  "web.api.no_conn_in": "हब से जुड़ रहे हैं… {count} सेकंड में",
  "web.api.note_browser_down": "एक ब्राउज़र जवाब नहीं दे रहा",
  "web.api.note_browsers_down": "जवाब न देने वाले ब्राउज़र: {count}",
+ "web.api.note_check": "हब की जाँच में एक समस्या मिली",
  "web.api.note_plugins": "चेतावनी वाले प्लगइन: {count}",
  "web.api.note_reader": "पेज को हब के इवेंट नहीं मिल रहे, फिर से कोशिश हो रही है",
  "web.api.note_update": "नया संस्करण उपलब्ध है",

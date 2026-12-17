@@ -454,9 +454,10 @@ class Setup:
         return bool(self._cached("screen", 60, self.screen)) if local else None
 
     def status(self, local=False, full=True, working=False):
-        """{ready, blocking, local, items, auto}: full=False — only what the band needs (claude and login); working —
-        sessions of the hub answered lately (item_login). An app hub (app spec §4a) always gives the whole list — its
-        band is the only view of the setup — with app: true, the layer's download (update) and the steps auto.py waits
+        """{ready, blocking, local, items, auto}: full=False — what the page needs off «About the hub»: claude and login
+        for the band, the hub check's last result for the red count beside the section and the mark on ☰ (it reads a
+        file, it runs nothing); working — sessions of the hub answered lately (item_login). An app hub (app spec §4a)
+        always gives the whole list with app: true, the layer's download (update) and the steps auto.py waits
         to repeat (waits); auto stays empty there: auto.py starts the steps, not the page."""
         from core import engines
         cfg = self.cfg()
@@ -473,7 +474,7 @@ class Setup:
             team = self.item_team(cfg)
             if team:
                 items.append(team)
-            items.append(self.item_doctor())
+        items.append(self.item_doctor())
         required = CODEX_REQUIRED if codex else REQUIRED
         blocking = [i["id"] for i in items if i["id"] in required and i["state"] not in ("ok", "unknown")]
         # «Claude Code downloads by itself» (§6 step 7): a new hub — no claude program at all, no session ever answered,

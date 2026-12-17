@@ -5320,6 +5320,7 @@
  "web.api.no_conn_in": "Hub'a bağlanılıyor… {count} sn sonra",
  "web.api.note_browser_down": "bir tarayıcı yanıt vermiyor",
  "web.api.note_browsers_down": "yanıt vermeyen tarayıcı: {count}",
+ "web.api.note_check": "hub denetimi bir sorun buldu",
  "web.api.note_plugins": "uyarısı olan eklentiler: {count}",
  "web.api.note_reader": "sayfa hub olaylarını almıyor, yeniden deniyor",
  "web.api.note_update": "yeni bir sürüm var",

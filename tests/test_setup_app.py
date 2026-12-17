@@ -127,6 +127,8 @@ class AppChecklist(Base):
         st = git.status(full=False)
         self.assertNotIn("app", st)
         self.assertEqual(st["auto"], ["claude"])   # a hub from git: as it was
+        # off «About the hub»: what holds the hub and the check's last result (the red count beside the section, ☰)
+        self.assertEqual([i["id"] for i in st["items"]], ["claude", "login", "doctor"])
         self.assertIn("team", [i["id"] for i in git.status()["items"]])
 
     def test_the_band_reads_the_layers_download_while_it_is_fresh(self):

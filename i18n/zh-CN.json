@@ -5271,6 +5271,7 @@
  "web.api.no_conn_in": "正在连接 Hub… {count} 秒后重试",
  "web.api.note_browser_down": "有浏览器无响应",
  "web.api.note_browsers_down": "无响应的浏览器：{count}",
+ "web.api.note_check": "Hub 检查发现问题",
  "web.api.note_plugins": "带有警告的插件：{count}",
  "web.api.note_reader": "页面收不到 Hub 的事件，正在重试",
  "web.api.note_update": "有新版本可用",
