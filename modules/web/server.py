@@ -3472,7 +3472,7 @@ class Web:
                     from modules.connect import web as connectweb
                     if connectweb.from_phone(self):
                         return self.send(200, json.dumps(connectweb.hello(web), ensure_ascii=False))
-                if self.path in plainget.PLAIN:   # signin, health, connect, instances, secrets (modules/web/plainget.py)
+                if self.path in plainget.PLAIN:   # signin, health, connect, instances, secrets, schedule/ended (modules/web/plainget.py)
                     return self.send(200, json.dumps(plainget.PLAIN[self.path](web, self), ensure_ascii=False))
                 if route := plainget.ROUTES.get(self.path.split("?")[0]):   # library: a query, its own status
                     return self.send(*route(web, self))
@@ -3670,7 +3670,7 @@ class Web:
                     else:
                         page = web.history.older(name, before, n, live, build=False, keep=keep, names=known)
                     if isinstance(page.get("items"), list):
-                        page = {**page, "items": attach.sized(page["items"], web.shown.servable_many)}   # the pictures' sizes, as in /api/timeline
+                        page = plainget.past_page(web, self, page)   # the pictures' sizes and the messages' records
                     return self.send(200, json.dumps({**page, "files": True} if files else page, ensure_ascii=False))
                 if self.path.startswith("/api/history/search?"):  # text search in the feed's past (older than what is loaded)
                     q = parse_qs(urlparse(self.path).query)

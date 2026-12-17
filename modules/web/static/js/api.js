@@ -1,6 +1,6 @@
 // Connection to the page's server: the live core snapshot (SSE) and actions (POST with the X-Hub header).
 import { $, icon, kit } from "./dom.js";
-import { S, renderLive } from "./state.js";
+import { S, renderLive, keepMsgs } from "./state.js";
 import { staleVersion } from "./updates.js";
 import { adopt, retryFailed, sync } from "./timeline.js";
 import { t, bare } from "./i18n.js";
@@ -154,6 +154,7 @@ addEventListener("pageshow", (e) => { if (e.persisted) { resume(); if (!es) conn
 // (main.js) waits for it, the old one does not know what came in the meantime
 const HIDDEN_MS = 30000;
 let idle = false, hiding = null, behind = false;
+let seenMsgs = null;   // the snapshot's messages last kept in S.msgs (take)
 export const caughtUp = () => !behind;
 // The phone app keeps a hub's window alive under another one or in the background (AgentsHubCache/1): the page there is
 // the only one of its hub, so it always leads — but a hidden window needs no stream; it lets it go like a background tab
@@ -286,6 +287,8 @@ function stream(fresh = false) {
   const quiet = setTimeout(() => me.onerror(), window.__hubStreamFirstMs || OPEN_MS * Math.min(3, 1 + (wait.fails || 0)));
   const take = () => {
     behind = false;
+    // the snapshot's records outlive it: a delivered message the snapshot no longer carries keeps its last record
+    if (S.snap.messages !== seenMsgs) { seenMsgs = S.snap.messages; keepMsgs(seenMsgs); }
     // the keeper's stream opens on the phone, with or without the hub: the hub is reached at its first live frame
     if (keeping && S.connOk !== true) { wait.fails = 0; retryFailed(true); }
     cacheGone();   // the first screen kept on the phone (appcache.js) is replaced by the live one

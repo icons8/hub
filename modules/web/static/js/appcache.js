@@ -41,10 +41,15 @@ const session = (s) => {
   if (Array.isArray(o.requests)) o.requests = o.requests.filter((r) => r?.state === "needs-owner");
   return o;
 };
-// the delivery states of the rows of these feeds — the only ones the kept feeds draw
+// the delivery states of the rows of these feeds — the only ones the kept feeds draw; an older row's record came with its
+// feed (S.msgs), not with the snapshot
 const states = (messages, feeds) => {
   const out = {};
-  for (const f of feeds) for (const it of f.items) if (it && it.id != null && messages[it.id]) out[it.id] = messages[it.id];
+  for (const f of feeds) for (const it of f.items) {
+    const kept = it && it.id != null && S.msgs[it.id];
+    const m = it && it.id != null && (messages[it.id] || (kept?.state === "delivered" && kept));
+    if (m) out[it.id] = m;
+  }
   return out;
 };
 

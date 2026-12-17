@@ -1566,6 +1566,9 @@ class PageInChrome(test_web.WebTest):
         # #179: a hub whose snapshot without feeds is over the store's cap (MAX) kept nothing — every cold start waited for
         # the network. Its first screen is kept now; an entry of the earlier page (the whole snapshot) is gone at the first save
         import time as _t
+        # the snapshot itself carries only the newest finished jobs now (snapcut.SCHEDULE_ENDED_SHOWN): lifted, so the page
+        # still gets a snapshot over the cap — a hub with that many live jobs is one
+        self.enterContext(mock.patch("core.snapcut.SCHEDULE_ENDED_SHOWN", 10 ** 9))
         self.ev("session.requested", "pier", session_id="s-pier", cwd="/w", **self.OWNER)
         self.ev("session.started", "pier", session_id="s-pier")
         self.turn("pier", "how is the north pier?", said="Answer about the north pier")
@@ -17697,6 +17700,38 @@ class PageInChrome(test_web.WebTest):
             self.j.append("schedule.remove_requested", name, {"channel": "cli", "owner": True}, ts=_t.time() - ts)
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/schedule"}, {"wait": "Finished this week"},
                         {"eval": "[...document.querySelectorAll('details.ended .job .prompt')].map(p => p.textContent)"})
+        self.assertEqual(got[-1]["eval"], ["Task new-one", "Task mid-one", "Task old-one"])
+
+    def test_what_the_snapshot_leaves_out_is_still_on_the_screen(self):
+        # the first snapshot carries only the newest finished jobs and delivered messages (snapcut.SCHEDULE_ENDED_SHOWN,
+        # MESSAGES_SETTLED_SHOWN): the schedule fetches the other finished jobs, an older message's record comes with
+        # its feed — the screen shows what it showed with the whole snapshot
+        import time as _t
+        self.enterContext(mock.patch("core.snapcut.SCHEDULE_ENDED_SHOWN", 1))
+        self.enterContext(mock.patch("core.snapcut.MESSAGES_SETTLED_SHOWN", 1))
+        self.ev("session.requested", "alpha", session_id="s-alpha", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "alpha", session_id="s-alpha")
+        ids = []
+        for text in ("the older words", "the newer words"):
+            m = self.j.append("message.received", None, {"to": "alpha", "text": text, **self.OWNER})
+            ids.append(f"m{m['seq']}")
+            self.ev("turn.started", "alpha", marker=ids[-1])
+            self.ev("session.said", "alpha", text=f"Answer to {text}")
+            self.ev("turn.result", "alpha", is_error=False)
+        for i, name in enumerate(("old-one", "mid-one", "new-one")):
+            self.j.append("schedule.set", name, {"session": "alpha", "every": "1d", "prompt": f"Task {name}",
+                                                "channel": "cli", "owner": True}, ts=_t.time() - 3600 + i)
+            self.j.append("schedule.remove_requested", name, {"channel": "cli", "owner": True}, ts=_t.time() - 600 + i)
+        states = ("import('/static/js/state.js').then((s) => { window.__got = [Object.keys(s.S.snap.messages), "
+                  + json.dumps(ids) + ".map((id) => s.msgState({kind: 'in', id}))]; }); 1")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/alpha"}, {"wait": "Answer to the newer words"},
+                        {"eval": states}, {"until": "window.__got", "ms": 10000}, {"eval": "window.__got"},
+                        {"go": f"http://127.0.0.1:{self.port}/#/schedule"}, {"wait": "Finished this week (3)"},
+                        {"until": "document.querySelectorAll('details.ended .job .prompt').length === 3", "ms": 10000},
+                        {"eval": "[...document.querySelectorAll('details.ended .job .prompt')].map(p => p.textContent)"})
+        carried, shown = got[4]["eval"]
+        self.assertNotIn(ids[0], carried, "the snapshot leaves the older delivered message out")
+        self.assertEqual(shown, ["delivered", "delivered"])
         self.assertEqual(got[-1]["eval"], ["Task new-one", "Task mid-one", "Task old-one"])
 
     def test_an_expired_job_waits_for_a_decision_with_its_end(self):

@@ -54,7 +54,23 @@ def secrets(web, handler):
     return secretsweb.status(web, handler)
 
 
+def schedule_ended(web, handler):
+    """Every finished schedule job: the snapshot carries only the newest (core/views.schedule_view, schedule_ended)"""
+    from core import views
+    with handler.reading():
+        return views.schedule_ended(web.tail.reader.state)
+
+
+def past_page(web, handler, page):
+    """A page of the feed's past (/api/history) as the page reads it: the pictures' sizes, as in /api/timeline, and the
+    delivery records of its messages — the snapshot carries only the newest delivered (core/views.Reader.message_records)"""
+    from modules.web import attach
+    with handler.reading():
+        records = web.tail.reader.message_records(page["items"])
+    return {**page, "items": attach.sized(page["items"], web.shown.servable_many), "messages": records}
+
+
 PLAIN = {"/api/health": health, "/api/signin": signin, "/api/connect": connect, "/api/instances": instances,
-         "/api/secrets": secrets}
+         "/api/secrets": secrets, "/api/schedule/ended": schedule_ended}
 # the section "Files" and a chat's "Files" panel (modules/web/library.py): its query, 404 while the library is off
 ROUTES = {"/api/library": library.get}

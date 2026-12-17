@@ -1903,6 +1903,13 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   core's frame for the model (the rules an executor gets, the direction's note, the task number) — show the words and fold
   the frame ("for the model only"); the core marks them itself, so do not look for the border in the text. No `brief`
   (a task of an earlier version, or the text no longer holds the words): show `text` whole, as before.
+- The snapshot is partial for two long-lived sections (API 1.48). `messages` holds every message not yet delivered and
+  only the newest 400 delivered ones; the replies of `/api/timeline` and `/api/history` carry `messages`, the records
+  (`delivered_at`, `state`…) of the owner's messages among their rows, so look a record up in the snapshot first and
+  then in what the feed brought. `schedule` holds every active, paused and expired job and only the newest 30 finished
+  ones; `schedule_ended` is how many finished jobs there are, and `GET /api/schedule/ended` returns them all (the same
+  rows as in `schedule`) — ask for it when a screen lists finished jobs and the snapshot has fewer. A hub of an earlier
+  version has no `schedule_ended` and sends both sections whole.
 - `GET /api/history?session=<name>&before=<seq>&n=<up to 500>` is the feed's past older than the event `before` (the core's
   live feed, then the journal archives): `{items, more, building}`; with `after=<seq>` instead of `before`, up to `n` rows
   newer than `after` (a window around something found by search): `{items, building}`.

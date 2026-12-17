@@ -1,7 +1,7 @@
 // The session feed is a document, like a Claude Code transcript: › you, ● model, ● Tool(argument) ⎿ result.
 import { fileNames, quotedBy } from "./quotefind.js";
 import { $, el, icon, time, kb, elapsed, SPIN, REASONS, CHANNELS, stamp, kit, avatarNode, stepNode, chevron, svcButton, OWN } from "./dom.js";
-import { S, renderPane, renderLive, foldOn, runningStep } from "./state.js";
+import { S, renderPane, renderLive, foldOn, runningStep, msgOf } from "./state.js";
 import { filesOrigin, themeParam } from "./origin.js";
 import { banner, post } from "./api.js";
 import { copyText, fileLink, md, linkAbsPaths, linkAll, shownCards } from "./markdown.js";
@@ -748,7 +748,7 @@ function markResolved(list, compact) {
 // "Brief": messages between sessions (hub, executors, schedule) — consecutive ones go into a single group row, collapsed
 // in place; undelivered messages and tasks leave the group (they are not hidden). Returns a list where such entries are
 // replaced by {kind: "group", seq, ts, items}
-const quietMsg = (it) => it.kind === "in" && it.sender && !it.task && (S.snap.messages[it.id] || {}).state !== "failed"
+const quietMsg = (it) => it.kind === "in" && it.sender && !it.task && (msgOf(it.id) || {}).state !== "failed"
   && !it.agent && !it.hubbus;
 
 // a letter from an external agent (Codex, your own script) — the core sets the agent field on the row: the name of the
@@ -1002,7 +1002,7 @@ const KINDS = {
     // is "typing"; the page's key carries the core's word in every catalog, tests/test_i18n.py); a voice one being
     // transcribed — the head of the page's row, no state
     const m = it.outgoing ? (it.outgoing === "words" ? { state: "delivered", label: t("web.feed.outgoing_delivered") } : {})
-      : S.snap.messages[it.id] || {};
+      : msgOf(it.id) || {};
     const failed = m.state === "failed" ? t("web.feed.undelivered", { reason: (REASONS[m.reason] || m.reason) + (m.hook ? `: ${m.hook}` : "") }) : "";
     // the bus: words for this executor that its mini-hub got instead (core/views.py) — whom they went to, not its delivery state
     const status = it.relayed ? [t("web.feed.relayed", { name: nameOf(it.relayed) }), failed].filter(Boolean).join(", ")
@@ -1256,7 +1256,7 @@ const ANCHORS = new Set(["group", "in", "bus", "terminal", "ask", "answer", "rep
 // an owner command to the core (/compact, /reload, buttons) and what became of it — the command mark from the core
 // (core/views.py): "Brief" does not hide them — otherwise it looks as if the command did nothing — and they do not
 // break a turn: a command in the middle of a turn does not make an intermediate remark the reply
-const ownerAsk = (it) => it.kind !== "in" || !it.sender || it.task || (S.snap.messages[it.id] || {}).state === "failed"
+const ownerAsk = (it) => it.kind !== "in" || !it.sender || it.task || (msgOf(it.id) || {}).state === "failed"
   || !!it.agent || !!it.hubbus;   // undelivered ones are not hidden; an agent letter and a thread with another hub get their own row
 
 function stepsLabel(mid, live) {
@@ -1311,7 +1311,7 @@ function unrelay(list) {
   if (!S.brief.relay) return list;
   const answered = new Set(list.filter((x) => x.kind === "answer").map((x) => x.seq));
   return list.map((x) => (x.kind === "in" && x.answer_to && !x.task && answered.has(x.seq)
-    && (S.snap.messages[x.id] || {}).state !== "failed" ? { kind: "cut", seq: x.seq, ts: x.ts } : x));
+    && (msgOf(x.id) || {}).state !== "failed" ? { kind: "cut", seq: x.seq, ts: x.ts } : x));
 }
 
 // a schedule turn answered "—" and showed nothing — its message is not shown (≈190 a day); with the "Hide checks…"

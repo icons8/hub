@@ -1,6 +1,6 @@
 // Entry point: the address, session rendering (header, feed, bottom), keys, the spinner and the turn stopwatch.
 import { $, el, icon, kit, elapsed, SPIN, ago, avatarNode, dayTime, lookSig, placeNodes, stepText, unticked, OWN } from "./dom.js";
-import { S, isRunner, resting, onRender, render, renderPane, renderLive, setCompact, setScroll, ownerScrolled, layoutMoved, crewOf, crewNote, notDelivered, sessionLabel, sessionName } from "./state.js";
+import { S, isRunner, resting, onRender, render, renderPane, renderLive, setCompact, setScroll, ownerScrolled, layoutMoved, crewOf, crewNote, notDelivered, sessionLabel, sessionName, msgOf, pastRows } from "./state.js";
 import { isFolded, unfold } from "./askfold.js";
 import { banner, caughtUp, connect, post } from "./api.js";
 import { adopt, foldTall, item as feedItem, items as feedItems, jump, keyOf, textBlock, textsIn } from "./feed.js";
@@ -439,7 +439,7 @@ async function loadOlder(name) {
   const shown = olderOf(name, live).concat(live);
   const before = shown.length ? shown[0].seq : 1e12;
   let r = null;
-  try { r = await (await fetch(`/api/history?session=${encodeURIComponent(name)}&before=${before}&n=100`)).json(); }
+  try { r = await pastRows(`/api/history?session=${encodeURIComponent(name)}&before=${before}&n=100`); }
   catch { /* network — we will try again on the next scroll */ }
   o.loading = false;
   if (older[name] !== o) return "stale";   // the feed was trimmed (S.trimmed) while the request ran — this past no longer joins up
@@ -630,7 +630,7 @@ function showRow(name, x, y) {
 // it is not in the feed. Feed search (feedsearch.js) searches this same list
 function feedList(name) {
   // words passed to the mini-hub (it.relayed) are not this session's message: where and when they were written
-  const at = (it) => (it.kind === "in" && !it.relayed && (S.snap.messages[it.id] || {}).delivered_at) || it.ts;
+  const at = (it) => (it.kind === "in" && !it.relayed && (msgOf(it.id) || {}).delivered_at) || it.ts;
   const live = S.snap.timelines[name] || [];
   return olderOf(name, live).concat(live).filter((it) => !notDelivered(it)).map((it, i) => [it, i])
     .sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([it]) => it);
@@ -645,7 +645,7 @@ async function showExcerpt(name, h) {
   const url = (q) => `/api/history?session=${encodeURIComponent(name)}&n=${EXCERPT + 1}&${q}`;
   let a = null, b = null;
   try {
-    [a, b] = await Promise.all([fetch(url(`before=${h.seq + 1}`)).then((r) => r.json()), fetch(url(`after=${h.seq}`)).then((r) => r.json())]);
+    [a, b] = await Promise.all([pastRows(url(`before=${h.seq + 1}`)), pastRows(url(`after=${h.seq}`))]);
   } catch { /* network — no excerpt, the jump did not happen */ }
   if (S.cur?.name !== name || !Array.isArray(a?.items)) return;
   const seen = new Set(), items = [];

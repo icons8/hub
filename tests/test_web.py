@@ -2179,6 +2179,34 @@ class WebTest(unittest.TestCase):
         past = json.loads(self.req("GET", "/api/history?session=a&before=1000000&n=50")[1])["items"]
         self.assertEqual(sorted((it["w"], it["h"]) for it in past if it.get("kind") == "file"), [(864, 204)])
 
+    def test_what_the_snapshot_leaves_out_comes_with_the_feed_and_on_request(self):
+        # the first snapshot carries only the newest delivered messages and finished jobs: an older message's record
+        # comes with its feed rows (/api/timeline, /api/history), the finished jobs with /api/schedule/ended
+        self.enterContext(mock.patch("core.snapcut.MESSAGES_SETTLED_SHOWN", 0))   # the reader builds the snapshot as it
+        self.enterContext(mock.patch("core.snapcut.SCHEDULE_ENDED_SHOWN", 0))     # reads the journal
+        self.seed()
+        mid = "m%d" % self.j.append("message.received", "a", {"to": "a", "text": "old words", "owner": True, "src": "web"})["seq"]
+        self.j.append("turn.started", "a", {"marker": mid})
+        self.j.append("turn.stopped", "a", {})
+        at = round(time.time()) + 3600
+        self.j.append("schedule.set", "rem", {"kind": "at", "at": at, "session": "a", "prompt": "about the report",
+                                              "channel": "cli", "owner": True})
+        self.j.append("schedule.due", "rem", {"slot": at, "channel": "core"}, ts=at)
+        self.settle()
+        snap = self.snap()
+        rows = json.loads(self.req("GET", "/api/timeline?session=a")[1])
+        past = json.loads(self.req("GET", "/api/history?session=a&before=1000000&n=50")[1])
+        status, ended = self.req("GET", "/api/schedule/ended")
+        self.assertEqual(next(it["id"] for it in rows["items"] if it.get("text") == "old words"), mid)
+        self.assertNotIn(mid, snap["messages"])
+        self.assertEqual([j["id"] for j in snap["schedule"]], [])
+        self.assertEqual(snap["schedule_ended"], 1)
+        for page in (rows, past):
+            self.assertEqual(page["messages"][mid]["state"], "delivered")
+            self.assertTrue(page["messages"][mid]["delivered_at"])
+        self.assertEqual(status, 200)
+        self.assertEqual([(j["id"], j["state"], j["prompt"]) for j in json.loads(ended)], [("rem", "done", "about the report")])
+
     def test_the_feed_answer_reads_the_journal_on_once_for_all_its_pictures(self):
         # the sizes of the pictures are asked of the shown-files index (core/shown.py); each ask of a picture read the journal on
         # (a lock and two stats): a chat of hundreds of photos did that hundreds of times before one answer

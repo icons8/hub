@@ -2,7 +2,7 @@
 // it the feeds of all sessions). The snapshot carries only each session's feed revision (timeline_rev) and the reader
 // (epoch); the page asks /api/timeline for the rows changed after its own revision and merges them by key k: a tool step
 // row changes in place ("running" -> "done"). A different reader (page server restart, new journal) — the whole feed.
-import { S, renderLive } from "./state.js";
+import { S, renderLive, keepMsgs } from "./state.js";
 import { failedOnce } from "./backoff.js";
 import { feedSkeletonDone } from "./skeleton.js";
 
@@ -187,6 +187,7 @@ export async function sync(name) {
         r.items.some((it) => !it || !Number.isFinite(it.k) || typeof it.kind !== "string")) {
       throw new Error("Invalid timeline generation");
     }
+    keepMsgs(r.messages);   // its rows' delivery records: the snapshot carries only the newest delivered
     t.items = r.full ? whole(t, r.items, name) : merge(t.items, r.items, name);
     t.older = r.older;   // whether anything exists before what was served — if not, no "Show earlier" is drawn
     t.epoch = r.epoch;

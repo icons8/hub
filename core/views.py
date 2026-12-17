@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, coretext, corewrite, deputies, deputyroute, executors, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
-from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, specmode, system, toolsuggest
+from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, snapcut, specmode, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -190,6 +190,13 @@ class Reader:
         if name:
             self.tl_rev[name] = self.rev
 
+    def message_records(self, items):
+        """The delivery records of the messages these feed rows show, as the snapshot's messages has them: /api/timeline and
+        /api/history send them with the rows, since the snapshot carries only the newest delivered (core/snapcut)."""
+        st = self.state
+        found = (st["messages"].get(it.get("id") or "") for it in items if it.get("kind") == "in")
+        return snapcut.records(st, [m for m in found if m], MESSAGE_LABELS)
+
     def timeline(self, name, since=0, epoch=None):
         """Timeline rows changed after edit since; full — the whole live timeline (since 0, another reader)."""
         line = self.timelines.get(name) or []
@@ -202,7 +209,7 @@ class Reader:
         older = known and (name not in self.born or name in self.cut
                            or any(not quiet_line(it) for it in line[:-SNAPSHOT_TAIL]))
         return {"epoch": self.epoch, "rev": self.tl_rev.get(name, 0), "full": full, "older": older,
-                "items": json.loads(json.dumps(items, ensure_ascii=False))}
+                "items": json.loads(json.dumps(items, ensure_ascii=False)), "messages": self.message_records(items)}
 
     def drop_removed(self):
         """Timelines and accumulators of deleted sessions go away: the page survives journal rotations without re-reading the journal
@@ -696,22 +703,7 @@ class Reader:
             if wait:
                 sessions[-1]["label"] = wait
                 sessions[-1]["label_crew"] = True   # the label is already about executors (the page does not add its own)
-        # inserted mid-turn and no turn with its mark has started yet (reducer._unread): Claude Code reads stdin only
-        # between steps, so "delivered" would say more than the core knows
-        unread = {i for s in st["sessions"].values() for i in s.get("inserted_unread") or ()
-                  if (st["messages"].get(i) or {}).get("state") == "delivered"}
-        messages = {m["id"]: {"state": m["state"], "inserted_unread": m["id"] in unread,
-                              "label": MESSAGE_LABELS.get("unread" if m["id"] in unread else m["state"], m["state"]),
-                              "reason": m.get("reason"), "attempt": m["attempt"],
-                              "delivered_at": m.get("delivered_at"),  # where the message takes its place in the timeline
-                              # queued: Haiku's "urgent?" estimate and whether it can be injected mid-turn (owner decision 2026-10-01)
-                              "urgency": m.get("urgency"), "injectable": reducer.injectable(m),
-                              # an "FYI" that is already being typed together with its carrier cannot be removed
-                              "removable": reducer.removable(m) and (st["messages"].get(m.get("with") or "") or {})
-                              .get("state") != "typing",
-                              "command": bool(m.get("command")),   # /compact etc.: typed means it is being executed
-                              "fyi": bool(m.get("fyi"))}   # `hub send --fyi`: does not start a turn, rides with the next one
-                    for m in st["messages"].values()}
+        messages = snapcut.records(st, snapcut.messages(st["messages"].values()), MESSAGE_LABELS)
         sessions.sort(key=lambda x: (x.get("kind") != "hub",))  # the hub always first
         # runs: what of a plugin runs code — the owner's card names it (core/catalog._runs); the rest: page_catalog
         catalog = toolsuggest.page_catalog(st)
@@ -744,6 +736,7 @@ class Reader:
         out = reducer.copy_state({
             "seq": st["seq"], "sessions": sessions, "catalog": catalog, "delegations": board, "owner": owner_view,
             "messages": messages, "schedule": schedule_view(st, now), "browsers": browsers_view(st),
+            "schedule_ended": len(snapcut.ended(st.get("schedule", {}).values())),   # all finished: schedule has the newest
             # executor requests of mini-hubs waiting in the queue — rows under the mini-hub (core/minihub.queue)
             "queue": minihub.queue(st),
             "parallel": minihub.parallel(st),   # the hub-wide parallelism (the default for sessions)
@@ -816,13 +809,23 @@ SCHEDULE_LABELS = _Labels({"active": "core.views.schedule.active", "paused": "co
 
 
 def schedule_view(st, now=None):
-    """All schedule jobs for channels: when, for whom, the next run (in the owner's time zone)."""
+    """The snapshot's schedule jobs: when, for whom, the next run (in the owner's time zone); of the finished only the
+    newest (core/snapcut.jobs), the schedule screen reads the rest with schedule_ended."""
+    return _jobs_view(st, snapcut.jobs(st.get("schedule", {}).values()), now)
+
+
+def schedule_ended(st, now=None):
+    """Every finished job, as schedule_view has it (`GET /api/schedule/ended`)."""
+    return _jobs_view(st, snapcut.ended(st.get("schedule", {}).values()), now)
+
+
+def _jobs_view(st, jobs, now):
     import time
     from core import schedule
     now = time.time() if now is None else now
     tz = (st.get("owner") or {}).get("tz") or "UTC"
     out = []
-    for j in st.get("schedule", {}).values():
+    for j in jobs:
         out.append({**{k: j.get(k) for k in ("id", "session", "by", "state", "kind", "prompt", "runs", "skipped",
                                               "last_run", "since", "created", "until", "paused_why", "command",
                                               "last_exit", "check", "quiet", "last_check", "wait")},

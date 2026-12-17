@@ -320,8 +320,27 @@ function waitsToggle(shown) {
   return l;
 }
 
+// The snapshot carries only the newest finished jobs (`schedule_ended` — how many there are); the screen fetches the
+// whole finished list once it shows the schedule and the snapshot has fewer than that. Snapshot rows win by id.
+const LIVE = ["active", "paused", "expired"];
+let endedAll = null, endedAsked = -1;
+function withEnded(snap) {
+  const want = S.snap.schedule_ended || 0;
+  const have = snap.filter((j) => !LIVE.includes(j.state)).length;
+  if (want <= have) { endedAll = null; endedAsked = -1; }   // the snapshot has them all
+  else if (want !== endedAsked) {      // the count changed (a job finished or was removed) — the list is asked again
+    endedAsked = want;
+    fetch("/api/schedule/ended").then((r) => (r.ok ? r.json() : null))
+      .then((js) => { if (Array.isArray(js)) { endedAll = js; render(); } else endedAsked = -1; })
+      .catch(() => { endedAsked = -1; });
+  }
+  if (!endedAll) return snap;
+  const ids = new Set(snap.map((j) => j.id));
+  return snap.concat(endedAll.filter((j) => !ids.has(j.id) && !LIVE.includes(j.state)));
+}
+
 export function scheduleView() {
-  const raw = S.snap.schedule || [];
+  const raw = withEnded(S.snap.schedule || []);
   const totalWaits = raw.filter(waitKey).length;
   const showWaits = localStorage.getItem(WAITS) === "1";
   const all = foldWaits(raw, showWaits);

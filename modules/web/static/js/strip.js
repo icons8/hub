@@ -3,7 +3,7 @@
 // the feed (the question lives in the scroll); the strip gives it a short link: the decision is made only in the card,
 // which has the reason field. Red is used here only for "Waiting for you".
 import { el, btn, icon, stepNode, chevron } from "./dom.js";
-import { S, render, isRunner, runningStep } from "./state.js";
+import { S, render, isRunner, runningStep, msgOf } from "./state.js";
 import { interrupt, stopping, stopExecutor, stoppingUntil } from "./dialogs.js";
 import { post, banner } from "./api.js";
 import { inBubble } from "./outgoing.js";
@@ -49,7 +49,7 @@ function hide(id) {
   try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden].slice(-200))); } catch { /* no storage — until reload */ }
 }
 
-const stateOf = (it) => (S.snap.messages[it.id] || {});
+const stateOf = (it) => (msgOf(it.id) || {});
 const clip = (text, n) => { const t = String(text || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n) + "…" : t; };
 const argOf = (input = {}) => String(input.command ?? input.file_path ?? input.url ?? input.pattern ?? Object.values(input).find((v) => typeof v === "string") ?? JSON.stringify(input));
 

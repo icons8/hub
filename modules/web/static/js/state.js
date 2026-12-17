@@ -16,7 +16,21 @@ export const S = {
   brief: {},            // what else is visible in "Brief" — checkboxes on the "View" tab
   shortPaths: false,    // file paths show only the name with extension, the full path is the link and the title
   feedAtEnd: false,     // a session with unread opens at the end of the feed, not at the "New" line
+  msgs: {},             // delivery records that came with feed rows (/api/timeline, /api/history): msgOf
 };
+
+// The core's delivery record of a message. The snapshot carries every message not yet delivered and only the newest
+// delivered (core/views._snapshot_messages): an older delivered record comes from S.msgs. Only a delivered one — it no
+// longer changes; anything else missing from the snapshot was taken back by the core and has no record
+export const msgOf = (id) => {
+  const m = S.snap?.messages?.[id];
+  if (m) return m;
+  const kept = S.msgs[id];
+  return kept?.state === "delivered" ? kept : undefined;
+};
+export const keepMsgs = (m) => { if (m && typeof m === "object") Object.assign(S.msgs, m); };
+// a page of the feed's past (/api/history): its rows' delivery records are kept for msgOf
+export const pastRows = async (url) => { const r = await (await fetch(url)).json(); keepMsgs(r?.messages); return r; };
 
 // "Brief" is quiet by default, like the former "Minimal"; checkboxes bring back
 // everything that is in "Detailed" (set in the hub settings; two views — "Brief" and "Detailed")
@@ -105,7 +119,7 @@ export function runningStep(name, at) {
 
 // the core's state of the owner's message (queued, typing, aside, …); words passed to the mini-hub (it.relayed) are not this
 // session's message — none
-export const msgState = (it) => (it.kind === "in" && !it.relayed ? (S.snap.messages?.[it.id] || {}).state : undefined);
+export const msgState = (it) => (it.kind === "in" && !it.relayed ? (msgOf(it.id) || {}).state : undefined);
 // the core holds the message and the session does not have it yet: the strip above the field shows it (queued, aside,
 // "Sending"), the feed does not (main.js feedList)
 export const notDelivered = (it) => ["queued", "typing", "aside"].includes(msgState(it));
