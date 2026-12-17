@@ -157,6 +157,12 @@ DEAD_TOKEN = re.compile(r"\b401\b|unauthorized|revoked|could not be refreshed|si
 UNREACHABLE = re.compile(r"error sending request|dns|connect|timed out|timeout|network|unreachable|tls|certificate", re.I)
 
 
+def offline(error):
+    """The app-server could not reach the network or its workspace routing (a short outage at the hub's start): a
+    passing condition, not a broken sign-in."""
+    return bool(UNREACHABLE.search(str(error)) or "discovery failed" in str(error).lower())
+
+
 def dead_token(error):
     """The app-server says the sign-in file is dead (a revoked or expired refresh token, a refused token: 401) — not that
     the network or the server is out of reach: a dead one is signed out by the core's own hand, an unreachable one

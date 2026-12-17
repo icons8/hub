@@ -715,6 +715,22 @@ class CodexInTheApp(Base):
             self.assertNotIn("codex-code-mode-host", rows[0][2])
             self.assertIn("setup codex", rows[0][2])
 
+    def test_doctor_does_not_fail_the_sign_in_when_the_network_is_out(self):
+        from core import modcli
+        os.makedirs(os.path.join(self.tmp, "mine"))
+        path = exe.script(os.path.join(self.tmp, "mine", "codex"), "print('codex-cli 0.162.1')\n")
+        for text, state in (("workspace routing discovery failed", "warn"), ("error sending request for url", "warn"),
+                            ("account/read failed: bad request", "fail")):
+            def boom(*a, **kw):
+                raise RuntimeError(text)
+            with mock.patch.dict(os.environ, {"HUB_CODEX_BIN": path}), \
+                    mock.patch("core.codexinstall.place", lambda home=None: path), \
+                    mock.patch("core.codexinstall.complete", lambda *a, **kw: True), \
+                    mock.patch("core.codexcli._prepare", lambda *a, **kw: None), \
+                    mock.patch("core.codexcli.Rpc", boom):
+                rows = modcli.codex_checks(self.state)
+            self.assertEqual(rows[-1][0], state, text)
+
     def test_auto_installs_codex_then_starts_its_sign_in_once(self):
         fake = FakeSetup()
         fake.items = {"codex": {"id": "codex", "state": "todo", "version": None, "own": False, "job": None},

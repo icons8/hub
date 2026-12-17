@@ -154,7 +154,8 @@ def codex_checks(state_dir):
         finally:
             rpc.close()
     except (OSError, RuntimeError) as e:
-        out.append(("fail", login, i18n.t("cli.doctor.codex_silent", error=e)))
+        # a network outage is not a broken sign-in: a warning, so the band does not stay until the next doctor run
+        out.append(("warn" if codexcli.offline(e) else "fail", login, i18n.t("cli.doctor.codex_silent", error=e)))
     return out
 
 
