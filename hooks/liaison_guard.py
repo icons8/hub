@@ -12,14 +12,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from core.liaison import COMMANDS, closes_form   # noqa: E402 — the same list bin/hub holds for the liaison
+from core.liaison import COMMANDS, closes_form, withdraws_own   # noqa: E402 — the same list bin/hub holds for the liaison
 
 OPEN = ("Bash", "AskUserQuestion", "Skill", "ToolSearch")
 WHY = ("The liaison may run only hub bus, hub chats and hub gist commands — one at a time, with no ;, &, |, redirections, "
        "$, \\, * ? [ ~ or backticks outside single quotes (the text goes in single quotes): hub bus "
        "send/pass/done/note/decline, hub bus contact ls, hub chats pass/send/done, hub decided --card qN (its form a "
-       "deputy answered); who leads a topic or what a session does — hub bus sessions (hub show is closed). Files, code, "
-       "the network and executors are closed.")
+       "deputy answered), hub question withdraw qN ['why'] (its own stale card); who leads a topic or what a session "
+       "does — hub bus sessions (hub show is closed). Files, code, the network and executors are closed.")
 
 
 def plain_hub(command, commands=COMMANDS):
@@ -30,7 +30,7 @@ def plain_hub(command, commands=COMMANDS):
     text = command.strip()
     words = text.split()
     if len(words) < 2 or words[0] != "hub" or commands is not None and words[1] not in commands \
-            and not (commands is COMMANDS and closes_form(words[1:])):
+            and not (commands is COMMANDS and (closes_form(words[1:]) or withdraws_own(words[1:]))):
         return False
     quote = None
     for c in text:

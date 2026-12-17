@@ -163,6 +163,26 @@ class Arguments(Base):
             self.assertIn('hub decided "', r.stdout + r.stderr, args)   # the reserved word's hint
             self.assertEqual(self.spooled(), [])
 
+    def test_the_liaison_withdraws_a_card_through_the_cli_and_nothing_else_of_question(self):
+        # its own card: the fact goes to the core under its name; the core refuses a card that is not its own
+        q = {"questions": [{"question": "Send?", "options": [{"label": "Send"}]}]}
+        self.j.append("session.requested", "liaison", {"cwd": self.state, "session_id": "s-l", "liaison": True,
+                                                       "channel": "core", "owner": False})
+        self.j.append("session.started", "liaison", {"session_id": "s-l"})
+        self.j.append("turn.started", "liaison", {"marker": None})
+        mine = self.j.append("permission.requested", "liaison", {"request_id": "r1", "tool": "AskUserQuestion",
+                                                                 "interactive": True, "input": q})["seq"]
+        r = self.hub("question", "withdraw", f"q{mine}", "replaced by a newer one", me="liaison")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        (ev,) = self.spooled()
+        self.assertEqual((ev["type"], ev["entity"], ev["data"]["id"], ev["data"]["why"], ev["data"]["sender"]),
+                         ("question.withdrawn", "liaison", f"q{mine}", "replaced by a newer one", "liaison"))
+        for args in (("question", "show", f"q{mine}"), ("question", "route", f"q{mine}", "dep"),
+                     ("question", "withdraw", f"q{mine}", "-"), ("question", "withdraw", f"q{mine}", "--file", "x")):
+            r = self.hub(*args, me="liaison")
+            self.refused(r)
+        self.assertIn("closed to the liaison", self.hub("question", "show", f"q{mine}", me="liaison").stderr)
+
     def test_decided_still_records_a_phrase_that_starts_with_such_a_word(self):
         self.core()
         for text in ("list the open tasks only in the summary · saves a click · re-enable the full list",

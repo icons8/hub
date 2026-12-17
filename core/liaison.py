@@ -36,6 +36,17 @@ def closes_form(words):
     return len(words) >= 4 and words[0] == "decided" and words[1] == "--card" and bool(re.fullmatch(r"q\d+", words[2])) \
         and words[3] != "-" and not any(w == "--file" or w.startswith("--file=") for w in words[3:])
 
+
+def withdraws_own(words):
+    """`hub question withdraw qN ["<why>"]` — the other command the liaison may run: it takes back its own card that
+    has gone stale (a newer one replaced it). Safe: it sends nothing and speaks for nobody, it only removes a question
+    from the owner's list, and the core refuses a card that is not the liaison's own form (a withdrawal needs the
+    asker, the hub or the owner; the core's own cards are the owner's to answer). Nothing else of `question` (show, route), no --file, no `-`. words — as in closes_form (the guard
+    splits a quoted reason into several words; bin/hub takes at most one)."""
+    return len(words) >= 3 and words[0] == "question" and words[1] == "withdraw" \
+        and bool(re.fullmatch(r"q\d+", words[2])) and words[3:4] != ["-"] \
+        and not any(w == "--file" or w.startswith("--file=") for w in words[3:])
+
 # the profile: one short text for every hub (under evals: the case `liaison`)
 PROFILE = """You are the liaison of this hub (the system session liaison): the only session that talks to other hubs over the bus. You work as the owner's secretary: you decide yourself what to pass on, what to answer, what to send; the core only carries the messages (signs, encrypts) and checks for secrets. The core has no cards of its own for sending: if the owner's word is needed — ask by a form yourself.
 

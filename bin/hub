@@ -2051,7 +2051,8 @@ def main(argv):
     ARGV = list(argv)
     cmd, rest = argv[0], argv[1:]
     from core import liaison as _liaison
-    if ME == _liaison.NAME and cmd not in (*_liaison.COMMANDS, "contacts") and not _liaison.closes_form(argv):
+    if ME == _liaison.NAME and cmd not in (*_liaison.COMMANDS, "contacts") and not _liaison.closes_form(argv) \
+            and not _liaison.withdraws_own(argv):
         # the hub bus's liaison reads another hub's words: its commands are the bus's (core/liaison.COMMANDS, the same
         # list as its guard); local ones (a browser, a file copy) never reach the core's checks. `hub contacts` refuses
         # it itself, with its own reason (not_for_liaison)
