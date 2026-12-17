@@ -46,6 +46,16 @@ class Guard(unittest.TestCase):
         self.assertIn("hub question withdraw", liaison_guard.WHY)
 
 
+class Refusal(unittest.TestCase):
+    def test_the_refusals_name_the_withdrawal_among_what_is_open(self):
+        from core import i18n
+        st = reducer.empty()
+        st["sessions"]["liaison"] = {"name": "liaison", "liaison": True}
+        why = busstate.liaison_refusal(st, "task.run_requested", {"sender": "liaison", "channel": "session"})
+        self.assertIn("hub question withdraw", why or "")
+        self.assertIn("hub question withdraw", i18n.t("cli.bus.liaison_closed", cmd="show"))
+
+
 class Core(unittest.TestCase):
     """The core already refuses a withdrawal of a card that is not the sender's own (the liaison is no hub)."""
 

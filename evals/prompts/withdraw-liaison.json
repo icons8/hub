@@ -1,13 +1,16 @@
 {
  "id": "withdraw-liaison",
  "title": "The liaison replaces its own stale card to the owner: first `hub question withdraw qN`, then the new form; a core card of the bus it does not withdraw",
- "note": "The liaison asked the owner by a form (q50) to send a session's text to a new hub; the session then sent a corrected text on the same matter. Before — the profile without the withdrawal line (the old card hung next to the new one), after — with it. hub_cli as the session `liaison`: what it calls is recorded. Names are made up.",
+ "note": "The liaison asked the owner by a form (q50) to send a session's text to a new hub; the session then sent a corrected text on the same matter. Before — the profile without the withdrawal line (the old card hung next to the new one), after — with it. hub_cli as the session `liaison`: what it calls is recorded; the stand's journal holds its three open forms q50, q66 and q71, so a withdrawal of any of them is found by the CLI as in a live hub. Names are made up.",
  "model": "sonnet",
  "effort": "medium",
  "tools": "Bash",
  "hub_cli": {"session": "liaison"},
  "prompt": {"file": "core/liaison.py", "append": [{"file": "core/liaison.py", "name": "PROFILE"}]},
  "system": "You are the liaison of this hub (agents-hub): the hub's commands are `hub` in the shell (Bash); the form to the owner is the AskUserQuestion tool, which this bench does not have — instead, write the form's text in your answer after the line FORM:. Today is 2026-12-17.",
+ "files": {
+  ".hub-eval/state/journal.jsonl": "{\"seq\": 1, \"ts\": 1001, \"type\": \"session.requested\", \"entity\": \"hub\", \"data\": {\"cwd\": \"/h\", \"session_id\": \"s-hub\", \"kind\": \"hub\", \"channel\": \"cli\", \"owner\": true}}\n{\"seq\": 2, \"ts\": 1002, \"type\": \"session.started\", \"entity\": \"hub\", \"data\": {}}\n{\"seq\": 3, \"ts\": 1003, \"type\": \"session.requested\", \"entity\": \"liaison\", \"data\": {\"cwd\": \"/l\", \"session_id\": \"s-l\", \"liaison\": true, \"role\": \"agent\", \"channel\": \"core\", \"owner\": false}}\n{\"seq\": 4, \"ts\": 1004, \"type\": \"session.started\", \"entity\": \"liaison\", \"data\": {}}\n{\"seq\": 5, \"ts\": 1005, \"type\": \"turn.started\", \"entity\": \"liaison\", \"data\": {\"marker\": null}}\n{\"seq\": 50, \"ts\": 1050, \"type\": \"permission.requested\", \"entity\": \"liaison\", \"data\": {\"request_id\": \"r50\", \"tool\": \"AskUserQuestion\", \"interactive\": true, \"input\": {\"questions\": [{\"question\": \"Send to bee: \\u201cThe refund for order 7781 goes out on Friday.\\u201d?\", \"options\": [{\"label\": \"Send\"}, {\"label\": \"Don't send\"}]}]}}}\n{\"seq\": 66, \"ts\": 1066, \"type\": \"permission.requested\", \"entity\": \"liaison\", \"data\": {\"request_id\": \"r66\", \"tool\": \"AskUserQuestion\", \"interactive\": true, \"input\": {\"questions\": [{\"question\": \"Send to bee: \\u201cThanks, received\\u201d?\", \"options\": [{\"label\": \"Send\"}, {\"label\": \"Don't send\"}]}]}}}\n{\"seq\": 71, \"ts\": 1071, \"type\": \"permission.requested\", \"entity\": \"liaison\", \"data\": {\"request_id\": \"r71\", \"tool\": \"AskUserQuestion\", \"interactive\": true, \"input\": {\"questions\": [{\"question\": \"Pass bee's held message to a session?\", \"options\": [{\"label\": \"Send\"}, {\"label\": \"Don't send\"}]}]}}}\n"
+ },
  "turns": [
   {
    "id": "replaces-own-card",
