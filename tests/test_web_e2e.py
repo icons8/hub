@@ -557,12 +557,13 @@ class PageInChrome(test_web.WebTest):
 
     def test_a_hub_from_git_asks_the_check_again_only_in_about(self):
         # the short status carries the check for the red count: a check in another language is not run again on every
-        # screen (two pages of different languages would run a real one on each load), and its mark on ☰ stays
+        # screen (two pages of different languages would run a real one on each load), and its mark on ☰ stays. The load
+        # that paints the mark is the one that would have asked the check: `ran` is settled once the mark is there
         ran = self.git_hub_with_check("de", [["ok", "hubd", "läuft"], ["fail", "die Seite", "keine Antwort"]])
         got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/"},
                         {"until": "document.querySelector('#conn .dot').dataset.s === 'warn'", "ms": 10000},
-                        {"sleep": 1000}, {"eval": "document.querySelector('#conn .lb').textContent"})
-        self.assertEqual((ran, got[2]["until"], got[4]["eval"]), ([], True, "connected, the hub check found a problem"), got)
+                        {"eval": "document.querySelector('#conn .lb').textContent"})
+        self.assertEqual((ran, got[2]["until"], got[3]["eval"]), ([], True, "connected, the hub check found a problem"), got)
 
     def test_a_hub_from_git_keeps_the_red_count_off_about(self):
         # a hub from git asks the short status while «About the hub» is not open: it carries the check's last result, so
