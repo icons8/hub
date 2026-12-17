@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from core.liaison import COMMANDS, closes_form, withdraws_own   # noqa: E402 — the same list bin/hub holds for the liaison
+from core.liaison import COMMANDS, may_run   # noqa: E402 — the same list bin/hub holds for the liaison
 
 OPEN = ("Bash", "AskUserQuestion", "Skill", "ToolSearch")
 WHY = ("The liaison may run only hub bus, hub chats and hub gist commands — one at a time, with no ;, &, |, redirections, "
@@ -30,7 +30,7 @@ def plain_hub(command, commands=COMMANDS):
     text = command.strip()
     words = text.split()
     if len(words) < 2 or words[0] != "hub" or commands is not None and words[1] not in commands \
-            and not (commands is COMMANDS and (closes_form(words[1:]) or withdraws_own(words[1:]))):
+            and not (commands is COMMANDS and may_run(words[1:])):
         return False
     quote = None
     for c in text:

@@ -3041,17 +3041,6 @@ def liaison_refusal(st, kind, data):
                                              "send/pass/done/note/decline and a form to the owner").format(kind=kind)
 
 
-def liaison_card_refusal(st, ask, data):
-    """The liaison withdrawing a card of the core (a held message, an outgoing text): the owner's to answer, and a
-    withdrawal counts there as their refusal — so it is refused. Its own forms (no `hubbus` mark) it may withdraw."""
-    from core import liaison
-    if is_card(ask) and liaison.from_liaison(st, data):
-        return T("core.busstate.liaison_closed", "this is closed to the liaison ({kind}): only hub bus "
-                                                 "send/pass/done/note/decline and a form to the owner").format(
-                                                     kind="question.withdrawn of a card of the core")
-    return None
-
-
 def _deputy_answered(st, qid):
     """Card qid is the liaison's own form, at a deputy who decides everything, with their answer."""
     from core import liaison

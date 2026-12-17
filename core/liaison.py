@@ -37,6 +37,18 @@ def closes_form(words):
         and words[3] != "-" and not any(w == "--file" or w.startswith("--file=") for w in words[3:])
 
 
+def asker_withdraws(st, ask, who, asker):
+    """Is `who` the session that asked and may take the question back? The liaison's own forms yes; a card of the core
+    (a held message, an outgoing text: it has the `hubbus` mark) no — it is the owner's to answer, and a withdrawal
+    would count there as their refusal."""
+    return who == asker and not (is_liaison(st, who) and bool((ask or {}).get("hubbus")))
+
+
+def may_run(words):
+    """The two commands besides the bus's own that the liaison may run (its guard and bin/hub both ask this)."""
+    return closes_form(words) or withdraws_own(words)
+
+
 def withdraws_own(words):
     """`hub question withdraw qN ["<why>"]` — the other command the liaison may run: it takes back its own card that
     has gone stale (a newer one replaced it). Safe: it sends nothing and speaks for nobody, it only removes a question

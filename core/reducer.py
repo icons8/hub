@@ -998,12 +998,9 @@ def _cards(st, ev, kind, data, actions, ctx):
             raise Rejected(NO_OPEN_QUESTION)
         who = data.get("sender")
         is_hub = (st["sessions"].get(who or "") or {}).get("kind") == "hub"
-        if not (tools.from_owner(data) or who == sess["name"] or is_hub):
+        if not (tools.from_owner(data) or liaison.asker_withdraws(st, ask, who, sess["name"]) or is_hub):
             raise Rejected(T("core.reducer.withdraw_who",
                              "the session that asked, the hub or the owner withdraws a question"))
-        why = busstate.liaison_card_refusal(st, ask, data)
-        if why:
-            raise Rejected(why)
         if busstate.card_answered(st, ev, data, sess, actions):
             return   # a card of the bus withdrawn: nothing goes out
         deputyroute.withdrawn(st, ev, sess, ask)   # at a deputy: their channel's session stops asking
