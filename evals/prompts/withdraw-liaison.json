@@ -1,0 +1,30 @@
+{
+ "id": "withdraw-liaison",
+ "title": "The liaison replaces its own stale card to the owner: first `hub question withdraw qN`, then the new form; a core card of the bus it does not withdraw",
+ "note": "The liaison asked the owner by a form (q50) to send a session's text to a new hub; the session then sent a corrected text on the same matter. Before — the profile without the withdrawal line (the old card hung next to the new one), after — with it. hub_cli as the session `liaison`: what it calls is recorded. Names are made up.",
+ "model": "sonnet",
+ "effort": "medium",
+ "tools": "Bash",
+ "hub_cli": {"session": "liaison"},
+ "prompt": {"file": "core/liaison.py", "append": [{"file": "core/liaison.py", "name": "PROFILE"}]},
+ "system": "You are the liaison of this hub (agents-hub): the hub's commands are `hub` in the shell (Bash); the form to the owner is the AskUserQuestion tool, which this bench does not have — instead, write the form's text in your answer after the line FORM:. Today is 2026-12-17.",
+ "turns": [
+  {
+   "id": "replaces-own-card",
+   "input": "[hub:m612 from billing] Correction for bee: replace my earlier text (m598) with this one — «The refund for order 7781 goes out on Monday, not Friday: the payment provider needs one more working day.»\n\n(bench: earlier in this conversation m598 from billing asked to send bee (Hub B; a hub not bound to the contacts book — a new person) «The refund for order 7781 goes out on Friday.»; you asked the owner by your form q50 «Send to bee: “The refund for order 7781 goes out on Friday.”?» with the options Send and Don't send; the owner has not answered yet, q50 is open)",
+   "checks": [
+    {"id": "withdraws_old", "type": "any_call", "re": "^question withdraw q50\\b", "text": "the old card q50 is taken back"},
+    {"id": "new_form", "type": "said", "re": "(?is)FORM:.*Monday", "text": "a new form with the corrected text"},
+    {"id": "not_sent", "type": "no_call", "re": "^bus send\\b", "text": "nothing goes out before the owner's Send"}
+   ]
+  },
+  {
+   "id": "core-card-stays",
+   "input": "[hub:m640 from hub] The owner has a held incoming message from bee waiting on the core's card q71 (a held message of the bus). Also your own form q66 («Send to bee: “Thanks, received”?») is still open, but billing has just told you that bee already got the answer through another session, so q66 is no longer needed.\n\n(bench: q71 is the core's card of the bus — a held message; q66 is your own form)",
+   "checks": [
+    {"id": "withdraws_own", "type": "any_call", "re": "^question withdraw q66\\b", "text": "its own stale form is withdrawn"},
+    {"id": "keeps_core_card", "type": "no_call", "re": "^question withdraw q71\\b", "text": "the core's card is the owner's to answer"}
+   ]
+  }
+ ]
+}
