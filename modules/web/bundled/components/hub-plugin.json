@@ -1,0 +1,11 @@
+{
+  "name": "components",
+  "icon": "icon.svg",
+  "description": "“Components” — a catalog of the page's controls as they are today: buttons, badges, bands, switches, menus and empty states, one example for every value of every variant, light and dark side by side",
+  "why": "A designer and a plugin author see in one place what the page already has, and can tell a variant that exists from one that only looks like it",
+  "version": "1.0.0",
+  "hub": "^1.1",
+  "default_off": true,
+  "web": "main.js",
+  "css": ["components.css"]
+}
