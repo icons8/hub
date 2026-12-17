@@ -17734,6 +17734,109 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(shown, ["delivered", "delivered"])
         self.assertEqual(got[-1]["eval"], ["Task new-one", "Task mid-one", "Task old-one"])
 
+    def two_delivered(self):
+        """Session alpha with two messages, both delivered; the snapshot carries only the newer one's record."""
+        self.enterContext(mock.patch("core.snapcut.MESSAGES_SETTLED_SHOWN", 1))
+        self.ev("session.requested", "alpha", session_id="s-alpha", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "alpha", session_id="s-alpha")
+        ids = []
+        for text in ("the older words", "the newer words"):
+            m = self.j.append("message.received", None, {"to": "alpha", "text": text, **self.OWNER})
+            ids.append(f"m{m['seq']}")
+            self.ev("turn.started", "alpha", marker=ids[-1])
+            self.ev("session.said", "alpha", text=f"Answer to {text}")
+            self.ev("turn.result", "alpha", is_error=False)
+        return ids
+
+    def test_the_phone_apps_kept_feed_keeps_its_rows_delivery_records(self):
+        # review of the cut snapshot: the app's first screen (its own copy, the feeds of its store) drew the older row,
+        # the live snapshot came without its record and the feed asked only for the rows after the kept revision — the
+        # older message lost "delivered" (and its place by delivery time). A kept feed keeps its rows' records
+        ids = self.two_delivered()
+        url = f"http://127.0.0.1:{self.port}/#/s/alpha"
+        asked = ("performance.getEntriesByType('resource').filter((e) => e.name.includes('/api/timeline?session=alpha&'))"
+                 ".map((e) => new URL(e.name).searchParams.get('since'))")
+        states = ("import('/static/js/state.js').then((s) => { window.__got = "
+                  + json.dumps(ids) + ".map((id) => s.msgState({kind: 'in', id})); }); 1")
+        live = ("!document.documentElement.classList.contains('from-cache')"
+                " && !!document.querySelector('.feed')?.textContent.includes('Answer to the newer words')")
+        again = [{"go": url, "init": self.APP_DATA}, {"until": live, "ms": 15000}, {"sleep": 1500},
+                 {"eval": asked}, {"eval": states}, {"until": "window.__got", "ms": 5000}, {"eval": "window.__got"}]
+        got = self.page({"go": "about:blank"}, {"go": url, "init": self.APP_DATA}, {"wait": "Answer to the newer words", "ms": 15000},
+                        {"sleep": 2500}, {"go": "about:blank"}, *again,
+                        # the app's own store only (the feeds it keeps), no first screen of the page's own
+                        {"eval": "localStorage.removeItem('hub.first_screen.v2'), 1"}, {"go": "about:blank"}, *again)
+        for at in (11, 20):
+            self.assertTrue(got[at - 5]["until"], got)
+            self.assertTrue(all(int(s) > 0 for s in got[at - 3]["eval"]), got[at - 3])   # the whole feed is not asked again
+            self.assertEqual(got[at]["eval"], ["delivered", "delivered"], at)
+
+    ENDED_ASKED = ("{ const real = window.fetch; window.__ended = 0; window.fetch = (u, i) => {"
+                   " if (String(u).includes('/api/schedule/ended')) { window.__ended++;"
+                   " return Promise.resolve(new Response('busy', { status: 503 })); } return real(u, i); }; }")
+
+    def test_the_finished_jobs_are_not_asked_again_at_every_redraw(self):
+        # review of the cut snapshot: a refused /api/schedule/ended (the hub's reader busy, no network) was asked again at
+        # every redraw; and the app's kept first screen asked it of a hub that may not answer. A failure waits a growing
+        # pause; the kept screen asks nothing
+        import time as _t
+        self.enterContext(mock.patch("core.snapcut.SCHEDULE_ENDED_SHOWN", 1))
+        self.ev("session.requested", "alpha", session_id="s-alpha", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "alpha", session_id="s-alpha")
+        for i, name in enumerate(("old-one", "mid-one", "new-one")):
+            self.j.append("schedule.set", name, {"session": "alpha", "every": "1d", "prompt": f"Task {name}",
+                                                "channel": "cli", "owner": True}, ts=_t.time() - 3600 + i)
+            self.j.append("schedule.remove_requested", name, {"channel": "cli", "owner": True}, ts=_t.time() - 600 + i)
+        url = f"http://127.0.0.1:{self.port}/#/schedule"
+        redraws = ("(() => { window.__from = window.__ended; import('/static/js/state.js').then((s) => { let n = 0;"
+                   " const t = setInterval(() => { s.render(); if (++n >= 20) { clearInterval(t); window.__done = 1; } }, 30); });"
+                   " return 1; })()")
+        got = self.page({"go": "about:blank"}, {"go": url, "init": self.APP_CACHE + self.ENDED_ASKED},
+                        {"until": "!!document.querySelector('details.ended')", "ms": 15000}, {"until": "window.__ended >= 1", "ms": 5000},
+                        {"eval": redraws}, {"until": "window.__done", "ms": 5000}, {"eval": "window.__ended - window.__from"},
+                        {"go": "about:blank"},
+                        {"go": url, "init": self.APP_CACHE + self.NO_STREAM + self.ENDED_ASKED},
+                        {"until": "document.documentElement.classList.contains('from-cache')", "ms": 8000},
+                        {"eval": redraws}, {"until": "window.__done", "ms": 5000}, {"eval": "window.__ended"})
+        self.assertTrue(got[3]["until"] and got[5]["until"] and got[9]["until"], got)
+        self.assertLessEqual(got[6]["eval"], 1, "20 redraws in 0.6 s: at most the one retry after its pause")
+        self.assertEqual(got[-1]["eval"], 0, "the kept screen asks nothing of a hub that may not answer")
+
+    def test_the_finished_jobs_follow_a_cleanup_that_keeps_their_count(self):
+        # review of the cut snapshot: the list was asked again only when the count of finished jobs changed; a job that
+        # finished while a week-old one was cleaned up left the count as it was and the list showed the cleaned one
+        import time as _t
+        self.enterContext(mock.patch("core.snapcut.SCHEDULE_ENDED_SHOWN", 1))
+        self.ev("session.requested", "alpha", session_id="s-alpha", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "alpha", session_id="s-alpha")
+        week = 7 * 86400
+        for name, at in (("old-one", _t.time() - week + 60), ("mid-one", _t.time() - 600), ("new-one", _t.time() - 300)):
+            self.j.append("schedule.set", name, {"session": "alpha", "every": "1d", "prompt": f"Task {name}",
+                                                "channel": "cli", "owner": True}, ts=at - 30)
+            self.j.append("schedule.remove_requested", name, {"channel": "cli", "owner": True}, ts=at)
+        real, asked = views.schedule_ended, threading.Event()
+        self.enterContext(mock.patch("core.views.schedule_ended", lambda *a, **k: (asked.set(), real(*a, **k))[1]))
+
+        def later():   # the page has its list: a job finishes while the week-old one is cleaned up
+            if not asked.wait(20):
+                return
+            _t.sleep(1)
+            self.j.append("schedule.set", "fresh-one", {"session": "alpha", "every": "1d", "prompt": "Task fresh-one",
+                                                       "channel": "cli", "owner": True}, ts=_t.time() + 90)
+            self.j.append("schedule.remove_requested", "fresh-one", {"channel": "cli", "owner": True}, ts=_t.time() + 120)
+        th = threading.Thread(target=later, daemon=True)
+        th.start()
+        prompts = "[...document.querySelectorAll('details.ended .job .prompt')].map(p => p.textContent)"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/schedule"},
+                        {"until": "document.querySelectorAll('details.ended .job .prompt').length === 3", "ms": 10000},
+                        {"eval": prompts},
+                        {"until": "!!document.querySelector('details.ended')?.textContent.includes('Task fresh-one')", "ms": 15000},
+                        {"sleep": 1500}, {"eval": prompts})
+        th.join(5)
+        self.assertEqual(got[2]["eval"], ["Task new-one", "Task mid-one", "Task old-one"])
+        self.assertTrue(got[3]["until"], got)
+        self.assertEqual(got[-1]["eval"], ["Task fresh-one", "Task new-one", "Task mid-one"], "the cleaned one is gone")
+
     def test_an_expired_job_waits_for_a_decision_with_its_end(self):
         # 30.10: a watcher whose term ran out lay folded among "finished" with "term over" and no date — days unnoticed
         import time as _t

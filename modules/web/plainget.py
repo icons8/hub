@@ -56,18 +56,31 @@ def secrets(web, handler):
 
 def schedule_ended(web, handler):
     """Every finished schedule job: the snapshot carries only the newest (core/views.schedule_view, schedule_ended)"""
+    import copy
     from core import views
+    with handler.reading():   # a copy of its own: the jobs' lists are the reader's, it goes on changing them
+        return copy.deepcopy(views.schedule_ended(web.tail.reader.state))
+
+
+def past_rows(web, handler, name):
+    """What /api/history reads of the reader, under one hold of its lock: the session's live feed, the names of its
+    conversations and the delivery records of the feed's messages (the core keeps a delivered one for a day or so —
+    an archived row has none; core/views.Reader.message_records). A second hold for a page already built could
+    answer 503 under load."""
+    from core.history import names
     with handler.reading():
-        return views.schedule_ended(web.tail.reader.state)
+        reader = web.tail.reader
+        live = list(reader.timelines.get(name) or [])
+        return live, names(reader.state, name), reader.message_records(live)
 
 
-def past_page(web, handler, page):
+def past_page(web, page, records):
     """A page of the feed's past (/api/history) as the page reads it: the pictures' sizes, as in /api/timeline, and the
-    delivery records of its messages — the snapshot carries only the newest delivered (core/views.Reader.message_records)"""
+    delivery records of its messages — the snapshot carries only the newest delivered"""
     from modules.web import attach
-    with handler.reading():
-        records = web.tail.reader.message_records(page["items"])
-    return {**page, "items": attach.sized(page["items"], web.shown.servable_many), "messages": records}
+    ids = {it.get("id") for it in page["items"]}
+    return {**page, "items": attach.sized(page["items"], web.shown.servable_many),
+            "messages": {k: m for k, m in records.items() if k in ids}}
 
 
 PLAIN = {"/api/health": health, "/api/signin": signin, "/api/connect": connect, "/api/instances": instances,

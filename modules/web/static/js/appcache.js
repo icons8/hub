@@ -8,7 +8,7 @@
 // of the snapshot (view(): what that screen draws, not the whole hub), then the feeds of the FEEDS sessions looked at last,
 // ROWS rows each, as many as fit; written SAVE_MS after a change and at once when the page is hidden (the app went to the
 // background, another hub's window came over it).
-import { S } from "./state.js";
+import { S, keepMsgs } from "./state.js";
 import { markState } from "./appstate.js";
 import { keptFeeds, seedFeeds } from "./timeline.js";
 // the app's own store of the place and the feeds (AgentsHubData/1): read before this module runs, so the first screen
@@ -41,15 +41,11 @@ const session = (s) => {
   if (Array.isArray(o.requests)) o.requests = o.requests.filter((r) => r?.state === "needs-owner");
   return o;
 };
-// the delivery states of the rows of these feeds — the only ones the kept feeds draw; an older row's record came with its
-// feed (S.msgs), not with the snapshot
+// the delivery states of the rows of these feeds that the snapshot carries — the only ones the kept feeds draw; an older
+// row's record goes with its feed (timeline.js keptFeeds)
 const states = (messages, feeds) => {
   const out = {};
-  for (const f of feeds) for (const it of f.items) {
-    const kept = it && it.id != null && S.msgs[it.id];
-    const m = it && it.id != null && (messages[it.id] || (kept?.state === "delivered" && kept));
-    if (m) out[it.id] = m;
-  }
+  for (const f of feeds) for (const it of f.items) if (it && it.id != null && messages[it.id]) out[it.id] = messages[it.id];
   return out;
 };
 
@@ -116,6 +112,7 @@ export function restore() {
   try { kept = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { kept = null; }
   if (!kept || kept.v !== 2 || !kept.snap || typeof kept.snap !== "object" || !Array.isArray(kept.snap.sessions)) return false;
   S.snap = kept.snap;
+  keepMsgs(kept.snap.messages);   // the live snapshot may no longer carry a kept row's record
   S.fromCache = true;
   seeded = true;
   seedFeeds(withAppFeeds(Array.isArray(kept.feeds) ? kept.feeds : []), S.snap);
@@ -142,6 +139,7 @@ export function fromKeeper(snap, gen, live) {
   }
   if (!snap) return;
   S.snap = snap;
+  keepMsgs(snap.messages);
   if (!seeded) { seeded = true; seedFeeds(withAppFeeds([]), snap); }
   if (live) return;
   S.fromCache = true;

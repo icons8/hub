@@ -2207,6 +2207,38 @@ class WebTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual([(j["id"], j["state"], j["prompt"]) for j in json.loads(ended)], [("rem", "done", "about the report")])
 
+    def test_a_page_of_the_feeds_past_holds_the_readers_lock_once(self):
+        # review of the cut snapshot: /api/history held the reader's lock for the feed, then again for its messages'
+        # records — under load the second wait answered 503 for a page already built
+        self.enterContext(mock.patch("core.snapcut.MESSAGES_SETTLED_SHOWN", 0))
+        self.seed()
+        mid = "m%d" % self.j.append("message.received", "a", {"to": "a", "text": "old words", "owner": True, "src": "web"})["seq"]
+        self.j.append("turn.started", "a", {"marker": mid})
+        self.j.append("turn.stopped", "a", {})
+        self.settle()
+        lock = self.web.tail.reading
+
+        class Counted:   # the holds of a request's handler.reading(), not the journal follower's
+            n = 0
+
+            def acquire(self, *a, **k):
+                if sys._getframe(1).f_code.co_name == "reading":
+                    Counted.n += 1
+                return lock.acquire(*a, **k)
+
+            def release(self):
+                lock.release()
+
+            def __enter__(self):
+                lock.acquire()
+
+            def __exit__(self, *exc):
+                lock.release()
+        with mock.patch.object(self.web.tail, "reading", Counted()):
+            past = json.loads(self.req("GET", "/api/history?session=a&before=1000000&n=50")[1])
+        self.assertEqual(past["messages"][mid]["state"], "delivered")
+        self.assertEqual(Counted.n, 1)
+
     def test_the_feed_answer_reads_the_journal_on_once_for_all_its_pictures(self):
         # the sizes of the pictures are asked of the shown-files index (core/shown.py); each ask of a picture read the journal on
         # (a lock and two stats): a chat of hundreds of photos did that hundreds of times before one answer

@@ -18,7 +18,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The page opens faster on a hub that has run for months: its first load no longer carries every finished schedule job
   and the delivery record of every message ever sent. It carries the newest 30 finished jobs and 400 delivered
   messages; the schedule fetches the rest of the finished list when it is shown, and a feed brings the records of its
-  own messages, so "Delivered" and the order of old messages stay as they were. On a copy of a long-lived hub's journal
+  own messages, so "Delivered" and the order of old messages stay as they were (the phone app's kept feeds keep these
+  records too; a plugin reads one with `hub.messageOf(id)`). On a copy of a long-lived hub's journal
   the first load went from 3.35 MB to 1.52 MB. Takes effect after the update's restart.
 
 ## 2026-12-16

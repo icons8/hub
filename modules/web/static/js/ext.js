@@ -133,7 +133,7 @@
 import { el, icon, kit } from "./dom.js";
 import { inputBox } from "./inputbox.js";
 import { dictateButton, dictable, fieldMic } from "./dictate.js";
-import { S, render } from "./state.js";
+import { S, render, msgOf } from "./state.js";
 import { applyUnread, post, receiptOf, say, sendMessage } from "./api.js";
 import { addCommand } from "./commands.js";
 import { lang, locale, t } from "./i18n.js";
@@ -358,6 +358,8 @@ const api = (name, base = `/ext/${name}/`, builtIn = false) => ({
   },
   redraw,
   snapshot: () => S.snap,
+  // 1.48: a message's delivery record — the snapshot's, or the one its feed brought (the snapshot carries only the newest)
+  messageOf: (id) => msgOf(id),
   views: publicViews,
   on(event, fn) {
     if (event === "sidebar" && typeof fn === "function") {

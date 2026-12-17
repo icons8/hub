@@ -2,7 +2,7 @@
 // it the feeds of all sessions). The snapshot carries only each session's feed revision (timeline_rev) and the reader
 // (epoch); the page asks /api/timeline for the rows changed after its own revision and merges them by key k: a tool step
 // row changes in place ("running" -> "done"). A different reader (page server restart, new journal) — the whole feed.
-import { S, renderLive, keepMsgs } from "./state.js";
+import { S, renderLive, keepMsgs, msgOf } from "./state.js";
 import { failedOnce } from "./backoff.js";
 import { feedSkeletonDone } from "./skeleton.js";
 
@@ -93,16 +93,29 @@ export const olderKnown = (name) => current(name, tl[name]) ? tl[name].older : u
 // each with its identity (the page server run, the name, the conversation) — what the next start draws before the hub
 // answers. Seeded back, a feed counts as the one of that conversation only while the live snapshot names the same
 // conversation: adopt() drops any other; the same one asks only for the rows after its revision, or, of an earlier run of
-// the page server, is drawn until its whole feed comes (carry)
+// the page server, is drawn until its whole feed comes (carry). Each with its rows' delivery records (messages): the
+// snapshot carries only the newest delivered, and the feed asked after the kept revision brings no record of a kept row
 export function keptFeeds(most, rows) {
   return Object.entries(tl).filter(([, t]) => t.epoch && t.items.length && !t.error).sort((a, b) => b[1].used - a[1].used)
-    .slice(0, most).map(([name, t]) => ({ name, key: t.key, epoch: t.epoch, rev: t.rev, older: t.older || t.items.length > rows,
-      items: t.items.slice(-rows) }));
+    .slice(0, most).map(([name, t]) => {
+      const items = t.items.slice(-rows);
+      return { name, key: t.key, epoch: t.epoch, rev: t.rev, older: t.older || t.items.length > rows, items, messages: delivered(items) };
+    });
+}
+// the records of these rows that no longer change (a delivered message); any other comes with every snapshot
+function delivered(items) {
+  const out = {};
+  for (const it of items) {
+    const m = it?.id != null && msgOf(it.id);
+    if (m?.state === "delivered") out[it.id] = m;
+  }
+  return out;
 }
 export function seedFeeds(feeds, snap) {
   feeds.forEach((f, i) => {
     // a feed of an earlier run of the same conversation too: drawn, and asked whole (adopt below carries it)
     if (!f || typeof f.name !== "string" || !Array.isArray(f.items) || !Number.isFinite(f.rev) || !sameTalk(f.key, snap, f.name)) return;
+    keepMsgs(f.messages);   // msgOf takes a kept record only when delivered
     tl[f.name] = { key: f.key, epoch: f.epoch, rev: f.rev, items: f.items, older: f.older, used: -1 - i };
   });
   adopt(snap);

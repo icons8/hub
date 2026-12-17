@@ -151,8 +151,9 @@ export function feedName(session) {
   return "feeds." + h.toString(36);
 }
 
-// what a kept feed is: its conversation, revision, rows and its place in the order (n: the order changes the value)
-const sig = (f, n = f.n) => [f.key, f.rev, f.items?.length, f.older ? 1 : 0, n].join("|");
+// what a kept feed is: its conversation, revision, rows, its rows' delivered records (a row's message is delivered with no
+// new revision of the feed) and its place in the order (n: the order changes the value)
+const sig = (f, n = f.n) => [f.key, f.rev, f.items?.length, f.older ? 1 : 0, Object.keys(f.messages || {}).length, n].join("|");
 const written = new Map();   // value name -> the signature of the feed kept there
 const keptFeeds = Object.entries(kept).filter(([k]) => k.startsWith("feeds.")).map(([k, v]) => [k, parse(v)])
   .filter(([k, f]) => f && typeof f.name === "string" && Array.isArray(f.items) && feedName(f.name) === k);

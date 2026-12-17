@@ -27,6 +27,7 @@ Object.assign(globalThis,backoff);   // timeline.js imports from backoff.js: the
 globalThis.S={snap:{epoch:'one',sessions:[{name:'sample',session_id:'first'}],timeline_rev:{sample:1},timelines:{}},reading:()=>false,selected:'sample'};
 globalThis.renderLive=()=>{renders++;};
 const kept=[];globalThis.keepMsgs=records=>{kept.push(records);};   // state.js: the delivery records a feed brings
+globalThis.msgOf=()=>undefined;
 const waitsEnded=[];globalThis.feedSkeletonDone=name=>{waitsEnded.push(name);};   // skeleton.js: its import is stripped below
 globalThis.fetch=(url,options)=>new Promise((resolve,reject)=>calls.push({url,options,resolve,reject}));
 const source=fs.readFileSync('modules/web/static/js/timeline.js','utf8').replace(/import[^;]+;/g,'');
