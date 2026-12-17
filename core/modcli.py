@@ -109,6 +109,13 @@ def codex_copy_rows(state_dir):
     return [("fail", i18n.t("cli.doctor.what_codex_login"), i18n.t("cli.doctor.codex_copied", command=other, cmd=own))]
 
 
+def codex_silent_row(login, error):
+    """The app-server did not answer. A network outage is not a broken sign-in: a warning, so the band does not stay
+    until the next doctor run."""
+    from core import codexcli
+    return ("warn" if codexcli.offline(error) else "fail", login, i18n.t("cli.doctor.codex_silent", error=error))
+
+
 def codex_checks(state_dir):
     """Codex (experimental): a hub on Codex — the codex binary and its version, the hub's Codex sign-in (account/read
     in its Codex folder), the plan and the limits."""
@@ -154,8 +161,7 @@ def codex_checks(state_dir):
         finally:
             rpc.close()
     except (OSError, RuntimeError) as e:
-        # a network outage is not a broken sign-in: a warning, so the band does not stay until the next doctor run
-        out.append(("warn" if codexcli.offline(e) else "fail", login, i18n.t("cli.doctor.codex_silent", error=e)))
+        out.append(codex_silent_row(login, e))
     return out
 
 

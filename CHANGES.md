@@ -15,11 +15,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   ones already shown. On Linux and Windows picture tiles now come as small copies made by the ffmpeg voice already
   uses (four times less to load on a phone); without ffmpeg the pictures come whole, as before. Reload the page;
   the rest needs `hub restart web`
-
-## 2026-12-16
 - A short network outage at the hub's start no longer leaves the "Codex sign-in" problem band on the page for the rest of
   the day. When Codex's app-server cannot reach the network (or says its workspace routing discovery failed), the check
   now shows a warning instead of a failure; a real sign-in problem still fails. Takes effect after the update's restart.
+
+## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while
   Windows still held the message's file). The core now notes which waiting file each message came from and skips that
   file when it starts again; two sends of the same text still arrive as two messages. A file the disk failed to read
