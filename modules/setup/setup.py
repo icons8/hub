@@ -55,6 +55,11 @@ def _run(argv, timeout=30):
     return r
 
 
+def _no_rows(j):
+    """The hub check's job without its rows: they go once, as the item's own "rows"."""
+    return {k: v for k, v in j.items() if k != "rows"} if j else j
+
+
 def is_app(repo=REPO):
     """The code is an app's (its PACKAGED says format "app", core/packaged.py): no wizard, the steps run by themselves."""
     import json
@@ -445,8 +450,9 @@ class Setup:
         level = "running" if state == "running" else "todo" if not j else \
             "fail" if any(r[0] == "fail" for r in rows) or (state == "failed" and not rows) else \
             "warn" if any(r[0] == "warn" for r in rows) else "ok"
+        # the rows go once, as "rows" (a hub not ready yet asks the short status every 2 s): not again inside "job"
         return {"id": "doctor", "state": level, "rows": rows, "ts": (j or {}).get("ts"),
-                "stale": not j or self.clock() - ((j or {}).get("ts") or 0) > DOCTOR_FRESH, "job": j}
+                "stale": not j or self.clock() - ((j or {}).get("ts") or 0) > DOCTOR_FRESH, "job": _no_rows(j)}
 
     def has_screen(self, local):
         """Whether the machine of a local request has a screen (None for a request from elsewhere): systemd and loginctl

@@ -60,10 +60,12 @@ async function load() {
     for (const step of st.auto) run(step);
   }
   const doc = item("doctor");   // «Hub check» runs by itself when About opens and the last one is old (§6.1),
-  // and when its rows are words of another language than this page's (a fresh hub checked itself in the machine's)
+  // and when its rows are words of another language than this page's (a fresh hub checked itself in the machine's) — in
+  // About or in the app, as before: the short status of a hub from git carries the check only for the red count, and
+  // a real check on every screen of two pages of different languages would run on each load
   if (doc && doc.state !== "running") {
     if (full && doc.stale && !doctorDone) { doctorDone = true; run("doctor"); }
-    else if (otherLang(doc) && !langAsked) { langAsked = Date.now(); run("doctor"); }
+    else if ((full || appOn()) && otherLang(doc) && !langAsked) { langAsked = Date.now(); run("doctor"); }
   }
   paint();
   // a step runs (About shows its card, the band its progress), the app: a step waits for the network, or "Update" was
@@ -81,8 +83,8 @@ export function renderSetup() {
 // the check's rows are text of the language it ran in (job.lang; older checks name none — taken as they are)
 const otherLang = (doc) => !!doc?.job?.lang && doc.job.lang !== lang;
 // not shown: a check of another language while this page's is being asked (a page of another language next to this
-// one may ask it back: after LANG_WAIT it is shown as it is)
-const hiddenCheck = (doc) => otherLang(doc) && (!langAsked || Date.now() - langAsked < LANG_WAIT);
+// one may ask it back: after LANG_WAIT it is shown as it is); not asked (a hub from git off About) — shown as it is
+const hiddenCheck = (doc) => otherLang(doc) && !!langAsked && Date.now() - langAsked < LANG_WAIT;
 // a hub check that failed: one more for the red count beside «About the hub», where its card is (a check of another
 // language waits for its run in this page's, as before)
 export function checkWarn() {
@@ -675,9 +677,12 @@ function paint() {
 
 // a failed hub check is said off "About the hub" too: the red count beside the section and the mark on ☰ (api.js
 // account()) are drawn again as soon as it changes ("Check again", a new result), not at the next snapshot
-let checkSaid = false;
+// S.checkFailed is the note's key: a check that did not finish (timed out, its process gone: no rows) is not a problem it found
+let checkSaid = "";
 function paintCheck() {
-  const failed = setupOn() && checkWarn() > 0;
+  const doc = item("doctor");
+  const failed = !setupOn() || !checkWarn() ? ""
+    : (doc.rows || []).some((r) => r[0] === "fail") ? "web.api.note_check" : "web.api.note_check_unfinished";
   if (failed === checkSaid) return;
   checkSaid = S.checkFailed = failed;
   account();

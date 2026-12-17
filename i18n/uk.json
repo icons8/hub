@@ -5419,6 +5419,7 @@
  "web.api.note_browser_down": "браузер не відповідає",
  "web.api.note_browsers_down": "браузерів не відповідає: {count}",
  "web.api.note_check": "перевірка хаба виявила проблему",
+ "web.api.note_check_unfinished": "перевірку хаба не завершено",
  "web.api.note_plugins": "плагінів із попередженням: {count}",
  "web.api.note_reader": "сторінка не отримує подій хаба, повторює спробу",
  "web.api.note_update": "доступна нова версія",

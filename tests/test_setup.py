@@ -654,6 +654,16 @@ class DoctorLanguage(Base):
         s = setup.Setup(self.state, lambda: {}, claude=[self.claude])
         self.assertEqual(s.item_doctor()["job"]["lang"], "ru")
 
+    def test_the_short_status_carries_the_checks_rows_once(self):
+        # a hub not ready yet asks the short status every 2 s: the rows go as the item's "rows", not again in its "job"
+        out = "ok    settings  /x/hub.json\nfail  Claude sign-in  no\n"
+        run = lambda argv, **kw: subprocess.CompletedProcess(argv, 1, out, "")   # noqa: E731
+        job.step_doctor(job.Job(self.state, "doctor"), run=run)
+        st = setup.Setup(self.state, lambda: {}, claude=[self.claude]).status(full=False)
+        doc = next(i for i in st["items"] if i["id"] == "doctor")
+        self.assertEqual(([r[0] for r in doc["rows"]], "rows" in doc["job"], doc["job"]["state"]),
+                         (["ok", "fail"], False, "failed"))
+
     def test_a_sign_in_row_of_the_check_leads_to_accounts(self):
         # «Codex sign-in: not signed in — … or Settings → Accounts»: the page puts a button to the section by the row's
         # address — the row's name in the language the check ran in says which row it is

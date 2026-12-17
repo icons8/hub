@@ -5517,6 +5517,7 @@
  "web.api.note_browser_down": "متصفح لا يستجيب",
  "web.api.note_browsers_down": "متصفحات لا تستجيب: {count}",
  "web.api.note_check": "عثر فحص المركز على مشكلة",
+ "web.api.note_check_unfinished": "لم يكتمل فحص المركز",
  "web.api.note_plugins": "إضافات بها تحذير: {count}",
  "web.api.note_reader": "الصفحة لا تتلقى أحداث المركز، جارٍ إعادة المحاولة",
  "web.api.note_update": "يتوفر إصدار جديد",

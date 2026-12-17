@@ -5340,6 +5340,7 @@
  "web.api.note_browser_down": "un navigateur ne répond pas",
  "web.api.note_browsers_down": "navigateurs sans réponse : {count}",
  "web.api.note_check": "la vérification du hub a détecté un problème",
+ "web.api.note_check_unfinished": "la vérification du hub n'a pas abouti",
  "web.api.note_plugins": "plugins avec avertissement : {count}",
  "web.api.note_reader": "la page ne reçoit pas les événements du hub, nouvel essai",
  "web.api.note_update": "une nouvelle version est disponible",

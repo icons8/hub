@@ -525,9 +525,16 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(self.ran, ["doctor"])
         self.assertTrue(got[5]["until"], got)
 
-    def test_a_hub_from_git_keeps_the_red_count_off_about(self):
-        # a hub from git asks the short status while «About the hub» is not open: it carries the check's last result, so
-        # the red count beside the section is there from another section as well. The real «Setup»; Claude Code is a fake
+    def test_a_check_that_did_not_finish_is_not_a_problem_it_found(self):
+        # timed out or its process gone: a failed check with no rows. ☰ says it did not finish, as the band said before
+        doctor = {"id": "doctor", "state": "fail", "rows": [], "stale": False, "job": {"state": "failed", "why": "gone"}}
+        got = self.app_band({"until": "document.querySelector('#conn .dot').dataset.s === 'warn'", "ms": 6000},
+                            {"eval": "document.querySelector('#conn .lb').textContent"}, doctor=doctor)
+        self.assertEqual((got[1]["until"], got[2]["eval"]), (True, "connected, the hub check did not finish"), got)
+
+    def git_hub_with_check(self, lang, rows):
+        """A hub from git whose last check ran in `lang` with `rows`: the real «Setup», Claude Code a fake; -> the steps
+        it was asked to run (none is run)."""
         import time as _time
         from modules.setup import job as setup_job, setup as setup_mod
         from tests import test_setup
@@ -541,9 +548,26 @@ class PageInChrome(test_web.WebTest):
         now = _time.time()
         os.makedirs(setup_job.folder(self.state), exist_ok=True)
         with open(setup_job.status_path(self.state, "doctor"), "w") as f:
-            json.dump({"step": "doctor", "state": "done", "started": now - 100, "ts": now - 100, "lang": "en",
-                       "rows": [["ok", "hubd", "running"], ["fail", "the page", "no answer"]]}, f)
+            json.dump({"step": "doctor", "state": "done", "started": now - 100, "ts": now - 100, "lang": lang,
+                       "rows": rows}, f)
+        ran = []
         self.web._setup = setup_mod.Setup(self.state, lambda: {}, claude=[claude])
+        self.web._setup.run = lambda step, lang=None: (ran.append(step), (202, {"ok": True, "step": step}))[1]
+        return ran
+
+    def test_a_hub_from_git_asks_the_check_again_only_in_about(self):
+        # the short status carries the check for the red count: a check in another language is not run again on every
+        # screen (two pages of different languages would run a real one on each load), and its mark on ☰ stays
+        ran = self.git_hub_with_check("de", [["ok", "hubd", "läuft"], ["fail", "die Seite", "keine Antwort"]])
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/"},
+                        {"until": "document.querySelector('#conn .dot').dataset.s === 'warn'", "ms": 10000},
+                        {"sleep": 1000}, {"eval": "document.querySelector('#conn .lb').textContent"})
+        self.assertEqual((ran, got[2]["until"], got[4]["eval"]), ([], True, "connected, the hub check found a problem"), got)
+
+    def test_a_hub_from_git_keeps_the_red_count_off_about(self):
+        # a hub from git asks the short status while «About the hub» is not open: it carries the check's last result, so
+        # the red count beside the section is there from another section as well
+        self.git_hub_with_check("en", [["ok", "hubd", "running"], ["fail", "the page", "no answer"]])
         got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/settings/general"},
                         {"until": "document.querySelector('[data-settings-tab=about] .setnav-warn')?.textContent === '1'",
                          "ms": 10000},

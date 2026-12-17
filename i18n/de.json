@@ -5321,6 +5321,7 @@
  "web.api.note_browser_down": "ein Browser antwortet nicht",
  "web.api.note_browsers_down": "Browser antworten nicht: {count}",
  "web.api.note_check": "Die Hub-Prüfung hat ein Problem gefunden",
+ "web.api.note_check_unfinished": "die Hub-Prüfung wurde nicht abgeschlossen",
  "web.api.note_plugins": "Plugins mit Warnung: {count}",
  "web.api.note_reader": "die Seite empfängt keine Hub-Ereignisse, neuer Versuch läuft",
  "web.api.note_update": "eine neue Version ist verfügbar",

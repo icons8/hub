@@ -118,7 +118,9 @@ export function account() {
   if (S.connOk && down) notes.push(down === 1 ? t("web.api.note_browser_down") : t("web.api.note_browsers_down", { count: down }));
   const warn = S.connOk ? (S.snap?.plugins || []).filter((p) => p.warning && !p.disabled).length : 0;
   if (warn) notes.push(t("web.api.note_plugins", { count: warn }));
-  if (S.connOk && S.checkFailed) notes.push(t("web.api.note_check"));   // setup.js: its card is in "About the hub"
+  // setup.js: its card is in "About the hub"; a check that did not finish says so, not "found a problem"
+  const check = S.checkFailed === "web.api.note_check_unfinished" ? t("web.api.note_check_unfinished") : t("web.api.note_check");
+  if (S.connOk && S.checkFailed) notes.push(check);
   // the hub as last seen on the phone (appcache.js) is not live while the stream's first snapshot is on its way: "connecting"
   const state = S.connOk === undefined ? "wait" : !S.connOk ? "off" : S.fromCache ? "wait" : notes.length ? "warn" : "ok";
   b.querySelector(".dot").dataset.s = state;
@@ -133,7 +135,7 @@ export function account() {
   b.setAttribute("aria-label", text);
   b.title = text;
   b.setAttribute("aria-current", String(S.selected === ":settings"));
-  const about = [t("web.api.note_update"), t("web.api.note_check")].includes(notes[0]);
+  const about = [t("web.api.note_update"), check].includes(notes[0]);
   b.onclick = () => { location.hash = about ? "#/settings/about" : "#/settings"; };
 }
 

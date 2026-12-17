@@ -5272,6 +5272,7 @@
  "web.api.note_browser_down": "ブラウザーが応答しません",
  "web.api.note_browsers_down": "応答しないブラウザー: {count}",
  "web.api.note_check": "ハブのチェックで問題が見つかりました",
+ "web.api.note_check_unfinished": "ハブのチェックが完了しませんでした",
  "web.api.note_plugins": "警告のあるプラグイン: {count}",
  "web.api.note_reader": "ページがハブのイベントを受信できません。再試行中",
  "web.api.note_update": "新しいバージョンがあります",
