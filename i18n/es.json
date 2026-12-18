@@ -8145,6 +8145,7 @@
  "web.srv.no_plugin": "No existe ese plugin",
  "web.srv.no_session": "No existe la sesión {name}",
  "web.srv.no_session_agent": "No existe el agente {name}",
+ "web.srv.no_audio": "El micrófono no dio sonido: la grabación está vacía. Compruebe que el navegador usa el micrófono correcto, que no está silenciado ni ocupado por otro programa, y luego mantenga pulsado el botón y hable.",
  "web.srv.no_speech": "No hay voz en la grabación.",
  "web.srv.no_switch": "Este módulo no tiene interruptor",
  "web.srv.no_training": "{name} no entrena ejecutores",

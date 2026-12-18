@@ -1319,8 +1319,9 @@ class WebTest(unittest.TestCase):
         from modules.voice import transcribe as voice
         self.seed()
         self.web.config = lambda: {"voice": {"cmd": "asr {wav}", "ffmpeg": "ffmpeg"}}
-        heads = {".m4a": b"\0\0\0\x1cftypisom\0\0\2\0", ".ogg": b"OggS\0\2" + b"\0" * 20,
-                 ".webm": b"\x1a\x45\xdf\xa3" + b"\0" * 20, ".wav": b"RIFF\0\0\0\0WAVEfmt "}
+        # padded above NO_AUDIO_BYTES: a browser recording shorter than that is a header without sound (its own test below)
+        heads = {".m4a": b"\0\0\0\x1cftypisom\0\0\2\0" + b"\0" * 2000, ".ogg": b"OggS\0\2" + b"\0" * 2000,
+                 ".webm": b"\x1a\x45\xdf\xa3" + b"\0" * 2000, ".wav": b"RIFF\0\0\0\0WAVEfmt "}
         seen = []
         with mock.patch.object(voice, "transcribe", lambda raw, cfg, suffix, **kw: seen.append(suffix) or "ok"):
             for want, head in heads.items():
@@ -1492,6 +1493,38 @@ class WebTest(unittest.TestCase):
         # a real engine failure is still 502
         self.web.config = lambda: {"voice": {"cmd": "/no/asr {wav}", "ffmpeg": ffmpeg}}
         self.assertEqual(self.req("POST", "/api/voice", {"data": base64.b64encode(b"rec").decode(), "mime": "audio/webm"})[0], 502)
+
+    def test_voice_header_only_recording_says_the_microphone_gave_no_sound(self):
+        """Chrome's MediaRecorder stopped before the first audio frame gives a 110-byte webm: the container header and
+        nothing else (11.12, three in a row on Windows). ffmpeg cannot read it ("EBML number … End of file"): the page
+        said "ffmpeg could not read the recording" and kept a recording that has no sound to replay. Now 422 with the
+        words about the microphone, ffmpeg is not run, nothing is kept."""
+        import base64
+        self.seed()
+        head = bytes.fromhex("1a45dfa39f4286810142f7810142f2810442f3810842828477656"
+                             "26d4287810442858102")
+        raw = head + b"\0" * (110 - len(head))
+        self.assertEqual(len(raw), 110)
+        self.web.config = lambda: {"voice": {"cmd": "/no/asr {wav}", "ffmpeg": "/no/ffmpeg"}}   # reaching them would be a 502
+        code, out = self.req("POST", "/api/voice", {"data": base64.b64encode(raw).decode(), "mime": "audio/webm;codecs=opus"})
+        self.assertEqual((code, json.loads(out)), (422, {"error": self.web.t("web.srv.no_audio")}))
+        self.assertIn("icrophone", i18n.tr("en", "web.srv.no_audio"))
+        self.assertFalse(os.path.exists(os.path.join(self.state, "voice-failed")))
+
+    def test_voice_short_webm_with_a_sound_frame_still_goes_to_recognition(self):
+        """A short real recording (half a second of silence or one word) is under 1 KB too, but it has a Cluster with sound
+        frames (ID 1F 43 B6 75): it is recognized as before, only the bare header is "the microphone gave no sound"."""
+        import base64
+        from modules.voice import transcribe as voice
+        self.seed()
+        head = bytes.fromhex("1a45dfa39f4286810142f7810142f2810442f3810842828477656"
+                             "26d4287810442858102")
+        raw = head + b"\0" * 40 + b"\x1f\x43\xb6\x75" + b"\x81" * 300
+        self.assertLess(len(raw), 1024)
+        self.web.config = lambda: {"voice": {"cmd": "asr {wav}", "ffmpeg": "ffmpeg"}}
+        with mock.patch.object(voice, "transcribe", lambda raw, cfg, suffix, **kw: "yes"):
+            code, out = self.req("POST", "/api/voice", {"data": base64.b64encode(raw).decode(), "mime": "audio/webm;codecs=opus"})
+        self.assertEqual((code, json.loads(out).get("text")), (200, "yes"))
 
     def test_voice_too_long_says_so_with_the_limit_in_the_language_of_the_page(self):
         """A recording above the limit is a 413 that names the limit and what to do, not "empty or too long" and not

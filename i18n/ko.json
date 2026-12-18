@@ -7952,6 +7952,7 @@
  "web.srv.no_plugin": "해당 플러그인이 없어요",
  "web.srv.no_session": "{name} 세션이 없어요",
  "web.srv.no_session_agent": "{name} 에이전트가 없어요",
+ "web.srv.no_audio": "마이크에서 소리가 들어오지 않았습니다. 녹음이 비어 있습니다. 브라우저에서 올바른 마이크가 선택되어 있는지, 음소거되거나 다른 프로그램이 사용 중이 아닌지 확인한 뒤 버튼을 누른 채 말씀해 주세요.",
  "web.srv.no_speech": "녹음에 음성이 없습니다.",
  "web.srv.no_switch": "이 모듈에는 스위치가 없어요",
  "web.srv.no_training": "{name}은(는) 실행자를 교육하지 않습니다",

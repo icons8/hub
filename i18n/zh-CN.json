@@ -7952,6 +7952,7 @@
  "web.srv.no_plugin": "没有此插件",
  "web.srv.no_session": "没有会话 {name}",
  "web.srv.no_session_agent": "没有智能体 {name}",
+ "web.srv.no_audio": "麦克风没有传来声音：录音是空的。请检查浏览器选用的麦克风是否正确、是否被静音或被其他程序占用，然后按住按钮说话。",
  "web.srv.no_speech": "录音中没有语音。",
  "web.srv.no_switch": "此模块没有开关",
  "web.srv.no_training": "{name} 不训练执行者",

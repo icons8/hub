@@ -8124,6 +8124,7 @@
  "web.srv.no_plugin": "Ce plugin n’existe pas",
  "web.srv.no_session": "La session {name} n’existe pas",
  "web.srv.no_session_agent": "L’agent {name} n’existe pas",
+ "web.srv.no_audio": "Le micro n'a transmis aucun son : l'enregistrement est vide. Vérifiez que le bon micro est choisi dans le navigateur, qu'il n'est pas coupé ni utilisé par un autre programme, puis maintenez le bouton et parlez.",
  "web.srv.no_speech": "Aucune parole dans l'enregistrement.",
  "web.srv.no_switch": "Ce module n’a pas d’interrupteur",
  "web.srv.no_training": "{name} n’entraîne pas les exécutants",

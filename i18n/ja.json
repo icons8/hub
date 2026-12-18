@@ -7952,6 +7952,7 @@
  "web.srv.no_plugin": "該当するプラグインはありません",
  "web.srv.no_session": "セッション {name} はありません",
  "web.srv.no_session_agent": "エージェント {name} はありません",
+ "web.srv.no_audio": "マイクから音が入りませんでした。録音は空です。ブラウザで正しいマイクが選ばれているか、ミュートされていないか、他のアプリが使用していないかを確認し、ボタンを押したまま話してください。",
  "web.srv.no_speech": "録音に音声がありません。",
  "web.srv.no_switch": "このモジュールにはスイッチがありません",
  "web.srv.no_training": "{name} は実行役の育成を行いません",

@@ -114,6 +114,7 @@ def commands_list(lang):
             for c in COMMANDS]
 
 
+NO_AUDIO_BYTES = 1024  # a browser recording shorter than this is a container header without sound (Chrome: 110 bytes)
 MAX_FILE = 20 * 1024 * 1024  # base64 attachment (/api/upload): up to 20 MB (model images up to 5 MB, see hosts/streamjson.py)
 AVATAR_CACHE = "private, max-age=86400"
 RAW_MAX_MB = attach.RAW_MAX_MB   # raw-stream attachment (/api/upload/raw), MB; hub.json web.upload_max_mb
@@ -1471,6 +1472,15 @@ class Web:
         # the format comes from the recording header (Safari: mp4, while the type may arrive empty or wrong); if not
         # recognized — from the shared voice type table; with no type or an unknown one — a browser recording (webm), as before
         suffix = voice.sniff(raw) or voice.suffix_of_mime(mime) or ".webm"
+        # a webm with a Cluster (ID 1F 43 B6 75) has sound frames: a short real recording of silence or one word is under
+        # 1 KB too, and it goes to recognition as before
+        sniffed = voice.sniff(raw)
+        if len(raw) < NO_AUDIO_BYTES and sniffed in (".webm", ".ogg", ".m4a") and not (sniffed == ".webm" and b"\x1f\x43\xb6\x75" in raw):
+            # the recorder stopped before its first audio frame (the microphone gave nothing, or a stop right after the
+            # start): a container header with no sound. ffmpeg would only say it cannot read it, and there is nothing to
+            # replay — an outcome of the recording like "no speech": 422, not kept
+            print(f"voice: {len(raw)} B {suffix} — no audio in the recording (header only)", file=sys.stderr, flush=True)
+            return 422, self.t("web.srv.no_audio")
         started = time.time()
         try:
             text = voice.transcribe(raw, cfg, suffix=suffix, state=self.state_dir)

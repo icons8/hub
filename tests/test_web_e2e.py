@@ -29,6 +29,11 @@ CHROME = testchrome.find()   # HUB_TEST_CHROME, else headless-shell / Chrome for
 CDP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "e2e", "cdp.mjs")
 NODE, NODE_WHY = testchrome.node()   # Node 22+ (global WebSocket, navigator); an older one: skipped with the reason
 READY = bool(CHROME) and bool(NODE)
+# a stub microphone with sound (a tone through WebAudio): a real MediaRecorder on it writes sound frames, as on a real
+# microphone. A bare destination of a suspended context gives none, and its recording is the header alone (recorder.js
+# keeps such a recording from being sent)
+TONE_MIC = ("() => { const c = new AudioContext({sinkId: {type: 'none'}}), o = c.createOscillator(), d = c.createMediaStreamDestination(); "
+            "o.connect(d); o.start(); c.resume(); return Promise.resolve(d.stream); }")
 # the Plugins page keeps its long lists (the catalog, the Claude and Codex plugins, the marketplaces, the rest of the installed)
 # behind rows that open in place: a page step that reads the text opens them first
 OPEN_JS = "document.querySelectorAll('main details.plugin-fold').forEach((d) => { d.open = true; })"
@@ -6851,8 +6856,7 @@ class PageInChrome(test_web.WebTest):
         press = (f"document.querySelector('{mic}').dispatchEvent(new PointerEvent('pointerdown', {{button: 0, bubbles: true}})), "
                  "document.dispatchEvent(new PointerEvent('pointerup', {bubbles: true})), 1")
         stub = ("navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
-                "navigator.mediaDevices.getUserMedia = () => Promise.resolve(new AudioContext({sinkId: {type: 'none'}})"
-                ".createMediaStreamDestination().stream); window.__sends = []; "
+                f"navigator.mediaDevices.getUserMedia = {TONE_MIC}; window.__sends = [];"
                 "const of = window.fetch; window.fetch = (u, o) => { const p = String(u); "
                 "if (p.startsWith('/api/upload')) return new Promise((ok) => { window.__up = () => ok(new Response("
                 "JSON.stringify({error: 'too big'}), {status: 413, headers: {'Content-Type': 'application/json'}})); }); "
@@ -6863,7 +6867,7 @@ class PageInChrome(test_web.WebTest):
         err = "((document.querySelector('form.composer .error-text') || {}).textContent || '')"
         with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
             got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": f"!!document.querySelector('{mic}')"},
-                            {"eval": stub}, {"eval": press}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000},
+                            {"eval": stub}, {"mclick": mic}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000},
                             # the file is in the field at "send", still uploading
                             {"dropfiles": [os.path.join(disk, "pic.png")], "on": "form.composer"},
                             {"until": "!!document.querySelector('form.composer .pchip') && !!window.__up", "ms": 5000},
@@ -6896,8 +6900,7 @@ class PageInChrome(test_web.WebTest):
         press = (f"document.querySelector('{mic}').dispatchEvent(new PointerEvent('pointerdown', {{button: 0, bubbles: true}})), "
                  "document.dispatchEvent(new PointerEvent('pointerup', {bubbles: true})), 1")
         stub = ("navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
-                "navigator.mediaDevices.getUserMedia = () => Promise.resolve(new AudioContext({sinkId: {type: 'none'}})"
-                ".createMediaStreamDestination().stream); window.__sends = []; "
+                f"navigator.mediaDevices.getUserMedia = {TONE_MIC}; window.__sends = [];"
                 "const of = window.fetch; window.fetch = (u, o) => { const p = String(u); "
                 "if (p.startsWith('/api/upload')) return new Promise(() => {}); "   # the upload never ends
                 "if (p.startsWith('/api/send')) window.__sends.push(JSON.parse(o.body)); "
@@ -6908,7 +6911,7 @@ class PageInChrome(test_web.WebTest):
         err = "((document.querySelector('form.composer .error-text') || {}).textContent || '')"
         with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
             got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": f"!!document.querySelector('{mic}')"},
-                            {"eval": stub}, {"eval": press},
+                            {"eval": stub}, {"mclick": mic},
                             {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000}, {"sleep": 800},
                             {"eval": "document.querySelector('form.composer .btn.round.stop').click(), 1"},
                             {"until": "!!window.__voice", "ms": 5000},
@@ -6943,8 +6946,7 @@ class PageInChrome(test_web.WebTest):
         press = (f"document.querySelector('{mic}').dispatchEvent(new PointerEvent('pointerdown', {{button: 0, bubbles: true}})), "
                  "document.dispatchEvent(new PointerEvent('pointerup', {bubbles: true})), 1")
         stub = ("navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
-                "navigator.mediaDevices.getUserMedia = () => Promise.resolve(new AudioContext({sinkId: {type: 'none'}})"
-                ".createMediaStreamDestination().stream); window.__sends = []; "
+                f"navigator.mediaDevices.getUserMedia = {TONE_MIC}; window.__sends = [];"
                 "const of = window.fetch; window.fetch = (u, o) => { const p = String(u); "
                 "if (p.startsWith('/api/voice')) return Promise.resolve(new Response(JSON.stringify({text: 'look here'}), {status: 200})); "
                 "if (p.startsWith('/api/send')) window.__sends.push(JSON.parse(o.body)); "
@@ -6979,7 +6981,7 @@ class PageInChrome(test_web.WebTest):
                     steps.extend(more)
                     at[name] = len(steps) - 1
                 mark("idle", {"sleep": 400}, {"eval": place})
-                steps += [{"eval": stub}, {"eval": press}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000}]
+                steps += [{"eval": stub}, {"mclick": mic}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000}]
                 mark("rec0", {"sleep": 400}, {"eval": place})
                 mark("seen", {"eval": seen})
                 mark("plus", {"eval": f"document.getElementById('file-input').dataset.for = ''; document.querySelector('{plus}').click(), {picked}"})
@@ -7060,8 +7062,7 @@ class PageInChrome(test_web.WebTest):
         press = (f"document.querySelector('{mic}').dispatchEvent(new PointerEvent('pointerdown', {{button: 0, bubbles: true}})), "
                  "document.dispatchEvent(new PointerEvent('pointerup', {bubbles: true})), 1")
         stub = ("navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
-                "navigator.mediaDevices.getUserMedia = () => Promise.resolve(new AudioContext({sinkId: {type: 'none'}})"
-                ".createMediaStreamDestination().stream); window.__sends = []; "
+                f"navigator.mediaDevices.getUserMedia = {TONE_MIC}; window.__sends = [];"
                 "const of = window.fetch; window.fetch = (u, o) => { const p = String(u); "
                 "if (p.startsWith('/api/upload')) return new Promise((ok) => { window.__upload = () => ok(of(u, o)); }); "   # held by the test
                 "if (p.startsWith('/api/voice')) return Promise.resolve(new Response(JSON.stringify({text: 'look here'}), {status: 200})); "
@@ -7072,7 +7073,7 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
             got = self.page(
                 {"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": f"!!document.querySelector('{mic}')"}, {"eval": stub},
-                {"eval": press}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000},
+                {"mclick": mic}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000},
                 {"dropfiles": [os.path.join(disk, "pic.png")], "on": "form.composer"}, {"until": f"{chips} == 1", "ms": 3000},
                 {"sleep": 400}, {"eval": "document.querySelector('form.composer .btn.round.stop').click(), 1"},
                 {"until": f"({field} || '').includes('look here')", "ms": 5000},   # the words wait for the file
@@ -7789,8 +7790,7 @@ class PageInChrome(test_web.WebTest):
         press = (f"document.querySelector('{mic}').dispatchEvent(new PointerEvent('pointerdown', {{button: 0, bubbles: true}})), "
                  "document.dispatchEvent(new PointerEvent('pointerup', {bubbles: true})), 1")
         stub = ("navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
-                "navigator.mediaDevices.getUserMedia = () => Promise.resolve(new AudioContext({sinkId: {type: 'none'}})"
-                ".createMediaStreamDestination().stream); window.__sends = []; window.__voices = 0; "
+                f"navigator.mediaDevices.getUserMedia = {TONE_MIC}; window.__sends = [];window.__voices = 0; "
                 "const of = window.fetch; window.fetch = (u, o) => { const p = String(u); "
                 "if (p.startsWith('/api/voice')) return Promise.resolve(window.__voices++ ? new Response(JSON.stringify({text: 'look here'}), {status: 200}) "
                 ": new Response(JSON.stringify({error: 'The engine failed.', id: 'x'}), {status: 502})); "
@@ -7802,7 +7802,7 @@ class PageInChrome(test_web.WebTest):
         with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
             got = self.page(
                 {"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": f"!!document.querySelector('{mic}')"}, {"eval": stub},
-                {"eval": press}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000}, {"sleep": 400},
+                {"mclick": mic}, {"until": "!!document.querySelector('[data-rec-clock]')", "ms": 5000}, {"sleep": 400},
                 {"eval": "document.querySelector('form.composer .btn.round.stop').click(), 1"},
                 {"until": f"!!{retry}", "ms": 5000}, {"eval": typed},
                 {"eval": f"{retry}.click(), 1"}, {"until": "window.__sends.length > 0", "ms": 5000}, {"eval": "window.__sends"},
@@ -27440,6 +27440,73 @@ class PageInChrome(test_web.WebTest):
         posts = json.loads(got[-1]["eval"])
         self.assertEqual(posts.count("/api/voice"), 3)
         self.assertFalse({"/api/answer", "/api/send", "/api/permission"} & set(posts))   # nothing was sent
+
+    # the microphone of these tests: a tone through WebAudio into the REAL MediaRecorder; the page's getUserMedia answers
+    # after `ms` (a slow device on Windows takes about a second); /api/voice is answered by the stub with the sizes kept
+    def real_mic_stub(self, ms):
+        return ("(() => { navigator.permissions.query = () => Promise.resolve({state: 'granted'}); "
+                f"navigator.mediaDevices.getUserMedia = () => {{ const c = new AudioContext({{sinkId: {{type: 'none'}}}}), o = c.createOscillator(), "
+                f"d = c.createMediaStreamDestination(); o.connect(d); o.start(); c.resume(); return new Promise((ok) => setTimeout(() => ok(d.stream), {ms})); }}; "
+                "window.__sent = []; const of = window.fetch; window.fetch = async (u, o) => { if (u !== '/api/voice') return of(u, o); "
+                "window.__sent.push(JSON.parse(o.body).data.length); return new Response(JSON.stringify({text: 'good world'}), {status: 200}); }; return 1; })()")
+
+    def card_mic_page(self, ms):
+        from unittest import mock
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Which option?", "options": [{"label": "A"}, {"label": "B"}]}]})
+        env = mock.patch.dict(os.environ, {"VOICE_CMD": "true"})
+        env.start()
+        self.addCleanup(env.stop)
+        mic = ".ask-card .other-row .dictate.mini"
+        shown = f"(() => {{ const b = document.querySelector('{mic}'); return !!b && !b.hidden; }})()"
+        return mic, [{"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"errors": 1500}, {"until": shown, "ms": 9000},
+                     {"eval": self.real_mic_stub(ms)}]
+
+    def card_mic_finish(self, mic, steps):
+        """The microphone is still the stop button after the press (nothing sent yet); one more click sends the recording."""
+        got = self.page(*steps, {"sleep": 3000},
+                        {"eval": f"[document.querySelector('{mic}').className, window.__sent.length]"},
+                        {"mclick": mic}, {"until": "window.__sent.length > 0", "ms": 6000},
+                        {"until": "document.querySelector('.ask-card [name=other0]').value === 'good world'", "ms": 6000},
+                        {"eval": "window.__sent"})
+        n = len(steps)
+        self.assertIn("stop", got[n + 1]["eval"][0].split(), got[n + 1])
+        self.assertEqual(got[n + 1]["eval"][1], 0, got[n + 1])
+        self.assertTrue(got[-1]["eval"][0] > 1400, got[-1])   # base64 of more than 1 KB: not a header
+
+    def test_card_mic_click_records_until_the_second_click_with_a_real_recorder(self):
+        # 11.12: the microphone of a question card, real MediaRecorder and real mouse: a tap starts the recording, it goes
+        # on, the second click sends it with the sound
+        mic, steps = self.card_mic_page(700)
+        self.card_mic_finish(mic, steps + [{"mclick": mic}])
+
+    def test_card_mic_released_while_the_microphone_opens_keeps_recording(self):
+        # 11.12: the microphone of a question card "fell back at once" and a header-only recording (110 bytes) went to the
+        # server: the press had lasted longer than a tap while the browser was still opening the microphone (a slow device
+        # on Windows takes about a second), the release was kept as "send" and stopped the recorder the moment it started.
+        # Now such a release leaves the recording running (as after a tap): the second click sends it, with the sound
+        mic, steps = self.card_mic_page(1100)
+        # a press of ~0.8 s, shorter than the opening with the real mouse (the busy loop holds the page between the press and the release)
+        hold = "(() => { const t = Date.now(); while (Date.now() - t < 500); return 1; })()"
+        self.card_mic_finish(mic, steps + [{"drag": mic, "to": mic, "between": hold}])
+
+    def test_a_header_only_recording_is_not_sent_and_says_the_microphone_gave_no_sound(self):
+        # 11.12: a recording that ended before its first sound frame (Chrome's 110-byte webm header) went to /api/voice, and
+        # the owner got "ffmpeg could not read the recording" with a kept file of nothing to replay. The page says the
+        # microphone gave no sound and sends nothing. The recorder here hands over a 110-byte webm header, as Chrome does
+        mic, steps = self.card_mic_page(100)
+        fake = ("(() => { window.MediaRecorder = class { constructor() { this.mimeType = 'audio/webm'; this.state = 'inactive'; } "
+                "start() { this.state = 'recording'; } stop() { this.state = 'inactive'; "
+                "const h = new Uint8Array(110); h.set([0x1a, 0x45, 0xdf, 0xa3]); "
+                "this.ondataavailable({data: new Blob([h], {type: 'audio/webm'})}); this.onstop(); } }; return 1; })()")
+        got = self.page(*steps, {"eval": fake}, {"mclick": mic}, {"sleep": 1500}, {"mclick": mic}, {"sleep": 1500},
+                        {"eval": "[window.__sent.length, document.body.innerText]"})
+        sent, text = got[-1]["eval"]
+        self.assertEqual(sent, 0, got[-1])
+        self.assertIn("The microphone gave no sound", text, got[-1])
 
     def test_a_card_frozen_mid_dictation_keeps_the_stop_and_not_the_text(self):
         # merging #294: the question was closed elsewhere while the owner dictated into its own answer: freezing hid and

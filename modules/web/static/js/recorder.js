@@ -23,7 +23,7 @@ import { AUTOSTOP, levelDb, newWatch, step } from "./autostop.js";
 // target is the target of the current (or latest) recording
 // insert: "Done" was pressed — the words go into the field instead of being sent; took: how long the recording being recognized
 // ran, ms (the clock stays on while it is recognized); job: the recognition in flight (a cancel makes it stale, its answer is dropped)
-export const V = { rec: null, stream: null, since: 0, busy: false, opening: false, cancelled: false, session: null, stopAsap: false, target: null,
+export const V = { rec: null, stream: null, since: 0, busy: false, opening: false, cancelled: false, session: null, target: null,
   insert: false, took: 0, job: 0 };
 
 export const recording = () => !!V.rec || V.busy || V.opening || !!press;
@@ -43,6 +43,20 @@ export const voiceShown = () => !!S.snap?.voice;
 // a short Space press is just a space.
 const HOLD_MS = 350;
 const ASKED_MS = 1200;  // longer — the browser was asking for microphone permission
+// a recording smaller than this may be a container header with no sound (server.py NO_AUDIO_BYTES): Chrome's recorder
+// stopped in the same moment it started gives 110 bytes, 50 ms later it has 1.2 KB of sound (measured 11.12)
+const NO_AUDIO_BYTES = 1024;
+// a webm/Matroska recording (EBML magic 1A 45 DF A3, Chrome and Firefox) with no Cluster (1F 43 B6 75, where the sound
+// frames are): the header alone. A short real recording (silence, one word) is under 1 KB too, but has a Cluster. Other
+// containers (Safari's mp4) go to the server, which judges them itself (server.py, 422)
+const headerOnly = async (blob) => {
+  try {
+    const b = new Uint8Array(await blob.arrayBuffer());
+    if (!(b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3)) return false;
+    for (let i = 4; i + 3 < b.length; i++) if (b[i] === 0x1f && b[i + 1] === 0x43 && b[i + 2] === 0xb6 && b[i + 3] === 0x75) return false;
+    return true;
+  } catch { return false; }
+};
 // how long we wait for the browser to open the microphone; longer — say so in words (getUserMedia did not answer at
 // all: the page has permission, but macOS or Chrome do not hand the microphone over; pressing and Space silently did nothing)
 const OPEN_MS = 5000;
@@ -133,7 +147,10 @@ export function pressEnd() {
   if (!press) return;
   const held = Date.now() - press.at;
   press = null;
-  if (held >= HOLD_MS) { if (V.rec) V.rec.stop(); else V.stopAsap = true; }  // held and released — send
+  // held and released — send. Released while the browser is still turning the microphone on (a slow device takes about a
+  // second): there is nothing to send yet, and stopping the recorder the moment it starts gave a header-only recording
+  // (11.12, the card's microphone "fell back at once"): the recording goes on as after a tap, the second click sends it
+  if (held >= HOLD_MS && V.rec) V.rec.stop();
   else redraw();  // a short click — recording goes on, the second click sends
 }
 
@@ -148,7 +165,6 @@ export function stopInto() { if (!V.rec) return; press = null; V.insert = true; 
 // cancel: the recording, the microphone opening or the recognition — with no effect
 export function cancel() {
   press = null;
-  V.stopAsap = false;
   if (V.busy && !V.rec) {   // recognizing: the answer, when it comes, is dropped; the field is free at once
     V.job++;
     V.busy = false;
@@ -240,13 +256,11 @@ async function start(target) {
     V.opening = false;
     target.say(e === STUCK ? MIC_STUCK : t(refusal(e)));
     press = null;
-    V.stopAsap = false;
     return redraw();
   }
   V.opening = false;
   if (V.cancelled) {   // "Cancel" or Esc while the microphone was opening
     V.stream.getTracks().forEach((t) => t.stop());
-    V.stopAsap = false;
     return redraw();
   }
   // the browser showed the "allow microphone" dialog (Space was released while the dialog was open and the release got
@@ -254,7 +268,6 @@ async function start(target) {
   if (!known && Date.now() - asked > ASKED_MS) {
     V.stream.getTracks().forEach((t) => t.stop());
     press = null;
-    V.stopAsap = false;
     target.say(t("web.voice.mic_allowed_hold"));
     return redraw();
   }
@@ -284,13 +297,22 @@ async function start(target) {
     const send = insert ? null : target.lock?.() || null;
     redraw();
     const blob = new Blob(chunks, { type: mime });
+    // a header with no sound (a stop before the first sound frame, or a microphone that gives nothing): nothing to hear or
+    // replay — said here and not sent ("ffmpeg could not read the recording" and a kept 110-byte file were all the owner
+    // got); the field, its reply and files come back as after "no speech". Checked after lock(): it addresses this moment
+    if (blob.size < NO_AUDIO_BYTES && await headerOnly(blob)) {
+      if (mine !== V.job) return send?.drop();
+      V.busy = false;
+      send?.drop();
+      target.say(t("web.srv.no_audio"));
+      return redraw();
+    }
     const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.readAsDataURL(blob); });
     if (mine !== V.job) return send?.drop();
     target.deliver({ data, mime, blob, session: target.key, insert, took }, send);
   };
   V.rec.start();
   watchStart(V.stream);
-  if (V.stopAsap) { V.stopAsap = false; V.rec.stop(); return; }  // released while the browser was turning the microphone on
   redraw();
 }
 

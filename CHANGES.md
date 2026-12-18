@@ -5,6 +5,15 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-18
+- Voice recording in Chrome no longer gets lost or fails with "ffmpeg could not read it". A recording stopped in the
+  same moment it started (Chrome writes only a 110-byte header, with no sound) is no longer sent: the page keeps the
+  field and its reply as they were and says the microphone gave no sound; if such a file still reaches the hub, it
+  answers the same instead of the ffmpeg error and does not keep it as a failed recording. A short real recording
+  (a second of silence or one word, under 1 KB) is still recognized as before. Letting go of the microphone button
+  while the browser is still opening the microphone no longer stops the recording at once: it goes on until the next
+  press. Reload the page; the server part needs `hub restart web`
+
 ## 2026-12-17
 - "Files" now has a visible way out: × at the right of its header (on a phone, "←" before the title), or Esc. Each
   goes back to the chat or list you opened "Files" from. A file's line no longer breaks off where the agent named a
