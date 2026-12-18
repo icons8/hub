@@ -244,6 +244,10 @@ complete example is in `examples/module-hello`.
   `voice.transcribe` right, below).
 - `hubmod.model(prompt, text=…, model="haiku", schema=None, max_tokens=1024, timeout=60)`: a short model call through the
   core, with no tokens held by the module (2.7, the `model` right; the owner grants it; below, "Model through the core").
+- `hubmod.page_headers()`: the headers for the module's own reads of its hub's page on 127.0.0.1 (`GET /api/snapshot`,
+  the stream, another module's route): `X-Hub: 1`, and in a hub launch `X-Hub-Module` with the module's name and
+  `X-Hub-Module-Secret` with the secret of this launch (2.12). Under the page's password a GET or HEAD with them from this
+  machine passes without the sign-in cookie (below, "The page's password").
 
 ### A module in a build's embed (Embed API 1.1)
 
@@ -338,7 +342,8 @@ modules from a folder and an embed's modules (below; not the core's built-in one
   (an experiment, the Codex host) is the points `codex.list`, `codex.decide`, `codex.use`, `codex.add`,
   `codex.remove` and optional points (below, "Codex accounts"), `hubmod.model` without the sessions' model remap
   (below, "Model through the core"), a module without its own process (no `run`, below) and the `task.admit` right with the
-  point `task.admit` (below, "Admitting an executor's launch") and the `message.rush` right (below, "Urgent messages"). 2.11 is the `css` field next to `web`: the page plugin's stylesheets in the page's `<head>` (see the plugins' `css`).
+  point `task.admit` (below, "Admitting an executor's launch") and the `message.rush` right (below, "Urgent messages"). 2.11 is the `css` field next to `web`: the page plugin's stylesheets in the page's `<head>` (see the plugins' `css`);
+  2.12 is `hubmod.page_headers()` — a module reads its page under the page's password (below, "The page's password").
   Each section below states the
   version it applies from.
 - `run` is the process command, started in the module folder. A first word of `python3` or `python` means the hub's own
@@ -2444,7 +2449,10 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   there is no password yet: as before, from this machine only with its cookie, given by `GET /?key=<key>`; from a
   provider without it. `broken` — a password file that is not one: closed for everyone. The hub's own `hub secret fill`
   reaches `POST /api/secrets/fill` with the header `X-Hub-Local` (the token in `<state>/page-local`, 0600, new at every
-  start of the page) — that path only. A "Files" report (`/render/<root>/…`) is redirected to `/render/~<mark>/<root>/…`:
+  start of the page) — that path only. A hub module's process reads (GET, HEAD) from this machine with `X-Hub-Module`
+  and `X-Hub-Module-Secret` — its name and the secret of its current launch (`hubmod.page_headers()`, Module API 2.12,
+  `core/pagepass.module_reader`); a write still needs the cookie, a request through a proxy is not let in this way, and
+  the secret of a stopped module no longer works. A "Files" report (`/render/<root>/…`) is redirected to `/render/~<mark>/<root>/…`:
   its sandboxed page loads its own files without the cookie, by the mark (the report's folder and below, the day it was
   opened and the next; signed by the password's secret: changes with it). Cookies named `hub_<…>` are the hubs': the
   page drops them (and Cloudflare Access's `CF_<…>`) from what it passes to a module behind it (`/mod/…`,

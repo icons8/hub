@@ -367,6 +367,28 @@ def local_header(state_dir):
     return {"X-Hub-Local": token} if token else {}
 
 
+# a hub module's process reads its page (a snapshot, a stream, the feed, another module's route): GET and HEAD only
+MODULE_READS = ("GET", "HEAD")
+
+
+def module_reader(state_dir, headers, method):
+    """A module the hub started, from this machine (the caller checked access.local), reading with the secret of its
+    current launch (X-Hub-Module, X-Hub-Module-Secret — core/hubmod.page_headers): its name, else None. The password
+    keeps people out, not the hub's own processes: they run as the owner and read the hub's state anyway. A write
+    (POST /api/send would speak as the owner) still needs the sign-in."""
+    if method not in MODULE_READS or headers is None:
+        return None
+    from core import modrun, modules
+    name, secret = headers.get("X-Hub-Module") or "", headers.get("X-Hub-Module-Secret") or ""
+    if not secret or not modules.NAME.fullmatch(name):
+        return None
+    run = modrun.run_of(state_dir, name) or {}
+    mine = run.get("secret")
+    if not isinstance(mine, str) or not mine:
+        return None
+    return name if hmac.compare_digest(secret.encode("utf-8", "replace"), mine.encode()) else None
+
+
 # --- the desktop app's proof that this hub is on the port (spec of the Mac app §2.2) ------------------------------
 # The port on 127.0.0.1 may be taken by a process of another account of the same machine while the hub is down. The app
 # reads the token of this start (it runs as the owner) and checks every answer: hello's proof, then X-Hub-Proof on every

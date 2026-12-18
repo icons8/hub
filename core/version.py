@@ -150,7 +150,7 @@ def release(repo, state_dir=None):
 # another line (^1.x — in the core process) are not loaded here. Every release with a new point is the next minor (the
 # number is assigned at release, not during development); within 2.x the shape of points does not change, replacing a
 # point means a new point and DEPRECATED on the old one, removing — only in 3.0.
-MODULE_API = "2.11"
+MODULE_API = "2.12"
 # the Embed API (core/embed.py): what the core promises a company's code its build puts into embed/<name>/ — the slots,
 # the names the core calls of them, the packages and files it looks into. A minor number adds (an added name is optional
 # for an embed); a major one changes or takes away

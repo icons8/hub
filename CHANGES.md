@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-18
+- With the page's password on, the hub's own modules no longer stop working: a module that reads its page on this
+  computer (the feed, a snapshot, another module's list) used to get "sign in" and quietly showed nothing. Now a module
+  the hub started reads with the secret of its current launch; anything that changes something still needs the
+  sign-in, and nothing from outside this computer gets in this way. Takes effect after `hub restart`. For module
+  authors: send `hubmod.page_headers()` with such reads (Module API 2.12).
+
 ## 2026-12-17
 - "Files" now has a visible way out: × at the right of its header (on a phone, "←" before the title), or Esc. Each
   goes back to the chat or list you opened "Files" from. A file's line no longer breaks off where the agent named a

@@ -3253,8 +3253,13 @@ class Web:
                 return self.send(200, page, "text/html; charset=utf-8", "no-cache", tag)
 
             def local_host(self):
-                # localhost (with DNS rebinding protection) or the owner from the tailnet — modules/tailnet/access.py
-                return access.allowed(web.state_dir, self.headers.get("Host"), self.client_address[0], headers=self.headers)
+                # localhost (with DNS rebinding protection) or the owner from the tailnet — modules/tailnet/access.py;
+                # under the page's password also a hub module reading with its launch secret (core/pagepass.module_reader)
+                if access.allowed(web.state_dir, self.headers.get("Host"), self.client_address[0], headers=self.headers):
+                    return True
+                from core import pagepass
+                return (access.local(self.headers.get("Host"), self.client_address[0], headers=self.headers)
+                        and pagepass.module_reader(web.state_dir, self.headers, self.command) is not None)
 
             def signin_needed(self):
                 """Who came is known (this machine, the owner by a provider), only the page's password is missing

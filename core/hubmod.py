@@ -262,6 +262,14 @@ class ModelError(Exception):
         self.code = code
 
 
+def page_headers():
+    """Headers for the module's own reads of its hub's page on 127.0.0.1 (GET /api/snapshot, /api/stream, /api/feed,
+    another module's route): X-Hub and the module's name with the secret of this launch, so a page under the password
+    (core/pagepass.module_reader) lets the read in without the owner's cookie. {"X-Hub": "1"} outside a hub launch."""
+    secret, who = os.environ.get("HUB_MODULE_SECRET"), name()
+    return {"X-Hub": "1", **({"X-Hub-Module": who, "X-Hub-Module-Secret": secret} if secret and who else {})}
+
+
 def model(prompt, text="", model="haiku", schema=None, max_tokens=1024, timeout=60):
     """A short model call through the core (Module API 2.7, the model capability in module.json; the owner allows it in "Modules"):
     prompt is the system prompt, text — the input, model — "haiku" or "sonnet", schema — the JSON Schema of the answer, max_tokens —

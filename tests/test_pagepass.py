@@ -428,6 +428,27 @@ class PageServer(Folder):
         got = self.req("POST", "/api/secrets/mask", token, {"texts": ["plain text"]})
         self.assertEqual((got[0], json.loads(got[2])), (200, {"texts": ["plain text"]}))
 
+    def test_a_module_the_hub_started_reads_its_page_without_the_cookie(self):
+        # a hub module's own reader (a snapshot, a stream, another module's route) from this machine, with the secret
+        # of its current launch: the password keeps people out, not the hub's own processes; reads only
+        from core import modrun
+        os.makedirs(modrun.run_dir(self.state), exist_ok=True)
+        modrun._write(os.path.join(modrun.run_dir(self.state), "notes.run.json"),
+                      {"pid": os.getpid(), "port": 1, "secret": "the-launch-secret"}, private=True)
+        self.set()
+        mod = {"X-Hub-Module": "notes", "X-Hub-Module-Secret": "the-launch-secret"}
+        self.assertEqual(self.req("GET", "/api/snapshot")[0], 401)
+        self.assertEqual(self.req("GET", "/api/snapshot", mod)[0], 200)
+        self.assertEqual(self.req("GET", "/api/snapshot", {**mod, "X-Hub-Module-Secret": "another"})[0], 401)
+        self.assertEqual(self.req("GET", "/api/snapshot", {**mod, "X-Hub-Module": "maps"})[0], 401)   # not its launch
+        self.assertEqual(self.req("POST", "/api/send", mod, {"session": "a", "text": "hi"})[0], 401)   # not a write
+        self.assertNotEqual(self.req("GET", "/api/snapshot", {**mod, "X-Forwarded-For": "203.0.113.7"})[0], 200)
+        from core import hubmod
+        with mock.patch.dict(os.environ, {"HUB_MODULE": "notes", "HUB_MODULE_SECRET": "the-launch-secret"}):
+            self.assertEqual(self.req("GET", "/api/snapshot", hubmod.page_headers())[0], 200)   # what a module sends
+        modrun.halted(self.state, "notes")   # the process is gone: its secret is out
+        self.assertEqual(self.req("GET", "/api/snapshot", mod)[0], 401)
+
     def test_the_cookie_does_not_go_to_a_module(self):
         from modules.web.modproxy import Proxy
         import email.message
