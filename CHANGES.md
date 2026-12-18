@@ -153,6 +153,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   feed loads, in their journal order among the live rows. When the kept rows have to start over (the hub's language
   or the row format changed), the feeds read as before this change until the next rotation, and `hub doctor` says so
   in a "feed rows" line. Takes effect after the update's restart.
+- `hub journal scrub` also masks the last lines of a `hub run` that the hub's saved state keeps: a key an earlier
+  version wrote there no longer stays in the snapshots and the state file after the scrub.
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while

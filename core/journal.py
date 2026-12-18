@@ -695,7 +695,9 @@ def rotate(state_dir, state, keep=None, per_session=None, scrub=False, compact_p
                                                     **({"scrub": True} if scrub else {}),
                                                     **({"compact": True} if compact_previous else {}),
                                                     "per_session": per_session,
-                                                    **head,   # core/routes.py, core/carry.py
+                                                    # core/routes.py, core/carry.py; a scrub's carry is main's, as
+                                                    # scrub.clean leaves an archived one
+                                                    **({} if scrub else head),
                                                     "from": body[-keep:][0]["seq"] if keep and body else None,
                                                     **carry_live(before, state, carried, st_of, source), "state": clean(st_of(before))}}))
             for e in carried:

@@ -270,6 +270,27 @@ class Kept(Base):
         self.assertIn("routes", snap["data"])
         self.assertNotIn("routes", scrub.clean(json.loads(json.dumps(snap)))["data"])
 
+    def test_a_scrubbed_carry_reads_its_feeds_as_on_main(self):
+        # a scrub drops a carry's kept rows and floors (core/scrub.py): the feeds read as main reads the carry, each
+        # one's own share whole
+        hub = self.rotated(self.quiet())
+        self.busy(hub, 1)
+        before, evs = self.cold(), self.events()
+        with open(self.path, "w", encoding="utf-8") as f:
+            for e in evs:
+                f.write(json.dumps(scrub.clean(e) or e) + "\n")
+        after, on_main = self.cold(), Reset.as_on_main(self)
+        for name in ("q", "b"):
+            self.assertEqual(self.shown(after, name), self.shown(on_main, name))
+        self.assertIn("hi", self.shown(after, "q"))
+        self.assertEqual(self.shown(after, "b"), self.shown(before, "b"))
+
+    def events(self):
+        evs = journal.read(self.path)
+        self.assertEqual(evs[0]["data"]["why"], "rotate-start")
+        self.assertIn("lo", evs[0]["data"])
+        return evs
+
 
 class Doctor(Base):
     def test_hub_doctor_has_no_feed_line_without_resets(self):

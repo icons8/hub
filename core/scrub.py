@@ -23,7 +23,7 @@ import tempfile
 import time
 
 import platforms
-from core import archivefile, flow, history, journal, library, redact, shown, usage, uses
+from core import archivefile, flow, history, journal, library, redact, routes, shown, usage, uses
 
 # where there may be something to clean: the type is at the start of every journal line (`{"seq":...,"ts":...,"src":...,"type":...`);
 # the masked types are taken from the journal's list, so a type added there is cleaned here too
@@ -68,6 +68,8 @@ def clean_state(state):
         new["catalog"] = redact.public_catalog(state["catalog"])
     if isinstance(state.get("sessions"), dict):
         new["sessions"] = {name: _session(s) for name, s in state["sessions"].items()}
+    if isinstance(state.get("hub_runs"), dict):   # a `hub run`'s record keeps core.run_ended's fields (core/hubrun.py)
+        new["hub_runs"] = {rid: redact.mask_data(r) for rid, r in state["hub_runs"].items()}
     return new if new != state else None
 
 
@@ -84,8 +86,10 @@ def clean(event):
         live = clean_state({"sessions": data["live"]}) if isinstance(data.get("live"), dict) else None
         new = {**new, "live": live["sessions"]} if live is not None else new   # sessions a rotation carries (journal.carry_live)
         # the feed routes are rows made of events as they were (core/routes.py): not cleaned field by field — gone, a
-        # fold from this snapshot keeps them anew
-        new = {k: v for k, v in new.items() if k != "routes"}
+        # fold from this snapshot keeps them anew; a carry's kept rows and floors go with them (core/carry.py): its
+        # feeds read as an older core reads them
+        drop = ("routes", *routes.HEAD) if data.get("why") == "rotate-start" else ("routes",)
+        new = {k: v for k, v in new.items() if k not in drop}
     elif kind == "permission.requested":
         new = _request(data)
     elif kind in journal.MASKED or kind == "watch.alert":   # a watchdog alert quotes the background output

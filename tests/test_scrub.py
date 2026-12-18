@@ -16,8 +16,10 @@ import unittest
 from unittest import mock
 
 from core import flow, history, journal, lock, reader_cache, redact, reducer, scrub, shown, spool, tail, usage
+import platforms
 from core.daemon import Hub
 from hosts.streamjson import StreamHost
+from tests.test_snapshot import NullHost
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEY = "tracker-" + "s3cr3t" * 4
@@ -296,6 +298,98 @@ class FoldedState(unittest.TestCase):
         write(os.path.join(state, "journal.jsonl"), old_journal())
         journal.rotate(state, journal.load_state(state))
         self.assertIn(f"GH_TOKEN={GH} step5", raw(os.path.join(state, "journal.jsonl")).decode())
+
+
+@mock.patch.object(journal, "PER_SESSION", 2)
+@mock.patch.object(journal, "KEEP", 1)
+class FeedRoutes(unittest.TestCase):
+    """A rotation keeps the rows an event puts into another session's feed as text (core/routes.py): in its snapshots,
+    in the "rotate-start" one (rows, alone) and in the state file. They are made of the events as they were — a scrub
+    leaves none of that text anywhere."""
+
+    def setUp(self):
+        self.state = tempfile.mkdtemp(prefix="scrub-routes-")
+        self.addCleanup(platforms.current.rmtree, self.state)
+
+    def hub(self):
+        return Hub(self.state, NullHost(), registry_dir=self.state)
+
+    def routed(self):
+        """q's `hub run` ends with a key in its last lines: a core row in q's feed, not q's own event. Written by a core
+        that did not mask the run's tail (an earlier one; or a masking the core adds later), then rotated twice: the row
+        is kept in each carry, the first carry goes to an archive."""
+        unmasked = tuple(t for t in journal.MASKED if t != "core.run_ended")
+        with mock.patch.object(journal, "MASKED", unmasked):
+            hub = self.hub()
+            for name in ("q", "b"):
+                hub.record("session.requested", name, {"session_id": "s-" + name, "cwd": "/" + name, **OWNER})
+                hub.record("session.started", name, {})
+            hub.record("run.requested", "q", {"command": "make", "cwd": "/q", "until_at": hub.clock() + 3600,
+                                              "channel": "session", "owner": False, "sender": "q"})
+            (rid,) = hub.state["hub_runs"]
+            hub.record("core.run_started", rid, {"how": "unit", "unit": "hub-run-q"})
+            hub.record("core.run_ended", rid, {"code": 0, "reason": "exit", "tail": f"token {GH}\n"})
+            hub.record("message.received", None, {"to": "q", "text": "hi", **OWNER})
+            for _ in range(2):
+                for _ in range(5):
+                    hub.record("turn.started", "b", {"marker": None})
+                    hub.record("turn.stopped", "b", {})
+                hub = self.hub()   # a restart: the routes come back from the snapshot
+                self.assertTrue(hub.rotate(hub.state))
+            hub = self.hub()
+            hub.save_state()
+        return hub
+
+    def files_with_the_key(self):
+        """The files holding the key, besides the texts of messages in the state (delivered verbatim, keys_outside_messages)."""
+        found = []
+        for root, _, names in os.walk(self.state):
+            for name in names:
+                path = os.path.join(root, name)
+                data = raw(path)
+                if name.endswith(".gz"):
+                    data = gzip.decompress(data)
+                if GH.encode() not in data:
+                    continue
+                try:   # a journal, line by line; or one JSON document (the state file)
+                    docs = [json.loads(line) for line in data.splitlines() if line.strip()]
+                except ValueError:
+                    docs = [json.loads(data)]
+                if secrets(json.dumps(self.without_message_texts(docs), ensure_ascii=False)):
+                    found.append(os.path.relpath(path, self.state))
+        return sorted(found)
+
+    @classmethod
+    def without_message_texts(cls, value):
+        if isinstance(value, list):
+            return [cls.without_message_texts(v) for v in value]
+        if not isinstance(value, dict):
+            return value
+        out = {k: cls.without_message_texts(v) for k, v in value.items()}
+        if isinstance(value.get("messages"), dict):
+            out["messages"] = {k: {**m, "text": ""} if isinstance(m, dict) else m for k, m in value["messages"].items()}
+        return out
+
+    def test_a_key_in_a_routed_row_is_nowhere_after_a_scrub(self):
+        hub = self.routed()
+        starts = [e for path in scrub.archives(self.state) for e in journal.read(path)[:1]
+                  if e["data"].get("why") == "rotate-start"]
+        self.assertIn(GH, json.dumps(starts[0]["data"]["rows"]))   # the test sees the key in an archived carry's rows
+        self.assertIn(journal.STATE_FILE, self.files_with_the_key())
+        hub.scrub_due = True   # hub journal scrub --apply: hubd rotates the live journal, then the archives are cleaned
+        hub.rotate_if_big()
+        scrub.run(self.state, apply=True)
+        self.assertEqual(self.files_with_the_key(), [])
+        self.assertEqual(journal.read_state_file(self.state)["routes"]["rows"], [])   # the state file's routes start anew
+
+    def test_a_carrys_kept_rows_and_floors_go_and_only_they(self):
+        snap = ev(10, "core.snapshot", why="rotate-start", archive="journal-1-9.jsonl", per_session=2, starts={"q": 5},
+                  rows={"9": [["q", {"text": GH}]]}, alone=[[8, "q", {"text": GH}]], lo={"q": 5}, full={"q": 5},
+                  renames=[], lang="en", parse=1, state={"seq": 9, "sessions": {}})
+        snap["data"]["from"] = 9
+        cleaned = scrub.clean(snap)["data"]
+        self.assertEqual(sorted(cleaned), ["archive", "from", "per_session", "state", "why"])
+        self.assertIsNone(scrub.clean({**snap, "data": cleaned}))
 
 
 class LiveJournal(unittest.TestCase):
