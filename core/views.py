@@ -412,27 +412,9 @@ class Reader:
                                            "midturn": self.state["sessions"][name]["state"] in MIDTURN}))
             self._command_result(event, produced)
             produced = carry.rows(self.carried, event, core_rows(self.state, event, before, produced))
-            mod = corewrite.author(event)
-            for who, item in produced:   # not name: the event's session is needed below
-                if mod:   # a row from a module with core.write (by or interference in handling) — the page draws a badge
-                    item["mod"] = mod
-                line = self.timelines.setdefault(who, [])
-                said = line[-1] if item.get("error") and line else None
-                if said and said.get("kind") == "out" and not said.get("error") and said.get("text") == item.get("text"):
-                    # a failure result ("You've hit your session limit…") is also written by the host as a reply: it is not the session's answer but the same
-                    # error — mark the reply in place, do not repeat it as a second row (10-07)
-                    said["error"] = True
-                    self.touch(who, said)
-                    continue
-                self.keys += 1
-                item["k"] = self.keys
-                self.touch(who, item)
-                line.append(item)
-                if item.get("kind") == "tool":
-                    self.tools[item["id"]] = item
-                if len(line) > self.limit:
-                    self.cut.add(who)
-                del line[:-self.limit]
+            self._place(event, produced)
+        elif self.carried:   # the carry's base refused it, hubd did not: the rows hubd kept for it go into their feeds
+            self._place(event, carry.rows(self.carried, event, []))
         # the session sleeps, is closed or failed: its unfinished steps are not "running" — including an output tail that arrived after
         # the process stopped (09-30: a background agent step kept spinning in a sleeping session)
         # (the event's session and those its rows went to: a stop also writes to whoever raised the executor)
@@ -475,6 +457,30 @@ class Reader:
                    and m.get("since") == ts and m.get("reason") in ("stopped by owner", "session stopped"))
         text = f"{who} — {step}." + (" " + i18n.t("core.views.stopped.withdrawn", count=gone) if gone else "")
         return {"seq": ev["seq"], "ts": ts, "kind": "sys", "code": "stopped", "command": True, "text": text}
+
+    def _place(self, event, produced):
+        """An event's rows ((who, item), ...) into their feeds."""
+        mod = corewrite.author(event)
+        for who, item in produced:   # not name: the event's session is needed below
+            if mod:   # a row from a module with core.write (by or interference in handling) — the page draws a badge
+                item["mod"] = mod
+            line = self.timelines.setdefault(who, [])
+            said = line[-1] if item.get("error") and line else None
+            if said and said.get("kind") == "out" and not said.get("error") and said.get("text") == item.get("text"):
+                # a failure result ("You've hit your session limit…") is also written by the host as a reply: it is not the session's answer but the same
+                # error — mark the reply in place, do not repeat it as a second row (10-07)
+                said["error"] = True
+                self.touch(who, said)
+                continue
+            self.keys += 1
+            item["k"] = self.keys
+            self.touch(who, item)
+            line.append(item)
+            if item.get("kind") == "tool":
+                self.tools[item["id"]] = item
+            if len(line) > self.limit:
+                self.cut.add(who)
+            del line[:-self.limit]
 
     def _command_result(self, ev, produced):
         """Core rows about what happened to an owner command (compacting, compacted, failed, respawned) — marked

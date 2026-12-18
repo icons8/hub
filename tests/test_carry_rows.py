@@ -15,6 +15,7 @@ import tests  # noqa: F401 - ignore the machine's settings
 import contextlib
 import os
 import tempfile
+import types
 import unittest
 
 import platforms
@@ -78,7 +79,7 @@ class CarryRows(unittest.TestCase):
         if hasattr(history.History, "lost"):   # the page's answer: the live feed and the rows back from the archive
             h = history.History(self.dir)
             h.build_all()
-            out = h.timeline(live, contextlib.nullcontext, name, 0, None, views.shown_line)["items"]
+            out = h.timeline(types.SimpleNamespace(reader=live), contextlib.nullcontext, name, 0, None, views.shown_line)["items"]
         else:   # a core without it: the live feed alone
             out = [it for it in live.timelines.get(name) or [] if views.shown_line(it)]
         self.assertTrue(out, f"{name}: an empty feed after the rotation")

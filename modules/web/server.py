@@ -3859,7 +3859,7 @@ class Web:
                     name = (q.get("session") or [""])[0]
                     since = query_number(q, "since", 0)
                     # the reader is modified in the journal polling thread: read it under self.reading()
-                    out = web.history.timeline(web.tail.reader, self.reading, name, since, (q.get("epoch") or [""])[0], views.shown_line)
+                    out = web.history.timeline(web.tail, self.reading, name, since, (q.get("epoch") or [""])[0], views.shown_line)
                     out = {**out, "items": attach.sized(out["items"], web.shown.servable_many)}   # the pictures' sizes: the page keeps their boxes before they load
                     return self.send(200, json.dumps(out, ensure_ascii=False))
                 if self.path == "/api/snapshot":

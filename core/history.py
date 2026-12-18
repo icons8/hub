@@ -266,10 +266,11 @@ class History:
             page.sort(key=lambda it: it.get("seq", 0))
         return {"items": page[-n:], "more": more or len(page) > n, "building": False}
 
-    def timeline(self, reader, reading, session, since, epoch, keep):
-        """/api/timeline: reader.timeline (read under the reading() lock), and on a full answer the rows a rotation
-        dropped from the tail, back from the parsed archives in their place (lost)."""
+    def timeline(self, tail, reading, session, since, epoch, keep):
+        """/api/timeline: tail.reader's timeline (the reader taken and read under the reading() lock), and on a full
+        answer the rows a rotation dropped from the tail, back from the parsed archives in their place (lost)."""
         with reading():
+            reader = tail.reader
             out = reader.timeline(session, since, epoch)
             live = list(reader.timelines.get(session) or []) if out["full"] else []
             known = names(reader.state, session) if live else []
@@ -295,7 +296,10 @@ class History:
             index = self.indexed(name)
             if index is not None:
                 found += self._lost_in(name, index, names or [session], low, keep, seen)
-        return sorted(found, key=lambda it: it.get("seq", 0))
+        # a row of an event and kind the live feed has is not lost: the live reader folds a carried event on the
+        # carry's older base, where its message id may be taken, and makes the same row under another id (m<seq>x1)
+        had = {(it.get("seq"), it.get("kind")) for it in live}
+        return sorted((it for it in found if (it.get("seq"), it.get("kind")) not in had), key=lambda it: it.get("seq", 0))
 
     def _lost_in(self, name, index, who, low, keep, seen):
         """lost: the rows of one parsed archive for the names in who, newer than low, not yet in seen (seen grows)."""

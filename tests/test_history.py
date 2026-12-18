@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from unittest import mock
 from urllib.parse import quote
@@ -115,14 +116,14 @@ class History(unittest.TestCase):
         reader = self.live()
         h = history.History(self.dir)
         h.build_all()
-        whole = h.timeline(reader, contextlib.nullcontext, "a", 0, None, views.shown_line)
+        whole = h.timeline(types.SimpleNamespace(reader=reader), contextlib.nullcontext, "a", 0, None, views.shown_line)
         self.assertIn("/tmp/shot.png", [it.get("path") for it in whole["items"]])
         self.hub = Hub(self.dir, NullHost(), registry_dir=self.dir)
         self.hub.record("message.received", None, {"to": "a", "text": "one more", **OWNER})
         for e in journal.read(os.path.join(self.dir, "journal.jsonl")):
             if e["seq"] > self.hub.state["seq"] - 1:
                 reader.feed(e)
-        delta = h.timeline(reader, contextlib.nullcontext, "a", whole["rev"], whole["epoch"], views.shown_line)
+        delta = h.timeline(types.SimpleNamespace(reader=reader), contextlib.nullcontext, "a", whole["rev"], whole["epoch"], views.shown_line)
         self.assertFalse(delta["full"])
         self.assertTrue(delta["items"])
         body = (f"S.snap.epoch={json.dumps(whole['epoch'])};S.snap.timeline_rev.sample={whole['rev']};"
@@ -157,11 +158,60 @@ class History(unittest.TestCase):
             seen.append(it.get("seq", 0))
             return views.shown_line(it)
         with mock.patch.object(views, "SNAPSHOT_TAIL", 6):
-            out = h.timeline(reader, contextlib.nullcontext, "a", 0, None, keep)
+            out = h.timeline(types.SimpleNamespace(reader=reader), contextlib.nullcontext, "a", 0, None, keep)
         floor = out["items"][0]["seq"]
         self.assertIn("/tmp/shot.png", [it.get("path") for it in out["items"]])
         self.assertEqual([s for s in seen if s < floor], [])
         self.assertLessEqual(len(seen), 8)
+
+    def test_a_row_the_live_feed_has_under_another_id_is_not_brought_back(self):
+        # review round 4: the live reader folds a carried event on the carry's older base, where its message id may be
+        # taken, and makes the message under another id (m<seq>x1); the archive's copy came back next to it
+        import contextlib
+        self.say(3)
+        self.hub.record("session.folder_forwarded", "a", {"path": "/w", "sessions": ["a"], "ok": True, "branch": "main",
+                                                          "ref": "origin/main", "count": 1, "from": "1" * 40,
+                                                          "to": "2" * 40})   # the core's line: m<seq>
+        (mid,) = [m for m, v in self.hub.state["messages"].items() if v.get("forwarded")]
+        self.say(2, 3)
+        journal.rotate(self.dir, self.hub.state, keep=1, per_session=30, feeds={})
+        path = os.path.join(self.dir, "journal.jsonl")
+        evs = journal.read(path)
+        self.assertEqual(evs[0]["data"]["why"], "rotate-start")
+        base = evs[0]["data"]["state"]["messages"]
+        self.assertNotIn(mid, base)
+        base[mid] = {"id": mid, "session": "gone", "to": "gone", "text": "x", "state": "delivered", "ts": 1}
+        with open(path, "w", encoding="utf-8") as f:
+            f.writelines(journal._line(e) for e in evs)
+        reader = self.live()
+        self.assertIn(f"{mid}x1", [it.get("id") for it in reader.timelines["a"]])
+        h = history.History(self.dir)
+        h.build_all()
+        out = h.timeline(types.SimpleNamespace(reader=reader), contextlib.nullcontext, "a", 0, None, views.shown_line)
+        self.assertEqual([it.get("id") for it in out["items"] if it.get("seq") == int(mid[1:])], [f"{mid}x1"])
+
+    def test_the_feed_answer_takes_the_reader_under_the_reading_lock(self):
+        # review round 4: the answer read the polling thread's reader before it took the lock
+        import contextlib
+        self.say(3)
+        held = []
+
+        class Tail:
+            @property
+            def reader(tail):
+                self.assertTrue(held, "the reader taken outside the lock")
+                return self.live()
+
+        @contextlib.contextmanager
+        def reading():
+            held.append(1)
+            try:
+                yield
+            finally:
+                held.pop()
+        h = history.History(self.dir)
+        out = h.timeline(Tail(), reading, "a", 0, None, views.shown_line)
+        self.assertEqual(self.texts(out["items"]), ["errand 0", "errand 1", "errand 2"])
 
     def test_an_old_line_of_a_quiet_executor_does_not_hide_the_hours_before_it(self):
         # rotation carries over the last events of each session; the old result of a long-asleep executor landed in the

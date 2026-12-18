@@ -292,6 +292,61 @@ class Kept(Base):
         return evs
 
 
+@mock.patch.object(journal, "PER_SESSION", 2)
+@mock.patch.object(journal, "KEEP", 1)
+class Read(Base):
+    """How a reader takes a carry it cannot fold as hubd did."""
+
+    def test_a_carry_of_another_language_reads_as_an_older_core(self):
+        # review round 4: a reader outside a session's process (no HUB_SESSION) in another language than the carry's
+        # dropped the rows of every live feed down to the "rotate" snapshot, until the next rotation
+        self.addCleanup(i18n.use, i18n.current())
+        with mock.patch.dict(os.environ):
+            os.environ.pop("HUB_SESSION", None)
+            i18n.use("ru")
+            hub = self.rotated(self.quiet())
+            self.busy(hub, 1)
+            i18n.use("en")
+            after, on_main = self.cold(), Reset.as_on_main(self)
+        self.assertIn("hi", self.shown(after, "q"))
+        for name in ("q", "b"):
+            self.assertEqual(self.shown(after, name), self.shown(on_main, name))
+
+    def test_a_kept_row_goes_into_its_feed_when_the_base_refuses_its_event(self):
+        # review round 4: the reader folds a carried event on the carry's older base; when the base refuses it the
+        # row hubd kept for it was not placed - a hole in the live feed
+        self.rotated(self.quiet())
+        seq = next(e["seq"] for e in journal.read(self.path) if e["type"] == "owner.file")
+        reduce = views.reducer.reduce
+
+        def refusing(state, event, known=None):
+            got = reduce(state, event, known)
+            return (state, [], "refused here") if event["seq"] == seq else got
+        with mock.patch.object(views.reducer, "reduce", refusing):
+            after = self.cold()
+        self.assertEqual(self.shown(after, "q"), ["/tmp/routed.png", "hi"])
+
+    def quiet(self):
+        return Kept.quiet(self)
+
+    @mock.patch.object(routes, "ROWS", 2)
+    def test_a_renamed_feed_counts_its_kept_rows_under_its_new_name(self):
+        # review round 4: the rename moved the feed's counts to the new name while its kept rows kept the old one, so
+        # the newest rows went first and, with none under the new name, every later event of the feed broke
+        hub = self.hub()
+        self.start(hub, "q")
+        for i in range(3):
+            self.file(hub, "q", f"/tmp/a{i}.png")
+        hub.record("session.renamed", "q", {"to": "q2", **OWNER})
+        self.assertIn("q2", hub.state["sessions"])
+        for i in range(3):
+            self.file(hub, "q2", f"/tmp/b{i}.png")
+        fr = hub.feeds[routes.KEY]
+        self.assertEqual(fr["broken"], [])
+        self.assertEqual([r[2]["path"] for r in fr["rows"]], ["/tmp/b1.png", "/tmp/b2.png"])
+        self.assertEqual(fr["feeds"]["q2"]["n"], 2)
+
+
 class Doctor(Base):
     def test_hub_doctor_has_no_feed_line_without_resets(self):
         self.assertEqual(routes.doctor_rows(routes.fresh(1)), [])

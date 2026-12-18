@@ -562,7 +562,7 @@
   "core/uses.py::fleet": [46, 58],
   "core/uses.py::report": [17, 21],
   "core/uses.py::summary": [17, 27],
-  "core/views.py::Reader._feed": [85, 119],
+  "core/views.py::Reader._feed": [71, 97],
   "core/views.py::Reader._flow": [17, 21],
   "core/views.py::Reader._refusal": [16, 18],
   "core/views.py::Reader._stopped_row": [20, 16],

@@ -5,6 +5,17 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-18
+- A session's feed keeps its rows when the journal rotates: a file or a decision the session sent, a decision it
+  withdrew, its words to your own hub, and the "task to X" row of a task it set no longer vanish from its feed after
+  the core moves the old journal to the archive, and the files and tasks routed into a feed no longer push the
+  session's own last rows out of it. Rows an earlier rotation already dropped come back from the archive when the
+  feed loads, in their journal order among the live rows. When the kept rows have to start over (the hub's language
+  or the row format changed), each feed reads its own last events as an older core does, without the kept rows,
+  until the next rotation, and `hub doctor` says so in a "feed rows" line. Takes effect after the update's restart.
+- `hub journal scrub` also masks the last lines of a `hub run` that the hub's saved state keeps: a key an earlier
+  version wrote there no longer stays in the snapshots and the state file after the scrub.
+
 ## 2026-12-17
 - "Files" now has a visible way out: × at the right of its header (on a phone, "←" before the title), or Esc. Each
   goes back to the chat or list you opened "Files" from. A file's line no longer breaks off where the agent named a
@@ -146,15 +157,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   nowhere in the card, a plural too ("three merge requests", not "three MRs"); explained once, it may repeat. The
   inner workings go in their words, not as a list of names. The main thing that may worry the owner goes in a sentence
   or two of its own before the options, not inside one of them.
-- A session's feed keeps its rows when the journal rotates: a file or a decision the session sent, a decision it
-  withdrew, its words to your own hub, and the "task to X" row of a task it set no longer vanish from its feed after
-  the core moves the old journal to the archive, and the files and tasks routed into a feed no longer push the
-  session's own last rows out of it. Rows an earlier rotation already dropped come back from the archive when the
-  feed loads, in their journal order among the live rows. When the kept rows have to start over (the hub's language
-  or the row format changed), the feeds read as before this change until the next rotation, and `hub doctor` says so
-  in a "feed rows" line. Takes effect after the update's restart.
-- `hub journal scrub` also masks the last lines of a `hub run` that the hub's saved state keeps: a key an earlier
-  version wrote there no longer stays in the snapshots and the state file after the scrub.
 
 ## 2026-12-16
 - A message no longer arrives twice when the hub's core stops at a bad moment (a crash, a power cut, a restart while

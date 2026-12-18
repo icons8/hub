@@ -46,7 +46,7 @@ def fresh(start):
 
 def reset(fr, why, start):
     """The kept rows are no longer what a reader would make: gone, complete again from start; counted for `hub doctor`."""
-    fr.update(lang=_lang(), parse=_parse(), rows=[], bytes=0, **{"from": start})
+    fr.update(lang=_lang(), parse=_parse(), rows=[], renames=[], bytes=0, **{"from": start})
     fr["feeds"] = {f: {"b": m["b"]} for f, m in fr["feeds"].items() if m.get("b")}
     n, _ = fr["resets"].get(why) or (0, None)
     fr["resets"][why] = [n + 1, start]
@@ -97,11 +97,18 @@ def _keep(st, fr, ev, before):
 
 
 def _renamed(st, fr, ev):
-    """A rename the core did (a journal may hold a refused one without core.rejected): the floors go with the name, rows
-    keep theirs."""
-    fr["renamed"] = fr.get("renamed", []) + [ev.get("seq", st["seq"])]
+    """A rename the core did (a journal may hold a refused one without core.rejected): the floors and counts go with the
+    name; rows keep theirs (a reader places a row under the name at its event) and count under the final one (_final)."""
+    seq, new = ev.get("seq", st["seq"]), (ev.get("data") or {}).get("to")
+    fr["renamed"] = fr.get("renamed", []) + [seq]
+    fr["renames"] = fr.get("renames", []) + [[seq, ev.get("entity"), new]]
     if ev.get("entity") in fr["feeds"]:
-        fr["feeds"][(ev.get("data") or {}).get("to")] = fr["feeds"].pop(ev["entity"])
+        fr["feeds"][new] = fr["feeds"].pop(ev["entity"])
+
+
+def _final(fr):
+    """A kept row's feed now: name, seq -> its name after fr's renames."""
+    return final(fr.get("renames") or [])
 
 
 def _group(fr, seq, who, mine):
@@ -128,11 +135,16 @@ def _size(row):
 
 def _evict(fr, who):
     """The oldest group (one event's rows) of feed who (None - of any feed) goes; its feeds' floor rises above it."""
-    seq = next(r[0] for r in fr["rows"] if who is None or r[1] == who)
-    gone = [r for r in fr["rows"] if r[0] == seq and who in (None, r[1])]
-    fr["rows"] = [r for r in fr["rows"] if not (r[0] == seq and who in (None, r[1]))]
+    name_of = _final(fr)
+    mine = lambda r: who is None or name_of(r[1], r[0]) == who  # noqa: E731
+    seq = next((r[0] for r in fr["rows"] if mine(r)), None)
+    if seq is None:   # counted rows it has none of: the count is wrong, not the event
+        fr["feeds"].setdefault(who, {}).update(n=0, bytes=0)
+        return
+    gone = [r for r in fr["rows"] if r[0] == seq and mine(r)]
+    fr["rows"] = [r for r in fr["rows"] if not (r[0] == seq and mine(r))]
     for _, w, row in gone:
-        meta = fr["feeds"].setdefault(w, {})
+        meta = fr["feeds"].setdefault(name_of(w, seq), {})
         size = _size(row)
         meta.update(n=meta.get("n", 1) - 1, bytes=meta.get("bytes", size) - size, cut=max(meta.get("cut", 0), seq))
         fr["bytes"] -= size
@@ -213,11 +225,15 @@ def _renames(fr, body, refused):
 
 
 def _after(fr, kept, lo, chosen):
-    """carry: the routes fr goes on as after the rotation - the rows kept, each feed's floor its lo."""
+    """carry: the routes fr goes on as after the rotation - the rows kept, each feed's floor its lo; a rename stays
+    while a kept row is older (its row counts under the name it led to)."""
+    name_of = _final(fr)
+    first = min((seq for seq, _, _ in kept), default=None)
     after = {**fr, "rows": kept, "bytes": 0, "feeds": {f: {"b": lo[f]} for f in lo},
-             "renamed": [s for s in fr.get("renamed", ()) if s in chosen]}
-    for _, who, row in kept:
-        meta = after["feeds"].setdefault(who, {})
+             "renamed": [s for s in fr.get("renamed", ()) if s in chosen],
+             "renames": [r for r in fr.get("renames", ()) if first is not None and r[0] > first]}
+    for seq, who, row in kept:
+        meta = after["feeds"].setdefault(name_of(who, seq), {})
         size = _size(row)
         meta["n"], meta["bytes"] = meta.get("n", 0) + 1, meta.get("bytes", 0) + size
         after["bytes"] += size

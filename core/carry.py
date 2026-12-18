@@ -13,11 +13,11 @@ from core import journal, routes
 def begin(data):
     """What the reader keeps while it reads a carry, from its "rotate-start" snapshot. A carry without floors (an older
     core's): from - the start of the common tail, own - session -> the start of its share (count: its first event in it).
-    Kept rows of another parse or language: none of them, each feed starts at the "rotate" snapshot (stale)."""
+    Kept rows of another parse or language: none of them, the floors neither - the feeds read as an older core's."""
     starts, lo = data.get("starts"), data.get("lo")
     out = {"from": data.get("from"), "own": dict(starts or {}), "count": starts is None, "rows": data.get("rows") or {}}
     if isinstance(lo, dict) and not routes.fits(data):
-        out.update(rows={}, stale=True)
+        out["rows"] = {}
     elif isinstance(lo, dict):
         renames = data.get("renames") or []
         out.update(lo=lo, full=data.get("full") or {}, alone=list(data.get("alone") or []),
@@ -65,11 +65,9 @@ def renamed(carried, event):
     return bool(carried) and event["seq"] in carried.get("renamed", ())
 
 
-def _floor(carried, seq, name, line):
+def _floor(carried, name, line):
     """Where the feed name (its rows line) starts after the carry (trim)."""
     start, lo = carried.get("from"), carried.get("lo") or {}
-    if carried.get("stale"):
-        return seq
     if name in lo:
         return lo[name]
     if "lo" in carried:   # not live at the rotation: no share, its rows below the common tail were only sources
@@ -85,7 +83,7 @@ def trim(reader, carried, seq):
     older than it, and everything between them was lost. None: the reader's carried."""
     _alone(reader, carried, seq)
     for name, line in reader.timelines.items():
-        floor = _floor(carried, seq, name, line)
+        floor = _floor(carried, name, line)
         if floor is None or not line or line[0].get("seq", 0) >= floor:
             continue
         for item in line:
