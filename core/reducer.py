@@ -5569,8 +5569,8 @@ def _received(st, ev, data, actions=None, queued=None):
     # the owner copied an open question's card and appended an answer ("<question> go"): the verbatim text of one card
     # is an answer to it with the rest of his words, to that session (06.10: he pasted the card into the hub chat, it
     # stayed open, and he answered again on the page). A paraphrase or an ambiguous case goes to the hub as is
-    # (owner.quoted_card)
-    if tools.from_owner(data) and name and not backbone.command(data.get("text")) and not any(
+    # (owner.quoted_card). A script's `hub send` with no terminal (tools.typed_by_owner) answers no card this way either
+    if tools.typed_by_owner(data) and name and not backbone.command(data.get("text")) and not any(
             data.get(k) for k in ("quote", "reply_to", "attachments", "for", "about", "redirected", "slash", "action",
                                   "card", "fyi")):
         card = owner.quoted_card(st, data.get("text"), ev["ts"], only=None if name == _hub(st) else name)
@@ -5797,7 +5797,8 @@ def _received(st, ev, data, actions=None, queued=None):
         st["owner"]["greeted"] = True
     if name is None:
         msg["state"], msg["reason"] = "failed", "unknown address" if to else "no hub session"
-    elif msg.get("from_owner"):
+    elif tools.typed_by_owner(data):   # msg["from_owner"], and not a script's `hub send` with no terminal: that one is
+        # delivered as his, but nobody typed it — it answers no form or card and is neither his presence nor his talk
         st["sessions"][name].pop("attention", None)  # the owner answered the session: the "waits for you" mark is cleared
         # an answer to an open form is only a direct message to this session: not a redirected one (another session's
         # words), not a reply quoting something else, with no attachments (they cannot go into a form answer), not a

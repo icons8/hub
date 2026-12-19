@@ -24,7 +24,7 @@ MANIFEST = "module.json"   # core/modules.py: the file that makes a folder of mo
 # are files of their own where they can be (hosts/codex_rules.py, hosts/codex_sandbox.py).
 ZONES = (
     ("guards", ("hooks/", "hosts/common.py", "hosts/nested/", "hosts/codex_rules.py",
-                "hosts/codex_sandbox.py", "hosts/codex_liaison.py", "core/guards.py", "core/admit.py", "core/tools.py", "core/perms.py",
+                "hosts/codex_sandbox.py", "hosts/codex_liaison.py", "core/guards.py", "core/admit.py", "core/tools.py", "core/clispeaker.py", "core/perms.py",
                 "core/redact.py", "core/plugrights.py", "core/marketplace.py", "core/marketplaces.py", "core/mpinstall.py",
                 "core/pgpsig.py", "core/fetch.py", "core/wheels.py", "core/claudeinstall.py", "core/ownclaude.py", "core/codexinstall.py", "core/realclaude.py", "core/enginesource.py","core/configwatch.py",
                 "core/specmode.py", "core/hubrun.py", "core/runjobs.py", "core/deputies.py", "core/deputyroute.py",

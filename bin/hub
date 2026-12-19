@@ -20,7 +20,7 @@ platforms.current.nested_args()   # the Git Bash wrapper's switch is not for wha
 platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
 from core import perms  # noqa: E402
 perms.private()   # hub files are for its user only (core/perms.py)
-from core import journal, layout, minihub, parking, reducer, restart, spool, toolsuggest, workspace  # noqa: E402
+from core import clispeaker, journal, layout, minihub, parking, reducer, restart, spool, toolsuggest, workspace  # noqa: E402
 from core.daemon import claude_command, default_state_dir  # noqa: E402
 
 STATE = default_state_dir()
@@ -392,22 +392,7 @@ def unknown_flags(cmd, rest):
 
 def speaker(type, data):
     """Who speaks (channel, owner, sender) in the fact data from this command: what the spool checks (core/admit.py)."""
-    data = dict(data or {})
-    if ME:
-        data.update(channel="session", owner=False, sender=ME)
-        if os.environ.get("HUB_SCHEDULE_JOB"):   # a schedule script on behalf of a session (watchdog) is not its turn (core/chain.py)
-            data["schedule_job"] = os.environ["HUB_SCHEDULE_JOB"]
-    elif OUTSIDER:  # a plugin (API 1.2) or module (sender mod:<name>) process: its word, not the owner's
-        data.update(channel="plugin", owner=False, sender=OUTSIDER)
-    else:
-        data.update(channel="cli", owner=True)
-        if os.environ.get("HUB_SCHEDULE_JOB"):   # a schedule command job (modules/scheduler/clock.py)
-            data["schedule_job"] = os.environ["HUB_SCHEDULE_JOB"]
-            if type == "message.received":
-                # its message is not the owner's words: not an answer to a card or form, it does not clear "waiting for
-                # you" (20.10: a monitor closed a session's question); its other commands are as from the owner's terminal
-                data["owner"] = False
-    return data
+    return clispeaker.speaker(type, data, ME, OUTSIDER)
 
 
 def put(type, entity=None, data=None, wait=None, quiet=False, say=True):

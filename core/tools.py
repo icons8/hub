@@ -423,6 +423,15 @@ def from_owner(data):
     return data.get("owner") is True and owner_channel(data.get("channel"))
 
 
+def typed_by_owner(data):
+    """The owner's word (from_owner) that a person typed: not `hub send` outside a session with no terminal at all
+    (launchd, systemd, cron, a script another program starts; bin/hub marks it no_tty, core/clispeaker.py). Such a
+    message is delivered as his, but it answers no card or form and is not his presence (a daily report written this
+    way closed a session's open card as answered by him); an answer from a script is `hub answer`. The mark counts only
+    from the CLI, where bin/hub writes it."""
+    return from_owner(data) and not (data.get("no_tty") is True and data.get("channel") == "cli")
+
+
 OWNER_WORD_TTL = 24 * 3600
 
 
