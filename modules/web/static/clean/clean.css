@@ -3108,12 +3108,12 @@ html.th-clean .sp-cnt { color: var(--c-t3); margin-inline-start: 4px; }
 html.th-clean .sp-a { text-decoration-color: var(--c-line-strong); color: inherit; }
 html.th-clean .set-page .app-setup .su-item { max-width: none; margin-bottom: 8px; border: 0; border-radius: 12px; background: var(--c-alert-tint); box-shadow: none; }
 html.th-clean .set-page .sp-gh .btn.small { margin-inline-start: auto; font-weight: 500; }
-html.th-clean :is(.sp-row, .sp-row-more, .sp-fold-body) { border-bottom-color: var(--c-line-soft); }
-html.th-clean .sp-row { min-height: calc(56px * var(--c-rel)); padding: 12px 0; gap: 16px; }
+html.th-clean :is(:where(.set-page) .sp-row, .sp-row-more, .sp-fold-body) { border-bottom-color: var(--c-line-soft); }
+html.th-clean :where(.set-page) .sp-row { min-height: calc(56px * var(--c-rel)); padding: 12px 0; gap: 16px; }
 html.th-clean .sp-lb { font-weight: 500; color: var(--c-t1); }
 html.th-clean :is(.sp-h, .sp-l > .hint, .sp-l > .hint *) { font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); color: var(--c-t2); }
 html.th-clean .sp-v { color: var(--c-t2); }
-html.th-clean .sp-link .sp-lb { font-weight: 400; }
+html.th-clean :where(.set-page) .sp-link .sp-lb { font-weight: 400; }
 html.th-clean .sp-chev { color: var(--c-t3); }
 html.th-clean .about .sp-fold > summary { width: auto; gap: 16px; padding: 12px 0; color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
 html.th-clean .about .sp-fold > summary::after { content: none; }
@@ -3138,7 +3138,7 @@ html.th-clean .set-page :is(h3.day, h4.set-sub) { padding-bottom: 8px; border-bo
   html.th-clean .sp-alert { flex-wrap: wrap; }
   html.th-clean .sp-at { flex-basis: calc(100% - 40px); }
   html.th-clean .sp-alert > .btn { margin-inline-start: 28px; }
-  html.th-clean .sp-row:not(.sp-link) { flex-wrap: wrap; row-gap: 8px; }
+  html.th-clean :where(.set-page) .sp-row:not(.sp-link) { flex-wrap: wrap; row-gap: 8px; }
 }
 /* Plugins in Settings: rows over thin lines, no plate around the list; one line of what a plugin does */
 html.th-clean .set-page .plugin-list:not(:has(> .plugin-mp)) { border: 0; border-radius: 0; background: none; }
@@ -3202,10 +3202,10 @@ html.th-clean .set-page .set-more > summary, html.th-clean .set-page .instances 
   color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
 html.th-clean .set-page .set-more > summary::after, html.th-clean .set-page .instances details:not(.sp-menu) > summary::after { transform: rotate(-90deg); background-color: var(--c-t3); }
 html.th-clean .set-page .set-more[open] > summary::after, html.th-clean .set-page .instances details[open]:not(.sp-menu) > summary::after { transform: none; }
-html.th-clean .sp-menu-list { border-color: var(--c-line); background: var(--card); box-shadow: 0 8px 28px rgb(0 0 0 / 0.14); }
-html.th-clean .sp-menu-item { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
-html.th-clean .sp-menu-item.danger { color: var(--destructive); }
-@media (hover: hover) and (pointer: fine) { html.th-clean .sp-menu-item:hover { background: var(--c-fill); } }
+html.th-clean :where(.set-page) .sp-menu-list { border-color: var(--c-line); background: var(--card); box-shadow: 0 8px 28px rgb(0 0 0 / 0.14); }
+html.th-clean :where(.set-page) .sp-menu-item { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean :where(.set-page) .sp-menu-item.danger { color: var(--destructive); }
+@media (hover: hover) and (pointer: fine) { html.th-clean :where(.set-page) .sp-menu-item:hover { background: var(--c-fill); } }
 html.th-clean :is(.modules, .instances) .sp-fold > summary { width: auto; gap: 16px; }
 html.th-clean :is(.modules, .instances) .sp-fold > summary::after { content: none; }   /* the row has its own chevron on the right */
 html.th-clean .modules .mod-quiet > summary { padding: 12px 0; color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); }

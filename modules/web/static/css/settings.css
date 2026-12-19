@@ -62,7 +62,10 @@ main > .head.set-head { display: none; }
    light, never a theme's colours */
 .phone-qr { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) 0; }
 .phone-qr-svg { display: block; inline-size: 220px; block-size: 220px; background: #fff; border-radius: 8px; }
-.sp-row { display: flex; align-items: center; gap: var(--space-4); min-height: 56px; padding: var(--space-3) 0; box-sizing: border-box;
+/* .sp-row, .sp-link and .sp-menu are the rows of the Settings page (and of the windows that take its look, .set-page):
+   a plugin's own element with the same class name elsewhere on the page is not theirs to draw. :where keeps the weight
+   of each rule as it was */
+:where(.set-page) .sp-row { display: flex; align-items: center; gap: var(--space-4); min-height: 56px; padding: var(--space-3) 0; box-sizing: border-box;
   border-bottom: 1px solid var(--muted-2, var(--border)); color: inherit; text-decoration: none; }
 .sp-l { display: flex; flex-direction: column; gap: var(--space-050); flex: 1 1 auto; min-width: 0; }
 .sp-lb { display: flex; align-items: center; gap: var(--space-150); min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
@@ -84,8 +87,8 @@ main > .head.set-head { display: none; }
 .about .upd-check.about-updates > .upd-actions { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; flex-wrap: wrap; }
 .about .upd-check.about-updates > :nth-child(n+4) { margin-top: var(--space-2); }
 .sp-row-more { padding: var(--space-2) 0 var(--space-3); border-bottom: 1px solid var(--muted-2, var(--border)); }
-.sp-link { cursor: pointer; }
-.sp-link .sp-lb { flex: 1; font-weight: 400; }
+:where(.set-page) .sp-link { cursor: pointer; }
+:where(.set-page) .sp-link .sp-lb { flex: 1; font-weight: 400; }
 .sp-chev { display: flex; flex: none; color: var(--muted-foreground); }
 .sp-chev .icon { width: 12px; height: 12px; transform: rotate(-90deg); }
 .sp-fold { display: block; width: 100%; }
@@ -94,7 +97,7 @@ main > .head.set-head { display: none; }
 .sp-fold[open] > summary .sp-chev .icon { transform: none; }
 .sp-fold[open] > summary { border-bottom-color: transparent; }   /* the opened row is joined to its body: one line, under the body */
 .sp-fold-body { padding: var(--space-3) 0; border-bottom: 1px solid var(--muted-2, var(--border)); }
-.sp-link:focus-visible, .sp-fold > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+:where(.set-page) .sp-link:focus-visible, .sp-fold > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
 /* Technical details: the facts are rows across the whole width of the section, a thin line between them */
 .sp-fold-body > .about-facts { grid-template-columns: minmax(0, 14em) minmax(0, 1fr); gap: 0; max-width: none; margin: 0; }
 .sp-fold-body > .about-facts > dd { padding-inline-start: var(--space-4); }
@@ -106,7 +109,7 @@ main > .head.set-head { display: none; }
 }
 /* a row that leads somewhere or opens: under the pointer its chevron and its value get darker, no underline */
 @media (hover: hover) and (pointer: fine) {
-  .sp-link:hover :is(.sp-chev, .sp-v) { color: var(--foreground); }
+  :where(.set-page) .sp-link:hover :is(.sp-chev, .sp-v) { color: var(--foreground); }
 }
 /* what the section asks of the person: a band on top */
 .sp-alert { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
@@ -262,17 +265,17 @@ main > .head.set-head { display: none; }
   min-height: 56px; padding: var(--space-3) 0; box-sizing: border-box; border-bottom: 1px solid var(--muted-2, var(--border)); color: var(--foreground); font-size: inherit; cursor: pointer; }
 .set-page .set-more[open] > summary { margin-bottom: var(--space-2); border-bottom-color: transparent; }
 /* the "…" menu of a row */
-.sp-menu { position: relative; display: inline-block; }
-.sp-menu > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; padding: 0; }
-.sp-menu > summary::-webkit-details-marker { display: none; }
-.sp-menu .icon { width: 16px; height: 16px; }
-.sp-menu-list { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: 5; display: grid; min-width: 11em; padding: var(--space-1);
+:where(.set-page) .sp-menu { position: relative; display: inline-block; }
+:where(.set-page) .sp-menu > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; padding: 0; }
+:where(.set-page) .sp-menu > summary::-webkit-details-marker { display: none; }
+:where(.set-page) .sp-menu .icon { width: 16px; height: 16px; }
+:where(.set-page) .sp-menu-list { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: 5; display: grid; min-width: 11em; padding: var(--space-1);
   border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.5); background: var(--popover, var(--card)); box-shadow: 0 6px 24px rgb(0 0 0 / 0.12); }
-.sp-menu-item { display: block; width: 100%; padding: var(--space-150) var(--space-3); border: 0; border-radius: var(--radius); background: none; color: var(--foreground); font: inherit;
+:where(.set-page) .sp-menu-item { display: block; width: 100%; padding: var(--space-150) var(--space-3); border: 0; border-radius: var(--radius); background: none; color: var(--foreground); font: inherit;
   text-align: start; text-decoration: none; white-space: nowrap; cursor: pointer; }
-.sp-menu-item.danger { color: var(--destructive); }
-.sp-menu-item:focus-visible, .sp-menu > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-@media (hover: hover) and (pointer: fine) { .sp-menu-item:hover { background: var(--accent); } }
+:where(.set-page) .sp-menu-item.danger { color: var(--destructive); }
+:where(.set-page) .sp-menu-item:focus-visible, :where(.set-page) .sp-menu > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { :where(.set-page) .sp-menu-item:hover { background: var(--accent); } }
 @media (max-width: 760px) {
   .set-page .set-row:not(.set-agent .set-row) { flex-wrap: wrap; }
   .set-page .set-row:not(.set-agent .set-row) select { max-width: 100%; }
