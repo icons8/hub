@@ -54,6 +54,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
   two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
   same. The light theme is unchanged. Reload the page — thanks: @visualpharm (PR #248)
+- A session's feed now says when a question card was taken off without an answer: withdrawn by the session that asked,
+  the hub or the owner, or closed by the owner. The row carries the card, how it went, the words it was withdrawn with
+  and who did it, so apps no longer have to guess from "no longer waiting and no answer". The page does not draw it.
+  Restart the hub after updating.
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed

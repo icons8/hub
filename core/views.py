@@ -9,7 +9,7 @@ import re
 import time
 import unicodedata
 import uuid
-from core import appwatch, budget, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
+from core import appwatch, budget, cardrows, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
 from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, snapcut, specmode, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
@@ -1478,16 +1478,8 @@ def _items(st, ev):
         why = f" ({data['why'][:160]})" if data.get("why") else ""
         text = i18n.t("core.views.auto_allowed", what=f"{data.get('tool')} {what}").strip() + why
         return [(name, {**base, "kind": "sys", "text": text})]
-    if kind == "permission.requested":
-        return [(name, {**base, "kind": "ask", "request_id": data.get("request_id"), "tool": data.get("tool"),
-                        "input": data.get("input") or {}})]
-    if kind == "permission.answered":
-        # the hub's answer for the owner while he was away (spec d2549241) is not his: its own channel mark
-        # (only the hub's is accepted with a why from a session: the core refuses everyone else's, core/reducer._hub_answers)
-        hub = data.get("channel") == "session" and bool(data.get("why"))
-        return [(name, {**base, "kind": "answer", "request_id": data.get("request_id"),
-                        "behavior": data.get("behavior"), "answers": data.get("answers"),
-                        "channel": "hub" if hub else data.get("channel") or ev.get("src")})]
+    if kind in cardrows.KINDS:   # a card asked, answered or taken off without an answer
+        return cardrows.rows(st, ev, base)
     if kind.startswith("tools."):
         tool = tools.resolve(st, st["sessions"].get(name), data.get("tool"))   # the short name — as the core understood it
         req = next((r for r in reversed(st["sessions"].get(name, {}).get("requests", [])) if r["tool"] == tool), None)

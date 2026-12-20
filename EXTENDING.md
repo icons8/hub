@@ -1984,6 +1984,13 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   core's frame for the model (the rules an executor gets, the direction's note, the task number) — show the words and fold
   the frame ("for the model only"); the core marks them itself, so do not look for the border in the text. No `brief`
   (a task of an earlier version, or the text no longer holds the words): show `text` whole, as before.
+  A `gone` row (API 1.50) says a card was withdrawn or dismissed: `{kind: "gone", request_id, id, how, why, by}` — the
+  card's request (the `request_id` of its `ask` row) and number `qN`, `how` `withdrawn` (by the session that asked, the
+  hub or the owner) or `dismissed` (the owner closed it without answering), `why` the words it was withdrawn with (null
+  when none, always null for `dismissed`), `by` `owner` or the name of the session or the hub. It tells how an `ask` row
+  ended; it is not a row to draw. Which cards are still open is the snapshot's to say, not the rows: a card the core
+  drops itself (its session is gone, its gate is switched off) or one closed on a deputy's decision has neither `answer`
+  nor `gone`. A hub of an earlier version sends no `gone` rows, nor does an archive parsed before it.
 - The snapshot is partial for two long-lived sections (API 1.48). `messages` holds every message not yet delivered and
   only the newest 400 delivered ones; the replies of `/api/timeline` and `/api/history` carry `messages`, the records
   (`delivered_at`, `state`…) of the owner's messages among their rows, so look a record up in the snapshot first and

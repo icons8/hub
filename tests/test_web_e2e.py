@@ -2192,6 +2192,33 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(sorted(json.loads(got[4]["eval"])), ["Boris: words of a member", "Module bridge: words of a module",
                                                               "maps: a note of a session"])
 
+    def test_a_card_taken_off_draws_no_row_of_its_own(self):
+        # a card withdrawn or dismissed has a "gone" row in the timeline (a fact about its ask row): the page draws
+        # nothing for it — not a service line with no text in it ("undefined, 5:04")
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None)
+        ask = {"questions": [{"question": "Which map?", "options": [{"label": "A"}, {"label": "B"}]}]}
+        first = self.j.append("permission.requested", "a", {"request_id": "r1", "tool": "AskUserQuestion", "input": ask,
+                                                             "interactive": True})
+        self.ev("question.withdrawn", "a", id=f"q{first['seq']}", why="asked twice", sender="a", channel="session", owner=False)
+        self.ev("permission.requested", "a", request_id="r2", tool="AskUserQuestion", input=ask, interactive=True)
+        self.ev("question.dismissed", "a", request_id="r2", channel="web", owner=True)
+        self.ev("session.said", "a", text="done with the maps")
+        self.ev("turn.result", "a", text="done with the maps", is_error=False)
+        lines = "[...document.querySelectorAll('.b')].map((b) => b.textContent).filter((t) => /undefined/.test(t))"
+        # and one more such row put into the page's own copy of the feed: the page draws it the same, whichever server sent it
+        more = ("(() => { const {S, render} = window.__m; S.snap.timelines.a.push({seq: 9000, ts: Date.now() / 1000, "
+                "kind: 'gone', request_id: 'r9', id: 'q9', how: 'withdrawn', why: 'asked twice', by: 'a'}); render(); return 1; })()")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "done with the maps"}, {"eval": self.PREP},
+                        {"sleep": 400}, {"eval": more}, {"sleep": 300}, {"eval": lines})
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the feed as pictures, Classic and Clean, desktop and phone
+        for look in (("classic", "clean") if shots else ()):
+            pic = lambda width: {"shot": os.path.join(shots, f"card-gone-{look}-{width}.png"), "width": width, "height": 700}
+            self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", **({"look": None} if look == "clean" else {})},
+                      {"wait": "done with the maps"}, {"sleep": 400}, pic(1300), pic(390), {"sleep": 300}, pic(390))
+        self.assertEqual((got[4]["eval"], got[6]["eval"]), (1, []))
+
     def test_a_single_queued_message_has_no_count_in_its_heading(self):
         # one message waiting over the field was headed "In the queue · 1": a count of one says nothing. Now the heading
         # alone; from two on the count is back, on a phone the folded row likewise ("In the queue ▸", "In the queue · 2 ▸")

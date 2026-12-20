@@ -1334,7 +1334,8 @@ function unidle(list, running) {
 }
 
 export function items(list, compact = S.compact, running = false) {
-  list = joinBus(list);
+  // a card taken off without an answer (kind gone) is a fact about its ask row, not a row of its own to draw
+  list = joinBus(list.filter((x) => x.kind !== "gone"));
   markResolved(list, compact);
   for (const x of list) if (x.kind === "ask" && x.request_id) remember(x);   // what an answer row chose from
   if (!compact) return detailed(list);
