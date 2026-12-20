@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
-from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest
+from core import langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -1427,7 +1427,7 @@ def _items(st, ev):
         return []   # a step or text of a helper agent — under its Agent step ("Agent steps"), not in the session timeline
     if kind == "session.said":
         text = reducer.shown_text(data.get("text", ""))   # the HANDOFF-DONE mark is for the core, not the owner
-        return [(name, {**base, "kind": "out", "text": text})] if text.strip() else []
+        return [(name, {**base, "kind": "out", "text": text, **ownturns.quiet_row(st, name)})] if text.strip() else []
     if kind == "turn.tool":
         if data.get("name") == "TodoWrite":
             return []  # tasks are shown as a list above the input field, as in Claude Code

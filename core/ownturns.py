@@ -1,0 +1,59 @@
+"""Turns that are a session's own work, not output for the owner.
+
+turn.started marks the turn (reducer._turn_started); turn.result then gives the owner no "new", no reply, no gist and
+no tail line of it (reducer._turn_result); the page draws such a turn's text as a quiet «—» (views), Telegram does
+not send it.
+
+turn_service — a turn only on the core's notes about another session's hand-in (lessons). The owner's "Send now" of
+the "FYI" (_fyi_now) is about no task, but its result is his: he asked.
+turn_away — a turn only on the core's "the owner is away, card qN" (AWAY_CARD, AWAY_OPEN): what the hub does that
+matters (hub answer) is in his return summary, and a line before its «—» ("I leave qN to you") only sends him after a
+card the session may withdraw.
+"""
+
+from core import delegations, forms
+
+OWN_TURNS = {"turn_service": lambda m: delegations._service(m) and not m.get("fyi_now"),
+             "turn_away": lambda m: forms.is_core(m) and m.get("away_card") is not None}
+
+
+def mark(sess, took, fresh):
+    """turn.started: each kind holds when everything the turn took is of it. Anything else taken in, an insertion
+    mid-turn too, makes it an ordinary turn. A new turn without a marker (Claude Code woke it: a background job of some
+    earlier turn ended) is ordinary: its result may be the owner's."""
+    for key, own in OWN_TURNS.items():
+        if took and all(m and own(m) for m in took) and (fresh or sess.get(key)):
+            sess[key] = True
+        elif took or fresh:
+            sess.pop(key, None)   # no key on ordinary turns: the state (and a snapshot of it) stays as it was
+
+
+def _away(st, sess):
+    """A turn on the away card while he is still away: back mid-turn, what it says is for him."""
+    return bool(sess.get("turn_away")) and st["owner"].get("state") == "away"
+
+
+def own_work(st, sess):
+    """The current turn is the session's own work (OWN_TURNS): its result is not for the owner."""
+    return bool(sess.get("turn_service")) or _away(st, sess)
+
+
+def settle(st, sess, seq, data, his):
+    """turn.result with an answer, the core's verdict once: is the result the session's own work, not one for the owner
+    (not his turn, not an answer to his task — `his`)? The result of a quiet away turn (a model's answer, not a command's
+    output) is marked quiet_out besides: Telegram reads the mark, as owner_reply."""
+    service = own_work(st, sess) and not his
+    if service and _away(st, sess) and data.get("turns") != 0:
+        sess["quiet_out"] = seq
+    return service
+
+
+def quiet_row(st, name):
+    """The page: a text of a quiet away turn may be the reply of its turn — the row is marked; the page does not take
+    such a turn's last text as a reply (no reply, as after a «—»), its words stay in the steps."""
+    return {"quiet": True} if _away(st, st["sessions"].get(name) or {}) else {}
+
+
+def quiet_data(sess, seq, data):
+    """Telegram, as of the result (its send queue): a result marked quiet_out goes on as a «—», a quiet one."""
+    return {**(data or {}), "text": "—"} if sess.get("quiet_out") == seq else data

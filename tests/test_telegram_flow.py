@@ -235,6 +235,27 @@ class Flow(TelegramTest):
         summary = next(m["text"] for m in self.fake.sent() if "Welcome back" in m["text"])
         self.assertIn("Name the file tiles.toml?", summary)
 
+    def test_the_hubs_turn_on_an_away_card_does_not_come_while_its_other_turns_do(self):
+        # the rule asks the hub for «—», but it often writes "I leave card qN to you" first: that turn is quiet whatever
+        # its text (reducer turn_away); a turn on anything else while away comes as before
+        self.j.append("session.requested", "hub", {"cwd": "/h", "session_id": "s-h", "kind": "hub", "channel": "cli",
+                                                   "owner": True})
+        self.j.append("session.started", "hub", {"session_id": "s-h"})
+        self.j.append("owner.away", None, {"channel": "cli", "owner": True})
+        self.ask("r15", [{"question": "Name the file tiles.toml?", "options": [{"label": "Yes"}, {"label": "No"}]}])
+        self.j.append("turn.result", "w", {"text": "left it for the owner"})
+        self.bot.tick()
+        mid = next(m["id"] for m in self.core()[0]["messages"].values() if m["session"] == "hub" and m.get("away_card"))
+        self.j.append("turn.started", "hub", {"marker": mid, "prompt_head": "x"})
+        self.j.append("turn.result", "hub", {"text": "I leave that card to you: the name is their call.\n—"})
+        self.j.append("turn.stopped", "hub", {})
+        self.bot.tick()
+        self.assertFalse(any("I leave that card" in m["text"] for m in self.fake.sent()))
+        self.j.append("turn.started", "hub", {"marker": None, "prompt_head": "x"})
+        self.j.append("turn.result", "hub", {"text": "The nightly build went green."})
+        self.bot.tick()
+        self.assertTrue(any("nightly build went green" in m["text"] for m in self.fake.sent()))
+
     def test_an_urgent_card_while_away_comes_at_once(self):
         # spec d2549241 (owner, q2551190 "push at once"): 🚨 reaches him while he is away
         self.j.append("owner.away", None, {"channel": "cli", "owner": True})

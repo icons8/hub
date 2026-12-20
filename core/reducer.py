@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.dispatch import NEXT, Chain
@@ -1440,7 +1440,7 @@ def _turn_result(st, ev, kind, data, actions, ctx):
             # a turn only on the core's notes about an executor's hand-in (lessons, delegations._service) is the session's
             # own housekeeping: not output to anyone — "new", the list line and its gist (tools.gist_now compares owner_out
             # with last_out) and the return summary stay on its last real result ("MR opened", not "recorded the lessons")
-            service = sess.get("turn_service") and not (owner_turn or answered_owner)
+            service = ownturns.settle(st, sess, ev["seq"], data, owner_turn or answered_owner)   # (+ quiet_out: Telegram)
             if not service:
                 sess["last_out"] = ev["seq"]  # a result with an answer: there was output (compatibility; the "new" badge goes by owner_out)
             merged = merged if not (owner_turn or answered_owner) else None
@@ -1481,7 +1481,7 @@ def _turn_result(st, ev, kind, data, actions, ctx):
                 did = next((d["id"] for d in st["delegations"].values() if d["state"] == "replied"
                             and d["id"] not in replied and d["session"] == sess["name"]), None)
                 st["owner"]["done"] = done + [{**item, "delegation": did} if did else item]
-        if sess and not blocked and not data.get("is_error") and data.get("turns") != 0 and not sess.get("turn_service"):
+        if sess and not blocked and not data.get("is_error") and data.get("turns") != 0 and not ownturns.own_work(st, sess):
             # a model's answer, not a command's, nor the session's housekeeping on the core's notes (lessons): those
             # leave its last real answer, as for owner_out
             _tail_named(st, sess, shown_text(data.get("text")), ev["ts"])
@@ -3483,14 +3483,9 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
             sess["turn_worded"] = worded[-1]
         elif fresh:
             sess.pop("turn_worded", None)
-        # a turn only on the core's notes about another session's hand-in (lessons): its result is not one for the
-        # owner (turn.result); anything else taken in, an insertion mid-turn too, makes it an ordinary turn. A new turn
-        # without a marker (Claude Code woke it: a background job of some earlier turn ended) is ordinary: its result may
-        # be the owner's. The owner's "Send now" of the "FYI" (_fyi_now) is about no task, but its result is his: he asked
-        if took and all(m and delegations._service(m) and not m.get("fyi_now") for m in took) and (fresh or sess.get("turn_service")):
-            sess["turn_service"] = True
-        elif took or fresh:
-            sess.pop("turn_service", None)   # no key on ordinary turns: the state (and a snapshot of it) stays as it was
+        # a turn only on the core's notes (a hand-in's lessons, the owner is away): the session's own work, its result is
+        # not one for the owner (turn.result; ownturns)
+        ownturns.mark(sess, took, fresh)
         if data.get("marker") or data.get("also"):   # a turn without a marker (background ended): the addressee of the previous turn
             sess["owner_chain"] = sess["turn_owner"] or bool(sess.get("turn_bus_owner"))
         if free:

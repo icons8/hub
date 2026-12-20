@@ -1319,7 +1319,9 @@ function briefTurn(list, first, running) {
   const close = (last) => {
     const live = last && running;
     const outs = mid.filter((x) => x.kind === "out" && !x.error);
-    const hush = outs.length && silent(outs[outs.length - 1]);   // the turn ended with "—": no reply
+    // the turn ended with "—", or it is the hub's quiet turn on an away card (the core marks its rows `quiet`, whatever
+    // it wrote before its "—"): no reply, its words stay in the steps
+    const hush = outs.length && (silent(outs[outs.length - 1]) || outs[outs.length - 1].quiet);
     mid = mid.filter((x) => !silent(x));
     const errors = mid.filter((x) => x.kind === "out" && x.error);
     for (const e of errors) out.push(item(e));

@@ -40,7 +40,7 @@ import traceback
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from core import busstate, cardresults, catalog, chain, coretext, delegations, forms, i18n, identity, minihub, net, news, owner, poolbusy, reducer, shown, specmode, spool, tools, views  # noqa: E402
+from core import busstate, cardresults, catalog, chain, coretext, delegations, forms, i18n, identity, minihub, net, news, owner, ownturns, poolbusy, reducer, shown, specmode, spool, tools, views  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from core.hold import Hold  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -2405,10 +2405,11 @@ class Bot:
                 return
         if ev["type"] == "turn.result":
             # the turn chain and whether another session tells it (one task — one message) — as of the result: sending may be
-            # late (a network failure), and the session may start the next turn or fold another result
+            # late (a network failure), and the session may start the next turn or fold another result. A turn only on the
+            # core's away card (core.ownturns: quiet_out) is quiet whatever its text: it goes on as a «—»
             sess = self.reader.state["sessions"].get(ev.get("entity")) or {}
             ev = {**ev, "_root": sess.get("turn_root"), "_merged": (sess.get("merged") or {}).get("seq") == ev["seq"],
-                  "_owner_reply": sess.get("owner_reply") == ev["seq"],
+                  "_owner_reply": sess.get("owner_reply") == ev["seq"], "data": ownturns.quiet_data(sess, ev["seq"], ev.get("data")),
                   "_own_talk": self.own_talk(self.reader.state, ev.get("entity"), sess.get("turn_root"))}
         if not any(o["seq"] == ev["seq"] for o in self.outbox):
             # the core verdict — with the event: sending may be late (a network failure), and the reader state will move ahead

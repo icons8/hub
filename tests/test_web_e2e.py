@@ -17292,6 +17292,36 @@ class PageInChrome(test_web.WebTest):
         seen = got[-1]["eval"]
         self.assertFalse(seen["dash"] or seen["born"] or seen["resumed"], seen)
 
+    def test_the_hubs_turn_on_an_away_card_is_not_a_reply_on_the_page(self):
+        # the hub's turn on the core's away card ended with a line and then «—» ("I leave card qN to you"): the core
+        # marks it quiet (reducer turn_away), the page draws no reply, as for «—»; the hub's turn on anything else — as before
+        self.ev("session.requested", "hub", session_id="s-h", cwd="/h", channel="cli", owner=True, kind="hub")
+        self.ev("session.started", "hub", session_id="s-h")
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        e = self.j.append("message.received", None, {"to": "hub", "text": "status?", "channel": "web", "owner": True})
+        self.ev("turn.started", "hub", marker=f"m{e['seq']}", prompt_head="status?")
+        self.ev("session.said", "hub", text="The nightly build went green.")
+        self.ev("turn.result", "hub", text="The nightly build went green.")
+        self.ev("turn.stopped", "hub")
+        self.ev("owner.away", None, channel="cli", owner=True)   # after his message: a message of his brings him back
+        self.ev("turn.started", "a", marker=None, prompt_head="work")
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True,
+                input={"questions": [{"question": "Name the file tiles.toml?",
+                                      "options": [{"label": "Yes"}, {"label": "No"}]}]})
+        left = self.j.append("turn.result", "a", {"text": "left it for the owner"})
+        self.ev("turn.stopped", "a")
+        mid = f"m{left['seq']}"   # the core's away card to the hub is the message of that result's event
+        self.ev("turn.started", "hub", marker=mid, prompt_head="x")
+        self.ev("session.said", "hub", text="I leave that card to you: the name is their call.\n—")
+        self.ev("turn.result", "hub", text="I leave that card to you: the name is their call.\n—")
+        self.ev("turn.stopped", "hub")
+        look = "[...document.querySelectorAll('.row.out .b')].map(n => n.textContent).join('|')"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/hub", "feed": "compact"},
+                        {"wait": "nightly build went green"}, {"eval": look})
+        self.assertIn("nightly build went green", got[-1]["eval"])
+        self.assertNotIn("I leave that card", got[-1]["eval"])
+
     def test_brief_folds_core_and_session_mail_into_one_line(self):
         # in "Brief" the core's exchange with a session (the "hub restart cut off your turn" text, the hub restart cut off
         # your turn; the executor's REPLIED) showed one row per message — back to back, although nothing visible is between
