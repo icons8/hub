@@ -18747,6 +18747,24 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(len(shown), 2)                                          # three checks — one row
         self.assertIn("3 checks", [x for x in shown if "waiting for reply" in x][0])
 
+    def test_a_job_whose_prompt_has_no_words_is_titled_by_its_id(self):
+        # a job that only a check wakes has a prompt of one dash: the row read "—" and did not say what the job was
+        self.ev("session.requested", "alpha", session_id="s-alpha", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "alpha", session_id="s-alpha")
+        for id in ("beta", "gamma"):
+            self.ev("session.requested", id, session_id="s-" + id, cwd="/w", channel="cli", owner=True)
+            self.ev("session.started", id, session_id="s-" + id)
+        # one session's jobs whose texts begin alike are one group: a text that begins with a dash has a session of its own
+        for id, name, prompt in (("probe-dash", "alpha", "—"), ("probe-signs", "alpha", "***\n..."),
+                                 ("probe-lead", "beta", "—\nReport"), ("probe-digits", "gamma", "—\n42"),
+                                 ("probe-words", "alpha", "Check the build")):
+            self.j.append("schedule.set", id, {"session": name, "every": "1d", "channel": "cli", "owner": True, "prompt": prompt})
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/schedule"}, {"wait": "Check the build"},
+                        {"eval": "[...document.querySelectorAll('.job')].map((j) => [j.querySelector('.prompt').textContent, "
+                                 "j.querySelector('.body .full')?.textContent || ''])"})
+        self.assertEqual(sorted(got[-1]["eval"]), sorted([["probe-dash", ""], ["probe-signs", ""], ["Report", "—\nReport"],
+                                                          ["42", "—\n42"], ["Check the build", ""]]))
+
     def test_a_schedule_job_is_one_row_that_unfolds(self):
         # a job is time + title + cadence; the text, the command and "Remove" unfold; the wait switch is last, no number
         import time as _t

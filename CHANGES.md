@@ -133,6 +133,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   off and the page says it was not ready yet, hold the button again (a released button never leaves the microphone on;
   a short tap still records until the next press). Reload the page; the server part needs `hub restart web` — thanks:
   @Eugenius-S (PR #227)
+- A scheduled job whose prompt has no words (a dash, for a job that only its check wakes) is titled by its id on the
+  Schedule page. It read "—", so several such jobs could not be told apart. A line of signs only is also skipped when the
+  title is taken from a longer prompt. Reload the page.
 
 ## 2026-12-20
 - The summary you get when you come back after "away" no longer lists, under the questions waiting for you, cards that

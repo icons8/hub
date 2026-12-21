@@ -87,15 +87,17 @@ function runsText(times) {
 // a single token like `run-mac.log;` or `DONE2` is a fragment
 const isPhrase = (x) => x.split(/\s+/).filter((w) => /\p{L}{2,}/u.test(w)).length >= 2
   || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{3,}/u.test(x);
+const hasWords = (x) => /[\p{L}\p{N}]/u.test(x);   // a line of signs only ("—", "...", "***") names nothing
 function gistOf(text) {
-  // the first line that reads as a phrase (two words, or a run of kana/kanji): a fragment like `.";` is not a title; no phrase at all — the first line
-  const first = (text.split("\n").map((x) => x.trim()).find((x) => isPhrase(x)) || (text.split("\n").map((x) => x.trim()).find(Boolean) || ""));
+  // the first line that reads as a phrase (two words, or a run of kana/kanji): a fragment like `.";` is not a title; no phrase at all — the first line with a letter or a digit
+  const lines = text.split("\n").map((x) => x.trim()).filter(hasWords);
+  const first = lines.find((x) => isPhrase(x)) || lines[0] || "";
   const cut = [" (", ". ", "; "].map((m) => first.indexOf(m)).filter((i) => i >= 15).sort((a, b) => a - b)[0];
   const g = cut != null ? first.slice(0, cut) : first;
   return g.length > 140 ? g.slice(0, 139).trimEnd() + "…" : g;
 }
 
-// a job's title: the id of a command (or its readable text), or the gist of the text cut at a word (the path and the full text go inside)
+// a job's title: the id of a command or of a job whose prompt has no words (a check alone wakes it), or the gist of the text cut at a word (the path and the full text go inside)
 function titleOf(j) {
   if (j.command && !(j.prompt || "").trim()) return j.id;   // never a piece of the command: it is shown whole inside
   const g = gistOf(j.prompt || "") || j.id;
@@ -134,7 +136,7 @@ function jobRow(j, js = [j], key = `${j.state}:${j.id}`) {
   const body = el("div", "body");
   // the full text only when the title is not all of it; a command is shown as itself
   if (j.command) body.append(el("code", null, j.command));
-  else if (text.trim() !== title.textContent) body.append(el("p", "full", text));
+  else if (hasWords(text) && text.trim() !== title.textContent) body.append(el("p", "full", text));
   if (j.check) body.append(el("code", null, t("web.schedule.precheck", { check: j.check })));
   if (j.state === "paused") body.append(el("p", "why", t("web.schedule.paused_why", { why: j.paused_why || t("web.schedule.on_pause") })));
   if (j.state === "expired" && j.until) body.append(el("p", "why", t("web.schedule.expired_at", { date: dhm(j.until) })));
