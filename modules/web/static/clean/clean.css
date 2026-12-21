@@ -378,7 +378,7 @@ html.th-clean .active-bar button { display: inline-flex; align-items: center; ju
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .active-bar button:hover { background: var(--c-hover); }
 }
-html.th-clean .active-bar button[aria-pressed="true"] { background: var(--background); box-shadow: none; }
+html.th-clean .active-bar button[aria-pressed="true"] { background: light-dark(var(--background), var(--c-line-strong)); box-shadow: none; }
 html.th-clean .c-n { height: calc(16px * var(--c-rel)); padding: 0 4px; display: inline-grid; place-items: center; border-radius: 4px; background: var(--c-badge);
   font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t1); }
 
@@ -854,7 +854,7 @@ html.th-clean .seg button + button { border-inline-start: 0; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .seg button:hover { color: var(--c-t1); background: transparent; }
 }
-html.th-clean .seg button[aria-pressed="true"] { background: var(--background); color: var(--c-t1); box-shadow: none; }
+html.th-clean .seg button[aria-pressed="true"] { background: light-dark(var(--background), var(--c-line-strong)); color: var(--c-t1); box-shadow: none; }
 
 
 /* ---- the feed spans the window width up to 1104 (the width at 1440 with the list open), wider it stays centered with the
