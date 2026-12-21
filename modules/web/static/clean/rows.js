@@ -1,6 +1,7 @@
 // The "Detailed list" of sessions (clean.js rowDetail): the pure parts — what comes from where in the snapshot, testable without a browser.
 // Data — only what the core already returns in the sessions snapshot: out_head (start of the last reply; if absent — gist.text), since,
 // state, cwd (for the tooltip).
+import { pairLine } from "../js/rowpreview.js";
 
 // time label: a working session — "now" (its since is the start of the turn, not the last activity); otherwise — time since the last message (lastAt)
 // words: the page's strings (clean.js, web.clean.ago_*); AGO — English, when there are none
@@ -63,6 +64,7 @@ export function sessionIndex(list) {
 // and spins only for its executors is not (its icon says so, its line is the start of its last result). "" — not such a session
 export function liveLine(s, caption) {
   if (!s) return "";
+  if (pairLine(s, false) === "") return caption || "";
   const own = s.state === "busy" || s.state === "starting";
   // the watchdog's "reply?" is "Waiting for you" in "Now": its line is the action (the caption), not the result
   const waits = s.status === "waiting" || s.state === "dialog" || (s.state === "idle" && !!s.waiting) || !!s.attention;
@@ -80,8 +82,11 @@ export function detailOf(s, now, words, said = "", hubTime = false) {
   if (!s) return null;
   // an unread answer to the owner ("Answered you" in "Now") shows the answer itself, not a later result sent on its own
   // (the same rule as answered() and leadLine in js/sidebar.js)
-  const reply = s.unread && (s.owner_reply || 0) > (s.seen || 0) && s.owner_reply !== s.owner_out ? s.reply_head : "";
-  const prev = flat(said || reply || s.out_head || s.gist?.text);
+  const unread = s.unread && (s.owner_reply || 0) > (s.seen || 0);
+  const reply = unread && s.owner_reply !== s.owner_out ? s.reply_head : "";
+  // A pair is already a bounded plain line. The old 120-character
+  // preview would cut off the disposition at its end.
+  const prev = said ? flat(said) : pairLine(s, unread, now) ?? flat(reply || s.out_head || s.gist?.text);
   if (s.kind === "hub") return { prev, ago: hubTime ? agoText(s, now, words) : "", cwd: "" };   // "Hub": a preview like everyone's; it is always online — no time (but on a phone), its own tooltip
   return { prev, ago: agoText(s, now, words), cwd: s.cwd || "" };
 }

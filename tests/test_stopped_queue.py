@@ -5,8 +5,9 @@ its stop each went on to its raiser as a message of its own, and the raiser took
 to do"). Letters of people and sessions still go one by one, as before: each has its own asker and route."""
 import tests  # noqa: F401 — keep this machine's settings out
 import unittest
+from unittest import mock
 
-from core import reducer
+from core import mailbatch, reducer
 
 T0 = 1_000_000.0
 OWNER = {"channel": "cli", "owner": True}
@@ -113,14 +114,12 @@ class StoppedQueue(unittest.TestCase):
         self.assertEqual(len(self.at("lead")), 1)
 
     def test_the_list_of_earlier_runs_has_a_ceiling_too(self):
-        real = reducer.STOPPED_RUNS_CHARS
-        reducer.STOPPED_RUNS_CHARS = 150   # one outcome in full, a few runs by name
-        try:
+        real = mailbatch.STOPPED_RUNS_CHARS
+        with mock.patch.object(mailbatch, "STOPPED_RUNS_CHARS", 150):   # one outcome in full, a few runs by name
             self.ok("turn.started", "maps", {})
             rids = self.runs(40)
             self.ok("session.stop_requested", "maps", session("lead"))
-        finally:
-            reducer.STOPPED_RUNS_CHARS = real
+        self.assertEqual(mailbatch.STOPPED_RUNS_CHARS, real)
         (note,) = self.at("lead", "aside")
         self.assertLess(len(note["text"]), 2 * 150 + 300)
         self.assertIn("and earlier: …, ", note["text"])

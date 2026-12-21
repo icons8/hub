@@ -191,13 +191,23 @@ hub attach <name>
 @ terminal
 
 = Messages and questions
-hub send <to> [--now|--fyi] "<text>"
-hub send <session> [--now] --about dN|mN "<text>"
+hub send <to> [--now|--fyi] "<text>" [--waiting "<reply>"]
+hub send <session> [--about dN] --ask|--blocker [--within SECONDS] [--record] "<text>"
+hub send <session> --answer mN [--record] [--if VERSION] "<text>"
+hub send <session> [--now] --about dN|mN "<text>" [--waiting "<reply>"]
 hub send <session> [--now] --for mN [--card qN] "<the owner's words>"
 hub send liaison --to <contact> [--thread T] [--attach PATH… | --secret NAME[:NAME THERE]] "<what to pass on>"
 : message to a session (address: name, sessionId, pid, socket); hub — to the hub
   A busy one gets it in its queue, after the turn. The text goes in quotes as one word; with $ or backticks in it — see --file.
 --now  urgent: a busy one gets it mid-turn now, skipping the queue (hub, owner)
+--waiting TEXT  set a wait with ordinary mail. Never combine with --ask, --blocker, --answer, --to, --for or --fyi. Hub tracks questions automatically. Only a read receipt confirms reading.
+  Task mail, --if and --waiting require coordination_efficiency in hub.json and a restart.
+--ask  request a decision from the other session on the active assignment. The question ID is its mN. No polling needed
+--blocker  report a blocker needing a reply immediately on that assignment
+--within SECONDS  notify the asker once after 1 to 86400 seconds without an answer. The question stays open
+--answer mN  answer a read question on its original attempt. An identical retry returns the first answer. A tracking receipt covers the wait for the next work input, also on direct plain replies
+--record  also put this question or answer in the shared task record, visible to all. Omit for private mail
+--if      after a conflict, review hub task show dN --full and decide again with its version
 --fyi  for info: does not wake it, arrives with its next turn; only what does not change its next step
 --about dN|mN  an addition to a task — reaches whoever is doing it
 --for mN  (hub) the owner's words mN — to the session; its result goes to the owner where he wrote from
@@ -210,7 +220,7 @@ hub send liaison --to <contact> [--thread T] [--attach PATH… | --secret NAME[:
 @ session, hub, owner — --now: hub, owner; --for: hub
 $ hub send maps "tiles on stage are ready, check them"
 $ hub send maps --about d12 "also: dark theme"
-$ hub send maps --fyi "CI green on main"
+$ hub send maps --fyi "The archived log is in reports/check.log"
 $ hub send maps - <<'EOF'
 ! a message does not wake an executor that handed in: it goes to the raiser; a mini-hub's own executor with one task from it — a rework of that task, otherwise refused: hub session wake <name> --about dN "…"
 ! there is no --caption or --text: the text is one word in quotes after the name; --thread only with --to
@@ -306,7 +316,8 @@ $ hub notify --resolve maps-ci
 hub waiting "<who/what awaited>" | --clear
 hub waiting <session> "<…>" | <session> --clear
 : what you wait for — shown in the list instead of "free"
-  Without a check nobody catches the answer: next to it, a hub wait or a schedule job.
+  Skip this command when the receipt confirms tracking. Outside replies need hub wait or a schedule job.
+  Clearing also ends your automatic follow-ups. It leaves tasks, messages and question deadlines in place.
 --clear  remove
 --file PATH  the text from a file; `-` alone (or `--file -`) — from stdin (<<'EOF'): $ and backticks stay as typed
 @ self, hub, owner — for another session: hub, owner
@@ -416,13 +427,14 @@ hub feed <plugin> [--last N]
 @ anyone
 
 = Tasks and executors
-hub task new <to> "<what to do, why, when it is done>" [--work normal|risky] [--now]
+hub task new <to> "<what to do, why, when it is done>" [--work normal|risky] [--now] [--waiting TEXT]
 hub task new <session> --for mN [--card qN] "<context>"
 hub task new <session> --for-session S "<task>"
-: a task for a session: the result comes back to you (with --for, to the owner)
+: assign to a session and get its result (--for to the owner)
 --for mN  (hub) a task from the owner's message: his words go verbatim, the result goes to him
 --card qN  (with --for) his words are the answer to this session's open card qN
 --for-session S  at session S's request, the result goes to it
+--waiting TEXT  a session sets its own wait with the accepted assignment
 --work normal|risky  kind of work, in case the hub hands it to an executor
 --model M  explicit executor model (owner from the terminal)
 --effort E  explicit executor effort (owner from the terminal)
@@ -433,16 +445,24 @@ $ hub task new maps "add a dark tile theme; done = screenshots at 390 and 1440"
 ! you do not set a task for yourself: for later work, use hub task note or the direction's board
 
 hub task run <name> "<task: what, why, when it is done>" --work normal|risky [--repo PATH [--here]] [--branch B] [--from-main] [--for mN|qN] [--tools id,id] [--board TASK-N] [--spec]
-: raise an executor for a task: own copy, the result to you
+hub task run <name> "<task>" --work normal|risky [--hand-in MODE] [--steps FIELDS] [--result FIELDS]
+: raise an executor in its own copy
   {model_rule}
+  Custom hand-in, typed outputs and --waiting require coordination_efficiency in hub.json and a restart.
+  Use hub task after to wait for other assignments and select their outputs.
   Own working copy (branch task/<name>) from the folder's current branch; your CLAUDE.md; handed in, it falls asleep by itself. No free slots: a queue.
   The name is the gist of the task in Latin letters: tiles-dark, geocoder-fix (up to 40 chars, not taken).
 --work normal|risky  kind of work: a model pair from "Settings → Executors" (required from a session)
+--waiting TEXT  a session sets its own wait when the request is accepted, even if queued. Acceptance does not confirm launch or reading.
 --model M  explicit model, overrides --work (from a session: with --for mN); on Codex codex/<id>, as in hub session model
 --effort E  explicit effort (from a session: with --for mN)
 --repo PATH  which repo (default: your folder)
 --here  right in the existing copy PATH, without its own (where nobody works)
 --branch B  a copy on the existing branch B
+--hand-in MODE  merge (default), branch for separate integration, or research on the unchanged commit. For branch and research the worker runs hub task result dN before reporting.
+  A session sets custom hand-in, steps and results in a new Git copy. No automatic retries. Review the full report independently before task done --success SEQ.
+--steps FIELDS  required named steps, e.g. tests:int,lint:bool. Use short names and str, int or bool.
+--result FIELDS  exact JSON object fields, e.g. files:int. Typed outputs require a clean Git copy. No --here, --branch or --spec.
 --from-main  a branch from the repo's main branch (from origin, if the local one is behind)
 --for mN|qN  the owner's word: even above 85% of the weekly limit; with --model/--effort his message naming them
 --tools id,id  starts with these tools already
@@ -452,7 +472,43 @@ hub task run <name> "<task: what, why, when it is done>" --work normal|risky [--
 --file PATH  the task text from a file; `-` alone (or `--file -`) — from stdin (<<'EOF'): $ and backticks stay as typed
 @ session, hub, owner
 $ hub task run tiles-dark "dark tile theme; done = screenshots 390/1440 and green tests" --work normal
+$ hub task run build "prepare patch" --work normal --hand-in branch --steps tests:int --result files:int
+$ hub task run review "investigate without edits" --work normal --hand-in research
 $ hub task run geocoder-fix "fix the geocoder on prod data" --work risky --repo /home/x/maps --from-main
+! without --work from a session: refused with the rule
+! --here on your own working folder: refused; only in an existing free copy
+! name taken: pick another name (or hub session wake <name> for follow-up work)
+! a copy from main — --from-main; an existing branch — --branch B; there is no --branch-from
+
+hub task after <name> dN[,dN] "<task>" --work normal|risky
+hub task after <name> dN[,dN] "<task>" --work normal|risky --use OUTPUTS
+: run after approved reports
+  {model_rule}
+  Requires coordination_efficiency in hub.json and a restart.
+  Use the options of hub task run. Wait for task done --success SEQ on each of your named assignments.
+  Check task queue for the reason. A stopped, replaced or unsuccessfully closed prerequisite cancels the request.
+  Custom hand-in, steps, result and use are set by a session in a new Git copy. No automatic retries. Review the full report independently before task done --success SEQ.
+--use OUTPUTS  select named outputs from your prerequisites for task inputs, e.g. d12.tests,d12.result
+--work normal|risky  kind of work: a model pair from "Settings → Executors" (required from a session)
+--waiting TEXT  a session sets its own wait when the request is accepted, even if queued. Acceptance does not confirm launch or reading.
+--model M  explicit model, overrides --work (from a session: with --for mN); on Codex codex/<id>, as in hub session model
+--effort E  explicit effort (from a session: with --for mN)
+--repo PATH  which repo (default: your folder)
+--here  right in the existing copy PATH, without its own (where nobody works)
+--branch B  a copy on the existing branch B
+--hand-in MODE  merge (default), branch for separate integration, or research on the unchanged commit. For branch and research the worker runs hub task result dN before reporting.
+--steps FIELDS  required named steps, e.g. tests:int,lint:bool. Use short names and str, int or bool.
+--result FIELDS  exact JSON object fields, e.g. files:int. Typed outputs require a clean Git copy. No --here, --branch or --spec.
+--from-main  a branch from the repo's main branch (from origin, if the local one is behind)
+--for mN|qN  the owner's word: even above 85% of the weekly limit; with --model/--effort his message naming them
+--tools id,id  starts with these tools already
+--board TASK-N  the direction's board card the work is for
+--spec  spec mode (only with specs on — a person's /spec on): it writes only the spec (specs/<dN>/spec.md) until the owner accepts it
+--spec-dir NAME  the spec's folder in specs/ instead of dN: a new spec of a topic next to its earlier one
+--file PATH  the task text from a file; `-` alone (or `--file -`) — from stdin (<<'EOF'): $ and backticks stay as typed
+@ session, hub, owner
+$ hub task after verify d12,d14 "check both results" --work normal
+$ hub task after verify d12 "check patch" --work normal --use d12.tests,d12.result
 ! without --work from a session: refused with the rule
 ! --here on your own working folder: refused; only in an existing free copy
 ! name taken: pick another name (or hub session wake <name> for follow-up work)
@@ -485,9 +541,34 @@ hub task cancel <name> [--for mN|qN]
 @ session, hub, owner — session: its own request
 ! already working: hub session stop <name>
 
-hub task done <dN>
+hub task step <dN> KEY INPUT [JSON]
+: save or read a step
+  Executor only. On the final clean commit record each declared step once, with a stable input identifier.
+  Without JSON, step reads the saved value for this input and commit. Changed data requires a new attempt.
+@ session, hub
+$ hub task step d12 tests unit 15
+
+hub task result <dN> [JSON] [--no-open-work]
+: submit typed data
+--no-open-work  Executor only. On first submission, declare no work, promises or replies outstanding after the report. Omit if uncertain.
+  result declares readiness for Git verification. Supply the requested JSON object or omit for no fields.
+  The setter can use this command without JSON to inspect all verified outputs before accepting the report.
+  Give your full report separately. The setter must review it and confirm its number.
+@ session, hub
+$ hub task result d12 '{"files":2}'
+
+hub task inputs <dN>
+: read inputs
+  Read only explicitly selected, accepted outputs with their source commit. Never store secrets.
+@ session, hub
+$ hub task inputs d16
+
+hub task done <dN> [--success SEQ | --report SEQ]
+--report SEQ  close only this independently reviewed owner reply with shared material, without success
 : the task is closed
+--success SEQ  after independent review, confirm that exact report number for dependent launches. Plain done only closes.
 @ session, hub, owner — whoever set it
+$ hub task done d12 --success 47
 ! an open spec is not closed so: hub task spec accept|drop
 
 hub task spec accept|drop <dN> [--for mN|qN]
@@ -498,22 +579,30 @@ hub task spec accept|drop <dN> [--for mN|qN]
 $ hub task spec accept d12 --for m340
 
 hub task show [dN|session] [--full]
-: the task's entry: what, who, progress; at the bottom a fingerprint for hub task head
+hub task show dN --item POSITION.ROW [--offset N]
+hub task show dN --after POSITION
+: task, progress and fingerprint for task head
   Without a number: your own. To the one doing it, an untouched task text is one line (it is its brief).
+  To the setter, changes since the last confirmed input when the assignment, attempt and prefix match. A command alone never advances this point.
 --full  the whole text, also to the one doing it
+--item POSITION.ROW  one row named in a Hub excerpt, 0 for the header, 1 for the first progress row
+--offset N  continue that row at character N of its masked text, 4000 characters per call
+--after POSITION  only additions to that record prefix, within the same attempt. An edited prefix requires --full.
 @ anyone
 $ hub task show d12
 
-hub task note [dN|session] "<what>"
-: add to the task's progress (context, decision, what is done); seen by all
+hub task note [dN|session] [--progress] "<what>"
+: add progress, context or decisions visible to all
+  No wake. Record progress under an existing decision here. Send new blockers, decisions, errors and requested updates immediately.
   Without a number: your only task in work; if none, your latest; several in work — refused, with the list of dN.
+--progress  optional detail. A worker's earlier progress may be referenced by row. Leave off for decisions, limits and evidence.
 --file PATH  the text from a file; `-` alone (or `--file -`) — from stdin (<<'EOF'): $ and backticks stay as typed
 @ session, hub, owner — session: its own tasks
 $ hub task note "tests green, branch task/tiles-dark"
 ! the task is a word, not a flag: hub task note d12 "…" (there is no --task)
 
 hub task head <dN> --sha <fingerprint> "<task>"
-: fix the task statement if the entry has not changed since show
+: edit the brief if unchanged
 --sha S  fingerprint from hub task show
 @ session, hub, owner
 $ hub task head d12 --sha 1a2b3c4d5e6f "dark theme and contrast ≥ 4.5"
@@ -542,6 +631,15 @@ hub migrate --rollback [<copy>]
 @ terminal
 
 = State
+hub usage [dN]
+: local Codex usage (JSON)
+  Grouped by turn, thread, source and task.
+  Recorded spending only. Calls count distinct observed token updates. Input includes cached tokens.
+  Null means unknown. Task totals include linked services and subtasks, so do not sum task totals.
+  With dN only uniquely attributed work is shown. Unlinked services and mixed turns can cost more.
+@ terminal
+$ hub usage d12
+
 hub status [--json] [--all]
 : sessions, their questions and latest messages, from the journal
 --json  machine-readable (open cards)

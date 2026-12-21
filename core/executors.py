@@ -9,7 +9,7 @@ the report the executor leaves (retiring below); whoever raised it gets "add the
 import re
 import uuid
 
-from core import askexpired, coretext, forms, langdata, minihub, owner, specmode, tools
+from core import askexpired, coretext, forms, hubrun, langdata, minihub, notices, owner, specmode, taskflow, tools
 from core.coretext import T
 from core.tools import Rejected
 from core.machines import LIVE, SLEEP
@@ -26,15 +26,18 @@ LESSON_HINT = " (an owner's correction as \"do it like this\", not \"ask them be
 # what goes into the block (owner decision 2026-11-08, "yes, stricter"): the profiles grew by a lesson rephrased again
 LESSON_BAR = ("; only what will change the next decision of a future session and the profile does not say yet — one fact, "
               "one line, no PR or commit numbers and no dates unless the date is the point")
-REPORT_RULE = ("You are the executor of this task, {raiser} raised you: the result of this turn goes to it by itself. The "
-               "task record is `hub task show` (everyone reads and writes it: {raiser}, the owner, the hub): read it first; "
-               "context, decisions and progress — `hub task note \"<what>\"`. In the result, as a separate \"Lessons\" "
+REPORT_END = ("In the result, as a separate \"Lessons\" "
                "block — what is worth writing into the profession's CLAUDE.md, if anything" + LESSON_HINT + LESSON_BAR + ". The owner's "
                "decisions that were voiced — `hub decided \"<what> · why\"`. Code goes in your own working copy; hand-in: "
                "rebase on a fresh main, tests, `git merge --ff-only` into main (in a project with MRs — an MR). Missing "
                "information — ask {raiser} (`hub send {raiser} \"…\"`). Once handed in, you fall asleep (the "
                "conversation and the copy are kept, you will be woken if needed); new work outside the task — tell "
                "{raiser}, do not take it yourself.")
+REPORT_RULE = ("You are the executor of this task, {raiser} raised you: the result of this turn goes to it by itself. The "
+               "task record is `hub task show` (everyone reads and writes it: {raiser}, the owner, the hub): read it first; "
+               "context, decisions and progress — `hub task note \"<what>\"`. " + REPORT_END)
+SNAPSHOT_RULE = ("You are the executor of this task, raised by {raiser}. Read the Hub record in this input first. "
+                 "If missing, use `hub task show --full`. " + REPORT_END)
 # an executor's copy started from another branch merges into it (worktree.base_of)
 MERGE_MAIN = "rebase on a fresh main, tests, `git merge --ff-only` into main"
 MERGE_INTO = "rebase on a fresh branch {base}, tests, `git merge --ff-only` into {base}"
@@ -176,7 +179,7 @@ def places(st):
             live[s.get("raised_by")] = live.get(s.get("raised_by"), 0) + 1
             running += sessions_executor(st, s)
     for r in (st.get("runs") or {}).values():
-        if r.get("state") == "ready":
+        if r.get("state") in ("ready", "after_ready"):
             ready[r.get("by")] = ready.get(r.get("by"), 0) + 1
             ready_all += bool(r.get("by")) and (sessions.get(r["by"]) or {}).get("kind") != "hub"
     # modes: each engine's budget mode, taken once for the pass when a request of that engine asks (budget_waits)
@@ -430,6 +433,138 @@ def _full(st, raiser, force=False, extra=0, extra_all=0, index=None):
 YIELD_AFTER = 120   # s free before an idle executor gives its place to a request waiting on its ceiling (not between steps)
 
 
+def _bind_dependencies(st, name, by, seq, ids):
+    sid = (st["sessions"].get(by) or {}).get("session_id")
+    after = {}
+    for did in ids:
+        d = st["delegations"].get(did)
+        if not d or d.get("by") != by or d.get("for_session") != by or d.get("session") in (name, by) \
+                or by and (not sid or d.get("setter_sid") != sid):
+            raise Rejected(f"{did}: expected your own assignment from this session on a core supporting task after")
+        after[did] = hubrun.attempt(d)
+    return {"after": after, "after_sid": sid, "after_seq": seq}
+
+
+def after_request(st, name, by, parent, data, seq):
+    """Only edges to already assigned tasks. No forward references or edits, hence no cycles through queued names.
+    A parent (including a transitive one) can itself be waiting for this launch."""
+    ids = data.get("after")
+    if not notices.dependencies(st) or not isinstance(ids, list) or not ids or not all(
+            isinstance(i, str) and re.fullmatch(r"d[1-9][0-9]*", i) for i in ids) or len(set(ids)) != len(ids):
+        raise Rejected("task after needs distinct existing task ids (d12,d14) and a supporting core")
+    if not tools.from_owner(data) and (data.get("channel") != "session" or not by):
+        raise Rejected("only the setter can schedule dependent work")
+    ancestors = set()
+    while parent:
+        if parent in ancestors or parent in ids:
+            raise Rejected("a task cannot wait for itself or a parent")
+        ancestors.add(parent)
+        parent = (st["delegations"].get(parent) or {}).get("parent")
+    return _bind_dependencies(st, name, by, seq, ids)
+
+
+def _valid_requester(st, run):
+    by = run["by"]
+    me = st["sessions"].get(by) or {}
+    if run.get("after_error"):
+        return run["after_error"], None
+    if not notices.dependencies(st):
+        return "dependency support was interrupted", None
+    if by and (me.get("session_id") != run["after_sid"] or me.get("state") in ("removed", "closed", "failed")
+               or refused(st, by) or minihub.runner(me) and (st["sessions"].get(me.get("raised_by")) or {}).get("role") == "agent"):
+        return "the requesting session is gone or may no longer raise executors", None
+    if run.get("parent") and (st["delegations"].get(run["parent"]) or {}).get("state") in (None, "done", "stopped", "archived"):
+        return f"parent {run['parent']} is no longer active", None
+
+
+def _require_report(did, pending, d):
+    if d["state"] == "replied" and not d.get("report_seq"):
+        return f"{did}: no final report from the worker", None
+    pending.append(f"{did} (review report {d['report_seq']})" if d.get("report_seq") else did)
+
+
+def _check_dependency(st, run, by, did, attempt, pending):
+    d = st["delegations"].get(did) or {}
+    if not d or d.get("by") != by or d.get("for_session") != by or d.get("setter_sid") != run["after_sid"]:
+        return f"{did}: missing or reassigned", None
+    if attempt and attempt != hubrun.attempt(d):
+        return f"{did}: attempt changed", None
+    if not taskflow.dependency(st, run, d):
+        return f"{did}: task outputs changed", None
+    if d["state"] == "done" and d.get("success_seq") and d["success_seq"] == d.get("replied_seq"):
+        return
+    if d["state"] in ("done", "stopped", "archived") or d.get("timed_out"):
+        return f"{did}: {d['state']} without confirmed success", None
+    return _require_report(did, pending, d)
+
+
+def after_reason(st, run):
+    """(permanent failure, still waiting). A decision is bound to the exact report of the current attempt."""
+    refusal = _valid_requester(st, run)
+    if refusal:
+        return refusal
+    by = run['by']
+    pending = []
+    for did, attempt in run["after"].items():
+        if did == taskflow.VERSION:
+            if not taskflow.enabled(st) or taskflow.digest(run.get("flow")) != run.get("flow_hash") \
+                    or (run.get("flow") or {}).get("epoch") != st.get("flow_epoch") \
+                    or attempt != run["after_seq"]:
+                return "task output support was interrupted", None
+            continue
+        refusal = _check_dependency(st, run, by, did, attempt, pending)
+        if refusal:
+            return refusal
+    return None, "waiting for task done --success SEQ on " + ", ".join(pending) if pending else None
+
+
+def after_wait(st, run):
+    if run.get("after"):
+        error, pending = after_reason(st, run)
+        return error or pending
+
+
+def module_hold(run):
+    return run.get("after_hold") or run.get("held")
+
+
+def _follow_attempt(st, run):
+    for did, attempt in run["after"].items():
+        if not attempt:
+            run["after"][did] = hubrun.attempt(st["delegations"].get(did) or {})
+
+
+def follow_after(st, now):
+    """Latch invalidations in the fold, including changes between two daemon ticks. Old binaries skip both states.
+    A module hold is separate: an old admit_pass must never convert a dependent request to 'queued'."""
+    changed = False
+    for run in (st.get("runs") or {}).values():
+        if not run.get("after") or run.get("after_error"):
+            continue
+        _follow_attempt(st, run)
+        error, pending = after_reason(st, run)
+        if error:
+            run["after_error"] = error
+            run.pop("after_hold", None)
+        if run["state"] == "after_ready":
+            # A checkout can span several ticks. Recheck the launch including a new pause, without counting our own slot.
+            run["state"] = "after"
+            if not (error or pending or waits(st, run["by"], run["owner_ok"], run.get("force"), now=now,
+                                             live=run.get("live"), model=run.get("model"))):
+                run["state"] = "after_ready"
+                continue
+        if not module_hold(run) and (error or not run.get("why") or run.get("after_pending") != pending):
+            run["after_pending"] = pending
+            changed = True
+    if changed:
+        recount(st, now)
+
+
+def _pick_idle(pick, out, idle):
+    if pick:
+        out.append(min(pick, key=idle)["name"])
+
+
 def yielders(st, now, after=YIELD_AFTER):
     """Idle executors to park now so that queued requests get their places (the daemon writes session.parked): for each
     request waiting on a ceiling, in request order, the longest idle executor under that ceiling — the raiser's own for
@@ -449,7 +584,7 @@ def yielders(st, now, after=YIELD_AFTER):
         return max(s.get("since") or now, s.get("background_done") or 0)
 
     for _, run in sorted((st.get("runs") or {}).items(), key=lambda kv: kv[1].get("ts") or 0):
-        if run.get("state") != "queued" or run.get("held"):
+        if run.get("state") not in ("queued", "after") or module_hold(run) or after_wait(st, run):
             continue
         by, index = run.get("by"), index or places(st)
         args = (taken.get(by, 0), now, sum(n for k, n in taken.items()
@@ -474,8 +609,7 @@ def yielders(st, now, after=YIELD_AFTER):
         up = {by, (st["delegations"].get(run.get("parent") or "") or {}).get("for_session")}
         pick = [s for s in free if s["name"] not in up and not awaits(st, s["name"], s, now)] or \
             [s for s in free if s["name"] in up]
-        if pick:
-            out.append(min(pick, key=idle)["name"])
+        _pick_idle(pick, out, idle)
     return out
 
 
@@ -483,7 +617,7 @@ def promotable(st, now=None):
     """Queued requests that may rise now, in request order (the daemon writes task.run_ready)."""
     out, runs, taken, index = [], st.get("runs") or {}, {}, None
     for name, run in sorted(runs.items(), key=lambda kv: kv[1].get("ts") or 0):
-        if run.get("state") != "queued" or run.get("held"):   # a held one is released by its module (admit_pass), not by room
+        if run.get("state") not in ("queued", "after") or module_hold(run) or after_wait(st, run):
             continue
         by, index = run.get("by"), index or places(st)   # one walk of the state for the whole pass
         if not waits(st, by, run.get("owner_ok"), run.get("force"), taken.get(by, 0), now,
@@ -499,11 +633,11 @@ def recount(st, now):
     promotable does): otherwise with one free place "will rise by itself" would be written to everyone. No reason — it waits only for the daemon."""
     taken, index = {}, None
     for _, run in sorted((st.get("runs") or {}).items(), key=lambda kv: kv[1].get("ts") or 0):
-        if run.get("state") != "queued" or run.get("held"):   # a held one keeps the module's reason
+        if run.get("state") not in ("queued", "after") or module_hold(run):
             continue
         by = run.get("by")
         index = index or places(st)   # one walk of the state for the whole pass
-        wait = waits(st, by, run.get("owner_ok"), run.get("force"), taken.get(by, 0), now,
+        wait = after_wait(st, run) or waits(st, by, run.get("owner_ok"), run.get("force"), taken.get(by, 0), now,
                      sum(n for k, n in taken.items() if k and (st["sessions"].get(k) or {}).get("kind") != "hub"),
                      run.get("live"), index=index, model=run.get("model"), engine=run.get("engine"))
         if not wait:
@@ -520,13 +654,37 @@ def pause_view(st):
     if not p:
         return None
     return {"by": p.get("by"), "why": p.get("why") or "", "ts": p.get("ts"),
-            "queued": sum(1 for r in (st.get("runs") or {}).values() if r.get("state") == "queued")}
+            "queued": sum(1 for r in (st.get("runs") or {}).values() if r.get("state") in ("queued", "after"))}
 
 
 def position(st, name):
     runs = st.get("runs") or {}
     mine = runs[name].get("ts") or 0
-    return sum(1 for r in runs.values() if r.get("state") == "queued" and (r.get("ts") or 0) <= mine)
+    return sum(1 for r in runs.values() if r.get("state") in ("queued", "after") and (r.get("ts") or 0) <= mine)
+
+
+def _assignment_rule(st, run, worktree, raiser):
+    snapshot = notices.evidence(st) and notices.coordinator(st["sessions"].get(raiser))
+    rule = (SNAPSHOT_RULE if snapshot else REPORT_RULE).format(raiser=raiser or RAISER)
+    base = (worktree or {}).get("base")
+    plan = run.get("flow") or {}
+    if plan.get("mode") in ("branch", "research"):
+        instruction = ("test and leave a clean committed branch for integration" if plan["mode"] == "branch"
+                       else "research only, leave the original commit and copy unchanged")
+        rule = rule.replace(MERGE_MAIN + " (in a project with MRs — an MR)", instruction + ", do not merge or publish")
+    elif base and base != "main":   # experiment, slice C: it merges into the base of its copy, not into main (on_unmerged)
+        rule = rule.replace(MERGE_MAIN, MERGE_INTO.format(base=base), 1)
+    return plan, rule, snapshot
+
+
+def _set_repo_tools(repo_tools, session):
+    if repo_tools:
+        session["repo_tools"] = list(repo_tools)   # a fact of the daemon about the disk (reducer: only from the core)
+
+
+def _attach_worktree(worktree, session):
+    if worktree:
+        session["worktree"] = worktree
 
 
 def events_for(st, name, run, cwd, worktree, here=False, repo_tools=()):
@@ -541,10 +699,12 @@ def events_for(st, name, run, cwd, worktree, here=False, repo_tools=()):
         if worktree:
             session["worktree"] = worktree
         return [("session.requested", name, session)]
-    rule = REPORT_RULE.format(raiser=raiser or RAISER)
-    base = (worktree or {}).get("base")
-    if base and base != "main":   # experiment, slice C: it merges into the base of its copy, not into main (on_unmerged)
-        rule = rule.replace(MERGE_MAIN, MERGE_INTO.format(base=base), 1)
+    plan, rule, snapshot = _assignment_rule(st, run, worktree, raiser)
+    if plan:
+        rule += " " + taskflow.brief(plan)
+        if plan.get("verify") and snapshot and notices.finish(st):
+            rule += (" On first submission only, append --no-open-work to task result if the record is current"
+                     " and no work, promises or replies will remain after your report. Omit if uncertain.")
     words = run["task"] + "\n\n" + rule   # for a mini-hub from birth it is BORN_RULE (born_brief)
     if here:   # slice 3: whose copy and which branch — otherwise "your own copy, merge to main" from the rule above misleads
         words += (f"\n\nYou work right in the ready copy {cwd} — it is not yours: do not change its branch, do not remove "
@@ -566,10 +726,8 @@ def events_for(st, name, run, cwd, worktree, here=False, repo_tools=()):
     session = {"session_id": str(uuid.uuid4()), "executor": True, "raised_by": raiser, "cwd": cwd,
                "about": run["task"].strip().splitlines()[0][:120],
                **{k: run[k] for k in ("model", "effort") if run.get(k)}}
-    if repo_tools:
-        session["repo_tools"] = list(repo_tools)   # a fact of the daemon about the disk (reducer: only from the core)
-    if worktree:
-        session["worktree"] = worktree
+    _set_repo_tools(repo_tools, session)
+    _attach_worktree(worktree, session)
     if here:
         session["here"] = True
     task = {"session": name, "for_session": raiser, "context": words,
@@ -591,7 +749,7 @@ def born_brief(st, name):
         # the rule as this version writes it, and as the versions before did (a task queued at the update): before the
         # lesson bar, before the lesson hint, and in Russian (the raiser word OLD_RAISER)
         olds = [rule.format(raiser=raiser or who) for rule, who in (
-            (REPORT_RULE, RAISER), (REPORT_RULE.replace(LESSON_BAR, "", 1), RAISER),
+            (SNAPSHOT_RULE, RAISER), (REPORT_RULE, RAISER), (REPORT_RULE.replace(LESSON_BAR, "", 1), RAISER),
             (REPORT_RULE.replace(LESSON_BAR, "", 1).replace(LESSON_HINT, "", 1), RAISER),
             (REPORT_RULE_RU, OLD_RAISER), (REPORT_RULE_RU.replace(LESSON_HINT_RU, "", 1), OLD_RAISER))]
         for old in olds:
@@ -628,12 +786,7 @@ def _what(data):
     return coretext.join(" (", parts[0], *("; " + part for part in parts[1:]), ")") if parts else ""
 
 
-def on_unmerged(st, ev, data, ctx):
-    """The daemon saw after an executor's result (data.seq — the result event) that the branch of its copy is not merged
-    into the base (hosts/worktree.merged). The first time for the task — a reminder to the executor (its answer continues
-    the same task); again, or the executor is no longer live (gone, asleep after handing in) — a line to whoever raised it
-    (raised by the hub or the owner — to the hub). The counter is in the session state per task (survives a core restart,
-    a new task starts over); the same result a second time — no effect."""
+def _unmerged_session(st, ev, data):
     if ev.get("src") != "core":
         raise Rejected(T("core.executors.merge_core", "the core checks the merge"))
     sess = st["sessions"].get(ev.get("entity") or "")
@@ -642,9 +795,52 @@ def on_unmerged(st, ev, data, ctx):
     mark = sess.get("unmerged") or {}
     if mark.get("seq") == data.get("seq"):
         return
+    return sess, mark
+
+
+def _repeated_warning(st, ev, data, ctx, up, direct, did, mark, current):
+    fingerprint = data.get("fingerprint")
+    if did and isinstance(fingerprint, str) and re.fullmatch("[0-9a-f]{64}", fingerprint):
+        to = ctx["recipient"](up["name"] if direct else None)
+        if to:
+            current["warned"] = [to, st["sessions"][to].get("session_id"), data.get("branch"), data.get("base"),
+                                 data.get("ahead"), data.get("dirty"), fingerprint]
+            if mark.get("task") == did and mark.get("warned") == current["warned"]:
+                return True
+    return False
+
+
+def _send_warning(st, ev, ctx, did, words, n, up, direct, current):
+    from core import delegations
+    line = UNMERGED_UP.format(**words, again=AGAIN if n > 1 else "")
+    delegations.trail(st, did, delegations.BY_CORE, line)
+    if direct:
+        msg = ctx["new_message"](st, f"m{ev['seq']}", up["name"], line, ev["ts"], origin=forms.ORIGIN_CORE,
+                                 **({"task": did} if did else {}))
+    else:
+        msg = ctx["notify"](ev, line, **({"task": did} if did else {}))
+    if "warned" in current and (not msg or msg["session"] != current['warned'][0] or msg["state"] == "failed"):
+        del current["warned"]
+
+
+def on_unmerged(st, ev, data, ctx):
+    """The daemon saw after an executor's result (data.seq — the result event) that the branch of its copy is not merged
+    into the base (hosts/worktree.merged). The first time for the task — a reminder to the executor (its answer continues
+    the same task); again, or the executor is no longer live (gone, asleep after handing in) — a line to whoever raised it
+    (raised by the hub or the owner — to the hub). The counter is in the session state per task (survives a core restart,
+    a new task starts over); the same result a second time — no effect. Only consecutive, fully identified warnings
+    to the same recipient can be repeats. A clean check or an unknown copy (including old journals) breaks the chain."""
+    item = _unmerged_session(st, ev, data)
+    if not item:
+        return
+    sess, mark = item
     name, did = sess["name"], data.get("task")
-    n = (mark.get("n") or 0) + 1 if mark.get("task") == did else 1
-    sess["unmerged"] = {"seq": data.get("seq"), "n": n, "task": did}
+    n = (mark.get("n") or 0) if mark.get("task") == did else 0
+    current = sess["unmerged"] = {"seq": data.get("seq"), "n": n, "task": did}
+    if ev["type"] == "executor.merged":
+        return   # forget the last warning, keep the one reminder per task
+    n += 1
+    current["n"] = n
     words = {"name": name, "branch": data.get("branch") or "", "base": data.get("base") or "", "what": _what(data)}
     from core import delegations
     if n == 1 and sess["state"] in (*LIVE, "parked"):   # a parked one is raised by the message; retired (handed in) — not
@@ -652,14 +848,21 @@ def on_unmerged(st, ev, data, ctx):
                            **({"for_delegation": did} if did else {}))
         delegations.trail(st, did, delegations.BY_CORE, UNMERGED_TRAIL.format(base=words["base"], what=words["what"]))
         return
-    line = UNMERGED_UP.format(**words, again=AGAIN if n > 1 else "")
-    delegations.trail(st, did, delegations.BY_CORE, line)
     up = st["sessions"].get(sess.get("raised_by") or "") or {}
-    if up and up.get("kind") != "hub" and up["state"] not in minihub.GONE:
-        ctx["new_message"](st, f"m{ev['seq']}", up["name"], line, ev["ts"], origin=forms.ORIGIN_CORE,
-                           **({"task": did} if did else {}))
-    else:
-        ctx["notify"](ev, line, **({"task": did} if did else {}))
+    direct = up and up.get("kind") != "hub" and up["state"] not in minihub.GONE
+    if _repeated_warning(st, ev, data, ctx, up, direct, did, mark, current):
+        return
+    _send_warning(st, ev, ctx, did, words, n, up, direct, current)
+
+
+def _skip_merge(s, wt):
+    return (not minihub.runner(s) or not wt.get("base") or wt.get("keep_branch") or s.get("here") \
+            or s["state"] not in ("idle", "asleep", "parked") or dormant(s))
+
+
+def _remember_latest(d, last):
+    if d.get("replied_seq") and d["replied_seq"] > (last.get(d["session"]) or {}).get("replied_seq", -1):
+        last[d["session"]] = d
 
 
 def unmerged_due(st):
@@ -669,15 +872,16 @@ def unmerged_due(st):
     out, last = [], None
     for name, s in st["sessions"].items():
         wt = s.get("worktree") or {}
-        if not minihub.runner(s) or not wt.get("base") or wt.get("keep_branch") or s.get("here") \
-                or s["state"] not in ("idle", "asleep", "parked") or dormant(s):
+        if _skip_merge(s, wt):
             continue
         if last is None:   # one pass over the tasks per call, only when there is an executor to look at
             last = {}
             for d in st["delegations"].values():
-                if d.get("replied_seq") and d["replied_seq"] > (last.get(d["session"]) or {}).get("replied_seq", -1):
-                    last[d["session"]] = d
+                _remember_latest(d, last)
         d = last.get(name)
+        if d and taskflow.enabled(st) and (d.get("flow") or {}).get("mode") in ("branch", "research") \
+                and (str(d["replied_seq"]) in st.get("flow_checks", {}) or d.get("flow_report") == d["replied_seq"]):
+            continue   # The Git verdict or the warning travels with the full result.
         if d and (s.get("unmerged") or {}).get("seq") != d["replied_seq"]:
             out.append((name, d["id"], d["replied_seq"], wt))
     return out

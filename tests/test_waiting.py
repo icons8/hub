@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import platforms
+from core import notices
 
 from core import forms, journal, reducer, spool, views
 
@@ -155,6 +157,203 @@ class Waiting(unittest.TestCase):
         # the session name as the first word is her own words ("waiting: qa will recheck"), not a label for qa
         got, r = self.cli("maps", "qa", "rechecks", "stage")
         self.assertEqual(got, [("maps", None, "qa rechecks stage")], r.stdout + r.stderr)
+
+
+class ActionWait(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="action-wait-")
+        self.addCleanup(platforms.current.rmtree, self.dir)
+        self.j = journal.Journal(os.path.join(self.dir, "journal.jsonl"))
+        self.st = reducer.empty()
+        self.src = {"channel": "session", "sender": "desk", "owner": False}
+        self.event("core.started", notice_delivery=2, run_delivery=1, fyi_delivery=1, coord_delivery=3, coord_actions=1)
+        for name in ("desk", "worker"):
+            self.event("session.requested", name, cwd="/w", session_id="s-" + name, **OWNER)
+            self.event("session.started", name)
+        self.event("turn.started", "desk")
+
+    def event(self, event_type, name=None, **data):
+        e = self.j.append(event_type, name, data)
+        self.st, self.actions, reason = reducer.reduce(self.st, e)
+        self.assertIsNone(reason, (event_type, reason))
+        return e["seq"]
+
+    def receipt(self, seq):
+        return notices.receipt(self.st, "desk", seq)
+
+    def test_one_event_registers_sending_and_waiting_before_even_an_immediate_reply(self):
+        seq = self.event("message.received", to="worker", text="check the source", wait_for_reply="source check", **self.src)
+        mid = f"m{seq}"
+        self.assertEqual(self.st["sessions"]["desk"].get("waiting", {}).get("text"), "source check")
+        self.assertEqual(self.st["messages"][mid]["text"], "check the source")
+        self.assertIn("read unconfirmed", self.receipt(seq))
+        self.event("host.done", "worker", do="type", attempt=1, message=mid, result="sent")
+        self.assertIn("read unconfirmed", self.receipt(seq))
+        read = self.event("turn.started", "worker", marker=mid)
+        self.assertIn(f"read at #{read}", self.receipt(seq))
+        self.event("turn.result", "worker", text="The independent source confirms this result.")
+        self.assertIn("stale", self.st["sessions"]["desk"]["waiting"])
+        self.assertEqual(len([m for m in self.st["messages"].values() if m.get("relay")]), 1)
+        self.assertEqual(self.st, reducer.replay(journal.read(self.j.path)))
+
+    def test_rejection_or_unrequested_action_cannot_arm_a_wait(self):
+        self.event("message.received", to="worker", text="first", **self.src)
+        for data in ({**self.src, "to": "gone"}, {**self.src, "to": "worker", "fyi": True},
+                     {**self.src, "to": "worker", "schedule_job": "other"}, {**OWNER, "to": "worker"}):
+            e = dict(type="message.received", seq=self.st["seq"]+1, ts=123, entity=None,
+                     data=dict(text="test", wait_for_reply="worker", **data))
+            st, actions, why = reducer.reduce(self.st, e)
+            self.assertIsNotNone(why)
+            self.assertFalse(actions)
+            self.assertNotIn("waiting", st["sessions"]["desk"])
+            self.assertEqual(st["messages"], self.st["messages"])
+
+    def test_launch_accepted_before_assignment_and_before_read(self):
+        seq = self.event("task.run_requested", "extra", task="review", wait_for_reply="review", **self.src)
+        self.assertIn("ready", self.receipt(seq))
+        self.assertNotIn("read at", self.receipt(seq))
+        self.event("session.requested", "extra", raised_by="desk", executor=True, cwd="/w", session_id="e")
+        task = self.event("delegation.created", session="extra", for_session="desk", context="review", **self.src)
+        self.assertIn(f"d{task} working", self.receipt(seq))
+        self.assertIn("read unconfirmed", self.receipt(seq))
+        self.event("session.started", "extra")
+        read = self.event("turn.started", "extra", marker=f"m{task}")
+        self.assertIn(f"read at #{read}", self.receipt(seq))
+        self.assertEqual(self.st, reducer.replay(journal.read(self.j.path)))
+
+    def test_run_failure_does_not_leave_a_wait_or_cancel_a_newer_wait(self):
+        for replaced in (False, True):
+            name = "first" if not replaced else "second"
+            self.event("task.run_requested", name, task="review", wait_for_reply="review", **self.src)
+            self.assertIsNotNone(reducer.tools.waiting_now(self.st["sessions"]["desk"]))
+            if replaced:
+                self.event("session.waiting", "desk", text="different work", **self.src)
+            self.event("task.run_failed", name, reason="unavailable")
+            wait = reducer.tools.waiting_now(self.st["sessions"]["desk"])
+            self.assertEqual(wait and wait["text"], "different work" if replaced else None)
+
+    def test_new_task_has_an_exact_receipt_and_a_later_wait_supersedes_it(self):
+        seq = self.event("delegation.created", session="worker", for_session="desk", context="review",
+                         wait_for_reply="worker", **self.src)
+        self.assertIn(f"d{seq} working", self.receipt(seq))
+        self.assertIn("waiting recorded", self.receipt(seq))
+        self.event("session.waiting", "desk", text="other work", **self.src)
+        self.assertNotIn("waiting recorded", self.receipt(seq))
+
+    def test_an_explicit_wait_for_one_letter_does_not_forward_an_unrelated_previous_reply(self):
+        self.event("session.requested", "other", cwd="/w", session_id="s-other", **OWNER)
+        self.event("session.started", "other")
+        old = self.event("message.received", to="other", text="unrelated observation", **self.src)
+        self.event("turn.started", "other", marker=f"m{old}")
+        seq = self.event("message.received", to="worker", text="check the source", wait_for_reply="source check", **self.src)
+        self.event("turn.started", "worker", marker=f"m{seq}")
+        self.event("turn.result", "other", text="another answer intended only for the record")
+        self.assertFalse(any(m.get("relay") for m in self.st["messages"].values()))
+        self.assertIn("waiting recorded", self.receipt(seq))
+        self.event("turn.result", "worker", text="a result that needs review")
+        self.assertEqual([m["text"] for m in self.st["messages"].values() if m.get("relay")],
+                         ["a result that needs review"])
+
+    def test_ordinary_receipts_and_fyi_need_a_real_read(self):
+        for fyi in (False, True):
+            seq = self.event("message.received", to="worker", text="explicit report", fyi=fyi, **self.src)
+            mid = f"m{seq}"
+            typed, = [a["message"] for a in self.actions if a["do"] == "type"]
+            self.event("host.done", "worker", do="type", message=typed, result="sent", attempt=1)
+            self.assertIn("read unconfirmed", notices.letter_receipt(self.st, mid))
+            read = self.event("turn.started", "worker", marker=typed)
+            self.assertIn(f"read at #{read}", notices.letter_receipt(self.st, mid))
+            self.event("turn.result", "worker", text="done")
+        self.assertNotIn("waiting", self.st["sessions"]["desk"])
+
+    def test_wait_for_a_named_reply_survives_another_senders_update(self):
+        self.event("session.requested", "other", cwd="/w", session_id="s-other", **OWNER)
+        self.event("session.started", "other")
+        seq = self.event("message.received", to="worker", text="check the source", wait_for_reply="source check", **self.src)
+        self.event("turn.started", "worker", marker=f"m{seq}")
+        self.event("message.received", to="desk", text="other update", **{**self.src, "sender": "other"})
+        self.assertIn("waiting recorded", self.receipt(seq))
+        self.event("turn.result", "worker", text="The independent source confirms this result.")
+        self.assertEqual(len([m for m in self.st["messages"].values() if m.get("relay")]), 1)
+        self.assertNotIn("waiting recorded", self.receipt(seq))
+
+    def test_wait_for_second_assignment_survives_first_reply_from_same_session(self):
+        first = self.event("delegation.created", session="worker", for_session="desk", context="first", **self.src)
+        self.event("turn.started", "worker", marker=f"m{first}")
+        second = self.event("delegation.created", session="worker", for_session="desk", context="second",
+                            wait_for_reply="second", **self.src)
+        self.event("turn.result", "worker", text="first report")
+        self.assertIn("waiting recorded", self.receipt(second))
+        self.event("turn.started", "worker", marker=f"m{second}")
+        self.event("turn.result", "worker", text="second report")
+        self.assertNotIn("waiting recorded", self.receipt(second))
+        self.assertEqual(self.st["delegations"][f"d{first}"]["reply"], "first report")
+        self.assertEqual(self.st["delegations"][f"d{second}"]["reply"], "second report")
+
+    def test_explicit_hub_request_preserves_a_short_answer(self):
+        self.event("session.requested", "chief", kind="hub", cwd="/w", session_id="s-chief", **OWNER)
+        self.event("session.started", "chief")
+        self.event("turn.started", "chief")
+        seq = self.event("message.received", to="worker", text="which status?", wait_for_reply="verdict",
+                         **{**self.src, "sender": "chief"})
+        self.event("turn.started", "worker", marker=f"m{seq}")
+        self.event("turn.result", "worker", text="blocked")
+        self.assertEqual([(m["session"], m["text"]) for m in self.st["messages"].values() if m.get("relay")],
+                         [("chief", "blocked")])
+
+    def test_queued_launch_cancellation_expires_its_wait_only(self):
+        self.event("task.queue_paused", **OWNER)
+        seq = self.event("task.run_requested", "extra", task="review", wait_for_reply="review", **self.src)
+        self.assertIn("queued", self.receipt(seq))
+        self.event("task.run_cancelled", "extra", **self.src)
+        self.assertNotIn("waiting recorded", self.receipt(seq))
+
+    def test_note_cli_stamps_the_actual_task_row_and_active_attempt(self):
+        seq = self.event("delegation.created", session="worker", for_session="desk", context="review", **self.src)
+        turn = self.event("turn.started", "worker", marker=f"m{seq}")
+        did = f"d{seq}"
+        result, rows = self.cli("task", "note", did, "all files checked", me="worker")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["type"], "task.noted")
+        self.assertEqual(rows[0]["data"]["note_turn"], turn)
+        from core import taskrec
+        last = taskrec.read(self.dir, self.st, did).splitlines()[-1]
+        self.assertEqual(rows[0]["data"]["note_line"], taskrec._digest(last))
+
+    def cli(self, *args, me="desk"):
+        env = dict(os.environ, HUB_STATE_DIR=self.dir, HUB_CONFIG_DIR=self.dir, HUB_SESSION=me, HUB_CLI_WAIT="0")
+        box = os.path.join(self.dir, "spool")
+        old = {path for path, _ in spool.take(box)}
+        result = subprocess.run([sys.executable, "-X", "utf8", HUB, *args], env=env, capture_output=True,
+                                text=True, encoding="utf-8")
+        return result, [e for path, e in spool.take(box) if path not in old]
+
+    def test_cli_writes_one_fact_instead_of_two_and_leaves_existing_commands_alone(self):
+        for cmd, expected, key in [(("send", "worker", "review"), "message.received", "text"),
+                                   (("send", "worker", "--about", "d7", "review"), "message.received", "text"),
+                                   (("task", "new", "worker", "review"), "delegation.created", "context"),
+                                   (("task", "run", "extra", "review", "--work", "normal"), "task.run_requested", "task")]:
+            with self.subTest(cmd=cmd):
+                result, rows = self.cli(*cmd, "--waiting", "review outcome")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([x["type"] for x in rows], [expected])
+                self.assertEqual(rows[0]["data"][key], "review")
+                self.assertEqual(rows[0]["data"]["wait_for_reply"], "review outcome")
+                self.assertNotIn("waiting recorded", result.stdout)   # still in spool
+        _, rows = self.cli("send", "worker", "review")
+        self.assertNotIn("wait_for_reply", rows[0]["data"])
+
+    def test_cli_invalid_or_unsupported_combinations_do_not_even_send(self):
+        for tail in (("--waiting", ""), ("--waiting",), ("--waiting", "result", "--fyi"),
+                     ("--waiting", "result", "--waiting", "other")):
+            result, rows = self.cli("send", "worker", "review", *tail)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(rows)
+        self.event("core.started", notice_delivery=2, run_delivery=1, coord_delivery=3)
+        result, rows = self.cli("send", "worker", "review", "--waiting", "result")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(rows)
 
 
 if __name__ == "__main__":

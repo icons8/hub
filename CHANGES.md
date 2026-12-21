@@ -5,6 +5,13 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-21
+- A coordinator can track a request from launch through review, receive task record changes with replies and
+  start dependent work only after accepting the exact report. On a Codex-only hub the full answer and a short
+  session-list summary can come from the same turn. Enable with `"coordination_efficiency": true` in `hub.json`
+  and restart the hub. The option is off by default. It leaves FYI delivery settings alone. Resolve dependent tasks
+  and pending Git checks before turning it off and restarting. See [the workflow](docs/coordination/README.md).
+
 ## 2026-12-19
 - A few short messages no longer switch a hub's language to English for sessions started after them. Before, a message
   typed with the English layout on, a short message with a hyphenated name, or an image marker like `[Image #1]` could

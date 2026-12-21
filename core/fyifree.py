@@ -1,7 +1,8 @@
 """hub.json `fyi_when_free` (off by default): an "FYI" (`hub send --fyi`) goes to a free session by itself, as if the
 owner pressed "Send now" on its "FYI" rows (reducer._fyi_now); the core's own aside notes go with it, not alone.
 
-Without the key an "FYI" starts no turn: it waits aside and rides with the session's next message (reducer._ride), and
+Direct session notes handled by notice delivery are excluded, even when this option is on.
+Without the key other FYIs start no turn: they wait aside and ride with the session's next message (reducer._ride), and
 an important one lay for hours at a free session until the owner pressed the button. With it on, the core gives a
 free session's "FYI" now (give, after reducer._pump on every event): arrived while the session is free — at once; arrived mid-turn — when the turn has ended and
 nothing else waits in its queue (anything queued is typed first, and the "FYI" rides with it as before).
@@ -48,7 +49,7 @@ def due(sess):
         and not sess.get("stdin_unread")
 
 
-def give(st, ev, new_message, pump, held):
+def give(st, ev, new_message, pump, held, immediate=None):
     """After reducer._pump on every event (its pass has freed the rows of a carrier that did not arrive and moved those
     of an executor that handed in to its raiser): each free session (due) with an "FYI" not given to a carrier and
     nothing queued or typed to it gets the "Send now" note, queued, and pump([(name, session), …]) — _pump over those
@@ -63,7 +64,7 @@ def give(st, ev, new_message, pump, held):
         return
     aside, busy = set(), set()
     for m in st["messages"].values():
-        if m["state"] == "aside" and not m.get("with") and not forms.is_core(m):
+        if m["state"] == "aside" and not m.get("with") and not forms.is_core(m) and not (immediate and immediate(m)):
             aside.add(m["session"])
         elif m["state"] in ("queued", "typing") and not m.get("handover"):
             busy.add(m["session"])

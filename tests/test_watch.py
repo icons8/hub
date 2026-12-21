@@ -230,6 +230,15 @@ class Daemon(unittest.TestCase):
         (ev,) = [e for e in self.step(121 + watch.SILENT + 200) if e["type"] == "owner.notify"]
         self.assertIn("hub", ev["data"]["text"])
 
+    def test_no_model_question_when_every_alert_would_be_rejected(self):
+        journal(self.state, [(6, 119, "core.started", None, {"service_facts": 1}),
+                             (7, 120, "turn.started", "hub", {"marker": None, "prompt_head": "x"}),
+                             (8, 120 + watch.WINDOW_SECONDS, "session.said", "hub", {"text": "checking"})])
+        self.step(121 + watch.WINDOW_SECONDS)
+        self.assertEqual(self.fake.asked, [])
+        self.step(121 + watch.WINDOW_SECONDS + watch.SILENT)
+        self.assertTrue(any("Session hub." in s and "silent mid-turn" in s for s in self.fake.asked))
+
     # --- false alarms found by the hub on 2026-09-30: "hung" on a 4-7 s pause, "errors" from a single command error ---
     def test_hung_needs_real_silence_and_one_error_is_not_errors(self):
         says = {"kind": "hung"}

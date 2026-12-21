@@ -20,6 +20,25 @@ def data(section, key, lang="ru"):
     return langdata.get(lang, section, key)
 
 
+# These are fixed specimens of the language, independent of the recogniser.
+# Keep numbers, markup, mixed-language boundaries and substitutions visible in the test.
+def _report_phrases():
+    words = {}
+    for group in langdata.load("ru")["report_examples"].values():
+        for key, phrase in group.items():
+            words[key] = phrase
+            words[key.capitalize()] = phrase[0].upper() + phrase[1:]
+    return words
+
+
+_REPORT = _report_phrases()
+
+
+def report_ru(template, **fields):
+    """Expand a Russian example. Capitalized phrase names start a sentence."""
+    return template.format_map(_REPORT | fields) if fields else template.format_map(_REPORT)
+
+
 def _top(fragment):
     """The top-level alternatives of a regex fragment: split on "|" outside groups and classes."""
     out, cur, depth, cls, esc = [], "", 0, False, False

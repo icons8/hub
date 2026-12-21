@@ -1784,7 +1784,8 @@ class Bot:
         notes = [n for n in (recap, sess.get("away"), now) if n and n.get("text")]
         note = max(notes, key=lambda n: n.get("ts") or 0) if notes else None
         if note:
-            text = " ".join(note["text"].split())[:200]
+            # /status can reach group members. Do not relay (or truncate) an owner's report there.
+            text = " ".join(note.get("reference", note["text"]).split())[:200]
             return i18n.t("telegram.doing_waits", text=text) if note is now else text
         state = STATE_WORDS.get(views.shown(sess.get("state")))
         if state == STATE_WORDS["asleep"] and self.roles():

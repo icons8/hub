@@ -225,7 +225,7 @@ def reconnected(st, ev, data, ctx, blocked=None):
         more = " " + AND_MORE.format(n=len(names) - 10) if len(names) > 10 else ""
         ctx["notify"](ev, DOWN_HUB.format(server=server, why=why, names=", ".join(names[:10]), more=more,
                                           retry=f"{RETRY // 60}–{SLOW[-1] // 60}" if slow else RETRY // 60,
-                                          hours=DAY // 3600))
+                                          hours=DAY // 3600), notice={"kind": "mcp.down", "server": server})
     if hit:
         ctx["new_message"](st, f"m{ev['seq']}s", name, DOWN_SESSION.format(server=server), ev["ts"],
                            origin=forms.ORIGIN_CORE)
@@ -256,10 +256,10 @@ def auth_notice(st, ev, sess, servers, notify):
             continue
         told.append(server)
         del told[:-200]
-        if server in ((st.get("owner") or {}).get("mcp_confirm") or []):   # money, production: not for a session's command
-            notify({**ev, "seq": f"{ev['seq']}a{len(told)}"}, AUTH_CONFIRM.format(server=server, name=sess["name"]))
-            continue
-        notify({**ev, "seq": f"{ev['seq']}a{len(told)}"}, AUTH.format(server=server, name=sess["name"]))
+        # Money, production: not for a session's command.
+        text = AUTH_CONFIRM if server in ((st.get("owner") or {}).get("mcp_confirm") or []) else AUTH
+        notify({**ev, "seq": f"{ev['seq']}a{len(told)}"}, text.format(server=server, name=sess["name"]),
+               notice={"kind": "mcp.auth", "server": server})
 
 
 # --- waiting for a login, per server (the snapshot's mcp_waits) --------------------------------------------------------
@@ -335,7 +335,13 @@ def prune(st):
         for fp in [fp for fp in w[n] if (n, fp) not in held]:
             del w[n][fp]
         if not w[n]:
-            del w[n]
+            _wait_ended(st, n)
+
+
+def _wait_ended(st, server):
+    del st["mcp_waits"][server]
+    if st.get("notice_delivery") and server in (st.get("mcp_auth_told") or ()):
+        st["mcp_auth_told"].remove(server)   # a future wait is a new episode
 
 
 def logged_in(st, server, fp=""):
@@ -359,7 +365,7 @@ def logged_in(st, server, fp=""):
     for g in gone:
         del w[server][g]
     if not w[server]:
-        del w[server]
+        _wait_ended(st, server)
 
 
 def removed(st, sess):
@@ -442,6 +448,11 @@ def _stuck(s, server):
     return w.get("in_place") is False or bool(((w.get("fix") or {}).get(server) or {}).get("unsupported"))
 
 
+def _clear_login_notice(st, server):
+    if server in (st.get("mcp_auth_told") or []) and not (st.get("notice_delivery") and server in st.get("mcp_waits", {})):
+        st["mcp_auth_told"].remove(server)   # the login went stale later: tell again
+
+
 def after_login(st, server, fp, actions, skip=None, idle_in_place=False, blind=False):
     """The server at this address is signed in (one login per server): every session that waits for it no longer does.
     A busy one reconnects it now, mid-turn (if that fails, mcpwatch.reconnected tells the hub); an idle live one restarts
@@ -463,8 +474,7 @@ def after_login(st, server, fp, actions, skip=None, idle_in_place=False, blind=F
                 x["dirty"] = True
             # the login is shared per server, so "awaiting login" is cleared on sleeping sessions too (07.10)
             x["info"]["mcp_auth"] = [m for m in waiting if m != server]
-    if server in (st.get("mcp_auth_told") or []):
-        st["mcp_auth_told"].remove(server)   # the login went stale later: tell again
+    _clear_login_notice(st, server)
     logged_in(st, server, fp)
 
 

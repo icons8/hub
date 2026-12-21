@@ -54,8 +54,12 @@ ZONES = (
     # ^ what checks the edits, and the working copy of the core they are made in (a hub from the one-line install)
     ("journal", ("core/journal.py", "core/reducer.py", "core/routes.py", "core/carry.py", "core/dispatch.py", "core/repocard.py", "core/machines.py", "core/daemon.py", "core/corewrite.py",
                  "core/scrub.py", "core/pathmap.py", "core/archivefile.py", "core/archivepass.py",
-                 "core/journalcli.py", "core/taskabout.py", "core/fyifree.py", "core/ownerlang.py")),   # the record of facts and the state folded from it
-    ("prompts", ("plugins/", "hosts/streamjson.py", "core/minihub.py", "core/modprompt.py", "core/execprofile.py",
+                 "core/journalcli.py", "core/taskflow.py", "core/taskabout.py", "core/fyifree.py", "core/passive.py",
+                 "core/ownerreview.py", "core/reportquote.py", "core/modelrecap.py", "core/recapformat.py", "core/coordlang.py",
+                 "core/inbox.py", "core/mailbatch.py", "core/turninput.py", "core/taskreply.py", "core/taskmail.py",
+                 "core/carddelivery.py", "core/recap.py", "core/notices.py", "core/taskqueue.py", "hosts/handin.py",
+                 "core/pairfacts.py", "core/pairstatus.py", "core/pairguard.py", "core/ownerlang.py")),   # the record of facts and the state folded from it
+    ("prompts", ("plugins/", "hosts/streamjson.py", "hosts/codex_pair.py", "hosts/taskprompt.py", "core/minihub.py", "core/modprompt.py", "core/execprofile.py",
                  "core/codexwindow.py",   # the maximum-window catalog copies each model's base_instructions
                  "core/profcap.py", "core/enginenote.py", "core/hubhome.py", "hub-home/")),   # what every session (or every executor) reads
     ("tests", ("tests/",)),   # a test of the release edited or deleted, or what the tests read (fakes, replays, helpers)

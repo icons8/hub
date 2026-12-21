@@ -443,7 +443,7 @@ def economize(st, run):
 def held_runs(st, engine=None):
     """The requests the mode holds, in request order; engine — only that engine's executors."""
     return sorted(((n, r) for n, r in (st.get("runs") or {}).items()
-                   if r.get("state") == "queued" and label(r.get("why"), r.get("why_code"))
+                   if r.get("state") in ("queued", "after") and label(r.get("why"), r.get("why_code"))
                    and (engine is None or run_engine(st, r.get("by"), r.get("model"), r.get("engine")) == engine)),
                   key=lambda kv: kv[1].get("ts") or 0)
 

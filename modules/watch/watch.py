@@ -21,12 +21,16 @@ import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
+from modules.watch.checks import (EDITS, ERRORS_MIN, HUNG_AGENT, HUNG_BROWSER, HUNG_MIN, HUNG_SCHEDULE, LOOP_LIKE,
+                                  LOOP_SAME, MAX_CHARS, SCHEDULE_MARKS, SILENT, WAIT_MARKS, _current_turn, _has,
+                                  _heads, _work_edit, _working, auto_allowed, awake_quiet, calm, plausible, running)
 from core import catalog, coretext, forms, journal, langdata, minihub, owner, parking, redact, reducer, restart, spool  # noqa: E402
-from core import machines  # noqa: E402
+from core import machines, usage  # noqa: E402
 from core.coretext import T  # noqa: E402
 from core.daemon import SLEPT_MIN  # noqa: E402
 from core.machines import COMMAND_CONFIRM_SECONDS  # noqa: E402
 from core.hold import Hold  # noqa: E402
+from modules.watch import receipts  # noqa: E402
 # the v1.4.0 page server imports this file during the update's self-check with its own core.machines in memory (no
 # SLEEP): without the fallback every snapshot failed, "No connection" for the whole check (tests/test_old_page_server)
 SLEEP = getattr(machines, "SLEEP", ("asleep", "parked", "retired"))
@@ -35,8 +39,6 @@ MCP_WAIT = getattr(parking, "MCP_WAIT", int(catalog.MCP_TIMEOUT) / 1000)
 WINDOW = 60          # how many of a session's last steps the model sees
 WINDOW_SECONDS = 180  # collection window: from the first new line to the question to the model (was 30 s)
 BATCH = 100          # this many new lines — ask without waiting for the end of the window (was 20)
-SILENT = 600         # a turn is running but no lines for longer than this — ask (was 300; the same as the Bash command limit)
-MAX_CHARS = 12000    # the tail of steps for the model (60 steps are usually 7–9 thousand characters)
 ASKS = 2             # questions about steps per pass: Haiku answers in seconds, the urgency of messages must not wait
 STALL = 20 * 60      # after an interrupted turn the session is free but there is no new turn for this long — trouble (eval 2026-10-03, item 6)
 UNDELIVERED = 150    # a message to a free session has been in the queue longer than this — a fact, without a model
@@ -178,10 +180,18 @@ def last_line(path, size=4096):
     return redact.mask_head(lines[-1], 200) if lines else ""
 
 
-def awake_quiet(st, since, now):
-    """Seconds of [since, now] the hub lived: a sleep and a dark wake (reducer.paused) froze the session too, so a
-    silence across them is no silence (2026-11-23: "silent mid-turn, last event 17 min ago" 10 s after a wake)."""
-    return now - since - (reducer.paused(st, since, now) if st else 0)
+def _finish_digest(steps, st, lines, head):
+    text = "\n".join(filter(None, lines))
+    if reducer.service_facts(st) and len(text) <= MAX_CHARS:
+        # A reference must fit together with its source. Preserve the old
+        # rendering wholesale when any part of the window would be clipped.
+        for i in range(2, len(steps)):
+            if steps[i]["type"] == "turn.result" and _echo(steps[i-2:i+1]):
+                shorter = lines[i].split("turn ended:", 1)[0] + "turn ended: same text as above"
+                if len(shorter) < len(lines[i]):
+                    lines[i] = shorter
+        text = "\n".join(filter(None, lines))
+    return head + ".\n" + text[-MAX_CHARS:]
 
 
 def digest(name, sess, steps, queued, now, st=None):
@@ -202,8 +212,22 @@ def digest(name, sess, steps, queued, now, st=None):
         head += f" (awake time; the computer slept {int(now - steps[-1]['ts'] - quiet) // 60} min more since)"
     if sess["state"] == "busy" and quiet >= SILENT:
         head += " — silent mid-turn"
-    lines = [" ".join(x.split()) for x in (_line(e) for e in steps) if x]
-    return head + ".\n" + "\n".join(lines)[-MAX_CHARS:]
+    steps = list(steps)
+    lines = [" ".join((_line(e) or "").split()) for e in steps]
+    return _finish_digest(steps, st, lines, head)
+
+
+def _echo(events):
+    """Codex emits the final answer as both an agent message and a result.
+    Keep the order, attribution and times. Never fold a repeated user input."""
+    said, stop, result = events
+    if said["type"] != "session.said" or stop["type"] != "turn.stopped" or any(
+            e.get("src") != "host" or e.get("entity") != result.get("entity")
+            or e["data"].get("parent") or e["data"].get("cut") for e in events):
+        return False
+    d = result["data"]
+    return (d.get("engine") == "codex" and d.get("codex_turn") and d["codex_turn"] == stop["data"].get("codex_turn")
+            and not d.get("is_error") and d.get("text") and said["data"].get("text") == d["text"])
 
 
 WATCH_PROMPT = (
@@ -597,148 +621,76 @@ def sampled(seq, share):
     return isinstance(seq, int) and (seq * 2654435761) % 1000 < share * 1000
 
 
-WAIT_MARKS = forms.WAIT_MARKS  # the start of the `hub wait` check message (bin/hub), both forms
-SCHEDULE_MARKS = forms.SCHEDULE_MARKS  # the label of a schedule job message, both forms
+def _mark_fields(data, marked):
+    for k, v in marked.items():
+        if data.get(k) == str(v):
+            coretext.put(data, k, v)
 
 
-def _has(text, marks):
-    return any(m in (text or "") for m in marks)
-HUNG_MIN = 120       # "hung" — not earlier than this many seconds without events
-HUNG_BROWSER = 200   # after a browser call — longer: its commands have their own timeout of about 3 minutes
-HUNG_SCHEDULE = 600  # a scheduled turn: nobody waits for it, turns of 5–6 minutes without steps happen
-HUNG_AGENT = 30 * 60  # a nested agent without background: its steps do not go to the journal, it works for tens of minutes
-ERRORS_MIN = 2       # "stuck on errors" — at least this many errors among the last steps
+def _collect_pending(self, now, st, saved):
+    for name, sess in st["sessions"].items():
+        crash = sess.get("watch_crash") if saved else None
+        mark = crash["seq"] if crash else sess.get("restarts")
+        if sess["state"] not in ("removed", "closed") and sess.get("restarts", 0) >= CRASHES and \
+                self.told.get(("crash", name)) != mark and not (crash or {}).get("told"):
+            self.told[("crash", name)] = mark
+            self.emit(name, now, {"kind": "crashloop", "reason": CRASHLOOP.format(count=sess["restarts"]),
+                                  **({"stop_seq": crash["seq"]} if crash else {}),
+                                  "advice": CRASHLOOP_ADVICE})
+    for e in self.bugs:
+        self.emit(e.get("entity"), now, {"kind": "corebug", "reason": COREBUG.format(
+            type=str(e["data"].get("type")), of=str(e["data"].get("of")), reason=str(e["data"].get("reason")))})
+    self.bugs = []
 
 
-EDITS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
-LOOP_SAME = 3        # a loop — this many identical calls (name + input) in one turn without a file edit between them
-LOOP_LIKE = 4        # ...or this many commands with one start ("corepack pnpm install" with different flags)
+def _restore_stop_times(saved, cuts, st):
+    if saved:
+        cuts.update((name, s["watch_stop"]["ts"]) for name, s in st["sessions"].items() if s.get("watch_stop"))
 
 
-def _heads(cmd):
-    """Command starts in a Bash line: three words of each part, without assignments (X=… cmd, export X=…)."""
-    out = set()
-    cmd = re.sub(r"\$\([^)]*\)|\"[^\"]*\"|'[^']*'", "''", cmd or "")
-    for part in re.split(r"[;&|\n]+", cmd):
-        words = [w for w in part.split() if not re.match(r"^[A-Za-z_][A-Za-z_0-9]*=", w)]
-        if words and words[0] not in ("export", "cd", "mkdir", "echo", "set", "head", "tail", "grep", "cat"):
-            out.add(" ".join(words[:3]))
-    return out
+def _vote_on_promise(votes, got):
+    votes.append(bool(got.get("promise")) and not got.get("covered"))
 
 
-def _work_edit(d):
-    """An edit of a work file (not a temporary one): a command repeated between such edits is an "edit → check" cycle."""
-    path = str((d.get("input") or {}).get("file_path") or (d.get("input") or {}).get("notebook_path") or "")
-    return d.get("name") in EDITS and not path.startswith(("/tmp/", "/private/tmp/", "/var/folders/"))
+def _report_promise(self, name, p, what, votes, facts):
+    spool.put(os.path.join(self.state_dir, "spool"), "watch.promise", name, redact.mask_data({
+        "of": p["of"], "turn": p["turn"], "what": " ".join(what.split())[:200], "votes": len(votes),
+        "text": tail(p["text"]), "facts": facts[:600], "seen_at": self.seen_at,
+        "channel": "cli", "owner": True}), src="watch")
 
 
-def _current_turn(steps):
-    """The start of the current turn and its steps (steps — a list or a deque of the watcher)."""
-    steps = list(steps)
-    i = max((k for k, e in enumerate(steps) if e["type"] == "turn.started"), default=-1)
-    return (steps[i] if i >= 0 else None), steps[i + 1:]
+def _log_owner_check(name, ask_line):
+    print(f"{time.strftime('%H:%M:%S')} watch: {name} — the result waits for the owner: {ask_line or ''}", flush=True)
 
 
-def running(last):
-    """How many seconds of silence are legitimate: the last step is a call without an answer, it is still within its timeout (2026-10-03..05: all three
-    "hung" — a full test run longer than 5 minutes; for Bash the limit is its timeout, 2 minutes by default)."""
-    if not last or last["type"] != "turn.tool":
-        return 0
-    d = last.get("data") or {}
-    if d.get("name") == "Bash":
-        try:
-            limit = int((d.get("input") or {}).get("timeout") or 120000) / 1000
-        except (TypeError, ValueError):
-            limit = 120
-        return min(limit, 600) + 60
-    if d.get("name") in ("Agent", "Task"):
-        return HUNG_AGENT
-    return 0
+def _insert_urgent(self, now, rule, m):
+    if rule >= URGENT:  # a service "urgency 0%" does not need to be in the queue — it is not a score
+        spool.put(os.path.join(self.state_dir, "spool"), "message.weighed", m["id"],
+                  {"p": rule, "channel": "cli", "owner": True}, src="watch")
+        self.insert(m["id"], rule, now)
 
 
-def auto_allowed(e):
-    """A request the core answered by itself (permissions.auto_allow): the host mark, as in core/reducer."""
-    return e.get("type") == "permission.requested" and e.get("src") == "host" \
-        and (e.get("data") or {}).get("auto") == "allow"
+def _no_alert(st, sess, steps, now):
+    return reducer.service_facts(st) and not any(
+        plausible(k, steps, now, sess, st) for k in reversed(KINDS) if k != "ok")
 
 
-def plausible(kind, steps, now, sess=None, st=None):
-    """Checking by facts what the models said (2026-09-30: five false alarms in an evening — "hung" on pauses of 4–7 s,
-    deliberate waits in the browser, one command error; "hung" 73% on a session that waited 26 minutes for the owner's answer
-    to a form question). Eval of 2026-10-03 over the journal 09-30..10-03: of 23 alarms 5 were right — the rules below.
-    st — the core state: a silence counts awake time only (awake_quiet)."""
-    sess = sess or {}
-    if sess.get("kind") == "hub" and kind != "hung":
-        return False  # the hub retells others' troubles — by its steps we judge only "hung" (eval 2026-10-03, item 1)
-    if kind in ("hung", "silent") and (sess.get("pending") or sess.get("state") == "dialog"):
-        return False  # waiting for the owner's answer — this is neither a hang nor a silence
-    if kind == "silent" and steps and now - steps[-1]["ts"] >= SILENT > awake_quiet(st, steps[-1]["ts"], now):
-        return False  # its silence is the machine's sleep: the session was frozen with it
-    if kind == "hung":
-        if sess.get("background"):
-            return False  # waiting for its own background agent or command (eval 2026-10-03, item 5)
-        head, cur = _current_turn(steps)
-        asked = [e for e in cur if e["type"] in ("permission.requested", "permission.answered")
-                 and not auto_allowed(e)]   # allowed by the core itself — does not wait for the owner
-        if asked and asked[-1]["type"] == "permission.requested":
-            return False  # a form question in the middle of a turn is still unanswered (eval 2026-10-03, case a)
-        if any(e["type"] == "turn.tool_result" and "Async agent launched" in str((e.get("data") or {}).get("text"))
-               for e in cur):
-            return False  # its own background agent in this turn: Claude Code will wake it when it finishes (same place, case a)
-        last = steps[-1] if steps else None
-        if last and last["type"] == "permission.requested" and not auto_allowed(last):
-            return False  # waiting for the owner's permission for a command (eval 2026-10-03, item 4)
-        quiet = awake_quiet(st, last["ts"], now) if last else 0
-        browser = last and last["type"] == "turn.tool" and "browser" in str((last.get("data") or {}).get("name"))
-        scheduled = _has(((head or {}).get("data") or {}).get("prompt_head"), SCHEDULE_MARKS)
-        # a scheduled turn is waited for by nobody: a long one is not yet trouble (eval 2026-10-03, case b)
-        return quiet >= max(HUNG_SCHEDULE if scheduled else HUNG_BROWSER if browser else HUNG_MIN, running(last))
-    if kind == "loop":
-        # a loop — its own steps going in circles inside one turn (eval 2026-10-03, items 2–3): scheduled turns and hub wait checks
-        # are never a loop; edit → test → edit is work; the last one — the process exit (a restart) — is not a loop
-        if steps and steps[-1]["type"] in ("session.exited", "session.start_stuck"):
-            return False
-        head, cur = _current_turn(steps)
-        prompt = ((head or {}).get("data") or {}).get("prompt_head") or ""
-        if _has(prompt, SCHEDULE_MARKS + WAIT_MARKS):
-            return False
-        seen, like = {}, {}
-        for e in cur:
-            d = e.get("data") or {}
-            if e["type"] != "turn.tool":
-                continue
-            if _work_edit(d):
-                seen.clear()
-                like.clear()
-                continue
-            sig = (d.get("name"), json.dumps(d.get("input"), sort_keys=True, ensure_ascii=False))
-            seen[sig] = seen.get(sig, 0) + 1
-            if seen[sig] >= LOOP_SAME:
-                return True
-            if d.get("name") == "Bash":  # 2026-09-30: nine pnpm install with different flags, a hook bypass by a script in /tmp
-                for h in _heads((d.get("input") or {}).get("command")):
-                    like[h] = like.get(h, 0) + 1
-                    if like[h] >= LOOP_LIKE:
-                        return True
-        return False
-    if kind == "errors":
-        recent = steps[-12:]
-        return sum(1 for e in recent if e["type"] == "turn.tool_result" and (e.get("data") or {}).get("error")) \
-            + sum(1 for e in recent if e["type"] == "turn.result" and (e.get("data") or {}).get("is_error")) >= ERRORS_MIN
-    return True
+def _report_alert(self, now, silent, name, got, steps, sess, text):
+    if silent:
+        self.checked[name] = now
+    sure = bool(got.get("trouble"))
+    kind = got.get("kind") if got.get("kind") in KINDS and got.get("kind") != "ok" else "errors"
+    if sure and not plausible(kind, steps, now, sess, self.state):
+        sure = False  # the models' "hung" on pauses of seconds and "errors" from a single error are false (the hub, 2026-09-30)
+    if sure:
+        self.emit(name, now, {"kind": kind, "why": text.split("\n")[0], "tail": text.split("\n")[1:][-3:],
+                              "reason": got.get("reason"), "advice": got.get("advice")})
 
 
-def calm(sess, steps):
-    """The session is not in a turn, and the last thing is an ordinary end of a turn without errors: there is no loop, hang or silence here, and
-    undelivered and interrupted are facts without a model. Such windows were the most frequent questions."""
-    if sess.get("state") == "busy" or not steps:
-        return False
-    last = steps[-1]
-    d = last.get("data") or {}
-    if last["type"] == "turn.result":
-        return not d.get("is_error")
-    return last["type"] in ("turn.stopped", "session.said") and not any(
-        e["type"] == "turn.result" and (e.get("data") or {}).get("is_error") for e in steps[-3:])
+def _remember_live(self, e, live, name):
+    if live:  # we do not check the past at startup
+        f = self.fresh.setdefault(name, {"n": 0, "since": e["ts"]})
+        f["n"] += 1
 
 
 class Watcher:
@@ -802,6 +754,8 @@ class Watcher:
         return out + events
 
     def feed(self, e, now, known=None):
+        if reducer.service_facts(self.state) and 0 < e.get("seq", 0) <= self.state["seq"] and e["type"] != "core.snapshot":
+            return  # the rotation's repeated tail: one observation per journal fact
         self.seen_at = e.get("ts", self.seen_at)
         live = self.started and e.get("seq", 0) > self.past   # not the past read at startup
         if e["type"] == "core.snapshot" and (e.get("data") or {}).get("state"):
@@ -855,10 +809,9 @@ class Watcher:
         elif e["type"] == "turn.tool" and checked([e.get("data") or {}]):
             self.verified[name] = True
         text = (e.get("data") or {}).get("text") or ""
-        if live and e["type"] == "turn.result" and not e["data"].get("is_error") and len(text) >= NEEDS_MIN \
-                and not minihub.boss(self.state, self.state["sessions"][name]):   # bus: the result goes to the mini-hub, not to the owner
-            self.results[name] = {"text": text, "after": e["ts"]}
-        if live and e["type"] == "turn.result" and not e["data"].get("is_error"):
+        if receipts.live_result(self.state, e, live):
+            if len(text) >= NEEDS_MIN and not minihub.boss(self.state, self.state["sessions"][name]):
+                self.results[name] = receipts.result(self.state, e, why)
             self.surrendered(name, text)
             if len(text) >= NEEDS_MIN and self.own.get(name):   # the watcher did not see the start of the turn — do not check
                 self.promises[name] = {"of": e.get("seq"), "turn": self.state["sessions"][name].get("turn_seq"),
@@ -867,9 +820,7 @@ class Watcher:
         if e["type"] in ("turn.tool", "turn.started", "session.said"):
             self.counted[name] = self.counted.get(name, 0) + 1
         self.checked[name] = e["ts"]
-        if live:  # we do not check the past at startup
-            f = self.fresh.setdefault(name, {"n": 0, "since": e["ts"]})
-            f["n"] += 1
+        _remember_live(self, e, live, name)
 
     def undismiss(self, name, ts):
         """The owner's word to the session ends the hold of his click: a result held by it is judged at once."""
@@ -1076,11 +1027,17 @@ class Watcher:
             if self.recap_paused(name, now, self.ask_pause):
                 continue   # the model failed lately: the lines wait for the pause's end
             steps = list(self.steps.get(name) or [])
-            if calm(sess, steps):
-                self.fresh.pop(name, None)  # the turn ended as usual — the model has nothing to look for here (fewer questions)
+            if calm(sess, steps) or _no_alert(self.state, sess, steps, now):
+                # The same factual gate as after the call. For instance, only
+                # "hung" can reach the owner about the hub, and it just spoke.
+                self.fresh.pop(name, None)
+                if silent:
+                    self.checked[name] = now
                 continue
             queued = sum(1 for m in self.state["messages"].values()
                          if m["session"] == name and m["state"] in ("queued", "typing"))
+            if not queued and _working(self.state, sess, steps, now):
+                continue
             text = digest(name, sess, steps, queued, now, self.state)
             asked += 1
             try:
@@ -1095,15 +1052,7 @@ class Watcher:
                 continue
             self.ask_pause.pop(name, None)
             self.fresh.pop(name, None)
-            if silent:
-                self.checked[name] = now
-            sure = bool(got.get("trouble"))
-            kind = got.get("kind") if got.get("kind") in KINDS and got.get("kind") != "ok" else "errors"
-            if sure and not plausible(kind, steps, now, sess, self.state):
-                sure = False  # the models' "hung" on pauses of seconds and "errors" from a single error are false (the hub, 2026-09-30)
-            if sure:
-                self.emit(name, now, {"kind": kind, "why": text.split("\n")[0], "tail": text.split("\n")[1:][-3:],
-                                      "reason": got.get("reason"), "advice": got.get("advice")})
+            _report_alert(self, now, silent, name, got, steps, sess, text)
 
     def inject(self, now):
         """A message waits in the queue of a busy session — ask the model whether to insert it now (all messages go
@@ -1111,8 +1060,10 @@ class Watcher:
         service messages into a turn."""
         if not self.urgent:
             return
+        from core import notices
         def due(m):   # a core rule: one waiting for a hub decision — after its decision, otherwise the urgent one is never weighed
-            return bool(m) and m["id"] not in self.weighed and not reducer.inject_refused(self.state, m)
+            return (bool(m) and m["id"] not in self.weighed and not reducer.inject_refused(self.state, m)
+                    and not notices.awaiting_write(self.state, m))
 
         for mid in [m["id"] for m in self.state["messages"].values() if due(m)]:
             m = self.state["messages"].get(mid)
@@ -1128,10 +1079,7 @@ class Watcher:
             sess = self.state["sessions"][m["session"]]
             self.weighed.add(m["id"])
             if rule is not None:  # a core service message — never, a short owner question about status — always (item 8)
-                if rule >= URGENT:  # a service "urgency 0%" does not need to be in the queue — it is not a score
-                    spool.put(os.path.join(self.state_dir, "spool"), "message.weighed", m["id"],
-                              {"p": rule, "channel": "cli", "owner": True}, src="watch")
-                    self.insert(m["id"], rule, now)
+                _insert_urgent(self, now, rule, m)
                 continue
             steps = list(self.steps.get(sess["name"]) or [])
             text = digest(sess["name"], sess, steps, 0, now, self.state) + \
@@ -1162,7 +1110,7 @@ class Watcher:
             if not self.waiting(name, res) or now < res["after"]:
                 continue
             self.refresh(now)   # the pass is long: the session may have started a new turn already — do not call the model in vain
-            if not self.waiting(name, res):
+            if not self.waiting(name, res, checked_at=receipts.check_time(self, res, now)):
                 continue
             hold = self.dismissed[name] + DISMISS_HOLD if name in self.dismissed else 0
             if hold and now >= hold:
@@ -1172,8 +1120,9 @@ class Watcher:
                 continue                                          # (DISMISS_HOLD), unless a new turn replaced it
             try:
                 end = ending(res["text"])
-                op = self.needs(self.lang_line() + open_cards(self.state, name, end, now)
-                                + named_sessions(self.state, name, end) + end)
+                with usage.trigger(res.get("of")):
+                    op = self.needs(self.lang_line() + open_cards(self.state, name, end, now)
+                                    + named_sessions(self.state, name, end) + end)
             except (OSError, ValueError, KeyError, TypeError) as e:
                 print(f"watch: the model did not answer about the result of {name} ({e!r}) — will retry", flush=True)
                 res["after"] = now + WINDOW_SECONDS
@@ -1184,7 +1133,7 @@ class Watcher:
             del self.results[name]
             if op.get("needs"):
                 ask_line = (op.get("ask") or "").strip()[:200] or None
-                print(f"{time.strftime('%H:%M:%S')} watch: {name} — the result waits for the owner: {ask_line or ''}", flush=True)
+                _log_owner_check(name, ask_line)
                 spool.put(os.path.join(self.state_dir, "spool"), "watch.needs_owner", name, {
                     "p": 1.0, "ask": ask_line, "text": tail(res["text"]),
                     "seen_at": self.seen_at, "channel": "cli", "owner": True}, src="watch")
@@ -1206,8 +1155,9 @@ class Watcher:
             text, votes, what = f"FACTS:\n{facts}\n\nEND OF THE RESULT:\n{ending(p['text'])}", [], ""
             try:
                 while len(votes) < PROMISE_VOTES and (not votes or votes[-1]):
-                    got = self.promise(text)
-                    votes.append(bool(got.get("promise")) and not got.get("covered"))
+                    with usage.trigger(p.get("of")):
+                        got = self.promise(text)
+                    _vote_on_promise(votes, got)
                     what = what or (str(got.get("what") or "").strip() if votes[-1] else "")
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
                 p["tries"] += 1
@@ -1224,10 +1174,7 @@ class Watcher:
                 self.promise_skipped(name, p, "model", votes=votes, what=what[:200])
                 return
             print(f"{time.strftime('%H:%M:%S')} watch: {name} — a promise without an action: {what[:120]}", flush=True)
-            spool.put(os.path.join(self.state_dir, "spool"), "watch.promise", name, redact.mask_data({
-                "of": p["of"], "turn": p["turn"], "what": " ".join(what.split())[:200], "votes": len(votes),
-                "text": tail(p["text"]), "facts": facts[:600], "seen_at": self.seen_at,
-                "channel": "cli", "owner": True}), src="watch")
+            _report_promise(self, name, p, what, votes, facts)
             return
 
     def promise_due(self, name, p):
@@ -1247,7 +1194,7 @@ class Watcher:
                 "of": p["of"], "turn": p["turn"], "stage": stage, **extra,
                 "text": tail(p["text"]), "channel": "cli", "owner": True}), src="watch")
 
-    def waiting(self, name, res):
+    def waiting(self, name, res, checked_at=None):
         """The result res still waits for a check: for a free session the mark can be set by the core rule. In a turn — wait; left,
         asked by a form, a result to the mini-hub — forget (the mark is not needed)."""
         if self.results.get(name) is not res:
@@ -1255,7 +1202,7 @@ class Watcher:
         sess = self.state["sessions"].get(name)
         if sess and self.needs and sess["state"] == "busy":
             return False
-        if not sess or not self.needs or reducer.attention_refused(self.state, sess):
+        if not sess or not self.needs or reducer.attention_refused(self.state, sess) or receipts.confirmed(self.state, sess, res, checked_at):
             del self.results[name]
             return False
         return True
@@ -1285,12 +1232,20 @@ class Watcher:
     def facts(self, now):
         """What is visible from the core state without a model: an undelivered message, a crashing process, a failure in the core code."""
         st = self.state
-        for name, ts in list(self.cut.items()):
+        saved = reducer.service_facts(st)
+        cuts = dict(self.cut)
+        _restore_stop_times(saved, cuts, st)
+        for name, ts in cuts.items():
             sess = st["sessions"].get(name) or {}
+            stop = sess.get("watch_stop") if saved else None
+            if stop and stop.get("told"):
+                continue
+            mark = ("stall", name, stop["seq"] if stop else ts)
             idle = now - ts - reducer.paused(st, ts, now)   # a sleep and a dark wake are no waiting of the hub
-            if sess.get("state") == "idle" and idle >= STALL and ("stall", name, ts) not in self.told:
-                self.told[("stall", name, ts)] = now
+            if sess.get("state") == "idle" and idle >= STALL and mark not in self.told:
+                self.told[mark] = now
                 self.emit(name, now, {"kind": "stalled", "reason": STALLED.format(minutes=int(idle) // 60),
+                                      **({"stop_seq": stop["seq"]} if stop else {}),
                                       "advice": STALLED_ADVICE})
             elif sess.get("state") in (None, "removed", "closed", *SLEEP):
                 self.cut.pop(name, None)
@@ -1324,16 +1279,7 @@ class Watcher:
                 self.emit(sess["name"], now, {"kind": "undelivered", "message": m["id"], "reason": UNDELIVERED_WHY.format(
                     id=m["id"], minutes=waited // 60, seconds=waited % 60, state=m["state"], attempt=m.get("attempt", 0)),
                     "advice": UNDELIVERED_ADVICE})
-        for name, sess in st["sessions"].items():
-            if sess["state"] not in ("removed", "closed") and sess.get("restarts", 0) >= CRASHES and \
-                    self.told.get(("crash", name)) != sess["restarts"]:
-                self.told[("crash", name)] = sess["restarts"]
-                self.emit(name, now, {"kind": "crashloop", "reason": CRASHLOOP.format(count=sess["restarts"]),
-                                      "advice": CRASHLOOP_ADVICE})
-        for e in self.bugs:
-            self.emit(e.get("entity"), now, {"kind": "corebug", "reason": COREBUG.format(
-                type=str(e["data"].get("type")), of=str(e["data"].get("of")), reason=str(e["data"].get("reason")))})
-        self.bugs = []
+        _collect_pending(self, now, st, saved)
 
     def background(self, now):
         """Session background: the last output of a background command — to the core (the page shows what runs in the background), a long and silent background — an alarm to the hub."""
@@ -1392,6 +1338,8 @@ class Watcher:
             detail = redact.mask(str(coretext.human(reason))) if reason else data.get("why") or ""
             # about a message — a notification with its id: the core rejects a stale one and removes an open one when it arrives
             about = {"id": f"{data['kind']}:{data['message']}", "message": data["message"]} if data.get("message") else {}
+            if data.get("stop_seq"):
+                about.update(stop_session=name, stop_kind=data["kind"], stop_seq=data["stop_seq"])
             spool.put(box, "owner.notify", None, {
                 "title": i18n.t("watch.hub_title"), "urgent": True, "source": "watch", "channel": "cli", "owner": True,
                 **about, "text": i18n.t("watch.hub_trouble", name=name, what=what, tail="\n".join(data.get("tail") or []),
@@ -1399,9 +1347,7 @@ class Watcher:
             return
         # the core's phrases keep their marks (<field>_l10n: the hub's note reads in the owner's language) — only when the
         # mask left the text as it was: a masked value stays out of the marks too
-        for k, v in marked.items():
-            if data.get(k) == str(v):
-                coretext.put(data, k, v)
+        _mark_fields(data, marked)
         spool.put(box, "watch.alert", name, {**data, "channel": "cli", "owner": True}, src="watch")
 
 

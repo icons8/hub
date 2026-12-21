@@ -14,7 +14,7 @@ Only on a core that says so in core.started (ran_told, core/daemon.started_data)
 fold by its rules — a replay of its journal sends nothing it never sent."""
 import hashlib
 
-from core import coretext, forms, hubrun
+from core import coretext, forms, hubrun, passive
 from core.coretext import T
 
 MARK = "ran_told"
@@ -26,6 +26,34 @@ FAILED = T("core.schedran.failed", "[⏰ schedule {id}] The job's command failed
 HOW_EXIT = T("core.schedran.how_exit", "exit {code}")
 HOW_TIMEOUT = T("core.schedran.how_timeout", "stopped at the clock's time limit")
 FOR_GONE = T("core.schedran.for_gone", "; it is the job of session {name}, which is {state}")
+
+
+def outcome(st, job, ev, data, ctx):
+    """A previous clock reports its old slot after a newer slot became due."""
+    if data.get("exit") != "unknown":
+        return data
+    slot = data["slot"]
+    if job.get("restart_slot") == slot:   # the command restarted the hub and the clock with it
+        return {"slot": slot, "exit": 0}
+    if slot == job["run_slot"] or not passive.enabled(st):
+        return data
+    job["late_unknown_slot"] = slot
+    if job["state"] != "removed":
+        passive.keep(st, ctx["hub"](st), ev, f"schedule {job['id']} slot {slot} outcome unknown")
+    return None
+
+
+def _remember(st, job, ev, told):
+    to = told["to"]
+    told["sid"] = st["sessions"][to].get("session_id")
+    previous = job.get("fail_told") or {}
+    if all(previous.get(k) == v for k, v in told.items()):
+        return
+    told["seq"] = ev["seq"]
+    job["fail_told"] = told
+    code = told["code"]
+    status = "timeout" if code == "timeout" else f"exit {code}"
+    passive.keep(st, to, ev, f"schedule {job['id']} failed ({status})", failure=told)
 
 
 def ran(st, job, data, ev, ctx):
@@ -40,6 +68,8 @@ def ran(st, job, data, ev, ctx):
     told = {"code": code, "to": to, "cmd": _cmd(job)}
     if not to or job.get("fail_told") == told:
         return
+    if passive.enabled(st):
+        return _remember(st, job, ev, told)
     how = HOW_TIMEOUT if code == "timeout" else HOW_EXIT.format(code=code)
     text = FAILED.format(id=job["id"], how=how, took=hubrun.took_text(data.get("took")), who=who)
     tail = data.get("out")

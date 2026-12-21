@@ -177,25 +177,29 @@ def ask(text, prompt, schema, state_dir=None, codex=None, model=None, effort=Non
         print("codex: the core's model — the sign-in changed, the pause is lifted", file=sys.stderr, flush=True)
     if now < _DOWN["until"]:
         raise Off(f"codex: no sign-in or a limit — the next call after {time.strftime('%H:%M', time.localtime(_DOWN['until']))}")
-    core = picks(state_dir)["core"]
+    cfg = config(state_dir)
+    core = picks(state_dir, cfg)["core"]
     model, effort = model or core[0], effort or core[1]
+    from core import usage
+    meter = usage.ProviderUsage(enabled=cfg.get("coordination_efficiency") is True)
     try:
         from core import codexcli
         from hosts import codex_set
         at = home(state_dir)   # once: hubd may rewrite the active folder between two reads
         answer, used = run(list(codex or [binary()]), text, prompt, schema, model, effort, timeout,
                            {**env(state_dir, at=at), **CORE_MODEL_ENV},
-                           extra=[*codexcli.args(state_dir_of(state_dir), at), *codex_set.core_model_args()], hook_home=at)
+                           extra=[*codexcli.args(state_dir_of(state_dir), at), *codex_set.core_model_args()], hook_home=at,
+                           meter=meter)
     except Error as e:
         if isinstance(e, Untrusted):
             _untrusted_line(e, now)
-        _spent(state_dir, by, model, e.spent)
+        _spent(state_dir, by, model, e.spent, meter)
         if not isinstance(e, (BadAnswer, Untrusted)) and down(str(e)):
             _DOWN.update(until=now + PAUSE, auth=_auth_stamp(state_dir))
             print(f"codex: the core's model — no sign-in or a limit, calls paused for {PAUSE // 60} min: {e}",
                   file=sys.stderr, flush=True)
         raise
-    _spent(state_dir, by, model, used)
+    _spent(state_dir, by, model, used, meter)
     return answer
 
 
@@ -208,14 +212,14 @@ def _untrusted_line(e, now):
         print(f"codex: the core's model was not called: {why}", file=sys.stderr, flush=True)
 
 
-def _spent(state_dir, by, model, spent):
+def _spent(state_dir, by, model, spent, meter):
     """The call's tokens — the fact codex.spent into the core's mailbox (no channel: the core's model process, admit.UNNAMED)."""
     if not (spent[0] or spent[1]):
         return
     from core import spool
     try:
         spool.put(os.path.join(state_dir_of(state_dir), "spool"), "codex.spent", f"codex:{by}",
-                  {"model": model, "tokens_in": spent[0], "tokens_out": spent[1]}, src="model")
+                  {"model": model, "tokens_in": spent[0], "tokens_out": spent[1], **meter.service()}, src="model")
     except OSError as e:
         print(f"codex: the core's model spending was not recorded: {e}", file=sys.stderr, flush=True)
 
@@ -226,8 +230,20 @@ def _failed(cls, text, spent):
     return e
 
 
+def _close_server(p):
+    try:
+        p.stdin.close()
+    except OSError:
+        pass
+    p.terminate()
+    try:
+        p.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        p.kill()
+
+
 def run(cmd, text, prompt, schema, model, effort, timeout, run_env, cwd=None, developer=False, items=None, extra=(),
-        hook_home=None):
+        hook_home=None, meter=None):
     """One ephemeral read-only thread of `codex app-server` -> (the answer: an object by the schema, or the text when the
     schema is None; tokens (in, out)). prompt is the thread's baseInstructions (the call's whole prompt, as the core's
     model); developer=True — its developerInstructions on top of Codex's own, as a session of a hub on Codex gets the
@@ -254,7 +270,7 @@ def run(cmd, text, prompt, schema, model, effort, timeout, run_env, cwd=None, de
         lines.put(None)
     threading.Thread(target=read, daemon=True).start()
 
-    last_text, texts, spent, thread = "", [], [0, 0], None
+    last_text, texts, spent, thread, turn_id = "", [], [0, 0], None, None
 
     def write(obj):
         try:
@@ -318,9 +334,14 @@ def run(cmd, text, prompt, schema, model, effort, timeout, run_env, cwd=None, de
                 item = params["item"]
                 last_text = item.get("text") or last_text
                 texts.append((item.get("phase"), item.get("text") or ""))
-            elif method == "thread/tokenUsage/updated":   # on every model call: last — its tokens (as at the host)
-                last = (params.get("tokenUsage") or {}).get("last") or {}
-                spent = [spent[0] + (last.get("inputTokens") or 0), spent[1] + (last.get("outputTokens") or 0)]
+            elif method == "turn/started" and params.get("threadId") == thread:
+                turn_id = (params.get("turn") or {}).get("id")
+            elif method == "thread/tokenUsage/updated":
+                if meter is None:
+                    from core import usage
+                    meter = usage.ProviderUsage()
+                inp, out = meter.add(params, thread, turn_id)
+                spent = [spent[0] + inp, spent[1] + out]
             elif method == "error" and not params.get("willRetry"):
                 raise _failed(Error, f"codex: {json.dumps(params.get('error'), ensure_ascii=False)[:300]}", spent)
             elif method == "turn/completed":
@@ -340,15 +361,7 @@ def run(cmd, text, prompt, schema, model, effort, timeout, run_env, cwd=None, de
                     raise _failed(BadAnswer, f"codex: the answer is not an object: {last_text[:200]}", spent)
                 return out, tuple(spent)
     finally:
-        try:
-            p.stdin.close()
-        except OSError:
-            pass
-        p.terminate()
-        try:
-            p.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            p.kill()
+        _close_server(p)
 
 
 def take_or_exit(state_dir, name, session_id):

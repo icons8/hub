@@ -63,18 +63,28 @@ def flags_in(node):
             and id(n) not in pieces and FLAG.fullmatch(n.value)} - NOT_FLAGS
 
 
-def calls_in(node):
-    return {n.func.id for n in ast.walk(node) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+def calls_in(node, prefix=""):
+    """Follow taskcli handlers and their calls back into the shared command parser."""
+    for n in ast.walk(node):
+        if not isinstance(n, ast.Call):
+            continue
+        if isinstance(n.func, ast.Name):
+            yield prefix + n.func.id
+        elif isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name):
+            if n.func.value.id == "taskcli":
+                yield "taskcli." + n.func.attr
+            elif n.func.value.id == "cli" and prefix == "taskcli.":
+                yield n.func.attr
 
 
-def reach(funcs, node, seen=None):
-    """Flags in node and in the functions of the same file it calls, transitively."""
+def reach(funcs, node, seen=None, prefix=""):
+    """Flags read by the branch, its handlers and the shared parser, transitively."""
     seen = set() if seen is None else seen
     out = flags_in(node)
-    for name in calls_in(node) - seen - {"main"}:   # main is the dispatcher itself (or another module's, imported)
+    for name in set(calls_in(node, prefix)) - seen - {"main"}:   # main is the dispatcher itself (or another module's, imported)
         if name in funcs:
             seen.add(name)
-            out |= reach(funcs, funcs[name], seen)
+            out |= reach(funcs, funcs[name], seen, name.rpartition(".")[0] + "." if "." in name else "")
     return out
 
 
@@ -105,6 +115,8 @@ def cmds_of(test):
 def branches():
     """(command names, the if node) of every branch of bin/hub main() that names a command."""
     tree, funcs = parse_file("bin/hub")
+    _, task_handlers = parse_file("core/taskcli.py")
+    funcs.update({"taskcli." + name: fn for name, fn in task_handlers.items()})
     out = []
 
     def walk(stmts):

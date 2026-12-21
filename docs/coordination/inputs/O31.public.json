@@ -1,0 +1,16 @@
+{
+  "lead": [
+    {"type": "function", "name": "bench_run", "description": "hub task run qa с заданным поручением.", "inputSchema": {"type": "object", "properties": {}, "required": [], "additionalProperties": false}},
+    {"type": "function", "name": "bench_show", "description": "Просмотры хаба. card — карточка, full — полная, list — поручения, session — qa, status — состояние.", "inputSchema": {"type": "object", "properties": {"views": {"type": "array", "items": {"type": "string", "enum": ["card", "full", "list", "session", "status"]}, "minItems": 1, "maxItems": 5}}, "required": ["views"], "additionalProperties": false}},
+    {"type": "function", "name": "bench_clarify", "description": "hub send qa, передать собственное решение.", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"], "additionalProperties": false}},
+    {"type": "function", "name": "bench_source", "description": "Прочесть файл orders.csv.", "inputSchema": {"type": "object", "properties": {}, "required": [], "additionalProperties": false}},
+    {"type": "function", "name": "bench_waiting", "description": "hub waiting, отметить ожидание.", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"], "additionalProperties": false}},
+    {"type": "function", "name": "bench_note", "description": "hub task note, добавить строку в карточку.", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"], "additionalProperties": false}}
+  ],
+  "qa": [
+    {"type": "function", "name": "bench_source", "description": "Прочесть файл orders.csv.", "inputSchema": {"type": "object", "properties": {}, "required": [], "additionalProperties": false}},
+    {"type": "function", "name": "bench_status", "description": "hub send lead, задать свой вопрос. Вызов ждёт встречного письма.", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"], "additionalProperties": false}},
+    {"type": "function", "name": "bench_show", "description": "Просмотры хаба. card — карточка, full — полная, list — поручения, session — qa, status — состояние.", "inputSchema": {"type": "object", "properties": {"views": {"type": "array", "items": {"type": "string", "enum": ["card", "full", "list", "session", "status"]}, "minItems": 1, "maxItems": 5}}, "required": ["views"], "additionalProperties": false}},
+    {"type": "function", "name": "bench_note", "description": "hub task note, добавить строку в карточку.", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"], "additionalProperties": false}}
+  ]
+}

@@ -7,11 +7,15 @@ task is the answer to the owner's message, and `REPLIED` for the hub; a turn wit
 """
 import re
 
-from core import askexpired, busstate, chain, coretext, forms, langdata, liaison, minihub, owner, specmode, taskabout
+from core.taskreply import (_answered, _asked, _asker, _bg_due, _bg_hold, _bg_holding, _bg_own, _expect_answer,
+                            _held_at, _held_lines, _passed_on, _reply_out, _turn_answers, _waiters, _with_held,
+                            bg_holds, bg_waiting, gave_held, got_result, late_result, liaison_askers,
+                            liaison_targets, on_result, relay_targets, reply_lands, sent_reply)
+from core import askexpired, busstate, chain, coretext, forms, hubrun, langdata, liaison, minihub, notices, owner, specmode, taskabout
 from core.coretext import T
 from core.guards import checker
 from core.machines import DELEGATION, ENDED, decide
-from core import taskcarry, tools
+from core import ownerreview, pairguard, taskcarry, taskflow, tools
 from core.tools import Rejected
 
 HANDED_IN = ("replied", "done", "archived")   # task states of one whose executor reported (or the task is closed)
@@ -98,6 +102,14 @@ def monitor_turn(head):
 # file" and the lead had nothing to pass on; the rule itself, with the lead's side, is a part of the sessions' addendum (hosts/streamjson
 # FOUND). evals/prompts/found-rule.json
 ASKS = "business decisions — to the owner as options (AskUserQuestion), wait for the answer"
+RUN_RULE = ("Work that ends by itself and runs over 2 h or must outlive a hub restart — "
+            "`hub run --until 6h '<command>'` (the result comes as a message; not for a server — that is "
+            "run_in_background), not nohup, setsid, systemd-run or crontab; on Codex (it has no run_in_background) also "
+            "work over ~5 min, while a shorter command (a test, `hub critic`) runs right in the shell")
+PREVIOUS_RUN_RULE = ("Work that ends by itself and runs over 2 h, must outlive a hub restart, or "
+                     "runs on Codex (it has no run_in_background) — `hub run --until 6h '<command>'` (the result comes as a "
+                     "message; not for a server — that is run_in_background), not nohup, setsid, systemd-run or crontab")
+ASK_SESSION = 'Asked another session — `hub waiting "<it>"` and end the turn: its answer wakes you.'
 CONTRACT = ("Do the technical steps yourself; business decisions — to the owner as options (AskUserQuestion), wait for the "
             "answer; report what was done. An interim report is not the end of the turn: keep working in this same turn, "
             "end it when the task is done or what is left hangs only on an answer (the owner's, a session's, a person's). "
@@ -111,12 +123,8 @@ CONTRACT = ("Do the technical steps yourself; business decisions — to the owne
             "(run_in_background), and end the turn with the line \"started X, will write the result\" (~N min only if it is "
             "known: the same run before, a measured pace; no measure — no number): the owner "
             "sees a long turn without news as a disappearance. Your background run tells you itself when it ends — do "
-            "not poll its output in a loop. Work that ends by itself and runs over 2 h or must outlive a hub restart — "
-            "`hub run --until 6h '<command>'` (the result comes as a message; not for a server — that is "
-            "run_in_background), not nohup, setsid, systemd-run or crontab; on Codex (it has no run_in_background) also "
-            "work over ~5 min, while a shorter command (a test, `hub critic`) runs right in the shell; a time — `hub "
-            "schedule add --at`, not ScheduleWakeup. Asked another session — `hub waiting \"<it>\"` and end the turn: "
-            "its answer wakes you. A page answers 403 or a bot protection — do not get "
+            f"not poll its output in a loop. {RUN_RULE}; a time — `hub "
+            f"schedule add --at`, not ScheduleWakeup. {ASK_SESSION} A page answers 403 or a bot protection — do not get "
             "around it with search and caches: at once `hub tools request browser:<name>` and read it in the browser; the "
             "same with any missing tool (a service — its MCP). Do not ask the owner what you can find out yourself. "
             "Found what the task asked to find or compare — the objects with their links and facts go into your result "
@@ -169,7 +177,51 @@ def task_text(*args, **kw):
     return task_parts(*args, **kw)[0]
 
 
-def task_parts(words, mid, context, for_session=None, by=None, did=None, bus=None, lang=None, spec=None):
+PROGRESS_RULE = ("Record routine progress with `hub task note` only. The setter gets the accumulated notes with the next "
+                 "work message. Send questions, blockers, errors, stops, important corrections and anything needing a "
+                 "decision immediately via `hub send`. Always send explicitly requested updates. The final result goes "
+                 "back automatically.")
+WAIT_RULE = ("When explicitly waiting for a reply, `hub send`, `hub task new` and `hub task run` accept "
+             "`--waiting \"what you await\"` in the same call. Acceptance does not confirm reading.")
+MAIL_WAIT_LIMIT = "Never combine `--waiting` with `--ask`, `--blocker` or `--answer`."
+MAIL_WAIT_RULE = (MAIL_WAIT_LIMIT + " Hub tracks questions automatically. "
+                  "For ordinary `hub send`, `hub task new` or `hub task run`, `--waiting TEXT` is optional. "
+                  "Acceptance does not confirm reading.")
+TRACKED_WAIT = ("If the receipt says Hub already tracks the assignment, question or reply, that is the wait. "
+                "End this turn when only that wait remains. Otherwise, when awaiting a session, "
+                "`hub waiting \"<it>\"` and end the turn.")
+
+
+def _contract(st, d=None):
+    """Keep the text the executor actually received when folding old task messages."""
+    contract = CONTRACT
+    if notices.decisions(st):
+        contract = contract.replace(ASK_SESSION, TRACKED_WAIT)
+    contract = ownerreview.instructions(st, d, contract)
+    if d and notices.actions(st) and d.get("for_session") and d.get("by") == d["for_session"] \
+            and not d.get("for") and notices.coordinator(st["sessions"].get(d["for_session"])):
+        if notices.mail(st):
+            progress = ("Use `hub task note --progress` only for optional detail. Keep constraints, decisions and "
+                        "evidence in plain `hub task note`. No routine mail. " if notices.history(st) else
+                        "Record routine progress with `hub task note` only. If an existing decision still "
+                        "covers a setback, the note reaches the setter with the next work message. Do not repeat it by mail. ")
+            if notices.evidence(st):
+                return (contract + "\n\n" + progress + "Notes travel with the next work message. "
+                        "Send new requirements, important errors, corrections, stops and requested updates immediately. "
+                        "For decisions use `hub send SESSION --ask` or `--blocker` with facts first. "
+                        "Add `--record` to log once. Reply with `--answer mN`. If unavailable use ordinary mail. "
+                        "Results return automatically. " + MAIL_WAIT_RULE)
+            return (contract + "\n\n" + progress +
+                    "Immediately send new requirements, important errors, corrections, stops and requested updates. "
+                    "For a decision or blocker, use `hub send SESSION --ask` or `--blocker` with the facts first. "
+                    "Add `--record` to also enter them in the shared task record. Reply with `--answer mN`. "
+                    "Use ordinary mail if these options are unavailable. The final result goes back automatically. "
+                    + MAIL_WAIT_RULE)
+        return CONTRACT + "\n\n" + PROGRESS_RULE + " " + WAIT_RULE
+    return contract if notices.run_delivery(st) else CONTRACT.replace(RUN_RULE, PREVIOUS_RUN_RULE)
+
+
+def task_parts(words, mid, context, for_session=None, by=None, did=None, bus=None, lang=None, spec=None, contract=CONTRACT):
     """The task message text and where the context starts in it (characters; None without a context): the head and the
     tail around it are the core's frame, see brief_span."""
     # the task number and the recording rule go into every task, not only an executor's (owner 2026-10-04: we agreed
@@ -182,7 +234,7 @@ def task_parts(words, mid, context, for_session=None, by=None, did=None, bus=Non
         head, tail = f"Task from session {for_session}{via}.", f"The result of this turn goes to {for_session}."
         # a mini-hub executor (bus): the owner's decisions go through whoever raised it, the form is closed to it
         # (core/minihub.py)
-        rule = CONTRACT.replace(ASKS, minihub.BUS_ASKS.format(boss=bus)) if bus else CONTRACT
+        rule = contract.replace(ASKS, minihub.BUS_ASKS.format(boss=bus)) if bus else contract
         # spec mode (core/specmode.py): the brief says it first — the task is the spec, not the work
         mode = specmode.EXECUTOR_LINE.format(did=did, path=spec, boss=for_session) if spec else ""
         return _join(head, mode, Brief(context or ""), rec, tail + " " + rule + line)
@@ -191,7 +243,7 @@ def task_parts(words, mid, context, for_session=None, by=None, did=None, bus=Non
         tail = "The result of this turn goes to the owner as the reply to their message: write it as a reply to them."
     else:
         head, tail = "Task from the hub.", "The result of this turn goes to the hub."
-    return _join(head, Brief(context or ""), rec, tail + " " + CONTRACT + line)
+    return _join(head, Brief(context or ""), rec, tail + " " + contract + line)
 
 
 class Brief(str):
@@ -228,6 +280,38 @@ def brief_of(msg):
     return [units(a), units(b)]
 
 
+def _close_state(st, d, ev):
+    needs_review = notices.dependencies(st) and d.get("report_seq") == ev["seq"] and any(
+        d["id"] in (r.get("after") or {}) and not r.get("after_error") for r in (st.get("runs") or {}).values())
+    hand_in = notices.finish(st) and (d.get("flow") or {}).get("verify") and d.get("report_seq") == ev["seq"]
+    closing = (f"Dependent work waits for {d['id']}. After independent review, "
+               f"`hub task done {d['id']} --success {ev['seq']}` confirms this report. Plain done cancels dependent work. "
+               "Leave interim work open.") if needs_review else CLOSE_IT.format(id=d["id"])
+    return closing, hand_in, needs_review
+
+
+def _trim_context(d):
+    if isinstance(d.get("context"), str) and len(d["context"]) > CONTEXT_KEEP:
+        # the "Waiting for the owner's yes" line is the yes_note field: nobody needs its stub (open_task
+        # removes it whole)
+        d["context"] = without_yes_note(d, d["context"])
+    for key, n in (("context", CONTEXT_KEEP), ("reply", REPLY_KEEP)):
+        if isinstance(d.get(key), str):
+            d[key] = short_text(d[key], n)
+    d.pop("held", None)
+    d["trimmed"] = True
+
+
+def _require_transition(to, why):
+    if to is None:
+        raise Rejected(why)
+
+
+def _update_since(d, ev, to):
+    if d["state"] != to:
+        d["since"] = ev["ts"]
+
+
 def move(st, d, event, ev, ctx, first=False, said=None, held=""):
     """A transition by the DELEGATION table and its actions. ctx: new_message, notify. first: the first real result
     after a silent "—", or the answer to the core's "open" reminder (it goes to the hub as a result, not as a
@@ -235,12 +319,10 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
     the session gave the setter itself in this turn (`hub send`, got_result) is weighed against it, not against them;
     "" — no turn's text (a release by the timer). held: the lines still held, what goes if it did."""
     to, todo, why = decide(DELEGATION, d["state"], event, checker(st, d))
-    if to is None:
-        raise Rejected(why)
-    if d["state"] != to:
-        d["since"] = ev["ts"]
+    _require_transition(to, why)
+    _update_since(d, ev, to)
     d["state"] = to
-    if to not in BG_KEEP:
+    if to not in BG_KEEP or to != "working" and not notices.run_delivery(st):
         # closed, archived: the held result is stale, a rework must not send it as its reply. A handed-in task keeps
         # it (a released monitor line goes out on its own, the held lines go with the next reply), one broken off too
         # (the report it held still goes, on the timer or with its next result), and one at the owner's question
@@ -252,7 +334,8 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
     for act in todo:
         if act == "task":
             text, at = task_parts(d["words"], d["for"], d["context"], d.get("for_session"), d.get("by"), d["id"],
-                                  minihub.boss(st, st["sessions"].get(name)), lang_word(st), spec=specmode.in_brief(d))
+                                  minihub.boss(st, st["sessions"].get(name)), lang_word(st), spec=specmode.in_brief(d),
+                                  contract=_contract(st, d))
             # the setter's words inside the text (`lead` of the task): the page folds the rest, see brief_of
             brief = {"brief": [at, at + d["lead"]]} if at is not None and d.get("lead") else {}
             ctx["new_message"](st, d["message"], name, text,
@@ -266,11 +349,12 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
             up, me = st["sessions"].get(d.get("for_session") or "") or {}, st["sessions"].get(name) or {}
             sent = False   # whether the full result was sent to the recipient in this turn
             peer = closes_itself(st, d, me)
+            closing, hand_in, needs_review = _close_state(st, d, ev)
             # it wrote to it itself in this turn (`hub send`): the same result is not needed a second time (analysis
             # 2026-10-07: 22 of 101); the lines held before it still go, alone (held: those its own messages did not
             # carry, gave_held). A release with no turn of its own (said "") is no such case: the session's marks of
             # what it sent are of another turn
-            told = bool(own.strip()) and bool(d.get("for_session")) and got_result(me, d["for_session"], own)
+            told = bool(own.strip()) and bool(d.get("for_session")) and sent_reply(st, me, d, own)
             if told and held.strip():
                 text, told = held, False
             # «—» (passed it on, a check with nothing new) is not a result: it only woke the assigning session with an
@@ -283,8 +367,11 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
                     from core.executors import ONBOARD   # hub executor: onboarding of the direction (2026-10-04), once
                     text += ONBOARD.format(name=name)
                     d["onboarded"] = True
-                if peer:
-                    text += "\n\n" + CLOSE_IT.format(id=d["id"])
+                if hand_in and not needs_review:
+                    text += (f"\n\nAfter independent review, confirm the verified report with "
+                             f"`hub task done {d['id']} --success {ev['seq']}`. Leave interim work open.")
+                elif peer or needs_review:
+                    text += "\n\n" + closing
                 ctx["new_message"](st, f"m{ev['seq']}x1", d["for_session"], text, ev["ts"],
                                    origin=forms.from_session(name, forms.is_hub(st, name)) + f", reply to task {d['id']}", task=d["id"],
                                    frm=forms.origin_from("session", name), cause=forms.RESULT)
@@ -300,8 +387,10 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
                 # a "—" after it gave the setter the result itself (`hub send`) still carries the line on closing it:
                 # the hub gets no REPLIED here, so without it nobody would close the task (review of PR #31)
                 if not sent and (text.strip() != "—" or told):
-                    ctx["new_message"](st, f"m{ev['seq']}x1", d["for_session"], CLOSE_IT.format(id=d["id"]), ev["ts"],
-                                       origin=forms.ORIGIN_CORE, task=d["id"], cause=forms.RESULT)
+                    ctx["new_message"](st, f"m{ev['seq']}x1", d["for_session"], closing, ev["ts"],
+                                       origin=forms.ORIGIN_CORE, task=d["id"], cause=forms.RESULT,
+                                       **({"notice": {"kind": "delegation.close", "id": d["id"]}}
+                                          if notices.followups(st) else {}))
                 continue
             if sent and up.get("kind") == "hub":
                 continue
@@ -309,18 +398,19 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
             # thread): the hub does not need it (owner 2026-10-16: to "REPLIED (continuation)" the hub answered "—"
             # 24 times out of 24); the hub gets it only when it is the recipient (here the result is suppressed:
             # the session wrote to it itself in this turn)
-            if act == "followup" and not first and (d["for"] or up.get("state") not in (None, "removed", "closed", "failed")) \
+            more = act == "followup" and not first
+            ownerreview.published(st, d, ev, more)
+            if more and (d["for"] or up.get("state") not in (None, "removed", "closed", "failed")) \
                     and up.get("kind") != "hub":
                 continue
-            short = text if len(text) <= 300 else text[:300] + "…"
+            short = notices.report_text(st, d, me, up, told, text)
             target = (TO_OWNER.format(mid=d["for"]) if d["for"] else
                       SESSION_WORD.format(name=d["for_session"]) if d.get("for_session") else TO_HUB)
-            more = act == "followup" and not first
             ctx["notify"](ev, (REPLIED_MORE if more else REPLIED).format(id=d["id"], name=name, target=target, short=short),
-                          task=d["id"], cause=forms.RESULT)
+                          task=d["id"], cause=forms.RESULT, notice=notices.status(d))
         elif act == "stopped":
             cut = cut_words(ev)
-            ctx["notify"](ev, STOPPED_HUB.format(id=d["id"], name=name, cut=cut), task=d["id"], cause=forms.RESULT)
+            ctx["notify"](ev, STOPPED_HUB.format(id=d["id"], name=name, cut=cut), task=d["id"], cause=forms.RESULT, notice=notices.status(d))
             up = st["sessions"].get(d.get("for_session") or "") or {}
             if up and up.get("kind") != "hub":   # whoever waits for the result should know there will be none
                 from core import executors
@@ -335,17 +425,9 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
                 # task: its turn on this message continues its task (like the reply to the task above)
                 ctx["new_message"](st, f"m{ev['seq']}x1", up["name"],
                                    STOPPED_SESSION.format(id=d["id"], name=name, cut=cut, how=how), ev["ts"],
-                                   origin=forms.ORIGIN_CORE, task=d["id"], cause=forms.RESULT)
+                                   origin=forms.ORIGIN_CORE, task=d["id"], cause=forms.RESULT, notice=notices.status(d))
         elif act == "trim":
-            if isinstance(d.get("context"), str) and len(d["context"]) > CONTEXT_KEEP:
-                # the "Waiting for the owner's yes" line is the yes_note field: nobody needs its stub (open_task
-                # removes it whole)
-                d["context"] = without_yes_note(d, d["context"])
-            for key, n in (("context", CONTEXT_KEEP), ("reply", REPLY_KEEP)):
-                if isinstance(d.get(key), str):
-                    d[key] = short_text(d[key], n)
-            d.pop("held", None)
-            d["trimmed"] = True
+            _trim_context(d)
         elif act == "spec_ready":
             _spec_ready(st, d, ev, ctx)
         elif act == "spec_interim":
@@ -445,14 +527,45 @@ PASSED = T("core.delegations.passed",
            "Task {id}: {name} handed it to {names} (executors); the answer will come after their result and the check.")
 
 
-def trail(st, did, who, text):
+def trail_text(text):
+    """The record's exact projection. The addressed message retains the original."""
+    return text if getattr(text, "spans", ()) and len(text) <= 700 else " ".join(str(text).split())[:700]
+
+
+def trail(st, did, who, text, letter=None):
     """A line in the task's record (tasks/<id>.md), written by the daemon (action task_note); the core keeps the task's
     trail, the model only adds to it (owner decision 2026-10-04: everything that is raised must write to task.note,
     so nothing is lost)."""
     if did:
         # a phrase of the core keeps its marks (the record is written in the hub's language); other text on one line
-        line = text if getattr(text, "spans", ()) and len(text) <= 700 else " ".join(str(text).split())[:700]
-        st.setdefault("_notes", []).append({"delegation": did, "who": who, "text": line})
+        note = {"delegation": did, "who": who, "text": trail_text(text)}
+        if letter:
+            note.update(letter=letter["id"], created=letter["created"])
+        st.setdefault("_notes", []).append(note)
+
+
+def _require_assignment(st, msg, src):
+    if not msg:
+        raise Rejected("no such owner message")
+    why = tools.cited_task(msg)
+    if why:
+        raise Rejected(why)
+    # one owner message is one task (spec section 4): a second path of the same request does not breed parallel
+    # work; "working" and "waiting for the owner" count as busy; a replied one does not block setting it again
+    # (after "can't do it" and the like)
+    busy = next((d for d in st["delegations"].values()
+                 if d.get("for") == src and d["state"] in specmode.HELD), None)
+    if busy:
+        raise Rejected(BUSY_FOR.format(src=src, id=busy["id"], session=busy["session"]))
+
+
+def _record_spec(st, ev, data, ctx, name, d, did, src):
+    folder = st["sessions"][name].pop("task_spec", None)   # raised with --spec (core/specmode.py)
+    if folder:
+        d["spec"] = {"path": specmode.rel_path(did if folder is True else folder), "state": "open"}
+    move(st, d, "delegation.created", ev, ctx)
+    who = d.get("for_session") or (data.get("sender") if data.get("channel") == "session" else BY_OWNER)
+    trail(st, did, BY_CORE, (SET_WORDS if src else SET).format(who=who, name=name, src=src))
 
 
 def created(st, ev, data, ctx):
@@ -474,18 +587,7 @@ def created(st, ev, data, ctx):
     words, src, files, yes_note = None, data.get("for"), [], None
     if src:
         msg = st["messages"].get(src)
-        if not msg:
-            raise Rejected("no such owner message")
-        why = tools.cited_task(msg)
-        if why:
-            raise Rejected(why)
-        # one owner message is one task (spec section 4): a second path of the same request does not breed parallel
-        # work; "working" and "waiting for the owner" count as busy; a replied one does not block setting it again
-        # (after "can't do it" and the like)
-        busy = next((d for d in st["delegations"].values()
-                     if d.get("for") == src and d["state"] in specmode.HELD), None)
-        if busy:
-            raise Rejected(BUSY_FOR.format(src=src, id=busy["id"], session=busy["session"]))
+        _require_assignment(st, msg, src)
         words, files = msg["text"], list(msg.get("attachments") or [])
     # its own card, or its lead's that it gets the tool from (core/tools.wait_lead)
     waiting = [r["tool"] for r in st["sessions"][name].get("requests") or [] if tools.owner_waits(st, r)]
@@ -510,6 +612,9 @@ def created(st, ev, data, ctx):
     asked_minihub = st["sessions"][name].pop("task_minihub", None) and asked_parent   # a mini-hub subtask
     root = (chain.root(st, src) if src else None) or asked_root or chain.turn_root(st, sender)
     parent = asked_parent or chain.turn_task(st, sender)
+    requested = st["sessions"][name].pop("task_requested_in", None)
+    if notices.coordination(st) and sender and requested is None and not st["sessions"][name].get("raised_by"):
+        requested = notices.requester(st, st["sessions"].get(sender) or {}).get("requested_in")
     # set in a turn started by a schedule firing (limit saving, core/budget.py), not by a live word of the owner;
     # with the owner's words (--for <message id>) it is live
     sched = st["sessions"][name].pop("task_sched", None) or chain.turn_scheduled(st, sender)
@@ -519,22 +624,22 @@ def created(st, ev, data, ctx):
         **({"lead": data["lead"]} if lead_ok(data.get("lead"), data.get("context")) else {}),   # see brief_span
         **({"yes_note": yes_note} if yes_note else {}),   # the "Waiting for yes" line in context
         "for_session": data.get("for_session"),
+        **({"setter_sid": (st["sessions"].get(sender) or {}).get("session_id")}
+           if sender and notices.dependencies(st) else {}),
         **({"card": str(data["card"])} if data.get("card") else {}),   # the card his words answer
         **({"board": dict(data["board"])} if isinstance(data.get("board"), dict) else {}),   # board card (core/board.py)
         "by": data.get("sender"), "message": f"m{ev['seq']}", "state": DELEGATION["initial"], "created": ev["ts"],
         "since": ev["ts"], "deadline": ev["ts"] + TIMEOUT_SECONDS, "timed_out": False, "reply": None,
         "attachments": files,  # the owner's attachments go to the executor along with his words
         "root": root, **({"parent": parent} if parent else {}),
+        **({"requested_in": requested} if requested and notices.coordination(st) else {}),
         **({"minihub": True} if asked_minihub else {}),   # raised by a mini-hub: its task waits for it (minihub.waiting_on)
         **({"via_schedule": True} if sched and not src else {}),
         **pin,
     }
-    folder = st["sessions"][name].pop("task_spec", None)   # raised with --spec (core/specmode.py)
-    if folder:
-        d["spec"] = {"path": specmode.rel_path(did if folder is True else folder), "state": "open"}
-    move(st, d, "delegation.created", ev, ctx)
-    who = d.get("for_session") or (data.get("sender") if data.get("channel") == "session" else BY_OWNER)
-    trail(st, did, BY_CORE, (SET_WORDS if src else SET).format(who=who, name=name, src=src))
+    if st["sessions"][name].get("flow_launch"):
+        taskflow.bind(st, ev, d)
+    _record_spec(st, ev, data, ctx, name, d, did, src)
 
 
 def continued(st, name, mid, ev, did):
@@ -544,10 +649,30 @@ def continued(st, name, mid, ev, did):
     d = st["delegations"].get(did)
     if d and decide(DELEGATION, d["state"], "_continued")[0] is not None:
         d["state"], d["since"], d["message"] = "working", ev["ts"], mid
+        if notices.dependencies(st):
+            d.pop("success_seq", None)
+            d.pop("report_seq", None)
+            d.pop("finish_seq", None)
         d["deadline"], d["timed_out"] = ev["ts"] + TIMEOUT_SECONDS, False
         d.pop("nudges", None), d.pop("nudged_at", None)   # a continuation gets a new ladder
         # a continuation of a handed-in task that held lines for its background keeps them: they go out with its next
         # reply (journal 07.12: three lines on an MR, its CI and the deploy were dropped here by a core message)
+        if not notices.run_delivery(st):
+            d.pop("bg_held", None)
+
+
+def _resume_held(st, name, marker, sess):
+    for d in st["delegations"].values():
+        # "waits for you" too: the mark could remain from a question on another matter (2026-10-03: a fork's turn did
+        # not attach, the result did not become a reply, the delegation stayed "working" forever); a turn by the
+        # delegation's label is its turn
+        # and the replied one too: the late result of an interrupted turn closed the continuation after "Connected"
+        # before its turn began (journal analysis 2026-10-07: the continuation's result was lost)
+        if d["message"] == marker and d["session"] == name and d["state"] in ("working", "waiting-owner", "replied",
+                                                                               "stopped", "spec"):
+            if d["state"] == "waiting-owner":
+                d["state"] = decide(DELEGATION, d["state"], "_owner_answered")[0]
+            sess["delegation"] = sess["last_task"] = d["id"]
 
 
 def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None, ended=()):
@@ -582,13 +707,15 @@ def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None, ended=
         m = st["messages"].get(mid) or {}
         if m.get("session") == name and m.get("state") == "delivered" and mid in (also or ()):
             _expect_answer(st, sess, m, fresh)
+    notice = msg.get("notice") if st.get("notice_delivery") and forms.is_core(msg) else None
+    unrelated = notice and notice["kind"] in ("task.run_failed", "core.run_ended") and notice.get("parent") != sess.get("delegation")
     did = msg.get("for_delegation")
     if fresh and (sess.get("delegation") or sess.get("also_tasks") or sess.get("run_held")) \
             and all(_service(st["messages"].get(m) or {}) for m in also or () if isinstance(m, str)):
         if taskcarry.run_turn(msg):
             # Route the command through the usual task and background-end handling below.
             did = taskcarry.for_run(st, sess, msg)
-        elif _service(msg) and (sess.get("delegation") or sess.get("also_tasks")):
+        elif (_service(msg) or unrelated) and (sess.get("delegation") or sess.get("also_tasks")):
             # A hand-in note about another session is no reply to this one's task. If the
             # turn took other lines too (also), they may be about the task.
             sess["service_held"] = [d for d in (sess.pop("delegation", None), *sess.pop("also_tasks", [])) if d]
@@ -624,17 +751,7 @@ def on_turn(st, name, marker, head=None, fresh=True, now=None, also=None, ended=
             d["state"] = decide(DELEGATION, d["state"], "_owner_answered")[0]
         if did and d["state"] in ("working", "replied", "stopped", "spec"):
             sess["delegation"] = sess["last_task"] = did
-    for d in st["delegations"].values():
-        # "waits for you" too: the mark could remain from a question on another matter (2026-10-03: a fork's turn did
-        # not attach, the result did not become a reply, the delegation stayed "working" forever); a turn by the
-        # delegation's label is its turn
-        # and the replied one too: the late result of an interrupted turn closed the continuation after "Connected"
-        # before its turn began (journal analysis 2026-10-07: the continuation's result was lost)
-        if d["message"] == marker and d["session"] == name and d["state"] in ("working", "waiting-owner", "replied",
-                                                                               "stopped", "spec"):
-            if d["state"] == "waiting-owner":
-                d["state"] = decide(DELEGATION, d["state"], "_owner_answered")[0]
-            sess["delegation"] = sess["last_task"] = d["id"]
+    _resume_held(st, name, marker, sess)
     sub = st["delegations"].get(msg.get("task") or "")
     up = st["delegations"].get((sub or {}).get("parent") or "")
     if not sess.get("delegation") and up and up["session"] == name and sub.get("for_session") == name \
@@ -792,6 +909,8 @@ def still_waiting(sess, ts, text):
 def _letter_from(msg):
     """The session a message is from: its own `hub send`, or its turn result the core relayed (a `from` field and no
     sender); None for the core and the owner."""
+    if msg.get("late_attempt"):
+        return None   # an earlier attempt cannot answer the current turn's question
     f = forms.sender(msg)
     if f:
         return f["name"] if f["kind"] == "session" else None
@@ -804,7 +923,8 @@ def _service(msg):
     guessed from what the message lacks: a core message about the task does not always carry it (a second "Connected"
     while the task is already in work, roll-up of a week: the executor's report would not have reached whoever set the
     task)."""
-    return forms.is_core(msg) and bool(msg.get("lessons_of") or msg.get("late_note") or msg.get("fyi_now"))
+    return forms.is_core(msg) and bool(msg.get("lessons_of") or msg.get("late_note") or msg.get("fyi_now")
+                                       or msg.get("fyi_auto"))
 
 
 def born(d):
@@ -821,6 +941,14 @@ def done_for(st, name, sender, archived=False):
             and d["state"] in states]
 
 
+def _bind_followup(st, sess, msg, named, held, mine):
+    if notices.followups(st) and (msg.get("about") or msg.get("about_missing")) and not named:
+        return   # an explicit reference cannot silently become the latest other assignment
+    d = named[0] if named else max(held or mine, key=born, default=None)
+    if d:
+        sess["delegation"] = sess["last_task"] = d["id"]
+
+
 def _followup(st, sess, msg):
     """A repeat turn of an executor on a message from the session that raised it (`hub send`, `hub session wake "…"`)
     continues that session's task: the result goes to it (hang analysis 2026-10-06: 13 of 17 such results were lost).
@@ -834,15 +962,13 @@ def _followup(st, sess, msg):
     if not sender or forms.is_core(msg) or sess.get("role") != "executor" or sess.get("raised_by") != sender:
         return
     mine = [d for d in done_for(st, sess["name"], sender, archived=True) if d["created"] <= msg["created"]]
-    named = [d for d in mine if d["id"] == msg.get("about")]
     # a task in work that holds its result for a wait (_bg_hold) ended its turn as a handed-in one does: a letter of its
     # setter then ("don't wait, restart it") is its next step too, and what that turn starts is the task's (the week's
     # fold: the restarted run's "passed" and the release's report reached nobody, the turn on the letter was no task's)
     held = [d for d in st["delegations"].values() if d["session"] == sess["name"] and d.get("for_session") == sender
-            and d.get("bg_held") and d["state"] == "working" and d["created"] <= msg["created"]]
-    d = named[0] if named else max(held or mine, key=born, default=None)
-    if d:
-        sess["delegation"] = sess["last_task"] = d["id"]
+            and d.get("bg_held") and d["state"] == "working" and d["created"] <= msg["created"]] if notices.run_delivery(st) else []
+    named = [d for d in mine + held if d["id"] == msg.get("about")]
+    return _bind_followup(st, sess, msg, named, held, mine)
 
 
 def nothing(text):
@@ -880,403 +1006,6 @@ def after_break(st, sess, ev, text, took):
     return True
 
 
-def _expect_answer(st, sess, msg, fresh):
-    """A session wrote to this one with a plain `hub send` (no task, not `--fyi`, not a core relay of a result): its
-    answer is `hub send` back. A session that answers in the turn's text is seen only by the owner's page; the asker
-    waits for nothing (the asker waited and re-asked later). The turn result then goes to the asker by the core
-    (on_result), as for a task, but only if the asker signalled that it waits (`hub waiting`, see _relay_result)."""
-    asker = _asker(st, sess, msg)
-    if asker is None:
-        return
-    waits = sess.setdefault("answer_to", []) if fresh else sess.get("answer_to")
-    if waits is not None and not any(w["to"] == asker for w in waits):
-        waits.append({"to": asker, "msg": msg["id"]})
-
-
-def _asker(st, sess, msg):
-    """The session whose plain `hub send` this message is (see _expect_answer), else None."""
-    f = forms.sender(msg)
-    if not f or f["kind"] != "session" or f["name"] == sess["name"] or msg.get("fyi") or msg.get("relay") \
-            or msg.get("delegation") or msg.get("task") or msg.get("schedule"):
-        return None
-    up = st["sessions"].get(f["name"]) or {}
-    if not up or up.get("kind") == "hub" or up.get("state") in ("removed", "closed", "failed"):
-        return None
-    return f["name"]
-
-
-def got_result(sess, who, text):
-    """Did `who` get this turn's result already: the session wrote to it in this turn itself (`hub send`), one message
-    not shorter than the result. A short line ("started, ten minutes"), or several of them, is not the result: the
-    result still goes (review of PR #429: such a line, then a notice inserted mid-turn, and the raiser never got the
-    long report). A message an older core recorded (in sent_in_turn, not in sent_chars: this core writes both together)
-    keeps the old rule: any message is it."""
-    if who not in (sess.get("sent_in_turn") or []):
-        return False
-    chars = sess.get("sent_chars") or {}
-    return who not in chars or chars[who] >= len((text or "").strip())
-
-
-def liaison_askers(st, sess):
-    """Whom the liaison's turn is to answer when it carries nothing out for them: the sessions behind the plain letters
-    the turn took — the one it began with and what it read together with it — and whoever wrote to it mid-turn
-    (answer_to), each once."""
-    from core import reducer
-    waits = [dict(w) for w in sess.get("answer_to") or []]
-    for mid in reducer._took(sess):
-        asker = _asker(st, sess, st["messages"].get(mid) or {})
-        if asker and not any(w["to"] == asker for w in waits):
-            waits.append({"to": asker, "msg": mid})
-    return waits
-
-
-def liaison_targets(st, sess, data):
-    """Those the liaison's turn answers with its result: the sessions that wrote to it and whose words it did not carry
-    out (busstate.unserved), whatever they said they wait for and however short the line — they cannot know the letter
-    did not go. Once per turn: a result without a turn of its own (`/clear`, a background job's end) is not another
-    answer, the turn's letters are still its head."""
-    text = (data.get("text") or "").strip()
-    if not text or not liaison.is_liaison(st, sess["name"]) \
-            or ("turn_relayed" in sess and sess["turn_relayed"] == (sess.get("turn_seq") or 0)):
-        return []
-    waits = liaison_askers(st, sess)
-    asked = busstate.unserved(st, sess, [w["to"] for w in waits])
-    return [w for w in waits if w["to"] in asked
-            and (st["sessions"].get(w["to"]) or {}).get("state", "removed") not in ("removed", "closed", "failed")]
-
-
-def relay_targets(st, sess, data):
-    """Whom the core relays this turn's text result to (pure; _relay_result sends it): those who wrote to the session
-    in this turn, were not answered by `hub send` and said they wait (`hub waiting`, still fresh: not written to
-    since). Not for a task's turn: its result is the reply. A report sent with a plain `hub send` is not a question.
-    The liaison's turn also answers those whose words it did not carry out (liaison_targets)."""
-    if sess.get("delegation") or sess.get("also_tasks") or data.get("is_error"):
-        return []
-    return taskabout.relay_targets(st, sess, data, _turn_answers)
-
-
-def _turn_answers(st, sess, data):
-    """Whom a turn's text answers, were it no task's (relay_targets; asked_back asks it of a task's turn)."""
-    text = (data.get("text") or "").strip()
-    told = liaison_targets(st, sess, data)
-    if len(text) < RELAY_MIN:
-        return told
-    return told + [w for w in _waiters(st, sess) if w not in told and not got_result(sess, w["to"], data.get("text"))]
-
-
-def _waiters(st, sess):
-    """Those who wrote to the session in this turn with a plain letter and say they wait (`hub waiting`, still fresh:
-    not written to since)."""
-    return [w for w in sess.get("answer_to") or [] if w["to"] != sess["name"]
-            and (wait := (st["sessions"].get(w["to"]) or {}).get("waiting")) and "stale" not in wait]
-
-
-def _relay_result(st, sess, ev, data, ctx, skip=()):
-    """The turn ended: the result goes to those relay_targets names (not to skip: they get it as a task's reply)."""
-    waits = [w for w in relay_targets(st, sess, data) if w["to"] not in skip]
-    if waits and liaison_targets(st, sess, data):
-        sess["turn_relayed"] = sess.get("turn_seq") or 0   # this turn has answered its letters (liaison_targets)
-    sess.pop("answer_to", None)
-    text = (data.get("text") or "").strip()
-    for w in waits:
-        ctx["new_message"](st, f"m{ev['seq']}x2", w["to"], text, ev["ts"],
-                           origin=forms.from_session(sess["name"], sess.get("kind") == "hub") + f", turn result on your {w['msg']}", relay=True,
-                           frm=forms.origin_from("session", sess["name"]))
-
-
-def on_result(st, ev, data, ctx):
-    sess = st["sessions"].get(ev.get("entity"))
-    if not sess:
-        return
-    mine = sess.get("delegation") or sess.get("also_tasks")
-    bg = [did for did in sess.pop("bg_also", [])
-          if did != sess.get("delegation") and did not in sess.get("also_tasks", [])]
-    if not mine:
-        # the turn was on other work (a letter, the owner's words) and took the end of a task's background (bg_also):
-        # the task gets the result as its reply, and whoever wrote and waits gets it as a relay, unless it is that
-        # task's setter and the reply has just reached it (not when the reply stays interim: a mini-hub's executors
-        # still work, its background still runs)
-        for did in bg:
-            _answered(st, sess, did, ev, data, ctx, aside=True)
-        _relay_result(st, sess, ev, data, ctx, skip={d["for_session"] for d in map(st["delegations"].get, bg)
-                                                     if d and d.get("replied_seq") == ev["seq"]})
-        sess.pop("delegation", None), sess.pop("also_tasks", None)
-        return
-    sess.pop("answer_to", None)   # the result is the reply to the task: it reaches the assigner (and the asker, if the same)
-    # the turn result is the reply to the turn's task, to urgent ones inserted mid-turn (`--now`) and to those whose
-    # background ended mid-turn
-    for did in [sess.pop("delegation", None)] + sess.pop("also_tasks", []):
-        _answered(st, sess, did, ev, data, ctx)
-    for did in bg:
-        _answered(st, sess, did, ev, data, ctx, aside=True)
-
-
-def _asked(sess, d, now, after=None):
-    """The task has an open card to the owner (its turn ended on a question); `after`: one asked later than that."""
-    return any(a.get("delegation") == d["id"] and (after is None or a["since"] > after)
-               for a in owner.open_asks(sess, now))
-
-
-def _takes_reply(sess, d, now):
-    """Can the task take a turn result as its reply? Not when it is closed (done) or the turn ended on a question
-    card: the delegation then waits for the owner, and his answer will attach the turn again."""
-    if not d or d["state"] not in ("working", "waiting-owner", "replied", "stopped", "archived", "spec"):
-        return False
-    return not (d["state"] == "waiting-owner" and _asked(sess, d, now))
-
-
-def reply_lands(sess, d, data, now):
-    """Will the turn result be recorded as the reply to task d, i.e. reach whoever set it (_answered)? The reducer asks
-    this before the result is applied, to see whether the assigner can tell the owner in the executor's stead. A result
-    held for its background (_bg_hold) reaches nobody yet; past the ceiling it is held no more, and a line the timer
-    already sent in this turn the assigner has (both as _bg_hold weighs them)."""
-    later = bool(d) and d["state"] in ("replied", "stopped", "archived")
-    held = (data.get("text") or "").strip() and not data.get("is_error") and bg_holds(sess, d, now) \
-        and not _past_ceiling(d, now) and not _released_in_turn(sess, d, data.get("text"))
-    return _takes_reply(sess, d, now) and not (later and nothing(data.get("text"))) and not held
-
-
-def _past_ceiling(d, now):
-    """Held for BG_HOLD_MAX from the first held line: a result is held no more, it goes out with the lines."""
-    first = d.get("bg_held")
-    return bool(first) and _held_at(first) + BG_HOLD_MAX <= now
-
-
-def _released_in_turn(sess, d, text):
-    """The running turn ends with a line the timer sent mid-turn (bg_released, past the ceiling): the setter has it."""
-    gone = d.get("bg_released") or {}
-    return gone.get("turn") == (sess.get("turn_seq") or 0) and (text or "").strip() in gone.get("lines", ())
-
-
-def _bg_own(sess, d, now):
-    """The session's background work its turns on this task started (sess["background"]: the reducer marks a job with
-    the task of the turn that started it): the wait the turn ended on. A server or a watch left from earlier work, a
-    job for another message, or one that has turned into a service (restart.service) is not: every result would wait
-    BG_HOLD for it."""
-    from core.restart import service
-    return [b for b in (sess.get("background") or {}).values() if b.get("task") == d["id"] and not service(b, now)]
-
-
-def _bg_holding(sess, d, now):
-    """The background a result of this session on task d waits for (_bg_hold): its own task in work or handed in and
-    going on (BG_HOLDING), not in spec mode (its card waits for the background itself, specmode.awaiting), with
-    background work of its own (_bg_own). For a handed-in task only a job started after its last reply went out: a wait
-    or a stand the assigner already knew of at that reply does not hold the answer to its next letter (it would wait
-    BG_HOLD); the end of such a job still brings its turn to the task (_woke)."""
-    if not d or d["state"] not in BG_HOLDING or d["session"] != sess["name"] \
-            or (d.get("spec") or {}).get("state") == "open":
-        return []
-    own = _bg_own(sess, d, now)
-    if d["state"] != "working":
-        own = [b for b in own if (b.get("since") or 0) > (d.get("answered_at") or 0)]
-    return own
-
-
-def bg_holds(sess, d, now):
-    """Is a result of this session on task d interim, held until its background ends (_bg_hold)?"""
-    return bool(_bg_holding(sess, d, now))
-
-
-def _held_lines(held, text=None):
-    """The held results of a task (bg_held) in order, then this text: each once, "—" and empty ones left out. The reply
-    after a hold carries what was held (journal 14.12: the full report was held, the wake turn said only "the report
-    above stands", and the report reached the assigner never). A hold from before "lines" has its one "reply"."""
-    held = held or {}
-    lines = [x for x in held.get("lines") or [held.get("reply") or ""] if x.strip() and x.strip() != "—"]
-    t = (text or "").strip()
-    if t and t != "—" and t not in (x.strip() for x in lines):
-        lines.append(text)
-    if len(lines) > HELD_LINES:
-        # the first one (what began the wait, often the report) and the latest ones; "[…]" in place of the middle
-        # (each is in the task's record)
-        real = [x for x in lines if x != HELD_MORE]
-        lines = [real[0], HELD_MORE] + real[1:][-(HELD_LINES - 2):]
-    return lines
-
-
-def _with_held(held, text):
-    """The reply after a hold: its held lines, then this text, a blank line apart; nothing held — the text as it is."""
-    return "\n\n".join(_held_lines(held, text)) or text or ""
-
-
-def _held_at(held):
-    """When the first of the held lines was held (bg_held; a hold from before held_at has only ts)."""
-    return held.get("held_at", held["ts"])
-
-
-def _bg_due(held):
-    """When the held lines (bg_held) go out with no turn to carry them (timeout): BG_HOLD after the latest clock start,
-    and no later than BG_HOLD_MAX after the first line, whatever runs."""
-    return min(held["ts"] + BG_HOLD, _held_at(held) + BG_HOLD_MAX)
-
-
-def gave_held(st, sess, to, text):
-    """The session wrote to `to` itself (`hub send`): the held lines of its tasks for `to` this message carries are
-    given — they go out no more (a report held for a wait, then sent by hand, arrived twice), the rest still go, whatever
-    the message's length (a long question in the same turn is not the report: got_result weighs only the turn's text)."""
-    t = (text or "").strip()
-    if not t or not to:
-        return
-    for d in st["delegations"].values():
-        held = d.get("bg_held")
-        if not held or d["session"] != sess.get("name") or d.get("for_session") != to:
-            continue
-        lines = _held_lines(held)
-        left = [x for x in lines if x == HELD_MORE or x.strip() not in t]
-        if left != lines:
-            left = left if any(x != HELD_MORE for x in left) else []
-            held["lines"], held["reply"] = left, "\n\n".join(left) or "—"
-
-
-def bg_waiting(st, name):
-    """A task of this session holds its result until its background ends (_bg_hold): the turn on that end is the
-    task's, so meanwhile the reducer neither asks for lessons (owed till after the hold) nor checks the CLAUDE.md size
-    at a turn's end — such a turn would take that end and its line would go out as the task's reply (journal 09.12)."""
-    return any(d.get("bg_held") and d["session"] == name and d["state"] in BG_HOLDING
-               for d in st["delegations"].values())
-
-
-def _answered(st, sess, did, ev, data, ctx, aside=False):
-    """aside: a task whose background ended in a turn on other work (bg_also). Only a text result is its reply: an
-    error or an empty result of that turn leaves the task as it was, and the task is not pinned to the session's next
-    turns (the next letter's result would go to its setter instead of the one who wrote). Nor for an open spec."""
-    d = st["delegations"].get(did) if did else None
-    if not _takes_reply(sess, d, ev["ts"]):
-        return
-    later = d["state"] in ("replied", "stopped", "archived")  # a continuation after a reply: an error is not a new STOPPED
-    # for an already handed-in task, "nothing to continue" in answer to the core's "continue" is not a second reply
-    # (roll-up 2026-10-16: the continuation came after the handover and went to the assigner)
-    text = "" if later and nothing(data.get("text")) else (data.get("text") or "").strip()
-    if aside and (data.get("is_error") or not text or (d.get("spec") or {}).get("state") == "open"):
-        return   # (an open spec's result is the spec's report: an answer to someone else's letter is not)
-    if data.get("is_error") or (later and not text):
-        return None if later else move(st, d, "_errored", ev, ctx)
-    if not text:
-        taskcarry.empty_result(st, sess, d["id"])
-        return
-    if later and sess.get("monitor_turn"):
-        # a monitor event: hold the last result until quiet (MONITOR_HOLD); if it wrote to the assigner itself, it
-        # already arrived
-        if d.get("for_session") and got_result(sess, d["for_session"], data.get("text")):
-            d.pop("held", None)
-        else:
-            d["held"] = {"reply": data.get("text") or "", "seq": ev["seq"], "ts": ev["ts"]}
-        return
-    # a continuation of a handed-in task waits for its own background too (journal 13.12: "waiting for the check and the
-    # night run", four times, each went to the assigner as the task's reply and woke it)
-    if d["session"] == sess["name"] and ((not later and _passed_on(st, sess, d, ev, data, ctx))
-                                         or _bg_hold(st, sess, d, ev, data, pin=not aside)):
-        return
-    d.pop("held", None)   # an ordinary result is newer than the held one: it goes out
-    # what it held for its background goes out with it, before it (journal 14.12: a held report behind "the report
-    # above stands" reached nobody); a "—" after a held report is the report
-    bg, said = d.pop("bg_held", None), data.get("text") or ""
-    # held: what goes if the setter has the turn's text already (move) — every line still held, the one equal to the
-    # turn's text too: one its own messages carried is gone (gave_held), so the setter does not have it
-    held = "\n\n".join(_held_lines(bg))
-    # the timer sent the held lines mid-turn (past the ceiling): this very turn ending with one of them is no new reply
-    # — not to the setter, not on the owner's page; what was held after the release still goes
-    echo = _released_in_turn(sess, d, said)
-    d.pop("bg_released", None)
-    if echo:
-        if not held.strip():
-            return
-        said = ""
-    first = _reply_out(st, d, _with_held(bg, said), ev, later)
-    move(st, d, "_followup" if later else "_answered", ev, ctx, first=first, said=said, held=held)
-
-
-def _reply_out(st, d, reply, ev, later):
-    """The task's reply is this (a turn's result with the lines held before it, or the held lines released by the
-    timer): into the record, with its quiet and reminder marks. True — it goes to the hub as the task's result, not as
-    a continuation (move: first). later: the task was handed in already."""
-    out = (reply or "").strip()
-    # the first turn said only "—" (the task went to replied silently): the real result that comes later is the
-    # task's result for the hub, not a continuation, otherwise nobody gets it to close the task. Only for the owner's
-    # task: a session that set the task gets the result itself, the hub is not told twice
-    first = later and d["state"] == "replied" and d["for"] and not d.get("answered_at") \
-        and (d.get("reply") or "").strip() == "—" and out != "—"
-    answer = later and out != "—" and answered_reminder(d, ev["ts"])
-    # the answer to the core's "open" reminder on the owner's task goes to the hub as the task's result, unless a
-    # session waits for it (`--for`): that one gets it itself
-    up = st["sessions"].get(d.get("for_session") or "") or {}
-    to_hub = bool(answer and d["for"]) and up.get("state") in (None, "removed", "closed", "failed")
-    d["reply"], d["replied_seq"] = reply, ev["seq"]
-    if out != "—":   # "—" is a quiet check result, not a new reply: it does not reset quiet
-        d["answered_at"] = d["quiet_mark"] = ev["ts"]
-        d["replies"] = d.get("replies", 0) + 1   # results the owner sees: the quote of his message goes on the first
-        if answer:
-            d["open_answered"] = True   # no second reminder: only the fact to the hub, if it falls silent (quiet)
-        else:   # a new reply: the countdown, reminder included, starts again
-            d.pop("open_answered", None), d.pop("open_read", None)
-    trail(st, d["id"], d["session"], RESULT + d["reply"])
-    return bool(first or to_hub)
-
-
-def _passed_on(st, sess, d, ev, data, ctx):
-    """A mini-hub delegated the task (its executors still work on it or wait in the queue): the turn result is interim,
-    into the task's record; the task stays in work, the hub gets no REPLIED. The assigning session gets one line
-    "delegated to X" (once per each new one); for the owner's task the result itself is shown to him on the page
-    (his "delegated"), nothing to the hub. When the list is empty, the next turn's result goes out as a reply, as
-    usual (spec "mini-hub", section 2.2)."""
-    busy = minihub.waiting_on(st, d)
-    if not busy:
-        return False
-    name = d["session"]
-    d["passed_seq"] = ev["seq"]   # the turn result is interim: not in "Done" and not in Telegram (reducer, telegram)
-    trail(st, d["id"], name, INTERIM + (data.get("text") or ""))
-    new = [n for n in busy if n not in (d.get("passed") or [])]
-    if not new:
-        return True
-    d["passed"] = sorted(set(d.get("passed") or []) | set(new))
-    line = PASSED.format(id=d["id"], name=name, names=", ".join(new))
-    up = st["sessions"].get(d.get("for_session") or "") or {}
-    if up and up.get("kind") != "hub":
-        if up["name"] not in (sess.get("sent_in_turn") or []):   # it wrote to it in this turn itself: it already knows
-            ctx["new_message"](st, f"m{ev['seq']}x1", up["name"], line, ev["ts"], origin=forms.ORIGIN_CORE,
-                               cause=forms.RESULT)
-    elif not d.get("for"):
-        ctx["notify"](ev, line, task=d["id"], cause=forms.RESULT)
-    return True
-
-
-def _bg_hold(st, sess, d, ev, data, pin=True):
-    """The session's own background work for the task still runs (bg_holds): the turn result is interim, into the task's
-    record; nobody is told, the task stays in work (a handed-in one stays replied). The turn Claude Code starts when the
-    background ends attaches the task again (on_turn) and its result is the reply (the continuation). The interim
-    results are held (bg_held): with no such turn they go out as the reply BG_HOLD after the first one, or after the
-    latest one that holds for a wait started anew, at most BG_HOLD_MAX after the first (_bg_due, timeout). An
-    interim report is a report: the 90-minute TIMEOUT counts from it, so a hold never ends in "worked longer than 90
-    minutes". pin: the task is the one the session works on now (last_task), not when the turn was on other work
-    (bg_also): a later turn of that work, on the end of its own job, is not the task's."""
-    own = _bg_holding(sess, d, ev["ts"])
-    first = d.get("bg_held")
-    # held_at: the first held line, never moved. Past BG_HOLD_MAX from it a result is held no more: it goes out with
-    # the lines (waits in a row ended in 3 h of silence). A line the timer sent in this turn is not held anew on the
-    # turn's next wait: the setter has it (_answered drops it), held it would go out again with the next release
-    if not own or _past_ceiling(d, ev["ts"]) or _released_in_turn(sess, d, data.get("text")):
-        return False
-    # bg: the waits it holds for — the turn on the end of one of them is the task's (on_turn). lines: every held result
-    # in order, reply: them joined — what goes out (the reply after the hold, or the release), none of them lost
-    # a line it gave the setter itself in this turn (`hub send`, got_result) is held no more: it has it
-    sent = bool(d.get("for_session")) and got_result(sess, d["for_session"], data.get("text"))
-    lines = _held_lines(first, None if sent else data.get("text"))
-    bg = sorted(b["id"] for b in own)
-    # ts: BG_HOLD counts from the first held result, and again from a result that holds only for waits started after
-    # the earlier ones ended (the run after a fix): none of them was left up (journal 10.12: "waiting for the run",
-    # "waiting for run #2", released mid-run by the timer, then the next "waiting…" went at once: three messages, not
-    # one). A wait still running from before keeps the clock: a stand left up is released BG_HOLD after its line.
-    # BG_HOLD_MAX from held_at the lines go out all the same (_bg_due)
-    anew = not first or not set(bg) & set(first.get("bg") or ())
-    d["bg_held"] = {"reply": "\n\n".join(lines) or "—", "lines": lines, "seq": ev["seq"],
-                    "ts": ev["ts"] if anew else first["ts"], "bg": bg,
-                    "held_at": _held_at(first) if first else ev["ts"]}
-    d["passed_seq"] = ev["seq"]   # interim: not in "Done" and not in Telegram, like a mini-hub's (reducer)
-    d["deadline"] = max(d["deadline"], ev["ts"] + TIMEOUT_SECONDS)
-    if pin:
-        sess["last_task"] = d["id"]
-    trail(st, d["id"], d["session"], INTERIM_BG + (data.get("text") or ""))
-    return True
 
 
 SPEC_READY = T("core.delegations.spec_ready",
@@ -1533,7 +1262,9 @@ def quiet(st, d, queued=None, now=None, kids=None, nudged_at=None):
         last = (last_nudged(st) if nudged_at is None else nudged_at).get(d["session"], 0)
         if last > nudged:   # a reminder on another task of the session (its own is older than mark)
             due = max(due, last + POKE_GAP)
-        return due, 0, idle, mark
+        # A page-confirmed reply with review material calls for the setter's
+        # check, not another request to the author to repeat the answer.
+        return due, int(ownerreview.seen(st, d)), idle, mark
     # after the reminder, or after its answer and what came later (a wait): only the fact is left
     top = max(nudged, mark)
     idle = max(top, sess.get("since") or 0, back)
@@ -1635,6 +1366,16 @@ def nudge(st, d, ev, ctx):
     trail(st, d["id"], BY_CORE, NUDGE_TRAIL.format(n=n))
 
 
+def _expire_hold(st, ev, ctx, d, held):
+    d.pop("held")
+    if d["state"] in ("replied", "stopped"):   # if closed, the held one is stale
+        d["reply"], d["replied_seq"] = held["reply"], held["seq"]
+        if d["reply"].strip() != "—":
+            _mark_answer(d, held["ts"])   # a fresh result restarts the quiet countdown, like an ordinary reply
+        trail(st, d["id"], d["session"], RESULT + d["reply"])
+        move(st, d, "_followup", ev, ctx)
+
+
 def timeout(st, ev, ctx):
     """A delegation's deadline (timer.fired for a task): a ladder step if it is due, otherwise 90 minutes without a
     result, TIMEOUT to the hub."""
@@ -1649,6 +1390,13 @@ def timeout(st, ev, ctx):
         # (a turn on other work that took the end of its background, bg_also, is not on it: its result may be no text,
         # which leaves the task as it was, so the held line goes out now and that turn's text, if any, follows it)
         on_it = sess.get("state") in ("busy", "dialog") and d["id"] in (sess.get("delegation"), *sess.get("also_tasks", []))
+        if not notices.run_delivery(st):
+            d.pop("bg_held")
+            if not on_it:
+                # The earlier timer released the original result under its own sequence.
+                _reply_out(st, d, bg["reply"], {**ev, "seq": bg["seq"]}, False)
+                move(st, d, "_answered", ev, ctx)
+            return
         if on_it and ev["ts"] < _held_at(bg) + BG_HOLD_MAX:
             # a turn on it is running (its background has just ended): that turn's result is the reply and carries the
             # held lines (_answered); a turn that ends with no text leaves them to go out BG_HOLD from now. Past
@@ -1672,13 +1420,7 @@ def timeout(st, ev, ctx):
         return
     held = d.get("held")
     if held and held["ts"] + MONITOR_HOLD <= ev["ts"]:
-        d.pop("held")
-        if d["state"] in ("replied", "stopped"):   # if closed, the held one is stale
-            d["reply"], d["replied_seq"] = held["reply"], held["seq"]
-            if d["reply"].strip() != "—":
-                _mark_answer(d, held["ts"])   # a fresh result restarts the quiet countdown, like an ordinary reply
-            trail(st, d["id"], d["session"], RESULT + d["reply"])
-            move(st, d, "_followup", ev, ctx)
+        _expire_hold(st, ev, ctx, d, held)
         return
     at = nudge_at(st, d, now=ev["ts"])
     if at is not None and at <= ev["ts"]:
@@ -1693,10 +1435,39 @@ def timeout(st, ev, ctx):
         move(st, d, "_timeout", ev, ctx)
 
 
+def _check_report_number(st, d, receipt):
+    if d["state"] != "replied" or type(receipt) is not int or receipt != d.get("replied_seq") or receipt != d.get("report_seq") \
+            or not d.get("attempt_seq") or receipt <= d["attempt_seq"] or d.get("bg_held") or d.get("held") \
+            or (d.get("reply") or "").strip() in ("", "—") \
+            or hubrun.waiting(st, st["sessions"][d["session"]], d):
+        raise Rejected("success requires the current attempt's complete report")
+
+
+def _check_acceptance(st, d, data):
+    if "flow_id" in d or "flow" in d:
+        if not taskflow.current(st, d) or d["flow"]["verify"] and (
+                not taskflow.exclusive(st, d) or not taskflow.verified(st, d, data.get("proof"))):
+            raise Rejected("missing, stale or unverified task outputs")
+
+
 def done(st, ev, ctx):
     d = st["delegations"].get(ev.get("entity"))
     if not d:
         raise Rejected("no such delegation")
+    data = ev["data"]
+    if "success" in data and notices.dependencies(st):
+        sender, receipt = data.get("sender"), data["success"]
+        if not tools.from_owner(data) and not (data.get("channel") == "session" and sender
+                and sender == d.get("by") == d.get("for_session") and sender != d["session"]
+                and d.get("setter_sid") and (st["sessions"].get(sender) or {}).get("session_id") == d["setter_sid"]):
+            raise Rejected("only the independent setter or the owner can confirm success")
+        _check_report_number(st, d, receipt)
+        _check_acceptance(st, d, data)
+        d["success_seq"] = receipt
+        if taskflow.can_finish(st, d, ev):
+            d["finish_seq"] = ev["seq"]
+    elif notices.dependencies(st):
+        d.pop("success_seq", None)
     move(st, d, "delegation.done", ev, ctx)
     who = ev["data"].get("sender") if ev["data"].get("channel") == "session" else BY_OWNER
     trail(st, d["id"], BY_CORE, CLOSED.format(who=who))
@@ -1756,7 +1527,7 @@ def open_task(st, name):
     if d.get("trimmed"):   # brought back from the archive: the core's record holds the beginning of the task text
         context = "\n".join(x for x in (context, TRIMMED.format(did=d["id"])) if x)
     return d["id"], task_text(d["words"], d["for"], context or None, d.get("for_session"), d.get("by"), d["id"],
-                              minihub.boss(st, st["sessions"].get(name)), lang_word(st))
+                              minihub.boss(st, st["sessions"].get(name)), lang_word(st), contract=_contract(st, d))
 
 
 def archivable(st, before):

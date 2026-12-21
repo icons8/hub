@@ -473,15 +473,7 @@ IDLE = ("Do not end an answer with a standing \"Queue:\" list: not one copied fr
         "an open backlog is your shortfall. Gates — prod, money, clients, the irreversible, repo — only on the "
         "owner's \"yes\", a reversible step lifts none; launch the rest.")
 
-# for sessions that hand work off (not executors, nor the liaison: no executors of their own), on Claude and Codex
-# alike (owner decision 2026-11-18): a hub on Codex ran three reviews the owner asked for as Codex subagents after its
-# `hub task run --model` was refused; they are not in the session list, and the owner took the work for stopped.
-# evals/prompts/helpers-rule.json
-HELPERS = ("Work you hand off — one whose result the owner or whoever set it waits for (a task, an investigation, an "
-           "edit, a review) — goes to the hub's executors (`hub task run`): the owner sees them in the session list. "
-           "Your own helper agents (the Agent tool, Codex subagents) are for support work inside your turn — a search, "
-           "reading, a parallel check — and you gather what they found yourself in the same turn. A refused `hub task "
-           "run` is fixed as the refusal says, or reported to whoever set the task; its work does not move to helpers.")
+from hosts.taskprompt import HELPERS, helpers
 
 # for all sessions (2026-10-14): findings along the way used to get lost if mentioned in passing.
 # 2026-12-02: harmless findings became cards and tasks for people; weigh them by the real harm first.
@@ -1118,7 +1110,7 @@ class StreamHost(Trees):
     # --- actions ---------------------------------------------------------------------------------------------
     def command(self, name, session_id, resume=False, mode=None, agent_file=None, agents=(),
                 executor_of=None, cwd=None, lang=None, minihub=False, uncommitted=None, bus=None, liaison=False,
-                spec=None, spec_boss=False, lost=False):
+                spec=None, spec_boss=False, lost=False, gist=GIST):
         """claude's command line. agent_file is the agent's own CLAUDE.md; agents are the agents in the hub (for the system
         instructions); cwd is the session folder (the repo backbone goes into the system instructions); uncommitted is the uncommitted
         in the mini-hub folder (the daemon: top, lines, shared: core/daemon.uncommitted)."""
@@ -1137,14 +1129,14 @@ class StreamHost(Trees):
             named.insert(named.index(("first_action", FIRST_ACTION)) + 1, ("ask_what", ASK_WHAT))
         if not bus and not executor_of and not liaison:   # an executor and the liaison have no queue to walk through
             named.append(("idle", IDLE))
-            named.append(("helpers", HELPERS))   # nor executors of their own to hand work to
+            named.append(("helpers", helpers(self)))   # nor executors of their own to hand work to
         named.append(("findings", FINDINGS))
         if not liaison:   # the liaison reads other hubs' words: the book is closed to it (bin/hub not_for_liaison)
             named.append(("contacts", CONTACTS))
         if not liaison and self.secrets_kept():   # the liaison reads other hubs' words: no secrets for it
             named.append(("secrets", SECRETS))
         named.append(("edits", EDITS))
-        named.append(("gist", GIST))
+        named.append(("gist", gist))
         if not liaison:   # the liaison reports in one line and has no send-file (core/liaison.PROFILE, COMMANDS)
             named.append(("found", FOUND))
         if not bus:   # a mini-hub's executor asks the owner nothing (core/minihub.BUS_NOTE): the part is not for it

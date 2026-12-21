@@ -8,11 +8,48 @@ import { pathToFileURL } from "node:url";
 
 const DIR = path.join(import.meta.dirname, "..", "..", "modules", "web", "static", "clean");
 const { AGO, agoText, flat, sessionFor, detailOf, liveLine, lastAt, byRecent } = await import(pathToFileURL(path.join(DIR, "rows.js")).href);
+const { pairLine } = await import(pathToFileURL(path.join(DIR, "../js/rowpreview.js")).href);
 const css = fs.readFileSync(path.join(DIR, "clean.css"), "utf8").replace(/\r\n/g, "\n");   // a Windows checkout: CRLF
 const js = fs.readFileSync(path.join(DIR, "clean.js"), "utf8").replace(/\r\n/g, "\n");
 const NOW = 1_800_000_000;
 // the page's words come from the catalogs (web.clean.ago_*); here another language's, to see they are the ones used
 const WORDS = { now: "jetzt", m: (n) => `${n} Min.`, h: (n) => `${n} Std.`, d: (n) => `${n} T.` };
+
+test("the Classic and Clean previews keep live state and unrelated owner replies", () => {
+  const gist = { pair: true, text: "Report ready. Release blocked.", ts: NOW };
+  const s = { state: "idle", since: NOW, unread: true, owner_reply: 10, seen: 9, owner_out: 12,
+    reply_head: "Review the other task.", out_head: "The worker started.", gist };
+  const clean = (row) => detailOf(row, NOW, WORDS, liveLine(row, "Live status")).prev;
+  assert.equal(pairLine(s, true, NOW), s.reply_head);
+  assert.equal(clean(s), s.reply_head);
+  const current = { ...s, gist: { ...gist, follows: 10 } };
+  assert.equal(pairLine(current, true, NOW), gist.text);
+  assert.equal(clean(current), gist.text);
+  assert.equal(pairLine({ ...s, gist: undefined }, true, NOW), null);
+  assert.equal(pairLine({ ...s, gist: { text: "Ordinary gist." } }, true, NOW), null);
+  for (const live of [
+    { state: "asleep", stopped: { by: "owner", ts: NOW } }, { mcp_wait: { until: 4_000_000_000 } },
+    { state: "busy" }, { state: "dialog" }, { waiting: { text: "Approval" } }, { pending: [{ id: "q2" }] },
+    { background: [{ kind: "run" }] }, { compacting: true }, { terminal: true }, { attention: { ask: "Decide" } },
+  ]) {
+    const row = { ...current, ...live };
+    assert.equal(pairLine(row, true, NOW), "");
+    assert.equal(clean(row), "Live status");
+  }
+});
+
+test("the verified pair line survives a stale result head, including the last restriction", () => {
+  const text = "確認しました。".repeat(26) + "No release.";
+  const s = { state: "idle", since: NOW, out_head: "Waiting for assignment.", gist: { text, pair: true } };
+  assert.equal(detailOf(s, NOW, WORDS).prev, text);
+  assert.equal(detailOf(s, NOW, WORDS, "Choose.").prev, "Choose.");
+  assert.equal(detailOf({ ...s, unread: true, owner_reply: 4, owner_out: 5, reply_head: "Earlier reply." }, NOW, WORDS).prev, "Earlier reply.");
+  const updated = { ...s, unread: true, owner_reply: 4, owner_out: 5, reply_head: "Still waiting.", gist: { ...s.gist, follows: 4 } };
+  assert.equal(detailOf(updated, NOW, WORDS).prev, text);
+  assert.equal(detailOf({ ...updated, owner_reply: 3 }, NOW, WORDS).prev, "Still waiting.");
+  assert.equal(detailOf(updated, NOW, WORDS, "Choose.").prev, "Choose.");
+  assert.equal(detailOf({ ...s, gist: { text } }, NOW, WORDS).prev, s.out_head);
+});
 
 test("the preview is flat text: markup, images, list marks and line breaks are gone, one line, no trailing ellipsis", () => {
   assert.equal(flat("Done. **Board 81:35** is `outdated` — see [the doc](file:///a/b.md)."), "Done. Board 81:35 is outdated — see the doc.");

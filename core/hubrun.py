@@ -9,7 +9,7 @@ tick) and platforms/runwrap.py (the wrapper, which holds the deadline without th
 
 Events: run.requested (a session, entity = the session), run.stop_requested (entity = the run), core.run_started and
 core.run_ended (the core only: a mailbox fact cannot forge the end of someone's run)."""
-from core import coretext, forms, redact
+from core import coretext, forms, notices, passive, redact
 from core.coretext import T
 from core.machines import RUN, decide
 from core.tools import Rejected
@@ -110,6 +110,63 @@ def live_of(st, name):
                   key=lambda r: r["ts"])
 
 
+def attempt(d):
+    """A fresh turn reading its own command's outcome continues the attempt which started it."""
+    return d.get("run_attempt") or d.get("attempt_seq")
+
+
+def waiting(st, sess, d):
+    """Until actual reading, including the gap between a host write and the turn taking the result."""
+    if not st or not notices.dependencies(st) or not st.get("hub_runs"):
+        return []
+    out = []
+    for r in st["hub_runs"].values():
+        if not r.get("run_attempt") or r["session"] != sess["name"] or r.get("worker_sid") != sess.get("session_id") \
+                or r.get("task") != d["id"] or r["run_attempt"] != attempt(d):
+            continue
+        m = st["messages"].get(r.get("outcome")) or {}
+        if r["state"] in LIVE or m and not m.get("read_seq") and m["state"] != "failed":
+            out.append(r)
+    return out
+
+
+def _validate_task_binding(sess, msg, run, did):
+    if run and (run.get("session") != sess["name"] or run.get("task") != did
+                or run.get("worker_sid") != sess["session_id"] or run.get("run_attempt") != msg["run_attempt"]):
+        return None
+    return did
+
+
+def bound_task(st, sess, msg):
+    """Prove the requesting attempt before restoring a missing label or continuing a held task."""
+    if msg.get("late_run"):
+        return None
+    run = runs(st).get(msg.get("hub_run"))
+    did = msg.get("for_delegation")
+    if not did and run and run.get("for_delegation") == sess.get("delegation"):
+        did = run.get("for_delegation")
+    d = st["delegations"].get(did) or {}
+    if not (did and sess.get("session_id") and sess["session_id"] == msg.get("worker_sid")
+            and sess.get("name") == msg.get("session") == d.get("session") and d.get("state") in ("working", "replied")
+            and msg.get("run_attempt") and attempt(d) == msg["run_attempt"]):
+        return None
+    # A pruned command can still have a labelled, unread outcome.
+    return _validate_task_binding(sess, msg, run, did)
+
+
+def refresh(st, msg):
+    """Revalidate both after completion and when a queued result is finally read."""
+    if not msg.get("run_attempt") or not notices.dependencies(st) or msg.get("late_run"):
+        return
+    if did := bound_task(st, st["sessions"].get(msg["session"]) or {}, msg):
+        msg["for_delegation"] = did
+        return
+    did = msg.pop("for_delegation", None) or (runs(st).get(msg["hub_run"]) or {}).get("task")
+    msg["notice"]["parent"] = None
+    msg["late_run"] = True
+    coretext.prepend(msg, f"Earlier attempt #{msg['run_attempt']} of {did}, for information only.\n")
+
+
 def checker(st, run, data):
     def check(guard):
         if guard == "may_run":
@@ -202,13 +259,24 @@ def apply(st, ev, data, ctx):
 def _save(st, run, data, ev, ctx):
     command, cwd, until = _valid(data, ev["ts"])
     sess = st["sessions"][run["session"]]
-    # a handed job's run is no turn of anyone's: neither the gone writer's last chain nor the target's
-    own = not run.get("to")
+    if run.get("to"):
+        _hand_to(st, run, run["to"])
+    # A clock command can overlap a private assignment. Its future reader gets
+    # only the job's outcome, never the running task's chain, log or attempt.
+    own = not run.get("to") and not (run.get("job") and notices.dependencies(st))
     run.update(command=command, cwd=cwd, until_at=until, ts=ev["ts"], **(ctx["chain"](sess) if own else {}))
-    if own and sess.get("state") == "busy" and sess.get("turn_seq"):
+    if own and notices.run_delivery(st) and sess.get("state") == "busy" and sess.get("turn_seq"):
         # the turn that started it and that turn's task: its outcome may go into it while both hold (_ended)
         run.update(turn=sess["turn_seq"], **({"task": sess["delegation"]} if sess.get("delegation") else {}))
+        _bind_attempt(st, run, sess)
     st.setdefault("hub_runs", {})[run["id"]] = run
+
+
+def _bind_attempt(st, run, sess):
+    d = st["delegations"].get(run.get("task")) or {}
+    if notices.dependencies(st) and d.get("session") == run["session"] and d.get("attempt_seq") == run["turn"] \
+            and d["state"] in ("working", "replied") and sess.get("session_id"):
+        run.update(worker_sid=sess["session_id"], run_attempt=attempt(d))
 
 
 def _who(st, data):
@@ -217,20 +285,55 @@ def _who(st, data):
     return "owner" if data.get("owner") is True else str(data.get("sender") or "?")
 
 
+def _hand_to(st, run, to):
+    run["to"] = to
+    if passive.enabled(st):
+        run["reader_sid"] = st["sessions"][to].get("session_id")
+
+
+def _handed_result(st, ev, run, data, sess):
+    if run.get("reader_sid") and run["reader_sid"] != sess.get("session_id"):
+        run["undelivered"] = "schedule reader replaced"
+        return
+    status = data.get("reason") or "lost"
+    if status == "exit":
+        status = f"exit {data.get('code')}"
+    passive.keep(st, sess["name"], ev, f"schedule {run['job']} / {run['id']} ended ({status})")
+
+
 def _ended(st, ev, run, data, ctx):
     for k in ("code", "reason", "by", "took", "tail", "log", "error", "leftover"):
         if data.get(k) is not None:
             run[k] = data[k]
     run["ended_at"] = ev["ts"]
     sess = st["sessions"].get(reader(run))
-    if sess is not None and sess["state"] not in GONE and not run.get("quiet"):
+    bound = notices.dependencies(st) and run.get("run_attempt")
+    if bound and (not sess or sess.get("session_id") != run["worker_sid"] or sess["state"] in GONE or run.get("quiet")):
+        from core import delegations
+        run["undelivered"] = "requesting session gone or replaced"
+        delegations.trail(st, run["task"], delegations.BY_CORE,
+                          f"{run['id']} result #{ev['seq']} ({run.get('reason') or 'lost'}), attempt #{bound}: {run['undelivered']}")
+    elif sess is not None and sess["state"] not in GONE and not run.get("quiet"):
+        _deliver(st, ev, run, data, sess, ctx, bound)
+    _prune(st, run["session"])
+
+
+def _deliver(st, ev, run, data, sess, ctx, bound):
+    if run.get("job") and reader(run) != run["session"] and passive.enabled(st):
+        _handed_result(st, ev, run, data, sess)
+    else:
         # hub_run: which run it is the outcome of — a compaction's end puts a held one into its turn, an executor's stop
         # passes them on to its raiser in one note (reducer._runs_into_turn, _stopped_runs)
         msg = ctx["new_message"](st, f"m{ev['seq']}", reader(run), outcome(run, data, ev["ts"]), ev["ts"],
-                                 origin=forms.ORIGIN_CORE, cause=forms.RUN, hub_run=run["id"], **_chain_now(st, run))
-        if msg and ctx.get("insert"):
+                                 origin=forms.ORIGIN_CORE, cause=forms.RUN, hub_run=run["id"], **_chain_now(st, run),
+                                 notice={"kind": "core.run_ended", "id": run["id"], "turn": run.get("turn", run.get("requested_in")),
+                                         "parent": run.get("for_delegation")})
+        if bound and msg:
+            run["outcome"] = msg["id"]
+            msg.update(worker_sid=run["worker_sid"], run_attempt=bound, for_delegation=run["task"])
+            refresh(st, msg)
+        if msg and notices.run_delivery(st) and ctx.get("insert"):
             ctx["insert"](msg, run)
-    _prune(st, run["session"])
 
 
 def _chain_now(st, run):
@@ -289,12 +392,13 @@ def follow(st, ev):
         if run["state"] not in ("queued", "running"):
             continue
         sess = st["sessions"].get(reader(run))   # a handed job's run: its target (its writer is gone from the start)
-        if sess is None or sess["state"] in GONE:
-            to = _next_reader(st, run, sess)
+        bound = notices.dependencies(st) and run.get("worker_sid")
+        if sess is None or sess["state"] in GONE or (bound and sess.get("session_id") != bound):
+            to = None if bound else _next_reader(st, run, sess)
             if to:
                 for k in ("root", "re", "for_delegation", "turn", "task"):   # no turn of the new reader's (_save)
                     run.pop(k, None)
-                run["to"] = to
+                _hand_to(st, run, to)
                 continue
             run.update(state="stopping", since=ev["ts"], stop_by="core", quiet=True)
 

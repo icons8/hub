@@ -60,6 +60,33 @@ catalog server (`mcp`) with the same name, a name that matches nothing and an en
 alone. It does nothing with `"connectors": true`: then the core passes no `--strict-mcp-config`, and Claude Code
 starts the plugin's own servers itself.
 
+## Task coordination (Plugin API 1.50)
+
+Set the top-level `"coordination_efficiency": true` in `hub.json` and restart the hub. Only the JSON boolean
+`true` enables the protocol. Settle pending Git checks and dependent tasks before removing the key and restarting.
+Older clients can read the usual messages and full task reports. A client should check the current core's
+capabilities before sending a conditional answer, attaching a dependency or accepting a numbered report.
+The [task protocol](docs/coordination/README.md) includes the version dependencies, examples and rollback steps.
+
+The existing session `gist` in `GET /api/snapshot` may carry two optional fields. `pair: true` marks a short
+presentation from a validated response or the core's task status. Display its complete `text`. A positive
+`follows` names the earlier owner reply this status continues. Only an exact match to `owner_reply` can
+replace a different unread reply in the list. Keep a live stop, question, wait or busy caption. When both
+fields are absent, use the existing preview rules. Neither field grants access to a private report.
+
+The journal gains optional task-mail and record evidence on `message.received`, `host.done` and `turn.started`,
+an exact report number on `delegation.done` and a separate `delegation.reviewed` for reviewed owner reports.
+`task.run_after`, `task.flow_requested` and `task.output` carry the prerequisite attempts, typed declarations
+and selected results. Observe `core.after_held`, `core.task_checked`, `core.late_result` and `executor.merged`
+as core facts. Do not write them from a plugin. `executor.unmerged` can carry a fingerprint. Codex result
+and usage facts can carry per-turn counts, source identifiers and optional evidence for a summary. Treat missing
+or partial counts as unknown. Do not add a per-turn breakdown to the same event's total.
+
+Module API 2.11 has no new hook or right. Existing `task.admit` checks, owner approval and access restrictions
+apply to a dependent request when it becomes eligible. The option selects no model or external recipient.
+The configured provider can receive more context in an individual request. Put only shareable information in
+`--record`, task notes and typed results. The `hub usage` view is local to the owner's terminal.
+
 ## Core extension: your own process next to the hub
 
 ```json

@@ -606,6 +606,12 @@ def cited_task(msg):
     return None
 
 
+def _clear_hold(req, lead):
+    if req:
+        req["lead"] = lead
+        req.pop("held_until", None)
+
+
 def apply(st, ev, data, ctx=None):
     from core import identity, owner
     kind, ts = ev["type"], ev["ts"]
@@ -682,7 +688,8 @@ def apply(st, ev, data, ctx=None):
         # the hub attaches, so tell it (30.09: the request sat in the journal, the hub did not learn about it)
         if ctx and sess.get("kind") != "hub":
             how = ASK_GRANT.format(name=name, tool=tool) if info is not None else ASK_UNKNOWN
-            ctx["notify"](ev, ASKS_TOOL.format(name=name, tool=tool, why=data.get("why") or ASK_NO_WHY, how=how))
+            ctx["notify"](ev, ASKS_TOOL.format(name=name, tool=tool, why=data.get("why") or ASK_NO_WHY, how=how),
+                          notice={"kind": kind, "name": name, "tool": tool})
         return
     if kind == "tools.granted":
         if info is None and tool not in sess["tools"]:   # granted before a catalog change: only close the request (below)
@@ -713,9 +720,7 @@ def apply(st, ev, data, ctx=None):
         if info.get("risk") and not from_owner(data):
             lead = from_lead(st, sess, tool, data.get("sender"))
         if lead:   # its lead holds it (owner 2026-12-09): no card and no --for — the owner said yes to the lead
-            if req:
-                req["lead"] = lead
-                req.pop("held_until", None)
+            _clear_hold(req, lead)
         elif info.get("risk") and not from_owner(data) and data.get("for"):
             words = owner_word(st, data, ts, cards=True, trainer=True, deputy=kind)
             deputy_may(words, info, tool)
@@ -780,9 +785,12 @@ def apply(st, ev, data, ctx=None):
         if not req or req["state"] != "needs-owner":
             raise Rejected("nothing waits for the owner")
         shown_now(st, sess, tool, data, req)
+        # The decision already has a history row in the recipient's session. Its own
+        # continuation and grants passed to its executors do not require a hub turn.
+        tell_hub = ctx and not st.get("notice_delivery")
         if tool in sess["tools"]:   # already has it: close the request, no second copy or re-bring-up (sleeping too)
             _close_had(req, ev)
-            if ctx:
+            if tell_hub:
                 ctx["notify"](ev, APPROVED_HAD.format(tool=tool, name=name))
             return
         if not live and not asleep:
@@ -790,9 +798,9 @@ def apply(st, ev, data, ctx=None):
         _grant(sess, req, tool, ts, st)
         pass_down(st, sess, tool, ev, ctx)
         if not live:
-            _granted_asleep(sess, req, tool, ev, name, ctx)
+            _granted_asleep(sess, req, tool, ev, name, ctx, fyi=bool(st.get("notice_delivery")))
             return
-        if ctx:
+        if tell_hub:
             ctx["notify"](ev, APPROVED.format(tool=tool, name=name))
         return
     if kind == "tools.denied":
@@ -910,7 +918,7 @@ def _grant(sess, req, tool, ts, st=None, wake=True):
         req["state"], req["since"] = "granted", ts
 
 
-def _granted_asleep(sess, req, tool, ev, name, ctx):
+def _granted_asleep(sess, req, tool, ev, name, ctx, fyi=False):
     """Granted to a session that is not up: the spawn at bring-up takes the whole set, so a re-bring-up and "attached,
     continue" are not needed (the session is told about the grant by an "FYI" note, reducer). new_tools is dropped
     whole: the bring-up (spawn_action) does not read it, and the leftover would show up at someone else's re-bring-up
@@ -919,7 +927,7 @@ def _granted_asleep(sess, req, tool, ev, name, ctx):
     sess.pop("new_tools", None)
     req["asleep_decided"] = ev["seq"]
     if ctx:
-        ctx["notify"](ev, APPROVED_ASLEEP.format(tool=tool, name=name))
+        ctx["notify"](ev, APPROVED_ASLEEP.format(tool=tool, name=name), fyi=fyi)
 
 
 # the core's lines to the hub about tools (core/coretext.py)

@@ -718,12 +718,12 @@ def _ran(st, job, data, ev, ctx):
     long failing command was never heard of. A failure is told once (core/schedran.py)."""
     slot = data.get("slot")
     if not job.get("command") or slot not in (job.get("run_slot"), job.get("started_slot")) or slot is None \
-            or job.get("ran_slot") == slot:
+            or slot in (job.get("ran_slot"), job.get("late_unknown_slot")):
         raise Rejected(RUN_UNEXPECTED)
+    data = schedran.outcome(st, job, ev, data, ctx)
+    if data is None:
+        return
     unknown = data.get("exit") == "unknown"
-    if unknown and job.get("restart_slot") == slot:   # the command restarted the hub and the clock with it
-        data = {"slot": slot, "exit": 0}
-        unknown = False
     job["ran_slot"], job["last_exit"], job["last_took"] = slot, data.get("exit"), data.get("took")
     # a milestone that told the owner nothing in this run; an outlived run's notice was recorded against the newer slot
     # (milestone: note_slot is the run_slot of its time) — that run was not silent

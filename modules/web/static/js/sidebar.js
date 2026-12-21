@@ -13,6 +13,7 @@ import { clearSessionQuery, extNavs, ordered, searchHeld, sessionQuery, slotNode
   from "./ext.js";
 import { claim, mergeInto, placeOf, putBack, stand } from "./reconcile.js";
 import { starCard } from "./starcard.js";
+import { brief, headCut, pairLine, plain } from "./rowpreview.js";
 import { onWaits, waitsShown } from "./tabs.js";
 import { isOpen, setOpen, foldDefault } from "./fold.js";
 import { matcher, setKeyboards } from "./names.js";
@@ -409,27 +410,7 @@ function readAll(rows, forks) {
   renderList();
 }
 
-// the second line in "Now" is what is needed from you: the question itself; what is new — the start of the result
-// (core: out_head) without markup. null — the row caption as in "All" (what it is working on, "waiting: …", the
-// terminal window, the watchdog's guess)
-// (a link cut by the core in the middle of the address is shown as text too; heading and quote only at the start, "3 > 2" is left alone)
-const plain = (t) => t.replace(/\[([^\]]*)\]\([^)]*(\)|…$)/g, (_, x, end) => (end === "…" ? x + "…" : x)).replace(/\*\*(\S(?:.*?\S)?)\*\*/g, "$1")
-  .replace(/`/g, "").replace(/^\s*(#{1,6}|>)\s+/, "").replace(/\s+/g, " ").trim();
-// the gist is a line the session writes about itself (state the essence itself, within 160 characters): the first line
-// of its long reply to you, or `hub gist`. The core serves it only while it concerns the latest reply to you; for a
-// question it is the question itself; for a running turn — the gist stated in it (ts). With no fresh one, a fallback:
-// the first sentence of the text, or, if it is longer, cut at a word
-const GIST = 160;
 const gistAfter = (s, ts) => (s.gist && ts != null && s.gist.ts >= ts ? s.gist.text : null);
-// trimmed — a beginning cut by the core (out_head at the limit length, "…" at the end): then the first sentence, even if the text is shorter than the limit
-const headCut = (s) => s.out_head.length >= GIST && s.out_head.endsWith("…");
-function brief(t, trimmed = false) {
-  const first = t.match(/^.{20,}?[.!?…](?=\s|$)/)?.[0];
-  if (t.length <= GIST) return trimmed && first && first !== t ? first : t;
-  if (first && first.length <= GIST) return first;
-  const cut = t.slice(0, GIST - 1), sp = cut.lastIndexOf(" ");
-  return (sp > GIST / 2 ? cut.slice(0, sp) : cut).replace(/[\s,;:—–…-]+$/, "") + "…";
-}
 function leadLine(s) {
   const q = (s.pending || [])[0];
   if (q) return q.tool === "AskUserQuestion" ? brief(plain((((q.input || {}).questions || [])[0] || {}).question || t("web.sidebar.lead_question")))
@@ -440,7 +421,10 @@ function leadLine(s) {
   if (s.attention && (s.attention.ask || s.attention.text)) return brief(plain(s.attention.ask || `…${s.attention.text.slice(-80)}`));   // "reply?": the action itself
   // an answer to you that a later result sent on its own displaced: the answer's own start (reply_head; an older core
   // has none — the last result, as before)
-  if ((wasNew.get(s.name) === "new" || answered(s)) && s.reply_head && s.owner_reply !== s.owner_out) return brief(plain(s.reply_head));
+  const unread = wasNew.get(s.name) === "new" || answered(s);
+  const pair = pairLine(s, unread);
+  if (pair !== null) return pair;
+  if (unread && s.reply_head && s.owner_reply !== s.owner_out) return brief(plain(s.reply_head));
   return s.out_head && (s.unread || wasNew.has(s.name)) ? s.gist?.text || brief(plain(s.out_head), headCut(s)) : null;
 }
 
@@ -562,10 +546,10 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   const recap = s.state === "busy" && s.recap && s.recap.ts >= s.since ? s.recap.text : "";
   // "Now": the gist the session stated in this turn replaces the watchdog's guess; an idle session shows its gist
   // instead of the Claude Code recap (which is longer than 160 characters)
-  const said = smart() && s.state === "busy" ? gistAfter(s, s.since) : null;
+  const said = smart() && s.state === "busy" && !s.gist?.pair ? gistAfter(s, s.since) : null;
   if (said) { lb.textContent = said; lb.title = `${label}, ${said}`; }
   else if (recap) { lb.textContent = recap; lb.title = `${label}, ${recap}`; }
-  else if (smart() && !bgWork && s.state === "idle" && s.gist) { lb.textContent = s.gist.text; lb.title = s.gist.text; }
+  else if (smart() && !bgWork && s.state === "idle" && s.gist && !s.gist.pair) { lb.textContent = s.gist.text; lb.title = s.gist.text; }
   // idle after a big turn — the Claude Code recap: the goal, where it stopped, what is next
   // ("Now" has no leading "idle ·" or "waiting for executors · N ·": the gist takes up to two lines, the service info
   // is carried by the icon and the counter)
@@ -665,7 +649,7 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   if (note) lb.append(document.createTextNode(note));
   const rework = (S.snap.queue || []).find((q) => q.wake && q.name === s.name);   // the rework waits for a slot
   if (rework) { lb.textContent = queueLine(rework); b.classList.add("queued"); }
-  const lead = smart() && leadLine(s);
+  const lead = smart() ? leadLine(s) : !rework && pairLine(s, answered(s));
   // the tooltip is whole: for "reply?" the watchdog's full text, not the short action
   if (lead) { lb.textContent = lead; lb.title = (s.attention && !s.terminal && s.attention.text) || lead; }
   b.classList.toggle("two", smart());   // "Now": the caption takes up to two lines (sidebar.css)

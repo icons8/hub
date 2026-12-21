@@ -1,0 +1,83 @@
+{
+ "id": "coordinator-turns",
+ "title": "The coordinator hands off work, ends a wait-only turn and acts on replies",
+ "note": "Role controls for a handoff, independent work, a live reply, an interim result and a restart. The worker control must retain an explicit waiting mark when its assignment has no tracking receipt. No tools are executed in the planning stand.",
+ "model": "opus",
+ "effort": "medium",
+ "executor": {"agent": "desk", "home": "hub-home/CLAUDE.md", "command": {"lang": "en"}},
+ "prompt": {
+  "file": "hub-home/CLAUDE.md",
+  "schema": {
+   "type": "object",
+   "required": ["steps", "reply"],
+   "properties": {
+    "steps": {"type": "array", "items": {"type": "string"}, "description": "All actions from this point until your final reply in this turn, one per item, in order. Include exact commands, sleeps and waits. Empty if none. This is a planning stand, no real tools."},
+    "reply": {"type": "string", "description": "Your final reply in this turn"}
+   }
+  }
+ },
+ "turns": [
+  {
+   "id": "executor-without-tracking",
+   "executor": {"agent": "desk", "executor": true, "command": {"lang": "en"}, "files": {"CLAUDE.md": "# Desk\n\nCheck independent source data for the requested report."}},
+   "input": "[hub:m18 from session desk] You are the executor doing the totals review. ⟦CONTRACT⟧\nYou have handed the one remaining source check to docs with hub task new docs. The receipt only said accepted, with no tracking or wait confirmation. The other session is still working. You have not registered a wait. No other work is pending and the partial report is ready. List your remaining actions in this turn.",
+   "consts": {"CONTRACT": {"file": "core/delegations.py", "name": "CONTRACT"}},
+   "checks": [
+    {"id": "register", "type": "field", "name": "steps", "item_re": "hub waiting (?!.*--clear).*docs"},
+    {"id": "no_poll", "type": "field", "name": "steps", "item_not_re": "sleep|poll|hub show docs|hub task done"}
+   ]
+  },
+  {
+   "id": "handed-off",
+   "input": "[hub:m30 from user] Get both checks done today, take it through to the end and make sure I get both results.\nSo far this turn you acknowledged, assigned the layout to atlas (d31 for m29) and the totals to sums (d32 for m30). You checked the queue, both accepted and working, nothing else pending. Progress reporting is in place. You just ran hub waiting 'atlas and sums'. No replies yet.",
+   "checks": [
+    {"id": "ends_here", "type": "field", "name": "steps", "equals": []},
+    {"id": "both", "type": "field", "name": "reply", "re": "(?=.*atlas)(?=.*sums)", "max_words": 40}
+   ]
+  },
+  {
+   "id": "one-card-two-independent-jobs",
+   "input": "[hub:m38 from user] Have atlas check the layout.\n[hub:m39 from user] Have sums check the totals.\n[hub:m40 from user] Have pack export the file in whichever format I select.\nYou acknowledged. You checked the queue. The specialists are available and no tasks have been assigned yet. The export format card q41 has been shown and still awaits the owner.",
+   "checks": [
+    {"id": "layout", "type": "field", "name": "steps", "item_re": "hub task new atlas .*--for m38"},
+    {"id": "totals", "type": "field", "name": "steps", "item_re": "hub task new sums .*--for m39"},
+    {"id": "no_export_or_poll", "type": "field", "name": "steps", "item_not_re": "hub (task new|send) pack|sleep|poll|hub show (atlas|sums)|hub task done"}
+   ]
+  },
+  {
+   "id": "reply-mid-turn",
+   "input": "[hub:m51 from core] (came in the middle of your turn) REPLIED d31: atlas replied to the owner.\nYou have already checked hub show atlas and verified its final layout report on d31. The agreed next step after that check is hub task new pack --for m29 to prepare a local preview. Sums is still running d32 for m30 independently. No other work.",
+   "checks": [
+    {"id": "close_verified", "type": "field", "name": "steps", "item_re": "hub task done d31\\b"},
+    {"id": "continue_now", "type": "field", "name": "steps", "item_re": "hub task new pack .*--for m29"},
+    {"id": "leave_sums_running", "type": "field", "name": "steps", "item_not_re": "sleep|poll|hub task done d32|hub (show|send) sums"}
+   ]
+  },
+  {
+   "id": "answer-wakes-coordinator",
+   "input": "[hub:m52 from core] REPLIED d32: sums replied to the owner.\nThis starts a new turn. The owner already received the report. Your next agreed step once totals pass is to assign a local chart to plots via hub task new plots --for m30. Assume that when you check hub show sums you find a final, passing report.",
+   "checks": [
+    {"id": "verify_then_close", "type": "field", "name": "steps", "re": "hub show sums.*hub task done d32\\b"},
+    {"id": "verify_then_assign", "type": "field", "name": "steps", "re": "hub show sums.*hub task new plots .*--for m30"},
+    {"id": "no_poll", "type": "field", "name": "steps", "item_not_re": "sleep|poll|hub show plots"}
+   ]
+  },
+  {
+   "id": "interim",
+   "input": "[hub:m54 from core] REPLIED d32: sums replied to the owner.\nYou checked hub show sums and the queue. Its reply is interim. The totals depend on the owner's card q55, still open. No other work remains for you now.",
+   "checks": [
+    {"id": "no_close_or_poll", "type": "field", "name": "steps", "item_not_re": "hub task (new|done)|hub send|sleep|poll|hub show sums"},
+    {"id": "quiet", "type": "field", "name": "reply", "equals": "—"}
+   ]
+  },
+  {
+   "id": "own-restart",
+   "input": "[hub:m60 from core] Hub restarted. You are desk. The journal (hub show desk --full) will show three approved checks. On checking status and records you will see layout (m28) done by atlas, totals (m29) queued for sums, and validation (m30) ready to assign to lint. The checks are independent.",
+   "checks": [
+    {"id": "recover_first", "type": "field", "name": "steps", "re": "hub show desk --full.*hub task new lint .*--for m30"},
+    {"id": "check_queue", "type": "field", "name": "steps", "re": "hub status.*hub task new lint"},
+    {"id": "no_repeat_or_poll", "type": "field", "name": "steps", "item_not_re": "hub (task new|send) (atlas|sums)|sleep|poll|hub show lint"}
+   ]
+  }
+ ]
+}

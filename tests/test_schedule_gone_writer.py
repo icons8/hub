@@ -83,6 +83,35 @@ class Case(unittest.TestCase):
 
 
 class GoneWritersRun(Case):
+    def test_schedule_handover_never_transfers_a_workers_private_command_or_its_log(self):
+        from core.daemon import Hub
+        from types import SimpleNamespace
+        self.ok("core.started", **Hub.started_data(SimpleNamespace(config={"coordination_efficiency": True}, host=None, app_release=lambda: None)))
+        self.job()
+        task, = self.st["delegations"].values()
+        self.ok("turn.started", "maps-1", marker=task["message"])
+        private = self.ok("run.requested", "maps-1", command="check", cwd="/w", until_at=20000, **by("maps-1"))
+        personal = f"run{private}"
+        self.ok("core.run_started", personal, how="unit")
+        self.assertIsNone(self.run_from_job())
+        scheduled = f"run{self.seq}"
+        self.ok("core.run_started", scheduled, how="unit")
+        self.assertTrue(self.st["hub_runs"][personal].get("worker_sid"))
+        self.assertNotIn("worker_sid", self.st["hub_runs"][scheduled])
+        self.remove("maps-1")
+        self.assertTrue(self.st["hub_runs"][personal].get("quiet"))
+        self.assertEqual(hubrun.reader(self.st["hub_runs"][scheduled]), "maps")
+        self.ok("core.run_ended", personal, reason="exit", code=0, log="/w/private.log", tail="private result")
+        self.ok("core.run_ended", scheduled, reason="exit", code=0, log="/w/public.log", tail="job result")
+        for key in ("private.log", "private result"):
+            self.assertFalse(any(key in t for t in self.to("maps")))
+        from core import passive
+        end = f"m{self.seq}"
+        self.assertFalse(any("job result" in t for t in self.to("maps")))
+        self.assertEqual(list(self.st["sessions"]["maps"]["passive_notes"]), [end])
+        self.assertTrue(passive.enabled(self.st))
+        self.assertEqual(self.st["hub_runs"][scheduled]["tail"], "job result")
+
     def test_the_run_of_a_removed_executors_job_reports_to_the_lead(self):
         self.job()
         self.remove("maps-1")

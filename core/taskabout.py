@@ -1,5 +1,6 @@
 """Resolve a session's --about before accepting its letter and keep the reply on that task."""
-from core import executors
+from core import executors, passive
+from core.coordlang import TASK_ACK as _ACK
 from core.coretext import T
 from core.tools import Rejected
 
@@ -84,6 +85,8 @@ def route(st, data, name, origin):
         if not _mine(task, name, sender):
             _refuse(st, name, sender, about)
         fields["checked_about"] = True
+        if passive.enabled(st):
+            fields["about_sid"] = st["sessions"][sender].get("session_id")
     return name, origin, fields
 
 
@@ -129,7 +132,7 @@ def followup(st, sess, msg, fresh, default):
         return
     if d["state"] == "done":
         # The send was accepted before the task closed. The default could pick another
-        # task. Answer the sender once, even without hub waiting, only on this letter's turn.
+        # task. Keep the sender and letter even if its answer waits for the next input.
         if fresh and msg["sender"] == sess.get("raised_by"):
             _attach(sess, None)
             sess["answer_to"] = [{"to": msg["sender"], "msg": msg["id"], "closed_about": True}]
@@ -154,12 +157,69 @@ def _attach(sess, task):
         sess["delegation"] = task
 
 
+def _letter(st, sess, target):
+    """Only the session that sent the letter can get its reply, including across a restart."""
+    sender = target["to"]
+    msg = st["messages"].get(target["msg"]) or {}
+    up = st["sessions"].get(sender) or {}
+    if not (sender == sess.get("raised_by") == msg.get("sender") and msg.get("session") == sess["name"]
+            and msg.get("checked_about") and msg.get("state") == "delivered" and msg.get("read_seq")):
+        return None
+    sid = msg.get("about_sid") or (msg.get("order_sessions") or [None])[0]
+    if not sid or sid != up.get("session_id") or up["state"] in ("removed", "closed", "failed"):
+        return None
+    return msg
+
+
+def _direct_reply(st, sess, target, data, default):
+    msg = _letter(st, sess, target)
+    if not msg:
+        return []
+    up = st["sessions"][target["to"]]
+    wait = up.get("waiting") or {}
+    if executors.dormant(up) or wait.get("ts", 0) < msg["created"]:
+        return []
+    if wait.get("target") and wait["target"] != sess["name"] or wait.get("task") and wait["task"] != msg["about"]:
+        return []
+    if up.get("kind") == "hub" and not msg.get("wait_seq"):
+        return []
+    return [w for w in default(st, sess, data) if w == target]
+
+
+def finish_turn(st, sess, ev, data, waits, skip):
+    """No synthetic message, no implied wait. Preserve useful changes after a shorter manual update."""
+    target = _direct(st, sess)
+    sess.pop("answer_to", None)
+    if not target or waits or target["to"] in skip or not passive.enabled(st) or data.get("is_error"):
+        return
+    msg = _letter(st, sess, target)
+    text = (data.get("text") or "").strip()
+    if not msg or text.casefold().rstrip(".!") in ("", "—", _ACK, "ok", "ack", "noted", "thanks"):
+        return
+    if _sent(st, sess, target["to"], text):
+        return
+    line = f"{sess['name']} on closed {msg['about']} ({msg['id']})"
+    if len(text) <= 240:
+        line += " — " + text
+    passive.keep(st, target["to"], ev, line)
+
+
+def _sent(st, sess, to, text):
+    if to not in (sess.get("sent_in_turn") or ()):
+        return False
+    return any(m.get("sent_in") == sess.get("turn_seq") and m.get("sender") == sess["name"] and m["session"] == to
+               and m["state"] in ("queued", "typing", "delivered") and m["text"].strip() == text
+               for m in st["messages"].values())
+
+
 def relay_targets(st, sess, data, default):
-    """A letter whose task closed gets a direct reply, even for a short report or a hub sender."""
+    """New cores keep the ordinary wait rules. Earlier journals relayed even short replies without a wait."""
     from core import delegations
     target = _direct(st, sess)
     if not target:
         return default(st, sess, data)
+    if passive.enabled(st):
+        return _direct_reply(st, sess, target, data, default)
     sender = target["to"]
     up = st["sessions"].get(sender)
     text = (data.get("text") or "").strip()

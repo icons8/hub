@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
-from core import langdata, limitresume, machines, mcpwatch, owner, parking, questions, refusals, secretfold, snapcut, specmode, system, toolsuggest
+from core import langdata, limitresume, machines, mcpwatch, modelrecap, owner, pairguard, parking, questions, refusals, secretfold, snapcut, specmode, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -554,12 +554,12 @@ class Reader:
         Revision keys include the reader epoch, so a replay cannot reuse another reader's rows.
         """
         import time
-        from core import owner
         st = self.state
         sessions = []
         # card questions of each session and those shown by the hub (to whom shown) — one pass per snapshot, not a scan of
         # everyone else's questions for each session: the snapshot is built on every event
         clock = time.time() if now is None else now
+        progress = modelrecap.progress(st, clock)
         asks = {x["name"]: owner.open_asks(x, clock) for x in st["sessions"].values()}
         live_by = collections.Counter(s.get("raised_by") for s in st["sessions"].values()   # one pass: as in
                                       if executors.takes_place(s))                                # executors.live_of
@@ -612,7 +612,7 @@ class Reader:
                              # the time of that result (event ts); null — there was no result or the state is from an earlier version
                              "out_head_ts": s.get("out_head_ts"),
                              # its gist in one line (hub gist, <= 160 chars), while it is about the last result for the owner
-                             "gist": tools.gist_now(s, clock),
+                             "gist": progress.get(s["name"], tools.gist_now(s, clock)),
                              "owner_reply": s.get("owner_reply") or 0,
                              # the start of that answer (<= 160 chars, one line) and its time: a later result the session sent
                              # on its own replaces out_head; null — no answer yet or a state of an earlier version
@@ -1434,7 +1434,7 @@ def _items(st, ev):
     if kind == "session.recap" and data.get("by") in ("claude", "codex"):  # the host's recap (Claude Code's /recap; on Codex
         # the core's model over the thread's tail, hosts/codex_life.recap) — as a timeline row, like in Claude Code.
         # reducer.HOST_RECAP as a literal: the page server of the previous release keeps its old reducer in memory
-        return [(name, {**base, "kind": "sys", "text": f"※ recap: {data.get('text') or ''}"})]
+        return [(name, {**base, "kind": "sys", "text": f"※ recap: {modelrecap.timeline(st, name, data)}"})]
     if kind == "session.compact_requested":
         if data.get("why") == "idle":
             return [(name, {**base, "kind": "sys", "text": i18n.t("core.views.compact.idle")})]
@@ -1455,7 +1455,7 @@ def _items(st, ev):
     if kind == "session.interrupt_requested":
         return [(name, {**base, "kind": "sys", "text": i18n.t("core.views.interrupted")})]
     if kind == "turn.result":
-        items = []
+        items = pairguard.rows(st, ev, base)
         if (data.get("text") or "").lstrip().startswith("HANDOFF-DONE") and st["sessions"].get(name, {}).get("state") in SLEEP:
             items.append((name, {**base, "kind": "sys", "text": i18n.t("core.views.handoff_asleep")}))
         if data.get("is_error"):
@@ -1634,11 +1634,10 @@ def recent(events, keep=1500):
     return events
 
 
-def show(reader, name, n=20, tz=None, earlier=(), full=False):
+def show(reader, name, n=20, tz=None, earlier=(), full=False, viewer=None):
     """A session's state, its background and the last n timeline records — as lines; no session — []. earlier — records from the journal
     archives (core/history.py), if the live timeline is shorter than n. full — whole records, not cut."""
-    snap = reader.snapshot()
-    sess = next((s for s in snap["sessions"] if s["name"] == name), None)
+    sess = next((s for s in reader.snapshot()["sessions"] if s["name"] == name), None)
     if not sess:
         return []
     tz = tz or (reader.state.get("owner") or {}).get("tz")
@@ -1649,7 +1648,8 @@ def show(reader, name, n=20, tz=None, earlier=(), full=False):
             if b.get("kind") == "agent" and b.get("model") else
             i18n.t("core.views.line.bg_agent" if b.get("kind") == "agent" else "core.views.line.bg_command",
                    title=b.get("title") or b["id"]) for b in sess.get("background") or []]
-    out += [f"{_clock(it['ts'], tz)}  {_item_line(it, full, full)}" for it in [*earlier, *reader.timelines.get(name, [])][-n:]]
+    items = modelrecap.cli_rows(reader.state, name, [*earlier, *reader.timelines.get(name, [])][-n:], viewer, full, _item_line)
+    out += [f"{_clock(it['ts'], tz)}  {text}" for it, text in items]
     return out
 
 

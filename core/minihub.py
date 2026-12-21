@@ -397,13 +397,13 @@ def queue(st):
     from core import budget, coretext, executors, i18n
     out = []
     for name, run in sorted((st.get("runs") or {}).items(), key=lambda kv: kv[1].get("ts") or 0):
-        if run.get("minihub") and run.get("state") == "queued":
+        if run.get("minihub") and run.get("state") in ("queued", "after"):
             why, code = str(run.get("why") or ""), run.get("why_code")
             # the limit saving mode (core/budget.py) is put in its own words; the old weekly threshold stays as it was
             # (the reason code is the why_code field, without it the start of the text: core/forms.py)
             code = forms.reason_code(code, why, forms.WAIT_CODES)
             why = budget.label(why, code, budget.gate(st)) or \
-                (coretext.human(coretext.got(run, "why")) if run.get("held") else   # a module's hold (task.admit)
+                (coretext.human(coretext.got(run, "why")) if run.get("held") or run.get("after") else
                  i18n.t("core.minihub.queue_weekly" if code == forms.WEEKLY_LIMIT else "core.minihub.queue_place"))
             out.append({"name": name, "by": run.get("by"), "pos": executors.position(st, name),
                         "wake": bool(run.get("wake")), "about": str((run.get("wake") or {}).get("about") or ""), "task": str(run.get("task") or "")[:300], "why": why})
@@ -444,8 +444,8 @@ def waits(st):
         if s.get("bus") and s["state"] in ("starting", "idle", "busy", "dialog", "held") and boss(st, s) == s["bus"]:
             out.setdefault(s["bus"], [0, 0])[0] += 1   # its own executor on the bus (not a subtask, not one turned direction)
     for run in (st.get("runs") or {}).values():
-        if run.get("minihub") and run.get("by") and run.get("state") in ("queued", "ready"):
-            out.setdefault(run["by"], [0, 0])[run["state"] == "queued"] += 1
+        if run.get("minihub") and run.get("by") and run.get("state") in ("queued", "ready", "after", "after_ready"):
+            out.setdefault(run["by"], [0, 0])[run["state"] in ("queued", "after")] += 1
     return {k: tuple(v) for k, v in out.items()}
 
 

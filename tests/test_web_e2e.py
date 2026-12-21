@@ -2319,18 +2319,27 @@ class PageInChrome(test_web.WebTest):
         # the "FYI" rows waited for a turn that might not come (owner decision 2026-12-13, "both: it wakes, and a button"):
         # one "Send now" on the heading row (on a phone on the folded "FYI · N" row) gives the session all of it — the
         # core wakes a free one or inserts it into a busy one's turn. Pressed, it is off until the rows leave
+        self.web.models_of = lambda engine: []   # no catalog refresh or sign-in while taking snapshots
         self.ev("session.requested", "a", session_id="s-a", cwd="/w")
         self.ev("session.started", "a", session_id="s-a")
         self.ev("session.requested", "b", session_id="s-b", cwd="/w")
         self.ev("session.started", "b", session_id="s-b")
         self.ev("turn.started", "b", marker=None)   # busy: it gets it inserted into this turn
+        notes = ("first note for information", "second note for information")
+        requests = {}
         for to in ("a", "b"):
-            for text in ("first note for information", "second note for information"):
+            for text in notes:
                 self.ev("message.received", None, to=to, text=text, channel="session", owner=False, sender="maps", fyi=True)
         self.settle()
         state = ("JSON.stringify([...document.querySelectorAll('.strip-row')].map((r) => [r.className, "
                  "[...r.querySelectorAll('button.btn')].map((b) => [b.textContent, b.disabled, !!b.title])]))")
-        press = "(() => { document.querySelector('.strip-row .strip-fyi-send').click(); return 1; })()"
+        ready = "!!window.__m?.S.snap && !!document.querySelector('.strip-fyi-send:not(:disabled)')"
+        # A disabled button acknowledges a click locally. Observe the actual HTTP receipt as well.
+        press = ("(() => { const send = window.fetch; window.__receipts = []; "
+                 "window.fetch = async (url, opts) => { const r = await send(url, opts); "
+                 "if (url === '/api/fyi/send' && opts?.method === 'POST') { const body = await r.clone().json(); "
+                 "window.__receipts.push([r.status, body.ok, body.queued]); } return r; }; "
+                 "document.querySelector('.strip-row .strip-fyi-send').click(); return 1; })()")
         # the button sits on its row's first line (its middle within the heading's or the toggle's height)
         line = ("(() => { const b = document.querySelector('.strip-fyi-send').getBoundingClientRect(), "
                 "h = document.querySelector('.strip-fyi-send').closest('.strip-row').querySelector('.k, .strip-toggle')"
@@ -2338,7 +2347,6 @@ class PageInChrome(test_web.WebTest):
         for look in ("classic", "clean"):
             for width, name in ((1300, "a"), (390, "b")):
                 with self.subTest(look=look, width=width, session=name):
-                    self.spooled()
                     # the theme: a tab's first page sets Classic unless it carries the look too, and Classic stays in
                     # the profile's storage from the subtests before — Clean takes it away
                     clean = {"look": None} if look == "clean" else {}
@@ -2348,10 +2356,12 @@ class PageInChrome(test_web.WebTest):
                                     {"until": "document.documentElement.classList.contains('th-clean') === %s"
                                               % ("true" if clean else "false"), "ms": 8000},
                                     {"wait": "For your information"},
-                                    {"eval": self.PREP}, {"sleep": 400}, {"eval": state}, {"eval": line}, {"eval": press},
+                                    {"eval": self.PREP}, {"until": ready}, {"eval": state}, {"eval": line}, {"eval": press},
                                     {"until": "document.querySelector('.strip-fyi-send')?.disabled === true", "ms": 4000},
-                                    {"eval": "JSON.stringify(window.__calls)"})
+                                    {"until": "window.__receipts?.length > 0", "ms": 4000},
+                                    {"eval": "JSON.stringify([window.__calls, window.__receipts])"})
                     self.assertTrue(got[3]["until"], f"{look}: the theme did not take")
+                    self.assertTrue(got[6]["until"], got)
                     rows = json.loads(got[7]["eval"])
                     sends = [b for _, bs in rows for b in bs if b[0] == "Send now"]
                     self.assertEqual(sends, [["Send now", False, True]], rows)   # one for all of them, with its hint
@@ -2359,34 +2369,67 @@ class PageInChrome(test_web.WebTest):
                         self.assertIn("strip-sum", [c for c, bs in rows if bs][0])
                     self.assertTrue(got[8]["eval"], f"{look} {width}: the button left its row's line")
                     self.assertTrue(got[10]["until"], got)
-                    self.assertEqual(json.loads(got[11]["eval"]), [["/api/fyi/send", {"session": name}]])
-                    asked = [e for e in self.spooled() if e["type"] == "message.fyi_now"]
+                    self.assertTrue(got[11]["until"], got)
+                    calls, receipts = json.loads(got[12]["eval"])
+                    self.assertEqual(calls, [["/api/fyi/send", {"session": name}]])
+                    self.assertEqual(receipts, [[202, True, True]])   # no daemon on this stand
+                    events = self.spooled_until(lambda batch: any(e["type"] == "message.fyi_now" for e in batch))
+                    asked = [e for e in events if e["type"] == "message.fyi_now"]
                     self.assertEqual([(e["entity"], e["data"]["channel"], e["data"]["owner"]) for e in asked],
                                      [(name, "web", True)])
+                    self._check_fyi_request(asked[0], name, notes)
+                    requests[name] = asked[0]
         # handed in or stopped (the snapshot: asleep with the retired mark): the core does not wake it for this — no button
         retire = ("(() => { const {S, render} = window.__m; const s = S.snap.sessions.find((x) => x.name === 'a'); "
                   "s.state = 'asleep'; s.retired = true; render(); return 1; })()")
         got = self.page({"go": "about:blank"}, {"size": [1300, 844]}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"},
-                        {"wait": "For your information"}, {"eval": self.PREP}, {"sleep": 400},
-                        {"eval": "document.querySelectorAll('.strip-fyi-send').length"}, {"eval": retire}, {"sleep": 300},
+                        {"wait": "For your information"}, {"eval": self.PREP}, {"until": ready},
+                        {"eval": "document.querySelectorAll('.strip-fyi-send').length"}, {"eval": retire},
+                        {"until": "!document.querySelector('.strip-fyi-send')"},
                         {"eval": "[document.querySelectorAll('.strip-fyi-send').length, "
                                  "document.querySelector('.strip').textContent.includes('first note for information')]"})
+        self.assertTrue(got[5]["until"] and got[8]["until"], got)
         self.assertEqual((got[6]["eval"], got[9]["eval"]), (1, [0, True]))   # the rows stay, the button goes
-        # the core takes it: the rows leave, and the button with them
+        # Both looks exercised the same waiting rows. Apply one real request per session to this journal.
+        self.assertEqual([e for e in self.spooled() if e["type"] == "message.fyi_now"], [])
         for name in ("a", "b"):
-            self.ev("message.fyi_now", name, channel="web", owner=True)
+            request = requests[name]
+            self.j.append(request["type"], name, request["data"], src=request["src"])
         self.settle()
-        (typed,) = [m["id"] for m in self.web.tail.reader.state["messages"].values()   # a's, typed: its turn takes them
-                    if m.get("fyi_now") and m["session"] == "a"]
+        messages = self.web.tail.reader.state["messages"]
+        self.assertCountEqual([m["session"] for m in messages.values() if m.get("fyi_now")], ["a", "b"])
+        (typed,) = [m["id"] for m in messages.values() if m.get("fyi_now") and m["session"] == "a"]
         self.ev("turn.started", "a", marker=typed)
         self.settle()
+        messages = self.web.tail.reader.state["messages"]
+        self.assertFalse(any(m.get("fyi_auto") for m in messages.values()))
         for name in ("a", "b"):
+            rows = [m for m in messages.values() if m["session"] == name and m.get("fyi")]
+            self.assertCountEqual([(m["text"], m["state"]) for m in rows], [(t, "delivered") for t in notes])
+            ids = json.dumps([m["id"] for m in rows])
             got = self.page({"go": "about:blank"}, {"size": [1300, 844]}, {"go": f"http://127.0.0.1:{self.port}/#/s/{name}"},
-                            {"until": "!!document.querySelector('.feed')", "ms": 8000}, {"sleep": 600},
+                            {"until": "!!document.querySelector('.feed')", "ms": 8000}, {"eval": self.PREP},
+                            {"until": ids + ".every(id => window.__m?.S.snap?.messages[id]?.state === 'delivered')"},
                             {"eval": "[document.querySelectorAll('.strip-fyi-send').length, "
-                                     "document.querySelector('.strip')?.textContent.includes('first note for information') || false]"})
+                                     + json.dumps(notes) + ".some(t => document.querySelector('.strip')?.textContent.includes(t))]"})
             self.assertTrue(got[3]["until"], got)
-            self.assertEqual(got[5]["eval"], [0, False], name)
+            self.assertTrue(got[5]["until"], got)
+            self.assertEqual(got[6]["eval"], [0, False], name)
+
+    def _check_fyi_request(self, request, name, notes):
+        # Each press gets the same pre-click journal. Check the actual input, including both message IDs.
+        before = self.web.tail.reader.state
+        after, actions, why = reducer.reduce(before, {**request, "seq": before["seq"] + 1})
+        self.assertIsNone(why)
+        (typed,) = [a for a in actions if a["do"] == "type"]
+        self.assertEqual(typed["session"], name)
+        carrier = after["messages"][typed["message"]]
+        self.assertEqual((carrier["fyi_now"], carrier["attempt"], bool(carrier.get("injected"))), (True, 1, name == "b"))
+        rows = [m for m in before["messages"].values() if m["session"] == name and m.get("fyi")]
+        self.assertCountEqual([(m["text"], m["state"]) for m in rows], [(t, "aside") for t in notes])
+        for row in rows:
+            self.assertEqual(typed["text"].count(row["id"] + " "), 1)
+            self.assertEqual(typed["text"].count(row["text"]), 1)
 
     def test_long_queued_message_does_not_widen_the_session_column(self):
         # a long message in the queue (a line without breaks) stretched the single main column wider than the window:
@@ -4166,7 +4209,10 @@ class PageInChrome(test_web.WebTest):
         mark = ("(() => { const c = window.__card = document.querySelector('.feed .ask-card'); window.__out = 0;"
                 "new MutationObserver((ms) => { for (const m of ms) for (const n of m.removedNodes) if (n === c || n.contains?.(c)) window.__out++; })"
                 ".observe(document.querySelector('main'), {childList: true, subtree: true}); return !!c; })()")
-        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "First?"}, {"eval": mark})
+        # The timeline can show the question text before the snapshot supplies the interactive card.
+        ready = "document.querySelector('main .feed .ask-card[data-ask=r1]')?.innerText.includes('First?') === true"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": ready, "ms": 8000}, {"eval": mark})
+        self.assertTrue(got[-2]["until"], got)
         self.assertTrue(got[-1]["eval"])
         self.ev("permission.requested", "a", request_id="r2", tool="AskUserQuestion", interactive=True, input={
             "questions": [{"question": "Second?", "options": [{"label": "One"}, {"label": "Two"}]}]})
@@ -14003,8 +14049,11 @@ class PageInChrome(test_web.WebTest):
             self.ev("turn.stopped", "a")
         rows = ("(() => [...document.querySelectorAll('.row.me')].map((r) => [r.classList.contains('mine'), "
                 "(r.querySelector('.byline b') || {}).textContent || '', r.textContent.includes('You')]))()")
-        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "full"}, {"wait": "hello from a plugin"},
-                        {"sleep": 300}, {"eval": rows})
+        # The timeline and delivery states arrive separately. Wait for both messages in the feed.
+        ready = ("(() => { const rows = [...document.querySelectorAll('main .feed .row.me')]; "
+                 "return ['hello from a module', 'hello from a plugin'].every(t => rows.some(r => r.innerText.includes(t))); })()")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a", "feed": "full"}, {"until": ready, "ms": 8000}, {"eval": rows})
+        self.assertTrue(got[-2]["until"], got)
         self.assertEqual(got[-1]["eval"], [[False, "Module fake", False], [False, "Plugin agent-twitter", False]], got)
 
     def test_a_refused_reaction_is_said_on_the_page(self):

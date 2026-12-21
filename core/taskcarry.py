@@ -82,16 +82,19 @@ def resume(st, sess, marker, msg, fresh, service):
 def for_run(st, sess, msg):
     """An outcome keeps its own task, including a follow-up waiting for background work."""
     from core.delegations import BG_HOLDING
+    from core import hubrun, notices
     did = msg.get("for_delegation")
     if rid := msg.get("hub_run"):
+        run = (st.get("hub_runs") or {}).get(rid) or {}
         # An outcome created after a reply has no task label (_chain_now).
         # Keep the current task only if this very run started on it.
-        if not did:
-            run = (st.get("hub_runs") or {}).get(rid) or {}
-            if run.get("session") == sess["name"] and run.get("for_delegation") == sess.get("delegation"):
-                did = run.get("for_delegation")
+        if notices.dependencies(st) and (run.get("run_attempt") or msg.get("run_attempt")):
+            did = hubrun.bound_task(st, sess, msg)
+        elif not did and not msg.get("late_run") and run.get("session") == sess["name"] \
+                and run.get("for_delegation") == sess.get("delegation"):
+            did = run.get("for_delegation")
         parent = st["delegations"].get(did)
-        if not parent or parent["session"] != sess["name"] or parent["state"] not in BG_HOLDING:
+        if msg.get("late_run") or not parent or parent["session"] != sess["name"] or parent["state"] not in BG_HOLDING:
             did = None
     _set_aside(st, sess, did)
     return did

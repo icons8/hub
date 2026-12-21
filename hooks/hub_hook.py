@@ -139,13 +139,24 @@ def task_context(st, session, state_dir):
     brief and the notes — within Claude Code's limit. Too long: the brief is cut to BRIEF_SHARE of the limit and the
     newest notes that fit stay. Only from the core's data; hub.json keep_work false — None (02.12: executors on long
     renders lost the owner's corrections and what they had done with each compaction)."""
-    from core import taskrec
+    from core import notices, taskrec
     if (st.get("owner") or {}).get("keep_work") is False:
         return None
     tasks = taskrec.open_of(st, session)
     if not tasks:
         return None
     did = tasks[-1]["id"]
+    if notices.history(st):
+        # Leave the provider's own compaction and thread untouched. The
+        # supplement is historical data, never a new command or an approval.
+        title = f"After compaction, keep recording progress with hub task note {did}."
+        if len(tasks) > 1:
+            title += "\n" + TASK_OTHERS.format(ids=", ".join(d["id"] for d in tasks[:-1]))
+        _, record = taskrec._card(state_dir, did)
+        if record is None or len(title) > CONTEXT_CHARS - 400:
+            return f"After compaction check hub task show {did} --full and hub task list before continuing."
+        return title + "\n" + taskrec.recovery(st, tasks[-1], record, CONTEXT_CHARS - len(title) - 1,
+                                              CONTEXT_LINES - title.count("\n") - 1)
     text = taskrec.read(state_dir, st, did).strip()
     head = TASK.format(did=did)
     if len(tasks) > 1:

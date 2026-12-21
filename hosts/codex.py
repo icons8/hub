@@ -63,12 +63,13 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import uuid
 
 import platforms
-from core import codexcli, codexthreads, i18n, perms
-from hosts import (codex_cmds, codex_defaults, codex_items, codex_liaison, codex_life, codex_limits, codex_mcp,
-                   codex_rules, codex_set)
+from core import codexcli, codexthreads, i18n, perms, usage
+from hosts import (codex_cmds, codex_defaults, codex_items, codex_liaison, codex_life, codex_limits, codex_mcp, codex_pair, codex_rules,
+                   codex_set)
 from hosts.codex_items import TOOL_NAMES, answer as _answer, tool as _tool, tool_result as _tool_result  # noqa: F401
 from hosts.codex_set import CONFIG, KEEP_TABLES, write_config  # noqa: F401 — their place is codex_set
 from hosts.common import existing_cwd
@@ -180,7 +181,7 @@ def prepare_account(state_dir, home):
 class CodexProcess(StreamProcess):
     """A session's `codex app-server`: the StreamProcess fields (release, stop, tree) plus the thread and turn state."""
 
-    def __init__(self, popen, session_id, resume):
+    def __init__(self, popen, session_id, resume, *, usage_detail=True):
         super().__init__(popen)
         self.session_id = session_id   # the session id in the core (Codex has its own thread id)
         self.resume = resume
@@ -195,6 +196,7 @@ class CodexProcess(StreamProcess):
         self.texts = []                # (phase, text) of the turn's messages
         self.usage = None              # tokenUsage of the last model call (last — it, total — since the thread began)
         self.spent = [0, 0]            # tokens of the running turn: the sum of last over all its calls (in, out)
+        self.meter = usage.ProviderUsage(enabled=usage_detail)
         self.compacting = None         # id of the compaction turn
         self.compact_before = None     # conversation length before compaction
         self.model = None
@@ -203,6 +205,9 @@ class CodexProcess(StreamProcess):
         self.refused = {}              # id of an input list -> how many times Codex refused turn/start|steer with it
         self.message_of = {}           # id of an input list -> the core's message id it carries (type)
         self.had_input = False         # the running turn took input (userMessage): not a compaction turn
+        self.active_input = None       # native id of the turn that actually read input, independent of steer retries
+        self.earlier = {}              # unfinished turns overtaken by a new start
+        self.completed_ids = []        # duplicate completion notifications never finish another turn
         self.turn_extra = {"additionalContext": {}}   # the slices' parameters of the next turn/start (module docstring)
         self.items = {}                # fileChange steps of the running turn by id: their approval names no files (codex_rules)
         self.session_info = {}         # the last session.info given to the core: a slice changing a field gives {**it, …}
@@ -210,10 +215,11 @@ class CodexProcess(StreamProcess):
         self.host = None               # its host (spawn): settings for a slice (codex_rules), lines and input flushes (codex_life)
 
     def call(self, method, params):
+        params = codex_pair.request(self, method, params)
         rid = self.next_id
         self.next_id += 1
         self.calls[rid] = (method, params)
-        self.write({"id": rid, "method": method, "params": params})
+        codex_pair.write(self, {"id": rid, "method": method, "params": params})
         return rid
 
 
@@ -252,14 +258,109 @@ def _detached(message):
     return bool(re.fullmatch(pattern, message))
 
 
+class _Packet(dict):
+    """Local source identity is not part of the RPC data read by host adapters."""
+    def __init__(self, source, data):
+        super().__init__(data)
+        self.source = source
+
+    def late(self, name):
+        """Only collect the old answer. Do not execute requests, touch the
+        replacement's RPCs or mix a subagent's text into the session."""
+        prior = self.source
+        p = codex_pair.receive(prior, self.get("method"), self.get("params") or {})
+        if prior and p.get("threadId") and p["threadId"] != prior.thread:
+            return []
+        item = p.get("item") or {}
+        if prior and self.get("method") == "item/completed" and item.get("type") == "agentMessage" \
+                and p.get("turnId") == prior.active_input and item.get("text"):
+            prior.last_text = item["text"]
+            prior.texts.append((item.get("phase"), item["text"]))
+        if self.get("method") == "turn/completed":
+            turn = p.get("turn") or {}
+            previous = _answer(prior) if prior and prior.active_input == turn.get("id") else ""
+            return _late_result(name, turn, previous)
+        return []
+
+
+def _late_result(name, turn, previous=""):
+    """Keep the original turn id. Its answer cannot be attributed using the new process's buffer."""
+    from core import redact
+    texts = [(it.get("phase"), it["text"]) for it in turn.get("items") or ()
+             if isinstance(it, dict) and it.get("type") == "agentMessage" and it.get("text")]
+    err = turn.get("error")
+    text = err.get("message") if isinstance(err, dict) else None
+    if not text:
+        text = _answer(types.SimpleNamespace(texts=texts, last_text=texts[-1][1])) if texts else previous
+    return [("core.late_result", name, {"codex_turn": turn.get("id"), "text": redact.mask(str(text or ""))})]
+
+
+def _previous_item(proc, name, method, item, tid, turn):
+    if method in ("item/started", "item/completed") and item.get("type") in ("agentMessage", "userMessage"):
+        if tid in proc.completed_ids:
+            return []
+        if tid in proc.earlier:
+            if method == "item/completed" and item["type"] == "agentMessage" and item.get("text") \
+                    and item.get("phase") != "commentary":
+                proc.earlier[tid] = codex_items.said(item)["text"]
+            return []
+    if method == "turn/completed":
+        proc.completed_ids = proc.completed_ids[-15:] + [tid]
+        if tid in proc.earlier or (proc.active_input and tid != proc.active_input and tid != proc.compacting):
+            return _late_result(name, turn, proc.earlier.pop(tid, ""))
+        proc.active_input = None
+    return None
+
+
+def _previous_turn(proc, name, method, p):
+    """Only intercept events with an explicit turn identity. Background tool
+    completions and other threads still go through their normal handlers."""
+    turn, item = p.get("turn") or {}, p.get("item") or {}
+    tid = turn.get("id") if method in ("turn/started", "turn/completed") else p.get("turnId")
+    if not tid:
+        return None
+    if method in ("turn/started", "turn/completed") and tid in proc.completed_ids:
+        return []
+    if method == "turn/started" and proc.active_input and tid != proc.active_input:
+        proc.earlier[proc.active_input] = _answer(proc)
+        if len(proc.earlier) > 8:
+            del proc.earlier[next(iter(proc.earlier))]
+        proc.active_input = None
+    return _previous_item(proc, name, method, item, tid, turn)
+
+
+def _begin_native_turn(self, proc, p):
+    if proc.turn != (p.get("turn") or {}).get("id"):
+        proc.meter.take()   # never carry an incomplete turn into another
+        proc.spent = [0, 0]
+    proc.turn = (p.get("turn") or {}).get("id")
+    proc.starting = False
+    proc.last_text = ""
+    proc.texts, proc.answer_items, proc.recap_examples, proc.recap_copies = [], {}, set(), set()
+    proc.compacting = None
+    proc.had_input = False
+    self._flush(proc)
+
+
+def _forget_stream(msg, proc):
+    if proc.popen is msg.get("popen"):   # not a later process of the same name
+        getattr(proc, "items", {}).clear()
+        getattr(proc, "item_threads", {}).clear()
+
+
 class CodexHost(StreamHost):
     kind = "stream"   # for the core — like stream-json: the same actions
+    model_recap = "selection"   # isolated host instances may opt into "pair" before startup
     compact_limit = None   # the hub's compaction threshold, set by hubd (load_catalog): Codex's own limit (codex_set)
     codex_models = True   # codex/… models are known to the fold (core/daemon.codex_tick -> codex.host)
     liaison_settings = codex_liaison.SETTINGS   # the liaison is raised on Codex too (daemon.ensure_dev checks it is callable)
 
     def __init__(self, state_dir, codex=None, env=None, all_sessions=False, default_model=None,
-                 default_effort=None):
+                 default_effort=None, model_recap=None):
+        if model_recap is not None:
+            if model_recap not in ("off", "selection", "pair"):
+                raise ValueError("Unsupported Codex recap mode")
+            self.model_recap = model_recap
         super().__init__(state_dir, env=env)
         self.codex = codex   # None: codex_bin at every use (the property below)
         self._fresh = True   # we assemble the suffix ourselves (command), `claude --help` is not needed
@@ -428,7 +529,8 @@ class CodexHost(StreamHost):
     def instructions(self, name, session_id, agent_file, **kw):
         """The core's suffix (what claude gets: language, rules, the agent list, mini-hub…) + the agent's own CLAUDE.md +
         the line about Codex — the thread's developerInstructions."""
-        cmd = self.command(name, session_id, agent_file=agent_file, **kw)
+        rule = {} if self.model_recap == "off" else codex_pair.instructions(self, codex_items.gist_rule(kw))
+        cmd = self.command(name, session_id, agent_file=agent_file, **rule, **kw)
         text = ""
         for i, a in enumerate(cmd[:-1]):
             if a == "--append-system-prompt-file":
@@ -507,7 +609,7 @@ class CodexHost(StreamHost):
                                  **platforms.current.background())   # below the hub parts, as claude (streamjson)
         err.close()
         platforms.current.oom_first(popen.pid, OOM_SESSION)
-        proc = CodexProcess(popen, session_id, resume=bool(thread))
+        proc = CodexProcess(popen, session_id, resume=bool(thread), usage_detail=self.model_recap != "off")
         proc.info.update(info)
         proc.host = self   # the slices' seams that need the host's settings (codex_rules: permissions.auto_allow)
         proc.model, proc.effort = self.pick(model, effort)
@@ -549,6 +651,10 @@ class CodexHost(StreamHost):
             self.inbox.put((name, msg, self.clock()))
 
     def reader(self, name, popen):
+        source = self.procs.get(name)
+        if source and source.popen is not popen:
+            source = None
+
         def read():
             for line in popen.stdout:
                 try:
@@ -557,7 +663,7 @@ class CodexHost(StreamHost):
                     continue
                 if isinstance(msg, dict):
                     with self.lock:
-                        self.inbox.put((name, msg, self.clock()))
+                        self.inbox.put((name, _Packet(source, msg), self.clock()))
             with self.lock:   # after its last line: the process is gone, no step of it will be asked about
                 self.inbox.put((name, {"type": GONE, "popen": popen}, self.clock()))
         return read
@@ -566,6 +672,9 @@ class CodexHost(StreamHost):
         if msg.get("type") == RELEASED:   # the exit of a released process (StreamHost._let_go): host.done release
             return super()._line(name, msg)
         proc = self.procs.get(name)
+        if isinstance(msg, _Packet) and (proc is None or proc is not msg.source):
+            # A replacement's RPC ids start over at one, even on the same thread.
+            return msg.late(name)
         if proc is None:
             return []
         if msg.get("type") == RESUME_AGAIN:   # the timer of an "active writer" refusal (below): the same process only
@@ -573,15 +682,17 @@ class CodexHost(StreamHost):
                 proc.call("thread/resume", msg["params"])
             return []
         if msg.get("type") == GONE:   # the reader saw the end of its stdout (reader): its file steps go
-            if proc.popen is msg.get("popen"):   # not a later process of the same name
-                getattr(proc, "items", {}).clear()
-                getattr(proc, "item_threads", {}).clear()
+            _forget_stream(msg, proc)
             return []
         if "method" not in msg and "id" in msg:
             return self._response(name, proc, msg)
-        method, p = msg.get("method"), msg.get("params") or {}
+        method, p = msg.get("method"), codex_pair.receive(proc, msg.get("method"), msg.get("params") or {})
         if "id" in msg:
             return self._request(name, proc, msg["id"], method, p)
+        if not p.get("threadId") or p["threadId"] == proc.thread:
+            late = _previous_turn(proc, name, method, p)
+            if late is not None:
+                return late
         facts = []
         _file_steps(proc, method, p)   # any thread's: a subagent's file step is asked about by its id too (codex_rules)
         if p.get("threadId") and proc.thread and p["threadId"] != proc.thread:
@@ -589,14 +700,7 @@ class CodexHost(StreamHost):
             self._flush(proc)   # the slice may have queued input (a subagent ended while the session was idle)
             return facts
         if method == "turn/started":
-            proc.turn = (p.get("turn") or {}).get("id")
-            proc.starting = False
-            proc.last_text = ""
-            proc.texts = []
-            proc.compacting = None
-            proc.had_input = False
-            proc.spent = [0, 0]
-            self._flush(proc)
+            _begin_native_turn(self, proc, p)
         elif method in ("item/started", "item/completed"):
             item = p.get("item") or {}
             kind = item.get("type")
@@ -614,22 +718,23 @@ class CodexHost(StreamHost):
                 facts += [f for done in seams("compacted_inside") for f in done(proc, name)]
             elif kind == "userMessage" and method == "item/started":
                 proc.had_input = True
-                prompt = "\n".join(c.get("text", "") for c in item.get("content") or [] if c.get("type") == "text")
+                prompt = codex_items.user_text(proc, item)
                 from hooks.hub_hook import translate   # not at import: the hosts package imports without hooks/ (smoke step)
-                facts.append(translate({"hook_event_name": "UserPromptSubmit", "prompt": prompt}))
+                event, data = translate({"hook_event_name": "UserPromptSubmit", "prompt": prompt})
+                proc.active_input = p.get("turnId") or proc.turn
+                codex_pair.bind(proc, data)
+                facts.append((event, data))
             elif kind == "agentMessage" and method == "item/completed" and _questions(item):
                 # a question — as a card; its text goes neither into the feed as a remark nor into the turn's result (as
                 # AskUserQuestion with Claude): the feed would show it twice, the watcher would mark "awaits you" a second time
                 facts.append(self._async_ask(name, proc, item))
-            elif kind == "agentMessage" and method == "item/completed" and (item.get("text") or "").strip():
-                proc.last_text = item["text"]
-                proc.texts.append((item.get("phase"), item["text"]))
-                facts.append(("session.said", name, codex_items.said(item)))
+            elif kind == "agentMessage" and method == "item/completed" and codex_pair.present(proc, item):
+                facts += codex_items.message(proc, name, p)
             elif method == "item/started" and codex_items.tool(item):
                 tname, inp = codex_items.tool(item)
                 facts.append(("turn.tool", name, {"id": item.get("id"), "name": tname, "input": _clip(inp)}))
             elif method == "item/completed" and codex_items.tool(item):
-                error, text = codex_items.tool_result(item)
+                error, text = codex_items.observed_result(proc, item)
                 facts.append(("turn.tool_result", name, {"id": item.get("id"), "error": bool(error),
                                                          "text": _result_text(text), **codex_items.result_fields(item)}))
             facts = [(f[0], name, f[1]) if len(f) == 2 else f for f in facts]
@@ -638,8 +743,8 @@ class CodexHost(StreamHost):
         elif method == "thread/tokenUsage/updated":
             # an update on every model call of a turn (probe 19.10: two calls — two updates); the turn is the sum of last
             proc.usage = p.get("tokenUsage") or {}
-            last = proc.usage.get("last") or {}
-            proc.spent = [proc.spent[0] + (last.get("inputTokens") or 0), proc.spent[1] + (last.get("outputTokens") or 0)]
+            inp, out = proc.meter.add(p, proc.thread, proc.turn)
+            proc.spent = [proc.spent[0] + inp, proc.spent[1] + out]
         elif method == "turn/completed" and proc.compacting and proc.compacting == (p.get("turn") or {}).get("id"):
             # compaction is over — like Claude Code's answer to /compact: no turn, only the fact
             proc.compacts -= 1
@@ -652,17 +757,19 @@ class CodexHost(StreamHost):
             self._remember(name)   # a held link (the turn's end below)
             self._flush(proc)
         elif method == "turn/completed":
-            turn = p.get("turn") or {}
+            turn, selection = codex_pair.completion(proc, name, p, facts)
             proc.turn, proc.starting = None, False
             last = (proc.usage or {}).get("last") or {}
             status = turn.get("status")
             err = (turn.get("error") or {}).get("message") if isinstance(turn.get("error"), dict) else None
-            facts.append(("turn.stopped", name, {}))
+            facts.append(("turn.stopped", name, {"codex_turn": turn["id"]} if turn.get("id") else {}))
             facts.append(("turn.result", name, {
-                **codex_items.result_text(proc, status, err),
+                **codex_items.result_text(proc, status, err), **selection,
+                **({"codex_turn": turn["id"]} if turn.get("id") else {}),
                 "subtype": "success" if status == "completed" else f"error_{status}",
                 "is_error": status != "completed", "duration_ms": turn.get("durationMs"), "turns": 1,
                 "cost_usd": None, "tokens_in": proc.spent[0], "tokens_out": proc.spent[1],
+                **proc.meter.take(),
                 **({"context": last["inputTokens"]} if last.get("inputTokens") else {}),   # the length — the last call
                 **codex_limits.result(proc, turn)}))
             proc.spent = [0, 0]
@@ -683,7 +790,7 @@ class CodexHost(StreamHost):
 
     def _response(self, name, proc, msg):
         """The answer to our request: the thread is ready — the session is up; a turn refused — a retry another way."""
-        method, params = proc.calls.pop(msg.get("id"), (None, None))
+        method, params = codex_pair.reply(proc, msg)
         # the answer to a slice's request (limits, sign-in…) goes to the slices first, in SEAMS order
         for response in seams("response"):
             extra = response(proc, name, method, params, msg)
@@ -834,11 +941,12 @@ class CodexHost(StreamHost):
         done = codex_cmds.intercept(self, name, proc, text, message=message, attachments=attachments)
         if done is not None:
             return done
-        text = self.mod_input(name, text, message)
-        inp = [{"type": "text", "text": text}]
+        body = self.mod_input(name, text, message)
+        inp = [{"type": "text", "text": body}]
         inp += [{"type": "localImage", "path": a["path"]} for a in attachments or []
                 if str(a.get("mime", "")).startswith("image/") and a.get("path")]
-        inp = codex_cmds.input(proc, inp, text)
+        inp = codex_cmds.input(proc, inp, body)
+        inp = codex_pair.routed(proc, inp, message, _.get("pair_route"), text)
         if message:
             proc.sent.add(message)
             proc.message_of[id(inp)] = message
@@ -898,7 +1006,12 @@ class CodexHost(StreamHost):
         proc.compact_before = ((proc.usage or {}).get("last") or {}).get("inputTokens")
         return "sent"
 
-    def recap(self, name, **_):
+    def recap(self, name, prepared=None, recap_of=None, codex_turn=None, review=None, **_):
+        if recap_of:
+            return codex_life.recap(self, name, self.procs.get(name), prepared=prepared,
+                                    recap_of=recap_of, codex_turn=codex_turn, review=review)
+        if prepared:
+            return codex_life.recap(self, name, self.procs.get(name), prepared=prepared)
         return codex_life.recap(self, name, self.procs.get(name))
 
     # MCP — hosts/codex_mcp.py

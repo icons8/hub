@@ -25,7 +25,7 @@ import platforms
 
 from core import codexmodel, journal, reducer, spool, system, views
 from core.daemon import Hub
-from hosts import codex_life
+from hosts import codex_life, codex_rules
 from hosts.codex import CodexHost, CodexProcess, MuxHost
 from hosts.streamjson import StreamHost
 
@@ -63,10 +63,13 @@ class Bare(unittest.TestCase):
     def setUp(self):
         self.state = tempfile.mkdtemp(prefix="hubcxl-")
         self.addCleanup(platforms.current.rmtree, self.state)
-        self.host = CodexHost(self.state, codex=(sys.executable, FAKE_CODEX))
+        # The buffered process never launches Codex or needs hook trust.
+        with mock.patch.object(codex_rules, "prepare_home"):
+            self.host = CodexHost(self.state, codex=())
         self.popen = types.SimpleNamespace(stdin=io.StringIO(), poll=lambda: None, pid=4242)
         self.proc = CodexProcess(self.popen, "sid", False)
         self.proc.thread, self.proc.host = "t", self.host
+        self.proc.model = MODEL.removeprefix("codex/")
         self.proc.info["version"] = "0.162.1"
         self.host.procs["maps"] = self.proc
 
@@ -194,15 +197,16 @@ class Context(Bare):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def say(self, text, pause=0.3):
+    def say(self, text):
         with open(self.script, "w", encoding="utf-8") as f:
-            f.write(f"import os, sys, time\ntime.sleep({pause})\nassert sys.argv[1:] == ['--compacted']\n"
+            f.write("import os, sys\nassert sys.argv[1:] == ['--compacted']\n"
                     + (f"sys.stdout.write({text!r} + ' ' + os.environ['HUB_SESSION'])\n" if text else ""))
 
-    def compacted(self):
+    def compacted(self, turn="cmp"):
         """The core's compaction ends (the host's compaction turn completed)."""
-        self.proc.compacts, self.proc.compacting, self.proc.turn = 1, "cmp", "cmp"
-        return self.host._line("maps", {"method": "turn/completed", "params": {"turn": {"id": "cmp", "status": "completed"}}})
+        self.proc.compacts, self.proc.compacting, self.proc.turn = 1, turn, turn
+        return self.host._line("maps", {"method": "turn/completed", "params": {
+            "threadId": "t", "turn": {"id": turn, "status": "completed"}}})
 
     def inject_answered(self, n=-1, error=None):
         rid = self.sent("thread/inject_items")[n]["id"]
@@ -249,16 +253,41 @@ class Context(Bare):
         self.assertEqual((self.proc.held, self.sent("thread/inject_items")), (set(), []))
 
     def test_an_older_compactions_late_context_is_dropped(self):
-        self.compacted()
-        self.say("NEWER", pause=0.6)
-        self.compacted()
-        self.assertTrue(wait(lambda: self.host.inbox.qsize() >= 2, 10))
-        self.assertEqual([f[1:] for f in self.host.stamped()[1]], [])
-        (inject,) = self.sent("thread/inject_items")
-        self.assertEqual(inject["params"]["items"][0]["content"][0]["text"], "NEWER maps")
-        self.assertEqual(len(self.proc.held), 1)   # only the newer one's, until its inject is answered
-        self.inject_answered()
-        self.assertEqual(self.proc.held, set())
+        def reply(turn, text):
+            # Capture the actual hook response before rewriting its script. Defer the host's poll.
+            self.say(text)
+            facts = self.compacted(turn)
+            self.assertEqual(facts, [("session.compacted", "maps", {"ok": True, "before": None, "after": None})])
+            row = self.host.inbox.get(timeout=10)
+            self.assertEqual(row[1]["params"]["context"], text + " maps")
+            self.assertEqual(self.host._line("maps", {"method": "turn/completed", "params": {
+                "threadId": "t", "turn": {"id": turn, "status": "completed"}}}), [])
+            return row
+
+        for i, newest_first in enumerate((False, True)):
+            with self.subTest(newest_first=newest_first):
+                old = reply(f"older-{i}", "OLDER")
+                new = reply(f"newer-{i}", "NEWER")
+                first, last = old[1]["params"]["token"], new[1]["params"]["token"]
+                self.assertNotEqual(first, last)
+                self.assertEqual(self.proc.held, {first, last})
+                if newest_first:
+                    self.host.type("maps", "[hub:m7] next", message="m7")
+                # Both compactions have ended. Deliver the stale reply before and after the current one.
+                for row in ((new, old) if newest_first else (old, new)):
+                    self.host.inbox.put(row)
+                    # We answer the inject ourselves. Leave no timeout thread behind after this poll.
+                    with mock.patch.object(codex_life, "threading", spec=threading):
+                        self.assertEqual(self.host.stamped()[1], [])
+                (inject,) = self.sent("thread/inject_items")[i:]
+                self.assertEqual(inject["params"]["items"][0]["content"][0]["text"], "NEWER maps")
+                self.assertEqual(self.proc.held, {last})
+                self.assertEqual(self.sent("turn/start"), [])
+                self.inject_answered()
+                self.assertEqual(self.proc.held, set())
+        (start,) = self.sent("turn/start")
+        self.assertEqual(start["params"]["model"], "gpt-test")
+        self.assertEqual(start["params"]["input"][0]["text"], "[hub:m7] next")
 
     def own_compaction(self, turn="t5"):
         """Codex compacted by itself inside a session's turn: 0.162.1 sends only the contextCompaction item (live probe

@@ -21,7 +21,7 @@ import subprocess
 import time
 
 import platforms
-from core import coretext, forms, minihub
+from core import coretext, forms, minihub, passive
 from core.coretext import T
 from hosts import worktree
 
@@ -86,7 +86,7 @@ def tell(st, ev, sess, data, ctx, first=True):
     if up and up.get("kind") != "hub" and up["state"] not in minihub.GONE:   # an "FYI": asks nothing, wakes nobody
         ctx["new_message"](st, f"m{ev['seq']}", up["name"], line, ev["ts"], origin=forms.ORIGIN_CORE, fyi=True)
     elif data.get("ok"):
-        ctx["notify"](ev, line)
+        ctx["notify"](ev, line, fyi=passive.enabled(st))
 
 
 def _remove_moving(info, state_dir, name, owner, foreign):

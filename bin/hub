@@ -439,6 +439,13 @@ def put(type, entity=None, data=None, wait=None, quiet=False, say=True):
     if seq is not None:
         if say:
             print(i18n.t("cli.put.accepted", what=what, seq=seq))
+            if ME and data.get("wait_for_reply"):
+                from core import notices, taskrec
+                st = current()
+                print(notices.receipt(st, ME, seq))
+                extra = taskrec.decision_receipt(STATE, st, ME, st["messages"].get(f"m{seq}"))
+                if extra:
+                    print(extra)
         return seq
     print(i18n.t("cli.put.spooled", what=what))
     if ME and wait > 0:   # it waited and did not get an answer: if the core rejects later, it tells the session by message (06.10: a rejection used to get lost)
@@ -449,13 +456,7 @@ def put(type, entity=None, data=None, wait=None, quiet=False, say=True):
     return None
 
 
-def busy_note(seq):
-    """After hub send / hub task new: the specialist is busy, so say where it went (owner decision 2026-10-05: to a busy one, through the hub)."""
-    if not seq or seq in REJECTED:
-        return
-    from core import i18n
-    st = current()
-    d = st["delegations"].get(f"d{seq}")
+def _message_target(seq, st, d, i18n):
     msg = st["messages"].get(d["message"] if d else f"m{seq}") or {}
     who = st["sessions"].get(msg.get("session") or "") or {}
     ref = d["id"] if d else msg.get("id")
@@ -465,6 +466,35 @@ def busy_note(seq):
     meant = msg.get("relayed_for")
     if not d and meant and who.get("name") and meant != who["name"]:
         print(i18n.t("cli.send.passed_minihub", name=meant, got=who["name"], ref=ref))
+    return msg, ref, who
+
+
+def _print_tracking(seq, taskrec, st, msg, notices):
+    print(taskrec.decision_receipt(STATE, st, ME, msg) or notices.dispatch_receipt(st, ME, seq)
+          or notices.letter_receipt(st, msg["id"]))
+
+
+def _tracking_shown(seq, st, msg):
+    from core import notices, taskrec
+    if ME and notices.actions(st) and msg and not msg.get("via_schedule"):
+        _print_tracking(seq, taskrec, st, msg, notices)
+        if msg.get("injected"):
+            return True
+    return False
+
+
+def busy_note(seq):
+    """After hub send / hub task new: the specialist is busy, so say where it went (owner decision 2026-10-05: to a busy one, through the hub)."""
+    if not seq or seq in REJECTED:
+        return
+    from core import i18n, notices, taskrec
+    st = current()
+    d = st["delegations"].get(f"d{seq}")
+    msg, ref, who = _message_target(seq, st, d, i18n)
+    if msg.get("wait_seq") == seq:
+        return   # the combined receipt includes the actual recipient and read state
+    if _tracking_shown(seq, st, msg):
+        return
     if msg.get("injected"):
         print(i18n.t("cli.send.busy_injected", name=who['name'], ref=ref))
     elif msg.get("held"):
@@ -1534,23 +1564,39 @@ def schedule_cmd(rest):
 def open_asks_only(st, now):
     """The state for scripts: a session's asks are the cards still open (as the page and `hub question show` count
     them); the ones stale by owner.ASK_TTL are in asks_stale."""
-    from core import owner
+    from core import modelrecap, owner
     sessions = {}
     for name, s in st["sessions"].items():
         opened = owner.open_asks(s, now)
         stale = [a for a in s.get("asks") or [] if a not in opened]
-        sessions[name] = {**s, "asks": opened, "asks_stale": stale} if stale else s
+        sessions[name] = modelrecap.status({**s, "asks": opened, "asks_stale": stale} if stale else s)
     return {**st, "sessions": sessions}
 
 
+def _status_details(s, i18n):
+    if (s.get("info") or {}).get("mcp_auth"):  # MCP waits for sign-in: no tools until they sign in and restart
+        print(i18n.t("cli.status.mcp_auth_row", servers=', '.join(s['info']['mcp_auth']), name=s['name']))
+    failed = (s.get("info") or {}).get("mcp_failed")
+    if failed and s["state"] in reducer.LIVE and not s.get("mcp_init"):   # granted is not up: the tools row alone says it works
+        print(i18n.t("cli.status.mcp_failed_row", servers=', '.join(failed), server=failed[0], name=s['name']))
+    if s.get("plugins_stale"):   # an updated plugin: the core restarts the session itself when it is free and has no background work
+        print(i18n.t("cli.status.plugins_stale_row", plugins=', '.join(s['plugins_stale'])))
+
+
 def status(as_json):
-    from core import coretext, i18n
+    from core import coretext, i18n, notices
     st = current()
     if as_json:
         print(json_text(open_asks_only(st, time.time())))
         return
     when = lambda ts: datetime.datetime.fromtimestamp(ts).strftime("%H:%M:%S") if ts else "—"  # noqa: E731
     print(i18n.t("cli.status.journal_seq", seq=st['seq']))
+    if notices.decisions(st):
+        for mid, pending in st.get("decision_waits", {}).items():
+            msg = st["messages"].get(mid) or {}
+            if msg and (not ME and not OUTSIDER or msg.get("sender") == ME):
+                print(i18n.t("cli.status.tracking", task=pending["task"], attempt=pending["attempt"],
+                             mid=mid, name=msg["session"]))
     pending = spool.pending(SPOOL)
     why = pending and spool.stalled(SPOOL, STATE)
     if why:   # hubd just restarting or starting: the mailbox waits for a few seconds — not a warning
@@ -1614,13 +1660,7 @@ def status(as_json):
         if starting:
             print(i18n.t("cli.status.mcp_wait_row" if starting["servers"] else "cli.status.mcp_wait_row_all",
                          servers=', '.join(starting["servers"]), left=max(0, round(starting["until"] - now))))
-        if (s.get("info") or {}).get("mcp_auth"):  # MCP waits for sign-in: no tools until they sign in and restart
-            print(i18n.t("cli.status.mcp_auth_row", servers=', '.join(s['info']['mcp_auth']), name=s['name']))
-        failed = (s.get("info") or {}).get("mcp_failed")
-        if failed and s["state"] in reducer.LIVE and not s.get("mcp_init"):   # granted is not up: the tools row alone says it works
-            print(i18n.t("cli.status.mcp_failed_row", servers=', '.join(failed), server=failed[0], name=s['name']))
-        if s.get("plugins_stale"):   # an updated plugin: the core restarts the session itself when it is free and has no background work
-            print(i18n.t("cli.status.plugins_stale_row", plugins=', '.join(s['plugins_stale'])))
+        _status_details(s, i18n)
         if s.get("env_missing"):   # its process went without a module's launch.env: restarts after the module's next start, once free
             print(i18n.t("cli.status.env_missing_row", modules=', '.join(s['env_missing']), name=s['name']))
         if (s.get("info") or {}).get("problem"):  # the Claude Code version does not support the hub on this OS (platforms.claude_problem)
@@ -2057,6 +2097,14 @@ def send_to_hub(rest):
                        current, STATE, me=ME, outsider=OUTSIDER, rejected=REJECT_WHY)
 
 
+def task_client():
+    from types import SimpleNamespace
+    return SimpleNamespace(ME=ME, OUTSIDER=OUTSIDER, REJECTED=REJECTED, STATE=STATE,
+                           board_link=board_link, busy_note=busy_note, current=current, direction_repo=direction_repo,
+                           pin_flags=pin_flags, positive=positive, put=put, text_or_exit=text_or_exit,
+                           text_words=text_words, usage=usage, value_of=value_of)
+
+
 def main(argv):
     global ARGV
     from core import i18n   # one import for the whole function: an import in a branch would make i18n local and unbound elsewhere
@@ -2110,6 +2158,14 @@ def main(argv):
         print(usage())
         return
     unknown_flags(cmd, rest)
+    from core import taskcli
+    combined = {}
+    if cmd == "send" and any(w in rest for w in ("--ask", "--blocker", "--answer", "--within", "--record", "--if")):
+        return taskcli.send_task_mail(task_client(), rest)
+    if cmd == "send" and "--waiting" in rest:
+        if any(f in rest for f in ("--fyi", "--to", "--for")):
+            sys.exit(usage())
+        rest, combined = taskcli.with_waiting(task_client(), rest)
     if cmd == "session" and rest[:1] == ["new"] and len(rest) >= 2 and not reducer.NAME.fullmatch(rest[1]):
         sys.exit(i18n.t("cli.session.name_bad", name=rest[1]))
     if cmd == "session" and rest[:1] == ["new"] and len(rest) >= 2:
@@ -2318,7 +2374,7 @@ def main(argv):
         if not words:
             sys.exit(usage_line)
         busy_note(put("message.received", None, {"to": words[0], "text": text_or_exit(words[1:], usage_line),
-                                                 "about": about, **({"now": True} if now else {})}))
+                                                 "about": about, **combined, **({"now": True} if now else {})}))
     elif cmd == "send" and "--for" in rest:   # the owner's words to the hub, passed to a session (an answer to its card)
         now = "--now" in rest   # urgent, as in the ordinary branch: the flag must not end up in the text
         mid, words = value_of([w for w in rest if w != "--now"], "--for")
@@ -2355,17 +2411,21 @@ def main(argv):
         # to one's own executor asleep after its hand-in a message does not go (the core refuses: it would come back to
         # the sender): with one task of the sender's it handed in, it is that task's rework, as hub session wake --about
         own = None if fyi else own_rework(st, name)
-        seq = put("message.received", None, {"to": rest[0], "text": text, **({"wake": True, "about": own} if own else {}),
+        seq = put("message.received", None, {"to": rest[0], "text": text, **combined, **({"wake": True, "about": own} if own else {}),
                                              **({"now": True} if now else {}), **({"fyi": True} if fyi else {})})
         if own and seq not in REJECTED:
             print(i18n.t("cli.send.own_sleeper_woken", name=name, task=own))
             queued_note(name, seq)
         if fyi and seq not in REJECTED:   # refused (the reason is printed, code 1): nothing to claim about its delivery
             # who actually got it: the core may have passed it to another (an executor that handed in, the mini-hub bus)
-            msg = current()["messages"].get(f"m{seq}") or {}
+            from core import notices
+            st = current()
+            msg = st["messages"].get(f"m{seq}") or {}
             got = msg.get("session") or name
             redirect = i18n.t("cli.send.fyi_redirect", name=name) if got != name else ""
-            if msg.get("fyi_woke") and msg.get("state") != "failed":   # it waits for the owner: delivered as an ordinary one
+            if ME and seq and notices.actions(st):
+                print("FYI " + notices.letter_receipt(st, f"m{seq}") + redirect)
+            elif msg.get("fyi_woke") and msg.get("state") != "failed":   # it waits for the owner: delivered as an ordinary one
                 from core import i18n
                 print(i18n.t("cli.send.fyi_woke", name=got) + redirect)
             else:
@@ -2969,19 +3029,7 @@ def main(argv):
         # a delegation and a task are the same thing (dN); one name remains (owner decision 2026-10-05: "task")
         sys.exit(i18n.t("cli.delegate.now_tasks"))
     elif cmd == "task" and rest[:1] == ["new"] and len(rest) >= 3:
-        # a task (dN; spec "tasks, specialists, executors"): any session can set it, the result goes to it; with --for mN,
-        # by the owner's words (sent verbatim, the result goes to the owner under their message, REPLIED to the hub),
-        # --for-session S sends the result to session S
-        target, (pin, words) = rest[1], pin_flags([w for w in rest[2:] if w != "--now"])
-        opts = {}
-        for flag in ("--for", "--for-session", "--card"):   # --card qN: their words are an answer to this session card
-            opts[flag], words = value_of(words, flag)
-        brief = " ".join(text_words(words))   # all of it is the setter's words: `lead` is how the page tells them from the core's frame
-        busy_note(put("delegation.created", None, {"session": target, "for": opts.get("--for"),
-                                                   "for_session": opts.get("--for-session") or (None if opts.get("--for") else ME),
-                                                   **({"card": opts["--card"]} if opts.get("--card") else {}),
-                                                   "context": brief, "lead": len(brief), **pin,
-                                                   **({"now": True} if "--now" in rest[2:] else {})}))
+        return taskcli.new_task(task_client(), rest)
     elif cmd == "route" and len(rest) >= 2 and rest[1] in ("queue", "executor", "drop", "now"):
         # a message to a busy specialist is decided by the hub (owner decision 2026-10-05)
         if rest[1] == "drop" and len(rest) < 3:
@@ -2991,177 +3039,26 @@ def main(argv):
         pin = pin_flags(rest[2:], need=True, task=lambda: routed_task(current(), rest[0]))[0] if rest[1] == "executor" else {}
         put("message.routed", rest[0], {"route": rest[1], **({"why": " ".join(rest[2:])} if rest[1] == "drop" else {}),
                                         **({"name": name} if name else {}), **pin})
-    elif cmd == "task" and rest[:1] == ["run"] and len(rest) >= 3:
-        name, (pin, words) = rest[1], pin_flags(rest[2:], need=True)
-        # the flags typed, not the kind's pair: from a session the owner's message (--for mN) must name them (08.12)
-        typed = [k for k in ("model", "effort") if value_of(rest[2:], f"--{k}")[0] is not None]
-        repo, words = value_of(words, "--repo")
-        repo = repo and os.path.abspath(os.path.expanduser(repo))
-        # hub: the owner's word (mN, or qN for their answer) lifts the weekly limit threshold
-        src, words = value_of(words, "--for")
-        # tools at start: those granted after it starts it will see only after a turn
-        kit, words = value_of(words, "--tools")
-        kit = kit and [t for t in kit.split(",") if t.strip()]
-        # on an existing branch; --here works right in the ready copy of --repo (slice 3)
-        branch, words = value_of(words, "--branch")
-        # --from-main: its own branch from the repo's main branch (main, from origin if the local one is behind), not from the folder's HEAD
-        here, from_main = "--here" in words, "--from-main" in words
-        # --spec [--spec-dir NAME]: an executor in spec mode, its spec in specs/<NAME or dN>/spec.md (core/specmode.py)
-        spec_dir, words = value_of(words, "--spec-dir")
-        spec = spec_dir or "--spec" in words
-        words = [w for w in words if w not in ("--here", "--from-main", "--spec")]
-        if not repo and not here:   # a direction comes up in a copy of its own repo (on --branch too: the branch is there)
-            repo = direction_repo(name)
-        # the direction board card the work is for (core/board.py): --board TASK-N or TASK-N on the first line
-        card, words = value_of(words, "--board")
-        words = text_words(words)
-        link, slug = board_link(card, " ".join(words))
-        seq = put("task.run_requested", name, {"task": " ".join(words), **({"repo": repo} if repo else {}),
-                                               **({"board": link} if link else {}),
-                                               **({"branch": branch} if branch else {}), **({"here": True} if here else {}),
-                                               **({"from_main": True} if from_main else {}), **({"spec": spec} if spec else {}),
-                                               **({"for": src} if src else {}), **({"tools": kit} if kit else {}),
-                                               **pin, **({"typed": typed} if typed else {})})
-        run = (current().get("runs") or {}).get(name) if seq and seq not in REJECTED else None
-        if slug and not link and seq not in REJECTED:
-            from core import board
-            print(board.NO_CARD.format(slug=slug))
-        toolsuggest.say_brief(current(), ME, " ".join(words), kit, seq not in REJECTED)   # a tool the brief names (d3716993)
-        if run and run.get("state") == "queued":   # not a refusal but a queue (owner decision 2026-10-04): shows why it waits
-            from core import budget, executors
-            st = current()
-            mine = st["sessions"].get(ME or "")
-            eng = budget.run_engine(st, ME, run.get("model"), run.get("engine"))   # as the fold decides it
-            held = executors.budget_waits(st, run.get("owner_ok"), time.time(), run.get("live"), engine=eng)
-            # nothing is written to the hub about a mini-hub's slot or, for everyone, about limit saving (that goes in the owner's card)
-            untold = minihub.on(st, mine) and not held or held and budget.mode(st, eng)
-            from core import coretext
-            why = coretext.human(coretext.got(run, "why"))   # the core's phrases: in the language of whoever reads
-            print(i18n.t("cli.task.run_queued", pos=executors.position(st, name), why=why, name=name) if untold else
-                  i18n.t("cli.task.run_queued_hub", pos=executors.position(st, name), why=why, name=name))
+    elif cmd == "task" and rest[:1] in (["run"], ["after"]) and len(rest) >= 3:
+        return taskcli.launch(task_client(), rest)
     elif cmd == "task" and rest[:1] == ["go"] and "--queue" in rest[1:2]:
-        # the limit-saving card button: the owner's word for the whole queue (or only normal), slots follow the ceilings
-        src = value_of(rest[2:], "--for")[0]
-        # --engine: the card of one engine's executors (a hub with two engines) raises only that engine's queue
-        engine = value_of(rest[2:], "--engine")[0]
-        only = "normal" in rest[2:3]
-        st = current()
-        from core import budget
-        names = [n for n, r in sorted((st.get("runs") or {}).items(), key=lambda kv: kv[1].get("ts") or 0)
-                 if r.get("state") == "queued" and (not only or r.get("work") == "normal")
-                 and (not engine or budget.run_engine(st, r.get("by"), r.get("model"), r.get("engine")) == engine)]
-        # the owner's word for a leading session works only for its own executors: the rest are refused, not "waiting for a slot"
-        refused = [n for n in names if put("task.run_go", n, {"queue": True, **({"for": src} if src else {})})
-                   in REJECTED]
-        st = current()
-        up = [n for n in names if (st.get("runs") or {}).get(n, {}).get("state") != "queued"]
-        tail = i18n.t("cli.task.go_refused", count=len(refused), names=", ".join(refused)) if refused else ""
-        print(i18n.t("cli.task.go_queue", n=len(names), only=i18n.t("cli.task.go_only_normal") if only else "",
-                     up=len(up), waiting=len(names) - len(up) - len(refused), tail=tail)
-              if names else i18n.t("cli.task.go_queue_none"))
+        return taskcli.release_queue(task_client(), rest)
     elif cmd == "task" and rest[:1] in (["go"], ["cancel"]) and len(rest) >= 2:
-        name, src = rest[1], value_of(rest[2:], "--for")[0]
-        put("task.run_go" if rest[0] == "go" else "task.run_cancelled", name, {"for": src} if src else {})
+        return taskcli.release(task_client(), rest)
     elif cmd == "task" and rest[:1] in (["pause"], ["resume"]):
-        # pause of the executor queue is explicit: it raises no one by itself; to raise one use hub task go
-        if rest[0] == "pause":
-            put("task.queue_paused", None, {"why": " ".join(rest[1:])})
-        else:
-            put("task.queue_resumed", None, {})
+        return taskcli.pause(task_client(), rest)
     elif cmd == "task" and rest[:1] == ["queue"]:
-        from core import budget, coretext, executors
-        st = current()
-        if st.get("queue_paused"):
-            p = st["queue_paused"]
-            print(i18n.t("cli.task.queue_paused", by=p.get("by") or i18n.t("cli.task.queue_paused_owner"), why=p.get("why") or i18n.t("cli.task.queue_no_why")))
-        runs = sorted((st.get("runs") or {}).items(), key=lambda kv: kv[1].get("ts") or 0)
-        b = budget.view(st)
-        if b:   # limit-saving mode (only with mini-hubs): why the queue stands and until when
-            print(i18n.t("cli.task.queue_pool_limit", why=b.get('why') or '') if b['mode'] == 'owner' else
-                  i18n.t("cli.task.queue_economy", why=b.get('why') or ''))
-        for name, run in runs:
-            # the core's phrases (why it waits, the wake's kind): in the language of whoever reads
-            where = i18n.t("cli.task.queue_pos", pos=executors.position(st, name),
-                           why=coretext.human(coretext.got(run, "why"))) \
-                if run.get("state") == "queued" else i18n.t("cli.task.queue_starting")
-            if run.get("wake"):
-                where += " · " + coretext.human(minihub.wake_kind(run["wake"].get("about")))
-            print(i18n.t("cli.task.queue_row", name=f"{name:<22}",
-                         by=f"{run.get('by') or i18n.t('cli.task.queue_by_owner'):<14}", where=where, task=run['task'][:100]))
-        if not runs:
-            print(i18n.t("cli.task.queue_empty_line"))
+        return taskcli.queue(task_client(), rest)
     elif cmd == "task" and rest[:1] in (["show"], ["note"], ["head"]):
-        # the task record (owner decision 2026-10-04: all present may write and read it, with overwrite control)
-        from core import taskrec
-        st, args = current(), rest[1:]
-        full = rest[0] == "show" and "--full" in args
-        if full:
-            args = [a for a in args if a != "--full"]
-        ref = args[0] if args and (args[0] in st["delegations"] or args[0] in st["sessions"]) else None
-        if ref:
-            args = args[1:]
-        from core import i18n
-        note = rest[0] == "note"
-        did = taskrec.resolve(st, ref, ME, latest=note)
-        if not did and note and not ref and ME in st["sessions"] and st["sessions"][ME].get("kind") != "hub":
-            sys.exit(i18n.t("cli.task.no_tasks", name=ME))
-        if not did:
-            sys.exit(i18n.t("cli.task.unknown"))
-        if note and not ref and len(taskrec.open_of(st, ME)) > 1:   # no number and several open: it would guess
-            sys.exit(i18n.t("cli.task.note_which", name=ME, tasks="\n".join(
-                f"  {d['id']}  {' '.join(taskrec.brief(d).split())[:80]}" for d in taskrec.open_of(st, ME))))
-        closed = taskrec.closed(st, did)
-        if rest[0] != "show" and not taskrec.may_write(st, did, ME, outsider=bool(OUTSIDER)):
-            sys.exit(i18n.t("cli.task.closed_foreign", did=did, name=st["delegations"][did]["session"]))
-        if note and closed and not ref:   # no open one of its own: the latest, closed one was taken, so say which
-            print(i18n.t("cli.task.latest_closed", did=did))
-        if rest[0] == "show":
-            text = taskrec.read(STATE, st, did)
-            # the one doing it already has the brief as its first message: not a second copy (--full — whole)
-            shown = text if full or ME != st["delegations"][did]["session"] else taskrec.for_doer(text, st, did)
-            print(shown + "\n" + i18n.t("cli.task.show_fingerprint", sha=taskrec.fingerprint(text)))
-            if st["delegations"].get(did, {}).get("state") == "archived":
-                print(i18n.t("cli.task.archived_note"))
-            busy = minihub.waiting_on(st, st["delegations"][did]) if did in st["delegations"] else []
-            if busy:   # the mini-hub delegated it: the task is "with the executors", the answer comes after their result
-                print(i18n.t("cli.task.show_with_executors", names=', '.join(busy)))
-        elif rest[0] == "note":
-            if not args:
-                sys.exit(i18n.t("cli.task.note_usage"))
-            args = text_words(args)
-            # the record is kept for the owner (the page shows it): his language whoever writes the line
-            mark = i18n.tr(i18n.owner(), "cli.task.closed_mark") + " " if closed else ""
-            taskrec.note(STATE, st, did, ME or OUTSIDER or i18n.tr(i18n.owner(), "cli.task.note_by_owner"), mark + " ".join(args))
-            put("task.noted", did, {"text": " ".join(args)[:300]})
-        else:
-            sha, words = value_of(args, "--sha")
-            if sha is None:
-                sys.exit(i18n.t("cli.task.head_usage"))
-            try:
-                print(i18n.t("cli.task.head_fingerprint", sha=taskrec.set_task(STATE, st, did, " ".join(words), sha)))
-            except taskrec.Conflict as e:
-                sys.exit(str(e))
-            put("task.noted", did, {"text": i18n.tr(i18n.owner(), "cli.task.head_noted"), "head": True})   # a journal field for the owner
-    elif cmd == "task" and rest[:1] == ["done"] and len(rest) == 2:
-        put("delegation.done", rest[1], {})
+        return taskcli.record(task_client(), rest)
+    elif cmd == "task" and rest[:1] in (["step"], ["result"], ["inputs"]):
+        return taskcli.submit(task_client(), rest)
+    elif cmd == "task" and rest[:1] == ["done"] and len(rest) == 4 and rest[2] == "--report":
+        return taskcli.close_review(task_client(), rest)
+    elif cmd == "task" and rest[:1] == ["done"] and (len(rest) == 2 or len(rest) in (3, 4) and rest[2] == "--success"):
+        return taskcli.done(task_client(), rest)
     elif cmd == "task" and rest[:1] == ["spec"] and len(rest) >= 3 and rest[1] in ("accept", "drop"):
-        # spec mode (core/specmode.py): the owner in his terminal, or whoever raised the executor with his word (--for mN)
-        from core import specmode
-        src, words = value_of(rest[3:], "--for")
-        d = current()["delegations"].get(rest[2]) or {}
-        data = {"for": src} if src else {}
-        if rest[1] == "accept" and specmode.is_open(d):
-            path = specmode.abs_path(STATE, d["spec"]["path"])
-            try:   # what is on disk now is what is accepted: a copy and its sha256, before the fact
-                data["pending"], data["sha256"] = specmode.accept_copy(STATE, d["spec"]["path"])
-            except OSError as e:
-                sys.exit(i18n.t("cli.task.spec_unreadable", path=path, why=str(e)))
-        seq = put("delegation.spec_accepted" if rest[1] == "accept" else "delegation.spec_dropped", rest[2], data)
-        if data.get("pending") and seq in REJECTED:   # refused: the copy is nobody's (accepted — the core renames it)
-            try:
-                os.remove(specmode.abs_path(STATE, data["pending"]))
-            except OSError:
-                pass
+        return taskcli.spec(task_client(), rest)
     elif cmd == "migrate" and rest[:1] == ["--rollback"] and len(rest) <= 2:
         if ME or OUTSIDER:
             sys.exit(i18n.t("cli.migrate.rollback_owner"))
@@ -3387,6 +3284,13 @@ def main(argv):
         put("session.give_requested", rest[0])
     elif cmd == "status":
         status("--json" in rest)
+    elif cmd == "usage":
+        if ME or OUTSIDER:
+            sys.exit(i18n.t("cli.service.owner_terminal", cmd=cmd))
+        if rest and (len(rest) != 1 or not re.fullmatch(r"d[1-9][0-9]*", rest[0])):
+            sys.exit(usage())
+        from core import usage as spending
+        print(json.dumps(spending.details(STATE, rest[0] if rest else None), ensure_ascii=False))
     elif cmd == "profile" and rest[:1] in (["evicted"], ["restore"], ["pin"]):
         # an agent's CLAUDE.md over its size cap (core/profcap.py): what the core moved out of it, putting an item back,
         # the first pinning; the file changes only in the core (restore and pin are requests to it)
@@ -3447,7 +3351,7 @@ def main(argv):
     elif cmd == "show" and rest:
         # what a session did and wrote, from the core journal (owner request 2026-09-30)
         # the parsed data is kept next to the journal and only new data is read (07.10: 10.7 s); no session: by the state file
-        from core import i18n, tail, views
+        from core import i18n, passive, tail, views
         full = "--full" in rest
         rest = [w for w in rest if w != "--full"]
         grep, rest = value_of(rest, "--grep")   # in any place; with a session — a search inside it
@@ -3478,12 +3382,17 @@ def main(argv):
         else:
             # hub show does not stitch the feed from before the journal rotation: its reader starts at the last snapshot,
             # and lines between the archive and the window would drop out silently (review 13.10); earlier ones are "Show earlier" on the page
-            lines = (tail.known(STATE, rest[0]) or not ref) and views.show(reader, rest[0], n=n or 20, full=full)
+            lines = (tail.known(STATE, rest[0]) or not ref) and views.show(reader, rest[0], n=n or 20, full=full, viewer=(ME, OUTSIDER))
             if not lines and ref:
-                lines = views.entry(STATE, rest[0], reader)
+                lines = passive.show(STATE, rest[0], reader, ME, OUTSIDER)
                 if not lines:
                     sys.exit(i18n.t("cli.show.no_entry", ref=rest[0]))
             print("\n".join(lines) if lines else i18n.t("cli.no_session", name=rest[0]))
+            if ME and ref and not tail.known(STATE, rest[0]):
+                from core import taskmail
+                question_status = taskmail.status(current(), ME, rest[0])
+                if question_status:
+                    print(question_status)
     elif cmd == "attach" and len(rest) == 1:
         os.execvp("tmux", ["tmux", "-L", "hub", "attach", "-t", "=hub-" + rest[0]])
     elif cmd == "setup" and rest[:1] == ["claude"]:   # the release's Claude Code into the hub's folder (core/ownclaude.py)

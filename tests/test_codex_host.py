@@ -447,25 +447,46 @@ class AnswerTest(unittest.TestCase):
         proc.texts = [("final_answer", "x" + "y" * 5000)]   # a single long one — from the start, as before
         self.assertEqual(codex._answer(proc, limit=4000), "x" + "y" * 3999)
 
+    def answer_host(self):
+        # Parse real events in memory. No app-server, home preparation or sign-in.
+        from hosts.codex import CodexProcess
+        host = CodexHost.__new__(CodexHost)
+        proc = CodexProcess(None, "sid", False)
+        proc.thread = "t"
+        proc.model = MODEL.removeprefix("codex/")
+        host.procs = {"a": proc}
+        return host, proc
+
     def test_a_long_result_goes_whole_up_to_the_journal_limit(self):
         # as from claude (hosts/streamjson): the journal's limit, not 4000; longer — cut with its length, lessons scanned
-        from hosts import codex
-        from core import journal
-        host = codex.CodexHost.__new__(codex.CodexHost)
-        proc = codex.CodexProcess.__new__(codex.CodexProcess)
-        proc.texts, proc.last_text, proc.spent, proc.usage = [("final_answer", "x" * 6000)], "", [0, 0], {}
-        proc.turn = proc.compacting = proc.thread = None
-        proc.started = None
-        host.procs, host._flush = {"a": proc}, lambda p: None
-        facts = host._line("a", {"method": "turn/completed", "params": {"turn": {"id": "t1", "status": "completed"}}})
-        res = next(f[2] for f in facts if f[0] == "turn.result")
+        host, proc = self.answer_host()
+
+        def complete(tid, text):
+            host._line("a", {"method": "turn/started", "params": {"threadId": "t", "turn": {"id": tid}}})
+            host._line("a", {"method": "item/started", "params": {"threadId": "t", "turnId": tid, "item": {
+                "type": "userMessage", "id": "u-" + tid, "content": [{"type": "text", "text": "report"}]}}})
+            item = {"type": "agentMessage", "id": "a-" + tid, "phase": "final_answer", "text": text}
+            host._line("a", {"method": "item/completed", "params": {"threadId": "t", "turnId": tid, "item": item}})
+            self.assertEqual(proc.texts, [("final_answer", text)])
+            done = {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": tid, "status": "completed"}}}
+            (result,) = [data for kind, name, data in host._line("a", done) if kind == "turn.result"]
+            self.assertEqual(result["codex_turn"], tid)
+            self.assertEqual(host._line("a", done), [])   # a repeated completion cannot publish another result
+            return result
+
+        res = complete("t1", "x" * 6000)
         self.assertEqual(len(res["text"]), 6000)
+        self.assertEqual(res["text"], "x" * 6000)
         self.assertNotIn("cut", res)
-        proc.texts = [("final_answer", "y" * (journal.TEXT_MAX + 10) + "\n\nLessons\n- one lesson")]
-        facts = host._line("a", {"method": "turn/completed", "params": {"turn": {"id": "t2", "status": "completed"}}})
-        res = next(f[2] for f in facts if f[0] == "turn.result")
-        self.assertEqual((len(res["text"]), res["cut"]), (journal.TEXT_MAX, len(proc.texts[0][1])))
-        self.assertIn("lessons", res)
+        exact = "z" * journal.TEXT_MAX
+        res = complete("t2", exact)
+        self.assertEqual(res["text"], exact)
+        self.assertNotIn("cut", res)
+        long = "y" * (journal.TEXT_MAX + 10) + "\n\nLessons\n- one lesson"
+        res = complete("t3", long)
+        self.assertEqual((len(res["text"]), res["cut"]), (journal.TEXT_MAX, len(long)))
+        self.assertEqual(res["text"], long[:journal.TEXT_MAX])
+        self.assertEqual(res["lessons"], ["yes", "- one lesson"])
 
     def test_only_the_cores_card_reply_is_not_forwarded(self):
         from hosts import codex
@@ -480,20 +501,24 @@ class AnswerTest(unittest.TestCase):
         self.assertIn("first do everything that does not depend on the answer", text)
 
     def test_question_with_empty_text_is_still_a_card(self):
-        from hosts import codex
-        host = codex.CodexHost.__new__(codex.CodexHost)
-        proc = codex.CodexProcess(None, "sid", False)
-        proc.thread = "t"
-        host.procs = {"a": proc}
-        facts = host._line("a", {"method": "item/completed", "params": {"threadId": "t", "item": {
-            "type": "agentMessage", "id": "call_1", "text": "", "questions": [{"title": "Yes?", "options": None}]}}})
+        host, proc = self.answer_host()
+        host._line("a", {"method": "turn/started", "params": {"threadId": "t", "turn": {"id": "t1"}}})
+
+        def completed(key, text, questions):
+            return host._line("a", {"method": "item/completed", "params": {"threadId": "t", "turnId": "t1", "item": {
+                "type": "agentMessage", "id": key, "text": text, "questions": questions}}})
+
+        facts = completed("call_1", "", [{"title": "Yes?", "options": None}])
         self.assertEqual([f[0] for f in facts], ["permission.requested"])
+        self.assertEqual(facts[0][2]["request_id"], "cx-call_1")
         self.assertEqual(facts[0][2]["input"]["questions"][0]["question"], "Yes?")
         self.assertEqual(proc.texts, [])
-        for bad in (["text"], {"title": "Yes?"}, [{"options": ["a"]}]):   # not by the schema — an ordinary message
-            facts = host._line("a", {"method": "item/completed", "params": {"threadId": "t", "item": {
-                "type": "agentMessage", "id": "m", "text": "result", "questions": bad}}})
-            self.assertEqual([f[0] for f in facts], ["session.said"], bad)
+        for i, bad in enumerate((["text"], {"title": "Yes?"}, [{"options": ["a"]}]), 1):
+            with self.subTest(questions=bad):
+                key = f"m{i}"   # distinct items may legitimately have identical text
+                self.assertEqual(completed(key, "result", bad), [("session.said", "a", {"text": "result"})])
+                self.assertEqual(completed(key, "result", bad), [])   # the same item replayed is a duplicate
+                self.assertEqual(proc.texts, [(None, "result")] * i)
 
 
 class WholeHubOnCodexTest(CodexHostTest):

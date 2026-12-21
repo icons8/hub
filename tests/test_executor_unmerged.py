@@ -5,15 +5,17 @@ base and writes `executor.unmerged`; the fold sends one reminder to the executor
 cleaning up the copy checks against the same base. The daemon runs on real git."""
 import tests  # noqa: F401 — do not see the machine's settings
 import os
+from pathlib import Path
 import subprocess
 import tempfile
 import types
 import unittest
 from unittest import mock
 
+import platforms
 from core import executors, journal, reducer
 from core.daemon import Hub
-from hosts import worktree
+from hosts import handin, worktree
 
 OWNER = {"channel": "cli", "owner": True}
 CORE = {"channel": "core", "owner": False}
@@ -201,6 +203,119 @@ class Merged(unittest.TestCase):
         ahead, dirty, err = worktree.merged({**self.info, "base": "gone"})
         self.assertIsNotNone(err)
 
+    def fingerprint(self):
+        ahead, dirty, err, fingerprint = handin.merge_check(self.info)
+        self.assertIsNone(err)
+        self.assertTrue(ahead or dirty)
+        return fingerprint
+
+    def test_equal_ahead_different_commit_or_base(self):
+        commit(self.path)
+        first = self.fingerprint()
+        self.assertTrue(first)
+        self.assertEqual(self.fingerprint(), first)
+        git(self.path, "commit", "-q", "--amend", "-m", "different")
+        second = self.fingerprint()
+        self.assertTrue(second)
+        self.assertNotEqual(first, second)
+        commit(self.top, "other")
+        self.assertNotEqual(second, self.fingerprint())
+
+    def test_index_working_bytes_and_untracked_files_inside_a_folder_all_count(self):
+        file = Path(self.path, "a.txt")
+        file.write_bytes(b"one")
+        git(self.path, "add", "a.txt")
+        file.write_bytes(b"two")
+        first = self.fingerprint()
+        self.assertTrue(first)
+        file.write_bytes(b"new")
+        git(self.path, "add", "a.txt")
+        file.write_bytes(b"two")   # same bytes on disk, same MM status, different index entry
+        second = self.fingerprint()
+        self.assertTrue(second)
+        self.assertNotEqual(first, second)
+        for path in (file, Path(self.path, "new folder", "new file")):
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(b"two")
+            times = (1234567890, 1234567890)
+            os.utime(path, times)
+            old = self.fingerprint()
+            self.assertTrue(old)
+            self.assertEqual(self.fingerprint(), old)
+            path.write_bytes(b"six")
+            os.utime(path, times)
+            changed = self.fingerprint()
+            self.assertTrue(changed)
+            self.assertNotEqual(old, changed)
+
+    def test_wrong_copy_or_switched_branch_does_not_prove_a_repeat(self):
+        commit(self.path)
+        git(self.path, "switch", "-q", "-c", "other")
+        self.assertIsNone(self.fingerprint())
+        git(self.path, "switch", "-q", "task/maps-a")
+        self.info["path"] = self.top
+        self.assertIsNone(self.fingerprint())
+
+    def test_size_and_file_limits_do_not_hide_an_unmerged_result(self):
+        Path(self.path, "one").write_bytes(b"1234")
+        Path(self.path, "two").write_bytes(b"5678")
+        with mock.patch.object(handin, "MERGE_BYTES", 7):
+            self.assertIsNone(self.fingerprint())
+        with mock.patch.object(handin, "MERGE_FILES", 1):
+            self.assertIsNone(self.fingerprint())
+
+    def test_a_large_new_directory_is_not_expanded_by_git(self):
+        folder = Path(self.path, "build")
+        folder.mkdir()
+        for i in range(3):
+            (folder / str(i)).write_bytes(b"file")
+        with mock.patch.object(handin, "MERGE_FILES", 2), mock.patch.object(worktree, "_git", wraps=worktree._git) as calls:
+            self.assertIsNone(self.fingerprint())
+        self.assertFalse(any("--untracked-files=all" in call.args for call in calls.call_args_list))
+
+    def test_a_link_does_not_certify_the_contents_of_its_target(self):
+        external = Path(self.tmp, "outside")
+        external.mkdir()
+        (external / "file").write_bytes(b"not in the copy")
+        platforms.current.link_dir(str(external), os.path.join(self.path, "link"))
+        with mock.patch.object(handin, "open", wraps=open, create=True) as opened:
+            self.assertIsNone(self.fingerprint())
+            opened.assert_not_called()
+
+    def test_a_fingerprint_error_preserves_the_original_git_verdict(self):
+        commit(self.path)
+        with mock.patch.object(handin, "_merge_snapshot", side_effect=OSError("cannot read")):
+            self.assertEqual(handin.merge_check(self.info), (1, False, None, None))
+        self.assertIsNotNone(handin.merge_check({**self.info, "base": "gone"})[2])
+
+    def test_a_new_file_during_the_last_read_makes_the_check_uncertain(self):
+        Path(self.path, "one").write_bytes(b"first")
+        original = handin._merge_file
+        reads = 0
+
+        def changing(*args):
+            nonlocal reads
+            reads += 1
+            if reads == 2:
+                Path(self.path, "two").write_bytes(b"another")
+            return original(*args)
+
+        with mock.patch.object(handin, "_merge_file", changing):
+            self.assertIsNone(self.fingerprint())
+
+    def test_a_change_during_the_check_is_unknown(self):
+        file = Path(self.path, "a.txt")
+        file.write_bytes(b"one")
+        original = worktree.merged
+
+        def changing(*args, **kw):
+            result = original(*args, **kw)
+            file.write_bytes(b"two")
+            return result
+
+        with mock.patch.object(worktree, "merged", changing):
+            self.assertIsNone(self.fingerprint())
+
     def test_cleanup_keeps_the_branch_unmerged_into_the_base(self):
         # as on main: the copy goes, the branch with its commits stays (review 2026-10-29: keeping the copy saved nothing
         # the branch does not, and copies with node_modules piled up)
@@ -306,6 +421,7 @@ class Daemon(unittest.TestCase):
         self.check()   # the same result — no second fact
         facts = [e for e in journal.read(self.h.journal.path) if e["type"] == "executor.unmerged"]
         self.assertEqual(len(facts), 1)
+        self.assertNotIn("fingerprint", facts[0]["data"])   # default public mode
         self.assertEqual({k: facts[0]["data"][k] for k in ("branch", "base", "ahead", "dirty")},
                          {"branch": "task/maps-a", "base": "master", "ahead": 1, "dirty": False})
         (note,) = self.to("maps-a", "is not merged into master")
@@ -327,6 +443,38 @@ class Daemon(unittest.TestCase):
         self.turn(note["id"], "merged")
         self.check()
         self.assertEqual(self.to("maps", "is not merged into master"), [])
+
+    def test_same_dirty_copy_after_restart_then_clean_then_dirty_again(self):
+        self.h.record("core.started", None, {"notice_delivery": 2, "run_delivery": 1, "coord_delivery": 3})
+        file = Path(self.x["cwd"], "new")
+        file.write_bytes(b"private bytes")
+        self.turn(self.d["message"])
+        self.check()
+        (note,) = self.to("maps-a", "is not merged into master")
+        self.turn(note["id"])
+        self.check()
+        self.assertEqual(len(self.to("maps", "is not merged into master")), 1)
+
+        def answer():
+            self.h.record("message.received", None, {"to": "maps-a", "text": "more", "about": self.d["id"],
+                                                     "channel": "session", "owner": False, "sender": "maps"})
+            self.turn(self.to("maps-a", "more")[-1]["id"])
+            self.check()
+            self.check()   # no new git work or fact on the next tick
+            self.assertFalse(self.h.merged_worker.is_alive())
+
+        self.h = Hub(os.path.join(self.tmp, "state"), types.SimpleNamespace())
+        self.h.execute = lambda a: None
+        answer()
+        self.assertEqual(len(self.to("maps", "is not merged into master")), 1)
+        file.unlink()
+        answer()
+        file.write_bytes(b"private bytes")
+        answer()
+        self.assertEqual(len(self.to("maps", "is not merged into master")), 2)
+        facts = [e for e in journal.read(self.h.journal.path) if e["type"].startswith("executor.")]
+        self.assertEqual([e["type"] for e in facts], ["executor.unmerged"] * 3 + ["executor.merged", "executor.unmerged"])
+        self.assertNotIn("private bytes", str(facts))
 
     def test_state_counter_survives_a_restart(self):
         commit(self.x["cwd"])
@@ -418,6 +566,32 @@ class Fold(unittest.TestCase):
     def fact(self, seq, **extra):
         return self.ev("executor.unmerged", "maps-a", **{"branch": "task/maps-a", "base": "master", "ahead": 2,
                                                         "dirty": False, "seq": seq, **CORE, **extra})
+
+    def warnings(self):
+        return [m["session"] for m in self.st["messages"].values() if "is not merged into" in m["text"]]
+
+    def test_same_copy_on_further_answers_does_not_call_the_raiser_again(self):
+        for seq in (11, 12, 13, 13, 14):
+            self.assertIsNone(self.fact(seq, task=self.d["id"], fingerprint="a" * 64))
+        self.assertEqual(self.warnings(), ["maps-a", "maps"])
+        self.assertEqual(self.st["sessions"]["maps-a"]["unmerged"]["seq"], 14)
+
+    def test_only_consecutive_proven_repeats_are_quiet(self):
+        for seq, token in enumerate(("a", "a", "a", "b", "a", "", "", "a", "a", None, "a"), 11):
+            data = {} if token is None else {"fingerprint": token * 64}
+            self.assertIsNone(self.fact(seq, task=self.d["id"], **data))
+        self.assertEqual(self.warnings(), ["maps-a"] + ["maps"] * 8)
+
+    def test_new_task_restarts_both_notifications(self):
+        for seq, did in enumerate((self.d["id"],) * 3 + ("d99",) * 3, 11):
+            self.assertIsNone(self.fact(seq, task=did, fingerprint="a" * 64))
+        self.assertEqual(self.warnings(), ["maps-a", "maps", "maps-a", "maps"])
+
+    def test_the_first_warning_to_a_different_recipient_is_never_a_repeat(self):
+        for seq, state in enumerate(("idle", "idle", "closed", "closed", "idle", "idle"), 11):
+            self.st["sessions"]["maps"]["state"] = state
+            self.assertIsNone(self.fact(seq, task=self.d["id"], fingerprint="a" * 64))
+        self.assertEqual(self.warnings(), ["maps-a", "maps", "hub", "maps"])
 
     def test_dirty_without_commits_says_so(self):
         self.assertIsNone(self.fact(self.d.get("replied_seq") or self.seq, ahead=0, dirty=True))

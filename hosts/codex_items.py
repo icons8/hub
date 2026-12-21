@@ -40,7 +40,7 @@ import re
 import sys
 import time
 
-from core import journal, lessons, redact
+from core import journal, lessons, modelrecap, recapformat, redact
 
 TOOL_NAMES = {"commandExecution": "Bash", "fileChange": "Edit", "webSearch": "WebSearch", "imageView": "Read",
               "collabAgentToolCall": "Agent", "dynamicToolCall": "Tool"}
@@ -130,6 +130,40 @@ def _edit(changes):
                     **({"files": [c["path"] for c in changes]} if len(changes) > 1 else {})}
 
 
+def _examples(proc, text):
+    """Do not promote a copied list to an author's highlights. Store only
+    a bounded set of fingerprints for this turn. Never parse tool claims."""
+    if not proc or not isinstance(text, str):
+        return
+    copied = vars(proc).setdefault("recap_copies", set())
+    for line in text.splitlines():
+        if len(copied) > 1024:
+            break
+        if line and len(line) <= 540 and line.endswith(recapformat.END):
+            copied.add(hash(line.strip()))
+    if "- **" not in text:
+        return
+    seen = vars(proc).setdefault("recap_examples", set())
+    for part in text.split("- **", 66)[1:]:
+        if len(seen) > 64:
+            break
+        seen.add(hash(part[:542].partition("**")[0]))
+    if text.count("- **") > 65:
+        seen.add(None)
+
+
+def user_text(proc, item):
+    text = "\n".join(c.get("text", "") for c in item.get("content") or [] if c.get("type") == "text")
+    _examples(proc, text)
+    return text
+
+
+def observed_result(proc, item):
+    error, text = tool_result(item)
+    _examples(proc, text)
+    return error, text
+
+
 def tool_result(item):
     """A step's end -> (error, text). Refused by the owner (a permission card answered "no": status declined) — an error,
     as Claude's denied tool; so is a failed or interrupted one."""
@@ -190,6 +224,121 @@ def result_fields(item):
     return {"mcp": item["server"]} if item.get("type") == "mcpToolCall" and item.get("server") else {}
 
 
+# Same job and budget as the normal gist instruction. A second copy of
+# the facts (including an array of line numbers) would stay in the rollout.
+GIST = ("Respect exact formats and protocols first. For results over 160 characters start with a plain one-sentence "
+        "gist (20-160 chars, owner's language, session list): concrete outcome and any action needed now. Give "
+        "conditions and timing for later actions. In long reports leave a blank line after the gist. For recap mark "
+        "two bullets '- **whole line**': first changes and checks, details between, last all limits, caveats, pending "
+        "work and decisions. Plain, public, self-contained, 350 chars total. No repetition, quotes or inferred "
+        "facts. Omit if unsuitable. Switching jobs without a result: run `hub gist \"<current work>\"` "
+        "alongside your other tools.")
+
+
+def gist_rule(options):
+    if options.get("liaison") or options.get("spec") or options.get("bus") and not options.get("executor_of"):
+        return {}
+    return {"gist": GIST}
+
+
+def message(proc, name, params):
+    """Keep the original answer. Only complete root items have identities."""
+    item = params["item"]
+    phase, text, key = item.get("phase"), item["text"], item.get("id")
+    if not isinstance(key, str):
+        key = None
+    if phase != "commentary":
+        seen = vars(proc).setdefault("answer_items", {})
+        record = (params.get("threadId"), params.get("turnId"), phase, text)
+        if key and seen.get(key) == record:
+            return []
+        seen[key] = record
+    proc.last_text = text
+    proc.texts.append((phase, text))
+    return [("session.said", name, said(item))]
+
+
+def _finals(turn, phases=("final_answer",)):
+    items = turn.get("items", [])
+    view = turn.get("itemsView", "full")
+    if not isinstance(items, list) or not all(isinstance(it, dict) for it in items):
+        return None
+    if view == "notLoaded":
+        return None if items else []
+    if view not in ("full", "summary") or view == "summary" and not items:
+        return None
+    rows = [it for it in items if it.get("type") == "agentMessage" and it.get("phase") != "commentary"]
+    if items and not _single(rows, phases):
+        return None
+    return rows
+
+
+def _single(rows, phases):
+    return len(rows) == 1 and not rows[0].get("questions") and rows[0].get("phase") in phases
+
+
+def _full_examples(proc, turn):
+    for item in turn.get("items") or ():
+        kind = item.get("type")
+        if kind == "userMessage":
+            for block in item.get("content") or ():
+                if isinstance(block, dict):
+                    _examples(proc, block.get("text"))
+        elif kind in ("commandExecution", "mcpToolCall"):
+            observed_result(proc, item)
+
+
+def completion(proc, name, params, facts):
+    """Some servers supply items at completion. Use a missing final once,
+    require agreement with the stream otherwise. Deltas are never parsed."""
+    turn = params.get("turn") or {}
+    if (turn.get("status") != "completed" or turn.get("error") or not proc.turn
+            or proc.turn != turn.get("id") or not proc.had_input or params.get("threadId") != proc.thread):
+        return {}
+    phases = ("final_answer", None) if proc.turn in getattr(proc, "pair_frames", {}) else ("final_answer",)
+    rows = _finals(turn, phases)
+    if rows is None:
+        return {}
+    _full_examples(proc, turn)
+    # A summary can corroborate an independent item/completed. It cannot
+    # supply missing content. _selections verifies the item id and exact text.
+    if turn.get("itemsView") == "summary":
+        return _selections(proc, rows)
+    if rows and not getattr(proc, "answer_items", None) and isinstance(rows[0].get("text"), str):
+        facts.extend(message(proc, name, dict(threadId=proc.thread, turnId=proc.turn, item=rows[0])))
+    return _selections(proc, rows)
+
+
+def _echo(proc, parts):
+    rows, values = parts
+    if not rows:
+        copied = getattr(proc, "recap_copies", ())
+        return len(copied) > 1024 or any(hash(line) in copied for line in values[0].splitlines())
+    examples = getattr(proc, "recap_examples", ())
+    return bool(examples and (len(examples) > 64 or None in examples
+                              or any(hash(line) in examples for line in values)))
+
+
+def _selections(proc, rows):
+    from hosts import codex_pair
+    seen = getattr(proc, "answer_items", {})
+    prompt = (getattr(proc, "start_params", None) or {}).get("developerInstructions") or ""
+    if codex_pair.enabled(getattr(proc, "host", None)):
+        return codex_pair.offer(proc, rows)
+    if len(seen) != 1 or GIST not in prompt:
+        return {}
+    key, record = next(iter(seen.items()))
+    text = record[-1]
+    if not key or record != (proc.thread, proc.turn, "final_answer", text) or text != answer(proc):
+        return {}
+    if rows and (rows[0].get("id") != key or rows[0].get("text") != text):
+        return {}
+    parts = recapformat.fragments(text)
+    if parts and not _echo(proc, parts):
+        return {"model_recap": modelrecap.stamp(text, proc.session_id, proc.turn, parts)}
+    return {}
+
+
 def answer(proc, limit=journal.TEXT_MAX):
     """The result of a turn: the answer's messages (final_answer, partial_answer) in order; no phases (not every model
     sends them) — the last message, as before. Longer than limit — the last one whole (the question and the conclusion are
@@ -240,6 +389,7 @@ class Work:
         self.stopping = set() # subagent threads asked to stop: not the session's background while their turn ends
         self.quiet = set()    # commands whose stop was refused: the session's background again, their end still no news
         self.pending = {}     # subagent thread -> [in, out] tokens spent while the session had no turn
+        self.parent_turn = {}  # the launching turn, even if the child finishes during a later one
         self.last = {}        # subagent thread -> its last message
         self.steps = {}       # spawning step id -> [steps of its subagent] (/api/subagent), the latest active last
         self.files = {}       # step id -> {tool id -> step} of the same list: a result finds its step
@@ -304,8 +454,9 @@ def _notify(proc, tid, status, summary, body):
     proc.backlog.append([{"type": "text", "text": text}])
 
 
-def _add_tokens(proc, work, thread, last):
-    spent = [last.get("inputTokens") or 0, last.get("outputTokens") or 0]
+def _add_tokens(proc, work, thread, params):
+    spent = proc.meter.add(params, thread, work.running.get(thread), child=True,
+                           parent=work.parent_turn.get(thread), idle=not proc.turn)
     if proc.turn:   # into the session's running turn (its turn.result)
         proc.spent = [proc.spent[0] + spent[0], proc.spent[1] + spent[1]]
     else:
@@ -317,12 +468,16 @@ def _settle_tokens(proc, name, work, thread):
     """A subagent's turn ended: what it spent while the session had no turn — into the session's turn if one runs now,
     otherwise a codex.spent of the session ("Usage")."""
     spent = work.pending.pop(thread, None)
+    work.parent_turn.pop(thread, None)
     if not spent or not (spent[0] or spent[1]):
+        proc.meter.take(thread)
         return []
     if proc.turn:
+        proc.meter.adopt(thread)
         proc.spent = [proc.spent[0] + spent[0], proc.spent[1] + spent[1]]
         return []
-    return [("codex.spent", name, {"model": work.model.get(thread), "tokens_in": spent[0], "tokens_out": spent[1]})]
+    return [("codex.spent", name, {"model": work.model.get(thread), "tokens_in": spent[0], "tokens_out": spent[1],
+                                   **proc.meter.take(thread)})]
 
 
 def _spawned(proc, name, work, item):
@@ -448,6 +603,11 @@ def response(proc, name, method, params, msg):
     return _background(proc, name, work)
 
 
+def _update_background(proc, work):
+    if _idle(proc):   # the session is free: what the subagent left running is its background now
+        work.bg |= _left(proc, work)
+
+
 def child(proc, name, method, params):
     """A line of another thread in the session's process — a subagent (and its own, in v2): its steps and texts go to
     the journal under the step that spawned it, its tokens to the session, its turn is the session's background once
@@ -458,6 +618,7 @@ def child(proc, name, method, params):
     facts = []
     if method == "turn/started":
         work.running[thread] = (params.get("turn") or {}).get("id")
+        work.parent_turn[thread] = proc.turn
         if _idle(proc):
             work.bg.add(_agent_id(thread))
     elif method == "turn/completed":
@@ -467,14 +628,13 @@ def child(proc, name, method, params):
         if turn.get("status") == STOPPED:
             _stop_commands(proc, work, thread, turn.get("id"))
         facts += _settle_tokens(proc, name, work, thread)
-        if _idle(proc):   # the session is free: what the subagent left running is its background now
-            work.bg |= _left(proc, work)
+        _update_background(proc, work)
         if _agent_id(thread) in work.bg and turn.get("status") != STOPPED:
             _notify(proc, _agent_id(thread), "completed" if turn.get("status") == "completed" else "failed",
                     f"Agent \"{_short(work, thread)}\" finished", work.last.get(thread) or "")
         work.bg.discard(_agent_id(thread))
-    elif method == "thread/tokenUsage/updated":
-        _add_tokens(proc, work, thread, (params.get("tokenUsage") or {}).get("last") or {})
+    elif method == "thread/tokenUsage/updated" and thread in work.running:
+        _add_tokens(proc, work, thread, params)
     elif thread in work.running and (method == "thread/closed" or (
             method == "thread/status/changed" and (params.get("status") or {}).get("type") in GONE)):
         # gone without the end of its turn (closeAgent, an error): not running — or the session would never be free.

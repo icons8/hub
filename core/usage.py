@@ -19,6 +19,8 @@ claude gives (at API rates), not the subscription bill.
 Journals are read lightly: only the needed lines, an archive once (its facts go to a file next to it, <archive>.usage.json),
 the current journal - what was appended since last time.
 """
+import contextlib
+import contextvars
 import json
 import os
 import re
@@ -443,3 +445,366 @@ def _count(items):
     for x in items:
         by[x["session"]] = by.get(x["session"], 0) + 1
     return by
+
+
+# Codex detail is opt-in at read time. The page, its archive cache, Claude
+# cost baselines and legacy journal facts keep their old format.
+_COUNTERS = ("calls", "input", "cached", "output")
+_trigger = contextvars.ContextVar("usage_of", default=None)
+
+
+@contextlib.contextmanager
+def trigger(seq):
+    """Bind just this synchronous service call to the result which caused it."""
+    token = _trigger.set(seq)
+    try:
+        yield
+    finally:
+        _trigger.reset(token)
+
+
+def _number(value):
+    return value if type(value) is int and value >= 0 else None
+
+
+def _add(target, row):
+    for key in _COUNTERS:
+        a, b = target.get(key, 0), _number(row.get(key))
+        target[key] = a + b if a is not None and b is not None else None
+
+
+def _record_counts(self, thread, tid, inp, cached, out, known, child, parent, idle):
+    if cached is not None and (inp is None or cached > inp):
+        cached = None
+    bucket = self.buckets.setdefault(thread if idle else None, {})
+    row = bucket.setdefault((thread, tid), {"thread": thread, "turn": tid, **({"parent": parent} if child else {})})
+    _add(row, dict(calls=1, input=inp, cached=cached, output=out) if known else {})
+
+
+def _validate_totals(self, total, thread, tid, inp, out, raw):
+    mark = tuple(_number(total.get(k)) for k in ("inputTokens", "outputTokens"))
+    previous_turn, previous = self.watermarks.get(thread, (None, None))
+    known = (None not in mark and inp is not None and out is not None and inp + out > 0 and
+             all(a >= b for a, b in zip(mark, raw)))
+    if known:
+        if previous_turn == tid and all(a <= b for a, b in zip(mark, previous)):
+            return None
+        if previous:
+            known = tuple(a - b for a, b in zip(mark, previous)) == raw
+        self.watermarks[thread] = tid, mark
+    return known
+
+
+def _mismatched_turn(params, thread, turn):
+    return (params.get("threadId") and params["threadId"] != thread or
+            params.get("turnId") and turn and params["turnId"] != turn)
+
+
+def _legacy_counts(params):
+    last = (params.get("tokenUsage") or {}).get("last") or {}
+    return last.get("inputTokens") or 0, last.get("outputTokens") or 0
+
+
+def _token_fields(params):
+    data = params.get("tokenUsage") or {}
+    last = data.get("last") or {}
+    total = data["total"] if isinstance(data.get("total"), dict) else {}
+    return total, _number(last.get("inputTokens")), _number(last.get("outputTokens")), _number(last.get("cachedInputTokens"))
+
+
+class ProviderUsage:
+    """One app-server. Count only tokenUsage.last, never add raw responses,
+    reasoning or cache to it. A cumulative reading identifies a repeated
+    notification even after a child moves into the background. Keep only a
+    watermark per thread and one row per open turn, never the RPC payload."""
+
+    def __init__(self, *, enabled=True):
+        self.enabled = enabled
+        self.watermarks = {}
+        self.buckets = {}
+
+    def add(self, params, thread, turn, *, child=False, parent=None, idle=False):
+        if not self.enabled:
+            return _legacy_counts(params)
+        if _mismatched_turn(params, thread, turn):
+            return 0, 0
+        total, inp, out, cached = _token_fields(params)
+        raw = inp or 0, out or 0
+        tid = params.get("turnId") or turn
+        if not isinstance(thread, str) or not isinstance(tid, str) or not tid:
+            return raw  # older servers: legacy aggregate, no verified turn identity
+        known = _validate_totals(self, total, thread, tid, inp, out, raw)
+        if known is None:
+            return 0, 0
+        if not params.get("turnId"):
+            return raw  # the active turn can suppress a duplicate, not prove attribution
+        _record_counts(self, thread, tid, inp, cached, out, known, child, parent, idle)
+        return raw
+
+    def adopt(self, thread):
+        """A child finished in an active session. Its pending part goes there too."""
+        for key, row in self.buckets.pop(thread, {}).items():
+            bucket = self.buckets.setdefault(None, {})
+            if key in bucket:
+                _add(bucket[key], row)
+            else:
+                bucket[key] = row
+
+    def take(self, thread=None):
+        rows = list(self.buckets.pop(thread, {}).values())
+        return {"provider_usage": rows} if rows else {}
+
+    def service(self):
+        if not self.enabled:
+            return {}
+        seq = _number(_trigger.get())
+        return {**self.take(), **({"usage_of": seq} if seq else {})}
+
+
+def _origin(msg):
+    from core import forms
+    kind = (forms.sender(msg) or {}).get("kind")
+    if kind == "owner" or msg.get("from_owner") or msg.get("fyi_now"):
+        return "owner"
+    if kind in ("hub", "session") or msg.get("cause") == forms.RESULT:
+        return "coordination"
+    if kind in ("core", "schedule", "module", "plugin"):
+        return "background"
+    return "unknown"
+
+
+def _record_task(st, sess, data, fresh, mid, scope, msg):
+    if fresh and mid == data.get("marker"):
+        scope["source"] = _origin(msg)
+    task = (msg.get("mail_task") or msg.get("delegation") or msg.get("for_delegation") or
+            msg.get("about") or msg.get("task") or msg.get("reply_task") or msg.get("sent_for"))
+    if task and task in st["delegations"] and task not in scope["tasks"]:
+        scope["tasks"].append(task)
+    if not task and not sess.get("delegation"):
+        scope["unbound"] = True
+
+
+def _record_background(sess, data, fresh, scope):
+    notice = data.get("notice")
+    if fresh and not data.get("marker") and isinstance(notice, dict) and notice.get("ended"):
+        scope["source"] = "background"
+    if fresh and not scope["tasks"] and not sess.get("delegation"):
+        scope["unbound"] = True
+
+
+def record_input(st, sess, data, fresh):
+    """Keep the original trigger even when the session takes a steer. Never
+    infer a task from a session name, its most recent task or message text."""
+    if not st.get("started_seq") or st.get("usage_detail_seq") != st["started_seq"]:
+        return
+    turn = data.get("codex_turn")
+    previous = sess.get("usage_input") or {}
+    if fresh:
+        sess.pop("usage_input", None)
+    if not turn or not fresh and previous.get("turn") != turn:
+        return
+    scope = sess.setdefault("usage_input", dict(turn=turn, start=st["started_seq"], seq=sess["turn_seq"],
+                                                source="unknown", tasks=[]))
+    for mid in (data.get("marker"), *(data.get("also") or [])):
+        msg = st["messages"].get(mid) or {}
+        if msg.get("session") != sess["name"] or msg.get("state") != "delivered":
+            continue
+        _record_task(st, sess, data, fresh, mid, scope, msg)
+    _record_background(sess, data, fresh, scope)
+
+
+def _attribute_turn(st, ids, sess, seen):
+    paths = []
+    for did in ids:
+        path = []
+        while did and did not in path and did in st["delegations"]:
+            path.append(did)
+            did = st["delegations"][did].get("parent")
+        paths.append(path)
+    tasks = [did for did in paths[0] if all(did in path for path in paths)] if paths else []
+    role = "hub" if sess.get("kind") == "hub" else sess.get("role") or "worker"
+    return {"role": role, "source": seen["source"], "tasks": tasks}
+
+
+def scope(st, name, turn):
+    """A task owns a turn only when the inputs agree. Task totals include
+    descendants. A review of several unrelated reports is not split by guess."""
+    sess = st["sessions"].get(name) or {}
+    seen = sess.get("usage_input") or {}
+    if not (turn and turn == seen.get("turn") and seen.get("seq") == sess.get("turn_seq") and
+            st.get("started_seq") and seen.get("start") == st.get("usage_detail_seq") == st["started_seq"]):
+        return {}
+    ids = set(seen["tasks"])
+    ids.update(x for x in (sess.get("delegation"), *sess.get("also_tasks", []), *sess.get("bg_also", [])) if x)
+    if seen.get("unbound"):
+        ids.clear()
+    return _attribute_turn(st, ids, sess, seen)
+
+
+_DETAIL_TYPES = tuple(f'"type":"{k}"'.encode() for k in ("turn.result", "codex.spent", "core.rejected"))
+
+
+def _id(value):
+    return value if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_:.\-]{1,128}", value) else None
+
+
+def _resolve_totals(data, rows):
+    inp, out = _number(data.get("tokens_in")), _number(data.get("tokens_out"))
+    turn = _id(data.get("codex_turn"))
+    # A legacy aggregate includes all children. Never add it to the rows.
+    # A mix of new and old counters cannot be split reliably.
+    if not rows or any(all(r[k] is not None for r in rows) and sum(r[k] for r in rows) != value
+                       for k, value in (("input", inp), ("output", out))):
+        if inp == out == 0:   # a completion without any reading
+            inp = out = None
+        rows = [dict(thread=None, turn=turn, calls=None, input=inp, cached=None, output=out)]
+    return turn, rows
+
+
+def _provider_rows(data):
+    rows = []
+    detail = data.get("provider_usage")
+    for r in detail if isinstance(detail, list) else ():
+        if not isinstance(r, dict):
+            rows = []   # unknown provider format: retain the legacy aggregate
+            break
+        row = {k: _number(r.get(k)) for k in _COUNTERS}
+        if row["cached"] is not None and (row["input"] is None or row["cached"] > row["input"]):
+            row["cached"] = None
+        row.update(thread=_id(r.get("thread")), turn=_id(r.get("turn")))
+        if "parent" in r:
+            row["parent"] = _id(r["parent"])
+        rows.append(row)
+    return rows
+
+
+def _detail(e):
+    """Project before retaining anything. In particular no top-turn text,
+    prompt heads, tool arguments, model payloads or untrusted extra fields."""
+    data, kind, seq = e["data"], e["type"], e["seq"]
+    if kind == "core.rejected":
+        return {"seq": seq, "rejected": data["of"]}
+    if kind == "turn.result":
+        if data.get("engine") != CODEX or data.get("cost_usd") is not None:
+            return
+    elif kind != "codex.spent" or data.get("channel") not in (None, "core"):
+        return
+    info = data.get("usage_scope")
+    if not isinstance(info, dict):
+        info = {}
+    source, role = info.get("source"), info.get("role")
+    tasks = info.get("tasks") if isinstance(info.get("tasks"), list) else []
+    rows = _provider_rows(data)
+    turn, rows = _resolve_totals(data, rows)
+    return dict(seq=seq, kind=kind, name=_id(e.get("entity")), turn=turn, rows=rows, of=_number(data.get("usage_of")),
+                source=source if source in ("coordination", "owner", "background") else "unknown",
+                role=role if role in ("hub", "agent", "worker", "executor") else "unknown",
+                tasks=list(dict.fromkeys(t for t in tasks
+                                         if isinstance(t, str) and re.fullmatch(r"d[1-9][0-9]*", t))))
+
+
+def _detail_facts(state_dir):
+    by, rejected = {}, set()
+
+    def collect(fact):
+        if "rejected" in fact:
+            rejected.add(fact["rejected"])
+        else:
+            by.setdefault(fact["seq"], fact)
+
+    # Read live first: a concurrent rotation may make it an archive as well.
+    # Journal numbers, not paths or names, decide which events to keep.
+    def scan(path):
+        try:
+            with archivefile.open_archive(path) as f:
+                _scan(f, collect, _DETAIL_TYPES, _detail)
+        except FileNotFoundError:
+            pass
+
+    scan(os.path.join(state_dir, "journal.jsonl"))
+    for path in journal.archives(state_dir):
+        scan(path)
+    return [by[seq] for seq in sorted(by.keys() - rejected)]
+
+
+def _accumulate_call(result, name, results, f, r, roots, seq, turns):
+    source, role, tasks = f["source"], f["role"], f["tasks"]
+    service = None
+    if not result and name and name.startswith("codex:"):
+        service = name[6:]
+        role, source = "service", "service"
+        tasks = results.get(f["of"], {}).get("tasks", [])
+    elif "parent" in r or not result:
+        role, source = "subagent", "coordination" if r.get("parent") else "unknown"
+        tasks = roots.get((name, r["parent"]), {}).get("tasks", []) if r.get("parent") else []
+    identity = (r["thread"], r["turn"]) if r["thread"] and r["turn"] else (None, seq)
+    turn = turns.setdefault(identity, dict(seq=seq, thread=r["thread"], turn=r["turn"], role=role,
+                                          session=None if service else name, service=service,
+                                          source=source, tasks=tasks))
+    if service and f["of"] in results:
+        turn["usage_of"] = f["of"]
+    if r.get("parent"):
+        turn["parent"] = r["parent"]
+    _add(turn, r)
+
+
+def _legacy_key(name, tid, result, main):
+    key = ("legacy", name, tid) if result and ("parent" in main or not main["thread"]) else (
+        "tail" if "parent" in main else "turn", main["thread"], main["turn"])
+    return key
+
+
+def _turns(facts):
+    """A resumed provider can send the same completion again at another
+    journal number. Charge its envelope once. Child fragments can belong to
+    several envelopes; combine only after this check."""
+    seen, roots, results, turns = set(), {}, {}, {}
+    for f in facts:
+        name, tid, rows, seq = f["name"], f["turn"], f["rows"], f["seq"]
+        result = f["kind"] == "turn.result"
+        main = next((r for r in rows if "parent" not in r), rows[0])
+        if result:
+            # The same completion can straddle an update. One copy has
+            # just the session/turn, the other also has a provider thread.
+            first = roots.setdefault((name, tid), f) if name and tid else f
+            results[seq] = first
+            if first is not f and (not main["thread"] or not any(r["thread"] for r in first["rows"])):
+                continue
+        key = _legacy_key(name, tid, result, main)
+        if key[-1]:
+            if key in seen:
+                continue
+            seen.add(key)
+        for r in rows:
+            _accumulate_call(result, name, results, f, r, roots, seq, turns)
+    return list(turns.values())
+
+
+def details(state_dir, task=None):
+    """Local Codex usage. Task subtotals overlap ancestors, never the grand
+    total. Null means unknown; a task covers only attributable work."""
+    turns = _turns(_detail_facts(state_dir))
+    out = dict(coverage=dict(engine=CODEX, scope="recorded", cached_in_input=True, missing="unknown",
+                             task_totals="linked_turns_services_and_descendants"),
+               totals={}, known={}, roles={}, services={}, sources={}, threads={}, tasks={}, turns=[])
+    for row in turns:
+        if task and task not in row["tasks"]:
+            continue
+        out["turns"].append(row)
+        _add(out["totals"], row)
+        for field in _COUNTERS:
+            if row[field] is not None:
+                out["known"][field] = out["known"].get(field, 0) + row[field]
+        for key in ("role", "service", "source", "thread"):
+            if row[key]:
+                _add(out[key + "s"].setdefault(row[key], {}), row)
+        for did in row["tasks"]:
+            _add(out["tasks"].setdefault(did, {}), row)
+    for field in _COUNTERS:
+        out["totals"].setdefault(field, None)
+        out["known"].setdefault(field, None)
+    groups = ("roles", "services", "sources", "threads", "tasks")
+    for group in ([out["totals"], out["known"]], out["turns"], *(out[key].values() for key in groups)):
+        for row in group:
+            row["total"] = None if None in (row["input"], row["output"]) else row["input"] + row["output"]
+    return out
