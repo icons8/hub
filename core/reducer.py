@@ -5552,17 +5552,8 @@ def _received(st, ev, data, actions=None, queued=None):
         raise Rejected(why)
     tasks = board.clean_tasks(data.get("tasks")) if tools.from_owner(data) else []   # the board cards he picked on the page
     origin, frm = _origin(data, tasks, st)
-    # the client named a card (/api/send {card}): an answer to it is valid only for an open card of this session and
-    # a message that can be an answer (as below for a form: no quote, attachments, action); otherwise card is dropped
-    # and does not route words around the mini-hub straight to the executor. If the named card is gone (closed, someone
-    # else's), the words are delivered but do not become an answer to another card or form: he answered the one he
-    # saw (a stale client snapshot)
-    gone_card = False
-    if data.get("card") and not data.get("for") and (any(
-            data.get(k) for k in ("quote", "reply_to", "attachments", "redirected", "slash", "action")) or not any(
-            a["id"] == data["card"] for a in owner.open_asks(st["sessions"].get(name) or {}, ev["ts"]))):
-        data = {k: v for k, v in data.items() if k != "card"}
-        gone_card = True
+    # the card the words are aimed at, named by the client or by the to-do item they are for; gone — not one they can answer
+    data, aimed, gone_card = owner.named_card(st, name, data, ev["ts"])
     # the owner copied an open question's card and appended an answer ("<question> go"): the verbatim text of one card
     # is an answer to it with the rest of his words, to that session (06.10: he pasted the card into the hub chat, it
     # stayed open, and he answered again on the page). A paraphrase or an ambiguous case goes to the hub as is
@@ -5827,7 +5818,7 @@ def _received(st, ev, data, actions=None, queued=None):
             # words that answer no card by the rule above (a reply to a line, a quote, files, two cards open) are still
             # theirs on its open card: the turn on them puts up no new card either. An option of any open card is a
             # pick; words aimed at one card (its card, even one already gone) are about that one only
-            sess, aimed = st["sessions"][name], (ev.get("data") or {}).get("card")
+            sess = st["sessions"][name]
             held = [a for a in owner.open_asks(sess, ev["ts"]) if owner.before(a, ev["ts"]) and not busstate.is_card(a)
                     and (not aimed or a["id"] == aimed)]
             if held and card_after_words(st) and all(owner.own_words(a, {"": msg["text"]}) for a in held):

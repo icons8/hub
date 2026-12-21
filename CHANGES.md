@@ -49,6 +49,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   off and the page says it was not ready yet, hold the button again (a released button never leaves the microphone on;
   a short tap still records until the next press). Reload the page; the server part needs `hub restart web` — thanks:
   @Eugenius-S (PR #227)
+- A reply to an item of a to-do list no longer closes a card it was not about. Before, if a session had one open card
+  and you wrote a few words under some other to-do item of that session, the hub took them as the answer to the card:
+  the card disappeared and the session got your words as its answer. Now such words go to the session as a plain
+  message and the card stays open. A reply to an item that stands for the card, or is linked to it, still answers the
+  card, also when the session has other cards open. This concerns clients and modules that send `todo` with
+  `/api/send`. Plugin API version unchanged (1.49, not released yet). Takes effect after `hub restart` — thanks:
+  @visualpharm
 
 ## 2026-12-20
 - The summary you get when you come back after "away" no longer lists, under the questions waiting for you, cards that

@@ -12,7 +12,7 @@ def q(text):
     return {"questions": [{"question": text, "options": [{"label": "Yes"}, {"label": "No"}]}]}
 
 
-class TextAnswersOnlyTheOnlyAsk(unittest.TestCase):
+class Asks(unittest.TestCase):
     def setUp(self):
         self.st, self.seq = reducer.empty(), 0
         self.ev("session.requested", "dev", cwd="/d", session_id="s-dev", **OWNER)
@@ -31,6 +31,8 @@ class TextAnswersOnlyTheOnlyAsk(unittest.TestCase):
     def asks(self):
         return [a["request_id"] for a in self.st["sessions"]["dev"].get("asks") or []]
 
+
+class TextAnswersOnlyTheOnlyAsk(Asks):
     def say(self, text):
         self.ev("message.received", None, to="dev", text=text, **OWNER)
         return self.st["messages"][f"m{self.seq}"]
@@ -67,6 +69,90 @@ class TextAnswersOnlyTheOnlyAsk(unittest.TestCase):
         first = self.st["sessions"]["dev"]["asks"][0]["id"]
         self.ev("message.received", None, to="dev", text="Roll out the first? yes", card=first, **OWNER)
         self.assertEqual(self.asks(), ["r2"])
+
+
+class WordsToAToDoItem(Asks):
+    """/api/send {todo}: words to an item of the to-do list are about that item. They answer the card the item stands
+    for, never another open card of the session."""
+
+    def items(self, value):
+        self.assertIsNone(self.ev("module.ready", None, module="tasks", version="1", points=[], channel="core"))
+        self.assertIsNone(self.ev("mod.tasks.set", None, key="todo", value=value))
+
+    def say_to(self, item, text="where do I find it?", **more):
+        self.assertIsNone(self.ev("message.received", None, to="dev", text=text, todo=item, **more, **OWNER))
+        return self.st["messages"][f"m{self.seq}"]
+
+    def card(self, rid="r1", text="Roll out the first?"):
+        self.ask(rid, text)
+        return self.st["sessions"]["dev"]["asks"][-1]["id"]
+
+    def test_words_to_an_unrelated_item_leave_the_only_card_open(self):
+        self.card()
+        self.items([{"id": "t:7", "session": "dev", "card": None}])
+        msg = self.say_to("t:7")
+        self.assertEqual(self.asks(), ["r1"])
+        self.assertFalse(msg.get("answers_question"))
+        self.assertFalse(msg.get("worded"))   # nor are they "his words on that card": the turn may put up a new one
+        self.assertEqual(msg["session"], "dev")
+        self.assertNotEqual(msg["state"], "failed")
+        self.assertIn("where do I find it?", msg["text"])
+
+    def test_an_item_nobody_published_is_unrelated_too(self):
+        self.card()
+        self.assertFalse(self.say_to("t:7").get("answers_question"))
+        self.assertEqual(self.asks(), ["r1"])
+
+    def test_words_to_an_item_linked_to_the_card_answer_it(self):
+        for link in ({"linked": ["CARD", "p3"]}, {"card": "CARD"}, {"request_id": "r1"}):
+            with self.subTest(link=link):
+                self.setUp()
+                qid = self.card()
+                self.card("r2", "Roll out the second?")
+                self.items([{"id": "t:7", **{k: [qid if x == "CARD" else x for x in v] if isinstance(v, list)
+                                             else qid if v == "CARD" else v for k, v in link.items()}}])
+                self.assertEqual(self.say_to("t:7", "yes").get("answers_question"), qid)
+                self.assertEqual(self.asks(), ["r2"])
+
+    def test_words_to_the_cards_own_item_answer_it(self):
+        for own in (lambda qid: qid, lambda qid: "q:dev:r1"):
+            with self.subTest(item=own("qN")):
+                self.setUp()
+                qid = self.card()
+                self.assertEqual(self.say_to(own(qid), "yes").get("answers_question"), qid)
+                self.assertEqual(self.asks(), [])
+
+    def test_a_card_named_in_the_message_wins_over_the_item(self):
+        qid = self.card()
+        self.assertEqual(self.say_to("t:7", "yes", card=qid).get("answers_question"), qid)
+
+    def test_words_to_the_item_of_a_closed_card_answer_no_other_one(self):
+        self.card()
+        self.assertFalse(self.say_to("q999", "yes").get("answers_question"))
+        self.assertEqual(self.asks(), ["r1"])
+
+    def test_two_open_cards_linked_to_one_item_both_stay(self):
+        cards = [self.card(), self.card("r2", "Roll out the second?")]
+        self.items([{"id": "t:7", "linked": cards}])
+        self.assertFalse(self.say_to("t:7", "yes").get("answers_question"))
+        self.assertEqual(self.asks(), ["r1", "r2"])
+
+    def test_a_form_holding_the_turn_is_answered_only_by_words_to_its_item(self):
+        form = {"request_id": "f1", "tool": "AskUserQuestion", "interactive": False, "input": q("Which color?")}
+        self.ev("permission.requested", "dev", **form)
+        self.assertFalse(self.say_to("t:7").get("answered_form"))
+        self.assertEqual(self.st["sessions"]["dev"]["state"], "dialog")
+        self.assertEqual(self.say_to("q:dev:f1", "blue").get("answered_form"), "f1")
+
+    def test_a_list_of_another_shape_is_no_link(self):
+        for value in ("x", 5, {"a": 1}, [None, 3, "t:7"], [{"id": "t:7", "linked": "q1", "card": 4, "request_id": [1]}],
+                      [{"id": "t:7", "linked": [None, {}, ["q1"]]}]):
+            with self.subTest(value=value):
+                self.setUp()
+                self.card()
+                self.items(value)
+                self.assertFalse(self.say_to("t:7").get("answers_question"))
+                self.assertEqual(self.asks(), ["r1"])
 
 
 if __name__ == "__main__":

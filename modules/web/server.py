@@ -1195,7 +1195,7 @@ class Web:
                 data["app"] = app
                 if ver is not None:
                     data["app_version"] = ver
-            if body.get("todo") is not None:   # which item of the client's to-do list the free-text reply is for — the core does not interpret it
+            if body.get("todo") is not None:   # which item of the client's to-do list the free-text reply is for (owner.item_card)
                 item = body["todo"]
                 if not (isinstance(item, str) and 0 < len(item) <= modstate.DEDUP_KEY_MAX):
                     return 400, self.t("web.srv.todo_bad", n=modstate.DEDUP_KEY_MAX)

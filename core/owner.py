@@ -163,6 +163,51 @@ def before(ask, ts, named=False):
 def open_asks(sess, now=None):
     """Session questions to the owner handed over as a card: not yet answered and not stale at now (expiry counts from ask_since)."""
     return [a for a in sess.get("asks") or [] if now is None or waits_return(a) or now - ask_since(a) < ASK_TTL]
+
+
+def _item_refs(st, name, item):
+    """What an item of a to-do list stands for: its own id ("qN" or "q:<session>:<request>"), and what the module that
+    publishes the list (its state key `todo`) says of it: `card`, `request_id`, `linked`."""
+    refs = {item, item.removeprefix(f"q:{name}:")}
+    for keys in (st.get("mods") or {}).values():
+        rows = (keys.get("todo") or {}).get("value")
+        for row in rows if isinstance(rows, list) else []:
+            if isinstance(row, dict) and row.get("id") == item:
+                linked = row.get("linked")
+                refs.update(r for r in [row.get("card"), row.get("request_id"), *(linked if isinstance(linked, list) else [])]
+                            if isinstance(r, str))
+    return refs
+
+
+def item_card(st, name, data, now):
+    """The data of a message with the card its to-do item (`todo`) stands for, as if the owner named it. Words to an item
+    are about that item: one with no open card names its own id, which is no card, so they answer no other one. The
+    session's form that waits right now is not a card yet: words to its item go on as they are and answer it."""
+    item = data.get("todo")
+    if not isinstance(item, str) or not item or data.get("card") or data.get("for"):
+        return data
+    sess, refs = st["sessions"].get(name) or {}, _item_refs(st, name, item)
+    if any(r.get("request_id") in refs for r in sess.get("pending") or []):
+        return data
+    cards = [a["id"] for a in open_asks(sess, now) if a["id"] in refs or a["request_id"] in refs]
+    return {**data, "card": cards[0] if len(cards) == 1 else item}
+
+
+def named_card(st, name, data, now):
+    """(data, the card the words are aimed at, whether it is gone). The client named a card (/api/send {card}) or a to-do
+    item (item_card): an answer to it is valid only for an open card of this session and a message that can be an answer
+    (as for a form: no quote, attachments, action); otherwise card is dropped and does not route words around the
+    mini-hub straight to the executor. If the named card is gone (closed, someone else's), the words are delivered but do
+    not become an answer to another card or form: he answered the one he saw (a stale client snapshot)."""
+    data = item_card(st, name, data, now)
+    aimed = data.get("card")
+    if aimed and not data.get("for") and (any(
+            data.get(k) for k in ("quote", "reply_to", "attachments", "redirected", "slash", "action")) or not any(
+            a["id"] == aimed for a in open_asks(st["sessions"].get(name) or {}, now))):
+        return {k: v for k, v in data.items() if k != "card"}, aimed, True
+    return data, aimed, False
+
+
 QUIET_FROM, QUIET_TO = 23, 9
 BACK_GRACE = 30 * 60
 
