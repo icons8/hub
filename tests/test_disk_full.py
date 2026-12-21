@@ -13,7 +13,7 @@ from unittest import mock
 import platforms
 from core import executors, i18n, journal
 from core.daemon import DISK_AGAIN, DISK_NOTICE, Hub
-from hosts import worktree
+from hosts import copyfolder, worktree
 from tests.test_copy_drop import OWNER, git, repo
 
 GB = worktree.GB
@@ -103,6 +103,97 @@ class Copy(unittest.TestCase):
             self.skipTest("a drive letter names the disk on Windows, links or not")
         with mock.patch.object(os.path, "ismount", side_effect=lambda p: p in ("/", self.repo)):
             self.assertEqual(worktree.disk_of(link), self.repo)
+
+
+class Checkout(unittest.TestCase):
+    """2026-12: 0.4 GB free was below the 512 MB margin, but a repo's checkout of 550 MB was not compared with it: git
+    filled the disk, and the hub's own journal could not be written. The room asked for is the checkout of the commit
+    the copy starts from (git ls-tree, each file rounded up to a block) plus the margin left after it."""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="dcheck-"))
+        self.addCleanup(platforms.current.rmtree, self.tmp)
+        self.repo = repo(self.tmp)
+        with open(os.path.join(self.repo, "tiles.bin"), "wb") as f:
+            f.write(b"x" * (3 << 20))   # 3 MB
+        git(self.repo, "add", "tiles.bin")
+        git(self.repo, "commit", "-q", "-m", "tiles")
+
+    def free(self, extra):
+        patch = mock.patch.object(worktree, "free_space", return_value=worktree.ADD_MIN_FREE + extra)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_the_checkout_is_measured_by_its_files_rounded_to_blocks(self):
+        # a.txt (2 bytes), .gitignore (25 bytes): one block each; tiles.bin: 3 MB exactly
+        self.assertEqual(copyfolder.checkout_bytes(self.repo, "HEAD"), (3 << 20) + 2 * copyfolder.BLOCK)
+        self.assertIsNone(copyfolder.checkout_bytes(self.repo, "task/none"))
+
+    def test_a_checkout_that_would_eat_the_margin_is_refused_before_git(self):
+        self.free(1 << 20)   # the margin and 1 MB: the 3 MB checkout does not fit
+        with mock.patch.object(worktree, "_git", wraps=worktree._git) as called:
+            cwd, info, err = worktree.prepare(self.repo, "maps-1")
+        self.assertIsNone(cwd)
+        self.assertTrue(worktree.says_disk_full(err), err)
+        self.assertFalse([c for c in called.call_args_list if c.args[1:3] == ("worktree", "add")])
+        self.assertNotIn("task/maps-1", git(self.repo, "branch", "--list"))
+
+    def test_a_checkout_that_fits_with_the_margin_is_made(self):
+        self.free(8 << 20)
+        self.assertIsNone(worktree.prepare(self.repo, "maps-2")[2])
+
+    def test_an_existing_branch_is_measured_by_its_own_commit(self):
+        git(self.repo, "branch", "task/maps-3", "HEAD~1")   # before tiles.bin: it fits
+        self.free(1 << 20)
+        self.assertIsNone(worktree.prepare(self.repo, "maps-3")[2])
+
+    def test_much_free_space_is_no_proof_against_a_bigger_checkout(self):
+        self.free(9 * GB)
+        with mock.patch.object(copyfolder, "checkout_bytes", return_value=20 * GB):
+            err = worktree.prepare(self.repo, "maps-4")[2]
+        self.assertTrue(worktree.says_disk_full(err), err)
+
+    def test_a_git_lfs_pointer_counts_as_the_file_it_names_when_the_checkout_smudges_it(self):
+        # the pointer blob is some 130 bytes; git-lfs's smudge writes the real file, and a first download of the
+        # object lands in the repo's LFS store too
+        oid, size = "ab" * 32, 5 << 30
+        pointer = f"version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize {size}\n"
+        plain = "tile;" * 30   # 150 bytes, the size of a pointer, but not one
+        for name, text in (("big.bin", pointer), ("same.bin", pointer), ("small.txt", plain)):
+            with open(os.path.join(self.repo, name), "w", newline="\n") as f:
+                f.write(text)
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "lfs")
+        before = copyfolder.checkout_bytes(self.repo, "HEAD~1")
+        measure = lambda: copyfolder.checkout_bytes(self.repo, "HEAD") - before   # noqa: E731
+        with mock.patch.dict(os.environ):
+            os.environ.pop("GIT_LFS_SKIP_SMUDGE", None)   # the machine's own: the global git config is the test's already
+            self.assertEqual(measure(), 3 * copyfolder.BLOCK)   # no git-lfs here: the pointers stay pointers
+            git(self.repo, "config", "filter.lfs.process", "git-lfs filter-process --skip")   # --skip-smudge
+            self.assertEqual(measure(), 3 * copyfolder.BLOCK)
+            git(self.repo, "config", "filter.lfs.process", "git-lfs filter-process")
+            # two paths of one blob: a file at each; the object is downloaded into the store first, once
+            self.assertEqual(measure(), 3 * size + copyfolder.BLOCK)
+            store = os.path.join(self.repo, ".git", "lfs", "objects", oid[:2], oid[2:4])
+            os.makedirs(store)
+            open(os.path.join(store, oid), "w").close()
+            self.assertEqual(measure(), 2 * size + copyfolder.BLOCK)
+            with mock.patch.object(worktree, "common_dir", return_value=None):   # no store known: downloaded
+                self.assertEqual(measure(), 3 * size + copyfolder.BLOCK)
+            os.environ["GIT_LFS_SKIP_SMUDGE"] = "1"
+            self.assertEqual(measure(), 3 * copyfolder.BLOCK)
+
+    def test_a_partial_clone_is_not_measured(self):
+        # git would download every missing blob to tell its size: the margin alone, as before
+        git(self.repo, "config", "extensions.partialClone", "origin")
+        self.assertIsNone(copyfolder.checkout_bytes(self.repo, "HEAD"))
+
+    def test_a_sparse_checkout_is_not_measured_by_the_whole_tree(self):
+        # `git worktree add` copies the sparse patterns: the copy writes only part of the tree, the margin alone
+        git(self.repo, "sparse-checkout", "set", "--no-cone", "/a.txt")
+        self.assertIsNone(copyfolder.checkout_bytes(self.repo, "HEAD"))
+        self.free(1 << 20)   # the 3 MB tiles.bin is outside the patterns: the copy is made
+        self.assertIsNone(worktree.prepare(self.repo, "maps-5")[2])
 
 
 class Watch(unittest.TestCase):

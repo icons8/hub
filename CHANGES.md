@@ -11,6 +11,24 @@ attaches to each session's next message only what it has not seen yet; the page 
   session-list summary can come from the same turn. Enable with `"coordination_efficiency": true` in `hub.json`
   and restart the hub. The option is off by default. It leaves FYI delivery settings alone. Resolve dependent tasks
   and pending Git checks before turning it off and restarting. See [the workflow](docs/coordination/README.md).
+- An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
+  (for example on a full disk) and the hub stopped while removing the half-made copy, a folder could stay in
+  `.claude/worktrees/<name>` that git no longer knew. Every new task under that name then failed its checks. Now the
+  hub moves such a folder whole to its kept files (`kept/<name>-<time>/files` in the hub's state folder, with
+  `kept.json`) and makes a fresh copy; the copy's checks name where the files went. Nothing in it is deleted: delete
+  that folder yourself once you no longer need it. Folders git still knows, links, and copies the hub knows to be
+  another hub's are left as they were. Takes effect after `hub restart`
+- An executor's copy is no longer started when its checkout would fill the disk. Before, the hub only required 512 MB
+  free, so a repo bigger than that could take the last free space, and the hub itself could stop writing its records.
+  Now the hub adds the size of the repo's files to those 512 MB before it makes the copy (files kept in Git LFS count
+  at their real size). If they do not fit, the task is refused with "the disk is full", and you get the same low-disk
+  notice as before. Takes effect after `hub restart`
+
+## 2026-12-20
+- The summary you get when you come back after "away" no longer lists, under the questions waiting for you, cards that
+  went stale (no answer in 24 hours) before you came back. Such a row had no card to open, and the page no longer
+  showed the question as open. Fresh cards are listed with their number as before.
+  Takes effect after `hub restart` — thanks: @visualpharm (PR #239)
 
 ## 2026-12-19
 - A few short messages no longer switch a hub's language to English for sessions started after them. Before, a message

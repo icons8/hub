@@ -30,6 +30,7 @@ import platforms
 
 from core import codestore, coretext, perms, workspace
 from core.coretext import T
+from hosts import copyfolder   # it calls back into this module only at run time
 
 # why there is no copy, what the cleanup did (to whoever raised the executor, the hub's notice) and the copy's checks
 NO_FOLDER = T("core.worktree.no_folder", "there is no folder {path}")
@@ -330,18 +331,19 @@ def slug(path):
     return re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(path))
 
 
-def _git(cwd, *args, raw=False, timeout=30, english=False, group=False, binary=False):
+def _git(cwd, *args, raw=False, timeout=30, english=False, group=False, binary=False, input=None):
     # git output is UTF-8 (paths, branch names): the system encoding (Windows cp1251) broke parsing on a Cyrillic letter
     # in a path; raw is the output as is (`status -z`). GIT_OPTIONAL_LOCKS=0: the core's status does not rewrite the
     # index, otherwise it holds index.lock, and a stash, merge or commit in the same folder at that moment fails with
     # "index.lock exists". english: the core parses a git refusal by its text: LC_ALL=C for this call only (git hooks
     # inherit it too, and they should get the owner's locale). group: a timeout stops git's children too (POSIX: its
     # own group; Windows stops the tree anyway). binary: the output stays bytes (a path that is not UTF-8 survives: `ls-files -z`)
+    # input: what git reads from stdin (bytes with binary, text otherwise; `cat-file --batch`)
     # the user's repo: working copy files get the user's umask, not the hub's closed one (core/perms.py)
     env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", **({"LC_ALL": "C"} if english else {})}
     text = {} if binary else {"text": True, "encoding": "utf-8", "errors": "replace"}
     r = platforms.current.run(["git", "-c", "core.longpaths=true", "-C", cwd, *args], timeout, capture_output=True,
-                              **text, env=env, umask=perms.user_umask(),
+                              **text, env=env, umask=perms.user_umask(), input=input,
                               **(platforms.current.no_terminal() if group else {}))
     if binary:
         return r.returncode, r.stdout or b"", (r.stderr or b"").decode("utf-8", "replace").strip()
@@ -1241,7 +1243,7 @@ def _add(top, path, branch, has_branch, start):
     not the 30 s of a plain git call); a timeout stops git's whole tree: the checkout is its child `git reset --hard`,
     which outlived a killed git and wrote into the folder while it was being removed (a repo of 60 000 files: the copy
     "could not be removed", and the next wake took what the child had written for a copy in place)."""
-    full = room_for_copy(path)
+    full = copyfolder.room(top, path, branch, has_branch, start)   # its checkout and ADD_MIN_FREE after it
     if full:
         return full
     args = ["worktree", "add", path, branch] if has_branch else ["worktree", "add", "-b", branch, path] + ([start] if start else [])
@@ -1324,15 +1326,6 @@ def nearest(path):
             break
         path = up
     return path
-
-
-def room_for_copy(path):
-    """None — there is room for a new copy at path (on the disk of its nearest existing folder: in the repo or, for a
-    repo in a synced folder, under the hub's state); otherwise DISK_FULL (less than ADD_MIN_FREE free). An unreadable
-    disk is not a full one: git will say."""
-    disk = nearest(path)
-    free = free_space(disk)
-    return disk_full(disk, free) if free is not None and free < ADD_MIN_FREE else None
 
 
 def fetch_main(top, main, every=0):
@@ -1497,21 +1490,9 @@ def prepare(cwd, name, branch=None, from_main=False, with_base=False, space=None
         if not any(_git(top, "rev-parse", "--verify", "--quiet", ref)[0] == 0
                    for ref in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}")):
             return None, info, NO_BRANCH.format(branch=branch, top=top)
-    branch = info["branch"]
-    # the previous git was killed halfway (a hub restart in the middle of checkout): the record is locked "initializing"; redo it
-    if _redo_or_unlock(top, path):
-        _drop_half(top, path)   # keeping the branch: its commit is HEAD, add will take it
-    made = None   # the copy and branch were created here: if it does not reach the end, remove (only our own: the branch without foreign commits)
-    if not os.path.exists(path):
-        hide_copies(top)
-        _note_repo(path, top)
-        # a branch from origin without a local one: git creates its own, tracking it
-        has_branch = info.get("keep_branch") or _git(top, "rev-parse", "--verify", "--quiet", branch)[0] == 0
-        start = None if has_branch else _start(here, from_main, info)
-        err = _add(top, path, branch, has_branch, start)
-        if err:
-            return None, info, err
-        made = (None if has_branch else branch, start)
+    made, err = copyfolder.make(top, here, path, info, from_main, name, state, clouds)
+    if err:
+        return None, info, err
     # 2026-10-23: preparation that failed after `worktree add` (a git timeout) left the copy and branch without a session;
     # cleanup did not see it, and a retry under the same name went into the half copy
     try:
@@ -1545,7 +1526,7 @@ def _finish(top, rel, path, info):
          {f"worktree {os.path.realpath(x[9:])}" for x in listed.splitlines() if x.startswith("worktree ")}),
         (CHECK_CLEAN, _git(path, "status", "--porcelain")[1] == ""),
     ]
-    info["checks"] = [[what, ok] for what, ok in checks]
+    info["checks"] += [[what, ok] for what, ok in checks]   # after what prepare noted before (an orphan moved aside)
     # a copy with a commit (git gives a copy for a repo without commits too): the direction in it is a mini-hub from birth (core/minihub.born)
     info["commits"] = _git(path, "rev-parse", "--verify", "--quiet", "HEAD")[0] == 0
     if copied:

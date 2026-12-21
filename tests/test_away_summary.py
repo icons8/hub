@@ -126,8 +126,8 @@ class AwayQuestionIsACard(unittest.TestCase):
         self.actions = acts
         return why
 
-    def ask(self, name="pe", rid="r1"):
-        self.ev("turn.started", name, marker=None)
+    def ask(self, name="pe", rid="r1", ts=None):
+        self.ev("turn.started", name, ts=ts, marker=None)
         self.ev("permission.requested", name, request_id=rid, tool="AskUserQuestion", input=ASK, interactive=True)
         return f"q{self.seq}"
 
@@ -207,6 +207,17 @@ class AwayQuestionIsACard(unittest.TestCase):
         self.ev("owner.away", None, **OWNER)
         self.ev("owner.back", None, **OWNER)
         self.assertEqual([(a["id"], a["since"]) for a in self.st["sessions"]["pe"]["asks"]], [(qid, since)])
+
+    def test_a_card_gone_stale_before_the_return_is_not_waiting(self):
+        # a card asked while he was present expires after owner.ASK_TTL; the summary's "waiting" used to list it anyway,
+        # as a row with no card, while the page and the reminders no longer counted it as open
+        self.ask("pe", "r1")
+        self.ev("turn.stopped", "pe")
+        fresh = self.ask("seo", "r2", ts=100 + 20 * 3600)
+        self.ev("turn.stopped", "seo")
+        self.ev("owner.away", None, **OWNER)
+        self.ev("owner.back", None, ts=100 + 30 * 3600, **OWNER)
+        self.assertEqual(self.st["owner"]["summary"]["waiting"], [{"session": "seo", "text": "Which option?", "card": fresh}])
 
 
 if __name__ == "__main__":

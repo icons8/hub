@@ -1240,13 +1240,16 @@ class Prepare(unittest.TestCase):
         os.makedirs(plain)
         self.assertEqual(worktree.prepare(plain, "x-2"), (None, None, None))
 
-    def test_broken_worktree_is_an_error_not_a_shared_copy(self):
+    def test_a_foreign_folder_in_the_way_is_not_a_shared_copy(self):
         os.makedirs(os.path.join(self.repo, ".claude", "worktrees", "devops-2"))  # a foreign folder is in the way
         with open(os.path.join(self.repo, ".claude", "worktrees", "devops-2", "x"), "w") as f:
             f.write("x")
         cwd, info, err = worktree.prepare(self.repo, "devops-2")
-        self.assertIsNone(cwd)
-        self.assertTrue(err)
+        # git knows nothing of it: its files move aside whole (hosts/orphancopy, tests/test_worktree_orphan) and the
+        # executor gets a copy of its own, never the folder as it was
+        self.assertIsNone(err)
+        self.assertFalse(os.path.exists(os.path.join(cwd, "x")))
+        self.assertEqual(git(cwd, "branch", "--show-current").strip(), "task/devops-2")
 
 
 class RestoreHeavy(unittest.TestCase):

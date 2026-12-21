@@ -1086,7 +1086,7 @@ def came_back(st, ev, deputies_waiting=()):
         **({"deputies_waiting": list(deputies_waiting)} if deputies_waiting else {}),
         # the core's words of a question ("allow X?") with their marks: the owner reads them in his language (views)
         "waiting": [coretext.put({"session": q[1], **({"card": cards[q[0]]} if q[0] in cards else {})}, "text", q[3])
-                    for q in questions(st)] + list(owner["deferred"]),
+                    for q in questions(st, ev["ts"])] + list(owner["deferred"]),
         "done": list(owner["done"]),
     }
     owner.update(away_since=None, until=None, back_at=ev["ts"])

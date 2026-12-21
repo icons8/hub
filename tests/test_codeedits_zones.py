@@ -25,7 +25,7 @@ PLAIN = {
     "core/subagents.py", "core/system.py", "core/tail.py", "core/taskcarry.py", "core/taskrec.py", "core/uninstall.py", "core/usage.py", "core/uses.py",
     "core/version.py", "core/views.py", "core/workspace.py", "core/zones.py", "hosts/__init__.py", "hosts/codex.py",
     "hosts/codex_cmds.py", "hosts/codex_defaults.py", "hosts/codex_items.py", "hosts/codex_life.py", "hosts/codex_limits.py",
-    "hosts/codex_set.py", "hosts/tmux.py", "hosts/worktree.py", "modules/files/__init__.py",
+    "hosts/codex_set.py", "hosts/copyfolder.py", "hosts/orphancopy.py", "hosts/tmux.py", "hosts/worktree.py", "modules/files/__init__.py",
     "modules/files/paths.py", "modules/web/__init__.py", "modules/web/apphello.py", "modules/web/attach.py", "modules/web/busweb.py", "modules/web/instancesweb.py", "modules/web/library.py",
     "modules/web/modelsettings.py", "modules/web/modinfo.py", "modules/web/modmodel.py", "modules/web/modproxy.py", "modules/web/pagecache.py", "modules/web/plainget.py",
     "modules/web/preload.py", "modules/web/push.py", "modules/web/refusallog.py", "modules/web/server.py", "modules/web/settings.py",
