@@ -27,13 +27,16 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 LAUNCHCTL = "/bin/launchctl"
-WAIT = 20.0          # seconds for launchd to start the job; past it the program starts in the hub's job
+WAIT = 20.0          # seconds for the whole start of the job; past it the program starts in the hub's job
+UNLOAD = 5.0         # seconds for the job's removal: a job without its `run` ends by itself anyway
 FORWARD = ("SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT", "SIGUSR1", "SIGUSR2")
 LIMITS = ("RLIMIT_NOFILE", "RLIMIT_NPROC", "RLIMIT_CORE", "RLIMIT_STACK", "RLIMIT_DATA", "RLIMIT_FSIZE", "RLIMIT_CPU")
 EXITSTATUS = 0x04000000   # NOTE_EXITSTATUS of sys/event.h: the exit status in the event's data (select has no name for it)
 SOCKET, PLIST = "s", "job.plist"
+GO = b"\0"           # no signal has this number
 
 
 def command(cmd, label, via=None):
@@ -51,14 +54,14 @@ def _plist(label, args):
             "<key>RunAtLoad</key><true/><key>ProcessType</key><string>Interactive</string></dict></plist>\n")
 
 
-def _launchctl(*args):
+def _launchctl(*args, wait):
     return subprocess.run([LAUNCHCTL, *args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                          stderr=subprocess.DEVNULL, timeout=WAIT).returncode
+                          stderr=subprocess.DEVNULL, timeout=max(wait, 0.1)).returncode
 
 
 def _unload(label):
     try:
-        _launchctl("bootout", f"gui/{os.getuid()}/{label}")
+        _launchctl("bootout", f"gui/{os.getuid()}/{label}", wait=UNLOAD)
     except (OSError, subprocess.SubprocessError):
         pass
 
@@ -86,64 +89,84 @@ def _folder():
 
 def _start(label, via, cmd):
     """Load the job and hand it the program -> (connection, the program's pid, the job's label). Raises when nothing was
-    started."""
+    started: the job starts the program only at the word sent last, so all before it may fail or hang without a second
+    copy, and one deadline holds for all of it."""
+    end = time.monotonic() + WAIT
     folder = _folder()
     label = f"{label}.{os.path.basename(folder)[len('hubjob-'):]}"
-    loaded = False
+    conn, loaded = None, False
     try:
         with socket.socket(socket.AF_UNIX) as srv:
             path = os.path.join(folder, SOCKET)
             srv.bind(path)
             os.chmod(path, 0o600)
             srv.listen(1)
-            srv.settimeout(WAIT)
             me = [sys.executable, "-I", "-S", "-B", "-X", "utf8", os.path.abspath(__file__), "job", folder, label]
             plist = os.path.join(folder, PLIST)
             with open(plist, "w", encoding="utf-8") as f:
                 f.write(_plist(label, ([via] if via else []) + me))
-            code = _launchctl("bootstrap", f"gui/{os.getuid()}", plist)
+            loaded = True   # also when launchctl is cut off by the deadline: launchd may have taken the job
+            code = _launchctl("bootstrap", f"gui/{os.getuid()}", plist, wait=end - time.monotonic())
             if code:
+                loaded = False
                 raise OSError(f"launchctl bootstrap: exit {code}")
-            loaded = True
+            srv.settimeout(max(end - time.monotonic(), 0.1))
             conn = srv.accept()[0]
+        conn.settimeout(max(end - time.monotonic(), 0.1))
+        _hand_over(conn, cmd)
+        if not _line(conn, end):
+            raise OSError("the job died or hung before the program")
     except BaseException:
+        if conn:
+            conn.close()
         if loaded:
             _unload(label)
         raise
     finally:
         _clear(folder)
-    conn.settimeout(None)
-    cwd = os.open(".", os.O_RDONLY)
-    umask = os.umask(0o77)
-    os.umask(umask)
-    asked = json.dumps({"cmd": cmd, "env": dict(os.environ), "umask": umask, "nice": os.getpriority(os.PRIO_PROCESS, 0),
-                        "limits": {n: resource.getrlimit(getattr(resource, n)) for n in LIMITS}}).encode()
-    socket.send_fds(conn, [struct.pack("!I", len(asked))], [0, 1, 2, cwd])
-    os.close(cwd)
-    conn.sendall(asked)
 
     def forward(sig, _frame):
         try:
             conn.send(bytes([sig]))
         except OSError:
             pass
-    for name in FORWARD:
+    for name in FORWARD:   # from here on a stop is the program's to answer: it may already run
         signal.signal(getattr(signal, name), forward)
-    # from here on a stop is the program's to answer: it may already run
-    said = _line(conn)
-    if said is None:   # the job died with the program perhaps started: a second copy of a session is worse than none
+    try:
+        conn.sendall(GO)
+    except OSError:
+        pass   # the job is gone: the line below says so
+    said = _line(conn, time.monotonic() + WAIT)
+    if said is None:   # the program perhaps started: a second copy of a session is worse than none
+        conn.close()   # a job that only hangs kills the program at this
         _unload(label)
-        raise SystemExit("hub: the session's launchd job died while it started")
+        raise SystemExit("hub: the session's launchd job died or hung while it started")
     if "pid" not in said:
         raise OSError(said.get("error") or "the job did not start the program")
+    conn.settimeout(None)
     return conn, said["pid"], label
 
 
-def _line(conn):
-    """One JSON line of the other side, None at its end."""
+def _hand_over(conn, cmd):
+    cwd = os.open(".", os.O_RDONLY)
+    umask = os.umask(0o77)
+    os.umask(umask)
+    asked = json.dumps({"cmd": cmd, "env": dict(os.environ), "umask": umask, "nice": os.getpriority(os.PRIO_PROCESS, 0),
+                        "limits": {n: resource.getrlimit(getattr(resource, n)) for n in LIMITS}}).encode()
+    try:
+        socket.send_fds(conn, [struct.pack("!I", len(asked))], [0, 1, 2, cwd])
+    finally:
+        os.close(cwd)
+    conn.sendall(asked)
+
+
+def _line(conn, end=None):
+    """One JSON line of the other side, None at its end or past the deadline."""
     got = b""
     while not got.endswith(b"\n"):
         try:
+            if end is not None:
+                conn.settimeout(max(end - time.monotonic(), 0.1))
             part = conn.recv(1)
         except OSError:
             part = b""
@@ -240,6 +263,9 @@ def job(folder, label):
         except OSError:   # `run` gave up waiting and started the program itself
             return
         asked, fds = _asked(conn)
+        conn.sendall(b'{"ready": 1}\n')
+        if conn.recv(1) != GO:   # `run` gave up, or was stopped before the program
+            return
         try:
             proc = _program(asked, fds)
         except Exception as e:   # noqa: BLE001 — said to `run`: it starts the program itself

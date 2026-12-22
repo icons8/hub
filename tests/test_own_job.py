@@ -46,13 +46,28 @@ if sys.argv[1] == "bootstrap":
         json.dump({{"plist": raw.decode(), "folder": folder, "folder_mode": stat.S_IMODE(os.stat(folder).st_mode),
                    "socket_mode": stat.S_IMODE(os.stat(os.path.join(folder, "s")).st_mode)}}, f)
     args = plistlib.loads(raw)["ProgramArguments"]
+    if os.path.exists(os.path.join(box, "job.py")):   # a job that goes wrong in the test's own way
+        args[-3:] = [os.path.join(box, "job.py"), folder]
+        subprocess.Popen(args[:1] + args[-2:], start_new_session=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        sys.exit(0)
     p = subprocess.Popen([args[0], "-c", {client!r}, {root!r}, {path!r}, *args[-3:]], start_new_session=True, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={{"PATH": "/usr/bin:/bin"}})
     with open(os.path.join(box, "job.pid"), "w", encoding="utf-8") as f:
         f.write(str(p.pid))
 """
 CLIENT = ("import sys; sys.path.insert(0, sys.argv[1]); from platforms import macjob; macjob.LAUNCHCTL = sys.argv[2]; "
+          "macjob.WAIT = float(__import__('os').environ.get('HUB_TEST_WAIT', macjob.WAIT)); "
           "getattr(macjob, sys.argv[3])(*sys.argv[4:])")
+# the job's side of the socket up to a point of the start: it takes the program (and says it is ready)
+TAKES = """import json, os, socket, struct, sys, time
+conn = socket.socket(socket.AF_UNIX)
+conn.connect(os.path.join(sys.argv[1], "s"))
+head, fds, _, _ = socket.recv_fds(conn, 4, 4)
+body = b""
+while len(body) < struct.unpack("!I", head)[0]:
+    body += conn.recv(65536)
+"""
 # says its pid, then answers every line until the end of its input
 ECHO = "import os, sys\nprint(os.getpid(), flush=True)\nfor line in sys.stdin: print('got', line.strip(), flush=True)"
 
@@ -243,6 +258,32 @@ class Job(unittest.TestCase):
         out, err = p.communicate(timeout=30)
         self.assertEqual((int(out.split()[0]), p.returncode), (p.pid, 3))
         self.assertIn("no launchd job of its own", err)
+
+    def job(self, code):
+        with open(os.path.join(self.box, "job.py"), "w", encoding="utf-8") as f:
+            f.write(code)
+
+    def test_a_job_that_hangs_or_dies_before_the_program_is_the_old_way(self):
+        # nothing has started yet, so the session may start in the hub's job: at once or when the one deadline is over
+        for name, code in (("never connects", ""), ("takes it and hangs", TAKES + "conn.recv(1)"),
+                           ("takes it and dies", TAKES)):
+            with self.subTest(name):
+                self.job(code)
+                with open(os.path.join(self.box, "calls"), "w", encoding="utf-8"):
+                    pass
+                p = self.start("print('here')", env={**os.environ, "HUB_TEST_WAIT": "3"})
+                out, err = p.communicate(timeout=30)
+                self.assertEqual((out, p.returncode), ("here\n", 0), err)
+                self.assertIn("no launchd job of its own", err)
+                self.assertIn('"bootout"', self.read("calls"))   # also when launchctl itself was cut off
+
+    def test_a_job_that_goes_silent_once_told_to_start_never_makes_two_programs(self):
+        # it may have started the program: the start fails and says so, a second copy would be worse
+        self.job(TAKES + "conn.sendall(b'{\"ready\": 1}\\n')\nconn.recv(1)\nconn.recv(1)")
+        p = self.start("print('here')", env={**os.environ, "HUB_TEST_WAIT": "3"})
+        out, err = p.communicate(timeout=30)
+        self.assertEqual((out, p.returncode), ("", 1), err)
+        self.assertIn("while it started", err)
 
     def test_a_missing_launchctl_or_program_is_the_old_way_too(self):
         os.unlink(self.launchctl)
