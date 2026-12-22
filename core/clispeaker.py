@@ -3,6 +3,8 @@ owner at his terminal. The spool checks it (core/admit.py), the core files it wi
 import os
 import sys
 
+import platforms
+
 
 def speaker(type, data, me=None, outsider=None, env=None, streams=None):
     """The fact data with who speaks (channel, owner, sender). me — the session this command runs in (HUB_SESSION);
@@ -24,9 +26,10 @@ def speaker(type, data, me=None, outsider=None, env=None, streams=None):
                 # you" (20.10: a monitor closed a session's question); its other commands are as from the owner's terminal
                 data["owner"] = False
         elif type == "message.received" and not terminal(streams):
-            # no terminal on any standard stream (launchd, systemd, cron, a program's script): his message, but nobody
-            # typed it — the core delivers it and takes it neither for an answer to a card or form nor for his presence
-            # (a daily report closed a card as "answered by the owner"); an answer from a script is `hub answer`
+            # no terminal on any standard stream (launchd, systemd, cron, a program's script, `ssh host hub send` without
+            # -t): his message, but nobody typed it here — the core delivers it and takes it neither for an answer to a
+            # card or form nor for his presence (a daily report closed a card as "answered by the owner"); an answer from
+            # there is `hub answer`
             data["no_tty"] = True
     return data
 
@@ -35,7 +38,7 @@ def terminal(streams=None):
     """This command has a terminal on its input, output or error stream: a person may be typing it."""
     for stream in (sys.stdin, sys.stdout, sys.stderr) if streams is None else streams:
         try:
-            if stream is not None and stream.isatty():
+            if stream is not None and platforms.current.is_terminal(stream):
                 return True
         except (OSError, ValueError):   # a closed stream
             pass

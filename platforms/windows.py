@@ -16,6 +16,8 @@ import sys
 import threading
 import time
 
+from platforms import windows_console
+
 STOP = "HUB_UP_STOP"     # hub-up sets it for the core: the reading end of the stop pipe (handle)
 INNER = "HUB_UP_INNER"   # this hub-up is under the supervisor (run_hub_up)
 RESTART = 75             # hub-up asks the supervisor to start it again (new code)
@@ -171,6 +173,11 @@ def apart():
     console: a test that sent it took down the hub too (2026-10-08: the update self-check under the hub's conhost, a
     minute later KeyboardInterrupt in hub-up). The stdout/stderr pipes work as usual."""
     return {"creationflags": CREATE_NO_WINDOW}
+
+
+def is_terminal(stream):
+    """A person may be typing into this standard stream: a console, or the pipe of a Git Bash or Cygwin window."""
+    return windows_console.is_terminal(stream)
 
 
 def no_terminal():
@@ -858,12 +865,7 @@ def read_stdin():
     the OEM encoding (cmd, tasklist) (review: in UTF-8 mode it was read with surrogates, and writing to the spool failed).
     Line ends as text mode reads them: a pipe from PowerShell or a text-mode writer brings "\\r\\n" (release stands
     11.11: every line of the message ended in a stray "\\r")."""
-    raw = sys.stdin.buffer.read()
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        text = raw.decode("oem", "replace")
-    return text.replace("\r\n", "\n").replace("\r", "\n")
+    return output_text(sys.stdin.buffer.read().removeprefix(b"\xef\xbb\xbf")).replace("\r\n", "\n").replace("\r", "\n")
 
 
 def output_text(raw):

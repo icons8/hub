@@ -139,6 +139,11 @@ def apart():
     return {"start_new_session": True}
 
 
+def is_terminal(stream):
+    """A person may be typing into this standard stream: it is a terminal."""
+    return stream.isatty()
+
+
 def no_terminal():
     """subprocess arguments: the child has no controlling terminal, so ssh under git will not ask for a key passphrase
     or about an unknown host through /dev/tty (stdin is irrelevant here), but fails at once; run's timeout kills its whole group."""

@@ -217,7 +217,7 @@ $ hub send maps - <<'EOF'
 ! a review result, a request, a question — without --fyi: --fyi does not wake
 ! --fyi cannot be combined with --now, --for, --about, --card
 ! a script outside a session (systemd, cron) sets HUB_SCHEDULE_JOB=<name>: its text is then not the owner's word
-! sent with no terminal at all and without that variable, the text is delivered as the owner's message but answers no card or form — to answer one from a script: hub answer
+! sent with no terminal at all and without that variable, the text is delivered as the owner's message but answers no card or form; `ssh host hub send …` without -t has no terminal either: over ssh use ssh -t, or hub answer (from a script too)
 
 hub answer <name> <answer> [<answer>…]
 hub answer <name> --card qN <answer> [<answer>…] --why "<why · how to roll back>"

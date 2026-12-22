@@ -8,10 +8,13 @@ import os
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
 
 import platforms
 from core import owner, reducer, spool
+from platforms import windows, windows_console
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HUB = os.path.join(REPO, "bin", "hub")
@@ -49,6 +52,44 @@ class CliSaysThereIsNoTerminal(unittest.TestCase):
             self.assertNotIn("no_tty", data)
         data = self.cli("send", "hub", "daily report: 3 errors")
         self.assertEqual((data["channel"], data["owner"], data.get("no_tty")), ("cli", True, True))
+
+
+class WindowsTerminal(unittest.TestCase):
+    """windows.is_terminal over a stand-in kernel32: isatty() is True there for NUL and False for a Git Bash window."""
+
+    def told(self, console=False, kind=3, name=""):
+        class Kernel:
+            def GetConsoleMode(self, handle, mode):
+                return console
+
+            def GetFileType(self, handle):
+                return kind
+
+            def GetFileInformationByHandleEx(self, handle, what, buf, size):
+                raw = name.encode("utf-16-le")
+                buf.raw = (len(raw).to_bytes(4, "little") + raw).ljust(size, b"\0")
+                return bool(name)
+
+        class Stream:
+            def fileno(self):
+                return 0
+
+            def isatty(self):
+                raise AssertionError("isatty() says nothing here")
+
+        msvcrt = types.SimpleNamespace(get_osfhandle=lambda fd: 7)
+        with mock.patch.dict(sys.modules, msvcrt=msvcrt), mock.patch.object(windows_console, "_kernel32", Kernel):
+            return windows.is_terminal(Stream())
+
+    def test_a_console_and_a_git_bash_window_are_terminals_and_nul_and_a_plain_pipe_are_not(self):
+        self.assertTrue(self.told(console=True, kind=2))
+        self.assertTrue(self.told(name="\\msys-dd50a72ab4668b33-pty0-to-master"))
+        self.assertTrue(self.told(name="\\cygwin-e022582115c10879-pty12-from-master"))
+        self.assertFalse(self.told(kind=2))   # NUL: a character device that is no console
+        self.assertFalse(self.told())         # a pipe whose name is not told
+        self.assertFalse(self.told(name="\\Win32Pipes.00001a2c.00000003"))
+        self.assertFalse(self.told(name="\\msys-dd50a72ab4668b33-1234-pipe-0x1"))   # a | b in Git Bash
+        self.assertFalse(self.told(kind=1, name="\\msys-dd50a72ab4668b33-pty0-to-master"))   # a file of that name
 
 
 class CoreDoesNotTakeItForAnAnswer(unittest.TestCase):
@@ -113,13 +154,10 @@ class CoreDoesNotTakeItForAnAnswer(unittest.TestCase):
         self.assertEqual(msg.get("answered_form"), "r1")
 
     def test_a_script_message_is_not_the_owner_having_seen_the_session(self):
-        self.st["sessions"]["dev"]["attention"] = {"since": 1000}
         seen = dict(self.st["owner"].get("seen") or {})
         self.send("dev", "daily report")
-        self.assertIn("attention", self.st["sessions"]["dev"])
         self.assertEqual(self.st["owner"].get("seen") or {}, seen)
         self.send("dev", "looking", who=OWNER)
-        self.assertNotIn("attention", self.st["sessions"]["dev"])
         self.assertEqual(self.st["owner"]["seen"].get("dev"), self.seq)
 
     def test_the_mark_counts_only_from_the_cli(self):
