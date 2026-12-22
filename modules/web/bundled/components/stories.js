@@ -48,7 +48,7 @@ export function components(hub) {
         { value: ".gpop", make: () => wrap("gpop menu", el("div", "gpop-t", "A session"), ...menuItems([{ label: "Move to a group" }, { label: "Stop" }]), el("hr"), ...menuItems([{ label: "Remove", danger: true }])) },
         { value: ".sp-menu (open)", make: () => {
           const d = el("details", "sp-menu"); d.open = true; const s = el("summary", "btn small quiet sp-menu-btn"); s.setAttribute("aria-label", "More"); s.append(ic("more"));
-          const l = el("div", "sp-menu-list"); l.append(by("sp-menu-item", "Open"), by("sp-menu-item danger", "Remove")); d.append(s, l); return wrap("cat-menu", d); } },
+          const l = el("div", "sp-menu-list"); l.append(by("sp-menu-item", "Open"), by("sp-menu-item danger", "Remove")); d.append(s, l); return wrap("set-page cat-menu", d); } },
       ] },
       { prop: "state", values: [{ value: "item of 200 characters", make: () => wrap("gpop menu", ...menuItems([{ label: LONG }])) }] },
     ] },

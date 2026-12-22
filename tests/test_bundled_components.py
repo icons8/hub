@@ -87,6 +87,24 @@ class ComponentsCatalog(PageInChrome):
         tones = got[8]["eval"]
         self.assertEqual(len({json.dumps(t) for t in tones}), 1, "today every band is one colour whatever its class")
 
+    def test_a_story_of_a_settings_row_or_menu_is_drawn_with_the_settings_look(self):
+        # the rules of .sp-row, .sp-link and .sp-menu hold only inside .set-page: a story outside it would show a bare list
+        self.config({"components": {"enabled": True}})
+        outside = ("[...document.querySelectorAll('.cat-frame :is(.sp-row, .sp-link, .sp-menu, .sp-menu-list, .sp-menu-item)')]"
+                   ".filter((e) => !e.closest('.set-page')).map((e) => e.className)")
+        steps = [*self.clean(), {"until": "!!document.querySelector('.cat-item')"}]
+        for name in NAMES:
+            steps += [{"eval": f"[...document.querySelectorAll('.cat-item')].find((b) => b.textContent === '{name}').click(); 1"},
+                      {"until": f"document.querySelector('.cat-title')?.textContent.endsWith('/ {name}')"}, {"eval": outside}]
+        steps += [{"eval": "[...document.querySelectorAll('.cat-item')].find((b) => b.textContent === 'Dropdown').click(); 1"},
+                  {"until": "!!document.querySelector('.cat-frame .sp-menu-list')"},
+                  {"eval": "(() => { const l = getComputedStyle(document.querySelector('.cat-frame .sp-menu-list'));"
+                           " return [l.position, getComputedStyle(document.querySelector('.cat-frame .sp-menu-item')).display]; })()"}]
+        got = self.page(*steps)
+        for i, name in enumerate(NAMES):
+            self.assertEqual(got[7 + i * 3]["eval"], [], f"{name}: a part of Settings is drawn outside .set-page")
+        self.assertEqual(got[-1]["eval"][0], "absolute", "the open menu of a settings row is a floating list")
+
     def switch(self, theme):
         """A step that chooses a built-in theme the way the page does: the saved choice applied, then the event the core listens to."""
         return {"eval": f"(localStorage.setItem('hub.theme', JSON.stringify({{ id: '{theme}' }})), import('/static/js/themes.js')"
