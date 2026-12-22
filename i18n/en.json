@@ -3483,6 +3483,7 @@
  "core.tools.lead_withdrawn": "The request of your executor {name} for {tool} is withdrawn{reason}: no executor of yours waits for it now, no need to ask for it on their behalf.",
  "core.tools.lead_withdrawn_card": "The request of your executor {name} for {tool} is withdrawn{reason}: no executor of yours waits for it now. Your own request for it is still open — if you do not need {tool} yourself, take it back: hub tools request --withdraw {tool}",
  "core.tools.not_owners": "--for {id}: this is not the owner's message — a \"task from the owner\" only from their words",
+ "core.tools.not_typed": "--card {card}: nobody typed {id}, a script sent it with no terminal, so it does not answer the card. Pass it on without --card; the card waits for the owner",
  "core.tools.only": "{tool} is granted only to: {names}",
  "core.tools.shown_changed": "the conditions of {tool} changed since they were shown (its risk, what it runs, what comes with it or who holds it): look at them again and press once more",
  "core.tools.suggest_none": "no open advice of {tool} at this session",

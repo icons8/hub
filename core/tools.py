@@ -432,6 +432,14 @@ def typed_by_owner(data):
     return from_owner(data) and not (data.get("no_tty") is True and data.get("channel") == "cli")
 
 
+def written_from(data):
+    """The fields of a stored message of the owner's: the channel, and no_tty when a script sent it (typed_by_owner):
+    the hub may pass it on (--for mN) later, and it is no answer to a card then either."""
+    if not from_owner(data):
+        return {}
+    return {"channel": data.get("channel"), **({} if typed_by_owner(data) else {"no_tty": True})}
+
+
 OWNER_WORD_TTL = 24 * 3600
 
 
@@ -617,12 +625,27 @@ NOT_OWNERS = T("core.tools.not_owners",
                "--for {id}: this is not the owner's message — a \"task from the owner\" only from their words")
 
 
-def cited_task(msg):
-    """`hub task new <session> --for mN`: the words become a "task from the owner", so it must be the owner's
-    message. None means yes, otherwise the reason."""
+NOT_TYPED = T("core.tools.not_typed",
+              "--card {card}: nobody typed {id}, a script sent it with no terminal, so it does not answer the card. Pass "
+              "it on without --card; the card waits for the owner")
+
+
+def cited_task(msg, card=None):
+    """`hub task new <session> --for mN [--card qN]`: the words become a "task from the owner", so it must be the
+    owner's message, and one a person typed when it is to answer a card. None means yes, otherwise the reason."""
     if not msg.get("from_owner"):
         return NOT_OWNERS.format(id=msg["id"])
-    return None
+    return NOT_TYPED.format(card=card, id=msg["id"]) if card and msg.get("no_tty") else None
+
+
+def relayed_word(st, data, ts):
+    """`hub send <session> --for mN [--card qN]`: the owner's message it passes on (owner_word); a script's message
+    answers no card, as in cited_task."""
+    msg = st["messages"][owner_word(st, data, ts)["message"]]
+    why = cited_task(msg, data.get("card"))
+    if why:
+        raise Rejected(why)
+    return msg
 
 
 def apply(st, ev, data, ctx=None):

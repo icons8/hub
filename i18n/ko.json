@@ -4184,6 +4184,7 @@
  "core.tools.lead_withdrawn": "네 실행자 {name}의 {tool} 요청이 철회됐어{reason}. 이제 이걸 기다리는 실행자가 없으니 대신 요청할 필요 없어.",
  "core.tools.lead_withdrawn_card": "네 실행자 {name}의 {tool} 요청이 철회됐어{reason}. 이제 이걸 기다리는 실행자가 없어. 네 요청은 아직 열려 있어. {tool}이(가) 직접 필요 없으면 철회해: hub tools request --withdraw {tool}",
  "core.tools.not_owners": "--for {id}: 소유자의 메시지가 아닙니다 — \"소유자의 작업\"은 소유자의 말로만 가능합니다",
+ "core.tools.not_typed": "--card {card}: {id}은(는) 사람이 입력한 것이 아니라 터미널 없이 스크립트가 보낸 것이므로 카드에 응답하지 않아. --card 없이 전달해. 카드는 소유자의 응답을 기다려",
  "core.tools.only": "{tool}은(는) 다음에만 부여됩니다: {names}",
  "core.tools.shown_changed": "{tool}의 조건이 표시된 후 바뀌었습니다 (위험도, 실행 대상, 함께 오는 것 또는 보유 세션): 다시 확인하고 한 번 더 누르세요",
  "core.tools.suggest_none": "이 세션에는 {tool}에 대한 열린 제안이 없음",

@@ -4223,6 +4223,7 @@
  "core.tools.lead_withdrawn": "O pedido do seu executor {name} para {tool} foi retirado{reason}: nenhum executor seu espera por ele agora, não precisa pedi-lo em nome dele.",
  "core.tools.lead_withdrawn_card": "O pedido do seu executor {name} para {tool} foi retirado{reason}: nenhum executor seu espera por ele agora. Seu próprio pedido continua aberto — se você não precisa de {tool}, retire-o: hub tools request --withdraw {tool}",
  "core.tools.not_owners": "--for {id}: esta não é uma mensagem do titular — uma \"tarefa do titular\" só a partir das palavras dele",
+ "core.tools.not_typed": "--card {card}: ninguém digitou {id}; um script o enviou sem terminal, então isso não responde ao cartão. Repasse sem --card; o cartão aguarda o titular",
  "core.tools.only": "{tool} só é concedida a: {names}",
  "core.tools.shown_changed": "as condições de {tool} mudaram desde que foram mostradas (risco, o que executa, o que vem junto ou quem o tem): veja de novo e pressione mais uma vez",
  "core.tools.suggest_none": "nenhuma sugestão aberta sobre {tool} nesta sessão",

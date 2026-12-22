@@ -4184,6 +4184,7 @@
  "core.tools.lead_withdrawn": "実行役{name}の{tool}のリクエストは取り下げられた{reason}。今これを待っている実行役はいないので、代わりにリクエストする必要はない。",
  "core.tools.lead_withdrawn_card": "実行役{name}の{tool}のリクエストは取り下げられた{reason}。今これを待っている実行役はいない。自分のリクエストはまだ残っている。自分で{tool}が不要なら取り下げること: hub tools request --withdraw {tool}",
  "core.tools.not_owners": "--for {id}: これはオーナーのメッセージではありません — 「オーナーからのタスク」はオーナー自身の言葉からのみ",
+ "core.tools.not_typed": "--card {card}: {id} は誰かが入力したものではない。スクリプトが端末なしで送ったので、カードへの回答にはならない。--card を付けずに渡すこと。カードはオーナーの回答を待つ",
  "core.tools.only": "{tool} を付与できるのは次のみ: {names}",
  "core.tools.shown_changed": "{tool} の条件が表示後に変わりました(リスク、実行内容、付属物、保持者)。もう一度確認して再度押してください",
  "core.tools.suggest_none": "このセッションには {tool} に関する未対応の提案はありません",

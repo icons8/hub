@@ -4231,6 +4231,7 @@
  "core.tools.lead_withdrawn": "La demande de ton exécutant {name} pour {tool} est retirée{reason} : aucun de tes exécutants ne l'attend plus, inutile de la demander en son nom.",
  "core.tools.lead_withdrawn_card": "La demande de ton exécutant {name} pour {tool} est retirée{reason} : aucun de tes exécutants ne l'attend plus. Ta propre demande reste ouverte — si tu n'as pas besoin de {tool} toi-même, retire-la : hub tools request --withdraw {tool}",
  "core.tools.not_owners": "--for {id} : ce n'est pas un message du propriétaire — une « tâche du propriétaire » seulement d'après ses propres mots",
+ "core.tools.not_typed": "--card {card} : personne n'a tapé {id}, un script l'a envoyé sans terminal, donc il ne répond pas à la carte. Transmets-le sans --card ; la carte attend le propriétaire",
  "core.tools.only": "{tool} n'est accordé qu'à : {names}",
  "core.tools.shown_changed": "les conditions de {tool} ont changé depuis leur affichage (risque, ce qu'il exécute, ce qui l'accompagne ou qui le détient) : relis-les et appuie à nouveau",
  "core.tools.suggest_none": "aucun conseil ouvert sur {tool} pour cette session",

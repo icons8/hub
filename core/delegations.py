@@ -476,7 +476,7 @@ def created(st, ev, data, ctx):
         msg = st["messages"].get(src)
         if not msg:
             raise Rejected("no such owner message")
-        why = tools.cited_task(msg)
+        why = tools.cited_task(msg, data.get("card"))
         if why:
             raise Rejected(why)
         # one owner message is one task (spec section 4): a second path of the same request does not breed parallel

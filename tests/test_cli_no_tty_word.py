@@ -160,6 +160,31 @@ class CoreDoesNotTakeItForAnAnswer(unittest.TestCase):
         self.send("dev", "looking", who=OWNER)
         self.assertEqual(self.st["owner"]["seen"].get("dev"), self.seq)
 
+    HUB = {"channel": "session", "owner": False, "sender": "hub"}
+
+    def test_the_hub_passing_a_script_message_on_does_not_answer_the_card(self):
+        q = self.card("dev")
+        msg = self.send("hub", "daily report")
+        for kind, to in (("message.received", {"to": "dev"}), ("delegation.created", {"session": "dev"})):
+            why = self.ev(kind, None, text="daily report", card=q, **{"for": msg["id"]}, **to, **self.HUB)
+            self.assertIn("nobody typed", str(why), kind)
+            self.assertEqual(self.asks("dev"), [q])
+        self.assertIsNone(owner.cards_note(self.st, msg["id"], 1000 + self.seq, hub="hub"))   # no hint to relay it
+        typed = self.send("hub", "yes", who=OWNER)
+        self.assertIn(q, owner.cards_note(self.st, typed["id"], 1000 + self.seq, hub="hub"))
+        self.assertIsNone(self.ev("message.received", None, to="dev", text="yes", card=q, **{"for": typed["id"]}, **self.HUB))
+        self.assertEqual(self.asks("dev"), [])
+
+    def test_a_task_from_a_script_message_does_not_answer_an_open_form(self):
+        self.ev("turn.started", "dev", marker=None, prompt_head="x")
+        self.ev("permission.requested", "dev", request_id="r1", tool="AskUserQuestion", interactive=False, input=Q)
+        for who, state in ((SCRIPT, "dialog"), (OWNER, "busy")):
+            src = self.send("hub", "check the tiles", who=who)
+            self.assertIsNone(self.ev("delegation.created", None, session="dev", **{"for": src["id"]}, **self.HUB))
+            task = self.st["messages"][f"m{self.seq}"]
+            self.assertEqual((bool(task.get("answered_form")), self.st["sessions"]["dev"]["state"]),
+                             (who is OWNER, state))
+
     def test_the_mark_counts_only_from_the_cli(self):
         # only bin/hub outside a session writes it; a page or a module cannot switch the owner's answer off by it
         q = self.card("dev")

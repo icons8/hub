@@ -4219,6 +4219,7 @@
  "core.tools.lead_withdrawn": "Yürütücün {name} adlı oturumun {tool} isteği geri çekildi{reason}: artık onu bekleyen bir yürütücün yok, onun adına istemene gerek kalmadı.",
  "core.tools.lead_withdrawn_card": "Yürütücün {name} adlı oturumun {tool} isteği geri çekildi{reason}: artık onu bekleyen bir yürütücün yok. Senin kendi isteğin hâlâ açık — {tool} sana gerekmiyorsa geri çek: hub tools request --withdraw {tool}",
  "core.tools.not_owners": "--for {id}: bu sahibin mesajı değil — \"sahipten görev\" yalnızca sahibin sözlerinden olur",
+ "core.tools.not_typed": "--card {card}: {id} değerini kimse yazmadı, bir betik terminal olmadan gönderdi, bu yüzden kartı yanıtlamaz. --card olmadan ilet; kart sahibini bekliyor",
  "core.tools.only": "{tool} yalnızca şunlara verilir: {names}",
  "core.tools.shown_changed": "{tool} koşulları gösterildikten sonra değişti (riski, çalıştırdıkları, beraberinde gelenler veya kimde olduğu): tekrar bakıp bir kez daha basın",
  "core.tools.suggest_none": "bu oturumda {tool} için açık öneri yok",

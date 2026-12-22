@@ -4184,6 +4184,7 @@
  "core.tools.lead_withdrawn": "你的执行者 {name} 对 {tool} 的请求已撤回{reason}：现在你没有执行者在等它，不必再替他们申请。",
  "core.tools.lead_withdrawn_card": "你的执行者 {name} 对 {tool} 的请求已撤回{reason}：现在你没有执行者在等它。你自己对它的请求仍未关闭——如果你自己不需要 {tool}，就撤回：hub tools request --withdraw {tool}",
  "core.tools.not_owners": "--for {id}：这不是所有者的消息 — “所有者的任务”只能来自所有者的原话",
+ "core.tools.not_typed": "--card {card}：{id} 并非手动输入，而是由脚本在无终端的情况下发送的，因此不能用来回答卡片。请去掉 --card 再转发；卡片会继续等待所有者回答",
  "core.tools.only": "{tool} 仅授予：{names}",
  "core.tools.shown_changed": "{tool} 的条件自展示后已变化（风险、运行内容、附带内容或持有者）：请重新查看并再按一次",
  "core.tools.suggest_none": "此会话没有关于 {tool} 的待处理建议",

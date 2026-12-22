@@ -4219,6 +4219,7 @@
  "core.tools.lead_withdrawn": "Die Anfrage deines Executors {name} für {tool} ist zurückgezogen{reason}: Keiner deiner Executors wartet jetzt darauf, du musst sie nicht mehr in seinem Namen stellen.",
  "core.tools.lead_withdrawn_card": "Die Anfrage deines Executors {name} für {tool} ist zurückgezogen{reason}: Keiner deiner Executors wartet jetzt darauf. Deine eigene Anfrage dafür ist noch offen – wenn du {tool} selbst nicht brauchst, zieh sie zurück: hub tools request --withdraw {tool}",
  "core.tools.not_owners": "--for {id}: Das ist keine Nachricht des Inhabers — eine „Aufgabe vom Inhaber“ nur aus dessen Worten",
+ "core.tools.not_typed": "--card {card}: {id} hat niemand eingetippt – ein Skript hat es ohne Terminal gesendet, daher beantwortet es die Karte nicht. Gib es ohne --card weiter; die Karte wartet auf den Inhaber",
  "core.tools.only": "{tool} wird nur gewährt an: {names}",
  "core.tools.shown_changed": "die Bedingungen von {tool} haben sich seit der Anzeige geändert (Risiko, was es ausführt, was dazugehört oder wer es hat): Sieh sie dir noch einmal an und drücke erneut",
  "core.tools.suggest_none": "kein offener Rat zu {tool} bei dieser Sitzung",

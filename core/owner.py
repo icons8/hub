@@ -815,8 +815,12 @@ def cards_note(st, mid, now, hub=None):
     """For the hub, attached to the owner's message mN: the open session cards with numbers. Their words may answer one
     of them (07.10: a short "roll it out" with two cards open) — which one is for the hub to decide, the core does not guess.
     A card asked without them that they had not seen by these words is left out (the core refuses its --card, before;
-    the hub got it as a card of the away when it was asked)."""
-    created = (st["messages"].get(mid) or {}).get("created", now)
+    the hub got it as a card of the away when it was asked). A script's message (no_tty, core/tools.py written_from)
+    answers no card, relayed neither: no hint with it."""
+    msg = st["messages"].get(mid) or {}
+    if msg.get("no_tty"):
+        return None
+    created = msg.get("created", now)
     cards = [(name, a) for name, s in st["sessions"].items() if name != hub for a in open_asks(s, now)
              if not a.get("away") or before(a, created, named=True)]
     if not cards:
