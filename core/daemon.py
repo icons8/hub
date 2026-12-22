@@ -22,7 +22,7 @@ import platforms
 from core import admit, appwatch, askexpired, board, budget, busd, busstate, catalog, codexslot, configwatch, coretext, corewrite, cutout, delegations, engines, executors, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, specmode, spool, \
     statemark, system, taskrec, workspace, zones
-from core import archivepass, fyifree, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs
+from core import archivepass, fyifree, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs, stateask
 from core.machines import LIVE
 # getattr: a process of v1.4.0 (the stats report, the watchdog) may import this file during the update's self-check with
 # its own core.machines in memory, without SLEEP (tests/test_old_page_server)
@@ -2092,7 +2092,7 @@ class Hub:
         (git — up to 30 s per call, host.kill — up to 20 s): the snapshot is written after the tick, and the tick must not eat the time
         hub-up gives the core to stop."""
         self.corewrite.new_pass()   # the budget of modules with core.write — per tick pass
-        for step in (self.beat, self.observe, self.check_starting, self.check_mcp, self.mcp_login_tick, self.modules.tick,
+        for step in stateask.between(self, (self.beat, self.observe, self.check_starting, self.check_mcp, self.mcp_login_tick, self.modules.tick,
                      self.providers_tick, self.fire_timers,
                      self.restart,
                      self.budget_mode,   # limit-saving mode — before the queue: a window reset lifts it in the same tick
@@ -2110,7 +2110,7 @@ class Hub:
                      self.count_checked, self.bus_tick,
                      self.profile_pending,   # an eviction that waited for the agent and its executors to be free
                      self.publish_folders,   # several hubs on one machine: the folders of the live sessions
-                     self.record_kept):
+                     self.record_kept)):
             if self.stopping:
                 return
             self.check_slept()   # before every step: a sleep inside the previous one (git, a module) is known before the next judges a term
@@ -3987,7 +3987,7 @@ def serve(hub):
     hub.start()
     while not hub.stopping:
         hub.tick()
-        time.sleep(0.3)
+        stateask.rest(hub, 0.3)   # the pause, with the read commands' questions answered
 
 
 if __name__ == "__main__":

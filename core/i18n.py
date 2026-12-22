@@ -279,6 +279,16 @@ def owner():
     return _owner
 
 
+_facts = None
+
+
+def offer(facts):
+    """lang_facts this process already has, or a function that gets them (None — it could not): the choice of the
+    language does not parse the whole state file for them. For a command (bin/hub): it lives for one answer."""
+    global _facts
+    _facts = facts
+
+
 def _chain():
     """(language, unread): HUB_LANG, otherwise the human() chain over hub.json and the state; unread - the settings or
     the state could not be read now (being replaced): read again later."""
@@ -295,7 +305,8 @@ def _chain():
         cfg, state_dir = {}, None
     if state_dir:
         try:
-            st = saved_state(state_dir, strict=True)
+            st = _facts() if callable(_facts) else _facts
+            st = st or saved_state(state_dir, strict=True)
         except (OSError, ValueError, TypeError, AttributeError):
             unread = True   # could not be read (state.json being replaced, Windows) - not "language unset": read again
     return human(cfg, st), unread

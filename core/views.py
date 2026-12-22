@@ -1800,14 +1800,14 @@ def _with_removed(reader):
     return reader.whole() if isinstance(reader, Reader) else reader.state
 
 
-def entry(state_dir, ref, reader=None, tz=None, now=None):
+def entry(state_dir, ref, reader=None, tz=None, now=None, ev=None):
     """One journal record whole, `hub show mN|qN|dN`: who, to whom, when, the whole text; a question card also says where
     it stands (right after the first line and as the last line). The number is the event number in the journal (live or
-    archived); no such record or an event of another kind — []."""
+    archived); no such record or an event of another kind — []. ev — that event, already read by the caller."""
     m = REF.fullmatch(ref)
     if not m:
         return []
-    ev = journal.event_at(state_dir, int(m[2]), accepted=True)   # the journal keeps facts the core rejected
+    ev = ev or journal.event_at(state_dir, int(m[2]), accepted=True)   # the journal keeps facts the core rejected
     tz = tz or ((reader.state.get("owner") or {}).get("tz") if reader else None)
     kind, data = m[1], (ev or {}).get("data") or {}
     if kind == "m" and ev and ev["type"] == "message.received":
@@ -1858,7 +1858,7 @@ def entry(state_dir, ref, reader=None, tz=None, now=None):
     if kind == "d" and ev["type"] == "delegation.created":
         out = [i18n.t("cli.show.entry_head", ref=ref, when=when, frm=data.get("sender") or data.get("by") or "?",
                       to=data.get("session") or "?")]
-        d = ((reader.state.get("delegations") or {}).get(ref) if reader else None) or {}
+        d = (reader.state.get("delegations", {}).get(ref) if reader else None) or {}
         if d.get("state"):
             out.append(i18n.t("cli.show.task_state", state=d["state"]))
         out += ["", str(data.get("context") or "").strip()]

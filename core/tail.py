@@ -5,13 +5,16 @@ import os
 import sys
 import threading
 import time
+import types
 
 import platforms
-from core import i18n, journal, views
+from core import i18n, journal, stateask, views
 from core.hold import Hold
 
 
 ADOPT_EVERY = 300.0   # seconds between the comparisons of the page's state with the core's (adopt_core_state)
+ADOPT_TOLD = 3600.0   # the same for the saved reader of `hub show` while hubd tells the command the state itself
+ROTATIONS = 6         # how many journal rotations since its last call `hub show` goes on across; more - a parse anew
 ADOPT_RETRY = 5.0     # ... when the core's state file is ahead of the page: the page will catch up
 ADOPT_TRIES = 3       # ... when it could not be used (none, another journal): a few tries, then the usual interval again
 RETRY = (1.0, 60.0)   # the pause after a failed read of the journal, doubled while the reads fail in a row, up to this
@@ -504,7 +507,7 @@ def _go_on(state_dir, path, saved, ino, code, full):
     reader, offset, adopted, changed = saved["reader"], saved["offset"], _mark(saved), False
     if saved["ino"] != ino:
         # hub journal scrub started this journal: what the reader carried over is not masked
-        got = None if full or journal.scrubbed(path) else journal.go_on(path, saved["ino"], offset, ino)
+        got = None if full or journal.scrubbed(path) else journal.go_on(path, saved["ino"], offset, ino, rotations=ROTATIONS)
         if got is None:
             return None
         events, offset = got   # next comes the "rotate" snapshot: the state is the core's, the feeds stay
@@ -533,12 +536,13 @@ def _go_on(state_dir, path, saved, ino, code, full):
     return reader, offset + end, adopted, changed or bool(events)
 
 
-def cached(state_dir, full=False, again=True):
+def cached(state_dir, full=False, again=True, every=ADOPT_EVERY):
     """The journal reader (views.Reader) with the feeds of all sessions as of now. full — every row the journal holds
     (`hub show --grep`): the feeds are not cut to the last TIMELINE_LIMIT rows and the fold starts at the journal's first
     line, not at the last snapshot (views.recent); without it the feeds are the recent ones (`hub show`), and the saved
     reader goes on across a rotation of the journal (journal.go_on, as the page's): the search would find the carried
-    rows twice, in its feeds and in the archive (core/history.py)."""
+    rows twice, in its feeds and in the archive (core/history.py). every — the seconds between two takes of the core's
+    state: ADOPT_TOLD for a caller that has the records it shows from hubd and wants only the feeds."""
     import hashlib
     import hmac
     import pickle
@@ -574,13 +578,13 @@ def cached(state_dir, full=False, again=True):
         got = _fresh(path, ino, full, code)
     if got is None:   # the journal was rotated between taking its identity and reading it: once more, on the new file
         if again:
-            return cached(state_dir, full, again=False)
+            return cached(state_dir, full, again=False, every=every)
         return _fresh(path, None, full, code)[0]   # and again: what is there now, not saved (its file is not known)
     reader, offset, adopted, changed = got
     now, stamp = time.time(), _state_stamp(state_dir)
     # the core's state: none taken yet, or a newer file — at most every ADOPT_EVERY (the page's pace): each take reads
     # the whole file and folds the journal after it with every record
-    if stamp is not None and (adopted[1] is None or adopted[1] != stamp and abs(now - adopted[2]) >= ADOPT_EVERY) \
+    if stamp is not None and (adopted[1] is None or adopted[1] != stamp and abs(now - adopted[2]) >= every) \
             and _adopt(state_dir, reader):
         adopted, changed = (code, stamp, now), True
     if secret is None or not changed:
@@ -598,9 +602,52 @@ def cached(state_dir, full=False, again=True):
     return reader
 
 
-def known(state_dir, name):
-    """Whether such a session exists - by the core state file and the journal after it (a large one is minutes behind:
-    a session raised since then is in the tail); no file, it cannot be read or folded - "yes", let the feed decide."""
+def show(state_dir, name, n, full):
+    """The lines of `hub show <session>` and `hub show mN|qN|dN` (a session with that name wins); none — []. What hubd
+    tells (core/stateask.py) is not read: the head of a session, the records of mN, qN, dN; it is silent — all from the
+    saved reader."""
+    if views.REF.fullmatch(name):
+        lines = _record(state_dir, name)
+        if lines is not None:
+            return lines
+        reader = cached(state_dir)
+        return known(state_dir, name, reader) and views.show(reader, name, n=n, full=full) or views.entry(state_dir, name, reader)
+    head = stateask.told(state_dir, "show", name=name)
+    if head is None:
+        reader = cached(state_dir)
+        return views.show(reader, name, n=n, full=full) if known(state_dir, name, reader) else []
+    if name not in head["sessions"]:   # none, or removed
+        return []
+    reader = cached(state_dir, every=ADOPT_TOLD)
+    reader.state = head   # after the reader is saved: its own state stays the whole one
+    # the feed from before the journal rotation is not stitched: the reader starts at the last snapshot, and lines between
+    # the archive and the window would drop out silently (review 13.10); earlier ones are "Show earlier" on the page
+    return views.show(reader, name, n=n, full=full)
+
+
+def _record(state_dir, ref):
+    """The lines of mN, qN, dN from its journal line and what hubd tells of it, no reader; None — hubd is silent, or a
+    session bears this name."""
+    got = stateask.ask(state_dir, "session", name=ref)
+    if not got or got["known"]:
+        return None
+    ev = journal.event_at(state_dir, int(ref[1:]), accepted=True)
+    if not ev:
+        return []
+    st = stateask.told(state_dir, "entry", ref=ref, name=ev.get("entity"),
+                       form=str((ev.get("data") or {}).get("request_id") or ""))
+    return None if st is None else views.entry(state_dir, ref, types.SimpleNamespace(state=st), ev=ev)
+
+
+def known(state_dir, name, reader=None):
+    """Whether such a session exists - by the reader the caller already has (it holds the removed ones too), by hubd, or
+    by the core state file and the journal after it (a large one is minutes behind: a session raised since then is in the
+    tail); no file, it cannot be read or folded - "yes", let the feed decide."""
+    if reader is not None and name in reader.whole().get("sessions", {}):
+        return True
+    got = stateask.ask(state_dir, "session", name=name)
+    if got:
+        return got["known"]
     try:
         snap = journal.read_state_file(state_dir)
         if name in snap["state"]["sessions"]:

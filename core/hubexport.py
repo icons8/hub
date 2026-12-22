@@ -66,7 +66,7 @@ SIGN_INS = ("claude", "codex-home")
 LOCAL = INSTALL + SIGN_INS
 SANDBOX = "sandbox"   # the folder of the project a hub from a package starts with; an import makes it again, empty
 # the core's own folders that are not needed elsewhere (caches, queues, runs, the archive of the journal…)
-NOT_NEEDED = ("cache", "sessions", "spool", "backup", "journal-archive", "sandbox", "market", "workspaces", "secrets",
+NOT_NEEDED = ("cache", "sessions", "spool", "ask", "backup", "journal-archive", "sandbox", "market", "workspaces", "secrets",
               "bus", "telegram", "net", "net-inbox", "modrun", "jobs", "locks", "gateway", "mcp-login", "page-local",
               "setup", "proof", "voice-failed", "stats", "attachments", "removed-tools",
               "worktrees",   # executors' copies of repos in synced folders: an import brings executors without them

@@ -109,6 +109,25 @@ def may_write(st, did, me, outsider=False):
                              or (st["sessions"].get(me) or {}).get("kind") == "hub")
 
 
+def listed(st, everything=False):
+    """The lines of `hub task list`; everything — the closed and archived ones too."""
+    from core import i18n
+    board = {"working": i18n.t("cli.task.list_working"), "waiting-owner": i18n.t("cli.task.list_waiting_owner"),
+             "stopped": i18n.t("cli.task.list_stopped"), "replied": i18n.t("cli.task.list_replied"),
+             "done": i18n.t("cli.task.list_done"), "archived": i18n.t("cli.task.archived_mark")}
+    out, hidden = [], 0
+    for d in st.get("delegations", {}).values():
+        if d["state"] in ("done", "archived") and not everything:
+            hidden += d["state"] == "archived"
+            continue
+        about = (d.get("words") or d.get("context") or "")[:60].replace("\n", " ")
+        out.append(f"  {d['id']:<6} → {d['session']:<14} {board.get(d['state'], d['state']):<15} "
+                   f"{i18n.t('cli.task.list_for', ref=d['for']) if d.get('for') else '':<8} {about}")
+    if hidden:   # long-handed-in tasks of removed executors (core.archived)
+        out.append(i18n.t("cli.task.archived_hidden", count=hidden))
+    return out
+
+
 def brief(d):
     """The text of the task as its first message carried it — what head() writes into the "Task" section."""
     return (d.get("words") or d.get("context") or "").strip()

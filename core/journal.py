@@ -484,12 +484,40 @@ _START = re.compile(rb'"why":"rotate-start","archive":"([^"/\\]+)"')
 _SCRUBBED = re.compile(rb'"why":"rotate-start","archive":"[^"/\\]+","scrub":true')
 
 
-def go_on(path, ino, offset, now):
+def go_on(path, ino, offset, now, rotations=1):
     """The reader has read file ino up to offset, and path is now file now (identity): (archive events after offset,
     where to read path from) — or None: read path from the start (it did not start from a rotation of that file, or
-    another rotation happened meanwhile). The page (core/tail), the Telegram bot and the watchdog use one rule."""
-    got = rotated_from(path, ino, offset) if offset else None
+    another rotation happened meanwhile). The page (core/tail), the Telegram bot and the watchdog use one rule.
+    rotations — how many of them may lie between: a command that runs now and then (`hub show`) misses several."""
+    got = _across(path, ino, offset, os.path.join(os.path.dirname(path), ARCHIVE), rotations) if offset else None
     return None if got is None or got[2] != now else got[:2]
+
+
+def _across(path, ino, offset, folder, left):
+    """rotated_from over up to left rotations: file ino is the archive before path's own, or one before that. The events
+    of the archives between go without their "rotate" snapshots (tens of MB each): the last one, in path, is the core's
+    state after them all."""
+    got = rotated_from(path, ino, offset, folder)
+    if got or left < 2:
+        return got
+    try:
+        with open(path, "rb") as f:
+            name = _START.search(f.readline(300))
+        between = _archived(path, name, folder) if name else None
+        if not between or scrubbed(between):
+            return None
+        older = _across(between, ino, offset, folder, left - 1)
+        if not older:
+            return None
+        events, at, held = older
+        with open(between, "rb") as f:
+            f.seek(at)
+            f.readline()
+            after = f.tell()
+    except OSError:
+        return None
+    got = rotated_from(path, held, after, folder)
+    return got and (events + got[0], *got[1:])
 
 
 def scrubbed(path):
@@ -502,7 +530,12 @@ def scrubbed(path):
         return False
 
 
-def rotated_from(path, ino, offset):
+def _archived(path, name, folder=None):
+    """The archive a journal's first line names (_START); folder — where the archives are, when path is itself one."""
+    return os.path.join(folder or os.path.join(os.path.dirname(path), ARCHIVE), os.path.basename(name[1].decode()))
+
+
+def rotated_from(path, ino, offset, folder=None):
     """Journal path started with a rotation of file ino, which the reader has read up to offset: (archive events after
     offset, where the "rotate" snapshot starts in path — the end of what was carried over). The reader finishes the
     archive, folds this snapshot (its state is the core's) and goes on without folding the carried part again: its
@@ -520,7 +553,7 @@ def rotated_from(path, ino, offset):
             name, start = _START.search(first), _SEQ.match(first)
             if not name or not start:   # not from a rotation — do not read further (snapshots are tens of MB)
                 return None
-            archived = os.path.join(os.path.dirname(path), ARCHIVE, os.path.basename(name[1].decode()))
+            archived = _archived(path, name, folder)
             # the carry was taken from an older archive too (history backfill, needs_backfill) — the reader has not read it
             if not _seqs(archived) or int(start[1]) < archive_first(archived) or identity(archived) != ino:
                 return None

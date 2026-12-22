@@ -665,6 +665,21 @@ class Cache(unittest.TestCase):
         for said in ("Generation done", "before the rotation", "after the rotation"):
             self.assertIn(said, text)
 
+    def test_the_parse_goes_on_across_several_rotations(self):
+        from core import reducer
+        self.tail.cached(self.state)
+        path = os.path.join(self.state, "journal.jsonl")
+        for i in range(3):
+            journal.Journal(path).append("session.said", "site-build", {"text": f"before rotation {i}"})
+            journal.rotate(self.state, reducer.replay(journal.read(path)), keep=1, per_session=1)
+        journal.Journal(path).append("session.said", "site-build", {"text": "after them all"})
+        types, reader = self.fed()
+        # the lines it had not read, one snapshot (the last), the new line
+        self.assertEqual(types, ["session.said"] * 3 + ["core.snapshot", "session.said"])
+        text = "\n".join(views.show(reader, "site-build"))
+        for said in ("Generation done", *(f"before rotation {i}" for i in range(3)), "after them all"):
+            self.assertEqual(text.count(said), 1, said)
+
     def test_a_saved_parse_this_code_fails_on_is_parsed_anew(self):
         # the key no longer throws a parse away on an update: one the new code cannot go on with must not fail every call
         from unittest import mock

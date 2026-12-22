@@ -105,7 +105,7 @@ def probe(hub, st, argv, me):
     if real_advice:
         clihelp.Help.advice = lambda self, *a, **k: form.append(1) or real_advice(self, *a, **k)
     hub.put = stop
-    hub.current = lambda: copy.deepcopy(st)
+    hub.current = lambda *a, **k: copy.deepcopy(st)
     out, err = io.StringIO(), io.StringIO()
     from core import spool
     patches = [(subprocess, "run"), (subprocess, "Popen"), (subprocess, "check_output"), (subprocess, "call"),
@@ -201,7 +201,7 @@ def recorded(hub, st, argv, me, verdict):
     saved = [(o, n, getattr(o, n)) for o, n in patches]
     for (o, n), v in patches.items():
         setattr(o, n, v)
-    hub.current = lambda: copy.deepcopy(st)
+    hub.current = lambda *a, **k: copy.deepcopy(st)
     speaker_language(me)
     out, err = io.StringIO(), io.StringIO()
     try:

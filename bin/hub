@@ -20,10 +20,11 @@ platforms.current.nested_args()   # the Git Bash wrapper's switch is not for wha
 platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
 from core import perms  # noqa: E402
 perms.private()   # hub files are for its user only (core/perms.py)
-from core import journal, layout, minihub, parking, reducer, restart, spool, toolsuggest, workspace  # noqa: E402
+from core import i18n as _i18n, journal, layout, minihub, parking, reducer, restart, spool, stateask, toolsuggest, workspace  # noqa: E402
 from core.daemon import claude_command, default_state_dir  # noqa: E402
 
 STATE = default_state_dir()
+_i18n.offer(lambda: stateask.lang(STATE))   # the owner's language from the running hubd, not from the whole state file
 SPOOL = os.path.join(STATE, "spool")
 from core import catalog as _catalog  # noqa: E402
 if _catalog.OWNER_CLAUDE_DIR not in os.environ:   # from sessions and modules: the folder the hub was started with, until it restarts
@@ -619,8 +620,10 @@ def json_text(data):
     return RAW_IN_JSON.sub(lambda m: f"\\u{ord(m.group()):04x}", json.dumps(data, ensure_ascii=False, indent=1))
 
 
-def current():
-    return journal.load_state(STATE)  # state file + journal tail: not the whole journal (01.10, 211 MB took 5 s)
+def current(want=None, **args):
+    """The state. want — the part this command shows, from the running hubd (core/stateask.py); without it, or when hubd
+    does not answer, the state file and the journal after it."""
+    return stateask.current(STATE, want, **args)
 
 
 def verdict_gate(repo):
@@ -1543,12 +1546,13 @@ def open_asks_only(st, now):
     return {**st, "sessions": sessions}
 
 
-def status(as_json):
+def status_json():
+    print(json_text(open_asks_only(current(), time.time())))
+
+
+def status():
     from core import coretext, i18n
-    st = current()
-    if as_json:
-        print(json_text(open_asks_only(st, time.time())))
-        return
+    st = current("status")
     when = lambda ts: datetime.datetime.fromtimestamp(ts).strftime("%H:%M:%S") if ts else "—"  # noqa: E731
     print(i18n.t("cli.status.journal_seq", seq=st['seq']))
     pending = spool.pending(SPOOL)
@@ -2055,6 +2059,15 @@ def send_to_hub(rest):
     return buscli.main(["request", "--to", to, *(["--thread", thread] if thread else []),
                         *(["--secret", secret] if secret else []), *attach, *words], put,
                        current, STATE, me=ME, outsider=OUTSIDER, rejected=REJECT_WHY)
+
+
+def show_one(name, n, full):
+    """`hub show <session>` and `hub show mN|qN|dN` (a journal record; a session with that name wins)."""
+    from core import i18n, tail, views
+    lines = tail.show(STATE, name, n, full)
+    if not lines and views.REF.fullmatch(name):
+        sys.exit(i18n.t("cli.show.no_entry", ref=name))
+    print("\n".join(lines) if lines else i18n.t("cli.no_session", name=name))
 
 
 def main(argv):
@@ -3093,10 +3106,9 @@ def main(argv):
     elif cmd == "task" and rest[:1] in (["show"], ["note"], ["head"]):
         # the task record (owner decision 2026-10-04: all present may write and read it, with overwrite control)
         from core import taskrec
-        st, args = current(), rest[1:]
-        full = rest[0] == "show" and "--full" in args
-        if full:
-            args = [a for a in args if a != "--full"]
+        full = rest[0] == "show" and "--full" in rest
+        args = [a for a in rest[1:] if not full or a != "--full"]
+        st = current("task", ref=args[0][:200] if args else None, me=ME)
         ref = args[0] if args and (args[0] in st["delegations"] or args[0] in st["sessions"]) else None
         if ref:
             args = args[1:]
@@ -3226,19 +3238,9 @@ def main(argv):
                 "Migration to executors: it is unclear whose task " + ", ".join(plan["unclear"]) + " has. Ask the owner "
                 "with a form for each: whose task it is (whom to return the result to) / remove / leave as is.")})
     elif cmd == "task" and rest[:1] == ["list"]:
-        hidden, st = 0, current()   # before the captions: their language is taken from the state read here (#253)
-        board = {"working": i18n.t("cli.task.list_working"), "waiting-owner": i18n.t("cli.task.list_waiting_owner"),
-                 "stopped": i18n.t("cli.task.list_stopped"), "replied": i18n.t("cli.task.list_replied"),
-                 "done": i18n.t("cli.task.list_done"), "archived": i18n.t("cli.task.archived_mark")}
-        for d in st.get("delegations", {}).values():
-            if d["state"] in ("done", "archived") and "--all" not in rest:
-                hidden += d["state"] == "archived"
-                continue
-            about = (d.get("words") or d.get("context") or "")[:60].replace("\n", " ")
-            print(f"  {d['id']:<6} → {d['session']:<14} {board.get(d['state'], d['state']):<15} "
-                  f"{i18n.t('cli.task.list_for', ref=d['for']) if d.get('for') else '':<8} {about}")
-        if hidden:   # long-handed-in tasks of removed executors (core.archived)
-            print(i18n.t("cli.task.archived_hidden", count=hidden))
+        from core import taskrec
+        for line in taskrec.listed(current("list", everything="--all" in rest), "--all" in rest):
+            print(line)
     elif cmd == "coach":  # fleet observer: what it would suggest now (modules/coach)
         from modules.coach import coach
         print(coach.report(STATE, time.time()))
@@ -3386,7 +3388,7 @@ def main(argv):
     elif cmd == "give" and len(rest) == 1:
         put("session.give_requested", rest[0])
     elif cmd == "status":
-        status("--json" in rest)
+        status_json() if "--json" in rest else status()
     elif cmd == "profile" and rest[:1] in (["evicted"], ["restore"], ["pin"]):
         # an agent's CLAUDE.md over its size cap (core/profcap.py): what the core moved out of it, putting an item back,
         # the first pinning; the file changes only in the core (restore and pin are requests to it)
@@ -3447,7 +3449,7 @@ def main(argv):
     elif cmd == "show" and rest:
         # what a session did and wrote, from the core journal (owner request 2026-09-30)
         # the parsed data is kept next to the journal and only new data is read (07.10: 10.7 s); no session: by the state file
-        from core import i18n, tail, views
+        from core import history, i18n, tail, views
         full = "--full" in rest
         rest = [w for w in rest if w != "--full"]
         grep, rest = value_of(rest, "--grep")   # in any place; with a session — a search inside it
@@ -3455,35 +3457,25 @@ def main(argv):
         n = positive(n, "-n", int) if n is not None else None
         if grep is not None and len(rest) > 1 or not rest and grep is None:
             sys.exit(misuse())
-        ref = bool(rest) and grep is None and views.REF.fullmatch(rest[0])   # mN, qN, dN: a journal record; a session with that name wins
-        if rest and not ref and not tail.known(STATE, rest[0]):
+        if grep is None:
+            return show_one(rest[0], n or 20, full)
+        reader = tail.cached(STATE, full=True)
+        if rest and not tail.known(STATE, rest[0], reader):
             print(i18n.t("cli.no_session", name=rest[0]))
             return
-        reader = tail.cached(STATE, full=grep is not None)
-        if grep is not None:
-            from core import history
-            whole = reader.whole()   # the removed sessions too: a name one of them bears is not a former name
-            names = history.names(whole, rest[0]) if rest else None
-            # the reader holds every row of the journal file (not the page's last 400 per session); older ones come from the parsed journal archives (the page's "Show earlier")
-            renamed = {k[4:]: v for k, v in (whole.get("aliases") or {}).items()
-                       if k.startswith("was:") and k[4:] not in whole.get("sessions", {})}   # a former name — the current one
-            older, info = history.grep(STATE, grep, names, n or 30, reader.timelines, renamed=renamed)
-            lines = views.grep(reader, grep, n=n or 30, full=full, only=names, older=older)
-            partial = info["unparsed"] or info["stopped"]   # a part of the archives was not searched: no row is not "nobody"
-            print("\n".join(lines) if lines else i18n.t("cli.show.grep_none_here" if partial else "cli.show.grep_nobody", text=grep))
-            if info["unparsed"]:
-                print(i18n.t("cli.show.grep_unparsed", n=info["unparsed"]))
-            if info["stopped"]:
-                print(i18n.t("cli.show.grep_stopped", seconds=history.GREP_BUDGET, seq=journal.archive_last(info["stopped"])))
-        else:
-            # hub show does not stitch the feed from before the journal rotation: its reader starts at the last snapshot,
-            # and lines between the archive and the window would drop out silently (review 13.10); earlier ones are "Show earlier" on the page
-            lines = (tail.known(STATE, rest[0]) or not ref) and views.show(reader, rest[0], n=n or 20, full=full)
-            if not lines and ref:
-                lines = views.entry(STATE, rest[0], reader)
-                if not lines:
-                    sys.exit(i18n.t("cli.show.no_entry", ref=rest[0]))
-            print("\n".join(lines) if lines else i18n.t("cli.no_session", name=rest[0]))
+        whole = reader.whole()   # the removed sessions too: a name one of them bears is not a former name
+        names = history.names(whole, rest[0]) if rest else None
+        # the reader holds every row of the journal file (not the page's last 400 per session); older ones come from the parsed journal archives (the page's "Show earlier")
+        renamed = {k[4:]: v for k, v in (whole.get("aliases") or {}).items()
+                   if k.startswith("was:") and k[4:] not in whole.get("sessions", {})}   # a former name — the current one
+        older, info = history.grep(STATE, grep, names, n or 30, reader.timelines, renamed=renamed)
+        lines = views.grep(reader, grep, n=n or 30, full=full, only=names, older=older)
+        partial = info["unparsed"] or info["stopped"]   # a part of the archives was not searched: no row is not "nobody"
+        print("\n".join(lines) if lines else i18n.t("cli.show.grep_none_here" if partial else "cli.show.grep_nobody", text=grep))
+        if info["unparsed"]:
+            print(i18n.t("cli.show.grep_unparsed", n=info["unparsed"]))
+        if info["stopped"]:
+            print(i18n.t("cli.show.grep_stopped", seconds=history.GREP_BUDGET, seq=journal.archive_last(info["stopped"])))
     elif cmd == "attach" and len(rest) == 1:
         os.execvp("tmux", ["tmux", "-L", "hub", "attach", "-t", "=hub-" + rest[0]])
     elif cmd == "setup" and rest[:1] == ["claude"]:   # the release's Claude Code into the hub's folder (core/ownclaude.py)
