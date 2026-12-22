@@ -305,6 +305,118 @@ class Asking(unittest.TestCase):
             self.assertEqual(f.read(), "mine")
         self.assertFalse(os.path.islink(os.path.join(self.folder, stateask.MARK)))
 
+    def ends(self, do, pipes):
+        """What do() returned; blocked in open() on a pipe — a failure, not a test that hangs."""
+        got = []
+        thread = threading.Thread(target=lambda: got.append(do()), daemon=True)
+        thread.start()
+        thread.join(10)
+        blocked = thread.is_alive()
+        while thread.is_alive():   # let it out: a writer that comes and goes
+            for pipe in pipes:
+                with contextlib.suppress(OSError):
+                    os.close(os.open(pipe, os.O_WRONLY | os.O_NONBLOCK))
+            thread.join(0.05)
+        self.assertFalse(blocked, "blocked on a pipe")
+        self.assertTrue(got, "it raised")
+        return got[0]
+
+    def not_a_request(self, plant):
+        """plant(path) leaves something named like a request: hubd removes it without an answer and answers the next one."""
+        self.up()
+        path = os.path.join(self.folder, "a" * 16 + ".q")
+        plant(path)
+        self.ends(lambda: self.looked() or True, [path])
+        self.assertEqual(self.left(), [stateask.MARK])
+        self.assertIsNotNone(self.asked("lang"))
+        self.assertEqual(self.left(), [stateask.MARK])
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "no named pipes")
+    def test_a_pipe_named_like_a_request_does_not_stop_hubd(self):
+        self.not_a_request(lambda path: os.mkfifo(path))   # portable: skipped where there are no named pipes
+
+    def test_a_request_that_is_not_utf8_does_not_stop_hubd(self):
+        def plant(path):
+            with open(path, "wb") as f:
+                f.write(b'{"want": "lang", "args": {"\xff": 1}}')
+        self.not_a_request(plant)
+
+    def test_an_oversized_request_is_not_answered(self):
+        def plant(path):   # a good question but for its size
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(json.dumps({"want": "lang", "args": {}}) + " " * 100_000)
+        self.not_a_request(plant)
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW"), "links are followed there")
+    def test_a_link_named_like_a_request_is_not_read(self):
+        def plant(path):
+            with open(os.path.join(self.dir, "outside"), "w", encoding="utf-8") as f:
+                json.dump({"want": "lang", "args": {}}, f)
+            winsafe.symlink(self, f.name, path)
+        self.not_a_request(plant)
+        self.assertTrue(os.path.exists(os.path.join(self.dir, "outside")))
+
+    @unittest.skipUnless(os.utime in os.supports_follow_symlinks, "links are followed there")
+    def test_a_link_put_in_place_of_the_mark_is_not_touched_through(self):
+        self.up()
+        os.remove(os.path.join(self.folder, stateask.MARK))
+        victim = self.planted(stateask.MARK)
+        os.utime(victim, (1000, 1000))
+        stateask.answers(self.hub).touched = -1e9
+        self.looked()
+        self.assertEqual(os.stat(victim).st_mtime, 1000)   # portable: the test set this time
+
+    def test_a_dangling_link_nobody_took_is_removed(self):
+        self.up()
+        path = os.path.join(self.folder, "0" * 16 + ".a")
+        winsafe.symlink(self, os.path.join(self.dir, "nowhere"), path)
+        asks = stateask.answers(self.hub)
+        asks.touched = -1e9
+        with mock.patch.object(stateask, "OLD", -1e9):
+            self.looked()
+        self.assertEqual(self.left(), [stateask.MARK])
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "no named pipes")
+    def test_a_pipe_in_place_of_the_mark_or_the_answer_does_not_hold_the_command(self):
+        self.up()
+        mark = os.path.join(self.folder, stateask.MARK)
+        answers = []
+
+        def pipe_for_an_answer(_seconds):
+            for name in self.left():
+                if name.endswith(".q") and not answers:
+                    answers.append(os.path.join(self.folder, name[:-2] + ".a"))
+                    os.mkfifo(answers[0])   # portable: skipped where there are no named pipes
+        with mock.patch.object(stateask.time, "sleep", pipe_for_an_answer):
+            self.assertIsNone(self.ends(lambda: stateask.ask(self.dir, "lang"), answers))
+        self.assertTrue(answers)
+        os.remove(mark)
+        os.mkfifo(mark)   # portable: skipped where there are no named pipes
+        self.assertIsNone(self.ends(lambda: stateask.ask(self.dir, "lang"), [mark]))
+
+    def test_a_question_that_cannot_be_sent_is_not_asked(self):
+        self.up()
+        for name in ("\udcff", "x" * 100_000):   # an argument that is not UTF-8; one over the size of a request
+            with self.subTest(name=name[:1]), mock.patch.object(stateask, "WAIT", 0.05):
+                slept = []
+                with mock.patch.object(stateask.time, "sleep", slept.append):
+                    self.assertIsNone(stateask.ask(self.dir, "session", name=name))
+                self.assertEqual(slept, [])
+        self.assertEqual(self.left(), [stateask.MARK])
+
+    def test_an_answer_that_is_not_utf8_does_not_stop_hubd(self):
+        self.up()
+        path = os.path.join(self.folder, "a" * 16)
+        with open(path + ".q", "w", encoding="utf-8") as f:
+            json.dump({"want": "list", "args": {}}, f)
+        with mock.patch.dict(stateask.WANTS, {"list": lambda st: {"words": "\ud800"}}):
+            self.looked()
+        with open(path + ".a", encoding="utf-8") as f:
+            self.assertIsNone(json.load(f))                        # that command reads the files
+        os.remove(path + ".a")
+        self.assertIsNotNone(self.asked("lang"))
+        self.assertEqual(self.left(), [stateask.MARK])
+
     def test_the_same_question_in_one_look_is_made_once(self):
         self.up()
         for i in range(3):

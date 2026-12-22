@@ -16,6 +16,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import tempfile
 import time
 
@@ -30,6 +31,7 @@ WAIT = 5.0     # seconds a command waits for its answer; the files cost it more 
 POLL = 0.02
 TOUCH = 1.0    # seconds between the touches of the mark
 PACE = 0.05    # seconds between two looks into the folder while a tick runs
+ASKED_MAX = 4096   # bytes of a request: a name or a number; a longer question is not asked, a longer file is not one
 OLD = 60.0     # seconds: an answer nobody took, a request nobody waits for
 REQUEST = re.compile(r"([0-9a-f]{16})\.q")
 # heavy top-level keys `hub status` has no use for; touched after all (a restart that waits reads the schedule) — they
@@ -141,7 +143,7 @@ class Answers:
 
     def open(self):
         platforms.current.makedirs_private(self.folder)
-        _write(self.mark, str(FORMAT))
+        _write(self.mark, str(FORMAT).encode())
         self.up = True
 
     def close(self):
@@ -157,7 +159,8 @@ class Answers:
         try:
             names = os.listdir(self.folder)
             if now - self.touched >= TOUCH:
-                os.utime(self.mark)
+                # a link put in its place is not touched through (Windows cannot tell them apart here)
+                os.utime(self.mark, follow_symlinks=os.utime not in os.supports_follow_symlinks)
                 self.touched = now
                 self._sweep(names)
             made = {}   # the same question of several commands in one look: one answer
@@ -171,17 +174,19 @@ class Answers:
     def _answer(self, state, name, made):
         path = os.path.join(self.folder, name)
         try:
-            with open(path, encoding="utf-8") as f:
-                asked = f.read()
-        except OSError:
-            return   # the command gave up and took it back
+            asked = _read(path, ASKED_MAX)
+        except (FileNotFoundError, PermissionError):
+            return   # the command gave up and took it back; Windows: being put in place
+        except (OSError, ValueError):
+            _drop(path)   # not a request: a pipe, a link, a huge file, not UTF-8
+            return
         if asked not in made:
             try:
                 q = json.loads(asked)
-                made[asked] = json.dumps(WANTS[q["want"]](state, **q["args"]), ensure_ascii=False, separators=(",", ":"))
+                made[asked] = json.dumps(WANTS[q["want"]](state, **q["args"]), ensure_ascii=False, separators=(",", ":")).encode()
             except Exception as e:  # noqa: BLE001 — a question of another version: that command reads the files
                 print(f"hubd: ask — {e!r}", flush=True)
-                made[asked] = "null"
+                made[asked] = b"null"
         _drop(path)
         _write(path[:-2] + ".a", made[asked])
 
@@ -189,7 +194,7 @@ class Answers:
         for name in names:
             path = os.path.join(self.folder, name)
             try:
-                if name != MARK and time.time() - os.stat(path).st_mtime > OLD:
+                if name != MARK and time.time() - os.lstat(path).st_mtime > OLD:
                     _drop(path)
             except OSError:
                 pass
@@ -229,13 +234,29 @@ def _drop(path):
         pass
 
 
-def _write(path, text):
+def _read(path, most=None):
+    """The text of a plain file of at most `most` bytes; anything else under that name is a ValueError or an OSError. It
+    never waits (a pipe) and follows no link where the system can tell."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("not a plain file")
+        with open(fd, "rb", closefd=False) as f:
+            raw = f.read() if most is None else f.read(most + 1)
+    finally:
+        os.close(fd)
+    if most is not None and len(raw) > most:
+        raise ValueError("too long")
+    return raw.decode()
+
+
+def _write(path, data):
     """Whole or not at all: the other side polls for the name. The temp file is always a new one under a name nobody
     knows (mkstemp), and the replace takes the name itself: a link planted in the folder is never written through."""
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=os.path.basename(path) + ".", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
         platforms.current.replace(tmp, path)
     except BaseException:
         _drop(tmp)
@@ -252,18 +273,19 @@ def ask(state_dir, want, **args):
         mark = os.path.join(folder, MARK)
         if abs(time.time() - os.stat(mark).st_mtime) > FRESH:
             return None
-        with open(mark, encoding="utf-8") as f:
-            if f.read() != str(FORMAT):
-                return None
-        _write(path + ".q", json.dumps({"want": want, "args": args}, ensure_ascii=False, sort_keys=True))
-    except OSError:
+        if _read(mark, ASKED_MAX) != str(FORMAT):
+            return None
+        asked = json.dumps({"want": want, "args": args}, ensure_ascii=False, sort_keys=True).encode()
+        if len(asked) > ASKED_MAX:
+            return None
+        _write(path + ".q", asked)
+    except (OSError, ValueError):   # ValueError: an argument that is not UTF-8, a mark that is not ours
         return None
     end = time.monotonic() + WAIT
     try:
         while time.monotonic() < end:
             try:
-                with open(path + ".a", encoding="utf-8") as f:
-                    return json.load(f)
+                return json.loads(_read(path + ".a"))
             except (FileNotFoundError, PermissionError):   # not yet; Windows: being put in place
                 time.sleep(POLL)
         return None
