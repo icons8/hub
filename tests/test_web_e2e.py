@@ -20188,40 +20188,55 @@ class PageInChrome(test_web.WebTest):
         # "Last time": the date and time first, then who did what; the Russian verb agrees with "session"
         # (feminine, not masculine), a hand-out the session never confirmed says so, a secret nobody took says that
         import re
-        names = ("filled", "ran", "copied", "pending", "failed", "never")
-        lasts = {"filled": {"how": "fill", "outcome": "ok", "where": "console.example.com"},
-                 "ran": {"how": "exec", "outcome": "ok", "where": "git"},
-                 "copied": {"how": "copy", "outcome": "ok", "where": ""},
-                 "pending": {"how": "fill", "outcome": "pending", "where": "console.example.com"},
-                 "failed": {"how": "fill", "outcome": "failed", "where": "console.example.com"},
-                 "never": None}
+        # a hand-out from a terminal (`hub secret fill`, `hub secret exec`) has no session: who is "" or null, and the line
+        # must not say "session" with no name; a failed or unconfirmed one names the site, so that it is seen where it was
+        site = "console.example.com"
+        cases = (("filled", "web.secrets.last_fill", "maps", {"how": "fill", "outcome": "ok", "where": site}),
+                 ("ran", "web.secrets.last_exec", "maps", {"how": "exec", "outcome": "ok", "where": "git"}),
+                 ("copied", "web.secrets.last_copy", "maps", {"how": "copy", "outcome": "ok", "where": ""}),
+                 ("pending", "web.secrets.last_pending", "maps", {"how": "fill", "outcome": "pending", "where": site}),
+                 ("failed", "web.secrets.last_failed", "maps", {"how": "fill", "outcome": "failed", "where": site}),
+                 ("filled_terminal", "web.secrets.last_fill_terminal", "", {"how": "fill", "outcome": "ok", "where": site}),
+                 ("ran_terminal", "web.secrets.last_exec_terminal", None, {"how": "exec", "outcome": "ok", "where": "git"}),
+                 ("pending_terminal", "web.secrets.last_pending_terminal", "",
+                  {"how": "fill", "outcome": "pending", "where": site}),
+                 ("failed_terminal", "web.secrets.last_failed_terminal", None,
+                  {"how": "fill", "outcome": "failed", "where": site}),
+                 ("pending_no_site", "web.secrets.last_pending", "maps", {"how": "fill", "outcome": "pending", "where": ""}))
+        names = tuple(c[0] for c in cases) + ("never",)
         items = [{"name": n, "login": False, "sites": [], "commands": False, "note": "", "value": True, "prev": [], "by": None,
-                  "last": None if lasts[n] is None else {"ts": 1765548300, "who": "maps", **lasts[n]}} for n in names]
+                  "last": last and {"ts": 1765548300, "who": who, **last}}
+                 for (n, _, who, last) in cases] + [{"name": "never", "login": False, "sites": [], "commands": False, "note": "",
+                                                      "value": True, "prev": [], "by": None, "last": None}]
         vault = """(() => { const f = window.fetch; window.fetch = (u, o) => String(u) === '/api/secrets'
           ? Promise.resolve(new Response(JSON.stringify({on: true, values: true, state: 'ok', unlocked: [], items: %s}), {status: 200}))
           : f(String(u) === '/i18n.json' ? '/i18n.json?lang=%s' : u, o); })()"""
         # English word for word; Russian from its catalog (the published tests carry no Cyrillic: test_public_language),
         # with the session's name where the page puts it
         from core import i18n
-        keys = ("web.secrets.last_fill", "web.secrets.last_exec", "web.secrets.last_copy", "web.secrets.last_pending",
-                "web.secrets.last_failed")
-        wheres = ("console.example.com", "git", "", "", "")
-
         def said(lang):
-            who = i18n.tr(lang, "web.secrets.who_session", name="maps")
-            return [i18n.tr(lang, k, when="", who=who, name="maps", where=w).removeprefix(", ") for k, w in zip(keys, wheres)]
+            out = []
+            for _, key, who, last in cases:
+                name, where = who or "", last["where"]
+                out.append(i18n.tr(lang, key, when="", who=i18n.tr(lang, "web.secrets.who_session", name=name), name=name,
+                                   where=where, at=f" ({where})" if where else "").removeprefix(", "))
+            return out
         want = {"ru": (i18n.tr("ru", "web.secrets.fact_used"), said("ru"), i18n.tr("ru", "web.secrets.never_used")),
                 "en": ("Last time",
                        ["session maps filled it in on console.example.com", "session maps gave it to git", "you copied it",
-                        "given to session maps, outcome unknown", "session maps asked, it did not go in"], "Nobody has used it yet")}
+                        "given to session maps (console.example.com), outcome unknown",
+                        "session maps asked, it did not go in (console.example.com)",
+                        "filled in from the terminal on console.example.com", "given to git from the terminal",
+                        "given out from the terminal (console.example.com), outcome unknown",
+                        "asked from the terminal, it did not go in (console.example.com)",
+                        "given to session maps, outcome unknown"], "Nobody has used it yet")}
         self.assertEqual(want["en"][1], said("en"))
-        self.assertTrue(all("maps" in x or x == want["ru"][1][2] for x in want["ru"][1]))
         self.zone = "Etc/GMT"
         for lang, (label, used, never) in want.items():
             with self.subTest(lang=lang):
                 got = self.page({"local": {"hub.settingsTab": "secrets"}}, {"go": "about:blank"},
                                 {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": vault % (json.dumps(items), lang)},
-                                {"until": "document.querySelectorAll('.sec-card .sec-line').length === 6", "ms": 8000},
+                                {"until": f"document.querySelectorAll('.sec-card .sec-line').length === {len(names)}", "ms": 8000},
                                 {"eval": "[...document.querySelectorAll('.sec-card')].map((c) => [c.dataset.name, c.querySelector('.sec-line').textContent])"},
                                 {"eval": "(document.querySelector('.sec-card[data-name=copied] .sec-line').click(), 1)"},
                                 {"until": "!!document.querySelector('.sec-dlg[open] .sec-dlg-sub dd')", "ms": 8000},
@@ -20229,8 +20244,14 @@ class PageInChrome(test_web.WebTest):
                 rows = dict(got[-4]["eval"])
                 self.assertEqual(sorted(rows), sorted(names))
                 time = r"^[^,]+, \d{1,2}:\d{2}(?:\s?[AP]M)?, "
-                for name, text in zip(("filled", "ran", "copied", "pending", "failed"), used):
+                for (name, *_), text in zip(cases, used):
                     self.assertRegex(rows[name], time + re.escape(text) + "$", (lang, name))
+                    self.assertNotIn("  ", rows[name], (lang, name))   # no gap where a session's name was
+                    self.assertNotIn("()", rows[name], (lang, name))
+                for name in ("filled_terminal", "ran_terminal", "pending_terminal", "failed_terminal"):
+                    self.assertNotIn("maps", rows[name], (lang, name))
+                    if lang == "en":
+                        self.assertNotIn("session", rows[name], (lang, name))
                 self.assertEqual(rows["never"], never)
                 label_got, line_got = got[-1]["eval"]
                 self.assertEqual(label_got, label)

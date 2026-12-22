@@ -170,11 +170,15 @@ function lastLine(last) {
   if (!last) return t("web.secrets.never_used");
   const when = ago(last.ts);
   if (last.how === "copy") return t("web.secrets.last_copy", { when });
-  const name = last.who || "", where = last.where || "";   // a hand-out always comes from a session
+  const name = last.who || "", where = last.where || "";
   const who = t("web.secrets.who_session", { name });   // "session maps"; {name} alone where a language declines it
-  const key = last.outcome === "pending" ? "web.secrets.last_pending" : last.outcome === "failed" ? "web.secrets.last_failed"
-    : last.how === "exec" ? "web.secrets.last_exec" : "web.secrets.last_fill";
-  return t(key, { when, who, name, where });
+  const at = where ? ` (${where})` : "";   // the site or program, said where the outcome is not a success
+  // `hub secret fill` / `exec` from a terminal come without a session: their own wording, no "session" with no name
+  const key = last.outcome === "pending" ? (name ? "web.secrets.last_pending" : "web.secrets.last_pending_terminal")
+    : last.outcome === "failed" ? (name ? "web.secrets.last_failed" : "web.secrets.last_failed_terminal")
+    : last.how === "exec" ? (name ? "web.secrets.last_exec" : "web.secrets.last_exec_terminal")
+    : name ? "web.secrets.last_fill" : "web.secrets.last_fill_terminal";
+  return t(key, { when, who, name, where, at });
 }
 
 // who set a value: "" — the owner on this page, ":terminal" — `hub secret add` without a session, else a session
