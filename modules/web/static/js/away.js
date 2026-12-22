@@ -8,6 +8,9 @@ import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
 
 const MAX_HOURS = 24 * 30;   // what /api/away takes (server.py)
+// the unit of "Other": hours or days to the owner, hours (days × 24) to /api/away; [value, hours in one, label]
+const UNITS = [["h", 1, () => t("web.away.unit_hours")], ["d", 24, () => t("web.away.unit_days")]];
+const perUnit = (u) => UNITS.find((x) => x[0] === u)[1];
 // the label (the key is whole in the call, tests/test_i18n.py looks for it there) and the hours
 const TERMS = [[() => t("web.away.t_open"), null], [() => t("web.away.t_h3"), 3], [() => t("web.away.t_day"), 24],
   [() => t("web.away.t_week"), 168], [() => t("web.away.t_weeks2"), 336]];
@@ -83,20 +86,30 @@ function build() {
     return r;
   });
   const other = el("input", "away-hours");
-  other.type = "number"; other.min = "0.1"; other.max = String(MAX_HOURS); other.step = "any"; other.inputMode = "decimal";
-  other.setAttribute("aria-label", t("web.away.hours_label"));
-  other.placeholder = t("web.away.hours_ph");
+  other.type = "number"; other.min = "0.1"; other.step = "any"; other.inputMode = "decimal";
+  other.setAttribute("aria-label", t("web.away.term_label"));
+  const unit = el("select", "away-unit");
+  unit.setAttribute("aria-label", t("web.away.unit_label"));
+  for (const [v, , label] of UNITS) unit.append(new Option(label(), v));
   const otherRadio = el("input");
   otherRadio.type = "radio"; otherRadio.name = "away-term"; otherRadio.value = "other";
   const otherLab = el("label", "away-opt");
-  if (o?.until) {   // shown to a tenth; sent untouched as the exact seconds left (submit), so the end does not move
+  if (o?.until) {   // shown to a tenth (hours, from 48 of them days); sent untouched as the exact seconds left (submit), so the end does not move
     otherRadio.checked = true;
-    other.value = String(Math.min(MAX_HOURS, Math.max(0.1, Math.ceil((o.until - Date.now() / 1000) / 360) / 10)));
+    const left = (o.until - Date.now() / 1000) / 3600;
+    unit.value = left >= 48 ? "d" : "h";
+    other.value = String(Math.min(MAX_HOURS / perUnit(unit.value), Math.max(0.1, Math.ceil(left * 10 / perUnit(unit.value)) / 10)));
   }
-  otherLab.append(otherRadio, el("span", null, t("web.away.t_other")), other);
-  term.append(otherLab, el("p", "hint", t("web.away.max")));
-  const shown = other.value;   // the term is untouched while "Other" still holds what the panel put there
-  other.addEventListener("input", () => { otherRadio.checked = true; });
+  const setMax = () => { other.max = String(MAX_HOURS / perUnit(unit.value)); };
+  setMax();
+  const bad = el("p", "error-text away-bad");   // "more than 30 days" sits under the row it is about, not at the end of the form
+  bad.setAttribute("role", "alert");
+  const clearBad = () => { bad.textContent = ""; other.removeAttribute("aria-invalid"); };
+  otherLab.append(otherRadio, el("span", null, t("web.away.t_other")), other, unit);
+  term.append(otherLab, bad, el("p", "hint", t("web.away.max")));
+  const shown = other.value, shownUnit = unit.value;   // the term is untouched while "Other" still holds what the panel put there
+  other.addEventListener("input", () => { otherRadio.checked = true; clearBad(); });
+  unit.addEventListener("change", () => { otherRadio.checked = true; setMax(); clearBad(); });
   form.append(term);
 
   // deputies
@@ -170,15 +183,22 @@ function build() {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     err.textContent = "";
+    clearBad();
     const pick = radios.find((r) => r.checked);
     let hours = null;
     // the away ended while the panel was open (its term, /back elsewhere): no leftover hours — the panel as it is now
     if (o && (!away() || (o.until && o.until <= Date.now() / 1000))) { build(); return; }
-    if (o?.until && otherRadio.checked && other.value === shown) hours = Math.min(MAX_HOURS, Math.max(1 / 60, (o.until - Date.now() / 1000) / 3600));
+    if (o?.until && otherRadio.checked && other.value === shown && unit.value === shownUnit) hours = Math.min(MAX_HOURS, Math.max(1 / 60, (o.until - Date.now() / 1000) / 3600));
     else if (pick) hours = pick.value ? Number(pick.value) : null;
     else if (otherRadio.checked) {
-      hours = Number(String(other.value).replace(",", "."));
-      if (!(hours > 0 && hours <= MAX_HOURS)) { err.textContent = t("web.away.bad_hours", { max: MAX_HOURS }); other.focus(); return; }
+      const n = Number(String(other.value).replace(",", "."));
+      hours = n * perUnit(unit.value);
+      if (!(hours > 0 && hours <= MAX_HOURS)) {
+        bad.textContent = hours > MAX_HOURS ? t("web.away.too_long") : t("web.away.bad_number");
+        other.setAttribute("aria-invalid", "true");
+        other.focus();
+        return;
+      }
     }
     // already handed: only the newly ticked, by name (the flag keeps the others; "all" would widen it to later deputies)
     const chosen = hand?.checked ? boxes.filter((c) => c.checked && c.dataset.locked !== "true").map((c) => c.value) : [];

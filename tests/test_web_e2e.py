@@ -6399,6 +6399,76 @@ class PageInChrome(test_web.WebTest):
         self.assertNotIn("deputies", again)                          # the flag of the period stays as it is
         self.assertTrue(167.9 < (again.get("hours") or 0) < 168, again.get("hours"))   # the hours left, not "until I'm back"
 
+    AWAY_SET = ("(n, u) => { const d = document.querySelector('dialog.away-dlg'); const i = d.querySelector('.away-hours'); "
+                "if (n != null) { i.value = n; i.dispatchEvent(new Event('input', {bubbles: true})); } "
+                "if (u) { const s = d.querySelector('.away-unit'); s.value = u; s.dispatchEvent(new Event('change', {bubbles: true})); } "
+                "d.querySelector('button[type=submit]').click(); return 1; }")
+    AWAY_READ = ("(() => { const d = document.querySelector('dialog.away-dlg'); const i = d.querySelector('.away-hours'), s = d.querySelector('.away-unit'); "
+                 "return {open: d.open, value: i.value, label: i.getAttribute('aria-label'), invalid: i.getAttribute('aria-invalid'), unit: s.value, "
+                 "units: [...s.options].map((o) => o.textContent), unitLabel: s.getAttribute('aria-label'), "
+                 "error: d.querySelector('.away-bad').textContent, placeholder: i.placeholder, "
+                 "next: d.querySelector('.away-bad').nextElementSibling.className, other: d.querySelector('input[value=other]').checked}; })()")
+
+    def away_panel(self, *steps):
+        """The panel opened from the ☰ menu on the page, then the steps; -> the results of the steps"""
+        click = "(sel) => { document.querySelector(sel).click(); return 1; }"
+        opened = "!!document.querySelector('dialog.away-dlg[open]')"
+        return self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('#navmenu')"},
+                         {"eval": self.fn(click, "#navmenu")}, {"until": "!!document.querySelector('#nav-extra .away-nav')", "ms": 6000},
+                         {"eval": self.fn(click, "#nav-extra .away-nav")}, {"until": opened, "ms": 6000}, *steps)[7:]
+
+    def test_the_other_term_of_the_away_panel_is_hours_or_days_and_goes_out_as_hours(self):
+        # owner's request (a colleague): "Other" took hours only, a month was 720; now a unit beside the number: hours by default,
+        # days as asked — the request still carries hours (2 days = 48), and more than 30 days is refused under the field
+        self.away_stand()
+        gone = "!document.querySelector('dialog.away-dlg[open]')"
+        got = self.away_panel({"eval": self.AWAY_READ}, {"eval": self.fn(self.AWAY_SET, 2, "d")}, {"until": gone, "ms": 6000})
+        before = got[0]["eval"]
+        self.assertEqual((before["unit"], before["units"], before["label"], before["placeholder"]), ("h", ["hours", "days"], "Duration", ""))
+        self.assertEqual((before["unitLabel"], before["error"], before["invalid"], before["next"]), ("Units", "", None, "hint"))
+        (ev,) = [e["data"] for e in self.journal_events() if e["type"] == "owner.away"]
+        self.assertEqual(ev.get("hours"), 48)                                   # two days, in hours
+
+    def test_the_away_panel_refuses_more_than_thirty_days_under_the_field_and_clears_it_with_the_next_try(self):
+        self.away_stand()
+        gone = "!document.querySelector('dialog.away-dlg[open]')"
+        got = self.away_panel({"eval": self.fn(self.AWAY_SET, 31, "d")}, {"eval": self.AWAY_READ},
+                              {"eval": self.fn(self.AWAY_SET, None, "h")}, {"eval": self.AWAY_READ},     # 31 hours: fine
+                              {"until": gone, "ms": 6000})
+        refused = got[1]["eval"]
+        self.assertTrue(refused["open"])
+        self.assertEqual((refused["error"], refused["invalid"]), ("Up to 30 days. For longer, pick Until I'm back", "true"))
+        self.assertEqual(got[3]["eval"]["error"], "")                           # the unit changed: the old refusal is gone
+        (ev,) = [e["data"] for e in self.journal_events() if e["type"] == "owner.away"]   # only the second try went out
+        self.assertEqual(ev.get("hours"), 31)
+
+    def test_the_away_panel_shows_the_term_left_in_hours_or_from_two_days_in_days_and_a_changed_unit_is_a_new_term(self):
+        self.away_stand()
+        gone = "!document.querySelector('dialog.away-dlg[open]')"
+        lb = "document.querySelector('#nav-extra .away-nav .lb').textContent"
+        click = "(sel) => { document.querySelector(sel).click(); return 1; }"
+        opened = "!!document.querySelector('dialog.away-dlg[open]')"
+        mark = {"eval": f"(() => {{ window.__lb = {lb}; return 1; }})()"}
+        new_end = {"until": f"{lb}.includes('Away until') && {lb} !== window.__lb", "ms": 6000}   # the page took the new end
+        reopen = [{"eval": self.fn(click, "#nav-extra .away-nav")}, {"until": opened, "ms": 6000}]
+        read = lambda got: [g["eval"] for g in got if isinstance(g.get("eval"), dict) and "unit" in g["eval"]][-1]
+        away_events = lambda: [e["data"].get("hours") for e in self.journal_events() if e["type"] == "owner.away"]
+        shown = [read(self.away_panel(mark, {"eval": self.fn(self.AWAY_SET, 3, "d")}, {"until": gone, "ms": 6000}, new_end, *reopen,
+                                      {"eval": self.AWAY_READ}))]
+        self.page({"eval": self.fn(self.AWAY_SET, None, None)}, {"until": gone, "ms": 6000})          # "Change" with nothing touched
+        for _ in range(40):
+            if len(away_events()) == 2:
+                break
+            time.sleep(0.2)
+        shown.append(read(self.page(*reopen, {"eval": self.AWAY_READ})))
+        shown.append(read(self.page(mark, {"eval": self.fn(self.AWAY_SET, None, "h")}, {"until": gone, "ms": 6000}, new_end, *reopen,
+                                    {"eval": self.AWAY_READ})))
+        self.assertEqual([(r["unit"], r["value"], r["other"]) for r in shown], [("d", "3", True), ("d", "3", True), ("h", "3", True)])
+        first, untouched, retimed = away_events()
+        self.assertEqual(first, 72)
+        self.assertTrue(71.9 < untouched < 72, untouched)                       # "Change" with nothing touched keeps the end
+        self.assertEqual(retimed, 3)                                            # the unit changed: 3 hours, as shown
+
     def test_a_card_the_hub_never_took_is_not_left_in_its_queue_after_the_owner_is_back(self):
         # the hub was busy while the owner was away: the card for it waited in its queue, and after his return the page
         # still showed it under the hub's feed (the hub's answer is refused from then on)

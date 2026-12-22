@@ -2435,7 +2435,15 @@ html.th-clean .away-dlg .hint { font: 400 var(--c-fs)/var(--c-lh) var(--font); c
 html.th-clean .away-dlg legend { font: 600 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .away-dlg .away-opt { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
 html.th-clean .away-dlg .away-opt input { accent-color: var(--c-t1); }
-html.th-clean .away-dlg .away-hours { border-color: var(--c-line); border-radius: 8px; background: transparent; }
+html.th-clean .away-dlg :is(.away-hours, .away-unit) { border-color: var(--c-line); border-radius: 8px; background-color: transparent; font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+html.th-clean .away-dlg .away-hours[aria-invalid="true"] { border-color: var(--destructive); }
+html.th-clean .away-dlg .away-bad { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--destructive); }
+/* the unit select drawn like the selects of Settings: a 12-wide chevron in --c-t2 (16 from the end), the text 8 from the start */
+html.th-clean .away-dlg .away-unit { appearance: none; -webkit-appearance: none; padding-inline: 8px 32px;
+  background-image: linear-gradient(to top right, transparent calc(50% - 0.75px), var(--c-t2) calc(50% - 0.75px), var(--c-t2) calc(50% + 0.75px), transparent calc(50% + 0.75px)),
+    linear-gradient(to bottom right, transparent calc(50% - 0.75px), var(--c-t2) calc(50% - 0.75px), var(--c-t2) calc(50% + 0.75px), transparent calc(50% + 0.75px));
+  background-size: 6px 6px, 6px 6px; background-repeat: no-repeat; background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%; }
+html.th-clean .away-dlg .away-unit:dir(rtl) { padding-inline: 32px 8px; background-position: 16px 50%, 22px 50%; }
 /* ---- a card's number in the text, shown as its title: the text color, a dotted 1px underline 3 below in --c-t3 (the solid
    --c-line of a link is too faint dotted) ---- */
 html.th-clean a.card-ref { color: inherit; padding: 0; background: none; text-decoration: underline dotted 1px var(--c-t3); text-underline-offset: 3px; }
