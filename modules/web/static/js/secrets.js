@@ -170,7 +170,8 @@ function lastLine(last) {
   if (!last) return t("web.secrets.never_used");
   const when = ago(last.ts);
   if (last.how === "copy") return t("web.secrets.last_copy", { when });
-  const name = last.who || "", where = last.where || "";
+  // the terminal says no session: `fill` comes as "" and the server names it "unknown" (events already in journals too), `exec` as null
+  const name = last.who && last.who !== "unknown" ? last.who : "", where = last.where || "";
   const who = t("web.secrets.who_session", { name });   // "session maps"; {name} alone where a language declines it
   const at = where ? ` (${where})` : "";   // the site or program, said where the outcome is not a success
   // `hub secret fill` / `exec` from a terminal come without a session: their own wording, no "session" with no name

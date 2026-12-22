@@ -20196,12 +20196,14 @@ class PageInChrome(test_web.WebTest):
                  ("copied", "web.secrets.last_copy", "maps", {"how": "copy", "outcome": "ok", "where": ""}),
                  ("pending", "web.secrets.last_pending", "maps", {"how": "fill", "outcome": "pending", "where": site}),
                  ("failed", "web.secrets.last_failed", "maps", {"how": "fill", "outcome": "failed", "where": site}),
-                 ("filled_terminal", "web.secrets.last_fill_terminal", "", {"how": "fill", "outcome": "ok", "where": site}),
+                 # as the journal has them: `hub secret fill` sends no name and the server writes "unknown", `exec` has none (null)
+                 ("filled_terminal", "web.secrets.last_fill_terminal", "unknown", {"how": "fill", "outcome": "ok", "where": site}),
                  ("ran_terminal", "web.secrets.last_exec_terminal", None, {"how": "exec", "outcome": "ok", "where": "git"}),
-                 ("pending_terminal", "web.secrets.last_pending_terminal", "",
+                 ("pending_terminal", "web.secrets.last_pending_terminal", "unknown",
                   {"how": "fill", "outcome": "pending", "where": site}),
-                 ("failed_terminal", "web.secrets.last_failed_terminal", None,
+                 ("failed_terminal", "web.secrets.last_failed_terminal", "unknown",
                   {"how": "fill", "outcome": "failed", "where": site}),
+                 ("filled_empty", "web.secrets.last_fill_terminal", "", {"how": "fill", "outcome": "ok", "where": site}),
                  ("pending_no_site", "web.secrets.last_pending", "maps", {"how": "fill", "outcome": "pending", "where": ""}))
         names = tuple(c[0] for c in cases) + ("never",)
         items = [{"name": n, "login": False, "sites": [], "commands": False, "note": "", "value": True, "prev": [], "by": None,
@@ -20217,7 +20219,7 @@ class PageInChrome(test_web.WebTest):
         def said(lang):
             out = []
             for _, key, who, last in cases:
-                name, where = who or "", last["where"]
+                name, where = "" if who in (None, "", "unknown") else who, last["where"]
                 out.append(i18n.tr(lang, key, when="", who=i18n.tr(lang, "web.secrets.who_session", name=name), name=name,
                                    where=where, at=f" ({where})" if where else "").removeprefix(", "))
             return out
@@ -20229,6 +20231,7 @@ class PageInChrome(test_web.WebTest):
                         "filled in from the terminal on console.example.com", "given to git from the terminal",
                         "given out from the terminal (console.example.com), outcome unknown",
                         "asked from the terminal, it did not go in (console.example.com)",
+                        "filled in from the terminal on console.example.com",
                         "given to session maps, outcome unknown"], "Nobody has used it yet")}
         self.assertEqual(want["en"][1], said("en"))
         self.zone = "Etc/GMT"
@@ -20248,8 +20251,9 @@ class PageInChrome(test_web.WebTest):
                     self.assertRegex(rows[name], time + re.escape(text) + "$", (lang, name))
                     self.assertNotIn("  ", rows[name], (lang, name))   # no gap where a session's name was
                     self.assertNotIn("()", rows[name], (lang, name))
-                for name in ("filled_terminal", "ran_terminal", "pending_terminal", "failed_terminal"):
+                for name in ("filled_terminal", "ran_terminal", "pending_terminal", "failed_terminal", "filled_empty"):
                     self.assertNotIn("maps", rows[name], (lang, name))
+                    self.assertNotRegex(rows[name], r"(?i)\bunknown\b(?<!outcome unknown)", (lang, name))   # not a session's name
                     if lang == "en":
                         self.assertNotIn("session", rows[name], (lang, name))
                 self.assertEqual(rows["never"], never)
