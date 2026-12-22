@@ -174,6 +174,23 @@ class Commands(unittest.TestCase):
                 self.run_hub("show", ref)
                 self.assertEqual((self.loads, self.reads), ([], []))
 
+    def test_a_message_whose_journal_line_is_gone_is_shown_from_the_state(self):
+        """A hub moved without its archives: the message is in the state and its line is in no file."""
+        refs = self.records()
+        path = os.path.join(self.dir, "journal.jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"seq": self.st["seq"] + 1, "ts": 1.0, "type": "core.snapshot", "entity": None,
+                                "data": {"state": self.st, "why": "rotate"}}) + "\n")
+        self.st = reducer.replay(journal.read(path))
+        journal.save_state(self.dir, self.st)
+        before = [self.run_hub("show", ref) for ref in refs]
+        self.assertIn("a word to maps", before[0])
+        self.serve()
+        self.loads.clear()
+        self.reads.clear()
+        self.assertEqual([self.run_hub("show", ref) for ref in refs], before)
+        self.assertEqual((self.loads, self.reads), ([], []))
+
     def test_show_of_a_session_does_not_take_the_state_again_while_hubd_tells_it(self):
         self.records()
         self.serve()

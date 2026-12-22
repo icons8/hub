@@ -631,8 +631,8 @@ def _record(state_dir, ref):
     got = stateask.ask(state_dir, "session", name=ref)
     if not got or got["known"]:
         return None
-    ev = journal.event_at(state_dir, int(ref[1:]), accepted=True)
-    if not ev:
+    ev = journal.event_at(state_dir, int(ref[1:]), accepted=True) or {}
+    if not ev and ref[0] != "m":   # a message is in the state too, also when the archive with its line is not here
         return []
     st = stateask.told(state_dir, "entry", ref=ref, name=ev.get("entity"),
                        form=str((ev.get("data") or {}).get("request_id") or ""))
