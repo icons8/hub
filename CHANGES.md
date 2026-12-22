@@ -12,6 +12,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   sessions to it; nothing to do. Haiku stays 5.5, Fable 5.2
 - Model menu: the row of an alias is named by the model list; a session still on the previous model says so until its
   restart.
+- In the Clean look the buttons that answer a window are 36 px high on a computer, as in the preview's window, and 44 px
+  on a phone: a confirmation, "Away…" and a secret. They were 24 px on both, as a button in a row. Reload the page; no
+  setting is needed
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed

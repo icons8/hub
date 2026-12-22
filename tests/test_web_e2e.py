@@ -32394,6 +32394,41 @@ class CleanTheme(PageInChrome):
     def go(self, where="#/", **kw):
         return {"go": f"http://127.0.0.1:{self.port}/{where}", "look": None, **kw}
 
+    # 24 px, the height of a button in a row, is too low for the answer to a window. One rule of the theme for the buttons
+    # that answer a dialog: 36 on a computer (as in the preview's window, .askbox-btn), 44 on a phone
+    def dialog_buttons(self, name, dlg, count, *steps):
+        pic, got = os.environ.get("HUB_TEST_SHOTS") or self.state, []   # a folder: the windows as pictures
+        read = (f"(() => {{ const d = document.querySelector('{dlg}'); return [innerWidth, d.open, "
+                "[...d.querySelectorAll(':is(.btns, .sec-dlg-foot) > .btn')].map((b) => b.getBoundingClientRect().height), "
+                "d.scrollWidth <= d.clientWidth]; })()")
+        for width, height in ((1440, 900), (390, 844)):
+            frame = {"shot": os.path.join(pic, f"{name}-{width}.png"), "width": width, "height": height}
+            steps, was = (), steps
+            still = (f"innerWidth === {width} && document.fonts.status === 'loaded' && "
+                     "document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity)")
+            got += self.page(*was, {"until": f"!!document.querySelector('{dlg}')?.open", "ms": 8000}, frame,
+                             {"until": still, "ms": 8000}, frame, {"eval": read})[-1:]
+        self.assertEqual([g["eval"] for g in got], [[1440, True, [36] * count, True], [390, True, [44] * count, True]])
+
+    def test_the_buttons_of_the_confirm_window_are_36_high_and_44_on_a_phone(self):
+        ask = ("(import('/static/js/dialogs.js').then((m) => m.confirmDlg('Put maps to sleep?', "
+               "'Its conversation is kept, a message wakes it.', 'Put to sleep', () => {})), 1)")
+        self.dialog_buttons("confirm", "#confirm-dlg", 2, self.go("#/s/maps"), {"until": "!!document.querySelector('#navmenu')"},
+                            {"eval": ask})
+
+    def test_the_buttons_of_the_away_window_are_36_high_and_44_on_a_phone(self):
+        self.ev("contact.deputy_set", None, **self.DEPUTY)
+        click = "(document.querySelector('%s').click(), 1)"
+        self.dialog_buttons("away", ".away-dlg", 2, self.go("#/s/maps"), {"until": "!!document.querySelector('#navmenu')"},
+                            {"eval": click % "#navmenu"}, {"until": "!!document.querySelector('#nav-extra .away-nav')", "ms": 6000},
+                            {"eval": click % "#nav-extra .away-nav"})
+
+    def test_the_buttons_of_a_secrets_window_are_36_high_and_44_on_a_phone(self):
+        self.dialog_buttons("secret", ".sec-dlg", 3, {"local": {"hub.settingsTab": "secrets"}}, {"go": "about:blank", "look": None},
+                            self.go("#/settings", init=self.WINDOW % {"conflict": "false", "fields": "fields: 1,"}),
+                            {"until": "!!document.querySelector('.sec-card')", "ms": 8000},
+                            {"eval": "(document.querySelector('.sec-card .sec-line').click(), 1)"})
+
     # "Hide" of the wait strip (askfold.js, strip.js, dock.js): the same checks as in Classic, in the theme's own look
     def test_hidden_questions_are_a_panel_and_one_card_comes_back(self):
         self.check_hidden_questions_are_a_panel_and_one_card_comes_back(self.go("#/s/a"), True)

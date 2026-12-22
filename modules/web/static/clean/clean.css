@@ -73,10 +73,14 @@ html.th-clean {
 html.th-clean body { font-variant-numeric: normal; letter-spacing: 0; }
 html.th-clean .app { --left-w: var(--saved-left-w, 272px); --gap: 8px; }
 html.th-clean main, html.th-clean .side { border-radius: 16px; box-shadow: none; }
-/* ---- buttons with a label: one size, 24 high, 12/16 Medium, everywhere (banners, strips, rows, the feed, dialogs, cards, Schedule,
+/* ---- buttons with a label: one size, 24 high, 12/16 Medium, everywhere (banners, strips, rows, the feed, cards, Schedule,
    Settings, the header). :where — so the specific rules above (composer buttons, list tools, link buttons) stay stronger ---- */
 html.th-clean .btn:where(:not(.round, .back, .quiet.linkbtn)) { min-height: calc(24px * var(--c-rel)); padding: 3px 7px; gap: 4px;   /* 4/8 minus the core's 1px border */
   font: 500 var(--c-fs-s)/var(--c-lh-s) var(--font); }
+/* ---- the answers of a dialog (confirm, "Away…", a secret): 36 high, as the buttons of the preview's window
+   (.askbox-btn), 44 on a phone. A new dialog gets it with its buttons in .btns ---- */
+html.th-clean dialog :is(.btns, .sec-dlg-foot) > .btn { min-height: calc(36px * var(--c-rel)); padding: 0 12px; font: 500 var(--c-fs)/var(--c-lh) var(--font); }
+@media (max-width: 760px) { html.th-clean dialog :is(.btns, .sec-dlg-foot) > .btn { min-height: 44px; } }
 /* Danger — a soft red plate with red text, not a grey one */
 html.th-clean .btn.danger:where(:not(.round, .quiet)) { background: var(--c-alert-soft); color: var(--destructive); }
 @media (hover: hover) and (pointer: fine) {
@@ -3117,7 +3121,7 @@ html.th-clean .sp-link .sp-lb { font-weight: 400; }
 html.th-clean .sp-chev { color: var(--c-t3); }
 html.th-clean .about .sp-fold > summary { width: auto; gap: 16px; padding: 12px 0; color: var(--c-t1); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
 html.th-clean .about .sp-fold > summary::after { content: none; }
-html.th-clean .set-page .btn.small { height: calc(24px * var(--c-rel)); min-height: 0; }
+html.th-clean .set-page :where(:not(.sec-dlg-foot)) > .btn.small { height: calc(24px * var(--c-rel)); min-height: 0; }
 /* the switches of the page: ink when on, the grey of a badge when off */
 html.th-clean .set-page :is(label.opt, label.set-label, .update-report) > input[type="checkbox"],
 html.th-clean .set-page input[type="checkbox"].switch { background: var(--c-badge); }
