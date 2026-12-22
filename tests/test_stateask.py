@@ -13,7 +13,7 @@ from unittest import mock
 
 import platforms
 from core import i18n, journal, reducer
-from tests import cliprobe
+from tests import cliprobe, winsafe
 
 try:
     from core import stateask
@@ -277,6 +277,33 @@ class Asking(unittest.TestCase):
         asks.touched = -1e9
         self.looked()
         self.assertEqual(self.left(), [stateask.MARK])
+
+    def planted(self, name):
+        """A file outside the folder and a link to it under name inside."""
+        victim = os.path.join(self.dir, "victim")
+        with open(victim, "w", encoding="utf-8") as f:
+            f.write("mine")
+        os.makedirs(self.folder, exist_ok=True)
+        winsafe.symlink(self, victim, os.path.join(self.folder, name))
+        return victim
+
+    def test_a_link_planted_for_the_answer_is_not_written_through(self):
+        victim = self.planted("a" * 16 + ".a.tmp")
+        self.up()
+        with open(os.path.join(self.folder, "a" * 16 + ".q"), "w", encoding="utf-8") as f:
+            json.dump({"want": "lang", "args": {}}, f)
+        self.looked()
+        with open(victim, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "mine")
+        with open(os.path.join(self.folder, "a" * 16 + ".a"), encoding="utf-8") as f:
+            self.assertIn("ui_lang_default", json.load(f))
+
+    def test_a_link_planted_for_the_mark_is_not_written_through(self):
+        victim = self.planted(stateask.MARK)
+        self.up()
+        with open(victim, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "mine")
+        self.assertFalse(os.path.islink(os.path.join(self.folder, stateask.MARK)))
 
     def test_the_same_question_in_one_look_is_made_once(self):
         self.up()

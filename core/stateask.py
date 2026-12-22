@@ -16,6 +16,7 @@ import json
 import os
 import re
 import secrets
+import tempfile
 import time
 
 import platforms
@@ -140,8 +141,7 @@ class Answers:
 
     def open(self):
         platforms.current.makedirs_private(self.folder)
-        with open(self.mark, "w", encoding="utf-8") as f:
-            f.write(str(FORMAT))
+        _write(self.mark, str(FORMAT))
         self.up = True
 
     def close(self):
@@ -230,10 +230,16 @@ def _drop(path):
 
 
 def _write(path, text):
-    """Whole or not at all: the other side polls for the name."""
-    with open(path + ".tmp", "w", encoding="utf-8") as f:
-        f.write(text)
-    platforms.current.replace(path + ".tmp", path)
+    """Whole or not at all: the other side polls for the name. The temp file is always a new one under a name nobody
+    knows (mkstemp), and the replace takes the name itself: a link planted in the folder is never written through."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=os.path.basename(path) + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        platforms.current.replace(tmp, path)
+    except BaseException:
+        _drop(tmp)
+        raise
 
 
 # --- the command ----------------------------------------------------------------------------------------------------
@@ -251,7 +257,6 @@ def ask(state_dir, want, **args):
                 return None
         _write(path + ".q", json.dumps({"want": want, "args": args}, ensure_ascii=False, sort_keys=True))
     except OSError:
-        _drop(path + ".q.tmp")
         return None
     end = time.monotonic() + WAIT
     try:
