@@ -20184,6 +20184,58 @@ class PageInChrome(test_web.WebTest):
                 self.assertIn(said[0], [i18n.tr(lang, key) for lang in ("en", "ru")])
                 self.assertEqual(("Cloudflare" in said[0], "Hub" in said[0]), (via == "cloudflare", True))
 
+    def test_a_secret_says_when_it_was_used_last_and_by_whom_in_both_languages(self):
+        # "Last time": the date and time first, then who did what; the Russian verb agrees with "session"
+        # (feminine, not masculine), a hand-out the session never confirmed says so, a secret nobody took says that
+        import re
+        names = ("filled", "ran", "copied", "pending", "failed", "never")
+        lasts = {"filled": {"how": "fill", "outcome": "ok", "where": "console.example.com"},
+                 "ran": {"how": "exec", "outcome": "ok", "where": "git"},
+                 "copied": {"how": "copy", "outcome": "ok", "where": ""},
+                 "pending": {"how": "fill", "outcome": "pending", "where": "console.example.com"},
+                 "failed": {"how": "fill", "outcome": "failed", "where": "console.example.com"},
+                 "never": None}
+        items = [{"name": n, "login": False, "sites": [], "commands": False, "note": "", "value": True, "prev": [], "by": None,
+                  "last": None if lasts[n] is None else {"ts": 1765548300, "who": "maps", **lasts[n]}} for n in names]
+        vault = """(() => { const f = window.fetch; window.fetch = (u, o) => String(u) === '/api/secrets'
+          ? Promise.resolve(new Response(JSON.stringify({on: true, values: true, state: 'ok', unlocked: [], items: %s}), {status: 200}))
+          : f(String(u) === '/i18n.json' ? '/i18n.json?lang=%s' : u, o); })()"""
+        # English word for word; Russian from its catalog (the published tests carry no Cyrillic: test_public_language),
+        # with the session's name where the page puts it
+        from core import i18n
+        keys = ("web.secrets.last_fill", "web.secrets.last_exec", "web.secrets.last_copy", "web.secrets.last_pending",
+                "web.secrets.last_failed")
+        wheres = ("console.example.com", "git", "", "", "")
+
+        def said(lang):
+            who = i18n.tr(lang, "web.secrets.who_session", name="maps")
+            return [i18n.tr(lang, k, when="", who=who, name="maps", where=w).removeprefix(", ") for k, w in zip(keys, wheres)]
+        want = {"ru": (i18n.tr("ru", "web.secrets.fact_used"), said("ru"), i18n.tr("ru", "web.secrets.never_used")),
+                "en": ("Last time",
+                       ["session maps filled it in on console.example.com", "session maps gave it to git", "you copied it",
+                        "given to session maps, outcome unknown", "session maps asked, it did not go in"], "Nobody has used it yet")}
+        self.assertEqual(want["en"][1], said("en"))
+        self.assertTrue(all("maps" in x or x == want["ru"][1][2] for x in want["ru"][1]))
+        self.zone = "Etc/GMT"
+        for lang, (label, used, never) in want.items():
+            with self.subTest(lang=lang):
+                got = self.page({"local": {"hub.settingsTab": "secrets"}}, {"go": "about:blank"},
+                                {"go": f"http://127.0.0.1:{self.port}/#/settings", "init": vault % (json.dumps(items), lang)},
+                                {"until": "document.querySelectorAll('.sec-card .sec-line').length === 6", "ms": 8000},
+                                {"eval": "[...document.querySelectorAll('.sec-card')].map((c) => [c.dataset.name, c.querySelector('.sec-line').textContent])"},
+                                {"eval": "(document.querySelector('.sec-card[data-name=copied] .sec-line').click(), 1)"},
+                                {"until": "!!document.querySelector('.sec-dlg[open] .sec-dlg-sub dd')", "ms": 8000},
+                                {"eval": "[...document.querySelectorAll('.sec-dlg-sub dt, .sec-dlg-sub dd')].map((x) => x.textContent)"})
+                rows = dict(got[-4]["eval"])
+                self.assertEqual(sorted(rows), sorted(names))
+                time = r"^[^,]+, \d{1,2}:\d{2}(?:\s?[AP]M)?, "
+                for name, text in zip(("filled", "ran", "copied", "pending", "failed"), used):
+                    self.assertRegex(rows[name], time + re.escape(text) + "$", (lang, name))
+                self.assertEqual(rows["never"], never)
+                label_got, line_got = got[-1]["eval"]
+                self.assertEqual(label_got, label)
+                self.assertEqual(line_got, rows["copied"])   # the window of "copied" says the same as its row
+
     # the window of a secret (spec d3178582): a stand of the vault's answers, the saves recorded instead of made
     WINDOW = """(() => { const f = window.fetch; window.__saves = []; window.__conflict = %(conflict)s;
       const item = {name: 'cloud', login: true, sites: ['https://console.example.com'], commands: false, note: 'n', value: true,

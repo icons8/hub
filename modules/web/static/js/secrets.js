@@ -168,12 +168,13 @@ function ago(ts) {
 
 function lastLine(last) {
   if (!last) return t("web.secrets.never_used");
-  const when = ago(last.ts), who = last.who || "";
+  const when = ago(last.ts);
   if (last.how === "copy") return t("web.secrets.last_copy", { when });
-  const where = last.where || "";
+  const name = last.who || "", where = last.where || "";   // a hand-out always comes from a session
+  const who = t("web.secrets.who_session", { name });   // "session maps"; {name} alone where a language declines it
   const key = last.outcome === "pending" ? "web.secrets.last_pending" : last.outcome === "failed" ? "web.secrets.last_failed"
     : last.how === "exec" ? "web.secrets.last_exec" : "web.secrets.last_fill";
-  return t(key, { when, who, where });
+  return t(key, { when, who, name, where });
 }
 
 // who set a value: "" — the owner on this page, ":terminal" — `hub secret add` without a session, else a session
