@@ -12,6 +12,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   sessions to it; nothing to do. Haiku stays 5.5, Fable 5.2
 - Model menu: the row of an alias is named by the model list; a session still on the previous model says so until its
   restart.
+- In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
+  two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
+  same. The light theme is unchanged. Reload the page.
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
@@ -57,9 +60,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   off and the page says it was not ready yet, hold the button again (a released button never leaves the microphone on;
   a short tap still records until the next press). Reload the page; the server part needs `hub restart web` — thanks:
   @Eugenius-S (PR #227)
-- In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
-  two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
-  same. The light theme is unchanged. Reload the page.
 
 ## 2026-12-20
 - The summary you get when you come back after "away" no longer lists, under the questions waiting for you, cards that
