@@ -1601,7 +1601,7 @@ class StreamHost(Trees):
         """The claude process of a session with its command line and environment, its reader thread and records."""
         err = open(os.path.join(self.logs, f"{name}.stderr.log"), "a")
         # session files in projects get the user's umask, not the hub's closed one (core/perms.py)
-        popen = subprocess.Popen(platforms.current.own_job(platforms.current.below_hub(cmd), self.own_jobs), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True,
+        popen = subprocess.Popen(self.launch_command(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True,
                                  encoding="utf-8", bufsize=1, cwd=cwd, env=env, umask=perms.user_umask(),
                                  **platforms.current.background())   # below the hub parts (macOS: below_hub, Windows: background)
         err.close()

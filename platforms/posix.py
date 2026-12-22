@@ -300,18 +300,18 @@ def below_hub(cmd, cwd=None, platform=sys.platform):
     return [TASKPOLICY, "-c", "utility", *cmd]
 
 
-def own_job(cmd, on, platform=sys.platform):
-    """The command of a session so that it runs in a launchd job of its own (platforms/macjob.py: why and how), when `on`
-    (hub.json -> tree.own_job). Only under the hub's own launchd service (its mark INTERACTIVE and label): the job goes
-    through the same app, so the folder and automation rights given to the hub hold. Elsewhere unchanged."""
+def own_job(cmd, platform=sys.platform):
+    """The command of a session so that it runs in a launchd job of its own (hub.json -> tree.own_job; platforms/macjob.py:
+    why and how), None — it starts as it is. Only under the hub's own launchd service (its mark INTERACTIVE and label): the
+    job goes through the same app, so the folder and automation rights given to the hub hold."""
     label = os.environ.get("XPC_SERVICE_NAME") or ""
-    if not on or platform != "darwin" or os.environ.get(INTERACTIVE) != "1" or not shutil.which(cmd[0]):
-        return list(cmd)
+    if platform != "darwin" or os.environ.get(INTERACTIVE) != "1" or not shutil.which(cmd[0]):
+        return None
     try:
         with open(os.path.expanduser(f"~/Library/LaunchAgents/{label}.plist"), "rb") as f:
             via = plistlib.load(f)["ProgramArguments"][0]
     except (OSError, ValueError, LookupError, TypeError, plistlib.InvalidFileException):
-        return list(cmd)   # not the hub's service: its rights and its label are unknown
+        return None   # not the hub's service: its rights and its label are unknown
     from platforms import macjob
     app = isinstance(via, str) and ".app/Contents/MacOS/" in via and os.access(via, os.X_OK)
     return macjob.command(cmd, f"{label}.session", via if app else None)

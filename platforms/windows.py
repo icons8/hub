@@ -417,8 +417,8 @@ def below_hub(cmd, cwd=None, platform=sys.platform):
     return list(cmd)
 
 
-# The command of a session, unchanged: a launchd job of its own (tree.own_job) is for macOS.
-def own_job(cmd, on, platform=sys.platform): return list(cmd)   # noqa: E704
+def own_job(cmd, platform=sys.platform):
+    """None: a launchd job of a session's own (hub.json -> tree.own_job) is for macOS."""
 
 
 def give_way():

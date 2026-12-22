@@ -58,6 +58,7 @@ if sys.argv[1] == "bootstrap":
 """
 CLIENT = ("import sys; sys.path.insert(0, sys.argv[1]); from platforms import macjob; macjob.LAUNCHCTL = sys.argv[2]; "
           "macjob.WAIT = float(__import__('os').environ.get('HUB_TEST_WAIT', macjob.WAIT)); "
+          "macjob.ANSWER = float(__import__('os').environ.get('HUB_TEST_ANSWER', macjob.ANSWER)); "
           "getattr(macjob, sys.argv[3])(*sys.argv[4:])")
 # the job's side of the socket up to a point of the start: it takes the program (and says it is ready)
 TAKES = """import json, os, socket, struct, sys, time
@@ -106,18 +107,17 @@ class Command(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "the home folder and the mode bits of POSIX")
     def test_the_job_goes_through_the_app_of_the_hub_service(self):
-        self.assertEqual(posix.own_job(self.cmd, True, platform="darwin"),
+        self.assertEqual(posix.own_job(self.cmd, platform="darwin"),
                          macjob.command(self.cmd, LABEL + ".session", self.app))
         self.agent([sys.executable, "hub-up"])   # a service that runs Python itself has no app to go through
-        self.assertEqual(posix.own_job(self.cmd, True, platform="darwin"), macjob.command(self.cmd, LABEL + ".session"))
+        self.assertEqual(posix.own_job(self.cmd, platform="darwin"), macjob.command(self.cmd, LABEL + ".session"))
 
-    def test_nothing_changes_off_elsewhere_or_outside_the_service(self):
-        same = lambda on=True, platform="darwin", cmd=self.cmd: self.assertEqual(   # noqa: E731
-            posix.own_job(cmd, on, platform=platform), cmd)
-        same(on=False)
+    def test_no_job_elsewhere_or_outside_the_service(self):
+        same = lambda platform="darwin", cmd=self.cmd: self.assertIsNone(   # noqa: E731
+            posix.own_job(cmd, platform=platform))
         same(platform="linux")
         same(cmd=["no-such-program-here", "-p"])   # Popen says it is missing, as before
-        self.assertEqual(windows.own_job(self.cmd, True), self.cmd)
+        self.assertIsNone(windows.own_job(self.cmd))
         for name, value in ((posix.INTERACTIVE, "0"), ("XPC_SERVICE_NAME", ""), ("XPC_SERVICE_NAME", "0"),
                             ("XPC_SERVICE_NAME", "application.com.example.terminal")):
             with mock.patch.dict(os.environ, {name: value}):
@@ -128,7 +128,7 @@ class Command(unittest.TestCase):
                     plistlib.dumps({"ProgramArguments": []})):
             with open(os.path.join(self.agents, LABEL + ".plist"), "wb") as f:
                 f.write(raw)
-            self.assertEqual(posix.own_job(self.cmd, True, platform="darwin"), self.cmd, raw[:20])
+            self.assertIsNone(posix.own_job(self.cmd, platform="darwin"), raw[:20])
 
     def test_the_setting_is_on_only_for_true(self):
         for tree, want in (({"own_job": True}, True), ({"own_job": "true"}, False), ({"own_job": 1}, False),
@@ -147,15 +147,17 @@ class Command(unittest.TestCase):
         def popen(cmd, *a, **kw):
             seen.append(list(cmd))
             return real([sys.executable, "-c", "pass"], *a, **kw)
-        for on in (False, True):
+        # off; on; on where there is no such job (None): the command as it was
+        for on, job, want in ((False, True, False), (True, True, True), (True, False, False)):
             host = StreamHost(state, claude=(sys.executable, "-c", "pass"))
             self.addCleanup(host.kill_server)
             host.own_jobs = on
             seen.clear()
-            with mock.patch.object(platforms.current, "own_job", lambda cmd, on: ["own", *cmd] if on else cmd, create=True), \
+            with mock.patch.object(platforms.current, "own_job", lambda cmd: ["own", *cmd] if job else None, create=True), \
                     mock.patch("hosts.streamjson.subprocess.Popen", popen):
-                host.spawn("a", "00000000-0000-0000-0000-00000000000" + str(int(on)))
-            self.assertEqual(any(c[0] == "own" for c in seen), on)
+                host.spawn("a", "00000000-0000-0000-0000-0000000000" + f"{on:d}{job:d}")
+            self.assertTrue(seen)
+            self.assertEqual(any(c[0] == "own" for c in seen), want)
 
 
 @MAC
@@ -280,7 +282,7 @@ class Job(unittest.TestCase):
     def test_a_job_that_goes_silent_once_told_to_start_never_makes_two_programs(self):
         # it may have started the program: the start fails and says so, a second copy would be worse
         self.job(TAKES + "conn.sendall(b'{\"ready\": 1}\\n')\nconn.recv(1)\nconn.recv(1)")
-        p = self.start("print('here')", env={**os.environ, "HUB_TEST_WAIT": "3"})
+        p = self.start("print('here')", env={**os.environ, "HUB_TEST_ANSWER": "1"})
         out, err = p.communicate(timeout=30)
         self.assertEqual((out, p.returncode), ("", 1), err)
         self.assertIn("while it started", err)

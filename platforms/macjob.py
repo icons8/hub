@@ -7,8 +7,8 @@ its own a session has a share of its own; the utility clamp (posix.below_hub) st
 Two processes of this file stand between the hub and the program:
 - `run` is the hub's child in the program's place. It loads the job, hands it the descriptors, folder, environment and
   limits over a socket (0600 in a 0700 folder: nothing of the environment is in a command line or in the plist), passes
-  the signals on and ends the way the program ended, so Popen's pid, signals and return code work as before. Whatever
-  fails before the program has started — it becomes the program itself, in the hub's job, as without this file.
+  the signals on and ends the way the program ended, so Popen's signals and return code work as before; Popen's pid is
+  this process, not the program. Whatever fails before the program has started — it becomes the program itself, in the hub's job, as without this file.
 - `job` is the job's process and the program's parent. The connection is its life line: `run` is gone (SIGKILL) — the
   program is killed. The job starts through the hub's app (`via`), as the hub's service does: macOS asks and remembers
   folder and automation rights for the app, not for the program.
@@ -31,6 +31,7 @@ import time
 
 LAUNCHCTL = "/bin/launchctl"
 WAIT = 20.0          # seconds for the whole start of the job; past it the program starts in the hub's job
+ANSWER = 20.0        # and then for its word that the program runs
 UNLOAD = 5.0         # seconds for the job's removal: a job without its `run` ends by itself anyway
 FORWARD = ("SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT", "SIGUSR1", "SIGUSR2")
 LIMITS = ("RLIMIT_NOFILE", "RLIMIT_NPROC", "RLIMIT_CORE", "RLIMIT_STACK", "RLIMIT_DATA", "RLIMIT_FSIZE", "RLIMIT_CPU")
@@ -136,7 +137,7 @@ def _start(label, via, cmd):
         conn.sendall(GO)
     except OSError:
         pass   # the job is gone: the line below says so
-    said = _line(conn, time.monotonic() + WAIT)
+    said = _line(conn, time.monotonic() + ANSWER)
     if said is None:   # the program perhaps started: a second copy of a session is worse than none
         conn.close()   # a job that only hangs kills the program at this
         _unload(label)

@@ -88,6 +88,11 @@ class Trees:
         """A critic session (core/critic.py): the core's hooks plus its guard — only reading (hooks/critic_guard.py)."""
         return write_hook_settings(os.path.join(self.state_dir, "hooks-settings-critic.json"), critic=True)
 
+    def launch_command(self, cmd):
+        """How the CLI of a session is started: below the hub in priority, and with tree.own_job in a job of its own."""
+        cmd = platforms.current.below_hub(cmd)
+        return (self.own_jobs and platforms.current.own_job(cmd)) or cmd
+
     def tree_tag(self, name):
         return f"{name}@{self.state_dir}"
 
