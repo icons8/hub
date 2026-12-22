@@ -199,9 +199,9 @@ class Job(unittest.TestCase):
     def test_input_output_and_exit_code_are_the_program_s(self):
         p = self.start(ECHO + "\nsys.stderr.write('bye')\nsys.exit(7)")
         p.stdout.readline()
-        p.stdin.write("привет\n")
+        p.stdin.write("gr\u00fc\u00dfe\n")
         p.stdin.flush()
-        self.assertEqual(p.stdout.readline(), "got привет\n")
+        self.assertEqual(p.stdout.readline(), "got gr\u00fc\u00dfe\n")
         self.assertEqual(p.communicate(timeout=30), ("", "bye"))
         self.assertEqual(p.returncode, 7)
         self.assertTrue(self.unloaded())
