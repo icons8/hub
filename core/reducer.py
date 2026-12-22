@@ -1481,9 +1481,9 @@ def _turn_result(st, ev, kind, data, actions, ctx):
                 did = next((d["id"] for d in st["delegations"].values() if d["state"] == "replied"
                             and d["id"] not in replied and d["session"] == sess["name"]), None)
                 st["owner"]["done"] = done + [{**item, "delegation": did} if did else item]
-        if sess and not blocked and not data.get("is_error") and data.get("turns") != 0 and not ownturns.own_work(st, sess):
+        if sess and not blocked and not data.get("is_error") and data.get("turns") != 0 and not sess.get("turn_service"):
             # a model's answer, not a command's, nor the session's housekeeping on the core's notes (lessons): those
-            # leave its last real answer, as for owner_out
+            # leave its last real answer, as for owner_out. A turn on the away card counts: it names the card it left open
             _tail_named(st, sess, shown_text(data.get("text")), ev["ts"])
         if sess and sess["state"] in ("busy", "dialog"):
             _session_event(st, {**ev, "type": "_turn_ended"}, {}, actions)

@@ -1318,10 +1318,10 @@ function briefTurn(list, first, running) {
     : live || part.some((x) => jump.reveal.has(keyOf(x)))) ? stepsRow(part, live) : null);
   const close = (last) => {
     const live = last && running;
-    const outs = mid.filter((x) => x.kind === "out" && !x.error);
-    // the turn ended with "—", or it is the hub's quiet turn on an away card (the core marks its rows `quiet`, whatever
-    // it wrote before its "—"): no reply, its words stay in the steps
-    const hush = outs.length && (silent(outs[outs.length - 1]) || outs[outs.length - 1].quiet);
+    // a row of the hub's turn on an away card (the core marks it `quiet`, whatever it wrote before its "—") is never a
+    // reply: its words stay in the steps, and a turn drawn in the same piece after it (a background job ended) keeps its own
+    const outs = mid.filter((x) => x.kind === "out" && !x.error && !x.quiet);
+    const hush = outs.length && silent(outs[outs.length - 1]);   // the turn ended with "—": no reply
     mid = mid.filter((x) => !silent(x));
     const errors = mid.filter((x) => x.kind === "out" && x.error);
     for (const e of errors) out.push(item(e));
@@ -1331,7 +1331,7 @@ function briefTurn(list, first, running) {
     if (!hush) {
       let from = 0;
       rest.forEach((x, i) => {
-        if (x.kind !== "out") return;
+        if (x.kind !== "out" || x.quiet) return;
         const node = item(x), steps = stepsOf(rest.slice(from, i), false);
         if (steps) { steps.classList.add("inline"); node.querySelector(".b").prepend(steps); }  // steps go above the reply
         if (!from || steps) authored(node);   // a reply right under the previous one: the name is already above

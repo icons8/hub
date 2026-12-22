@@ -17,7 +17,7 @@ CHATTY = "I leave card {qid} to you: the name is their call.\n—"
 
 class AwayTurnIsQuiet(unittest.TestCase):
     def setUp(self):
-        self.r, self.seq, self.now = views.Reader(), 0, 1000   # now: the fixture's clock, not the machine's
+        self.r, self.seq, self.now = views.Reader(), 100, 1000   # a card is q<seq>, two digits and more; now: the fixture's clock
         for name, kind in (("hub", "hub"), ("maps", None)):
             self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w", kind=kind, **OWNER)
             self.ev("session.started", name, session_id=f"s-{name}")
@@ -86,6 +86,17 @@ class AwayTurnIsQuiet(unittest.TestCase):
         self.assertFalse(self.row(said).get("quiet"))
         self.assertNotEqual(hub.get("quiet_out"), done)
         self.assertEqual(hub.get("owner_out"), done)
+
+    def test_a_card_it_left_open_and_closed_later_is_told_to_the_hub(self):
+        # the turn is quiet for the owner, but its text stays in the hub's own context: the note about a card it named and
+        # that closed since (reducer._stale_tail) comes with his next message all the same
+        qid, mid = self.away_card()
+        self.hub_turn(mid, CHATTY.format(qid=qid))
+        self.assertEqual(self.r.state["sessions"]["hub"]["tail_named"]["cards"], [qid])
+        self.ev("question.withdrawn", "maps", id=qid, why="settled", sender="maps", channel="session", owner=False)
+        his = self.ev("message.received", None, to="hub", text="status?", **OWNER)
+        told = self.r.state["messages"][f"m{his}"].get("stale_tail") or {}
+        self.assertIn(f"{qid}, withdrawn", told.get("text") or "")
 
     def test_an_ordinary_turn_after_it_is_shown(self):
         qid, mid = self.away_card()
