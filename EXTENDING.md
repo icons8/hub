@@ -2690,7 +2690,7 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
 
 Claude Code starts the MCP servers of a session, and runs its Bash commands in OS sessions of their own. The hub marks
 all of them (`HUB_TREE` in the environment: the session and the hub folder). Two settings under `tree` decide what the
-hub stops, both read with the settings (no `hub restart`), macOS and Linux:
+hub stops, a third where a session runs, all read with the settings (no `hub restart`), macOS and Linux:
 
 - `"keep": ["limactl", ".colima"]` — names of shared daemons the cleanup of a session's tree spares (see `CHANGES.md`).
 - `"end_orphans": true` — off unless it is exactly `true` (`"true"`, `1`, `null`, a typo — off). With it on, the hub stops
@@ -2700,6 +2700,14 @@ hub stops, both read with the settings (no `hub restart`), macOS and Linux:
   no longer the hub's descendants. Bash commands of a session (own OS session) are not touched; they end with the session
   as before. Servers that move to a session of their own are not matched either. `keep` is honored. No new event, no
   Plugin API change.
+- `"own_job": true` — macOS only, off unless it is exactly `true`; a session takes it at its next start. macOS shares the
+  processor between launchd jobs, and without it the hub and all its sessions are one job: with many busy sessions each
+  gets a small part of a core while other cores are idle. With it on, every claude and Codex process runs in a launchd job
+  of its own (`<the hub's label>.session.<random>`, started through the hub's app, so the macOS rights given to the hub
+  hold; still at the utility level, below your apps). It needs the hub's launchd service of the installer; tmux sessions
+  stay where they are. A job that does not start — the session starts as without the setting, with a line in
+  `logs/<session>.stderr.log`. Each session costs two small Python processes more. When claude exits, launchd stops the
+  servers it left in its process group, as `end_orphans` does but without `keep`; background commands go on.
 
 ## Changing the hub itself
 

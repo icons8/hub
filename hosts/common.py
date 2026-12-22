@@ -77,6 +77,7 @@ class Trees:
     keep = ()        # hub.json -> tree.keep: names of shared daemons the cleanup spares (hubd sets it with the settings)
     tree_kept = None  # [(session, pid, argv[0], entry)] spared and not yet in the journal: hubd records tree.kept
     kept_told = None  # (pid, marker) already put there: once per process
+    own_jobs = False  # hub.json -> tree.own_job: a session runs in a launchd job of its own (macOS, posix.own_job)
     orphans = False  # hub.json -> tree.end_orphans: the servers a claude that is gone left behind are stopped (end_orphans)
 
     def spec_settings(self):

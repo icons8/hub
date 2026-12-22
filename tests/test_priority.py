@@ -140,7 +140,7 @@ class Background(unittest.TestCase):
         # Codex and tmux sessions are sessions as claude's are; the scheduler's commands, the agents' Chrome, the
         # self-check's tests are children of their parts: under an Interactive service they would compete with the core
         with open(os.path.join(REPO, "hosts", "codex.py"), encoding="utf-8") as f:
-            self.assertIn("subprocess.Popen(platforms.current.below_hub(cmd),", f.read())
+            self.assertIn("subprocess.Popen(platforms.current.own_job(platforms.current.below_hub(cmd), self.own_jobs),", f.read())
         with open(os.path.join(REPO, "hosts", "tmux.py"), encoding="utf-8") as f:
             self.assertIn('platforms.current.below_hub([*platforms.current.spec_loader(), spec, *cmd])', f.read())
         import ast

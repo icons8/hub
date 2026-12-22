@@ -503,7 +503,7 @@ class CodexHost(StreamHost):
                                                  self.compact_limit_of(name, compact_main))
         err = open(os.path.join(self.logs, f"{name}.stderr.log"), "a")
         # session files in projects get the user's umask, not the hub's closed one (core/perms.py)
-        popen = subprocess.Popen(platforms.current.below_hub(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        popen = subprocess.Popen(platforms.current.own_job(platforms.current.below_hub(cmd), self.own_jobs), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=err, text=True, encoding="utf-8", bufsize=1, cwd=cwd, env=env,
                                  umask=perms.user_umask(),
                                  **platforms.current.background())   # below the hub parts, as claude (streamjson)

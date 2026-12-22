@@ -417,6 +417,11 @@ def below_hub(cmd, cwd=None, platform=sys.platform):
     return list(cmd)
 
 
+def own_job(cmd, on, platform=sys.platform):
+    """The command of a session, unchanged: a launchd job of its own is for macOS."""
+    return list(cmd)
+
+
 def give_way():
     """Nothing: a background job of the hub gets below normal priority at the start (background())."""
 

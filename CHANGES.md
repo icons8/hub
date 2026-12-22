@@ -54,6 +54,11 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
   two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
   same. The light theme is unchanged. Reload the page — thanks: @visualpharm (PR #248)
+- Mac: new setting `tree.own_job` in `hub.json` (`true` turns it on; off by default): every session runs in a launchd
+  job of its own. macOS shares the processor between such jobs, and all sessions together used to get the share of one
+  program: on a hub with many busy sessions their commands ran many times slower than the computer could do. A session
+  takes the setting at its next start. The setting itself needs no `hub restart`; details — `EXTENDING.md`, "Session
+  processes after claude exits".
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed

@@ -1455,6 +1455,7 @@ class Hub:
                 if isinstance(keep, list) else ()
             # hub.json -> tree.end_orphans: only `true` turns it on (a string, a number, null — off, as without the key)
             self.host.orphans = isinstance(tree, dict) and tree.get("end_orphans") is True
+            self.host.own_jobs = isinstance(tree, dict) and tree.get("own_job") is True   # as strict
 
     def sweep_orphans(self):
         """hubd start, after reap: what the claudes of the previous life left behind (tree.end_orphans)."""
