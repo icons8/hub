@@ -414,13 +414,17 @@ GROUP_PREFIX = 160
 
 def groups(jobs):
     """{id: id of the group's first job}. The same task under different jobs (once + every week, two one-offs): the same
-    addressee, and one text is the beginning of the other or the first GROUP_PREFIX characters match."""
+    addressee, and one text is the beginning of the other or the first GROUP_PREFIX characters match. A text without a letter
+    or a digit ("—", for a job that only its check wakes) says nothing of the task: such a job is a group of its own."""
     text = lambda j: " ".join((j.get("command") or j.get("prompt") or "").split())  # noqa: E731
     same = lambda a, b: a.startswith(b) or b.startswith(a) or a[:GROUP_PREFIX] == b[:GROUP_PREFIX]  # noqa: E731
     # each job's text once, heads by addressee and kind: the snapshot groups the active and paused jobs on every build
     heads, out = {}, {}
     for j in jobs:
         mine = text(j)
+        if not any(ch.isalnum() for ch in mine):
+            out[j["id"]] = j["id"]
+            continue
         bucket = heads.setdefault((j.get("session"), bool(j.get("command"))), [])
         head = next((h for h, words in bucket if same(words, mine)), None)
         if head is None:

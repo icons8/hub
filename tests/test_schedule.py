@@ -230,6 +230,13 @@ class ScheduleView(unittest.TestCase):
         self.assertNotEqual(v["c1"]["group"], v["first"]["group"])       # a different addressee
         self.assertNotEqual(v["other"]["group"], v["first"]["group"])
 
+    def test_jobs_whose_text_has_no_words_are_never_one_group(self):
+        # "—" is the prompt of a job that only its check wakes: two of one session were one row with the first's check
+        jobs = [{"id": id, "session": "maps", "prompt": prompt} for id, prompt in
+                (("dash", "—"), ("dash-too", "—"), ("lead", "—\nReport"), ("lead-too", "—\nReport"), ("empty", ""))]
+        self.assertEqual(schedule.groups(jobs), {"dash": "dash", "dash-too": "dash-too", "lead": "lead",
+                                                 "lead-too": "lead", "empty": "empty"})
+
     def test_groups_read_each_job_text_once(self):
         # the snapshot groups the active and paused jobs on every build: each job's text used to be cut and joined
         # again for every group head it was compared with
