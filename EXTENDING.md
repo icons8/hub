@@ -1984,11 +1984,12 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   core's frame for the model (the rules an executor gets, the direction's note, the task number) — show the words and fold
   the frame ("for the model only"); the core marks them itself, so do not look for the border in the text. No `brief`
   (a task of an earlier version, or the text no longer holds the words): show `text` whole, as before.
-  A `gone` row (API 1.50) says a card was withdrawn or dismissed: `{kind: "gone", request_id, id, how, why, by}` — the
+  A `gone` row (API 1.50) says a card was withdrawn or dismissed: `{kind: "gone", request_id, id, how, why, by, text}` — the
   card's request (the `request_id` of its `ask` row) and number `qN`, `how` `withdrawn` (by the session that asked, the
   hub or the owner) or `dismissed` (the owner closed it without answering), `why` the words it was withdrawn with (null
-  when none, always null for `dismissed`), `by` `owner` or the name of the session or the hub. It tells how an `ask` row
-  ended; it is not a row to draw. Which cards are still open is the snapshot's to say, not the rows: a card the core
+  when none, always null for `dismissed`), `by` `owner` or the name of the session or the hub. `text` says the same in
+  words, for a reader that does not know the kind. It tells how an `ask` row ended; it is not a row to draw. The core's own
+  cards (a secret, a repository, the bus) have no `ask` row and no `gone` row. Which cards are still open is the snapshot's to say, not the rows: a card the core
   drops itself (its session is gone, its gate is switched off) or one closed on a deputy's decision has neither `answer`
   nor `gone`. A hub of an earlier version sends no `gone` rows, nor does an archive parsed before it.
 - The snapshot is partial for two long-lived sections (API 1.48). `messages` holds every message not yet delivered and
@@ -2082,8 +2083,8 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   the owner's ×; `withdrawn`, by the session that asked, the hub or the owner), `id` (the card's `qN`, `null` for a permission
   form), `ts`, `by` (`"owner"` or the name of the session or the hub that closed it), `why` (the words a withdrawal came with,
   up to 300 characters, or `null`); a withdrawn card has `sig` `null`, and a reply to it is 409 as to a card that is not there,
-  not "already accepted" (no reply of the owner was applied); records written by an earlier core lack the new keys; 16 latest
-  per session. API 1.30: if the core did not record the answer within 3 s, 202 `{ok, queued: true, text}`, and the client
+  not "already accepted" (no reply of the owner was applied); `core` is `true` on a card the core put up itself (API 1.50);
+  records written by an earlier core lack the new keys; 16 latest per session. API 1.30: if the core did not record the answer within 3 s, 202 `{ok, queued: true, text}`, and the client
   asks for the outcome with the same request and the same `client_id`: the fact is still in the spool, so `queued` again, with
   no second fact; the question is open but the core rejected this answer: 409 `{error, reason: "refused", seq}`, and there is
   no point repeating the same answer (a new answer takes a new `client_id`); the journal reader is busy: 503, ask later),
