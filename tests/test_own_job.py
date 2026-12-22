@@ -18,8 +18,12 @@ from unittest import mock
 import platforms
 from core.daemon import Hub
 from hosts.streamjson import StreamHost
-from platforms import macjob, posix, windows
+from platforms import posix, windows
 from tests.fakes.procs import alive, kill
+try:
+    from platforms import macjob
+except ImportError:   # a core before it: these tests say what it lacks, not that a file is missing
+    macjob = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LABEL = "com.example.hub"
@@ -117,7 +121,7 @@ class Command(unittest.TestCase):
                            (None, False), ("own_job", False), ([], False)):
             hub = types.SimpleNamespace(config={"tree": tree}, host=StreamHost(self.home))
             Hub.tree_keep(hub)
-            self.assertIs(hub.host.own_jobs, want, tree)
+            self.assertIs(getattr(hub.host, "own_jobs", None), want, tree)
 
     def test_a_session_starts_through_it_only_with_the_setting(self):
         state = tempfile.mkdtemp(prefix="ownjob-host-")
@@ -133,7 +137,7 @@ class Command(unittest.TestCase):
             self.addCleanup(host.kill_server)
             host.own_jobs = on
             seen.clear()
-            with mock.patch.object(platforms.current, "own_job", lambda cmd, on: ["own", *cmd] if on else cmd), \
+            with mock.patch.object(platforms.current, "own_job", lambda cmd, on: ["own", *cmd] if on else cmd, create=True), \
                     mock.patch("hosts.streamjson.subprocess.Popen", popen):
                 host.spawn("a", "00000000-0000-0000-0000-00000000000" + str(int(on)))
             self.assertEqual(any(c[0] == "own" for c in seen), on)
