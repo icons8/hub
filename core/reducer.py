@@ -5788,9 +5788,9 @@ def _received(st, ev, data, actions=None, queued=None):
     elif msg.get("from_owner"):
         st["sessions"][name].pop("attention", None)  # the owner answered the session: the "waits for you" mark is cleared
         # an answer to an open form is only a direct message to this session: not a redirected one (another session's
-        # words), not a reply quoting something else, with no attachments (they cannot go into a form answer), not a
-        # command (analysis 04.10)
-        if not (data.get("redirected") or data.get("quote") or data.get("reply_to") or data.get("attachments")
+        # words), not a reply quoting something else, with no attachments (they cannot go into a form answer; a
+        # recording whose words are in the text is no such file: owner.bar_files), not a command (analysis 04.10)
+        if not (data.get("redirected") or data.get("quote") or data.get("reply_to") or owner.bar_files(data)
                 or typed or msg.get("action") or gone_card or fyi):
             _owner_answers_form(st, ev, st["sessions"][name], msg, actions)
             # the hub's question is a card: the owner's words to the hub are the answer to the single open one (owner

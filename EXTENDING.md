@@ -2062,7 +2062,10 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   `[{id, card?, request_id?, linked?: ["qN"]}]` and the item names one open card of this session there. Words to any other
   item are delivered and answer no card and no form, even the only open one (before 1.49 they answered it); a `quote` of the
   item itself (its title or the card's question, whole or cut with "…") does not stop such an answer, a quote of anything
-  else does; `card` in the request wins over `todo`, and with `card` any quote stops the answer; the `null` and 400 rules are as for `client_id`; `ref` is the
+  else does. The recording of a spoken reply does not stop it either, when the attachment carries `voice: {start, end,
+  ok: true}` (the place of its transcription in `text`, in UTF-16 units; words typed around it are part of the answer); any other
+  attachment does, a photo next to the recording too. `card` in the request wins over `todo`: the quote may then be of that
+  card's question or of the item that stands for it, and with `card` alone any quote stops the answer; the `null` and 400 rules are as for `client_id`; `ref` is the
   same for a client's reference or note, API 1.36: a string of up to 128 characters in the `message.received` data as is, so
   that a module can show the reply and the session's answer as a thread under that note; it is separate from `todo`). An attachment
   is only a file uploaded through `/api/upload` or `/api/upload/raw`: any other path is 400 with a reason, and the message is

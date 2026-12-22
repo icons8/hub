@@ -194,16 +194,44 @@ def _letters(text):
 def _unquoted(st, item, ask, data):
     """The data without its quote when that is the to-do item itself, not another message: the whole question of the
     card (or form) ask it stands for, or the item's published title. A quote cut with "…" (or by the length limit) is
-    held against the beginning."""
+    held against the beginning. No item — only the question counts."""
     quote = data.get("quote")
     said = _letters(quote) if isinstance(quote, str) else ""
     if not said:
         return data
     cut = quote.rstrip().endswith(("…", "...")) or len(quote) >= QUOTE_CUT
-    whole = [_letters(t) for t in (question_text(ask), *(r.get("title") or "" for r in _item_rows(st, item)))]
+    whole = [_letters(t) for t in (question_text(ask), *(r.get("title") or "" for r in _item_rows(st, item) if item))]
     if said in whole or cut and any(w.startswith(said) for w in whole):
         return {k: v for k, v in data.items() if k != "quote"}
     return data
+
+
+def _heard(file, size):
+    """Is an attachment a recording whose words are in the message's text (of that size in UTF-16 units)? A client that
+    puts a transcription into the text marks the recording with `voice: {start, end, ok}`, the place of the words; not
+    ok — nobody made it out."""
+    voice = file.get("voice") if isinstance(file, dict) else None
+    if not isinstance(voice, dict) or voice.get("ok") is not True:
+        return False
+    start, end = voice.get("start"), voice.get("end")
+    return type(start) is int and type(end) is int and 0 <= start < end <= size
+
+
+def bar_files(data):
+    """The attachments that keep a message from being an answer: all of them, but for words to a named card or to-do item
+    with nothing attached except recordings whose words are in the text: the text is the whole answer, typed or spoken."""
+    files = data.get("attachments") or []
+    size = len(str(data.get("text") or "").encode("utf-16-le", "surrogatepass")) // 2
+    return [] if (data.get("card") or data.get("todo")) and all(_heard(f, size) for f in files) else files
+
+
+def _card_item(st, sess, refs, data, now):
+    """The data of a message whose client named both the card and the to-do item (item_card): it is for that card, and a
+    quote of the card or of an item that stands for it is dropped; the title of another item is not this card's."""
+    ask = next((a for a in open_asks(sess, now) if a["id"] == data["card"]), None)
+    if not ask:
+        return data
+    return _unquoted(st, data["todo"] if refs & {ask["id"], ask["request_id"]} else None, ask, data)
 
 
 def item_card(st, name, data, now):
@@ -211,11 +239,13 @@ def item_card(st, name, data, now):
     are about that item: one with no open card names its own id, which is no card, so they answer no other one. The
     session's form that waits right now is not a card yet: words to its item go on as they are and answer it. The apps
     quote the item in every reply to it: such a quote is dropped, it says nothing `todo` does not; a quote of anything
-    else stays and bars the answer (named_card)."""
+    else stays and bars the answer (named_card). A client may name the card too: then it is that card."""
     item = data.get("todo")
-    if not isinstance(item, str) or not item or data.get("card") or data.get("for"):
+    if not isinstance(item, str) or not item or data.get("for"):
         return data
     sess, refs = st["sessions"].get(name) or {}, _item_refs(st, name, item)
+    if data.get("card"):
+        return _card_item(st, sess, refs, data, now)
     form = next((r for r in sess.get("pending") or [] if r.get("request_id") in refs), None)
     if form:
         return _unquoted(st, item, form, data)
@@ -228,13 +258,13 @@ def item_card(st, name, data, now):
 def named_card(st, name, data, now):
     """(data, the card the words are aimed at, whether it is gone). The client named a card (/api/send {card}) or a to-do
     item (item_card): an answer to it is valid only for an open card of this session and a message that can be an answer
-    (as for a form: no quote, attachments, action); otherwise card is dropped and does not route words around the
-    mini-hub straight to the executor. If the named card is gone (closed, someone else's), the words are delivered but do
+    (as for a form: no quote, action, attachments other than a recording these words hold); otherwise card is dropped
+    and does not route words around the mini-hub straight to the executor. If the named card is gone (closed, someone else's), the words are delivered but do
     not become an answer to another card or form: he answered the one he saw (a stale client snapshot)."""
     data = item_card(st, name, data, now)
     aimed = data.get("card")
-    if aimed and not data.get("for") and (any(
-            data.get(k) for k in ("quote", "reply_to", "attachments", "redirected", "slash", "action")) or not any(
+    if aimed and not data.get("for") and (bar_files(data) or any(
+            data.get(k) for k in ("quote", "reply_to", "redirected", "slash", "action")) or not any(
             a["id"] == aimed for a in open_asks(st["sessions"].get(name) or {}, now))):
         return {k: v for k, v in data.items() if k != "card"}, aimed, True
     return data, aimed, False

@@ -54,8 +54,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   the card disappeared and the session got your words as its answer. Now such words go to the session as a plain
   message and the card stays open. A reply to an item that stands for the card, or is linked to it, still answers the
   card, also when the session has other cards open, and also when the app quotes the item in the reply, as the phone
-  and desktop apps do (before, any quote left the card open). A quote of another message still answers no card. This
-  concerns clients and modules that send `todo` with
+  and desktop apps do (before, any quote left the card open), and when the reply was spoken and the app attached the
+  recording. A quote of another message, a photo or a file still answers no card. This concerns clients and modules that send `todo` with
   `/api/send`. Plugin API version unchanged (1.49, not released yet). Takes effect after `hub restart` — thanks:
   @visualpharm
 

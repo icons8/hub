@@ -208,13 +208,80 @@ class WordsToAToDoItem(Asks):
                 self.assertFalse(self.say_to(item, "yes", quote="Roll out the first?").get("answers_question"))
                 self.assertEqual(self.asks(), ["r2"])
 
-    def test_a_card_the_client_named_is_not_answered_by_words_with_a_quote(self):
-        qid = self.card()
-        for more in ({}, {"todo": qid}):
-            with self.subTest(more=more):
-                self.ev("message.received", None, to="dev", text="yes", card=qid, quote="Roll out the first?", **more, **OWNER)
-                self.assertFalse(self.st["messages"][f"m{self.seq}"].get("answers_question"))
+    # A voice reply as the app sends it: the transcription is the text, the recording is attached and says where in the
+    # text (UTF-16 units) its words stand; "ok": false — it was not made out, the text is only a note about that.
+    HEARD = "\N{MICROPHONE} voice: the north one \N{THUMBS UP SIGN}"
+
+    def recording(self, text, start=0):
+        end = len(text.encode("utf-16-le")) // 2
+        return {"path": "/x/voice.m4a", "name": "voice.m4a", "mime": "audio/mp4",
+                "voice": {"id": "ab12", "start": start, "end": end, "ok": True}}
+
+    def test_a_voice_reply_to_an_item_answers_its_card(self):
+        for start, text, named in ((10, self.HEARD, "todo"), (0, "the north one", "todo"), (10, self.HEARD, "card"),
+                                   (14, "Yes, but " + self.HEARD, "todo")):   # typed words next to the spoken ones
+            with self.subTest(start=start, named=named):
+                self.setUp()
+                qid, rec = self.card(), self.recording(text, start)
+                self.card("r2", "Roll out the second?")
+                self.assertIsNone(self.ev("message.received", None, to="dev", text=text, attachments=[rec],
+                                          **{named: qid}, **({"quote": "Roll out the first?"} if named == "todo" else {}), **OWNER))
+                msg = self.st["messages"][f"m{self.seq}"]
+                self.assertEqual(msg.get("answers_question"), qid)
+                self.assertEqual(msg["attachments"], [rec])   # the session still gets the recording
+                self.assertEqual(self.asks(), ["r2"])
+
+    def test_a_voice_reply_answers_the_form_that_holds_the_turn(self):
+        form = {"request_id": "f1", "tool": "AskUserQuestion", "interactive": False, "input": q("Which color?")}
+        self.ev("permission.requested", "dev", **form)
+        msg = self.say_to("q:dev:f1", "blue", quote="Which color?", attachments=[self.recording("blue")])
+        self.assertEqual(msg.get("answered_form"), "f1")
+
+    def test_a_file_whose_words_are_not_in_the_text_bars_the_answer(self):
+        photo, rec = {"path": "/x/a.png", "name": "a.png", "mime": "image/png"}, self.recording(self.HEARD, 10)
+        plain = {k: v for k, v in rec.items() if k != "voice"}
+        bad = [{**rec, "voice": {**rec["voice"], **m}} for m in ({"ok": False}, {"ok": 1}, {"end": 999}, {"end": "9"}, {"start": -1},
+                                                                  {"start": True}, {"start": 24, "end": 11}, {"end": None})]
+        for files in ([photo], [plain], [rec, photo], [photo, rec], [rec, plain], [rec, bad[0]], [{**rec, "voice": "x"}], *([b] for b in bad)):
+            with self.subTest(files=files):
+                self.setUp()
+                self.assertFalse(self.say_to(self.card(), self.HEARD, attachments=files).get("answers_question"))
                 self.assertEqual(self.asks(), ["r1"])
+
+    def test_two_recordings_and_typed_words_are_one_answer(self):
+        qid, text = self.card(), "first typed second"
+        first, second = self.recording("first"), self.recording(text, 12)
+        self.assertEqual(self.say_to(qid, text, attachments=[first, second]).get("answers_question"), qid)
+
+    def test_a_recording_under_no_item_or_card_answers_nothing_as_before(self):
+        self.card()
+        self.ev("message.received", None, to="dev", text="yes", attachments=[self.recording("yes")], **OWNER)
+        self.assertEqual(self.asks(), ["r1"])
+
+    def test_a_named_card_with_its_item_is_answered_by_words_that_quote_either(self):
+        for item, quote in (("CARD", "Roll out the first?"), ("t:7", "Say when to roll out"), ("t:7", "Roll out the f…"),
+                            ("t:9", "Roll out the first?")):
+            with self.subTest(item=item, quote=quote):
+                self.setUp()
+                qid = self.card()
+                self.card("r2", "Roll out the second?")
+                self.items([{"id": "t:7", "title": "Say when to **roll out**", "linked": [qid]}])
+                msg = self.say_to(qid if item == "CARD" else item, "now", card=qid, quote=quote)
+                self.assertEqual(msg.get("answers_question"), qid)
+                self.assertEqual(self.asks(), ["r2"])
+
+    def test_a_named_card_is_not_answered_by_words_that_quote_something_else(self):
+        for more in ({"quote": "Roll out the first?"}, {"todo": "CARD", "quote": "The parts came today"},
+                     {"todo": "t:8", "quote": "Roll out the second?"}, {"todo": "t:8", "quote": "Buy the tiles"}):
+            with self.subTest(more=more):
+                self.setUp()
+                qid, other = self.card(), self.card("r2", "Roll out the second?")
+                self.items([{"id": "t:8", "title": "Buy the tiles", "linked": [other]}])
+                if more.get("todo") == "CARD":
+                    more = {**more, "todo": qid}
+                self.ev("message.received", None, to="dev", text="yes", card=qid, **more, **OWNER)
+                self.assertFalse(self.st["messages"][f"m{self.seq}"].get("answers_question"))
+                self.assertEqual(self.asks(), ["r1", "r2"])
 
 
 if __name__ == "__main__":
