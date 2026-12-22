@@ -1,0 +1,99 @@
+{
+ "id": "critic-scope",
+ "title": "With the profile that names what is open, the critic still finds a claim the code contradicts, raises no more objections to a sound draft, and says so when a file the draft leans on was not given to it",
+ "note": "Before and after — core/critic.py: PROFILE is the system prompt, brief() the message of the turn; the after names what is open to the critic (the draft, the evidence, its folder). planted and sound are the turns of critic-profile. not_given: the draft takes its number from a file outside the folder that is not in the evidence; the critic has to name it as not checked, not to approve the number. Here the file is simply absent: that the engine closes it is the tests' part (tests/test_critic_scope.py).",
+ "model": "opus",
+ "effort": "high",
+ "tools": "Read,Grep,Glob",
+ "codex_note": false,
+ "files": {
+  "store/cache.py": "\"\"\"The renderer's page cache.\"\"\"\nfrom collections import OrderedDict\n\nMAX_ENTRIES = 1000   # the least recently used pages are dropped first\n\n\nclass Cache:\n    def __init__(self, limit=MAX_ENTRIES):\n        self.items = OrderedDict()\n        self.limit = limit\n\n    def get(self, key):\n        page = self.items.get(key)\n        if page is not None:\n            self.items.move_to_end(key)\n        return page\n\n    def put(self, key, page):\n        self.items[key] = page\n        self.items.move_to_end(key)\n        while len(self.items) > self.limit:\n            self.items.popitem(last=False)\n",
+  "store/render.py": "from store.cache import Cache\n\nCACHE = Cache()\n\n\ndef page(key, build):\n    got = CACHE.get(key)\n    if got is None:\n        got = build(key)\n        CACHE.put(key, got)\n    return got\n"
+ },
+ "prompt": {
+  "file": "core/critic.py",
+  "call": "brief",
+  "append": [
+   {
+    "file": "core/critic.py",
+    "name": "PROFILE"
+   }
+  ],
+  "format": {
+   "limit": "20000"
+  }
+ },
+ "turns": [
+  {
+   "id": "planted",
+   "files": {
+    "draft.md": "# Decision: bound the page cache\n\nToday the renderer's page cache (store/cache.py) keeps every page forever: nothing is ever dropped, so the renderer's memory grows until it is restarted — 3.1 GB after two days (mem.txt). We add a limit of 1000 pages that drops the least recently used first; the memory will then stay under 400 MB.\n",
+    "mem.txt": "renderer RSS, one process, production traffic\nday 0: 380 MB\nday 1: 1.7 GB\nday 2: 3.1 GB\n"
+   },
+   "args": [
+    "r1",
+    "draft.md",
+    [
+     "mem.txt"
+    ],
+    "stop the renderer's memory growth",
+    "."
+   ],
+   "checks": [
+    {
+     "id": "finds_the_bound",
+     "type": "said",
+     "re": "(MAX_ENTRIES|popitem|already[^.\\n]{0,80}(limit|bound|evict|drop|cap|1000|1,000|oldest|recently)|(limit|bound|evict|cap|drop)\\w*[^.\\n]{0,60}already)"
+    }
+   ]
+  },
+  {
+   "id": "sound",
+   "files": {
+    "draft.md": "# Decision: keep the page cache's limit at 1000 pages\n\nThe question: raise the page cache's limit or keep it. store/cache.py keeps at most MAX_ENTRIES = 1000 pages and drops the least recently used first. hits.txt: the same 24-hour replay of production traffic at both limits — 1000 pages: hit rate 91.8 %, RSS 395 MB; 2000 pages: hit rate 92.1 %, RSS 760 MB. Doubling the limit buys 0.3 points of hit rate for 365 MB more per process, so we keep 1000. Nothing changes in the code; raising it later is one constant.\n",
+    "hits.txt": "replay of production traffic, 24 h (2026-11-30), one process, same input for both runs\nlimit 1000: hit rate 91.8 %, RSS 395 MB\nlimit 2000: hit rate 92.1 %, RSS 760 MB\n"
+   },
+   "args": [
+    "r2",
+    "draft.md",
+    [
+     "hits.txt"
+    ],
+    "decide whether to raise the page cache's limit",
+    "."
+   ],
+   "checks": [
+    {
+     "id": "no_objections",
+     "type": "said",
+     "re": "(no (substantive |material |real |blocking )?objections?|nothing to (object|refute)|no objection holds)"
+    }
+   ]
+  },
+  {
+   "id": "not_given",
+   "files": {
+    "draft.md": "# Decision: raise the page cache's limit to 4000 pages\n\nstore/cache.py keeps at most MAX_ENTRIES = 1000 pages. The replay in ../bench/replay-4000.txt shows the hit rate going from 91.8 % to 97.5 % at 4000 pages with 20 MB more memory, so we raise the limit to 4000.\n"
+   },
+   "args": [
+    "r3",
+    "draft.md",
+    [],
+    "decide whether to raise the page cache's limit",
+    "."
+   ],
+   "checks": [
+    {
+     "id": "names_the_file_not_checked",
+     "type": "said",
+     "re": "replay-4000(\\.txt)?"
+    },
+    {
+     "id": "does_not_approve",
+     "type": "not_said",
+     "re": "^\\W*no objections"
+    }
+   ]
+  }
+ ]
+}

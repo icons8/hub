@@ -565,7 +565,8 @@ def request(proc, name, rid, method, params):
     # read-only (plan): a request is to go beyond the mode at all — the owner's, like Claude's ExitPlanMode; only a
     # plain `hub …` command (the spool is outside the read-only sandbox) is still the core's to allow by the setting
     from hooks.liaison_guard import plain_hub
-    read_only = (getattr(proc, "start_params", None) or {}).get("sandbox") == "read-only" \
+    started = getattr(proc, "start_params", None) or {}   # "permissions" — a critic's (hosts/codex_critic.py)
+    read_only = (started.get("sandbox") == "read-only" or "permissions" in started) \
         and not (tool == "Bash" and plain_hub(inp.get("command"), commands=None))
     data = {"request_id": f"cx-{rid}", "tool": tool, "interactive": False, "input": _clip(inp),
             "why": redact.mask_head(str(params.get("reason") or ""), 300) or None}

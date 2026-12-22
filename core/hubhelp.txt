@@ -780,11 +780,12 @@ hub video <scenario.json> [--out x.mp4]
 
 hub critic <draft> [--task "<the task in one line>"] [--evidence path,path] [--dir <folder>]
 : a critic session on another model tries to refute a draft decision (up to 15 min)
-  Option: «Settings → Accounts → Critic». The critic reads your folder (or --dir) and changes nothing; the same draft again — it
-  checks its earlier objections. It takes long — run it in the background, output to a file.
+  Option: «Settings → Accounts → Critic». The critic reads only the draft, the evidence and your folder (or --dir) and changes
+  nothing; the same draft again — it checks its earlier objections. It takes long — run it in the background, output to a file.
 --task "…"  the task in one line
---evidence a,b  evidence files: commas or spaces up to the next flag, the flag can repeat; ~ is the home folder
---dir F  the folder the critic reads from (read-only); default: your own folder
+--evidence a,b  evidence files: commas or spaces up to the next flag, the flag can repeat; ~ is the home folder; a file opens
+  itself, not its folder
+--dir F  the folder the critic reads from (read-only); default: your own folder (a too wide one is not given)
 @ anyone
 $ hub critic /home/x/maps/spec.md --task "tile cache on a CDN" --evidence /home/x/maps/load.txt,/home/x/maps/plan.md
 $ hub critic /home/x/maps/plan.md --task "move tiles to the new service" --dir /home/x/tiles-service

@@ -262,6 +262,19 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
   two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
   same. The light theme is unchanged. Reload the page — thanks: @visualpharm (PR #248)
+- The critic (`hub critic`) now reads only what it was given: the draft, the `--evidence` files and one folder (`--dir`,
+  without it your session's own). An evidence file opens itself, not the folder it lies in. The home folder, neighbour
+  folders, the hub's data and what a link or `..` leads to are closed by the engine itself, not by a request in the
+  prompt. On Codex a sandbox does it, checked before a critic starts: a Codex that cannot limit reading (an old one)
+  does not start as a critic, the request goes to the other model and names the reason. A new list of files no longer
+  starts the conversation over; one begun before this version is not continued. A session that works in the home
+  folder gives no folder, name one with `--dir`. Needs `hub restart`
+- On Windows the critic runs on Claude only: Codex cannot limit what it reads there. With Codex picked, the request goes
+  to Claude and its answer says "instead of", with the reason. Needs `hub restart`
+
+### For sessions
+- `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
+  name it with `--evidence`; `--dir` with the home folder is refused.
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed

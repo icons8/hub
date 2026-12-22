@@ -26,7 +26,7 @@ from core import execprofile, forms, journal, lessons, ownclaude, profcap
 from core import catalog, coretext, kit, parking, perms, redact
 from core.catalog import MCP_TIMEOUT, user_env
 from core.coretext import T
-from hosts.common import LOST_NOTE, Trees, carry_transcript, existing_cwd, prepare_stream_home, resume_lost, resume_on_disk, write_hook_settings
+from hosts.common import LOST_NOTE, Trees, carry_transcript, prepare_stream_home, resume_lost, resume_on_disk, start_folder, write_hook_settings
 
 NESTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nested")   # the claude wrapper for sessions
 NESTED_SHIM = runpy.run_path(os.path.join(NESTED, "claude"))
@@ -1235,26 +1235,22 @@ class StreamHost(Trees):
                               "--permission-prompt-tool", "stdio",
                               "--permission-mode", mode or self.default_mode, *extra]
 
-    def critic_command(self, name, session_id, resume=False, dirs=(), model=None, effort=None):
+    def critic_command(self, name, session_id, resume=False, model=None, effort=None):
         """A critic's command line (core/critic.py, spec d3173829 §5): the core's profile alone as the prompt, reading only
-        (--tools and dontAsk, plus its guard in its settings), no settings of the user or the project (their hooks would
-        run code), no MCP; the folders of the draft and the evidence outside its own (--add-dir); its model and effort
-        always explicit."""
+        (--tools and dontAsk), no settings of the user or the project (their hooks would run code), no MCP; its model and
+        effort always explicit. No --allowedTools and no --add-dir: they would open every file, or a whole folder for one
+        file — what it may read is allowed call by call by its guard (hooks/critic_guard.py, the list: criticscope)."""
         from core import catalog, critic
-        tools = ",".join(critic.TOOLS)
         cmd = self.claude + ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                              "--include-hook-events", "--replay-user-messages",
                              "--resume" if resume else "--session-id", session_id, "-n", name,
                              "--settings", self.critic_settings(), "--setting-sources", "", "--strict-mcp-config",
-                             "--tools", tools, "--allowedTools", tools,
+                             "--tools", ",".join(critic.TOOLS),
                              "--permission-prompt-tool", "stdio", "--permission-mode", "dontAsk",
                              "--append-system-prompt-file", self.write_prompt(name, critic.profile() + "\n")]
         if self.fresh_prompt:
             cmd += ["--system-prompt-snapshot", "off"]
-        cmd += catalog.model_flags({}, model) + catalog.effort_flags({}, effort or critic.EFFORT, model)
-        for d in dirs:   # last: --add-dir takes every argument after it up to the next flag
-            cmd += ["--add-dir", d]
-        return cmd
+        return cmd + catalog.model_flags({}, model) + catalog.effort_flags({}, effort or critic.EFFORT, model)
 
     def liaison_settings(self):
         """The liaison's settings: the core's hooks plus its guard (hooks/liaison_guard.py), written at its launch."""
@@ -1537,10 +1533,7 @@ class StreamHost(Trees):
         if name in self.procs:
             _close(self.procs.pop(name))  # the previous process died: its channels are no longer needed
         self.end_orphans(name)   # and the servers it left (tree.end_orphans), before the new claude starts its own
-        if cwd and not os.path.isdir(cwd):
-            print(f"streamjson: {name} has no folder {cwd!r} (the work copy removed?) — starting in {existing_cwd(cwd)!r}",
-                 file=sys.stderr, flush=True)
-        cwd = existing_cwd(cwd)  # no folder (or never existed): the repo of its copy or home, do not fail on spawn
+        cwd = start_folder(f"streamjson: {name}", cwd, critic, self.state_dir)
         resume = resume_on_disk(f"streamjson: {name}", cwd, session_id, resume)
         if resume:
             carry_transcript(cwd, session_id)
@@ -1564,8 +1557,10 @@ class StreamHost(Trees):
         if self.ask_login is not None and self.ask_login() and not self.signed_in(env, cwd):
             raise NoLogin(f"Claude Code has no sign-in — {name} starts after the sign-in")
         if critic:   # a critic (core/critic.py): its own short line — reading only; no tools, MCP or modules' flags
-            cmd = self.critic_command(name, session_id, resume=resume, dirs=critic_dirs, model=model, effort=effort)
+            cmd = self.critic_command(name, session_id, resume=resume, model=model, effort=effort)
             cut, flags, deny = None, [], ()
+            from core import criticscope
+            env.update(criticscope.claude_env(cwd, critic_dirs, self.state_dir))   # what it may read, for its guard
         else:
             cmd, flags, deny = self.session_command(name, session_id, resume, mode, agent_file, agents, executor_of,
                                                     cwd, lang, minihub, uncommitted, bus, liaison, spec, spec_boss, lost,

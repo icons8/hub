@@ -230,6 +230,18 @@ def transcript_entry(cwd, session_id, uuid, claude_dir=None):
     return None
 
 
+def start_folder(who, cwd, critic=False, state_dir=None):
+    """The folder a session starts in: existing_cwd, with a word in the log when its own is gone. A critic's — its own or
+    an empty one, never home (core/criticscope.place)."""
+    if critic:
+        from core import criticscope
+        return criticscope.place(cwd, state_dir)
+    if cwd and not os.path.isdir(cwd):
+        print(f"{who} has no folder {cwd!r} (the work copy removed?) — starting in {existing_cwd(cwd)!r}",
+              file=sys.stderr, flush=True)
+    return existing_cwd(cwd)
+
+
 def existing_cwd(cwd):
     """The session folder is gone: don't fail on spawn (a fork, a revive after a fork's auto-retire: the
     working copy and branch are already removed by `hosts/worktree.remove`). A working copy: go up to its repository

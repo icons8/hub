@@ -28,7 +28,8 @@ ZONES = (
                 "core/redact.py", "core/plugrights.py", "core/marketplace.py", "core/marketplaces.py", "core/mpinstall.py",
                 "core/pgpsig.py", "core/fetch.py", "core/wheels.py", "core/claudeinstall.py", "core/ownclaude.py", "core/codexinstall.py", "core/realclaude.py", "core/enginesource.py","core/configwatch.py",
                 "core/specmode.py", "core/hubrun.py", "core/runjobs.py", "core/deputies.py", "core/deputyroute.py", "core/spoken.py",
-                "core/critic.py", "core/criticflow.py",   # a critic reads only: its tools, its refusal of hub commands
+                # a critic reads only, and only what it was given: its tools, its refusal of hub commands, its list
+                "core/critic.py", "core/criticflow.py", "core/criticscope.py", "hosts/codex_critic.py",
                 "core/toolsuggest.py", "modules/web/toolsweb.py",   # what a session gets on its request or the owner's press
                 "core/linkadd.py", "modules/web/linkweb.py",   # a plugin by a GitHub link: what is installed and given
                 "platforms/runwrap.py", "modules/secrets/", "modules/web/secretsweb.py", "core/secretpin.py",

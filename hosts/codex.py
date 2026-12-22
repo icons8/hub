@@ -67,8 +67,8 @@ import uuid
 
 import platforms
 from core import codexcli, codexthreads, enginesource, i18n, perms
-from hosts import (codex_cmds, codex_defaults, codex_items, codex_liaison, codex_life, codex_limits, codex_mcp,
-                   codex_rules, codex_set)
+from hosts import (codex_cmds, codex_critic, codex_defaults, codex_items, codex_liaison, codex_life, codex_limits,
+                   codex_mcp, codex_rules, codex_set)
 from hosts.codex_items import TOOL_NAMES, answer as _answer, tool as _tool, tool_result as _tool_result  # noqa: F401
 from hosts.codex_set import CONFIG, KEEP_TABLES, write_config  # noqa: F401 — their place is codex_set
 from hosts.common import existing_cwd
@@ -97,7 +97,7 @@ RESUME_AGAIN = "codex.resume_again"   # thread/resume once more: the previous pr
 WRITER_WAIT, WRITER_TRIES = 2.0, 15   # s between tries, how many: release waits for the exit, this is the margin
 RETRIES = 3   # turn/start|steer refused with the same input — a race (the turn just started or ended), not more
 UNSUPPORTED_MCP = codex_mcp.UNSUPPORTED
-SEAMS = (codex_limits, codex_cmds, codex_mcp, codex_items, codex_life, codex_rules, codex_liaison)
+SEAMS = (codex_critic, codex_limits, codex_cmds, codex_mcp, codex_items, codex_life, codex_rules, codex_liaison)
 
 
 def seams(name):
@@ -464,10 +464,9 @@ class CodexHost(StreamHost):
     def spawn(self, name, session_id, resume=False, cwd=None, mode=None, tools=(), project="all", kind="work",
               profile=None, about=None, agents=(), effort=None, model=None, executor_of=None, lang=None,
               minihub=False, uncommitted=None, bus=None, ui_lang=None, liaison=False, account=None, home=None,
-              hub_account=None, spec=None, spec_boss=False, critic=False, thread_map_late=False, compact_main=None, **_):
+              hub_account=None, spec=None, spec_boss=False, critic=False, critic_dirs=(), thread_map_late=False,
+              compact_main=None, **_):
         codex_liaison.check(liaison, name=name, kind=kind)
-        if critic:   # a critic (core/critic.py) reads only: Codex's read-only sandbox, never asking, its own profile
-            mode = "dontAsk"
         if self.alive(name):
             return "already running"
         if name in self.procs:
@@ -475,6 +474,8 @@ class CodexHost(StreamHost):
         self.end_orphans(name)   # tree.end_orphans: what its previous process left (StreamHost.spawn)
         # before any process of its own: it may refuse (OSError)
         thread = self._resume_thread(name, session_id, late=thread_map_late) if resume else None
+        if critic:   # a critic (core/critic.py) reads only what it was given, never asking (hosts/codex_critic.py)
+            cwd, mode = codex_critic.folder(cwd, self.state_dir, self.codex), "dontAsk"
         cwd = existing_cwd(cwd)
         agent_file = self.agent_file(profile, name, about, ui_lang) if profile else None
         where, account = self.folder(name, account, home, hub_account)   # the Codex account pool: its CODEX_HOME
@@ -503,6 +504,7 @@ class CodexHost(StreamHost):
                                                  self.compact_limit_of(name, compact_main))
         err = open(os.path.join(self.logs, f"{name}.stderr.log"), "a")
         # session files in projects get the user's umask, not the hub's closed one (core/perms.py)
+        cmd = codex_critic.launch(cmd) if critic else cmd
         popen = subprocess.Popen(platforms.current.below_hub(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=err, text=True, encoding="utf-8", bufsize=1, cwd=cwd, env=env,
                                  umask=perms.user_umask(),
@@ -532,8 +534,8 @@ class CodexHost(StreamHost):
                   "developerInstructions": text, **({"model": proc.model} if proc.model else {}),
                   **({"config": config} if config else {})}
         params = codex_liaison.thread(codex_rules.thread(params, **session), **session)
-        if critic:   # no web search and no MCP servers of the hub's config: the draft goes nowhere but to the model
-            params["config"] = {**(params.get("config") or {}), "web_search": "disabled", "mcp_servers": {}}
+        if critic:
+            params = codex_critic.thread(params, critic_dirs, self.state_dir, self.codex)
         proc.start_params = params
         if thread:
             # excludeTurns: without it the answer is the whole conversation as thread.turns — one line of the rollout's

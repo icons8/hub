@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import platforms
 from core import critic, criticflow, criticroute, reducer
 from tests.fakes import lang  # noqa: F401 — the tests' language
 
@@ -144,6 +145,8 @@ class Flow(unittest.TestCase):
         self.st, self.seq, self.actions, self.ts = reducer.empty(), 0, [], 1000.0
         self.cfg = {"critic": {"enabled": True}, "engines": {"default": "claude", "allowed": list(BOTH)}}
         self.unready = {}
+        self.state_dir = tempfile.mkdtemp(prefix="critic-flow-")
+        self.addCleanup(platforms.current.rmtree, self.state_dir)
         self.ev("engines.set", None, main="claude", allowed=list(BOTH), **CORE)
         self.ev("session.requested", "hub", cwd="/home/x/hub", session_id="s-hub", kind="hub", **OWNER)
         self.ev("session.requested", "maps", cwd="/home/x/maps", session_id="s-maps", **OWNER)
@@ -166,7 +169,8 @@ class Flow(unittest.TestCase):
         for a in acts:
             if a.get("do") == "critic_route":
                 criticroute.route(self.st, self.cfg, BOTH, None, lambda e: self.unready.get(e),
-                                  lambda t, e, d: self.ev(t, e, **d), a["id"], a.get("spare"), a.get("why"))
+                                  lambda t, e, d: self.ev(t, e, **d), a["id"], a.get("spare"), a.get("why"),
+                                  state_dir=self.state_dir)
             elif a.get("do") == "critic_done":
                 criticroute.done(lambda t, e, d: self.ev(t, e, **d), a)
 
@@ -380,29 +384,26 @@ class Flow(unittest.TestCase):
         self.ev("turn.result", "critic-maps", text="1. objection", is_error=False)
         self.assertEqual(self.req("c2")["state"], "answered")
 
-    def test_a_later_round_with_fewer_folders_keeps_the_conversation(self):
-        """(review, round 3) Round 2 with evidence in fewer folders does not shrink the critic's folders (that would
-        restart it), so round 3 with them all again is still the same conversation."""
-        a, b = tempfile.mkdtemp(), tempfile.mkdtemp()
-        ea, eb = os.path.join(a, "e.txt"), os.path.join(b, "e.txt")
+    def test_a_later_round_with_less_evidence_keeps_the_conversation_and_opens_only_its_own(self):
+        """Round 2 with less evidence is the same conversation, but what is open is this round's own list: the file left
+        out is closed again; round 3 with them all is still the same conversation."""
+        d = os.path.realpath(tempfile.mkdtemp(dir=self.state_dir))
+        ea, eb = os.path.join(d, "a.txt"), os.path.join(d, "b.txt")
         for p in (ea, eb):
             open(p, "w").close()
+
+        def dirs():
+            return self.st["sessions"]["critic-maps"]["critic_dirs"]
         self.ask(evidence=[ea, eb])
-        first, dirs = self.st["sessions"]["critic-maps"]["session_id"], self.st["sessions"]["critic-maps"]["critic_dirs"]
-        self.assertTrue({a, b} <= set(dirs))
+        first = self.st["sessions"]["critic-maps"]["session_id"]
+        self.assertEqual(sorted(dirs()), sorted([os.path.realpath(self.draft), ea, eb]))
         self.answer()
         self.ask("c2", evidence=[ea])
-        self.assertEqual(self.st["sessions"]["critic-maps"]["critic_dirs"], dirs)
+        self.assertEqual(sorted(dirs()), sorted([os.path.realpath(self.draft), ea]))
         self.answer()
         self.ask("c3", evidence=[ea, eb])
         self.assertEqual((self.st["sessions"]["critic-maps"]["session_id"], self.req("c3")["round"]), (first, 3))
-        # (review, round 4) a folder removed since leaves the critic's: its next start would name a folder not there
-        self.answer()
-        os.remove(eb)
-        os.rmdir(b)
-        self.ask("c4", evidence=[ea])
-        self.assertNotIn(b, self.st["sessions"]["critic-maps"]["critic_dirs"])
-        self.assertIn(a, self.st["sessions"]["critic-maps"]["critic_dirs"])
+        self.assertIn(eb, dirs())
 
     def test_a_deadline_past_the_cores_is_the_cores(self):
         """(review, round 3) A fact put past the command with a far deadline does not keep its asker busy for ever."""

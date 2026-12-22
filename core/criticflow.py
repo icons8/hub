@@ -135,6 +135,8 @@ def _requested(st, ev, data, actions):
                          "evidence": list(data.get("evidence") or []), "task": data.get("task"),
                          # --dir, or the asking session's own folder (spec §6)
                          "folder": data.get("folder") or (st["sessions"].get(by) or {}).get("cwd"), "ts": ev["ts"],
+                         # named by --dir (a session's command puts a folder only then); else it is only the default
+                         "dir": bool(data.get("folder")) and (bool(data.get("dir")) or data.get("channel") == "session"),
                          # the command's own deadline, never past the core's (a fact put past the command)
                          "deadline": min(float(data.get("deadline") or ev["ts"] + critic.TIMEOUT),
                                          ev["ts"] + critic.TIMEOUT + critic.ACCEPT), "state": "requested"}
@@ -150,13 +152,15 @@ def _routed(st, ev, data, req, actions, ctx):
     sess = st["sessions"].get(name)
     if not sess or not sess.get("critic"):
         raise Rejected(f"{name} is not a critic session")
-    was = (sess.get("model"), sess.get("effort"), sess.get("session_id"), sess.get("critic_dirs"))
+    def launch():
+        return [sess.get(k) for k in ("model", "effort", "session_id", "cwd")] + [list(sess.get("critic_dirs") or [])]
+    was = launch()
     sess.update(model=data["model"], effort=data.get("effort") or critic.EFFORT, engine=data["engine"],
-                critic_dirs=list(data.get("dirs") or []), critic_key=data.get("key"), cwd=req["folder"],
-                raised_by=req["by"])
+                critic_dirs=list(data.get("dirs") or []), critic_key=data.get("key"),
+                cwd=data.get("folder") or req["folder"], raised_by=req["by"])
     if data.get("session_id") and data["session_id"] != sess.get("session_id"):
         sess["session_id"], sess["has_history"] = data["session_id"], False   # a new conversation (spec §7)
-    if (sess.get("model"), sess.get("effort"), sess.get("session_id"), sess.get("critic_dirs")) != was:
+    if launch() != was:
         reducer._respawn(sess)   # a live process takes the new model, folders or conversation at its next start
     req.update(state="running", session=name, model=data["model"], effort=sess["effort"], engine=data["engine"],
                round=int(data.get("round") or 1), spare=bool(data.get("spare")))
@@ -165,8 +169,10 @@ def _routed(st, ev, data, req, actions, ctx):
     if data.get("instead"):
         req["instead"] = data["instead"]
     req["brief"] = mid = f"m{ev['seq']}k"
-    ctx["new_message"](st, mid, name, critic.brief(req["id"], req["draft"], req["evidence"], req.get("task"),
-                                                   req["folder"], req["round"]),
+    # the paths as the critic may open them (core/criticscope.request), not as the command wrote them
+    ctx["new_message"](st, mid, name, critic.brief(req["id"], data.get("draft") or req["draft"],
+                                                   data.get("evidence") or req["evidence"], req.get("task"),
+                                                   sess["cwd"], req["round"], empty=bool(data.get("empty"))),
                        ev["ts"], origin=forms.ORIGIN_CORE)
 
 

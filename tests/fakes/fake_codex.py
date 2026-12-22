@@ -79,6 +79,13 @@ def experimental(method, params):
     return None
 
 
+def profile_of(params):
+    """The permission profile a thread stands under, named in the answer like the real 0.162.1; FAKE_NO_PROFILE — a codex
+    that does not know profiles and says nothing."""
+    name = params.get("permissions")
+    return {"activePermissionProfile": {"id": name}} if name and not os.environ.get("FAKE_NO_PROFILE") else {}
+
+
 def _snake(event):
     return re.sub(r"(?<!^)([A-Z])", r"_\1", event).lower()
 
@@ -246,7 +253,7 @@ class Fake:
             self.out({"id": rid, "result": {"thread": self.thread_obj(params), "model": params.get("model") or "gpt-x",
                                             "cwd": params.get("cwd"), "approvalPolicy": params.get("approvalPolicy"),
                                             "sandbox": {"type": "dangerFullAccess"}, "modelProvider": "openai",
-                                            "approvalsReviewer": "user"}})
+                                            "approvalsReviewer": "user", **profile_of(params)}})
             self.note("thread/started", thread=self.thread_obj(params))
         elif method == "thread/resume":
             path = os.path.join(THREADS, str(params.get("threadId")) + ".json")
@@ -282,7 +289,7 @@ class Fake:
             self.out({"id": rid, "result": {"thread": thread, "model": params.get("model") or "gpt-x",
                                             "cwd": params.get("cwd"), "approvalPolicy": params.get("approvalPolicy"),
                                             "sandbox": {"type": "dangerFullAccess"}, "modelProvider": "openai",
-                                            "approvalsReviewer": "user"}})
+                                            "approvalsReviewer": "user", **profile_of(params)}})
         elif method == "turn/start":
             if self.turn:
                 self.out({"id": rid, "error": {"code": -32600, "message": "turn already in progress"}})

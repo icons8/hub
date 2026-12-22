@@ -165,7 +165,7 @@
   "core/critic.py::main": [23, 55],
   "core/critic.py::parse": [16, 26],
   "core/criticflow.py::on_result": [18, 23],
-  "core/criticroute.py::route": [34, 43],
+  "core/criticroute.py::route": [29, 43],
   "core/daemon.py::Hub.__init__": [17, 102],
   "core/daemon.py::Hub.admit_pass": [34, 50],
   "core/daemon.py::Hub.budget_mode_of": [28, 34],

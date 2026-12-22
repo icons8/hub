@@ -1979,7 +1979,8 @@ class Core(unittest.TestCase):
             while seen < len(self.actions):
                 a, seen = self.actions[seen], seen + 1
                 if a.get("do") == "critic_route":
-                    criticroute.route(self.st, cfg, both, None, lambda e: None, fact, a["id"], a.get("spare"), a.get("why"))
+                    criticroute.route(self.st, cfg, both, None, lambda e: None, fact, a["id"], a.get("spare"), a.get("why"),
+                                      state_dir=os.path.dirname(draft))
                 elif a.get("do") == "critic_done":
                     criticroute.done(fact, a)
 

@@ -83,27 +83,20 @@ class Model(unittest.TestCase):
         self.assertNotEqual(long1, long2)
         self.assertTrue(critic.is_critic(long1))
 
-    def test_the_folders_outside_its_own(self):
-        root = tempfile.mkdtemp()
-        own, other = os.path.join(root, "maps"), os.path.join(root, "tiles")
-        for d in (own, other):
-            os.makedirs(d)
-        got = critic.folders(own, os.path.join(own, "spec.md"), [os.path.join(other, "load.txt"), other])
-        self.assertEqual(got, [other])
-
 
 class ClaudeCritic(unittest.TestCase):
     def setUp(self):
         self.host = StreamHost(tempfile.mkdtemp(prefix="critic-"), claude=("claude",))
 
     def test_its_command_line_reads_only(self):
-        cmd = self.host.critic_command("critic-maps", "s-1", dirs=["/home/x/tiles"], model="opus", effort="max")
+        cmd = self.host.critic_command("critic-maps", "s-1", model="opus", effort="max")
         line = " ".join(cmd)
-        for part in ("--permission-mode dontAsk", "--tools Read,Grep,Glob", "--allowedTools Read,Grep,Glob",
-                     "--strict-mcp-config", "--model opus", "--effort max", "--session-id s-1"):
+        for part in ("--permission-mode dontAsk", "--tools Read,Grep,Glob", "--strict-mcp-config",
+                     "--model opus", "--effort max", "--session-id s-1"):
             self.assertIn(part, line)
         self.assertEqual(cmd[cmd.index("--setting-sources") + 1], "")   # no user or project settings: their hooks are code
-        self.assertEqual(cmd[-2:], ["--add-dir", "/home/x/tiles"])      # last: it takes every word after it
+        for grant in ("--add-dir", "--allowedTools"):   # they would open more than the list: only its guard allows a read
+            self.assertNotIn(grant, cmd)
         self.assertNotIn("--mcp-config", cmd)
         self.assertNotIn("bypassPermissions", line)
         settings = cmd[cmd.index("--settings") + 1]
@@ -135,8 +128,10 @@ class ClaudeCritic(unittest.TestCase):
         self.assertIn("critic_guard.py", json.dumps(first))
 
     def test_the_guard_lets_only_reading_through(self):
-        for tool in ("Read", "Grep", "Glob"):
-            self.assertIsNone(critic_guard.reason(tool, {}))
+        own = os.path.realpath(tempfile.mkdtemp())
+        for tool, inp in (("Read", {"file_path": os.path.join(own, "a.txt")}), ("Grep", {"pattern": "x"}),
+                          ("Glob", {"pattern": "**/*.py"})):
+            self.assertIsNone(critic_guard.reason(tool, inp, own, [own]))
         for tool in ("Bash", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "AskUserQuestion", "Agent",
                      "mcp__x__y", "Skill"):
             self.assertEqual(critic_guard.reason(tool, {}), critic_guard.WHY, tool)
@@ -206,7 +201,7 @@ class CodexCritic(unittest.TestCase):
             facts = []
             criticroute.route(st, {"critic": {"enabled": True}}, ("claude", "codex"), LISTED,
                               lambda engine: daemon.Hub.critic_unready(hub, engine),
-                              lambda kind, entity, data: facts.append((kind, data)), "r1")
+                              lambda kind, entity, data: facts.append((kind, data)), "r1", state_dir=state_dir)
             self.assertIn("critic-maps", criticflow.requests(st)["r1"]["session"])
         routed = [d for k, d in facts if k == "critic.routed"]
         self.assertEqual([(d["engine"], d["model"]) for d in routed], [("claude", "opus")], facts)
