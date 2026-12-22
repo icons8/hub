@@ -54,6 +54,13 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
   two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
   same. The light theme is unchanged. Reload the page — thanks: @visualpharm (PR #248)
+- A script's `hub send` no longer answers your cards. A message sent from outside a session with no terminal at all
+  (launchd, systemd, cron, a script another program starts) was taken for your typed words: a daily report written this
+  way to a session with an open question closed the question as answered by you. Such a message is still delivered as
+  yours, but it answers no card or form, and neither does the hub passing it on to a session. Typed in a terminal,
+  `hub send` answers a card as before. `ssh <host> hub send …` has no terminal either: use `ssh -t`, or `hub answer`,
+  which answers a card from a script too. `HUB_SCHEDULE_JOB=<name>` still makes a script's message not yours at all.
+  Takes effect once the hub is updated and restarted (`hub restart`)
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
@@ -107,12 +114,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   Takes effect after `hub restart` — thanks: @visualpharm (PR #239)
 
 ## 2026-12-19
-- A script's `hub send` no longer answers your cards. A message sent from outside a session with no terminal at all
-  (launchd, systemd, cron, a script another program starts) was taken for your typed words: a daily report written this
-  way to a session with an open question closed the question as answered by you. Such a message is still delivered as
-  yours, but it answers no card or form and does not clear the session's "waits for you" mark. Typed in a terminal,
-  `hub send` answers a card as before; to answer one from a script, use `hub answer`. `HUB_SCHEDULE_JOB=<name>` still
-  makes a script's message not yours at all. Takes effect once the hub is updated and restarted (`hub restart`)
 - A few short messages no longer switch a hub's language to English for sessions started after them. Before, a message
   typed with the English layout on, a short message with a hyphenated name, or an image marker like `[Image #1]` could
   count as English. Three of those in a row changed the language, and new sessions kept "The owner's language is English"
