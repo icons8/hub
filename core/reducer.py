@@ -5265,16 +5265,15 @@ def _answered(sess, ev, data, behavior=None, *, ask=None, why=None, deputy=None)
     owner's x, withdrawn - by the session that asked, the hub or the owner), the card's id (id: qN; none for a permission
     form), when (ts), by whom (by: "owner" or the name of the session or the hub) and, for a withdrawal, the words it came
     with (why). A card closed on a deputy's answer (`hub decided --card`) names the deputy (deputy); a card the core
-    put up itself, not a session's form (hubbus), is marked core. A withdrawn card has no reply to repeat: no sig and no client_id, a reader that matches a repeat by them
-    never takes it for an answer. The last ANSWERED_KEEP are kept."""
+    put up itself, not a session's form (hubbus), is marked core. A withdrawn card has no reply to repeat: no
+    sig and no client_id, a reader that matches a repeat by them never takes it for an answer. The last ANSWERED_KEEP are kept."""
     how = {"question.withdrawn": "withdrawn", "question.dismissed": "dismissed"}.get(ev["type"], "answered")
     by = "owner" if tools.from_owner(data) else data.get("sender") if isinstance(data.get("sender"), str) else None
     rec = {"request_id": data.get("request_id") or (ask or {}).get("request_id"), "seq": ev["seq"],
            "sig": None if how == "withdrawn" else owner.answer_sig(behavior or data.get("behavior"), data.get("answers")),
            "how": how, "id": (ask or {}).get("id"), "ts": ev["ts"], "by": by,
            "why": str(why).strip()[:ANSWERED_WHY] or None if why and how == "withdrawn" else None,
-           **({"deputy": str(deputy)} if deputy and how == "withdrawn" else {}),
-           **({"core": True} if (ask or {}).get("hubbus") else {})}
+           **owner.closed_marks(ask, deputy if how == "withdrawn" else None)}
     if isinstance(data.get("client_id"), str) and how != "withdrawn":
         rec["client_id"] = data["client_id"]
     box = [r for r in sess.get("answered") or [] if r["request_id"] != rec["request_id"]]

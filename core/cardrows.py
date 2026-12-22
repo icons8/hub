@@ -20,23 +20,39 @@ def _answer(st, ev, base, name, data):
                     "channel": "hub" if hub else data.get("channel") or ev.get("src")})]
 
 
+def _gone_text(qid, how, by, why):
+    """The row in words, for a reader that does not know the kind (an open page of an earlier version, hub show)."""
+    if how == "dismissed":
+        text = i18n.t("core.views.card_dismissed", id=qid)
+    elif by == "owner":
+        text = i18n.t("core.views.card_withdrawn_owner", id=qid)
+    else:
+        text = i18n.t("core.views.card_withdrawn", id=qid, by=by)
+    return text + (f": {why}" if why else "")
+
+
+def _closing(st, name, seq):
+    """The closing record the fold just kept (reducer._answered): the card's request and id; {} — none."""
+    sess = st["sessions"].get(name) or {}
+    return next((r for r in sess.get("answered") or [] if r.get("seq") == seq), {})
+
+
+def _by(data):
+    if tools.from_owner(data):
+        return "owner"
+    return data.get("sender") if isinstance(data.get("sender"), str) else None
+
+
 def _gone(st, ev, base, name, data):
-    if not name:
-        return []
-    # the closing record the fold just kept (reducer._answered) has the card's request and id; with none, what the fact names
-    rec = next((r for r in (st["sessions"].get(name) or {}).get("answered") or [] if r.get("seq") == ev["seq"]), {})
-    if rec.get("core"):
+    rec = _closing(st, name, ev["seq"]) if name else {}
+    if not name or rec.get("core"):
         return []   # a card the core put up itself (no permission.requested): the timeline has no ask row it would end
     how = "withdrawn" if ev["type"] == "question.withdrawn" else "dismissed"
     why = str(data.get("why") or "").strip()[:reducer.ANSWERED_WHY] if how == "withdrawn" else ""
-    by = "owner" if tools.from_owner(data) else data.get("sender") if isinstance(data.get("sender"), str) else None
+    by = _by(data)
     qid = rec.get("id") or data.get("id")
-    # text — the same in words, for a reader that does not know the kind (an open page of an earlier version, hub show)
-    text = (i18n.t("core.views.card_dismissed", id=qid) if how == "dismissed"
-            else i18n.t("core.views.card_withdrawn_owner", id=qid) if by == "owner"
-            else i18n.t("core.views.card_withdrawn", id=qid, by=by)) + (f": {why}" if why else "")
-    return [(name, {**base, "kind": "gone", "request_id": rec.get("request_id") or data.get("request_id"),
-                    "id": qid, "how": how, "why": why or None, "by": by, "text": text})]
+    return [(name, {**base, "kind": "gone", "request_id": rec.get("request_id") or data.get("request_id"), "id": qid,
+                    "how": how, "why": why or None, "by": by, "text": _gone_text(qid, how, by, why)})]
 
 
 ROWS = {"permission.requested": _ask, "permission.answered": _answer, "question.withdrawn": _gone,

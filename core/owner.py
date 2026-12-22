@@ -197,6 +197,15 @@ def answer_sig(behavior, answers=None):
     return hashlib.sha1(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
 
 
+def closed_marks(ask, deputy=None):
+    """The marks of a closed card's record (core/reducer._answered) that most cards have none of: the deputy whose answer
+    closed it, and core — the core put the card up itself (hubbus), no session asked."""
+    marks = {"deputy": str(deputy)} if deputy else {}
+    if (ask or {}).get("hubbus"):
+        marks["core"] = True
+    return marks
+
+
 def question_head(req, limit=120):
     """The question's text for a message, cut to limit; the core's own words in it keep their marks when not cut."""
     q = question_text(req)
