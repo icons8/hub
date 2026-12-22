@@ -1449,14 +1449,13 @@ class Hub:
         if hasattr(self.host, "keep"):
             if getattr(self.host, "tree_kept", None) is None:   # one list for both halves of a MuxHost, before any thread
                 self.host.tree_kept, self.host.kept_told = [], set()
-            tree = self.config.get("tree")
-            keep = tree.get("keep") if isinstance(tree, dict) else None
+            tree = tree if isinstance(tree := self.config.get("tree"), dict) else {}
+            keep = tree.get("keep")
             self.host.keep = tuple(k.strip() for k in keep if isinstance(k, str) and k.strip()) \
                 if isinstance(keep, list) else ()
             # hub.json -> tree.end_orphans, tree.own_job: only `true` turns one on (a string, a number, null — off, as
             # without the key)
-            self.host.orphans, self.host.own_jobs = (isinstance(tree, dict) and tree.get(k) is True
-                                                     for k in ("end_orphans", "own_job"))
+            self.host.orphans, self.host.own_jobs = (tree.get(k) is True for k in ("end_orphans", "own_job"))
 
     def sweep_orphans(self):
         """hubd start, after reap: what the claudes of the previous life left behind (tree.end_orphans)."""
