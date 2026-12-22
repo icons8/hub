@@ -417,9 +417,7 @@ def below_hub(cmd, cwd=None, platform=sys.platform):
     return list(cmd)
 
 
-def own_job(cmd, on, platform=sys.platform):
-    """The command of a session, unchanged: a launchd job of its own is for macOS."""
-    return list(cmd)
+own_job = below_hub   # (cmd, on): the command of a session, unchanged: a launchd job of its own is for macOS
 
 
 def give_way():
