@@ -20,6 +20,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 - `hub task run critic-…` is refused at once: these names belong to the critics. Before, the request was taken, waited
   in the queue and failed at its start, saying the name was taken by another session. Needs `hub restart` — thanks:
   @visualpharm (PR #254)
+- Files: a link in an html report that opens a new tab opens it as an ordinary tab. Before, the tab stayed in the report's
+  sandbox: the site in it could not sign in, load its modules or keep its data, and looked broken. A tab opened earlier
+  stays as it was; open the link again. Reload the Files page once; no restart
 
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and

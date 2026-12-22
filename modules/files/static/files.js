@@ -17,7 +17,8 @@ const VIEWS = { html: [["page", t("files.view_page")], ["src", t("files.view_cod
   md: [["page", t("files.view_render")], ["src", t("files.view_source")]] };
 const kindOf = (rel) => (HTML.test(rel) ? "html" : MD.test(rel) ? "md" : null);
 // sandbox without "same origin": page scripts run with an opaque origin and cannot reach the API or storage of "Files"
-const SANDBOX = "allow-scripts allow-popups allow-forms";
+// a tab opened from the page leaves the sandbox (as RENDER_CSP lets it): inheriting it breaks the site the link leads to
+const SANDBOX = "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms";
 const HEIC = /\.hei[cf]$/i;  // iPhone photos: Chrome does not render them, so the server serves a jpeg copy (?as=jpeg)
 const KIND_ICON = { image: "image", video: "video", audio: "audio", pdf: "pdf" };
 const enc = encodeURIComponent;

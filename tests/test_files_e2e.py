@@ -387,6 +387,36 @@ class FilesInChrome(unittest.TestCase):
         self.assertEqual(loaded.get("/render/demo/img/c.png"), (200, "cross-site"), seen)
         self.assertFalse([x for x in seen if x[1] == 403], seen)   # nobody was refused
 
+    def test_a_link_of_a_report_opens_a_site_in_an_ordinary_tab(self):
+        """A link with target="_blank" in an html report: the tab it opens is not in the report's sandbox. A tab that inherits it
+        has an opaque origin ("null"), and the site's modules, sign-in and storage do not work there."""
+        import http.server
+        origins, came = [], threading.Event()
+
+        class Site(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path.startswith("/origin?"):
+                    origins.append(self.path.partition("?")[2])
+                    came.set()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.end_headers()
+                self.wfile.write(b"<script>new Image().src = '/origin?' + self.origin</script>")
+
+            def log_message(self, *args):
+                pass
+        site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+        self.addCleanup(site.server_close)
+        self.addCleanup(site.shutdown)
+        threading.Thread(target=site.serve_forever, daemon=True).start()
+        address = f"http://127.0.0.1:{site.server_address[1]}"
+        with open(os.path.join(self.root, "docs", "links.html"), "w") as f:   # the link fills the report: a click anywhere is on it
+            f.write(f'<a target="_blank" href="{address}/" style="position: fixed; inset: 0">site</a>')
+        self.page({"go": self.url("docs/links.html")}, {"until": "!!document.querySelector('#view iframe')", "ms": 8000},
+                  {"sleep": 500}, {"drag": "#view iframe", "to": "#view iframe"})
+        self.assertTrue(came.wait(CDP_WAIT), "the link opened no tab")
+        self.assertEqual(origins, [address])
+
     def test_table_with_a_long_unbroken_string_still_fits_its_columns(self):
         """A long string without spaces in a cell wraps instead of inflating the column: the second column does not run off the edge."""
         with open(os.path.join(self.root, "docs", "hosts.md"), "w") as f:

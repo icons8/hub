@@ -134,7 +134,7 @@ class FilesTest(unittest.TestCase):
         js = js.decode()
         self.assertIn('"iframe"', js)
         self.assertIn("/render/", js)
-        self.assertIn('"allow-scripts allow-popups allow-forms"', js)
+        self.assertIn('"allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms"', js)
         self.assertNotIn("allow-same-origin", js)
         # labels come from the catalog (i18n/)
         from core import i18n
