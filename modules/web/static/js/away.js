@@ -104,9 +104,10 @@ function build() {
   setMax();
   const bad = el("p", "error-text away-bad");   // "more than 30 days" sits under the row it is about, not at the end of the form
   bad.setAttribute("role", "alert");
-  const clearBad = () => { bad.textContent = ""; other.removeAttribute("aria-invalid"); };
+  const max = el("p", "hint", t("web.away.max"));   // the same limit as the refusal above it, so it waits while the refusal is shown
+  const clearBad = () => { bad.textContent = ""; other.removeAttribute("aria-invalid"); max.hidden = false; };
   otherLab.append(otherRadio, el("span", null, t("web.away.t_other")), other, unit);
-  term.append(otherLab, bad, el("p", "hint", t("web.away.max")));
+  term.append(otherLab, bad, max);
   const shown = other.value, shownUnit = unit.value;   // the term is untouched while "Other" still holds what the panel put there
   other.addEventListener("input", () => { otherRadio.checked = true; clearBad(); });
   unit.addEventListener("change", () => { otherRadio.checked = true; setMax(); clearBad(); });
@@ -194,7 +195,7 @@ function build() {
       const n = Number(String(other.value).replace(",", "."));
       hours = n * perUnit(unit.value);
       if (!(hours > 0 && hours <= MAX_HOURS)) {
-        bad.textContent = hours > MAX_HOURS ? t("web.away.too_long") : t("web.away.bad_number");
+        bad.textContent = hours > MAX_HOURS ? t("web.away.too_long") : t("web.away.bad_number"); max.hidden = true;
         other.setAttribute("aria-invalid", "true");
         other.focus();
         return;

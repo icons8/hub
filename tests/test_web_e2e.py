@@ -6407,7 +6407,8 @@ class PageInChrome(test_web.WebTest):
                  "return {open: d.open, value: i.value, label: i.getAttribute('aria-label'), invalid: i.getAttribute('aria-invalid'), unit: s.value, "
                  "units: [...s.options].map((o) => o.textContent), unitLabel: s.getAttribute('aria-label'), "
                  "error: d.querySelector('.away-bad').textContent, placeholder: i.placeholder, "
-                 "next: d.querySelector('.away-bad').nextElementSibling.className, other: d.querySelector('input[value=other]').checked}; })()")
+                 "next: d.querySelector('.away-bad').nextElementSibling.className, "
+                 "hint: getComputedStyle(d.querySelector('.away-bad').nextElementSibling).display !== 'none', other: d.querySelector('input[value=other]').checked}; })()")
 
     def away_panel(self, *steps):
         """The panel opened from the ☰ menu on the page, then the steps; -> the results of the steps"""
@@ -6438,7 +6439,9 @@ class PageInChrome(test_web.WebTest):
         refused = got[1]["eval"]
         self.assertTrue(refused["open"])
         self.assertEqual((refused["error"], refused["invalid"]), ("Up to 30 days. For longer, pick Until I'm back", "true"))
+        self.assertFalse(refused["hint"])                                       # the hint repeats the limit: it waits while the refusal is shown
         self.assertEqual(got[3]["eval"]["error"], "")                           # the unit changed: the old refusal is gone
+        self.assertTrue(got[3]["eval"]["hint"])                                 # ... and the hint is back
         (ev,) = [e["data"] for e in self.journal_events() if e["type"] == "owner.away"]   # only the second try went out
         self.assertEqual(ev.get("hours"), 31)
 
