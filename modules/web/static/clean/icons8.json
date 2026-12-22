@@ -80,6 +80,14 @@
         "id": "VKrv4hKyreHf",
         "commonName": "undo"
       },
+      "visible": {
+        "id": "RzBtKwnyPvYk",
+        "commonName": "visible"
+      },
+      "invisible": {
+        "id": "RrgfwdiG0Irx",
+        "commonName": "invisible"
+      },
       "react": {
         "id": "yTE6bJv3ee2S",
         "commonName": "happy"

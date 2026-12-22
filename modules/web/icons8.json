@@ -62,6 +62,14 @@
         "id": "86206",
         "commonName": "copy"
       },
+      "visible": {
+        "id": "85028",
+        "commonName": "visible"
+      },
+      "invisible": {
+        "id": "96151",
+        "commonName": "invisible"
+      },
       "reply": {
         "id": "99470",
         "commonName": "reply-arrow"

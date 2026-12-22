@@ -3283,6 +3283,14 @@ html.th-clean :is(.sec-f-lb, .sec-dlg-sub dt, .sec-prev > summary, .sec-dlg-kind
 html.th-clean .sec-dlg-sub dd { color: var(--c-t1); }
 html.th-clean :is(.sec-f-totp, .sec-f-in::placeholder) { color: var(--c-t3); }
 html.th-clean .sec-f-in { font: 400 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }
+/* the "show" eye inside a hidden or code field: a quiet 24 button with a 16 icon in t2, clean/hover under the pointer */
+html.th-clean .btn.sec-f-eye, html.th-clean .btn.sec-f-eye:hover { border-radius: 8px; background: none; color: var(--c-t2); }
+html.th-clean .sec-f-eye .icon { width: 16px; height: 16px; }
+html.th-clean .sec-f-eye .icon.kit-img[data-clean-mask] { color: inherit; }
+html.th-clean .sec-f-eye:focus-visible { outline: 2px solid var(--c-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  html.th-clean .btn.sec-f-eye:hover { background: var(--c-hover); color: var(--c-t2); }
+}
 html.th-clean .sec-dlg-kind:is(:hover, :focus-visible) { background: var(--c-fill); }
 html.th-clean .sec-dlg-sec textarea, html.th-clean .sec-f-set select, html.th-clean .sec-give-form select { border-color: var(--c-line); border-radius: 8px; }
 html.th-clean .sec-dlg-sec h3 { font: 600 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); }

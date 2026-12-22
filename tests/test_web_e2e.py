@@ -20240,6 +20240,49 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual((key, keys, add), ("password", ["username", "password", "account"], True))
         self.assertEqual(values, ["", "", ""])   # no value comes to the page
 
+    EYE = """(() => { const f = document.querySelector('.sec-f[data-key=password]'), i = f.querySelector('.sec-f-in'),
+      e = f.querySelector('.sec-f-eye'), r = e && e.getBoundingClientRect(), b = i.getBoundingClientRect(),
+      k = e ? r.width / parseFloat(getComputedStyle(e).width) : 1;   // the page's text scale zooms the rects
+      return {type: i.type, aria: e && e.getAttribute('aria-label'), glyph: e && !!e.querySelector('.icon'),
+              drawn: e && [...e.querySelectorAll('.icon')].map((x) => getComputedStyle(x).display !== 'none'),
+              focus: document.activeElement === e, onInput: document.activeElement === i, value: i.value,
+              eyes: document.querySelectorAll('.sec-f-eye').length, chips: document.querySelectorAll('.sec-f-lb .sec-chip').length,
+              size: e && [getComputedStyle(e).width, getComputedStyle(e).height], gap: r && Math.round((b.right - r.right) / k), padEnd: parseFloat(getComputedStyle(i).paddingRight),
+              inside: r && r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom,
+              saves: window.__saves.length}; })()"""
+
+    def test_a_hidden_field_has_its_eye_inside_and_no_kind_chip(self):
+        # a field of the window drew its kind as a chip ("Open", "Hidden") and showed no way to look at what was typed: the
+        # chip is gone (the kind stays in the field's "…"), and a hidden or code field has an eye inside it, at its end —
+        # a button in the Tab order that turns the typed text visible and back (the saved value never comes to the page)
+        type_in = ("(() => { const i = document.querySelector('.sec-f[data-key=password] .sec-f-in'); i.value = 'eye-probe';"
+                   "i.dispatchEvent(new Event('input', {bubbles: true})); return 1; })()")
+        words = {lang: {k: i18n.tr(lang, f"web.secrets.{k}_password") for k in ("show", "hide")} for lang in ("en", "ru")}
+        for theme in ("core:classic", "core:clean"):
+            with self.subTest(theme=theme):
+                got = self.secret_window(
+                    {"eval": self.EYE}, {"key": "Tab"}, {"eval": self.EYE}, {"key": "Enter"}, {"eval": self.EYE},
+                    {"key": "Enter"}, {"eval": self.EYE}, {"eval": type_in}, {"key": "Enter"}, {"eval": self.EYE},
+                    {"eval": "(document.querySelector('.sec-dlg-addf').click(), document.querySelectorAll('.sec-dlg-kind')[2].click(), 1)"},
+                    {"eval": "document.querySelectorAll('.sec-f-eye').length"},
+                    local={"hub.theme": json.dumps({"id": theme})})
+                start, tabbed, shown, hidden, revealed, codes = (got[i]["eval"] for i in (-12, -10, -8, -6, -3, -1))
+                self.assertEqual((start["chips"], start["eyes"], start["onInput"], start["type"]), (0, 1, True, "password"), theme)
+                self.assertIn(start["aria"], [w["show"] for w in words.values()])
+                self.assertEqual(start["drawn"], [True, False])   # the eye while the text is hidden
+                self.assertEqual(shown["drawn"], [False, True])   # the crossed eye while it is shown
+                self.assertEqual(start["value"], "")   # the saved value is not on the page: the eye has nothing to show
+                self.assertEqual(start["size"], ["24px", "24px"])
+                self.assertEqual(start["gap"], 4)   # 4 from the field's edge
+                self.assertTrue(start["inside"], start)
+                self.assertGreaterEqual(start["padEnd"], 36)
+                self.assertTrue(tabbed["focus"], tabbed)   # Tab from the field lands on the eye
+                self.assertEqual((shown["type"], shown["focus"]), ("text", True))   # Enter on it shows the field
+                self.assertIn(shown["aria"], [w["hide"] for w in words.values()])
+                self.assertEqual((hidden["type"], hidden["aria"]), ("password", start["aria"]))
+                self.assertEqual((revealed["type"], revealed["value"], revealed["saves"]), ("text", "eye-probe", 0))
+                self.assertEqual(codes, 2)   # a field made a code field has its eye too; the text field has none
+
     def test_the_window_sends_only_what_changed(self):
         typed = ("(() => { const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); };"
                  "set(document.querySelector('.sec-f[data-key=account] .sec-f-in'), 'acct-2-probe');"

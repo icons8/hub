@@ -25,6 +25,7 @@ import { clock } from "./clock.js";
 import { post } from "./api.js";
 import { copyText } from "./markdown.js";
 import { confirmDlg } from "./dialogs.js";
+import { inputBox } from "./secreteye.js";
 import { locale, t } from "./i18n.js";
 import { fromText, giveBlock } from "./bussecret.js";
 
@@ -349,7 +350,6 @@ function fieldRow(r) {
   const head = el("div", "sec-f-lb");
   const label = r.label || (r.main ? mainLabel(r.key) : r.key);
   head.append(el("span", "sec-f-name", label));
-  if (fields) head.append(el("span", "sec-chip", kindWord(r.kind)));
   if (fields && !win.isNew && win.m.name) head.append(el("code", "sec-f-ref", `${win.m.name}:${r.key}`));
   const input = el("input", "sec-f-in");
   input.autocomplete = r.kind === "text" ? "off" : "new-password";
@@ -388,7 +388,7 @@ function fieldRow(r) {
   // a code field with its key set shows no field to type in: the key is replaced from its "…" (a field just made a code
   // field holds no key yet: its field stays)
   if (r.kind === "totp" && r.wasKind === "totp" && r.hasValue && !r.replace) box.append(el("p", "sec-f-totp", t("web.secrets.totp_set")));
-  else box.append(input);
+  else box.append(inputBox(r, input));
   if (win.open.has(r)) box.append(details(r));
   return box;
 }
@@ -427,7 +427,7 @@ function details(r) {
       kind.append(o);
     }
     kind.value = r.kind;
-    kind.addEventListener("change", () => { r.kind = kind.value; touched(); redrawFields(); });
+    kind.addEventListener("change", () => { r.kind = kind.value; r.reveal = false; touched(); redrawFields(); });
     d.append(field(t("web.secrets.field_kind"), kind));
     const acts = el("div", "sec-row");
     if (r.kind === "totp" && r.wasKind === "totp" && r.hasValue && !r.replace)

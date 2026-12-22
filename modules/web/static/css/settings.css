@@ -371,10 +371,26 @@ main > .head.set-head { display: none; }
 .sec-f-ref { font-family: var(--font-mono); font-size: var(--text-xs); opacity: 0.8; overflow-wrap: anywhere; }
 .sec-f-acts { grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 4px; }
 .sec-f-acts .btn .icon { width: 14px; height: 14px; }
-.sec-f-in, .sec-f-totp { grid-column: 1; grid-row: 2; }
+.sec-f-box, .sec-f-totp { grid-column: 1; grid-row: 2; }
+/* the field is in a box so the "show" eye (js/secreteye.js) can sit inside it, at its end: 24 square, 4 from the edge; the field
+   leaves it room, and the browser's own show-password button is hidden: one eye, not two */
+.sec-f-box { position: relative; min-width: 0; margin-top: var(--space-050); }
+.sec-f-box.pw > .sec-f-in { padding-inline-end: 36px; }
+.sec-f-in::-ms-reveal { display: none; }
+.btn.sec-f-eye { position: absolute; inset-block: 0; inset-inline-end: 4px; margin-block: auto; width: 24px; height: 24px; min-height: 0; padding: 0;
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 0; border-radius: var(--radius);
+  background: none; color: var(--muted-foreground); box-shadow: none; }
+.btn.sec-f-eye:hover { background: none; }
+.sec-f-eye .icon { width: 16px; height: 16px; }
+.sec-f-eye .icon + .icon, .sec-f-eye[data-shown] .icon { display: none; }   /* the eye while hidden, the crossed eye while shown */
+.sec-f-eye[data-shown] .icon + .icon { display: block; }
+.sec-f-eye:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) {
+  .btn.sec-f-eye:hover { color: var(--foreground); background: var(--muted); }
+}
 /* a field is a box of its own, as the other inputs of the window: a borderless one with no padding is not seen when empty,
    and whatever a browser draws in or around it (a show-password button, an autofill fill, a focus ring) sits on its text */
-.sec-f-in { width: 100%; min-height: 32px; box-sizing: border-box; margin-top: var(--space-050); padding: 4px 9px; border: 1px solid var(--border);
+.sec-f-in { width: 100%; min-height: 32px; box-sizing: border-box; margin: 0; padding: 4px 9px; border: 1px solid var(--border);
   border-radius: var(--radius); background: var(--background); color: inherit; font: inherit; outline: none; }
 .sec-f-in::placeholder { color: var(--muted-foreground); }
 .sec-f-in:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
