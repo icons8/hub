@@ -5,6 +5,15 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-23
+- `hub task list`, `hub task show` and `hub status` no longer load the whole state of the hub on every call. On a hub
+  with a long history each call parsed the state file (tens of MB) and folded the events after it:
+  seconds of processor time and up to 1 GB of memory, for a few lines of text. Now the command asks the running hub
+  and gets only what it prints. `hub show mN`, `qN` and `dN` read one line of the journal and no saved feeds; `hub show
+  <session>` takes the session's record from the hub, reads only the new events, and no longer reads the whole journal
+  again after several rotations. The output is the same. When the hub is stopped, busy or older than the command, the
+  command reads the files as before. Plugin API 1.51. Needs `hub restart`
+
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and
   its menu now say "Opus 5.6" and "Sonnet 5.6"; a session set to opus or sonnet moves to the new model on its next
@@ -54,13 +63,6 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
   two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
   same. The light theme is unchanged. Reload the page — thanks: @visualpharm (PR #248)
-- `hub task list`, `hub task show` and `hub status` no longer load the whole state of the hub on every call. On a hub
-  with a long history each call parsed the state file (tens of MB) and folded the events after
-  it: seconds of processor time and up to 1 GB of memory, for a few lines of text. Now the command asks the running hub
-  and gets only what it prints. `hub show mN`, `qN` and `dN` read one line of the journal and no saved feeds; `hub show
-  <session>` takes the session's record from the hub, reads only the new events, and no longer reads the whole journal
-  again after several rotations. The output is the same. When the hub is
-  stopped, busy or older than the command, the command reads the files as before. Needs `hub restart`
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed

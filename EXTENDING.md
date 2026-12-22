@@ -1917,6 +1917,14 @@ time (after an update, minutes), waits up to 10 s and then answers 503 with `Ret
 for the read-through). If the page has more connections than the limit (`core/httpd.py`),
 it answers 503 at once and closes; a connection silent for 60 s is closed (with keep-alive, open a new one).
 
+A script or a plugin on the same computer may also run the read commands: `hub status`, `hub task list`, `hub task show`,
+`hub show` (API 1.51). The running hubd answers them from memory, so a call no longer loads the hub's whole state; when hubd is
+stopped, busy or older, the command reads the files and prints the same. They talk through `ask/` in the state folder: the
+command leaves a request `<16 hex digits>.q`, hubd puts the answer beside it as `<16 hex digits>.a`, and the mark `ask/hubd`,
+touched every second, says that hubd answers and in which format. A request is a plain UTF-8 file of at most 4 KB; anything
+else under such a name (a link, a pipe, a larger file) is removed without an answer. The format changes with the hub: call the
+commands, do not write into the folder.
+
 - `GET /api/stream` is an event stream (SSE, gzip-compressed): first a `snapshot`, the whole hub state (sessions and their
   open questions `pending`, messages, the schedule, limits, `extensions`), then `patch`, only the changed top-level keys
   (`_gone` for the vanished ones); a ping comment every 15 s. A session's `background` holds its background commands and
