@@ -3144,6 +3144,8 @@
  "core.mcpwatch.failed": "로그인하지 못했습니다",
  "core.mcpwatch.fp_field": "fp는 mcp_waits에 있는 서버 주소의 지문입니다",
  "core.mcpwatch.fp_which": "MCP {server}가 {count}개 주소에서 로그인을 기다립니다 — 어느 주소인지: mcp_waits의 fp",
+ "core.mcpwatch.final_hub": "MCP {server}이(가) 연결을 영구적으로 거부했어({why}). {names}{more}에서 사용할 수 없어. 다시 연결해도 이런 거부는 풀리지 않으니 코어는 스스로 재시도하지 않아. 서비스가 뭐라고 답했는지 소유자에게 알려 줘. 그쪽에서 접근이 복구되면 — hub mcp reconnect {server}. 같은 이유의 다른 세션은 {hours}시간 후에나 알릴게.",
+ "core.mcpwatch.final_session": "MCP {server}이(가) 연결을 영구적으로 거부했고, 코어는 스스로 재시도하지 않아. 허브도 알고 있어. 이 MCP 없이 작업을 해 줘. 호출을 반복하지 마.",
  "core.mcpwatch.gone": "로그인에 사용된 세션이 재시작되었거나 중지되었습니다 — 로그인이 중단되었으니 다시 시작하세요",
  "core.mcpwatch.hint_field": "session은 먼저 로그인에 사용할 세션의 이름입니다",
  "core.mcpwatch.live_only": "MCP {server}는 실행 중인 세션({name})을 통해서만 로그인됩니다: 호스트가 이 서버를 직접 관리하므로 `claude mcp login`으로는 로그인되지 않습니다 — 세션을 깨우고 다시 로그인하세요",

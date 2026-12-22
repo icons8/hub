@@ -3171,6 +3171,8 @@
  "core.mcpwatch.failed": "o login falhou",
  "core.mcpwatch.fp_field": "fp é a impressão digital do endereço do servidor em mcp_waits",
  "core.mcpwatch.fp_which": "MCP {server} aguarda login em {count} endereços — qual: fp de mcp_waits",
+ "core.mcpwatch.final_hub": "O MCP {server} recusou a conexão de vez ({why}); ele não está ativo para {names}{more}. O núcleo não vai tentar de novo sozinho: reconectar não resolve esse tipo de recusa. Conte ao titular o que o serviço respondeu; quando o acesso for restaurado lá, use hub mcp reconnect {server}. Sobre outras sessões com o mesmo motivo, só daqui a {hours} h, no mínimo.",
+ "core.mcpwatch.final_session": "O MCP {server} recusou a conexão de vez e o núcleo não vai tentar de novo sozinho. O hub já sabe. Faça a tarefa sem ele e não repita as chamadas.",
  "core.mcpwatch.gone": "a sessão usada no login reiniciou ou parou — o login foi interrompido, comece de novo",
  "core.mcpwatch.hint_field": "session é o nome da sessão pela qual fazer login primeiro",
  "core.mcpwatch.live_only": "MCP {server} só faz login por uma sessão ativa ({name}): o host dela conhece esse servidor por conta própria, `claude mcp login` não fará o login — desperte a sessão e faça login de novo",

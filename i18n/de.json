@@ -3170,6 +3170,8 @@
  "core.mcpwatch.failed": "die Anmeldung ist fehlgeschlagen",
  "core.mcpwatch.fp_field": "fp ist der Fingerabdruck der Serveradresse aus mcp_waits",
  "core.mcpwatch.fp_which": "MCP {server} wartet unter {count} Adressen auf eine Anmeldung – welche: fp aus mcp_waits",
+ "core.mcpwatch.final_hub": "MCP {server} hat die Verbindung endgültig abgelehnt ({why}); für {names}{more} läuft er nicht. Der Kern versucht es nicht von selbst erneut: Ein neues Verbinden hebt so eine Ablehnung nicht auf. Sag dem Inhaber, was der Dienst geantwortet hat; sobald der Zugang dort wiederhergestellt ist — hub mcp reconnect {server}. Zu weiteren Sitzungen mit demselben Grund — frühestens in {hours} h.",
+ "core.mcpwatch.final_session": "MCP {server} hat die Verbindung endgültig abgelehnt, der Kern versucht es nicht von selbst erneut — der Hub weiß Bescheid. Erledige die Aufgabe ohne ihn; wiederhole die Aufrufe nicht.",
  "core.mcpwatch.gone": "die Sitzung, über die die Anmeldung lief, wurde neu gestartet oder beendet – Anmeldung abgebrochen, neu starten",
  "core.mcpwatch.hint_field": "session ist der Name der Sitzung, über die zuerst angemeldet wird",
  "core.mcpwatch.live_only": "MCP {server} meldet sich nur über eine laufende Sitzung ({name}) an: Ihr Host kennt diesen Server selbst, `claude mcp login` meldet ihn nicht an – Sitzung wecken und erneut anmelden",

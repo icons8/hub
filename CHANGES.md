@@ -6,6 +6,15 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-22
+- One refusal of an MCP server no longer comes to the hub again and again. If a service put a new request id into every
+  answer, the hub took each answer for a new reason and told about the same server once per session: seven messages in
+  an hour. Now ids of a request in the text are ignored, and one reason is told once a day, as intended. Different
+  reasons are still told separately. Takes effect after `hub restart`
+- The hub no longer retries an MCP server that has refused for good. When a service answers that the application or
+  account behind the sign-in "has been deactivated" (disabled, deleted, revoked), reconnecting cannot help, but the hub
+  tried every 10 minutes in every session and promised to go on. Now it says once that it will not try by itself, and
+  why. A sign-in, `hub mcp reconnect`, a session restart or new settings of the server make it try again. Timeouts, 5xx
+  answers and any other 401 or 403 are retried as before. Takes effect after `hub restart`
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and
   its menu now say "Opus 5.6" and "Sonnet 5.6"; a session set to opus or sonnet moves to the new model on its next
   start, with the same conversation. The hub downloads this Claude Code by itself while it updates and switches the

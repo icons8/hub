@@ -3144,6 +3144,8 @@
  "core.mcpwatch.failed": "サインインに失敗しました",
  "core.mcpwatch.fp_field": "fp は mcp_waits にあるサーバーアドレスのフィンガープリントです",
  "core.mcpwatch.fp_which": "MCP {server} が {count} 個のアドレスでサインインを待っています。どれか指定してください: mcp_waits の fp",
+ "core.mcpwatch.final_hub": "MCP {server} が接続を恒久的に拒否した（{why}）。{names}{more} では起動していない。コアは自動では再試行しない：再接続してもこの種の拒否は解除されない。サービスの応答内容をオーナーに伝えること。先方でアクセスが復旧したら — hub mcp reconnect {server}。同じ理由の他のセッションについては {hours} 時間以上あとに通知する。",
+ "core.mcpwatch.final_session": "MCP {server} が接続を恒久的に拒否した。コアは自動では再試行しない — ハブには通知済み。これなしでタスクを進めること。呼び出しは繰り返さないこと。",
  "core.mcpwatch.gone": "サインインに使っていたセッションが再起動または停止しました。サインインは中断されました。やり直してください",
  "core.mcpwatch.hint_field": "session は最初にサインインに使うセッションの名前です",
  "core.mcpwatch.live_only": "MCP {server} は稼働中のセッション（{name}）経由でのみサインインできます。ホストがこのサーバーを直接管理しているため、`claude mcp login` ではサインインできません。セッションを起こして再度サインインしてください",

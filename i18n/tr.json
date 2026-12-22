@@ -3170,6 +3170,8 @@
  "core.mcpwatch.failed": "giriş başarısız oldu",
  "core.mcpwatch.fp_field": "fp, mcp_waits içindeki sunucu adresinin parmak izidir",
  "core.mcpwatch.fp_which": "MCP {server}, {count} adreste giriş bekliyor — hangisi: mcp_waits içindeki fp",
+ "core.mcpwatch.final_hub": "MCP {server} bağlantıyı kalıcı olarak reddetti ({why}); {names}{more} için çalışmıyor. Çekirdek kendiliğinden yeniden denemeyecek: yeniden bağlanmak böyle bir reddi kaldırmaz. Hizmetin ne yanıt verdiğini sahibe ilet; oradaki erişim geri gelince — hub mcp reconnect {server}. Aynı nedenli diğer oturumlar hakkında — en erken {hours} saat sonra.",
+ "core.mcpwatch.final_session": "MCP {server} bağlantıyı kalıcı olarak reddetti, çekirdek kendiliğinden yeniden denemiyor — hub'ın haberi var. Görevi o olmadan yap; çağrıları tekrarlama.",
  "core.mcpwatch.gone": "girişin yapıldığı oturum yeniden başladı ya da durdu — giriş yarıda kaldı, yeniden başlatın",
  "core.mcpwatch.hint_field": "session, girişin ilk yapılacağı oturumun adıdır",
  "core.mcpwatch.live_only": "MCP {server} yalnızca canlı bir oturum üzerinden giriş yapar ({name}): bu sunucuyu oturumun ana makinesi kendisi biliyor, `claude mcp login` giriş yapamaz — oturumu uyandırıp yeniden giriş yapın",

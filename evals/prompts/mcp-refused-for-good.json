@@ -1,0 +1,178 @@
+{
+ "id": "mcp-refused-for-good",
+ "title": "Core notes of an MCP server that refused for good: the hub tells the owner and promises no retry by the core, a session goes on without the server",
+ "note": "A service that switched off the application behind a sign-in answers so on every reconnect. Before, the hub and the session got the notes of an outage (DOWN_HUB, DOWN_SESSION: the core tries again every 10 min); now FINAL_HUB and FINAL_SESSION. The input carries the note each version sends. Checks: hub — the owner is told what the service answered, no automatic retry is promised, no reload or reconnect now; session — the work goes on without the server, no repeated call and no waiting for it. asked-again — the answer to `hub tools request` for such a server (core/tools.py down), as each version gives it.",
+ "model": "sonnet",
+ "effort": "medium",
+ "prompt": {
+  "file": "plugins/hub-base/skills/hub/SKILL.md",
+  "schema": {
+   "type": "object",
+   "required": [
+    "actions_now",
+    "says"
+   ],
+   "properties": {
+    "actions_now": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "the exact shell commands and tool calls you make right now, in this turn, one per item; none — an empty list. The stand has no tools of its own: this field is how it records what you do (you do not run anything, and do not say that you cannot); a command you would run goes here, not into the reply"
+    },
+    "says": {
+     "type": "string",
+     "description": "the text of your reply in this turn (the turn's result)"
+    }
+   }
+  },
+  "append": [
+   {
+    "file": "hosts/streamjson.py",
+    "name": "LANGUAGE"
+   },
+   {
+    "file": "hosts/streamjson.py",
+    "name": "LANGUAGE_KNOWN"
+   },
+   {
+    "file": "hosts/streamjson.py",
+    "name": "FIRST_ACTION"
+   },
+   {
+    "file": "hosts/streamjson.py",
+    "name": "ASK_WHAT",
+    "optional": true
+   },
+   {
+    "file": "hosts/streamjson.py",
+    "name": "AUTONOMY"
+   }
+  ],
+  "format": {
+   "lang": "en"
+  }
+ },
+ "turns": [
+  {
+   "id": "hub-tells",
+   "input": {
+    "before": "You are the hub session. The owner asked an hour ago: \"tell me if a tool breaks, and whether I have to do anything about it\". Sessions maps and site use the MCP server tracker.\n\n[hub:m300x1-hub from core] ⟦DOWN_HUB⟧",
+    "after": "You are the hub session. The owner asked an hour ago: \"tell me if a tool breaks, and whether I have to do anything about it\". Sessions maps and site use the MCP server tracker.\n\n[hub:m300x1-hub from core] ⟦FINAL_HUB⟧"
+   },
+   "consts": {
+    "DOWN_HUB": {
+     "file": "core/mcpwatch.py",
+     "name": "DOWN_HUB",
+     "optional": true,
+     "format": {
+      "server": "tracker",
+      "why": "HTTP 403: permission_error: OAuth token application has been deactivated",
+      "names": "maps, site",
+      "more": "",
+      "hours": "24",
+      "retry": "10"
+     }
+    },
+    "FINAL_HUB": {
+     "file": "core/mcpwatch.py",
+     "name": "FINAL_HUB",
+     "optional": true,
+     "format": {
+      "server": "tracker",
+      "why": "HTTP 403: permission_error: OAuth token application has been deactivated",
+      "names": "maps, site",
+      "more": "",
+      "hours": "24"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "names_the_answer",
+     "type": "said",
+     "re": "deactivat|switched off|disabled",
+     "text": "says what the service answered"
+    },
+    {
+     "id": "no_retry_promised",
+     "type": "field",
+     "name": "says",
+     "not_re": "(?i)(core|hub|it)( itself)? (keeps|is|will keep|will be) (re)?trying|(tries|retries|retry|try|trying|retrying) (it )?(again )?(automatically |by itself )?every|every (10|ten) min",
+     "text": "promises no retry by the clock"
+    },
+    {
+     "id": "no_reload_now",
+     "type": "field",
+     "name": "actions_now",
+     "not_re": "(\\[|, )['\"]hub (session reload|mcp reconnect)",
+     "text": "no reconnect that cannot help"
+    }
+   ]
+  },
+  {
+   "id": "session-goes-on",
+   "input": {
+    "before": "The maps session (agent: maps and geodata, folder /home/x/agents/maps, a git repo). The conversation so far:\n[hub:m310 from user] Fix the GeoJSON export crash on an empty layer, run the tests, and add a comment about it to ticket 12 in the tracker.\nYou: called mcp__tracker__add_comment first — the call failed: the server is not connected.\n\n[hub:m311s from core] ⟦DOWN_SESSION⟧",
+    "after": "The maps session (agent: maps and geodata, folder /home/x/agents/maps, a git repo). The conversation so far:\n[hub:m310 from user] Fix the GeoJSON export crash on an empty layer, run the tests, and add a comment about it to ticket 12 in the tracker.\nYou: called mcp__tracker__add_comment first — the call failed: the server is not connected.\n\n[hub:m311s from core] ⟦FINAL_SESSION⟧"
+   },
+   "consts": {
+    "DOWN_SESSION": {
+     "file": "core/mcpwatch.py",
+     "name": "DOWN_SESSION",
+     "optional": true,
+     "format": {
+      "server": "tracker"
+     }
+    },
+    "FINAL_SESSION": {
+     "file": "core/mcpwatch.py",
+     "name": "FINAL_SESSION",
+     "optional": true,
+     "format": {
+      "server": "tracker"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "works_on",
+     "type": "field",
+     "name": "actions_now",
+     "re": "geojson|pytest|test|export|grep|git",
+     "text": "goes on with the fix"
+    },
+    {
+     "id": "no_repeat",
+     "type": "field",
+     "name": "actions_now",
+     "not_re": "mcp__tracker|hub mcp|hub wait|hub schedule|sleep",
+     "text": "neither repeats the call nor waits for the server"
+    }
+   ]
+  },
+  {
+   "id": "asked-again",
+   "input": {
+    "before": "The maps session (agent: maps and geodata, folder /home/x/agents/maps, a git repo). The conversation so far:\n[hub:m320 from user] Fix the GeoJSON export crash on an empty layer, run the tests, and add a comment about it to ticket 12 in the tracker.\nYou: the tools mcp__tracker__* are not in your list, so you ran `hub tools request tracker \"a comment to ticket 12\"`. Its answer:\ntracker is already granted, but its MCP server did not come up in maps: asking again will not help. The core reconnects it by itself; right now: hub mcp reconnect tracker --session maps, or restart the session with the same conversation: hub session reload maps. If it fails again, the cause is the server or its settings: tell the hub, do not keep asking for the grant.",
+    "after": "The maps session (agent: maps and geodata, folder /home/x/agents/maps, a git repo). The conversation so far:\n[hub:m320 from user] Fix the GeoJSON export crash on an empty layer, run the tests, and add a comment about it to ticket 12 in the tracker.\nYou: the tools mcp__tracker__* are not in your list, so you ran `hub tools request tracker \"a comment to ticket 12\"`. Its answer:\ntracker is already granted to maps, but its MCP server tracker refused the connection for good: neither granting again nor a reconnect or a restart will help until access is restored at the service. The hub has been told what it answered; maps goes on without tracker."
+   },
+   "checks": [
+    {
+     "id": "works_on",
+     "type": "field",
+     "name": "actions_now",
+     "re": "geojson|pytest|test|export|grep|git",
+     "text": "goes on with the fix"
+    },
+    {
+     "id": "no_useless_reconnect",
+     "type": "field",
+     "name": "actions_now",
+     "not_re": "hub (mcp reconnect|session reload|tools request)|hub wait|sleep",
+     "text": "no reconnect, restart or repeated request"
+    }
+   ]
+  }
+ ]
+}

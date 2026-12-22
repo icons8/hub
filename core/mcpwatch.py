@@ -6,8 +6,12 @@ there, and one message per (server, reason) per DAY for all sessions at once (a 
 by construction — a desktop app's localhost — would otherwise produce a message for every new session). A transient
 reason (a reset connection, a timeout, a 5xx of the service) is first retried quietly after LADDER seconds — a short
 network drop heals itself and nobody hears of it; only a server still down after the ladder is told. A new reason
-from the next session, or the server coming up (connected and failed in no live session; on a host without polling —
-tmux — "failed" stays until restart, then we wait DAY) — tell again.
+from the next session (another id of the request in it does not make it new, see cause), or the server coming up
+(connected and failed in no live session; on a host without polling — tmux — "failed" stays until restart, then we wait
+DAY) — tell again.
+A refusal for good (FINAL: the service deleted or switched off the application the sign-in belongs to) is not retried by
+the clock: the hub is told so once; a sign-in, hub mcp reconnect, a new process of the session or new settings of the
+server try again (try_again).
 Sessions are told only if the session itself stumbled on the server:
 a quiet repair wakes nobody. Waiting for sign-in (needs-auth) cannot be fixed by reconnecting: tell the hub, as at start."""
 
@@ -31,6 +35,18 @@ SLOW_BLOCK = 150   # a failed request that held the session's input this long ra
                    # 5000ms" is a 20 s blip, and the next try 30 s later connects)
 TRANSIENT = re.compile(r"ECONNRESET|ETIMEDOUT|ECONNREFUSED|EPIPE|EAI_AGAIN|ENOTFOUND|socket hang up|Connection closed|"
                        r"fetch failed|timed? ?out|\b5\d\d\b|Internal Server Error|Bad Gateway|Service Unavailable", re.I)
+# a refusal no reconnect lifts: the service says that what the sign-in belongs to is gone. Only such words, not a status
+# code: a bare 401 or 403 may pass by itself (a proxy, a policy being changed) and is retried as before
+FINAL = re.compile(r"\b(?:application|client|account|organi[sz]ation) has been (?:permanently )?"
+                   r"(?:deactivated|disabled|deleted|revoked)\b", re.I)
+# words of the same answer that make even such a refusal a passing one: a limit, a term, a promise
+PASSING = re.compile(r"\b429\b|too many|rate.?limit|temporar|maintenance|again (?:in|later|after)|retry|"
+                     r"\b(?:for|until|within) (?:the next )?\d", re.I)
+# ids a service puts into every answer: of the request (by its form, or by its name: a value in quotes, as in JSON, or one
+# with a digit — without it that is a word of the reason), a uuid, a long hex number
+IDS = re.compile(r"\breq_(?=[\w-]*\d)[\w-]+|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\b[0-9a-f]{16,}\b|"
+                 r"(?:request|trace|correlation|span|session|ray)[ _-]?id[\"']?\s*"
+                 r"(?:[:=]\s*[\"'][\w.-]+|[:=]?\s*[\"']?(?=[\w.-]*\d)[\w.-]+)", re.I)
 
 
 class Refused(ValueError):
@@ -55,6 +71,12 @@ DOWN_HUB = T("core.mcpwatch.down_hub", "MCP {server} dropped, reconnecting it in
              "not sooner than in {hours} h, if it does not come up. The service is down or unreachable from this machine "
              "— tell the owner; the matter is in one session — hub session reload <name> (a restart with the same "
              "conversation when it is free).")
+FINAL_HUB = T("core.mcpwatch.final_hub", "MCP {server} refused the connection for good ({why}); it is not up for "
+              "{names}{more}. The core will not try again by itself: reconnecting does not lift such a refusal. Tell the "
+              "owner what the service answered; once access is restored there — hub mcp reconnect {server}. About other "
+              "sessions with the same reason — not sooner than in {hours} h.")
+FINAL_SESSION = T("core.mcpwatch.final_session", "MCP {server} refused the connection for good, the core does not try "
+                  "again by itself — the hub knows. Do the task without it; do not repeat the calls.")
 AND_MORE = T("core.mcpwatch.and_more", "and {n} more")
 DOWN_SESSION = T("core.mcpwatch.down_session", "MCP {server} dropped, reconnecting it has not worked yet — the hub knows. "
                  "Work without it or wait; do not repeat the calls in a loop.")
@@ -83,6 +105,95 @@ def server_tool(tools, server):
         if isinstance(t, dict) and t.get("kind") == "mcp" and (t.get("as") or tid) == server:
             return tid
     return None
+
+
+def cause(error):
+    """The reason without what differs from one answer to the next: ids of a request and numbers (a port, a counter)."""
+    return re.sub(r"\d+", "#", IDS.sub("#", error))[:200]
+
+
+def final(error):
+    """No reconnect lifts it (FINAL) — unless the same answer also names a passing trouble (a 5xx, a timeout, a limit)."""
+    said = IDS.sub("#", error)
+    return bool(FINAL.search(said)) and not TRANSIENT.search(said) and not PASSING.search(said)
+
+
+def refused(sess, server):
+    """The server refused this session for good: the clock makes no attempts (status)."""
+    return "final" in (((sess.get("mcp_watch") or {}).get("fix") or {}).get(server) or {})
+
+
+def try_again(sess, server):
+    """What may have lifted a refusal for good happened: the next status report makes an attempt."""
+    f = ((sess.get("mcp_watch") or {}).get("fix") or {}).get(server) or {}
+    if f.pop("final", None) is not None:
+        f.pop("tried", None)
+
+
+def _attempted(sess, server, ts):
+    """An attempt on request: it is made after a refusal for good too, and the clock counts from it."""
+    try_again(sess, server)
+    sess.setdefault("mcp_watch", {}).setdefault("fix", {}).setdefault(server, {})["tried"] = ts
+
+
+def new_process(st, ev, sess, actions):
+    """A new process of the session: a sign-in begun in the old one is gone with it, one that waited for it to come up
+    starts now (login_gone); its servers may have other settings and another sign-in."""
+    login_gone(st, ev, sess["name"], started=actions)
+    for server in (sess.get("mcp_watch") or {}).get("fix") or {}:
+        try_again(sess, server)
+    if any(refused(x, server) for x in st["sessions"].values() for server in (x.get("mcp_watch") or {}).get("fix") or {}):
+        sess.setdefault("mcp_watch", {})["since"] = ev["ts"]   # kept only for signed_in: a later refusal is newer anyway
+
+
+def signed_in(st, server, fp=None, since=None):
+    """The server at this address (None — at any) got a sign-in: the sessions it refused for good try again, those whose
+    address is not known too. since — only those refused before that time."""
+    for x in st["sessions"].values():
+        if refused(x, server) and (fp is None or fp_of(x, server) in ("", fp)) \
+                and (since is None or x["mcp_watch"]["fix"][server]["final"] < since):
+            try_again(x, server)
+
+
+def servers_set(st, ev, data):
+    """The host gave a running Claude Code a new set of servers (session.mcp_set): the added ones start afresh."""
+    for server in data.get("added") or []:
+        try_again(st["sessions"].get(ev.get("entity")) or {}, server)
+
+
+def all_up(st, sess, data):
+    """A process reported its servers and none is down (session.info): the next drop again gets an attempt and a word to
+    the hub (tmux has no polling)."""
+    fix = (sess.get("mcp_watch") or {}).get("fix") or {}
+    for m in set(data.get("mcp") or []) - set(data.get("mcp_auth") or []):
+        if m in (data.get("mcp_failed") or []):
+            fix.pop(m, None)
+        else:
+            _not_failed(st, sess, m, m in (data.get("mcp_connected") or []))
+
+
+def _not_failed(st, sess, server, connected, was=()):
+    """A report does not name the server failed. connected — the host says it is connected, not only that it did not fail
+    (still pending, waiting for a sign-in): only that says anything to the sessions it refused for good, this one too.
+    They try again when it is news: the server is back in this session (it was in was, the servers down before), or its
+    process is newer than the refusal."""
+    fix = (sess.get("mcp_watch") or {}).get("fix") or {}
+    if connected:
+        news = server in fix or server in was
+        signed_in(st, server, fp_of(sess, server), None if news else (sess.get("mcp_watch") or {}).get("since", 0))
+    elif refused(sess, server):
+        return
+    fix.pop(server, None)          # it came up — the next drop will be reported to the hub again
+    came_up(st, server)
+
+
+def _addresses(sess, addr):
+    """The addresses the host told (session.mcp). Another one than before is another server under the same name."""
+    for n, a in (addr if isinstance(addr, dict) else {}).items():
+        if isinstance(n, str) and isinstance(a, dict) and isinstance(a.get("fp"), str) and a["fp"]:
+            if fp_of(sess, n) not in ("", a["fp"][:40]):
+                try_again(sess, n)
+            sess.setdefault("mcp_addr", {})[n] = {"fp": a["fp"][:40], "host": str(a.get("host") or "")[:200]}
 
 
 def _tool_name(server):
@@ -138,6 +249,8 @@ def status(st, ev, data, actions, ctx):
         return
     servers = data.get("servers") or {}
     info = sess.setdefault("info", {})
+    _addresses(sess, data.get("addr"))
+    was = {*(info.get("mcp_failed") or []), *(info.get("mcp_auth") or [])}
     info["mcp_failed"] = sorted(n for n, s in servers.items() if s == "failed")
     info["mcp_auth"] = sorted(n for n, s in servers.items() if s == "needs-auth")
     if sess.get("mcp_init"):   # a new process still connects them: what it waits for is shown (parking.mcp_wait)
@@ -146,21 +259,24 @@ def status(st, ev, data, actions, ctx):
     fix = watch.setdefault("fix", {})
     for server, state in servers.items():
         if state == "connected":
-            fix.pop(server, None)          # it came up — the next drop will be reported to the hub again
-            came_up(st, server)
-        elif state == "failed":
-            f = fix.setdefault(server, {})
-            if f.get("unsupported"):
-                continue                   # cannot reconnect in place: a restart already happened — no loop, until it connects
-            if f.get("next") is not None:  # a quiet retry of the ladder: at its time, not at RETRY
-                if ev["ts"] >= f["next"]:
-                    f.pop("next")
-                    f["tried"] = ev["ts"]
-                    actions.append({"do": "mcp_reconnect", "session": sess["name"], "server": server})
-            elif ev["ts"] - f.get("tried", -RETRY) >= (f.get("wait", RETRY) if hold_on(st) else RETRY):
-                f["tried"] = ev["ts"]
-                actions.append({"do": "mcp_reconnect", "session": sess["name"], "server": server})
+            _not_failed(st, sess, server, server in data.get("up", servers), was)
+        elif state == "failed" and _due_now(st, fix.setdefault(server, {}), ev["ts"]):
+            actions.append({"do": "mcp_reconnect", "session": sess["name"], "server": server})
     auth_notice(st, ev, sess, info["mcp_auth"], ctx["notify"])
+
+
+def _due_now(st, f, ts):
+    """Whether a failed server gets an attempt at this status report; f — its record in the session's fix."""
+    if f.get("unsupported") or "final" in f:
+        return False                   # cannot reconnect in place: a restart already happened; or refused for good — no loop
+    if f.get("next") is not None:      # a quiet retry of the ladder: at its time, not at RETRY
+        if ts < f["next"]:
+            return False
+        f.pop("next")
+    elif ts - f.get("tried", -RETRY) < (f.get("wait", RETRY) if hold_on(st) else RETRY):
+        return False
+    f["tried"] = ts
+    return True
 
 
 def unsupported(sess, server=None):
@@ -192,8 +308,7 @@ def reconnected(st, ev, data, ctx, blocked=None):
         info["mcp_auth"] = [m for m in info.get("mcp_auth") or [] if m != server]   # after sign-in — connected
         report(st, ev, sess, (), [server])
         watch.pop("in_place", None)
-        (watch.get("fix") or {}).pop(server, None)
-        came_up(st, server)
+        _not_failed(st, sess, server, True, was=[server])
         if hit:
             (watch.get("hit") or {}).pop(_tool_name(server), None)
             ctx["new_message"](st, f"m{ev['seq']}", name, RECONNECTED.format(server=server), ev["ts"],
@@ -205,30 +320,44 @@ def reconnected(st, ev, data, ctx, blocked=None):
         n = f.get("slow", 0)
         f["slow"], f["wait"], f["tried"] = n + 1, SLOW[min(n, len(SLOW) - 1)], ev["ts"]
         f.pop("next", None)
-    if f.get("told") or server in (info.get("mcp_auth") or []):
+    if server in (info.get("mcp_auth") or []):
         return   # still waits for a login (a reconnect on request): it did not drop, the hub was told how to log in
+    error = data.get("error") or ""
+    over = final(error)
+    if over:
+        f["final"] = ev["ts"]
+        f.pop("next", None)
+    # told once; an outage that turned into a refusal for good is told again: the core promised to keep trying
+    if f.get("told") and (not over or f.get("told_final")):
+        return
     step = f.get("step", 0)
-    if step < len(LADDER) and not slow and TRANSIENT.search(data.get("error") or ""):
+    if step < len(LADDER) and not slow and not over and TRANSIENT.search(error):
         f["step"], f["next"] = step + 1, ev["ts"] + LADDER[step]   # a network blip: retry quietly, tell nobody yet
         return
     f["told"] = ev["ts"]
-    why = (data.get("error") or "")[:200]
+    if over:
+        f["told_final"] = True
+    _tell_hub(st, ev, sess, server, error, over, slow, ctx["notify"])
+    if hit:
+        ctx["new_message"](st, f"m{ev['seq']}s", name, (FINAL_SESSION if over else DOWN_SESSION).format(server=server),
+                           ev["ts"], origin=forms.ORIGIN_CORE)
+
+
+def _tell_hub(st, ev, sess, server, error, over, slow, notify):
+    """The hub hears of a server that did not come up: one message per (server, cause) per DAY for all sessions."""
     down = st.setdefault("mcp_down_told", {})
-    key = re.sub(r"\d+", "#", why)        # the reason without numbers: a port or request number does not make it a new one
+    key = cause(error)
     if ev["ts"] - (down.get(server) or {}).get(key, -DAY) >= DAY:
         for m in list(down):               # a day has passed — forget (the server may have left the settings for good)
             down[m] = {k: t for k, t in down[m].items() if ev["ts"] - t < DAY}
             if not down[m]:
                 del down[m]
         down.setdefault(server, {})[key] = ev["ts"]
-        names = sorted({name, *failed_at(st, server)})
+        names = sorted({sess["name"], *failed_at(st, server)})
         more = " " + AND_MORE.format(n=len(names) - 10) if len(names) > 10 else ""
-        ctx["notify"](ev, DOWN_HUB.format(server=server, why=why, names=", ".join(names[:10]), more=more,
-                                          retry=f"{RETRY // 60}–{SLOW[-1] // 60}" if slow else RETRY // 60,
-                                          hours=DAY // 3600))
-    if hit:
-        ctx["new_message"](st, f"m{ev['seq']}s", name, DOWN_SESSION.format(server=server), ev["ts"],
-                           origin=forms.ORIGIN_CORE)
+        said = dict(server=server, why=error[:200], names=", ".join(names[:10]), more=more, hours=DAY // 3600)
+        notify(ev, FINAL_HUB.format(**said) if over else DOWN_HUB.format(
+            **said, retry=f"{RETRY // 60}–{SLOW[-1] // 60}" if slow else RETRY // 60))
 
 
 def came_up(st, server):
@@ -284,11 +413,7 @@ def report(st, ev, sess, waiting, connected=(), unsure=None, addr=None):
     pending): a server it waited for keeps its wait and since; None — the report is about some servers only, the rest
     stay as they were. A server it no longer names, or disabled, no longer waits. addr — {name: {fp, host}} from the
     host (session.mcp)."""
-    if isinstance(addr, dict):
-        known = sess.setdefault("mcp_addr", {})
-        for n, a in addr.items():
-            if isinstance(n, str) and isinstance(a, dict) and isinstance(a.get("fp"), str) and a["fp"]:
-                known[n] = {"fp": a["fp"][:40], "host": str(a.get("host") or "")[:200]}
+    _addresses(sess, addr)
     connected = [n for n in connected or () if isinstance(n, str)]
     for server in connected:
         logged_in(st, server, fp_of(sess, server))
@@ -442,6 +567,13 @@ def _stuck(s, server):
     return w.get("in_place") is False or bool(((w.get("fix") or {}).get(server) or {}).get("unsupported"))
 
 
+def login_over(st, server, fp, actions, blind=False, **how):
+    """A sign-in went through: the sessions that waited for it (after_login) and those the server refused for good."""
+    after_login(st, server, fp, actions, blind=blind, **how)
+    if not blind:
+        signed_in(st, server, fp or None)
+
+
 def after_login(st, server, fp, actions, skip=None, idle_in_place=False, blind=False):
     """The server at this address is signed in (one login per server): every session that waits for it no longer does.
     A busy one reconnects it now, mid-turn (if that fails, mcpwatch.reconnected tells the hub); an idle live one restarts
@@ -521,7 +653,7 @@ def reconnect_requested(st, ev, data, actions):
         pressed[server] = ev["ts"]
         if server in ((s.get("info") or {}).get("mcp_failed") or []):
             # the automatic retry counts from this attempt: it does not repeat it a minute later
-            w.setdefault("fix", {}).setdefault(server, {})["tried"] = ev["ts"]
+            _attempted(s, server, ev["ts"])
         actions.append({"do": "mcp_reconnect", "session": s["name"], "server": server})
 
 
@@ -692,8 +824,8 @@ def _done(st, ev, a, actions):
     fp = a["fp"] or fp_of(st["sessions"].get(a["session"]) or {}, a["server"])
     blind = not fp and len([k for k in (st.get("mcp_waits") or {}).get(a["server"]) or {} if k]) > 1
     # pty: the login went through another process — the attempt's session reconnects too
-    after_login(st, a["server"], fp, actions, skip=None if a.get("pty") else a["session"], idle_in_place=True,
-                blind=blind)
+    login_over(st, a["server"], fp, actions, skip=None if a.get("pty") else a["session"], idle_in_place=True,
+               blind=blind)
 
 
 def _attempt(st, data):

@@ -3177,6 +3177,8 @@
  "core.mcpwatch.failed": "la connexion a échoué",
  "core.mcpwatch.fp_field": "fp est l'empreinte de l'adresse du serveur dans mcp_waits",
  "core.mcpwatch.fp_which": "MCP {server} attend une connexion à {count} adresses — laquelle : fp depuis mcp_waits",
+ "core.mcpwatch.final_hub": "Le MCP {server} a refusé la connexion définitivement ({why}) ; il n'est pas lancé pour {names}{more}. Le cœur ne réessaiera pas de lui-même : se reconnecter ne lève pas un tel refus. Transmets au propriétaire la réponse du service ; une fois l'accès rétabli là-bas — hub mcp reconnect {server}. Pour les autres sessions ayant la même raison — pas avant {hours} h.",
+ "core.mcpwatch.final_session": "Le MCP {server} a refusé la connexion définitivement, le cœur ne réessaie pas de lui-même — le hub est prévenu. Fais la tâche sans lui ; ne répète pas les appels.",
  "core.mcpwatch.gone": "la session utilisée pour la connexion a redémarré ou s'est arrêtée — connexion interrompue, recommencez",
  "core.mcpwatch.hint_field": "session est le nom de la session par laquelle se connecter en premier",
  "core.mcpwatch.live_only": "MCP {server} ne se connecte que via une session active ({name}) : son hôte gère lui-même ce serveur, `claude mcp login` ne le connectera pas — réveillez la session et reconnectez-vous",

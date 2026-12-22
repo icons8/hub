@@ -8,7 +8,7 @@ releases it and brings it up again via --resume with the new set (see reducer._t
 import re
 import time
 
-from core import coretext, forms, langdata, toolsuggest
+from core import coretext, forms, langdata, mcpwatch, toolsuggest
 from core.coretext import T
 from core.machines import SLEEP
 
@@ -78,6 +78,23 @@ def close_held(st, ev, sessions):
         settle(st, ev, sessions)
 
 
+def _not_up(sess, tool, server, grant):
+    """down's answer about a server that failed in the session."""
+    me = sess["name"]
+    if mcpwatch.refused(sess, server):   # nor does the clock retry it: no command here would help
+        return (f"{tool} is already granted to {me}, but its MCP server {server} refused the connection for good: neither "
+                f"granting again nor a reconnect or a restart will help until access is restored at the service. The hub "
+                f"has been told what it answered; {me} goes on without {tool}.")
+    if grant:
+        return (f"{tool} is already granted to {me}, but its MCP server {server} did not come up there: granting "
+                f"again will not help. The core reconnects it by itself; right now: hub mcp reconnect {server} "
+                f"--session {me}, or restart the session with the same conversation: hub session reload {me}.")
+    return (f"{tool} is already granted, but its MCP server did not come up in {me}: asking again will not help. "
+            f"The core reconnects it by itself; right now: hub mcp reconnect {server} --session {me}, or "
+            f"restart the session with the same conversation: hub session reload {me}. If it fails again, the "
+            f"cause is the server or its settings: tell the hub, do not keep asking for the grant.")
+
+
 def down(st, sess, tool, grant=False):
     """A tool the session has, but whose MCP server is not up in it (info: mcp_failed, mcp_auth, from the last
     session.info or status): "already has it" would mislead, so say why and what to do. None: nothing is wrong with
@@ -99,15 +116,8 @@ def down(st, sess, tool, grant=False):
                                                       str(n).startswith(f"plugin:{plugin}:") if entry else
                                                       n in (tool, base) or str(n).startswith(f"plugin:{plugin}:"))]
     failed, auth, me = mine(info.get("mcp_failed")), mine(info.get("mcp_auth")), sess["name"]
-    if failed and grant:
-        return (f"{tool} is already granted to {me}, but its MCP server {failed[0]} did not come up there: granting "
-                f"again will not help. The core reconnects it by itself; right now: hub mcp reconnect {failed[0]} "
-                f"--session {me}, or restart the session with the same conversation: hub session reload {me}.")
     if failed:
-        return (f"{tool} is already granted, but its MCP server did not come up in {me}: asking again will not help. "
-                f"The core reconnects it by itself; right now: hub mcp reconnect {failed[0]} --session {me}, or "
-                f"restart the session with the same conversation: hub session reload {me}. If it fails again, the "
-                f"cause is the server or its settings: tell the hub, do not keep asking for the grant.")
+        return _not_up(sess, tool, failed[0], grant)
     if auth and grant:
         return (f"{tool} is already granted to {me}, but its MCP server {auth[0]} is waiting for a login: granting "
                 f"again will not help. The core has told the hub about it (one login per server).")

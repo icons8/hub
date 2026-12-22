@@ -389,6 +389,195 @@ class Core(unittest.TestCase):
         (hub,) = self.to("hub")
         self.assertIn("ENOENT", hub)
 
+    REVOKED = ('HTTP 403: {{"type":"error","error":{{"type":"permission_error","message":"OAuth token application has '
+               'been deactivated."}},"request_id":"req_1{}"}}')
+    IDS = ("AaBbCcDdEeFf", "GgHhIiJjKkLl", "MmNnOoPpQqRr", "SsTtUuVvWwXx", "YyZzAaBbCcDd", "EeFfGgHhIiJj", "KkLlMmNnOoPp")
+
+    def refuse(self, name, ts, n=0, server="design"):
+        """The session is asked, the server is failed; an attempt the core made is refused for good. Whether it made one."""
+        before = len(self.did("mcp_reconnect"))
+        self.ev("session.mcp", name, servers={"maps": "connected", server: "failed"}, ts=ts)
+        tried = len(self.did("mcp_reconnect")) > before
+        if tried:
+            self.ev("session.mcp_reconnected", name, server=server, ok=False, error=self.REVOKED.format(self.IDS[n % 7]),
+                    ts=ts + 1)
+        return tried
+
+    def test_a_request_id_in_the_reason_does_not_make_it_new(self):
+        # one refusal of the service, asked by seven sessions within an hour: every answer had an id of its own, and the
+        # hub was told seven times
+        names = [f"fe{i}" for i in range(7)]
+        self.start(*names, ts=2000)
+        for i, n in enumerate(names):
+            self.assertTrue(self.refuse(n, 3000 + 500 * i, i))
+        hub = self.to("hub")
+        self.assertEqual(len(hub), 1)
+        self.assertIn("has been deactivated", hub[0])
+
+    def test_other_ids_of_a_request_do_not_make_the_reason_new_either(self):
+        pairs = [("refused by policy, trace id: 4bf92f3577b34da6a3ce929d0e0e4736", "refused by policy, trace id: a3ce929d0e0e47364bf92f3577b34da6"),
+                 ("refused by policy (3F2504E0-4F89-11D3-9A0C-0305E82C3301)", "refused by policy (9b2d1c7e-aaaa-4bcd-8eef-0123456789ab)"),
+                 ('{"error":"refused by policy","correlationId":"k9x-Ab"}', '{"error":"refused by policy","correlationId":"p2z-Qr"}'),
+                 ("refused by policy, x-request-id=ab12cd", "refused by policy, x-request-id=zz9yx8"),
+                 ('{"error":"refused by policy","request_id":"AbCdEfGh"}', '{"error":"refused by policy","request_id":"JkLmNoPq"}'),
+                 ("refused by policy (req_1AbCd-EfGh)", "refused by policy (req_2JkLm-NoPq)")]
+        for k, (one, two) in enumerate(pairs):
+            with self.subTest(one):
+                self.setUp()
+                self.start("fe0", "fe1", ts=2000)
+                self.tick(["fe0"], 2000, error=one)
+                self.tick(["fe1"], 2100, error=two)
+                self.assertEqual(len(self.to("hub")), 1)
+
+    def test_an_id_does_not_hide_a_different_reason(self):
+        self.start("fe0", "fe1", "fe2", ts=2000)
+        self.tick(["fe0"], 2000, error='{"message":"The workspace is closed","request_id":"req_1AaBb"}')
+        self.tick(["fe1"], 2100, error='{"message":"The plan has no access","request_id":"req_1AaBb"}')
+        self.assertEqual(len(self.to("hub")), 2)
+        # words are a reason, not an id: after "id" and in a name that only begins as an id does
+        for k, error in enumerate(("session id: authentication_required", "session id: workspace_not_permitted",
+                                   "invalid field req_scope", "invalid field req_audience")):
+            self.tick(["fe2"], 3000 + k, error=error)
+            self.ev("session.started", "fe2", source="resume", ts=3500 + k)
+            self.st["sessions"]["fe2"]["mcp_watch"]["fix"].clear()
+        self.assertEqual(len(self.to("hub")), 6)
+        self.tick(["fe2"], 4000, error='{"message":"The plan has no access","request_id":"req_2CcDd"}')
+        self.assertEqual(len(self.to("hub")), 6)                               # the reason fe1 had, with another id
+
+    def test_a_refusal_for_good_is_not_retried_by_the_clock(self):
+        self.start("fe0", ts=2000)
+        self.assertTrue(self.refuse("fe0", 3000))
+        for k in range(1, 40):
+            self.assertFalse(self.refuse("fe0", 3000 + k * mcpwatch.RETRY, k))
+        (hub,) = self.to("hub")
+        self.assertNotIn("tries again every", hub)                             # no promise it does not keep
+        self.assertIn("hub mcp reconnect design", hub)
+
+    def test_a_refusal_that_may_pass_is_still_retried(self):
+        for error in ("HTTP 403 Forbidden", '{"type":"permission_error","message":"Not allowed for now"}',
+                      "HTTP 503: the application has been disabled for maintenance", "Request timed out",
+                      "HTTP 429: client has been disabled for 10 minutes, too many requests",
+                      "HTTP 403: the account has been disabled temporarily, try again later",
+                      "Connection closed", "HTTP 401 Unauthorized", "read ECONNRESET"):
+            with self.subTest(error):
+                self.setUp()
+                self.start("fe0", ts=2000)
+                self.tick(["fe0"], 3000, error=error)
+                before = len(self.did("mcp_reconnect"))
+                self.ev("session.mcp", "fe0", servers={"design": "failed"}, ts=3000 + mcpwatch.RETRY)
+                self.assertEqual(len(self.did("mcp_reconnect")), before + 1)
+        self.setUp()                                                           # and the one that will not pass is not
+        self.start("fe0", ts=2000)
+        self.assertTrue(self.refuse("fe0", 3000))
+        self.assertFalse(self.refuse("fe0", 3000 + mcpwatch.RETRY))
+
+    def test_a_restart_a_press_and_a_moved_server_try_again_after_a_refusal_for_good(self):
+        def restart():
+            self.ev("session.started", "fe0", source="resume", ts=5000)
+
+        def press():
+            self.assertIsNone(self.ev("mcp.reconnect_requested", None, server="design", ts=5000, **OWNER))
+            self.actions.clear()   # its own attempt; the clock counts from it
+
+        def moved():
+            self.ev("session.mcp", "fe0", servers={"maps": "connected"}, addr={"design": {"fp": "new", "host": "b.example"}},
+                    ts=5000)
+
+        def added():
+            self.ev("session.mcp_set", "fe0", ok=True, servers=["design"], added=["design"], ts=5000)
+        for again in (restart, press, moved, added):
+            with self.subTest(again.__name__):
+                self.setUp()
+                self.start("fe0", ts=2000)
+                self.ev("session.mcp", "fe0", servers={"maps": "connected"}, ts=2100,
+                        addr={"design": {"fp": "old", "host": "a.example"}})
+                self.assertTrue(self.refuse("fe0", 3000))
+                self.assertFalse(self.refuse("fe0", 4000))
+                again()
+                self.assertTrue(self.refuse("fe0", 5000 + mcpwatch.RETRY, 1))
+                self.assertFalse(self.refuse("fe0", 5000 + 3 * mcpwatch.RETRY, 2))   # refused again — quiet again
+                self.assertEqual(len(self.to("hub")), 1)
+
+    def test_a_sign_in_tries_again_in_every_session_refused_for_good(self):
+        self.start("fe0", "fe1", ts=2000)
+        self.assertTrue(self.refuse("fe0", 3000))
+        self.assertTrue(self.refuse("fe1", 3010))
+        self.assertFalse(self.refuse("fe1", 4000))
+        self.ev("mcp.logged_in", "fe0", server="design", ts=5000)
+        self.assertTrue(self.refuse("fe0", 5010))
+        self.assertTrue(self.refuse("fe1", 5020))
+
+    def test_the_server_up_in_a_newer_process_lets_the_refused_ones_try_again_once(self):
+        # signed in outside the hub: a session started after that has the server — its later reports say nothing new
+        self.start("fe0", "old", ts=2000)
+        self.ev("session.mcp", "old", servers={"design": "connected"}, ts=2100)
+        self.assertTrue(self.refuse("fe0", 3000))
+        self.ev("session.mcp", "old", servers={"design": "connected"}, ts=3500)   # it was up there all along
+        self.assertFalse(self.refuse("fe0", 4000))
+        self.ev("session.requested", "new", cwd="/new", session_id="s-new", **OWNER)
+        self.ev("session.started", "new", source="startup", ts=5000)
+        self.ev("session.info", "new", mcp=["design"], mcp_failed=[], mcp_auth=[], mcp_connected=[], ts=5010)
+        self.assertFalse(self.refuse("fe0", 5015))                             # still connecting: says nothing yet
+        up = dict(mcp=["design"], mcp_failed=[], mcp_auth=[], mcp_connected=["design"])
+        self.ev("session.info", "new", **up, ts=5018)
+        self.assertTrue(self.refuse("fe0", 5020))
+        self.ev("session.info", "new", **up, ts=6000)                          # the next turn's report
+        self.assertFalse(self.refuse("fe0", 7000))
+
+    def test_a_session_that_waits_for_a_sign_in_does_not_wake_the_refused_ones(self):
+        self.start("fe0", "fe1", ts=2000)
+        self.assertTrue(self.refuse("fe0", 3000))
+        for k in range(3):   # every turn of fe1 reports maps failed, design waiting: not a sign that design is up
+            self.ev("session.info", "fe1", mcp=["design", "maps"], mcp_failed=["maps"], mcp_auth=["design"],
+                    mcp_connected=[], ts=4000 + k)
+            self.assertFalse(self.refuse("fe0", 4000 + k))
+
+    def test_the_server_up_at_another_address_does_not_wake_the_refused_ones(self):
+        self.start("fe0", ts=2000)
+        self.ev("session.mcp", "fe0", servers={"maps": "connected"}, addr={"design": {"fp": "a", "host": "a.example"}}, ts=2100)
+        self.assertTrue(self.refuse("fe0", 3000))
+        self.start("fe1", ts=5000)
+        # a new process says "connected" first, the address comes with the next poll
+        self.ev("session.info", "fe1", mcp=["design"], mcp_failed=[], mcp_auth=[], mcp_connected=["design"], ts=5005)
+        self.assertFalse(self.refuse("fe0", 5007))
+        self.ev("session.mcp", "fe1", servers={"design": "connected"}, addr={"design": {"fp": "b", "host": "b.example"}}, ts=5010)
+        self.assertFalse(self.refuse("fe0", 5020))
+        self.ev("session.requested", "fe2", cwd="/fe2", session_id="s-fe2", **OWNER)
+        self.ev("session.started", "fe2", ts=6000)
+        self.ev("session.info", "fe2", mcp=["design"], mcp_failed=[], mcp_auth=[], mcp_connected=["design"], ts=6005)
+        self.ev("session.mcp", "fe2", servers={"design": "connected"}, addr={"design": {"fp": "a", "host": "a.example"}}, ts=6010)
+        self.assertTrue(self.refuse("fe0", 6020))
+
+    def test_a_refusal_for_good_while_it_waited_for_a_sign_in_is_said_once_it_fails(self):
+        self.start("fe0", ts=2000)
+        self.ev("session.mcp", "fe0", servers={"design": "needs-auth"}, ts=2100)
+        told = len(self.to("hub"))
+        self.ev("session.mcp_reconnected", "fe0", server="design", ok=False, error=self.REVOKED.format("AaBb"), ts=2200)
+        self.assertEqual(len(self.to("hub")), told)
+        self.assertTrue(self.refuse("fe0", 4000))
+        self.assertEqual(len(self.to("hub")), told + 1)
+        self.assertFalse(self.refuse("fe0", 5000))
+
+    def test_an_outage_that_turns_into_a_refusal_for_good_is_said(self):
+        self.start("fe0", ts=2000)
+        self.tick(["fe0"], 3000, error="handshake rejected")                   # "tries again every 10 min"
+        self.assertTrue(self.refuse("fe0", 4000))                              # it no longer does
+        self.assertFalse(self.refuse("fe0", 5000))
+        self.assertEqual(len(self.to("hub")), 2)
+
+    def test_a_session_that_needs_a_server_refused_for_good_is_not_told_to_wait(self):
+        self.start("fe0", ts=2000)
+        self.ev("turn.tool_result", "fe0", id="t1", error=True, text="x", mcp="design", ts=2990)
+        self.assertTrue(self.refuse("fe0", 3000))
+        (text,) = self.to("fe0")
+        self.assertNotIn("wait", text)
+        from core import tools
+        self.st["catalog"]["design"] = {"kind": "mcp"}
+        for grant in (False, True):   # nor sent to reconnect it
+            said = tools.down(self.st, self.st["sessions"]["fe0"], "design", grant)
+            self.assertIn("for good", said)
+            self.assertNotIn("hub mcp reconnect", said)
+
 
 class StatusRow(unittest.TestCase):
     """A granted tool whose MCP server did not come up: `hub status` listed it among the session's tools and said nothing

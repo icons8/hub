@@ -3013,6 +3013,8 @@
  "core.mcpwatch.failed": "the sign-in did not go through",
  "core.mcpwatch.fp_field": "fp is the fingerprint of the server's address from mcp_waits",
  "core.mcpwatch.fp_which": "MCP {server} waits for a sign-in at {count} addresses — which one: fp from mcp_waits",
+ "core.mcpwatch.final_hub": "MCP {server} refused the connection for good ({why}); it is not up for {names}{more}. The core will not try again by itself: reconnecting does not lift such a refusal. Tell the owner what the service answered; once access is restored there — hub mcp reconnect {server}. About other sessions with the same reason — not sooner than in {hours} h.",
+ "core.mcpwatch.final_session": "MCP {server} refused the connection for good, the core does not try again by itself — the hub knows. Do the task without it; do not repeat the calls.",
  "core.mcpwatch.gone": "the session the sign-in went through restarted or stopped — the sign-in is broken off, start again",
  "core.mcpwatch.hint_field": "session is the name of the session to sign in through first",
  "core.mcpwatch.live_only": "MCP {server} signs in only through a live session ({name}): its host knows this server itself, `claude mcp login` will not sign it in — wake the session and sign in again",

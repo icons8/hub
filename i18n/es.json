@@ -3188,6 +3188,8 @@
  "core.mcpwatch.failed": "el inicio de sesión no se completó",
  "core.mcpwatch.fp_field": "fp es la huella de la dirección del servidor en mcp_waits",
  "core.mcpwatch.fp_which": "MCP {server} espera un inicio de sesión en {count} direcciones; indica cuál: fp de mcp_waits",
+ "core.mcpwatch.final_hub": "MCP {server} rechazó la conexión de forma definitiva ({why}); no está disponible para {names}{more}. El núcleo no volverá a intentarlo por sí solo: reconectar no levanta este rechazo. Cuéntale al titular qué respondió el servicio; cuando se restablezca el acceso allí: hub mcp reconnect {server}. Sobre otras sesiones con el mismo motivo, no antes de {hours} h.",
+ "core.mcpwatch.final_session": "MCP {server} rechazó la conexión de forma definitiva y el núcleo no vuelve a intentarlo por sí solo; el hub ya lo sabe. Haz la tarea sin él y no repitas las llamadas.",
  "core.mcpwatch.gone": "la sesión por la que iba el inicio de sesión se reinició o se detuvo: el inicio se interrumpió, vuelve a empezar",
  "core.mcpwatch.hint_field": "session es el nombre de la sesión por la que iniciar sesión primero",
  "core.mcpwatch.live_only": "MCP {server} solo inicia sesión mediante una sesión activa ({name}): su host conoce este servidor por sí mismo y `claude mcp login` no lo conectará; despierta la sesión e inicia sesión de nuevo",

@@ -3144,6 +3144,8 @@
  "core.mcpwatch.failed": "登录未成功",
  "core.mcpwatch.fp_field": "fp 是 mcp_waits 中服务器地址的指纹",
  "core.mcpwatch.fp_which": "MCP {server} 在 {count} 个地址等待登录——请用 mcp_waits 中的 fp 指定",
+ "core.mcpwatch.final_hub": "MCP {server} 已永久拒绝连接（{why}），{names}{more} 无法使用它。核心不会自行重试：重新连接无法解除这种拒绝。请把服务的答复告诉所有者；那边恢复访问后，执行 hub mcp reconnect {server}。其他会话若因同样原因出错，至少 {hours} 小时后才会再次通知。",
+ "core.mcpwatch.final_session": "MCP {server} 已永久拒绝连接，核心不会自行重试，Hub 已知情。不用它完成任务，别再重复调用。",
  "core.mcpwatch.gone": "登录所经由的会话已重启或停止——登录已中断，请重新开始",
  "core.mcpwatch.hint_field": "session 是优先用于登录的会话名称",
  "core.mcpwatch.live_only": "MCP {server} 只能通过运行中的会话（{name}）登录：该服务器由其宿主自行管理，`claude mcp login` 无法登录——请唤醒会话后重新登录",
