@@ -2060,8 +2060,9 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   for a module that reads the journal, and (API 1.49) such words answer only the card the item stands for: `todo` is the
   card's own `qN` or `q:<session>:<request_id>`, or a module publishes the list in its state key `todo` as
   `[{id, card?, request_id?, linked?: ["qN"]}]` and the item names one open card of this session there. Words to any other
-  item are delivered and answer no card and no form, even the only open one (before 1.49 they answered it); `card` in the
-  request wins over `todo`; the `null` and 400 rules are as for `client_id`; `ref` is the
+  item are delivered and answer no card and no form, even the only open one (before 1.49 they answered it); a `quote` of the
+  item itself (its title or the card's question, whole or cut with "…") does not stop such an answer, a quote of anything
+  else does; `card` in the request wins over `todo`, and with `card` any quote stops the answer; the `null` and 400 rules are as for `client_id`; `ref` is the
   same for a client's reference or note, API 1.36: a string of up to 128 characters in the `message.received` data as is, so
   that a module can show the reply and the session's answer as a thread under that note; it is separate from `todo`). An attachment
   is only a file uploaded through `/api/upload` or `/api/upload/raw`: any other path is 400 with a reason, and the message is

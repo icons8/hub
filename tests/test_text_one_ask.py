@@ -154,6 +154,68 @@ class WordsToAToDoItem(Asks):
                 self.assertFalse(self.say_to("t:7").get("answers_question"))
                 self.assertEqual(self.asks(), ["r1"])
 
+    # What the apps send with `todo` (iOS, Mac, Android): `quote` is the item's own title, without its marks, one line,
+    # cut with "…"; or a line of the item's thread the owner picked. They never send `reply_to` with an item.
+    LONG = "**Which roof** goes first?\n\nThe [north one](https://example.com/n) is `ready`, the south one waits for " \
+           "the parts, and the third one has no date yet."
+
+    def test_words_that_quote_their_own_item_answer_its_card(self):
+        plain = "Which roof goes first? The north one is ready, the south one waits for the parts, and the third one"
+        for quote, item in ((plain + " has no date yet.", "qN"), (plain + "…", "qN"), (plain[:40] + "...", "q:dev:r1"),
+                            (self.LONG, "qN")):
+            with self.subTest(quote=quote[-20:], item=item):
+                self.setUp()
+                qid = self.card("r1", self.LONG)
+                self.card("r2", "Roll out the second?")
+                msg = self.say_to(qid if item == "qN" else item, "the north one", quote=quote)
+                self.assertEqual(msg.get("answers_question"), qid)
+                self.assertEqual(self.asks(), ["r2"])
+
+    def test_the_published_title_of_an_item_is_the_item_too(self):
+        qid = self.card()
+        self.items([{"id": "t:7", "title": "Say when to **roll out**", "linked": [qid]}])
+        self.assertEqual(self.say_to("t:7", "now", quote="Say when to roll out").get("answers_question"), qid)
+        self.assertEqual(self.asks(), [])
+
+    def test_words_that_quote_their_own_item_answer_the_form_that_holds_the_turn(self):
+        form = {"request_id": "f1", "tool": "AskUserQuestion", "interactive": False, "input": q("Which color?")}
+        self.ev("permission.requested", "dev", **form)
+        self.assertEqual(self.say_to("q:dev:f1", "blue", quote="Which color?").get("answered_form"), "f1")
+
+    def test_a_quote_of_something_else_keeps_the_items_card_open(self):
+        for quote in ("The parts came today", "Which roof", "…", "Which roof goes last…", 5, {"text": "x"}):
+            with self.subTest(quote=quote):
+                self.setUp()
+                qid = self.card("r1", self.LONG)
+                self.assertFalse(self.say_to(qid, "good", quote=quote).get("answers_question"))
+                self.assertEqual(self.asks(), ["r1"])
+
+    def test_a_quote_of_the_item_lifts_no_other_bar(self):
+        for more in ({"attachments": [{"path": "/x/a.png", "name": "a.png"}]}, {"reply_to": "m1"}, {"action": True}):
+            with self.subTest(more=more):
+                self.setUp()
+                qid = self.card()
+                self.assertFalse(self.say_to(qid, "yes", quote="Roll out the first?", **more).get("answers_question"))
+                self.assertEqual(self.asks(), ["r1"])
+
+    def test_a_quoted_item_of_a_closed_or_foreign_card_answers_no_other_one(self):
+        self.ev("session.created", "other", cwd="/x", role="project")
+        closed = self.card()
+        self.say_to(closed, "yes")
+        self.card("r2", "Roll out the second?")
+        for item in (closed, "q:dev:r1", "q:other:r2", "q999"):
+            with self.subTest(item=item):
+                self.assertFalse(self.say_to(item, "yes", quote="Roll out the first?").get("answers_question"))
+                self.assertEqual(self.asks(), ["r2"])
+
+    def test_a_card_the_client_named_is_not_answered_by_words_with_a_quote(self):
+        qid = self.card()
+        for more in ({}, {"todo": qid}):
+            with self.subTest(more=more):
+                self.ev("message.received", None, to="dev", text="yes", card=qid, quote="Roll out the first?", **more, **OWNER)
+                self.assertFalse(self.st["messages"][f"m{self.seq}"].get("answers_question"))
+                self.assertEqual(self.asks(), ["r1"])
+
 
 if __name__ == "__main__":
     unittest.main()

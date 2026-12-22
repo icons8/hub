@@ -165,32 +165,64 @@ def open_asks(sess, now=None):
     return [a for a in sess.get("asks") or [] if now is None or waits_return(a) or now - ask_since(a) < ASK_TTL]
 
 
+def _item_rows(st, item):
+    """What the modules that publish a to-do list (their state key `todo`) say of its item."""
+    lists = [(keys.get("todo") or {}).get("value") for keys in (st.get("mods") or {}).values()]
+    return [r for rows in lists if isinstance(rows, list) for r in rows if isinstance(r, dict) and r.get("id") == item]
+
+
 def _item_refs(st, name, item):
-    """What an item of a to-do list stands for: its own id ("qN" or "q:<session>:<request>"), and what the module that
-    publishes the list (its state key `todo`) says of it: `card`, `request_id`, `linked`."""
+    """What an item of a to-do list stands for: its own id ("qN" or "q:<session>:<request>"), and what its published
+    row says of it: `card`, `request_id`, `linked`."""
     refs = {item, item.removeprefix(f"q:{name}:")}
-    for keys in (st.get("mods") or {}).values():
-        rows = (keys.get("todo") or {}).get("value")
-        for row in rows if isinstance(rows, list) else []:
-            if isinstance(row, dict) and row.get("id") == item:
-                linked = row.get("linked")
-                refs.update(r for r in [row.get("card"), row.get("request_id"), *(linked if isinstance(linked, list) else [])]
-                            if isinstance(r, str))
+    for row in _item_rows(st, item):
+        linked = row.get("linked")
+        refs.update(r for r in [row.get("card"), row.get("request_id"), *(linked if isinstance(linked, list) else [])]
+                    if isinstance(r, str))
     return refs
+
+
+_LINK = re.compile(r"\[([^\]\n]*)\]\([^)\s]*\)")   # a client shows a link in a title as its words
+QUOTE_CUT = 1000   # /api/send keeps this much of a quote
+
+
+def _letters(text):
+    """The words of a text as one line of letters and digits: marks, links' addresses, spacing and case do not differ."""
+    return " ".join(re.findall(r"\w+", _LINK.sub(r"\1", str(text)).replace("_", " ").casefold()))
+
+
+def _unquoted(st, item, ask, data):
+    """The data without its quote when that is the to-do item itself, not another message: the whole question of the
+    card (or form) ask it stands for, or the item's published title. A quote cut with "…" (or by the length limit) is
+    held against the beginning."""
+    quote = data.get("quote")
+    said = _letters(quote) if isinstance(quote, str) else ""
+    if not said:
+        return data
+    cut = quote.rstrip().endswith(("…", "...")) or len(quote) >= QUOTE_CUT
+    whole = [_letters(t) for t in (question_text(ask), *(r.get("title") or "" for r in _item_rows(st, item)))]
+    if said in whole or cut and any(w.startswith(said) for w in whole):
+        return {k: v for k, v in data.items() if k != "quote"}
+    return data
 
 
 def item_card(st, name, data, now):
     """The data of a message with the card its to-do item (`todo`) stands for, as if the owner named it. Words to an item
     are about that item: one with no open card names its own id, which is no card, so they answer no other one. The
-    session's form that waits right now is not a card yet: words to its item go on as they are and answer it."""
+    session's form that waits right now is not a card yet: words to its item go on as they are and answer it. The apps
+    quote the item in every reply to it: such a quote is dropped, it says nothing `todo` does not; a quote of anything
+    else stays and bars the answer (named_card)."""
     item = data.get("todo")
     if not isinstance(item, str) or not item or data.get("card") or data.get("for"):
         return data
     sess, refs = st["sessions"].get(name) or {}, _item_refs(st, name, item)
-    if any(r.get("request_id") in refs for r in sess.get("pending") or []):
-        return data
-    cards = [a["id"] for a in open_asks(sess, now) if a["id"] in refs or a["request_id"] in refs]
-    return {**data, "card": cards[0] if len(cards) == 1 else item}
+    form = next((r for r in sess.get("pending") or [] if r.get("request_id") in refs), None)
+    if form:
+        return _unquoted(st, item, form, data)
+    cards = [a for a in open_asks(sess, now) if a["id"] in refs or a["request_id"] in refs]
+    if len(cards) != 1:
+        return {**data, "card": item}
+    return {**_unquoted(st, item, cards[0], data), "card": cards[0]["id"]}
 
 
 def named_card(st, name, data, now):
