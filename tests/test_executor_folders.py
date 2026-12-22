@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 import platforms
-from core import minihub
+from core import criticflow, journal, minihub
 from core.daemon import Hub
 from hosts import worktree
 
@@ -66,6 +66,30 @@ class Folders(unittest.TestCase):
                  and f"Could not raise executor {name}" in m["text"]]
         self.assertEqual(len(texts), 1, texts)
         return texts[0]
+
+    def test_a_critics_name_is_refused_at_once_with_a_full_queue_too(self):
+        for parallel in (3, 1):
+            self.h.record("owner.settings", None, {"parallel": parallel, "channel": "core"})
+            if parallel == 1:
+                self.raise_("maps-x")   # the only place is taken: the next request would wait
+            ev = self.h.record("task.run_requested", "critic-notes", {"task": "do it", "channel": "session", "owner": False,
+                                                                      "sender": "maps"})
+            refused = [e["data"] for e in journal.read(self.h.journal.path) if e["type"] == "core.rejected"
+                       and e["data"]["of"] == ev["seq"]]
+            self.assertEqual(len(refused), 1)
+            self.assertIn("pick another name", refused[0]["reason"])
+            self.assertNotIn("critic-notes", self.h.state.get("runs") or {})
+
+    def test_a_start_that_failed_on_its_name_tells_the_raiser_the_real_reason(self):
+        """A request with a critic's name that an earlier version put into the queue."""
+        with mock.patch.object(criticflow, "refusal", return_value=None):
+            self.h.record("task.run_requested", "critic-notes", {"task": "do it", "channel": "session", "owner": False,
+                                                                 "sender": "maps"})
+        self.assertIn("critic-notes", self.h.state["runs"])
+        self.h.PREPARE_WAIT = 60   # the copy is git in the background: a machine under load needs more than the tick's 2 s
+        self.h.run_tasks()
+        self.assertNotIn("critic-notes", self.h.state["runs"])
+        self.assertIn("pick another name", self.failed("critic-notes"))
 
     # --branch
     def test_branch_gives_a_copy_on_that_branch_and_no_new_task_branch(self):

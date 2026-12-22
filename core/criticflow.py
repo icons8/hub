@@ -47,16 +47,25 @@ def from_critic(st, data):
         bool((st["sessions"].get(sender) or {}).get("critic"))
 
 
+def _takes_a_critics_name(st, kind, data, entity):
+    """A start that would put another session in a critic's place."""
+    if not critic.is_critic(entity):
+        return False
+    if kind == "task.run_requested":
+        return True   # at once: a queued one failed hours later, at its start, and with another reason
+    if kind != "session.requested" or data.get("critic") and data.get("channel") == "core":
+        return False
+    rec = st["sessions"].get(entity) or {}   # waking a critic that is there is its own record's; a critic gone leaves the
+    return not (rec.get("critic") and rec.get("state") not in ("removed", "closed", "failed"))   # name to the core
+
+
 def refusal(st, kind, data, entity=None):
     """A critic runs no hub command (spec §5): every fact a critic session puts is refused, whatever it is. The names
     critic-… are the critics': no other session is made or renamed into one (it would take the place of a critic)."""
     if from_critic(st, data):
         return REFUSED_CRITIC
-    rec = st["sessions"].get(entity) or {} if kind == "session.requested" else {}
-    if kind == "session.requested" and critic.is_critic(entity) \
-            and not (data.get("critic") and data.get("channel") == "core") \
-            and not (rec.get("critic") and rec.get("state") not in ("removed", "closed", "failed")):
-        return REFUSED_NAME   # waking a critic that is there is its own record's; a critic gone leaves the name to the core
+    if _takes_a_critics_name(st, kind, data, entity):
+        return REFUSED_NAME
     if kind == "session.renamed" and (critic.is_critic(data.get("to"))
                                       or (st["sessions"].get(entity) or {}).get("critic")):
         return REFUSED_NAME   # nor a critic out of one: renamed, it would no longer be known as one by its facts; an

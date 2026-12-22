@@ -3031,8 +3031,7 @@ class Hub:
                         (self.state["sessions"].get(name) or {}).get("session_id") != data["session_id"]:
                     # a rejection (the name was taken while the request waited) — withdraw the request, do not assign the task to another session
                     # (10-05 analysis: otherwise a new task for that session every 0.3 s)
-                    self.record("task.run_failed", name, coretext.put({}, "reason", coretext.T(
-                        "core.daemon.name_taken", "name {name} is taken by another session").format(name=name)))
+                    self.record("task.run_failed", name, coretext.put({}, "reason", executors.start_refused(self.state, name, data)))
                     break
 
     # how long a tick waits for the executors' working copies (all together): a small repo — spawn in the same tick, a big one — git

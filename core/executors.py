@@ -232,6 +232,13 @@ def taken(st, name):
     return name in st["sessions"] and st["sessions"][name]["state"] != "removed" or name in (st.get("runs") or {})
 
 
+def start_refused(st, name, data):
+    """Why the core did not take the start (session.requested, data) of a request that waited in the queue."""
+    from core import criticflow
+    return criticflow.refusal(st, "session.requested", data, name) or T(
+        "core.daemon.name_taken", "name {name} is taken by another session").format(name=name)
+
+
 def free_name(st, name, most=None):
     """name-2, name-3… (maps-2 is taken: maps-3, not maps-2-2): the first not taken, cut to fit the name's limit."""
     if most is None:

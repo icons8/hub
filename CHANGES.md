@@ -54,6 +54,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
   two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
   same. The light theme is unchanged. Reload the page — thanks: @visualpharm (PR #248)
+- `hub task run critic-…` is refused at once: these names belong to the critics. Before, the request was taken, waited
+  in the queue and failed at its start, saying the name was taken by another session. Needs `hub restart`
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed
