@@ -48,6 +48,15 @@ def files(*names):
     return out
 
 
+class CriticsNameForAnExecutor(unittest.TestCase):
+    def test_a_critics_name_is_refused_before_the_request_is_put(self):
+        r, put = run_hub("task", "run", "critic-notes", "do it", "--work", "normal")
+        self.assertEqual((r.returncode, put), (1, []), r.stderr)
+        self.assertIn("pick another name", r.stderr)
+        _, put = run_hub("task", "run", "review-notes", "do it", "--work", "normal")
+        self.assertEqual([(e["type"], e["entity"]) for e in put], [("task.run_requested", "review-notes")])
+
+
 class Critic(unittest.TestCase):
     """39 runs a week gave `--evidence a b c` (the rule said `[--evidence <paths>]`), 16 — `~` after a comma (the shell
     expands it only at the start of a word): both were refused or pointed at no file."""

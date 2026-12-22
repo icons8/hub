@@ -1,6 +1,7 @@
 """An executor on an existing branch (`hub task run … --branch <branch>`) and in a ready copy (`--repo W --here`) —
 mini-hubs, slice 3. The daemon on a real git: which copy, which branch, who was switched, what cleanup leaves alone."""
 import tests  # noqa: F401 — do not see the machine's settings
+import json
 import os
 import subprocess
 import tempfile
@@ -9,7 +10,7 @@ import unittest
 from unittest import mock
 
 import platforms
-from core import criticflow, journal, minihub
+from core import minihub, reducer
 from core.daemon import Hub
 from hosts import worktree
 
@@ -67,29 +68,30 @@ class Folders(unittest.TestCase):
         self.assertEqual(len(texts), 1, texts)
         return texts[0]
 
-    def test_a_critics_name_is_refused_at_once_with_a_full_queue_too(self):
-        for parallel in (3, 1):
-            self.h.record("owner.settings", None, {"parallel": parallel, "channel": "core"})
-            if parallel == 1:
-                self.raise_("maps-x")   # the only place is taken: the next request would wait
-            ev = self.h.record("task.run_requested", "critic-notes", {"task": "do it", "channel": "session", "owner": False,
-                                                                      "sender": "maps"})
-            refused = [e["data"] for e in journal.read(self.h.journal.path) if e["type"] == "core.rejected"
-                       and e["data"]["of"] == ev["seq"]]
-            self.assertEqual(len(refused), 1)
-            self.assertIn("pick another name", refused[0]["reason"])
-            self.assertNotIn("critic-notes", self.h.state.get("runs") or {})
-
     def test_a_start_that_failed_on_its_name_tells_the_raiser_the_real_reason(self):
-        """A request with a critic's name that an earlier version put into the queue."""
-        with mock.patch.object(criticflow, "refusal", return_value=None):
-            self.h.record("task.run_requested", "critic-notes", {"task": "do it", "channel": "session", "owner": False,
-                                                                 "sender": "maps"})
+        """A request with a critic's name that an earlier version's command put into the queue."""
+        self.h.record("task.run_requested", "critic-notes", {"task": "do it", "channel": "session", "owner": False,
+                                                             "sender": "maps"})
         self.assertIn("critic-notes", self.h.state["runs"])
         self.h.PREPARE_WAIT = 60   # the copy is git in the background: a machine under load needs more than the tick's 2 s
         self.h.run_tasks()
         self.assertNotIn("critic-notes", self.h.state["runs"])
         self.assertIn("pick another name", self.failed("critic-notes"))
+
+    def test_an_old_journal_with_a_critics_name_folds_as_it_was_lived(self):
+        """The refusal of `hub task run critic-…` is the command's: in the fold it would take a request an earlier core
+        accepted out of the rebuilt state."""
+        asked = {"task": "do it", "channel": "session", "owner": False, "sender": "maps"}
+        folded = {}
+        for name in ("critic-notes", "review-notes"):
+            st = reducer.replay([{"seq": seq, "ts": 100.0 + seq, "src": "core", "type": kind, "entity": entity, "data": data}
+                                 for seq, (kind, entity, data) in enumerate((
+                                     ("session.requested", "maps", {"cwd": "/w", "session_id": "s1", "channel": "cli",
+                                                                    "owner": True, "specialist": True}),
+                                     ("task.run_requested", name, asked)), 1)])
+            folded[name] = json.loads(json.dumps(st, default=str).replace(name, "NAME"))
+        self.assertIn("NAME", folded["critic-notes"].get("runs") or {})
+        self.assertEqual(folded["critic-notes"], folded["review-notes"])
 
     # --branch
     def test_branch_gives_a_copy_on_that_branch_and_no_new_task_branch(self):

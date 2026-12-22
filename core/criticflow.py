@@ -7,7 +7,9 @@ was stopped. One request per asking session at a time; the critic falls asleep a
 st["critics"][id] = {id, by, session, draft, evidence, task, folder, ts, deadline, state, brief, model, effort, engine,
                      instead, spare, round, text | why}
 state: requested → running → answered | failed | cancelled."""
-from core import critic, forms
+import sys
+
+from core import critic, forms, i18n
 from core.coretext import T
 from core.tools import Rejected
 
@@ -47,16 +49,13 @@ def from_critic(st, data):
         bool((st["sessions"].get(sender) or {}).get("critic"))
 
 
-def _takes_a_critics_name(st, kind, data, entity):
-    """A start that would put another session in a critic's place."""
-    if not critic.is_critic(entity):
-        return False
-    if kind == "task.run_requested":
-        return True   # at once: a queued one failed hours later, at its start, and with another reason
-    if kind != "session.requested" or data.get("critic") and data.get("channel") == "core":
-        return False
-    rec = st["sessions"].get(entity) or {}   # waking a critic that is there is its own record's; a critic gone leaves the
-    return not (rec.get("critic") and rec.get("state") not in ("removed", "closed", "failed"))   # name to the core
+def executor_name(name):
+    """The name `hub task run` was given; critic-… stops the command here, before its fact is put: taken into the queue, it
+    failed hours later, at its start. Not a rule of the fold (refusal): a journal in which an earlier core took such a
+    request folds as it was lived."""
+    if critic.is_critic(name):
+        sys.exit(i18n.t("core.critic.name"))
+    return name
 
 
 def refusal(st, kind, data, entity=None):
@@ -64,8 +63,11 @@ def refusal(st, kind, data, entity=None):
     critic-… are the critics': no other session is made or renamed into one (it would take the place of a critic)."""
     if from_critic(st, data):
         return REFUSED_CRITIC
-    if _takes_a_critics_name(st, kind, data, entity):
-        return REFUSED_NAME
+    rec = st["sessions"].get(entity) or {} if kind == "session.requested" else {}
+    if kind == "session.requested" and critic.is_critic(entity) \
+            and not (data.get("critic") and data.get("channel") == "core") \
+            and not (rec.get("critic") and rec.get("state") not in ("removed", "closed", "failed")):
+        return REFUSED_NAME   # waking a critic that is there is its own record's; a critic gone leaves the name to the core
     if kind == "session.renamed" and (critic.is_critic(data.get("to"))
                                       or (st["sessions"].get(entity) or {}).get("critic")):
         return REFUSED_NAME   # nor a critic out of one: renamed, it would no longer be known as one by its facts; an

@@ -20,7 +20,7 @@ platforms.current.nested_args()   # the Git Bash wrapper's switch is not for wha
 platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
 from core import perms  # noqa: E402
 perms.private()   # hub files are for its user only (core/perms.py)
-from core import journal, layout, minihub, parking, reducer, restart, spool, toolsuggest, workspace  # noqa: E402
+from core import criticflow, journal, layout, minihub, parking, reducer, restart, spool, toolsuggest, workspace  # noqa: E402
 from core.daemon import claude_command, default_state_dir  # noqa: E402
 
 STATE = default_state_dir()
@@ -2992,7 +2992,7 @@ def main(argv):
         put("message.routed", rest[0], {"route": rest[1], **({"why": " ".join(rest[2:])} if rest[1] == "drop" else {}),
                                         **({"name": name} if name else {}), **pin})
     elif cmd == "task" and rest[:1] == ["run"] and len(rest) >= 3:
-        name, (pin, words) = rest[1], pin_flags(rest[2:], need=True)
+        name, (pin, words) = criticflow.executor_name(rest[1]), pin_flags(rest[2:], need=True)
         # the flags typed, not the kind's pair: from a session the owner's message (--for mN) must name them (08.12)
         typed = [k for k in ("model", "effort") if value_of(rest[2:], f"--{k}")[0] is not None]
         repo, words = value_of(words, "--repo")
