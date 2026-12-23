@@ -28,9 +28,13 @@ class AwayTurnIsQuiet(unittest.TestCase):
         self.r.feed({"seq": self.seq, "ts": self.now, "src": "web", "entity": entity, "type": type, "data": data})
         return self.seq
 
-    def away_card(self):
-        """The owner leaves, a session leaves a card at the end of its turn: the core's message to the hub."""
-        self.ev("owner.away", None, **OWNER)
+    def away_card(self, **away):
+        """The owner leaves, a session leaves a card at the end of its turn: the core's message to the hub. With
+        `deputies` he has one appointed: his own messages do not end such an away (deputies.held)."""
+        if away.get("deputies"):
+            self.ev("contact.deputy_set", None, person={"id": "c0000a0b1", "name": "Boris"}, names=[], zone="map tiles",
+                    path={"kind": "via", "session": "maps", "address": {"teams_chat": "19:b"}}, **OWNER)
+        self.ev("owner.away", None, **OWNER, **away)
         self.ev("turn.started", "maps", marker=None)
         self.ev("permission.requested", "maps", request_id="r1", tool="AskUserQuestion", input=ASK, interactive=True)
         qid = f"q{self.seq}"
@@ -131,6 +135,88 @@ class AwayTurnIsQuiet(unittest.TestCase):
                 notice={"summary": "the nightly build failed", "ended": ["b1"]})
         said = self.ev("session.said", "hub", text="The nightly build failed.")
         self.shown(said, self.ev("turn.result", "hub", text="The nightly build failed."))
+
+    # ---- the mark is of one turn: a built-in command has no turn.started, only its text and a result with turns: 0
+
+    def command(self, **sent):
+        """He sends /usage to the hub while still away: its output is his, whatever the turn before it was on."""
+        his = self.ev("message.received", None, to="hub", text="/usage", **{**OWNER, **sent})
+        self.assertEqual(self.r.state["owner"]["state"], "away")
+        self.assertEqual(self.r.state["messages"][f"m{his}"]["state"], "typing")
+        self.output()
+
+    def output(self):
+        said = self.ev("session.said", "hub", text="Session: 12% used")
+        done = self.ev("turn.result", "hub", text="Session: 12% used", turns=0)
+        hub = self.r.state["sessions"]["hub"]
+        self.assertFalse(self.row(said).get("quiet"))
+        self.assertEqual(hub.get("owner_out"), done)
+        self.assertNotEqual(hub.get("quiet_out"), done)
+
+    def test_a_command_after_a_chatty_away_turn_is_answered(self):
+        qid, mid = self.away_card(deputies=True)
+        self.hub_turn(mid, CHATTY.format(qid=qid))
+        self.command()
+
+    def test_a_command_after_a_plain_dash_is_answered(self):
+        qid, mid = self.away_card(deputies=True)
+        self.hub_turn(mid, "—")
+        self.command()
+
+    def test_a_command_from_a_terminal_is_answered_without_deputies(self):
+        for text in (CHATTY, "—"):
+            with self.subTest(text=text):
+                self.setUp()
+                qid, mid = self.away_card()
+                self.hub_turn(mid, text.format(qid=qid))
+                self.command(channel="cli")
+
+    def test_a_command_after_an_away_turn_with_no_answer_is_answered(self):
+        for name, result in (("empty", {"text": ""}), ("interrupted", {"text": "", "is_error": True}),
+                             ("failed", {"text": "API Error: 500", "is_error": True})):
+            with self.subTest(name):
+                self.setUp()
+                qid, mid = self.away_card(deputies=True)
+                self.ev("turn.started", "hub", marker=mid)
+                self.ev("turn.result", "hub", **result)
+                self.command()
+
+    def test_a_command_after_an_away_turn_cut_with_its_process_is_answered(self):
+        # no result ever comes: the new process (or /clear, a new conversation) ends the turn
+        for name, left, source in (("crash", True, "resume"), ("restart", False, "resume"), ("clear", None, "clear")):
+            with self.subTest(name):
+                self.setUp()
+                qid, mid = self.away_card(deputies=True)
+                self.ev("turn.started", "hub", marker=mid)
+                if left is None:
+                    self.ev("turn.stopped", "hub")
+                else:
+                    self.ev("session.exited", "hub", **({"crash": True} if left else {}))
+                self.ev("session.started", "hub", session_id="s-hub", source=source)
+                self.output()
+
+    def test_a_second_result_with_no_start_of_its_own_is_shown(self):
+        qid, mid = self.away_card()
+        self.hub_turn(mid, CHATTY.format(qid=qid))
+        said = self.ev("session.said", "hub", text="The nightly build failed.")
+        done = self.ev("turn.result", "hub", text="The nightly build failed.")
+        self.assertFalse(self.row(said).get("quiet"))
+        self.assertEqual(self.r.state["sessions"]["hub"].get("owner_out"), done)
+
+    def test_a_stop_before_the_result_or_a_compaction_does_not_end_the_turn(self):
+        # Stop comes before the turn's result, and Claude Code may compact the conversation in the middle of a turn
+        for name in ("turn.stopped", "session.started"):
+            with self.subTest(name):
+                self.setUp()
+                qid, mid = self.away_card()
+                self.ev("turn.started", "hub", marker=mid)
+                self.ev(name, "hub", **({"session_id": "s-hub", "source": "compact"} if name == "session.started" else {}))
+                said = self.ev("session.said", "hub", text=CHATTY.format(qid=qid))
+                done = self.ev("turn.result", "hub", text=CHATTY.format(qid=qid))
+                hub = self.r.state["sessions"]["hub"]
+                self.assertTrue(self.row(said).get("quiet"))
+                self.assertEqual(hub.get("quiet_out"), done)
+                self.assertNotEqual(hub.get("owner_out"), done)
 
     def test_an_ordinary_turn_after_it_is_shown(self):
         qid, mid = self.away_card()

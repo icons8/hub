@@ -9,7 +9,8 @@ the "FYI" (_fyi_now) is about no task, but its result is his: he asked.
 turn_away — a turn only on the core's "the owner is away, card qN" (AWAY_CARD, AWAY_OPEN), with no "FYI" in the same
 input and no background job's notice (_more: what the hub says may be about those, and the owner has to hear it):
 what the hub does that matters (hub answer) is in his return summary, and a line before its «—» ("I leave qN to you")
-only sends him after a card the session may withdraw.
+only sends him after a card the session may withdraw. The mark is of that one turn (over): a built-in command after it
+(/usage) has no turn.started, only its text and its result, and those are the owner's.
 """
 
 from core import delegations, forms
@@ -37,6 +38,21 @@ def mark(sess, took, fresh, data):
             sess[key] = True
         elif took or fresh or more:
             sess.pop(key, None)   # no key on ordinary turns: the state (and a snapshot of it) stays as it was
+
+
+def over(sess):
+    """turn.result is counted, whatever it was («—», an empty one and a failure too): the turn is over, and the mark of
+    a turn on the away card with it. Not at turn.stopped: it comes before the result. turn_service stays until the
+    next turn.started."""
+    if sess:
+        sess.pop("turn_away", None)
+
+
+def began(sess, data):
+    """session.started: a turn cut with its process (a crash, a restart) or by /clear has no result, so its mark goes
+    here. A compaction is no such end: Claude Code may do it in the middle of the turn."""
+    if data.get("source") != "compact":
+        over(sess)
 
 
 def _away(st, sess):

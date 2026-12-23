@@ -1466,8 +1466,7 @@ def _turn_result(st, ev, kind, data, actions, ctx):
                 sess["owner_reply"] = ev["seq"]
                 # the start of the answer itself: a later result the session sends on its own replaces out_head, and the
                 # "Answered you" line must still say what was answered (snapshot reply_head, reply_ts)
-                sess["reply_head"] = sess["out_head"]
-                sess["reply_ts"] = ev["ts"]
+                sess.update(reply_head=sess["out_head"], reply_ts=ev["ts"])
             if passed and not (owner_turn or bus_owner) and not any(
                     d["session"] == name and d.get("replied_seq") == ev["seq"] for d in st["delegations"].values()):
                 sess["interim_out"] = ev["seq"]
@@ -1485,6 +1484,7 @@ def _turn_result(st, ev, kind, data, actions, ctx):
             # a model's answer, not a command's, nor the session's housekeeping on the core's notes (lessons): those
             # leave its last real answer, as for owner_out. A turn on the away card counts: it names the card it left open
             _tail_named(st, sess, shown_text(data.get("text")), ev["ts"])
+        ownturns.over(sess)
         if sess and sess["state"] in ("busy", "dialog"):
             _session_event(st, {**ev, "type": "_turn_ended"}, {}, actions)
         return
@@ -3327,8 +3327,8 @@ def _session_started(st, ev, data, actions, name, kind, ts, sess):
             if sess.get("role") == "agent" and sess.get("session_id") and not sess.get("profile"):
                 # its CLAUDE.md is keyed by the first id (<state>/agents/<id>): a new conversation keeps the file (02.11)
                 sess["profile"] = sess["session_id"]
-        sess["ever_started"] = True
-        sess["restarts"] = 0
+        ownturns.began(sess, data)   # a turn cut with its process, or by /clear, has no result
+        sess.update(ever_started=True, restarts=0)
         tools.close_held(st, ev, [sess])   # a dangling request for what is already in the set (the catalog is written only on change)
         sess.pop("compacting", None)   # release+spawn and reload write no session.exited: new process, compaction interrupted
         parking.mcp_up(sess)   # /clear inside the same process: it already reads its input; a new one — its own wait below
