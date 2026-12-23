@@ -26,7 +26,7 @@ from core import execprofile, forms, journal, lessons, ownclaude, profcap
 from core import catalog, coretext, kit, parking, perms, redact
 from core.catalog import MCP_TIMEOUT, user_env
 from core.coretext import T
-from hosts.common import LOST_NOTE, Trees, carry_transcript, existing_cwd, prepare_stream_home, resume_lost, resume_on_disk, write_hook_settings
+from hosts.common import LOST_NOTE, Trees, carry_transcript, existing_cwd, kill_session, prepare_stream_home, resume_lost, resume_on_disk, write_hook_settings
 
 NESTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nested")   # the claude wrapper for sessions
 NESTED_SHIM = runpy.run_path(os.path.join(NESTED, "claude"))
@@ -1988,7 +1988,7 @@ class StreamHost(Trees):
                         continue
             except (OSError, subprocess.TimeoutExpired):
                 result = "killed"
-                platforms.current.kill_session(proc.popen)
+                kill_session(proc.popen)
             _close(proc)
             self.end_orphans(name)   # claude is gone: what it started and did not close goes too (tree.end_orphans)
             result = result or ("stopped" if proc.stopped else "released")
@@ -2032,7 +2032,7 @@ class StreamHost(Trees):
             try:
                 proc.popen.wait(timeout=10)
             except subprocess.TimeoutExpired:
-                platforms.current.kill_session(proc.popen)
+                kill_session(proc.popen)
         if proc:
             _close(proc)
             self.end_orphans(name)
@@ -2051,7 +2051,7 @@ class StreamHost(Trees):
             try:
                 p.popen.wait(timeout=max(0.1, end - time.time()))
             except subprocess.TimeoutExpired:
-                platforms.current.kill_session(p.popen)
+                kill_session(p.popen)
         for p in list(self.procs.values()):   # released ones: their thread finishes the release (and its end_tree)
             if p.leaving:
                 p.leaving.join(timeout=max(0.1, end + 5 - time.time()))

@@ -56,6 +56,16 @@ def program(pid):
         return pid
 
 
+def ask_kill(popen):
+    """Before SIGKILL of `run`: it is asked to have the program killed, and ends after it. SIGKILL of `run` itself would
+    come back before the program is gone, and the session's next start would meet it."""
+    popen.send_signal(KILL)
+    try:
+        popen.wait(timeout=GONE + 2)
+    except subprocess.TimeoutExpired:
+        pass
+
+
 def _noted(place, pid=None):
     """Write the program's pid down for program(); None — take it away (an earlier process of this number may have left one)."""
     path = _note(os.getpid(), place)

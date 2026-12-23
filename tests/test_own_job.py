@@ -17,6 +17,7 @@ from unittest import mock
 
 import platforms
 from core.daemon import Hub
+from hosts import common
 from hosts.streamjson import StreamHost
 from platforms import posix, windows
 from tests.fakes.procs import alive, kill
@@ -269,16 +270,16 @@ class Job(unittest.TestCase):
                        "print(os.getpid(), flush=True); sys.stdin.read()")
         pid = int(p.stdout.readline())
         self.addCleanup(kill, pid)
-        self.assertTrue(until(lambda: platforms.current.program(p.pid) == pid))
+        self.assertTrue(until(lambda: platforms.program(p.pid) == pid))
         p.terminate()
-        platforms.current.kill_session(p)
+        common.kill_session(p)
         self.assertFalse(alive(pid))
         self.assertEqual(p.returncode, -signal.SIGKILL)
-        self.assertEqual(platforms.current.program(p.pid), p.pid)   # and nothing of it is left behind
+        self.assertEqual(platforms.program(p.pid), p.pid)   # and nothing of it is left behind
 
     def test_the_core_finds_what_claude_code_wrote_under_the_program_s_own_number(self):
         p, pid = self.echo()
-        self.assertTrue(until(lambda: platforms.current.program(p.pid) == pid))
+        self.assertTrue(until(lambda: platforms.program(p.pid) == pid))
         with open(os.path.join(self.box, f"{pid}.json"), "w", encoding="utf-8") as f:
             f.write('{"messagingSocketPath": "/tmp/example.sock"}')
         hub = types.SimpleNamespace(registry_dir=self.box)

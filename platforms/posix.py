@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 
+import platforms
 from platforms import TREE_ENV, real_pid
 
 
@@ -316,28 +317,6 @@ def own_job(cmd, platform=sys.platform):
     from platforms import macjob
     app = isinstance(via, str) and ".app/Contents/MacOS/" in via and os.access(via, os.X_OK)
     return macjob.command(cmd, f"{label}.session", via if app else None)
-
-
-def program(pid):
-    """The pid of a session's own program: with tree.own_job the hub's child only stands for it (platforms/macjob.py)."""
-    if sys.platform != "darwin":
-        return pid
-    from platforms import macjob
-    return macjob.program(pid)
-
-
-def kill_session(popen):
-    """SIGKILL a session's program and wait for its end. SIGKILL of the process that stands for it would come back before
-    the program is gone, and the session's next start would meet it: that process is asked first."""
-    if program(popen.pid) != popen.pid:
-        from platforms import macjob
-        popen.send_signal(macjob.KILL)
-        try:
-            popen.wait(timeout=macjob.GONE + 2)
-        except subprocess.TimeoutExpired:
-            pass
-    popen.kill()
-    popen.wait()
 
 
 GIVE_WAY = 10   # the nice increment of a background job that must not slow the hub
@@ -690,7 +669,7 @@ def reap(pid, session_id):
             time.sleep(0.1)
         # still there after 5 s: the same session, unless it exited and the number went to another process meanwhile
         if session_id in command_line(pid):
-            if (own := program(pid)) != pid and session_id in command_line(own):
+            if (own := platforms.program(pid)) != pid and session_id in command_line(own):
                 os.kill(own, signal.SIGKILL)
             os.kill(pid, signal.SIGKILL)
     except OSError:

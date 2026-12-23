@@ -67,6 +67,15 @@ def write_hook_settings(path, python=None, liaison=False, spec=False, critic=Fal
     return path
 
 
+def kill_session(popen):
+    """A session's process at once, and wait for its end."""
+    if platforms.program(popen.pid) != popen.pid:   # tree.own_job: another process stands for it
+        from platforms import macjob
+        macjob.ask_kill(popen)
+    popen.kill()
+    popen.wait()
+
+
 class Trees:
     """Background processes of a session (2026-10-16): Claude Code runs Bash commands in its own OS sessions, and a dev
     server or a test database outlives claude as an orphan. The tree marker (platforms.TREE_ENV) is "<name>@<hub folder>",

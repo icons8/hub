@@ -421,17 +421,6 @@ def own_job(cmd, platform=sys.platform):
     """None: a launchd job of a session's own (hub.json -> tree.own_job) is for macOS."""
 
 
-def program(pid):
-    """The pid of a session's own program: the hub's child itself (posix.program)."""
-    return pid
-
-
-def kill_session(popen):
-    """End a session's program at once and wait for its end."""
-    popen.kill()
-    popen.wait()
-
-
 def give_way():
     """Nothing: a background job of the hub gets below normal priority at the start (background())."""
 

@@ -2,6 +2,15 @@
 stopping, processes) lives here, one module per OS family with a single interface: posix.py (Mac, Linux) and
 windows.py. The core calls only `current`; a change for one OS leaves the others alone."""
 import os
+import sys
+
+
+def program(pid):
+    """The pid of a session's own program: with tree.own_job the hub's child only stands for it (platforms/macjob.py)."""
+    if sys.platform != "darwin":
+        return pid
+    from platforms import macjob
+    return macjob.program(pid)
 
 
 def real_pid(pid):
