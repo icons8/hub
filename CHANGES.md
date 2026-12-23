@@ -212,6 +212,22 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The page no longer stutters on a hub with hundreds of sessions. Every event of a working fleet, about one a second, used
   to freeze an open tab for some 0.4 s, and a press or a letter typed in that time waited. Now an event takes a fifth of
   that and a tab nobody touches leaves the processor alone most of the time. Nothing looks different. Reload the page
+- The critic (`hub critic`) now reads only what it was given: the draft, the `--evidence` files and one folder (`--dir`,
+  without it your session's own). An evidence file opens itself, not the folder it lies in. The home folder, neighbour
+  folders, the hub's data and what a link or `..` leads to are closed by the engine itself, not by a request in the
+  prompt. On Codex a sandbox does it, checked before a critic starts: a Codex that cannot limit reading (an old one)
+  does not start as a critic, the request goes to the other model and names the reason, with what Codex itself said.
+  Keys, conversations and the hub's own folder are refused even when named, by a link too; the folders in it where
+  sessions work and the files you sent stay available. A new list of files no longer starts the conversation over; one
+  begun before this version is not continued. A session that works in the home folder gives no folder, name one with
+  `--dir`. Needs `hub restart`
+- On Windows the critic runs on Claude only: Codex cannot limit what it reads there. With Codex picked, the request goes
+  to Claude and its answer says "instead of", with the reason. Needs `hub restart`
+
+### For sessions
+- `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
+  name it with `--evidence`; `--dir` with the home folder is refused, and so is any file among keys, conversations or
+  the hub's own data (its journal, say): copy the lines it needs into your draft.
 
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and
@@ -262,21 +278,6 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
   two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
   same. The light theme is unchanged. Reload the page — thanks: @visualpharm (PR #248)
-- The critic (`hub critic`) now reads only what it was given: the draft, the `--evidence` files and one folder (`--dir`,
-  without it your session's own). An evidence file opens itself, not the folder it lies in. The home folder, neighbour
-  folders, the hub's data and what a link or `..` leads to are closed by the engine itself, not by a request in the
-  prompt. On Codex a sandbox does it, checked before a critic starts: a Codex that cannot limit reading (an old one)
-  does not start as a critic, the request goes to the other model and names the reason, with what Codex itself said. Keys,
-  conversations and the hub's own folder are refused even when named, by a link too; the folders in it where sessions
-  work and the files you sent stay available. A new list of files no longer
-  starts the conversation over; one begun before this version is not continued. A session that works in the home
-  folder gives no folder, name one with `--dir`. Needs `hub restart`
-- On Windows the critic runs on Claude only: Codex cannot limit what it reads there. With Codex picked, the request goes
-  to Claude and its answer says "instead of", with the reason. Needs `hub restart`
-
-### For sessions
-- `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
-  name it with `--evidence`; `--dir` with the home folder is refused.
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed

@@ -4,7 +4,8 @@ own sandbox, by the list of core/criticscope.
 The plain `sandbox: read-only` closes writes and the network, not reading: its shell and view_image open any file of the
 user, and the login shell brings the user's environment. So a critic gets a permission profile of its own, in the
 thread's config: the system's minimum, the list, nothing else (live 0.162.1 with a stand-in Responses API: a neighbour
-file, the home folder and a link outward are refused to the shell and to view_image).
+file, the home folder and a link outward are refused to the shell and to view_image; the sandbox alone on macOS and
+Linux: tests/test_critic_scope.RealCodex, by the codex of the machine).
 
 Seams the host calls:
 - folder(cwd, state_dir, codex) — the folder it starts in, or an error;
