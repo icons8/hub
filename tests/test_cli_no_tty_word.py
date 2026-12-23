@@ -14,7 +14,7 @@ from unittest import mock
 
 import platforms
 from core import owner, reducer, spool
-from platforms import windows, windows_console
+from platforms import windows
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HUB = os.path.join(REPO, "bin", "hub")
@@ -58,6 +58,8 @@ class WindowsTerminal(unittest.TestCase):
     """windows.is_terminal over a stand-in kernel32: isatty() is True there for NUL and False for a Git Bash window."""
 
     def told(self, console=False, kind=3, name=""):
+        from platforms import windows_console   # here: the other tests then load, and are red, on the code before it
+
         class Kernel:
             def GetConsoleMode(self, handle, mode):
                 return console
