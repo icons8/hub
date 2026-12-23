@@ -7,9 +7,9 @@ not send it.
 turn_service — a turn only on the core's notes about another session's hand-in (lessons). The owner's "Send now" of
 the "FYI" (_fyi_now) is about no task, but its result is his: he asked.
 turn_away — a turn only on the core's "the owner is away, card qN" (AWAY_CARD, AWAY_OPEN), with no "FYI" in the same
-input and no background job's notice (_more: what the hub says may be about those, and the owner has to hear it): what the hub does that
-matters (hub answer) is in his return summary, and a line before its «—» ("I leave qN to you") only sends him after a
-card the session may withdraw.
+input and no background job's notice (_more: what the hub says may be about those, and the owner has to hear it):
+what the hub does that matters (hub answer) is in his return summary, and a line before its «—» ("I leave qN to you")
+only sends him after a card the session may withdraw.
 """
 
 from core import delegations, forms
@@ -20,7 +20,7 @@ OWN_TURNS = {"turn_service": lambda m: delegations._service(m) and not m.get("fy
 
 def _more(took, data):
     """The input held something its marks do not name: "FYI" messages riding with one of the messages (reducer._ride
-    leaves their text on the carrier, fyi_note), or a background job's notice (an older hook: only the prompt's head)."""
+    leaves their text on the carrier, fyi_note), or a background job's notice (an older hook: the prompt's head)."""
     return any(m.get("fyi_note") for m in took) or data.get("notice") is not None \
         or (data.get("prompt_head") or "").lstrip().startswith("<task-notification>")
 
@@ -28,8 +28,9 @@ def _more(took, data):
 def mark(sess, took, fresh, data):
     """turn.started: each kind holds when every message the turn took is of it. Another message taken in, an insertion
     mid-turn too, makes it an ordinary turn. A new turn without a marker (Claude Code woke it: a background job of some
-    earlier turn ended) is ordinary: its result may be the owner's. turn_away ends also by what comes with no mark of its
-    own: an "FYI" in the same input, a notice in the middle of the turn (_more); turn_service does not look at those."""
+    earlier turn ended) is ordinary: its result may be the owner's. turn_away ends also by what comes with no mark of
+    its own: an "FYI" in the same input, a notice in the middle of the turn (_more); turn_service does not look at
+    those."""
     for key, own in OWN_TURNS.items():
         more = key == "turn_away" and _more(took, data)
         if took and all(m and own(m) for m in took) and (fresh or sess.get(key)) and not more:
@@ -50,8 +51,8 @@ def own_work(st, sess):
 
 def settle(st, sess, seq, data, his):
     """turn.result with an answer, the core's verdict once: is the result the session's own work, not one for the owner
-    (not his turn, not an answer to his task — `his`)? The result of a quiet away turn (a model's answer, not a command's
-    output) is marked quiet_out besides: Telegram reads the mark, as owner_reply."""
+    (not his turn, not an answer to his task — `his`)? The result of a quiet away turn (a model's answer, not a
+    command's output) is marked quiet_out besides: Telegram reads the mark, as owner_reply."""
     service = own_work(st, sess) and not his
     if service and _away(st, sess) and data.get("turns") != 0:
         sess["quiet_out"] = seq
