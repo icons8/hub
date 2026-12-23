@@ -3485,7 +3485,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
             sess.pop("turn_worded", None)
         # a turn only on the core's notes (a hand-in's lessons, the owner is away): the session's own work, its result is
         # not one for the owner (turn.result; ownturns)
-        ownturns.mark(sess, took, fresh)
+        ownturns.mark(sess, took, fresh, data)
         if data.get("marker") or data.get("also"):   # a turn without a marker (background ended): the addressee of the previous turn
             sess["owner_chain"] = sess["turn_owner"] or bool(sess.get("turn_bus_owner"))
         if free:

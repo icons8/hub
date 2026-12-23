@@ -98,6 +98,40 @@ class AwayTurnIsQuiet(unittest.TestCase):
         told = self.r.state["messages"][f"m{his}"].get("stale_tail") or {}
         self.assertIn(f"{qid}, withdrawn", told.get("text") or "")
 
+    def shown(self, said, done):
+        """An ordinary turn of the hub: its result is the owner's "new", not hushed for Telegram, its row is a reply."""
+        hub = self.r.state["sessions"]["hub"]
+        self.assertEqual(hub.get("owner_out"), done)
+        self.assertNotIn("quiet_out", hub)
+        self.assertFalse(self.row(said).get("quiet"))
+
+    def test_an_fyi_that_rode_in_the_same_input_is_told_to_him(self):
+        # `hub send hub --fyi` waits aside and rides with the away message in one input (reducer._ride); the hook reports
+        # the carrier's mark alone, no `also`
+        self.ev("owner.away", None, **OWNER)
+        fyi = self.ev("message.received", None, to="hub", text="the nightly deploy failed", sender="maps",
+                      channel="session", owner=False, fyi=True)
+        self.assertEqual(self.r.state["messages"][f"m{fyi}"]["state"], "aside")
+        qid, mid = self.away_card()
+        self.assertEqual(self.r.state["messages"][f"m{fyi}"].get("with"), mid)
+        self.shown(*self.hub_turn(mid, "The nightly deploy failed; the card is yours."))
+
+    def test_a_background_notice_in_the_middle_of_the_turn_is_told_to_him(self):
+        qid, mid = self.away_card()
+        self.ev("turn.started", "hub", marker=mid)
+        self.ev("turn.started", "hub", marker=None, prompt_head="<task-notification>",
+                notice={"summary": "the nightly build failed", "ended": ["b1"]})
+        said = self.ev("session.said", "hub", text="The nightly build failed.")
+        self.shown(said, self.ev("turn.result", "hub", text="The nightly build failed."))
+
+    def test_a_background_notice_glued_to_the_away_message_is_told_to_him(self):
+        # Claude Code may give both in one prompt: the start carries the away message's mark and the notice
+        qid, mid = self.away_card()
+        self.ev("turn.started", "hub", marker=mid, prompt_head="<task-notification>",
+                notice={"summary": "the nightly build failed", "ended": ["b1"]})
+        said = self.ev("session.said", "hub", text="The nightly build failed.")
+        self.shown(said, self.ev("turn.result", "hub", text="The nightly build failed."))
+
     def test_an_ordinary_turn_after_it_is_shown(self):
         qid, mid = self.away_card()
         self.hub_turn(mid, CHATTY.format(qid=qid))

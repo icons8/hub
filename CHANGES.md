@@ -212,6 +212,13 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The page no longer stutters on a hub with hundreds of sessions. Every event of a working fleet, about one a second, used
   to freeze an open tab for some 0.4 s, and a press or a letter typed in that time waited. Now an event takes a fifth of
   that and a tab nobody touches leaves the processor alone most of the time. Nothing looks different. Reload the page
+- While you are away, the hub's turn on a card a session left for you no longer shows up as a reply. Before, the hub
+  often wrote a line such as "I leave card q12 to you" before its «—», so the line appeared in the hub's feed and in
+  Telegram, and the card it named was often gone by the time you looked. Now a turn that took only the core's
+  "the owner is away" message is quiet whatever its text, as a «—»: no reply in "Brief" (its words stay in the turn's
+  steps and in the full feed), nothing in Telegram, no "New" on the hub. A failure of such a turn is reported as
+  before. A turn that also took something else (your own message, a session's "for your information" that came along,
+  a background job's notice), or one you came back during, is answered as before. Takes effect after `hub restart`
 
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and
@@ -262,13 +269,6 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In the dark theme the selected half of a switch is visible again: "All | Now" above the session list and the other
   two-part switches of the Clean look. Its plate was almost the colour of the track around it, so both halves looked the
   same. The light theme is unchanged. Reload the page — thanks: @visualpharm (PR #248)
-- While you are away, the hub's turn on a card a session left for you no longer shows up as a reply. Before, the hub
-  often wrote a line such as "I leave card q12 to you" before its «—», so the line appeared in the hub's feed and in
-  Telegram, and the card it named was often gone by the time you looked. Now a turn that took only the core's
-  "the owner is away" message is quiet whatever its text, as a «—»: no reply in "Brief" (its words stay in the turn's
-  steps and in the full feed), nothing in Telegram, no "New" on the hub. A failure of such a turn is reported as
-  before. A turn that also took your own message, or one you came back during, is answered as before. Takes effect
-  after `hub restart`
 
 ## 2026-12-21
 - An executor's name is no longer blocked for good by a leftover copy folder. If creating an executor's copy failed

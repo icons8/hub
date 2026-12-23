@@ -6,7 +6,8 @@ not send it.
 
 turn_service — a turn only on the core's notes about another session's hand-in (lessons). The owner's "Send now" of
 the "FYI" (_fyi_now) is about no task, but its result is his: he asked.
-turn_away — a turn only on the core's "the owner is away, card qN" (AWAY_CARD, AWAY_OPEN): what the hub does that
+turn_away — a turn only on the core's "the owner is away, card qN" (AWAY_CARD, AWAY_OPEN), with no "FYI" in the same
+input and no background job's notice (_more: what the hub says may be about those, and the owner has to hear it): what the hub does that
 matters (hub answer) is in his return summary, and a line before its «—» ("I leave qN to you") only sends him after a
 card the session may withdraw.
 """
@@ -17,14 +18,23 @@ OWN_TURNS = {"turn_service": lambda m: delegations._service(m) and not m.get("fy
              "turn_away": lambda m: forms.is_core(m) and m.get("away_card") is not None}
 
 
-def mark(sess, took, fresh):
-    """turn.started: each kind holds when everything the turn took is of it. Anything else taken in, an insertion
+def _more(took, data):
+    """The input held something its marks do not name: "FYI" messages riding with one of the messages (reducer._ride
+    leaves their text on the carrier, fyi_note), or a background job's notice (an older hook: only the prompt's head)."""
+    return any(m.get("fyi_note") for m in took) or data.get("notice") is not None \
+        or (data.get("prompt_head") or "").lstrip().startswith("<task-notification>")
+
+
+def mark(sess, took, fresh, data):
+    """turn.started: each kind holds when every message the turn took is of it. Another message taken in, an insertion
     mid-turn too, makes it an ordinary turn. A new turn without a marker (Claude Code woke it: a background job of some
-    earlier turn ended) is ordinary: its result may be the owner's."""
+    earlier turn ended) is ordinary: its result may be the owner's. turn_away ends also by what comes with no mark of its
+    own: an "FYI" in the same input, a notice in the middle of the turn (_more); turn_service does not look at those."""
     for key, own in OWN_TURNS.items():
-        if took and all(m and own(m) for m in took) and (fresh or sess.get(key)):
+        more = key == "turn_away" and _more(took, data)
+        if took and all(m and own(m) for m in took) and (fresh or sess.get(key)) and not more:
             sess[key] = True
-        elif took or fresh:
+        elif took or fresh or more:
             sess.pop(key, None)   # no key on ordinary turns: the state (and a snapshot of it) stays as it was
 
 
