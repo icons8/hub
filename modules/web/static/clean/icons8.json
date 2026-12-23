@@ -213,6 +213,14 @@
         "id": "Or3Eb98tGbJL",
         "commonName": "user"
       },
+      "edit": {
+        "id": "l28n9vfuKeSG",
+        "commonName": "edit"
+      },
+      "broken-link": {
+        "id": "ASTv60ULj7KZ",
+        "commonName": "broken-link"
+      },
       "link": {
         "id": "GQ8so8UtecxA",
         "commonName": "link"

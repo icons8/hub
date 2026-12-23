@@ -1,7 +1,7 @@
 // Free-form session groups and a custom icon for each (docs/spec-session-groups.md). The layout lives in the core
 // (layout.set): one for all browsers and devices; here are the edits applied over the snapshot until the snapshot shows
 // them, plus the menu, the palette and drag-and-drop.
-import { el, avatarNode, kit } from "./dom.js";
+import { el, avatarNode, icon, kit } from "./dom.js";
 import { S, render, sessionLabel } from "./state.js";
 import { banner, post } from "./api.js";
 import { locale, t } from "./i18n.js";
@@ -231,6 +231,7 @@ export function keepingEditor(build) {
 // ---- popup menus and the palette ----
 let pop = null;
 export function closePop() { pop?.remove(); pop = null; }
+export const popOpen = () => !!pop;
 function popup(cls, anchor, title) {
   closePop();
   pop = el("div", "gpop " + cls);
@@ -246,8 +247,10 @@ function popup(cls, anchor, title) {
   pop._place = place;
   return pop;
 }
-const outside = (e) => { if (pop && !e.target.closest(".gpop") && !e.target.closest(".avatar, .head-av")) closePop(); };
+// .bus-more closes its sheet by its own click (hubhead.js): closed here by the press, the click of the same tap would open it again
+const outside = (e) => { if (pop && !e.target.closest(".gpop") && !e.target.closest(".avatar, .head-av, .bus-more")) closePop(); };
 document.addEventListener("pointerdown", outside, true);
+addEventListener("hashchange", closePop);   // Back or another address: the menu was about what is no longer on the screen
 addEventListener("keydown", (e) => { if (e.key === "Escape" && pop) { if (!pop._esc?.()) closePop(); e.stopPropagation(); } }, true);
 
 function items(p, list) {
@@ -257,6 +260,11 @@ function items(p, list) {
     b.type = "button";
     b.setAttribute("role", "menuitem");
     if (it.title) b.title = it.title;
+    if (it.icon) {
+      const i = icon(it.icon);
+      i.classList.add("gi-i");
+      b.append(i);
+    }
     b.append(el("span", "gi-l", it.label), ...(it.mark ? [el("span", "gi-m", it.mark)] : []));
     b.addEventListener("click", () => { it.onClick(); });
     p.append(b);
@@ -264,9 +272,11 @@ function items(p, list) {
   p._place();
 }
 
-// a menu at a point for another module (the hubs of the bus): the same popup and items as the rows' own
-export function menuAt(anchor, title, list) {
-  const p = popup("menu", anchor, title);
+// a menu at a point for another module (the hubs of the bus): the same popup and items as the rows' own;
+// big — the title is a heading in full, with a line under it (big.sub)
+export function menuAt(anchor, title, list, big = null) {
+  const p = popup(big ? "menu titled" : "menu", anchor, title);
+  if (big?.sub) p.append(el("div", "gpop-s", big.sub));
   items(p, list);
 }
 

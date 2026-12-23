@@ -114,6 +114,14 @@
         "id": "82751",
         "commonName": "user"
       },
+      "edit": {
+        "id": "86373",
+        "commonName": "edit"
+      },
+      "broken-link": {
+        "id": "94207",
+        "commonName": "broken-link"
+      },
       "link": {
         "id": "85777",
         "commonName": "link"

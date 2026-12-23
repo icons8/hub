@@ -45,6 +45,7 @@ const CLEAN_ICONS = ["send", "attach", "mic", "search", "settings", "menu", "all
   "person", "link", "modules", "plugin", "palette", "sound", "back", "warn", "more", "key", "engine",   // Settings (settings.js, setrows.js)
   "visible", "invisible",   // the eye of a secret's field (secreteye.js)
   "wave",   // voice control (livekey.js)
+  "edit", "broken-link",   // the menu of a linked hub (hubhead.js)
   "copy", "reply"];
 const darkSystem = matchMedia("(prefers-color-scheme: dark)");
 const REQUIRED = ["background", "foreground", "primary"];

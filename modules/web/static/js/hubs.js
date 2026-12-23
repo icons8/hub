@@ -19,6 +19,7 @@ import { locale, t } from "./i18n.js";
 import { keepOpen } from "./keepopen.js";
 import { buildComposer } from "./composer.js";
 import { menuAt, closePop } from "./groups.js";
+import { chipRow, headAvatar, headChips, headIcons, headName, headTools } from "./hubhead.js";
 import { spaceHint } from "./voice.js";
 import { jumpDown } from "./jumpdown.js";
 import { linkUrls } from "./markdown.js";
@@ -898,7 +899,7 @@ function renameIn(node, c, after, fmt = (l) => l) {
     // a refusal keeps the field with the typed text; the focus goes back only for Enter — after leaving the field it would
     // trap the owner in it (a phone has no Esc)
     if (r.error) { busy = false; f.disabled = false; banner(r.error); if (refocus) f.focus(); return; }
-    node.textContent = fmt(f.value.trim() || c.stated || c.label);   // at once: the view below is asked again after this
+    node.replaceChildren(...[fmt(f.value.trim() || c.stated || c.label)].flat());   // at once: the view below is asked again after this
     f.replaceWith(node);
     for (let i = 0; V.loading && i < 50; i++) await new Promise((r) => setTimeout(r, 100));
     await load(true); after?.();
@@ -936,8 +937,6 @@ export function hubMenu(anchor, name) {
     { label: t("web.bus.person_link"), onClick: () => { closePop(); openPerson(name); } },
   ]);
 }
-
-const renameBtn = (c, node, after, fmt) => button(t("web.bus.rename"), "quiet", () => renameIn(node, c, after, fmt));
 
 // a linked hub is a row: the name and the state of its code on the first line, whose hub it is on the second; «Write» and the
 // chevron on the right. Opened, it shows a plate with the hub's code and the rarer actions (rename, the contact, unlink). A hub
@@ -1150,8 +1149,8 @@ function buildView(name) {
   const back = el("button", "btn quiet back", t("web.nav.all_sessions"));
   back.type = "button";
   back.addEventListener("click", () => { if (!goBack("#/sessions")) location.hash = "#/sessions"; });
-  const title = el("h2"), chips = el("span", "bus-hchips"), tools = el("span", "bus-htools");
-  head.append(back, title, chips, tools);
+  const title = el("h2"), chips = chipRow(), tools = el("span", "bus-htools"), avatar = headAvatar(name);
+  head.append(back, avatar.node, title, chips.node, tools);
   // the field is the session field's own component (composer.js): the same look, Enter/Shift+Enter, voice; the bus carries
   // text only, so no files. The words go as «Tell the hub» (the owner's word, no card); a key-like text comes back with
   // the reason and goes on the second Enter with the text as it is
@@ -1185,31 +1184,31 @@ function buildView(name) {
   dock.append(dockIn);
   const form = dock;
   let sig = "";
+  const rename = (c) => renameIn(title, c, null, (l) => headName(hubName({ ...c, label: l })));
   const update = (c, fetch = true) => {
+    avatar.of(c);
     if (!c) {
       title.textContent = name;
-      chips.replaceChildren(chip(t("web.bus.not_linked"), "mute"));
+      chips.set(chip(t("web.bus.not_linked"), "mute"));
       tools.replaceChildren();
       form.hidden = true;
       inner.replaceChildren(el("p", "hint", t("web.bus.not_linked_hint")));
       return;
     }
     form.hidden = false;
-    title.textContent = "↔ " + hubName(c);
+    title.replaceChildren(...headName(hubName(c)));
     const open = !!c.verified && c.status === "known";   // words for a hub's liaison wait for the check, and for a muted hub there are none
     composer.node.hidden = !open;
     unchecked.hidden = open;
     unchecked.textContent = t(c.verified ? "web.bus.write_closed" : "web.bus.write_unchecked");
     composer.update({ label: t("web.bus.write_to", { label: c.label }), placeholder: t("web.dock.message_ph") + spaceHint(),
       hint: t("web.bus.to_hub_hint", { label: c.label }) });
-    const now = JSON.stringify([c.verified, c.label, c.code, c.code_wait, c.alias, c.stated, c.person]);
+    const now = JSON.stringify([c.verified, c.label, c.code, c.code_wait, c.alias, c.stated, c.person, headIcons()]);
     if (now !== sig) {
       sig = now;
-      chips.replaceChildren(statusChip(c));
-      if (c.alias && c.stated) chips.append(chip(t("web.bus.stated", { label: c.stated }), "mute"));
-      const person = button(t(c.person ? "web.bus.person_change" : "web.bus.person_link"), "quiet", () => openPerson(name));
-      tools.replaceChildren(renameBtn(c, title, null, (l) => "↔ " + (c.person ? l + ", " + c.person : l)),
-        person, button(t("web.bus.unlink"), "quiet danger", () => askUnlink(c)));
+      chips.set(...headChips(c, statusChip(c), chip));
+      tools.replaceChildren(...headTools(c, button, hubName(c), { person: () => openPerson(name), unlink: () => askUnlink(c),
+        rename: () => rename(c) }));
       if (!c.verified) {
         head.querySelector(".bus-code")?.remove();
         head.append(codeRow(c));
@@ -1218,7 +1217,7 @@ function buildView(name) {
     if (V.renameOn === name) {   // «Rename» from the list's menu: the field opens once the page is on the screen
       V.renameOn = null;
       let tries = 0;
-      const open = () => { if (title.isConnected) renameIn(title, c, null, (l) => "↔ " + (c.person ? l + ", " + c.person : l)); else if (tries++ < 40) requestAnimationFrame(open); };
+      const open = () => { if (title.isConnected) rename(c); else if (tries++ < 40) requestAnimationFrame(open); };
       open();
     }
     if (fetch) history(name);   // a new snapshot; a redraw after the history itself asks for nothing

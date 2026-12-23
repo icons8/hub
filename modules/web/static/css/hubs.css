@@ -93,6 +93,31 @@
 /* a linked hub's page: the owners' bubbles and the liaison's threads in one feed */
 .bus-vhead .bus-hchips { display: inline-flex; gap: var(--space-2); flex-wrap: wrap; }
 .bus-vhead .bus-htools { margin-inline-start: auto; display: inline-flex; gap: var(--space-2); }
+@media (min-width: 761px) { .bus-vhead :is(.bus-hav, .bus-more, .bus-hchips .icon) { display: none; } }
+/* on a phone — one row of 56: back, the hub's avatar, the name over the chips, "More" with the other actions (js/hubhead.js); the
+   pair code of a hub not checked yet is a row of its own below */
+@media (max-width: 760px) {
+  main > .head.bus-vhead { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-rows: minmax(28px, auto) minmax(27px, auto);
+    gap: 0; padding-block: 0; padding-inline: 0 4px; }
+  .bus-vhead > :is(.back, .bus-hav, .bus-htools) { grid-row: 1 / 3; align-self: center; }
+  main > .head.bus-vhead :is(.btn.back, .btn.bus-more) { width: 44px; height: 44px; min-height: 0; padding: 0; justify-content: center; }   /* a finger's target */
+  .bus-vhead > .bus-hav { display: grid; place-items: center; width: 28px; height: 28px; margin-inline-end: var(--space-250); border-radius: 7px; overflow: hidden;
+    background: var(--who-soft); color: var(--who); font-size: var(--text-xs); font-weight: 600; line-height: 1; }
+  .bus-vhead > :is(h2, .bus-rename) { grid-area: 1 / 3; align-self: end; min-width: 0; }
+  .bus-vhead > h2 { font-size: var(--text-md); line-height: 1.35; }
+  .bus-vhead > .bus-rename { grid-row: 1 / 3; align-self: center; box-sizing: border-box; width: 100%; }   /* the field takes the place of the name and the chips */
+  .bus-vhead > .bus-rename ~ .bus-hchips { display: none; }
+  .bus-vhead .bus-arrow, .bus-vhead .bus-htools .btn:not(.bus-more) { display: none; }
+  /* chips that do not fit (.over, js/hubhead.js) fade out at the edge: they do not take a second line */
+  .bus-vhead > .bus-hchips { grid-area: 2 / 3; align-self: start; display: flex; flex-wrap: nowrap; gap: var(--space-150); margin-top: var(--space-050); overflow: hidden; }
+  .bus-vhead > .bus-hchips.over { -webkit-mask: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+  [dir="rtl"] .bus-vhead > .bus-hchips.over { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); }
+  .bus-hchips > .bus-chip { flex: none; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+  .bus-hchips > .bus-chip.ok { background: var(--muted); color: var(--muted-foreground); }
+  .bus-hchips > .bus-chip .icon { width: 12px; height: 12px; color: var(--success); }
+  .bus-more .icon { width: 20px; height: 20px; }
+  .bus-vhead > .bus-code { grid-area: 3 / 1 / 4 / -1; padding: 8px 12px; }
+}
 .bus-vhead .bus-code { flex-basis: 100%; }
 .bus-code .btn { white-space: nowrap; }   /* «Codes match» is one line in any language */
 .bus-feed { display: flex; flex-direction: column; gap: var(--space-050); padding-bottom: var(--space-4); }

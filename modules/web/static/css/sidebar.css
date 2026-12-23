@@ -372,6 +372,12 @@ li.dragging, .sgroup.dragging { opacity: .35; }
 .gpop-i:hover { background: var(--accent); }
 .gpop-i.danger { color: var(--destructive); }
 .gi-m { color: var(--muted-foreground); }
+.gi-i ~ .gi-l { flex: 1; }
+.gi-i { width: 20px; height: 20px; }
+/* a menu whose title is a heading: the name in full, a quiet line under it (groups.js menuAt) */
+.gpop.titled > .gpop-t { display: block; padding: var(--space-2) var(--space-3) var(--space-050); color: var(--foreground); font-size: var(--text-md); font-weight: 600; line-height: 1.35;
+  white-space: normal; overflow-wrap: anywhere; }
+.gpop-s { padding: 0 var(--space-3) var(--space-2); color: var(--muted-foreground); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .palette { width: 272px; }
 .pal-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--space-050); padding: var(--space-050); min-height: min(34vh, 176px); max-height: min(50vh, 320px); overflow-y: auto; align-content: start; }   /* a theme with many pictures scrolls, the field and the reset stay in view; the least height keeps the palette from growing and running off the screen when the search fills it */
 .pal-e { aspect-ratio: 1; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; font-size: calc(18px * var(--ui-scale, 1)); cursor: pointer; }
@@ -389,6 +395,10 @@ li.dragging, .sgroup.dragging { opacity: .35; }
 @media (max-width: 760px) {   /* phone: a full-width bottom sheet */
   .gpop { inset-inline-start: 0 !important; inset-inline-end: 0; top: auto !important; bottom: 0; max-width: none; border-radius: 16px 16px 0 0; padding: var(--space-2) var(--space-2) calc(var(--space-4) + env(safe-area-inset-bottom)); }
   .gpop-i { padding: 13px var(--space-3); font-size: var(--text-md); }
+  .gpop.titled { max-height: calc(100dvh - 64px); overflow-y: auto; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .45); }
+  .gpop.titled::before { content: ""; display: block; width: 36px; height: 5px; margin: 0 auto var(--space-2); border-radius: 9999px; background: var(--input); }   /* the sheet's grip */
+  .gpop.titled > hr { margin: var(--space-2) calc(-1 * var(--space-2)); }
+  .gpop.titled > .gpop-t { padding-top: var(--space-3); }
   .palette { width: auto; }
   .pal-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .pal-e { font-size: calc(22px * var(--ui-scale, 1)); }

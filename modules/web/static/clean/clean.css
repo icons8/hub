@@ -161,7 +161,7 @@ html.th-clean svg.icon:has(> use[href$="#i-account"]) { -webkit-mask: url("accou
    the dark button; gray by default, as in the mockup */
 html.th-clean :is(.icon, .chip-glyph).kit-img[data-clean-mask] { background-color: currentColor; -webkit-mask: var(--clean-mask) center / contain no-repeat; mask: var(--clean-mask) center / contain no-repeat;
   color: var(--muted-foreground); }
-html.th-clean :is(.btn.primary, .btn.solid, .btn.danger, .btn.round.send, .card-x, .stop) .icon.kit-img[data-clean-mask] { color: inherit; }
+html.th-clean :is(.btn.primary, .btn.solid, .btn.danger, .btn.round.send, .card-x, .stop, .gpop-i, .bus-more) .icon.kit-img[data-clean-mask] { color: inherit; }
 html.th-clean .btn.round.send { color: var(--background); }
 /* the core's chevrons are the characters ▸ ▾; clean.js marks expanded ones (data-down): the icon is a Forma 12 chevron pointing right, expanded — down */
 html.th-clean :is(.sgroup-h, .fork-toggle, summary, .strip-toggle) .chev, html.th-clean .chat-chev { flex: none; width: 12px; height: 12px; font-size: 0;
@@ -3391,11 +3391,19 @@ html.th-clean.th-clean-recent #list { overflow-anchor: none; }
    a switch would have nowhere to go). The title outranks the status: a long status shrinks first with an ellipsis, the title keeps 8 characters ---- */
 @media (max-width: 760px) {
   html.th-clean main > .head { flex-wrap: nowrap; min-height: 52px; padding-block: 0; padding-inline: 4px 8px; gap: 4px; }
-  /* a linked hub's header carries the pair code row, which drops to a line of its own as on a computer (in one row it was squeezed into a narrow
-     column at the end of the header, and "Codes match" took two lines) and runs edge to edge */
-  html.th-clean main > .head.bus-vhead:has(> .bus-code) { flex-wrap: wrap; row-gap: 0; }
-  html.th-clean main > .head.bus-vhead:has(> .bus-code) > h2 { flex: 1 1 0; min-width: 8ch; }   /* the title still shrinks with an ellipsis in the first row, it does not push its neighbours down */
-  html.th-clean main > .head.bus-vhead > .bus-code { flex-basis: calc(100% + 12px); margin-inline: -4px -8px; padding-inline: 16px; }
+  /* a linked hub's header is a grid of 56 (css/hubs.css); its pair code row runs edge to edge */
+  html.th-clean main > .head.bus-vhead { gap: 0; padding-inline: 0 4px; }
+  html.th-clean main > .head.bus-vhead > .bus-code { margin-inline: 0 -4px; padding: 8px 16px; }
+  html.th-clean main > .head.bus-vhead > h2 { min-width: 0; font: 600 var(--c-fs)/var(--c-lh) var(--font); }
+  html.th-clean main > .head.bus-vhead > .btn.back { width: 44px; height: 44px; }
+  html.th-clean main > .head.bus-vhead > .btn.back::before { width: 24px; height: 24px; -webkit-mask-size: 24px; mask-size: 24px; }
+  html.th-clean .bus-vhead > .bus-hav { color: light-dark(oklch(50% 0.14 var(--h)), oklch(78% 0.12 var(--h))); }   /* .who in Clean is the text color */
+  html.th-clean .bus-hchips > .bus-chip { padding: 0 5px; font-weight: 500; }
+  html.th-clean .bus-hchips > .bus-chip.ok { background: var(--c-fill); color: var(--c-t2); }
+  html.th-clean .bus-hchips > .bus-chip .icon.kit-img[data-clean-mask] { width: 14px; height: 14px; color: var(--c-free); }
+  html.th-clean .bus-vhead .bus-more { color: var(--c-t1); }
+  html.th-clean .bus-vhead .bus-more .icon.kit-img[data-clean-mask] { width: 24px; height: 24px;   /* the solid dots, as "More" of a session's header */
+    -webkit-mask: url("more.svg") center / contain no-repeat; mask: url("more.svg") center / contain no-repeat; }
   /* no container: with it the fixed "More" sheet would be placed from the header, not from the screen; the Settings header has no "More",
      and keeps its container: the section bar folds into "☰" by it (clean.js tabsFold), as it did before the one-row header */
   html.th-clean main > .head:not(:has(> .seg.tabs)) { container: none; }
@@ -3444,6 +3452,10 @@ html.th-clean.th-clean-recent #list { overflow-anchor: none; }
   html.th-clean main > .head .menu-wrap > .menu[data-clean-title]::before { content: attr(data-clean-title); }
   html.th-clean :is(.gpop-i, main > .head .menu-wrap > .menu .menu-item) { min-height: 44px; padding: 12px; font-size: var(--c-fs); line-height: var(--c-lh); }
   html.th-clean main > .head .menu-wrap > .menu .menu-text { padding: 8px 12px; }
+  html.th-clean .gpop.titled > .gpop-t { padding: 12px 12px var(--space-050); font: 600 var(--c-fs)/var(--c-lh) var(--font); color: var(--c-t1); white-space: normal; }
+  html.th-clean .gpop-s { padding: 0 12px 8px; font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--c-t2); }
+  html.th-clean body .gpop.menu.titled > .gpop-i { min-height: 48px; gap: 12px; font-size: var(--c-fs); }
+  html.th-clean .gpop.titled > .gpop-i .gi-i { width: 20px; height: 20px; }
 }
 
 /* ---- "Latest" on a phone: a white 40 r10 button with the field's shadow (as the buttons floating over the feed), a 24 icon; the

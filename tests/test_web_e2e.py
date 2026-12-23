@@ -28936,6 +28936,203 @@ class PageInChrome(test_web.WebTest):
         self.assertNotIn("Takes tasks", got[3]["eval"])
         self.assertEqual((got[4]["eval"], got[5]["eval"]), (True, False))   # words for a hub's liaison wait for the check
 
+    def test_a_linked_hubs_header_on_a_phone_keeps_the_name_and_its_actions_are_under_more(self):
+        # "Rename" and "Link" stood in the row and cut the hub's name to a few letters at 390
+        init = self.feed_stand(rows=[])
+        self.ev("bus.contact_requested", None, op="rename", name="maps", alias="Hub of the maps", channel="web", owner=True)
+        # the core is not running here: what the page asks it to rename is kept and accepted
+        init += ("; (() => { const of = window.fetch; window.__renames = []; window.fetch = (u, o) => { const b = u === '/api/bus/act' "
+                 "&& JSON.parse(o.body); if (b && b.op === 'rename') { window.__renames.push([b.name, b.alias]); return Promise.resolve("
+                 "new Response(JSON.stringify({ok: true}), {status: 200})); } return of(u, o); }; })()")
+        shown = ("[...document.querySelectorAll('main > .head .bus-htools .btn')].filter((b) => b.getClientRects().length)"
+                 ".map((b) => b.getAttribute('aria-label') || b.textContent)")
+        cut = "(() => { const h = document.querySelector('main > .head h2'); return h.scrollWidth - h.clientWidth; })()"
+        ready = "!!document.querySelector('.bus-htools .btn') && document.fonts.status === 'loaded'"
+        more = [{"mclick": "main > .head .bus-htools .bus-more"}, {"until": "!!document.querySelector('.gpop')", "ms": 3000}]
+        item = "[...document.querySelectorAll('.gpop .gi-l')].map((x) => x.textContent)"
+        for look in ("clean", "classic"):
+            got = self.page({"go": "about:blank", "look": None}, {"size": [390, 844]},
+                            {"go": f"http://127.0.0.1:{self.port}/#/hub/maps", "init": init, **({"look": None} if look == "clean" else {})},
+                            {"until": ready, "ms": 10000},
+                            {"eval": shown}, {"eval": cut}, *more, {"eval": item},
+                            {"eval": "document.querySelector('.gpop').textContent.includes('Maps hub')"},
+                            {"mclick": ".gpop .gpop-i:nth-of-type(1)"},
+                            {"until": "!!document.querySelector('main .head input.bus-rename')", "ms": 8000},
+                            {"eval": "document.activeElement.matches('main .head input.bus-rename') && !document.querySelector('.gpop')"},
+                            {"eval": "document.activeElement.value = 'Map room', 1"}, {"key": "Enter"},
+                            {"until": "window.__renames.length === 1 && !document.querySelector('input.bus-rename')", "ms": 8000},
+                            {"eval": "window.__renames"}, *more, {"mclick": ".gpop .gpop-i:nth-of-type(2)"},
+                            {"until": "location.hash === '#/settings/hubs'", "ms": 8000},
+                            {"eval": "location.hash"},
+                            {"size": [1440, 900]}, {"go": f"http://127.0.0.1:{self.port}/#/hub/maps"},
+                            {"until": ready, "ms": 10000}, {"eval": shown})
+            evals = [x["eval"] for x in got if "eval" in x]
+            self.assertEqual(evals[0], ["More"], (look, got))
+            self.assertLessEqual(evals[1], 0, (look, "the name is cut", got))
+            self.assertEqual(evals[2], ["Rename", "Link to a contact", "Unlink"], (look, got))
+            self.assertIs(evals[3], True, (look, "the hub's own name is not in the menu", got))
+            self.assertIs(evals[4], True, (look, "the name is not a field", got))
+            self.assertEqual(evals[6], [["maps", "Map room"]], (look, got))
+            self.assertEqual(evals[7], "#/settings/hubs", (look, got))
+            self.assertEqual(evals[8], ["Rename", "Link to a contact", "Unlink"], (look, got))
+
+    LONG_HUB = "Field maps and satellite imagery archive"   # 40 characters
+
+    def long_hub(self):
+        init = self.feed_stand(rows=[])
+        self.ev("bus.contact_requested", None, op="rename", name="maps", alias=self.LONG_HUB, channel="web", owner=True)
+        self.ev("core.bus_contact_linked", None, name="maps", person={"id": "p1", "name": "Dana Reed"})
+        return init
+
+    def test_a_linked_hubs_header_on_a_phone_is_one_row_of_56_and_its_actions_a_sheet_with_the_whole_name(self):
+        init = self.long_hub()
+        row = """(() => { const q = (s) => document.querySelector('main > .head ' + s), r = (s) => { const n = q(s);
+            if (!n || !n.getClientRects().length) return null; const b = n.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+            const H = document.querySelector('main > .head').getBoundingClientRect(), h = q('h2');
+            return {h: Math.round(H.height), wide: document.documentElement.scrollWidth - innerWidth, back: r('.back'), av: r('.bus-hav'), text: q('.bus-hav')?.textContent,
+              name: r('h2'), cut: h.scrollWidth > h.clientWidth, end: getComputedStyle(h).textOverflow, arrow: r('.bus-arrow'), chips: r('.bus-hchips'),
+              check: r('.bus-hchips .bus-chip.ok .icon'), stated: r('.bus-stated')?.length, more: r('.bus-more'), buttons: [...document.querySelectorAll('main > .head .bus-htools .btn')]
+                .filter((b) => b.getClientRects().length).length}; })()"""
+        sheet = """(() => { const p = document.querySelector('.gpop'), t = p.querySelector('.gpop-t'), b = p.getBoundingClientRect();
+            return {title: t.textContent, whole: t.getClientRects().length > 0 && t.scrollWidth <= t.clientWidth, sub: p.querySelector('.gpop-s')?.textContent,
+              items: [...p.querySelectorAll('.gpop-i')].map((i) => [i.textContent, i.classList.contains('danger'), i.querySelector('.icon')?.getBoundingClientRect().width > 0]),
+              text: [...p.querySelectorAll('.gpop-i .gi-l')].map((l) => parseFloat(getComputedStyle(l).fontSize)),
+              low: Math.round(innerHeight - b.bottom), span: Math.round(b.width - innerWidth)}; })()"""
+        ready = "!!document.querySelector('.bus-htools .btn') && document.fonts.status === 'loaded'"
+        for look in ("clean", "classic"):
+            for width in (390, 320):
+                got = self.page({"go": "about:blank", "look": None}, {"size": [width, 844]},
+                                {"go": f"http://127.0.0.1:{self.port}/#/hub/maps", "init": init, **({"look": None} if look == "clean" else {})},
+                                {"until": ready, "ms": 10000}, {"eval": row}, {"mclick": "main > .head .bus-more"},
+                                {"until": "!!document.querySelector('.gpop')", "ms": 3000}, {"eval": sheet})
+                r, s = [x["eval"] for x in got if "eval" in x]
+                with self.subTest(look=look, width=width):
+                    self.assertEqual((r["h"], r["wide"], r["buttons"], r["arrow"]), (56, 0, 1, None), r)
+                    self.assertEqual(r["text"], "DR", r)
+                    parts = [r["back"], r["av"], r["name"], r["more"]]
+                    self.assertNotIn(None, parts, r)
+                    for a, b in zip(parts, parts[1:]):
+                        self.assertLessEqual(a[2], b[0], r)   # one beside another, nothing over a neighbour
+                    self.assertEqual((r["cut"], r["end"]), (True, "ellipsis"), r)
+                    self.assertLessEqual(r["name"][3], r["chips"][1] + 1, r)   # the chips are under the name, from its left edge
+                    self.assertAlmostEqual(r["name"][0], r["chips"][0], delta=1)
+                    self.assertTrue(r["check"] and r["stated"], r)
+                    self.assertEqual((s["title"], s["whole"], s["sub"]), (self.LONG_HUB + ", Dana Reed", True, "calls itself «Maps hub»"), s)
+                    self.assertEqual(s["items"], [["Rename", False, True], ["Change contact", False, True], ["Unlink", True, True]], s)
+                    self.assertEqual((s["low"], s["span"]), (0, 0), s)
+                    if look == "clean":
+                        self.assertEqual(s["text"], [14, 14, 14], s)
+        got = self.page({"go": "about:blank", "look": None}, {"size": [1440, 900]},
+                        {"go": f"http://127.0.0.1:{self.port}/#/hub/maps", "init": init, "look": None}, {"until": ready, "ms": 10000}, {"eval": row})
+        r = next(x["eval"] for x in got if "eval" in x)
+        self.assertEqual((r["av"], r["check"], r["more"], r["buttons"], bool(r["arrow"])), (None, None, None, 3, True), r)   # wide: as it was
+
+    def test_a_linked_hubs_header_on_a_phone_has_the_sizes_of_the_frame_and_buttons_for_a_finger(self):
+        # the frame is drawn at "Text size" 1.2; the default step is 1.0667. In Clean the text follows the step, the buttons
+        # and the places do not; the classic look has the same buttons and places
+        init = self.long_hub()
+        size = """(() => { const px = (v) => Math.round(parseFloat(v) * 100) / 100, q = (s) => document.querySelector(s),
+            font = (n) => { const c = getComputedStyle(n); return [px(c.fontSize), px(c.lineHeight), c.fontWeight]; },
+            box = (n) => { const b = n.getBoundingClientRect(); return [px(b.width), px(b.height)]; }, H = q('main > .head'), w = (s) => H.querySelector(s),
+            glyph = getComputedStyle(w('.back'), '::before'), chip = w('.bus-chip.ok');
+            return {back: box(w('.back')), more: box(w('.bus-more')), av: w('.bus-hav').getBoundingClientRect().left, name: w('h2').getBoundingClientRect().left,
+              end: innerWidth - w('.bus-more').getBoundingClientRect().right, h: Math.round(H.getBoundingClientRect().height), title: font(w('h2')), chip: font(chip),
+              tall: Math.round(box(chip)[1] * 10) / 10, pad: getComputedStyle(chip).paddingLeft, check: box(chip.querySelector('.icon')), glyph: glyph.width,
+              dots: box(w('.bus-more .icon')), mask: (getComputedStyle(w('.bus-more .icon')).maskImage.match(/[^/]+[/][^/]+[.]svg/) || [''])[0]}; })()"""
+        sheet = """(() => { const f = (s) => { const c = getComputedStyle(document.querySelector('.gpop ' + s)); return [c.fontSize, c.lineHeight].map((v) => Math.round(parseFloat(v) * 100) / 100); };
+            return [f('.gpop-t'), f('.gpop-s'), f('.gpop-i')]; })()"""
+        ready = "!!document.querySelector('.bus-htools .btn') && document.fonts.status === 'loaded'"
+        # the font and the line: the name, the title and the actions; the chips and the line under the title
+        steps = {"1.0667": ([14, 20], [12, 16]), "1.2": ([15.75, 22.5], [13.5, 18])}
+        for look in ("clean", "classic"):
+            for step, (big, small) in steps.items():
+                scale = init + "; localStorage.setItem('hub.textScale', '%s')" % step
+                got = self.page({"go": "about:blank", "look": None}, {"size": [390, 844]},
+                                {"go": f"http://127.0.0.1:{self.port}/#/hub/maps", "init": scale, **({"look": None} if look == "clean" else {})},
+                                {"until": ready, "ms": 10000}, {"eval": size}, {"mclick": "main > .head .bus-more"},
+                                {"until": "!!document.querySelector('.gpop')", "ms": 3000}, {"eval": sheet})
+                r, s = [x["eval"] for x in got if "eval" in x]
+                with self.subTest(look=look, step=step):
+                    self.assertEqual((r["back"], r["more"]), ([44, 44], [44, 44]), r)
+                    self.assertEqual((r["av"], r["name"], r["end"], r["h"]), (44, 82, 4, 56), r)
+                    if look == "clean":
+                        self.assertEqual((r["title"][:2], r["chip"][:2], r["tall"]), (big, small, small[1]), r)
+                        self.assertEqual((r["chip"][2], r["pad"], r["check"]), ("500", "5px", [14, 14]), r)
+                        self.assertEqual((r["glyph"], r["dots"], r["mask"]), ("24px", [24, 24], "clean/more.svg"), r)   # the solid dots of a session's header
+                        self.assertEqual(s, [big, small, big], s)
+
+    def test_a_linked_hubs_chips_fade_at_the_edge_only_when_they_do_not_fit(self):
+        init = self.feed_stand(rows=[])
+        self.ev("bus.contact_requested", None, op="rename", name="maps", alias="Map room", channel="web", owner=True)
+        ready = "!!document.querySelector('.bus-htools .btn') && document.fonts.status === 'loaded'"
+        # the class comes with the observer's call, after the layout: the state is asked once it agrees with the measured room
+        fade = """(() => { const c = document.querySelector('.bus-hchips'), last = c.lastElementChild.getBoundingClientRect(), b = c.getBoundingClientRect();
+            return {fits: last.right <= b.right + 0.5, faded: getComputedStyle(c).maskImage !== 'none', two: c.children.length}; })()"""
+        settled = {"until": f"(() => {{ const s = {fade}; return s.fits !== s.faded; }})()", "ms": 5000}
+        wider = "document.querySelector('.bus-stated').textContent += ' and the archive of all its old maps', 1"
+        for look in ("clean", "classic"):
+            got = self.page({"go": "about:blank", "look": None}, {"size": [390, 844]},
+                            {"go": f"http://127.0.0.1:{self.port}/#/hub/maps", "init": init, **({"look": None} if look == "clean" else {})},
+                            {"until": ready, "ms": 10000}, settled, {"eval": fade},
+                            {"eval": wider}, settled, {"eval": fade},
+                            {"size": [740, 844]}, settled, {"eval": fade},
+                            {"size": [320, 844]}, settled, {"eval": fade},
+                            {"size": [1440, 900]}, settled, {"eval": fade})
+            seen = [x["eval"] for x in got if isinstance(x.get("eval"), dict)]
+            with self.subTest(look=look):
+                self.assertEqual([(x["fits"], x["faded"], x["two"]) for x in seen],
+                                 [(True, False, 2), (False, True, 2), (True, False, 2), (False, True, 2), (True, False, 2)], seen)
+
+    def test_the_sheet_of_a_linked_hubs_header_closes_with_back(self):
+        init = self.feed_stand(rows=[])
+        base = f"http://127.0.0.1:{self.port}/"
+        more = "main > .head .bus-more"
+        for look in ("clean", "classic"):
+            got = self.page({"go": "about:blank", "look": None}, {"size": [390, 844]},
+                            {"go": base + "#/sessions", "init": init, **({"look": None} if look == "clean" else {})},
+                            {"until": "!!document.querySelector('#list li[data-hub]')", "ms": 10000},
+                            {"eval": "location.hash = '#/hub/maps', 1"}, {"until": "document.querySelector('%s')?.offsetWidth > 0" % more, "ms": 8000},
+                            {"mclick": more}, {"until": "!!document.querySelector('.gpop')", "ms": 3000},
+                            {"eval": "history.back(), 1"}, {"until": "location.hash === '#/sessions' && !document.querySelector('%s')" % more, "ms": 8000},
+                            {"until": "!document.querySelector('.gpop')", "ms": 3000})
+            with self.subTest(look=look):
+                self.assertEqual([x["until"] for x in got if "until" in x], [True] * 5, got)
+
+    def test_the_icons_of_a_linked_hubs_header_follow_a_change_of_the_theme_without_a_reload(self):
+        # icon() picks a theme's picture or the sprite when it is built: the header stayed with the icons of the theme before
+        init = self.feed_stand(rows=[])
+        base = f"http://127.0.0.1:{self.port}/"
+        # each icon: is it on the screen, is it the theme's picture; and the header's button is the one a reload would draw
+        icons = """['.bus-more', '.bus-chip.ok'].map((s) => { const i = document.querySelector('main > .head ' + s + ' .icon');
+            return [i?.getBoundingClientRect().width > 0 && getComputedStyle(i).display !== 'none', !!i?.classList.contains('kit-img')]; })"""
+        there = {"until": "document.querySelector('main > .head .bus-more')?.offsetWidth > 0 && document.fonts.status === 'loaded'", "ms": 10000}
+        def pick(theme):
+            row = '.theme-list .theme-row[data-id="core:%s"]' % theme
+            return [{"eval": "location.hash = '#/settings/theme', 1"}, {"until": "!!document.querySelector('%s')" % row, "ms": 8000},
+                    {"eval": "document.querySelector('%s').click(), 1" % row},
+                    {"until": "document.querySelector('%s')?.getAttribute('aria-checked') === 'true'" % row, "ms": 8000},
+                    {"eval": "location.hash = '#/hub/maps', 1"}, there, {"eval": icons}]
+        got = self.page({"go": "about:blank", "look": None}, {"size": [390, 844]},
+                        {"go": base + "#/hub/maps", "init": init, "look": None}, there, {"eval": "window.__kept = 1"}, {"eval": icons},
+                        *pick("classic"), *pick("clean"), {"eval": "window.__kept"})
+        self.assertEqual([x["until"] for x in got if "until" in x], [True] * 7, got)
+        self.assertEqual([x["eval"] for x in got if isinstance(x.get("eval"), list)],
+                         [[[True, True]] * 2, [[True, False]] * 2, [[True, True]] * 2], got)
+        self.assertEqual(got[-1]["eval"], 1, "the page was loaded anew")
+
+    def test_a_second_tap_on_more_of_a_linked_hubs_header_closes_the_sheet(self):
+        # the press closed it as a press outside, and the click of the same tap opened it again
+        init = self.feed_stand(rows=[])
+        sheet = {"eval": "document.querySelectorAll('.gpop').length"}
+        for look, how in (("clean", "tap"), ("clean", "mclick"), ("classic", "tap"), ("classic", "mclick")):
+            more = {how: "main > .head .bus-more"}
+            got = self.page({"go": "about:blank", "look": None}, {"size": [390, 844]},
+                            {"go": f"http://127.0.0.1:{self.port}/#/hub/maps", "init": init, **({"look": None} if look == "clean" else {})},
+                            {"until": "document.querySelector('main > .head .bus-more')?.offsetWidth > 0 && document.fonts.status === 'loaded'", "ms": 10000},
+                            more, sheet, more, sheet, more, sheet, {"mclick": "main > .feed, main .bus-feed"}, sheet)
+            with self.subTest(look=look, how=how):
+                self.assertEqual([x["eval"] for x in got if "eval" in x], [1, 0, 1, 0], got)   # and a press outside closes it as before
+
     def test_a_right_click_on_a_linked_hub_in_the_list_offers_rename_and_the_contact_like_a_session_row(self):
         # owner 02.11: the menu of the sessions' rows, for an external hub: «Rename» opens its page with the name as a
         # field, «Link to a contact» goes to the hub's card in Settings (whose hub it is); a left click still opens the page

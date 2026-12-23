@@ -5,6 +5,12 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-25
+- On a phone the page of a linked hub has a header of one row: back, the contact's letters, the hub's name on one line.
+  "Rename", "Link to a contact" and "Unlink" stood in the same row and cut the name to a few letters; at 760 px and
+  narrower they are in a sheet under the "⋯" button, with the whole name as its heading. "Code checked" and what the hub
+  calls itself are under the name. On a wider screen nothing changes. Reload the page.
+
 ## 2026-12-24
 - "Files": a file named as a Windows device ("nul") in a project's folder no longer breaks the links of the whole page
 - ChatGPT's voice recognition can go through your proxy: in a build that offers ChatGPT as the voice, if the service is
