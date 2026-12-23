@@ -387,7 +387,8 @@ class Flow(unittest.TestCase):
     def test_a_later_round_with_less_evidence_keeps_the_conversation_and_opens_only_its_own(self):
         """Round 2 with less evidence is the same conversation, but what is open is this round's own list: the file left
         out is closed again; round 3 with them all is still the same conversation."""
-        d = os.path.realpath(tempfile.mkdtemp(dir=self.state_dir))
+        d = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(platforms.current.rmtree, d)
         ea, eb = os.path.join(d, "a.txt"), os.path.join(d, "b.txt")
         for p in (ea, eb):
             open(p, "w").close()

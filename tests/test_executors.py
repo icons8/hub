@@ -1965,7 +1965,7 @@ class Core(unittest.TestCase):
         cfg = {"critic": {"enabled": True}, "engines": {"default": "claude", "allowed": list(both)}}
         if rid == "c1":
             self.ev("engines.set", None, main="claude", allowed=list(both), channel="core", owner=False)
-        draft = os.path.join(tempfile.mkdtemp(), "draft.md")
+        state_dir, draft = tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), "draft.md")
         with open(draft, "w") as f:
             f.write("Move the cache to Redis.")
         seen = len(self.actions)
@@ -1980,7 +1980,7 @@ class Core(unittest.TestCase):
                 a, seen = self.actions[seen], seen + 1
                 if a.get("do") == "critic_route":
                     criticroute.route(self.st, cfg, both, None, lambda e: None, fact, a["id"], a.get("spare"), a.get("why"),
-                                      state_dir=os.path.dirname(draft))
+                                      state_dir=state_dir)
                 elif a.get("do") == "critic_done":
                     criticroute.done(fact, a)
 

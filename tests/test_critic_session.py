@@ -182,7 +182,7 @@ class CodexCritic(unittest.TestCase):
         from unittest import mock
         from core import criticflow, criticroute, daemon
         from hosts import codex_sandbox
-        state_dir = tempfile.mkdtemp()
+        state_dir, work = tempfile.mkdtemp(), tempfile.mkdtemp()
         home = os.path.abspath(os.path.join(state_dir, "codex-home"))
         self.addCleanup(codex_sandbox._STATE.pop, home, None)
         codex_sandbox._STATE[home] = {"ok": False, "why": "the sandbox setup failed", "codex": None, "env": {},
@@ -196,8 +196,8 @@ class CodexCritic(unittest.TestCase):
             hub.host = object()   # a host without critics refuses on either engine
             self.assertIn("cannot run a critic", daemon.Hub.critic_unready(hub, "claude"))
             hub.host = StreamHost.__new__(StreamHost)
-            st = {"critics": {"r1": {"state": "requested", "session": "critic-maps", "by": "maps", "folder": state_dir,
-                                     "draft": os.path.join(state_dir, "spec.md"), "evidence": []}}, "sessions": {}}
+            st = {"critics": {"r1": {"state": "requested", "session": "critic-maps", "by": "maps", "folder": work,
+                                     "draft": os.path.join(work, "spec.md"), "evidence": []}}, "sessions": {}}
             facts = []
             criticroute.route(st, {"critic": {"enabled": True}}, ("claude", "codex"), LISTED,
                               lambda engine: daemon.Hub.critic_unready(hub, engine),
