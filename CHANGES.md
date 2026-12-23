@@ -266,7 +266,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   without it your session's own). An evidence file opens itself, not the folder it lies in. The home folder, neighbour
   folders, the hub's data and what a link or `..` leads to are closed by the engine itself, not by a request in the
   prompt. On Codex a sandbox does it, checked before a critic starts: a Codex that cannot limit reading (an old one)
-  does not start as a critic, the request goes to the other model and names the reason. A new list of files no longer
+  does not start as a critic, the request goes to the other model and names the reason, with what Codex itself said. Keys,
+  conversations and the hub's own folder are refused even when named, by a link too; the folders in it where sessions
+  work and the files you sent stay available. A new list of files no longer
   starts the conversation over; one begun before this version is not continued. A session that works in the home
   folder gives no folder, name one with `--dir`. Needs `hub restart`
 - On Windows the critic runs on Claude only: Codex cannot limit what it reads there. With Codex picked, the request goes

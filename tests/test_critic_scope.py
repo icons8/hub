@@ -5,6 +5,7 @@ import tests  # noqa: F401 — ignore this machine's settings
 import inspect
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ from hosts.streamjson import StreamHost
 from tests import test_critic as flow
 from tests.fakes import can
 from tests.fakes import lang  # noqa: F401 — the tests' language
+from tools import codex_guard
 
 try:
     from core import criticscope
@@ -118,6 +120,38 @@ class Opened(Flow):
             self.assertEqual(self.req(f"c{n}")["state"], "failed", folder)
             self.assertIn("too wide", self.req(f"c{n}")["why"])
         self.assertNotIn("critic-maps", self.st["sessions"])
+
+    def closed(self, rid, **req):
+        self.ask(rid, **req)
+        self.assertEqual(self.req(rid)["state"], "failed", req)
+        self.assertIn("closed to a critic", self.req(rid)["why"])
+
+    def test_a_file_in_a_closed_place_is_refused_by_its_real_path(self):
+        key, journal = self.put("home/.ssh/id", "x"), self.put("state/journal.jsonl", "{}")
+        link = self.at("work/maps/notes.txt")
+        self.symlink(key, link)
+        for n, path in enumerate((journal, key, link, self.put("home/.claude/.credentials.json", "{}"))):
+            self.closed(f"e{n}", evidence=[path])
+            self.closed(f"d{n}", path=path)
+        self.assertNotIn("critic-maps", self.st["sessions"])
+
+    def test_the_state_folder_is_closed_but_for_where_sessions_work(self):
+        for n, path in enumerate(("moddata/mail/token.json", "claude/x.json", "secrets/a", "made-later/x")):
+            self.closed(f"f{n}", evidence=[self.put("state/" + path, "x")])
+            self.closed(f"g{n}", folder=os.path.dirname(self.at("state/" + path)))
+        for n, where in enumerate(("agents", "attachments", "workspaces", "directions")):
+            self.put(f"state/{where}/one/a.md", "x")
+            self.closed(f"h{n}", folder=self.at("state/" + where))   # everyone's at once
+        self.assertNotIn("critic-maps", self.st["sessions"])
+        given = self.put("state/attachments/one/a.md", "x")
+        self.ask("ok", evidence=[given], folder=self.at("state/agents/one"))
+        self.assertEqual((self.req("ok")["state"], self.spawned()["cwd"]), ("running", self.at("state/agents/one")))
+        self.assertIn(given, self.spawned()["critic_dirs"])
+
+    def test_a_listed_file_replaced_by_a_link_to_a_key_is_dropped_at_the_launch(self):
+        key, link = self.put("home/.ssh/id", "x"), self.at("work/ev/late.txt")
+        self.symlink(key, link)
+        self.assertEqual(criticscope.readable(self.own, [link, self.load], self.state_dir), [self.own, self.load])
 
     def test_a_session_in_the_home_folder_gets_an_empty_one(self):
         self.session("chat", self.at("home"))
@@ -284,19 +318,111 @@ class Codex(Folders):
         codex_critic.response(proc, "maps", "thread/start", {}, {"result": {}})   # not a critic
         self.assertFalse(proc.popen.terminate.called)
 
-    @unittest.skipIf(os.name == "nt", "a shell stand-in; on Windows a critic does not start on Codex at all")
-    def test_the_try_tells_a_sandbox_that_holds_from_one_that_does_not(self):
-        def codex(name, body):
-            path = self.put(name, "#!/bin/sh\n" + body)
-            os.chmod(path, 0o755)
-            return [path]
-        reads_all = 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"\n'
-        for name, body, word in (("open", reads_all, "lets a closed file"), ("old", "exit 2\n", "does not take a list"),
-                                 ("held", "echo READ-OPEN; echo END\n", None)):
-            why = codex_critic.refusal(self.state_dir, codex(name, body), now=1000)
-            self.assertEqual(why is None, word is None, why)
-            self.assertIn(word or "", why or "")
+    def test_on_linux_no_temporary_folder_is_closed_over_what_is_listed_in_it(self):
+        """A closed folder there hides the listed file as well, and the system's minimum opens none of them."""
+        with mock.patch.object(platforms.current, "APP_OS", "linux"):
+            self.assertNotIn("deny", codex_critic.permissions([self.load], sys.executable)["critic"]["filesystem"].values())
+        with mock.patch.object(platforms.current, "APP_OS", "mac"):
+            closed = codex_critic.permissions([self.load], sys.executable)["critic"]["filesystem"]
+        self.assertEqual((closed[os.path.realpath(tempfile.gettempdir())], closed[self.load]), ("deny", "read"))
+
+    def test_the_program_inside_the_npm_package_is_open_to_codex_itself(self):
+        for inside in ("codex/node_modules/@openai", ""):   # npm puts it in the package or beside it
+            root = f"npm{len(inside)}/@openai"
+            script = self.put(f"{root}/codex/bin/codex.js", "x")
+            native = os.path.dirname(self.put(os.path.join(root, inside, "codex-linux-x64", "codex"), "x"))
+            opened = codex_critic.permissions([self.own], script)["critic"]["filesystem"]
+            self.assertEqual({p for p in opened if p.startswith(self.at(root))}, {script, native})
+
+
+@unittest.skipIf(os.name == "nt", "shell stand-ins; on Windows a critic does not start on Codex at all")
+class Try(Folders):
+    """The live try: what it tells apart, on stand-ins for codex."""
+    SKIP = 'while [ "$1" != -- ]; do shift; done; shift; '
+
+    def codex(self, name, body, by="/bin/sh"):
+        path = self.put(name, f"#!{by}\n{body}\n")
+        os.chmod(path, 0o755)
+        return [path]
+
+    def why(self, codex):
+        return codex_critic.refusal(self.state_dir, codex, now=1000) or ""
+
+    def test_it_tells_a_sandbox_that_holds_from_one_that_does_not(self):
+        for name, body, word in (("open", self.SKIP + 'exec "$@"', "lets a closed file"),
+                                 ("old", "exit 2", "did not open the listed files"),
+                                 ("notemp", "echo READ-OPEN; echo END", "did not open the listed files"),
+                                 ("held", "echo READ-OPEN; echo READ-LISTED; echo END", None)):
+            why = self.why(self.codex(name, body))
+            self.assertEqual(why == "", word is None, why)
+            self.assertIn(word or "", why)
         self.assertEqual(os.listdir(os.path.join(self.state_dir, "critics")), [])   # nothing left of the tries
+
+    def test_it_stands_under_the_profile_of_the_thread_with_codex_itself_in_it(self):
+        """On Linux codex runs itself again inside the sandbox: its program has to be in the list."""
+        codex = self.codex("again", 'case "$*" in *"\\"$0\\"=\\"read\\""*) echo READ-OPEN; echo READ-LISTED; echo END;; '
+                                    '*) echo "execvp $0: no such file" >&2;; esac')
+        self.assertEqual(self.why(codex), "")
+
+    def test_its_reason_ends_with_what_codex_said(self):
+        self.assertIn("bwrap: no namespaces here", self.why(self.codex("said", "echo bwrap: no namespaces here >&2; exit 1")))
+
+    def test_an_unusable_temporary_folder_is_a_reason_not_an_error(self):
+        codex = self.codex("held", "echo READ-OPEN; echo READ-LISTED; echo END")
+        with mock.patch.object(tempfile, "tempdir", self.at("gone")):
+            self.assertIn("could not be tried (FileNotFoundError", self.why(codex))
+        self.assertEqual(os.listdir(os.path.join(self.state_dir, "critics")), [])
+
+    def test_codex_gets_the_hubs_path_and_the_shell_inside_the_short_one(self):
+        """npm's codex is a script of node, and node is seldom in /usr/bin."""
+        seen = self.put("seen.sh", self.SKIP + f'"$@" >/dev/null 2>&1; /bin/sh -c "${{3%%; cat*}}; echo \\$PATH" > {self.at("path")}\n'
+                                               "echo READ-OPEN; echo READ-LISTED; echo END\n")
+        codex = self.codex("npm", "", by="/usr/bin/env some-node")
+        os.chmod(self.put("node-bin/some-node", f'#!/bin/sh\nshift; exec /bin/sh {seen} "$@"\n'), 0o755)
+        path = self.at("node-bin") + os.pathsep + os.environ["PATH"]
+        with mock.patch.dict(os.environ, {"PATH": path}):
+            self.assertEqual(self.why(codex), "")
+        with open(self.at("path"), encoding="utf-8") as f:
+            self.assertEqual(f.read().strip(), "/usr/bin:/bin")
+
+
+def real_codex():
+    """The machine's codex itself, not the tests' guard before it in PATH (tools/codex_guard.py): the sandbox has to be
+    given the program that runs. Its CODEX_HOME is the test's own all the same."""
+    found = (shutil.which("codex", path=p) for p in (os.environ.get("PATH") or "").split(os.pathsep) if p)
+    return next((c for c in found if c and not codex_guard.is_guard(c)), None)
+
+
+@unittest.skipUnless(os.name != "nt" and real_codex(), "no codex here")
+class RealCodex(Folders):
+    """The codex of this machine and its real sandbox: no model is called. Skipped where that sandbox cannot run at all
+    (an old codex, a container without namespaces) — told by a run with every file open."""
+
+    def setUp(self):
+        super().setUp()
+        self.codex = [real_codex()]
+        got, said = self.sandbox({"critic": {"filesystem": {":root": "read"}, "network": {"enabled": False}}}, "echo RUNS")
+        if "RUNS" not in got:
+            self.skipTest(f"codex runs no sandbox here: {said[-300:]}")
+
+    def sandbox(self, profile, script):
+        done = subprocess.run([*self.codex, "sandbox", "-P", "critic", "-c", f"permissions={codex_critic._toml(profile)}",
+                               "--", "/bin/sh", "-c", script], capture_output=True, text=True, timeout=60, cwd=self.own,
+                              env={**os.environ, "CODEX_HOME": self.state_dir}, stdin=subprocess.DEVNULL)
+        return done.stdout, done.stderr
+
+    def test_the_try_passes(self):
+        self.assertIsNone(codex_critic.refusal(self.state_dir, self.codex))
+
+    def test_a_listed_file_in_a_temporary_folder_is_read_and_what_lies_beside_it_is_not(self):
+        """The folders of this test lie in the temporary folder themselves."""
+        self.put("work/ev/load.txt", "LISTED")
+        self.put("work/ev/other.txt", "BESIDE")
+        self.put("home/notes.txt", "AT-HOME")
+        profile = codex_critic.permissions([self.own, self.load], os.path.realpath(self.codex[0]))
+        got, said = self.sandbox(profile, f"cat spec.md {self.load}; cat {self.beside} {self.home} out/keys.txt; echo END")
+        for word, there in (("Redis", True), ("LISTED", True), ("END", True), ("BESIDE", False), ("AT-HOME", False)):
+            self.assertEqual(word in got, there, (word, got, said))
 
 
 if __name__ == "__main__":

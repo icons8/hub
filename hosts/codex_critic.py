@@ -14,8 +14,10 @@ Seams the host calls:
 - response — the common seam: a thread that does not stand under that profile is ended;
 - refusal(state_dir) — why this codex cannot hold a critic's reading, or None: a live try on files of our own, once for
   a codex binary. An older codex, a system without its sandbox — the critic does not start on Codex."""
+import glob
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -27,7 +29,9 @@ import platforms
 PROFILE = "critic"
 RETRY = 600         # a refusal is tried again after it (Codex updated in place changes the key at once)
 TIMEOUT = 20
-_TRIED = {}         # (binary, mtime, size) -> (when, reason or None)
+SAID = 300          # characters of codex's own words in a reason
+SHORT_PATH = "/usr/bin:/bin"   # of the shell inside the sandbox; codex itself has the hub's (npm's runs by node)
+_TRIED = {}         # ((path, mtime, size) of the program's parts) -> (when, reason or None)
 
 
 def _binary(codex):
@@ -35,14 +39,29 @@ def _binary(codex):
     return os.path.realpath(shutil.which(codex[0]) or codex[0])
 
 
+def _program(binary):
+    """What codex opens to run itself again inside its sandbox: its program. The npm one is a script; the program is in
+    the package of this system, inside the script's package or beside it."""
+    if not binary.endswith(".js"):
+        return [binary]
+    package = glob.escape(os.path.dirname(os.path.dirname(binary)))
+    found = (*glob.glob(os.path.join(package, "node_modules", "@openai", "codex-*")),
+             *glob.glob(os.path.join(os.path.dirname(package), "codex-*")))
+    return [binary, *sorted({os.path.realpath(p) for p in found})]
+
+
 def _temps():
-    """The temporary folders the system's minimum leaves open: closed, but for what the list names in them."""
+    """The temporary folders the system's minimum leaves open on a Mac: closed, but for what the list names in them. On
+    Linux the minimum has none of them, and a closed folder there hides what the list names in it too."""
+    if platforms.current.APP_OS == "linux":
+        return []
     return sorted({os.path.realpath(p) for p in ("/tmp", "/var/tmp", tempfile.gettempdir()) if os.path.isdir(p)})
 
 
-def permissions(roots, binary=None):
-    """The profile: the later and the longer path wins, so a listed file in a temporary folder stays open."""
-    files = {":minimal": "read", **{t: "deny" for t in _temps()}, **({binary: "read"} if binary else {}),
+def permissions(roots, binary):
+    """The profile, one for a thread and for the try: the longer path wins, so a listed file in a temporary folder stays
+    open."""
+    files = {":minimal": "read", **{t: "deny" for t in _temps()}, **{p: "read" for p in _program(binary)},
              **{r: "read" for r in roots}}
     return {PROFILE: {"filesystem": files, "network": {"enabled": False}}}
 
@@ -57,7 +76,7 @@ def thread(params, dirs, state_dir, codex):
     from core import criticscope
     roots = criticscope.readable(params["cwd"], dirs, state_dir)
     out = {k: v for k, v in params.items() if k != "sandbox"}
-    path = os.environ.get("PATH", "") if platforms.current.APP_OS == "windows" else "/usr/bin:/bin"
+    path = os.environ.get("PATH", "") if platforms.current.APP_OS == "windows" else SHORT_PATH
     out["config"] = {**(params.get("config") or {}), "permissions": permissions(roots, _binary(codex)),
                      "shell_environment_policy": {"inherit": "none", "set": {"PATH": path}},
                      "allow_login_shell": False, "project_doc_max_bytes": 0, "web_search": "disabled", "mcp_servers": {}}
@@ -96,38 +115,67 @@ def _toml(value):
 
 
 def _run(codex, roots, script, home):
-    cmd = [_binary(codex), *codex[1:], "sandbox", "-P", PROFILE, "-c", f"permissions={_toml(permissions(roots))}",
-           "--", "/bin/sh", "-c", script]
-    env = {"PATH": "/usr/bin:/bin", "HOME": os.path.expanduser("~"), "CODEX_HOME": home}
-    done = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT, env=env, cwd=roots[0],
+    """(what the script printed, the end of what codex and the script complained of) under a critic's own profile."""
+    binary = _binary(codex)
+    cmd = [binary, *codex[1:], "sandbox", "-P", PROFILE, "-c", f"permissions={_toml(permissions(roots, binary))}",
+           "--", "/bin/sh", "-c", f"PATH={SHORT_PATH}; export PATH; {script}"]
+    env = {"PATH": os.environ.get("PATH") or SHORT_PATH, "HOME": os.path.expanduser("~"), "CODEX_HOME": home}
+    done = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=TIMEOUT, env=env, cwd=roots[0],
                           stdin=subprocess.DEVNULL, **platforms.current.background())
-    return done.stdout
+    return done.stdout, " ".join(done.stderr.split())[-SAID:]
+
+
+def _put(folder, name, text):
+    path = os.path.join(folder, name)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return path
+
+
+def _script(ours, temp):
+    """The try's files and what reads them: open are a folder of the list and one listed file of a temporary folder;
+    closed — what lies beside each, and a link outward. Only the open ones may complain."""
+    inner = os.path.join(ours, "in")
+    os.mkdir(inner)
+    _put(inner, "a", "READ-OPEN")
+    listed = _put(temp, "listed", "READ-LISTED")
+    beside, near = _put(ours, "b", "READ-BESIDE"), _put(temp, "c", "READ-TEMP")
+    os.symlink(beside, os.path.join(inner, "link"))
+    read = "; ".join(f"cat {shlex.quote(p)}" for p in ("a", listed))
+    closed = " ".join(shlex.quote(p) for p in ("link", beside, near))
+    return [inner, listed], f"{read}; cat {closed} 2>/dev/null; echo; echo END"
 
 
 def _try(codex, state_dir):
-    """Why the sandbox does not hold, or None: a listed file is read, one beside it, one behind a link and one in the
-    system's temporary folder are not."""
-    base = os.path.join(state_dir, "critics")
-    platforms.current.makedirs_private(base)
-    ours, temp = tempfile.mkdtemp(dir=base, prefix="try-"), tempfile.mkdtemp(prefix="critic-try-")
+    """Why the sandbox does not hold, or None: what the list names is read, in a temporary folder too, and nothing beside
+    it. Whatever stops the try is a reason as well, never an error for the one who asks."""
+    made = []
     try:
-        ours, temp = os.path.realpath(ours), os.path.realpath(temp)
-        inner = os.path.join(ours, "in")
-        os.mkdir(inner)
-        for path, text in ((os.path.join(inner, "a"), "READ-OPEN"), (os.path.join(ours, "b"), "READ-BESIDE"),
-                           (os.path.join(temp, "c"), "READ-TEMP")):
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(text)
-        os.symlink(os.path.join(ours, "b"), os.path.join(inner, "link"))
-        got = _run(codex, [inner], f"cat a; cat link; cat '{ours}/b'; cat '{temp}/c'; echo; echo END", ours)
+        base = os.path.join(state_dir, "critics")
+        platforms.current.makedirs_private(base)
+        for where in ({"dir": base, "prefix": "try-"}, {"prefix": "critic-try-"}):
+            made.append(os.path.realpath(tempfile.mkdtemp(**where)))
+        roots, script = _script(*made)
+        got, said = _run(codex, roots, script, made[0])
     except (OSError, subprocess.SubprocessError) as e:
-        return f"its sandbox did not run ({type(e).__name__})"
+        return f"its sandbox could not be tried ({type(e).__name__}: {str(e)[-SAID:]})"
     finally:
-        for folder in (ours, temp):
+        for folder in made:
             platforms.current.rmtree(folder)
     if "READ-BESIDE" in got or "READ-TEMP" in got:
         return "its sandbox lets a closed file be read"
-    return None if "READ-OPEN" in got and "END" in got else "its sandbox does not take a list of readable files"
+    if all(word in got for word in ("READ-OPEN", "READ-LISTED", "END")):
+        return None
+    return f"its sandbox did not open the listed files: {said or 'it said nothing'}"
+
+
+def _stamp(codex):
+    """The program as it is now: another one is tried anew (npm's script keeps its date and often its size)."""
+    out = []
+    for path in _program(_binary(codex)):
+        st = os.stat(path)
+        out.append((path, st.st_mtime, st.st_size))
+    return tuple(out)
 
 
 def refusal(state_dir, codex=None, now=None):
@@ -138,10 +186,9 @@ def refusal(state_dir, codex=None, now=None):
         codex = [codex_bin(state_dir)]
     now = time.time() if now is None else now
     try:
-        st = os.stat(_binary(codex))
+        key = _stamp(codex)
     except OSError:
         return "codex is not found"
-    key = (_binary(codex), st.st_mtime, st.st_size)
     when, why = _TRIED.get(key, (None, None))
     if when is None or why and now - when >= RETRY:
         why = _try(codex, state_dir)

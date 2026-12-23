@@ -12,6 +12,7 @@ import re
 
 READ_ENV = "HUB_CRITIC_READ"   # the list of a Claude critic, set at its launch, read by its hook
 TOO_WIDE = "{} is too wide for a critic: it holds the home folder, conversations or keys — name a narrower one"
+CLOSED = "{} is closed to a critic: conversations, keys or the hub's own data lie there — name another one"
 VERSION = 2                   # of the list's meaning: a conversation from an earlier one is not continued
 
 
@@ -45,14 +46,20 @@ def allowed(path, roots):
     return any(real(r) == r and inside(path, r) for r in roots)
 
 
-# --- folders too wide to give ----------------------------------------------------------------------------------------
+# --- places never given ----------------------------------------------------------------------------------------------
 
-def _closed(state_dir):
-    """Folders of conversations, the journal and keys: a critic gets neither them nor a folder that holds them."""
-    home, state = os.path.expanduser("~"), state_dir or os.environ.get("HUB_STATE_DIR") or ""
-    out = [os.path.join(home, *p) for p in ((".ssh",), (".gnupg",), (".aws",), (".codex",), (".claude", "projects"))]
-    out += [os.path.join(state, p) for p in ("journal.jsonl", "journal-archive", "sessions", "codex-home", "spool",
-                                             "secrets")] if state else []
+# The hub's state folder is closed whole: its journal, keys, sign-ins and what modules keep. Open in it is only where
+# sessions work and leave what a critic is asked about: whole folders, and folders of many sessions' things, where one
+# thing may be named, not all of them.
+WHOLE = ("hub-home", "sandbox")
+ONE_OF = ("agents", "attachments", "directions", "own", "specs", "tasks", "workspaces")
+
+
+def _keys():
+    """Conversations, keys and sign-ins outside the hub's state folder."""
+    home = os.path.expanduser("~")
+    out = [os.path.join(home, *p) for p in ((".ssh",), (".gnupg",), (".aws",), (".codex",), (".claude", "projects"),
+                                            (".claude", ".credentials.json"), (".claude.json",))]
     try:
         from core import catalog
         out.append(catalog.config_dir())   # hub.json: tokens
@@ -61,12 +68,26 @@ def _closed(state_dir):
     return out
 
 
-def wide(folder, state_dir=None):
-    """Whether a folder is too wide for a critic: the home folder, one above it, one with the hub's journal, sessions'
-    conversations or keys in it (or inside those)."""
-    if inside(os.path.expanduser("~"), folder):
-        return True
-    return any(inside(c, folder) or inside(folder, c) for c in _closed(state_dir))
+def _shut_in_state(path, state):
+    """Whether the path is a closed part of the state folder."""
+    if not inside(path, state):
+        return False
+    if any(inside(path, os.path.join(state, p)) for p in WHOLE):
+        return False
+    return not any(inside(path, r) and not same(real(path), r) for r in (os.path.join(state, p) for p in ONE_OF))
+
+
+def refused(path, state_dir=None):
+    """Why a critic does not get this file or folder, or None. Judged by its real path: one that holds the home folder,
+    the hub's state or keys is too wide, one that lies in a closed place is closed."""
+    state = state_dir or os.environ.get("HUB_STATE_DIR") or ""
+    keys = _keys()
+    if any(inside(c, path) for c in (os.path.expanduser("~"), *keys, *([state] if state else []))
+           ) and os.path.isdir(path):
+        return TOO_WIDE.format(path)
+    if any(inside(path, c) for c in keys) or state and _shut_in_state(path, state):
+        return CLOSED.format(path)
+    return None
 
 
 def empty(state_dir):
@@ -78,19 +99,19 @@ def empty(state_dir):
 
 
 def place(folder, state_dir):
-    """The folder a critic process starts in: its own, or the empty one when it is gone or too wide — never the home
+    """The folder a critic process starts in: its own, or the empty one when it is gone or not given — never the home
     folder, where other sessions start then (hosts/common.existing_cwd)."""
-    if folder and os.path.isdir(folder) and not wide(folder, state_dir):
+    if folder and os.path.isdir(folder) and not refused(folder, state_dir):
         return real(folder)
     return empty(state_dir)
 
 
 def readable(cwd, dirs, state_dir):
-    """The whole list of a critic at its launch: its folder, the files and folders of its request. A folder too wide —
-    of a critic made by an earlier core — is dropped."""
+    """The whole list of a critic at its launch: its folder, the files and folders of its request. One no longer
+    given — of a critic made by an earlier core, or a link since led into a closed place — is dropped."""
     out = [cwd]
     for d in dirs or ():
-        if d not in out and os.path.exists(d) and not (os.path.isdir(d) and wide(d, state_dir)):
+        if d not in out and os.path.exists(d) and not refused(d, state_dir):
             out.append(d)
     return out
 
@@ -99,18 +120,18 @@ def readable(cwd, dirs, state_dir):
 
 def request(req, state_dir):
     """What a request opens: {draft, evidence, folder, dirs, empty, why}. folder — --dir as given; without it the asking
-    session's own, or the empty one (empty: true) for a session that works in a folder too wide; dirs — the files and
-    folders beside it; why — the request cannot be taken: a folder named in it is too wide."""
+    session's own, or the empty one (empty: true) for a session that works in a folder not given; dirs — the files and
+    folders beside it; why — the request cannot be taken: a file or a folder named in it is closed or too wide."""
     files = [real(req["draft"]), *(real(p) for p in req.get("evidence") or [])]
     named, folder = bool(req.get("dir")), req.get("folder")
-    shut = next((p for p in [*files, *([folder] if named else [])] if os.path.isdir(p) and wide(p, state_dir)), None)
-    none = not folder or not named and wide(folder, state_dir)
+    why = next(filter(None, (refused(p, state_dir) for p in [*files, *([folder] if named and folder else [])])), None)
+    none = not folder or not named and refused(folder, state_dir) is not None
     if none:
         folder = empty(state_dir)
     elif os.path.isdir(folder):
         folder = real(folder)
     return {"draft": files[0], "evidence": files[1:], "folder": folder, "empty": none,
-            "dirs": sorted({p for p in files if not inside(p, folder)}), "why": shut and TOO_WIDE.format(shut)}
+            "dirs": sorted({p for p in files if not inside(p, folder)}), "why": why}
 
 
 # --- the Claude critic's hook ----------------------------------------------------------------------------------------
