@@ -3835,7 +3835,7 @@ class Hub:
 
     def registry(self, pid):
         try:
-            with open(os.path.join(self.registry_dir, f"{pid}.json")) as f:
+            with open(os.path.join(self.registry_dir, f"{platforms.current.program(pid)}.json")) as f:
                 return json.load(f)
         except (OSError, ValueError):
             return {}

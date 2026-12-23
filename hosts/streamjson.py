@@ -1988,8 +1988,7 @@ class StreamHost(Trees):
                         continue
             except (OSError, subprocess.TimeoutExpired):
                 result = "killed"
-                proc.popen.kill()
-                proc.popen.wait()
+                platforms.current.kill_session(proc.popen)
             _close(proc)
             self.end_orphans(name)   # claude is gone: what it started and did not close goes too (tree.end_orphans)
             result = result or ("stopped" if proc.stopped else "released")
@@ -2033,8 +2032,7 @@ class StreamHost(Trees):
             try:
                 proc.popen.wait(timeout=10)
             except subprocess.TimeoutExpired:
-                proc.popen.kill()
-                proc.popen.wait()
+                platforms.current.kill_session(proc.popen)
         if proc:
             _close(proc)
             self.end_orphans(name)
@@ -2053,8 +2051,7 @@ class StreamHost(Trees):
             try:
                 p.popen.wait(timeout=max(0.1, end - time.time()))
             except subprocess.TimeoutExpired:
-                p.popen.kill()
-                p.popen.wait()
+                platforms.current.kill_session(p.popen)
         for p in list(self.procs.values()):   # released ones: their thread finishes the release (and its end_tree)
             if p.leaving:
                 p.leaving.join(timeout=max(0.1, end + 5 - time.time()))

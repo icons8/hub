@@ -44,6 +44,7 @@ if sys.argv[1] == "bootstrap":
     folder = os.path.dirname(sys.argv[3])
     with open(os.path.join(box, "job"), "w", encoding="utf-8") as f:
         json.dump({{"plist": raw.decode(), "folder": folder, "folder_mode": stat.S_IMODE(os.stat(folder).st_mode),
+                   "plist_mode": stat.S_IMODE(os.stat(sys.argv[3]).st_mode),
                    "socket_mode": stat.S_IMODE(os.stat(os.path.join(folder, "s")).st_mode)}}, f)
     args = plistlib.loads(raw)["ProgramArguments"]
     if os.path.exists(os.path.join(box, "job.py")):   # a job that goes wrong in the test's own way
@@ -55,6 +56,15 @@ if sys.argv[1] == "bootstrap":
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={{"PATH": "/usr/bin:/bin"}})
     with open(os.path.join(box, "job.pid"), "w", encoding="utf-8") as f:
         f.write(str(p.pid))
+if sys.argv[1] == "bootout" and os.path.exists(os.path.join(box, "job.pid")):   # launchd: the job's whole group goes
+    import signal, time
+    time.sleep(0.3)
+    with open(os.path.join(box, "job.pid"), encoding="utf-8") as f:
+        group = int(f.read())
+    try:
+        os.killpg(group, signal.SIGKILL)
+    except OSError:
+        pass
 """
 CLIENT = ("import sys; sys.path.insert(0, sys.argv[1]); from platforms import macjob; macjob.LAUNCHCTL = sys.argv[2]; "
           "macjob.WAIT = float(__import__('os').environ.get('HUB_TEST_WAIT', macjob.WAIT)); "
@@ -124,7 +134,7 @@ class Command(unittest.TestCase):
                 same()
 
     def test_a_broken_service_file_changes_nothing(self):
-        for raw in (b"", b"not a plist", plistlib.dumps({}), plistlib.dumps([]),
+        for raw in (b"", b"not a plist", b'<?xml version="1.0"?><plist version="1.0"><dict><key>Label', plistlib.dumps({}), plistlib.dumps([]),
                     plistlib.dumps({"ProgramArguments": []})):
             with open(os.path.join(self.agents, LABEL + ".plist"), "wb") as f:
                 f.write(raw)
@@ -173,6 +183,7 @@ class Job(unittest.TestCase):
 
     def start(self, code, *args, **kw):
         p = subprocess.Popen([sys.executable, "-c", CLIENT, ROOT, self.launchctl, "run", LABEL, "",
+                              tempfile.gettempdir(),
                               sys.executable, "-c", code, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, text=True, encoding="utf-8", **kw)
         self.addCleanup(lambda: [s.close() for s in (p.stdin, p.stdout, p.stderr)])
@@ -237,6 +248,41 @@ class Job(unittest.TestCase):
         p.kill()
         self.assertTrue(until(lambda: not alive(pid)))
         self.assertTrue(self.unloaded())
+
+    def test_the_job_file_is_the_owner_s_alone_under_any_umask(self):
+        # launchd refuses a file that the group may write: with umask 002 no session ever got its job
+        p = self.start("print('here')", umask=0)
+        self.assertEqual(p.communicate(timeout=30), ("here\n", ""))
+        self.assertEqual(json.loads(self.read("job"))["plist_mode"], 0o600)
+
+    def test_the_end_is_told_when_what_the_program_left_in_its_group_is_gone_too(self):
+        # the next start of the session comes at once: the old server must not hold its port any more
+        p = self.start("import subprocess, sys; print(subprocess.Popen([sys.executable, '-c', 'import time; "
+                       "time.sleep(60)'], stdin=-3, stdout=-3, stderr=-3).pid, flush=True)")
+        left = int(p.stdout.readline())
+        self.addCleanup(kill, left)
+        self.assertEqual(p.wait(30), 0)
+        self.assertFalse(alive(left))
+
+    def test_the_core_s_last_resort_returns_when_the_program_itself_is_gone(self):
+        p = self.start("import os, signal, sys; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                       "print(os.getpid(), flush=True); sys.stdin.read()")
+        pid = int(p.stdout.readline())
+        self.addCleanup(kill, pid)
+        self.assertTrue(until(lambda: platforms.current.program(p.pid) == pid))
+        p.terminate()
+        platforms.current.kill_session(p)
+        self.assertFalse(alive(pid))
+        self.assertEqual(p.returncode, -signal.SIGKILL)
+        self.assertEqual(platforms.current.program(p.pid), p.pid)   # and nothing of it is left behind
+
+    def test_the_core_finds_what_claude_code_wrote_under_the_program_s_own_number(self):
+        p, pid = self.echo()
+        self.assertTrue(until(lambda: platforms.current.program(p.pid) == pid))
+        with open(os.path.join(self.box, f"{pid}.json"), "w", encoding="utf-8") as f:
+            f.write('{"messagingSocketPath": "/tmp/example.sock"}')
+        hub = types.SimpleNamespace(registry_dir=self.box)
+        self.assertEqual(Hub.registry(hub, p.pid), {"messagingSocketPath": "/tmp/example.sock"})
 
     def test_a_program_killed_from_outside_is_read_as_killed(self):
         p, pid = self.echo()

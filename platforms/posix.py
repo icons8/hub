@@ -307,14 +307,37 @@ def own_job(cmd, platform=sys.platform):
     label = os.environ.get("XPC_SERVICE_NAME") or ""
     if platform != "darwin" or os.environ.get(INTERACTIVE) != "1" or not shutil.which(cmd[0]):
         return None
+    from xml.parsers.expat import ExpatError
     try:
         with open(os.path.expanduser(f"~/Library/LaunchAgents/{label}.plist"), "rb") as f:
             via = plistlib.load(f)["ProgramArguments"][0]
-    except (OSError, ValueError, LookupError, TypeError, plistlib.InvalidFileException):
+    except (OSError, ValueError, LookupError, TypeError, plistlib.InvalidFileException, ExpatError):
         return None   # not the hub's service: its rights and its label are unknown
     from platforms import macjob
     app = isinstance(via, str) and ".app/Contents/MacOS/" in via and os.access(via, os.X_OK)
     return macjob.command(cmd, f"{label}.session", via if app else None)
+
+
+def program(pid):
+    """The pid of a session's own program: with tree.own_job the hub's child only stands for it (platforms/macjob.py)."""
+    if sys.platform != "darwin":
+        return pid
+    from platforms import macjob
+    return macjob.program(pid)
+
+
+def kill_session(popen):
+    """SIGKILL a session's program and wait for its end. SIGKILL of the process that stands for it would come back before
+    the program is gone, and the session's next start would meet it: that process is asked first."""
+    if program(popen.pid) != popen.pid:
+        from platforms import macjob
+        popen.send_signal(macjob.KILL)
+        try:
+            popen.wait(timeout=macjob.GONE + 2)
+        except subprocess.TimeoutExpired:
+            pass
+    popen.kill()
+    popen.wait()
 
 
 GIVE_WAY = 10   # the nice increment of a background job that must not slow the hub
@@ -667,6 +690,8 @@ def reap(pid, session_id):
             time.sleep(0.1)
         # still there after 5 s: the same session, unless it exited and the number went to another process meanwhile
         if session_id in command_line(pid):
+            if (own := program(pid)) != pid and session_id in command_line(own):
+                os.kill(own, signal.SIGKILL)
             os.kill(pid, signal.SIGKILL)
     except OSError:
         pass  # gone (and the number may have gone to another user's process meanwhile)

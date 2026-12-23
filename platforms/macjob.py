@@ -7,8 +7,9 @@ its own a session has a share of its own; the utility clamp (posix.below_hub) st
 Two processes of this file stand between the hub and the program:
 - `run` is the hub's child in the program's place. It loads the job, hands it the descriptors, folder, environment and
   limits over a socket (0600 in a 0700 folder: nothing of the environment is in a command line or in the plist), passes
-  the signals on and ends the way the program ended, so Popen's signals and return code work as before; Popen's pid is
-  this process, not the program. Whatever fails before the program has started — it becomes the program itself, in the hub's job, as without this file.
+  the signals on and ends the way the program ended, once what the program left in its group is gone too, so Popen's
+  signals and return code work as before. Popen's pid is this process, not the program: program() tells the program's,
+  and KILL asks for its SIGKILL (this process alone cannot pass a SIGKILL on). Whatever fails before the program has started — it becomes the program itself, in the hub's job, as without this file.
 - `job` is the job's process and the program's parent. The connection is its life line: `run` is gone (SIGKILL) — the
   program is killed. The job starts through the hub's app (`via`), as the hub's service does: macOS asks and remembers
   folder and automation rights for the app, not for the program.
@@ -32,17 +33,49 @@ import time
 LAUNCHCTL = "/bin/launchctl"
 WAIT = 20.0          # seconds for the whole start of the job; past it the program starts in the hub's job
 ANSWER = 20.0        # and then for its word that the program runs
+GONE = 6.0           # and for the end of all that the program left in the job's process group
 UNLOAD = 5.0         # seconds for the job's removal: a job without its `run` ends by itself anyway
 FORWARD = ("SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT", "SIGUSR1", "SIGUSR2")
+KILL = getattr(signal, "SIGINFO", None)   # to `run`: SIGKILL the program (macOS; a process that knows nothing of it ignores it)
 LIMITS = ("RLIMIT_NOFILE", "RLIMIT_NPROC", "RLIMIT_CORE", "RLIMIT_STACK", "RLIMIT_DATA", "RLIMIT_FSIZE", "RLIMIT_CPU")
 EXITSTATUS = 0x04000000   # NOTE_EXITSTATUS of sys/event.h: the exit status in the event's data (select has no name for it)
 SOCKET, PLIST = "s", "job.plist"
 GO = b"\0"           # no signal has this number
 
 
+def _note(pid, place=None):
+    return os.path.join(place or tempfile.gettempdir(), f"hubjob-pid-{pid}")
+
+
+def program(pid):
+    """The pid of the program that `run` with this pid stands for; pid itself — it is no `run`, or nothing runs yet."""
+    try:
+        with open(_note(pid), encoding="ascii") as f:
+            return int(f.read()) if os.fstat(f.fileno()).st_uid == os.getuid() else pid
+    except (OSError, ValueError):
+        return pid
+
+
+def _noted(place, pid=None):
+    """Write the program's pid down for program(); None — take it away (an earlier process of this number may have left one)."""
+    path = _note(os.getpid(), place)
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+    if pid:
+        try:
+            with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="ascii") as f:
+                f.write(str(pid))
+        except OSError:
+            pass
+
+
 def command(cmd, label, via=None):
-    """The command that runs cmd in a job labelled label.<random>; via: the app's program the job starts through."""
-    return [sys.executable, "-I", "-S", "-B", "-X", "utf8", os.path.abspath(__file__), "run", label, via or "", *cmd]
+    """The command that runs cmd in a job labelled label.<random>; via: the app's program the job starts through. The
+    temporary folder goes along: a session may have one of its own, and program() looks in the hub's."""
+    return [sys.executable, "-I", "-S", "-B", "-X", "utf8", os.path.abspath(__file__), "run", label, via or "",
+            tempfile.gettempdir(), *cmd]
 
 
 # ---- the hub's side
@@ -89,7 +122,7 @@ def _folder():
 
 
 def _start(label, via, cmd):
-    """Load the job and hand it the program -> (connection, the program's pid, the job's label). Raises when nothing was
+    """Load the job and hand it the program -> (connection, the program's pid, the job's process group, its label). Raises when nothing was
     started: the job starts the program only at the word sent last, so all before it may fail or hang without a second
     copy, and one deadline holds for all of it."""
     end = time.monotonic() + WAIT
@@ -105,6 +138,7 @@ def _start(label, via, cmd):
             me = [sys.executable, "-I", "-S", "-B", "-X", "utf8", os.path.abspath(__file__), "job", folder, label]
             plist = os.path.join(folder, PLIST)
             with open(plist, "w", encoding="utf-8") as f:
+                os.fchmod(f.fileno(), 0o600)   # launchd refuses a file others may write, and the umask is the session's
                 f.write(_plist(label, ([via] if via else []) + me))
             loaded = True   # also when launchctl is cut off by the deadline: launchd may have taken the job
             code = _launchctl("bootstrap", f"gui/{os.getuid()}", plist, wait=end - time.monotonic())
@@ -128,11 +162,11 @@ def _start(label, via, cmd):
 
     def forward(sig, _frame):
         try:
-            conn.send(bytes([sig]))
+            conn.send(bytes([signal.SIGKILL if sig == KILL else sig]))
         except OSError:
             pass
-    for name in FORWARD:   # from here on a stop is the program's to answer: it may already run
-        signal.signal(getattr(signal, name), forward)
+    for sig in (KILL, *(getattr(signal, name) for name in FORWARD)):   # from here on a stop is the program's: it may run
+        signal.signal(sig, forward)
     try:
         conn.sendall(GO)
     except OSError:
@@ -145,7 +179,7 @@ def _start(label, via, cmd):
     if "pid" not in said:
         raise OSError(said.get("error") or "the job did not start the program")
     conn.settimeout(None)
-    return conn, said["pid"], label
+    return conn, said["pid"], said["group"], label
 
 
 def _hand_over(conn, cmd):
@@ -190,9 +224,21 @@ def _lost(pid, watch):
     return os.waitstatus_to_exitcode(got[0].data & 0xffff) if got else 1
 
 
-def run(label, via, *cmd):
+def _settle(group):
+    """Wait until the job is gone with all in its process group: the session's next start must not meet its old servers."""
+    end = time.monotonic() + GONE
     try:
-        conn, pid, label = _start(label, via, cmd)
+        while time.monotonic() < end:
+            os.killpg(group, 0)
+            time.sleep(0.02)
+    except OSError:
+        pass
+
+
+def run(label, via, place, *cmd):
+    _noted(place)
+    try:
+        conn, pid, group, label = _start(label, via, cmd)
     except Exception as e:   # noqa: BLE001 — whatever went wrong, the session starts, as it did before
         print(f"hub: no launchd job of its own ({e!r}): the session starts in the hub's", file=sys.stderr, flush=True)
         for name in ("SIGPIPE", "SIGXFSZ"):   # Python ignores them, and a program would inherit that
@@ -204,6 +250,7 @@ def run(label, via, *cmd):
                                      select.KQ_NOTE_EXIT | EXITSTATUS)], 0)
     except OSError:   # already gone: the job says how
         watch = None
+    _noted(place, pid)
     null = os.open(os.devnull, os.O_RDWR)
     for fd in (0, 1, 2):   # the program's alone: its end of output and hubd's end of input must be seen
         os.dup2(null, fd)
@@ -213,6 +260,8 @@ def run(label, via, *cmd):
     else:
         code = _lost(pid, watch)
         _unload(label)   # the job could not do it itself
+    _settle(group)
+    _noted(place)
     if code < 0:   # as the program: the core reads why a session ended from it
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         if -code not in (signal.SIGKILL, signal.SIGSTOP):
@@ -281,11 +330,13 @@ def job(folder, label):
                     proc.send_signal(sig)
             proc.kill()   # `run` is gone: nobody holds this program any more
         try:
-            conn.sendall(json.dumps({"pid": proc.pid}).encode() + b"\n")
+            conn.sendall(json.dumps({"pid": proc.pid, "group": os.getpgrp()}).encode() + b"\n")
         except OSError:
             proc.kill()
         threading.Thread(target=listen, daemon=True).start()
         code = proc.wait()
+        for name in FORWARD:   # nothing to pass on any more: launchd's stop below ends this process at once
+            signal.signal(getattr(signal, name), signal.SIG_DFL)
         try:
             conn.sendall(json.dumps({"exit": code}).encode() + b"\n")
         except OSError:
