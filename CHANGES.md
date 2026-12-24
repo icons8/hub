@@ -140,8 +140,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   folders, the hub's data and what a link or `..` leads to are closed by the engine itself, not by a request in the
   prompt. On Codex a sandbox does it, checked before a critic starts: a Codex that cannot limit reading (an old one)
   does not start as a critic, the request goes to the other model and names the reason, with what Codex itself said.
+  Codex behind a version manager (a shim) is one: name the program itself in `HUB_CODEX_BIN`.
   Keys, conversations and the hub's own folder are refused even when named, by a link too; the folders in it where
-  sessions work and the files you sent stay available. The same goes for the other hubs of this computer. In a git
+  sessions work, the files you sent, the output of a run and a proof stay available. The same goes for the other hubs of this computer. In a git
   worktree a critic on Codex runs git too, without the other files of the repo it was made from. A new list of files
   no longer starts the conversation over; one begun before this version is not continued. A session that works in the
   home folder gives no folder, name one with `--dir`. Needs `hub restart`
@@ -151,7 +152,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 ### For sessions
 - `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
   name it with `--evidence`; `--dir` with the home folder is refused, and so is any file among keys, conversations or
-  the hub's own data (its journal, say): copy the lines it needs into your draft.
+  the hub's own data (its journal, say): copy the lines it needs into your draft. The output of a `hub run` (its
+  `out.log`) and a file of `hub shot` or `hub video` are open when named, their folders are not.
 
 ## 2026-12-23
 - Voice control of the page. Turn it on in the ☰ menu, "Voice control": a small plate appears over the page, moving nothing

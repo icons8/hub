@@ -9,6 +9,9 @@ Windows are the same folder. Only light imports here: the critic's hook takes th
 import json
 import os
 import re
+import unicodedata
+
+from core import runtime
 
 READ_ENV = "HUB_CRITIC_READ"   # the list of a Claude critic, set at its launch, read by its hook
 TOO_WIDE = "{} is too wide for a critic: it holds the home folder, conversations or keys — name a narrower one"
@@ -106,10 +109,21 @@ def _hubs(state):
     return states, list(dict.fromkeys(filter(None, configs)))
 
 
+def _left_by_work(path, names):
+    """Whether the path (names — from the state folder down) is a file a command leaves for its session to show: the
+    output of a run (runs/<id>/out.log) or a proof (proof/…: a frame, a recording). Such a file is open, the folder is
+    not: beside a run's output stand its command and its processes."""
+    if not os.path.isfile(path):
+        return False
+    return len(names) > 1 and names[0] == "proof" or len(names) == 3 and (names[0], names[2]) == ("runs", "out.log")
+
+
 def _shut_in_state(path, state):
     """Whether the path is a closed part of the state folder."""
     names = below(path, state)
     if names is None:
+        return False
+    if _left_by_work(path, names):
         return False
     top = next((p for p in OPEN if names and same(os.path.join(state, names[0]), os.path.join(state, p))), None)
     if top is None:
@@ -198,14 +212,29 @@ def history(folder, state_dir=None):
 
 # --- one request -----------------------------------------------------------------------------------------------------
 
-def request(req, state_dir):
+def _works_in(req):
+    """The folder a request is about. One that is gone is not promised to the critic: the session works in the folder the
+    host starts it in then (its copy's repo, or home), and that one is judged; in place of --dir there is none."""
+    folder = req.get("folder")
+    if not folder or os.path.isdir(folder):
+        return folder
+    if req.get("dir"):
+        return None
+    from hosts import common   # not at the top: the hook takes this file on every tool call
+    return common.existing_cwd(folder)
+
+
+def request(req, state_dir=None):
     """What a request opens: {draft, evidence, folder, dirs, history, empty, why}. folder — --dir as given; without it the
     asking session's own, or the empty one (empty: true) for a session that works in a folder not given; dirs — the
     files beside it; history — the git folder of a folder that is a worktree, for a critic that can run git; why — the
-    request cannot be taken: a file or a folder named in it is closed or too wide."""
+    request cannot be taken: a file or a folder named in it is closed or too wide. No state_dir — a daemon of an earlier
+    version took core/criticroute during an update: the hub's own."""
+    state_dir = state_dir or runtime.state_dir()
     files = [real(req["draft"]), *(real(p) for p in req.get("evidence") or [])]
     named, folder = bool(req.get("dir")), req.get("folder")
     why = next(filter(None, (refused(p, state_dir) for p in [*files, *([folder] if named and folder else [])])), None)
+    folder = _works_in(req)
     none = not folder or not named and refused(folder, state_dir) is not None
     if none:
         folder = empty(state_dir)
@@ -239,6 +268,23 @@ def roots_of(env):
     return [r for r in roots if isinstance(r, str) and os.path.isabs(r)] if isinstance(roots, list) else []
 
 
+def own_output(session, transcript):
+    """[the folder where Claude Code puts the long answers of this very conversation, and tells the critic to read them
+    there]: <project>/<session>/tool-results beside its <project>/<session>.jsonl. Both come from Claude Code with the
+    call, not from the critic; they do not fit each other — []. Held as any folder of the list is: put in its place, or
+    in it, a link opens nothing."""
+    if not (isinstance(session, str) and isinstance(transcript, str) and re.fullmatch(r"[\w-]+", session)
+            and os.path.isabs(transcript) and os.path.basename(transcript) == session + ".jsonl"):
+        return []
+    return [os.path.join(real(os.path.dirname(transcript)), session, "tool-results")]
+
+
+def opens(path, roots):
+    """allowed, for a path as a tool names it: Claude Code opens it with its letters composed (NFC), so where the system
+    tells the two spellings apart both have to be open."""
+    return all(allowed(p, roots) for p in {path, unicodedata.normalize("NFC", path)})
+
+
 def asked(tool, tool_input, cwd):
     """The path a reading tool would open: Read's file, Grep's and Glob's folder, with a Glob pattern's own fixed start.
     None — it cannot be told for sure (then the call is refused)."""
@@ -255,5 +301,11 @@ def asked(tool, tool_input, cwd):
 
 
 def _plain(text):
-    """Claude Code trims a path: what is judged here must be what it opens."""
-    return isinstance(text, str) and text == text.strip() and "\0" not in text
+    """Claude Code trims a path: what is judged here must be what it opens. So a path with a blank or an unseen character
+    at an end is refused, whichever program cuts which (JavaScript's trim takes U+FEFF, Python's strip does not)."""
+    return isinstance(text, str) and "\0" not in text and not any(map(_unseen, (text[:1], text[-1:])))
+
+
+def _unseen(char):
+    """A blank, a control or a format character, a lone surrogate, an unassigned one ("" — none)."""
+    return bool(char) and (char.isspace() or unicodedata.category(char)[0] in "CZ")

@@ -6,7 +6,7 @@ import shutil
 import sys
 
 import platforms
-from core import hubhome
+from core import criticscope, hubhome
 
 HOOK_EVENTS = ("SessionStart", "UserPromptSubmit", "Stop", "SessionEnd")
 # processes by pattern (2026-10-05: `pkill -f x -u <name>` on macOS killed everything with the user name in its command
@@ -234,7 +234,6 @@ def start_folder(who, cwd, critic=False, state_dir=None):
     """The folder a session starts in: existing_cwd, with a word in the log when its own is gone. A critic's — its own or
     an empty one, never home (core/criticscope.place)."""
     if critic:
-        from core import criticscope
         return criticscope.place(cwd, state_dir)
     if cwd and not os.path.isdir(cwd):
         print(f"{who} has no folder {cwd!r} (the work copy removed?) — starting in {existing_cwd(cwd)!r}",

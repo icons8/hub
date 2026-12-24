@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook of a critic session only (core/critic.py, spec d3173829 §5; its own settings file,
 hosts/common.write_hook_settings with critic=True): a critic reads, it changes nothing — and reads only what its request
-gave it (core/criticscope: the list comes in its environment). Read, Grep and Glob inside the list are allowed here, by
+gave it (core/criticscope: the list comes in its environment) and the long answers of its own calls. Read, Grep and Glob inside the list are allowed here, by
 name of the path they open; outside it, with no list or on any doubt, they are refused; every other tool is refused with
 the reason. Its command line gives it only those tools (--tools, dontAsk) and no permission of its own, so a tool Claude
 Code adds later, or a flag a module puts on the line, does not open a write.
@@ -29,7 +29,7 @@ def reason(tool, tool_input, cwd=None, roots=()):
     if tool not in OPEN:
         return WHY
     path = criticscope.asked(tool, tool_input, cwd)
-    return None if path and criticscope.allowed(path, roots) else OUTSIDE
+    return None if path and criticscope.opens(path, roots) else OUTSIDE
 
 
 CODEX_WHY = ("You are a critic: you read and change nothing — your shell reads in a read-only sandbox; edits, hub "
@@ -81,7 +81,8 @@ def main():
     try:
         hook = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
         why = reason(hook.get("tool_name"), hook.get("tool_input") or {}, hook.get("cwd"),
-                     criticscope.roots_of(os.environ))
+                     [*criticscope.roots_of(os.environ),
+                      *criticscope.own_output(hook.get("session_id"), hook.get("transcript_path"))])
     except Exception:  # noqa: BLE001 — whatever failed, nothing is open
         why = WHY
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",

@@ -26,10 +26,11 @@ import tempfile
 import time
 
 import platforms
+from core import criticscope
 
 PROFILE = "critic"
 RETRY = 600         # a refusal is tried again after it (Codex updated in place changes the key at once)
-TIMEOUT = 20
+TIMEOUT = 8         # seconds of one try: it stands in the core's tick
 SAID = 300          # characters of codex's own words in a reason
 SHORT_PATH = "/usr/bin:/bin"   # of the shell inside the sandbox; codex itself has the hub's (npm's runs by node)
 MAC_TOOLS = ("/var/db/xcode_select_link", "/Library/Developer/CommandLineTools")   # the picked one, the usual one
@@ -93,7 +94,6 @@ def launch(cmd):
 def thread(params, dirs, state_dir, codex):
     """No `sandbox` (it would replace the profile), no web search and no MCP servers of the hub's config: the draft goes
     nowhere but to the model. The shell has a bare environment and no login files: the user's keys live in both."""
-    from core import criticscope
     roots = criticscope.readable(params["cwd"], dirs, state_dir)
     out = {k: v for k, v in params.items() if k != "sandbox"}
     out["config"] = {**(params.get("config") or {}), "permissions": permissions(roots, _binary(codex)),
@@ -105,7 +105,6 @@ def thread(params, dirs, state_dir, codex):
 def folder(cwd, state_dir, codex):
     """The folder a critic starts in; an error when this codex cannot hold its reading (the core asked before the
     request, a critic woken later comes here first)."""
-    from core import criticscope
     why = refusal(state_dir, codex)
     if why:
         raise RuntimeError(why)
@@ -144,8 +143,9 @@ def _run(codex, roots, script, home):
     cmd = [binary, *codex[1:], "sandbox", "-P", PROFILE, "-c", f"permissions={_toml(permissions(roots, binary))}",
            "--", "/bin/sh", "-c", f"{exports()}{script}"]
     env = {"PATH": os.environ.get("PATH") or SHORT_PATH, "HOME": os.path.expanduser("~"), "CODEX_HOME": home}
-    done = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=TIMEOUT, env=env, cwd=roots[0],
-                          stdin=subprocess.DEVNULL, **platforms.current.background())
+    current = platforms.current   # past the time the whole group is stopped: a shim's child too
+    done = current.run(cmd, TIMEOUT, capture_output=True, text=True, errors="replace", env=env, cwd=roots[0],
+                       stdin=subprocess.DEVNULL, **{**current.background(), **current.apart()})
     return done.stdout, " ".join(done.stderr.split())[-SAID:]
 
 
@@ -154,6 +154,22 @@ def _put(folder, name, text):
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
     return path
+
+
+def _shim(codex):
+    """What to add to the reason when the command is not codex itself: a version manager's shim — a script, or a link to
+    the manager's own program — picks the version by the folder and the name it is called by, and in the sandbox it is
+    neither open nor called so."""
+    binary = _binary(codex)
+    try:
+        with open(binary, "rb") as f:
+            script = f.read(2) == b"#!"
+    except OSError:
+        return ""
+    if binary.endswith(".js") or not script and os.path.basename(binary).startswith("codex"):
+        return ""
+    return (f". {shutil.which(codex[0]) or codex[0]} is not codex itself (a version manager's shim?): a critic needs the "
+            "program — name its path in HUB_CODEX_BIN")
 
 
 def _script(ours, temp):
@@ -190,7 +206,7 @@ def _try(codex, state_dir):
         return "its sandbox lets a closed file be read"
     if all(word in got for word in ("READ-OPEN", "READ-LISTED", "END")):
         return None
-    return f"its sandbox did not open the listed files: {said or 'it said nothing'}"
+    return f"its sandbox did not open the listed files: {said or 'it said nothing'}{_shim(codex)}"
 
 
 def _stamp(codex):

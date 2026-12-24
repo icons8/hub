@@ -147,6 +147,8 @@ class Flow(unittest.TestCase):
         self.unready = {}
         self.state_dir = tempfile.mkdtemp(prefix="critic-flow-")
         self.addCleanup(platforms.current.rmtree, self.state_dir)
+        # the folders here are names only; what is given in place of one that is gone — tests/test_critic_scope
+        self.enterContext(mock.patch("hosts.common.existing_cwd", side_effect=lambda cwd: cwd))
         self.ev("engines.set", None, main="claude", allowed=list(BOTH), **CORE)
         self.ev("session.requested", "hub", cwd="/home/x/hub", session_id="s-hub", kind="hub", **OWNER)
         self.ev("session.requested", "maps", cwd="/home/x/maps", session_id="s-maps", **OWNER)

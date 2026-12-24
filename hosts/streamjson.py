@@ -23,7 +23,7 @@ import time
 import platforms
 from core import backbone as _backbone
 from core import execprofile, forms, journal, lessons, ownclaude, profcap
-from core import catalog, coretext, kit, parking, perms, redact
+from core import catalog, coretext, criticscope, kit, parking, perms, redact
 from core.catalog import MCP_TIMEOUT, user_env
 from core.coretext import T
 from hosts.common import LOST_NOTE, Trees, carry_transcript, prepare_stream_home, resume_lost, resume_on_disk, start_folder, write_hook_settings
@@ -1559,7 +1559,6 @@ class StreamHost(Trees):
         if critic:   # a critic (core/critic.py): its own short line — reading only; no tools, MCP or modules' flags
             cmd = self.critic_command(name, session_id, resume=resume, model=model, effort=effort)
             cut, flags, deny = None, [], ()
-            from core import criticscope
             env.update(criticscope.claude_env(cwd, critic_dirs, self.state_dir))   # what it may read, for its guard
         else:
             cmd, flags, deny = self.session_command(name, session_id, resume, mode, agent_file, agents, executor_of,

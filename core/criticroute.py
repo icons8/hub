@@ -12,7 +12,7 @@ from core import critic, criticflow, criticscope, engines
 ABOUT = "Critic: reads the draft, the code and the evidence of the session above and tries to refute it; changes nothing"
 
 
-def route(state, cfg, allowed, listed, unready, record, rid, spare=False, why=None, *, state_dir):
+def route(state, cfg, allowed, listed, unready, record, rid, spare=False, why=None, state_dir=None):
     """critic_route: a request the core took (or one whose model refused it: spare=True, why — the refusal). allowed —
     the engines the hub may start now (the fold's record, reducer.hub_engines), listed — the Codex sign-in's models."""
     req = criticflow.requests(state).get(rid)

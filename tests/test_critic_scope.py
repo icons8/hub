@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -149,6 +150,51 @@ class Opened(Flow):
         self.ask("ok", evidence=[given], folder=self.at("state/agents/one"))
         self.assertEqual((self.req("ok")["state"], self.spawned()["cwd"]), ("running", self.at("state/agents/one")))
         self.assertIn(given, self.spawned()["critic_dirs"])
+
+    def test_the_output_of_a_run_and_a_proof_are_open_when_named_and_what_lies_beside_them_is_not(self):
+        given = [self.put("state/" + p, "x") for p in ("runs/r-1/out.log", "proof/a.png", "proof/maps/b.png")]
+        for n, path in enumerate(("pid.json", "spec.json", "spec.taken.json", "wrap.py", "out.1.log", "in/out.log")):
+            self.closed(f"e{n}", evidence=[self.put("state/runs/r-1/" + path, "x")])
+        self.closed("top", evidence=[self.put("state/runs/out.log", "x")])
+        for n, folder in enumerate(("runs", "runs/r-1", "proof", "proof/maps")):
+            self.closed(f"d{n}", folder=self.at("state/" + folder))
+        link = self.at("state/runs/r-2/out.log")
+        os.makedirs(os.path.dirname(link))
+        self.symlink(self.put("state/journal.jsonl", "{}"), link)
+        self.closed("link", evidence=[link])
+        self.ask("ok", evidence=given)
+        self.assertEqual((self.req("ok")["state"], self.spawned()["critic_dirs"]), ("running", sorted(given)))
+
+    def brief(self, rid="c1"):
+        return self.st["messages"][self.req(rid)["brief"]]["text"]
+
+    def test_a_session_whose_work_copy_is_gone_gives_the_folder_it_works_in(self):
+        """The host starts it in the copy's repo then (hosts/common.existing_cwd): the critic and its brief name that one."""
+        repo = self.at("work/repo")
+        self.put("work/repo/a.txt", "x")
+        self.session("tiles", os.path.join(repo, ".claude", "worktrees", "gone"))
+        self.ask(by="tiles")
+        self.assertEqual(self.st["sessions"]["critic-tiles"]["cwd"], repo)
+        self.assertIn(repo, self.brief())
+        self.assertNotIn("gone", self.brief())
+
+    def test_a_daemon_that_names_no_state_folder_gets_the_hubs_own(self):
+        """An earlier daemon that takes core/criticroute after an update of the files calls it as it knew it."""
+        real = criticroute.route
+        with mock.patch.dict(os.environ, {"HUB_STATE_DIR": self.state_dir}), mock.patch.object(
+                criticroute, "route", side_effect=lambda *a, state_dir=None: real(*a)):
+            self.closed("c0", evidence=[self.put("state/journal.jsonl", "{}")])
+            self.ask()
+            self.assertEqual((self.req()["state"], self.spawned()["cwd"]), ("running", self.own))
+
+    def test_a_folder_that_is_gone_with_nothing_in_its_place_is_said_to_be_empty(self):
+        self.session("tiles", self.at("work/gone"))   # its session works at home then
+        self.ask(by="tiles")
+        self.ask("c2", folder=self.at("work/gone"))
+        for rid, name in (("c1", "critic-tiles"), ("c2", "critic-maps")):
+            self.assertEqual(os.listdir(self.st["sessions"][name]["cwd"]), [])
+            self.assertIn("only the draft and the evidence", self.brief(rid))
+            self.assertNotIn("gone", self.brief(rid))
 
     def test_a_listed_file_replaced_by_a_link_to_a_key_is_dropped_at_the_launch(self):
         key, link = self.put("home/.ssh/id", "x"), self.at("work/ev/late.txt")
@@ -398,9 +444,9 @@ class Guard(Folders):
         self.env = {k: v for k, v in os.environ.items() if k != "HUB_CRITIC_READ"}
         self.env["HUB_CRITIC_READ"] = json.dumps([self.own, self.load])
 
-    def call(self, tool, env=None, **inp):
+    def call(self, tool, env=None, said=None, **inp):
         got = subprocess.run([sys.executable, GUARD], input=json.dumps({"tool_name": tool, "tool_input": inp,
-                                                                       "cwd": self.own}),
+                                                                       "cwd": self.own, **(said or {})}),
                              capture_output=True, text=True, env=env or self.env, timeout=60)
         out = json.loads(got.stdout or "{}").get("hookSpecificOutput") or {}
         return out.get("permissionDecision") or "allow"   # nothing said: Claude Code goes on with the call
@@ -435,6 +481,62 @@ class Guard(Folders):
         for tool, inp in (("Glob", {"pattern": "src/*.py"}), ("Grep", {"pattern": "x", "glob": "*.{md,py}"}),
                           ("Grep", {"pattern": "x", "glob": "/src/*.py"})):
             self.assertEqual(self.call(tool, **inp), "allow", (tool, inp))
+
+    # what a program may cut off the ends of a path: all JavaScript's trim() does, all Python's strip() does, and what
+    # neither does but nobody sees
+    TRIMMED = "\t\n\v\f\r \xa0\u1680\u2000\u200a\u2028\u2029\u202f\u205f\u3000\ufeff" "\x1c\x1f\x85" "\u200b\u2060\xad\x7f\0"
+
+    def test_a_path_or_a_pattern_that_claude_code_would_trim_is_refused(self):
+        """Judged as written it is a name in the critic's folder; trimmed it is a neighbour's file, or a link outward."""
+        from hooks import critic_guard
+        opened, out = [], os.path.join(self.own, "out")
+        for c in self.TRIMMED:
+            for tool, key, text, more in (
+                    ("Read", "file_path", self.neighbour, {}), ("Read", "file_path", os.path.join(out, "keys.txt"), {}),
+                    ("Grep", "path", self.at("work/tiles"), {"pattern": "x"}), ("Grep", "path", out, {"pattern": "x"}),
+                    ("Grep", "glob", "out", {"pattern": "x"}), ("Glob", "path", self.at("work/tiles"), {"pattern": "*"}),
+                    ("Glob", "path", out, {"pattern": "*"}), ("Glob", "pattern", self.at("work/tiles") + "/*", {}),
+                    ("Glob", "pattern", "out", {}), ("Read", "file_path", self.draft, {})):
+                for at_end, named in enumerate((c + text, text + c, c + text + c)):
+                    if critic_guard.reason(tool, {key: named, **more}, self.own, [self.own]) is None:
+                        opened.append((tool, key, hex(ord(c)), at_end))
+        self.assertEqual(opened, [])
+        for tool, inp in (("Read", {"file_path": "\ufeff" + self.neighbour}), ("Glob", {"pattern": "*", "path": out + "\ufeff"}),
+                          ("Grep", {"pattern": "x", "path": "\ufeff" + self.at("work/tiles")})):
+            self.assertEqual(self.call(tool, **inp), "deny", (tool, inp))   # and through the process
+
+    def test_a_name_claude_code_spells_another_way_is_judged_in_both(self):
+        """It opens the composed letters; where the system tells the two spellings apart they are two names."""
+        from hooks import critic_guard
+        apart, whole = os.path.join(self.own, "cafe\u0301"), os.path.join(self.own, "caf\xe9")
+        with mock.patch.object(criticscope, "allowed", side_effect=lambda path, roots: os.path.normpath(path) != whole):
+            self.assertIsNotNone(critic_guard.reason("Read", {"file_path": apart}, self.own, [self.own]))
+        self.put("work/maps/cafe\u0301", "x")
+        self.assertIsNone(critic_guard.reason("Read", {"file_path": apart}, self.own, [self.own]))
+
+    def test_the_long_output_of_its_own_conversation_is_open_and_nothing_beside_it(self):
+        """Claude Code puts a long answer of Grep there and tells the critic to read it."""
+        base = "home/.claude/projects/-work-maps/"
+        talk = self.put(base + "s-1.jsonl", "{}")
+        output, other = self.put(base + "s-1/tool-results/a.txt", "x"), self.put(base + "s-2/tool-results/a.txt", "x")
+        said = {"session_id": "s-1", "transcript_path": talk}
+        for tool, inp in (("Read", {"file_path": output}), ("Grep", {"pattern": "x", "path": output})):
+            self.assertEqual(self.call(tool, said=said, **inp), "allow", (tool, inp))
+        closed = [talk, other, self.put(base + "s-2.jsonl", "{}"), self.put(base + "s-1/notes.txt", "x"),
+                  self.put(base + "memory/a.md", "x"), os.path.dirname(os.path.dirname(output)), os.path.dirname(talk),
+                  os.path.join(os.path.dirname(output), "..", "..", "s-2.jsonl")]
+        link = os.path.join(os.path.dirname(output), "link.txt")
+        self.symlink(other, link)
+        for path in (*closed, link):
+            self.assertEqual(self.call("Read", said=said, file_path=path), "deny", path)
+            self.assertEqual(self.call("Grep", said=said, pattern="x", path=path), "deny", path)
+        for wrong in ({}, {"session_id": "s-1"}, {"transcript_path": talk}, {"session_id": "s-2", "transcript_path": talk},
+                      {"session_id": "..", "transcript_path": talk}, {"session_id": "", "transcript_path": talk},
+                      {"session_id": ["s-1"], "transcript_path": talk}, {"session_id": "s-1", "transcript_path": 1}):
+            self.assertEqual(self.call("Read", said=wrong, file_path=output), "deny", wrong)
+        shutil.rmtree(os.path.dirname(output))
+        self.symlink(os.path.dirname(other), os.path.dirname(output))   # the folder itself put in another's place
+        self.assertEqual(self.call("Read", said=said, file_path=output), "deny")
 
     def test_with_no_list_nothing_is_open(self):
         for value in (None, "", "{", '"x"', '["work"]'):
@@ -566,6 +668,30 @@ class Try(Folders):
 
     def test_its_reason_ends_with_what_codex_said(self):
         self.assertIn("bwrap: no namespaces here", self.why(self.codex("said", "echo bwrap: no namespaces here >&2; exit 1")))
+
+    def test_a_version_managers_shim_is_named_as_the_reason(self):
+        """The sandbox runs codex by its real path: a link to the manager's own program is that program then."""
+        manager = self.codex("manager/tool", 'case "$0" in *codex) echo READ-OPEN; echo READ-LISTED; echo END;; '
+                                             '*) echo "no such command: sandbox" >&2; exit 2;; esac')[0]
+        link = self.at("shims/codex")
+        os.makedirs(os.path.dirname(link))
+        self.symlink(manager, link)
+        script = self.codex("scripts/codex", "echo no version is set >&2; exit 126")[0]
+        for shim, said in ((link, "no such command"), (script, "no version is set")):
+            why = self.why([shim])
+            for word in (said, "HUB_CODEX_BIN", shim):
+                self.assertIn(word, why)
+        plain = self.put("bin/codex", "\x7fELF")   # the program itself: its own word is enough
+        self.assertNotIn("HUB_CODEX_BIN", self.why([plain]))
+
+    def test_a_codex_that_hangs_holds_the_core_for_seconds(self):
+        """The try stands in the core's tick."""
+        self.assertLessEqual(codex_critic.TIMEOUT, 10)
+        with mock.patch.object(codex_critic, "TIMEOUT", 0.5):
+            began = time.monotonic()
+            why = self.why(self.codex("hung", "sleep 30; echo late"))   # its child holds the output too
+        self.assertIn("could not be tried (TimeoutExpired", why)
+        self.assertLess(time.monotonic() - began, 15)
 
     def test_an_unusable_temporary_folder_is_a_reason_not_an_error(self):
         codex = self.codex("held", "echo READ-OPEN; echo READ-LISTED; echo END")
