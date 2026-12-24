@@ -142,9 +142,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   does not start as a critic, the request goes to the other model and names the reason, with what Codex itself said.
   Codex behind a version manager (a shim) is one: name the program itself in `HUB_CODEX_BIN`.
   Keys, conversations and the hub's own folder are refused even when named, by a link too; the folders in it where
-  sessions work, the files you sent, the output of a run and a proof stay available. The same goes for the other hubs of this computer. In a git
-  worktree a critic on Codex runs git too, without the other files of the repo it was made from. A new list of files
-  no longer starts the conversation over; one begun before this version is not continued. A session that works in the
+  sessions work, the files you sent, the output of a run and a proof stay available. The same goes for the other hubs of
+  this computer. A busy computer opens nothing either: Claude Code waits for the check of each path. In a git worktree
+  a critic on Codex runs git too, without the other files of the repo it was made from. A new list of files no longer
+  starts the conversation over; one begun before this version is not continued. A session that works in the
   home folder gives no folder, name one with `--dir`. Needs `hub restart`
 - On Windows the critic runs on Claude only: Codex cannot limit what it reads there. With Codex picked, the request goes
   to Claude and its answer says "instead of", with the reason. Needs `hub restart`

@@ -14,8 +14,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from core import criticscope   # noqa: E402
-from core.critic import TOOLS as OPEN   # noqa: E402 — the same list the command line gives (hosts/streamjson)
+try:
+    from core import criticscope
+    from core.critic import TOOLS as OPEN   # the same list the command line gives (hosts/streamjson)
+except Exception as e:  # noqa: BLE001 — the code changed under it: only exit code 2 refuses, any other error opens the call
+    if __name__ != "__main__":
+        raise
+    print(f"The critic's guard could not start ({type(e).__name__}): nothing is open.", file=sys.stderr)
+    sys.exit(2)
 OUTSIDE = ("This path is closed to you: a critic reads its draft, its evidence and its folder, nothing else. Do not look "
            "for another way to it — name what you could not check in your answer.")
 WHY = ("You are a critic: you read and change nothing — only Read, Grep and Glob are open to you; the shell, edits, "

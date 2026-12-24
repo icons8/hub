@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest import mock
 
@@ -534,7 +533,7 @@ class Guard(Folders):
                       {"session_id": "..", "transcript_path": talk}, {"session_id": "", "transcript_path": talk},
                       {"session_id": ["s-1"], "transcript_path": talk}, {"session_id": "s-1", "transcript_path": 1}):
             self.assertEqual(self.call("Read", said=wrong, file_path=output), "deny", wrong)
-        shutil.rmtree(os.path.dirname(output))
+        platforms.current.rmtree(os.path.dirname(output))
         self.symlink(os.path.dirname(other), os.path.dirname(output))   # the folder itself put in another's place
         self.assertEqual(self.call("Read", said=said, file_path=output), "deny")
 
@@ -544,6 +543,22 @@ class Guard(Folders):
             if value is not None:
                 env["HUB_CRITIC_READ"] = value
             self.assertEqual(self.call("Read", env=env, file_path=self.draft), "deny", value)
+
+    def test_claude_code_waits_for_the_guard_on_a_busy_computer(self):
+        """A hook past its limit is skipped and the call goes on: Claude Code opens its other conversations then."""
+        from hosts import common
+        path = common.write_hook_settings(self.at("state/critic.json"), critic=True)
+        with open(path, encoding="utf-8") as f:
+            hooks = [h for group in json.load(f)["hooks"]["PreToolUse"] for h in group["hooks"]]
+        self.assertEqual([h["timeout"] >= 600 for h in hooks if "critic_guard" in json.dumps(h)], [True])
+
+    def test_a_guard_that_cannot_start_refuses(self):
+        """Files changed under it by an update: only the exit code 2 stops the call, any other error lets it through."""
+        alone = self.at("half/hooks/critic_guard.py")
+        os.makedirs(os.path.dirname(alone))
+        shutil.copy(GUARD, alone)
+        got = subprocess.run([sys.executable, "-I", alone], input="{}", capture_output=True, text=True, timeout=60)
+        self.assertEqual(got.returncode, 2, got.stderr)
 
     def test_a_folder_replaced_by_a_link_since_opens_nothing(self):
         moved = self.at("work/moved")
@@ -688,10 +703,9 @@ class Try(Folders):
         """The try stands in the core's tick."""
         self.assertLessEqual(codex_critic.TIMEOUT, 10)
         with mock.patch.object(codex_critic, "TIMEOUT", 0.5):
-            began = time.monotonic()
-            why = self.why(self.codex("hung", "sleep 30; echo late"))   # its child holds the output too
+            why = self.why(self.codex("hung", f"(sleep 30; echo late > {self.at('late')}) & wait"))   # its child holds the output
         self.assertIn("could not be tried (TimeoutExpired", why)
-        self.assertLess(time.monotonic() - began, 15)
+        self.assertFalse(os.path.exists(self.at("late")))   # not waited for
 
     def test_an_unusable_temporary_folder_is_a_reason_not_an_error(self):
         codex = self.codex("held", "echo READ-OPEN; echo READ-LISTED; echo END")

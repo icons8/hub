@@ -50,9 +50,10 @@ def write_hook_settings(path, python=None, liaison=False, spec=False, critic=Fal
     if liaison:
         guard = platforms.current.hook_command(python, os.path.join(REPO, "hooks", "liaison_guard.py"))
         hooks["PreToolUse"].insert(0, {"matcher": "*", "hooks": [{**guard, "timeout": 10}]})
-    if critic:   # a critic session (core/critic.py): its guard on every tool call — only reading is open
+    if critic:   # a critic session (core/critic.py): its guard on every tool call — only reading is open. A hook past
+        # its limit is skipped and the call goes on: on a busy computer 10 s let a critic into other conversations
         guard = platforms.current.hook_command(python, os.path.join(REPO, "hooks", "critic_guard.py"))
-        hooks["PreToolUse"].insert(0, {"matcher": "*", "hooks": [{**guard, "timeout": 10}]})
+        hooks["PreToolUse"].insert(0, {"matcher": "*", "hooks": [{**guard, "timeout": 600}]})
     if spec:
         guard = platforms.current.hook_command(python, os.path.join(REPO, "hooks", "spec_guard.py"))
         hooks["PreToolUse"].insert(0, {"matcher": "Edit|Write|MultiEdit|NotebookEdit",
