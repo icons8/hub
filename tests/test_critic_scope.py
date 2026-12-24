@@ -1,10 +1,12 @@
-"""What a critic may read (core/criticscope.py, core/criticroute.py, hooks/critic_guard.py, hosts/codex_critic.py): the draft, the --evidence files and the folder it was given are open,
-everything else — a neighbour folder, the home folder, a link outward, a file beside the evidence — is closed by the
-engine's means. The fold and the daemon's side are played as in tests/test_critic.py; no model is called."""
+"""What a critic may read (core/criticscope.py, core/criticroute.py, hooks/critic_guard.py, hosts/codex_critic.py):
+the draft, the --evidence files and the folder it was given are open, everything else — a neighbour folder, the home
+folder, a link outward, a file beside the evidence — is closed by the engine's means. The fold and the daemon's side are
+played as in tests/test_critic.py; no model is called."""
 import tests  # noqa: F401 — ignore this machine's settings
 import inspect
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -13,7 +15,7 @@ import unittest
 from unittest import mock
 
 import platforms
-from core import criticflow, criticroute, reducer
+from core import critic, criticflow, criticroute, reducer
 from hosts.codex import CodexHost
 from hosts.streamjson import StreamHost
 from tests import test_critic as flow
@@ -153,6 +155,68 @@ class Opened(Flow):
         self.symlink(key, link)
         self.assertEqual(criticscope.readable(self.own, [link, self.load], self.state_dir), [self.own, self.load])
 
+    def test_a_listed_file_or_folder_replaced_by_a_link_is_dropped_at_the_launch_wherever_it_leads(self):
+        """Codex's sandbox follows a link of its list, so the list is where it is held for both engines."""
+        listed = self.put("work/ev/late.txt", "x")
+        self.ask(evidence=[listed, self.load])
+        cwd, dirs = self.spawned()["cwd"], self.spawned()["critic_dirs"]
+        self.assertEqual(criticscope.readable(cwd, dirs, self.state_dir), [self.own, listed, self.load])
+        os.unlink(listed)
+        self.symlink(self.neighbour, listed)   # an ordinary file, only not the one named
+        self.assertEqual(criticscope.readable(cwd, dirs, self.state_dir), [self.own, self.load])
+        os.rename(self.own, self.at("work/moved"))
+        self.symlink(self.at("work/tiles"), self.own)
+        self.assertEqual(os.listdir(criticscope.place(cwd, self.state_dir)), [])
+
+    def test_a_file_claude_code_keeps_for_its_session_is_open_and_the_conversation_beside_it_is_not(self):
+        base = "home/.claude/projects/-work-maps/"
+        output, note = self.put(base + "s-1/tool-results/out.txt", "x"), self.put(base + "memory/tiles.md", "x")
+        for n, path in enumerate(("s-1.jsonl", "s-1/other.txt", "memory.txt")):
+            self.closed(f"e{n}", evidence=[self.put(base + path, "x")])
+        for n, folder in enumerate(("s-1/tool-results", "memory", "s-1")):
+            self.closed(f"d{n}", folder=self.at(base + folder))
+        self.ask("ok", evidence=[output, note])
+        self.assertEqual((self.req("ok")["state"], self.spawned()["critic_dirs"]), ("running", sorted([output, note])))
+
+    def test_the_folders_this_machine_names_for_claude_and_codex_are_closed_too(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": self.at("other/claude"), "CODEX_HOME": self.at("other/codex")}):
+            for n, path in enumerate(("claude/projects/-work/s-1.jsonl", "claude/.credentials.json", "codex/auth.json")):
+                self.closed(f"e{n}", evidence=[self.put("other/" + path, "x")])
+
+    def test_what_claude_code_keeps_of_the_owner_and_common_sign_ins_are_closed(self):
+        for n, path in enumerate((".claude/history.jsonl", ".claude/file-history/s-1/a", ".claude/backups/.claude.json.1",
+                                  ".claude/paste-cache/a.txt", ".netrc", ".git-credentials", ".config/gh/hosts.yml",
+                                  ".kube/config", ".docker/config.json")):
+            self.closed(f"e{n}", evidence=[self.put("home/" + path, "x")])
+        for path in (".claude/skills/maps/SKILL.md", ".config/tiles/a.toml", ".docker/notes.md"):
+            self.assertIsNone(criticscope.refused(self.put("home/" + path, "x"), self.state_dir), path)
+
+    def test_the_settings_file_this_machine_names_is_closed(self):
+        with mock.patch.dict(os.environ, {"HUB_CONFIG": self.put("other/set/hub.json", "{}")}):
+            self.closed("e", evidence=[self.at("other/set/hub.json")])
+
+    def test_another_hub_of_this_machine_is_closed_as_this_one_is(self):
+        """The main one and an instance beside it, by the core's own word on where they stand."""
+        from core import instance
+        with mock.patch.dict(os.environ):
+            for key in ("HUB_STATE_DIR", "HUB_CONFIG_DIR", "HUB_CONFIG"):
+                os.environ.pop(key, None)
+            default = self.at("home/.hub-core")
+            config = platforms.current.config_dir()
+            with mock.patch.object(platforms.current, "state_dir", return_value=default), \
+                    mock.patch.object(instance, "main_state", return_value=default):
+                other = instance.folders("team")
+                instance.write(other["state"], {"name": "team", "config_dir": other["config"]})
+                for n, hub in enumerate((default, other["state"])):
+                    for path in ("journal.jsonl", "secrets/a", "agents/one/a.md"):
+                        self.put(os.path.relpath(os.path.join(hub, *path.split("/")), self.root), "x")
+                    self.closed(f"e{n}", evidence=[os.path.join(hub, "journal.jsonl")])
+                    self.closed(f"s{n}", evidence=[os.path.join(hub, "secrets", "a")])
+                    self.assertTrue(criticscope.refused(hub, self.state_dir))
+                    self.assertIsNone(criticscope.refused(os.path.join(hub, "agents", "one"), self.state_dir))
+                for folder in (config, other["config"]):
+                    self.assertTrue(criticscope.refused(os.path.join(folder, "hub.json"), self.state_dir), folder)
+
     def test_a_session_in_the_home_folder_gets_an_empty_one(self):
         self.session("chat", self.at("home"))
         self.ask(by="chat")
@@ -190,6 +254,140 @@ class Opened(Flow):
         order = [a["do"] for a in self.actions if a.get("session") == "critic-maps"
                  and (a["do"] in ("spawn", "release") or a.get("message") == brief)]
         self.assertTrue(order and order[0] in ("spawn", "release"), self.actions)
+
+
+class Places(Flow):
+    """The folders the core itself starts sessions in are open to their critic. Their paths are taken from the code that
+    makes them: a place moved there is red here (a kind of place that is new is added to places())."""
+
+    def places(self):
+        """{what it is: a session's folder}, by the core's own functions."""
+        from core import hubexport, ownsrc, system, workspace
+        from hosts import worktree
+        from modules.directions import direction
+        state = self.state_dir
+        with mock.patch.dict(os.environ, {"HUB_STATE_DIR": state}), \
+                mock.patch.object(worktree, "cloud", return_value=True):
+            copies = {f"copy {space}": worktree.copy_path(self.own, "maps-tiles", space, state) for space in (None, "team")}
+            self.assertTrue(all(p.startswith(worktree.copies_dir(self.own, state)) for p in copies.values()))
+            repo = direction.own_repo("maps")
+        agents = {f"agent {name}": data["cwd"] for name, data in system.specs({}, state)}
+        found = {**copies, "direction": repo, "its copy": worktree.copy_path(repo, "tiles", None, state), **agents,
+                 "workspace": workspace.own(state, "maps")["cwd"], "own": ownsrc.folder(state),
+                 "hub": os.path.join(state, "hub-home"),
+                 "sandbox": os.path.join(state, hubexport.SANDBOX)}
+        return {k: criticscope.real(v) for k, v in found.items()}
+
+    def test_a_session_in_each_of_them_has_its_folder_open(self):
+        for n, (what, folder) in enumerate(self.places().items()):
+            os.makedirs(folder, exist_ok=True)
+            with self.subTest(what):
+                self.assertTrue(criticscope.inside(folder, self.state_dir) or what.startswith("agent"), folder)
+                self.session(f"by{n}", folder)
+                self.ask(f"c{n}", by=f"by{n}")   # its own folder, by default
+                self.assertEqual((self.req(f"c{n}")["state"], self.st["sessions"][f"critic-by{n}"]["cwd"]),
+                                 ("running", folder))
+                self.assertIsNone(criticscope.refused(folder, self.state_dir))   # and named by --dir
+
+    def test_the_folders_that_hold_many_of_them_are_closed(self):
+        places = self.places()
+        copy, instance = places["copy None"], places["copy team"]
+        for n, folder in enumerate((places["direction"], places["workspace"], copy, os.path.dirname(copy), instance)):
+            os.makedirs(folder, exist_ok=True)
+            self.ask(f"c{n}", folder=os.path.dirname(folder))
+            self.assertEqual(self.req(f"c{n}")["state"], "failed", os.path.dirname(folder))
+
+    def test_an_installed_versions_code_is_open_and_the_record_beside_it_is_not(self):
+        code, record = self.put("state/layers/1.2.3/core/a.py", "x"), self.put("state/layers/1.2.3.json", "{}")
+        self.assertIsNone(criticscope.refused(code, self.state_dir))
+        self.assertIsNone(criticscope.refused(self.at("state/layers/1.2.3"), self.state_dir))
+        self.assertTrue(criticscope.refused(record, self.state_dir))
+
+
+class Repo(Folders):
+    """work/repo with a commit, and its worktree work/copy whose file differs from it."""
+
+    def setUp(self):
+        super().setUp()
+        if not shutil.which("git"):
+            self.skipTest("no git here")
+        self.put("work/repo/a.txt", "one\n")
+        self.repo, self.copy = self.at("work/repo"), self.at("work/copy")
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.git("-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-qm", "First")
+        self.git("worktree", "add", "-q", self.copy)
+        self.put("work/copy/a.txt", "one\ntwo\n")
+        self.secret = self.put("work/repo/untracked.txt", "BESIDE")
+        self.common = os.path.join(self.repo, ".git")
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.repo, *args], check=True, capture_output=True, timeout=60)
+
+    def opened(self, folder):
+        """What a critic with a shell gets beside the folder the files and the history."""
+        got = criticscope.request({"draft": self.draft, "folder": folder, "dir": True}, self.state_dir)
+        return sorted([*got["dirs"], *filter(None, [got.get("history")])])
+
+
+class History(Repo):
+    """git works for a critic in a worktree: the git folder it shares with its repo is open, no other file of the repo."""
+
+    def test_a_worktree_opens_the_git_folder_of_its_repo_and_nothing_else_of_it(self):
+        self.assertEqual(self.opened(self.copy), sorted([self.draft, self.common]))
+        self.assertEqual(self.opened(self.repo), [self.draft])   # its .git lies in it
+        self.assertFalse(criticscope.allowed(self.secret, [self.copy, *self.opened(self.copy)]))
+
+    def test_a_worktree_with_paths_from_its_own_folder_is_known_too(self):
+        own = os.path.join(self.common, "worktrees", "copy")
+        self.put("work/copy/.git", f"gitdir: {os.path.relpath(own, self.copy)}\n")
+        self.put("work/repo/.git/worktrees/copy/gitdir", os.path.relpath(os.path.join(self.copy, ".git"), own) + "\n")
+        self.assertIn(self.common, self.opened(self.copy))
+
+    def test_a_git_file_that_names_a_folder_which_does_not_know_this_worktree_opens_nothing(self):
+        own = os.path.join(self.common, "worktrees", "copy")
+        fake = self.at("work/fake")
+        for said in (own, self.common, self.at("work/tiles"), self.at("home/.ssh"), ".", "", own + "\nx"):
+            self.put("work/fake/.git", f"gitdir: {said}\n")
+            self.assertEqual(self.opened(fake), [self.draft], said)
+        self.symlink(self.common, self.at("work/ev/.git"))
+        self.assertEqual(self.opened(self.at("work/ev")), [self.draft])
+
+    def test_a_record_that_leads_to_another_folder_opens_nothing(self):
+        for up in (self.repo, self.at("work/tiles"), self.at("home"), ""):
+            self.put("work/repo/.git/worktrees/copy/commondir", up + "\n")
+            self.assertEqual(self.opened(self.copy), [self.draft], up)
+
+    def test_a_git_folder_in_a_closed_place_stays_closed(self):
+        """Made whole by hand, as a session could: it is judged as any folder is."""
+        for place in ("state/moddata/mail", "home/.ssh", "state"):
+            for name in ("HEAD", "objects/a", "refs/a"):
+                self.put(f"{place}/{name}", "x")
+            self.put(f"{place}/worktrees/w/commondir", "../..\n")
+            self.put(f"{place}/worktrees/w/gitdir", self.at("work/fake/.git") + "\n")
+            self.put("work/fake/.git", f"gitdir: {self.at(place)}/worktrees/w\n")
+            self.assertEqual(self.opened(self.at("work/fake")), [self.draft], place)
+
+    def test_a_submodule_and_a_subfolder_get_no_history(self):
+        self.put("work/repo/sub/x.py", "x")
+        self.put("work/repo/.git/modules/lib/HEAD", "x")
+        self.put("work/repo/lib/.git", "gitdir: ../.git/modules/lib\n")
+        for folder in ("sub", "lib"):
+            self.assertEqual(self.opened(os.path.join(self.repo, folder)), [self.draft], folder)
+
+
+class HistoryByEngine(Repo, Flow):
+    def test_the_history_is_opened_and_promised_only_to_a_critic_that_can_run_git(self):
+        self.session("tiles", self.copy)
+        for n, (model, there) in enumerate((("opus", False), ("codex/gpt-6", True))):
+            self.cfg["critic"]["use"] = {"model": model, "effort": "high"}
+            self.ask(f"c{n}", by="tiles")
+            routed = self.req(f"c{n}")
+            self.assertEqual(routed["engine"], "codex" if there else "claude")
+            self.assertEqual(self.common in self.st["sessions"]["critic-tiles"]["critic_dirs"], there, model)
+            self.answer("critic-tiles")
+        self.assertIn("git history", critic.profile(git=True))
+        self.assertNotIn("history", critic.profile())
 
 
 class Guard(Folders):
@@ -296,9 +494,11 @@ class Codex(Folders):
         profile = params["config"]["permissions"]["critic"]
         opened = {p for p, how in profile["filesystem"].items() if how == "read"}
         self.assertTrue({":minimal", self.own, self.load} <= opened)
-        self.assertEqual(opened - {":minimal", self.own, self.load}, {os.path.realpath(sys.executable)})   # codex itself
+        self.assertEqual(opened - {":minimal", self.own, self.load, codex_critic._tools()},
+                         {os.path.realpath(sys.executable)})   # codex itself
         self.assertFalse(profile["network"]["enabled"])
-        self.assertEqual(params["config"]["shell_environment_policy"]["inherit"], "none")
+        self.assertEqual(params["config"]["shell_environment_policy"],
+                         {"inherit": "none", "set": codex_critic.shell_env()})
 
     def test_a_codex_that_cannot_limit_reading_does_not_start(self):
         host = self.host()
@@ -383,7 +583,7 @@ class Try(Folders):
         with mock.patch.dict(os.environ, {"PATH": path}):
             self.assertEqual(self.why(codex), "")
         with open(self.at("path"), encoding="utf-8") as f:
-            self.assertEqual(f.read().strip(), "/usr/bin:/bin")
+            self.assertEqual(f.read().strip(), codex_critic.shell_env()["PATH"])
 
 
 def real_codex():
@@ -394,7 +594,7 @@ def real_codex():
 
 
 @unittest.skipUnless(os.name != "nt" and real_codex(), "no codex here")
-class RealCodex(Folders):
+class RealCodex(Repo):
     """The codex of this machine and its real sandbox: no model is called. Skipped where that sandbox cannot run at all
     (an old codex, a container without namespaces) — told by a run with every file open."""
 
@@ -405,9 +605,9 @@ class RealCodex(Folders):
         if "RUNS" not in got:
             self.skipTest(f"codex runs no sandbox here: {said[-300:]}")
 
-    def sandbox(self, profile, script):
+    def sandbox(self, profile, script, cwd=None):
         done = subprocess.run([*self.codex, "sandbox", "-P", "critic", "-c", f"permissions={codex_critic._toml(profile)}",
-                               "--", "/bin/sh", "-c", script], capture_output=True, text=True, timeout=60, cwd=self.own,
+                               "--", "/bin/sh", "-c", script], capture_output=True, text=True, timeout=60, cwd=cwd or self.own,
                               env={**os.environ, "CODEX_HOME": self.state_dir}, stdin=subprocess.DEVNULL)
         return done.stdout, done.stderr
 
@@ -423,6 +623,33 @@ class RealCodex(Folders):
         got, said = self.sandbox(profile, f"cat spec.md {self.load}; cat {self.beside} {self.home} out/keys.txt; echo END")
         for word, there in (("Redis", True), ("LISTED", True), ("END", True), ("BESIDE", False), ("AT-HOME", False)):
             self.assertEqual(word in got, there, (word, got, said))
+
+    def as_critic(self, folder, script, dirs=None):
+        """The script as the shell of a critic in this folder runs it: under the profile and the environment its thread
+        is given."""
+        config = codex_critic.thread({"cwd": folder}, self.opened(folder) if dirs is None else dirs, self.state_dir,
+                                     self.codex)["config"]
+        env = "".join(f"export {k}={shlex.quote(v)}; " for k, v in config["shell_environment_policy"]["set"].items())
+        return self.sandbox(config["permissions"], f"unset HOME; {env}{script}; echo END", folder)
+
+    def test_git_works_in_a_worktree_and_in_a_repo_and_the_repos_other_files_are_closed(self):
+        self.git("config", "--local", "user.name", "a")
+        for folder in (self.copy, self.repo):
+            self.put(os.path.join(os.path.relpath(folder, self.root), "a.txt"), "one\ntwo\n")
+            got, said = self.as_critic(folder, "git log --format=%s; git diff; git status --short; git show --stat HEAD")
+            for word in ("First", "+two", " M a.txt", "1 file changed", "END"):
+                self.assertIn(word, got, (folder, said))
+        got, said = self.as_critic(self.copy, f"cat {self.secret} {self.repo}/a.txt; ls {self.repo}")
+        self.assertEqual(got.strip(), "END", said)
+
+    def test_a_forged_worktree_and_a_listed_file_replaced_by_a_link_open_nothing(self):
+        self.put("work/fake/.git", f"gitdir: {self.common}/worktrees/copy\n")
+        got, _ = self.as_critic(self.at("work/fake"), f"git log --format=%s; cat {self.common}/HEAD")
+        self.assertEqual(got.strip(), "END")
+        os.unlink(self.load)
+        self.symlink(self.secret, self.load)
+        got, _ = self.as_critic(self.own, f"cat {self.load}", dirs=[self.load])
+        self.assertEqual(got.strip(), "END")
 
 
 if __name__ == "__main__":

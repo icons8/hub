@@ -483,7 +483,7 @@ class CodexHost(StreamHost):
                                             "resume": bool(resume)}, home=where)
         if critic:   # the core's profile alone: none of the sessions' rules, skills, tools or MCP
             from core import critic as critic_mod
-            text, roots, mcp, flags = critic_mod.profile(), [], {}, []
+            text, roots, mcp, flags = critic_mod.profile(git=True), [], {}, []
         else:
             text = self.instructions(name, session_id, agent_file, executor_of=executor_of, agents=agents, cwd=cwd,
                                      lang=lang, minihub=minihub, uncommitted=uncommitted, bus=bus, liaison=liaison,

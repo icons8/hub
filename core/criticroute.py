@@ -51,12 +51,12 @@ def route(state, cfg, allowed, listed, unready, record, rid, spare=False, why=No
     if gone:
         record("session.requested", name, {"cwd": scope["folder"], "session_id": new_id, "critic": True,
                                            "raised_by": req["by"], "model": pick["model"], "effort": pick["effort"],
-                                           "engine": pick["engine"], "critic_dirs": scope["dirs"], "about": ABOUT,
-                                           "channel": "core"})
+                                           "engine": pick["engine"], "about": ABOUT, "channel": "core",
+                                           "critic_dirs": criticscope.beside(scope, pick["engine"])})
     record("critic.routed", rid, {"session": name, "model": pick["model"], "effort": pick["effort"],
                                   "engine": pick["engine"], "key": key, "round": int(same and sess.get("critic_round") or 0) + 1,
-                                  **{k: scope[k] for k in ("folder", "dirs", "draft", "evidence", "empty")},
-                                  **({"session_id": new_id} if new_id else {}),
+                                  **{k: scope[k] for k in ("folder", "draft", "evidence", "empty")},
+                                  "dirs": criticscope.beside(scope, pick["engine"]), **({"session_id": new_id} if new_id else {}),
                                   **({"instead": instead, "spare": True} if instead else {}), "channel": "core"})
 
 

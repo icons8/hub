@@ -27,65 +27,109 @@ def same(a, b):
         return os.path.normcase(a) == os.path.normcase(b)
 
 
-def inside(path, root):
-    """Whether the real path is root or lies under it. Both are followed to the end; a path not there yet is judged by
-    its nearest folder that is."""
-    path, root = real(path), real(root)
-    while True:
-        if same(path, root):
-            return True
+def below(path, root):
+    """The names that lead from root down to the real path ([] — root itself), or None: it does not lie there. Both are
+    followed to the end; a path not there yet is judged by its nearest folder that is."""
+    path, root, names = real(path), real(root), []
+    while not same(path, root):
         up = os.path.dirname(path)
         if up == path:
-            return False
+            return None
+        names.insert(0, os.path.basename(path))
         path = up
+    return names
+
+
+def inside(path, root):
+    """Whether the real path is root or lies under it."""
+    return below(path, root) is not None
+
+
+def itself(path):
+    """Whether a real path of the list is still one: replaced by a link since then, it leads elsewhere and opens nothing."""
+    return real(path) == path
 
 
 def allowed(path, roots):
-    """Whether a critic with this list may read the path. roots are real paths already and stay as written: one
-    replaced by a link since then leads elsewhere, so it opens nothing (its real path is no longer itself)."""
-    return any(real(r) == r and inside(path, r) for r in roots)
+    """Whether a critic with this list may read the path."""
+    return any(itself(r) and inside(path, r) for r in roots)
 
 
 # --- places never given ----------------------------------------------------------------------------------------------
 
 # The hub's state folder is closed whole: its journal, keys, sign-ins and what modules keep. Open in it is only where
-# sessions work and leave what a critic is asked about: whole folders, and folders of many sessions' things, where one
-# thing may be named, not all of them.
-WHOLE = ("hub-home", "sandbox")
-ONE_OF = ("agents", "attachments", "directions", "own", "specs", "tasks", "workspaces")
+# sessions work and leave what a critic is asked about: folder -> how many levels under it have to be named, since the
+# levels above hold many sessions' things. 0 — the folder itself is one session's. A new folder the core starts sessions
+# in goes here (tests/test_critic_scope.Places takes them from the code that makes them).
+COPIES, LAYERS = "worktrees", "layers"
+OPEN = {"agent-dev": 0, "hub-home": 0, "own": 0, "plugins-dev": 0, "sandbox": 0,
+        "agents": 1, "attachments": 1, "direction-repos": 1, "directions": 1, LAYERS: 1, "specs": 1, "tasks": 1,
+        "workspaces": 1, COPIES: 2}   # worktrees/<repo id>/<copy>, an instance's — under its @<instance>
+
+
+def _claude_dirs():
+    """Claude Code's folders: the usual one and the one this machine names."""
+    return [os.path.join(os.path.expanduser("~"), ".claude"), *filter(None, [os.environ.get("CLAUDE_CONFIG_DIR")])]
+
+
+def _left_by_session(path):
+    """Whether the path is a file Claude Code keeps beside the conversations for its session to read: a long output of a
+    command (<conversation>/tool-results/…) or a note of its memory. Sessions name them as evidence; one such file is
+    open, no folder and no conversation."""
+    names = next(filter(None, (below(path, os.path.join(c, "projects")) for c in _claude_dirs())), None) or []
+    return os.path.isfile(path) and (len(names) > 2 and names[1] == "memory" or len(names) > 3 and names[2] == "tool-results")
+
+
+HOME_KEYS = (".ssh", ".gnupg", ".aws", ".codex", ".claude.json", ".netrc", ".git-credentials", ".config/git/credentials",
+             ".config/gh", ".config/gcloud", ".azure", ".kube", ".docker/config.json", ".npmrc", ".pypirc",
+             "Library/Keychains")
+# in Claude Code's folder: the conversations, what was typed and pasted, the files it changed, copies of its settings
+CLAUDE_KEYS = ("projects", ".credentials.json", ".claude.json", "history.jsonl", "paste-cache", "file-history", "backups",
+               "sessions", "session-env", "shell-snapshots")
 
 
 def _keys():
-    """Conversations, keys and sign-ins outside the hub's state folder."""
+    """Conversations, keys and sign-ins outside the hubs' state folders."""
     home = os.path.expanduser("~")
-    out = [os.path.join(home, *p) for p in ((".ssh",), (".gnupg",), (".aws",), (".codex",), (".claude", "projects"),
-                                            (".claude", ".credentials.json"), (".claude.json",))]
-    try:
-        from core import catalog
-        out.append(catalog.config_dir())   # hub.json: tokens
-    except Exception:  # noqa: BLE001 — no settings folder known
-        pass
-    return out
+    out = [os.path.join(home, *p.split("/")) for p in HOME_KEYS]
+    out += [os.path.join(claude, n) for claude in _claude_dirs() for n in CLAUDE_KEYS]
+    return out + [os.environ[k] for k in ("CODEX_HOME", "HUB_CONFIG") if os.environ.get(k)]
+
+
+def _hubs(state):
+    """(state folders, settings folders) of the hubs of this machine: this one, the main one, the others beside it."""
+    import platforms   # not at the top: the hook takes this file on every tool call
+    from core import catalog, instance
+    states = [state, instance.main_state(), *(e["state"] for e in (*instance.siblings(), *instance.entries()))]
+    states = list(dict.fromkeys(filter(None, states)))
+    configs = [catalog.config_dir(), platforms.current.config_dir(), *(instance.config_dir(s) for s in states)]
+    return states, list(dict.fromkeys(filter(None, configs)))
 
 
 def _shut_in_state(path, state):
     """Whether the path is a closed part of the state folder."""
-    if not inside(path, state):
+    names = below(path, state)
+    if names is None:
         return False
-    if any(inside(path, os.path.join(state, p)) for p in WHOLE):
-        return False
-    return not any(inside(path, r) and not same(real(path), r) for r in (os.path.join(state, p) for p in ONE_OF))
+    top = next((p for p in OPEN if names and same(os.path.join(state, names[0]), os.path.join(state, p))), None)
+    if top is None:
+        return True
+    under = names[1:]
+    if top == COPIES and len(under) > 1 and under[1].startswith("@"):
+        del under[1]
+    if top == LAYERS and len(under) == 1 and not os.path.isdir(path):
+        return True   # an installed version's record beside its folder: a delivery key may stand in it
+    return len(under) < OPEN[top]
 
 
 def refused(path, state_dir=None):
     """Why a critic does not get this file or folder, or None. Judged by its real path: one that holds the home folder,
     the hub's state or keys is too wide, one that lies in a closed place is closed."""
-    state = state_dir or os.environ.get("HUB_STATE_DIR") or ""
-    keys = _keys()
-    if any(inside(c, path) for c in (os.path.expanduser("~"), *keys, *([state] if state else []))
-           ) and os.path.isdir(path):
+    states, configs = _hubs(state_dir or os.environ.get("HUB_STATE_DIR"))
+    keys = [*_keys(), *configs]
+    if os.path.isdir(path) and any(inside(c, path) for c in (os.path.expanduser("~"), *keys, *states)):
         return TOO_WIDE.format(path)
-    if any(inside(path, c) for c in keys) or state and _shut_in_state(path, state):
+    if any(inside(path, c) for c in keys) and not _left_by_session(path) or any(_shut_in_state(path, s) for s in states):
         return CLOSED.format(path)
     return None
 
@@ -100,28 +144,65 @@ def empty(state_dir):
 
 def place(folder, state_dir):
     """The folder a critic process starts in: its own, or the empty one when it is gone or not given — never the home
-    folder, where other sessions start then (hosts/common.existing_cwd)."""
-    if folder and os.path.isdir(folder) and not refused(folder, state_dir):
-        return real(folder)
+    folder, where other sessions start then (hosts/common.existing_cwd). One replaced by a link since the request is gone
+    too."""
+    if folder and os.path.isdir(folder) and itself(folder) and not refused(folder, state_dir):
+        return folder
     return empty(state_dir)
 
 
 def readable(cwd, dirs, state_dir):
-    """The whole list of a critic at its launch: its folder, the files and folders of its request. One no longer
-    given — of a critic made by an earlier core, or a link since led into a closed place — is dropped."""
+    """The whole list of a critic at its launch, the same for both engines: its folder, the files and folders of its
+    request. One no longer given — of a critic made by an earlier core, or replaced by a link since — is dropped."""
     out = [cwd]
     for d in dirs or ():
-        if d not in out and os.path.exists(d) and not refused(d, state_dir):
+        if d not in out and os.path.exists(d) and itself(d) and not refused(d, state_dir):
             out.append(d)
     return out
+
+
+# --- a worktree's history --------------------------------------------------------------------------------------------
+
+def _line(path, start=""):
+    """The one line of a git's pointer file after its start, or ""."""
+    if not os.path.isfile(path):   # a pipe would hold the core
+        return ""
+    try:
+        with open(path, encoding="utf-8", errors="surrogateescape") as f:
+            text = f.read(4096)
+    except OSError:
+        return ""
+    return text[len(start):].strip("\r\n") if text.startswith(start) else ""
+
+
+def history(folder, state_dir=None):
+    """The git folder a worktree shares with its repo (<repo>/.git), or None: without it git does not work there. The
+    worktree's own .git is a file a session may write, so its word is not enough: the git folder it names has to keep a
+    record of this very worktree, which only `git worktree add` or one who writes to that folder makes, look like a git
+    folder, and be open to a critic as any folder is. The repo's other files are not in it. Read by hand, no git is run."""
+    link = os.path.join(real(folder), ".git")
+    said = "" if os.path.islink(link) else _line(link, "gitdir: ")
+    if not said:
+        return None   # a repo with its .git inside, a subfolder of one, or no repo
+    own = real(os.path.join(os.path.dirname(link), said))
+    back, up = _line(os.path.join(own, "gitdir")), _line(os.path.join(own, "commondir"))
+    if not back or not up:
+        return None   # a submodule has no such record
+    common = real(os.path.join(own, up))
+    if not (same(os.path.join(own, back), link) and same(os.path.dirname(own), os.path.join(common, "worktrees"))
+            and os.path.isfile(os.path.join(common, "HEAD"))
+            and all(os.path.isdir(os.path.join(common, n)) for n in ("objects", "refs"))):
+        return None
+    return None if refused(common, state_dir) else common
 
 
 # --- one request -----------------------------------------------------------------------------------------------------
 
 def request(req, state_dir):
-    """What a request opens: {draft, evidence, folder, dirs, empty, why}. folder — --dir as given; without it the asking
-    session's own, or the empty one (empty: true) for a session that works in a folder not given; dirs — the files and
-    folders beside it; why — the request cannot be taken: a file or a folder named in it is closed or too wide."""
+    """What a request opens: {draft, evidence, folder, dirs, history, empty, why}. folder — --dir as given; without it the
+    asking session's own, or the empty one (empty: true) for a session that works in a folder not given; dirs — the
+    files beside it; history — the git folder of a folder that is a worktree, for a critic that can run git; why — the
+    request cannot be taken: a file or a folder named in it is closed or too wide."""
     files = [real(req["draft"]), *(real(p) for p in req.get("evidence") or [])]
     named, folder = bool(req.get("dir")), req.get("folder")
     why = next(filter(None, (refused(p, state_dir) for p in [*files, *([folder] if named and folder else [])])), None)
@@ -130,8 +211,14 @@ def request(req, state_dir):
         folder = empty(state_dir)
     elif os.path.isdir(folder):
         folder = real(folder)
-    return {"draft": files[0], "evidence": files[1:], "folder": folder, "empty": none,
+    return {"draft": files[0], "evidence": files[1:], "folder": folder, "empty": none, "history": history(folder, state_dir),
             "dirs": sorted({p for p in files if not inside(p, folder)}), "why": why}
+
+
+def beside(scope, engine):
+    """What a critic on this engine reads besides its folder: the files and, where it has a shell to run git in (Codex),
+    the history. A Claude critic only reads files: the git folder would tell it nothing and stays closed."""
+    return sorted({*scope["dirs"], *([scope["history"]] if scope["history"] and engine == "codex" else [])})
 
 
 # --- the Claude critic's hook ----------------------------------------------------------------------------------------

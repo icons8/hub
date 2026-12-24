@@ -135,6 +135,23 @@ attaches to each session's next message only what it has not seen yet; the page 
   owners (`hub bus mode remote`: nobody sits at that page to press). A refusal tells the liaison what to show you. A hub
   that does not turn the gate on works as before, and its liaison gets the same instructions as before. Takes effect
   after `hub restart`; reload the page — thanks: @eniwito (PR #256)
+- The critic (`hub critic`) now reads only what it was given: the draft, the `--evidence` files and one folder (`--dir`,
+  without it your session's own). An evidence file opens itself, not the folder it lies in. The home folder, neighbour
+  folders, the hub's data and what a link or `..` leads to are closed by the engine itself, not by a request in the
+  prompt. On Codex a sandbox does it, checked before a critic starts: a Codex that cannot limit reading (an old one)
+  does not start as a critic, the request goes to the other model and names the reason, with what Codex itself said.
+  Keys, conversations and the hub's own folder are refused even when named, by a link too; the folders in it where
+  sessions work and the files you sent stay available. The same goes for the other hubs of this computer. In a git
+  worktree a critic on Codex runs git too, without the other files of the repo it was made from. A new list of files
+  no longer starts the conversation over; one begun before this version is not continued. A session that works in the
+  home folder gives no folder, name one with `--dir`. Needs `hub restart`
+- On Windows the critic runs on Claude only: Codex cannot limit what it reads there. With Codex picked, the request goes
+  to Claude and its answer says "instead of", with the reason. Needs `hub restart`
+
+### For sessions
+- `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
+  name it with `--evidence`; `--dir` with the home folder is refused, and so is any file among keys, conversations or
+  the hub's own data (its journal, say): copy the lines it needs into your draft.
 
 ## 2026-12-23
 - Voice control of the page. Turn it on in the ☰ menu, "Voice control": a small plate appears over the page, moving nothing
@@ -212,22 +229,6 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The page no longer stutters on a hub with hundreds of sessions. Every event of a working fleet, about one a second, used
   to freeze an open tab for some 0.4 s, and a press or a letter typed in that time waited. Now an event takes a fifth of
   that and a tab nobody touches leaves the processor alone most of the time. Nothing looks different. Reload the page
-- The critic (`hub critic`) now reads only what it was given: the draft, the `--evidence` files and one folder (`--dir`,
-  without it your session's own). An evidence file opens itself, not the folder it lies in. The home folder, neighbour
-  folders, the hub's data and what a link or `..` leads to are closed by the engine itself, not by a request in the
-  prompt. On Codex a sandbox does it, checked before a critic starts: a Codex that cannot limit reading (an old one)
-  does not start as a critic, the request goes to the other model and names the reason, with what Codex itself said.
-  Keys, conversations and the hub's own folder are refused even when named, by a link too; the folders in it where
-  sessions work and the files you sent stay available. A new list of files no longer starts the conversation over; one
-  begun before this version is not continued. A session that works in the home folder gives no folder, name one with
-  `--dir`. Needs `hub restart`
-- On Windows the critic runs on Claude only: Codex cannot limit what it reads there. With Codex picked, the request goes
-  to Claude and its answer says "instead of", with the reason. Needs `hub restart`
-
-### For sessions
-- `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
-  name it with `--evidence`; `--dir` with the home folder is refused, and so is any file among keys, conversations or
-  the hub's own data (its journal, say): copy the lines it needs into your draft.
 
 ## 2026-12-22
 - Sessions run on Claude Code 2.1.355: opus and sonnet are the 5.6 models. The model button under the input field and

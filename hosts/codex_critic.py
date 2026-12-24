@@ -32,6 +32,7 @@ RETRY = 600         # a refusal is tried again after it (Codex updated in place 
 TIMEOUT = 20
 SAID = 300          # characters of codex's own words in a reason
 SHORT_PATH = "/usr/bin:/bin"   # of the shell inside the sandbox; codex itself has the hub's (npm's runs by node)
+MAC_TOOLS = ("/var/db/xcode_select_link", "/Library/Developer/CommandLineTools")   # the picked one, the usual one
 _TRIED = {}         # ((path, mtime, size) of the program's parts) -> (when, reason or None)
 
 
@@ -51,6 +52,24 @@ def _program(binary):
     return [binary, *sorted({os.path.realpath(p) for p in found})]
 
 
+def _tools():
+    """Apple's developer folder: on a Mac /usr/bin/git only calls the one in it, which the system's minimum leaves
+    closed. None — another system or no such tools (no git there either)."""
+    if platforms.current.APP_OS != "mac":
+        return None
+    return next((os.path.realpath(p) for p in MAC_TOOLS if os.path.isdir(os.path.join(p, "usr", "bin"))), None)
+
+
+def shell_env():
+    """The environment of the shell inside the sandbox, whole: no key of the user's is in it. git goes without the user's
+    settings (their file is closed, and a closed one stops git) and writes nothing on the way."""
+    if platforms.current.APP_OS == "windows":
+        return {"PATH": os.environ.get("PATH", "")}
+    tools = _tools()
+    path = f"{tools}/usr/bin:{SHORT_PATH}" if tools else SHORT_PATH
+    return {"PATH": path, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_OPTIONAL_LOCKS": "0"}
+
+
 def _temps():
     """The temporary folders the system's minimum leaves open on a Mac: closed, but for what the list names in them. On
     Linux the minimum has none of them, and a closed folder there hides what the list names in it too."""
@@ -62,8 +81,8 @@ def _temps():
 def permissions(roots, binary):
     """The profile, one for a thread and for the try: the longer path wins, so a listed file in a temporary folder stays
     open."""
-    files = {":minimal": "read", **{t: "deny" for t in _temps()}, **{p: "read" for p in _program(binary)},
-             **{r: "read" for r in roots}}
+    opened = (*_program(binary), *filter(None, [_tools()]), *roots)
+    files = {":minimal": "read", **{t: "deny" for t in _temps()}, **{p: "read" for p in opened}}
     return {PROFILE: {"filesystem": files, "network": {"enabled": False}}}
 
 
@@ -77,9 +96,8 @@ def thread(params, dirs, state_dir, codex):
     from core import criticscope
     roots = criticscope.readable(params["cwd"], dirs, state_dir)
     out = {k: v for k, v in params.items() if k != "sandbox"}
-    path = os.environ.get("PATH", "") if platforms.current.APP_OS == "windows" else SHORT_PATH
     out["config"] = {**(params.get("config") or {}), "permissions": permissions(roots, _binary(codex)),
-                     "shell_environment_policy": {"inherit": "none", "set": {"PATH": path}},
+                     "shell_environment_policy": {"inherit": "none", "set": shell_env()},
                      "allow_login_shell": False, "project_doc_max_bytes": 0, "web_search": "disabled", "mcp_servers": {}}
     return {**out, "approvalPolicy": "never", "permissions": PROFILE}
 
@@ -115,11 +133,16 @@ def _toml(value):
     return json.dumps(value)
 
 
+def exports():
+    """shell_env as the first words of a script: `codex sandbox` hands its own environment on."""
+    return "".join(f"export {k}={shlex.quote(v)}; " for k, v in shell_env().items())
+
+
 def _run(codex, roots, script, home):
     """(what the script printed, the end of what codex and the script complained of) under a critic's own profile."""
     binary = _binary(codex)
     cmd = [binary, *codex[1:], "sandbox", "-P", PROFILE, "-c", f"permissions={_toml(permissions(roots, binary))}",
-           "--", "/bin/sh", "-c", f"PATH={SHORT_PATH}; export PATH; {script}"]
+           "--", "/bin/sh", "-c", f"{exports()}{script}"]
     env = {"PATH": os.environ.get("PATH") or SHORT_PATH, "HOME": os.path.expanduser("~"), "CODEX_HOME": home}
     done = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=TIMEOUT, env=env, cwd=roots[0],
                           stdin=subprocess.DEVNULL, **platforms.current.background())
