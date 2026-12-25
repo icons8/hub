@@ -7,7 +7,7 @@ the first move: a hub stopped in the middle leaves a folder that names its copy,
 fact session.worktree_removed names the folder (kept_files) and whoever raised the session gets a line (an "FYI": it
 rides with that session's next message, it does not wake it). What comes
 back by itself goes with the copy as before: build junk and environments an install makes again (REBUILT), the repo's
-own ignored files (.env from .worktreeinclude: the same bytes in the main checkout), its CLAUDE.local.md. The copy
+own ignored files (.env from .worktreeinclude: the same bytes in the main checkout), its CLAUDE.local.md. A folder ignored whole (.build/) with such junk in it moves without the junk (_pieces). The copy
 stays where it is (the reason says why) when it has changes or untracked files (as before), its ignored files have no
 folder on their disk, cannot be moved, or hold a working copy of a repository (moving it would cut that copy from its
 repo, erasing it loses its work). A removal git refuses after the move puts the files back, never over a file made
@@ -35,6 +35,9 @@ NAMES = 3   # paths named in a reason
 REBUILT = worktree.JUNK | {".venv", "venv", ".tox", ".nox", ".eggs", ".terraform", ".ipynb_checkpoints", ".hypothesis",
                            "htmlcov", ".pnpm-store", "bower_components", ".angular", ".dart_tool", ".expo", "Pods",
                            "DerivedData"}
+# the ones told by the name alone inside a folder ignored whole: "build" or "dist" in a folder of data may be data
+INSIDE = REBUILT - worktree.SOURCE_TOO
+DERIVED = "DerivedData-"   # a second Xcode cache next to the first one: DerivedData-tests
 
 MOVED = T("core.keptfiles.moved", "the files git ignores in it ({names}) were moved to {path}")
 OTHER_DISK = T("core.keptfiles.other_disk", "{path} holds files git ignores ({names}), and neither the hub's state nor "
@@ -161,15 +164,39 @@ def _to_move(repo, path, out):
         if why:
             return False, why
         if why is None:
-            found.append(rel)
+            found += _pieces(path, rel) if rel.endswith("/") else [rel]
     return found
+
+
+def _pieces(path, rel):
+    """What to move of a folder ignored whole (rel ends with "/"): [rel] when nothing in it comes back by itself, else
+    its parts without that (INSIDE: .build/ of an Xcode project holds DerivedData, gigabytes). The junk is not touched
+    here: it goes with the copy. A repository inside moves whole, a link is not entered."""
+    try:
+        with os.scandir(_here(path, rel)) as it:
+            entries = sorted(it, key=lambda e: e.name)
+        out, whole = [], True
+        if any(e.name == ".git" for e in entries):
+            return [rel]
+        for e in entries:
+            if not e.is_dir(follow_symlinks=False) or e.is_junction():
+                out.append(rel + e.name)
+            elif e.name in INSIDE or e.name.startswith(DERIVED):
+                whole = False
+            else:
+                part = _pieces(path, f"{rel}{e.name}/")
+                whole = whole and part == [f"{rel}{e.name}/"]
+                out += part
+    except OSError:   # not readable: it moves whole
+        return [rel]
+    return [rel] if whole else out
 
 
 def _comes_back(repo, path, rel):
     """False — an ignored path that comes back by itself (the copy may lose it); None — it does not, to be moved; a
     reason — it holds a working copy of a repository: the copy stays."""
     parts = rel.rstrip("/").split("/")
-    if REBUILT & set(parts) or any(p.endswith(".egg-info") for p in parts):
+    if REBUILT & set(parts) or any(p.endswith(".egg-info") or p.startswith(DERIVED) for p in parts):
         return False
     if rel.endswith("/"):   # a folder whole: a clone of its own in it moves with it, a linked working copy cannot
         link = _linked_repo(os.path.join(path, rel.rstrip("/")))

@@ -257,6 +257,75 @@ class Kept(unittest.TestCase):
         self.assertTrue(f["data"]["ok"], f)
         self.assertNotIn("kept_files", f["data"])
 
+    def ignore(self, path, lines):
+        with open(os.path.join(self.repo, ".gitignore"), "a") as f:
+            f.write(lines)
+        git(self.repo, "commit", "-q", "-am", "ignore more")
+        git(path, "merge", "-q", "--ff-only", "main")
+
+    def test_a_build_cache_inside_a_folder_ignored_whole_goes_with_the_copy(self):
+        # 25.12: git names .build/ alone, the DerivedData in it moved along: gigabytes in kept/, no disk freed
+        x = self.raise_("maps-x")
+        path = x["worktree"]["path"]
+        self.ignore(path, ".build/\nwork/\n")
+        self.put(path, ".build/DerivedData/Build/app.o", "o")
+        self.put(path, ".build/DerivedData-tests/Build/app.o", "o")
+        self.put(path, ".build/shots/one.png", "png")
+        self.put(path, ".build/run.log", "log")
+        self.put(path, "work/data/build/model.txt", "m")   # "build" inside a folder of data may be data
+        self.put(path, "work/clone/.git/HEAD", "ref")      # a repository of its own moves whole
+        self.put(path, "work/clone/node_modules/i.js", "js")
+        self.removed("maps-x")
+        self.clean()
+        self.assertFalse(os.path.exists(path))
+        (f,) = self.facts("session.worktree_removed")
+        self.assertTrue(f["data"]["ok"], f)
+        files = os.path.join(f["data"]["kept_files"], keptfiles.FILES)
+        self.assertEqual(sorted(os.listdir(os.path.join(files, ".build"))), ["run.log", "shots"])
+        for rel in (".build/shots/one.png", ".build/run.log", "work/data/build/model.txt",
+                    "work/clone/.git/HEAD", "work/clone/node_modules/i.js"):
+            self.assertTrue(os.path.isfile(os.path.join(files, rel)), rel)
+        self.assertEqual(keptfiles._read_info(f["data"]["kept_files"])["files"],
+                         [".build/run.log", ".build/shots/", "work/"])
+
+    def test_a_working_copy_inside_a_skipped_cache_keeps_the_copy(self):
+        x = self.raise_("maps-x")
+        path = x["worktree"]["path"]
+        self.ignore(path, ".build/\n")
+        self.put(path, ".build/shots/one.png", "png")
+        git(self.repo, "worktree", "add", "-q", os.path.join(path, ".build", "DerivedData", "tool"), "-b", "tool")
+        self.removed("maps-x")
+        self.clean()
+        (f,) = self.facts("session.worktree_removed")
+        self.assertFalse(f["data"]["ok"], f)
+        self.assertTrue(os.path.isfile(os.path.join(path, ".build", "shots", "one.png")))
+        self.assertTrue(os.path.isfile(os.path.join(path, ".build", "DerivedData", "tool", ".git")))
+
+    def test_a_folder_of_nothing_but_a_build_cache_leaves_no_archive(self):
+        x = self.raise_("maps-x")
+        path = x["worktree"]["path"]
+        self.ignore(path, ".build/\n")
+        self.put(path, ".build/DerivedData/Build/app.o", "o")
+        self.removed("maps-x")
+        self.clean()
+        (f,) = self.facts("session.worktree_removed")
+        self.assertTrue(f["data"]["ok"], f)
+        self.assertNotIn("kept_files", f["data"])
+        self.assertFalse(os.path.exists(path))
+
+    def test_a_copy_git_keeps_gets_the_parts_of_a_split_folder_back(self):
+        x = self.raise_("maps-x")
+        path = x["worktree"]["path"]
+        self.ignore(path, ".build/\n")
+        self.put(path, ".build/DerivedData/Build/app.o", "o")
+        self.put(path, ".build/shots/one.png", "png")
+        self.removed("maps-x")
+        with mock.patch.object(worktree, "remove", lambda info, **kw: (False, "git keeps it")):
+            self.clean()
+        for rel in (".build/DerivedData/Build/app.o", ".build/shots/one.png"):
+            self.assertTrue(os.path.isfile(os.path.join(path, rel)), rel)
+        self.assertEqual(os.listdir(os.path.join(self.state, keptfiles.FOLDER)), [])
+
     def test_a_copy_git_cut_to_a_shell_leaves_the_files_in_the_folder_not_in_the_shell(self):
         # Windows: git erased the copy and its .git, a program holds the root: back in the shell they would keep it
         # for good (a folder without .git holding files is not erased)
