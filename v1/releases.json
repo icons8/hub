@@ -1,0 +1,57 @@
+{
+ "channels": {
+  "stable": {
+   "version": "1.20.3",
+   "commit": "0a56ffc375716f7edef914a5766edca0465b8cc7",
+   "runtime_min": 1,
+   "notes": "",
+   "published_at": "2026-12-25T20:44:57Z",
+   "layer": {
+    "url": "/v1/layer/code-1.20.3-open.tar.gz",
+    "sha256": "9f8c6d2e217120f7005171563a8d0a19497601e778681aabced90fd62f883362",
+    "size": 23294385
+   }
+  }
+ },
+ "runtime": {
+  "current": 3,
+  "shells": {
+   "linux-arm64": {
+    "url": "https://github.com/icons8/hub/releases/download/v1.20.3/agents-hub-v1.20.3-open-linux-arm64.tar.gz",
+    "sha256": "f2be378135da1ee350e31e481941d984f550764b63f9cc4fdd8b22af1f51008e",
+    "size": 132747048,
+    "runtime": 3
+   },
+   "linux-x64": {
+    "url": "https://github.com/icons8/hub/releases/download/v1.20.3/agents-hub-v1.20.3-open-linux-x64.tar.gz",
+    "sha256": "bac9ea0687731b08b2270eb4508ebe35b3211ad221f8b2ebc5bf1eeabb59b4ec",
+    "size": 141689720,
+    "runtime": 3
+   },
+   "mac-arm64": {
+    "url": "https://github.com/icons8/hub/releases/download/v1.20.3/agents-hub-v1.20.3-open-mac-arm64.tar.gz",
+    "sha256": "75cb84bfe63e8ed319e3996823d0b23d4d4d5ddb54db724a7b1585f0bff9111e",
+    "size": 123529332,
+    "runtime": 3
+   },
+   "mac-x64": {
+    "url": "https://github.com/icons8/hub/releases/download/v1.20.3/agents-hub-v1.20.3-open-mac-x64.tar.gz",
+    "sha256": "5af01c2655758283b0b4ee9f08d364a25e1f89675d4a81b75540cd7993f885a0",
+    "size": 127053622,
+    "runtime": 3
+   },
+   "windows-arm64": {
+    "url": "https://github.com/icons8/hub/releases/download/v1.20.3/agents-hub-v1.20.3-open-windows-arm64.tar.gz",
+    "sha256": "2d974755f908947ab34258d00ed59ee9d8de04a9bd926894160bcc1c74c3309a",
+    "size": 95969700,
+    "runtime": 3
+   },
+   "windows-x64": {
+    "url": "https://github.com/icons8/hub/releases/download/v1.20.3/agents-hub-v1.20.3-open-windows-x64.tar.gz",
+    "sha256": "615727ea1152d3d942b8f4df180f3a04e815eff38d001c84494987ff8fe71b1e",
+    "size": 106540727,
+    "runtime": 3
+   }
+  }
+ }
+}
