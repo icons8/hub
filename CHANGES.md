@@ -5,6 +5,29 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-25
+- The critic (`hub critic`) now reads only what it was given: the draft, the `--evidence` files and one folder (`--dir`,
+  without it your session's own). An evidence file opens itself, not the folder it lies in. The home folder, neighbour
+  folders, the hub's data and what a link or `..` leads to are closed by the engine itself, not by a request in the
+  prompt. On Codex a sandbox does it, checked before a critic starts: a Codex that cannot limit reading (an old one)
+  does not start as a critic, the request goes to the other model and names the reason, with what Codex itself said.
+  Codex behind a version manager (a shim) is one: name the program itself in `HUB_CODEX_BIN`.
+  Keys, conversations and the hub's own folder are refused even when named, by a link too; the folders in it where
+  sessions work, the files you sent, the output of a run and a proof stay available. The same goes for the other hubs of
+  this computer. A busy computer opens nothing either: Claude Code waits for the check of each path. In a git worktree
+  a critic on Codex runs git too, without the other files of the repo it was made from. A new list of files no longer
+  starts the conversation over; one begun before this version is not continued. A session that works in the
+  home folder gives no folder, name one with `--dir`. Needs `hub restart`
+- On Windows the critic runs on Claude only: Codex cannot limit what it reads there. With Codex picked, the request goes
+  to Claude and its answer says "instead of", with the reason. Needs `hub restart`
+
+### For sessions
+- `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
+  name it with `--evidence`; `--dir` with the home folder is refused, and so is any file among keys, conversations or
+  the hub's own data (its journal, say): say in your draft, in your own words, what matters from it, never a key or a
+  private message. The output of a `hub run` (its `out.log`) and a file of `hub shot` or `hub video` are open when
+  named, their folders are not.
+
 ## 2026-12-24
 - "Files": a file named as a Windows device ("nul") in a project's folder no longer breaks the links of the whole page
 - ChatGPT's voice recognition can go through your proxy: in a build that offers ChatGPT as the voice, if the service is
@@ -135,26 +158,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   owners (`hub bus mode remote`: nobody sits at that page to press). A refusal tells the liaison what to show you. A hub
   that does not turn the gate on works as before, and its liaison gets the same instructions as before. Takes effect
   after `hub restart`; reload the page — thanks: @eniwito (PR #256)
-- The critic (`hub critic`) now reads only what it was given: the draft, the `--evidence` files and one folder (`--dir`,
-  without it your session's own). An evidence file opens itself, not the folder it lies in. The home folder, neighbour
-  folders, the hub's data and what a link or `..` leads to are closed by the engine itself, not by a request in the
-  prompt. On Codex a sandbox does it, checked before a critic starts: a Codex that cannot limit reading (an old one)
-  does not start as a critic, the request goes to the other model and names the reason, with what Codex itself said.
-  Codex behind a version manager (a shim) is one: name the program itself in `HUB_CODEX_BIN`.
-  Keys, conversations and the hub's own folder are refused even when named, by a link too; the folders in it where
-  sessions work, the files you sent, the output of a run and a proof stay available. The same goes for the other hubs of
-  this computer. A busy computer opens nothing either: Claude Code waits for the check of each path. In a git worktree
-  a critic on Codex runs git too, without the other files of the repo it was made from. A new list of files no longer
-  starts the conversation over; one begun before this version is not continued. A session that works in the
-  home folder gives no folder, name one with `--dir`. Needs `hub restart`
-- On Windows the critic runs on Claude only: Codex cannot limit what it reads there. With Codex picked, the request goes
-  to Claude and its answer says "instead of", with the reason. Needs `hub restart`
-
-### For sessions
-- `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
-  name it with `--evidence`; `--dir` with the home folder is refused, and so is any file among keys, conversations or
-  the hub's own data (its journal, say): copy the lines it needs into your draft. The output of a `hub run` (its
-  `out.log`) and a file of `hub shot` or `hub video` are open when named, their folders are not.
 
 ## 2026-12-23
 - Voice control of the page. Turn it on in the ☰ menu, "Voice control": a small plate appears over the page, moving nothing
