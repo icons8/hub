@@ -267,7 +267,11 @@ class PageServer(Folder):
         self.web = Web(self.state)
         self.web.decide_wait = 0
         self.put = []
-        self.server = self.web.serve(port=0)
+        from modules.web import signin
+        # the page's own thread looks for the same notice at its start: under load it came between the steps of
+        # test_the_notice_of_the_old_key and put a second one; the tests call notice() themselves
+        with mock.patch.object(signin, "notice_loop", lambda web: None):
+            self.server = self.web.serve(port=0)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)

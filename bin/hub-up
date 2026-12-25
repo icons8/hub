@@ -462,7 +462,7 @@ def main(argv):
     if "update" in only:
         boot_private()
     if "hubd" in only:
-        drop_codex_restart()
+        before_core()
     start(only[0])  # core first: the neighbors wait for its heartbeat
     time.sleep(1)
     for name in only[1:]:
@@ -556,6 +556,14 @@ def boot_private():
         say(f"private modules: the step before the core took longer than {private.BOOT_WAIT} s — going on without it")
     except Exception as e:  # noqa: BLE001 — the hub matters more
         say(f"private modules: the step before the core failed — {e}")
+
+
+def before_core():
+    """What hubd must find in place when it comes up."""
+    from core import storeheal
+    drop_codex_restart()
+    if "HUB_UP_PARTS" not in os.environ:   # installed plugins, skill sets and modules whose files are gone or damaged
+        storeheal.at_start(default_state_dir(), say)
 
 
 def drop_codex_restart():

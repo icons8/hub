@@ -14,12 +14,13 @@ from core import (appcode, appwatch, askexpired, backbone, board, budget, busgat
                   keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, parking, pathmap, poolbusy, profcap, questions, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
+from core.cutturn import CUT_CRASH, CUT_TURN  # noqa: F401 — the names other code and tests read here
 from core.dispatch import NEXT, Chain
 from core.guards import checker
 from core.machines import (CLOSING, COMMAND_CONFIRM_SECONDS, CONFIRM_SECONDS, DELEGATION, ENDED, FACTS, GAVE_UP,
                            HUB_MAX_DELAY, LIVE, MAX_ATTEMPTS, MAX_RESTARTS, MESSAGE, OWNER, SESSION, SLEEP, decide,
                            refusal, step)
-from core import taskcarry
+from core import cutturn, taskcarry
 from core.tools import Rejected
 
 ABS_PATH = re.compile(r"^(?:[/\\]|[A-Za-z]:[/\\])")
@@ -462,8 +463,6 @@ DENIED_BY_OWNER = "Denied by the owner"
 # a restart cut background work: the tail of the continuation (after RELOAD_ASKED, CUT_TURN, LIMIT_CUT)
 BG_CUT = T("core.msg.bg_cut", " The background work that was running is cut off: {bg} — start it again if it is still "
                               "needed.")
-BG_CUT_TOO = T("core.msg.bg_cut_turn", " Background work was running and is cut off: {bg} — start it again if it is "
-                                       "still needed.")
 BG_CUT_LIMIT = T("core.msg.bg_cut_limit", " The background work that was running is cut off too: {bg} — start it again "
                                           "if it is still needed.")
 # one session was restarted with the same conversation, cutting its background work: why
@@ -1188,6 +1187,8 @@ def _timers(st, ev, kind, data, actions, ctx):
         return _net_resume(st, ev)
     if kind == "timer.fired" and ev.get("entity") == restart.HOLD_TIMER:   # the turns hold ended: _pump types the queue
         return restart.hold_fired(st)
+    if kind == "timer.fired" and ev.get("entity") == cutturn.TIMER:   # the core has stood: the continuations that waited go
+        return cutturn.settled(st, ev["ts"])
     if kind == "timer.fired":
         return _timer(st, ev, data, actions)
     return NEXT
@@ -3368,15 +3369,15 @@ def _session_started(st, ev, data, actions, name, kind, ts, sess):
                     if cut.get("account") else CUT_WHY["set"]
                 why = {True: CUT_WHY["minihub_on"], False: CUT_WHY["minihub_off"]}.get(cut.get("minihub"), plain)
                 text = RESPAWN_CUT.format(why=why, bg="; ".join(bg))
-            else:   # after a stop with no clean shutdown (the machine or hubd crashed) nobody restarted the hub: the text says so
-                text = (CUT_CRASH if isinstance(cut, dict) and cut.get("crash") else CUT_TURN) \
-                    + (BG_CUT_TOO.format(bg="; ".join(bg)) if bg else "")
+            else:
+                text = cutturn.text(cut, bg)
             if limit and bg:   # the background was cut with the turn: one message, continue the turn and raise the needed background
                 text = LIMIT_CUT + BG_CUT_LIMIT.format(bg="; ".join(bg))
             # the continuation is in the cut turn's chain (core/chain.py): a reply to its message goes where it was asked
             again = {"root": sess["turn_root"]} if sess.get("turn_root") else {}
-            cut = new_message(st, f"m{ev['seq']}x3", name, text, ts, origin=forms.ORIGIN_CORE,
-                              cause=forms.LIMIT if limit and bg else forms.RESTART, **again)
+            cut = cutturn.waiting(st, sess, cut, bg, resumes) or new_message(
+                st, f"m{ev['seq']}x3", name, text, ts, origin=forms.ORIGIN_CORE,
+                cause=forms.LIMIT if limit and bg else forms.RESTART, **again, **cutturn.settling(cut))
             if isinstance(resumes, dict) and not limit:   # an assignment (its result is the reply) or an owner message (re)
                 cut.update(resumes)
             elif isinstance(own, dict) and not limit:   # the same matter it asked for
@@ -3579,7 +3580,7 @@ def _stopped_or_exited(st, data, kind, ts, sess, current):
         if current in ("busy", "dialog") or bg:
             # the turn or background work was cut with the process: after the launch, tell it to continue (02.10,
             # restart --now: a free session with an agent in the background stayed silent)
-            sess["cut_turn"] = {"ts": ts, "background": bg, **({"crash": True} if data.get("crash") else {})}
+            sess["cut_turn"] = cutturn.record(st, sess, data, ts, bg)
         _bg_gone(sess, sess.get("background") or {}, ts)
         sess["background"] = {}  # the process left, and so did its background commands and agents
         if current in chain.BUSY:   # the turn is cut: a continuation turn after the launch decides (a flag on the
@@ -4502,7 +4503,7 @@ def _rename(st, ev, data, actions):
         # a free live session is renamed by a restart under the new name (an agent cannot be put to sleep, and the
         # process has the name in its environment)
         if sess.get("pending") or sess.get("background") or \
-                any(m["session"] == old and m["state"] in ("queued", "typing") for m in st["messages"].values()):
+                any(m["session"] == old and m["state"] in ("queued", "typing") for m in cutturn.on_its_way(st["messages"].values())):
             raise Rejected(T("core.reducer.rename_busy",
                              "the session has a question, background or a queue — it is renamed once it is free"))
     elif sess["state"] in ("starting", "busy", "dialog", "held"):
@@ -6279,15 +6280,6 @@ RESTART_ASKED = T("core.msg.restart_asked",
                   "The hub was restarted on a request that you or your executor wrote to the hub about — with the same "
                   "conversation. Continue the work that waited for the restart right from where you stopped. Nothing to "
                   "continue — answer with one line «{nothing}».", nothing=NOTHING)
-CUT_TURN = T("core.msg.cut_turn",
-             "A hub restart cut off your turn or background work. Look at where you stopped: the last step and the result of "
-             "a background task or agent that may have come in the cut turn — and continue the work. Nothing to continue — "
-             "answer with one line «{nothing}».", nothing=NOTHING)
-CUT_CRASH = T("core.msg.cut_crash",
-              "The hub stopped without a clean shutdown (the machine or the hub process crashed) and that cut off your turn or "
-              "background work. Look at where you stopped: the last step and the result of a background task or agent that may "
-              "have come in the cut turn — and continue the work. Nothing to continue — answer with one line «{nothing}».",
-              nothing=NOTHING)
 
 
 ASK_DETACHED = T("core.msg.ask_detached",
@@ -8788,7 +8780,7 @@ def _pump(st, ev, actions, pumped=None):
     caller took it already."""
     ts = ev["ts"]
     active = {}  # queue and typing per session: one pass over messages per event, not per session (01.10)
-    for m in sessionrows.pending(st):
+    for m in cutturn.on_its_way(sessionrows.pending(st)):
         if m["state"] == "typing" and m.get("batch_of"):   # it rides in its carrier's input (_batch)
             carrier = st["messages"].get(m["batch_of"]) or {}
             if carrier.get("state") == "delivered":   # the input was read by a path other than a marked turn
@@ -9549,7 +9541,7 @@ def _fyi_now(st, ev, data, actions):
     for m in aside:   # given to a carrier that went back to the queue (its typing gave up): not on their way, go now
         if m.get("with") and (st["messages"].get(m["with"]) or {}).get("state") != "typing":
             m.pop("with")
-    queued = [m for m in st["messages"].values() if m["state"] == "queued" and m["session"] == sess["name"]
+    queued = [m for m in cutturn.on_its_way(st["messages"].values()) if m["state"] == "queued" and m["session"] == sess["name"]
               and not m.get("held")]
     if all(m.get("with") for m in aside) or any(m.get("fyi_now") for m in queued):
         return   # pressed again while they are on their way (typed with a carrier, or its note waits for the session)
@@ -10172,6 +10164,6 @@ def pending_timers(state, now=None):
                   + (schedule.pending(state) if "schedule" in state else [])
                   + [(s["net_cut"]["due"], NET_TIMER + n, 0) for n, s in state.get("sessions", {}).items()
                      if s.get("net_cut") and n not in _awaited(state)]
-                  + (restart.hold_timer(state) if "sessions" in state else [])
+                  + (restart.hold_timer(state) if "sessions" in state else []) + cutturn.timer(state)
                   + (criticflow.pending(state) if state.get("critics") else []),
                   key=lambda x: x[0])

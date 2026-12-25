@@ -62,6 +62,36 @@ attaches to each session's next message only what it has not seen yet; the page 
   `rm -r` and its kin on the hub's state or settings folder, on a folder above them, or on a whole folder of the state. It
   catches a slip in a plain command, not a script or an intent. Temporary files and a session's own folders are deleted as
   before. Works for running sessions right after the update
+- A core that crashes soon after every start no longer spends a turn of each interrupted session per crash. After every
+  start the core told the session "the hub stopped … and that cut off your turn"; the next crash cut the turn on that very
+  message, so the core said it again, hundreds of times in a bad night, and each one counted against the limits. Now a
+  session whose turn on this message was cut within 10 minutes is told again only once the core has run for 10 minutes,
+  one message however many crashes there were. The interrupted work is not lost, and what you write to the session goes at
+  once. A single restart or crash is as before. The message also no longer says "a hub restart" when the hub crashed right
+  after a start. Takes effect after `hub restart`
+- Installed plugins, skill sets, modules and plugin catalogs whose files are gone from the disk come back by themselves, for
+  example after the hub's folder was restored from a backup. At its start the hub puts back exactly the installed version,
+  from its own copy of the source or, without one, by a download in the background; versions, rights and settings stay as
+  they were. Only what is missing comes back: a file you changed in a plugin's folder stays, the hub's log names it. A
+  catalog without its copy is downloaded at once: it used to stay unreadable for up to a day. Takes effect after
+  `hub restart`
+- With "to another hub only on my word" on (`"bus": {"gate": "owner"}`, off by default): when you pressed "Send" and the
+  liaison retyped the text with a slip, its refusal now names your card and the first place where the two texts differ. It
+  used to say that there was no word of yours, and you were asked again. What goes out and what does not is unchanged.
+  Takes effect after `hub restart`
+- Settings → Secrets: a change you did not get to save no longer disappears without a word. When the PIN's time ran out
+  with a secret's window open, the window closed the same way as after "Save"; now the PIN form says that your
+  changes were not saved. And a page that updates itself waits while such a window has an unsaved tick ("into
+  commands"), as it already did for typed text. Needs `hub restart web` and a reload of the page
+- The hub's log says why a secret was not saved: a refused "Save" (400, 409) leaves a line with the reason's code and the
+  secret's name, without its value or note. Needs `hub restart web`
+- On a phone in Classic the schedule under a session's name ends with "…" instead of being cut mid-letter, and "Waiting for
+  you" (with the tasks over it, if there are any) no longer sticks to the line you are reading. Reload the page
+  — thanks: @kalimullin (PR #283)
+- A question card: if you typed your own answer, changed your mind and tapped a ready option, the option goes and the
+  leftover text in the field is cleared (before, the text went instead of the option); typing in the field takes the
+  picked option off, so what is shown is what is sent. Tapped by accident: take the pick off and your text is back in the
+  field; it also comes back when the answer was refused. Reload the page — thanks: @Scremliss (PR #282)
 
 ### For sessions
 - `hub show qN` also shows a card the core itself put up (a secret to another hub, a secret asked of the owner, "make the

@@ -494,7 +494,10 @@ a.card-ref { text-decoration: underline dotted 1px; text-underline-offset: 3px; 
      very narrow screen, with a big "Text size" or a long label the buttons drop under it, as before, rather than squeeze it out.
      Clean has its own rows; the hidden panel's head and its short row keep the rules above */
   html:not(.th-clean) .strip-row[data-k="wait"]:not(.strip-fold, .strip-fold + .strip-row) .k { display: none; }
-  html:not(.th-clean) .strip-row[data-k="wait"]:not(.strip-fold, .strip-fold + .strip-row) .t { flex: 1 1 5em; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; } }
+  html:not(.th-clean) .strip-row[data-k="wait"]:not(.strip-fold, .strip-fold + .strip-row) .t { flex: 1 1 5em; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  /* a feed scrolled up is cut at the dock's top edge: with the strip shown, the dock keeps its distance from that cut, or the line being
+     read and "Waiting for you" run together. On the box, not on the strip: the tasks and the plugins' blocks stand above it */
+  html:not(.th-clean) .dock-inner:has(> .strip-host > .strip) { padding-top: var(--space-2); } }
 
 /* the command popup when typing "/" (js/commands.js): above the box, like the "More" menu; up to 6 rows, then scrolling */
 .cmd-menu { position: absolute; inset-inline-start: var(--space-2); bottom: calc(100% + var(--space-1)); width: min(440px, calc(100% - 2 * var(--space-2)));

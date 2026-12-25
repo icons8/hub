@@ -21,7 +21,7 @@ import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
-from core import catalog, coretext, forms, journal, langdata, minihub, owner, parking, redact, reducer, restart, spool  # noqa: E402
+from core import catalog, coretext, cutturn, forms, journal, langdata, minihub, owner, parking, redact, reducer, restart, spool  # noqa: E402
 from core import machines  # noqa: E402
 from core.coretext import T  # noqa: E402
 from core.daemon import SLEPT_MIN  # noqa: E402
@@ -1287,7 +1287,7 @@ class Watcher:
         st = self.state
         for name, ts in list(self.cut.items()):
             sess = st["sessions"].get(name) or {}
-            idle = now - ts - reducer.paused(st, ts, now)   # a sleep and a dark wake are no waiting of the hub
+            idle = now - cutturn.silent_since(st, name, ts) - reducer.paused(st, ts, now)   # a sleep and a dark wake are no waiting of the hub
             if sess.get("state") == "idle" and idle >= STALL and ("stall", name, ts) not in self.told:
                 self.told[("stall", name, ts)] = now
                 self.emit(name, now, {"kind": "stalled", "reason": STALLED.format(minutes=int(idle) // 60),
@@ -1296,7 +1296,7 @@ class Watcher:
                 self.cut.pop(name, None)
         heads = {}   # the head of a session's queue: in print, otherwise the first in the queue (as _pump) — others wait their turn behind it
         for m in st["messages"].values():
-            if m["state"] == "typing" or m["state"] == "queued" and not m.get("handover"):
+            if m["state"] == "typing" or cutturn.typable(m):
                 cur = heads.get(m.get("session"))
                 key = (m["state"] != "typing", *reducer.queue_key(m))
                 if cur is None or key < cur[0]:
@@ -1311,7 +1311,7 @@ class Watcher:
             # (the end of it is in the future while the request may still run: no alarm until then)
             # (and from the end of the turns hold of a waiting whole-hub restart: core/restart.turns_held_until)
             held = None if restart.lets_through(st, m) else restart.turns_held_until(st, now)
-            since = max(m["created"], sess["since"], sess.get("mcp_init", -MCP_WAIT) + MCP_WAIT,
+            since = max(cutturn.queued_since(m), sess["since"], sess.get("mcp_init", -MCP_WAIT) + MCP_WAIT,
                         reducer.reconnect_end(st, sess, now), held or 0) if sess else now
             if sess and sess["state"] == "idle" and \
                     not (sess.get("compacting") and now - sess["compacting"] < COMMAND_CONFIRM_SECONDS) and \

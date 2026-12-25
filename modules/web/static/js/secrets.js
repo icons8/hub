@@ -55,8 +55,18 @@ function shut(tell = true) {
   clearTimeout(pinTimer);
   if (tell) chan?.postMessage("lock");
   if (info && info.pin === "open") info = { ...info, pin: "locked", items: [] };
-  if (win) { win.dirty = false; win.dlg.close(); } else draw();
+  if (win) closeLocked(); else draw();
   load(true);
+}
+
+// the window under the PIN's end closes as it does after "Save": what was changed in it and is not saved is said over the
+// PIN's form (the values typed go, as everything shown; no name: the lock hides those). A save on its way: its answer
+// says (submit)
+function closeLocked() {
+  pinSaid = win.dirty && !win.saving ? t("web.secrets.pin_not_saved") : "";
+  win.dirty = false;
+  win.locked = true;
+  win.dlg.close();
 }
 
 // a refusal of the PIN (403 code "pin"): this browser is closed — the tab shuts
@@ -99,11 +109,12 @@ async function load(force = false) {
   asked = Date.now();
   const was = info?.pin;
   info = await fetchInfo();
+  if (was !== "open" && info?.pin === "open") pinSaid = "";   // opened, maybe from another tab: what the lock's form said is over
   clockPin();
   if (was === "open" && info && info.pin !== "open") {   // the time ran out, or the PIN changed elsewhere
     gen += 1;
     forget();
-    if (win) { win.dirty = false; win.dlg.close(); }   // its close draws
+    if (win) closeLocked();   // its close draws
     else draw();
   } else draw();
   window.dispatchEvent(new Event("hub-secrets"));   // the count in the side column of Settings
@@ -328,7 +339,12 @@ function leave() {
   confirmDlg(t("web.secrets.discard_title"), t("web.secrets.discard_text"), t("web.secrets.discard_ok"), () => win?.dlg.close(), "");
 }
 
-function touched() { if (win) win.dirty = true; }
+// data-unsaved: an updated page waits with its reload (api.js unsaved) — a tick or a kind chosen is no text in a field
+function touched() {
+  if (!win) return;
+  win.dirty = true;
+  win.dlg.dataset.unsaved = "";
+}
 
 // the window's line under its buttons: an error, "Copied"; nothing else is redrawn — what was typed stays
 function say(text, bad) {
@@ -677,7 +693,16 @@ async function submit(form) {
   if (empty) return say(t("web.secrets.field_needs_value", { name: empty.label || empty.key }), true);
   const has = (key) => win.rows.some((r) => r.key === key && r.main && (r.hasValue || r.typed));
   if (body.login && !has("password")) return say(t("web.secrets.login_needs_password"), true);
+  const w = win;
+  w.saving = true;
   const r = await post("/api/secrets/save", body);
+  w.saving = false;
+  if (win !== w) {   // closed before the answer, by the lock or by the owner: it is said over the PIN's form or the list
+    if (r.error && (w.locked || pinGone(r) || info?.pin === "locked")) { pinSaid = t("web.secrets.pin_not_saved"); draw(); }
+    else if (r.error) { error = r.error; draw(); }
+    else if (!w.locked) { said = t("web.secrets.saved"); await load(true); }
+    return;
+  }
   if (pinGone(r)) return;
   if (r.error) {
     if (r.data?.key === "cli.secrets.changed_meanwhile") await takeIn();
@@ -873,6 +898,7 @@ function pinForm(kind) {
   if (text) {
     const p = el("p", "hint warn sec-pin-said", text);
     p.setAttribute("role", "alert");
+    if (text === t("web.secrets.pin_not_saved")) p.dataset.unsaved = "";   // an updated page does not reload it away
     form.append(p);
   }
   form.addEventListener("submit", async (e) => {

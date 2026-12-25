@@ -10,7 +10,7 @@ A pure function of the state and the time: no clock, no I/O, so a replay of the 
 
 import datetime
 
-from core import poolbusy
+from core import cutturn, poolbusy
 from core.zones import zone
 
 RESET_GRACE = 15   # seconds after the reset: the API and machine clocks differ slightly (as in modules/accounts)
@@ -47,8 +47,9 @@ def _rank(cut):
 
 
 def _ends_cut(m):
-    """A message on its way to its session: its turn ends the cut (handed to an executor: never typed to it, _pump)."""
-    return m["state"] in ("queued", "typing") and not m.get("handover")
+    """A message on its way to its session: its turn ends the cut (handed to an executor: never typed to it, _pump; one
+    that waits for the core to settle: later, core/cutturn.py)."""
+    return m["state"] in ("queued", "typing") and not m.get("handover") and not cutturn.waits(m)
 
 
 def due(st, now, step=STEP):

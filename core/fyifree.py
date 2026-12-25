@@ -19,7 +19,7 @@ The note is the "Send now" one (fyi_now: the readers — the board, delegations.
 treat it alike), with its own text (the owner did not press anything) and a mark fyi_free; the turn it starts counts
 as raised by the hub (forms.turn_cause: other). Once: the note is a message in the state, so while it is queued, typed
 or delivered the "FYI" rows carry its id (with) and no second note is made; a replay of the journal folds the same."""
-from core import forms, sessionrows
+from core import cutturn, forms, sessionrows
 from core.coretext import T
 
 KEY = "fyi_when_free"
@@ -62,7 +62,7 @@ def give(st, ev, new_message, pump, held):
     if not on(st):
         return
     aside, busy = set(), set()
-    for m in sessionrows.pending(st):
+    for m in cutturn.on_its_way(sessionrows.pending(st)):
         if m["state"] == "aside" and not m.get("with") and not forms.is_core(m):
             aside.add(m["session"])
         elif m["state"] in ("queued", "typing") and not m.get("handover"):

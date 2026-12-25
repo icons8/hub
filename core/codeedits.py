@@ -48,7 +48,7 @@ ZONES = (
                   "core/supportbundle.py", "core/hubexport.py", "bin/hub-part", "bin/hub-gateway", "bin/hub-conduit", "bin/hub-stats",
                   "bin/hub-bus-relay")),
     # ^ data that leaves the hub, sign-ins, the hub bus
-    ("update", ("tools/test.py", "modules/update/", "bin/hub-update", "core/codeedits.py", "core/codestore.py",
+    ("update", ("tools/test.py", "modules/update/", "bin/hub-update", "core/codeedits.py", "core/codestore.py", "core/storeheal.py",
                 "core/appcode.py", "core/appwatch.py", "core/shellnext.py", "core/envs.py", "core/appmove.py",
                 "core/testlock.py", "core/testsel.py", "core/testtmp.py", "core/ownsrc.py", "modules/testchrome/")),
     # ^ what checks the edits, and the working copy of the core they are made in (a hub from the one-line install)

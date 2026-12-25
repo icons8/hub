@@ -186,21 +186,7 @@ def act(web, handler, body, own=False):
     remote_values = path not in VALUES_VIA
     try:
         if what == "save":
-            password, login = body.get("password"), body.get("login")
-            fields = body.get("fields")
-            valued = isinstance(fields, list) and any(isinstance(f, dict) and "value" in f for f in fields)
-            if remote_values and (password is not None or login not in (None, "") or valued):
-                return refused(web, path)
-            if body.get("new") and isinstance(name, str) and name in vault.items(web.state_dir):
-                return 409, json.dumps({"error": web.t("web.secrets.exists", name=name)}, ensure_ascii=False)
-            rev = body.get("rev") if isinstance(body.get("rev"), str) else None
-            changed = vault.save(web.state_dir, name, password=password, login=login,
-                                 sites=body.get("sites"), commands=body.get("commands"), note=body.get("note"),
-                                 fields=fields, remove=body.get("remove"), renamed=body.get("renamed"),
-                                 labels=body.get("labels"), rev=rev)
-            if changed:
-                web.put("secret.saved", None, {"item": name, "changed": changed})
-            return 200, json.dumps({"ok": True, "changed": changed}, ensure_ascii=False)
+            return save(web, handler, body, name, path)
         if what == "add":
             if remote_values:   # `hub secret add` comes from this machine; a way in VALUES_VIA may add too, others not
                 return refused(web, path)
@@ -248,6 +234,37 @@ def act(web, handler, body, own=False):
     except OSError as e:   # the disk (full, rights): the reason's kind, never a value
         return 502, json.dumps({"error": web.t("cli.secrets.disk", error=type(e).__name__)}, ensure_ascii=False)
     return 404, json.dumps({"error": web.t("web.srv.no_action")}, ensure_ascii=False)
+
+
+def save(web, handler, body, name, path):
+    """"Save" of a secret's window: what the owner changed, over the version the window showed (`rev`). A refusal names
+    itself for the hub's log (modules/web/refusallog.py): the code and the secret's name, nothing else of the request."""
+    password, login = body.get("password"), body.get("login")
+    fields = body.get("fields")
+    valued = isinstance(fields, list) and any(isinstance(f, dict) and "value" in f for f in fields)
+    if path not in VALUES_VIA and (password is not None or login not in (None, "") or valued):
+        return refused(web, path)
+    if body.get("new") and isinstance(name, str) and name in vault.items(web.state_dir):
+        handler.refused_why = _why("web.secrets.exists", name)
+        return 409, json.dumps({"error": web.t("web.secrets.exists", name=name)}, ensure_ascii=False)
+    rev = body.get("rev") if isinstance(body.get("rev"), str) else None
+    try:
+        changed = vault.save(web.state_dir, name, password=password, login=login,
+                             sites=body.get("sites"), commands=body.get("commands"), note=body.get("note"),
+                             fields=fields, remove=body.get("remove"), renamed=body.get("renamed"),
+                             labels=body.get("labels"), rev=rev)
+    except vault.Error as e:
+        handler.refused_why = _why(e.key, None if body.get("new") else name)
+        raise
+    if changed:
+        web.put("secret.saved", None, {"item": name, "changed": changed})
+    return 200, json.dumps({"ok": True, "changed": changed}, ensure_ascii=False)
+
+
+def _why(key, name):
+    """The log's reason of a refused "Save". The name of a new secret is as typed, maybe a value put into the wrong field:
+    None, not written; nor one no secret can have."""
+    return f"why={key} secret={name if isinstance(name, str) and vault.NAME.fullmatch(name) else '?'}"
 
 
 def add(web, body, field=False):

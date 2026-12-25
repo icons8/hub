@@ -11,7 +11,7 @@ import time
 import types
 import unittest
 
-from core import board, coretext, daemon, delegations, executors, i18n, journal, owner, reducer, spool, views
+from core import board, coretext, cutturn, daemon, delegations, executors, i18n, journal, owner, reducer, spool, views
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OWNER = {"channel": "web", "owner": True}
@@ -41,7 +41,7 @@ class Catalog(unittest.TestCase):
     def test_the_session_gets_the_english_it_got_before(self):
         # the constants are still plain English strings: an eval reads them from the source, the session gets them
         from evals import prompts
-        for mod, name in ((reducer, "CUT_TURN"), (reducer, "CUT_CRASH"), (reducer, "LIMIT_RESET"), (reducer, "PROMISE_NUDGE"),
+        for mod, name in ((cutturn, "CUT_TURN"), (cutturn, "CUT_CRASH"), (reducer, "LIMIT_RESET"), (reducer, "PROMISE_NUDGE"),
                           (board, "HANDED_HEAD"), (owner, "MORE_HINT"), (executors, "UNMERGED")):
             with self.subTest(name=name):
                 with open(mod.__file__, encoding="utf-8") as f:

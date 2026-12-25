@@ -543,13 +543,14 @@ addEventListener("pagehide", () => {
 let loaded = null;
 // what a reload would lose: text in a textarea, text the owner typed into any other field (a card's field, a plugin's
 // input: marked by an input event, so a value set without one does not count) and files attached to a message and not
-// sent yet (the text of the message box is kept in localStorage, the files are not)
+// sent yet (the text of the message box is kept in localStorage, the files are not); what holds changes that are no text
+// (a window with a tick) or says that they were lost marks itself: data-unsaved
 const typed = new WeakSet();
 addEventListener("input", (e) => { if (e.target) typed.add(e.target); }, { capture: true, passive: true });
 function unsaved() {
-  if (Object.values(S.pending).some((l) => l?.length)) return true;
+  if (Object.values(S.pending).some((l) => l?.length) || document.querySelector("[data-unsaved]")) return true;
   for (const f of document.querySelectorAll("textarea, input, [contenteditable]:not([contenteditable=false])")) {
-    if (f.tagName === "TEXTAREA") { if (f.value.trim()) return true; }
+    if (f.tagName === "TEXTAREA") { if (f.value.trim() || f.dataset.held) return true; }
     else if (typed.has(f) && (f.tagName === "INPUT" ? /^(text|search|url|email|tel|password|number|)$/.test(f.type) && f.value.trim() : f.textContent.trim())) return true;
   }
   return false;

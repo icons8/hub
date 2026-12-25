@@ -591,10 +591,10 @@ def source_of(catalog_url, catalog_commit, entry):
     return {k: s[k] for k in ("url", "sha", "ref", "subdir") if k in s}
 
 
-def _have(repo, sha):
+def _have(repo, sha, timeout=60):
     if not os.path.isfile(os.path.join(repo, "HEAD")):
         return False
-    r = codestore.git(f"--git-dir={repo}", "rev-parse", "-q", "--verify", f"{sha}^{{commit}}")
+    r = codestore.git(f"--git-dir={repo}", "rev-parse", "-q", "--verify", f"{sha}^{{commit}}", timeout=timeout)
     return not r.returncode and r.stdout.strip() == sha
 
 

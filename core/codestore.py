@@ -151,6 +151,11 @@ def _pull(repo, url, *args, refspec, depth=True):
         raise RuntimeError(f"git: {said(r)}")
 
 
+def _whole(repo):
+    """git takes the folder for a repository (its own rule: HEAD, objects/, refs/)."""
+    return os.path.isfile(os.path.join(repo, "HEAD")) and all(os.path.isdir(os.path.join(repo, d)) for d in ("objects", "refs"))
+
+
 def fetch_into(repo, url, ref=None):
     """The source into the bare clone repo -> (commit, pinned) for ref: a branch moves (pinned False), a tag and a
     commit do not. Only the needed ref with one commit is fetched: the repo may hold other branches, and the whole
@@ -159,8 +164,8 @@ def fetch_into(repo, url, ref=None):
         raise RuntimeError("a git repository address is expected")
     if ref is not None and not (REF.fullmatch(str(ref)) and ".." not in str(ref)):
         raise RuntimeError(f"ref “{ref}”: a branch, a tag or a commit is expected")
-    if not os.path.isfile(os.path.join(repo, "HEAD")):
-        shutil.rmtree(repo, ignore_errors=True)   # an interrupted clone
+    if not _whole(repo):
+        shutil.rmtree(repo, ignore_errors=True)   # an interrupted clone, or one a backup brought back without folders
         os.makedirs(os.path.dirname(repo), exist_ok=True)
         r = git("init", "--bare", "-q", repo)
         if not r.returncode:   # origin with an all-branches rule — so an older hub can update this clone
@@ -212,7 +217,7 @@ def fetch_capped(repo, url, ref=None, cap=None):
     clone is deleted; an earlier one stays as it was (refs go back, what was downloaded goes away): it holds the commit
     in use, and a repeat of the same download would hit the limit again. The growth is counted, not the whole clone:
     objects of earlier commits accumulate in it with every update."""
-    had = cap and os.path.isfile(os.path.join(repo, "HEAD"))
+    had = cap and _whole(repo)
     before, refs = (_size(repo), _refs(repo)) if had else (0, {})
     out = fetch_into(repo, url, ref)
     if cap and _size(repo) - before > cap:
@@ -313,16 +318,30 @@ def _clear(path):
         platforms.current.rmtree(path)
 
 
-def _heal(folder, fresh, listing, planted):
+def _absent(folder, rel):
+    """The file is not there, and nothing of someone's own (a link, a file) stands in the place of its folders."""
+    here = folder
+    for part in rel.split("/")[:-1]:
+        here = os.path.join(here, part)
+        if not os.path.lexists(here):
+            return True
+        if os.path.islink(here) or not os.path.isdir(here):
+            return False
+    return not os.path.lexists(os.path.join(folder, *rel.split("/")))
+
+
+def _heal(folder, fresh, listing, planted, only_absent=False):
     """The commit folder exists but is changed: put the commit files back from the fresh unpacking `fresh` and remove
     the planted ones (planted), but leave everything else in the folder (plugin data). We do not delete the whole
     folder: two entries of the same commit live in one folder, and on Windows a folder held by a process would not be
-    fully deleted."""
+    fully deleted. only_absent — a changed file stays as it is, only one that is not there comes back."""
     for rel, (size, mtime, digest) in sorted(listing.items()):
         dst, src = os.path.join(folder, *rel.split("/")), os.path.join(fresh, *rel.split("/"))
         if _intact(dst, size, mtime, digest):
             if size != -1:   # the file's real time goes into the list: damage compares it and hashes only if it differs
                 listing[rel][1] = os.lstat(dst).st_mtime_ns
+            continue
+        if only_absent and not _absent(folder, rel):
             continue
         parts = rel.split("/")[:-1]
         for i in range(len(parts)):   # real folders along the path to the file, not planted links or files
@@ -334,10 +353,23 @@ def _heal(folder, fresh, listing, planted):
         if size == -1:
             os.symlink(digest, dst)
         else:
-            shutil.copy2(src, dst)
+            platforms.current.replace(src, dst)   # whole or not at all: a half-written file would pass for someone's edit (only_absent)
             listing[rel][1] = os.lstat(dst).st_mtime_ns
     for rel in planted:
         _clear(os.path.join(folder, *rel.split("/")))
+
+
+def listed(path):
+    """When the store last wrote the commit folder that path lies in (its list's time), None outside the store: a folder
+    put back at the same commit is another reading of its files."""
+    while os.path.dirname(path) != path:
+        if COMMIT.fullmatch(os.path.basename(path).split("~")[0]):
+            try:
+                return os.stat(path + LISTING).st_mtime_ns
+            except OSError:
+                return None
+        path = os.path.dirname(path)
+    return None
 
 
 def older(repo, a, b):
@@ -485,12 +517,8 @@ class Store:
     def damage(self, url, commit, part=None):
         """None — the commit folder is intact; otherwise what is wrong with it: not unpacked or files changed."""
         folder = self.commit_dir(url, commit, part)
-        try:
-            with open(self.listing_path(url, commit, part), encoding="utf-8") as f:
-                listing = json.load(f)["files"]
-        except (OSError, ValueError, KeyError, TypeError):
-            listing = None
-        if not isinstance(listing, dict) or not os.path.isdir(folder):
+        listing = self._listing(url, commit, part)
+        if listing is None or not os.path.isdir(folder):
             return i18n.t("core.codestore.not_downloaded", source=shown(url), commit=commit[:12], fix=self.fix)
         bad = [rel for rel, (size, mtime, digest) in sorted(listing.items())
                if not _intact(os.path.join(folder, *rel.split("/")), size, mtime, digest)]
@@ -502,6 +530,26 @@ class Store:
                               more=len(bad) - 3, fix=self.fix)
             return i18n.t("core.codestore.damaged", commit=commit[:12], files=", ".join(bad), fix=self.fix)
         return None
+
+    def wrong(self, url, commit, part=None):
+        """(gone, changed) for the start of the hub (core/storeheal): gone — the folder or its list is not there, or files
+        of the list are not; changed — names of files that are not as the commit has them (someone's edit)."""
+        folder = self.commit_dir(url, commit, part)
+        listing = self._listing(url, commit, part)
+        if listing is None or not os.path.isdir(folder):
+            return True, []
+        bad = [rel for rel, row in sorted(listing.items()) if not _intact(os.path.join(folder, *rel.split("/")), *row)]
+        gone = [rel for rel in bad if _absent(folder, rel)]
+        return bool(gone), [rel for rel in bad if rel not in gone]
+
+    def _listing(self, url, commit, part):
+        try:
+            with open(self.listing_path(url, commit, part), encoding="utf-8") as f:
+                listing = json.load(f)["files"]
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        good = isinstance(listing, dict) and all(isinstance(x, list) and len(x) == 3 for x in listing.values())
+        return listing if good else None
 
     def _check(self, url, commit, tree=None):
         """Limits before the archive: the number of files and their size, by the commit tree (git ls-tree), not by the
@@ -521,9 +569,10 @@ class Store:
         if self.limits.get("unpacked") and size > self.limits["unpacked"]:
             raise RuntimeError(f"commit {commit[:12]} is {size / MB:.1f} MB — more than {self.limits['unpacked'] / MB:g} MB")
 
-    def unpack(self, url, commit, part=None):
+    def unpack(self, url, commit, part=None, only_absent=False):
         """The commit folder from the bare clone (git archive into a file), if it is absent or changed; -> the path.
-        part (subdir, name) — only that folder, as <path>/<name> (commit_dir)."""
+        part (subdir, name) — only that folder, as <path>/<name> (commit_dir). only_absent — of a folder that is
+        there only the files that are not come back; what was changed or added in it stays."""
         folder = self.commit_dir(url, commit, part)
         if self.damage(url, commit, part) is None:
             return folder
@@ -550,10 +599,10 @@ class Store:
         finally:
             drop(archive)
         drop(self.listing_path(url, commit, part))
-        if self.strict and os.path.isdir(folder) and not os.path.islink(folder):
+        if (self.strict or only_absent) and os.path.isdir(folder) and not os.path.islink(folder):
             # a plugin writes into its folder (the process cwd) — a reinstall repairs the code, not erases its data
             try:
-                _heal(folder, tmp, listing, _extra(folder, listing))
+                _heal(folder, tmp, listing, [] if only_absent else _extra(folder, listing), only_absent)
             except OSError as e:   # the list is already gone: the next unpacking starts with a fresh check
                 raise RuntimeError(f"unpacking {commit[:12]}: {e}") from None
             finally:

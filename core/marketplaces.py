@@ -694,9 +694,9 @@ def _follow(state_dir, cfg_path, **hooks):
     return lines
 
 
-def due(cfg, now):
-    """Whether it is time for hub-up to update catalogs: no official one (and it was not removed) or someone's period
-    passed."""
+def due(cfg, now, state_dir=None):
+    """Whether it is time for hub-up to update catalogs: no official one (and it was not removed), someone's period
+    passed or, with state_dir, someone's clone is gone (lost)."""
     try:
         mps, gone = _catalogs(cfg), _section(cfg, "marketplaces_removed", list)
     except RuntimeError:
@@ -705,7 +705,21 @@ def due(cfg, now):
            for n, _, _ in builtins()):
         return True   # (the team's name while the old official waits for _retire: its own period brings the retry)
     period = refresh_of(cfg)
-    return any(_stale(m, now, period) for m in mps.values())
+    return any(_stale(m, now, period) or lost(state_dir, n, m, now, period) for n, m in mps.items())
+
+
+def lost(state_dir, name, m, now, period=REFRESH):
+    """The catalog's clone does not have the commit hub.json names (the state folder came from a backup): it is due at
+    once, however fresh the record — after a failed try, by the same period as any other."""
+    if not state_dir or not m.get("source") or not m.get("commit") or marketplace._bad_name(name):
+        return False
+    tried = m.get("tried")
+    if tried is not None and not _stale({"source": m["source"], "tried": tried}, now, period):
+        return False
+    try:   # hub-up asks this in its own loop: a git that hangs or does not start holds up neither it nor the others
+        return not marketplace._have(marketplace._repo(state_dir, name), m["commit"], timeout=5)
+    except RuntimeError:
+        return False
 
 
 def refresh_of(cfg):
@@ -857,7 +871,8 @@ def _update(state_dir, cfg_path, name, now, auto, unattended, hooks):
     if name is not None and name not in mps:
         raise RuntimeError(i18n.t("core.marketplaces.no_catalog", name=name))
     names = [name] if name is not None else sorted(mps)
-    for n in [x for x in names if _stale(mps[x], now, period)] if auto else names:
+    for n in [x for x in names if _stale(mps[x], now, period) or lost(state_dir, x, mps[x], now, period)] \
+            if auto else names:
         more, good = _refresh(state_dir, cfg_path, n, mps[n], now, unattended=unattended, **hooks)
         lines += more
         ok = ok and good
@@ -1185,8 +1200,8 @@ def search(state_dir, cfg_path, words):
 # --- hub-up -------------------------------------------------------------------------------------------------------------
 
 def kick(state_dir, proc, now=None):
-    """A hub-up turn: if catalogs are due — a separate process `hub marketplace update --auto` (network and git are not
-    in hub-up); if the previous one still runs — wait for it. -> the process or None. If hub.json is unreadable —
+    """A hub-up turn: if catalogs are due — a separate process `hub marketplace update --auto` (the network is not in
+    hub-up, of git only the look at a clone: lost); if the previous one still runs — wait for it. -> the process or None. If hub.json is unreadable —
     nothing."""
     if proc is not None and proc.poll() is None:
         return proc
@@ -1194,7 +1209,7 @@ def kick(state_dir, proc, now=None):
         cfg = catalog.read_settings(catalog.config_path(state_dir))
     except ValueError:
         return None
-    if not isinstance(cfg, dict) or not due(cfg, time.time() if now is None else now):
+    if not isinstance(cfg, dict) or not due(cfg, time.time() if now is None else now, state_dir):
         return None
     env = {k: v for k, v in os.environ.items() if k not in ("HUB_SESSION", "HUB_EXTENSION", "HUB_MODULE")}
     env["HUB_STATE_DIR"] = state_dir

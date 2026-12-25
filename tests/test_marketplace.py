@@ -564,7 +564,7 @@ class Store(unittest.TestCase):
         store, folder = self.plugin(head)
         with open(os.path.join(folder, "main.py"), "w") as f:
             f.write("evil")
-        with mock.patch("shutil.copy2", side_effect=PermissionError("busy")):
+        with mock.patch.object(codestore.platforms.current, "replace", side_effect=PermissionError("busy")):
             with self.assertRaises(RuntimeError):
                 store.unpack(self.src.bare, head)
         store.unpack(self.src.bare, head)

@@ -1,14 +1,15 @@
 """A line in the hub's log (the web server's stderr, logs/hub-up.log) for each refusal the page server gives a client:
-401, 403, 429 and 503 on any path (sign-in, access, not from the page, busy, starting), and any 4xx/5xx the page itself
-answers on a module's path (/api/mod/…, /mod/…/view/…); a module's own answers passed through are not refusals.
-Without it a refusal a phone got could not be found on the hub afterwards.
+401, 403, 429 and 503 on any path (sign-in, access, not from the page, busy, starting), any 4xx/5xx the page itself
+answers on a module's path (/api/mod/…, /mod/…/view/…), and any its handler gives a reason for (`refused_why`: "Save"
+of a secret, modules/web/secretsweb.py — the reason's code and the secret's name, never a value); a module's own answers
+passed through are not refusals. Without it a refusal a phone got could not be found on the hub afterwards.
 
-The line: local time, code, method, path without the query, Host, the connection's peer, "proxy" when it came through
-one (the peer is then the proxy's; a forwarded client address is not trusted and not logged). A public peer address is
-cut to its network (203.0.113.x): the log goes into the support file; loopback, private and tailnet addresses stay
-whole — they tell the owner's own devices apart. Bounded: the same code + path + Host + peer is written at most once per
-WINDOW (the next line of it counts the repeats in between), and at most BURST lines per WINDOW in all (a scan of many
-paths: the next line says how many were not shown).
+The line: local time, code, method, path without the query, the handler's reason, Host, the connection's peer, "proxy"
+when it came through one (the peer is then the proxy's; a forwarded client address is not trusted and not logged). A
+public peer address is cut to its network (203.0.113.x): the log goes into the support file; loopback, private and
+tailnet addresses stay whole — they tell the owner's own devices apart. Bounded: the same code + path + reason + Host +
+peer is written at most once per WINDOW (the next line of it counts the repeats in between), and at most BURST lines per
+WINDOW in all (a scan of many paths: the next line says how many were not shown).
 """
 import ipaddress
 import re
@@ -26,7 +27,7 @@ OWN = tuple(ipaddress.ip_network(n) for n in ((0x0A000000, 8), (0xAC100000, 12),
                                                (0xA9FE0000, 16), "fc00::/7", "fe80::/10"))
 
 
-def _clean(text, limit):
+def _clean(text, limit=100):
     """Printable, one line, at most `limit` characters: a header is the client's text."""
     text = "".join(c if c.isprintable() and c != " " else "?" for c in str(text or "-"))
     return text[:limit] + ("..." if len(text) > limit else "")
@@ -56,9 +57,9 @@ class Log:
         self.lines = []       # clocks of the lines within the window
         self.hidden = 0       # refusals not shown over BURST
 
-    def note(self, code, method, path, host, peer, proxy=False):
+    def note(self, code, method, path, host, peer, proxy=False, why=""):
         """Write one refusal unless the same one was written within the window. Returns the line, or None."""
-        path = _clean((path or "").partition("?")[0], 200)
+        path = " ".join((_clean((path or "").partition("?")[0], 200), *map(_clean, why.split())))   # with the reason
         host, peer, method = _clean(host, 100), _clean(_peer(peer), 60), _clean(method, 10)
         key = (code, path, host, peer)
         with self.lock:
@@ -104,17 +105,18 @@ def note(h, code, log=None):
         code = int(code)
     except (TypeError, ValueError):
         return None   # "-": not a status
+    why, h.refused_why = getattr(h, "refused_why", ""), ""   # one answer's: the connection serves the next request too
     command = getattr(h, "command", None)
     if not command:
         return None   # a request line that did not parse: its path is the previous request's on this connection
     try:
         path = h.path
-        if not refusal(code, path):
+        if not (refusal(code, path) or why and code >= 400):
             return None
         from modules.tailnet import access
         peer, headers = h.client_address[0], getattr(h, "headers", None) or {}
         return (log or LOG).note(code, command, path, headers.get("Host"), peer,
-                                 proxy=bool(headers) and access.via_proxy(peer, headers))
+                                 proxy=bool(headers) and access.via_proxy(peer, headers), why=why)
     except Exception as e:  # noqa: BLE001
         print(f"web: refusal not logged: {e!r}", file=sys.stderr, flush=True)
         return None

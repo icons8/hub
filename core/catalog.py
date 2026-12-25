@@ -332,7 +332,7 @@ def _risk(keywords):
 
 
 RUNS_SHOWN = 5   # lines of "what runs" a tool carries for the owner's card; the rest is a count
-_runs_cache = {}  # (folder, version, tree) -> what of the plugin runs code: the catalog is built every CATALOG_EVERY
+_runs_cache = {}  # (folder, version, tree, its list's time) -> what of the plugin runs code: the catalog is built every CATALOG_EVERY
 RUNS_TTL = 300    # a working copy (no commit pins its files) is read again after this many seconds
 
 
@@ -340,8 +340,9 @@ def _runs(path, name, entry, version=None, tree=None):
     """{"risk": ["code"], "runs": [...lines], "runs_more": N} for a plugin that runs code (core/plugrights.runs), {} for
     text only. By the plugin's files, not the author's words: a plugin that brings a hook, a server or a script is given
     to a session on the owner's word (owner 2026-11-17). Cached while the version or the folder tree is the same."""
-    from core import plugrights
-    key = (os.path.realpath(path), version, tree)
+    from core import codestore, plugrights
+    real = os.path.realpath(path)
+    key = (real, version, tree, codestore.listed(real))   # listed: put back at the same commit (core/storeheal)
     at, got = _runs_cache.get(key) or (0, None)
     if got is not None and not (version or tree) and time.monotonic() - at > RUNS_TTL:
         got = None   # a working copy changes without a commit: a hook added there is seen within RUNS_TTL

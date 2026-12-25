@@ -347,8 +347,8 @@ class Hub:
         return self.last_head() if self.stopped_head is None else self.stopped_head
 
     def unclean(self, head):
-        """The last journal event of the previous hubd (previous_head) is not a shutdown snapshot: it left without writing one."""
-        return bool(head.strip()) and b'"type":"core.snapshot"' not in head
+        """The previous hubd left without its stop snapshot (previous_head)."""
+        return startsnap.unclean(head)
 
     def down_since(self, head):
         """When the previous hubd last showed signs of life: the pulse (hubd.alive, every tick) or its last journal event
