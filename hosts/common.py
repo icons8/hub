@@ -53,6 +53,8 @@ def write_hook_settings(path, python=None, liaison=False, spec=False, critic=Fal
     if critic:   # a critic session (core/critic.py): its guard on every tool call — only reading is open. A hook past
         # its limit is skipped and the call goes on: on a busy computer 10 s let a critic into other conversations
         guard = platforms.current.hook_command(python, os.path.join(REPO, "hooks", "critic_guard.py"))
+        if "args" not in guard:   # a shell runs it: no Python any more, a killed or a broken guard refuses too
+            guard["command"] += " || exit 2"
         hooks["PreToolUse"].insert(0, {"matcher": "*", "hooks": [{**guard, "timeout": 600}]})
     if spec:
         guard = platforms.current.hook_command(python, os.path.join(REPO, "hooks", "spec_guard.py"))

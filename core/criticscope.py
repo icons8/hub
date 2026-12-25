@@ -292,12 +292,22 @@ def asked(tool, tool_input, cwd):
     pattern = tool_input.get({"Glob": "pattern", "Grep": "glob"}.get(tool, "")) or ""
     if not path or not _plain(path) or not _plain(pattern) or ".." in pattern or pattern.startswith("~"):
         return None
-    fixed = re.split(r"[*?\[{!]", pattern, maxsplit=1)[0]
+    if _elsewhere(path) or tool == "Glob" and _elsewhere(pattern):
+        return None
+    fixed = re.split(r"[*?\[{]", pattern, maxsplit=1)[0]   # not at a "!": to Claude Code it is a letter of a name
     fixed = fixed if fixed == pattern else os.path.dirname(fixed)
     if tool == "Grep":
         fixed = fixed.lstrip("/\\")   # its glob counts from its folder, with a leading slash too
     path = os.path.join(cwd or "", os.path.expanduser(path), fixed)   # a pattern may start in a link that leads outside
     return path if os.path.isabs(path) else None
+
+
+def _elsewhere(path, paths=os.path):
+    """A path Python and Claude Code take to different places: ~name (a user's home to one, a file's name to the other)
+    and, on Windows, one that starts at a root with no drive (/c/work is C:\\work to Claude Code)."""
+    if path.startswith("~"):
+        return path[1:2] not in ("", "/", paths.sep)
+    return paths.sep == "\\" and path[:1] in ("/", "\\") and not paths.splitdrive(path)[0]
 
 
 def _plain(text):

@@ -144,9 +144,12 @@ def _run(codex, roots, script, home):
            "--", "/bin/sh", "-c", f"{exports()}{script}"]
     env = {"PATH": os.environ.get("PATH") or SHORT_PATH, "HOME": os.path.expanduser("~"), "CODEX_HOME": home}
     current = platforms.current   # past the time the whole group is stopped: a shim's child too
-    done = current.run(cmd, TIMEOUT, capture_output=True, text=True, errors="replace", env=env, cwd=roots[0],
-                       stdin=subprocess.DEVNULL, **{**current.background(), **current.apart()})
-    return done.stdout, " ".join(done.stderr.split())[-SAID:]
+    with tempfile.TemporaryFile(dir=home) as out, tempfile.TemporaryFile(dir=home) as err:
+        # files, not pipes: a child that left the group and lives on would hold a pipe, and the core with it
+        current.run(cmd, TIMEOUT, stdout=out, stderr=err, env=env, cwd=roots[0], stdin=subprocess.DEVNULL,
+                    **{**current.background(), **current.apart()})
+        got, said = (f.seek(0) or f.read().decode("utf-8", "replace") for f in (out, err))
+    return got, " ".join(said.split())[-SAID:]
 
 
 def _put(folder, name, text):
@@ -198,7 +201,7 @@ def _try(codex, state_dir):
         roots, script = _script(*made)
         got, said = _run(codex, roots, script, made[0])
     except (OSError, subprocess.SubprocessError) as e:
-        return f"its sandbox could not be tried ({type(e).__name__}: {str(e)[-SAID:]})"
+        return f"its sandbox could not be tried ({type(e).__name__}: {str(e)[-SAID:]}){_shim(codex)}"
     finally:
         for folder in made:
             platforms.current.rmtree(folder)

@@ -5,6 +5,7 @@ played as in tests/test_critic.py; no model is called."""
 import tests  # noqa: F401 — ignore this machine's settings
 import inspect
 import json
+import ntpath
 import os
 import shlex
 import shutil
@@ -552,6 +553,32 @@ class Guard(Folders):
             hooks = [h for group in json.load(f)["hooks"]["PreToolUse"] for h in group["hooks"]]
         self.assertEqual([h["timeout"] >= 600 for h in hooks if "critic_guard" in json.dumps(h)], [True])
 
+    @unittest.skipIf(os.name == "nt", "no shell runs a hook there")
+    def test_a_guard_whose_python_is_gone_or_that_breaks_refuses(self):
+        from hosts import common
+        def code(python):
+            path = common.write_hook_settings(self.at("state/critic.json"), python=python, critic=True)
+            with open(path, encoding="utf-8") as f:
+                line = next(h["command"] for g in json.load(f)["hooks"]["PreToolUse"] for h in g["hooks"]
+                            if "critic_guard" in h["command"])
+            return subprocess.run(platforms.current.hook_shell(line), input="{}", capture_output=True, text=True,
+                                  timeout=60).returncode
+        broken = self.put("broken", "#!/bin/sh\nkill -9 $$\n")
+        os.chmod(broken, 0o755)
+        self.assertEqual([code(sys.executable), code(self.at("gone/python")), code(broken)], [0, 2, 2])
+
+    def test_a_path_that_claude_code_takes_elsewhere_is_refused(self):
+        """~name is a user's home to Python and a file's name to Claude Code; so is a "!" in a name; /c/… on Windows."""
+        from hooks import critic_guard
+        user = "~" + os.path.basename(os.path.expanduser("~"))
+        for tool, asked in (("Read", {"file_path": user + self.draft}), ("Grep", {"path": user}), ("Glob", {"path": user})):
+            self.assertIsNone(criticscope.asked(tool, {"pattern": "*", **asked}, self.own), tool)
+        self.symlink(self.at("work/tiles"), os.path.join(self.own, "out!"))
+        for pattern in ("out!/*", os.path.join(self.own, "out!", "*")):
+            self.assertIsNotNone(critic_guard.reason("Glob", {"pattern": pattern}, self.own, [self.own]), pattern)
+        self.assertEqual([p for p in ("/c/work", "\\work", "D:/work", "D:\\work", "work", "~", "~/work", "~\\work",
+                                      "\\\\host\\share\\a") if criticscope._elsewhere(p, ntpath)], ["/c/work", "\\work"])
+
     def test_a_guard_that_cannot_start_refuses(self):
         """Files changed under it by an update: only the exit code 2 stops the call, any other error lets it through."""
         alone = self.at("half/hooks/critic_guard.py")
@@ -719,6 +746,14 @@ class Try(Folders):
         with mock.patch.object(codex_critic, "TIMEOUT", 0.5):
             why = self.why(self.codex("hung", f"(sleep 30; echo late > {self.at('late')}) & wait"))   # its child holds the output
         self.assertIn("could not be tried (TimeoutExpired", why)
+        self.assertIn("HUB_CODEX_BIN", why)   # a manager that waits for the network, say
+        self.assertFalse(os.path.exists(self.at("late")))   # not waited for
+
+    def test_a_child_that_left_the_group_does_not_hold_the_core(self):
+        away = self.put("away.py", f"import os, time\nos.setsid()\nopen({self.at('left')!r}, 'w').close()\n"
+                                   f"time.sleep(20)\nopen({self.at('late')!r}, 'w').close()\n")
+        with mock.patch.object(codex_critic, "TIMEOUT", 3):
+            self.why(self.codex("daemon", f'"{sys.executable}" "{away}" & wait'))
         self.assertFalse(os.path.exists(self.at("late")))   # not waited for
 
     def test_an_unusable_temporary_folder_is_a_reason_not_an_error(self):
