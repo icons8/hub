@@ -482,6 +482,35 @@ class Guard(Folders):
                           ("Grep", {"pattern": "x", "glob": "/src/*.py"})):
             self.assertEqual(self.call(tool, **inp), "allow", (tool, inp))
 
+    def test_a_way_up_after_a_link_is_judged_as_claude_code_goes_it(self):
+        """Claude Code takes `..` out of the text first and never enters the link; the system goes through the link and up
+        from its other end. An installed pnpm project has such links. Either way has to stay in the list."""
+        self.put("home/.ssh/id", "x")
+        store = self.put("work/maps/.pnpm/foo@1.0.0/node_modules/foo/index.js", "x")
+        self.put("work/maps/src/a.py", "x")
+        os.makedirs(self.at("work/maps/node_modules"))
+        self.symlink("../.pnpm/foo@1.0.0/node_modules/foo", self.at("work/maps/node_modules/foo"))
+        self.symlink("foo", self.at("work/maps/node_modules/bar"))   # a link to a link
+        up = "/../../../../"
+        for name in ("node_modules/foo", "node_modules/bar", "./node_modules//foo/.", "src/../node_modules/foo"):
+            for start in ("", self.own + "/"):
+                closed = start + name + up + "home/.ssh"
+                for tool, inp in (("Grep", {"pattern": "x", "path": closed}), ("Glob", {"pattern": "*", "path": closed}),
+                                  ("Grep", {"pattern": "x", "path": start + name + up + "home", "glob": ".ssh/*"}),
+                                  ("Glob", {"pattern": ".ssh/*", "path": start + name + up + "home"}),
+                                  ("Glob", {"pattern": closed + "/*"}), ("Read", {"file_path": closed + "/id"})):
+                    self.assertEqual(self.call(tool, **inp), "deny", (tool, inp))
+        out = os.path.relpath(self.link, self.own)   # the other way round: only the system's way leads outside
+        self.assertEqual(self.call("Grep", pattern="x", path=out + "/../ev"), "deny")
+        for start in ("", self.own + "/"):
+            for tool, inp in (("Read", {"file_path": start + "src/../spec.md"}), ("Grep", {"pattern": "x", "path": start + "src/.."}),
+                              ("Read", {"file_path": start + "node_modules/bar/index.js"}),
+                              ("Grep", {"pattern": "x", "path": start + "node_modules/foo"}),
+                              ("Glob", {"pattern": "*.js", "path": start + "node_modules/foo"}),
+                              ("Glob", {"pattern": start + "node_modules/foo/*.js"})):
+                self.assertEqual(self.call(tool, **inp), "allow", (tool, inp))
+        self.assertEqual(self.call("Read", file_path=store), "allow")
+
     # what a program may cut off the ends of a path: all JavaScript's trim() does, all Python's strip() does, and what
     # neither does but nobody sees
     TRIMMED = "\t\n\v\f\r \xa0\u1680\u2000\u200a\u2028\u2029\u202f\u205f\u3000\ufeff" "\x1c\x1f\x85" "\u200b\u2060\xad\x7f\0"

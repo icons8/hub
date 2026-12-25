@@ -280,9 +280,11 @@ def own_output(session, transcript):
 
 
 def opens(path, roots):
-    """allowed, for a path as a tool names it: Claude Code opens it with its letters composed (NFC), so where the system
-    tells the two spellings apart both have to be open."""
-    return all(allowed(p, roots) for p in {path, unicodedata.normalize("NFC", path)})
+    """allowed, for a path as a tool names it. Claude Code takes `..` out of the text before it follows a link, the system
+    goes up from where the link leads; and it opens the name with its letters composed (NFC), which some systems tell
+    apart. Every reading has to be open."""
+    ways = {path, os.path.normpath(path)}
+    return all(allowed(p, roots) for p in ways | {unicodedata.normalize("NFC", p) for p in ways})
 
 
 def asked(tool, tool_input, cwd):
