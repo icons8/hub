@@ -6,6 +6,10 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-25
+- macOS: a program anywhere on the computer whose argument is not UTF-8 (a file name in an old encoding) no longer stops the
+  sessions' browser: its part read the list of processes, ended on such an argument and started again until the program was
+  gone. `hub shot` and `hub video` failed on it too, and so did the check of the Cloudflare tunnel's program. Needs
+  `hub restart` — thanks: @visualpharm
 - A plugin whose code did not come while the hub was restarting now starts by itself in older browsers too (seen in Chrome
   148 and 153) when it uses files of the page: it stayed out until the page was reloaded. Needs `hub restart web` and a
   reload of the page — thanks: @visualpharm

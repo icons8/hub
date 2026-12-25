@@ -125,7 +125,7 @@ def _runs(pid, binary):
             with open(f"/proc/{pid}/cmdline", "rb") as f:
                 return binary in [x.decode(errors="replace") for x in f.read().split(b"\0")[:2]]
         command = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True,
-                                 timeout=10).stdout
+                                 errors="replace", timeout=10).stdout
     except (OSError, subprocess.SubprocessError):
         return False
     return binary in command   # the path is inside this hub's state folder: no other program has it

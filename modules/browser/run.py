@@ -64,7 +64,8 @@ def kill_pid(pid):
 def listed():
     """The machine's processes as (pid, command line), every user's; None when they cannot be listed (no ps)."""
     try:
-        out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=10).stdout
+        # any program of the machine may carry an argument that is not UTF-8 (a Latin-1 file name): it must not end the part
+        out = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, errors="replace", timeout=10).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     got = []
