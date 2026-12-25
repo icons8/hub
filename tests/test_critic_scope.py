@@ -652,10 +652,24 @@ class Codex(Folders):
             self.assertEqual({p for p in opened if p.startswith(self.at(root))}, {script, native})
 
 
+TRY_SECONDS = codex_critic.TIMEOUT
+
+
+def patient(test):
+    """What the try tells is checked here, not how fast this computer is: under a full run a process starts for seconds."""
+    p = mock.patch.object(codex_critic, "TIMEOUT", 60)
+    p.start()
+    test.addCleanup(p.stop)
+
+
 @unittest.skipIf(os.name == "nt", "shell stand-ins; on Windows a critic does not start on Codex at all")
 class Try(Folders):
     """The live try: what it tells apart, on stand-ins for codex."""
     SKIP = 'while [ "$1" != -- ]; do shift; done; shift; '
+
+    def setUp(self):
+        super().setUp()
+        patient(self)
 
     def codex(self, name, body, by="/bin/sh"):
         path = self.put(name, f"#!{by}\n{body}\n")
@@ -701,7 +715,7 @@ class Try(Folders):
 
     def test_a_codex_that_hangs_holds_the_core_for_seconds(self):
         """The try stands in the core's tick."""
-        self.assertLessEqual(codex_critic.TIMEOUT, 10)
+        self.assertLessEqual(TRY_SECONDS, 10)
         with mock.patch.object(codex_critic, "TIMEOUT", 0.5):
             why = self.why(self.codex("hung", f"(sleep 30; echo late > {self.at('late')}) & wait"))   # its child holds the output
         self.assertIn("could not be tried (TimeoutExpired", why)
@@ -740,6 +754,7 @@ class RealCodex(Repo):
 
     def setUp(self):
         super().setUp()
+        patient(self)
         self.codex = [real_codex()]
         got, said = self.sandbox({"critic": {"filesystem": {":root": "read"}, "network": {"enabled": False}}}, "echo RUNS")
         if "RUNS" not in got:
