@@ -25,7 +25,7 @@ decision about trust — only in showing and in finding a contact by a person's 
 import re
 import unicodedata
 
-from core import busfilesfold, busgate, bussecret, coretext, forms, langdata
+from core import busfilesfold, busgate, bussecret, bustext, coretext, forms, langdata
 from core.bustext import own_words, verbatim as _verbatim   # the liaison's words as text (moved from here; own_words is read here)
 from core.coretext import T
 
@@ -2237,7 +2237,7 @@ def _send_request(st, ev, data, actions):
                                                                       for k in answers or [basis]) else {}),
                        **({"root": root, **({"via_schedule": True} if sched else {})} if root else {}),
                        **({"in_owner_turn": True} if mine else {}),
-                       **grant,
+                       **grant, **_words_of(st, name, text, [basis, *answers], files_basis),
                        **({"answers": answers} if answers else {}),
                        **({"files": busfilesfold.to_out(files)} if files else {}),
                        **({"files_basis": files_basis} if files_basis else {})}
@@ -2904,16 +2904,37 @@ def _clock(st, item, now):
     return item.get("since") or (_asked_since(st, item) if item.get("asked") else None) or item.get("ts") or now
 
 
+def _words_of(st, name, text, answers, files_basis):
+    """The open requests to this hub that hold the text of a message, word for word, and are not the ones it answers:
+    {"words_of": {mN: its place in the request (bustext.place)}}, {} — none. In a turn on the words of several sessions
+    the core cannot tell whose request the liaison's words answer (_asker_in), and such a request stays open. Kept on
+    the message, as the state drops its text once it is delivered; not a request whose files the message leaves out."""
+    msgs, found = st.get("messages") or {}, {}
+    for k, req in _bus(st)["requests"].items():
+        msg = msgs.get(k)
+        if msg and req.get("contact") == name and req.get("outcome") is None and k not in answers \
+                and (not msg.get("bus_files") or files_basis == k) and (at := bustext.place(text, coretext.said(msg))):
+            found[k] = at
+    return {"words_of": found} if found else {}
+
+
+def _words_went(bus, mid):
+    """Most of this request's words went to its hub (_words_of), with messages that were not refused."""
+    return bustext.most([o["words_of"][mid] for o in bus["out"].values() if mid in (o.get("words_of") or ())
+                         and o.get("status") in ("signed", "handed", "delivered")])
+
+
 def _stale(st, ev, data):
     """An incoming item or a session's request without an outcome for 30 minutes: the mark, and once — a note to the
-    request's source (the owner's notice for an item is written by the daemon, without the other hub's words)."""
+    request's source (the owner's notice for an item is written by the daemon, without the other hub's words). No note
+    about a request whose words went all the same: "not handled" would be false."""
     bus = _bus(st)
     key = data.get("item")
     item = bus["inbox"].get(key or "") or bus["requests"].get(key or "")
     if item is None or item.get("outcome") is not None or item.get("stale"):
         return T("core.busstate.nothing_to_mark", "nothing to mark")
     item["stale"] = ev["ts"]
-    if key in bus["requests"]:
+    if key in bus["requests"] and not _words_went(bus, key):
         _say(st, ev, item.get("session"), T("core.busstate.stale_request", "The liaison has not handled your request "
                                                                            "{id} (contact {contact}) in 30 minutes. It "
                                                                            "waits for it; if urgent, tell the owner in "

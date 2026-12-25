@@ -1,5 +1,6 @@
 """The words the liaison sends, read as text (moved out of core/busstate.py, which re-exports them): the core's marks it
-copied from its prompt (own_words), and whether a text stands in another, word for word (verbatim, stands). stdlib only."""
+copied from its prompt (own_words), whether a text stands in another, word for word (verbatim, stands), and how much of
+it (place, most). stdlib only."""
 import re
 
 # the core's own marks the liaison reads in its prompt: the label of a message (reducer.MARKER: [hub:mN], [hub:mN from
@@ -52,4 +53,22 @@ def _paired(inside, opening, closing):
 
 def stands(text, said):
     """text stands in said with no letter, digit or _ right before or after it: whole words, never a piece of one."""
-    return re.search(r"(?<!\w)" + re.escape(text) + r"(?!\w)", said) is not None
+    return _find(text, said) is not None
+
+
+def _find(text, said):
+    return re.search(r"(?<!\w)" + re.escape(text) + r"(?!\w)", said)
+
+
+def place(text, said):
+    """Where a text stands in said (stands), spaces and line breaks aside: [its start, its end, the length of said];
+    None — it does not stand there."""
+    text, said = (" ".join((x or "").split()) for x in (text, said))
+    found = _find(text, said) if text else None
+    return [*found.span(), len(said)] if found else None
+
+
+def most(places):
+    """Do these places of one text (place) hold more than a half of it together? What overlaps counts once."""
+    held = {i for start, end, _ in places for i in range(start, end)}
+    return bool(places) and 2 * len(held) > places[0][2]
