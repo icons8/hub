@@ -2447,8 +2447,7 @@ def _refused(st, ev, oid, code, data=None):
                         basis=NOT_SENT_BASIS.format(id=o["basis"]) if o.get("basis") else ""),
         *((" ", REFUSED_HINT[code]) if code in REFUSED_HINT else ()),
         *((OWNER_ANSWERED.format(words=" ".join(str(words).split())[:300]),) if words else ()))
-    if whose(o):
-        _say(st, ev, whose(o), text, "s")
+    _tell_askers(st, ev, o, text)
     if code != "bus_off" and not o.get("direct"):   # the core sent it without the liaison: the session alone is told
         _say(st, ev, liaison.NAME if liaison.NAME in st["sessions"] else None, text, "l")
     return _last(bus, data or {}, code)
@@ -2476,8 +2475,7 @@ def _delivered(st, ev, data):
         if o.get("press"):   # the owner's own words: the page shows the refusal under them, no session is told
             return None
         _say(st, ev, liaison.NAME if liaison.NAME in st["sessions"] else None, text, "l")
-        if whose(o):
-            _say(st, ev, whose(o), text, "s")
+        _tell_askers(st, ev, o, text)
         return None
     o.update(status="delivered", done=ev["ts"])
     o.pop("envelope", None)
@@ -2512,8 +2510,7 @@ def _expired(st, ev, data):
     if o.get("press"):
         return None
     _say(st, ev, liaison.NAME if liaison.NAME in st["sessions"] else None, text, "l")
-    if whose(o):
-        _say(st, ev, whose(o), text, "s")
+    _tell_askers(st, ev, o, text)
     return None
 
 
@@ -2918,10 +2915,22 @@ def _words_of(st, name, text, answers, files_basis):
     return {"words_of": found} if found else {}
 
 
-def _words_went(bus, mid):
-    """Most of this request's words went to its hub (_words_of), with messages that were not refused."""
+def _words_went(bus, mid, lost=None):
+    """Most of this request's words went to its hub (_words_of), with messages that were not refused; lost — a message
+    counted all the same: did they go before it was refused?"""
     return bustext.most([o["words_of"][mid] for o in bus["out"].values() if mid in (o.get("words_of") or ())
-                         and o.get("status") in ("signed", "handed", "delivered")])
+                         and (o is lost or o.get("status") in ("signed", "handed", "delivered"))])
+
+
+def _tell_askers(st, ev, o, text):
+    """An outgoing message did not go or did not arrive: the session it is for hears it (whose), and so does one whose
+    request it held the words of (_words_of), once the 30 minutes are over: _stale said nothing about that request, or
+    said that it waits, and does not look at it again. Before them the reminder itself will come."""
+    bus = _bus(st)
+    late = [r["session"] for k in o.get("words_of") or () if o.get("signed") and (r := bus["requests"].get(k)) and r.get("stale")
+            and r.get("outcome") is None and _words_went(bus, k, o) and not _words_went(bus, k)]
+    for n, name in enumerate(dict.fromkeys([whose(o), *late])):
+        _say(st, ev, name, text, f"s{n or ''}")
 
 
 def _stale(st, ev, data):

@@ -179,6 +179,62 @@ class StillUnhandled(Stand, unittest.TestCase):
         self.assertEqual(self.reminded(), [m])
 
 
+class LostAfterTheHalfHour(Stand, unittest.TestCase):
+    """Nothing is said at the half hour about a letter on its way; if it is lost later, its session hears that: the message
+    names no session (busstate.whose), and the request is not looked at again."""
+    def waiting(self, **extra):
+        WordsWent.two(self, **extra)
+        oid = self.sends(fate="signed")
+        self.assertEqual(self.reminded(), [])
+        return oid
+
+    def told(self, oid, name="maps"):
+        return [m["text"] for m in self.st["messages"].values() if m["session"] == name and f"({oid})" in m["text"]
+                or m["session"] == name and f"refused {oid}:" in m["text"]]
+
+    def fate(self, oid, status, code=None):
+        self.ok("core.bus_delivered", src="core", of=f"id-{oid}", hub=self.st["bus"]["contacts"][CONTACT]["fp"],
+                status=status, code=code)
+
+    def test_the_other_hub_refused_it(self):
+        oid = self.waiting()
+        self.fate(oid, "refused", "muted")
+        self.assertEqual(len(self.told(oid)), 1)
+        self.assertEqual(self.told(oid, "api"), [])   # nothing of its request was in that letter
+
+    def test_its_term_is_over(self):
+        oid = self.waiting()
+        self.ok("core.bus_expired", src="core", out=oid)
+        self.assertEqual(len(self.told(oid)), 1)
+        self.assertEqual(self.told(oid, "api"), [])
+
+    def test_it_arrived(self):
+        oid = self.waiting()
+        self.fate(oid, "ok")
+        self.assertEqual(self.told(oid), [])
+
+    def test_the_words_went_in_another_letter_too(self):
+        oid = self.waiting()
+        self.sends()
+        self.fate(oid, "refused", "muted")
+        self.assertEqual(self.told(oid), [])
+
+    def test_before_the_half_hour_only_the_reminder_comes(self):
+        m, _ = WordsWent.two(self)
+        oid = self.sends(fate="remote")
+        self.assertEqual(self.told(oid), [])
+        self.assertEqual(self.reminded(), [m])
+
+    def test_the_session_the_letter_is_for_hears_it_once(self):
+        m = self.request()
+        self.turn(m)
+        oid = self.sends(fate="signed")               # the turn is on its words alone: the core knows whose they are
+        self.assertEqual(self.st["bus"]["out"][oid]["answers"], [m])
+        self.reminded()
+        self.fate(oid, "refused", "muted")
+        self.assertEqual(len(self.told(oid)), 1)
+
+
 class Place(unittest.TestCase):
     def test_where_a_text_stands_in_another(self):
         self.assertEqual(bustext.place("b  c", "a b\nc d"), [2, 5, 7])

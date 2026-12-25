@@ -10,8 +10,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   when the liaison sent the words of one session in a turn that was also on another session's: the core could not tell
   whose request they answer. Now, half an hour after the request, the core looks whether more than half of its text went
   to that hub, word for word, and then says nothing. A letter that was refused, went to another hub, or went only in a
-  small part is reminded of as before. Takes effect after `hub restart` for letters sent from then on
-  — thanks: @eniwito
+  small part is reminded of as before; a letter lost later on its way (refused by the hub, or not taken in 7 days) is
+  told to the session then. Takes effect after `hub restart` for letters sent from then on
+  — thanks: @eniwito (PR #285)
 - A plugin whose code did not come while the hub was restarting now starts by itself in older browsers too (seen in Chrome
   148 and 153) when it uses files of the page: it stayed out until the page was reloaded. Needs `hub restart web` and a
   reload of the page — thanks: @visualpharm
