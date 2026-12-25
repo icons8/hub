@@ -5,6 +5,11 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-25
+- The session list on a hub with hundreds of sessions is put together with less work: under whom an executor stands is
+  worked out once per redraw, not again for every row and group. The list looks the same. Reload the page, no restart
+  needed — thanks: @visualpharm
+
 ## 2026-12-24
 - "Files": a file named as a Windows device ("nul") in a project's folder no longer breaks the links of the whole page
 - ChatGPT's voice recognition can go through your proxy: in a build that offers ChatGPT as the voice, if the service is

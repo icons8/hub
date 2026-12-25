@@ -68,6 +68,23 @@ class PageMemory(PageInChrome):
             self.ev("session.said", name, text=f"{name} answer {i}\n\n" + "a line of the answer\n\n" * 6)
             self.ev("turn.result", name, text=f"{name} answer {i}")
 
+    def test_a_redraw_goes_over_the_executors_once_not_once_per_row(self):
+        rows = 60
+        for i in range(rows):
+            for n, extra in ((f"lead-{i}", {}), (f"exec-{i}", {"executor": True, "raised_by": f"lead-{i}", "about": "a task"})):
+                self.ev("session.requested", n, session_id=f"s-{n}", cwd="/w", **extra)
+                self.ev("session.started", n, session_id=f"s-{n}")
+        # how many sessions the callbacks of a redraw are given; by rows it was over rows * executors
+        count = ("import('/static/js/state.js').then((m) => { let n = 0; const was = {}; for (const k of ['filter', 'some', 'find']) {"
+                 " const o = was[k] = Array.prototype[k]; Array.prototype[k] = function (f, ...r) { return this.length > 9 && this[0]?.session_id"
+                 " ? o.call(this, (...a) => { n++; return f(...a); }, ...r) : o.call(this, f, ...r); }; }"
+                 " try { m.render(); } finally { Object.assign(Array.prototype, was); } window.__visits = n; }), 1")
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": f"document.querySelectorAll('#list li').length >= {rows}"},
+                        {"eval": count}, {"until": "window.__visits > 0"}, {"eval": "window.__visits"},
+                        {"eval": "[...document.querySelectorAll('#list .has-forks')].length"})
+        self.assertEqual(got[5]["eval"], rows)   # every executor stands under its own lead
+        self.assertLess(got[4]["eval"], rows * rows)
+
     def test_a_tab_in_the_background_draws_nothing_until_it_is_seen(self):
         self.chat("a", 2)
         count = ("(window.__made = 0, window.__mo = new MutationObserver((l) => { for (const m of l) window.__made += m.addedNodes.length; }),"

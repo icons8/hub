@@ -993,7 +993,7 @@
   "modules/web/static/js/feed.js": [1149, 0],
   "modules/web/static/js/hubs.js": [1239, 0],
   "modules/web/static/js/main.js": [1394, 0],
-  "modules/web/static/js/sidebar.js": [984, 0],
+  "modules/web/static/js/sidebar.js": [973, 0],
   "platforms/windows.py": [1077, 162],
   "relay/server.py": [1513, 126]
  }
