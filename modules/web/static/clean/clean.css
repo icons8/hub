@@ -3112,6 +3112,7 @@ html.th-clean .sp-cnt { color: var(--c-t3); margin-inline-start: 4px; }
 html.th-clean .sp-a { text-decoration-color: var(--c-line-strong); color: inherit; }
 html.th-clean .set-page .app-setup .su-item { max-width: none; margin-bottom: 8px; border: 0; border-radius: 12px; background: var(--c-alert-tint); box-shadow: none; }
 html.th-clean .set-page .sp-gh .btn.small { margin-inline-start: auto; font-weight: 500; }
+html.th-clean .set-page .sp-gh .bus-invite-acts > .btn.small { margin: 0; }   /* «Linked hubs»: the two stand together (hubs.css) */
 html.th-clean :is(:where(.set-page) .sp-row, .sp-row-more, .sp-fold-body) { border-bottom-color: var(--c-line-soft); }
 html.th-clean :where(.set-page) .sp-row { min-height: calc(56px * var(--c-rel)); padding: 12px 0; gap: 16px; }
 html.th-clean .sp-lb { font-weight: 500; color: var(--c-t1); }
