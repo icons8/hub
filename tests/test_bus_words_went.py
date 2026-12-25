@@ -213,11 +213,15 @@ class LostAfterTheHalfHour(Stand, unittest.TestCase):
         self.fate(oid, "ok")
         self.assertEqual(self.told(oid), [])
 
-    def test_the_words_went_in_another_letter_too(self):
-        oid = self.waiting()
-        self.sends()
+    def test_the_smaller_of_two_letters_is_lost(self):
+        """The larger one arrived and is most of the request: the lost part is told all the same."""
+        larger, smaller = WORDS.split("\n\n")[::-1]
+        WordsWent.two(self, text=WORDS)
+        self.sends(larger)
+        oid = self.sends(smaller, fate="signed")
+        self.assertEqual(self.reminded(), [])
         self.fate(oid, "refused", "muted")
-        self.assertEqual(self.told(oid), [])
+        self.assertEqual(len(self.told(oid)), 1)
 
     def test_before_the_half_hour_only_the_reminder_comes(self):
         m, _ = WordsWent.two(self)

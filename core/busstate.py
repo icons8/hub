@@ -2928,7 +2928,7 @@ def _tell_askers(st, ev, o, text):
     said that it waits, and does not look at it again. Before them the reminder itself will come."""
     bus = _bus(st)
     late = [r["session"] for k in o.get("words_of") or () if o.get("signed") and (r := bus["requests"].get(k)) and r.get("stale")
-            and r.get("outcome") is None and _words_went(bus, k, o) and not _words_went(bus, k)]
+            and r.get("outcome") is None and _words_went(bus, k, o)]
     for n, name in enumerate(dict.fromkeys([whose(o), *late])):
         _say(st, ev, name, text, f"s{n or ''}")
 
