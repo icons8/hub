@@ -679,7 +679,7 @@ class Codex(Folders):
             self.assertEqual({p for p in opened if p.startswith(self.at(root))}, {script, native})
 
 
-TRY_SECONDS = codex_critic.TIMEOUT
+TRY_SECONDS = getattr(codex_critic, "TIMEOUT", None)   # None — the code before the list
 
 
 def patient(test):
