@@ -23,7 +23,7 @@ import threading
 import time
 
 import platforms
-from core import catalog, perms, profiles
+from core import catalog, nestedclaude, perms, profiles
 from platforms import runwrap
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -157,12 +157,14 @@ class Runner:
     def command_env(self, run, st):
         """As a session job's pre-check of the schedule has it (modules/scheduler/clock.Clock.env), on behalf of the
         run's session; without the session's tree mark, so the session's end does not take it. st is the core state: with
-        the account gateway on, the run's `claude -p` goes through it (core/profiles.job_env)."""
+        the account gateway on, the run's `claude -p` goes through it (core/profiles.job_env); `claude` is the one the
+        session runs, with its set (core/nestedclaude.job)."""
         env = {**self.platform.owner_env(dict(self.env)), **catalog.user_env(), "HUB_STATE_DIR": self.state_dir,
                "PATH": os.path.join(REPO, "bin") + os.pathsep + self.env.get("PATH", ""),
                "HUB_SESSION": run["session"], "HUB_RUN": run["id"]}
         for k in (platforms.TREE_ENV, "HUB_SCHEDULE_JOB", "HUB_EXTENSION", "HUB_MODULE"):
             env.pop(k, None)
+        env = nestedclaude.job(env, self.state_dir, st, run["session"])
         return profiles.job_env(env, self.state_dir, st)
 
     def argv_of(self, run, env):

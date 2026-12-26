@@ -81,6 +81,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   sessions' browser: its part read the list of processes, ended on such an argument and started again until the program was
   gone. `hub shot` and `hub video` failed on it too, and so did the check of the Cloudflare tunnel's program. Needs
   `hub restart` — thanks: @visualpharm (PR #288)
+- A command run by `hub run`, and a schedule job, use the same `claude` as the session that started them: its version, plugins
+  and MCP servers. Before, they took the one a terminal finds, which may be another version, where "opus" or "sonnet" is
+  another model. A schedule job of yours uses the hub's Claude Code; with your own one chosen for the hub, nothing
+  changes. Needs `hub restart`
 
 ### For sessions
 - `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
@@ -88,6 +92,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   the hub's own data (its journal, say): say in your draft, in your own words, what matters from it, never a key or a
   private message. The output of a `hub run` (its `out.log`) and a file of `hub shot` or `hub video` are open when
   named, their folders are not.
+- `claude` in a `hub run`, in the command of your schedule job and in its pre-check is the one your session runs, with
+  your session's plugins and MCP servers; a call with its own settings (`--setting-sources`, `--strict-mcp-config`) or
+  a full path goes as written. The version is gone from the disk before a long run ends — the hub's current one runs,
+  and stderr says so.
 
 ## 2026-12-25
 - A plugin whose code did not come while the hub was restarting now starts by itself in older browsers too (seen in Chrome

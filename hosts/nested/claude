@@ -6,7 +6,6 @@ use `hub tools request`. A call that set its own settings and MCP (eval runs) an
 `--version`) go through as is."""
 import json
 import os
-import shutil
 import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -62,10 +61,18 @@ def without_shims(path):
 
 
 def real():
-    for found in (os.environ.get("HUB_REAL_CLAUDE"), shutil.which("claude", path=without_shims(os.environ.get("PATH", "")))):
-        if found and not shim(found):
-            return found
-    sys.exit("claude: the real claude is not found (HUB_REAL_CLAUDE)")
+    """The claude the core named (HUB_REAL_CLAUDE); gone from the disk (a long `hub run` while the hub went on to later
+    versions) or none named — the hub's own of now, then PATH's (core/realclaude), and a line about the change."""
+    given = os.environ.get("HUB_REAL_CLAUDE")
+    if given and os.path.isfile(given) and not shim(given):
+        return given
+    from core import realclaude
+    found = realclaude.find()
+    if not os.path.isfile(found) or shim(found):
+        sys.exit("claude: the real claude is not found (HUB_REAL_CLAUDE)")
+    if given and not shim(given):
+        print(f"claude: {given} is gone, {found} runs instead", file=sys.stderr, flush=True)
+    return found
 
 
 def environment(env):

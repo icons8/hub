@@ -15,6 +15,11 @@ def _wrapper(path):
         return False
 
 
+def past_wrappers(path):
+    """PATH without the folders of a wrapper (this hub's, another copy's)."""
+    return os.pathsep.join(d for d in path.split(os.pathsep) if d and not _wrapper(os.path.join(d, "claude")))
+
+
 def find():
     """The one the core gave the session (HUB_REAL_CLAUDE: a call from a session runs that session's claude), else the
     release's own copy (core/ownclaude: a call outside a session takes what the core takes), else PATH past the
@@ -36,9 +41,7 @@ def find():
     if own:
         ownclaude.switches()
         return own
-    path = os.pathsep.join(d for d in os.environ.get("PATH", "").split(os.pathsep)
-                           if d and not _wrapper(os.path.join(d, "claude")))
-    found = shutil.which("claude", path=path)
+    found = shutil.which("claude", path=past_wrappers(os.environ.get("PATH", "")))
     if found:
         return found
     import platforms   # the OS's own name of the command (claude.exe on Windows)

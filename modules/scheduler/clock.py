@@ -16,7 +16,7 @@ import uuid
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
 import platforms  # noqa: E402
-from core import catalog, lock, perms, profiles, redact, schedran, schedule, spool  # noqa: E402
+from core import catalog, lock, nestedclaude, perms, profiles, redact, schedran, schedule, spool  # noqa: E402
 from core.daemon import ALIVE, default_state_dir  # noqa: E402
 from core.tail import Tail  # noqa: E402
 
@@ -148,7 +148,8 @@ class Clock:
             return 1   # a pre-check is running: its result (the session is woken by it) and timeout — not in half a minute
         return max(1, min(MAX_SLEEP, (soonest or now + MAX_SLEEP) - now))
 
-    def env(self, job):
+    def env(self, job, session=None):
+        """The environment of the job's command; session — of its pre-check, on behalf of that session."""
         os.makedirs(self.logs, exist_ok=True)
         # user_env (login, network and the names of hub.json `user_env`) as the sessions have it: a command or a check
         # of the schedule is the same work and called the owner's tools without their credentials
@@ -166,6 +167,10 @@ class Clock:
             env["HUB_MODULE"] = name[4:]
         elif kind == "plugin":
             env["HUB_EXTENSION"] = name[4:] if name.startswith("ext:") else name
+        if session:
+            env["HUB_SESSION"] = session
+        # `claude` in it is the one the session it speaks as runs, with its set; nobody's session — the hub's
+        env = nestedclaude.job(env, self.state_dir, self.tail.reader.state, env.get("HUB_SESSION"))
         # on the account gateway like a session (core/profiles.job_env): its `claude -p` would otherwise go to the machine's login
         return profiles.job_env(env, self.state_dir, self.tail.reader.state)
 
@@ -176,7 +181,7 @@ class Clock:
 
     def check(self, job, slot, now, st):
         """A session job's pre-check: on behalf of that session and in its folder (`hub` commands in it work as from the session)."""
-        env = {**self.env(job), "HUB_SESSION": job["session"]}
+        env = self.env(job, job["session"])
         cwd = (st["sessions"].get(job["session"]) or {}).get("cwd") or ""
         # its own file per launch: a check that survived a clock restart does not write into the output of a new one
         out = os.path.join(self.logs, f"{job['id']}.{uuid.uuid4().hex[:8]}.check")

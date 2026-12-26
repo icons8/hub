@@ -22,7 +22,7 @@ import time
 
 import platforms
 from core import backbone as _backbone
-from core import execprofile, forms, journal, lessons, ownclaude, profcap
+from core import execprofile, forms, journal, lessons, nestedclaude, ownclaude, profcap
 from core import catalog, coretext, criticscope, kit, parking, perms, redact
 from core.catalog import MCP_TIMEOUT, user_env
 from core.coretext import T
@@ -1348,19 +1348,7 @@ class StreamHost(Trees):
         """`claude` from inside a session: with its set, not the owner's personal MCP (hosts/nested/claude; 2026-10-05: a nested
         `claude -p` read Teams through a personal ms365, bypassing the hub's grants): the wrapper first in PATH, the set as a file; deny is
         the mini-hub's denials (core/minihub.deny), for the nested one too."""
-        own = [x for i, f in enumerate(flags[:-1]) if f in ("--plugin-dir", "--mcp-config") for x in (f, flags[i + 1])]
-        d = os.path.join(self.state_dir, "sessions", name)
-        os.makedirs(d, exist_ok=True)
-        path = os.path.join(d, "nested-flags.json")
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(own, f)
-        # the hub itself may live in a session (eval runs): the wrapper out of PATH, the real claude past it
-        base = NESTED_SHIM["without_shims"](env.get("PATH", ""))
-        real = shutil.which(self.claude[0], path=base) or self.claude[0]
-        shim_dir, shim_env = platforms.current.nested(os.path.join(NESTED, "claude"), self.state_dir)
-        return {**shim_env, "PATH": shim_dir + os.pathsep + base, "HUB_NESTED_FLAGS": path,
-                "HUB_REAL_CLAUDE": os.path.abspath(real) if os.sep in real else real,
-                **({"HUB_NESTED_DENY": json.dumps(list(deny), ensure_ascii=False)} if deny else {})}
+        return nestedclaude.session(self.state_dir, name, self.claude[0], env, flags, deny)
 
     def compact_limit_of(self, name, main=None):
         """A Codex session's named, group or shared limit, unless compact_idle.mid_turn is false."""

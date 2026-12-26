@@ -26,7 +26,7 @@ ZONES = (
     ("guards", ("hooks/", "hosts/common.py", "hosts/nested/", "hosts/codex_rules.py",
                 "hosts/codex_sandbox.py", "hosts/codex_liaison.py", "core/guards.py", "core/admit.py", "core/tools.py", "core/clispeaker.py", "core/perms.py",
                 "core/redact.py", "core/plugrights.py", "core/marketplace.py", "core/marketplaces.py", "core/mpinstall.py",
-                "core/pgpsig.py", "core/fetch.py", "core/wheels.py", "core/claudeinstall.py", "core/ownclaude.py", "core/codexinstall.py", "core/realclaude.py", "core/enginesource.py","core/configwatch.py",
+                "core/pgpsig.py", "core/fetch.py", "core/wheels.py", "core/claudeinstall.py", "core/ownclaude.py", "core/codexinstall.py", "core/realclaude.py", "core/nestedclaude.py", "core/enginesource.py","core/configwatch.py",
                 "core/specmode.py", "core/hubrun.py", "core/runjobs.py", "core/deputies.py", "core/deputyroute.py", "core/spoken.py",
                 # a critic reads only, and only what it was given: its tools, its refusal of hub commands, its list
                 "core/critic.py", "core/criticflow.py", "core/criticscope.py", "hosts/codex_critic.py",
