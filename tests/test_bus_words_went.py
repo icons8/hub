@@ -7,7 +7,7 @@ read. The words themselves tell it: most of the request's text went to its hub w
 import tests  # noqa: F401 — do not see the machine's settings
 import unittest
 
-from core import busstate, bustext, liaison
+from core import busstate, bustext, liaison, queuebatch
 from tests import test_bus_text_from_without_to as base
 
 CONTACT, OTHER = base.CONTACT, base.OTHER
@@ -237,6 +237,53 @@ class LostAfterTheHalfHour(Stand, unittest.TestCase):
         self.reminded()
         self.fate(oid, "refused", "muted")
         self.assertEqual(len(self.told(oid)), 1)
+
+
+class BesideTheNeighbours(Stand, unittest.TestCase):
+    """The rule beside the gate's reasons (hub bus decline mN --why "the owner: …") and the hub's queue in one batch."""
+    MARK = {**base.Stand.MARK, queuebatch.MARK: 1}
+
+    def told(self, name="maps"):
+        return [m["text"] for m in self.st["messages"].values() if m["session"] == name]
+
+    def test_a_request_closed_with_the_owners_words_is_not_called_unhandled(self):
+        m, other = self.request(), self.request("Is the route service up?", "api")
+        self.turn(self.approved(m, other))
+        self.ok("bus.decline_requested", inbox=m, why="the owner: check the prices first", **base.L)
+        oid = self.sends(fate="signed")   # what goes after that is not this request's any more
+        self.assertNotIn("words_of", self.st["bus"]["out"][oid])
+        self.assertEqual(self.reminded(), [])
+        self.assertEqual(self.reminded("api"), [other])
+        self.assertEqual(len([t for t in self.told() if "check the prices first" in t]), 1)
+
+    def test_a_request_still_in_the_liaisons_queue(self):
+        """Three requests came at once: the liaison reads one at a time, the words of a waiting one count as well."""
+        first, m, other = self.request("Is the route service up?", "api"), self.request(), self.request("Thanks!", "hub")
+        self.assertFalse([k for k in (first, m, other) if self.st["messages"][k].get("batch")])
+        self.turn(first)
+        self.sends()
+        self.assertEqual(self.reminded(), [])
+        self.assertEqual(self.reminded("hub"), [other])
+
+    def test_the_hubs_requests_written_in_a_turn_on_a_batch(self):
+        """The hub takes two letters in one input and writes two requests: each is judged by its own words."""
+        self.ok("turn.started", "hub", src="hook", marker=None, also=[])
+        letters = []
+        for name in ("maps", "api"):
+            self.ok("message.received", to="hub", text=f"{name}: done", **{**base.S, "sender": name})
+            letters.append(self.mid())
+        self.ok("turn.result", "hub", src="host", text="done", subtype="success", is_error=False)
+        self.ok("turn.stopped", "hub", src="hook")
+        self.assertEqual(self.st["messages"][letters[0]].get("batch"), letters[1:])
+        self.ok("turn.started", "hub", src="hook", marker=letters[0], also=letters[1:])
+        self.request(sender="hub")
+        other = self.request("Is the route service up?", "hub")
+        self.turn(self.request("Thanks!", "api"))
+        oid = self.sends(fate="signed")
+        self.assertEqual(self.reminded("hub"), [other])
+        self.ok("core.bus_delivered", src="core", of=f"id-{oid}", hub=self.st["bus"]["contacts"][CONTACT]["fp"],
+                status="refused", code="muted")
+        self.assertEqual(len([t for t in self.told("hub") if oid in t]), 1)   # lost later: told, once
 
 
 class Place(unittest.TestCase):
