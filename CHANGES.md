@@ -58,6 +58,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   queue folded, and leaves by itself when the time is up. `hub send` and `hub show <session>` say the same, and the
   setting "“For your information” goes to a free session by itself" names this exception. How messages are delivered has
   not changed. Needs `hub restart web`, then reload the page
+- Another hub's invitation has a button of its own: Settings → External hubs, "Accept an invitation" next to "Invite a
+  hub". Each button opens only its own block, and what you typed stays when the block is folded. Before, on a hub that
+  already had a linked hub, the field for an invitation was hidden under "Invite a hub". Reload the page, no restart
+  needed — thanks: @kalimullin (PR #287)
 
 ### For sessions
 - `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
