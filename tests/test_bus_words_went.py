@@ -123,6 +123,47 @@ class SentAgain(Stand, unittest.TestCase):
         self.sends()
         self.assertEqual(self.reminded(), [])
 
+    def test_in_two_letters(self):
+        WordsWent.two(self)
+        self.sends(fate="remote")
+        for part in WORDS.split("\n\n"):
+            self.sends(part)
+        self.assertEqual(self.reminded(), [])
+
+    def test_without_the_notes_around_it(self):
+        WordsWent.two(self)
+        self.sends(REQUEST, fate="remote")
+        self.sends()
+        self.assertEqual(self.reminded(), [])
+
+
+class ByReference(Stand, unittest.TestCase):
+    def by_reference(self, mid, **extra):
+        self.ok("bus.send_requested", contact=CONTACT, text_from=mid, **extra, **base.L)
+        oid = f"o{self.seq}"
+        self.ok("core.bus_out", src="core", out=oid, id=f"id-{oid}", kind="message", envelope="x", exp=10 ** 9)
+        return oid
+
+    def test_a_request_written_twice_by_one_session(self):
+        m, again = self.request(WORDS), self.request(WORDS)
+        self.turn(m, again)
+        self.by_reference(again)
+        self.assertEqual(self.reminded(), [])
+
+    def test_the_owner_dictated_the_same_words(self):
+        self.request(WORDS)
+        said = self.owner_says(f"Tell them: {WORDS}")
+        self.turn(said)
+        self.by_reference(said, text=WORDS)
+        self.assertEqual(self.reminded(), [])
+
+    def test_the_same_words_of_another_session(self):
+        m, twin = self.request(WORDS), self.request(WORDS, "api")
+        self.turn(m, twin)
+        oid = self.by_reference(m)
+        self.assertNotIn("words_of", self.st["bus"]["out"][oid])
+        self.assertEqual(self.reminded("api"), [twin])
+
 
 class StillUnhandled(Stand, unittest.TestCase):
     def two(self, **extra):
@@ -188,15 +229,6 @@ class StillUnhandled(Stand, unittest.TestCase):
         self.sends(larger)
         self.sends(smaller, fate="remote")
         self.assertEqual(self.reminded(), [m])
-
-    def test_the_same_words_of_another_session_went_by_reference(self):
-        m, twin = self.request(WORDS), self.request(WORDS, "api")
-        self.turn(m, twin)
-        self.ok("bus.send_requested", contact=CONTACT, text_from=m, **base.L)
-        oid = f"o{self.seq}"
-        self.assertNotIn("words_of", self.st["bus"]["out"][oid])
-        self.ok("core.bus_out", src="core", out=oid, id=f"id-{oid}", kind="message", envelope="x", exp=10 ** 9)
-        self.assertEqual(self.reminded("api"), [twin])
 
     def test_the_same_words_of_another_session_went_in_the_liaisons_words(self):
         m = self.request(WORDS)

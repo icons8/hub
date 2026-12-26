@@ -2906,15 +2906,14 @@ def _words_of(st, name, text, answers, files_basis):
     {"words_of": {mN: its place in the request (bustext.place)}}, {} — none. In a turn on the words of several sessions
     the core cannot tell whose request the liaison's words answer (_asker_in), and such a request stays open. Kept on
     the message, as the state drops its text once it is delivered; not a request whose files the message leaves out.
-    {} too for a text that stands in a request it answers: the words are that one's, not another's with the same text."""
-    msgs, found = st.get("messages") or {}, {}
-    for k, req in _bus(st)["requests"].items():
-        msg = msgs.get(k)
-        if msg and req.get("contact") == name and req.get("outcome") is None and k not in answers \
-                and (not msg.get("bus_files") or files_basis == k) and (at := bustext.place(text, coretext.said(msg))):
-            found[k] = at
-    return {"words_of": found} if found and not any(bustext.place(text, coretext.said(msgs[k]))
-                                                    for k in answers if k in msgs) else {}
+    A text that stands in a request it answers is its session's: not the words of another session with the same text."""
+    msgs, reqs = st.get("messages") or {}, _bus(st)["requests"]
+    stands = bustext.places(text, {k: coretext.said(msgs[k]) for k, r in reqs.items() if k in msgs and
+                                   (k in answers or r.get("contact") == name and r.get("outcome") is None)})
+    whose_words = {reqs[k].get("session") for k in stands if k in answers}
+    found = {k: at for k, at in stands.items() if k not in answers and whose_words <= {reqs[k].get("session")}
+             and (not msgs[k].get("bus_files") or files_basis == k)}
+    return {"words_of": found} if found else {}
 
 
 def _tell_askers(st, ev, o, text):
