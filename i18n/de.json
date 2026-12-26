@@ -5787,7 +5787,7 @@
  "web.bus.name_saved": "Der Name des Hubs ist gespeichert",
  "web.bus.name_title": "Name dieses Hubs",
  "web.bus.name_unset": "Geben Sie diesem Hub einen Namen: Ohne Namen können Sie keine Einladung erstellen oder annehmen. Der Name unterscheidet ihn von anderen Hubs. Nicht „Firmen-Hub“ für alle, sondern etwa „Hub des Vertriebsteams“",
- "web.bus.need_invite": "Dieser Hub ist noch nicht mit dem Verbindungsserver verbunden. Bitten Sie jemanden, der schon verbunden ist, oder den Betreiber des Relays um eine Einladung und nehmen Sie sie unten im Feld „Einladung annehmen“ an",
+ "web.bus.need_invite": "Dieser Hub ist noch nicht mit dem Verbindungsserver verbunden. Bitten Sie jemanden, der schon verbunden ist, oder den Betreiber des Relays um eine Einladung und nehmen Sie sie mit der Schaltfläche „Einladung annehmen“ an",
  "web.bus.need_name": "Geben Sie diesem Hub zuerst einen Namen. Das Feld ist oben",
  "web.bus.new_word": "💬 Eine Nachricht vom Hub „{label}“",
  "web.bus.not_linked": "nicht verbunden",

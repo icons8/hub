@@ -29618,15 +29618,130 @@ class PageInChrome(test_web.WebTest):
                    "return Promise.resolve(new Response(JSON.stringify(ok ? {kind: 'invite', relay: 'https://relay.example.test', "
                    "needs: []} : {error: 'core words', code: 'not_a_link'}), {status: ok ? 200 : 409})); } return of(u, o); }; })()")
 
-    # «Invite a hub» (the invitation and the paste field) is folded behind the group's button while a hub is linked: a hand
-    # opens it first
-    OPEN_INVITE = ("const w = document.querySelector('.bus-invite-wrap'); "
-                   "if (w && w.hidden) document.querySelector('[data-focus-key=\"invite:toggle\"]').click(); ")
+    # the paste field is folded behind «Accept an invitation» while a hub is linked: a hand opens it first
+    OPEN_ACCEPT = ("const w = document.querySelector('.bus-accept'); "
+                   "if (w && !w.offsetParent) document.querySelector('[data-focus-key=\"invite:paste\"]').click(); ")
 
     @staticmethod
     def paste_text(text):
-        return {"eval": "(() => { " + PageInChrome.OPEN_INVITE + "const a = document.querySelector('.bus-paste'); a.focus(); a.value = %s; "
+        return {"eval": "(() => { " + PageInChrome.OPEN_ACCEPT + "const a = document.querySelector('.bus-paste'); a.focus(); a.value = %s; "
                         "a.dispatchEvent(new Event('input', {bubbles: true})); return true; })()" % json.dumps(text)}
+
+    # the two buttons of the heading «Linked hubs»: what each says, whether it says «expanded», and whether its block is seen
+    INVITE_STATE = ("[['link', '.bus-invite'], ['paste', '.bus-accept']].map(([p, css]) => { "
+                    "const b = document.querySelector(`[data-focus-key=\"invite:${p}\"]`); "
+                    "return [b?.textContent, b?.getAttribute('aria-expanded'), !!document.querySelector(css)?.offsetParent]; })")
+
+    @staticmethod
+    def press_invite(part):
+        return {"eval": "document.querySelector('[data-focus-key=\"invite:%s\"]')?.click(), 1" % part}
+
+    def test_each_button_of_the_linked_hubs_heading_opens_its_own_block(self):
+        # a colleague sent an invitation and there was nowhere to put it: the field sat under «Invite a hub». Now «Accept
+        # an invitation» stands beside it; one block is open at a time, the text typed in one stays while it is folded
+        init = self.bus_job_stand() + ";" + self.ACCEPT_STUB
+        self.ev("bus.name_requested", None, name="Render box", channel="cli", owner=True)
+        state = {"eval": self.INVITE_STATE}
+        focused = {"eval": "document.activeElement.className"}
+        got = self.rights_page(init, (
+            {"until": "!!document.querySelector('.bus-contact')", "ms": 8000}, state,
+            self.press_invite("paste"), state, focused,
+            {"eval": "(() => { const a = document.querySelector('.bus-paste'); a.value = 'half a line'; "
+                     "a.dispatchEvent(new Event('input', {bubbles: true})); return 1; })()"},
+            self.press_invite("link"), state,   # at once, before the preview of the typed text is drawn
+            {"until": "!!document.querySelector('.bus-accept .bus-preview')", "ms": 8000}, state,
+            self.press_invite("paste"), state,
+            {"eval": "document.querySelector('.bus-paste').value"},
+            self.press_invite("paste"), state))
+        closed = ["Invite a hub", "false", False], ["Accept an invitation", "false", False]
+        accept = ["Invite a hub", "false", False], ["Accept an invitation", "true", True]
+        invite = ["Invite a hub", "true", True], ["Accept an invitation", "false", False]
+        self.assertTrue(got[7]["until"], got)
+        self.assertEqual(got[8]["eval"], list(closed), got)
+        self.assertEqual(got[10]["eval"], list(accept), got)
+        self.assertEqual(got[11]["eval"], "bus-paste")      # «Accept an invitation» puts the keyboard into its field
+        self.assertEqual(got[14]["eval"], list(invite), got)
+        self.assertEqual(got[16]["eval"], list(invite), got)    # the preview that came after does not take the block back
+        self.assertEqual(got[18]["eval"], list(accept), got)
+        self.assertEqual(got[19]["eval"], "half a line")
+        self.assertEqual(got[21]["eval"], list(closed), got)
+
+    def test_a_block_of_the_linked_hubs_opens_by_itself_for_what_happens_in_it(self):
+        # the accepted invitation failed while «Invite a hub» was open: the refusal is not left in a folded block; the
+        # first hub of a relay has taken its invitation: the next step stands in «Invite a hub», so that one opens
+        init = self.bus_job_stand() + ";" + self.ACCEPT_STUB
+        self.ev("bus.name_requested", None, name="Render box", channel="cli", owner=True)
+        state = {"eval": self.INVITE_STATE}
+        under_way = self.bus_job(what="join", steps=[{"step": "join:run", "state": "run", "text": "Maps"}])
+        failed = self.bus_job({"code": "used", "text": "used"}, what="join", steps=[])
+        taken = dict(self.bus_job({"code": "ok", "url": "https://relay.example.test"}, what="join", steps=[]), n=2)
+        join = [self.paste_text("hub-link-1:abc"), {"until": "!!document.querySelector('.bus-preview .btn.primary')", "ms": 8000}]
+        press = lambda job: {"eval": "window.__job = %s, document.querySelector('.bus-preview .btn.primary').click(), 1"   # noqa: E731
+                                     % json.dumps(job)}
+        got = self.rights_page(init, (
+            {"until": "!!document.querySelector('.bus-contact')", "ms": 8000},
+            *join, press(under_way), {"until": "!!document.querySelector('.bus-accept .bus-steps, .bus-accept h4')", "ms": 5000},
+            self.press_invite("link"), state,
+            {"eval": "window.__job = %s, 1" % json.dumps(failed)},
+            {"until": "!!document.querySelector('.bus-accept')?.offsetParent", "ms": 5000}, state,
+            *join, press(taken),
+            {"until": "!!document.querySelector('.bus-invite .bus-banner')?.offsetParent", "ms": 5000}, state))
+        accept = ["Invite a hub", "false", False], ["Accept an invitation", "true", True]
+        invite = ["Invite a hub", "true", True], ["Accept an invitation", "false", False]
+        self.assertEqual(got[13]["eval"], list(invite), got)
+        self.assertTrue(got[15]["until"], got)
+        self.assertEqual(got[16]["eval"], list(accept), got)
+        self.assertTrue(got[20]["until"], got)
+        self.assertEqual(got[21]["eval"], list(invite), got)
+
+    def test_what_arrives_in_one_block_does_not_fold_the_one_the_owner_is_typing_in(self):
+        # the accepted invitation failed while the owner was in a field of «Invite a hub»: the refusal opens beside it, the
+        # field is not taken from under the keyboard; and an invitation that is ready leaves a pasted text in view
+        init = self.bus_job_stand() + ";" + self.ACCEPT_STUB
+        self.ev("bus.name_requested", None, name="Render box", channel="cli", owner=True)
+        state = {"eval": self.INVITE_STATE}
+        under_way = self.bus_job(what="join", steps=[{"step": "join:run", "state": "run", "text": "Maps"}])
+        failed = self.bus_job({"code": "used", "text": "used"}, what="join", steps=[])
+        got = self.rights_page(init, (
+            {"until": "!!document.querySelector('.bus-contact')", "ms": 8000},
+            self.paste_text("hub-link-1:abc"), {"until": "!!document.querySelector('.bus-preview .btn.primary')", "ms": 8000},
+            {"eval": "window.__job = %s, document.querySelector('.bus-preview .btn.primary').click(), 1" % json.dumps(under_way)},
+            {"until": "!!document.querySelector('.bus-accept .bus-steps, .bus-accept h4')", "ms": 5000},
+            self.press_invite("link"),
+            {"eval": "document.querySelector('.bus-invite .bus-ttl-pick').focus(), window.__job = %s, 1" % json.dumps(failed)},
+            {"until": "!!document.querySelector('.bus-accept')?.offsetParent", "ms": 5000}, state))
+        self.assertTrue(got[14]["until"], got)
+        self.assertEqual(got[15]["eval"], [["Invite a hub", "true", True], ["Accept an invitation", "true", True]], got)
+
+    def test_two_presses_waiting_for_a_busy_server_do_not_swap_the_blocks(self):
+        # the server reads its journal anew (503) and both presses go again by themselves: the block the owner opened
+        # last stays, and «Loading…» is there until both are answered
+        init = self.bus_job_stand() + ";" + self.ACCEPT_STUB
+        self.ev("bus.name_requested", None, name="Render box", channel="cli", owner=True)
+        watch = ("(() => { window.__seen = new Set(); const n = () => window.__seen.add([...document.querySelectorAll("
+                 "'[data-focus-key^=\"invite:\"]')].map((b) => b.getAttribute('aria-expanded')).join()); n(); "
+                 "new MutationObserver(n).observe(document.querySelector('.bus-tab'), {childList: true}); return 1; })()")
+        got = self.rights_page(init, (
+            {"until": "!!document.querySelector('.bus-contact')", "ms": 8000},
+            {"eval": "window.__start = {status: 503, body: {error: 'busy', busy: true}}, 1"},
+            self.press_invite("link"), {"eval": "document.querySelector('[data-part=link] .btn.primary').click(), 1"}, {"sleep": 300},
+            self.paste_text("hub-link-1:abc"), {"until": "!!document.querySelector('.bus-preview .btn.primary')", "ms": 8000},
+            {"eval": "document.querySelector('.bus-preview .btn.primary').click(), 1"}, {"sleep": 300},
+            {"eval": watch}, {"sleep": 5000}, {"eval": "[...window.__seen]"}))
+        self.assertTrue(got[13]["until"], got)
+        self.assertEqual(got[18]["eval"], ["false,true"], got)
+
+    def test_a_hub_with_no_links_shows_both_blocks_until_a_button_is_pressed(self):
+        self.ev("core.bus_enabled", None, fp="hb1-" + "a" * 26, sign_pub="QQ==", enc_pub="QQ==", lib="50", label="Mine")
+        self.ev("bus.name_requested", None, name="Render box", channel="cli", owner=True)
+        state = {"eval": self.INVITE_STATE}
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/settings/hubs"},
+                        {"until": "!!document.querySelector('.bus-accept')", "ms": 10000}, state,
+                        self.press_invite("link"), state, self.press_invite("link"), state)
+        both = ["Invite a hub", "true", True], ["Accept an invitation", "true", True]
+        self.assertEqual(got[3]["eval"], list(both), got)
+        self.assertEqual(got[5]["eval"], [["Invite a hub", "true", True], ["Accept an invitation", "false", False]], got)
+        self.assertEqual(got[7]["eval"], [["Invite a hub", "false", False], ["Accept an invitation", "false", False]], got)
 
     def test_the_accept_preview_has_room_between_its_blocks_in_classic_and_in_clean(self):
         # #769 change 7: the question touched the field, the next label touched the table (the block had no rule of its own)
@@ -29813,7 +29928,7 @@ class PageInChrome(test_web.WebTest):
                   "+ x.querySelector('p')?.textContent)")
         refuse = lambda body: {"eval": "window.__start = {status: 409, body: %s}, document.querySelector(%s).click(), 1"   # noqa: E731
                                        % (json.dumps(body), json.dumps(make))}
-        paste = ("(() => { " + self.OPEN_INVITE + "const a = document.querySelector('.bus-paste'); a.focus(); a.value = 'nothing of the kind here'; "
+        paste = ("(() => { " + self.OPEN_ACCEPT + "const a = document.querySelector('.bus-paste'); a.focus(); a.value = 'nothing of the kind here'; "
                  "a.dispatchEvent(new Event('input', {bubbles: true})); return true; })()")
         join = self.bus_job({"code": "used", "text": "the invitation is already used or revoked"}, what="join", steps=[])
         got = self.rights_page(init, (
@@ -33054,7 +33169,7 @@ class HubBus(PageInChrome):
 
     @staticmethod
     def paste(text):
-        return {"eval": "(() => { " + PageInChrome.OPEN_INVITE + "const a = document.querySelector('.bus-paste'); a.focus(); a.value = %s; "
+        return {"eval": "(() => { " + PageInChrome.OPEN_ACCEPT + "const a = document.querySelector('.bus-paste'); a.focus(); a.value = %s; "
                         "a.dispatchEvent(new Event('input', {bubbles: true})); return true; })()" % json.dumps(text)}
 
     @staticmethod
@@ -33409,25 +33524,33 @@ class HubBus(PageInChrome):
         self.assertEqual([x[0] for x in got[5]["eval"]], ["Invitation", "New contact"])
 
     def test_accept_an_invitation_is_its_own_card_beside_a_ready_invitation(self):
-        # #769 change 2: «Accept an invitation» is a card of its own, its field there at once (no button to open it) while
-        # a hub is linked and while an invitation is ready; the card of the invitation holds only its own buttons
+        # #769 change 2: «Accept an invitation» is a card of its own, its field there at once (one press on its button, no
+        # second one to open it) while a hub is linked and while an invitation is ready; the card of the invitation holds
+        # only its own buttons, and the invitation made is still there after a look at the other card
         a, b = self.stand("Hub A"), self.stand("Hub B")
         self.link_pair(a, b)
         shown = "[document.querySelector('.bus-invite-wrap').hidden, document.querySelector('.bus-accept .bus-paste').offsetParent !== null]"
+        accept, invite = "[data-focus-key='invite:paste']", "[data-focus-key='invite:link']"
         got = self.page(*self.open_tab(a), {"until": "!!document.querySelector('.bus-accept .bus-paste')", "ms": 10000},
-                        {"eval": shown},   # a hub is linked: both cards are folded behind the button of the group
-                        self.press("[data-focus-key='invite:toggle']"),
+                        {"eval": shown},   # a hub is linked: both cards are folded behind the buttons of the group
+                        self.press(accept),
                         {"eval": shown},   # opened: the field is there at once, nothing more to open
                         {"eval": "[...document.querySelectorAll('[data-part=link] .btn')].map((b) => b.textContent)"},
+                        self.press(invite),
                         self.press("[data-part=link] .btn.primary"),
                         {"until": "(document.querySelector('.bus-link') || {}).value", "ms": 60000},
                         {"eval": "[...document.querySelectorAll('[data-part=link] .btn')].map((b) => b.textContent)"},
-                        {"eval": "[...document.querySelectorAll('.bus-accept .btn')].length + '|' + !!document.querySelector('.bus-accept .bus-paste')"})
+                        self.press(accept),
+                        {"eval": "[...document.querySelectorAll('.bus-accept .btn')].length + '|' + "
+                                 "(document.querySelector('.bus-accept .bus-paste').offsetParent !== null)"},
+                        self.press(invite),
+                        {"eval": "document.querySelector('.bus-link').offsetParent !== null"})
         self.assertEqual(got[4]["eval"], [True, False])
         self.assertEqual(got[6]["eval"], [False, True])
         self.assertEqual(got[7]["eval"], ["Make an invitation"])
-        self.assertEqual(got[10]["eval"], ["Copy", "Make another"])
-        self.assertEqual(got[11]["eval"], "0|true")   # the field, nothing to open; its button comes with the preview
+        self.assertEqual(got[11]["eval"], ["Copy", "Make another"])
+        self.assertEqual(got[13]["eval"], "0|true")   # the field, nothing to open; its button comes with the preview
+        self.assertTrue(got[15]["eval"], got)
 
     def test_the_ready_invitation_has_copy_in_its_card_and_revoke_in_its_line_and_revoke_takes_this_one(self):
         # «Copy» is in the card of the ready invitation and «Revoke» in its line of the list, both the size of the

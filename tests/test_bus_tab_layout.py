@@ -50,8 +50,8 @@ class BusTabLayout(unittest.TestCase):
         self.assertIn('t("web.bus.ttl_label")', function(self.src, "ttlField"))
 
     def test_the_accept_card_is_always_drawn_and_the_old_folding_is_gone(self):
-        # both cards are built on every draw; «Invite a hub» in the group's heading only folds them (their fields keep the text)
-        self.assertIn("wrap.append(linkPanel(v), pastePanel(v))", function(self.src, "tabNodes"))
+        # both cards are built on every draw; the two buttons of the group's heading only fold them (their fields keep the text)
+        self.assertIn("panels: { link: linkPanel(v), paste: pastePanel(v) }", function(self.src, "tabNodes"))
         self.assertNotIn("pasteFolded", self.src)
         self.assertNotIn("pasteOpen", self.src)
         self.assertNotIn("return null", function(self.src, "pastePanel"))

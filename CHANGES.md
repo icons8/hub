@@ -73,6 +73,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   the python3 inside Xcode.app as well), an app's binary run directly and trial apps: from a temporary or a build folder, or
   a browser with its own `--user-data-dir`. Nothing to turn on. Needs `hub restart`
   — thanks: @visualpharm (PR #281)
+- Another hub's invitation has a button of its own: Settings → External hubs, "Accept an invitation" next to "Invite a
+  hub". Each button opens only its own block, and what you typed stays when the block is folded. Before, on a hub that
+  already had a linked hub, the field for an invitation was hidden under "Invite a hub". Reload the page, no restart
+  needed — thanks: @kalimullin (PR #287)
 
 ### For sessions
 - `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
