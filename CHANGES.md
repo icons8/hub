@@ -94,8 +94,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   named, their folders are not.
 - `claude` in a `hub run`, in the command of your schedule job and in its pre-check is the one your session runs, with
   your session's plugins and MCP servers; a call with its own settings (`--setting-sources`, `--strict-mcp-config`) or
-  a full path goes as written. The version is gone from the disk before a long run ends — the hub's current one runs,
-  and stderr says so.
+  a full path goes as written. While you are asleep, a job's `claude` has the set your next start would have. The version
+  is gone from the disk before a long run ends — the hub's current one runs, and stderr says so. Variables a module adds
+  to your session are not in a run or a job, as before.
 
 ## 2026-12-25
 - A plugin whose code did not come while the hub was restarting now starts by itself in older browsers too (seen in Chrome
