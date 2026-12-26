@@ -2237,7 +2237,7 @@ def _send_request(st, ev, data, actions):
                                                                       for k in answers or [basis]) else {}),
                        **({"root": root, **({"via_schedule": True} if sched else {})} if root else {}),
                        **({"in_owner_turn": True} if mine else {}),
-                       **grant, **_words_of(st, name, text, [basis, *answers], files_basis),
+                       **grant, **_words_of(st, name, text, [basis, *answers], files_basis, who if basis else None),
                        **({"answers": answers} if answers else {}),
                        **({"files": busfilesfold.to_out(files)} if files else {}),
                        **({"files_basis": files_basis} if files_basis else {})}
@@ -2901,16 +2901,17 @@ def _clock(st, item, now):
     return item.get("since") or (_asked_since(st, item) if item.get("asked") else None) or item.get("ts") or now
 
 
-def _words_of(st, name, text, answers, files_basis):
+def _words_of(st, name, text, answers, files_basis, author):
     """The open requests to this hub that hold the text of a message, word for word, and are not the ones it answers:
     {"words_of": {mN: its place in the request (bustext.place)}}, {} — none. In a turn on the words of several sessions
     the core cannot tell whose request the liaison's words answer (_asker_in), and such a request stays open. Kept on
     the message, as the state drops its text once it is delivered; not a request whose files the message leaves out.
-    A text that stands in a request it answers is its session's: not the words of another session with the same text."""
+    A text that stands in a request it answers is its session's: not the words of another session with the same text.
+    author — the session whose words went by reference (None — not one's): its message may be no request (no --to)."""
     msgs, reqs = st.get("messages") or {}, _bus(st)["requests"]
     stands = bustext.places(text, {k: coretext.said(msgs[k]) for k, r in reqs.items() if k in msgs and
                                    (k in answers or r.get("contact") == name and r.get("outcome") is None)})
-    whose_words = {reqs[k].get("session") for k in stands if k in answers}
+    whose_words = {author, *(reqs[k].get("session") for k in stands if k in answers)} - {None}
     found = {k: at for k, at in stands.items() if k not in answers and whose_words <= {reqs[k].get("session")}
              and (not msgs[k].get("bus_files") or files_basis == k)}
     return {"words_of": found} if found else {}

@@ -157,6 +157,13 @@ class ByReference(Stand, unittest.TestCase):
         self.by_reference(said, text=WORDS)
         self.assertEqual(self.reminded(), [])
 
+    def test_the_same_words_of_another_session_written_without_to(self):
+        m = self.request(WORDS)
+        loose = self.to_liaison(f"For the other hub: {WORDS}", "api")
+        self.turn(loose)
+        self.by_reference(loose, text=WORDS)
+        self.assertEqual(self.reminded(), [m])
+
     def test_the_same_words_of_another_session(self):
         m, twin = self.request(WORDS), self.request(WORDS, "api")
         self.turn(m, twin)
