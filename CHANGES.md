@@ -77,6 +77,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   hub". Each button opens only its own block, and what you typed stays when the block is folded. Before, on a hub that
   already had a linked hub, the field for an invitation was hidden under "Invite a hub". Reload the page, no restart
   needed — thanks: @kalimullin (PR #287)
+- macOS: a program anywhere on the computer whose argument is not UTF-8 (a file name in an old encoding) no longer stops the
+  sessions' browser: its part read the list of processes, ended on such an argument and started again until the program was
+  gone. `hub shot` and `hub video` failed on it too, and so did the check of the Cloudflare tunnel's program. Needs
+  `hub restart` — thanks: @visualpharm (PR #288)
 
 ### For sessions
 - `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
