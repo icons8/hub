@@ -45,13 +45,23 @@ def bundle(path):
     return m.group(1) if m and not re.search(r"/Python\w*\.framework/", path) else ""
 
 
+def _one_path(text):
+    """Whether text, cut from a command line, is one path with spaces in it ("/Users/x/My Apps/Demo.app/…") and not a script
+    with arguments: ps puts nothing between the two. After a space an argument is told by how it begins (an option, a
+    path) or by "=" or "://" in it, and the script before it by its extension (drive.js)."""
+    words = text.split(" ")
+    return not (any(re.match(r"[-/]|.*(?:=|://)", w) for w in words[1:])
+                or any(re.search(r"\.(?!app$)[a-z]\w{0,3}$", w) for w in words[:-1]))
+
+
 def _home(argv0, command):
     """The .app a process was started as, or "". An app whose executable is a script runs as its interpreter: the bundle is
-    then in the script's path, the first argument after at most one flag of the "#!" line."""
+    then in the script's path, the first argument after at most one flag of the "#!" line; an app among the script's own
+    arguments is not it."""
     if bundle(argv0) or not command.startswith(argv0):
         return bundle(argv0)
     m = re.match(r"\s+(?:-(?!c\s)\S+\s+)?(/.*?\.app/Contents/MacOS/)", command[len(argv0):])
-    return bundle(m.group(1)) if m else ""
+    return bundle(m.group(1)) if m and _one_path(m.group(1)) else ""
 
 
 def temporary(folder, command):

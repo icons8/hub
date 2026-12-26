@@ -596,12 +596,18 @@ def _orphans(found):
     return out
 
 
-def _to_stop(found, keep, kept, tags, skip):
+def _opened(found, tags, skip, orphans):
+    """The apps opened for the person among the processes found, {pid: name} (platforms/macapps.py). Not asked about
+    orphans: these are in the hub's own process group, where `open` never puts an app."""
+    return {} if orphans else macapps.opened(found, tags, skip, _procs, _table, command_line)
+
+
+def _to_stop(found, keep, kept, tags, skip, orphans):
     """The marked processes found without those to spare: the shared daemons of keep with what they started, and the apps
-    opened for the person (platforms/macapps.py). Each one spared goes to kept (see end_tagged)."""
+    opened for the person (see _opened). Each one spared goes to kept (see end_tagged)."""
     spared, names = _spared(found, keep) if keep and found else ({}, {})
     spared = {p: entry for p, entry in spared.items() if entry}
-    apps = macapps.opened([p for p in found if p not in spared], tags, skip, _procs, _table, command_line)
+    apps = _opened([p for p in found if p not in spared], tags, skip, orphans)
     if kept is not None:
         names = names or {p: argv0 for p, (_, argv0) in (_procs(apps) if apps else {}).items()}
         kept.extend((p, names.get(p, ""), what, tags[p]) for p, what in {**spared, **apps}.items())
@@ -621,7 +627,7 @@ def end_tagged(match, grace=3.0, keep=(), kept=None, orphans=False):
     found = [p for p, tag in tags.items() if p not in skip and real_pid(p) and match(tag)]
     if orphans and found:
         found = _orphans(found)
-    found = _to_stop(found, keep, kept, tags, skip)
+    found = _to_stop(found, keep, kept, tags, skip, orphans)
     for pid in found:
         try:
             os.kill(pid, signal.SIGTERM)
@@ -645,7 +651,8 @@ def end_tagged(match, grace=3.0, keep=(), kept=None, orphans=False):
 def reap(pid, session_id):
     """A session process from a previous life of hubd: if it is that one (the sessionId is in the command line), stop it. True means stopped."""
     try:
-        cmd = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
+        cmd = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True,
+                             errors="replace").stdout
     except OSError:
         return False
     if session_id not in cmd or "stream-json" not in cmd or not real_pid(pid):
@@ -1106,7 +1113,8 @@ def run(args, timeout, **kw):
 def command_line(pid):
     """A process's command line, or "" (no such process / no access). Linux: /proc, which a container without `ps`
     (procps) has too — there `hub stop` and `hub uninstall` took a running hub-up for gone; macOS: ps, -ww: the whole
-    line, whatever width ps takes for its output when there is no terminal."""
+    line, whatever width ps takes for its output when there is no terminal. An argument may be any bytes (a Latin-1 file
+    name): what is not UTF-8 is replaced, an error here would stop a whole cleanup."""
     try:
         with open(f"/proc/{int(pid)}/cmdline", "rb") as f:
             return f.read().replace(b"\0", b" ").decode("utf-8", "replace").strip()
@@ -1117,7 +1125,7 @@ def command_line(pid):
         return ""
     try:
         return subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(int(pid))], capture_output=True, text=True,
-                              timeout=30).stdout.strip()
+                              errors="replace", timeout=30).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return ""
 

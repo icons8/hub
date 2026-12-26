@@ -58,6 +58,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   queue folded, and leaves by itself when the time is up. `hub send` and `hub show <session>` say the same, and the
   setting "“For your information” goes to a free session by itself" names this exception. How messages are delivered has
   not changed. Needs `hub restart web`, then reload the page
+- macOS: an app a session opened with `open` stays open when the hub cleans up after the session: an executor handed in its
+  work or was stopped, a session was closed or deleted, or the hub was stopped with `hub stop`. The app got the session's
+  environment from `open`, and the cleanup closed it together with forgotten servers. What the app started stays too,
+  while it runs under the app or lies in its bundle. A service that left the app and lies outside the bundle
+  (`iTermServer`, a tmux server started in the app's window) is stopped as before. So are background commands (a server on
+  the python3 inside Xcode.app as well), an app's binary run directly and trial apps: from a temporary or a build folder, or
+  a browser with its own `--user-data-dir`. Nothing to turn on. Needs `hub restart`
+  — thanks: @visualpharm (PR #281)
 
 ### For sessions
 - `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —

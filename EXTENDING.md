@@ -2707,8 +2707,10 @@ all of them (`HUB_TREE` in the environment: the session and the hub folder). Two
 hub stops, both read with the settings (no `hub restart`), macOS and Linux:
 
 - `"keep": ["limactl", ".colima"]` — names of shared daemons the cleanup of a session's tree spares (see `CHANGES.md`).
-  On macOS an app a session opened with `open` is spared without being named here, with what it started; one from a temporary
-  or a build folder, or a browser started with `--user-data-dir`, ends with the session.
+  On macOS an app a session opened with `open` is spared without being named here, with what runs under it or lies in its
+  bundle. A service that left the app and lies outside the bundle (`iTermServer`, a tmux server started in the app's
+  window) ends with the session unless it is named here; so does an app from a temporary or a build folder, or a browser
+  started with `--user-data-dir`.
 - `"end_orphans": true` — off unless it is exactly `true` (`"true"`, `1`, `null`, a typo — off). With it on, the hub stops
   the servers a claude left behind when it exited without closing them (a server that ignores the end of its stdin, a
   claude killed after the release wait, an OOM kill): when the process exits, before the same session starts its next
