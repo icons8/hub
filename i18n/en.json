@@ -7700,7 +7700,7 @@
  "web.bus.step.wait": "next…",
  "web.bus.command_hint": "You can run it yourself in a terminal:",
  "web.bus.link_failed": "The invitation was not made",
- "web.bus.need_invite": "This hub is not connected to the connection server yet. Ask for an invitation from someone already linked, or from whoever runs the relay, and accept it below, in the «Accept an invitation» field",
+ "web.bus.need_invite": "This hub is not connected to the connection server yet. Ask for an invitation from someone already linked, or from whoever runs the relay, and accept it with the «Accept an invitation» button",
  "web.bus.link_label": "Invitation for the other hub",
  "web.bus.ready": "Invitation ready. Send it to the owner of the other hub",
  "web.bus.ready_how": "On their hub: Settings → External hubs → «Accept an invitation». It works once: whoever accepts it first is linked",

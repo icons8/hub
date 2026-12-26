@@ -178,7 +178,8 @@ html.art-plates .bus-bub.me .st { align-self: flex-end; } html.art-plates .bus-b
 .bus-bub .bub.gone { color: var(--muted-foreground); font-style: italic; }
 
 /* Settings → External hubs: groups of rows. A linked hub is a row (name and the state of its code, whose hub it is; «Write» and a
-   chevron); opened, it has a plate with its code and the rarer actions. «Invite a hub» is a fold under the group's heading */
+   chevron); opened, it has a plate with its code and the rarer actions. «Invite a hub» and «Accept an
+   invitation» are folds under the group's heading */
 .bus-tab > .hint, .bus-tab > .bus-err, .bus-tab > .bus-fail { margin: 0 0 var(--space-4); }
 .bus-mono { font-family: var(--font-mono); }
 .bus-code-me { font-family: var(--font-mono); overflow-wrap: anywhere; user-select: all; }
@@ -205,7 +206,16 @@ html.art-plates .bus-bub.me .st { align-self: flex-end; } html.art-plates .bus-b
 .bus-pacts .sp-a { font-size: var(--text-xs); }
 .bus-pacts .sp-a.danger { color: color-mix(in oklab, var(--destructive) 75%, var(--foreground)); text-decoration-color: currentColor; }   /* the plain red is 4.06:1 on the plate in Classic */
 .bus-invite-wrap { display: grid; gap: var(--space-5, 20px); padding: var(--space-4) 0 var(--space-5, 20px); border-bottom: 1px solid var(--muted-2, var(--border)); min-width: 0; }
-.bus-invite-wrap[hidden] { display: none; }
+.bus-invite-wrap[hidden], .bus-invite-wrap > [hidden] { display: none; }
+/* «Linked hubs»: a button for each block, on the heading's line; in a column too narrow for them — a line of their own,
+   halves. The column's width, not the window's: the list on the left, stretched wide, takes from it */
+.bus-linked { container: buslinked / inline-size; }
+.bus-invite-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-inline-start: auto; }
+@container buslinked (max-width: 415.9px) {
+  .bus-linked > .sp-gh { flex-wrap: wrap; row-gap: var(--space-2); }
+  .bus-linked .bus-invite-acts { flex: 1 0 100%; }
+  .bus-linked .bus-invite-acts > .btn { flex: 1 1 0; justify-content: center; text-align: center; white-space: nowrap; }
+}
 /* what is inside «Invite a hub», a joining, the open invitations: sections of the page, not cards */
 .bus-tab :is(.bus-invite-wrap, [data-part="links"]) .bus-panel, .bus-tab [data-part="links"].bus-panel { border: 0; border-radius: 0; background: none; padding: 0; max-width: none; }
 .bus-tab .bus-invite-wrap .bus-panel > h4 { font-weight: 600; }

@@ -5827,7 +5827,7 @@
  "web.bus.name_saved": "Nombre del hub guardado",
  "web.bus.name_title": "Nombre de este hub",
  "web.bus.name_unset": "Dé un nombre a este hub: hasta que lo tenga, no podrá crear ni aceptar invitaciones. El nombre lo distingue de otros hubs. No «Hub de la empresa» para todos, sino, por ejemplo, «Hub del equipo de ventas»",
- "web.bus.need_invite": "Este hub aún no está conectado al servidor de conexión. Pida una invitación a alguien ya vinculado o a quien gestione el retransmisor, y acéptela abajo, en el campo «Aceptar una invitación»",
+ "web.bus.need_invite": "Este hub aún no está conectado al servidor de conexión. Pida una invitación a alguien ya vinculado o a quien gestione el retransmisor, y acéptela con el botón «Aceptar una invitación»",
  "web.bus.need_name": "Primero dé un nombre a este hub. El campo está arriba",
  "web.bus.new_word": "💬 Un mensaje del hub «{label}»",
  "web.bus.not_linked": "sin vincular",

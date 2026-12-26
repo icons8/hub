@@ -5730,7 +5730,7 @@
  "web.bus.name_saved": "Hub 名称已保存",
  "web.bus.name_title": "此 Hub 的名称",
  "web.bus.name_unset": "请为本 Hub 命名：未命名前，无法发出或接受邀请。名称用于将它与其他 Hub 区分开。不要人人都叫“公司 Hub”，而是例如“销售团队 Hub”",
- "web.bus.need_invite": "本 Hub 尚未连接到连接服务器。请向已关联的人或中继的运营者索取邀请，然后在下方“接受邀请”字段中接受",
+ "web.bus.need_invite": "本 Hub 尚未连接到连接服务器。请向已关联的人或中继的运营者索取邀请，然后用“接受邀请”按钮接受",
  "web.bus.need_name": "请先为本 Hub 命名。字段在上方",
  "web.bus.new_word": "💬 来自 Hub“{label}”的消息",
  "web.bus.not_linked": "未关联",

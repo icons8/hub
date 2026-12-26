@@ -23,6 +23,7 @@ import { chipRow, headAvatar, headChips, headIcons, headName, headTools } from "
 import { spaceHint } from "./voice.js";
 import { jumpDown } from "./jumpdown.js";
 import { linkUrls } from "./markdown.js";
+import { inviteArea, showInvite } from "./hubinvite.js";
 
 const BUS_TEXT_MAX = 8192;   // bytes of the owner's chat text the bus takes from the page: AUTO_MAX in core/busstate.py, keep the two equal
 const PRESS_MAX = 5000;   // a press that never ended (released outside the window) does not hold the page back longer
@@ -33,7 +34,7 @@ const DAY = 24 * 3600;   // seconds: a word a hub sent on its own is in "Now" th
 const V = { view: null, asked: 0, loading: false, job: null, jobAt: 0, texts: new Map(), open: new Set(), adopted: "", consent: false, paste: "",
   preview: null, previewFor: "", goneJob: "", personFor: null, err: "", fails: new Map(), nameDraft: null, inviteName: null,
   people: null, dismissed: "", seenIds: new Set(), n0: null, shown: "", nameEdit: false, made: null, invitePerson: { pick: "", fresh: "" }, joinPerson: { pick: "", fresh: "" }, pickPerson: { pick: "", fresh: "" },
-  inviteOpen: false, openSig: null, hubOpen: new Map() };   // «Invite a hub» folded or not; the sig of what last opened it; a hub row: name -> opened
+  hubOpen: new Map() };   // a hub row: name -> opened
 const chats = new Map();      // contact -> {rows, more, most, at, loading, draft, confirm, sending, error}
 const CHAT_STEP = 200;        // what «Show earlier» adds to the portion the server is asked for (its first one is as many)
 // 503 — the page server reads the hub's journal anew (a restart, a loaded machine): not a refusal, the same request
@@ -52,6 +53,7 @@ export const busLinkIn = (text) => busOn() && /hub-link-1:|hub-relay-invite-1:/.
 export function pasteIntoHubs(text) {
   V.paste = text;
   V.preview = null;
+  showInvite("paste");
   location.hash = "#/settings/hubs";   // the section's address: a phone opens it, not the list of sections
   look(text);
 }
@@ -155,7 +157,7 @@ async function start(body, tries = 0) {
   const r = await post("/api/bus/start", body);
   // the server refused before doing anything: the owner's press goes again by itself for up to a minute
   if (busy(r) && tries < 30 && shown()) {
-    V.waiting = true;
+    V.waiting = part;
     redraw();
     return void setTimeout(() => start(body, tries + 1), AGAIN);
   }
@@ -300,15 +302,10 @@ function tabNodes() {
   if (v.enabled && !v.ready) out.push(failure({ text: t("web.bus.broken", { why: v.failed?.reason || v.failed?.code || "" }) }, false));
   // this hub: the switch of the bus, its name, the code the other owner types (the old way of checking)
   out.push(group(t("web.bus.this_hub"), [linkSwitch(v), namePanel(v), v.me?.code && contacts.length ? meCodeRow(v) : null]));
-  // the linked hubs come first; «Invite a hub» (make and accept) is behind the button in the group's heading
-  const open = inviteIsOpen(v, contacts.length);
-  const invite = button(t("web.bus.invite_card"), "", () => { V.inviteOpen = !open; redraw(); });
-  invite.dataset.focusKey = "invite:toggle";
-  invite.setAttribute("aria-expanded", String(open));
-  const wrap = el("div", "bus-invite-wrap");   // folded, not removed: its fields keep their text and the page's checks find them
-  wrap.hidden = !open;
-  wrap.append(linkPanel(v), pastePanel(v));
-  out.push(group(t("web.bus.contacts"), [wrap, ...contacts.map((c) => contactRow(c, v))], { count: contacts.length || null, action: invite }));
+  // the linked hubs come first; «Invite a hub» and «Accept an invitation» are behind the two buttons of the group's heading
+  const invite = inviteArea({ panels: { link: linkPanel(v), paste: pastePanel(v) }, held: () => held(v), linked: contacts.length, redraw: () => redraw() });
+  out.push(group(t("web.bus.contacts"), [invite.wrap, ...contacts.map((c) => contactRow(c, v))],
+    { count: contacts.length || null, cls: "bus-linked", action: invite.action }));
   if (V.waiting) { const wait = el("p", "hint", t("web.bus.loading")); wait.setAttribute("role", "status"); out.push(wait); }
   else if (V.err) out.push(el("p", "bus-err", V.err));
   const joins = (v.joins || []).filter((j) => j.state === "active" || j.state === "cancelling");
@@ -324,17 +321,14 @@ function tabNodes() {
   return out;
 }
 
-// «Invite a hub» opens by itself when something arrives in it (a job, a made invitation, a pasted text, a refusal, the consent),
-// and in the first drawing when there is no linked hub yet (it is the one thing to do); the owner folds it with the button, and it stays folded
-// until the next arrival
-function inviteIsOpen(v, linked) {
-  const job = V.job && (V.job.what === "link" || V.job.what === "join") && (!V.job.done || V.job.done.code !== "ok") ? V.job.what + V.job.n + (V.job.done?.code || "") : "";
-  const sig = [V.consent ? "consent" : "", readyId(v), job, V.paste ? "paste" : "", V.fails.has("link") ? "fail-link" : "", V.fails.has("paste") ? "fail-paste" : "",
-    V.waiting ? "wait" : ""].join("|");
-  if (sig !== "||||||" && sig !== V.openSig) V.inviteOpen = true;
-  if (V.openSig === null && !linked) V.inviteOpen = true;   // the first drawing of a hub with no links: the invitation is the thing to do
-  V.openSig = sig;
-  return V.inviteOpen;
+// what each block of the heading «Linked hubs» holds now (hubinvite.js: a thing that is new opens its block)
+function held(v) {
+  const job = (what) => V.job?.what === what && (!V.job.done || V.job.done.code !== "ok") ? "job" + V.job.n + (V.job.done?.code || "") : "";
+  const press = (part) => [V.fails.has(part) && "fail", V.waiting === part && "wait"];
+  // the first hub of a relay has just taken its invitation: the next step is said in «Invite a hub» (linkPanel)
+  const relay = V.job?.what === "join" && V.job.done?.code === "ok" && V.job.done.url ? "relay" + V.job.n : "";
+  return { link: [V.consent && "consent", readyId(v), job("link"), relay, ...press("link")],
+    paste: [V.paste && "paste", job("join"), ...press("paste")] };
 }
 
 // the switch of the bus: on while it runs. Off asks first (the cards close, the incoming is not taken); on is the first
@@ -352,7 +346,7 @@ function linkSwitch(v) {
       confirmDlg(t("web.bus.off_title"), t("web.bus.off_text"), t("web.bus.off"),
         async () => { const r = await act("off"); if (r.error) banner(r.error); load(true); });
     } else {
-      V.inviteOpen = true;
+      showInvite("link");
       if (v.name) { V.consent = true; load(true); }
       redraw();
     }

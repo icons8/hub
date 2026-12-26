@@ -5809,7 +5809,7 @@
  "web.bus.name_saved": "Le nom du hub est enregistré",
  "web.bus.name_title": "Nom de ce hub",
  "web.bus.name_unset": "Donnez un nom à ce hub : sans nom, vous ne pouvez ni créer ni accepter d'invitation. Le nom le distingue des autres hubs. Pas « Hub de l'entreprise » pour tous, mais par exemple « Hub de l'équipe commerciale »",
- "web.bus.need_invite": "Ce hub n'est pas encore connecté au serveur de connexion. Demandez une invitation à quelqu'un déjà relié, ou à la personne qui gère le relais, puis acceptez-la ci-dessous, dans le champ « Accepter une invitation »",
+ "web.bus.need_invite": "Ce hub n'est pas encore connecté au serveur de connexion. Demandez une invitation à quelqu'un déjà relié, ou à la personne qui gère le relais, puis acceptez-la avec le bouton « Accepter une invitation »",
  "web.bus.need_name": "Donnez d'abord un nom à ce hub. Le champ est plus haut",
  "web.bus.new_word": "💬 Un message du hub « {label} »",
  "web.bus.not_linked": "non lié",

@@ -5787,7 +5787,7 @@
  "web.bus.name_saved": "Hub'ın adı kaydedildi",
  "web.bus.name_title": "Bu hub'ın adı",
  "web.bus.name_unset": "Bu hub'a bir ad verin: adı olmadan davet oluşturamaz ve kabul edemezsiniz. Ad onu diğer hub'lardan ayırır. Herkes için «Şirket hub'ı» değil, örneğin «Satış ekibi hub'ı»",
- "web.bus.need_invite": "Bu hub henüz bağlantı sunucusuna bağlı değil. Zaten bağlı birinden ya da aktarıcıyı işleten kişiden davet isteyin ve aşağıdaki «Daveti kabul et» alanında kabul edin",
+ "web.bus.need_invite": "Bu hub henüz bağlantı sunucusuna bağlı değil. Zaten bağlı birinden ya da aktarıcıyı işleten kişiden davet isteyin ve «Davet kabul et» düğmesiyle kabul edin",
  "web.bus.need_name": "Önce bu hub'a bir ad verin. Alan yukarıda",
  "web.bus.new_word": "💬 «{label}» hub'ından mesaj",
  "web.bus.not_linked": "bağlı değil",
