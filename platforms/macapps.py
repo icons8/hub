@@ -1,16 +1,18 @@
-"""macOS: the apps a session opened for the person (`open -a Notes`), told from the session's own processes.
+"""macOS: the apps a session opened for the person (`open -a Demo`), told from the session's own processes.
 
 `open` hands the caller's environment to the app, the session's tree marker (platforms.TREE_ENV) and all, and the cleanup of
 a session that left for good (posix.end_tagged: an executor handed in or was stopped, a session was closed or deleted, `hub
-stop`) closed the app like a forgotten dev server: a meeting recorder was stopped this way. The app's parent is launchd (1), but so is that of every orphaned command, so launchd itself is asked: what
-LaunchServices started (`open`, Finder, the Dock) is a job "application.<bundle id>.<numbers>" there, and an app whose
-binary was run directly is none."""
+stop`) closed the app like a forgotten dev server: a meeting recorder was stopped this way. The app's parent is launchd (1),
+but so is that of every orphaned command, so launchd itself is asked: what LaunchServices started (`open`, Finder, the Dock)
+is a job "application.<bundle id>.<numbers>" there, and an app whose binary was run directly is none. The app's own
+XPC_SERVICE_NAME holds the same label, but does not replace the question: ps shows no environment of an app whose launcher
+is a script for /bin/sh, and in what an app started the variable is "0", as in any command of the session.
+
+posix.py imports this module, so it imports nothing of posix: what it needs comes as arguments."""
 import os
 import re
 import subprocess
 import sys
-
-from platforms import posix
 
 LAUNCHCTL = "/bin/launchctl"
 # where a session's own trial apps live: temporary folders, and by name the folders build tools put a bundle in
@@ -35,9 +37,21 @@ def launched():
 
 
 def bundle(path):
-    """The outermost .app folder of an executable's path, or ""."""
-    m = re.match(r"(/.*?\.app)/Contents/", path or "")
-    return m.group(1) if m else ""
+    """The outermost .app folder whose own code the executable path is, or "". By the whole path: an app may carry tools that
+    are not it (the python3 of Xcode.app is under Contents/Developer), and macOS's Python is an .app inside a framework
+    (Python.framework/…/Python.app), so an orphaned server in either is no app. Chrome's helpers are inside a framework
+    too, and they are the app."""
+    m = re.match(r"(/.*?\.app)/Contents/(?:MacOS|Frameworks|Helpers|Library|PlugIns|XPCServices)/", path or "")
+    return m.group(1) if m and not re.search(r"/Python\w*\.framework/", path) else ""
+
+
+def _home(argv0, command):
+    """The .app a process was started as, or "". An app whose executable is a script runs as its interpreter: the bundle is
+    then in the script's path, the first argument after at most one flag of the "#!" line."""
+    if bundle(argv0) or not command.startswith(argv0):
+        return bundle(argv0)
+    m = re.match(r"\s+(?:-(?!c\s)\S+\s+)?(/.*?\.app/Contents/MacOS/)", command[len(argv0):])
+    return bundle(m.group(1)) if m else ""
 
 
 def temporary(folder, command):
@@ -51,44 +65,71 @@ def temporary(folder, command):
     return folder.startswith(TEMP_FOLDERS) or not BUILD_FOLDERS.isdisjoint(folder.lower().split("/")[:-1])
 
 
-def _apps(tops):
+def _hidden(pids):
+    """Those of pids whose environment ps does not show (macOS's own binaries, such as a /bin/sh): the same line with -E and
+    without. ps did not answer — none."""
+    lines = []
+    for flags in ("-ww", "-wwE"):
+        try:
+            out = subprocess.run(["ps", flags, "-o", "pid=,command=", "-p", ",".join(map(str, sorted(pids)))],
+                                 capture_output=True, text=True, errors="replace", timeout=20).stdout
+        except (OSError, subprocess.SubprocessError):
+            return set()
+        lines.append({line.strip() for line in out.splitlines()})
+    return {int(line.split(None, 1)[0]) for line in lines[0] & lines[1] if line}
+
+
+def _chain(pid, table):
+    """pid and what is above it, up to the one under launchd; [] — the way does not lead there."""
+    way = [pid]
+    while pid in table and table[pid][0] != 1:
+        pid = table[pid][0]
+        if pid in way:
+            return []
+        way.append(pid)
+    return way if pid in table else []
+
+
+def _tops(found, marked, skip, table):
+    """{pid of found: its ancestor under launchd}. The way up goes through the session's own processes: the marked ones and
+    those that show no environment. Any other one, or one of skip (the caller and what is above it), ends it: the hub's
+    own process is there, and an app the hub runs in, such as a terminal, is not opened by the session."""
+    ways = {p: _chain(p, table) for p in found}
+    unknown = {q for way in ways.values() for q in way if q not in marked and q not in skip}
+    passed = (set(marked) | (_hidden(unknown) if unknown else set())) - set(skip)
+    return {p: way[-1] for p, way in ways.items() if way and passed.issuperset(way)}
+
+
+def _apps(tops, homes, lines):
     """{pid: name} of the apps opened for the person among tops ({pid: argv[0]}, the processes under launchd). launchd gave
-    no answer — whatever runs from an .app: better a window left open than the person's app closed. Not from an .app inside
-    a framework: macOS's Python is one (Python.framework/…/Python.app), and an orphaned server in it is no app."""
+    no answer — whatever runs from an .app: better a window left open than the person's app closed."""
     jobs = launched()
     if jobs is None:
-        jobs = {p: "app" for p, argv0 in tops.items() if bundle(argv0) and ".framework/" not in bundle(argv0)}
-    return {p: os.path.basename(bundle(tops[p])) or jobs[p] for p in tops
-            if p in jobs and not temporary(bundle(tops[p]), posix.command_line(p))}
+        jobs = {p: "app" for p in tops if homes[p]}
+    return {p: os.path.basename(homes[p]) or jobs[p] for p in tops if p in jobs and not temporary(homes[p], lines[p])}
 
 
-def _above(pid, apps, table):
-    """The app of apps that started pid, itself or through others, or None. Through every process of the table, not only the
-    marked ones: ps shows no environment of macOS's own binaries, such as a /bin/sh in between."""
-    seen = set()
-    while pid not in apps and pid in table and pid not in seen:
-        seen.add(pid)
-        pid = table[pid][0]
-    return pid if pid in apps else None
-
-
-def _beside(pid, apps, tops):
+def _beside(pid, apps, tops, homes):
     """The app a helper that left its parent (a crash handler) belongs to, or None: another executable of the same bundle.
-    The app's main executable under launchd is a copy the session ran itself; a crash handler that copy left behind is not
-    told from the app's own and stays."""
-    home = bundle(tops.get(pid))
-    return next((a for a in apps if home and bundle(tops[a]) == home and tops[a] != tops[pid]), None)
+    The app's main executable under launchd is a copy the session ran itself; any other program of the bundle's own code
+    that the session left running (a crash handler of that copy) is not told from the app's own and stays."""
+    home = bundle(tops[pid])
+    return next((a for a in apps if home and homes[a] == home and tops[a] != tops[pid]), None)
 
 
-def opened(found):
-    """{pid: the app's name} for those of the marked processes found that are apps opened for the person and their helpers.
-    launchctl is run once, and only when some of them are under launchd. Not macOS — none."""
+def opened(found, marked, skip, procs, table, command_line):
+    """{pid: the app's name} for those of the marked processes found that are apps opened for the person and what these
+    started. marked — every process with a tree marker, skip — the caller and its ancestors; procs, table, command_line —
+    the functions of posix.py. An app that shows no marker itself (its launcher is a script for /bin/sh) is told by what
+    it started. launchctl is run once, and only when some of found lead up to launchd. Not macOS — none."""
     if sys.platform != "darwin" or not found:
         return {}
-    tops = {p: argv0 for p, (parent, argv0) in posix._procs(found).items() if parent == 1}
-    apps = _apps(tops) if tops else {}
-    if not apps:
+    above = _tops(found, marked, skip, table())
+    tops = {p: argv0 for p, (_, argv0) in procs(sorted(set(above.values()))).items()} if above else {}
+    if not tops:
         return {}
-    table = posix._table()
-    owners = {p: _above(p, apps, table) or _beside(p, apps, tops) for p in found}
-    return {p: apps[a] for p, a in owners.items() if a}
+    lines = {p: command_line(p) for p in tops}
+    homes = {p: _home(argv0, lines[p]) for p, argv0 in tops.items()}
+    apps = _apps(tops, homes, lines)
+    owner = {p: p if p in apps else _beside(p, apps, tops, homes) for p in tops}
+    return {p: apps[owner[top]] for p, top in above.items() if owner.get(top)}

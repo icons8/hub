@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-from platforms import TREE_ENV, real_pid
+from platforms import TREE_ENV, macapps, real_pid
 
 
 # every account of the machine reads the command lines of this account's processes: Linux /proc/<pid>/cmdline (unless
@@ -596,13 +596,12 @@ def _orphans(found):
     return out
 
 
-def _to_stop(found, keep, kept, tags):
+def _to_stop(found, keep, kept, tags, skip):
     """The marked processes found without those to spare: the shared daemons of keep with what they started, and the apps
     opened for the person (platforms/macapps.py). Each one spared goes to kept (see end_tagged)."""
-    from platforms import macapps
     spared, names = _spared(found, keep) if keep and found else ({}, {})
     spared = {p: entry for p, entry in spared.items() if entry}
-    apps = macapps.opened([p for p in found if p not in spared])
+    apps = macapps.opened([p for p in found if p not in spared], tags, skip, _procs, _table, command_line)
     if kept is not None:
         names = names or {p: argv0 for p, (_, argv0) in (_procs(apps) if apps else {}).items()}
         kept.extend((p, names.get(p, ""), what, tags[p]) for p, what in {**spared, **apps}.items())
@@ -615,14 +614,14 @@ def end_tagged(match, grace=3.0, keep=(), kept=None, orphans=False):
     or its ancestors, nor shared daemons named in keep and what they started (see _spared): a session that started Colima
     passes its marker to the VM, which other sessions use too (an executor handing in its task took Docker down for
     everyone); nor, on macOS, the apps it opened for the person. Each one spared goes to kept as (pid, argv[0], entry or
-    app's name, marker). orphans: only what a claude that is gone
-    left behind, not the commands of a session that goes on (see _orphans). -> how many processes were stopped."""
+    app's name, marker). orphans: only what a claude that is gone left behind, not the commands of a session that goes on
+    (see _orphans). -> how many processes were stopped."""
     skip = _parents()
     tags = _tags()
     found = [p for p, tag in tags.items() if p not in skip and real_pid(p) and match(tag)]
     if orphans and found:
         found = _orphans(found)
-    found = _to_stop(found, keep, kept, tags)
+    found = _to_stop(found, keep, kept, tags, skip)
     for pid in found:
         try:
             os.kill(pid, signal.SIGTERM)
@@ -646,7 +645,7 @@ def end_tagged(match, grace=3.0, keep=(), kept=None, orphans=False):
 def reap(pid, session_id):
     """A session process from a previous life of hubd: if it is that one (the sessionId is in the command line), stop it. True means stopped."""
     try:
-        cmd = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
+        cmd = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
     except OSError:
         return False
     if session_id not in cmd or "stream-json" not in cmd or not real_pid(pid):
@@ -1106,7 +1105,8 @@ def run(args, timeout, **kw):
 
 def command_line(pid):
     """A process's command line, or "" (no such process / no access). Linux: /proc, which a container without `ps`
-    (procps) has too — there `hub stop` and `hub uninstall` took a running hub-up for gone; macOS: ps."""
+    (procps) has too — there `hub stop` and `hub uninstall` took a running hub-up for gone; macOS: ps, -ww: the whole
+    line, whatever width ps takes for its output when there is no terminal."""
     try:
         with open(f"/proc/{int(pid)}/cmdline", "rb") as f:
             return f.read().replace(b"\0", b" ").decode("utf-8", "replace").strip()
@@ -1116,7 +1116,7 @@ def command_line(pid):
     except (OSError, ValueError):
         return ""
     try:
-        return subprocess.run(["ps", "-o", "command=", "-p", str(int(pid))], capture_output=True, text=True,
+        return subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(int(pid))], capture_output=True, text=True,
                               timeout=30).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return ""
