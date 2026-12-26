@@ -15478,6 +15478,51 @@ class PageInChrome(test_web.WebTest):
         self.assertIn("/clean/i/usage.svg", fed[1], got)
         self.assertEqual(fed[2], "", got)
 
+    def test_clean_the_picker_of_a_direction_shows_what_its_tile_will_show(self):
+        # a direction is never a head: the cells of its picker are the one-color icons of its tile, not colored heads and emoji,
+        # and a picked cell is what the tile draws then; a specialist's picker and Classic keep the list of heads and emoji
+        self.ev("session.requested", "zz-atlas", session_id="s-a", cwd="/a", channel="cli", owner=True)
+        self.ev("session.started", "zz-atlas", session_id="s-a")
+        self.ev("task.backlog", None, slug="zz-atlas", channel="session", owner=False, sender="zz-atlas")
+        self.ev("session.requested", "zz-maps", session_id="s-m", cwd="/m", role="agent", channel="cli", owner=True)
+        self.ev("session.started", "zz-maps", session_id="s-m")
+        icon = "#list li[data-s=\"{}\"] .nm > .avatar"
+        cells = "[...document.querySelectorAll('.palette .pal-grid .pal-e')]"
+        cell = lambda e: f"{cells}.find((b) => b.querySelector('[aria-label=\"{e}\"]'))"   # a found one is named by its word
+        drawn = lambda e: f"({cell(e)}?.querySelector('.kit-tile')?.style.getPropertyValue('--tile-ic') || '')"
+        tiles = f"[{cells}.length, document.querySelectorAll('.palette .pal-grid .kit-tile').length]"
+        row = ("([...document.querySelectorAll('#list .srow')].find((r) => r.textContent.includes('zz-atlas'))"
+               "?.style.getPropertyValue('--clean-ic') || '')")
+        opens = lambda name: f"document.querySelector('{icon.format(name)}').click(), 1"
+        find = ("(() => { const q = document.querySelector('.palette .pal-find input'); q.value = 'fox';"
+                " q.dispatchEvent(new Event('input')); return 1; })()")
+        opened = "!!document.querySelector('.palette .pal-e')"
+        url = f"http://127.0.0.1:{self.port}/#/"
+        ready = ({"until": f"!!document.querySelector('{icon.format('zz-atlas')}')"}, self.STEADY, {"eval": opens("zz-atlas")},
+                 {"until": opened})
+        self.core_decides()   # the pick in the palette goes through the core
+        for look in ("clean-light", "clean-dark"):
+            with self.subTest(look=look):
+                theme = {"local": {"hub.theme": json.dumps({"id": f"core:{look}"})}}
+                got = self.page({"go": "about:blank", "look": None}, theme, {"go": url, "look": None}, *ready,
+                                {"eval": tiles}, {"eval": drawn("📦")},
+                                {"eval": find}, {"until": f"!!{cell('🦊')}"}, {"eval": drawn("🦊")},
+                                {"key": "Escape"}, {"key": "Escape"},
+                                {"eval": opens("zz-atlas")}, {"until": opened}, {"eval": f"{cell('📦')}.click(), 1"},
+                                {"until": f"{row}.includes('/clean/tile/')"}, {"eval": row},
+                                {"eval": opens("zz-maps")}, {"until": opened}, {"eval": tiles})
+                evals = [g["eval"] for g in got if "eval" in g]
+                _, (count, tiled), shown, _, fox, _, _, tile, _, specialist = evals
+                self.assertEqual(tiled, count, (look, got))                 # every cell is a tile icon
+                self.assertIn("/clean/tile/box.svg", shown, (look, got))
+                self.assertIn("/clean/compass.svg", fox, (look, got))       # no icon for it: seen before the pick
+                self.assertEqual(tile, shown, (look, got))                  # the tile draws what the cell showed
+                self.assertEqual(specialist[1], 0, (look, got))
+                self.ev("session.iconed", "zz-atlas", icon="", channel="web", owner=True)
+        got = self.page({"go": "about:blank", "look": None}, {"local": {"hub.theme": '{"id":"core:classic"}'}},
+                        {"go": url, "look": None}, *ready, {"eval": tiles})
+        self.assertEqual(got[-1]["eval"][1], 0, got)
+
     def test_clean_hub_with_an_icon_of_its_own_has_the_same_head_in_the_feed_and_in_the_list(self):
         # the Hub's byline was always the Hub's own head, whatever the row said: with an icon the owner picked, the row shows
         # that icon's character and the feed showed another head. The byline is what the row is

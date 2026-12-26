@@ -73,8 +73,9 @@ is subject to the Icons8 license terms.
 - The symbols of `modules/files/static/icons.svg` (the same pack; their Icons8 ids are in the comment at the top of the file).
 - The icons of the phone app's own screens, `mobile/shell/icons.mjs`: Forma Regular, the pack of the Clean theme below
   (their Icons8 ids are in the comment at the top of the file).
-- The Forma Regular icons of the Clean theme: `modules/web/static/clean/*.svg`, `modules/web/static/clean/i/` and
-  `modules/web/static/clean/id/`; the list with their Icons8 ids is `modules/web/static/clean/icons8.json`.
+- The Forma Regular icons of the Clean theme: `modules/web/static/clean/*.svg`, `modules/web/static/clean/i/`,
+  `modules/web/static/clean/id/` and `modules/web/static/clean/tile/`; the list with their Icons8 ids is
+  `modules/web/static/clean/icons8.json`.
   `sidebar.svg` is drawn by the theme's author in the same style and goes with the theme under MIT.
 
 The hub's mark is not one of them: it is the project's own work under the Apache License 2.0, like the

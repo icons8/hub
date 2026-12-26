@@ -25,14 +25,31 @@ export const TAGS = {
   "🎁": "gift", "✅": "qa", "🧐": "reviewer", "📅": "calendar", "✈": "travel", "🏠": "personal", "🏗": "builder", "🚨": "incident",
   "🗄": "backend", "☁": "infra", "🕷": "crawler", "👀": "watcher", "🤝": "community", "✏": "designer", "🖼": "illustration"
 };
-// A direction is never a head: its emoji is a Forma icon on the tile (the compass when the emoji has none). Only icons Clean already has;
-// the path is under /static/clean/. The keys are the bare form
+// A direction is never a head: its emoji is a Forma icon on the tile (the compass when the emoji has none). The path is under
+// /static/clean/, the keys are the bare form. Every cell of the icon picker (FACES and js/groups.js) has a drawing of its own here
 export const TILES = {
-  "🔍": "search.svg", "🔎": "search.svg", "📊": "i/usage.svg", "📈": "i/usage.svg", "🎨": "i/palette.svg", "🖌": "i/palette.svg",
-  "⚙": "settings.svg", "🛠": "settings.svg", "🔧": "settings.svg", "🔑": "key.svg", "📁": "folder.svg", "📂": "folder.svg",
-  "🔗": "i/link.svg", "⭐": "i/star.svg", "🌟": "i/star.svg", "👤": "i/person.svg", "🔊": "i/sound.svg", "🎧": "i/sound.svg",
-  "🌐": "i/browser.svg", "🧩": "i/plugin.svg", "📋": "list.svg", "❓": "question.svg", "⚠": "i/warn.svg", "ℹ": "i/info.svg",
-  "🎤": "mic.svg", "🗑": "trash.svg", "🌙": "sleep.svg", "😴": "sleep.svg", "⌨": "keyboard.svg", "🎥": "video-call.svg", "✅": "check.svg"
+  // the picker's own list
+  "📱": "tile/smartphone.svg", "📦": "tile/box.svg", "🔒": "tile/lock.svg", "💰": "tile/money-bag.svg", "🧾": "tile/receipt-dollar.svg",
+  "📝": "tile/create-new.svg", "🏠": "tile/home.svg", "🛒": "tile/shopping-cart.svg", "📣": "tile/megaphone.svg", "🧠": "tile/brain.svg",
+  "⭐": "i/star.svg", "🔥": "tile/fire-element.svg", "🌱": "tile/sprout.svg", "🧹": "tile/witch-broom.svg", "🗂": "tile/filing-cabinet.svg",
+  "✈": "tile/airplane-mode-on.svg", "🎮": "tile/controller.svg", "📚": "tile/book-shelf.svg", "🐞": "tile/bug.svg", "☕": "tile/coffee.svg",
+  // the 24 heads; the set has no caterpillar and no ant: a butterfly and a bee stand for them
+  "🤖": "tile/bot.svg", "🧭": "compass.svg", "🧑‍💻": "tile/laptop-coding.svg", "🔬": "tile/microscope.svg", "🎨": "i/palette.svg",
+  "🧪": "tile/thin-test-tube.svg", "🧩": "i/plugin.svg", "🖌": "tile/paint-brush.svg", "✍": "tile/autograph.svg", "⚙": "settings.svg",
+  "🛠": "tile/maintenance.svg", "💬": "tile/speech-bubble-with-dots.svg", "📊": "i/usage.svg", "🔎": "search.svg", "🚀": "tile/rocket.svg",
+  "⚡": "tile/lightning-bolt.svg", "🧊": "tile/sugar-cube.svg", "🌙": "i/away.svg", "🌊": "tile/ocean-wave.svg", "🎉": "tile/confetti.svg",
+  "🐛": "tile/butterfly.svg", "🎧": "tile/headphones.svg", "🔮": "tile/crystal-ball.svg", "🐜": "tile/bee.svg",
+  // the emoji of TAGS and others an owner types in
+  "💻": "tile/laptop.svg", "👨‍💻": "tile/laptop-coding.svg", "👩‍💻": "tile/laptop-coding.svg", "✉": "tile/new-post.svg",
+  "📧": "tile/new-post.svg", "📬": "tile/new-post.svg", "📄": "tile/document.svg", "🎯": "tile/goal.svg", "💼": "tile/briefcase.svg",
+  "👔": "tile/briefcase.svg", "👑": "tile/crown.svg", "🛡": "tile/shield.svg", "🕵": "tile/spy-male.svg", "🚢": "tile/water-transportation.svg",
+  "🎁": "tile/gift.svg", "🧐": "tile/monocle.svg", "📅": "tile/calendar.svg", "🏗": "tile/constructing.svg", "🚨": "tile/siren.svg",
+  "🗄": "tile/database.svg", "☁": "tile/cloud.svg", "🕷": "tile/spider.svg", "👀": "i/visible.svg", "🤝": "tile/handshake.svg",
+  "✏": "i/edit.svg", "🖼": "tile/picture.svg", "🎭": "tile/theatre-mask.svg", "📸": "tile/camera.svg", "🔍": "search.svg",
+  "📈": "i/usage.svg", "🔧": "settings.svg", "🔑": "key.svg", "📁": "folder.svg", "📂": "folder.svg", "🔗": "i/link.svg",
+  "🌟": "i/star.svg", "👤": "i/person.svg", "🔊": "i/sound.svg", "🌐": "i/browser.svg", "📋": "list.svg", "❓": "question.svg",
+  "⚠": "i/warn.svg", "ℹ": "i/info.svg", "🎤": "mic.svg", "🗑": "trash.svg", "😴": "sleep.svg", "⌨": "keyboard.svg", "🎥": "video-call.svg",
+  "✅": "check.svg"
 };
 // the pictures in a fixed order: a name takes the one at hash % 24, so the order is the contract, not the order of FACES above
 export const PICTURES = [
@@ -135,6 +152,8 @@ export const glyphOf = (icon) => (icon && Object.hasOwn(GLYPHS, bare(icon)) ? `/
 // the icon on the tile of a direction (and of whoever it raised): the Forma glyph of the page's marks, else the one the emoji stands for
 // (TILES); "" — the compass
 export const tileOf = (icon) => glyphOf(icon) || (icon && Object.hasOwn(TILES, bare(icon)) ? `/static/clean/${TILES[bare(icon)]}` : "");
+// kit.tile of the theme (js/themes.js): what the tile of a direction will show for this emoji; the icon picker draws its cells with it
+export const tileIcon = (icon) => tileOf(icon) || "/static/clean/compass.svg";
 // does this icon settle how the session is drawn? A character has it (of the 24 or by the table), so does an icon that is no emoji (it stays as the core drew it) and
 // a Forma glyph (a tile). Any other emoji settles nothing: the session is drawn as if it had no icon
 const decides = (icon) => !!icon && (headOf(icon) !== "" || !isEmoji(icon) || glyphOf(icon) !== "");

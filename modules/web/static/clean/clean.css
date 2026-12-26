@@ -1983,6 +1983,9 @@ html.th-clean .pal-e > .pal-av:not(.kit-img) { font-size: calc(28px * var(--c-re
   html.th-clean .pal-e:hover { background: var(--c-hover); }
 }
 html.th-clean .pal-e .pal-av.kit-img { width: 44px; height: 44px; border-radius: var(--radius-250); background-size: cover; background-position: center; }
+/* a direction's picker: each cell is its tile with the one-color icon of the emoji, as the list draws it (js/dom.js tileNode) */
+html.th-clean .pal-e .pal-av.kit-tile { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-250); background: var(--c-fill); }
+html.th-clean .pal-e .pal-av.kit-tile::before { content: ""; width: 20px; height: 20px; background: var(--c-t2); -webkit-mask: var(--tile-ic) center / contain no-repeat; mask: var(--tile-ic) center / contain no-repeat; }
 html.th-clean .pal-e.on { box-shadow: none; }
 html.th-clean .pal-e.on .pal-av { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground); }   /* the ring is around the picture, not the cell */
 html.th-clean .pal-e:focus-visible, html.th-clean .pal-reset:focus-visible { outline: 2px solid var(--c-ring); outline-offset: 2px; }
@@ -1997,7 +2000,8 @@ html.th-clean .pal-reset:disabled { display: none; }
   html.th-clean .gpop.palette > .pal-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); justify-items: center; }
   html.th-clean .pal-e { width: 100%; max-width: 76px; height: 72px; }
   html.th-clean .pal-reset { min-height: 44px; }
-  html.th-clean .pal-e .pal-av.kit-img { width: 56px; height: 56px; border-radius: 12px; }
+  html.th-clean .pal-e :is(.pal-av.kit-img, .pal-av.kit-tile) { width: 56px; height: 56px; border-radius: 12px; }
+  html.th-clean .pal-e .pal-av.kit-tile::before { width: 24px; height: 24px; }
 }
 
 /* ---- phone 390: window without margins, rows and buttons sized for a finger ---- */

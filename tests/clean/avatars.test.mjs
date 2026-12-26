@@ -827,9 +827,51 @@ test("the table of emoji is small, every tag of it is a tag of faces.json, every
     assert.ok(fs.existsSync(path.join(DIR, file)), `${e}: ${file} is not in the theme`);
     assert.equal(f.tileOf(e), `/static/clean/${file}`);
   }
-  assert.equal(f.tileOf("\u{1F9ED}"), "", "the compass is the tile's own, no icon for it");
+  assert.equal(f.tileOf("\u{1F9ED}"), "/static/clean/compass.svg", "🧭 is the compass itself");
   assert.equal(f.tileOf("\u{1F98A}"), "");
   assert.equal(f.tileOf("⏰"), "/static/clean/i/clock.svg", "the page's marks keep their glyphs");
+});
+
+// the cells of the icon picker: the 24 heads and the page's own list (js/groups.js EMOJI, read as text: groups.js needs a page)
+const pickerCells = (f) => {
+  const src = fs.readFileSync(path.join(DIR, "..", "js", "groups.js"), "utf8");
+  const list = JSON.parse(`[${/const EMOJI = \[([^\]]*)\]/.exec(src)[1]}]`);
+  return [...new Set([...Object.keys(f.FACES), ...list.map(f.bare)])];
+};
+const drawing = (file) => [...fs.readFileSync(path.join(DIR, file), "utf8").matchAll(/ d="([^"]+)"/g)].map((m) => m[1]).join();
+
+test("every cell of the icon picker has a drawing of its own on a direction's tile", async () => {
+  const f = await faces();
+  const cells = pickerCells(f);
+  assert.ok(cells.length >= 44, "the whole list is read: " + cells.length);
+  assert.deepEqual(cells.filter((e) => !Object.hasOwn(f.TILES, e)), [], "these emoji of the picker would be a compass on a tile");
+  const seen = new Map();
+  for (const e of cells) {
+    const d = drawing(f.TILES[e]);
+    assert.ok(d, `${e}: ${f.TILES[e]} draws nothing`);
+    assert.equal(seen.get(d), undefined, `${e} and ${seen.get(d)} are one drawing`);
+    seen.set(d, e);
+  }
+});
+
+test("an emoji of the table of heads, 🎭 and 📸 have an icon on a tile too", async () => {
+  const f = await faces();
+  assert.deepEqual([...Object.keys(f.TAGS), "\u{1F3AD}", "\u{1F4F8}"].filter((e) => !Object.hasOwn(f.TILES, e)), []);
+});
+
+test("the tile drawings are the ones icons8.json lists, each one used", async () => {
+  const f = await faces();
+  const items = JSON.parse(fs.readFileSync(path.join(DIR, "icons8.json"), "utf8")).icons.items;
+  const files = fs.readdirSync(path.join(DIR, "tile")).sort();
+  assert.deepEqual(files, [...new Set(Object.values(f.TILES).filter((p) => p.startsWith("tile/")).map((p) => p.slice(5)))].sort());
+  for (const file of files) assert.ok(items[file.replace(/\.svg$/, "")]?.id, `${file} is not in icons8.json`);
+});
+
+test("what a tile shows for an emoji: its icon, else the compass", async () => {
+  const f = await faces();
+  assert.equal(f.tileIcon("\u{1F4E6}"), f.tileOf("\u{1F4E6}"));
+  assert.equal(f.tileIcon("\u2708\uFE0F"), f.tileOf("\u2708"), "with and without U+FE0F");
+  assert.equal(f.tileIcon("\u{1F98A}"), "/static/clean/compass.svg");
 });
 
 test("headOf: the 24 as before, an emoji of the table by its tag, with and without U+FE0F; no tags yet — no head", async () => {
@@ -911,7 +953,7 @@ test("a direction is never a head: the tile with the Forma icon of its emoji (ow
     { name: "lookup", backlog: true, own_icon: "\u{1F50D}" }, { name: "compass", backlog: true, own_icon: "\u{1F9ED}" },
     { name: "fox", backlog: true, own_icon: "\u{1F98A}" }, { name: "dev", backlog: true, own_icon: "\u{1F4BB}" }];
   const names = ["stats", "lookup", "compass", "fox", "dev", "stats-run"];
-  const icon = { stats: "i/usage.svg", "stats-run": "i/usage.svg", lookup: "search.svg" };
+  const icon = { stats: "i/usage.svg", "stats-run": "i/usage.svg", lookup: "search.svg", compass: "compass.svg", dev: "tile/laptop.svg" };
   const check = async () => {
     const rs = names.map((n) => row(n.replace("stats-run", "run"), n === "stats-run" ? { fork: true } : {})), avs = names.map((n) => avOf(n));
     rs[5].querySelector = ((q0) => (q) => (q === ".nm" ? node("span", { childNodes: [{ nodeType: 3, nodeValue: "stats-run" }] }) : q0(q)))(rs[5].querySelector);
@@ -927,7 +969,7 @@ test("a direction is never a head: the tile with the Forma icon of its emoji (ow
     });
   };
   await check();
-  f.setTags(TAGS);   // with the heads read: still tiles ("dev" is 💻 — a head for a session, an unknown icon for a direction)
+  f.setTags(TAGS);   // with the heads read: still tiles ("dev" is 💻 — a head for a session, a laptop on a direction's tile)
   try { await check(); } finally { f.setTags([]); }
 });
 

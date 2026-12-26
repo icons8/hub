@@ -6,6 +6,9 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-26
+- In the Clean theme every icon of the picker now has its own drawing on a direction's tile: a phone, a box, a lock and
+  the rest, instead of the same compass. The picker of a direction shows these one-color icons, so you see the tile before
+  you pick; an emoji you find by search with no icon of its own shows the compass there. Reload the page
 - The session list on a hub with hundreds of sessions is put together with less work: under whom an executor stands is
   worked out once per redraw, not again for every row and group. The list looks the same. Reload the page, no restart
   needed — thanks: @visualpharm (PR #278)

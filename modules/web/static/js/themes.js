@@ -30,7 +30,7 @@ import { tickRow } from "./settingrow.js";
 import { group as spGroup, row as spRow, linkRow } from "./setrows.js";
 import { t } from "./i18n.js";
 import { STEPS, savedScale, setTextScale } from "./textscale.js";
-import { GLYPHS, kitFaces, probe as probeFaces } from "../clean/faces.js";
+import { GLYPHS, kitFaces, probe as probeFaces, tileIcon } from "../clean/faces.js";
 
 const KEY = "hub.theme";
 export const DEFAULT = "core:clean";
@@ -109,6 +109,7 @@ export function complete(theme) {
 function applyKit(theme) {
   kit.icons = { ...(theme?.icons_url || {}) };
   kit.avatars = { ...(theme?.avatars_url || {}) };
+  kit.tile = null;   // only Clean draws a direction as a tile
   let st = document.getElementById("theme-font");
   if (theme?.font_url) {
     if (!st) { st = document.createElement("style"); st.id = "theme-font"; document.head.append(st); }
@@ -157,6 +158,7 @@ function applyBuiltIn(id, quiet = false) {
     root.classList.toggle("th-clean-dark", dark);
     kit.icons = { ...Object.fromEntries(CLEAN_ICONS.map((n) => [n, `${dir}${n}.svg`])), account: `${dir}settings.svg` };
     kit.avatars = { ...kitFaces(), ...Object.fromEntries(Object.entries(GLYPHS).map(([e, f]) => [e, dir + f])) };
+    kit.tile = tileIcon;
     // the characters do not load (an older page server, no network): the emoji and letters stay, once
     if (!probed) { probed = true; probeFaces(() => { if (shownBuiltIn === id) applyBuiltIn(id); }); }
   }

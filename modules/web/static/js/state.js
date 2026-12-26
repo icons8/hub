@@ -114,6 +114,8 @@ export function setFeedAtEnd(on) {
 // a backlog) is not an executor: it is not cleaned up and does not take its raiser's place (core: core/minihub.runner;
 // the hub's "clean up after executors" once proposed deleting 14 directions)
 export const isRunner = (s) => s.role === "executor" && !s.backlog;
+// a direction is an executor with a backlog (the backlog is the executor's tool); older ones come from the directions list
+export const isDirection = (s) => s.kind !== "hub" && s.role !== "agent" && (!!s.backlog || (S.snap?.directions || []).includes(s.name));
 
 // the step a line inserted mid-turn waits behind: Claude Code reads stdin only between steps, so it is the oldest step of
 // the session still running (its timeline: a tool row without a result; a background command gets its result at once)

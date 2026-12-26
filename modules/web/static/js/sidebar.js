@@ -2,7 +2,7 @@
 import { kidsOf, kidsOfAll, parentOf } from "./parents.js";
 import { restGroup, restOpen } from "./restgroup.js";
 import { $, el, icon, elapsed, ago, avatarNode, dayTime, lookSig, placeNodes, chevron } from "./dom.js";
-import { S, isRunner, resting, crewOf, crewNote, hubLabel, sessionLabel, sessionName } from "./state.js";
+import { S, isDirection, isRunner, resting, crewOf, crewNote, hubLabel, sessionLabel, sessionName } from "./state.js";
 import { askRemove, confirmDlg, go } from "./dialogs.js";
 import { account, post } from "./api.js";
 import { listReady } from "./skeleton.js";
@@ -42,10 +42,8 @@ export const needsOwner = (s) => (s.requests || []).filter((r) => r.state === "n
 // read and you have done nothing; while it is unread — a dot
 const waitsOwner = (s) => s.status === "waiting";
 
-// roles: an agent is a permanent specialist, a direction is a long session on one topic, the rest are workers
+// roles: an agent is a permanent specialist, a direction is a long session on one topic (state.js isDirection), the rest are workers
 const isAgent = (s) => s.role === "agent";
-// a direction is an executor with a backlog (the backlog is the executor's tool); older ones come from the directions list
-const isDirection = (s) => !isAgent(s) && (!!s.backlog || (S.snap.directions || []).includes(s.name));
 const hubName = () => (S.snap.sessions.find((x) => x.kind === "hub") || {}).name;
 export const avatar = (s) => (s.kind === "hub" ? s.icon || "🧠" : isAgent(s) ? s.icon || "🤖" : isDirection(s) ? s.icon || "🧭" : s.icon || "");   // icon may also be the session's own (own_icon)
 // the group by session kind — where it lands until it is dragged elsewhere (new sessions land here too)

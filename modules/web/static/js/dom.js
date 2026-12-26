@@ -71,8 +71,18 @@ export const unticked = (html) => html.replace(TICKED, "$1");
 // clock rewrote such a label, or the scroll held on it
 export const OWN = ":not(.md *)";
 
-// theme kit (js/themes.js, theme API 1.3): own icons and images instead of session emoji — {icons: {name: url}, avatars: {emoji: url}}
-export const kit = { icons: {}, avatars: {} };
+// theme kit (js/themes.js, theme API 1.3): own icons and images instead of session emoji — {icons: {name: url}, avatars: {emoji: url}}.
+// tile — a theme that draws a direction as a tile with a one-color icon: (emoji) => the url of that icon, else null
+export const kit = { icons: {}, avatars: {}, tile: null };
+
+// an emoji as the icon of the theme's tile (kit.tile), painted by the theme's stylesheet
+export function tileNode(emoji, cls) {
+  const s = el("span", cls + " kit-tile");
+  s.style.setProperty("--tile-ic", `url("${kit.tile(emoji)}")`);
+  s.setAttribute("role", "img");
+  s.setAttribute("aria-label", emoji);
+  return s;
+}
 
 // a session emoji — or the theme's image in its place
 export function avatarNode(emoji, cls = "avatar") {

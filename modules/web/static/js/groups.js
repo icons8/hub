@@ -1,8 +1,8 @@
 // Free-form session groups and a custom icon for each (docs/spec-session-groups.md). The layout lives in the core
 // (layout.set): one for all browsers and devices; here are the edits applied over the snapshot until the snapshot shows
 // them, plus the menu, the palette and drag-and-drop.
-import { el, avatarNode, icon, kit } from "./dom.js";
-import { S, render, sessionLabel } from "./state.js";
+import { el, avatarNode, icon, kit, tileNode } from "./dom.js";
+import { S, isDirection, render, sessionLabel } from "./state.js";
 import { banner, post } from "./api.js";
 import { locale, t } from "./i18n.js";
 import { hubMenu } from "./hubs.js";
@@ -404,10 +404,13 @@ export function openPalette(anchor, name) {
   const grid = el("div", "pal-grid");
   const cur = iconOf(name);
   const pick = (e) => { closePop(); setIcon(name, e); };
+  // a theme that draws directions as tiles (kit.tile): the cells show what the tile will, not a head a direction never has
+  const session = (S.snap?.sessions || []).find((x) => x.name === name);
+  const picture = kit.tile && session && isDirection(session) ? tileNode : avatarNode;
   const cell = (e, label) => {
     const b = el("button", "pal-e" + (cur && bare(e) === bare(cur) ? " on" : ""));
     b.type = "button";
-    b.append(avatarNode(e, "pal-av"));
+    b.append(picture(e, "pal-av"));
     b.setAttribute("aria-label", label || e);
     if (label) b.title = label;
     b.addEventListener("click", () => pick(e));

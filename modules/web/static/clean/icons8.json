@@ -252,6 +252,234 @@
       "warn": {
         "id": "X6qS5Zo4hQPY",
         "commonName": "error"
+      },
+      "smartphone": {
+        "id": "mq0H9pnamSu0",
+        "commonName": "smartphone"
+      },
+      "box": {
+        "id": "zrNjApVSHm6y",
+        "commonName": "box"
+      },
+      "lock": {
+        "id": "5MgfVAYgOL01",
+        "commonName": "lock"
+      },
+      "money-bag": {
+        "id": "DiZJUDH1YcsV",
+        "commonName": "money-bag"
+      },
+      "receipt-dollar": {
+        "id": "jLa5KQssevHW",
+        "commonName": "receipt-dollar"
+      },
+      "create-new": {
+        "id": "SIvUzMn4cgQ6",
+        "commonName": "create-new"
+      },
+      "home": {
+        "id": "HWCgA83ZikaE",
+        "commonName": "home"
+      },
+      "shopping-cart": {
+        "id": "5hmLU5efq3jw",
+        "commonName": "shopping-cart"
+      },
+      "megaphone": {
+        "id": "wQanjC9qJoEJ",
+        "commonName": "megaphone"
+      },
+      "brain": {
+        "id": "YXmMaKWhmKEA",
+        "commonName": "brain"
+      },
+      "fire-element": {
+        "id": "z8a8eje9lfdV",
+        "commonName": "fire-element"
+      },
+      "sprout": {
+        "id": "DmW2IPT0f9m3",
+        "commonName": "sprout"
+      },
+      "witch-broom": {
+        "id": "CirIDJ8mmkO0",
+        "commonName": "witch-broom"
+      },
+      "filing-cabinet": {
+        "id": "kWQ7lLucBmSg",
+        "commonName": "filing-cabinet"
+      },
+      "airplane-mode-on": {
+        "id": "UGbtWXY7ryPZ",
+        "commonName": "airplane-mode-on"
+      },
+      "controller": {
+        "id": "3MVhuhn7J1yW",
+        "commonName": "controller"
+      },
+      "book-shelf": {
+        "id": "OmNpi1RmWuiC",
+        "commonName": "book-shelf"
+      },
+      "bug": {
+        "id": "Wa1oFO7l8LsC",
+        "commonName": "bug"
+      },
+      "coffee": {
+        "id": "1KeWjkgGnACd",
+        "commonName": "coffee"
+      },
+      "bot": {
+        "id": "nPDSGnDmBUAl",
+        "commonName": "bot"
+      },
+      "laptop-coding": {
+        "id": "5a1v2XjrWxEx",
+        "commonName": "laptop-coding"
+      },
+      "microscope": {
+        "id": "Wkd5ZcKB3kpg",
+        "commonName": "microscope"
+      },
+      "thin-test-tube": {
+        "id": "tAbU3ZiLTFWP",
+        "commonName": "thin-test-tube"
+      },
+      "paint-brush": {
+        "id": "BbapviHPWF12",
+        "commonName": "paint-brush"
+      },
+      "autograph": {
+        "id": "8FVuV32wpB8n",
+        "commonName": "autograph"
+      },
+      "maintenance": {
+        "id": "g95HHPqN5n6y",
+        "commonName": "maintenance"
+      },
+      "speech-bubble-with-dots": {
+        "id": "oEDs6iTvLfHO",
+        "commonName": "speech-bubble-with-dots"
+      },
+      "rocket": {
+        "id": "1eDiOLd4QW0y",
+        "commonName": "rocket"
+      },
+      "lightning-bolt": {
+        "id": "GcyGHhe4jiSM",
+        "commonName": "lightning-bolt"
+      },
+      "sugar-cube": {
+        "id": "gtkgNBtTzKIL",
+        "commonName": "sugar-cube"
+      },
+      "ocean-wave": {
+        "id": "xXNWeYrMB7dN",
+        "commonName": "ocean-wave"
+      },
+      "confetti": {
+        "id": "ouWJtycGgxbu",
+        "commonName": "confetti"
+      },
+      "butterfly": {
+        "id": "mD1wj5YhdvYg",
+        "commonName": "butterfly"
+      },
+      "headphones": {
+        "id": "MEv21IcKV82z",
+        "commonName": "headphones"
+      },
+      "crystal-ball": {
+        "id": "VTKhYVFtGBFY",
+        "commonName": "crystal-ball"
+      },
+      "bee": {
+        "id": "Hqbm3RPHVJdK",
+        "commonName": "bee"
+      },
+      "laptop": {
+        "id": "T7Wb6Ug5jAfI",
+        "commonName": "laptop"
+      },
+      "new-post": {
+        "id": "2Iqkj2l7vYcT",
+        "commonName": "new-post"
+      },
+      "document": {
+        "id": "t48IL2i6rhOt",
+        "commonName": "document"
+      },
+      "briefcase": {
+        "id": "VfUYnBLRi9Of",
+        "commonName": "briefcase"
+      },
+      "goal": {
+        "id": "Q4Boz9OJoT30",
+        "commonName": "goal"
+      },
+      "crown": {
+        "id": "RktW8Nw4CzbF",
+        "commonName": "crown"
+      },
+      "shield": {
+        "id": "gdenjiCMzIXV",
+        "commonName": "shield"
+      },
+      "spy-male": {
+        "id": "yLiBoXvBDq41",
+        "commonName": "spy-male"
+      },
+      "water-transportation": {
+        "id": "2JYHkBH1vTYC",
+        "commonName": "water-transportation"
+      },
+      "gift": {
+        "id": "0lQv0v3dk9no",
+        "commonName": "gift"
+      },
+      "monocle": {
+        "id": "CCncXhdS2edv",
+        "commonName": "monocle"
+      },
+      "calendar": {
+        "id": "MnXJ8TCaeQLB",
+        "commonName": "calendar"
+      },
+      "constructing": {
+        "id": "6bmKzfK30w0V",
+        "commonName": "constructing"
+      },
+      "siren": {
+        "id": "ajDLagfwS7Vz",
+        "commonName": "siren"
+      },
+      "database": {
+        "id": "X1EEVcyEUDmB",
+        "commonName": "database"
+      },
+      "cloud": {
+        "id": "JbfrlkVVhI6D",
+        "commonName": "cloud"
+      },
+      "spider": {
+        "id": "9vkp7vF7cCU2",
+        "commonName": "spider"
+      },
+      "handshake": {
+        "id": "J3QyGFEWHWyp",
+        "commonName": "handshake"
+      },
+      "picture": {
+        "id": "WFyv4dJauayv",
+        "commonName": "picture"
+      },
+      "theatre-mask": {
+        "id": "BnqmmRRzvVHm",
+        "commonName": "theatre-mask"
+      },
+      "camera": {
+        "id": "10jrsZhev8bB",
+        "commonName": "camera"
       }
     }
   }
