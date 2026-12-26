@@ -24,7 +24,7 @@ SHIM = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 FLAGS = "nested-flags.json"
 LAUNCHED = "nested-launch.json"   # {"claude": the path, "deny": [...]} of the session's last start
 JOB = "job"   # the folder of a set put together for a job, beside the session's own
-AT_WORK = ("idle", "busy", "dialog", "held")   # the session has a process
+AT_WORK = ("idle", "busy", "dialog")   # the session has a process of the hub (held: the owner has it in a terminal)
 KEYS = ("HUB_NESTED_FLAGS", "HUB_NESTED_DENY", "HUB_REAL_CLAUDE")
 
 
@@ -67,7 +67,7 @@ def job(env, state_dir, st, name=None):
     if name and len(command) == 1:   # HUB_CLAUDE as a line of several words is not one program for the wrapper to run
         try:
             return _of_session(env, state_dir, st, name, sess, hubs)
-        except OSError as e:   # the clock and the other jobs go on: the hub's claude, as for nobody's session
+        except OSError as e:   # Windows, the wrapper's folder is held: the clock and the other jobs go on (job_shell too)
             print(f"claude of a job of {name}: no wrapper ({e!r})", file=sys.stderr, flush=True)
     if ownclaude.owned(hubs, state_dir):
         env["PATH"] = os.path.dirname(hubs) + os.pathsep + env["PATH"]
@@ -79,40 +79,41 @@ def _of_session(env, state_dir, st, name, sess, hubs):
     launched = _read(os.path.join(d, LAUNCHED)) if (sess or {}).get("state") in AT_WORK else {}
     real, deny, flags = launched.get("claude"), launched.get("deny") or (), os.path.join(d, FLAGS)
     if not launched:
-        own, deny = _set_now(state_dir, st, name, sess)
-        flags = os.path.join(d, JOB, FLAGS)
-        os.makedirs(os.path.dirname(flags), exist_ok=True)
-        catalog.write_private(flags, own)
+        flags, deny = _set_now(state_dir, name, sess), _denials(state_dir, st, sess or {})
     if not real or not os.path.isfile(real):
         real = hubs
     env = {"MCP_TIMEOUT": catalog.MCP_TIMEOUT, **env, **_wrapped(_shim(state_dir), state_dir, env["PATH"], flags, real, deny)}
     return _switches(env, real, state_dir)
 
 
-def _set_now(state_dir, st, name, sess):
-    """(the arguments of its set, the denials) the session's next start would have (core/reducer.spawn_action,
-    hosts/streamjson.session_command). A session the core does not know, settings that cannot be read — no set: the
-    wrapper's isolation alone."""
+def _set_now(state_dir, name, sess):
+    """The file with the arguments of the set the session's next start would have (hosts/streamjson.session_command); ""
+    — the wrapper's isolation alone: a session the core does not know, settings or a disk that fail. The tools come from
+    the settings, as hubd takes them: the catalog of the core state has no keys of the servers."""
     if not sess:
-        return [], ()
-    cwd = sess.get("cwd")
-    deny = ()
+        return ""
+    try:
+        cfg = catalog.config_or_last(state_dir)
+        own = own_set(catalog.launch_flags(sess.get("tools") or [], cfg, catalog.build(cfg), sess.get("kind") or "work",
+                                           sess.get("cwd"), sess.get("project") or "all", state_dir, os.path.join(name, JOB)))
+        path = os.path.join(state_dir, "sessions", name, JOB, FLAGS)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        catalog.write_private(path, own)
+        return path
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+        print(f"claude of a job of {name}: its set is not put together ({e!r})", file=sys.stderr, flush=True)
+        return ""
+
+
+def _denials(state_dir, st, sess):
+    """What the session's own next start would forbid it (core/reducer.spawn_action, hosts/streamjson.session_command)."""
+    if sess.get("liaison"):
+        return liaison.DENY
     if minihub.on(st, sess):
         profile = sess.get("profile") or (sess.get("session_id") if sess.get("role") == "agent" else None)
         keep = os.path.join(state_dir, "agents", profile, "CLAUDE.md") if profile else None
-        deny = minihub.deny(cwd, keep=(keep, state_dir))
-    elif minihub.boss(st, sess):
-        deny = ("AskUserQuestion",)
-    if sess.get("liaison"):
-        deny = liaison.DENY
-    try:
-        flags = catalog.launch_flags(sess.get("tools") or [], catalog.config_or_last(state_dir), st.get("catalog") or {},
-                                     sess.get("kind") or "work", cwd, sess.get("project") or "all", state_dir,
-                                     os.path.join(name, JOB))
-    except (OSError, ValueError, TypeError, KeyError) as e:
-        print(f"claude of a job of {name}: its set is not put together ({e!r})", file=sys.stderr, flush=True)
-        flags = []
-    return own_set(flags), deny
+        return minihub.deny(sess.get("cwd"), keep=(keep, state_dir))
+    return ("AskUserQuestion",) if minihub.boss(st, sess) else ()
 
 
 def _shim(state_dir):

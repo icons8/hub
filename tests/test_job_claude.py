@@ -110,43 +110,50 @@ class OfASession(Base):
             return json.load(f)
 
     def tools(self, *ids):
-        return {i: {"kind": "plugin", "path": f"/p/{i}"} for i in ids}
+        """The hub's settings with the MCP servers ids, each with a key."""
+        self.settings(base=[], mcp={i: {"server": {"command": f"/s/{i}", "env": {"KEY": "k-" + i}}} for i in ids})
+
+    def servers(self, env):
+        got = self.flags(env)
+        self.assertEqual(got[::2], ["--mcp-config"])
+        with open(got[1], encoding="utf-8") as f:
+            return json.load(f)["mcpServers"]
 
     def test_a_session_at_work_keeps_its_version_and_one_asleep_takes_the_hubs(self):
         old = self.put(ownclaude.path(self.state, "2.1.390"), "old")
         self.start(claude=old)
         env = self.run_env(self.st())
         self.assertEqual((norm(env["HUB_REAL_CLAUDE"]), self.flags(env)), (norm(old), SET))
-        for state in ("asleep", "parked", "retired"):   # its next start takes the hub's
+        for state in ("asleep", "parked", "retired", "held"):   # its next start takes the hub's
             env = self.run_env(self.st(state=state))
             self.assertEqual(norm(env["HUB_REAL_CLAUDE"]), norm(self.hubs), state)
 
     def test_a_session_asleep_has_the_set_of_its_record_now(self):
-        self.settings(base=[])
+        self.tools("roads", "tiles")
         self.start()   # with /p/tiles, taken from it since
-        st = {**self.st(state="asleep", tools=["roads"]), "catalog": self.tools("tiles", "roads")}
-        self.assertEqual(self.flags(self.run_env(st)), ["--plugin-dir", "/p/roads"])
+        st = self.st(state="asleep", tools=["roads"])
+        self.assertEqual(self.servers(self.run_env(st)), {"roads": {"command": "/s/roads", "env": {"KEY": "k-roads"}}})
         with open(os.path.join(self.state, "sessions", "maps", nestedclaude.FLAGS), encoding="utf-8") as f:
             self.assertEqual(json.load(f), SET)   # the session's own file is its start's
 
     def test_a_renamed_session_takes_nothing_of_the_names_other_holders(self):
-        self.settings(base=[])
+        self.tools("roads", "tiles")
         for name in ("tiles", "maps"):   # the previous name taken by a new session, the new one left by a removed one
             self.start(name)
-        st = {**self.st(state="asleep", was=["tiles"], tools=["roads"]), "catalog": self.tools("roads")}
-        self.assertEqual(self.flags(self.run_env(st)), ["--plugin-dir", "/p/roads"])
+        st = self.st(state="asleep", was=["tiles"], tools=["roads"])
+        self.assertEqual(self.servers(self.run_env(st)), {"roads": {"command": "/s/roads", "env": {"KEY": "k-roads"}}})
 
     def test_a_session_not_started_since_the_update_has_its_set_and_denials(self):
-        self.settings(base=[])
-        st = {**self.st(tools=["roads"], cwd="/w/maps"), "catalog": self.tools("roads")}
+        self.tools("roads")
+        st = self.st(tools=["roads"], cwd="/w/maps")
         with mock.patch.object(nestedclaude.minihub, "on", return_value=True):
             env = self.run_env(st)
-        self.assertEqual(self.flags(env), ["--plugin-dir", "/p/roads"])
+        self.assertEqual(list(self.servers(env)), ["roads"])
         self.assertIn("Bash(git commit:*)", json.loads(env["HUB_NESTED_DENY"]))
 
     def test_a_session_the_core_does_not_know_has_the_wrapper_alone(self):
         env = self.run_env({}, session="gone")
-        self.assertEqual(self.flags(env), [])
+        self.assertEqual(env["HUB_NESTED_FLAGS"], "")
         self.assertEqual(norm(env["HUB_REAL_CLAUDE"]), norm(self.hubs))
 
     def test_a_version_that_is_gone_gives_the_hubs(self):
@@ -160,6 +167,15 @@ class OfASession(Base):
         self.assertEqual(self.run_env(self.st())["MCP_TIMEOUT"], catalog.MCP_TIMEOUT)
         with mock.patch.dict(os.environ, {"MCP_TIMEOUT": "7"}):
             self.assertEqual(self.run_env(self.st())["MCP_TIMEOUT"], "7")
+
+    def test_a_set_that_cannot_be_written_leaves_the_wrapper_and_the_denials(self):
+        self.tools("roads")
+        with mock.patch.object(nestedclaude.catalog, "write_private", side_effect=OSError(28, "no space")), \
+                mock.patch.object(nestedclaude.minihub, "on", return_value=True):
+            env = self.run_env(self.st(state="asleep", tools=["roads"], cwd="/w/maps"))
+        self.assertNotIn(norm(self.found(env)), (norm(self.hubs), norm(self.persons)))
+        self.assertEqual(env["HUB_NESTED_FLAGS"], "")
+        self.assertIn("Bash(git commit:*)", json.loads(env["HUB_NESTED_DENY"]))
 
     def test_a_wrapper_that_cannot_be_written_stops_no_job(self):
         self.start()
