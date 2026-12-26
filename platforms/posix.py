@@ -596,24 +596,33 @@ def _orphans(found):
     return out
 
 
+def _to_stop(found, keep, kept, tags):
+    """The marked processes found without those to spare: the shared daemons of keep with what they started, and the apps
+    opened for the person (platforms/macapps.py). Each one spared goes to kept (see end_tagged)."""
+    from platforms import macapps
+    spared, names = _spared(found, keep) if keep and found else ({}, {})
+    spared = {p: entry for p, entry in spared.items() if entry}
+    apps = macapps.opened([p for p in found if p not in spared])
+    if kept is not None:
+        names = names or {p: argv0 for p, (_, argv0) in (_procs(apps) if apps else {}).items()}
+        kept.extend((p, names.get(p, ""), what, tags[p]) for p, what in {**spared, **apps}.items())
+    return [p for p in found if p not in spared and p not in apps]
+
+
 def end_tagged(match, grace=3.0, keep=(), kept=None, orphans=False):
     """Stop the processes whose tree marker (TREE_ENV) fits match(value): SIGTERM, and after grace seconds SIGKILL for
     those still alive and still with the same marker (the pid may have gone to another process). It does not touch itself
     or its ancestors, nor shared daemons named in keep and what they started (see _spared): a session that started Colima
     passes its marker to the VM, which other sessions use too (an executor handing in its task took Docker down for
-    everyone); each one spared goes to kept as (pid, argv[0], entry, marker). orphans: only what a claude that is gone
+    everyone); nor, on macOS, the apps it opened for the person. Each one spared goes to kept as (pid, argv[0], entry or
+    app's name, marker). orphans: only what a claude that is gone
     left behind, not the commands of a session that goes on (see _orphans). -> how many processes were stopped."""
     skip = _parents()
     tags = _tags()
     found = [p for p, tag in tags.items() if p not in skip and real_pid(p) and match(tag)]
     if orphans and found:
         found = _orphans(found)
-    if keep and found:
-        spared, names = _spared(found, keep)
-        for p in found:
-            if spared[p] and kept is not None:
-                kept.append((p, names[p], spared[p], tags[p]))
-        found = [p for p in found if not spared[p]]
+    found = _to_stop(found, keep, kept, tags)
     for pid in found:
         try:
             os.kill(pid, signal.SIGTERM)
