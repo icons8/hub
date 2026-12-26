@@ -61,9 +61,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A session is no longer told «The liaison has not handled your request» about a letter that has already gone. It happened
   when the liaison sent the words of one session in a turn that was also on another session's: the core could not tell
   whose request they answer. Now, half an hour after the request, the core looks whether more than half of its text went
-  to that hub, word for word, and then says nothing. A letter that was refused, went to another hub, or went only in a
-  small part is reminded of as before; a letter lost later on its way (refused by the hub, or not taken in 7 days) is
-  told to the session then. Takes effect after `hub restart` for letters sent from then on
+  to that hub, word for word, and then says nothing. A letter that was refused, even in part, went to another hub, or
+  went only in a small part is reminded of as before; a letter lost later on its way (refused by the hub, or not taken
+  in 7 days) is told to the session then. Takes effect after `hub restart` for letters sent from then on
   — thanks: @eniwito (PR #285)
 
 ### For sessions

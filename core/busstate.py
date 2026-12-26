@@ -2244,7 +2244,7 @@ def _send_request(st, ev, data, actions):
     for req in [bus["requests"][k] for k in [basis] + answers if k in bus["requests"]]:
         if req.get("outcome") == "declined" and req.get("out") and _live_answer(bus, req) is None:
             # the core refused the earlier answer (not the liaison's decline): this one decides, its 30 minutes anew
-            for k in ("outcome", "why", "stale"):
+            for k in ("outcome", "why", "stale", "words_went"):
                 req.pop(k, None)
             req["since"] = ts
         req["out"] = oid
@@ -2905,21 +2905,16 @@ def _words_of(st, name, text, answers, files_basis):
     """The open requests to this hub that hold the text of a message, word for word, and are not the ones it answers:
     {"words_of": {mN: its place in the request (bustext.place)}}, {} — none. In a turn on the words of several sessions
     the core cannot tell whose request the liaison's words answer (_asker_in), and such a request stays open. Kept on
-    the message, as the state drops its text once it is delivered; not a request whose files the message leaves out."""
+    the message, as the state drops its text once it is delivered; not a request whose files the message leaves out.
+    {} too for a text that stands in a request it answers: the words are that one's, not another's with the same text."""
     msgs, found = st.get("messages") or {}, {}
     for k, req in _bus(st)["requests"].items():
         msg = msgs.get(k)
         if msg and req.get("contact") == name and req.get("outcome") is None and k not in answers \
                 and (not msg.get("bus_files") or files_basis == k) and (at := bustext.place(text, coretext.said(msg))):
             found[k] = at
-    return {"words_of": found} if found else {}
-
-
-def _words_went(bus, mid, lost=None):
-    """Most of this request's words went to its hub (_words_of), with messages that were not refused; lost — a message
-    counted all the same: did they go before it was refused?"""
-    return bustext.most([o["words_of"][mid] for o in bus["out"].values() if mid in (o.get("words_of") or ())
-                         and (o is lost or o.get("status") in ("signed", "handed", "delivered"))])
+    return {"words_of": found} if found and not any(bustext.place(text, coretext.said(msgs[k]))
+                                                    for k in answers if k in msgs) else {}
 
 
 def _tell_askers(st, ev, o, text):
@@ -2928,7 +2923,7 @@ def _tell_askers(st, ev, o, text):
     said that it waits, and does not look at it again. Before them the reminder itself will come."""
     bus = _bus(st)
     late = [r["session"] for k in o.get("words_of") or () if o.get("signed") and (r := bus["requests"].get(k)) and r.get("stale")
-            and r.get("outcome") is None and _words_went(bus, k, o)]
+            and r.get("outcome") is None and (r.get("words_went") or bustext.went(bus["out"], k, o))]
     for n, name in enumerate(dict.fromkeys([whose(o), *late])):
         _say(st, ev, name, text, f"s{n or ''}")
 
@@ -2936,14 +2931,14 @@ def _tell_askers(st, ev, o, text):
 def _stale(st, ev, data):
     """An incoming item or a session's request without an outcome for 30 minutes: the mark, and once — a note to the
     request's source (the owner's notice for an item is written by the daemon, without the other hub's words). No note
-    about a request whose words went all the same: "not handled" would be false."""
+    about a request whose words went all the same: "not handled" would be false (words_went: _tell_askers reads it)."""
     bus = _bus(st)
     key = data.get("item")
     item = bus["inbox"].get(key or "") or bus["requests"].get(key or "")
     if item is None or item.get("outcome") is not None or item.get("stale"):
         return T("core.busstate.nothing_to_mark", "nothing to mark")
-    item["stale"] = ev["ts"]
-    if key in bus["requests"] and not _words_went(bus, key):
+    item.update(stale=ev["ts"], **({"words_went": True} if bustext.went(bus["out"], key) else {}))
+    if key in bus["requests"] and not item.get("words_went"):
         _say(st, ev, item.get("session"), T("core.busstate.stale_request", "The liaison has not handled your request "
                                                                            "{id} (contact {contact}) in 30 minutes. It "
                                                                            "waits for it; if urgent, tell the owner in "

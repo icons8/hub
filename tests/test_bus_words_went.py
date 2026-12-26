@@ -110,9 +110,18 @@ class WordsWent(Stand, unittest.TestCase):
         self.assertNotIn("out", before)
         self.reminded()
         after = dict(self.st["bus"]["requests"][m])
+        self.assertTrue(after.pop("words_went"))  # for a letter lost later (_tell_askers)
         self.assertTrue(after.pop("stale"))       # half an hour is over: it no longer holds the liaison (liaison.clear_due)
         self.assertEqual(after, before)
         self.assertEqual(self.reminded(), [])     # and is not looked at again
+
+
+class SentAgain(Stand, unittest.TestCase):
+    def test_a_refused_letter_sent_again_is_not_missing(self):
+        WordsWent.two(self)
+        self.sends(fate="remote")
+        self.sends()
+        self.assertEqual(self.reminded(), [])
 
 
 class StillUnhandled(Stand, unittest.TestCase):
@@ -172,6 +181,30 @@ class StillUnhandled(Stand, unittest.TestCase):
         self.sends("The tiles are ready, have a look at the north part.")
         self.assertEqual(self.reminded(), [m])
 
+    def test_a_smaller_part_was_refused_before_the_half_hour(self):
+        """Most of it arrived, but the refusal of the rest was not told then (_tell_askers): the reminder is the word."""
+        m, _ = self.two(text=WORDS)
+        larger, smaller = WORDS.split("\n\n")[::-1]
+        self.sends(larger)
+        self.sends(smaller, fate="remote")
+        self.assertEqual(self.reminded(), [m])
+
+    def test_the_same_words_of_another_session_went_by_reference(self):
+        m, twin = self.request(WORDS), self.request(WORDS, "api")
+        self.turn(m, twin)
+        self.ok("bus.send_requested", contact=CONTACT, text_from=m, **base.L)
+        oid = f"o{self.seq}"
+        self.assertNotIn("words_of", self.st["bus"]["out"][oid])
+        self.ok("core.bus_out", src="core", out=oid, id=f"id-{oid}", kind="message", envelope="x", exp=10 ** 9)
+        self.assertEqual(self.reminded("api"), [twin])
+
+    def test_the_same_words_of_another_session_went_in_the_liaisons_words(self):
+        m = self.request(WORDS)
+        twin = self.request(WORDS, "api")
+        self.turn(m)
+        self.sends()
+        self.assertEqual(self.reminded("api"), [twin])
+
     def test_the_words_went_without_the_files_of_the_request(self):
         m, _ = self.two()
         self.st["messages"][m]["bus_files"] = ["f1"]
@@ -222,6 +255,15 @@ class LostAfterTheHalfHour(Stand, unittest.TestCase):
         self.assertEqual(self.reminded(), [])
         self.fate(oid, "refused", "muted")
         self.assertEqual(len(self.told(oid)), 1)
+
+    def test_both_letters_are_lost_one_after_the_other(self):
+        larger, smaller = WORDS.split("\n\n")[::-1]
+        WordsWent.two(self, text=WORDS)
+        first, second = self.sends(larger, fate="signed"), self.sends(smaller, fate="signed")
+        self.assertEqual(self.reminded(), [])
+        self.fate(first, "refused", "muted")
+        self.ok("core.bus_expired", src="core", out=second)
+        self.assertEqual([len(self.told(o)) for o in (first, second)], [1, 1])
 
     def test_before_the_half_hour_only_the_reminder_comes(self):
         m, _ = WordsWent.two(self)

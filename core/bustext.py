@@ -1,6 +1,6 @@
 """The words the liaison sends, read as text (moved out of core/busstate.py, which re-exports them): the core's marks it
 copied from its prompt (own_words), whether a text stands in another, word for word (verbatim, stands), and how much of
-it (place, most). stdlib only."""
+it (place, most) went out (went). stdlib only."""
 import re
 
 # the core's own marks the liaison reads in its prompt: the label of a message (reducer.MARKER: [hub:mN], [hub:mN from
@@ -68,7 +68,24 @@ def place(text, said):
     return [*found.span(), len(said)] if found else None
 
 
+def _held(places):
+    return {i for start, end, _ in places for i in range(start, end)}
+
+
 def most(places):
     """Do these places of one text (place) hold more than a half of it together? What overlaps counts once."""
-    held = {i for start, end, _ in places for i in range(start, end)}
-    return bool(places) and 2 * len(held) > places[0][2]
+    return bool(places) and 2 * len(_held(places)) > places[0][2]
+
+
+def went(out, mid, lost=None):
+    """Did most of request mid's words go to its hub with these outgoing messages (busstate._words_of)? Not when a part
+    of them was sealed and then lost, and no other message carries it. lost — a message being lost right now: did they
+    go before it was?"""
+    gone, missing = [], []
+    for o in out.values():
+        at = (o.get("words_of") or {}).get(mid)
+        if at and (o is lost or o.get("status") in ("signed", "handed", "delivered")):
+            gone.append(at)
+        elif at and o.get("signed"):
+            missing.append(at)
+    return most(gone) and (lost is not None or _held(missing) <= _held(gone))
