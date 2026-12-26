@@ -296,8 +296,9 @@ class OnWindows(Base):
             f.write("@echo REAL %*\r\n")
         return path
 
-    @unittest.skipUnless(shutil.which("bash"), "the run's shell is bash")
     def test_a_run(self):
+        if not platforms.current._git_bash():   # as the run finds it (platforms job_shell), not `bash` in PATH
+            self.skipTest("no Git Bash")
         s = Stand(self, env=env_without_service())
         streamjson.StreamHost(s.dir, claude=[self.real()]).nested("maps", ["--strict-mcp-config", *SET], dict(os.environ))
         rid = s.request("claude --version; claude -p hi")
@@ -308,17 +309,21 @@ class OnWindows(Base):
     def test_a_schedule_command_in_cmd_and_in_git_bash(self):
         self.start(claude=self.real())
         for shell, line in (("cmd", "claude --version & claude -p hi"), ("bash", "claude --version; claude -p hi")):
-            if shell == "bash" and not platforms.current._git_bash():
-                continue
-            clock = Clock(self.state, config=lambda shell=shell: {"schedule": {"shell": shell}})
-            clock.tail.reader.state.update(self.st())
-            job = {"id": f"j-{shell}", "command": line, "command_by": {"session": "maps"}, "run_slot": 1}
-            clock.env({"id": job["id"]})   # makes the folder of the logs
-            clock.start(job, 1)
-            clock.running[job["id"]][0].wait(timeout=60)
-            with open(os.path.join(clock.logs, f"{job['id']}.log"), encoding="utf-8", errors="replace") as f:
-                self.assertEqual([x.strip() for x in f if x.strip() and not x.startswith("---")],
-                                 ["REAL --version", self.WITH_SET], shell)
+            with self.subTest(shell):
+                if shell == "bash" and not platforms.current._git_bash():
+                    self.skipTest("no Git Bash")
+                self.schedule(shell, line)
+
+    def schedule(self, shell, line):
+        clock = Clock(self.state, config=lambda: {"schedule": {"shell": shell}})
+        clock.tail.reader.state.update(self.st())
+        job = {"id": f"j-{shell}", "command": line, "command_by": {"session": "maps"}, "run_slot": 1}
+        clock.env({"id": job["id"]})   # makes the folder of the logs
+        clock.start(job, 1)
+        clock.running[job["id"]][0].wait(timeout=60)
+        with open(os.path.join(clock.logs, f"{job['id']}.log"), encoding="utf-8", errors="replace") as f:
+            self.assertEqual([x.strip() for x in f if x.strip() and not x.startswith("---")],
+                             ["REAL --version", self.WITH_SET], shell)
 
 
 class PastWrappers(unittest.TestCase):
