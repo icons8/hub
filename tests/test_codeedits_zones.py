@@ -30,7 +30,7 @@ PLAIN = {
     "modules/web/modelentry.py", "modules/web/modelsettings.py", "modules/web/modinfo.py", "modules/web/modmodel.py", "modules/web/modproxy.py", "modules/web/pagecache.py", "modules/web/plainget.py",
     "modules/web/preload.py", "modules/web/push.py", "modules/web/refusallog.py", "modules/web/server.py", "modules/web/settings.py",
     "modules/web/stream_delta.py", "modules/web/stream_feed.py", "modules/web/stream_lean.py",
-    "platforms/__init__.py", "platforms/posix.py", "platforms/windows.py", "platforms/windows_argv.py", "platforms/windows_console.py",
+    "platforms/__init__.py", "platforms/macapps.py", "platforms/posix.py", "platforms/windows.py", "platforms/windows_argv.py", "platforms/windows_console.py",
 }
 
 

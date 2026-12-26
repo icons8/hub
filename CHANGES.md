@@ -65,6 +65,14 @@ attaches to each session's next message only what it has not seen yet; the page 
   went only in a small part is reminded of as before; a letter lost later on its way (refused by the hub, or not taken
   in 7 days) is told to the session then. Takes effect after `hub restart` for letters sent from then on
   — thanks: @eniwito (PR #285)
+- macOS: an app a session opened with `open` stays open when the hub cleans up after the session: an executor handed in its
+  work or was stopped, a session was closed or deleted, or the hub was stopped with `hub stop`. The app got the session's
+  environment from `open`, and the cleanup closed it together with forgotten servers. What the app started stays too,
+  while it runs under the app or lies in its bundle. A service that left the app and lies outside the bundle
+  (`iTermServer`, a tmux server started in the app's window) is stopped as before. So are background commands (a server on
+  the python3 inside Xcode.app as well), an app's binary run directly and trial apps: from a temporary or a build folder, or
+  a browser with its own `--user-data-dir`. Nothing to turn on. Needs `hub restart`
+  — thanks: @visualpharm (PR #281)
 
 ### For sessions
 - `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
