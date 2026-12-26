@@ -29694,6 +29694,43 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[20]["until"], got)
         self.assertEqual(got[21]["eval"], list(invite), got)
 
+    def test_what_arrives_in_one_block_does_not_fold_the_one_the_owner_is_typing_in(self):
+        # the accepted invitation failed while the owner was in a field of «Invite a hub»: the refusal opens beside it, the
+        # field is not taken from under the keyboard; and an invitation that is ready leaves a pasted text in view
+        init = self.bus_job_stand() + ";" + self.ACCEPT_STUB
+        self.ev("bus.name_requested", None, name="Render box", channel="cli", owner=True)
+        state = {"eval": self.INVITE_STATE}
+        under_way = self.bus_job(what="join", steps=[{"step": "join:run", "state": "run", "text": "Maps"}])
+        failed = self.bus_job({"code": "used", "text": "used"}, what="join", steps=[])
+        got = self.rights_page(init, (
+            {"until": "!!document.querySelector('.bus-contact')", "ms": 8000},
+            self.paste_text("hub-link-1:abc"), {"until": "!!document.querySelector('.bus-preview .btn.primary')", "ms": 8000},
+            {"eval": "window.__job = %s, document.querySelector('.bus-preview .btn.primary').click(), 1" % json.dumps(under_way)},
+            {"until": "!!document.querySelector('.bus-accept .bus-steps, .bus-accept h4')", "ms": 5000},
+            self.press_invite("link"),
+            {"eval": "document.querySelector('.bus-invite .bus-ttl-pick').focus(), window.__job = %s, 1" % json.dumps(failed)},
+            {"until": "!!document.querySelector('.bus-accept')?.offsetParent", "ms": 5000}, state))
+        self.assertTrue(got[14]["until"], got)
+        self.assertEqual(got[15]["eval"], [["Invite a hub", "true", True], ["Accept an invitation", "true", True]], got)
+
+    def test_two_presses_waiting_for_a_busy_server_do_not_swap_the_blocks(self):
+        # the server reads its journal anew (503) and both presses go again by themselves: the block the owner opened
+        # last stays, and «Loading…» is there until both are answered
+        init = self.bus_job_stand() + ";" + self.ACCEPT_STUB
+        self.ev("bus.name_requested", None, name="Render box", channel="cli", owner=True)
+        watch = ("(() => { window.__seen = new Set(); const n = () => window.__seen.add([...document.querySelectorAll("
+                 "'[data-focus-key^=\"invite:\"]')].map((b) => b.getAttribute('aria-expanded')).join()); n(); "
+                 "new MutationObserver(n).observe(document.querySelector('.bus-tab'), {childList: true}); return 1; })()")
+        got = self.rights_page(init, (
+            {"until": "!!document.querySelector('.bus-contact')", "ms": 8000},
+            {"eval": "window.__start = {status: 503, body: {error: 'busy', busy: true}}, 1"},
+            self.press_invite("link"), {"eval": "document.querySelector('[data-part=link] .btn.primary').click(), 1"}, {"sleep": 300},
+            self.paste_text("hub-link-1:abc"), {"until": "!!document.querySelector('.bus-preview .btn.primary')", "ms": 8000},
+            {"eval": "document.querySelector('.bus-preview .btn.primary').click(), 1"}, {"sleep": 300},
+            {"eval": watch}, {"sleep": 5000}, {"eval": "[...window.__seen]"}))
+        self.assertTrue(got[13]["until"], got)
+        self.assertEqual(got[18]["eval"], ["false,true"], got)
+
     def test_a_hub_with_no_links_shows_both_blocks_until_a_button_is_pressed(self):
         self.ev("core.bus_enabled", None, fp="hb1-" + "a" * 26, sign_pub="QQ==", enc_pub="QQ==", lib="50", label="Mine")
         self.ev("bus.name_requested", None, name="Render box", channel="cli", owner=True)

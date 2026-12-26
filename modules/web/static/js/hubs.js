@@ -34,7 +34,7 @@ const DAY = 24 * 3600;   // seconds: a word a hub sent on its own is in "Now" th
 const V = { view: null, asked: 0, loading: false, job: null, jobAt: 0, texts: new Map(), open: new Set(), adopted: "", consent: false, paste: "",
   preview: null, previewFor: "", goneJob: "", personFor: null, err: "", fails: new Map(), nameDraft: null, inviteName: null,
   people: null, dismissed: "", seenIds: new Set(), n0: null, shown: "", nameEdit: false, made: null, invitePerson: { pick: "", fresh: "" }, joinPerson: { pick: "", fresh: "" }, pickPerson: { pick: "", fresh: "" },
-  hubOpen: new Map() };   // a hub row: name -> opened
+  waiting: new Set(), hubOpen: new Map() };   // the cards whose press goes again by itself; a hub row: name -> opened
 const chats = new Map();      // contact -> {rows, more, most, at, loading, draft, confirm, sending, error}
 const CHAT_STEP = 200;        // what «Show earlier» adds to the portion the server is asked for (its first one is as many)
 // 503 — the page server reads the hub's journal anew (a restart, a loaded machine): not a refusal, the same request
@@ -157,12 +157,12 @@ async function start(body, tries = 0) {
   const r = await post("/api/bus/start", body);
   // the server refused before doing anything: the owner's press goes again by itself for up to a minute
   if (busy(r) && tries < 30 && shown()) {
-    V.waiting = part;
+    V.waiting.add(part);
     redraw();
     return void setTimeout(() => start(body, tries + 1), AGAIN);
   }
   pressed.delete(body.what);
-  V.waiting = false;
+  V.waiting.delete(part);
   if (r.data?.job) { V.job = r.data.job; if (body.what === "link") V.inviteName = null; pollJob(); }
   else if (r.data?.consent) V.consent = true;
   else V.fails.set(part, refusal(r));
@@ -306,7 +306,7 @@ function tabNodes() {
   const invite = inviteArea({ panels: { link: linkPanel(v), paste: pastePanel(v) }, held: () => held(v), linked: contacts.length, redraw: () => redraw() });
   out.push(group(t("web.bus.contacts"), [invite.wrap, ...contacts.map((c) => contactRow(c, v))],
     { count: contacts.length || null, cls: "bus-linked", action: invite.action }));
-  if (V.waiting) { const wait = el("p", "hint", t("web.bus.loading")); wait.setAttribute("role", "status"); out.push(wait); }
+  if (V.waiting.size) { const wait = el("p", "hint", t("web.bus.loading")); wait.setAttribute("role", "status"); out.push(wait); }
   else if (V.err) out.push(el("p", "bus-err", V.err));
   const joins = (v.joins || []).filter((j) => j.state === "active" || j.state === "cancelling");
   if (joins.length) out.push(group(t("web.bus.joins"), joins.map(joinRow)));
@@ -324,7 +324,7 @@ function tabNodes() {
 // what each block of the heading «Linked hubs» holds now (hubinvite.js: a thing that is new opens its block)
 function held(v) {
   const job = (what) => V.job?.what === what && (!V.job.done || V.job.done.code !== "ok") ? "job" + V.job.n + (V.job.done?.code || "") : "";
-  const press = (part) => [V.fails.has(part) && "fail", V.waiting === part && "wait"];
+  const press = (part) => [V.fails.has(part) && "fail", V.waiting.has(part) && "wait"];
   // the first hub of a relay has just taken its invitation: the next step is said in «Invite a hub» (linkPanel)
   const relay = V.job?.what === "join" && V.job.done?.code === "ok" && V.job.done.url ? "relay" + V.job.n : "";
   return { link: [V.consent && "consent", readyId(v), job("link"), relay, ...press("link")],

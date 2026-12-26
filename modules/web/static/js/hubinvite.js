@@ -11,12 +11,16 @@ const shown = (part) => open === part || open === "both";
 // opens a block and folds the other one; a block already open stays as it is
 export function showInvite(part) { if (!shown(part)) open = part; }
 
-// what each block holds now: a thing that was not there opens its block, one that went away opens nothing
+// the owner is in the middle of something in this block: a pasted text he has not accepted yet, a field of the invitation
+const busy = (part, now) => part === "paste" ? now.paste.has("paste") : !!document.activeElement?.matches(".bus-invite :is(input, select)");
+
+// what each block holds now: a thing that was not there opens its block, one that went away opens nothing. The block the
+// owner is busy in is not folded for it: the other one opens beside it
 function notice(held, linked) {
-  const now = {};
-  for (const part of ["link", "paste"]) {
-    now[part] = new Set(held[part].filter(Boolean));
-    if ([...now[part]].some((x) => !seen?.[part].has(x))) showInvite(part);
+  const now = { link: new Set(held.link.filter(Boolean)), paste: new Set(held.paste.filter(Boolean)) };
+  for (const [part, other] of [["link", "paste"], ["paste", "link"]]) {
+    if (shown(part) || ![...now[part]].some((x) => !seen?.[part].has(x))) continue;
+    open = shown(other) && busy(other, now) ? "both" : part;
   }
   if (!seen && !linked) open = "both";   // the first drawing of a hub with no links: connecting is the thing to do
   seen = now;
