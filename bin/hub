@@ -1487,7 +1487,7 @@ def schedule_cmd(rest):
             return text if a.full or len(text) <= 200 else text[:200] + f"… (+{len(text) - 200}, --full)"
         tz, now = st["owner"]["tz"], time.time()
         jobs = [j for j in st.get("schedule", {}).values()
-                if (a.all or j["state"] in ("active", "paused", "expired")) and (not a.session or schedule.owner_of(st, j) == a.session)]
+                if (a.all or j["state"] in ("active", "paused", "expired")) and (not a.session or schedule.owner_of(st, j) in (a.session, identity.known(st, a.session)))]
         if not jobs:
             print(i18n.t("cli.schedule.list_none"))
         for j in sorted(jobs, key=lambda j: j["id"]):
@@ -1521,7 +1521,7 @@ def schedule_cmd(rest):
             sys.exit(i18n.t("cli.schedule.apply_not_json", error=e))
         if isinstance(jobs, dict):
             jobs = jobs.get("jobs")
-        put("schedule.applied", None, {"jobs": jobs, "scope": {"session": a.session} if a.session else {}})
+        put("schedule.applied", None, {"jobs": jobs, "scope": {"session": identity.known(current(), a.session)} if a.session else {}})
     else:
         sys.exit(misuse())
 

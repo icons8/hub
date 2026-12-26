@@ -85,8 +85,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   and MCP servers. Before, they took the one a terminal finds, which may be another version, where "opus" or "sonnet" is
   another model. A schedule job of yours uses the hub's Claude Code; with your own one chosen for the hub, nothing
   changes. Needs `hub restart`
-- `hub schedule add --session hub` (and `hub schedule retarget … hub`) means the hub's session whatever it is called, as in
-  `hub send hub`. A name no session has is refused at once; before, the job was accepted and paused when it was due
+- `hub schedule add --session hub` means the hub's session whatever it is called, as in `hub send hub`; `retarget`, `list`
+  and `apply` read the word the same way. In `add` and `retarget` a name no session has is refused at once; before, the job was accepted and paused when it was due
 
 ### For sessions
 - `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —

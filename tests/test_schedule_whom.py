@@ -76,6 +76,17 @@ class Whom(unittest.TestCase):
         self.j.append("schedule.set", "look", {"session": "maps", "every": "1h", "prompt": "look", **OWN})
         self.goes_to(self.hub("schedule", "retarget", "look", "hub"), "hub-core")
 
+    def test_the_jobs_set_for_hub_are_found_by_the_same_word(self):
+        self.j.append("schedule.set", "new", {"session": "hub-core", "every": "1h", "prompt": "look", **OWN})
+        self.j.append("schedule.set", "old", {"session": "hub", "every": "1h", "prompt": "look", **OWN})
+        out = self.hub("schedule", "list", "--session", "hub")[0].stdout
+        self.assertEqual([line.split()[0] for line in out.splitlines() if not line.startswith(" ")], ["new", "old"])
+        jobs = os.path.join(self.state, "jobs.json")
+        with open(jobs, "w", encoding="utf-8") as f:
+            f.write("[]")
+        _, (applied,) = self.hub("schedule", "apply", "--session", "hub", jobs)
+        self.assertEqual(applied["data"]["scope"], {"session": "hub-core"})
+
     def test_a_name_nobody_has_is_refused_at_once(self):
         self.refused(self.add("mpas"), "mpas")
         got = self.add("maps-old")
@@ -100,6 +111,10 @@ class Whom(unittest.TestCase):
         self.j.append("session.renamed", "tiles", {"to": "atlas", **OWN})
         self.assertIn("atlas", self.st()["sessions"])
         self.goes_to(self.add("tiles"), "atlas")
+        self.goes_to(self.add("tiles", me="tiles"), "atlas")   # a command started before the renaming
+        self.start("tiles")   # the name is taken again, and that session is removed: its job is not for atlas
+        self.remove("tiles")
+        self.refused(self.add("tiles"), "tiles")
 
     def test_an_executor_waiting_in_the_queue_may_have_its_job_first(self):
         self.j.append("task.queue_paused", None, {"why": "later", **OWN})
@@ -109,7 +124,7 @@ class Whom(unittest.TestCase):
         self.goes_to(self.add("maps-ci", me="maps"), "maps-ci")
 
     def test_a_session_that_names_itself_is_there(self):
-        self.goes_to(self.add("atlas", me="atlas"), "atlas")   # its environment names it, the state may lag behind
+        self.goes_to(self.add("fonts", me="fonts"), "fonts")   # its environment names it, the state may lag behind
 
     def test_a_job_the_core_accepted_before_still_folds(self):
         self.j.append("schedule.set", "old", {"session": "hub", "every": "1h", "prompt": "look", **OWN})

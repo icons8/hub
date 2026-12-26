@@ -71,10 +71,15 @@ def job_session(state, to, me=None):
     session yet, its job may come first; a removed one is not whoever raised it (as it is for a message). A session that
     names itself (me) is there."""
     to = to.strip()
+    name = known(state, to)
+    if (state["sessions"].get(name) or {}).get("state") not in (None, "removed"):
+        return name
     if to == me or to in (state.get("runs") or {}):
         return to
-    name = address(state, to)
-    removed = (state["sessions"].get(to) or {}).get("state") == "removed" and name != state["aliases"].get(f"was:{to}")
-    if removed or (state["sessions"].get(name) or {}).get("state") in (None, "removed"):
-        raise SystemExit(unknown(state, to))
-    return name
+    raise SystemExit(unknown(state, to))
+
+
+def known(state, to):
+    """The session a `--session` of the schedule's commands means; one on record, a removed one too, is itself, and a name
+    nobody has stays as written (an old job may bear it)."""
+    return to if to in state["sessions"] else address(state, to) or to
