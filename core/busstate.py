@@ -25,7 +25,7 @@ decision about trust — only in showing and in finding a contact by a person's 
 import re
 import unicodedata
 
-from core import busfilesfold, busgate, bussecret, coretext, forms, langdata
+from core import busfilesfold, busgate, bussecret, bustext, coretext, forms, langdata
 from core.bustext import own_words, verbatim as _verbatim   # the liaison's words as text (moved from here; own_words is read here)
 from core.coretext import T
 
@@ -2237,7 +2237,7 @@ def _send_request(st, ev, data, actions):
                                                                       for k in answers or [basis]) else {}),
                        **({"root": root, **({"via_schedule": True} if sched else {})} if root else {}),
                        **({"in_owner_turn": True} if mine else {}),
-                       **grant,
+                       **grant, **_words_of(st, name, text, [basis, *answers], files_basis),
                        **({"answers": answers} if answers else {}),
                        **({"files": busfilesfold.to_out(files)} if files else {}),
                        **({"files_basis": files_basis} if files_basis else {})}
@@ -2447,8 +2447,7 @@ def _refused(st, ev, oid, code, data=None):
                         basis=NOT_SENT_BASIS.format(id=o["basis"]) if o.get("basis") else ""),
         *((" ", REFUSED_HINT[code]) if code in REFUSED_HINT else ()),
         *((OWNER_ANSWERED.format(words=" ".join(str(words).split())[:300]),) if words else ()))
-    if whose(o):
-        _say(st, ev, whose(o), text, "s")
+    _tell_askers(st, ev, o, text)
     if code != "bus_off" and not o.get("direct"):   # the core sent it without the liaison: the session alone is told
         _say(st, ev, liaison.NAME if liaison.NAME in st["sessions"] else None, text, "l")
     return _last(bus, data or {}, code)
@@ -2476,8 +2475,7 @@ def _delivered(st, ev, data):
         if o.get("press"):   # the owner's own words: the page shows the refusal under them, no session is told
             return None
         _say(st, ev, liaison.NAME if liaison.NAME in st["sessions"] else None, text, "l")
-        if whose(o):
-            _say(st, ev, whose(o), text, "s")
+        _tell_askers(st, ev, o, text)
         return None
     o.update(status="delivered", done=ev["ts"])
     o.pop("envelope", None)
@@ -2512,8 +2510,7 @@ def _expired(st, ev, data):
     if o.get("press"):
         return None
     _say(st, ev, liaison.NAME if liaison.NAME in st["sessions"] else None, text, "l")
-    if whose(o):
-        _say(st, ev, whose(o), text, "s")
+    _tell_askers(st, ev, o, text)
     return None
 
 
@@ -2904,16 +2901,49 @@ def _clock(st, item, now):
     return item.get("since") or (_asked_since(st, item) if item.get("asked") else None) or item.get("ts") or now
 
 
+def _words_of(st, name, text, answers, files_basis):
+    """The open requests to this hub that hold the text of a message, word for word, and are not the ones it answers:
+    {"words_of": {mN: its place in the request (bustext.place)}}, {} — none. In a turn on the words of several sessions
+    the core cannot tell whose request the liaison's words answer (_asker_in), and such a request stays open. Kept on
+    the message, as the state drops its text once it is delivered; not a request whose files the message leaves out."""
+    msgs, found = st.get("messages") or {}, {}
+    for k, req in _bus(st)["requests"].items():
+        msg = msgs.get(k)
+        if msg and req.get("contact") == name and req.get("outcome") is None and k not in answers \
+                and (not msg.get("bus_files") or files_basis == k) and (at := bustext.place(text, coretext.said(msg))):
+            found[k] = at
+    return {"words_of": found} if found else {}
+
+
+def _words_went(bus, mid, lost=None):
+    """Most of this request's words went to its hub (_words_of), with messages that were not refused; lost — a message
+    counted all the same: did they go before it was refused?"""
+    return bustext.most([o["words_of"][mid] for o in bus["out"].values() if mid in (o.get("words_of") or ())
+                         and (o is lost or o.get("status") in ("signed", "handed", "delivered"))])
+
+
+def _tell_askers(st, ev, o, text):
+    """An outgoing message did not go or did not arrive: the session it is for hears it (whose), and so does one whose
+    request it held the words of (_words_of), once the 30 minutes are over: _stale said nothing about that request, or
+    said that it waits, and does not look at it again. Before them the reminder itself will come."""
+    bus = _bus(st)
+    late = [r["session"] for k in o.get("words_of") or () if o.get("signed") and (r := bus["requests"].get(k)) and r.get("stale")
+            and r.get("outcome") is None and _words_went(bus, k, o)]
+    for n, name in enumerate(dict.fromkeys([whose(o), *late])):
+        _say(st, ev, name, text, f"s{n or ''}")
+
+
 def _stale(st, ev, data):
     """An incoming item or a session's request without an outcome for 30 minutes: the mark, and once — a note to the
-    request's source (the owner's notice for an item is written by the daemon, without the other hub's words)."""
+    request's source (the owner's notice for an item is written by the daemon, without the other hub's words). No note
+    about a request whose words went all the same: "not handled" would be false."""
     bus = _bus(st)
     key = data.get("item")
     item = bus["inbox"].get(key or "") or bus["requests"].get(key or "")
     if item is None or item.get("outcome") is not None or item.get("stale"):
         return T("core.busstate.nothing_to_mark", "nothing to mark")
     item["stale"] = ev["ts"]
-    if key in bus["requests"]:
+    if key in bus["requests"] and not _words_went(bus, key):
         _say(st, ev, item.get("session"), T("core.busstate.stale_request", "The liaison has not handled your request "
                                                                            "{id} (contact {contact}) in 30 minutes. It "
                                                                            "waits for it; if urgent, tell the owner in "

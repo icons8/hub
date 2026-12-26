@@ -58,6 +58,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   queue folded, and leaves by itself when the time is up. `hub send` and `hub show <session>` say the same, and the
   setting "“For your information” goes to a free session by itself" names this exception. How messages are delivered has
   not changed. Needs `hub restart web`, then reload the page
+- A session is no longer told «The liaison has not handled your request» about a letter that has already gone. It happened
+  when the liaison sent the words of one session in a turn that was also on another session's: the core could not tell
+  whose request they answer. Now, half an hour after the request, the core looks whether more than half of its text went
+  to that hub, word for word, and then says nothing. A letter that was refused, went to another hub, or went only in a
+  small part is reminded of as before; a letter lost later on its way (refused by the hub, or not taken in 7 days) is
+  told to the session then. Takes effect after `hub restart` for letters sent from then on
+  — thanks: @eniwito (PR #285)
 
 ### For sessions
 - `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
