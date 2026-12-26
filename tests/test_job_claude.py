@@ -283,6 +283,44 @@ class ByTheRealWrapper(Base):
         self.assertIn("runs instead", got.stderr)
 
 
+@unittest.skipIf(POSIX, "the wrapper as Windows starts it: from Git Bash and from cmd")
+class OnWindows(Base):
+    """The command itself on Windows: a `hub run` in Git Bash, a schedule job in cmd and in Git Bash."""
+    WITH_SET = "REAL --setting-sources project,local --strict-mcp-config " + " ".join(SET) + " -p hi"
+
+    def real(self):
+        """A claude that says its arguments: a .cmd, as a shell script does not start here."""
+        path = os.path.join(self.tmp, "real", "claude.cmd")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", newline="") as f:
+            f.write("@echo REAL %*\r\n")
+        return path
+
+    @unittest.skipUnless(shutil.which("bash"), "the run's shell is bash")
+    def test_a_run(self):
+        s = Stand(self, env=env_without_service())
+        streamjson.StreamHost(s.dir, claude=[self.real()]).nested("maps", ["--strict-mcp-config", *SET], dict(os.environ))
+        rid = s.request("claude --version; claude -p hi")
+        s.until(rid, ("ended",))
+        with open(os.path.join(s.folder(rid), "out.log"), encoding="utf-8", errors="replace") as f:
+            self.assertEqual([x.strip() for x in f if x.strip()], ["REAL --version", self.WITH_SET])
+
+    def test_a_schedule_command_in_cmd_and_in_git_bash(self):
+        self.start(claude=self.real())
+        for shell, line in (("cmd", "claude --version & claude -p hi"), ("bash", "claude --version; claude -p hi")):
+            if shell == "bash" and not platforms.current._git_bash():
+                continue
+            clock = Clock(self.state, config=lambda shell=shell: {"schedule": {"shell": shell}})
+            clock.tail.reader.state.update(self.st())
+            job = {"id": f"j-{shell}", "command": line, "command_by": {"session": "maps"}, "run_slot": 1}
+            clock.env({"id": job["id"]})   # makes the folder of the logs
+            clock.start(job, 1)
+            clock.running[job["id"]][0].wait(timeout=60)
+            with open(os.path.join(clock.logs, f"{job['id']}.log"), encoding="utf-8", errors="replace") as f:
+                self.assertEqual([x.strip() for x in f if x.strip() and not x.startswith("---")],
+                                 ["REAL --version", self.WITH_SET], shell)
+
+
 class PastWrappers(unittest.TestCase):
     def test_only_a_wrappers_folder_goes(self):
         d = tempfile.mkdtemp()
