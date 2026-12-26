@@ -1,5 +1,5 @@
 """One session under different addresses: name, sessionId, pid, tmux pane, socket."""
-from core import langdata
+from core import i18n, langdata
 
 KINDS = ("sid", "pid", "pane", "sock")
 FIELDS = {"session_id": "sid", "pid": "pid", "pane": "pane", "socket": "sock"}
@@ -54,4 +54,27 @@ def address(state, to):
     name = resolve(state, to) if to else None
     if name is None and to.casefold() in HUB_WORDS:
         name = next((n for n, s in state["sessions"].items() if s.get("kind") == "hub" and s.get("state") != "removed"), None)
+    return name
+
+
+def unknown(state, to):
+    """The words of a command that names no session: with the names close to it, if there are any."""
+    live = sorted(n for n, s in state["sessions"].items() if s["state"] not in ("removed", "closed", "failed"))
+    near = [n for n in live if to.split("-")[0] in n][:5]
+    return i18n.t("cli.send.to_unknown_near", name=to, near=", ".join(near)) if near else i18n.t("cli.send.to_unknown", name=to)
+
+
+def job_session(state, to, me=None):
+    """Whom `hub schedule add --session` and `hub schedule retarget` name: "hub" is the hub session, a former name is the
+    session it became. No such session or a removed one ends the command with the reason: the core accepts such a job (old
+    journals hold them) and pauses it when it is due, and the work is not done. An executor waiting in the queue is no
+    session yet, its job may come first; a removed one is not whoever raised it (as it is for a message). A session that
+    names itself (me) is there."""
+    to = to.strip()
+    if to == me or to in (state.get("runs") or {}):
+        return to
+    name = address(state, to)
+    removed = (state["sessions"].get(to) or {}).get("state") == "removed" and name != state["aliases"].get(f"was:{to}")
+    if removed or (state["sessions"].get(name) or {}).get("state") in (None, "removed"):
+        raise SystemExit(unknown(state, to))
     return name
