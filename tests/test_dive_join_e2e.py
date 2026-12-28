@@ -86,6 +86,33 @@ class Joined(D.Dive):
         got = self.said(on("Sort out why the build fell"), off(700), on(" stop"), {"sleep": 100}, TOP, text("Sort out why the build fell"), off(), text("Stop."), {"sleep": 400})
         self.assertEqual(got, [["answer", "Stopped|"], []])
 
+    def test_a_command_after_a_pause_does_not_lose_the_request_before_it(self):
+        half = [on("Sort out why the build fell"), off(700)]
+        got = self.said(*half, on(" send it"), text("Sort out why the build fell"), off(), text("Send it."), {"sleep": 200}, ASKED, js("(D.stop(), asked.length = 0)"), {"sleep": 1600},
+                        # the model has the request already: the first word of "go on" does not take it away
+                        on("Sort out why the tests fell"), off(700), text("Sort out why the tests fell"), on("go"), js("D.hear.live(' on')"), off(), text("Go on."), {"sleep": 200}, {"eval": "[asked.length, gone.includes(asked.at(-1)[0])]"})
+        self.assertEqual(got[:2], [["Sort out why the build fell"], [1, False]])
+
+    def test_a_word_that_only_begins_like_no_goes_on_with_the_request(self):
+        got = self.said(on("Sort out why there are"), off(700), on(" no new cards"), text("Sort out why there are"), off(), text("no new cards"), {"sleep": 200})
+        self.assertEqual(got, [["Sort out why there are no new cards"]])
+
+    def test_a_bare_no_takes_back_what_the_first_half_has_done(self):
+        got = self.page(*self.start(), on("Open billing"), off(700), text("Open billing"), {"until": "location.hash === '#/s/billing'", "ms": 4000}, {"sleep": 400}, on("no"), off(), text("No."), {"until": "location.hash === '#/s/design'", "ms": 4000}, TOP)
+        self.assertTrue(got[-2]["until"])
+        self.assertEqual(got[-1]["eval"], ["answer", "Everything is back|"])
+
+    def test_a_stop_in_the_same_sound_as_the_phrase_before_it(self):
+        # music keeps the voice from "ending": the stop is found in the live words all the same
+        got = self.page(*self.start(), on("Open billing"), text("Open billing"), {"until": "location.hash === '#/s/billing'", "ms": 4000}, js("D.runner.start([{ id: 'open', name: 'maps', run: () => new Promise(() => {}), check: () => true }])"),
+                        js("D.hear.live(' stop')"), {"eval": "[D.runner.state().mode]"})
+        self.assertEqual(got[-1]["eval"], ["stopped"])
+
+    def test_the_end_without_a_text_is_put_to_the_words_before_it(self):
+        # the first half had no live words at all
+        got = self.said(on(), off(700), on("the refunds for November and December"), text("Tell billing to check"), off(), {"until": "asked.length === 1", "ms": 6000})
+        self.assertEqual(got, [["Tell billing to check the refunds for November and December"]])
+
     def test_a_cough_takes_nothing_from_the_phrase_before_it(self):
         got = self.said(on("Sort out why the build fell"), off(700), {"sleep": 300}, on(), {"sleep": 300}, off(), text("Sort out why the build fell"), {"sleep": 5000}, ASKED)
         self.assertEqual(got, [["Sort out why the build fell"]] * 2)

@@ -4,10 +4,11 @@
 export const GAP = 1500;     // ms between the last sound and the next one: it is one request, whatever has been done already
 export const LATER = 3000;   // …and this long while nothing has been done for the words before it: later on it is as likely a talk nearby
 export const WAIT = 2500;    // ms after the last sound that a phrase broken off ("open the card for") waits for its end
+const MOST = 1800;           // characters: a longer dictation goes piece by piece (diveweb.py TEXT_MAX)
 export const LEAST = 700;    // …and never less than this after its text has come: the text is late, the person is not
 
 // unfinished(text) — it breaks off in the middle; alone(text) — "stop", "yes", "send": never a part of another phrase;
-// denies(text) — "no, …" after a pause: the words before it are called off
+// denies(text) — of these and of others the ones that call off what was said before the pause: "stop", "undo", "no, …"
 export function createJoin({ unfinished, alone, denies }) {
   let half = null;   // the words before the pause: { text, held, pieces, pause, … }; held — nothing has been done for them yet
   let last = null;   // the phrase heard last, all of it: what a speech that begins soon after it goes on with
@@ -31,10 +32,11 @@ export function createJoin({ unfinished, alone, denies }) {
       return on;
     },
     // a finished text has come. more — the speech that goes on with it has begun already → { text, … } to be done now,
-    // { hold: true } — not yet; before — the words it was put to
+    // { hold: true } — not yet; before — the words it was put to; first — words held until now that are done before these
     text(text, more) {
       const before = half;
-      if (alone(text) || (before && denies(text))) { this.drop(); return { text, pieces: 1, pause: 0, before, dropped: true }; }
+      if (alone(text) || (before && denies(text))) { this.drop(); return { text, pieces: 1, pause: 0, before, dropped: true, first: before?.held && !denies(text) ? before : null }; }
+      if (before && before.text.length + text.length > MOST) { half = null; on = false; return { ...this.text(text, more), before, first: before.held ? before : null, apart: true }; }
       const piece = { text: before ? glue(before.text, text, unfinished(before.text)) : text, pieces: (before?.pieces || 0) + 1, pause: before ? Math.max(before.pause || 0, this.gap || 0) : 0 };
       if (more || unfinished(piece.text)) { half = { ...before, ...piece, held: true }; return { hold: true, broken: !more, before }; }
       half = null; on = false;

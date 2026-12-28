@@ -6337,7 +6337,7 @@
  "web.dive.say_stop": "stopp|warte|halt",
  "web.dive.say_tell": "sag|sage|frag|frage|richte aus|bitte|schreib|lass|erinnere",
  "web.dive.say_undo": "rückgängig|mach es rückgängig",
- "web.dive.say_unfinished": "für|oder|und|damit|um|weil|wenn|aber|der|die|das|den|dem|ein|eine|einen|mit|von|zu|zum|zur|in|im|über",
+ "web.dive.say_unfinished": "für|oder|und|damit|weil|wenn|aber|den|dem|einen|von|zum|zur|im",
  "web.dive.say_what": "was|warum|wieso|wer|wem|wann|wie|wo|welche|welcher|welches|hat|ist|wird|tut|macht",
  "web.dive.say_which": "die|der|das|welche|welcher|welches|wer|wo|wann",
  "web.dive.say_yes": "ja|jawohl",

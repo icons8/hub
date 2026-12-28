@@ -45,3 +45,12 @@ test("the pieces keep the words as they were said", () => {
   assert.deepEqual([glue("open it for.", "Maps.", true), glue("one. ", " two")], ["open it for Maps.", "one. two"]);
   assert.deepEqual([breaks("open it for", ["for"]), breaks("before", ["for"]), breaks("\u5730\u56f3\u3092", ["\u3092"])], [true, false, true]);
 });
+test("a command after the pause lets the words before it go first; a long dictation goes piece by piece", () => {
+  const j = make();
+  j.begins({ gap: 900, due: true }); j.text("a", true);
+  const got = j.text("yes", false);
+  assert.deepEqual([got.text, got.first.text, got.dropped], ["yes", "a", true]);
+  j.begins({ gap: 900, due: true }); j.text("a".repeat(1000), true);
+  const long = j.text("b".repeat(1000), false);
+  assert.deepEqual([long.text.length, long.first.text.length, long.pieces], [1000, 1000, 1]);
+});

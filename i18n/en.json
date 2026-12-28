@@ -5511,7 +5511,7 @@
  "web.dive.say_stop": "stop|wait|hold on",
  "web.dive.say_tell": "tell|ask|let|remind",
  "web.dive.say_undo": "undo|take it back",
- "web.dive.say_unfinished": "for|or|and|to",
+ "web.dive.say_unfinished": "for|or|and|to|the|a|an|of|because|so that",
  "web.dive.say_what": "what|why|who|when|how|where|which|has|is|did|does",
  "web.dive.say_which": "that|which|who",
  "web.dive.say_yes": "yes|yeah",

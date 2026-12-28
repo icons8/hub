@@ -246,7 +246,7 @@ export function attach(dive, hub) {
     const n = view.mode === "sending" && dive.draft?.files?.length;
     if (n) view = { ...view, more: d("sending", { n }) };
     else if (view.mode === "acting" && view.more) view = { ...view, more: d("how") };   // Esc and a click on another program do not get here
-    else if (!view.line && !view.act) view = { ...view, ...tale() };
+    else if (!view.line && !view.act && !view.more) view = { ...view, ...tale() };
     else if (view.mode === "answer" && !view.stay) {   // the line here never goes empty: after an answer, where the list stands
       view = { ...view, stay: true };
       back = setTimeout(() => little.say(calm(tale())), 8000);

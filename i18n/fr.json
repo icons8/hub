@@ -6361,7 +6361,7 @@
  "web.dive.say_stop": "stop|attends|une seconde",
  "web.dive.say_tell": "dis|dites|demande|demandez|transmets|transmettez|écris|écrivez|confie|confiez|qu'il|qu'elle|rappelle|rappelez",
  "web.dive.say_undo": "annule|remets comme avant",
- "web.dive.say_unfinished": "pour|ou|et|que|parce que|si|mais|le|les|un|une|des|de|du|à|au|aux|avec|dans|sur|par",
+ "web.dive.say_unfinished": "pour|ou|et|que|parce que|si|mais|un|une|des|de|du|à|au|aux|avec|dans|sur|par",
  "web.dive.say_what": "que|quoi|qu'est-ce|qui|pourquoi|quand|comment|où|quel|quelle|quels|quelles|combien|est-ce",
  "web.dive.say_which": "qui|que|laquelle|lequel|lesquelles|lesquels|où|quand",
  "web.dive.say_yes": "oui|ouais",

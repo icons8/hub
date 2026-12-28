@@ -22,7 +22,7 @@ export function createBook({ log = () => {}, quiet, silent, clock = () => Date.n
     close,
     get open() { return [...open]; },
     // still — ms since the last sound itself: the end of it is known only after a silence
-    sound(on, still = 0) { if (!on) { ended = clock() - still; shown = 0; } },
+    sound(on, still = 0) { if (!on) { ended = clock() - Math.round(still); shown = 0; } },
     seen() { if (ended && !shown) shown = clock(); },
     // the text of a phrase has come → its entry; pieces — in how many parts it was said, pause — the longest
     // between them, alike — the live words were the same (null: there were none)

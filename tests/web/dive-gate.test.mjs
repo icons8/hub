@@ -39,7 +39,7 @@ test("a phrase nothing was shown for is told of; its line in the log has no word
   try {
     const lines = [], told = []; let quiet = false;
     const b = createBook({ log: (l) => lines.push(l), quiet: () => quiet, silent: (e) => told.push(e.text) });
-    b.sound(true); b.sound(false); mock.timers.tick(1800);
+    b.sound(true); b.sound(false, 0.4); mock.timers.tick(1800);
     const first = b.text("open the tiles"); first.rule = "open"; mock.timers.tick(300); b.close(first, "answer");
     b.text("do the thing"); mock.timers.tick(1300);
     assert.deepEqual(told, []);   // it is being worked on
