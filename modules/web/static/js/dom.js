@@ -40,14 +40,16 @@ export function btn(label, onClick, cls = "") {
 
 // host's children are exactly nodes, in their order, but a node that is already in place is not detached:
 // replaceChildren detaches and reattaches every one, and a detached node loses focus (a plugin's field in a page slot
-// lost its cursor on every snapshot)
+// lost its cursor on every snapshot). A theme's node marked __stays is not the caller's: it is neither removed nor moved
+// (taken out and put back, it lost the hover under the mouse), and the nodes after the one it follows come after it
 export function placeNodes(host, nodes) {
   const want = new Set(nodes);
-  for (const c of [...host.childNodes]) if (!want.has(c)) c.remove();
+  for (const c of [...host.childNodes]) if (!want.has(c) && !c.__stays) c.remove();
   let at = host.firstChild;
   for (const n of nodes) {
     if (n === at) at = at.nextSibling;
     else host.insertBefore(n, at);
+    while (at?.__stays) at = at.nextSibling;
   }
 }
 

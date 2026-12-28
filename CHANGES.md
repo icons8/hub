@@ -33,6 +33,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   own answer: what the option's description names is not taken as approved. Words that did not go with an answer (on a card
   of the hub, with "Need more context", still being dictated) stay on the card, to be moved to the message field. Reload
   the page — thanks: @summers-julia (PR #299)
+- The Clean theme: the note by a session's status ("uncommitted changes in the folder", background work) no longer blinks
+  while the hub works, and the schedule chip next to it no longer jumps left and back. It showed most on a direction's board.
+  Reload the page — thanks: @eniwito (PR #300)
 
 ### For sessions
 - `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
