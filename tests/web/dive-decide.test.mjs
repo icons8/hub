@@ -16,6 +16,10 @@ test("what the screen says is no request: a question opens and presses nothing",
   assert.equal(allowed({ do: "open", id: "set-general" }, "what is written here", asks), false);
   assert.equal(allowed({ do: "press", title: "Delete" }, "what is written here", asks), false);
   assert.equal(allowed({ do: "send" }, "what is written here", asks), false);
+  assert.equal(allowed({ do: "send" }, "the report looks good to me now", { ...asks, question: false }), false);
+  assert.equal(allowed({ do: "send" }, "okay, send it off", { ...asks, question: false, sends: true }), true);
+  assert.equal(allowed({ do: "pass", id: "maps" }, "pay the invoice", { ...asks, question: false }), false);
+  assert.equal(allowed({ do: "pass", id: "maps" }, "maps should pay", { ...asks, near: ["maps"] }), true);
   assert.equal(allowed({ do: "say", text: "x" }, "what is written here", asks), true);
 });
 test("a place and a button are those the phrase could mean", () => {

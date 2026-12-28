@@ -106,7 +106,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   passes it on after all. "Send" sends what stands in the field, sends words on their way at once, and says "Passed to maps"
   when they have gone already. One request to the model a phrase instead of several rounds, on the engine your hub runs on:
   Claude (Sonnet) or ChatGPT; the listening is ChatGPT's as before. What leaves the computer: with each phrase the text of the
-  screen goes to that model; the secrets never do. Works after `hub restart web`
+  screen goes to that model, without the Secrets section and the keys the hub recognizes; a password written in plain words
+  is not recognized. Works after `hub restart web`
 
 ### For sessions
 - `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they

@@ -28,7 +28,7 @@ const EN_INFO = {
 // questions about one session, * is its name
 const EN_ASK = "what is * doing|what s * doing|what does * do|what is * working on|what s * working on|what is * up to|what about *|what s up with *|what s with *|how is *|how s * doing|how is * doing|status of *|what is the status of *|has * finished|is * done|did * finish|is * working|why has * stopped|why did * stop|why is * waiting|what is * waiting for|where did we leave off with *|what did * say|what has * done";
 const EN_WORDS = { open: "open|show|show me|go to|switch to|take me to", press: "press|click|choose|select|turn on|turn off|enable|disable|expand|collapse|switch to|set", off: "turn off|disable|collapse",
-  on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", reply: "answer|reply to", tell: "tell|ask|let|write to|say to|remind|remark|note", let: "let|remark|note", what: "what|why|who|when|how|where|which|has|is|did|does", more: "more details|details|more|tell me more|in detail", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", repeat: "i said|i told you", hey: "hub|hey hub|okay hub", one: "which session|what session|who|which one", which: "that|which|who|whose|where|when", it: "it|he|she|him|her|that one|this one" };
+  on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", reply: "answer|reply to", tell: "tell|ask|let|write to|say to|remind|remark|note", let: "let|remark|note", what: "what|why|who|when|how|where|which|has|is|did|does", more: "more details|details|more|tell me more|in detail", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", repeat: "i said|i told you", send: "send", again: "again|once more|repeat", hey: "hub|hey hub|okay hub", one: "which session|what session|who|which one", which: "that|which|who|whose|where|when", it: "it|he|she|him|her|that one|this one" };
 
 const SOLID = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/u;   // written without spaces, or with endings joined to the word
 const NOBODY = new Set(["me", "us", "them"]);   // "tell me how billing is doing" is a question about billing
@@ -47,6 +47,7 @@ export function createQuick(t, sounds) {
   const without = (text, list) => list.reduce((s, f) => { while (` ${s} `.includes(` ${f} `)) s = ` ${s} `.replace(` ${f} `, " ").trim(); return s; }, text);
   const head = (text, list) => list.find((f) => text === f || text.startsWith(f + " "));
   const cut = (text, f) => text.slice(f.length).trim();
+  const says = (p, list) => list.some((f) => (SOLID.test(f) ? p.includes(f) : ` ${p} `.includes(` ${f} `)));   // its own words are among them
   // "press", "switch to the": nothing is named yet
   function verbOnly(text) {
     const verb = head(text, words.press) || head(text, words.open);
@@ -164,6 +165,7 @@ export function createQuick(t, sounds) {
     presses(text) { const p = polite(plain(text), words.hey); return !!head(p, words.press) && !head(p, words.open); },
     // it begins as a question and asks to do nothing: for it the page is not touched, whatever the model makes of it
     question(text) {
+      if (/[?\uff1f\u061f]\s*$/u.test(text)) return true;
       const p = polite(plain(text), words.hey), has = (list) => list.some((w) => ` ${p} `.includes(` ${w} `));
       return words.what.includes(p.split(" ")[0]) && !head(p, words.reply) && !has(words.tell) && !has(words.open) && !has(words.find) && !has(words.press);
     },
@@ -171,7 +173,7 @@ export function createQuick(t, sounds) {
     bare: (text) => polite(plain(text), words.hey),
     means(text) {
       const p = polite(plain(text), words.hey), has = (list) => list.some((w) => ` ${p} `.includes(` ${w} `));
-      return { points: has(words.it), opens: has(words.open), presses: has(words.press), wants: has(words.off) ? false : has(words.on) ? true : null };
+      return { points: has(words.it), opens: has(words.open), presses: has(words.press), wants: has(words.off) ? false : has(words.on) ? true : null, sends: says(p, words.send), repeats: p.split(" ").length < 5 && says(p, words.again) };
     },
     // the beginning of a plain question whose name has not been said yet: nothing to ask about so far
     begun: (text) => { const p = polite(plain(text), words.hey); return asks.some(([before]) => before === p); },

@@ -121,10 +121,27 @@ class Request(unittest.TestCase):
     def test_what_does_not_change_is_the_instruction_and_what_does_is_the_request(self):
         told = decide.prompt({"sessions": {"maps": "maps", "b c": "x", "seo": "Search"}, "places": {"set-look": "Settings: Look"}})
         self.assertIn("The sessions, by their ids: maps, seo (Search)\nThe places: set-look (Settings: Look)", told)
-        got = decide.request("send it", {"state": "SCREEN\nmaps", "near": ["maps", "a b", 7], "feed": "other words"})
+        got = decide.request("send it", {"state": [["SCREEN"], ["maps"]], "near": ["maps", "a b", 7], "feed": "other words"})
         self.assertEqual(got, "STATE\nSCREEN\nmaps\n\nNames that sound like words of the phrase: maps\n\nSAID\nsend it")
         self.assertNotIn("SCREEN\nmaps", told)
         self.assertEqual(decide.request("hm", None), "STATE\n\n\nSAID\nhm")
+
+    def test_a_key_does_not_leave_with_the_screen_however_the_words_are_cut(self):
+        word, token = "s3cr" + "etpass", "ghp_" + "a1B2c3D4e5" * 4
+        rows = [["Its last message: ", [f"see https://user:{word}@files.example/x and `more`", 1100]],
+                ["maps | ", [f"aws_secret_access_key = {'Q7' * 20}\nregion = eu", 170]],
+                ["billing | ", ["x" * 150 + " " + token, 170]], ["In the field: ", [f"password: {word}", 300]]]
+        got = decide.request(f"the key is {token}", {"state": rows})
+        for part in (word, "Q7Q7", token[:12]):
+            self.assertNotIn(part, got)
+        self.assertIn("files.example", got)
+
+    def test_the_words_of_the_screen_are_cleaned_and_cut_by_whole_lines(self):
+        self.assertEqual(decide.state([["a: ", ["**bold** `code`\n\n<b>x</b> m1234567 q12", 100]], ["b: ", ["long " * 50, 9]], [7, ["x"], "c"], "no"]), "a: bold code x q12\nb: long long\u2026\nc\n")
+        self.assertEqual(decide.state("SCREEN"), "")
+        many = decide.state([[f"row {i} ", ["y" * 100, 90]] for i in range(200)])
+        self.assertLess(len(many), decide.STATE_MAX + 1)
+        self.assertTrue(many.endswith("\u2026"))
 
     def test_one_line_is_read_of_what_it_says(self):
         self.assertEqual(decide.line("\n `open maps` \nbecause they asked"), "open maps")

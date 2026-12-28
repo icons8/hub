@@ -33,10 +33,14 @@ const stem = (w) => w.slice(0, Math.max(3, w.length - 2));
 const shares = (a, b) => { const B = plain(b).split(" ").filter((w) => w.length > 2).map(stem); return plain(a).split(" ").some((w) => w.length > 2 && B.some((x) => stem(w).startsWith(x) || x.startsWith(stem(w)))); };
 
 // may this be done for the phrase. question — it asks and names nothing to do: nothing is opened or pressed for it; near — ids
-// whose names sound in it; points — it says "it", "this", "there" instead of a name; opens, presses — it has such a verb
-export function allowed(got, text, { question, near, points, opens, presses, titleOf = () => "" }) {
+// whose names sound in it; points — it says "it", "this", "there" instead of a name; opens, presses, sends, repeats — it has
+// such a verb; place — the session it was said to, by the screen
+export function allowed(got, text, { question, near, points, opens, presses, sends, repeats, titleOf = () => "" }) {
   if (got.do === "open") return near.includes(got.id) || (!question && (opens || points || shares(text, titleOf(got.id))));
   if (got.do === "press") return !question && (presses || shares(text, got.title));
-  if (got.do === "find" || got.do === "send") return !question;
+  if (got.do === "find") return !question;
+  if (got.do === "send") return !!sends && !question;
+  if (got.do === "again") return !!repeats;
+  if (got.do === "pass") return got.id === "hub" || near.includes(got.id);   // the words of the screen do not say whom it is for
   return true;
 }

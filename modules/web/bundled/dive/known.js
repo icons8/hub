@@ -14,9 +14,6 @@ export function ago(ts, now = Date.now() / 1000) {
   return m < 1 ? "just now" : m < 120 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
 }
 const asked = (p) => (p.input?.questions || []).map((q) => cut([q.question, (q.options || []).map((o) => o.label).join(" / ")].filter(Boolean).join(" — "), ROW));
-// what a session waits for from the person: a question, a permission, a tool, a spec — whatever the page shows it by
-export const waitsFor = (s) => (s.status !== "waiting" ? [] : [...(s.pending || []).flatMap((p) => { const q = asked(p); return q.length ? q : [cut(["permission", p.tool, p.input?.description || p.input?.command].filter(Boolean).join(": "), ROW)]; }),
-  ...(s.requests || []).filter((r) => r.state === "needs-owner").map((r) => cut(`tool ${r.tool}: ${r.why || ""}`, ROW)), ...(s.label ? [cut(s.label, ROW)] : [])]);
 const needed = (s) => [...(s.pending || []), ...(s.requests || []).filter((r) => r.state === "needs-owner")].map((x) => x.tool).filter(Boolean).join(", ");
 // a session's line as a person reads it: without markup, code, addresses and the numbers of the inside
 const TAG = /<\/?(?:feed|b|i|code|pre|a|br|p|div|span|details|summary|system|[a-z]+(?:-[a-z]+)+)(?:\s[^<>]*)?>/gi;

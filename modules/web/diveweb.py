@@ -9,8 +9,8 @@ by default, nothing starts or goes on: why "disabled".
   known — the names of the sessions and pages, for the model that decides;
 - GET /api/dive/events?run=&after=N — past event N (waits up to 25 s): what was heard, and the line of the model that decides
   {k: "line", no, text, why?};
-- POST /api/dive/ask {run, no, text, ctx} — a phrase to that model with the page in words (ctx.state, the mask of keys goes
-  over it once more: it leaves the machine);
+- POST /api/dive/ask {run, no, text, ctx} — a phrase to that model with the page in words (ctx.state: lines
+  of parts as they stand on the screen, the mask of keys goes over each before it is cleaned and cut);
 - POST /api/dive/drop {run, no} — nobody waits for the answer about this phrase any more;
 - POST /api/dive/stop {run};
 - POST /api/dive/log {k, n, len, wait, ms, how, rule, first, act, pieces, pause, alike, kind} — a line for the hub's log (stderr,
@@ -119,7 +119,7 @@ def _ask(ears, run, body):
     text, no = body.get("text"), body.get("no")
     if not isinstance(text, str) or not 0 < len(text) <= TEXT_MAX or not isinstance(no, int) or isinstance(no, bool):
         return 400, {"error": "no and text"}
-    said = decide.request(text, redact.mask_data(body.get("ctx")))
+    said = decide.request(text, body.get("ctx"))   # it leaves the machine: masked there, before it is cut
     head = _deciding.get(run)
     if head and head.over:   # the page has not asked for anything for a minute: it is taken for gone
         return 409, {"error": "over", "why": "over"}

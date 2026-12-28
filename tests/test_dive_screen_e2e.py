@@ -5,12 +5,15 @@ words of the screen cause nothing."""
 import tests  # noqa: F401 — keep the machine's settings out
 import json
 import unittest
+from unittest import mock
 
 from tests import test_dive_e2e as D
 from tests import test_dive_pass_e2e as P
 from tests.fakes import cut
 
 js, LINE, MODE, SENT, STATE = D.js, D.LINE, D.MODE, P.SENT, P.STATE
+# the lines the page sends, as the model reads them but for the server's cleaning (modules/voice/decide.py state)
+TEXT = "D.screen.rows().map((r) => r.map((x) => (Array.isArray(x) ? x[0].slice(0, x[1]) : x)).join('')).join('\\n')"
 
 
 @cut.needs("listen")
@@ -28,15 +31,15 @@ class Screen(P.Passed):
         return [g["eval"] for g in self.page(*self.begin(name), *steps) if isinstance(g.get("eval"), (list, str))]
 
     def test_the_page_is_there_in_words_before_the_phrase(self):
-        got = self.said(js("D.acts.write('billing', 'send me the table').run()"), {"sleep": 700}, {"eval": "(() => { const was = performance.now(), text = D.screen.text(); return [text, performance.now() - was < 5]; })()"})
+        got = self.said(js("D.acts.write('billing', 'send me the table').run()"), {"sleep": 700}, {"eval": "(() => { const was = performance.now(), text = " + TEXT + "; return [text, performance.now() - was < 5]; })()"})
         text, at_once = got[-1]
         self.assertTrue(at_once)
         for part in ("On the screen: the session billing", "two do not match the bank: 1183 and 1207", "In its message field, not sent: «send me the table»", "Buttons: ", "SESSIONS\n", "maps | "):
             self.assertIn(part, text)
-        self.assertLess(len(text), 6000)
+        self.assertLess(len(text), 9000)
 
     def test_what_was_said_and_done_goes_with_the_next_phrase(self):
-        got = self.said(*P.say("Open maps"), {"until": "location.hash === '#/s/maps'", "ms": 3000}, {"sleep": 1200}, *P.say("Make the tiles smaller"), {"until": "sent.length", "ms": 6000}, {"sleep": 300}, {"eval": "D.screen.text()"})
+        got = self.said(*P.say("Open maps"), {"until": "location.hash === '#/s/maps'", "ms": 3000}, {"sleep": 1200}, *P.say("Make the tiles smaller"), {"until": "sent.length", "ms": 6000}, {"sleep": 300}, {"eval": TEXT})
         self.assertIn("«Open maps» → done: open maps", got[-1])
         self.assertIn("«Make the tiles smaller» → passed to maps", got[-1])
 
@@ -71,10 +74,10 @@ class Screen(P.Passed):
 
     def test_a_question_the_screen_answers_goes_nowhere(self):
         got = self.said(*P.say("How many refunds do not match?", after=300), {"until": f"{MODE} === 'sending'", "ms": 2000}, js("line('say Two of 214: 1183 and 1207')"), {"sleep": 200}, {"eval": f"[{LINE}, {STATE}]"}, {"sleep": 2500}, SENT)
-        self.assertEqual(got[-2:], [["Two of 214: 1183 and 1207|", "Listening, for billing"], []])
+        self.assertEqual(got[-2:], [["Two of 214: 1183 and 1207|Pass to billing", "Listening, for billing"], []])
         # by the live words, and the finished text says the same a little otherwise
         got = self.said(*P.say("how many refunds do not match", ""), {"until": f"{MODE} === 'sending'", "ms": 2000}, js("line('say Two of 214: 1183 and 1207')"), {"sleep": 300}, js("D.hear.final('How many refunds don’t match?')"), {"sleep": 2500}, {"eval": f"[{LINE}, sent.length, asked.length]"})
-        self.assertEqual(got[-1], ["Two of 214: 1183 and 1207|", 0, 1])
+        self.assertEqual(got[-1], ["Two of 214: 1183 and 1207|Pass to billing", 0, 1])
 
     def test_talk_nearby_is_held_back_and_a_press_sends_it(self):
         got = self.said(*P.say("Mum, I will call you back", after=300), {"until": f"{MODE} === 'sending'", "ms": 2000}, js("line('-')"), {"sleep": 2500}, {"eval": f"[{LINE}, sent.length]"}, {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 4000}, SENT)
@@ -96,12 +99,12 @@ class Screen(P.Passed):
     def test_a_question_of_another_session_stands_there_with_its_number(self):
         self.ev("turn.started", "maps", marker=None, prompt_head="x")
         self.ev("permission.requested", "maps", id="q7", tool="AskUserQuestion", input={"questions": [{"question": "Cut the south too?", "header": "South", "options": [{"label": "Yes", "description": ""}, {"label": "No", "description": ""}]}]})
-        see = [{"until": "D.screen.text().includes('Cut the south too?')", "ms": 5000}, {"eval": "D.screen.text()"}]
+        see = [{"until": TEXT + ".includes('Cut the south too?')", "ms": 5000}, {"eval": TEXT}]
         self.assertRegex(self.said(*see)[-1], r"maps \| [^\n]*\| card maps \| [^\n]*Cut the south too\?")   # the session still stands at it: no number yet
-        got = self.said(*see, js("D.hub.snapshot().sessions.find((s) => s.name === 'maps').pending[0].id = 'q7'"), js("dispatchEvent(new Event('hashchange'))"), {"eval": "D.screen.text()"},
-                        *P.say("Take the first one for the maps"), {"until": "asked.length", "ms": 3000}, js("line('answer q7 1')"), {"until": "location.hash === '#/s/maps'", "ms": 4000}, {"eval": "[location.hash]"})
+        got = self.said(*see, js("D.hub.snapshot().sessions.find((s) => s.name === 'maps').pending[0].id = 'q7'"), js("dispatchEvent(new Event('hashchange'))"), {"eval": TEXT},
+                        *P.say("Take the first one for the maps"), {"until": "asked.length", "ms": 3000}, js("line('answer q7 1')"), {"until": "location.hash === '#/s/maps'", "ms": 4000}, {"sleep": 900}, {"eval": f"[location.hash, {LINE}]"})
         self.assertIn("| card q7 |", got[-2])
-        self.assertEqual((got[-1], [e for e in self.spooled() if e["type"] == "permission.answered"]), (["#/s/maps"], []))
+        self.assertEqual((got[-1], [e for e in self.spooled() if e["type"] == "permission.answered"]), (["#/s/maps", "Only your own press can do this|\u00abTake the first one for the maps\u00bb Pass to billing"], []))
 
     def test_a_late_answer_to_the_words_before_does_not_come_over_the_newer_one(self):
         go = [*self.at("billing"), P.WIRE, js("location.hash = '#/schedule'"), {"sleep": 600}]
@@ -144,8 +147,58 @@ class Screen(P.Passed):
         got = self.page({"until": "D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending?.length", "ms": 5000}, {"sleep": 400}, *P.say("Send it"), {"sleep": 1500}, {"eval": f"[{LINE}]"})
         self.assertNotIn("Prepare the letter", got[-1]["eval"][0])
 
+    def test_no_key_of_the_screen_leaves_the_machine(self):
+        # as the page takes them from a feed and the server hands them on: whole addresses, several lines, a key at the cut
+        from modules.web import diveweb
+        word, aws, token = "s3cr" + "etpass", "Q7" * 20, "ghp_" + "a1B2c3D4e5" * 4
+        self.ev("session.said", "maps", text=f"See https://user:{word}@files.example/x now")
+        self.ev("session.said", "design", text="The build is done. " * 7 + f" key {token} is set")
+        self.ev("session.said", "billing", text=f"The file is there:\naws_secret_access_key = {aws}\nregion = eu\nand https://user:{word}@files.example/y")
+        got = self.page(*self.begin(), {"until": "JSON.stringify(D.hub.snapshot().timelines.billing).includes('region')", "ms": 5000}, {"sleep": 500}, js("location.hash = '#/s/billing'"), *P.say("How is it with the file?", ""), {"until": "asked.length", "ms": 3000}, {"eval": "[sees_]"})
+        head = mock.Mock(over=False)
+        with mock.patch.dict(diveweb._deciding, {"r1": head}):
+            self.assertEqual(diveweb._ask(None, "r1", {"no": 1, "text": "How is it with the file?", "ctx": got[-1]["eval"][0]})[0], 200)
+        said = head.ask.call_args.args[1]
+        self.assertIn("files.example", said)
+        for key in (word, aws[:12], token[:14]):
+            self.assertNotIn(key, said)
+
+    # what the review of the release found: each of these lost words or sent them where nobody had meant
+    def test_a_draft_goes_only_when_the_words_ask_for_it(self):
+        got = self.said(js("D.acts.write('billing', 'half a draft, not ready').run()"), {"sleep": 1500}, *P.say("The report looks good to me now", after=300), {"until": f"{MODE} === 'sending'", "ms": 2000}, js("line('send')"),
+                        {"until": "sent.length", "ms": 7000}, {"sleep": 500}, {"eval": "[sent, document.getElementById('msg').value]"})
+        self.assertEqual(got[-1], [[["billing", "The report looks good to me now", "sent"]], "half a draft, not ready"])
+
+    def test_words_go_where_they_were_said_and_not_to_the_session_opened_since(self):
+        got = self.page(*self.at("billing"), P.WIRE, self.HUB, js("D.turn(false), D = make({ steady: { hold: 0, think: 0, swap: 0 } }), D.turn(true)"), js("location.hash = '#/schedule'"), {"sleep": 600}, js("phrase('sort out why the build fell')"),
+                        # another session is open by the time the model answers, and a sound has begun there
+                        js("location.hash = '#/s/maps'"), {"sleep": 700}, js("(D.hear.speech(true), D.hear.speech(false))"), js("line('pass hub')"), {"until": "sent.length", "ms": 9000}, SENT)
+        self.assertEqual(got[-1]["eval"], [["hub", "sort out why the build fell", "sent"]])
+
+    def test_the_screen_does_not_say_whom_the_words_are_for(self):
+        got = self.page(*self.at("billing"), P.WIRE, self.HUB, js("location.hash = '#/schedule'"), {"sleep": 600}, js("phrase('Pay the invoice from the printer today')"), js("line('pass maps')"), {"until": "sent.length", "ms": 6000}, SENT,
+                        js("(sent.length = 0, phrase('For the maps: pay the invoice from the printer'))"), js("line('pass maps')"), {"until": "sent.length", "ms": 6000}, SENT)
+        self.assertEqual([g["eval"][0][0] for g in got if isinstance(g.get("eval"), list) and g["eval"]], ["hub", "maps"])
+
+    def test_an_answer_to_a_card_in_ones_own_words_stays_on_the_plate_with_a_press(self):
+        self.ev("turn.started", "billing", marker=None, prompt_head="x")
+        self.ev("permission.requested", "billing", id="q7", tool="AskUserQuestion", input={"questions": [{"question": "How shall it go?", "header": "Letter", "options": [{"label": "Mail", "description": ""}, {"label": "Site", "description": ""}]}]})
+        got = self.said({"until": "D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending?.length", "ms": 5000}, *P.say("By the courier, and call them first", after=300), {"until": f"{MODE} === 'sending'", "ms": 2000}, js("line('answer billing own')"),
+                        {"sleep": 2500}, {"eval": f"[{LINE}, sent.length]"}, {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 4000}, SENT)
+        self.assertEqual(got[-2:], [["Only your own press can do this|\u00abBy the courier, and call them first\u00bb Pass to billing", 0], [["billing", "By the courier, and call them first", "sent"]]])
+
+    def test_work_goes_though_the_model_answers_it_on_the_plate(self):
+        for answer in ("say Two of 214: 1183 and 1207", "fact working", "ask maps", "again"):
+            with self.subTest(answer):
+                got = self.said(*P.say("The two refunds that do not match, sort them out", after=300), {"until": f"{MODE} === 'sending'", "ms": 2000}, js(f"line({json.dumps(answer)})"), {"until": "sent.length", "ms": 7000}, SENT)
+                self.assertEqual(got[-1], [["billing", "The two refunds that do not match, sort them out", "sent"]])
+        # with no session open the answer stands with the words a press away
+        got = self.page(*self.at("billing"), P.WIRE, self.HUB, js("location.hash = '#/schedule'"), {"sleep": 600}, js("phrase('The two refunds that do not match, sort them out')"), js("line('say All is sorted out')"), {"sleep": 300}, {"eval": LINE},
+                        {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 4000}, SENT)
+        self.assertEqual([got[-4]["eval"], got[-1]["eval"]], ["All is sorted out|Pass to the hub", [["hub", "The two refunds that do not match, sort them out", "sent"]]])
+
     def test_the_secrets_are_not_put_into_words(self):
-        got = self.said(js("location.hash = '#/settings/secrets'"), {"sleep": 900}, {"eval": "D.screen.text()"})
+        got = self.said(js("location.hash = '#/settings/secrets'"), {"sleep": 900}, {"eval": TEXT})
         self.assertIn("On the screen: the secrets. It is not read.", got[-1])
         self.assertNotIn("Buttons:", got[-1])
 

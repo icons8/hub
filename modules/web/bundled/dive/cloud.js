@@ -183,7 +183,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     line.style.animation = "none"; line.offsetWidth; line.style.animation = "";   // a new answer comes by its opacity
     put(first, n.line); put(more, n.more || "");
     hint.hidden = true; line.hidden = false;
-    if (n.session && first.scrollHeight > first.clientHeight + 2) opens = n.session;
+    if (n.session && !n.press && first.scrollHeight > first.clientHeight + 2) opens = n.session;
     const label = opens ? t("web.dive.more_in", { name: opens }) : n.label || n.more;
     if (n.press || opens) {   // the second line is a press, or it stands after that line
       const b = el("button", "dive-press", label);
