@@ -1,7 +1,6 @@
-// When somebody speaks, by the loudness (gate.js), and what became of each phrase (book.js).
+// When somebody speaks, by the loudness (gate.js).
 import assert from "node:assert/strict";
-import { mock, test } from "node:test";
-import { createBook } from "../../modules/web/bundled/dive/book.js";
+import { test } from "node:test";
 import { createGate } from "../../modules/web/bundled/dive/gate.js";
 
 // a voice: words of 300 ms with gaps of 90 ms over the noise of the room
@@ -32,22 +31,4 @@ test("a cup put down is a short sound; in a loud room the voice is not trusted w
 });
 test("a long speech is one speech", () => {
   assert.deepEqual(hear((ms) => 0.004 + (ms > 500 && ms < 20_000 ? word(ms) : 0), 23).map(([on]) => on), [true, false]);
-});
-
-test("a phrase nothing was shown for is told of; its line in the log has no words", () => {
-  mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
-  try {
-    const lines = [], told = []; let quiet = false;
-    const b = createBook({ log: (l) => lines.push(l), quiet: () => quiet, silent: (e) => told.push(e.text) });
-    b.sound(true); b.sound(false, 0.4); mock.timers.tick(1800);
-    const first = b.text("open the tiles"); first.rule = "open"; mock.timers.tick(300); b.close(first, "answer");
-    b.text("do the thing"); mock.timers.tick(1300);
-    assert.deepEqual(told, []);   // it is being worked on
-    quiet = true; mock.timers.tick(1300);
-    assert.deepEqual(told, ["do the thing"]);
-    mock.timers.tick(5000); b.turned(false, "quiet");
-    assert.deepEqual(lines, [{ k: "phrase", n: 1, len: 14, wait: 1800, ms: 2100, first: 0, pieces: 1, pause: 0, alike: null, kind: "", act: 0, how: "answer", rule: "open" },
-      { k: "phrase", n: 2, len: 12, wait: 0, ms: 2600, first: 0, pieces: 1, pause: 0, alike: null, kind: "", act: 0, how: "unheard", rule: "nothing_shown" }, { k: "off", how: "quiet" }]);
-    assert.ok(!JSON.stringify(lines).includes("tiles"));
-  } finally { mock.timers.reset(); }
 });

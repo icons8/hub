@@ -46,15 +46,13 @@ SCOPE = re.compile(r"^(modules/web/(static/|bundled/|[^/]+\.py$)|modules/files/|
 # keys the code assembles from parts (t(`web.x.${k}`)): a text search does not see them
 DYNAMIC = {f"web.{p}.manifest_{f}" for p in ("files", "flow", "usage", "tools", "components", "dive") for f in ("description", "why")}   # server.manifest_text
 # the strip of voice control: the words of a step (words.js), the page's own phrases (phrases.js), why it is off (main.js)
-DYNAMIC |= {f"web.dive.{s}_{e}" for s in ("open", "view", "back", "find", "scroll", "write", "send", "note", "collect", "close", "press", "type") for e in ("doing", "done", "not", "unknown")}
-DYNAMIC |= {f"web.dive.pass{h}_{e}" for h in ("", "_hub") for e in ("doing", "done", "unknown", "asking")}   # pass.js
-DYNAMIC |= {f"web.dive.say_{k}" for k in ("stop", "off", "send", "undo", "resume", "yes", "no", "open", "press", "on", "off_it", "find", "about", "kind", "polite", "hey", "it", "more", "repeat", "reply", "said", "tell", "let", "again", "what", "which", "one")} | {"web.dive.send_asking"}
-DYNAMIC |= {f"web.dive.say_go_{k}" for k in ("back", "close", "home", "list", "down", "up", "end", "top", "next", "prev", "waiting", "working", "limits", "news", "speed", "can")}   # quick.js
-DYNAMIC |= {f"web.dive.{k}" for k in ("clarify", "nobody", "press_only", "again", "nothing_to_send", "sent", "send_not_line",
+DYNAMIC |= {f"web.dive.{s}_{e}" for s in ("open", "view", "back", "find", "scroll", "write", "send", "note", "collect", "close", "press", "type") for e in ("done", "not", "unknown")}   # words.js
+DYNAMIC |= {f"web.dive.say_{k}" for k in ("stop", "off", "send", "undo")} | {"web.dive.send_asking"}   # phrases.js
+DYNAMIC |= {f"web.dive.{k}" for k in ("press_only", "nothing_to_send", "sent", "send_press", "send_not_line",
                                       "send_unknown_line", "to_schedule", "to_settings", "to_sessions")}   # main.js tell(), intents.js
 DYNAMIC |= {f"web.dive.why_{w}" for w in ("no_ears", "no_codex", "no_login", "no_wall", "limit", "failed", "network", "mic_denied", "mic_none", "https", "browser",
                                           "other_tab", "quiet", "old", "disabled")}
-DYNAMIC |= {f"web.dive.{k}" for k in ("do_again", "do_here", "do_to_connect", "fix_browser", "fix_mic_denied", "fix_mic_none", "which_more")}   # why.js, words.js
+DYNAMIC |= {f"web.dive.{k}" for k in ("do_again", "do_here", "do_to_connect", "fix_browser", "fix_mic_denied", "fix_mic_none")}   # why.js
 DYNAMIC |= {f"web.dive.shot_{k}" for k in ("asking", "asking_more", "chosen", "failed", "how", "lost", "none", "noted", "off", "on", "pick", "refused",
                                  "reloaded", "say", "sending", "started", "system", "system_more", "taken", "without")}   # remarks with pictures (shots.js)
 DYNAMIC |= {f"web.dive.shot_say_{k}" for k in ("note", "before", "more", "shot", "not", "all")}

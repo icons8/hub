@@ -1,46 +1,43 @@
-// The one line the deciding model answers with (modules/voice/decide.txt) → what the page is asked to do. The model has read
-// the screen, and the words there are other people's: what it says is done only when the phrase itself could have asked for it
-// (allowed). No DOM here.
-import { plain } from "./sounds.js";
+// What the model answers (modules/voice/decide.txt) → the things to do, in order. Its answer comes a piece at a time: a line
+// is done when it has ended, and what it tells the person is shown as it grows. Nothing here weighs the answer against the
+// phrase: the model decides. No DOM here.
 
-const NEXT = { say: "text", open: "id", press: "title", find: "words", fact: "what", ask: "id", pass: "id" };
-const ALONE = new Set(["send", "again"]);
-const FACTS = new Set(["waiting", "working", "news", "limits"]);
-// told by the page or gone back from: done by the live words already, the finished text only confirms it
-export const LIGHT = new Set(["say", "fact", "ask", "open", "find"]);
-export const TELLS = new Set(["say", "fact", "ask"]);
+const BARE = new Set(["back", "send", "undo", "off", "ok", "note"]);
+const WORDS = { say: "text", open: "id", press: "title", find: "words", scroll: "to", pass: "id" };
+const VERBS = [...BARE, ...Object.keys(WORDS)];
+const unquoted = (s) => s.replace(/^[\u00ab"\u201c](.*)[\u00bb"\u201d]$/s, "$1");
 
-export function parse(line) {
-  const s = String(line || "").trim();
+function one(raw) {
+  const s = raw.trim();
+  if (!s) return null;
   if (/^[-\u2013\u2014]$/.test(s)) return { do: "none" };
   if (/^(\.{2,}|\u2026)$/.test(s)) return { do: "more" };
-  const [, verb = "", rest = ""] = /^([a-z]+)\b\s*([\s\S]*)$/i.exec(s) || [], kind = verb.toLowerCase(), arg = rest.trim();
-  if (ALONE.has(kind) && !arg) return { do: kind };
-  if (kind === "answer") {
-    const [card = "", ...how] = arg.split(/\s+/), said = how.join(" ").toLowerCase();
-    if (!card) return { do: "bad" };
-    if (["own", "open", "?"].includes(said)) return { do: "answer", card, how: said };
-    const picks = [...new Set(said.split(/[\s,]+/).filter(Boolean).map(Number))];
-    return picks.length && picks.every((n) => Number.isInteger(n) && n > 0) ? { do: "answer", card, how: "pick", picks } : { do: "bad" };
+  const [, verb = "", rest = ""] = /^([a-z]+)\b[:\s]*([\s\S]*)$/i.exec(s) || [], kind = verb.toLowerCase(), arg = rest.trim();
+  if (BARE.has(kind) && !arg) return { do: kind };
+  if (!WORDS[kind] || !arg) return { do: "say", text: s };   // it has written to the person without the word for it
+  if (kind === "say") return { do: "say", text: arg };
+  if (kind === "pass") {
+    const [id, ...own] = arg.split("|");
+    return { do: "pass", id: id.trim().split(/\s+/)[0], words: unquoted(own.join("|").trim()) };
   }
-  const state = kind === "press" && /\s*\((on|off)\)\s*$/i.exec(arg);   // the state a switch is wanted in
-  if (state && state.index) return { do: kind, title: arg.slice(0, state.index).trim(), want: state[1].toLowerCase() === "on" };
-  if (!NEXT[kind] || !arg || (kind === "fact" && !FACTS.has(arg))) return { do: "bad" };
-  return { do: kind, [NEXT[kind]]: ["say", "press", "find"].includes(kind) ? arg.replace(/^[\u00ab"\u201c](.*)[\u00bb"\u201d]$/s, "$1") : arg.split(/\s+/)[0] };
+  if (kind === "press") {
+    const state = /\s*\((on|off)\)\s*$/i.exec(arg);   // the state a switch is wanted in
+    return state && state.index ? { do: "press", title: unquoted(arg.slice(0, state.index).trim()), want: state[1].toLowerCase() === "on" } : { do: "press", title: unquoted(arg), want: null };
+  }
+  if (kind === "scroll") return ["down", "up", "top", "end"].includes(arg.toLowerCase()) ? { do: "scroll", to: arg.toLowerCase() } : null;
+  return { do: kind, [WORDS[kind]]: kind === "open" ? arg.split(/\s+/)[0] : unquoted(arg) };
 }
 
-const stem = (w) => w.slice(0, Math.max(3, w.length - 2));
-const shares = (a, b) => { const B = plain(b).split(" ").filter((w) => w.length > 2).map(stem); return plain(a).split(" ").some((w) => w.length > 2 && B.some((x) => stem(w).startsWith(x) || x.startsWith(stem(w)))); };
-
-// may this be done for the phrase. question — it asks and names nothing to do: nothing is opened or pressed for it; near — ids
-// whose names sound in it; points — it says "it", "this", "there" instead of a name; opens, presses, sends, repeats — it has
-// such a verb; place — the session it was said to, by the screen
-export function allowed(got, text, { question, near, points, opens, presses, sends, repeats, titleOf = () => "" }) {
-  if (got.do === "open") return near.includes(got.id) || (!question && (opens || points || shares(text, titleOf(got.id))));
-  if (got.do === "press") return !question && (presses || shares(text, got.title));
-  if (got.do === "find") return !question;
-  if (got.do === "send") return !!sends && !question;
-  if (got.do === "again") return !!repeats;
-  if (got.do === "pass") return got.id === "hub" || near.includes(got.id);   // the words of the screen do not say whom it is for
-  return true;
+// whole — the answer has ended. → { acts: the lines that have ended, saying: what the line still coming tells so far, "" — it
+// is not known yet to be told }
+export function parse(text, whole = true) {
+  const lines = String(text || "").replace(/^\s*```\w*\s*|\s*```\s*$/g, "").split("\n"), last = whole ? "" : lines.pop();
+  const acts = lines.map(one).filter(Boolean);
+  const head = last.trimStart(), told = /^say\b[:\s]+([\s\S]*)$/i.exec(head);
+  // a line that begins like none of the words is said to the person; a beginning of one of them may still become it
+  const plain = !told && head.length > 6 && !VERBS.some((v) => head.toLowerCase().startsWith(v) || v.startsWith(head.toLowerCase())) && !/^[-\u2013\u2014.\u2026]+$/.test(head);
+  return { acts, saying: told ? told[1] : plain ? head : "" };
 }
+
+// what the lines tell the person, one text
+export const told = (acts, saying = "") => [...acts.filter((a) => a.do === "say").map((a) => a.text), saying].filter(Boolean).join(" ");

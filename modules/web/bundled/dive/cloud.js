@@ -1,14 +1,14 @@
-// The plate of voice control: a sign (the wave, "stop"), the state in one line, a short word or "?" and a cross; it has one
-// size, whatever it says, and one place (dive.css). What is told to the person stands in the answer under it. The hub's own
-// pointer and the light on its target. It lies over the page and moves nothing there. One root in the browser's top
-// layer, clicks pass through it everywhere but the plate and the answer; while a modal window is open the root lives inside
-// it: everything outside a modal window takes no presses.
+// The plate of voice control: a sign (the wave while it listens, the dots while it thinks, "stop" while it acts) and the
+// cross that turns it off; it has one size and one place, whatever happens (dive.css). What the hub tells the person - its
+// answer, what it has done, words that did not go with their one press - stands under it and grows only down. The hub's own
+// pointer and the light on its target. It lies over the page and moves nothing there. One root in the browser's top layer,
+// clicks pass through it everywhere but the plate and the answer; while a modal window is open the root lives inside it:
+// everything outside a modal window takes no presses.
 import { icon } from "/static/js/dom.js";
-import { NAME, parts } from "./words.js";
+import { parts } from "./words.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const SWAP = 300;                    // ms after the answer has changed: a press meant for what was there before does nothing
-const HINTED = "hub.dive.hinted";    // the examples were shown at the first start; later they are behind "?"
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 function drawing(cls, box, marks) {
@@ -27,43 +27,30 @@ const mute = () => drawing("dive-mic", "0 0 20 20", [["rect", { x: 7, y: 2, widt
 
 // doc — another window's document (the small window over other programs): the plate alone, as large as that window
 export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {}, doc = null, swap = SWAP }) {
-  const root = el("div", "dive"), cloud = el("div", "dive-cloud"), state = el("span", "dive-state"), side = el("button", "dive-side");
+  const root = el("div", "dive"), cloud = el("div", "dive-cloud");
   const note = el("div", "dive-note"), line = el("div", "dive-line"), shut = el("button", "dive-shut"), voice = el("span", "sr");
   const pointer = arrow(), light = el("div", "dive-light");
-  const sign = el("button", "dive-sign"), first = el("span", "dive-first"), more = el("small", "dive-more");
-  const help = el("button", "dive-help", "?"), close = el("button", "dive-off"), hint = el("p", "dive-hint", t("web.dive.hint"));
+  const sign = el("button", "dive-sign"), first = el("span", "dive-first"), more = el("small", "dive-more"), close = el("button", "dive-off");
   if (!doc) root.popover = "manual";
   root.setAttribute("role", "region");
   root.setAttribute("aria-label", t("web.dive.strip"));
-  voice.setAttribute("role", "status");   // read aloud is what is told to the person, not "Listening" and "Deciding"
-  sign.type = help.type = close.type = side.type = shut.type = "button";
+  voice.setAttribute("role", "status");   // read aloud is what is told to the person
+  sign.type = close.type = shut.type = "button";
   for (const b of [close, shut]) b.append(icon("close"));
-  for (const [b, name] of [[help, t("web.dive.help")], [close, t("web.dive.close")], [shut, t("web.cards.box_close")]]) { b.title = name; b.setAttribute("aria-label", name); }
-  hint.hidden = side.hidden = note.inert = true;
+  for (const [b, name] of [[close, t("web.dive.close")], [shut, t("web.cards.box_close")]]) { b.title = name; b.setAttribute("aria-label", name); }
+  note.inert = true;
   line.append(first, more);
-  // the small window shows one thing: the plate and the bubble are one there
+  // the small window shows one thing: the plate and the answer are one there
   if (doc) { cloud.append(sign, line, close); root.append(light, pointer, cloud, voice); } else {
-    note.append(line, hint, shut); cloud.append(sign, state, side, help, close); root.append(light, pointer, cloud, note, voice);
+    note.append(line, shut); cloud.append(sign, close); root.append(light, pointer, cloud, note, voice);
   }
 
-  let view = null, pressed = false, fades = {}, over = false, last = "", born = 0, frame = 0;
+  let view = null, pressed = false, fades = {}, over = false, last = "", born = 0, frame = 0, told_ = null;
   const acting = () => !!view?.act;
 
-  // the finger went down on the word at the right: the time to stop runs no further. Let go beside it — stopped
-  side.addEventListener("pointerdown", (e) => {
-    const at = view.side;
-    if (!at?.hold || e.button) return;
-    at.hold(true);
-    const end = (e) => {
-      for (const k of ["pointerup", "pointercancel"]) removeEventListener(k, end, true);
-      setTimeout(() => at.hold(false), 100);   // the press itself comes right after
-      if (view?.side && (e.type === "pointercancel" || !side.contains(document.elementFromPoint(e.clientX, e.clientY)))) onStop();
-    };
-    for (const k of ["pointerup", "pointercancel"]) addEventListener(k, end, true);
-  });
   // what a press means is decided when it begins: the finger went down on a stop, the action ended under it — still a stop
   root.addEventListener("pointerdown", (e) => {
-    pressed = cloud.contains(e.target) && acting() && !e.target.closest(".dive-off, .dive-side, .dive-press");
+    pressed = cloud.contains(e.target) && acting() && !e.target.closest(".dive-off, .dive-press");
     if (pressed) { e.preventDefault(); onStop(); }
   });
   root.addEventListener("click", (e) => {
@@ -72,12 +59,9 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     if (on(".dive-off")) return onClose();
     if (on(".dive-shut")) return dismiss();
     if (e.detail === 0 && acting() && on(".dive-sign")) return onStop();   // the keyboard: no pointerdown came before
-    if (on(".dive-help")) return examples(hint.hidden);
     const name = on(".dive-name")?.dataset.name;
     if (name) return onName(name);
-    if (on(".dive-side")) return view.side?.press();
-    if (on(".dive-press")) { if (!e.detail || performance.now() - born >= swap) (opens ? onName(opens) : view.note?.press?.()); return; }
-    if (on(".dive-line")) line.toggleAttribute("data-open", !line.hasAttribute("data-open"));   // a cut text unfolds whole until the next press
+    if (on(".dive-press")) { if (!e.detail || performance.now() - born >= swap) told_?.press?.(); return; }
   });
   for (const n of [cloud, note]) {
     n.addEventListener("pointerenter", () => { over = true; });
@@ -87,113 +71,76 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
   function dismiss() {
     if (!note.hasAttribute("data-on")) return false;
     if (note.contains(document.activeElement)) close.focus();
-    if (!hint.hidden) examples(false); else { clearTimeout(fades.note); onRead("note"); }
+    clearTimeout(fades.note); onRead();
     return true;
   }
-
-  // the examples stand alone, in the place of the answer
-  function examples(show) {
-    hint.hidden = !show;
-    help.setAttribute("aria-expanded", String(show));
-    bubble();
-  }
   function bubble() {
-    if (doc) { line.hidden = false; return; }
-    line.hidden = !hint.hidden;
-    const on = !hint.hidden || !!told_;
-    note.toggleAttribute("data-on", on); note.inert = !on;   // its text stays while it fades
+    if (doc) return;
+    note.toggleAttribute("data-on", !!told_); note.inert = !told_;   // its text stays while it fades
   }
-  // plain — a name is no press of its own: the whole plate is a stop then
-  function put(node, text, plain = false) {
+  function put(node, text) {
     node.replaceChildren(...parts(text).map((p) => {
-      if (plain || typeof p === "string") return document.createTextNode(p.name || p);
+      if (typeof p === "string") return document.createTextNode(p);
       const b = el("button", "dive-name", p.name);
       b.type = "button"; b.dataset.name = p.name;
       return b;
     }));
     node.hidden = !text;
   }
-  // a line has been read: the plate says again that it listens, the bubble goes. Not from under the mouse, not while the person
-  // speaks: nothing changes before their eyes then but the state
-  function away(what) {
-    clearTimeout(fades[what]);
-    if (over || (what === "note" && (view?.voice || !hint.hidden || note.contains(document.activeElement)))) { fades[what] = setTimeout(away, 1000, what); return; }
-    if (what === "note") last = "";   // the same answer once more is a new one
-    onRead(what);
+  // an answer has been read: it goes. Not from under the mouse, not while the person speaks: nothing changes before their eyes
+  // then but the sign
+  function away() {
+    clearTimeout(fades.note);
+    if (over || view?.voice || note.contains(document.activeElement)) { fades.note = setTimeout(away, 1000); return; }
+    last = "";   // the same answer once more is a new one
+    onRead();
   }
 
-  const SIGNS = { wave: () => [0, 1, 2, 3].map(() => el("b")), dots: () => [0, 1, 2].map(() => el("i", "dive-dot")), stop: () => [el("i", "dive-stop")],
-    ring: () => [el("i", "dive-stop"), el("i", "dive-ring")], mute: () => [mute()] };
+  const SIGNS = { wave: () => [0, 1, 2, 3].map(() => el("b")), dots: () => [0, 1, 2].map(() => el("i", "dive-dot")), stop: () => [el("i", "dive-stop")], mute: () => [mute()] };
   function draw(next) {
-    const kind = next.mode === "off" ? "mute" : next.sign === "none" ? "dots" : next.sign;   // nothing to press, but it is at work
-    if (sign.dataset.sign !== kind) { sign.dataset.sign = kind; sign.replaceChildren(...(SIGNS[kind] || SIGNS.wave)()); }
+    const kind = next.mode === "off" ? "mute" : SIGNS[next.sign] ? next.sign : "wave";
+    if (sign.dataset.sign !== kind) { sign.dataset.sign = kind; sign.replaceChildren(...SIGNS[kind]()); }
     sign.tabIndex = next.act ? 0 : -1;
     sign.setAttribute("aria-label", next.act ? t("web.dive.stop") : "");
     sign.toggleAttribute("aria-hidden", !next.act);
   }
-  // next — plate.js face(): { text, sign, mode, act, side, note }
+  // next: { sign, mode, act — a press on the plate stops what is being done, voice — the person speaks, note — what stands
+  // under the plate: { line, more?, press?, label?, stay?, grows? }, null — nothing }
   function show(next) {
-    const was = view;
-    if (doc) next = { ...next, text: next.line || next.word, note: { ...next, line: next.line || next.word } };   // it is given the whole line (main.js view)
+    // the small window is given a line: there it is all the plate says
+    if (doc) next = { ...next, note: next.line || next.word || next.more ? { line: next.line || next.word || "", more: next.more || "", press: next.press, label: next.label, stay: true } : null };
     view = next;
     root.dataset.mode = next.mode;
     root.dataset.sign = next.sign;
     cloud.toggleAttribute("data-act", !!next.act);
     draw(next);
-    if (was?.text !== next.text || was?.act !== next.act) { put(state, next.text, next.act); state.title = parts(next.text).map((p) => p.name || p).join(""); clearTimeout(fades.state); fades.state = 0; }
-    if (!next.act && next.mode === "answer") fades.state ||= setTimeout(away, 5000, "state");
-    // the word on the right gives way to the name of a session
-    side.hidden = !next.side; help.hidden = !!next.side || !!next.act || next.mode === "off" || next.text.includes(NAME);
-    if (next.short) fit(next);
-    if (next.side) { side.textContent = next.side.label; side.title = next.side.label; }
-    // whom the words go to is seen whole: a long name does not fit on the plate
-    told(next.note || (next.mode === "sending" && state.scrollWidth > state.clientWidth ? { line: next.text, more: "", stay: true, mode: "sending" } : null));
-    aloud();
-    if (next.mode !== "listening" && !hint.hidden) examples(false);
+    told(next.note || null);
+    const said = told_ ? [told_.line, told_.more].filter(Boolean).join(". ") : "";
+    const now = parts(said).map((p) => p.name || p).join("");
+    if (voice.textContent !== now && !told_?.grows) voice.textContent = now;   // an answer still coming is read when it is whole
     if (!next.act) aim(null);
-  }
-  // told_ — what stands in the answer; opens — the session its press leads to: an answer too long for its six lines
-  let told_ = null, opens = "";
-  // whom the person speaks to is seen whole: the short form when the name does not fit beside "Listening", then without "?" too.
-  // Settled once for a name: nothing changes its width during a talk
-  let fitted = { text: "", how: 0 };
-  function fit(next) {
-    const how = (n) => { put(state, n ? next.short : next.text); help.hidden = n > 1 || !!next.side || !!next.act; };
-    if (fitted.text === next.text) return how(fitted.how);
-    const wide = () => state.scrollWidth > state.clientWidth;
-    how(0); fitted = { text: next.text, how: !wide() ? 0 : (how(1), !wide()) ? 1 : 2 };
-    how(fitted.how);
   }
   function told(n) {
     const now = n ? [n.line, n.more, !!n.press, n.label].join("\n") : "";
-    if (now && now === last) return;
+    if (now === last) return;
+    const grown = !!n && !!told_ && !!told_.grows && n.line.startsWith(told_.line);   // the same answer, further on: no new fade, no dead press
     last = now; clearTimeout(fades.note);
-    told_ = n; opens = ""; born = performance.now();
-    if (n) write(n);
+    told_ = n;
+    if (n) write(n, grown);
+    if (doc && !n) { put(first, ""); put(more, ""); }
     bubble();
   }
-  // for a screen reader: what is told to the person, else what is being done and what has come of it
-  function aloud() {
-    const said = !doc && told_ ? [told_.line, told_.more].filter(Boolean).join(". ") : ["listening", "thinking"].includes(view.mode) ? "" : [view.text, doc ? view.more : ""].filter(Boolean).join(". ");
-    const now = parts(said).map((p) => p.name || p).join("");
-    if (voice.textContent !== now) voice.textContent = now;
-  }
-  function write(n) {
-    line.dataset.mode = n.mode || "answer"; line.toggleAttribute("data-answer", !!n.session);
-    line.style.animation = "none"; line.offsetWidth; line.style.animation = "";   // a new answer comes by its opacity
-    put(first, n.line); put(more, n.more || "");
-    hint.hidden = true; line.hidden = false;
-    if (n.session && !n.press && first.scrollHeight > first.clientHeight + 2) opens = n.session;
-    const label = opens ? t("web.dive.more_in", { name: opens }) : n.label || n.more;
-    if (n.press || opens) {   // the second line is a press, or it stands after that line
-      const b = el("button", "dive-press", label);
+  function write(n, grown) {
+    if (!grown) { born = performance.now(); line.style.animation = "none"; line.offsetWidth; line.style.animation = ""; }   // a new answer comes by its opacity
+    put(first, n.line); put(more, n.press ? "" : n.more || "");
+    if (n.press) {
+      const b = el("button", "dive-press", n.label || n.more);
       b.type = "button";
-      b.toggleAttribute("data-apart", (!!n.label || !!opens) && !!n.more);
-      if (n.label || opens) more.append(...(n.more ? [" ", b] : [b])); else more.replaceChildren(b);
-      more.hidden = false;
+      more.replaceChildren(b); more.hidden = false;
     }
+    if (grown) first.scrollTop = first.scrollHeight;
     const size = n.line.length + (n.more || "").length;
-    if (n.mode === "answer" && !n.stay) fades.note = setTimeout(away, n.long ? Math.min(60_000, Math.max(15_000, size * 150)) : Math.min(10_000, Math.max(5000, size * 90)), "note");   // long — an answer to read, perhaps after a look at the page
+    if (!n.stay && !n.grows) fades.note = setTimeout(away, Math.min(60_000, Math.max(6000, size * 120)));
   }
 
   // the light on the target and the pointer over it; null — both gone. Resolves when the pointer has come
@@ -244,13 +191,10 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
       if (doc) return;
       watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open", "hidden"] });
       if (!frame) wave();
-      let shown = false;
-      try { shown = localStorage.getItem(HINTED) === "1"; localStorage.setItem(HINTED, "1"); } catch {}
-      examples(!shown);
     },
     off() {
       watch.disconnect(); for (const f of Object.values(fades)) clearTimeout(f); cancelAnimationFrame(frame); aim(null);
-      root.remove(); view = told_ = null; fades = {}; last = opens = fitted.text = ""; over = false; frame = loud = heard = 0; hint.hidden = true; note.inert = true; note.removeAttribute("data-on");
+      root.remove(); view = told_ = null; fades = {}; last = ""; over = false; frame = loud = heard = 0; note.inert = true; note.removeAttribute("data-on");
     },
   };
 }

@@ -1,32 +1,36 @@
-// What the page makes of the model's one line, and what it does not do however the line asks (modules/web/bundled/dive/decide.js).
+// The model's answer → the things to do (modules/web/bundled/dive/decide.js). It answers in lines, a piece at a time: a line
+// is done when it has ended, what it tells the person is shown as it grows, and nothing weighs its answer against the phrase.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { allowed, parse } from "../../modules/web/bundled/dive/decide.js";
+import { parse, told } from "../../modules/web/bundled/dive/decide.js";
 
-test("a line is one request", () => {
-  for (const [line, want] of [["open billing", { do: "open", id: "billing" }], ["say 214 refunds, two do not match", { do: "say", text: "214 refunds, two do not match" }], ["-", { do: "none" }], ["…", { do: "more" }],
-    ["fact waiting", { do: "fact", what: "waiting" }], ["press «Dark»", { do: "press", title: "Dark" }], ["press Sounds (off)", { do: "press", title: "Sounds", want: false }], ["press Dark (on)", { do: "press", title: "Dark", want: true }], ["send", { do: "send" }], ["answer q41 1, 3", { do: "answer", card: "q41", how: "pick", picks: [1, 3] }],
-    ["answer q41 own", { do: "answer", card: "q41", how: "own" }], ["pass hub", { do: "pass", id: "hub" }], ["PASS seo", { do: "pass", id: "seo" }]]) assert.deepEqual(parse(line), want, line);
+const acts = (text) => parse(text).acts;
+
+test("each line is one thing, in the order they were written", () => {
+  assert.deepEqual(acts("open maps\npass maps | build the tiles anew\nsay Done."), [{ do: "open", id: "maps" },
+    { do: "pass", id: "maps", words: "build the tiles anew" }, { do: "say", text: "Done." }]);
 });
-test("anything else is nothing the page does", () => {
-  for (const line of ["", "I think you want billing", "delete billing", "fact weather", "answer q41 first", "open", "press", "send it now"]) assert.equal(parse(line).do, "bad", line);
+test("the words of every line", () => {
+  assert.deepEqual(acts("back\nsend\nundo\noff\nok\nnote\n-\n...\n\u2026"), ["back", "send", "undo", "off", "ok", "note", "none", "more", "more"].map((x) => ({ do: x })));
+  assert.deepEqual(acts("press Sounds (off)\npress \u00abBrief\u00bb\nfind price list\nscroll down\npass billing"), [{ do: "press", title: "Sounds", want: false },
+    { do: "press", title: "Brief", want: null }, { do: "find", words: "price list" }, { do: "scroll", to: "down" }, { do: "pass", id: "billing", words: "" }]);
+  assert.deepEqual(acts("Open billing\nPASS hub | a | b"), [{ do: "open", id: "billing" }, { do: "pass", id: "hub", words: "a | b" }]);
 });
-test("what the screen says is no request: a question opens and presses nothing", () => {
-  const asks = { question: true, near: [], points: false, opens: false, presses: false };
-  assert.equal(allowed({ do: "open", id: "set-general" }, "what is written here", asks), false);
-  assert.equal(allowed({ do: "press", title: "Delete" }, "what is written here", asks), false);
-  assert.equal(allowed({ do: "send" }, "what is written here", asks), false);
-  assert.equal(allowed({ do: "send" }, "the report looks good to me now", { ...asks, question: false }), false);
-  assert.equal(allowed({ do: "send" }, "okay, send it off", { ...asks, question: false, sends: true }), true);
-  assert.equal(allowed({ do: "pass", id: "maps" }, "pay the invoice", { ...asks, question: false }), false);
-  assert.equal(allowed({ do: "pass", id: "maps" }, "maps should pay", { ...asks, near: ["maps"] }), true);
-  assert.equal(allowed({ do: "say", text: "x" }, "what is written here", asks), true);
+test("what it writes without a word for it is said to the person", () => {
+  assert.deepEqual(acts("Maps has finished."), [{ do: "say", text: "Maps has finished." }]);
+  assert.deepEqual(acts("say: so it is\nscroll sideways"), [{ do: "say", text: "so it is" }]);   // a line that names nothing to do is left out
+  assert.deepEqual(acts("```\nopen maps\n```"), [{ do: "open", id: "maps" }]);
 });
-test("a place and a button are those the phrase could mean", () => {
-  const w = { question: false, near: ["billing"], points: false, opens: false, presses: false };
-  assert.equal(allowed({ do: "open", id: "billing" }, "billing now", w), true);
-  assert.equal(allowed({ do: "open", id: "seo" }, "thanks, that is all", w), false);
-  assert.equal(allowed({ do: "open", id: "seo" }, "go there", { ...w, points: true }), true);
-  assert.equal(allowed({ do: "press", title: "Delete" }, "thanks, that is all", w), false);
-  assert.equal(allowed({ do: "press", title: "Dark theme" }, "make the theme darker", w), true);
+test("a line still coming is not done, and what it tells is shown so far", () => {
+  assert.deepEqual(parse("say Maps has fin", false), { acts: [], saying: "Maps has fin" });
+  assert.deepEqual(parse("open ma", false), { acts: [], saying: "" });   // "open ma" may still become "open maps"
+  assert.deepEqual(parse("pa", false), { acts: [], saying: "" });
+  assert.deepEqual(parse("open maps\nsay It is op", false), { acts: [{ do: "open", id: "maps" }], saying: "It is op" });
+  assert.deepEqual(parse("Maps has finished the", false), { acts: [], saying: "Maps has finished the" });
+  assert.deepEqual(parse("open maps", true), { acts: [{ do: "open", id: "maps" }], saying: "" });
+});
+test("all it tells is one text", () => {
+  const got = parse("say One.\nopen maps\nsay Two.\nsay Thr", false);
+  assert.equal(told(got.acts, got.saying), "One. Two. Thr");
+  assert.equal(told(acts("open maps")), "");
 });

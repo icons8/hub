@@ -1,10 +1,10 @@
 // The ears of voice control: the microphone of this browser → OpenAI over WebRTC (the hub passes only the offer and the
 // answer, modules/web/diveweb.py), and what comes back through the hub: words as they are said, the finished phrase, what the
-// model that decides makes of it. The first sound is found here, on the sound itself: the words come two seconds later.
+// model answers to it, a piece at a time. The first sound is found here, on the sound itself: the words come two seconds later.
 import { post } from "/static/js/api.js";
 import { createGate } from "./gate.js";
 
-const CONTRACT = 2;    // what the page and its server say to each other (modules/web/diveweb.py): of another number they do not talk
+const CONTRACT = 3;    // what the page and its server say to each other (modules/web/diveweb.py): of another number they do not talk
 const TICK = 30;       // ms between looks at the level
 const LOST = 10_000;   // ms without the hub's server: the microphone goes off
 
@@ -19,7 +19,8 @@ async function offer(pc) {
   return pc.localDescription.sdp;
 }
 
-// on: { speech(start), live(text), final(text), line({no, text, why}) — what the model that decides has said of a phrase, over(why), names() — what the recognizer should know, known() — the names for that model, level?(rms) }
+// on: { speech(start), live(text), final(text), part({no, text}) — the next piece of the model's answer to a phrase, line({no, text, why}) — the
+// whole of it, over(why), names() — what the recognizer should know, level?(rms) }
 export function createEars(on) {
   // the conversation on the air. Each start has its own, so what answers late finds its own closed, never a newer one: the
   // microphone given after "off" is let go, two starts in a row leave one
@@ -77,6 +78,7 @@ export function createEars(on) {
         if (c.gone) return;   // an earlier one of these turned the microphone off
         if (e.k === "live") on.live(e.text);
         else if (e.k === "final") on.final(e.text);
+        else if (e.k === "part") on.part?.(e);
         else if (e.k === "line") on.line(e);
       }
       if (c.gone) return;
@@ -88,7 +90,7 @@ export function createEars(on) {
     c.pc = new RTCPeerConnection();
     c.pc.addTrack(c.stream.getAudioTracks()[0], c.stream);   // its own voice comes back on a track of its own: never played
     c.pc.createDataChannel("oai-events");
-    const r = await post("/api/dive/start", { sdp: await offer(c.pc), v: CONTRACT, names: on.names?.() || [], known: on.known?.() || {} });
+    const r = await post("/api/dive/start", { sdp: await offer(c.pc), v: CONTRACT, names: on.names?.() || [] });
     if (c.gone) { end(r.data?.run); return "off"; }
     if (r.error) return r.data?.why || "failed";
     c.run = r.data.run;
