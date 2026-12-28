@@ -13,7 +13,7 @@ import { endsTests } from "./ends.mjs";
 const core = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingUp, screen, shot, tapText, adb, sh, route, stand }) {
+export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingUp, screen, shot, tapText, adb, sh, route, stand, pairLink }) {
   const targets = async () => (await (await fetch(`http://127.0.0.1:${stand().devtools}/json`, { signal: AbortSignal.timeout(5000) })).json())
     .filter((x) => x.type === "page");
   const mark = (n) => path.join(stand().tmp, n);
@@ -261,5 +261,5 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
   test("the reloaded page's process hangs: the hub opens anew by itself, at its chat, the draft kept",
     { skip, timeout: 240000 }, () => nothingKept(steps.hung));
   test("the page opened anew hangs too: the window says so, with Try again", { skip, timeout: 240000 }, () => nothingKept(steps.hungTwice));
-  endsTests({ skip, nothingKept, core, cdp, until, screen, adb, stand, targets, tell, ask, mark, shownPage, opensAt, drawn, left, route });
+  endsTests({ skip, nothingKept, core, cdp, until, screen, adb, stand, targets, tell, ask, mark, shownPage, opensAt, drawn, left, route, pairLink });
 }

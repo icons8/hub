@@ -937,7 +937,7 @@ const loadingUp = () => views.shown(execFileSync(path.join(ANDROID, "platform-to
 
 const tapText = (xml, text) => adb("shell", "input", "tap", ...views.middleOf(xml, text));
 askedTests({ skip, nothingKept, cdp, until, windowPage, loadingUp, screen, shot: (n) => shot(n), tapText, adb, sh, route: ROUTE,
-  stand: () => ({ tmp, devtools, web }) });
+  stand: () => ({ tmp, devtools, web }), pairLink });
 
 // the hub out of reach: the window opens at once with the hub's name and says why, with "Try again" — no trip back to
 // the list; once the hub is there again, "Try again" brings the page and the open call is answered then. (A hub whose
