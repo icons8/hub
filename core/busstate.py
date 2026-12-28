@@ -2135,7 +2135,7 @@ def _send_request(st, ev, data, actions):
         # them with --card: _asked "about") is his words on those words alone — the core's head is not in
         # coretext.said — and goes whole as before; his answer to any other question of the liaison is words without
         # --to like the rest ("maps-hub; tell them the tiles are late, and don't mention the budget")
-        loose = verbatim and msg.get("bus_to") is None and basis not in (idx.get("about") or {})
+        loose = verbatim and msg.get("bus_to") is None and _in_parts(msg, basis, idx)
         # sent once: whole, to its one hub; of a message without --to, one part to each hub it has words for — a
         # second to the same hub is a repeat (a retry with another cut): the liaison sends its words there in one
         # piece, its own --text, or asks the session for them with --to
@@ -2882,6 +2882,12 @@ def liaison_answered(st, rid, ts):
             item.pop("asked")
             item.pop("stale", None)
             item["since"] = ts
+
+
+def _in_parts(msg, basis, idx):
+    """A message to the liaison that names no hub goes out by the part the liaison names: any but the owner's answer to its
+    question about a session's request - and that one too when it is the phrases of a talk by voice (core/spoken.py own_words)."""
+    return basis not in (idx.get("about") or {}) or "own_words" in msg
 
 
 def _waits_owner(st, item):

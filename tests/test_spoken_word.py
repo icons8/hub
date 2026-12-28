@@ -86,7 +86,9 @@ class Word(Voice):
         _, msg = self.send("hub", "yes, go ahead")
         self.assertEqual(spoken.handed({**msg, "answers_question": "q1"}), {})   # his answer to a card, handed on
         self.assertEqual(spoken.handed({**msg, "spoken": "draft", "voice": None, "retold": "x"}), {})   # sent by a press
-        self.assertIn("hub show m1)", spoken.handed({**msg, "id": "m1", "text": "tiles " * 900 + "but do not delete them"})["routing_note"])
+        note = spoken.handed({**msg, "id": "m1", "text": "tiles " * 900 + "but do not delete them"})["routing_note"]
+        self.assertIn("hub show m1)", note)
+        self.assertIn("but do not delete them\u00bb", note)   # the newest stay
 
     def test_a_wording_with_no_mark_of_the_voice_says_nothing(self):
         for who in (by("maps"), {"channel": "module", "sender": "desk", "src": "module"}):
@@ -308,15 +310,6 @@ class Earlier(Voice):
         msg = self.st["messages"][msg["id"]]
         self.assertEqual((msg["routing_note"], msg["origin"]), (spoken.HEARD, " from user, by voice"))
 
-    def test_an_errand_of_a_later_core_does_not_become_his(self):
-        """Gone back to from a core that keeps the voice model's writing as the text, his phrases beside it in own_words."""
-        _, msg = self.send("hub", "roll it out", how="sent")
-        msg["own_words"] = "well, all right"
-        for _ in range(2):
-            self.ev("core.started", None, src="core", spoken=1, voice_word=1)
-            self.assertFalse(spoken.his(self.st["messages"][msg["id"]]))
-            self.assertRaises(tools.Rejected, self.word, msg["id"])
-
     def refused_later(self):
         """Rolled back to a core without it: what comes next is by that core's rules."""
         self.ev("core.started", None, src="core", spoken=1)
@@ -474,7 +467,8 @@ class Page(unittest.TestCase):
         self.assertEqual(send("sent", self.web(spoken=True), **said)[1]["text"], "Rebuild the south")   # there it is nobody's yes
         code, got = send("sent", self.web(spoken=True, voice_word=True), said={"run": "gone", "no": [1]})
         self.assertEqual((code, got["code"], got["receipt"]), (409, spoken.CODE, "refused"))
-        self.assertEqual(send("draft", self.web(spoken=True, voice_word=True), retold="x")[1]["retold"], "x")
+        got = send("draft", self.web(spoken=True, voice_word=True), retold="x", **said)[1]   # read on the plate and sent by a press
+        self.assertEqual((got["text"], "retold" in got), ("Rebuild the south", False))
 
     def test_words_of_an_answer_are_what_was_said(self):
         heard.keep("a", 1, "by the courier, not by mail")

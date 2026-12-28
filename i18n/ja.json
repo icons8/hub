@@ -1716,6 +1716,7 @@
  "cli.show.module": "モジュール {name}",
  "cli.show.no_entry": "ジャーナルに {ref} はありません: 該当するメッセージ、質問、タスクがありません",
  "cli.show.nobody": "「{text}」について書いた人はいません",
+ "cli.show.own_words": "オーナー本人の言葉:",
  "cli.show.owner": "オーナー",
  "cli.show.plugin": "プラグイン {name}",
  "cli.show.restart_held": "ハブの再起動を待っているメッセージ: {count} 件。再起動の直後、遅くとも {time} までに送られます",

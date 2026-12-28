@@ -212,7 +212,7 @@ def card_names(st, ref, name):
     msg = tools.card_answer(st, str(ref or "")) or {}
     if spoken.by_hand(msg, "plugin"):   # new permissions are a press
         return False
-    text = str(msg.get("text") or "").lower()
+    text = spoken.words(msg).lower()
     n = str(name or "").strip().lower()
     names = {n, n.split("@")[0], n.split(":")[-1], n.split("/")[-1], re.sub(r"^hub-plugin-", "", n.split("/")[-1])}
     return bool(text) and any(len(x) >= 3 and re.search(rf"(?<![\w-]){re.escape(x)}(?![\w-])", text) for x in names if x)

@@ -1796,6 +1796,7 @@
  "cli.show.module": "الوحدة {name}",
  "cli.show.no_entry": "لا شيء في السجل تحت {ref}: لا توجد رسالة أو سؤال أو مهمة كهذه",
  "cli.show.nobody": "لم يكتب أحد عن \"{text}\"",
+ "cli.show.own_words": "كلام المالك نفسه:",
  "cli.show.owner": "المالك",
  "cli.show.plugin": "الإضافة {name}",
  "cli.show.restart_held": "رسائل بانتظار إعادة تشغيل المركز: {count}، ستُرسل بعدها مباشرةً، في موعد أقصاه {time}",

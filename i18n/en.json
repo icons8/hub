@@ -1950,6 +1950,7 @@
  "cli.show.grep_none_here": "nothing found about \"{text}\" in the part of the journal that was searched",
  "cli.show.grep_stopped": "stopped after {seconds} s: events up to #{seq} were not searched (repeat with a more exact text or a session name)",
  "cli.show.grep_unparsed": "{n} older journal archives are not parsed yet, so they are not searched (the page parses them in the background)",
+ "cli.show.own_words": "what the owner said themselves:",
  "cli.show.in_reply_to": "in reply to: {text}",
  "cli.show.module": "module {name}",
  "cli.show.no_entry": "nothing in the journal under {ref}: no such message, question or task",
