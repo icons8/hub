@@ -42,11 +42,14 @@ export function createEars(on) {
   function piece(c, samples) {
     const body = { run: c.run, n: c.n++, pcm: base64(pcm(samples, c.sound.sampleRate)), speaking: c.gate.speaking(), begun: c.begun,
       still: sounded ? Math.max(0, Math.round(performance.now() - sounded)) : 0 };
-    fetch("/api/dive/sound", { method: "POST", headers: HEAD, body: JSON.stringify(body) }).then(async (r) => {
+    // a piece that did not get there is lost, and the stream goes on without it - but the one that says the sound has
+    // stopped is the last for a while: lost, the hub would wait for the end of what was being said. It is sent again
+    const send = (again) => fetch("/api/dive/sound", { method: "POST", headers: HEAD, body: JSON.stringify(body) }).then(async (r) => {
       if (r.ok || c.gone) return;
       const why = (await r.json().catch(() => ({}))).why;
       if (OFF.has(why) && !c.gone) on.over(why);
-    }, () => {});   // a piece that did not get there is lost: the stream goes on without it
+    }, () => { if (again > 0 && !c.gone) setTimeout(() => send(again - 1), 700); });
+    send(samples.length ? 0 : 3);
   }
 
   function listen(c) {

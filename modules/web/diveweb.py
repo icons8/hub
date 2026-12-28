@@ -211,16 +211,24 @@ def _start(web, body):
     air = _airs[run] = _Air()
     open_, stamp = _backend(web, who, run)
     kept = trace.Trace(web.state_dir, run, who) if trace.wanted(web.config()) else None   # the owner's own, off by default
-    _talks[run] = talk.Talk(open_, lambda: _feeds(web), air.tell, stamp, trace=kept)
+    head = _talks[run] = talk.Talk(open_, lambda: _feeds(web), air.tell, stamp, trace=kept)
     if kept:
         _traces[run] = kept
-    flow = _streams[run] = stream.Stream(lambda pcm, cancel: _make_out(web, pcm, cancel), lambda event: _told(run, event), lead=_lead(web))
+    # the page that went without a word (the browser fell, the network is gone) ends the conversation by its silence
+    # (talk.py), and the stream with it: no sound is kept or made out for nobody
+    flow = _streams[run] = stream.Stream(lambda pcm, cancel: _make_out(web, run, pcm, cancel), lambda event: _told(run, event), lead=_lead(web),
+                                         gone=lambda: head.over)
     flow.order, flow.late, flow.awaited = threading.Lock(), {}, 0   # the pieces of the sound in the order of their numbers
     return 200, {"run": run, "v": CONTRACT, "wait": MAKE_OUT, **({"trace": True} if kept else {})}
 
 
-def _make_out(web, pcm, cancel):
-    """The sound -> its text, by the hub's own recognition (the one its dictation has); "" - no words in it."""
+def _make_out(web, run, pcm, cancel):
+    """The sound -> its text, by the hub's own recognition (the one its dictation has); "" - no words in it. The dictation
+    was turned off in the middle of the talk: nothing hears any more, and the talk is over with that reason - not a voice
+    that stays on and makes nothing out."""
+    if not voice.enabled(web.config(), state=web.state_dir):
+        _quiet(run, "no_voice")
+        raise stream.Cancelled()
     out = io.BytesIO()
     with wave.open(out, "wb") as f:
         f.setnchannels(1), f.setsampwidth(2), f.setframerate(stream.RATE), f.writeframes(pcm)
