@@ -240,6 +240,36 @@ class Dive(E.PageInChrome):
                          *said("all right, let maps do it", f"pass maps | {text}"), {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": f"[sent, saidNo, {NOTE}]"})
         self.assertEqual(got, [[[["maps", text, "sent"]], [[1, 3, 4]], "Sent to maps: Rebuild the tiles of the south in double size and keep the old ones\u2026|"]])
 
+    SAID_NO = js("(window.saidNo = [], window.fetched9 = window.fetch, window.fetch = (u, o) => { if (String(u).startsWith('/api/send') && o?.method === 'POST') saidNo.push(JSON.parse(o.body).said?.no); return fetched9(u, o); })")
+
+    def test_a_phrase_that_went_to_one_session_is_not_among_the_words_of_an_errand_for_another(self):
+        # "billing, take the big model and roll it out", then "let maps do it": the core read both as the person's word in the message for maps
+        got = self.evals(self.SAID_NO, *said("billing, roll the refunds out", "pass billing"), {"until": "sent.length === 1", "ms": 5000},
+                         *said("the south looks blurred", "say It is cut at the usual size."), *said("let maps double it", "pass maps | Rebuild the tiles of the south in double size."),
+                         {"until": "sent.length === 2", "ms": 5000}, *said("and tell billing all of it", "pass billing | Roll the refunds out; the tiles of the south are being doubled."),
+                         {"until": "sent.length === 3", "ms": 5000}, {"sleep": 300}, {"eval": "[sent.map((x) => x[0]), saidNo]"})
+        # the errand for maps: without the phrase that went to billing; the next one for billing: with it, without what went to maps
+        self.assertEqual(got, [[["billing", "maps", "billing"], [[1], [2, 3], [1, 4]]]])
+
+    def test_a_phrase_that_was_stopped_is_not_among_the_words_of_an_errand(self):
+        got = self.evals(self.SAID_NO, js("phrase('Delete the old tiles')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"),
+                         js("(D.hear.live('stop'), D.hear.speech(false), D.hear.final('Stop'))"), {"sleep": 400}, {"eval": "[sent.length]"}, {"key": "Escape"},
+                         *said("the south looks blurred", "say It is cut at the usual size."), *said("let maps double it", "pass maps | Rebuild the tiles of the south in double size."),
+                         {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": "[sent.map((x) => x[1]), saidNo]"})
+        self.assertEqual(got, [[0], [["Rebuild the tiles of the south in double size."], [[2, 3]]]])   # "stop" itself is no phrase of the talk
+
+    def test_a_phrase_that_was_taken_back_is_among_the_words_of_what_takes_its_place_and_of_nothing_after(self):
+        # "delete the old tiles... no, give it to billing": the words that go to billing instead are theirs; an errand after that is not made of them
+        got = self.evals(self.SAID_NO, js("phrase('Delete the old tiles')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"),
+                         js("(D.hear.speech(false), D.hear.final('no, give it to billing'))"), js("line('undo\\npass billing | Delete the old tiles')"), {"until": "sent.length === 1", "ms": 5000},
+                         *said("the south looks blurred", "say It is cut at the usual size."), *said("let maps double it", "pass maps | Rebuild the tiles of the south in double size."),
+                         {"until": "sent.length === 2", "ms": 5000}, {"sleep": 300}, {"eval": "[sent.map((x) => x[0]), saidNo]"})
+        self.assertEqual(got, [[["billing", "maps"], [[1, 2], [3, 4]]]])
+        # "undo" said alone: taken back for good
+        got = self.evals(self.SAID_NO, js("phrase('Delete the old tiles')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"), js("(D.hear.live('undo'), D.hear.speech(false), D.hear.final('Undo.'))"), {"sleep": 400},
+                         *said("let maps double the south", "pass maps | Rebuild the tiles of the south in double size."), {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": "[sent.map((x) => x[1]), saidNo]"})
+        self.assertEqual(got, [[["Rebuild the tiles of the south in double size."], [[2]]]])
+
     def test_a_plain_phrase_names_itself_alone_and_the_plate_does_not_repeat_it(self):
         wire = js("(window.saidNo = [], window.fetched9 = window.fetch, window.fetch = (u, o) => { if (String(u).startsWith('/api/send') && o?.method === 'POST') saidNo.push(JSON.parse(o.body).said?.no); return fetched9(u, o); })")
         got = self.evals(wire, *said("so what is going on", "say All is quiet."), *said("Build it", "pass maps | Build it"), {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": f"[sent, saidNo, {NOTE}]"})

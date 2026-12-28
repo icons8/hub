@@ -62,6 +62,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   let passed = null;           // the words that went last: { to, at }
   const unsent = [];           // words that did not go: { text, to, why, id }. They stay until sent or taken away by their own cross
   const talked = [];           // the phrases of this talk, by their numbers, without those taken for talk nearby: what the model writes for a session is made of them
+  // what became of a phrase of the talk: it went to a session ({ to }: a message for another one is not made of it), it was
+  // taken back ({ by }: only the answer that took it back may give it to another) or stopped ({}: no message is made of it).
+  // The core takes the phrases a message names for the person's word in it, so one that was for somebody else, or for nobody, is not named
+  const fate = new Map();
+  const free = (n, to, a) => { const w = fate.get(n); return !w || (w.to !== undefined ? w.to === to : w.by === a.no); };
   let tail = "", silent = 0, sending = 0, stoppedAt = 0, doneAt = 0, draft = null;
   let early = null, soon = 0, taken = null;   // the phrase asked of the model by its live words, before its finished text; the one done so: { text, at }
   const named = (name) => NAME + name + NAME;
@@ -382,14 +387,15 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     // counts as their word (modules/voice/heard.py). The plate says to whom it went and how it begins
     // (a part of the phrase, word for word, is theirs too: the plate does not say their own words back to them)
     const named_ = session(x.id), text = (x.words || saidOf(a)).trim(), written = !!x.words && !plain(saidOf(a)).includes(plain(x.words));
-    const said = written ? { run: a.run, no: talked.filter((n) => n <= a.no).slice(-TALK) } : from(a);
+    const to = named_ ? reader(named_) : "";   // an executor's lead reads what is said to it (the core sends such words nowhere else)
+    const said = written ? { run: a.run, no: talked.filter((n) => n <= a.no && free(n, to, a)).slice(-TALK) } : from(a);
     const gist = written ? (text.length > GIST ? `${text.slice(0, GIST).replace(/\s+\S*$/, "")}\u2026` : text) : "";
     const list = gathers() && named_ && planned([["collect", named_]], a.text);
     if (list) return run(list);
     if (!named_) { did.push(`pass ${x.id}: there is no such session, the words were not sent`); return keep(text, ""); }
-    const to = reader(named_);   // an executor's lead reads what is said to it (the core sends such words nowhere else)
     if ((a.went ||= new Set()).has(`${to}\n${text}`)) return;   // the same line twice in one answer is one message
     a.went.add(`${to}\n${text}`);
+    for (const n of said.no) fate.set(n, { to });   // these phrases are this session's now
     if (held?.kind === "pass" && held.to === to) {
       held.text = `${held.text} ${text}`; held.a = a; held.gist ||= gist;
       held.said.no = [...new Set([...held.said.no, ...said.no])].sort((m, n) => m - n).slice(-TALK);
@@ -446,6 +452,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // --- stopping and taking back
   function stop() {
     const h = held, was = busy();
+    for (const n of [...(h?.kind === "pass" ? h.said.no : []), ...[...asks.values()].filter((a) => a.no > closed && !a.done).map((a) => a.no)]) fate.set(n, {});
     closed = no; held = null; stoppedAt = Date.now(); carry = null;
     for (const a of asks.values()) mic.drop?.(a.no);
     runner.stop();
@@ -461,7 +468,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (held) {
       const h = held;
       held = null;
-      if (h.kind === "pass") { did.push(`the words for ${h.to} were taken back before they left`); return keep(h.text, h.to); }
+      if (h.kind === "pass") {
+        for (const n of h.said.no) fate.set(n, a ? { by: a.no } : {});
+        did.push(`the words for ${h.to} were taken back before they left`);
+        return keep(h.text, h.to);
+      }
       did.push(h.kind === "answer" ? `the answer to the card ${h.card} was taken back before it went` : "the send was taken back before it went");
       return line(t("web.dive.stopped"));
     }
