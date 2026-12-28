@@ -8,7 +8,7 @@ attaches to each session's next message only what it has not seen yet; the page 
 ## 2026-12-29
 - Voice control (off by default) runs the whole hub now, not only the open session. Ask what is going on, who waits for you, how
   another session is getting on or why a release stands: it answers itself, from the recent messages of all your sessions, and
-  the answer appears on the plate as it comes, usually within two seconds. Say what to open, press or find, and it does it,
+  the answer appears on the plate as it comes. Say what to open, press or find, and it does it,
   several things in a row ("open maps and tell it to rebuild the south"). Work, decisions and corrections go to the session
   they are for, whole, also to one that is not on the screen; "undo" or "no, give it to the hub" said right after takes them
   back. A remark, or talk with somebody beside you, changes nothing. The plate is a sign and a cross: it does not repeat your
@@ -19,9 +19,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Voice control hears with the recognition your hub's dictation has (Settings → Modules → Voice): the built-in model, the
   ChatGPT row or your own command, whichever is set up there. The page records each phrase and hands it over the moment you
   fall silent, so names and words come out as they do when you dictate; the text comes about two seconds after your last
-  sound. Nothing of its own to choose or set up. With no dictation set up the plate says so and opens that section. A phrase
-  that could not be made out is told on the plate ("I didn't make that out, say it again"), and what waited to be sent stays
-  until you say it again or press. Works after `hub restart web`; reload the page
+  sound. Nothing of its own to choose or set up. With no dictation set up the plate says so, and a press opens that section.
+  A phrase that could not be made out is told on the plate ("I didn't make that out, say it again"), and what waited to be
+  sent does not go by itself: words for a session stay under the plate with a press that sends them. Works after
+  `hub restart`; reload the page
 - What you say by voice counts as what you type (voice control, off by default). "Take an executor on Fable" said into the
   microphone changes the model at once: before, the session answered that somebody nearby could have said it and put up a card.
   The same with tasks, settings, a restart, a cancel, ordinary tools and the answers to cards. A model is known by its sound
@@ -47,38 +48,6 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The Clean theme: the note by a session's status ("uncommitted changes in the folder", background work) no longer blinks
   while the hub works, and the schedule chip next to it no longer jumps left and back. It showed most on a direction's board.
   Reload the page — thanks: @eniwito (PR #300)
-
-### For sessions
-- `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
-  or a module, a risky tool, a deputy, a permission that stays and a secret to another hub are given by a press: put up a card
-- A note "in the wording of the page's voice model" under such a message is a hint of what is wanted, not the owner's word: `--for`
-  reads only the message itself
-- `--model M --effort E --for mN`: the message has to name the model only. A level the owner did not name is not set, the usual
-  one stays, and the command says so
-
-## 2026-12-28
-- Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
-  The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
-  stands on top; a plugin's author has nothing to change. A picture, a video or a sound from a question's "Files" opens over the
-  chat with a cross and "Download"; it used to take the chat's place. "Away" with many deputies keeps "Cancel" in sight, the
-  crosses of the file viewer and of a secret's window are out from under the notch, a board shows "Feed | Board" again, small
-  buttons take a finger. The same on a phone turned on its side
-- "Usage" on a phone: every limit of Claude and Codex and the chart by day on the first screen, the sessions a line each. The
-  percents and the sums used to stand past the right edge
-- A file on a phone has one row of buttons, the rest under "…", and starts right below it; the "Files" page shows files on its
-  first screen; a link to a file that is gone opens a page with a way out, on a computer too; a link from one Markdown document
-  to another opens that document; the sign-in by password looks like the hub
-- Settings, Schedule and Skills on a phone: a plugin opens by a press on its row, what a module or a plugin is for takes two
-  lines instead of three words, a browser says how many sessions use it, "Accounts" has no frame inside a frame, the offer of
-  a PIN is one row of fields, "What's new" no longer slides sideways, the calls of a skill are named
-  All of these need `hub restart web files`; the app itself needs no update. A computer looks as before
-- The phone app no longer stays on "Loading the hub…", with its next build. When the hub's page hangs, the app notices it in
-  about five seconds and opens the hub anew by itself, in the same chat, with what you had typed; if the page hangs again,
-  it says so and offers "Try again". A hub that is only slow, as after its update, is waited for as before, and after ten
-  seconds "Try again" stands beside "Back to hubs" while the loading goes on. And a chat you opened from a notification
-  while the page was loading is not lost: of two notifications the last one's chat opens. iPhone and Android. On Android the
-  app no longer closes when the system takes the memory of its list of hubs: the hub opens again at its chat; and a
-  downloaded file keeps a name that is not in Latin letters. Nothing to do on the hub; the app comes from its store
 - Links to files in an HTML report now work: a `file:///…` link to a page, a picture, a video or a folder on the hub's
   computer opens in "Files" in a new tab. Before, a click did nothing — thanks: @Eugenius-S (PR #293)
 - Security: update
@@ -142,6 +111,36 @@ attaches to each session's next message only what it has not seen yet; the page 
 ### For sessions
 - `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they
   accepted, within a day). Otherwise whoever raised you is told it counts as your own decision.
+- `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
+  or a module, a risky tool, a deputy, a permission that stays and a secret to another hub are given by a press: put up a card
+- A note "in the wording of the page's voice model" under such a message is a hint of what is wanted, not the owner's word: `--for`
+  reads only the message itself
+- `--model M --effort E --for mN`: the message has to name the model only. A level the owner did not name is not set, the usual
+  one stays, and the command says so
+
+## 2026-12-28
+- Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
+  The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
+  stands on top; a plugin's author has nothing to change. A picture, a video or a sound from a question's "Files" opens over the
+  chat with a cross and "Download"; it used to take the chat's place. "Away" with many deputies keeps "Cancel" in sight, the
+  crosses of the file viewer and of a secret's window are out from under the notch, a board shows "Feed | Board" again, small
+  buttons take a finger. The same on a phone turned on its side
+- "Usage" on a phone: every limit of Claude and Codex and the chart by day on the first screen, the sessions a line each. The
+  percents and the sums used to stand past the right edge
+- A file on a phone has one row of buttons, the rest under "…", and starts right below it; the "Files" page shows files on its
+  first screen; a link to a file that is gone opens a page with a way out, on a computer too; a link from one Markdown document
+  to another opens that document; the sign-in by password looks like the hub
+- Settings, Schedule and Skills on a phone: a plugin opens by a press on its row, what a module or a plugin is for takes two
+  lines instead of three words, a browser says how many sessions use it, "Accounts" has no frame inside a frame, the offer of
+  a PIN is one row of fields, "What's new" no longer slides sideways, the calls of a skill are named
+  All of these need `hub restart web files`; the app itself needs no update. A computer looks as before
+- The phone app no longer stays on "Loading the hub…", with its next build. When the hub's page hangs, the app notices it in
+  about five seconds and opens the hub anew by itself, in the same chat, with what you had typed; if the page hangs again,
+  it says so and offers "Try again". A hub that is only slow, as after its update, is waited for as before, and after ten
+  seconds "Try again" stands beside "Back to hubs" while the loading goes on. And a chat you opened from a notification
+  while the page was loading is not lost: of two notifications the last one's chat opens. iPhone and Android. On Android the
+  app no longer closes when the system takes the memory of its list of hubs: the hub opens again at its chat; and a
+  downloaded file keeps a name that is not in Latin letters. Nothing to do on the hub; the app comes from its store
 
 ## 2026-12-27
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself
