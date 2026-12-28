@@ -421,7 +421,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   function why(code, left) {
     cloud.on();
     const v = trouble(t, code, { again: () => turn(true) });
-    cloud.show({ sign: "mute", mode: "off", act: false, note: { line: v.line, more: [v.more, ...left.map((x) => `\u00ab${x}\u00bb`)].filter(Boolean).join(" "), press: v.press, label: v.label, stay: true } });
+    cloud.show({ sign: "mute", mode: "off", act: false, note: { line: [v.line, ...left.map((x) => t("web.dive.not_sent", { text: x }))].join(". "), more: v.more, press: v.press, label: v.label, stay: true } });   // the words stand in the line: a press takes the place of what is under it
   }
 
   async function turn(next, code = "") {

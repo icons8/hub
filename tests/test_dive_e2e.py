@@ -235,6 +235,13 @@ class Dive(E.PageInChrome):
         self.assertEqual((got[-6]["eval"], got[-3]["eval"]), ("stop", ["wave", True, ""]))
         self.assertFalse([e for e in self.spooled() if "interrupt" in e["type"]], "the late Esc went to the session")
 
+    def test_gone_off_by_itself_it_says_why_and_the_words_that_found_no_field(self):
+        # the field of the session has the person's own text in it: the words of the voice are not put over it, the plate keeps them
+        got = self.page(*self.at("billing"), js("(document.getElementById('msg').value = 'mine', document.getElementById('msg').dispatchEvent(new Event('input', { bubbles: true })))"),
+                        js("phrase('Take the new price list')"), js("D.turn(false, 'network')"), {"sleep": 400},
+                        {"eval": f"[D.on, document.getElementById('msg').value, document.querySelector('.dive-first').textContent, document.querySelector('.dive-more').textContent, {SIGN}]"})
+        self.assertEqual(got[-1]["eval"], [False, "mine", "The connection to ChatGPT is lost. Not sent: “Take the new price list”", "Turn on again", "mute"])
+
     def test_the_cross_turns_it_off_and_the_log_has_numbers_only(self):
         got = self.page(*self.at(), *said("so what is going on", "say All is quiet."), {"sleep": 200}, {"mclick": ".dive-off"}, {"sleep": 300},
                         {"eval": "[D.on, !!document.querySelector('.dive'), logged.map((x) => x.k), logged.find((x) => x.k === 'phrase').kind, JSON.stringify(logged).includes('quiet')]"})
