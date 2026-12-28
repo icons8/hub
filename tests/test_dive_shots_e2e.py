@@ -16,13 +16,13 @@ from tests import test_web_e2e as E
 
 SHOTS = os.environ.get("HUB_TEST_SHOTS")
 SITE = "<title>shop-page</title><body style='margin:0;background:rgb(192,48,32)'><h1>Shop</h1>"
-LINE = "document.querySelector('.dive-first').textContent + '|' + document.querySelector('.dive-more').textContent"
+LINE = D.LINE
 SMALL = "documentPictureInPicture.window.document"
 # the tab behind another one, as the page is told of it
 HIDE = ("Object.defineProperty(document, 'hidden', { configurable: true, get: () => %s });"
         " Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (document.hidden ? 'hidden' : 'visible') });"
         " document.dispatchEvent(new Event('visibilitychange', { bubbles: true })), 1")
-LITTLE = LINE.replace("document.", SMALL + ".")
+LITTLE = "document.querySelector('.dive-first').textContent + '|' + document.querySelector('.dive-more').textContent".replace("document.", SMALL + ".")   # one line there, the plate and the bubble together
 # the parts of the mode as the page puts them together, the ears a stub (tests/test_dive_e2e.py); P — the part of remarks
 PART = "ears: () => ({ start"
 LOAD = """(Promise.all(['main', 'shots', 'send'].map((f) => import(`/ext/dive/${f}.js`))).then(([m, r, s]) => { window.R = m.dive && { ...r, ...s }; }), !!window.R)"""

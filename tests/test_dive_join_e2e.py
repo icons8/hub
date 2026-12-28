@@ -131,14 +131,16 @@ class Joined(D.Dive):
         got = self.said(on("Sort out why"), off(700), on(" the build fell"), text("Sort out why"), off(), {"until": "asked.length === 1", "ms": 6000}, ASKED, text("the build fell"), {"sleep": 400})
         self.assertEqual(got, [["Sort out why the build fell"]] * 2)
 
-    def test_while_the_person_speaks_the_plate_listens_and_the_rest_stands_under_it(self):
-        got = self.page(*self.start(), js("D.say({ line: 'The north is cut', stay: true })"), on(), {"sleep": 400}, TOP, off(), {"eval": f"[{MODE}]"}, js("D.stop()"),
+    def test_while_the_person_speaks_the_plate_listens_and_the_rest_stands_as_it_was(self):
+        says = {"eval": f"[document.querySelector('.dive-state').textContent, {LINE}]"}
+        got = self.page(*self.start(), js("D.say({ line: 'The north is cut', stay: true })"), on("and"), {"sleep": 100}, says, off(), js("D.stop()"),
                         # a question keeps its names to press, a plan its stop
-                        js("D.ask('For whom?', 'Say a name or press it: ' + D.named('billing'), null, (n) => { window.picked = n; })"), on(), {"sleep": 400}, TOP, {"mclick": ".dive-more .dive-name"}, {"eval": "[window.picked]"}, off(), text(""),
-                        js("D.runner.start([{ id: 'open', name: 'maps', run: () => new Promise(() => {}), check: () => true }])"), on(), {"sleep": 400}, TOP, {"mclick": ".dive-more"}, {"eval": f"[D.runner.state().mode]"})
+                        js("D.ask('For whom?', 'Say a name or press it: ' + D.named('billing'), null, (n) => { window.picked = n; })"), on("well"), {"sleep": 100}, says, {"mclick": ".dive-more .dive-name"}, {"eval": "[window.picked]"}, off(), text(""),
+                        js("D.runner.start([{ id: 'open', name: 'maps', run: () => new Promise(() => {}), check: () => true }])"), {"sleep": 100}, says,
+                        # a knock on the table is not the voice: the plate says what it said
+                        on(), {"sleep": 400}, says, js("D.hear.live('well')"), {"sleep": 100}, says, {"mclick": ".dive-state"}, {"eval": "[D.runner.state().mode]"})
         self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)],
-                         [["listening", "Listening|The north is cut"], ["answer"], ["listening", "Listening|For whom?. Say a name or press it: billing"], ["billing"], ["listening", "Listening|I'll go on if that wasn't for me"], ["stopped"]])
-
+                         [["Listening", "The north is cut|"], ["Listening", "For whom?|Say a name or press it: billing"], ["billing"], ["Opening maps", "Opening maps|"], ["Opening maps", "Opening maps|"], ["Listening", "Listening|"], ["stopped"]])
 
 
 def load_tests(loader, _standard, _pattern):

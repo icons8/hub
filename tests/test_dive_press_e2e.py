@@ -49,7 +49,7 @@ class Words(D.Dive):
         got = self.page(*self.at(), js("phrase('press Detailed')"), {"until": "!!document.querySelector('#main [aria-pressed=true]') && [...document.querySelectorAll('#main [aria-pressed=true]')].some((b) => b.textContent.trim() === 'Detailed')", "ms": 4000},
                         js("phrase('undo')"), {"until": "[...document.querySelectorAll('#main [aria-pressed=true]')].some((b) => b.textContent.trim() === 'Brief')", "ms": 4000},
                         js("phrase('open settings look')"), {"until": "location.hash === '#/settings/theme'", "ms": 4000}, {"sleep": 400},
-                        js("phrase('turn on large pictures')"), {"sleep": 600}, {"eval": "[asked.length, document.querySelector('.dive-first').textContent]"})
+                        js("phrase('turn on large pictures')"), {"sleep": 600}, {"eval": "[asked.length, document.querySelector('.dive-state').textContent]"})
         self.assertEqual(got[-1]["eval"], [0, "Pressed “Large pictures”"])
 
     def test_what_a_press_would_do_decides_not_its_words(self):
@@ -75,7 +75,7 @@ class Words(D.Dive):
     def test_what_the_page_asks_by_itself_is_not_taken_for_the_presss_doing(self):
         put = """(() => { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Paint blue'; const ask = (u, d) => fetch(u, { method: 'POST', headers: { 'X-Hub': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
           b.onclick = () => { ask('/api/paths', { items: [] }); ask('/api/setup/run', { step: 'doctor' }); window.blue = 1; }; document.querySelector('#main').append(b); })()"""
-        got = self.page(*self.at(), js(put), js("phrase('press paint blue')"), {"until": "window.blue === 1", "ms": 4000}, {"sleep": 500}, {"eval": "document.querySelector('.dive-first').textContent"})
+        got = self.page(*self.at(), js(put), js("phrase('press paint blue')"), {"until": "window.blue === 1", "ms": 4000}, {"sleep": 500}, {"eval": "document.querySelector('.dive-state').textContent"})
         self.assertEqual(got[-1]["eval"], "Pressed \u201cPaint blue\u201d")
 
     def test_the_send_button_and_a_deleting_one_are_shown_not_pressed(self):
