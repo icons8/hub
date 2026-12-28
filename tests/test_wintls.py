@@ -91,10 +91,11 @@ class ByWindows(unittest.TestCase):
         with open(os.path.join(self.dir, "body"), "wb") as f:
             f.write(self.body)
 
-    def curl(self, does):
+    def curl(self, does, knows=0):   # knows: 0 - it has --ssl-revoke-best-effort, 2 - it does not
         path = os.path.join(self.windows, "System32", "curl.exe")
         with open(path, "w", encoding="utf-8") as f:
-            f.write(f'#!/bin/sh\necho "$HTTPS_PROXY $*" >> {self.dir}/asked\n{does}\n')
+            f.write(f'#!/bin/sh\ncase "$*" in *--version) exit {knows};; esac\n'
+                    f'echo "$HTTPS_PROXY $*" >> {self.dir}/asked\n{does}\n')
         os.chmod(path, 0o755)
 
     def asked(self):
@@ -117,10 +118,19 @@ class ByWindows(unittest.TestCase):
         return r.returncode, r.stdout.strip() + r.stderr
 
     def test_a_frozen_environment_gets_the_file_windows_downloads(self):
-        self.assertEqual(self.old_environment(), (0, "--env " + hashlib.sha256(self.body).hexdigest()))
+        code, said = self.old_environment()
+        self.assertEqual(code, 0, said)
+        self.assertIn("--env " + hashlib.sha256(self.body).hexdigest(), said)
+        self.assertIn("certificate has expired", said)   # the log says which way it came
         asked, = self.asked()
+        self.assertIn(" --ssl-revoke-best-effort ", asked)
         self.assertTrue(asked.strip().startswith("-q ") and asked.endswith(" " + URL), asked)
         self.assertNotRegex(asked, r"insecure|-k\b|no-revoke")   # the certificate is checked, by Windows
+
+    def test_a_curl_before_7_70_goes_without_the_flag_it_does_not_know(self):
+        self.curl("cat " + os.path.join(self.dir, "body"), knows=2)
+        self.assertEqual(self.old_environment()[0], 0)
+        self.assertNotIn("revoke", self.asked()[0])
 
     def test_the_machine_s_proxy_is_curl_s_too(self):
         self.old_environment(https_proxy="http://203.0.113.5:3128")
@@ -141,7 +151,7 @@ class ByWindows(unittest.TestCase):
         self.curl("echo 'curl: (60) not trusted' >&2; exit 60")
         code, said = self.old_environment()
         self.assertEqual(code, 3)
-        self.assertRegex(said, r"certificate has expired.*curl: \(60\) not trusted")
+        self.assertRegex(said, r"certificate has expired.*; Windows' curl.exe: curl: \(60\) not trusted")
 
     def test_a_store_of_an_old_root_or_of_none(self):
         # real TLS: what Python trusts here is SSL_CERT_FILE - the root out of its dates, or a root of another; curl.exe

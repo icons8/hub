@@ -623,12 +623,19 @@ class ByWindows:
         proxy = urllib.request.getproxies().get("https")   # Windows' settings too: curl.exe reads the environment alone
         if proxy and not urllib.request.proxy_bypass(urllib.parse.urlsplit(url).netloc):
             env["HTTPS_PROXY"] = proxy
-        # -q: nobody's .curlrc (it may switch the check of certificates off); an address with no byte for a minute ends
+        # -q: nobody's .curlrc (it may switch the check of certificates off)
+        curl = [os.path.join(os.environ["SystemRoot"], "System32", "curl.exe"), "-q"]
+        quiet = {"env": env, "stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
+                 "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+        # a list of revoked certificates that is not named or does not answer (a network that inspects TLS) is no refusal,
+        # as in a browser; one that names the certificate is. A curl.exe before 7.70 has no such flag and goes without
+        soft = ["--ssl-revoke-best-effort"]
+        if subprocess.run([*curl, *soft, "--version"], **quiet).returncode:
+            soft = []
+        # an address with no byte for a minute ends
         self.curl = subprocess.Popen(
-            [os.path.join(os.environ["SystemRoot"], "System32", "curl.exe"), "-q", "-sS", "--fail", "--location",
-             "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "60", "--speed-limit", "1",
-             "--speed-time", "60", url], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            [*curl, *soft, "-sS", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https",
+             "--connect-timeout", "60", "--speed-limit", "1", "--speed-time", "60", url], **quiet)
 
     def read(self, n=-1):
         block = self.curl.stdout.read(n)
@@ -654,9 +661,11 @@ def open_url(req, timeout, plain):
         if not isinstance(why, ssl.SSLError) or not os.environ.get("SystemRoot"):
             raise
         try:
-            return ByWindows(req.full_url, why)
+            got = ByWindows(req.full_url, why)
         except OSError:   # no curl.exe (Windows before 10 1803)
             raise e from None
+        print(f"Python refused the address ({why}): Windows' curl.exe downloads it", file=sys.stderr, flush=True)
+        return got
 # --- end of by Windows ---
 
 
