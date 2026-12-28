@@ -121,6 +121,8 @@ def _ask(ears, run, body):
         return 400, {"error": "no and text"}
     said = decide.request(text, redact.mask_data(body.get("ctx")))
     head = _deciding.get(run)
+    if head and head.over:   # the page has not asked for anything for a minute: it is taken for gone
+        return 409, {"error": "over", "why": "over"}
     if head:
         head.ask(no, said)
         return 200, {"ok": True}

@@ -117,6 +117,10 @@ class Head:
         threading.Thread(target=self._warm, daemon=True).start()
         threading.Thread(target=self._watch, daemon=True).start()
 
+    @property
+    def over(self):
+        return self._over
+
     def touch(self):
         """The page is there."""
         self.seen = time.monotonic()

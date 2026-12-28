@@ -109,6 +109,22 @@ class Screen(P.Passed):
                         js("D.hear.line({ no: first, text: 'open billing' })"), {"sleep": 700}, {"eval": "location.hash"})
         self.assertEqual(got[-1]["eval"], "#/s/maps")
 
+    def test_work_asked_before_a_question_is_not_lost_when_the_question_is_answered_first(self):
+        go = [*self.at("billing"), P.WIRE, self.HUB, js("location.hash = '#/schedule'"), {"sleep": 600}]
+        got = self.page(*go, js("phrase('sort out why the build fell')"), js("(window.first = asked.at(-1)[0], phrase('what is written on this one'))"), js("line('say Nothing is planned')"), {"sleep": 300},
+                        js("D.hear.line({ no: first, text: 'pass hub' })"), {"until": "sent.length", "ms": 5000}, SENT)
+        self.assertEqual(got[-1]["eval"], [["hub", "sort out why the build fell", "sent"]])
+
+    def test_words_dropped_by_a_stop_do_not_come_back_with_the_next_phrase(self):
+        got = self.said(*P.say("Make the tiles smaller", ""), {"until": f"{MODE} === 'sending'", "ms": 3000}, *P.say(" and the labels", ""), {"sleep": 200}, js("D.stop()"), {"sleep": 8500},
+                        *P.say("Check the refunds for November"), {"until": "sent.length", "ms": 8000}, {"sleep": 800}, SENT)
+        self.assertEqual(got[-1], [["billing", "Check the refunds for November", "sent"]])
+
+    def test_the_words_on_their_way_outlive_a_reload_of_the_page(self):
+        self.page(*self.begin(), js("D.acts.write('billing', '').run()"), {"sleep": 300}, *P.say("Make the tiles smaller", ""), {"until": f"{MODE} === 'sending'", "ms": 3000})
+        got = self.page(*self.at("billing"), {"sleep": 700}, {"eval": "[document.getElementById('msg').value]"})
+        self.assertEqual(got[-1]["eval"], ["Make the tiles smaller"])
+
     def test_send_by_the_models_word_finds_the_words_that_did_not_go(self):
         no = js("answers = (b) => ({ ok: false, receipt: 'refused', error: 'busy', client_id: b.client_id })")
         got = self.said(no, *P.say("Tell maps to make the tiles smaller"), {"until": f"({LINE}).includes('make the tiles smaller')", "ms": 6000}, js("(answers = null, sent.length = 0, location.hash = '#/schedule')"), {"sleep": 700},

@@ -105,6 +105,8 @@ function box(key, ttl, other = () => {}, delay = DELAY, restored = other) {
       if (!v || !delay) flush();
       else if (!timer) timer = setTimeout(flush, delay);
     },
+    // written at once, by a page that is going away too
+    now(name, v) { changed[name] = { ...v, at: Date.now() }; flush(); },
   };
 }
 // bring the in-memory map `mine` to what is stored now; pick(entry) — the value of an entry, or undefined for a
@@ -167,6 +169,12 @@ export function takeDictated(k, going) {
   const said = marks[k], left = new Set(wordsOf(going));
   delete S.dictated[k];
   return !!said && wordsOf(said).some((w) => left.has(w));
+}
+// words that were on their way by voice, into the field k: they are there when the page comes back, though it is leaving now
+export function keepSaid(k, said) {
+  kept.add(k);
+  texts[k] = said; marks[k] = said.slice(0, TEXT_MAX);
+  drafts.now(k, entry(k, marks[k]));
 }
 // whether this key's draft is stored (a session field)
 export const isKept = (k) => kept.has(k);

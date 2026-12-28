@@ -15,7 +15,7 @@ import { setLiveKey } from "/static/js/livekey.js";
 import { createBook } from "./book.js";
 import { createCloud } from "./cloud.js";
 import { createEars } from "./ears.js";
-import { release as unguard } from "./controls.js";
+import { GUARD, release as unguard } from "./controls.js";
 import { allowed, LIGHT, parse, TELLS } from "./decide.js";
 import { cards, has, here, known_, obey, places, pressable, spoken, theirs } from "./intents.js";
 import { createJoin, glue, LEAST, MOST, WAIT } from "./join.js";
@@ -281,7 +281,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     const was = question || join.waits || unsaid().length > 0 || [...asked.values()].some((a) => !a.ahead);
     if (!doubt && owed()) doubt = "tail";
     begun = talking ? begun.slice(-1) : [];
-    closed = no; stopped = starts; stoppedAt = Date.now(); forget(); question = null; heard = ""; hushed();
+    closed = no; stopped = starts; stoppedAt = Date.now(); forget(); question = null; heard = torso = ""; hushed();
     note = null; seenIt(); soon.reset(); apart();
     const passed = passing.stop();
     if (passing.sending()) { runner.stop(); return say({ line: t("web.dive.too_late") }); }
@@ -314,7 +314,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       talking = true; worded = false; lately = ""; soundFrom = Date.now(); starts += 1; since = on ? `${since} ${tail}`.trim() : ""; tail = "";
       heard = on && (heard || join.half?.text) ? `${heard || join.half.text} ` : "";
       begun.push({ from: Date.now(), to: 0, on });
-      if (!on) spokenAt = opened();
+      if (!on) { spokenAt = opened(); torso = ""; }
       if (!voiced) torn = false;
       if (on) soon.more(); else soon.next();
       runner.freeze(); for (const p of attached) p.speech?.(true);
@@ -678,7 +678,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   // done once: by the live words, or when the finished text says the same
   function settle(a) {
     if (a.did) return a.ahead ? undefined : finish(a);
-    for (const x of [...asked.values()]) if (x.no < a.no && !x.pass) drop(x.no);   // an answer to words said before these comes too late
+    if (a.stale && a.got.do !== "pass") return drop(a.no);
+    for (const x of asked.values()) if (x.no < a.no) x.stale = true;   // an answer to words said before these comes too late; work goes on
     a.did = true; a.was = runner.state().no;
     const { ahead: early, text, got } = a;
     ahead = early;
@@ -906,7 +907,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     removeEventListener("pagehide", leave);
     removeEventListener("hashchange", moved);
     removeEventListener("keydown", esc, true);
-    removeEventListener("click", click, true);
+    // …and a click of the person's own lifts the guard as long as it may stand
+    setTimeout(() => { if (!on) removeEventListener("click", click, true); }, own ? 0 : GUARD);
     for (const k of HANDS) removeEventListener(k, hand, { capture: true });
     document.removeEventListener("visibilitychange", seen);
     document.documentElement.removeAttribute("data-hub-watched");
