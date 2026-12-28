@@ -26,6 +26,9 @@ to X-Forwarded-For — the last one counts), HUB_CONNECT_RATE (the pod's bytes a
 puts a PROXY v2 header before each phone's bytes on 8443: the phone's address for its limits; without it every phone
 connection is the entrance's), HUB_CONNECT_LIMITS
 (JSON: any of LIMITS by name, e.g. {"routes_addr_day": 2000} for a load stand where every hub has one address),
+HUB_CONNECT_PLACE (where this server stands, "US" or "EU": what a hub's Settings call it) and HUB_CONNECT_ALSO (JSON
+[{"url": "https://e1.<domain>", "shard": "e1", "s": "e1.<domain>", "place": "EU"}]: the servers next to this one — a hub
+whose main server this is keeps a control connection to each and lets its owner choose, spec d4690251),
 HUB_CONNECT_IOS_APPS ("<team id>.<bundle id>", comma-separated) and HUB_CONNECT_ANDROID_APPS (JSON {"<package>":
 ["<its signing certificate's SHA-256, AB:CD:…>"]}): the app the domain hands a hub's pairing QR to (GET /pair — a page
 for a browser; /.well-known/apple-app-site-association, /.well-known/assetlinks.json; none set — those two are 404).
@@ -358,10 +361,11 @@ class Ticket:
 
 class Server:
     def __init__(self, domain, shard="s1", new_shard=None, shards=None, block=(),
-                 trust_proxy=False, rate=RATE, clock=now, limits=None, use_splice=None, proxy=False, apps=None):
+                 trust_proxy=False, rate=RATE, clock=now, limits=None, use_splice=None, proxy=False, apps=None, near=None):
         self.domain, self.shard = domain.lower(), shard
         self.apps = dict(apps or {})              # app_files(): the pairing link's ties to the app
         self.new_shard = new_shard or shard
+        self.near = dict(near or {})              # near_of(): this server's place and its neighbours, said in `ready`
         self.shards = dict(shards or {})
         self.block = set(block)
         self.trust_proxy = trust_proxy
@@ -636,7 +640,7 @@ class Server:
         if old is not None:
             old.bye("replaced")
         self.addr_controls[addr] += 1
-        ctl.send({"t": "ready", "v": V, "route": route, "role": role, "shard": self.shard})
+        ctl.send({"t": "ready", "v": V, "route": route, "role": role, "shard": self.shard, **self.near})
         try:
             while True:
                 op, data = await asyncio.wait_for(ws_read(reader), CONTROL_IDLE)
@@ -947,6 +951,19 @@ class Server:
                 del self.gone[k]
 
 
+def near_of(place, also):
+    """What `ready` says of this server's place and of the servers next to it. A list of the wrong form is a refusal to
+    start: a hub would drop it without a word, and the operator would look for the reason at the hubs."""
+    also = json.loads(also or "[]")
+    for e in also:
+        u = urllib.parse.urlsplit(e["url"])
+        if u.scheme != "https" or not u.hostname or not SHARD.fullmatch(e["shard"]) or not e["s"].endswith(u.hostname):
+            raise ValueError(f"HUB_CONNECT_ALSO: {e!r}")
+    if place and not re.fullmatch("[A-Z]{2}", place):
+        raise ValueError(f"HUB_CONNECT_PLACE is two capital letters: {place!r}")
+    return {**({"place": place} if place else {}), **({"also": also} if also else {})}
+
+
 def from_env():
     env = os.environ
     shards = json.loads(env.get("HUB_CONNECT_SHARDS") or "{}")
@@ -957,7 +974,7 @@ def from_env():
                  shard=env.get("HUB_CONNECT_SHARD", "s1"), new_shard=env.get("HUB_CONNECT_NEW_SHARD") or None,
                  shards=shards, block=block, trust_proxy=env.get("HUB_CONNECT_TRUST_PROXY") == "1",
                  proxy=env.get("HUB_CONNECT_PROXY") == "1",
-                 rate=int(env.get("HUB_CONNECT_RATE") or RATE),
+                 rate=int(env.get("HUB_CONNECT_RATE") or RATE), near=near_of(env.get("HUB_CONNECT_PLACE"), env.get("HUB_CONNECT_ALSO")),
                  limits={k: int(v) for k, v in json.loads(env.get("HUB_CONNECT_LIMITS") or "{}").items() if k in LIMITS},
                  apps=app_files([a.strip() for a in (env.get("HUB_CONNECT_IOS_APPS") or "").split(",") if a.strip()],
                                 json.loads(env.get("HUB_CONNECT_ANDROID_APPS") or "{}")))

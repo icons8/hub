@@ -10,9 +10,11 @@ route's stream ceiling; /v1/hello names the shard for new hubs; a ticket shown t
 import tests  # noqa: F401 — keeps the machine's settings out
 import asyncio
 import base64
+import contextlib
 import datetime
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import secrets
@@ -269,6 +271,45 @@ class TestService(unittest.TestCase):
         self.assertTrue(self.wait(lambda: len(hub.msgs) >= 2))
         self.assertEqual(phone(self, self.srv.ports, hub.route, "/api/app/hello", pin=hub.pin), b"hub:/api/app/hello")
         self.assertEqual(phone(self, self.srv.ports, hub.route, "/file", files=True, pin=hub.pin), b"hub:/file")
+
+    def test_ready_names_the_place_and_the_neighbours(self):
+        also = [{"url": f"https://e1.{DOMAIN}", "shard": "e1", "s": f"e1.{DOMAIN}", "place": "EU"}]
+        hub = FakeHub(self, self.srv)
+        self.assertTrue(self.wait(lambda: hub.msgs))
+        self.assertNotIn("also", hub.msgs[0][1])                    # one server says nothing of others
+        self.srv.near = self.S.near_of("US", json.dumps(also))
+        second = FakeHub(self, self.srv)
+        self.assertTrue(self.wait(lambda: second.msgs))
+        self.assertEqual((second.msgs[0][1]["place"], second.msgs[0][1]["also"]), ("US", also))
+
+    def test_a_wrong_list_of_neighbours_does_not_start(self):
+        self.assertEqual(self.S.near_of(None, None), {})
+        for place, also in (("us", None), (None, '[{"url": "http://e1.x.test", "shard": "e1", "s": "e1.x.test"}]'),
+                            (None, '[{"url": "https://e1.x.test", "shard": "E1", "s": "e1.x.test"}]'),
+                            (None, '[{"url": "https://e1.x.test", "shard": "e1", "s": "e2.x.test"}]')):
+            with self.assertRaises(ValueError):
+                self.S.near_of(place, also)
+
+    def test_the_site_is_written_with_its_names_and_a_certificate_to_start_with(self):
+        here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "connect", "site", "setup.py")
+        spec = importlib.util.spec_from_file_location("connect_site_setup", here)
+        setup = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(setup)
+        with tempfile.TemporaryDirectory(prefix="connect-site-") as d, contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(setup.main(["setup.py", "e1.x.test", "e1", d]), 0)
+            with open(os.path.join(d, "envoy.yaml")) as f:
+                text = f.read()
+            self.assertIn('server_names: ["*.e1.x.test"]', text)
+            self.assertIn("/(v1|e1)/.*", text)
+            self.assertNotIn("@HOST@", text)
+            crt = os.path.join(d, "live", "tls.crt")
+            with open(crt, "rb") as f:
+                first = f.read()
+            self.assertEqual(setup.main(["setup.py", "e1.x.test", "e1", d]), 0)
+            with open(crt, "rb") as f:
+                self.assertEqual(f.read(), first)                   # the one that is there stays
+            self.assertEqual(setup.main(["setup.py", "e1.x.test;x", "e1", d]), 2)
 
     def test_the_pool_serves_the_next_connection(self):
         hub = FakeHub(self, self.srv)

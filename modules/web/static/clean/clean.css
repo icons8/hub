@@ -289,7 +289,7 @@ html.th-clean #list li.has-eng-off > .menu-wrap.eng-off { padding-inline-start: 
 html.th-clean #list li.has-eng-off > .menu-wrap.eng-off > .menu { inset-inline-start: 44px; max-width: calc(100% - 52px); }
 html.th-clean #list .eng-off-btn { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); border-color: color-mix(in srgb, var(--warning) 55%, var(--c-line)); color: var(--c-t1); }
 html.th-clean .stat-mod .menu-text.mod-group { color: var(--c-t1); font-weight: 500; }
-html.th-clean .engines .eng-pick, html.th-clean .critic-set .eng-pick { height: calc(36px * var(--c-rel)); min-height: 0; border: 0;
+html.th-clean .engines .eng-pick, html.th-clean .critic-set .eng-pick, html.th-clean .phone .eng-pick { height: calc(36px * var(--c-rel)); min-height: 0; border: 0;
   border-radius: 8px; background-color: var(--c-fill); font: 400 var(--c-fs)/var(--c-lh) var(--font); }
 /* «Settings → Accounts»: what an engine signs in with sits under its row, set in by the line of the theme */
 html.th-clean .engines .eng-block { border-inline-start-color: var(--c-line); }
@@ -3146,6 +3146,7 @@ html.th-clean .set-page :is(h3.day, h4.set-sub) { padding-bottom: 8px; border-bo
   html.th-clean .sp-alert { flex-wrap: wrap; }
   html.th-clean .sp-at { flex-basis: calc(100% - 40px); }
   html.th-clean .sp-alert > .btn { margin-inline-start: 28px; }
+  html.th-clean .phone > .sp-alert > .btn + .btn { margin-inline-start: 0; }
   html.th-clean :where(.set-page) .sp-row:not(.sp-link) { flex-wrap: wrap; row-gap: 8px; }
 }
 /* Plugins in Settings: rows over thin lines, no plate around the list; one line of what a plugin does */
