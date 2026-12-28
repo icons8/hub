@@ -90,6 +90,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   yet; the hub's own Python then refused GitHub, though the browser opens it. Such a file is now downloaded by Windows' own
   `curl.exe`, which checks the certificate too, and its checksum is compared as before. The same for the update that brings a
   new environment. If the install stopped there, run the same install line again: what is already downloaded is kept
+- "Waits for a login" on a phone is laid out in one column: the name, what waits for it, "did not work" with its reason in the
+  same line, and the button under them; the button used to stand between the two. A long list of sessions is counted ("3 more")
+  instead of cut in the middle of a name, the cross and the buttons take a finger, and "The hub was updated" under it is a band
+  with a line between the two, not a card with round corners. Needs `hub restart web`. A computer looks as before
 
 ### For sessions
 - `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they

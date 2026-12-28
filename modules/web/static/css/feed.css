@@ -485,20 +485,27 @@ main > .btn.jumpnew .n { min-width: 1.64em; height: 1.64em; padding: 0 0.45em; b
   border: 1px solid var(--input); border-radius: var(--radius); background: var(--background); color: var(--foreground);
   font: inherit; font-size: var(--text-xs); }
 .mcpwait-link .btn { flex: none; text-decoration: none; }
+.mcpwait-said, .mcpwait-more { display: none; }
+/* a phone: the icon, then one column for everything else — the name, what waits for it, the state with its reason, and the
+   buttons under them; the cross at the end of the first line. Every target takes a finger (44), whatever its drawn size */
 @media (max-width: 760px) {
-  .mcpwait-row { flex-wrap: wrap; align-items: flex-start; row-gap: var(--space-2); padding: var(--space-2) var(--space-4); }
-  .mcpwait-ic { height: 1lh; align-items: center; }
-  .mcpwait-ic, .mcpwait-t { order: -2; }
-  .mcpwait-x { order: -1; width: 40px; height: 40px; margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0 0; }
-  .mcpwait-t { flex: 1 1 calc(100% - 28px - 44px); white-space: normal; overflow-wrap: anywhere;
-    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
-  .mcpwait-row > .btn, .mcpwait-wait, .mcpwait-ok, .mcpwait-err, .mcpwait-link { margin-inline-start: 28px; }
-  .mcpwait-err + .btn { margin-inline-start: 0; }
-  .mcpwait-link { flex: 1 1 calc(100% - 28px); flex-wrap: wrap; }
-  .mcpwait-link .mcpwait-wait, .mcpwait-link .mcpwait-err { margin-inline-start: 0; }
-  .mcpwait-why { margin-top: 0; padding-inline-start: 28px; }
-  .mcpwait-link input { flex: 1 1 100%; height: 40px; font-size: var(--text-sm); }
-  .mcpwait-row .btn { min-height: 40px; } }
+  .mcpwait-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: start; gap: var(--space-1) var(--space-3);
+    padding: var(--space-3) var(--space-4); }
+  .mcpwait-row > * { grid-column: 2 / -1; order: 1; justify-self: start; max-width: 100%; }
+  .mcpwait-row > :is(.mcpwait-ic, .mcpwait-t, .mcpwait-x) { grid-row: 1; order: 0; }
+  .mcpwait-row > .mcpwait-ic { grid-column: 1; height: 1lh; align-items: center; }
+  .mcpwait-row > .mcpwait-t { grid-column: 2; justify-self: stretch; white-space: normal; overflow-wrap: anywhere; }
+  .mcpwait-t b { display: block; }
+  .mcpwait-rest, .mcpwait-err.has-why { display: none; }
+  .mcpwait-said, .mcpwait-more { display: inline; }
+  .mcpwait-row > .mcpwait-x { grid-column: 3; max-width: none; width: 44px; height: 44px; font: inherit; margin-block: calc((1lh - 44px) / 2); margin-inline: 0 -14px; }
+  .mcpwait-why { margin-top: 0; padding-inline-start: 0; }
+  .mcpwait-wait, .mcpwait-ok { white-space: normal; }
+  .mcpwait-row > :is(.btn, .mcpwait-link) { order: 2; margin-top: var(--space-1); }
+  .mcpwait-link { flex-wrap: wrap; justify-self: stretch; gap: var(--space-3) var(--space-2); }
+  .mcpwait-link input { flex: 1 1 100%; height: 44px; font-size: var(--text-sm); }
+  .mcpwait-row .btn { position: relative; min-height: 40px; }
+  .mcpwait-row .btn::after { content: ""; position: absolute; inset-inline: 0; top: 50%; height: max(100%, 44px); transform: translateY(-50%); } }
 @media (prefers-reduced-motion: reduce) { .mcpwait-wait::before { animation: none; } }
 /* a plugin view's own controls in the strip (ext.js extToolbar): to the right; on a narrow screen they wrap and fields
    shrink instead of pushing the strip wider than the screen */
