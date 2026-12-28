@@ -782,7 +782,11 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     func cut(files: Bool, asked: TimeInterval) {
         // what the person went to since is not touched (its start is told a moment after its request)
         guard let w = files ? filesWeb : web, asked >= (began[ObjectIdentifier(w)] ?? 0) - 1 else { return }
-        if files { w.reload(); return }
+        if files {
+            // its address, not reload(): a document cut before the web view took it leaves nothing to reload, or the one before it
+            if let u = w.url { w.load(URLRequest(url: u)) } else { w.reload() }
+            return
+        }
         guard asked >= loadBegan, loading.stage != .failed else { return }
         if !restore.cut() { loading.failed("unreachable") }
     }
