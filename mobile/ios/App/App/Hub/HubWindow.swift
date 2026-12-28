@@ -773,7 +773,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         refreshEdge()
     }
 
-    private var began: [ObjectIdentifier: TimeInterval] = [:]   // when each web view last went to a page
+    /// When the document of each web view was gone to (one that turned into a download, or never came, replaced nothing).
+    private var began: [ObjectIdentifier: TimeInterval] = [:]
+    private var going: [ObjectIdentifier: TimeInterval] = [:]
 
     /// The document broke off on the way (LoopbackProxy.cut): it is loaded anew, whole; broken off again before a page came, the
     /// window says the hub is out of reach. `asked` — when it was asked for: one of a load "Try again" replaced is no news.
@@ -1101,6 +1103,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        began[ObjectIdentifier(webView)] = going[ObjectIdentifier(webView)]
         guard webView !== web || issued else { return }
         // the hub as last seen (appcache.js) is drawn by the page's own script, long before its load — which waits for
         // every picture and icon through the channel: the loading screen goes as soon as the page has drawn it
@@ -1112,7 +1115,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        began[ObjectIdentifier(webView)] = ProcessInfo.processInfo.systemUptime
+        going[ObjectIdentifier(webView)] = ProcessInfo.processInfo.systemUptime
         restore.started(webView, navigation)
     }
 

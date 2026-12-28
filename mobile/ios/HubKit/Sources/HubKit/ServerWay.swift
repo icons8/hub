@@ -114,12 +114,14 @@ public final class ServerWay {
         lock.lock(); defer { lock.unlock() }
         for f in [false, true] { ways[f]!.failed = nil }
         guard list != pair else { return false }
+        // the same two in another order: what is known of them stays, a silent one is no better for a new choice. Others: all of
+        // it anew — nobody is sent to a server that never answered because an earlier one was silent
+        let same = Set(list ?? []) == Set(pair ?? [])
         pair = list
-        let named = Set(list ?? [paired])   // what is known of a server still named stays: a silent one is no better for a new choice
+        if !same { gen += 1 }
         for f in [false, true] {
-            if !named.contains(ways[f]!.at) { ways[f]!.at = paired }
-            if let s = ways[f]!.out, list == nil || !named.contains(s) { ways[f]!.out = nil }
-            ways[f]!.stalled.formIntersection(named)
+            if !(list ?? [paired]).contains(ways[f]!.at) { ways[f]!.at = paired }
+            if !same { ways[f]!.out = nil; ways[f]!.stalled = [] }
         }
         return true
     }

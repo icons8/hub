@@ -47,6 +47,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         var asking: UUID?
         /// a hello beside the window that lives on is under way (look)
         var looking = false
+        var lookAgain = false
         /// the hello's limit beside a kept page: what it says at helloFor, if anything (main thread)
         var limit = HelloLimit()
         /// the window's refusal ("revoked", a changed key) is said once: the hello, the kept files' ask and the page's own
@@ -393,11 +394,15 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     /// The hub's hello beside a window that lives on: which servers and which direct port it names now. The page stays as it
     /// is; a refusal is said by its own requests. Not while the open's own hello is on its way.
     private func look(_ e: Live) {
-        guard let client = e.client, e.asking == nil, !e.looking else { return }
+        guard let client = e.client, e.asking == nil, isLive(e) else { return }
+        if e.looking { e.lookAgain = true; return }   // the one under way may be on a connection of before
         e.looking = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             _ = self?.heard(e.id, client, try? client.hello())
-            DispatchQueue.main.async { e.looking = false }
+            DispatchQueue.main.async {
+                e.looking = false
+                if e.lookAgain { e.lookAgain = false; self?.look(e) }
+            }
         }
     }
 

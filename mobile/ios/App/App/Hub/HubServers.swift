@@ -95,7 +95,7 @@ extension HubClient {
         guard let s = u.server, let other = servers.relief(of: s, files: files) else { return }
         let gen = servers.plan(files: files).gen
         Thread.detachNewThread { [self] in
-            if ask(other, files: files) { out(s, files: files, gen: gen, stalled: false) }
+            if ask(other, files: files) { out(s, files: files, gen: gen, stalled: true) }   // (its hello may pass: a long stream does not)
         }
     }
 

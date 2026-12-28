@@ -117,6 +117,18 @@ final class ServerWayTests: XCTestCase {
         XCTAssertEqual(w.plan(files: false).now, us, "not back to the silent one while the new choice is asked")
     }
 
+    func testAnotherSecondServerIsNotTakenBeforeItAnswered() {
+        let w = moved(), g = w.plan(files: false).gen
+        w.learned([us, eu])
+        w.tried(us, files: false, ok: true)
+        w.out(us, files: false, gen: g, stalled: false)
+        XCTAssertEqual(w.plan(files: false).now, eu)
+        XCTAssertTrue(w.learned(["a1.connect.example.com", us]))
+        XCTAssertEqual(w.plan(files: false).now, us, "the new one never answered")
+        XCTAssertFalse(w.out(us, files: false, gen: g, stalled: false), "a look at the earlier two says nothing of these")
+        XCTAssertEqual(w.plan(files: false).now, us)
+    }
+
     // ---- the silence of a connection
 
     private func looks(_ s: inout Silence, _ n: Int) -> [Silence.Word] { (0..<n).map { _ in s.look(after: 1) }.filter { $0 != .nothing } }
