@@ -6,7 +6,7 @@
 import { menus } from "/static/js/menu.js";
 import { S } from "/static/js/state.js";
 
-const GUARD = 2500;   // ms after a press in which what it started may still write
+export const GUARD = 2500;   // ms after a press in which what it started may still write
 // the writes a press by voice may cause: what the page tells about itself, and what is taken back by the same control
 const HARMLESS = new Set(["/api/seen", "/api/hold", "/api/dive/start", "/api/dive/ask", "/api/dive/tool", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/send/receipt", "/api/paths"]);   // the last one only asks which of the paths in a message exist
 const OPEN_ONES = new Set(["/api/session/model", "/api/session/effort"]);   // of the session on the screen

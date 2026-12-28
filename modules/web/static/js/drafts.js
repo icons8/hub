@@ -122,6 +122,10 @@ function adopt(mine, all, pick, ours = () => true) {
   return names;
 }
 
+// what still puts words into a field when the page goes away (voice control): called before the maps are written for the last
+// time. Not a listener of its own: the listeners of the window run in the order they were added, a capturing one too
+export const going = new Set();
+addEventListener("pagehide", () => { for (const f of going) f(); });
 // which draft keys are kept: the session fields (dock.js names them) and whatever is already stored. A plugin's field
 // (hub.input) stores its own draft, as before
 const kept = new Set();

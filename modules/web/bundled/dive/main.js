@@ -15,7 +15,8 @@ import { setLiveKey } from "/static/js/livekey.js";
 import { createBook } from "./book.js";
 import { createCloud } from "./cloud.js";
 import { createEars } from "./ears.js";
-import { release as unguard } from "./controls.js";
+import { GUARD, release as unguard } from "./controls.js";
+import { going } from "/static/js/drafts.js";
 import { settled } from "./look.js";
 import { after, called, context, here, live as alive, obey, places, pressable, spoken, theirs } from "./intents.js";
 import { createJoin, glue, LEAST, MOST, WAIT } from "./join.js";
@@ -942,7 +943,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
 
   function up() {
     first = true;
-    addEventListener("pagehide", leave);
+    going.add(leave);
     addEventListener("hashchange", moved);
     addEventListener("keydown", esc, true);
     addEventListener("click", click, true);
@@ -951,11 +952,12 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     cloud.on();
   }
   function down(own) {
-    if (own) unguard();   // the voice that goes off by itself is no hand on the page
-    removeEventListener("pagehide", leave);
+    // the voice that goes off by itself is no hand on the page: the guard stands its time, and a click still lifts it
+    if (own) unguard();
+    setTimeout(() => on || removeEventListener("click", click, true), own ? 0 : GUARD);
+    going.delete(leave);
     removeEventListener("hashchange", moved);
     removeEventListener("keydown", esc, true);
-    removeEventListener("click", click, true);
     for (const k of HANDS) removeEventListener(k, hand, { capture: true });
     document.removeEventListener("visibilitychange", seen);
     document.documentElement.removeAttribute("data-hub-watched");
