@@ -95,6 +95,9 @@ class Word(Voice):
         index, _ = modstate.owner_index(self.st)
         self.assertIs(index[said["id"]]["voice"], True)
         self.assertNotIn("voice", index[typed["id"]])
+        got = modstate.part(modstate.views(self.st, [{"messages"}]), {"messages"})
+        self.assertEqual((said["id"] in got["owner_messages"], typed["id"] in got["owner_messages"], list(got["owner_messages_voice"])),
+                         (False, True, [said["id"]]))
 
     def test_the_queue_of_a_stopped_executor_goes_on_as_typed_words_do(self):
         self.assertIsNone(self.run_task("notes-ci"))
@@ -297,6 +300,8 @@ class Model(Voice):
         self.assertEqual(n("a fabulous map", "fable"), ["model"])
         self.assertEqual(n(f"{FABLE} {HIGH}", "fable", "high"), [])
         self.assertEqual(n(FABLE, "fable", "high"), ["effort"])
+        self.assertEqual(n(f"{FABLE}, extra high", "fable", "xhigh"), [])
+        self.assertEqual(n(f"{FABLE}, it needs extra high resolution", "fable", "xhigh"), ["effort"])
         self.assertEqual(modelrule.unnamed(FABLE, "fable"), ["model"])   # a journal from before: refused as it was
 
     def raised_by_notes(self):
@@ -387,7 +392,7 @@ class Page(unittest.TestCase):
 
     def test_a_module_gets_it_only_when_it_asks(self):
         rec = {"to": "notes", "ts": 1, "answers": None, "form": None, "voice": True}
-        with mock.patch.object(hubmod, "_view", return_value={"m1": rec}):
+        with mock.patch.object(hubmod, "_view", side_effect=lambda key, right: {"m1": rec} if key == "owner_messages_voice" else {}):
             self.assertIsNone(hubmod.owner_message("m1"))
             self.assertEqual(hubmod.owner_message("m1", voice=True), rec)
 
@@ -410,7 +415,7 @@ class Page(unittest.TestCase):
         body = {"spoken": "voice"}
         self.assertEqual(spokenweb.send(self.web(spoken=True), "notes", body, {"client_id": "v-1"})[0], 409)
         self.assertEqual(spokenweb.send(self.web(spoken=True, voice_word=True), "notes", body, {"client_id": "v-1"}),
-                         (202, {"client_id": "v-1", "spoken": "voice"}))
+                         (202, {"client_id": "v-1", "spoken": "sent"}))   # as every core reads it, one gone back to too
         self.assertEqual(spokenweb.send(self.web(spoken=True, voice_word=True), "notes", body, {})[0], 400)
 
     def test_the_wording_goes_only_to_a_core_that_keeps_it_apart(self):

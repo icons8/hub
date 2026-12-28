@@ -58,4 +58,5 @@ def send(web, name, body, data):
     if theirs is None:
         return 409, {"ok": False, "receipt": "refused", "error": web.t("web.srv.spoken_lost"), "code": spoken.CODE,
                      "client_id": data["client_id"]}
-    return web.send_receipt(name, {**data, "spoken": how, **theirs})
+    # "voice" goes into the journal as "sent": this core takes them for one, and an earlier one, after a rollback, knows only that
+    return web.send_receipt(name, {**data, "spoken": spoken.SENT if how == spoken.VOICE else how, **theirs})

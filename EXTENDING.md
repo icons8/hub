@@ -619,8 +619,8 @@ paths. A new core endpoint will not break a module, and a module cannot replace 
   recipient (as the core understood it; a rename carries over), `ts` is when, `answers` is the card `qN` the core counted
   this as an answer to, and `form` is the `request_id` of the form you answered (or `null`). As in the core: "Deny" on a
   card is your message but its `answers` is `null`; closing a card with × is a core note to the session and is not listed
-  here. A message said by voice is your word like a typed one and carries `voice: true` (API 1.54); in Python it comes only
-  to a module that asks for it, `hubmod.owner_message("mN", voice=True)`: a right (new code, a permission that stays) is given
+  here. A message said by voice is your word like a typed one and stands apart, in `"owner_messages_voice"`, with
+  `voice: true` (API 1.54); in Python `hubmod.owner_message("mN", voice=True)` finds it: a right (new code, a permission that stays) is given
   by a press, not by such a message. No text. In Python use `hubmod.owner_message("mN")` → a record or `None` (not yet recorded or already removed).
 - Without the right the part is absent from the file and `hubmod` raises `PermissionError`. If there is no slice file
   (hubd has not written it yet, or the write failed and the next tick writes again): `sessions()` reads the whole hub state
@@ -2288,8 +2288,9 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   `message.voice` the words are nobody's yes. Send what the person said, as heard: a wording of a model of yours would be
   taken for the owner's word.
 - An answer to a card by voice (API 1.54, `message.voice` in `features`): `POST /api/answer`, `/api/permission` and
-  `/api/tools` take `spoken: "voice"`. It is the owner's answer to the card it names. Only a right is given by a press, and
-  such an answer is a 409 with the code `spoken_route`, the card stays open: someone else's plugin or module and its new
+  `/api/tools` take `spoken: "voice"`. It is the owner's answer to the card it names. Only a right is given by a press. On a
+  card of the core that gives one such an answer is a 409 with the code `spoken_route`, and the card stays open; an ordinary
+  question of a session about one is answered, and the command that gives it still asks for a press. The rights are: someone else's plugin or module and its new
   permissions, a risky tool, a deputy, a permission that stays (another hub accepted, "from now on without asking"), a
   secret to another hub (`POST /api/secrets/send` with `pick: "give"`, `/api/secrets/give`).
 - `news: true` on a feed row `out` (API 1.32) is a result that the core counts as new for the owner (the same one as `out_head`

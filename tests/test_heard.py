@@ -44,6 +44,9 @@ class Checked(unittest.TestCase):
         self.talk("open maps and tell it to rebuild the south", "what time is it", "no, give it to billing")
         self.assertEqual(self.check("Rebuild the south", 3), {"text": "open maps and tell it to rebuild the south no, give it to billing", "retold": "Rebuild the south"})
         self.assertEqual(self.check("build the south", 3)["text"], "no, give it to billing")   # not from a word's beginning
+        run, then = "".join(map(chr, (0x628A, 0x5730, 0x56FE, 0x90E8, 0x7F72, 0x5230, 0x751F, 0x4EA7))), "".join(map(chr, (0x4E0D, 0x4EA4, 0x7ED9)))
+        self.talk(run, then)   # no spaces between words
+        self.assertEqual(self.check(run, 2)["text"], f"{run} {then}")
         self.talk("yes, delete the old tiles", "tell billing I agree")
         self.assertEqual(self.check("yes", 2)["text"], "tell billing I agree")
         self.talk("rebuild the south", *["next"] * heard.BACK, "how are the maps")

@@ -162,7 +162,7 @@ class Views(unittest.TestCase):
             for secret in SECRETS:
                 self.assertNotIn(secret, text, f"{name}: {secret}")
             self.assertLessEqual(set(got), {"ready", "mods", "others", "sessions", "renamed", "accounts",
-                                            "owner_messages"}, name)
+                                            "owner_messages", "owner_messages_voice"}, name)
             for row in (got.get("sessions") or {}).values():
                 self.assertLessEqual(set(row), ROW | {"account"}, name)
                 for a in row["asks"]:

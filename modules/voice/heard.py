@@ -33,6 +33,8 @@ def _plain(text):
     out, edges, n = [], {0}, 0
     for c in unicodedata.normalize("NFKC", str(text)).casefold().translate(SAME):
         if unicodedata.category(c)[0] in "LNM":
+            if unicodedata.category(c) == "Lo":   # a script with no capitals, and often with no spaces: a word may begin at any letter
+                edges |= {n, n + 1}
             out.append(c)
             n += 1
         else:
@@ -58,7 +60,7 @@ def holds(phrase, words):
 
 def _with_source(talk, at, words):
     """The phrases answered, and before them the last earlier one the words are from when they are in none of these."""
-    if len(str(words).split()) < FROM or any(holds(talk[i][1], words) for i in at):
+    if (len(str(words).split()) < FROM and sum(unicodedata.category(c) == "Lo" for c in str(words)) < 2 * FROM) or any(holds(talk[i][1], words) for i in at):
         return at
     return sorted({*at, *[i for i in range(max(0, at[0] - BACK), at[-1]) if holds(talk[i][1], words)][-1:]})
 

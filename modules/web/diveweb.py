@@ -25,7 +25,7 @@ from core import cutout
 from modules.voice import decide, feeds, head_claude, heard, talk
 
 PATHS = ("/api/dive/start", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log")
-CONTRACT = 3   # what the page and this server say to each other
+CONTRACT = 4   # what the page and this server say to each other
 SDP_MAX, TEXT_MAX, NAMES_MAX = 64_000, 2000, 120
 
 # how a phrase ended, as the plate showed it (modules/web/bundled/dive/main.js)

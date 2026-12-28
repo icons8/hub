@@ -87,7 +87,7 @@ class Bundled(unittest.TestCase):
         from modules.voice import listen, talk
         self.h.seed()
         row = lambda: next(p for p in self.snap()["plugins"] if p["name"] == "dive")  # noqa: E731
-        start = lambda: self.h.req("POST", "/api/dive/start", {"sdp": "v=0", "v": 3})  # noqa: E731
+        start = lambda: self.h.req("POST", "/api/dive/start", {"sdp": "v=0", "v": 4})  # noqa: E731
         with mock.patch.object(listen, "start", return_value={"run": "r1", "sdp": "v=1"}) as ears, \
                 mock.patch.object(talk, "Talk") as decides, mock.patch.object(listen, "status", return_value={"ok": True}) as can:
             def off():
@@ -106,7 +106,7 @@ class Bundled(unittest.TestCase):
             self.assertFalse(row()["disabled"])
             self.assertIn("dive", [e["name"] for e in self.snap()["extensions"]])
             self.assertEqual(self.h.req("GET", "/ext/dive/main.js")[0], 200)
-            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 3, "head": "sonnet"})
+            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 4, "head": "sonnet"})
             self.assertEqual((start()[0], ears.call_count, decides.call_count), (200, 1, 1))
             self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": False})
             off()   # also for a page left open from before

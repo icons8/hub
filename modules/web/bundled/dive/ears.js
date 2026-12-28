@@ -4,7 +4,7 @@
 import { post } from "/static/js/api.js";
 import { createGate } from "./gate.js";
 
-const CONTRACT = 3;    // what the page and its server say to each other (modules/web/diveweb.py): of another number they do not talk
+const CONTRACT = 4;    // what the page and its server say to each other (modules/web/diveweb.py): of another number they do not talk
 const TICK = 30;       // ms between looks at the level
 const LOST = 10_000;   // ms without the hub's server: the microphone goes off
 

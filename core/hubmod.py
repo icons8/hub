@@ -457,9 +457,12 @@ def owner_message(mid, voice=False):
     (not recorded yet, already removed, not from the owner) or no slice — None. No capability — PermissionError.
     voice (API 1.54) — one said by voice too, its record has `voice: True`: a right (new code, a permission that stays) is
     not given by it, so without the argument it is None, as for a module that knows nothing of it."""
-    got = _view("owner_messages", "messages")
-    rec = got.get(mid) if isinstance(got, dict) and isinstance(mid, str) else None
-    return dict(rec) if isinstance(rec, dict) and (voice or not rec.get("voice")) else None
+    for key in ("owner_messages", "owner_messages_voice")[:2 if voice else 1]:
+        got = _view(key, "messages")
+        rec = got.get(mid) if isinstance(got, dict) and isinstance(mid, str) else None
+        if isinstance(rec, dict):
+            return dict(rec)
+    return None
 
 
 def _view(key, right):
