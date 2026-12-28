@@ -30,7 +30,7 @@ import okio.BufferedSink
  *       first did not — a GET is asked anew by the second, a change ends with "the answer was lost" (never sent twice;
  *       the outbox repeats the owner's words under their own number)
  *   an answer that stopped halfway for Limits.rest — a hello by the second; answered — the answer is cut (HubCut), never
- *       pieced together. A page whose connection closed there — the same, at once
+ *       pieced together. One whose connection closed there — the same: a page's at once, any other's the second time
  *
  * Only a server that was silent while the other answered goes behind it (`bad`), until reset(): the hub shown again, back
  * from the background, another network. Both silent — it is the hub or the network, and nothing changes. Any other server
@@ -55,6 +55,12 @@ class ServerPaths(
         val froze = HashSet<String>()      // stopped halfway through an answer since the last reset: its hello says nothing
         var epoch = 0
         var probing = false
+        private var broke = ""             // the server that broke an answer off, and in which epoch
+        /** `server` closed a connection in the middle of an answer: not the first time since the last reset? */
+        fun brokeAgain(server: String, at: Int): Boolean = synchronized(this) {
+            val now = "$at $server"
+            (broke == now).also { broke = now }
+        }
         fun order(): List<String> = synchronized(this) {
             val t = two ?: return listOf(main)
             val lead = if (bad == at) t.first { it != at } else at
@@ -289,7 +295,9 @@ class ServerPaths(
             val o = owner
             if (t.free && hello && o != null && o.error == null) left(d, o.server, epoch, halfway = false)
             taken = t
-            return watch.over(r, t.call, { frozen(d, t.server) }) { halfway -> left(d, t.server, epoch, halfway) }
+            return watch.over(r, t.call, { frozen(d, t.server) }, { d.brokeAgain(t.server, epoch) }) { halfway ->
+                left(d, t.server, epoch, halfway)
+            }
         }
 
         private fun failed(t: Try, e: IOException) {
@@ -361,7 +369,8 @@ class ServerPaths(
     /** An answer by this server stopped: whether the hub answers by the other one (then it is this server's doing). */
     private fun frozen(d: Dest, server: String): Boolean {
         val other = judge(d, server) ?: return false
-        return !over && answerOf(alive(d, other), limits.check) != null
+        // (a hub whose page is out says 502 by both: nobody's relief)
+        return !over && (answerOf(alive(d, other), limits.check) ?: 500) < 500
     }
 
     /** The request's body, saying when it is all written: a long upload is not a hub that keeps silent. */

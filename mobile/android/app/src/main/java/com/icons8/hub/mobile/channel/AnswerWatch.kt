@@ -27,9 +27,10 @@ class HubCut(message: String, cause: IOException? = null) : IOException(message,
  * an empty line). The hub's own stream says something every 15 s and has its limit for that (Silence): past it `frozen` is
  * asked too, the stream ended already.
  *
- * An answer whose connection broke halfway is over as it is, and one break moves nothing. But for a window's page: the
- * window asks for it anew, once, so the hub is asked by the other server first (Limits.hello at most) — answered there, the
- * page goes there.
+ * An answer whose connection broke halfway is over as it is, and one break moves nothing: a network has them. The second
+ * one by the same server (`again`; the page asks for its state anew every second) is asked about beside. A window's page is
+ * asked about at once: the window loads it anew only once, so the hub is asked by the other server first (Limits.hello at
+ * most) — answered there, the page goes there.
  */
 internal class AnswerWatch(private val limits: Servers.Limits) {
     private val waiting = HashSet<Watched>()
@@ -43,8 +44,8 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
         asks.shutdownNow()
     }
 
-    fun over(r: Response, call: Call, frozen: () -> Boolean, left: (halfway: Boolean) -> Unit): Response {
-        val w = Watched(r.body, call, r.header("Content-Type") ?: "", frozen, left)
+    fun over(r: Response, call: Call, frozen: () -> Boolean, again: () -> Boolean, left: (halfway: Boolean) -> Unit): Response {
+        val w = Watched(r.body, call, r.header("Content-Type") ?: "", frozen, again, left)
         return r.newBuilder().body(w).build()
     }
 
@@ -96,7 +97,8 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
     }
 
     private inner class Watched(private val body: ResponseBody, val call: Call, type: String,
-                                val frozen: () -> Boolean, val left: (halfway: Boolean) -> Unit) : ResponseBody() {
+                                val frozen: () -> Boolean, val again: () -> Boolean,
+                                val left: (halfway: Boolean) -> Unit) : ResponseBody() {
         var silent = 0L
         var reads = 0L
         var asked = false
@@ -119,16 +121,19 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
                     throw HubCut("cut: $e", e)
                 }
                 if (events && n > 0) ended(sink, n)
+                if (events && n < 0) broke(null)   // (a stream has no length: one cut off may look like its end)
                 return n
             }
         }.buffer()
 
         /** Its connection ended before it did, and nobody here let it go. */
-        private fun broke(e: IOException) {
+        private fun broke(e: IOException?) {
             if (call.isCanceled()) return
             when {
                 // the hub's stream past its own limit: over at once (the page says so), its server asked about beside
-                events -> if (e is SocketTimeoutException) { val halfway = inside; aside { if (frozen()) left(halfway) } }
+                events && e is SocketTimeoutException -> { val halfway = inside; aside { if (frozen()) left(halfway) } }
+                // between its events a stream ends whole; one that said nothing yet did not
+                events && !inside && tail != 0 -> {}
                 page -> {
                     val known = CountDownLatch(1)
                     val waits = AtomicBoolean(true)
@@ -137,6 +142,7 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
                     known.await(limits.hello, TimeUnit.MILLISECONDS)
                     waits.set(false)
                 }
+                else -> if (again()) aside { if (frozen()) left(true) }
             }
         }
 

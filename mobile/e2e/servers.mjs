@@ -142,7 +142,7 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
 
     /** Europe closes the connection in the middle of the page's document: asked for once more, by the US. */
     async brokenOff() {
-      const now = await steps.without("break", "4000", 15000);
+      const now = await steps.without("break", HALF_PAGE, 15000);
       assert.equal(documents(now, true).length, 1, now.join("\n"));
       assert.equal(documents(now, false).length, 1, now.join("\n"));
     },

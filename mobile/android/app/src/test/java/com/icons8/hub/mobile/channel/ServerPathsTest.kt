@@ -391,11 +391,45 @@ class ServerPathsTest {
     fun `any other answer broken off is over at once, and one break moves nothing`() {
         hub.set(e1, Mode.BREAK)
         val p = moved()
-        broken(p, "/big")
         broken(p, "/page", dest = "empty")   // a piece of HTML the page got by itself
         Thread.sleep(300)
-        assertEquals("nobody asks for them but the page itself", listOf("GET /big", "GET /page"), hub.lines())
+        assertEquals("nobody asks for it but the page itself", listOf("GET /page"), hub.lines())
         assertEquals(e1, p.at(false))
+        broken(p, "/big")
+        until("the second break: the other one leads") { p.at(false) == s1 }
+        assertEquals(TwoServers.BIG, p.get("/big"))
+    }
+
+    @Test
+    fun `a break before the hub was shown again does not count with one after it`() {
+        hub.set(e1, Mode.BREAK)
+        val p = moved()
+        broken(p, "/big")
+        p.reset()
+        broken(p, "/big")
+        Thread.sleep(300)
+        assertEquals(e1, p.at(false))
+    }
+
+    /** A stream that said `what`, then its server closed it. */
+    private fun ended(p: ServerPaths, what: String) {
+        hub.say.put(what)
+        hub.say.put("")
+        try { p.execute(false, req("/events").build()).use { it.body.bytes() } } catch (e: IOException) { /* or as its end */ }
+    }
+
+    @Test
+    fun `a state its server breaks off time after time comes by the other, a stream that ends between its events stays`() {
+        val p = moved()
+        repeat(3) { ended(p, "data: 1\n\n") }
+        Thread.sleep(300)
+        assertEquals(e1, p.at(false))
+        assertEquals("nothing was asked of the other server", emptyList<String>(), hub.lines(s1))
+        ended(p, "event: snapshot\ndata: {\"half")
+        Thread.sleep(300)
+        assertEquals(e1, p.at(false))
+        ended(p, "event: snapshot\ndata: {\"half")
+        until("the other one leads") { p.at(false) == s1 }
     }
 
     @Test
