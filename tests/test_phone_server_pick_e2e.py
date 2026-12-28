@@ -8,12 +8,16 @@ from tests import test_phone_exits_e2e as P
 
 # the hub's answers: two servers, the state as it was when it was asked for; `held` — answers kept back until let go
 FAKE = """{ window.srv = { use: 's1', keep: false, held: [], asked: 0 };
-  const f = window.fetch, state = () => ({ available: true, enabled: true, lib: true, page: { online: true }, devices: [], use: srv.use, now: srv.use,
+  const f = window.fetch, state = () => ({ available: true, enabled: true, page: { online: true }, lib: !srv.nolib, direct: { on: false }, devices: [{ id: 'd1', name: 'Phone' }], use: srv.use, now: srv.use,
     servers: [{ shard: 's1', name: 'US' }, { shard: 'e1', name: 'Europe' }] });
   const say = (x) => { const r = () => new Response(JSON.stringify(x)); return srv.keep ? new Promise((ok) => srv.held.push(() => ok(r()))) : Promise.resolve(r()); };
   window.fetch = (u, o, ...a) => { u = String(u);
     if (u.endsWith('/api/connect')) { srv.asked++; return say(state()); }
-    if (u.endsWith('/api/connect/use')) { if (srv.drop) return Promise.reject(new TypeError('gone')); srv.use = JSON.parse(o.body).server; return say({ status: state() }); }
+    if (u.endsWith('/api/connect/use')) {   // drop: the choice does not reach the hub, or ('answer') only its answer is lost
+      if (srv.drop !== true) srv.use = JSON.parse(o.body).server;
+      return srv.drop ? Promise.reject(new TypeError('gone')) : say({ status: state() }); }
+    if (u.endsWith('/api/connect/direct')) return say({ status: state() });
+    if (u.endsWith('/api/connect/install')) return new Promise(() => {});
     return f(u, o, ...a); }; }"""
 LIST = "document.querySelector('.phone-server select')"
 # the page's own look at the state, as a snapshot more than ten seconds later makes it (an "eval" does not wait for a promise)
@@ -57,11 +61,31 @@ class ServerPick(P.PhoneExits):
         self.assertEqual(got[0], ["e1", True, 1], "the state was asked for, or drawn, under the choice")
         self.assertEqual(got[1], ["e1", False])
 
+    def test_the_answer_to_another_press_does_not_take_the_list_away(self):
+        press = {"eval": "document.querySelector('.phone-direct input').click(), 0"}
+        with self.subTest("the list is open when it comes"):
+            got = self.pick(KEEP, press, {"eval": f"window.mine = {LIST}, mine.focus(), 0"}, *let_go(0), {"eval": "[mine.isConnected]"})
+            self.assertEqual(got, [[True]])
+        with self.subTest("a server is chosen when it comes"):
+            got = self.pick(KEEP, press, CHOOSE, *let_go(0), {"eval": f"[{LIST}.value, {LIST}.disabled]"}, *let_go(1), {"eval": f"[{LIST}.value, {LIST}.disabled]"})
+            self.assertEqual(got, [["e1", True], ["e1", False]])
+
+    def test_an_install_does_not_stop_the_looks(self):
+        got = self.pick({"eval": "srv.nolib = true, 0"}, *LOOK, {"until": "!!document.querySelector('.phone .sp-alert .btn')", "ms": 3000},
+                        {"eval": "document.querySelector('.phone .sp-alert .btn').click(), document.activeElement.blur(), 0"}, {"eval": "[srv.asked]"}, *LOOK, {"eval": "[srv.asked]"})
+        self.assertEqual(got[1][0], got[0][0] + 1)
+
+    def test_a_choice_whose_answer_was_lost_is_no_refusal_once_seen(self):
+        got = self.pick({"eval": "srv.drop = 'answer', 0"}, CHOOSE, {"until": "!!document.querySelector('.phone-server .warn')", "ms": 4000}, *LOOK,
+                        {"until": f"{LIST}.value === 'e1'", "ms": 3000}, {"eval": "[!!document.querySelector('.phone-server .warn')]"})
+        self.assertEqual(got, [[False]])
+
     def test_a_choice_the_hub_did_not_get_is_said_beside_the_list(self):
         got = self.pick({"eval": "srv.drop = true, 0"}, CHOOSE, {"until": "!!document.querySelector('.phone-server .warn')", "ms": 4000},
                         {"eval": f"[{LIST}.value, {LIST}.disabled, document.querySelector('.phone-server .warn')?.textContent.length > 0,"
-                                 " document.querySelector('.phone-server .warn')?.getAttribute('role')]"})
-        self.assertEqual(got[-1], ["s1", False, True, "alert"])
+                                 " document.querySelector('.phone-server .warn')?.getAttribute('role')]"},
+                        *LOOK, {"sleep": 150}, {"eval": "[document.querySelector('.phone-server .warn')?.getAttribute('role')]"})
+        self.assertEqual(got, [["s1", False, True, "alert"], [None]])   # read out once
 
 
 def load_tests(loader, standard, pattern):

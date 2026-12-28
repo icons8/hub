@@ -22,12 +22,20 @@ let root = null, info = null, asked = 0, shown = null, error = "", errorOf = "",
 // `turn` — an order of the owner's was given since: an answer asked for before it tells of the state of before it;
 // `sending` — an order is on its way: nothing is asked for or drawn under it, its own answer brings the state
 let turn = 0, sending = 0;
+let wanted = "", told = "";   // the server last chosen here; the refusal of it already read out
 // a control of the section is in use (a list open under the finger: a redraw would take it away, unchosen); not "Copy
 // the link" — the owner is in the app then, and the device it pairs shows here
 const inUse = () => { const at = document.activeElement; return !!root?.contains(at) && !at.closest(".phone-link"); };
+// -> the hub's answer, and whether it may be drawn: not when a newer order was given since (its answer tells more), nor when
+// the owner has another control in use by now — the state is asked for once that is let go
 async function order(path, body) {
-  turn++; sending++;
-  try { return await post(path, body); } finally { sending--; }
+  const mine = ++turn, at = document.activeElement, long = path === "/api/connect/install";   // minutes of an install do not stop the looks
+  if (!long) sending++;
+  const r = await post(path, body);   // never throws
+  if (!long) sending--;
+  const ours = mine === turn && (!inUse() || document.activeElement === at);
+  if (!ours) asked = 0;
+  return { ...r, ours };
 }
 
 async function load(force = false) {
@@ -42,6 +50,7 @@ async function load(force = false) {
   if (mine !== turn) return;
   if (inUse()) { asked = 0; return; }   // asked again once the control is let go
   info = got;
+  if (errorOf === USE && got?.use === wanted) error = errorOf = "";   // the choice had reached the hub, only its answer was lost
   draw();
 }
 
@@ -86,6 +95,7 @@ async function pair() {
   busy = true; error = errorOf = ""; draw();
   const r = await order("/api/connect/pair", {});
   busy = false;
+  if (!r.ours && r.error) return void (error = r.error);
   if (r.error) { error = r.error; if (r.data?.status) info = r.data.status; return draw(); }
   info = r.data.status;
   try {
@@ -96,7 +106,7 @@ async function pair() {
     shown = { svg: qrSvg(make, r.data.link), link: r.data.link, until: Date.now() + left };
     // a code lives two minutes: its QR leaves the screen when it stops pairing, not at the next look at the section
     const gone = shown;
-    setTimeout(() => { if (shown === gone) draw(); }, Math.max(0, shown.until - Date.now()) + 200);
+    setTimeout(() => { if (shown !== gone) return; if (inUse()) asked = 0; else draw(); }, Math.max(0, shown.until - Date.now()) + 200);
   } catch {
     error = t("web.markdown.lib_not_loaded");
   }
@@ -105,9 +115,10 @@ async function pair() {
 
 async function act(path, body = {}) {
   const r = await order(path, body);
-  error = r.error || ""; errorOf = path;
-  if (r.data?.status) info = r.data.status;
+  error = r.error || ""; errorOf = path; told = "";
   if (path === "/api/connect/off") shown = null;
+  if (!r.ours) return;
+  if (r.data?.status) info = r.data.status;
   draw();
 }
 
@@ -165,14 +176,15 @@ function serverRow() {
     o.selected = s.shard === info.use;
     pick.append(o);
   }
-  pick.addEventListener("change", () => { pick.disabled = true; act(USE, { server: pick.value }); });
+  pick.addEventListener("change", () => { wanted = pick.value; act(USE, { server: wanted }); pick.disabled = true; });
   const name = (shard) => all.find((s) => s.shard === shard)?.name || shard;
   const hint = document.createDocumentFragment();
   hint.append(el("span", "sp-h", t("web.connect.server_about")),
     ...(info.now !== info.use ? [el("span", "sp-h", t("web.connect.server_temp", { now: name(info.now), chosen: name(info.use) }))] : []));
   if (error && errorOf === USE) {   // not taken: said where the owner looks, the list shows the server of before again
     const why = el("span", "sp-h warn", error);
-    why.setAttribute("role", "alert");
+    if (told !== error) why.setAttribute("role", "alert");   // read out once, not at every redraw
+    told = error;
     hint.append(why);
   }
   return [row({ label: t("web.connect.server"), hint, value: pick, cls: "phone-server" })];
