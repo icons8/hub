@@ -35,6 +35,7 @@ const LOOK = 150;            // ms the light stands on the target before the ste
 const SILENT = 37_000;       // ms the text of a sound is waited for when the ears do not say how long they take (they tell of every sound, in time of their own)
 const ANSWER = 32_000;       // ms the model may be silent about a phrase (the server ends a stuck one sooner)
 const JUST = 5000;           // ms after a stop: a "stop" said once more is not a new phrase
+const WHOLE = 2500;          // ms after the voice with nothing added: a phrase the model waits the end of is whole
 const FRESH = 60_000;        // ms the last thing done is still what "undo" is about
 const GIVES = 9;             // words: a longer phrase said while remarks are gathered is one more of them
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,6 +48,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   let no = 0, closed = 0;      // phrases; those up to the last stop are closed: whatever is answered about them is not done
   let unsure = 0;              // phrases up to this one were followed by a sound that was not made out: nothing leaves by them without a press
   let unheard = false;         // such a sound took a send away: the line about that send says so too
+  let ending = 0;              // the wait for the end of a phrase the model took for broken off
   const asks = new Map();      // phrase number → { no, text, acc — the answer so far, acts, at — lines done, facts, kinds, done }
   let chain = Promise.resolve();   // the lines of the answers, done one after another
   let note = null, shownNo = 0;    // what stands under the plate; the phrase it answers
@@ -143,6 +145,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   function speech(start) {
     clearTimeout(silent);
     if (start) {
+      clearTimeout(ending);   // they go on: the end of the phrase the model waits for is coming
       talking = true; starts += 1; owed += 1;
       runner.freeze();   // what is about to leave waits: words will take it away, a sound alone will not (plan.js)
       for (const p of attached) p.speech?.(true);
@@ -221,6 +224,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     draw();
     setTimeout(() => lost(a, "slow"), ANSWER);
     mic.ask(a.no, text, { screen: screen.rows(), did: a.told }).then((r) => { if (r?.error) lost(a, r.data?.why || "failed"); }, () => lost(a, "failed"));
+    return a;
   }
   function heard({ no: n, text = "", why }, whole) {
     const a = asks.get(n);
@@ -245,6 +249,19 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     }
     show(a, got.saying);
     if (whole) chain = chain.then(() => ended(a)).catch(() => {});
+  }
+  // The model waits for the end of a phrase ("..."), and the wait has an end: the person has said nothing more for WHOLE ms
+  // after their voice - the phrase is whole as it stands, and the model is asked about it once more, told so. A phrase said to
+  // the hub always ends in an answer or a deed that can be seen
+  function awaited(a) {
+    clearTimeout(ending);
+    ending = setTimeout(() => {
+      if (!on || speaking() || carry?.no !== a.no || a.no <= closed) return;   // they went on: the end comes as the next phrase
+      const text = carry.text;
+      carry = null;
+      did.push("nothing was added to the phrase you waited the end of: it is whole as it stands, here it is again");
+      ask(text).whole_ = true;
+    }, Math.max(0, WHOLE - (Date.now() - quiet)));
   }
   // every line of an answer has been done
   async function ended(a) {
@@ -285,7 +302,12 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   async function perform(a, x) {
     if (a.no <= closed) return;
     if (x.do === "pass") return passing(a, x);
-    if (x.do === "more") { carry = { text: saidOf(a), no: a.no, said: from(a) }; return; }
+    if (x.do === "more") {
+      // asked once more as a whole phrase, it waits for its end again: the words stand under the plate, nothing is silent
+      if (a.whole_) { a.kinds = a.kinds.filter((k) => k !== "more"); return; }
+      carry = { text: saidOf(a), no: a.no, said: from(a) };
+      return awaited(a);
+    }
     if (x.do === "ok" || x.do === "none") return;
     // a list of remarks is being said: the model tells which phrase is the next of them, and whom the list is handed to
     if (x.do === "note") { const steps = planned([["note", "", a.text]], a.text); if (steps) await run(steps); else did.push("note: no remarks are being gathered"); return; }
@@ -532,7 +554,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const mine = ++round;
     if (!on) {
       const left = laid();
-      closed = unsure = no; held = null; carry = null; note = null; talking = false; owed = 0; did = []; draft = null; clearTimeout(silent);
+      closed = unsure = no; held = null; carry = null; note = null; talking = false; owed = 0; did = []; draft = null; clearTimeout(silent); clearTimeout(ending);
       for (const a of [...asks.values()]) finish(a, "off");
       runner.stop(); runner.rest();
       for (const ok of [...waits.values()]) ok({ mode: "stopped", why: "asked", results: [] });

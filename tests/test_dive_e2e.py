@@ -154,6 +154,23 @@ class Dive(E.PageInChrome):
                          {"until": "sent.length", "ms": 5000}, {"eval": "[sent]"})
         self.assertEqual(got, [[0, ""], [[["billing", "Tell billing that the price list is ready", "sent"]]]])
 
+    def test_a_phrase_the_model_waits_the_end_of_is_asked_again_as_whole_when_nothing_is_added(self):
+        # the model took a whole phrase for a broken one and answered "...": its end never came, and the page was silent for good
+        text = "I want the south to be ready and laid out by Friday without reminders"
+        got = self.evals(*said(text, "..."), {"sleep": 1200}, {"eval": "[asked.length]"}, {"until": "asked.length === 2", "ms": 4000}, {"eval": "[asked, sees.did]"},
+                         js("line('pass maps')"), {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": "[sent, asked.length]"})
+        self.assertEqual(got, [[1], [[[1, text], [2, text]], ["nothing was added to the phrase you waited the end of: it is whole as it stands, here it is again"]],
+                               [[["maps", text, "sent"]], 2]])
+
+    def test_a_phrase_that_does_go_on_is_not_asked_again_and_one_waited_for_twice_stands_under_the_plate(self):
+        # they go on within the wait: the end comes as the next phrase, as before
+        got = self.evals(*said("Tell billing that", "..."), {"sleep": 800}, js("D.hear.speech(true)"), {"sleep": 3000}, {"eval": "[asked.length]"},
+                         js("(D.hear.speech(false), D.hear.final('the price list is ready'))"), js("line('pass billing')"), {"until": "sent.length", "ms": 5000}, {"sleep": 2800}, {"eval": "[sent, asked.length]"})
+        self.assertEqual(got, [[1], [[["billing", "Tell billing that the price list is ready", "sent"]], 2]])
+        # asked again as whole, the model waits once more: the words are not lost and the plate is not empty
+        got = self.evals(*said("Tell billing that", "..."), {"until": "asked.length === 2", "ms": 5000}, js("line('...')"), {"sleep": 3500}, {"eval": f"[asked.length, sent.length, {NOTE}]"})
+        self.assertEqual(got, [[2, 0, "Not sent: “Tell billing that”|Send to design"]])
+
     def test_undo_keeps_back_the_words_that_have_not_left(self):
         got = self.evals(js("phrase('Delete the old tiles')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"),
                          js("(D.hear.speech(false), D.hear.final('no, give it to billing'))"), js("line('undo\\npass billing | Delete the old tiles')"),
