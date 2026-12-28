@@ -21,8 +21,8 @@ from modules.web import stream_delta
 # where the row stands and its time (role, kind, raised_by, backlog, system, since, out_head_ts, state) and its marks
 # (unread, seen, last_out); its task (about) comes with the rest, as agreed: the bulk of the text
 THIN = frozenset(("name", "state", "since", "out_head_ts", "role", "kind", "raised_by", "backlog", "retired", "label",
-                  "status", "stopped", "icon", "own_icon", "system", "last_out", "seen", "unread", "cwd", "engine",
-                  "model"))
+                  "status", "stopped", "icon", "own_icon", "own_picture", "system", "last_out", "seen", "unread", "cwd",
+                  "engine", "model"))
 MIN = 200          # retired sessions below which the first snapshot goes whole: the cut would save little
 REST_AFTER = 0    # seconds between the first snapshot and the patch with the rest: none measured better (see the PR)
 

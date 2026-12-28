@@ -178,6 +178,11 @@ export async function setIcon(name, emoji) {
   const r = await post("/api/session/icon", { session: name, icon: emoji || "" });
   if (r.error) banner(r.error);
 }
+// the picture of a direction's tile (Clean's picker, clean/dir-icons.js): {id, name} of an Icons8 icon, or null; its emoji stays
+export async function setPicture(name, picture) {
+  const r = await post("/api/session/icon", { session: name, picture, icon: iconOf(name) });   // icon: a server from before the update takes the emoji off without it
+  if (r.error) banner(r.error);
+}
 export const resetLayout = () => commit(() => DEFAULT());
 
 // the session's icon as a control: a click or Enter / Space on it opens the palette (the row's own click is not taken: opening the
@@ -401,6 +406,7 @@ function search(rows, query) {
 }
 export function openPalette(anchor, name) {
   const p = popup("palette", anchor, t("web.groups.palette_title"));
+  p.dataset.name = name;   // whose icon it is: a theme may fill the popup for it (Clean: a direction)
   const grid = el("div", "pal-grid");
   const cur = iconOf(name);
   const pick = (e) => { closePop(); setIcon(name, e); };

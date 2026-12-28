@@ -631,7 +631,7 @@ class Reader:
                              "seen": (st["owner"].get("seen") or {}).get(s["name"], 0),
                              "role": s.get("role") or "worker", "about": s.get("about"),
                              # its own badge (session.iconed) — on top of the earlier one: old clients see it in icon
-                             "icon": s.get("own_icon") or s.get("icon"), "own_icon": s.get("own_icon"),
+                             "icon": s.get("own_icon") or s.get("icon"), "own_icon": s.get("own_icon"), "own_picture": s.get("own_picture"),
                              "system": s["name"] in (st.get("system") or []),   # a system agent (core/system.py)
                              "trains": s["name"] == st.get("trainer"),          # agent-dev: "Train executors"
                              # agent-dev: the stops audit of the agents runs and is marked (core/system.stops_view)

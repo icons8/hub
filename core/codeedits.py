@@ -46,7 +46,7 @@ ZONES = (
                   "core/cryptolib.py",
                   "core/busstate.py", "core/busgate.py", "core/bustext.py", "core/ghauth.py", "core/mcplogin.py", "core/profiles.py", "core/codexpool.py", "core/codexslot.py",
                   "core/providers.py", "core/accountprobe.py", "core/netprobe.py", "core/cutout.py", "core/embed.py", "hosts/codex_mcp.py",
-                  "core/supportbundle.py", "core/hubexport.py", "bin/hub-part", "bin/hub-gateway", "bin/hub-conduit", "bin/hub-stats",
+                  "core/supportbundle.py", "core/hubexport.py", "modules/web/iconsearch.py", "modules/web/iconpool.py", "bin/hub-part", "bin/hub-gateway", "bin/hub-conduit", "bin/hub-stats",
                   "bin/hub-bus-relay")),
     # ^ data that leaves the hub, sign-ins, the hub bus
     ("update", ("tools/test.py", "modules/update/", "bin/hub-update", "core/codeedits.py", "core/codestore.py", "core/storeheal.py",

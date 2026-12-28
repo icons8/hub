@@ -35,7 +35,7 @@ CORE_PATHS = frozenset("/api/" + p for p in (
     "settings/title", "snapshot", "stats", "stream", "subagent", "themes", "themes/art", "themes/file", "timeline",
     "tools", "tools/add", "tools/grant", "tools/link", "tools/revoke", "tools/suggest", "update/check", "update/fix", "update/install", "update/local-edits", "update/rollback", "upload", "upload/raw", "usage", "voice", "voice/failed", "voice/local", "voice/raw"))
 # the page compares these by string prefix: /api/flowers, /api/schedule/x are also its own
-CORE_PREFIXES = ("/api/flow", "/api/plugins/updates", "/api/plugins/search", "/api/schedule/", "/api/mod/", "/api/secrets/")
+CORE_PREFIXES = ("/api/flow", "/api/plugins/updates", "/api/plugins/search", "/api/schedule/", "/api/mod/", "/api/secrets/", "/api/icons/")
 # Core snapshot keys (core/views.py, Web.with_clock) — including those that are not always present; `_gone`, `_delta`
 # and `_n` are the stream patch's. A test checks them against the snapshot; a key present only with data reaches it
 # only if the test's state has that data (tests/test_modapi_claims.CoreList): a new one goes there too.

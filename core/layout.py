@@ -15,6 +15,7 @@ DEFAULT_GROUPS = [{"id": "agents", "title": "web.sidebar.group_agents"},
                   {"id": "directions", "title": "web.sidebar.group_directions"},
                   {"id": "workers", "title": "web.sidebar.group_workers"}]
 GROUP_ID = re.compile(r"[A-Za-z0-9_-]{1,40}")
+PICTURE_ID = re.compile(r"[A-Za-z0-9]{6,24}")
 # keys the page already uses itself (hub on top, "Asleep or crashed", "No group"), and JS object property names:
 # a group with such an id would break the list
 LOOSE = "none"   # the "outside groups" place is not a group: the id is taken, but allowed in place and order
@@ -79,6 +80,32 @@ def icon_ok(icon):
                 or (unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cs", "Cn") and ch not in "\u200d"):
             return False
     return True
+
+
+def picture(data):
+    """The picture of an Icons8 icon in an event (session.iconed `picture`): {id, name}, or None for anything else. The id
+    is a part of an address and of a file name (modules/web/iconsearch.py), so its form is strict; the name is a hint."""
+    if not isinstance(data, dict) or not isinstance(data.get("id"), str) or not PICTURE_ID.fullmatch(data["id"]):
+        return None
+    name = data.get("name")
+    return {"id": data["id"], "name": name[:48] if isinstance(name, str) and name.isprintable() else ""}
+
+
+def set_icon(sess, data):
+    """session.iconed on a session: the event names the whole own look. `icon` is the emoji (none: removed, the previous
+    icon returns), `picture` the picture of a direction's tile over it (none: no picture). So the emoji picked last is
+    not hidden by an earlier picture, and a core without pictures reads the same event as the emoji alone. None, or why not."""
+    icon, pic = data.get("icon"), data.get("picture")
+    if icon not in (None, "") and not icon_ok(icon):
+        return T("core.reducer.icon_one", "an icon is one emoji (not text, no spaces)")
+    if pic is not None and not picture(pic):
+        return "not a picture of an icon"
+    for key, value in (("own_icon", icon), ("own_picture", picture(pic))):
+        if value:
+            sess[key] = value
+        else:
+            sess.pop(key, None)
+    return None
 
 
 def normalize(st, layout):
