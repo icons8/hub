@@ -39,7 +39,7 @@ from core import bustext, forms, langdata
 from core.coretext import T
 
 ACK = ("Received, we have taken it on, we will write with the result",)   # English twin of words.bus_ack
-CARDS_KEPT = 30      # the liaison's latest closed forms with their texts (one still open stays)
+CARDS_KEPT = 30      # the liaison's latest closed forms with their texts (one still open stays, and one with a word unsent)
 AGE = 86400          # a press or a message of his is a ground for a day
 SHOWN_MAX = 60000    # a longer text of an option is not kept: it is over busstate.SEND_MAX and does not go anyway
 LETTER_SHOWN = 2000  # characters of a secret's letter its card shows (core/bussecret.form)
@@ -331,8 +331,16 @@ def liaison_asked(st, sess, rid, ts):
     cards[ask["id"]] = {"ts": ts, "reqs": sorted(reqs),
                         "qs": [_question(st, q, reqs) for q in ask["input"]["questions"] if isinstance(q, dict)]}
     waits = {a.get("id") for a in sess["asks"]}   # he may answer it after thirty later ones
-    for old in sorted(cards.keys() - waits, key=lambda k: cards[k]["ts"])[:-CARDS_KEPT]:
+    for old in sorted(cards.keys() - waits - _unsent(st, ts), key=lambda k: cards[k]["ts"])[:-CARDS_KEPT]:
         cards.pop(old)
+
+
+def _unsent(st, ts):
+    """The liaison's forms that still let a message go: with a «Send» he pressed, or words he typed in the form's field,
+    within a day, that have sent nothing yet. Thirty later forms may be asked before that message goes."""
+    pressed = {qid for qid, card in _cards(st) if any(not _spent(st, qid, n) for n in _pressed(card, ts))}
+    return pressed | {m["answers_question"] for mid, m in (st.get("messages") or {}).items()
+                      if _in_field(st, m) and _typed(st, mid, ts) and not _spent(st, mid)}
 
 
 def _question(st, q, reqs):
@@ -414,11 +422,16 @@ def _holds_text(approved, own):
     return bool(approved) and (own is None or own in (approved, _own(bustext.own_words(approved))))
 
 
+def _pressed(card, ts):
+    """The numbers of the form's questions whose «Send» the owner pressed, within a day."""
+    press = card.get("pressed") or {}
+    return press.get("n") or () if ts - (press.get("ts") or 0) <= AGE else ()
+
+
 def _by_card(st, ts, own):
     """The liaison's forms on which the owner pressed «Send» with exactly this text, the latest first."""
     for qid, card in _cards(st):
-        press = card.get("pressed") or {}
-        for n in press.get("n") or () if ts - (press.get("ts") or 0) <= AGE else ():
+        for n in _pressed(card, ts):
             if _holds_text(card["qs"][n].get("shown"), own):
                 yield _ground(st, "card", qid, card, n, own)
 
@@ -627,7 +640,7 @@ def _same(a, b):
 
 def _alike(a, b, at):
     """The share of two texts in common, 0…1: their words, or their start (at characters) and end — a script with no
-    spaces has one word. By counting: a text may be long, and there may be thirty cards."""
+    spaces has one word. By counting: a text may be long, and there may be dozens of cards."""
     words, others = Counter(a.split(" ")), Counter(b.split(" "))
     ends = at + _same(a[at:][::-1], b[at:][::-1])
     return 2 * max((words & others).total() / (words.total() + others.total()), ends / (len(a) + len(b)))

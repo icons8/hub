@@ -41,6 +41,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In Clean the "Star on GitHub" and "Review on Product Hunt" cards under the session list are neutral now, one look for both,
   with a thin line and a soft shadow; only their signs keep a colour. Classic looks as before. Reload the page to see it
   — thanks: @kalimullin (PR #297)
+- With `"bus": {"gate": "owner"}`, your "Send" on a letter to another hub holds for its whole day. If the letter had not gone
+  yet and the liaison asked you thirty more cards meanwhile, the core forgot the press, refused the letter and you had to
+  approve the same text again. Now the press waits for its letter, and so does an answer you typed in the card's field. As
+  before, one "Send" sends one letter, with that text and to that hub, within a day. Takes effect after `hub restart`
 
 ## 2026-12-27
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself

@@ -1139,6 +1139,93 @@ class FilesOfAnotherTurn(FileStand, unittest.TestCase):
         self.assertIsNone(self.send(text=text, files_from=m, owner_words=word)[1])
 
 
+class KeptADay(Stand, unittest.TestCase):
+    """His word on a card is a ground for a day: the cards asked meanwhile do not take it away before it has sent its message."""
+
+    def later(self, count=busgate.CARDS_KEPT + 5):
+        """So many other cards are asked and answered «Don't send» after it."""
+        m = self.asked("later")
+        for _ in range(count):
+            rid = f"later{self.seq}"
+            self.card("later", rid=rid, marker=m)
+            self.press(rid, "Don't send", picked=1)
+
+    def approved(self):
+        qid = self.card(TEXT, marker=self.asked(TEXT))
+        self.press("r1", "Send")
+        return qid
+
+    def typed(self, words, question=f"To: {CONTACT}. What do I answer?"):
+        """He types the answer in the card's own field: the card's id and the core's note about it."""
+        qid = self.card("nothing", marker=self.asked("The tiles?"), question=question)
+        self.assertIsNone(self.ev("permission.answered", liaison.NAME, request_id="r1", behavior="allow", channel="web",
+                                  owner=True, answers={question: words}))
+        return qid, self.mid()
+
+    def kept(self, qid):
+        return qid in self.st["bus"]["cards"]
+
+    def test_a_press_that_has_sent_nothing_yet_outlives_the_later_cards(self):
+        qid = self.approved()
+        self.later()
+        self.refused(self.send(text=TEXT + " Pay $5."))
+        self.refused(self.send(contact=base.OTHER, text=TEXT), CONTACT)
+        o, why = self.send(text=TEXT)
+        self.assertEqual((why, o["gate"]), (None, {"by": "card", "ref": qid}))
+        self.refused(self.send(text=TEXT), "one «Send» sends one message")
+
+    def test_a_press_that_has_sent_its_message_goes_with_the_old_cards(self):
+        qid = self.approved()
+        self.assertIsNone(self.send(text=TEXT)[1])
+        self.later()
+        self.assertFalse(self.kept(qid))
+        self.refused(self.send(text=TEXT))
+
+    def test_a_press_older_than_a_day_goes_with_the_old_cards(self):
+        qid = self.approved()
+        self.later()
+        self.st["bus"]["cards"][qid]["pressed"]["ts"] -= 2 * busgate.AGE
+        self.refused(self.send(text=TEXT))
+        self.later(1)
+        self.assertFalse(self.kept(qid))
+
+    def test_the_other_closed_cards_are_the_latest_thirty(self):
+        qid = self.approved()
+        self.later(2 * busgate.CARDS_KEPT)
+        self.later(1)
+        self.assertEqual(len(self.st["bus"]["cards"]), busgate.CARDS_KEPT + 2)   # + the press and the one just asked
+        self.assertTrue(self.kept(qid))
+
+    def test_a_card_of_two_questions_stays_until_both_have_sent(self):
+        a, b, other = f"To: {CONTACT}. The cart?", f"To: {base.OTHER}. The prices?", "The prices are final."
+        qid = self.form("r1", self.asked(TEXT), {"questions": [form(TEXT, a)["questions"][0], form(other, b)["questions"][0]]})
+        self.assertIsNone(self.ev("permission.answered", liaison.NAME, request_id="r1", behavior="allow", channel="web",
+                                  owner=True, answers={a: "Send", b: "Send"}, picked={a: [0], b: [0]}, plain=True))
+        self.assertIsNone(self.send(text=TEXT)[1])
+        self.later()
+        self.refused(self.send(text=TEXT), "one «Send» sends one message")
+        self.assertIsNone(self.send(contact=base.OTHER, text=other)[1])
+        self.later(1)
+        self.assertFalse(self.kept(qid))
+
+    def test_words_typed_in_the_field_of_a_card_outlive_the_later_cards_until_sent(self):
+        qid, word = self.typed("The tiles are late")
+        self.later()
+        o, why = self.send(text="The tiles are late", owner_words=word)
+        self.assertEqual((why, o["gate"]), (None, {"by": "owner", "ref": word}))
+        self.later(1)
+        self.assertFalse(self.kept(qid))
+        self.refused(self.send(text="The tiles are late", owner_words=word))
+
+    def test_words_typed_in_the_field_more_than_a_day_ago_go_with_the_old_cards(self):
+        qid, word = self.typed("The tiles are late")
+        self.later()
+        self.assertTrue(self.kept(qid))
+        self.st["messages"][word]["created"] -= 2 * busgate.AGE
+        self.later(1)
+        self.assertFalse(self.kept(qid))
+
+
 class OwnerIsNotAName(Stand, unittest.TestCase):
     """Point 7: a session may be named «owner»; the owner as the source is a fact of his message."""
 
