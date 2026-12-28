@@ -80,6 +80,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   search; then the word is sent to Icons8 by the hub, not by the browser. The phone app shows the direction's tile in a chat's
   head too, not the emoji. Specialists, executors and the Hub keep their picker of pictures and emoji.
   Needs `hub restart` — thanks: @kalimullin (PR #298)
+- Windows: the install no longer stops at "git 2.56.0: downloading 119 MB…" with "CERTIFICATE_VERIFY_FAILED: certificate has
+  expired" or "unable to get local issuer certificate". Windows may keep an old copy of a root certificate, or not have the root
+  yet; the hub's own Python then refused GitHub, though the browser opens it. Such a file is now downloaded by Windows' own
+  `curl.exe`, which checks the certificate too, and its checksum is compared as before. The same for the update that brings a
+  new environment. If the install stopped there, run the same install line again: what is already downloaded is kept
 
 ### For sessions
 - `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they

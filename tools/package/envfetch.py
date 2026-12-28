@@ -7,6 +7,10 @@ this downloads each by its pinned sha256 and size and unpacks it where it goes, 
     install.py prepare — the one-line install, the update's new environment, a Mac app's environment from its seed
     app.py install     — Setup.exe (Windows), through app.fetch_parts (msys's links made as msys's own files)
 
+Windows: an address whose certificate this Python refuses is asked by Windows' own curl.exe (ByWindows): the stores
+Python reads may hold an old copy of a root and lack the one Windows would fetch when asked. An environment built before
+2026-12-28 has no such way here: deploy/oneline/wintls.py runs its installer with it.
+
 It lies in the environment folder next to install.py and, like it, is frozen at build time. The stdlib only; nothing
 of the hub. What it says goes to tell(text): a line per step, and "<part>: <N>%" while a download runs (an installer's
 screen can show it)."""
@@ -15,14 +19,64 @@ import hashlib
 import json
 import os
 import shutil
+import ssl
+import subprocess
 import tarfile
 import urllib.error
+import urllib.parse
 import urllib.request
 
 FETCH = "fetch.json"
 FETCHED = ".agents-hub-fetched"   # in a part's folder: its archive's sha256 — the part is whole
 TRIES = 3
 STEP = 10   # percent between two lines of progress
+
+
+# --- by Windows (the same in deploy/oneline/wintls.py) ---
+class ByWindows:
+    """The bytes of an https address from Windows' own curl.exe, read as a response of urlopen is."""
+
+    def __init__(self, url, refused):
+        self.refused = refused
+        env = dict(os.environ)
+        proxy = urllib.request.getproxies().get("https")   # Windows' settings too: curl.exe reads the environment alone
+        if proxy and not urllib.request.proxy_bypass(urllib.parse.urlsplit(url).netloc):
+            env["HTTPS_PROXY"] = proxy
+        # -q: nobody's .curlrc (it may switch the check of certificates off); an address with no byte for a minute ends
+        self.curl = subprocess.Popen(
+            [os.path.join(os.environ["SystemRoot"], "System32", "curl.exe"), "-q", "-sS", "--fail", "--location",
+             "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "60", "--speed-limit", "1",
+             "--speed-time", "60", url], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+    def read(self, n=-1):
+        block = self.curl.stdout.read(n)
+        if not block and self.curl.wait():
+            said = self.curl.stderr.read().decode("utf-8", "replace").strip()
+            raise OSError(f"{self.refused}; Windows' curl.exe: {said or f'exit code {self.curl.returncode}'}")
+        return block
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.curl.kill()
+        self.curl.communicate()
+
+
+def open_url(req, timeout, plain):
+    """plain(req, timeout=timeout) - urlopen; an https address whose TLS it refuses comes by Windows (ByWindows)."""
+    try:
+        return plain(req, timeout=timeout)
+    except OSError as e:
+        why = e.reason if isinstance(e, urllib.error.URLError) else e
+        if not isinstance(why, ssl.SSLError) or not os.environ.get("SystemRoot"):
+            raise
+        try:
+            return ByWindows(req.full_url, why)
+        except OSError:   # no curl.exe (Windows before 10 1803)
+            raise e from None
+# --- end of by Windows ---
 
 
 def _download(url, dest, sha, size, tell, key):
@@ -32,7 +86,7 @@ def _download(url, dest, sha, size, tell, key):
         h, got, shown = hashlib.sha256(), 0, 0
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "agents-hub (install)"})
-            with urllib.request.urlopen(req, timeout=60) as r, open(dest + ".part", "wb") as f:
+            with open_url(req, 60, urllib.request.urlopen) as r, open(dest + ".part", "wb") as f:
                 while block := r.read(1 << 20):
                     got += len(block)
                     if got > size:
