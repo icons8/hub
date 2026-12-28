@@ -12,7 +12,8 @@ OPENS = ("test60GoesOverWithTheWindowAlive", "test61BackFromTheBackground", "tes
          "test63TheChosenOneIsSilentInTls", "test64TheChosenOneAnswersNothing", "test65TheChosenOneStallsInTheMiddle",
          "test65bTheChosenOneBreaksOff", "test66TheFirstOneIsDown", "test66bTheFirstOneIsChosenAndSilent",
          "test67OnlyFilesIsRefused", "test67bOnlyFilesBreaksOff", "test68AChangeGoesOnce", "test69WordsThroughBothServers",
-         "test69bWordsWhoseAnswerBroke")
+         "test69bWordsWhoseAnswerBroke", "test72WordsInTheOrderWritten", "test73AsLastSeenWithBothSilent",
+         "test74ChosenBeforeTheNetworkCame", "test75NeitherAnswers")
 
 
 def clear(run, *more):
@@ -40,6 +41,18 @@ def numbers(run, text):
         if text in said:
             seen.append(re.findall(r'"client_id":\s*"([^"]+)"', said))
     return seen
+
+
+def in_order(run):
+    """The words of test72 as they reached the page server, each number once (the spool's names begin with the time)."""
+    box, came = os.path.join(run.tmp, "state", "spool"), {}
+    for n in sorted(os.listdir(box)):
+        with open(os.path.join(box, n), errors="replace") as f:
+            said = f.read()
+        for words in re.findall(r"in order \d", said):
+            came.setdefault((re.findall(r'"client_id":\s*"([^"]+)"', said) or [n])[0], words)
+    got = list(came.values())
+    run.check("servers: words in the order written, each once", got == [f"in order {i}" for i in range(1, 6)], str(got))
 
 
 def push_over(run):
@@ -87,6 +100,8 @@ def steps(run, only=None):
         for t in only or OPENS:
             clear(run)
             run.ui(t)
+            if t == "test72WordsInTheOrderWritten":
+                in_order(run)
         if not only:
             for words in ("words by two ways", "words cut short"):
                 sent = numbers(run, words)

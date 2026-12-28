@@ -267,4 +267,83 @@ extension HubE2E {
         XCTAssertFalse(log().dropFirst(n).contains { $0.hasPrefix("401") }, "never asked to sign in")
         app.terminate()
     }
+
+    // ---- a server gone silent, the app in use
+
+    /// The chosen server takes the words and says nothing: they reach the hub as they were written (ios_servers.py reads the order).
+    func test72WordsInTheOrderWritten() {
+        var field = typed("in order 1")
+        let n = log().count
+        set("mute-e1")
+        send()
+        for i in 2...5 {
+            Thread.sleep(forTimeInterval: 2)
+            field = app.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Message to")).firstMatch
+            field.tap()
+            field.typeText("in order \(i)")
+            send()
+        }
+        let t0 = Date()
+        func came() -> Int { log().dropFirst(n).filter { $0.hasPrefix("2") && $0.contains("POST /api/send ") }.count }
+        while came() < 5, Date().timeIntervalSince(t0) < 90 { Thread.sleep(forTimeInterval: 0.5) }
+        print("HUBE2E words in order: \(came()) at the hub \(String(format: "%.1f", Date().timeIntervalSince(t0))) s after the last one")
+        XCTAssertGreaterThanOrEqual(came(), 5, "all of them at the hub")
+        app.terminate()
+        unset("mute-e1")
+    }
+
+    /// The app started anew with both servers silent inside TLS: the hub as last seen does not wait for them (the plugins'
+    /// styles stand before the page's first line of code), and is live once they answer.
+    func test73AsLastSeenWithBothSilent() {
+        launch()
+        openHub()
+        drawn(60)
+        Thread.sleep(forTimeInterval: 5)   // its state and its files are on the phone
+        app.terminate()
+        set("hang-e1")
+        set("hang-s1")
+        launch()
+        openHub()
+        drawn(10)
+        shot("servers-last-seen")
+        let n = log().count
+        unset("hang-e1", "hang-s1")
+        seen("live again", from: n, 60, stream)
+        app.terminate()
+    }
+
+    /// The owner chose the first server while the app was away, and the phone found its network only after the app was back: the
+    /// hello is asked again, and the hub goes by the chosen one with no second showing.
+    func test74ChosenBeforeTheNetworkCame() {
+        launch()
+        openHub()
+        drawn(60)
+        home()
+        set("servers", #"["s1.example.test", "e1.example.test"]"#)
+        set("down-e1")
+        set("down-s1")
+        app.activate()
+        Thread.sleep(forTimeInterval: 2.5)
+        let n = log().count
+        unset("down-e1", "down-s1")
+        seen("the page's stream by the chosen one", from: n, 20) { stream($0) && !eu($0) }
+        set("servers", #"["e1.example.test", "s1.example.test"]"#)
+        app.terminate()
+    }
+
+    /// Neither server answers and nothing is kept: the window says so in time, "Try again" opens the hub once they do.
+    func test75NeitherAnswers() {
+        anew()
+        set("mute-e1")
+        set("mute-s1")
+        launch()
+        openHub()
+        let t0 = Date()
+        XCTAssertTrue(text("does not answer", 60), "does not answer, by the hello's limit")
+        print("HUBE2E neither answers: said \(String(format: "%.1f", Date().timeIntervalSince(t0))) s")
+        unset("mute-e1", "mute-s1")
+        app.buttons["Try again"].tap()
+        drawn(60)
+        app.terminate()
+    }
 }
