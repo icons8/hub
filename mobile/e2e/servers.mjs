@@ -9,6 +9,8 @@ import { test } from "node:test";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const FILES_BAR = /content-desc="Back to the hub"/;
+// how many bytes of an answer pass before it stops: packed, the page's document is 2.4 KB, the hub's first state is more
+const HALF_PAGE = "1500", HALF_STATE = "4000";
 
 export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windowPage, screen, adb, sh, route, servers: [us, eu], stand, relaunch }) {
   const file = (n) => path.join(stand().tmp, n);
@@ -67,7 +69,7 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
   /** Every mark of a server off, the window closed, the hub of one server again. */
   async function over() {
     for (const f of fs.readdirSync(stand().tmp)) if (/^(down|hang|mute|stall|break|lose)-/.test(f)) fs.rmSync(file(f), { force: true });
-    fs.rmSync(file("servers"), { force: true });
+    for (const f of ["servers", "whole-page"]) fs.rmSync(file(f), { force: true });
     await toList();
   }
 
@@ -128,6 +130,7 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
       const europe = chosen === eu;
       await (europe ? inEurope() : inTheUs());
       mark(`${what}-${europe ? e1 : s1}`, text);
+      if (text === HALF_PAGE) mark("whole-page");
       const was = log().length;
       const [port, ms] = await opened();
       console.log(`HUBE2E servers: ${europe ? "Europe" : "the US"} ${what}: the list drawn in ${ms} ms`);
@@ -137,14 +140,7 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
       assert.ok(await cdp(`127.0.0.1:${port}`, "document.styleSheets.length > 5"), "the page whole");
       assert.equal(at("web"), chosen, "it is still the server the phone goes by: the next time it has its turn");
       await until("no loading screen", () => !/Loading the hub|Try again/.test(screen()));
-      return now;
-    },
-
-    /** Europe closes the connection in the middle of the page's document: asked for once more, by the US. */
-    async brokenOff() {
-      const now = await steps.without("break", HALF_PAGE, 15000);
-      assert.equal(documents(now, true).length, 1, now.join("\n"));
-      assert.equal(documents(now, false).length, 1, now.join("\n"));
+      if (text === HALF_PAGE) for (const by of [true, false]) assert.equal(documents(now, by).length, 1, `once by each:\n${now.join("\n")}`);
     },
 
     /** The hello failed at first beside the page kept on the phone and was answered when asked again: the hub shown again
@@ -302,14 +298,15 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
   add("Europe refuses: the hub opens by the US", () => steps.without("down", "", 15000), nothingKept);
   add("Europe silent inside TLS: the hub opens by the US", () => steps.without("hang", "", 25000), nothingKept);
   add("Europe takes requests and never answers: the hub opens by the US", () => steps.without("mute", "", 25000), nothingKept);
-  add("Europe stops halfway through the page: it is loaded whole by the US", () => steps.without("stall", "4000", 45000), nothingKept);
+  add("Europe stops halfway through the page: it is loaded whole by the US", () => steps.without("stall", HALF_PAGE, 45000), nothingKept);
   add("Europe stops halfway through the hub's state, the page kept on the phone: the state comes by the US",
-    () => steps.without("stall", "4000", 45000));
-  add("Europe breaks off in the page: it is loaded whole by the US", steps.brokenOff, nothingKept);
+    () => steps.without("stall", HALF_STATE, 45000));
+  add("Europe breaks off in the hub's state: it comes by the US", () => steps.without("break", HALF_STATE, 15000), nothingKept);
+  add("Europe breaks off in the page: it is loaded whole by the US", () => steps.without("break", HALF_PAGE, 15000), nothingKept);
   add("the US refuses: a phone that knows Europe opens the hub", steps.withoutUs, nothingKept);
   add("the US chosen and silent inside TLS: the hub opens by Europe", () => steps.without("hang", "", 25000, us), nothingKept);
   add("the US chosen and never answering: the hub opens by Europe", () => steps.without("mute", "", 25000, us), nothingKept);
-  add("the US chosen and stopped halfway through the page: it is loaded whole by Europe", () => steps.without("stall", "4000", 45000, us), nothingKept);
+  add("the US chosen and stopped halfway through the page: it is loaded whole by Europe", () => steps.without("stall", HALF_PAGE, 45000, us), nothingKept);
   add("another server chosen right after a hello that failed at first: taken when the hub is shown again", steps.chosenAfterAFailure);
   add("Files refused by Europe alone: Files by the US, the page by Europe", () => steps.filesAlone("down"));
   add("Files broken off by Europe: loaded whole by the US, the page by Europe", () => steps.filesAlone("break", "200"));
