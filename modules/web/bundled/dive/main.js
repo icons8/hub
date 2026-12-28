@@ -336,6 +336,9 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (x.do === "more") {
       // asked once more as a whole phrase, it waits for its end again: the words stand under the plate, nothing is silent
       if (a.whole_) { a.kinds = a.kinds.filter((k) => k !== "more"); return; }
+      // what they said after it was not made out, and may have been its end: asked again it would be a new phrase and leave by
+      // itself. Its beginning stands under the plate
+      if (a.no <= unsure) { a.kinds = a.kinds.filter((k) => k !== "more"); return; }
       carry = { text: saidOf(a), no: a.no, said: from(a) };
       return awaited(a);
     }

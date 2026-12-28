@@ -181,6 +181,12 @@ class Dive(E.PageInChrome):
                          {"eval": f"[asked.length, sent.length, {NOTE}]"}, {"key": "Escape"}, {"sleep": 300}, {"eval": f"[{NOTE}]"})
         self.assertEqual(got, [[1, 0, "I didn't make that out, say it again|"], ["Not sent: “Tell billing that the price”|Send to design"]])
 
+    def test_a_phrase_the_model_waits_the_end_of_after_a_sound_that_was_not_made_out_is_not_asked_again(self):
+        # the sound came before the model's "...": asked again, the phrase had a new number, past the mark of that sound, and its words left by themselves
+        got = self.evals(js("phrase('Tell billing that the price')"), js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), js("line('...', '', 1)"), {"sleep": 3500},
+                         {"eval": "[asked.length, sent.length]"}, {"key": "Escape"}, {"sleep": 300}, {"eval": f"[{NOTE}]"})
+        self.assertEqual(got, [[1, 0], ["Not sent: “Tell billing that the price”|Send to design"]])
+
     def test_stop_and_esc_end_the_wait_for_the_end_of_a_phrase(self):
         # in those seconds nothing looked busy: Esc did nothing, "stop" went to the model as a phrase, and the phrase was asked again
         for how, stop in (("esc", {"key": "Escape"}), ("the word", js("(D.hear.speech(true), D.hear.speech(false), D.hear.final('Stop'))"))):
