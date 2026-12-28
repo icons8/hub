@@ -3,7 +3,7 @@
 // phrase: the model decides. No DOM here.
 
 const BARE = new Set(["back", "send", "undo", "off", "ok", "note"]);
-const WORDS = { say: "text", open: "id", press: "title", find: "words", scroll: "to", pass: "id", answer: "card" };
+const WORDS = { say: "text", open: "id", press: "title", find: "words", scroll: "to", pass: "id", answer: "card", read: "path" };
 const VERBS = [...BARE, ...Object.keys(WORDS)];
 const unquoted = (s) => s.replace(/^[\u00ab"\u201c](.*)[\u00bb"\u201d]$/s, "$1");
 

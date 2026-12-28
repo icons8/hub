@@ -12,6 +12,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   one or empty. A sentence you pause in the middle of is one thought, and the text is there about a second and a half after
   your last sound. A voice no words came of does not let a waiting answer or send go by itself. Works after
   `hub restart web`; reload the page
+- Voice control reads a file for you: "open that file and tell me what is in it" about a file a session named or the screen
+  shows. It reads only what "Files" itself would open, never a file of keys (`.env`, `*.pem`, `id_rsa`, `credentials`), up to
+  20 thousand characters, with the keys the hub recognizes masked; the text goes to the model that answers you, as the feeds
+  of your sessions do. The file is opened in "Files" too where the browser lets a page open a tab. Works after
+  `hub restart web`; reload the page
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

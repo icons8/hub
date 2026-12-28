@@ -16,6 +16,7 @@ import { S } from "/static/js/state.js";
 import { setLiveKey } from "/static/js/livekey.js";
 import { newClientId, receiptOf, sendMessage } from "/static/js/api.js";
 import { going } from "/static/js/drafts.js";
+import { filesOrigin, themeParam } from "/static/js/origin.js";
 import { createCloud } from "./cloud.js";
 import { createEars } from "./ears.js";
 import { GUARD, release as unguard } from "./controls.js";
@@ -349,6 +350,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     // a list of remarks is being said: the model tells which phrase is the next of them, and whom the list is handed to
     if (x.do === "note") { const steps = planned([["note", "", a.text]], a.text); if (steps) await run(steps); else did.push("note: no remarks are being gathered"); return; }
     if (x.do === "undo") return undo(a);
+    if (x.do === "read") return reading(a, x);
     if (x.do === "send") return holding(a, { kind: "send", a });
     // another answer to the same card takes the place of the one that waits: "the first... no, the second"
     if (x.do === "answer") {
@@ -401,6 +403,23 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (last?.id === "collect" && st.mode === "done") draft = { name: last.step.name, text: S.drafts[last.step.name], files: [...(S.pending[last.step.name] || [])] };
     say(own_ ? { stay: true, ...own_ } : { line: toldOf(st) });
     return st;
+  }
+
+  // The model asks for a file a feed names or the screen shows ("open that file and tell me what is in it"): the hub finds
+  // and reads it as "Files" would open it (modules/web/diveread.py) and keeps its text for the model; the page opens it in
+  // "Files" for the person (a browser may not let a page open a tab nobody pressed for: then it only tells) and says the
+  // phrase to the model once more - now the file goes with it. One file a phrase
+  async function reading(a, x) {
+    if (a.read_) { did.push(`read ${x.path}: one file a phrase, and its text has been given to you`); return; }
+    const cwd = (S.snap?.sessions || []).find((s) => s.name === onScreen())?.cwd || "";
+    const got = (await mic.read?.(x.path, cwd).catch(() => null))?.data;
+    if (a.no <= closed) return;
+    if (got?.ok) {
+      try { window.open(`${filesOrigin()}/${got.open}?${themeParam()}`, "_blank", "noopener"); } catch { /* the text is told all the same */ }
+      did.push(`read ${got.name}: its text is given to you below${got.cut ? ", its beginning only" : ""}`);
+    } else did.push(`read ${x.path}: ${{ binary: "it is not a text", folder: "it is a folder", keys: "it is a file of keys: such files are not read to you" }[got?.why] || "there is no such file that Files opens"}`);
+    if (talked.includes(a.no)) talked.splice(talked.indexOf(a.no), 1);   // the phrase of the talk is the one asked now, once
+    ask(saidOf(a), a.cards).read_ = true;
   }
 
   // --- the person's words for a session: whole, as they were said

@@ -28,6 +28,7 @@ test("an answer to a card names its options or says that the words are their own
 test("what it writes without a word for it is said to the person", () => {
   assert.deepEqual(acts("Maps has finished."), [{ do: "say", text: "Maps has finished." }]);
   assert.deepEqual(acts("say: so it is\nscroll sideways"), [{ do: "say", text: "so it is" }]);   // a line that names nothing to do is left out
+  assert.deepEqual(acts("read docs/plan.md\nread \u201c/home/x/maps/My notes.txt\u201d"), [{ do: "read", path: "docs/plan.md" }, { do: "read", path: "/home/x/maps/My notes.txt" }]);
   assert.deepEqual(acts("ok.\nBack."), [{ do: "ok" }, { do: "back" }]);   // a full stop after the word: the plate showed "ok." as an answer
   assert.deepEqual(acts("```\nopen maps\n```"), [{ do: "open", id: "maps" }]);
 });

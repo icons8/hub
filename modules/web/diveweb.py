@@ -22,6 +22,9 @@ listens to the microphone but the page. While the plugin is off, as it is by def
 - POST /api/dive/log {k, n, len, wait, ms, how, first, seen, kind} - a line for the hub's log (stderr, logs/hub-up.log): what
   became of a phrase, in ms from the last sound of it. Numbers and the codes of HOW and KINDS only: what was said, a name or
   a sound has no way into it.
+- POST /api/dive/read {run, path, cwd?} - the model asked to read a file a feed names or the screen shows -> {ok, name, chars,
+  cut, open} or {ok: false, why}: only what "Files" would open (modules/web/diveread.py). Its text is not told to the page:
+  it goes to the model with the next phrase, as data;
 - POST /api/dive/trace {run, k, text?, to?, why?} - a line of the owner's trace of the talk (modules/voice/trace.py): what was
   heard, what the plate said, what went where. Kept only where the owner has turned the trace on (hub.json voice_control.trace;
   the answer of start says so, and only then the page sends them); else dropped.
@@ -43,9 +46,9 @@ from urllib.parse import parse_qs, urlsplit
 from core import cutout, spoken
 from modules.voice import decide, feeds, head_claude, heard, stream, talk, trace
 from modules.voice import transcribe as voice
-from modules.web import spokenweb
+from modules.web import diveread, spokenweb
 
-PATHS = ("/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace")
+PATHS = ("/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace", "/api/dive/read")
 CONTRACT = 5   # what the page and this server say to each other
 TEXT_MAX = 2000
 PCM_MAX = 200_000     # base64 characters of a piece of the sound: four seconds of it
@@ -57,7 +60,7 @@ MAKE_OUT = 30         # s a phrase may take to be made out
 # how a phrase ended, as the plate showed it (modules/web/bundled/dive/main.js)
 HOW = {"answer", "done", "passed", "kept", "stopped", "nothing", "not_mine", "more", "lost", "exact", "remarks", "off"}
 # what the model's lines were (modules/web/bundled/dive/decide.js), the first three of them
-KINDS = {"say", "open", "back", "press", "find", "scroll", "pass", "send", "undo", "off", "ok", "none", "more", "note"}
+KINDS = {"say", "open", "back", "press", "find", "scroll", "pass", "send", "undo", "off", "ok", "none", "more", "note", "read"}
 OFF = {"asked", "quiet", "network", "failed", "limit", "no_login", "mic_none", "mic_denied", "other_tab", "old", "browser", "https", "no_codex", "no_wall", "no_ears", "no_voice", "disabled"}
 
 
@@ -112,6 +115,7 @@ _talks = {}   # the run on the air -> the conversation of its model (modules/voi
 _airs = {}    # ... -> what its page is told
 _traces = {}  # ... -> the owner's trace of it, where they have turned it on (modules/voice/trace.py)
 _streams = {} # ... -> its sound as one stream, and the text of it (modules/voice/stream.py)
+_files = {}   # ... -> a file the model asked to read, until the phrase it goes with: {name, text, cut}
 
 
 def _quiet(run=None, why="other_tab"):
@@ -119,6 +123,7 @@ def _quiet(run=None, why="other_tab"):
     for r in [r for r in list(_talks) if run in (None, r)]:
         _talks.pop(r).end()
         _traces.pop(r, None)
+        _files.pop(r, None)
         flow = _streams.pop(r, None)
         if flow:
             flow.end()
@@ -315,9 +320,25 @@ def _ask(run, body):
     head = _talks.get(run)
     if head:
         heard.keep(run, no, text)   # before its answer: what leaves for a session is compared with it (spokenweb.send)
-    if not head or not head.ask(no, text, body.get("ctx")):   # the page has not asked for anything for a minute: it is taken for gone
+    # a file the model asked to read goes with the next phrase: the phrase it was asked about, said to it once more
+    if not head or not head.ask(no, text, body.get("ctx"), **({"file": _files.pop(run)} if run in _files else {})):   # the page has not asked for anything for a minute: it is taken for gone
         return 409, {"error": "over", "why": "over"}
     return 200, {"ok": True}
+
+
+def _read(web, run, body):
+    """The model asked to read a file a feed names or the screen shows: found and read as "Files" would open it
+    (modules/web/diveread.py), kept for the next phrase. The page is told where it is and how much, never its text."""
+    if run not in _talks:
+        return 409, {"error": "over", "why": "over"}
+    got = diveread.read(web, body.get("path"), body.get("cwd") if isinstance(body.get("cwd"), str) else "")
+    kept = _traces.get(run)
+    if kept:
+        kept.note({"k": "read", "to": str(body.get("path"))[:200], "text": f"{len(got['text'])} characters" if got["ok"] else f"not read: {got['why']}"})
+    if not got["ok"]:
+        return 200, got
+    _files[run] = {"name": got["name"], "text": got["text"], "cut": got["cut"]}
+    return 200, {"ok": True, "name": got["name"], "chars": len(got["text"]), "cut": got["cut"], "open": got["open"]}
 
 
 def line(body):
@@ -364,6 +385,8 @@ def act(web, path, body):
         return _start(web, body)
     if path == "/api/dive/sound":
         return _sound(run, body)
+    if path == "/api/dive/read":
+        return _read(web, run, body)
     if path == "/api/dive/drop":
         head = _talks.get(run)
         if head:

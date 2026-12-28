@@ -17,6 +17,7 @@ UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms"
       {"until": "!!document.querySelector('.live-nav')", "ms": 8000},   # the plugin is up, its item in the ☰ menu
       {"eval": """import('/ext/dive/main.js').then((m) => { window.asked = []; window.gone = []; window.logged = [];
         window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, log: (x) => logged.push(x), patience: () => window.patience ?? 35000, trace: (x) => (window.traced ||= []).push(x),
+          read: async (path, cwd) => { (window.reads ||= []).push([path, cwd]); return { data: window.file || { ok: false, why: 'none' } }; },
           ask: async (no, text, ctx) => { window.sees = ctx; asked.push([no, text]); return window.unheard || {}; }, drop: (no) => gone.push(no) }), swap: 0 });
         window.phrase = (text) => { D.hear.speech(true); D.hear.speech(false); D.hear.final(text); };
         window.part = (text, no) => D.hear.part({ no: no || asked.at(-1)[0], text });
@@ -201,6 +202,20 @@ class Dive(E.PageInChrome):
                          js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), {"sleep": 300}, {"eval": "[traced.map((x) => [x.k, x.text ?? '', x.to ?? ''])]"})
         self.assertEqual(got, [[[["heard", "so what is going on", ""], ["plate", "All is quiet.", ""], ["heard", "", ""], ["heard", "tell maps to build the south", ""],
                                  ["sent", "tell maps to build the south", "maps"], ["plate", "Sent to maps", ""], ["missed", "", ""], ["plate", "I didn't make that out, say it again", ""]]]])
+
+    def test_a_file_the_model_asks_for_is_read_by_the_hub_and_the_phrase_is_said_to_it_once_more(self):
+        # "open that file and tell me what is in it": the voice answered that it does not read files
+        got = self.evals(js("window.file = { ok: true, name: 'plan.md', chars: 40, cut: false, open: '#/design/docs/plan.md' }"),
+                         *said("what is in the plan of design", "read docs/plan.md"), {"until": "asked.length === 2", "ms": 4000}, {"eval": "[asked, reads, sees.did]"},
+                         js("line('read docs/plan.md\\nsay The south is cut in double size.')"), {"sleep": 500}, {"eval": f"[asked.length, reads.length, {NOTE}]"},
+                         *said("and", "ok"), {"eval": "[sees.did]"})
+        text = "what is in the plan of design"
+        self.assertEqual(got, [[[[1, text], [2, text]], [["docs/plan.md", "/home/x/design"]], ["read plan.md: its text is given to you below"]],
+                               [2, 1, "The south is cut in double size.|"],   # one file a phrase: the second "read" reads nothing
+                               [["read docs/plan.md: one file a phrase, and its text has been given to you"]]])
+        # a file that "Files" would not open: the model is told so with the phrase, and tells the person
+        got = self.evals(*said("what is in the keys file", "read .env"), {"until": "asked.length === 2", "ms": 4000}, {"eval": "[sees.did]"}, name="maps")
+        self.assertEqual(got, [[["read .env: there is no such file that Files opens"]]])
 
     def test_undo_keeps_back_the_words_that_have_not_left(self):
         got = self.evals(js("phrase('Delete the old tiles')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"),
