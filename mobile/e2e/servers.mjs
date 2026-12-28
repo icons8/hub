@@ -50,9 +50,23 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
     await fresh();
   }
 
+  /** The hub has the two servers and chose the US: the phone knows both, its window ended. */
+  async function inTheUs() {
+    names(us, eu);
+    if (at("web") !== us || at("files") !== us || !kept().includes(route)) {
+      await opened();
+      await until("the list known, the page and Files by the US", () => kept().includes(route) && at("web") === us && at("files") === us, 40000);
+      await toList();
+    }
+    await fresh();
+  }
+
+  /** The page's document in the stand's log: how it was asked of the hub by either server. */
+  const documents = (lines, europe) => lines.filter((l) => / GET \/(\?\S*)? /.test(l) && byEurope(l) === europe);
+
   /** Every mark of a server off, the window closed, the hub of one server again. */
   async function over() {
-    for (const f of fs.readdirSync(stand().tmp)) if (/^(down|hang|mute|stall|lose)-/.test(f)) fs.rmSync(file(f), { force: true });
+    for (const f of fs.readdirSync(stand().tmp)) if (/^(down|hang|mute|stall|break|lose)-/.test(f)) fs.rmSync(file(f), { force: true });
     fs.rmSync(file("servers"), { force: true });
     await toList();
   }
@@ -108,18 +122,53 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
       await cdp(`127.0.0.1:${port}`, "(() => { const t = document.getElementById('msg'); t.focus(); t.select(); document.execCommand('delete'); return 1; })()");
     },
 
-    /** Europe down or silent, each in its way: the page comes by the US, one document whole, and how long it took. */
-    async without(what, text, atMost) {
-      await inEurope();
-      mark(`${what}-${e1}`, text);
+    /** The chosen server down, silent or breaking off, each in its way: the page comes by the other one, one document whole,
+     *  and how long it took. */
+    async without(what, text, atMost, chosen = eu) {
+      const europe = chosen === eu;
+      await (europe ? inEurope() : inTheUs());
+      mark(`${what}-${europe ? e1 : s1}`, text);
       const was = log().length;
       const [port, ms] = await opened();
-      console.log(`HUBE2E servers: Europe ${what}: the list drawn in ${ms} ms`);
+      console.log(`HUBE2E servers: ${europe ? "Europe" : "the US"} ${what}: the list drawn in ${ms} ms`);
       assert.ok(ms < atMost, `${ms} ms`);
-      assert.ok(log().slice(was).some((l) => / GET \/api\/stream/.test(l) && l.startsWith("200") && !byEurope(l)), log().slice(was).join("\n"));
+      const now = log().slice(was);
+      assert.ok(now.some((l) => / GET \/api\/stream/.test(l) && l.startsWith("200") && byEurope(l) !== europe), now.join("\n"));
       assert.ok(await cdp(`127.0.0.1:${port}`, "document.styleSheets.length > 5"), "the page whole");
-      assert.equal(at("web"), eu, "it is still the server the phone goes by: the next time it has its turn");
+      assert.equal(at("web"), chosen, "it is still the server the phone goes by: the next time it has its turn");
       await until("no loading screen", () => !/Loading the hub|Try again/.test(screen()));
+      return now;
+    },
+
+    /** Europe closes the connection in the middle of the page's document: asked for once more, by the US. */
+    async brokenOff() {
+      const now = await steps.without("break", "4000", 15000);
+      assert.equal(documents(now, true).length, 1, now.join("\n"));
+      assert.equal(documents(now, false).length, 1, now.join("\n"));
+    },
+
+    /** The hello failed at first beside the page kept on the phone and was answered when asked again: the hub shown again
+     *  right after asks its own, and goes by the server chosen meanwhile. */
+    async chosenAfterAFailure() {
+      await inTheUs();
+      mark(`down-${s1}`);
+      mark(`down-${e1}`);
+      const t0 = Date.now();
+      await click();
+      const port = await until("the page from the phone", portOf);
+      await sleep(1500);
+      const was = log().length;
+      for (const s of [s1, e1]) fs.rmSync(file(`down-${s}`), { force: true });
+      await until("the hello asked again", () => log().slice(was).some((l) => /^200 GET \/api\/app\/hello /.test(l)), 15000);
+      await until("the list drawn", () => drawn(port), 20000);
+      names(eu, us);
+      home();
+      await sleep(1000);
+      icon();
+      const shown = Date.now() - t0;
+      assert.ok(shown < 28000, `shown again before the first hello's time is out, or this says nothing: ${shown} ms`);
+      await until("by Europe", () => at("web") === eu, 12000);
+      console.log(`HUBE2E servers: chosen after a failure: shown again at ${shown} ms, moved at ${Date.now() - t0} ms`);
     },
 
     /** The US down: a phone that knows the other server opens the hub. */
@@ -131,17 +180,24 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
       assert.equal(await get(port, "/api/app/hello"), 200);
     },
 
-    /** Only Files is down at Europe: Files opens by the US, the page goes by Europe as it did. */
-    async filesAlone() {
+    /** Only Files is down at Europe, or broken off there: Files opens by the US, the page goes by Europe as it did. */
+    async filesAlone(what, text = "") {
       await inEurope();
       const [port] = await opened();
-      mark(`down-${e1}-f`);
+      mark(`${what}-${e1}-f`, text);
       const was = log().length;
-      await cdp(`127.0.0.1:${port}`, "(setTimeout(() => { location.href = window.__hubFilesOrigin + '/'; }, 0), 1)", 15000, true);
+      const to = `/?e2e=${Date.now()}`;   // (an address of its own: nothing of it is in the cache)
+      await cdp(`127.0.0.1:${port}`, `(setTimeout(() => { location.href = window.__hubFilesOrigin + '${to}'; }, 0), 1)`, 15000, true);
       await until("Files over the page", () => FILES_BAR.test(screen()), 20000);
-      const doc = await until("Files' page asked of the hub", () => log().slice(was).find((l) => /^(200|304) GET \/ /.test(l)), 30000)
+      const docs = (europe) => log().slice(was).filter((l) => l.startsWith(`200 GET ${to} `) && byEurope(l) === europe);
+      await until("Files' page asked of the hub by the US", () => docs(false).length, 30000)
         .catch((e) => { throw new Error(`${e.message}: ${log().slice(was).join(" | ")}`); });
-      assert.equal(byEurope(doc), false, doc);
+      assert.equal(docs(true).length, what === "break" ? 1 : 0, "begun by Europe");
+      const filesPort = await cdp(`127.0.0.1:${port}`, "new URL(window.__hubFilesOrigin).port");
+      const whole = () => cdp(`127.0.0.1:${filesPort}`, "document.readyState === 'complete' && document.styleSheets.length > 0 && document.body.innerText", 3000);
+      const said = await until("Files' page whole", whole, 20000);
+      assert.doesNotMatch(said, /Bad (Request|Gateway)|HTTP\/1/, said.slice(0, 200));
+      assert.equal(docs(false).length, 1, "asked for anew once");
       const mine = "/api/app/hello?page";
       assert.equal(await get(port, mine), 200);
       assert.ok(byEurope(log().find((l) => l.includes(mine))), "the page's requests go by Europe");
@@ -249,8 +305,14 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
   add("Europe stops halfway through the page: it is loaded whole by the US", () => steps.without("stall", "4000", 45000), nothingKept);
   add("Europe stops halfway through the hub's state, the page kept on the phone: the state comes by the US",
     () => steps.without("stall", "4000", 45000));
+  add("Europe breaks off in the page: it is loaded whole by the US", steps.brokenOff, nothingKept);
   add("the US refuses: a phone that knows Europe opens the hub", steps.withoutUs, nothingKept);
-  add("Files refused by Europe alone: Files by the US, the page by Europe", steps.filesAlone);
+  add("the US chosen and silent inside TLS: the hub opens by Europe", () => steps.without("hang", "", 25000, us), nothingKept);
+  add("the US chosen and never answering: the hub opens by Europe", () => steps.without("mute", "", 25000, us), nothingKept);
+  add("the US chosen and stopped halfway through the page: it is loaded whole by Europe", () => steps.without("stall", "4000", 45000, us), nothingKept);
+  add("another server chosen right after a hello that failed at first: taken when the hub is shown again", steps.chosenAfterAFailure);
+  add("Files refused by Europe alone: Files by the US, the page by Europe", () => steps.filesAlone("down"));
+  add("Files broken off by Europe: loaded whole by the US, the page by Europe", () => steps.filesAlone("break", "200"));
   add("the hub did it, the answer was lost: one message", steps.answerLost);
   add("at home with Europe off: directly", steps.atHome);
   add("signed in by the US, by Europe the same: no password asked, the page kept", steps.signedIn);

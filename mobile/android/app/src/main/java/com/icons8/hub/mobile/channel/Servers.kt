@@ -59,11 +59,13 @@ object Servers {
     fun keep(context: Context, route: String, kept: Kept?) =
         prefs(context).edit().apply { if (kept == null) remove(route) else putString(route, kept.write()) }.apply()
 
-    /** Every wait of the two servers (spec §2), in ms. None of them ends a request by itself: it starts a look at the other
-     *  server, and only an answer there ends anything. */
+    /** Every wait of the two servers (spec §2), in ms. But for `opening` none of them ends a request by itself: it starts a
+     *  look at the other server, and only an answer there ends anything. */
     class Limits(
         /** a connection, TLS and all, not open: another one is opened beside, by the second server */
         val open: Long = 5_000,
+        /** neither of the two open, counted from the first one's start: the request ends, never sent */
+        val opening: Long = 20_000,
         /** a hello with no answer: the same one by the second server */
         val hello: Long = 5_000,
         /** any other request with no answer: a hello by both; asked again every so often while it waits */

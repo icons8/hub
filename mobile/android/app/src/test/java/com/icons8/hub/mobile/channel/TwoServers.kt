@@ -35,6 +35,10 @@ class TwoServers : AutoCloseable {
         MUTE,
         /** a long answer stops halfway, the connection stays; hello passes */
         STALL,
+        /** a long answer stops halfway, the connection closed there; hello passes */
+        BREAK,
+        /** the same, with a refusal of the server's own put after the half of it */
+        REFUSE,
         /** the request is done, its answer cut off before the first byte; hello passes */
         LOSE,
     }
@@ -136,13 +140,16 @@ class TwoServers : AutoCloseable {
         if (m == Mode.LOSE && !hello) return false
         if (hello) Thread.sleep(loaded) else Thread.sleep(slow)
         if (what.startsWith("GET /events")) return events(out, c)
-        val body = if (hello) """{"v":1,"name":"h","version":"1"}""" else if (what == "GET /big") BIG else "ok"
+        val body = if (hello) """{"v":1,"name":"h","version":"1"}""" else if (what == "GET /big" || what == "GET /page") BIG else "ok"
         val cookie = if (hello) "" else "Set-Cookie: by=$server; Path=/; Max-Age=600; Secure\r\n"
-        val head = "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\n$cookie\r\n"
-        if (m == Mode.STALL && !hello) {
+        val type = if (what == "GET /page") "Content-Type: text/html; charset=utf-8\r\n" else ""
+        val head = "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\n$type$cookie\r\n"
+        if (m in HALF && !hello) {
             out.write((head + body.take(1000)).toByteArray())
             out.flush()
-            hold(server, files, m, c)
+            if (m == Mode.STALL) hold(server, files, m, c)
+            // (a server has no key of the hub: what it says itself comes outside TLS)
+            if (m == Mode.REFUSE) c.outputStream.write("HTTP/1.1 400 Bad Request\r\nContent-Length: 11\r\n\r\nBad Request".toByteArray())
             return false
         }
         out.write((head + body).toByteArray())
@@ -180,6 +187,7 @@ class TwoServers : AutoCloseable {
 
     companion object {
         val BIG = "x".repeat(200_000)
+        private val HALF = setOf(Mode.STALL, Mode.BREAK, Mode.REFUSE)
         private val PASS = "stand-only".toCharArray()
         /** The stand's key, made once a run by the JDK that runs the tests. */
         private val store: File by lazy {

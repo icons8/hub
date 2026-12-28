@@ -205,6 +205,47 @@ class ServerPathsTest {
     }
 
     @Test
+    fun `both silent inside TLS - the opening has one end for the two of them, and nothing was sent`() {
+        val p = ServerPaths(hub.channel, hub.client(), Servers.Kept(s1, listOf(e1, s1), e1, e1),
+            Servers.Limits(open = 500, opening = 1500, tick = 50)).also { made.add(it) }
+        hub.set(s1, Mode.HANG)
+        for (first in listOf(Mode.HANG, Mode.DOWN)) {   // the first refused: the second one has what is left
+            hub.set(e1, first)
+            val (e, ms) = took { assertThrows(IOException::class.java) { p.post() } }
+            assertTrue("$first: $ms ms", ms in 1400..2500)
+            assertTrue("$first: $e", HubPaths.unsent(e))
+        }
+        assertEquals(emptyList<String>(), hub.lines())
+        assertEquals("neither is left behind", e1, p.at(false))
+    }
+
+    @Test
+    fun `a server that opens as the opening ends - what is said to be unsent was not written`() {
+        val p = ServerPaths(hub.channel, hub.client(), Servers.Kept(s1, listOf(e1, s1), e1, e1),
+            Servers.Limits(open = 100, opening = 400, tick = 20)).also { made.add(it) }
+        for (i in 0 until 12) {
+            hub.set(e1, Mode.HANG)
+            hub.set(s1, Mode.HANG)
+            hub.drop()
+            val t = thread { Thread.sleep(370L + 5 * i); hub.set(e1, Mode.UP); hub.set(s1, Mode.UP) }
+            val unsent = try { p.post("/api/act$i").close(); false } catch (e: IOException) { HubPaths.unsent(e) }
+            t.join()
+            Thread.sleep(150)
+            assertEquals("$i: unsent $unsent", if (unsent) 0 else 1, hub.lines().count { it == "POST /api/act$i" })
+        }
+    }
+
+    @Test
+    fun `the main server says the key is another one, the other is silent - the key is what is said`() {
+        val other = Channel(hub.route, s1, "A".repeat(43), hub.channel.dial)
+        hub.set(e1, Mode.HANG)
+        val p = ServerPaths(other, HubClient.build(other, null, hub.jar), Servers.Kept(s1, listOf(e1, s1), e1, e1),
+            Servers.Limits(open = 200, opening = 800, tick = 50)).also { made.add(it) }
+        val e = assertThrows(IOException::class.java) { p.get("/a") }
+        assertTrue("$e", generateSequence(e as Throwable) { it.cause }.any { it is PinMismatch })
+    }
+
+    @Test
     fun `the second one down later - back to the one left behind, though its turn has not come`() {
         hub.set(e1, Mode.DOWN)
         val p = moved()
@@ -322,6 +363,79 @@ class ServerPathsTest {
         assertEquals(TwoServers.BIG, p.get("/big"))
     }
 
+    /** What came of an answer before it broke off. */
+    private fun broken(p: ServerPaths, path: String, dest: String = if (path == "/page") "document" else "empty"): String {
+        val got = java.io.ByteArrayOutputStream()
+        val r = req(path).header("Sec-Fetch-Dest", dest).build()
+        val e = assertThrows(IOException::class.java) { p.execute(false, r).use { it.body.byteStream().copyTo(got) } }
+        assertTrue("$e", e is HubCut)
+        assertFalse("written, and half answered", HubPaths.unsent(e))
+        return got.toString()
+    }
+
+    @Test
+    fun `a page its server broke off holds nothing of the server's own, and is asked for by the other at once`() {
+        for (how in listOf(Mode.BREAK, Mode.REFUSE)) {
+            hub.set(e1, how)
+            val p = moved()
+            val half = broken(p, "/page")
+            assertEquals("$how: ${half.length} of the page's own", "", half.replace("x", ""))
+            assertTrue("$how: ${half.length}", half.length <= 1000)
+            // by the time its window hears of it: it loads the page anew there and then
+            assertEquals("$how", s1, p.at(false))
+            assertEquals("$how", TwoServers.BIG, p.get("/page"))
+        }
+    }
+
+    @Test
+    fun `any other answer broken off is over at once, and one break moves nothing`() {
+        hub.set(e1, Mode.BREAK)
+        val p = moved()
+        broken(p, "/big")
+        broken(p, "/page", dest = "empty")   // a piece of HTML the page got by itself
+        Thread.sleep(300)
+        assertEquals("nobody asks for them but the page itself", listOf("GET /big", "GET /page"), hub.lines())
+        assertEquals(e1, p.at(false))
+    }
+
+    @Test
+    fun `the other server's answer after the page went to be loaded anew moves nothing`() {
+        val p = moved()
+        p.get("/a")          // (its connection is kept: only the other one's handshake is slow)
+        hub.set(e1, Mode.BREAK)
+        hub.loaded = 500     // its hello is there in 1 s, the page waits for 0.5 s
+        broken(p, "/page")
+        until("it answered") { hub.lines(s1).contains("GET /api/app/hello") }
+        Thread.sleep(800)
+        assertEquals(e1, p.at(false))
+        assertTrue(moves.isEmpty())
+    }
+
+    @Test
+    fun `a page broken off with the other server silent waits for it no longer than a hello does`() {
+        hub.set(e1, Mode.BREAK)
+        hub.set(s1, Mode.HANG)
+        val p = moved()
+        val (_, ms) = took { broken(p, "/page") }
+        assertTrue("$ms ms", ms in 450..2000)   // (a hello that decides something has 3 s here)
+        assertEquals(e1, p.at(false))
+    }
+
+    @Test
+    fun `broken off by both, or with nobody to go by - no to and fro`() {
+        hub.set(e1, Mode.BREAK)
+        hub.set(s1, Mode.BREAK)
+        val p = moved()
+        broken(p, "/page")
+        assertEquals(s1, p.at(false))
+        broken(p, "/page")
+        assertEquals("the one that broke off is no relief", s1, p.at(false))
+        hub.set(s1, Mode.DOWN)
+        val alone = moved()
+        broken(alone, "/page")
+        assertEquals("the hub does not answer by the other", e1, alone.at(false))
+    }
+
     @Test
     fun `an answer that goes on while the other server is asked is not cut, and its server leads on`() {
         val p = moved()
@@ -416,7 +530,7 @@ class ServerPathsTest {
         hub.say.put(": ping\n\n")
         hub.loaded = 1000   // the other server takes a second or two to say how the hub is
         val (_, ms) = took { assertThrows(IOException::class.java) { r.body.bytes() } }
-        assertTrue("$ms ms", ms in 900..1800)
+        assertTrue("$ms ms", ms in 900..2800)   // (waited for that answer too, it would be 3 s and more)
         assertEquals("not known yet", e1, p.at(false))
         until("known") { p.at(false) == s1 }
     }

@@ -355,7 +355,8 @@ class HubViewPlugin : Plugin() {
     /**
      * The hello beside a kept page failed early (a blip of the network): asked again until its limit. One answered — any
      * answer: the hub is there — and the limit says nothing; a big hub's state has its own longer one (STATE_FOR), and a
-     * refusal is said by the page's own requests, as after signedIn.
+     * refusal is said by the page's own requests, as after signedIn. The hello is over then: the hub shown again asks its
+     * own, which may name another server.
      */
     private fun askAgain(e: Live, hubPaths: HubPaths, webBase: String, ask: Any, until: Long) =
         kotlin.concurrent.thread(name = "hub-hello-again") {
@@ -368,7 +369,7 @@ class HubViewPlugin : Plugin() {
                 } catch (ex: Exception) {
                     false   // a status of something in front of a hub that is out (a 502) is no answer of the hub
                 }
-                if (heard) return@thread activity.runOnUiThread { if (e.asking.get() === ask) e.limit.heard() }
+                if (heard) return@thread activity.runOnUiThread { if (e.asking.compareAndSet(ask, null)) e.limit.heard() }
             }
         }
 

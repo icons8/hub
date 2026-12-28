@@ -2,9 +2,11 @@ package com.icons8.hub.mobile.channel
 
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.Call
 import okhttp3.Response
 import okhttp3.ResponseBody
@@ -24,6 +26,10 @@ class HubCut(message: String, cause: IOException? = null) : IOException(message,
  * An event stream is silent for good reasons between its events: it is looked at only inside one (its last bytes are not
  * an empty line). The hub's own stream says something every 15 s and has its limit for that (Silence): past it `frozen` is
  * asked too, the stream ended already.
+ *
+ * An answer whose connection broke halfway is over as it is, and one break moves nothing. But for a window's page: the
+ * window asks for it anew, once, so the hub is asked by the other server first (Limits.hello at most) — answered there, the
+ * page goes there.
  */
 internal class AnswerWatch(private val limits: Servers.Limits) {
     private val waiting = HashSet<Watched>()
@@ -38,7 +44,7 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
     }
 
     fun over(r: Response, call: Call, frozen: () -> Boolean, left: (halfway: Boolean) -> Unit): Response {
-        val w = Watched(r.body, call, r.header("Content-Type")?.startsWith("text/event-stream", true) == true, frozen, left)
+        val w = Watched(r.body, call, r.header("Content-Type") ?: "", frozen, left)
         return r.newBuilder().body(w).build()
     }
 
@@ -89,12 +95,15 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
         } catch (e: RejectedExecutionException) { /* closed */ }
     }
 
-    private inner class Watched(private val body: ResponseBody, val call: Call, private val events: Boolean,
+    private inner class Watched(private val body: ResponseBody, val call: Call, type: String,
                                 val frozen: () -> Boolean, val left: (halfway: Boolean) -> Unit) : ResponseBody() {
         var silent = 0L
         var reads = 0L
         var asked = false
         var cut = false
+        private val events = type.startsWith("text/event-stream", true)
+        /** a window's own document, not a piece of a page got by it */
+        private val page = type.startsWith("text/html", true) && call.request().header("Sec-Fetch-Dest") == "document"
         private var inside = false   // an event has begun and is not over
         private var tail = 0         // its last byte (but for \r)
 
@@ -103,18 +112,33 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
                 val watched = !events || inside
                 if (watched) begin(this@Watched)
                 val n = try {
-                    super.read(sink, byteCount)
+                    try { super.read(sink, byteCount) } finally { if (watched) end(this@Watched) }
                 } catch (e: IOException) {
-                    // the hub's stream past its own limit: over at once (the page says so), its server asked about beside
-                    if (events && e is SocketTimeoutException) { val halfway = inside; aside { if (frozen()) left(halfway) } }
-                    throw HubCut(if (synchronized(waiting) { cut }) "its server went silent" else "cut: $e", e)
-                } finally {
-                    if (watched) end(this@Watched)
+                    if (synchronized(waiting) { cut }) throw HubCut("its server went silent", e)
+                    broke(e)
+                    throw HubCut("cut: $e", e)
                 }
                 if (events && n > 0) ended(sink, n)
                 return n
             }
         }.buffer()
+
+        /** Its connection ended before it did, and nobody here let it go. */
+        private fun broke(e: IOException) {
+            if (call.isCanceled()) return
+            when {
+                // the hub's stream past its own limit: over at once (the page says so), its server asked about beside
+                events -> if (e is SocketTimeoutException) { val halfway = inside; aside { if (frozen()) left(halfway) } }
+                page -> {
+                    val known = CountDownLatch(1)
+                    val waits = AtomicBoolean(true)
+                    aside { try { if (frozen() && waits.getAndSet(false)) left(true) } finally { known.countDown() } }
+                    // no longer: by the same server is better than half a page, and what is known later moves nothing
+                    known.await(limits.hello, TimeUnit.MILLISECONDS)
+                    waits.set(false)
+                }
+            }
+        }
 
         private fun ended(sink: Buffer, n: Long) {
             // the last four are enough for an empty line, a module's stream may end its lines with \r\n

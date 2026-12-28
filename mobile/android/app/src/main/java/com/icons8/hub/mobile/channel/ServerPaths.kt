@@ -1,6 +1,7 @@
 package com.icons8.hub.mobile.channel
 
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
@@ -23,13 +24,13 @@ import okio.BufferedSink
  * reach the hub by, and the other one is there when it does not answer:
  *
  *   a connection not open in Limits.open (or refused) — another beside, by the second; the request is written once, to
- *       the one that opened first (Once.claim)
+ *       the one that opened first (Once.claim); neither open in Limits.opening — it ends, never sent
  *   hello with no answer in Limits.hello — the same by the second, the first answer is taken
  *   any other request with no answer in Limits.first — it waits on, a hello goes by both; the second answered and the
  *       first did not — a GET is asked anew by the second, a change ends with "the answer was lost" (never sent twice;
  *       the outbox repeats the owner's words under their own number)
  *   an answer that stopped halfway for Limits.rest — a hello by the second; answered — the answer is cut (HubCut), never
- *       pieced together
+ *       pieced together. A page whose connection closed there — the same, at once
  *
  * Only a server that was silent while the other answered goes behind it (`bad`), until reset(): the hub shown again, back
  * from the background, another network. Both silent — it is the hub or the network, and nothing changes. Any other server
@@ -307,10 +308,19 @@ class ServerPaths(
             throw owner!!.error ?: e
         }
 
+        /** Neither server opened in Limits.opening (one silent inside TLS would hold it for good: a handshake has no end of its
+         *  own). It ends as never sent, so no connection may write it from here on — unless one opened at this very moment. */
+        private fun unopened() {
+            synchronized(this) { if (owner != null) return; ended = true }
+            // (a changed key is told by the main one alone)
+            throw tries.firstOrNull { it.server == main }?.error ?: SocketTimeoutException("connect: neither server opened")
+        }
+
         /** What a wait has come to. */
         private fun look() {
             val o = owner
             if (o == null) {
+                if (waited >= limits.opening) unopened()
                 if (waited >= limits.open && second() == null) start(order[1], false)
                 return
             }
