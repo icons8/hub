@@ -5,7 +5,7 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
-## 2026-12-29
+## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
   waits for you, how another session is getting on or why a release stands: it answers itself, from the recent messages of all
   your sessions. A short "and now?", "why?" or "do you hear me?" gets an answer too, and so does what you say to the voice itself
@@ -114,19 +114,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   edge, a line between two bands. "Send" of the sign-in's code no longer runs off a narrow screen, a long command no longer
   squeezes the text into a narrow column, and the strips over the list ("Connecting…", "Away") are of one width. Needs
   `hub restart web`. A computer looks as before
-
-### For sessions
-- `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they
-  accepted, within a day). Otherwise whoever raised you is told it counts as your own decision.
-- `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
-  or a module, a risky tool, a deputy, a permission that stays and a secret to another hub are given by a press: put up a card
-- Such a message may be an errand voice control put together from its talk with the owner: do it as a typed one. The note under
-  it, "What the owner said themselves", holds their own words: `--for` and every gate read only those, and what cannot be undone
-  and is not in them you ask about. `hub show mN` prints both
-- `--model M --effort E --for mN`: the message has to name the model only. A level the owner did not name is not set, the usual
-  one stays, and the command says so
-
-## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
   stands on top; a plugin's author has nothing to change. A picture, a video or a sound from a question's "Files" opens over the
@@ -149,6 +136,17 @@ attaches to each session's next message only what it has not seen yet; the page 
   while the page was loading is not lost: of two notifications the last one's chat opens. iPhone and Android. On Android the
   app no longer closes when the system takes the memory of its list of hubs: the hub opens again at its chat; and a
   downloaded file keeps a name that is not in Latin letters. Nothing to do on the hub; the app comes from its store
+
+### For sessions
+- `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they
+  accepted, within a day). Otherwise whoever raised you is told it counts as your own decision.
+- `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
+  or a module, a risky tool, a deputy, a permission that stays and a secret to another hub are given by a press: put up a card
+- Such a message may be an errand voice control put together from its talk with the owner: do it as a typed one. The note under
+  it, "What the owner said themselves", holds their own words: `--for` and every gate read only those, and what cannot be undone
+  and is not in them you ask about. `hub show mN` prints both
+- `--model M --effort E --for mN`: the message has to name the model only. A level the owner did not name is not set, the usual
+  one stays, and the command says so
 
 ## 2026-12-27
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself
