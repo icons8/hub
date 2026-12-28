@@ -15,7 +15,7 @@ UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms"
       {"until": "!!document.querySelector('.live-nav')", "ms": 8000},   # the plugin is up, its item in the ☰ menu
       {"eval": """import('/ext/dive/main.js').then((m) => { window.asked = []; window.told = []; window.gone = [];
         window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, ask: async (no, text, ctx) => { window.sees = ctx; asked.push([no, text]); return window.unheard || {}; }, tell: (id, text, ok) => told.push([id, text, ok]), drop: (no) => gone.push(no) }) });
-        window.phrase = (text) => { D.hear.speech(true); D.hear.live(text); D.hear.speech(false); D.hear.final(text); };
+        window.phrase = (text) => { D.hear.speech(true); D.hear.live(text); D.hear.speech(false, 900, 4000); D.hear.final(text); };   /* long after the one before it */
         window.plan = async (...steps) => { const no = asked.at(-1)[0], last = { ignore: '-', clarify: '?' };
           for (const [tool, id, from] of steps) { if (last[tool]) return D.hear.answer({ no, text: last[tool] }); await D.hear.call({ no, id: 'x', tool, args: { to: 'hub', id, from } }); }
           D.hear.answer({ no, text: '.' }); }; return !!D; })"""},
@@ -313,7 +313,7 @@ class Dive(E.PageInChrome):
 
     def test_a_plain_request_is_done_by_the_live_words_once(self):
         got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, js(f"{self.LIVE}('Open billing')"), {"until": "location.hash === '#/s/billing'", "ms": 4000},
-                        js("(window.n = D.runner.state().no, D.hear.speech(false), D.hear.final('Open billing.'))"), {"sleep": 300}, {"eval": "[D.runner.state().no - n, asked.length]"},
+                        js("(window.n = D.runner.state().no, D.hear.speech(false, 900, 2500), D.hear.final('Open billing.'))"), {"sleep": 300}, {"eval": "[D.runner.state().no - n, asked.length]"},
                         # the finished text says something else: what was done ahead is taken back
                         js(f"{self.LIVE}('Open maps')"), {"until": "location.hash === '#/s/maps'", "ms": 4000},
                         js("(D.hear.speech(false), D.hear.final('Open maps is what he said to me'))"), {"until": "location.hash === '#/s/billing'", "ms": 4000}, {"eval": "asked.length"})

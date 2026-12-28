@@ -10,7 +10,7 @@ import { test } from "node:test";
 const PKG = "com.icons8.hub.mobile";
 const SHEET = /content-desc="Back to the hub"/;   // Files' layer over the page
 
-export function endsTests({ skip, nothingKept, core, cdp, until, screen, adb, stand, targets, tell, ask, mark, shownPage, opensAt, drawn, left, route }) {
+export function endsTests({ skip, nothingKept, core, cdp, until, screen, adb, stand, targets, tell, ask, mark, shownPage, opensAt, drawn, left, route, pairLink }) {
   const pid = () => adb("shell", "pidof", PKG).trim();
   const py = (code, ...args) => execFileSync("python3", ["-c", `import sys; sys.path.insert(0, sys.argv[1])\n${code}`, core, ...args], { cwd: core, encoding: "utf8" }).trim();
 
@@ -110,6 +110,37 @@ export function endsTests({ skip, nothingKept, core, cdp, until, screen, adb, st
       }
     },
 
+    /** A pairing link starts the app, the list's process ends before it has read the link, the app is left for the home screen:
+     *  back by the app's icon, the list made anew asks about that link. */
+    async linkUnread(pairLink) {
+      const log = () => adb("logcat", "-d", "-s", "HubWindow:I");
+      try {
+        for (let i = 1; ; i++) {   // the end must come before the list has read the link: a fast device takes a few tries
+          adb("shell", "am", "force-stop", PKG);
+          adb("logcat", "-c");
+          adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d",   // a new code: one seen before is not asked about
+            `'${pairLink(Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url"))}'`);
+          const was = await until("the app's process", pid);
+          try { adb("forward", "--remove", `tcp:${stand().devtools}`); } catch { /* none */ }
+          adb("forward", `tcp:${stand().devtools}`, `localabstract:webview_devtools_remote_${was}`);
+          const t0 = Date.now();
+          let there = false;
+          while (!there && Date.now() - t0 < 20000) there = await tell("localhost", "Page.crash").then(() => true, () => false);
+          adb("shell", "input", "keyevent", "KEYCODE_HOME");
+          await until("the list's process gone", () => /the shell's process gone/.test(log()));
+          await new Promise((r) => setTimeout(r, 2000));
+          if (/link still to be read/.test(log())) break;
+          assert.ok(i < 6, "the list had read the link each time");
+        }
+        adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1");
+        await until("the question of the link", () => /Pair this phone with the hub/.test(screen()), 30000)
+          .catch((e) => { throw new Error(`${e.message}: ${log().split("\n").slice(-6).join(" | ")}; ${screen().match(/ (?:text|content-desc)="[^"]+"/g)?.join("")}`); });
+      } finally {
+        adb("shell", "input", "keyevent", "KEYCODE_BACK");
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    },
+
     /** A push tapped after the page began to reload itself, its new document not there yet: the new one goes to that chat. */
     async askedBeforeTheDocument() {
       try {
@@ -151,6 +182,7 @@ export function endsTests({ skip, nothingKept, core, cdp, until, screen, adb, st
   add("the page's process ends after Files were open: the same", steps.filesClosed);
   add("the process of the list of hubs ends: the app lives on, the hub opens at its chat", steps.shell);
   add("the same in the background, the app started by a link: made anew on the return, at the chat it was left at", steps.shellAway);
+  add("the list's process ends before it has read a pairing link: back by the icon, it asks", () => steps.linkUnread(pairLink));
   add("a push tapped before the reloaded page's document came: its chat opens", steps.askedBeforeTheDocument, nothingKept);
   add("a file whose name is not ASCII is downloaded by its name", steps.download);
 }

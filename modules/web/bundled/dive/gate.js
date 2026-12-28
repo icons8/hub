@@ -21,11 +21,12 @@ export function createGate(on) {
         if (!speaking && ++loud >= 2) { speaking = true; began = at; on(true); }
       } else {
         loud = 0;
-        if (speaking && at - last > QUIET) this.end();
+        if (speaking && at - last > QUIET) this.end(at);
       }
       return over;
     },
-    end() { if (speaking) { speaking = false; loud = 0; on(false, last - began); } },   // how long the sound itself was
+    // how long the sound itself was, and how long ago it ended
+    end(at = last) { if (speaking) { speaking = false; loud = 0; on(false, last - began, at - last); } },
     // the room is so loud that a voice said not very loudly is not told from it: a "wait" may go unnoticed
     noisy: () => parts.length > 0 && floor() * OVER > LOUD * 2.5,
   };

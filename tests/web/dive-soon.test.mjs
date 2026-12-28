@@ -16,7 +16,9 @@ test("a request done by its live words is known by its finished text after new w
   const { soon, log } = make();
   soon.live("next one"); await wait(150);
   soon.next(); soon.live("and"); await wait(60);
-  assert.deepEqual(soon.final("Next one.").done, { key: "next one", no: 1, text: "next one" });
+  const { at, ...did } = soon.final("Next one.").done;
+  assert.ok(Math.abs(Date.now() - at) < 5000);
+  assert.deepEqual(did, { key: "next one", no: 1, text: "next one" });
   assert.deepEqual(log, ["next one"]);
   assert.equal(soon.final("And.").done, null);
 });

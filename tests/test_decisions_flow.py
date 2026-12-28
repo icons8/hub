@@ -29,12 +29,31 @@ class Decisions(unittest.TestCase):
         return why
 
     def test_an_executors_decision_reaches_whoever_raised_it(self):
-        self.ev("owner.decided", None, text="no tracking until the new analytics", channel="session", owner=False,
-                sender="devops-2")
+        self.ev("message.received", None, to="devops-2", text="no tracking", **OWNER)
+        self.ev("owner.decided", None, text=f"no tracking until the new analytics · m{self.seq}", channel="session",
+                owner=False, sender="devops-2")
         notes = [m for m in self.st["messages"].values() if m["session"] == "devops" and "analytics" in m["text"]]
         self.assertEqual(len(notes), 1)
         self.assertIn("CLAUDE.md", notes[0]["text"])
         self.assertIn("devops-2", notes[0]["text"])
+        self.assertIn("An owner's decision", notes[0]["text"])
+
+    def test_an_executors_own_decision_is_not_passed_on_as_the_owners(self):
+        self.ev("message.received", None, to="devops-2", text="look at the cache", channel="session", owner=False,
+                sender="devops")
+        theirs = self.seq
+        for text in ("cache for 1 h · lowers load", f"cache for 1 h · m{theirs}", "cache for 1 h · m99999, q99999"):
+            self.ev("owner.decided", None, text=text, channel="session", owner=False, sender="devops-2")
+            note = [m for m in self.st["messages"].values() if m["session"] == "devops"][-1]["text"]
+            self.assertIn(text, note)
+            self.assertIn("counts as devops-2's own", note)
+            self.assertNotIn("An owner's decision", note)
+            self.assertNotIn("add it to your CLAUDE.md", note)
+        self.ev("owner.decided_revoked", None, seq=self.seq, channel="session", owner=False, sender="devops-2")
+        note = [m for m in self.st["messages"].values() if m["session"] == "devops"][-1]["text"]
+        self.assertIn("was withdrawn", note)
+        self.assertNotIn("The owner's decision", note)
+        self.assertNotIn("CLAUDE.md", note)
 
     def test_a_specialists_own_decision_stays_with_it(self):
         self.ev("owner.decided", None, text="deploys on Wednesdays", channel="session", owner=False, sender="devops")

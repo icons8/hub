@@ -13,8 +13,9 @@ is off, as it is by default, nothing starts or goes on: why "disabled".
   already; it leaves for OpenAI, so the mask of keys goes over it once more;
 - POST /api/dive/drop {run, no} — nobody waits for the answer about this phrase any more;
 - POST /api/dive/stop {run};
-- POST /api/dive/log {k, n, len, wait, ms, how, rule} — a line for the hub's log (stderr, logs/hub-up.log): what became of a
-  phrase. Numbers and the codes of HOW and RULES only: what was said, a name or a sound has no way into it.
+- POST /api/dive/log {k, n, len, wait, ms, how, rule, first, pieces, pause, alike, kind} — a line for the hub's log (stderr,
+  logs/hub-up.log): what became of a phrase, in ms from the last sound of it. Numbers and the codes of HOW, RULES and KINDS
+  only: what was said, a name or a sound has no way into it.
 Nothing here writes to the journal, sends a message or answers a card."""
 import json
 import sys
@@ -26,10 +27,12 @@ PATHS = ("/api/dive/start", "/api/dive/ask", "/api/dive/tool", "/api/dive/drop",
 SDP_MAX, TEXT_MAX, NAMES_MAX, RESULT_MAX = 64_000, 2000, 120, 16_000
 
 # how a phrase ended, as the plate showed it, and by which rule of the page (modules/web/bundled/dive/book.js, main.js)
-HOW = {"answer", "ask", "stopped", "done", "unheard", "not_mine", "lost", "newer", "off", "no_text"}
-RULES = {"live", "live_words", "stop", "after_stop", "off", "send", "undo", "resume", "yes", "no", "remarks", "retold", "model", "insisted",
+HOW = {"answer", "ask", "stopped", "done", "unheard", "not_mine", "lost", "newer", "off", "no_text", "joined"}
+RULES = {"live", "live_words", "unfinished", "joined", "stop", "after_stop", "off", "send", "undo", "resume", "yes", "no", "remarks", "retold", "model", "insisted",
          "nothing_shown", "ask", "more", "info", "which", "open", "press", "find", "theirs", "back", "close", "home", "list", "down", "up",
          "end", "top", "next", "prev", "lost_slow", "lost_failed", "lost_limit", "lost_no_login", "lost_over"}
+# what the small model was at last for the phrase: the tools of the build's live/tools.json
+KINDS = {"session", "sessions", "hub", "search", "read", "look", "open", "press", "type", "scroll", "back", "undo", "draft", "note", "collect", "show"}
 OFF = {"asked", "quiet", "network", "failed", "limit", "no_login", "mic_none", "mic_denied", "other_tab", "old", "browser", "https", "no_codex", "no_wall", "no_ears", "disabled"}
 
 
@@ -122,7 +125,17 @@ def line(body):
     if k != "phrase":
         return ""
     return (f"phrase {num('n')}: {num('len')} characters, text {num('wait')} ms after the voice, "
-            f"{code('how', HOW)} by {code('rule', RULES)} in {num('ms')} ms")
+            f"{code('how', HOW)} by {code('rule', RULES)} in {num('ms')} ms" + _more(body, num, code))
+
+
+def _more(body, num, code):
+    """The rest of a phrase's line, only what there is: when the plate first answered, whether the live words were the
+    finished text, in how many pieces it was said, what the model did last."""
+    out = [f"seen at {num('first')} ms" if num("first") else "",
+           "" if not isinstance(body.get("alike"), bool) else "the live words the same" if body["alike"] else "the live words other",
+           f"{num('pieces', 50)} pieces, up to {num('pause')} ms apart" if num("pieces", 50) > 1 else "",
+           f"tool {code('kind', KINDS)}" if body.get("kind") else ""]
+    return "".join(f", {x}" for x in out if x)
 
 
 def act(web, path, body):

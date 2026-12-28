@@ -75,7 +75,7 @@ class Look(D.Dive):
     def test_what_is_said_is_not_printed(self):
         got = self.page(*self.at(), js("(D.hear.speech(true), D.hear.live('mum I will call you back'))"), {"eval": f"[{MODE}, {LINE}]"},
                         js("(D.hear.speech(false), D.hear.final('mum I will call you back'))"), {"eval": f"[{MODE}, {LINE}]"}, js("plan(['ignore', '', ''])"), {"eval": f"[{MODE}, {LINE}]"})
-        self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [["listening", "Listening|"], ["thinking", "Thinking|"], ["answer", "I took that as not for me|Do it"]])
+        self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [["listening", "Listening|"], ["thinking", "Deciding|"], ["answer", "I took that as not for me|Do it"]])
 
     def test_the_examples_come_once_and_then_by_the_question_mark(self):
         hint = "document.querySelector('.dive-hint').hidden"
