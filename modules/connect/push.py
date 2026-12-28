@@ -10,6 +10,7 @@ opens it; anything it cannot open shows as "New in the hub". `id` and `ts` insid
 """
 import base64
 import hashlib
+import http.client
 import json
 import secrets
 import time
@@ -82,12 +83,6 @@ def theirs(answer):
     return bool(code) and code != "network" and not code.endswith("_off") and "ProviderToken" not in str(answer.get("reason"))
 
 
-def unsent(status, code):
-    """whether the server in use did not send it — no answer, an error of its own or of its entrance — so that the push waits
-    for the server; Apple's or Google's refusal is not that"""
-    return status == 0 or (status >= 500 and (not code or code == "network" or code.endswith("_off")))
-
-
 def post(state_dir, body, dial=None):
     """-> (status, answer) of the server in use (servers.current: the one chosen in Settings, or the temporary one); the
     request signed by the hub's key as every request of the channel. No other server is tried: one that does not answer is
@@ -102,7 +97,9 @@ def post(state_dir, body, dial=None):
         ok, said = 0 < status < 500 or theirs(answer), isinstance(answer, dict) and bool(answer.get("code"))
         return status, answer
     finally:
-        watch.pushed(state_dir, d.shard, ok, said)
+        watch.pushed(state_dir, d.shard, ok)
+        if said and not ok and hasattr(watch, "refused"):   # a page process started before this file: its watch has none
+            watch.refused(state_dir, d.shard)
 
 
 def device_key(state_dir, device):
@@ -115,19 +112,25 @@ def device_key(state_dir, device):
 
 def send(state_dir, meta, hub, kind, alert=None, now=None, dial=None):
     """One push for one token registered through the channel (meta["push_id"] — its id, the push module's). -> (code,
-    text): 200 — taken; 410 — the token is no longer valid (unregistered) or the device is gone; anything else — the push
-    module's usual handling."""
+    text): 200 — taken; 410 — the token is no longer valid (unregistered) or the device is gone; 0 and "unsent" or "no
+    answer" — the server did not send it, surely or perhaps (modules/web/pushwait.py: it waits for the server); anything
+    else — the push module's usual handling."""
     try:
         pk = device_key(state_dir, meta.get("device"))
     except (OSError, ValueError) as e:   # not a 410: the token stays, the push module tries again as on a lost answer
         return 0, f"connect.json: {type(e).__name__}"
     if not pk:
         return 410, "device"
-    from modules.connect.link import hub_name
-    data = plain(hub, alert if kind == "alert" else None, now, hub_name(state_dir), meta.get("push_id"))
+    from modules.connect import link
+    data = plain(hub, alert if kind == "alert" else None, now, link.hub_name(state_dir), meta.get("push_id"))
     h = seal(state_dir, pk, data, meta["device"])
-    status, answer = post(state_dir, envelope(meta, kind, hub.get("key"), h, now), dial)
+    try:
+        status, answer = post(state_dir, envelope(meta, kind, hub.get("key"), h, now), dial)
+    except (OSError, http.client.HTTPException) as e:
+        return 0, "unsent" if isinstance(e, getattr(link, "NotSent", ())) else "no answer"
     code = (answer or {}).get("code") if isinstance(answer, dict) else None
+    if status >= 500 and not theirs(answer):
+        return 0, "no answer" if code == "network" or status == 504 else "unsent"
     if code == "unregistered":
         return 410, code
     return status, code or ""

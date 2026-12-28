@@ -179,9 +179,17 @@ class Dial:
         return _post(http.client.HTTPSConnection(self.host, self.port, timeout=15, context=self.ctx), key, path, body)
 
 
+class NotSent(ConnectionError):
+    """no connection to the server: nothing of the request left the hub (any other error — it may have been taken)"""
+
+
 def _post(c, key, path, body):
     """a signed POST of the hub to the server: (status, the JSON answer or {})"""
     try:
+        try:
+            c.connect()
+        except OSError as e:
+            raise NotSent(f"{type(e).__name__}: {e}") from e
         c.request("POST", path, body, {"Content-Type": "application/json", **sign_headers(key, "POST", path, body)})
         r = c.getresponse()
         data = r.read()

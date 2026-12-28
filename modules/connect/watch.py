@@ -21,31 +21,46 @@ LOOK = 5.0
 DOWN_FOR = 180
 BACK_FOR = 600
 PUSHES = 2
+SETTLED = 35         # the server spoke again: the pushes it left count against it for this long yet — the waiting one goes at
+#                      once (modules/web/pushwait.py) and says how it is, within its two waits of 15 s
 NOTICE = "connect-down"
 
 _lock = threading.Lock()
-_lost = {}          # state dir → pushes in a row that did not go, by the server in use then: (shard, count, whether
-#                     the server itself said it cannot send)
-_back = {}          # (state dir, shard) → how many times the server came back on line (answered)
+_lost = {}          # state dir → pushes in a row that did not go, by the server in use then: (shard, count)
+_said = {}          # state dir → the shard of a server that itself said it cannot send (until a push goes)
+_spoke = {}         # (state dir, shard) → when it spoke again, no push has failed since (answered)
+_back = {}          # (state dir, shard) → how many times it came back on line
 
 
-def pushed(state_dir, shard, ok, said=False):
-    """a push went (the server took it, or refused it on its merits) or did not (the network, a 5xx); `said` — the server
-    answered, with its own word that it cannot send"""
+def pushed(state_dir, shard, ok):
+    """a push went (the server took it, or refused it on its merits) or did not (the network, a 5xx)"""
     with _lock:
         was = _lost.get(state_dir)
-        n, told = was[1:] if was and was[0] == shard else (0, False)
-        _lost[state_dir] = (shard, 0, False) if ok else (shard, n + 1, told or said)
+        _lost[state_dir] = (shard, 0 if ok else (was[1] if was and was[0] == shard else 0) + 1)
+        _spoke.pop((state_dir, shard), None)
+        if ok:
+            _said.pop(state_dir, None)
+
+
+def refused(state_dir, shard):
+    """the push that did not go had the server's own word: it cannot send (no way to Apple or Google, no key)"""
+    with _lock:
+        _said[state_dir] = shard
 
 
 def answered(state_dir, shard):
-    """The server's word on the control connection: a new one stands, or it spoke after a silence. The pushes it had left
-    without an answer say nothing of it any more"""
+    """the server's word on the control connection: a new one stands, or it spoke after a silence"""
     with _lock:
         _back[state_dir, shard] = _back.get((state_dir, shard), 0) + 1
-        was = _lost.get(state_dir)
-        if was and was[0] == shard and not was[2]:
-            _lost[state_dir] = (shard, 0, False)
+        _spoke[state_dir, shard] = time.monotonic()
+
+
+def spoke(state_dir, shard):
+    """how long ago the server spoke again after the pushes it left without an answer; None — it did not, or a push failed
+    since, or it says itself that it cannot send"""
+    with _lock:
+        at = _spoke.get((state_dir, shard))
+        return None if at is None or _said.get(state_dir) == shard else time.monotonic() - at
 
 
 def way(state_dir):
@@ -126,10 +141,11 @@ class Watch:
         if s.get("temp"):
             return self.back(s, held, now)
         cur = servers.current(s)["shard"]
-        fails = lost(self.link.state_dir, cur)
-        if held[cur][0] and not fails:
+        fails, ago = lost(self.link.state_dir, cur), spoke(self.link.state_dir, cur)
+        if held[cur][0] and (not fails or ago is not None and ago >= SETTLED):
+            self.forgive(cur)
             return self.fine(s)
-        to = None if s.get("down") else self.instead(s, cur, held, fails)
+        to = None if s.get("down") else self.instead(s, cur, held, fails if ago is None else 0)
         if to is not None:
             self.tell(cur, to, now)
 

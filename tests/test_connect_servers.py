@@ -288,24 +288,56 @@ class TestWatch(Conf):
             self.watch.pushed(self.state, "e1", False)
         self.after(5)
         self.assertEqual(self.kinds(), [("owner.notify", "connect-down")])
-        self.watch.answered(self.state, "s1")                 # the other server's word says nothing of this one
-        self.after(5)
-        self.assertEqual(len(self.said), 1)
-        self.watch.answered(self.state, "e1")
-        self.after(5)
+        with mock.patch.object(self.watch, "SETTLED", 0):
+            self.watch.answered(self.state, "s1")             # the other server's word says nothing of this one
+            self.after(5)
+            self.assertEqual(len(self.said), 1)
+            self.watch.answered(self.state, "e1")
+            self.after(5)
         self.assertEqual(self.kinds()[-1], ("owner.notify_resolved", "connect-down"))
         self.servers.use(self.state, "e1")                    # chosen again: it answers, there is nothing to offer
         self.after(3600)
         self.assertEqual(len(self.said), 2)
+
+    def test_chosen_again_right_as_it_came_back_it_is_not_offered(self):
+        self.put(use="e1")
+        self.w.look()
+        for _ in range(2):
+            self.watch.pushed(self.state, "e1", False)
+        self.after(5)
+        self.watch.answered(self.state, "e1")
+        self.servers.use(self.state, "e1")
+        self.after(30)
+        self.assertEqual(self.kinds(), [("owner.notify", "connect-down")])
+
+    def test_declined_it_is_not_offered_again_while_pushes_fail_and_the_connection_blinks(self):
+        """its entrance takes the control connection and not the pushes"""
+        self.put(use="e1")
+        self.w.look()
+        for _ in range(2):
+            self.watch.pushed(self.state, "e1", False)
+        self.after(5)
+        self.watch.answer(self.state, False)
+        for _ in range(5):
+            self.on(s1=True, e1=False)
+            self.after(5)
+            self.on(s1=True, e1=True)
+            self.watch.answered(self.state, "e1")
+            self.after(20)
+            self.watch.pushed(self.state, "e1", False)        # the waiting one went at once, and did not
+            self.after(300)
+        self.assertEqual(len(self.said), 1)
 
     def test_a_server_that_answers_and_cannot_send_is_still_said(self):
         """its own word that it has no way to Apple or Google (or no key): a control connection does not make it better"""
         self.put(use="e1")
         self.w.look()
         for _ in range(2):
-            self.watch.pushed(self.state, "e1", False, said=True)
-        self.watch.answered(self.state, "e1")
-        self.after(5)
+            self.watch.pushed(self.state, "e1", False)
+            self.watch.refused(self.state, "e1")
+        with mock.patch.object(self.watch, "SETTLED", 0):
+            self.watch.answered(self.state, "e1")
+            self.after(5)
         self.assertEqual(self.kinds(), [("owner.notify", "connect-down")])
         self.watch.pushed(self.state, "e1", True)
         self.after(5)
@@ -452,7 +484,7 @@ class TestTwoServers(TestLink):
         self.addCleanup(watch._lost.pop, self.state, None)
         for _ in range(2):
             watch.pushed(self.state, shard, False)
-        return lambda: watch.lost(self.state, shard) == 2
+        return lambda: watch.spoke(self.state, shard) is None
 
     def test_a_server_come_back_is_said_to_the_watch(self):
         for shard, srv, loop in (("e1", self.other, self.loop2), ("s1", self.srv, self.loop)):

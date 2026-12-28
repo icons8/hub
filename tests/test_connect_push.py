@@ -10,8 +10,10 @@
 import tests  # noqa: F401 — keeps the machine's settings out
 import asyncio
 import base64
+import http.client
 import json
 import os
+import socket
 import tempfile
 import threading
 import time
@@ -201,90 +203,122 @@ class Module(unittest.TestCase):
         self.snap = snap("r1")
         self.step(T0 + 3)
 
+    def back(self):
+        """the server speaks on the control connection again"""
+        from modules.connect import watch
+        for kept in (watch._lost, watch._spoke, watch._back):
+            self.addCleanup(kept.clear)
+        watch.answered(self.state, "s1")
+
+    def flushed(self, since, until, every=1):
+        for at in range(since, until, every):
+            self.p.flush(T0 + at)
+        return len(self.sent)
+
     def test_a_push_is_tried_until_the_server_takes_it(self):
         """the server was out for longer than the three retries last (333 s): the push still goes, not the reminder of half
         an hour later"""
-        self.failing([(0, "timed out")] * 6)
-        now = T0 + 3
-        while now < T0 + 1300:
-            now += 1
-            self.p.flush(now)
-        self.assertEqual(len(self.sent), 7)              # 0, 3, 33, 333 s, then every 300: 633, 933, 1233
+        self.failing([(0, "unsent")] * 6)
+        self.assertEqual(self.flushed(4, 1300), 7)       # 0, 3, 33, 333 s, then every 300: 633, 933, 1233
         self.assertEqual(self.p.queue, [])
 
     def test_apple_s_and_google_s_refusal_is_tried_three_times(self):
-        """their word on this push, not the server's silence: asked again for ever, it would only spend the limits"""
-        self.failing([(502, "fcm")] * 50)
-        now = T0 + 3
-        while now < T0 + 4000:
-            now += 10
-            self.p.flush(now)
-        self.assertEqual(len(self.sent), 4)
+        """their word on this push, not the server's silence: asked again for ever, it would only spend the limits. The
+        tries an outage took before are not counted among the three"""
+        self.failing([(0, "unsent")] * 5 + [(502, "fcm")] * 50)
+        self.assertEqual(self.flushed(4, 6000, 3), 5 + 4)
+
+    def test_an_outage_costs_one_try_an_interval_whatever_waits(self):
+        """a try counts against the phone's sixty an hour on the server, and one to a dead address takes the sending thread
+        for fifteen seconds"""
+        self.failing([(0, "unsent")] * 14)
+        self.p.config = lambda: CFG
+        self.p.register("ab" * 32)                       # one more phone, the direct way
+        self.snap = snap("r1", "r2", "r3")
+        self.step(T0 + 4)
+        self.assertEqual(len(self.apns), 2)              # it waits for nothing (two new reasons)
+        self.assertEqual(self.flushed(5, 3400, 5), 14)
+        self.assertEqual(len(self.p.queue), 3)
+        self.flushed(3400, 3700, 5)
+        self.assertEqual((len(self.sent), self.p.queue), (17, []))   # one went, and let the others go
 
     def test_a_push_closed_or_a_day_old_is_not_tried_any_more(self):
-        self.failing([(0, "timed out")] * 500)
+        self.failing([(0, "unsent")] * 500)
         for at in (6, 36, 336, 24 * 3600 + 60):
             self.p.flush(T0 + at)
         self.assertEqual((len(self.sent), self.p.queue), (5, []))   # a banner is kept for a day
         self.snap = snap("r1", "r2")
-        self.step(T0 + 24 * 3600 + 63)
+        self.step(T0 + 25 * 3600)
         self.assertEqual((len(self.sent), len(self.p.queue)), (6, 1))
         self.snap = snap("r1")                           # answered on the page
         for i in range(1, 4):
-            self.step(T0 + 24 * 3600 + 63 + 400 * i)
+            self.step(T0 + 25 * 3600 + 400 * i)
         self.assertEqual((len(self.sent), self.p.queue), (6, []))
 
     def test_it_goes_at_once_when_the_server_is_back(self):
-        from modules.connect import watch
-        self.addCleanup(watch._lost.pop, self.state, None)
-        self.failing([(0, "timed out")] * 3)
-        self.p.flush(T0 + 6)
-        self.p.flush(T0 + 36)                            # the next one by itself: 300 s later
-        self.assertEqual((len(self.sent), self.p.flush(T0 + 40)), (3, 0))
-        watch.pushed(self.state, "s1", False)
-        watch.answered(self.state, "s1")
-        self.assertEqual(self.p.flush(T0 + 41), 1)
+        self.failing([(0, "unsent")] * 3)
+        self.assertEqual(self.flushed(4, 60), 3)         # the next one by itself: at 336 s
+        self.back()
+        self.assertEqual(self.p.flush(T0 + 60), 1)
+
+    def test_a_connection_made_anew_every_other_second_does_not_hurry_it(self):
+        self.failing([(0, "unsent")] * 500)
+        for at in range(4, 604, 2):
+            self.back()
+            self.p.flush(T0 + at)
+        self.assertLess(len(self.sent), 12)
 
     def test_it_goes_at_once_by_the_server_switched_to(self):
         s = self.keys.read(self.state)
         s["also"] = [{"url": "https://e1.connect.example.test", "shard": "e1", "s": "e1.connect.example.test", "place": "EU"}]
         s["use"] = "e1"
         self.keys.write(self.state, s)
-        self.failing([(0, "timed out")] * 3)
-        self.p.flush(T0 + 6)
-        self.p.flush(T0 + 36)
-        self.assertEqual(self.p.flush(T0 + 40), 0)
+        self.failing([(0, "unsent")] * 3)
+        self.assertEqual(self.flushed(4, 60), 3)
         s["temp"] = "s1"                                 # the owner pressed "Switch"
         self.keys.write(self.state, s)
-        self.assertEqual(self.p.flush(T0 + 41), 1)
+        self.assertEqual(self.p.flush(T0 + 60), 1)
 
-    def test_a_pause_of_an_hour_is_not_cut_short(self):
-        from modules.connect import watch
-        self.addCleanup(watch._lost.pop, self.state, None)
-        self.failing([(429, "rate")])
-        watch.pushed(self.state, "s1", False)
-        watch.answered(self.state, "s1")
-        self.p.flush(T0 + 60)
-        self.assertEqual(len(self.sent), 1)
+    def test_a_push_that_may_have_gone_is_asked_four_times_and_then_when_the_server_is_back(self):
+        """a frozen server takes what it was sent once it thaws: a banner every five minutes of the outage"""
+        self.failing([(0, "no answer")] * 5)
+        self.assertEqual(self.flushed(4, 4000, 3), 4)
+        self.back()
+        self.flushed(4000, 8000, 3)
+        self.assertEqual(len(self.sent), 5)
+        self.back()
+        self.assertEqual(self.p.flush(T0 + 8000), 1)
+
+    def test_a_late_push_comes_at_the_hours_of_a_reminder(self):
+        """asked in the evening, the server back in the night: the phone rings in the morning; the urgent at once"""
+        morning = T0 + 9 * 3600
+        self.p.awake = lambda at: max(at, morning)
+        self.failing([(0, "unsent")] * 4)
+        self.assertEqual(len(self.sent), 1)              # new: at any hour, as every push
+        self.flushed(4, 500)
+        self.assertEqual(len(self.sent), 4)
+        self.back()
+        self.p.flush(T0 + 3 * 3600)
+        self.assertEqual((len(self.sent), [j["at"] for j in self.p.queue]), (4, [morning]))
+        self.p.queue[0]["alert"]["urgent"] = True
+        self.p.queue[0]["at"] = T0
+        self.assertEqual(self.p.flush(T0 + 3 * 3600 + 1), 1)
 
     def test_a_push_left_before_the_phone_was_paused_waits_the_pause_too(self):
-        from modules.connect import watch
-        self.addCleanup(watch._lost.pop, self.state, None)
-        self.failing([(0, "timed out")])
+        self.failing([(0, "unsent"), (429, "rate"), (429, "rate")])
         self.snap = snap("r1", "r2")
-        self.p.connect_sender = lambda st, meta, hub, kind, alert: self.sent.append(meta) or (429, "rate")
-        self.step(T0 + 4)
-        watch.answered(self.state, "s1")
-        ended = threading.Thread(target=self.p.flush, args=(T0 + 5,), daemon=True)
+        self.step(T0 + 7)
+        self.back()
+        ended = threading.Thread(target=self.p.flush, args=(T0 + 30,), daemon=True)
         ended.start()
         ended.join(10)
         self.assertFalse(ended.is_alive(), "it goes round the queue for ever")
-        self.assertEqual(len(self.sent), 2)
+        self.assertEqual((len(self.sent), len(self.p.queue)), (2, 2))
 
     def test_the_tries_of_one_push_are_one_to_an_android(self):
         """the answer was lost, the push was not: the phone drops the second by its id. An iPhone would take the banner on
         its screen away for a dropped one (the same collapse id), so there each try is a push of its own"""
-        self.failing([(0, "timed out")])
+        self.failing([(0, "no answer")])
         self.p.flush(T0 + 6)
         ids = [m.get("push_id") for m in self.sent]
         self.assertRegex(ids[0], r"^[0-9a-f]{32}$")
@@ -292,18 +326,48 @@ class Module(unittest.TestCase):
         self.snap = snap("r1", "r2")
         self.step(T0 + 9)
         self.assertNotEqual(self.sent[-1]["push_id"], ids[0])
-        data = self.push_module().plain({"v": 1, "hub": "x", "rev": 1, "closed": []}, now=T0, pid=ids[0])
-        self.assertEqual(data["id"], ids[0])
+        from modules.connect import push
+        self.assertEqual(push.plain({"v": 1, "hub": "x", "rev": 1, "closed": []}, now=T0, pid=ids[0])["id"], ids[0])
 
     def test_each_try_is_a_push_of_its_own_to_an_iphone(self):
-        self.failing([(0, "timed out")], platform="apns")
+        self.failing([(0, "no answer")], platform="apns")
         self.p.flush(T0 + 6)
         self.assertEqual([m.get("push_id") for m in self.sent], [None, None])
 
-    @staticmethod
-    def push_module():
-        from modules.connect import push
-        return push
+    @unittest.skipIf(hpke is None, "no cryptography library with HPKE")
+    def test_what_the_server_did_not_send_and_what_is_apple_s_word(self):
+        from modules.connect import link, push
+        phone = x25519.X25519PrivateKey.generate().public_key()
+        s = self.keys.read(self.state)
+        s["devices"]["d" * 26]["push_key"] = b64e(phone.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
+        self.keys.write(self.state, s)
+        self.keys.ensure(self.state, "s1.example.test")
+
+        class Dial:
+            shard = "s1"
+
+            def __init__(self, answer):
+                self.answer = answer
+
+            def post(self, *a):
+                if isinstance(self.answer, Exception):
+                    raise self.answer
+                return self.answer
+        for answer, want in ((link.NotSent("refused"), (0, "unsent")), (TimeoutError("timed out"), (0, "no answer")),
+                             (http.client.RemoteDisconnected("closed"), (0, "no answer")), ((503, {}), (0, "unsent")),
+                             ((504, {}), (0, "no answer")), ((502, {"code": "network"}), (0, "no answer")),
+                             ((503, {"code": "fcm_off"}), (0, "unsent")),
+                             ((502, {"code": "apns_error", "reason": "InvalidProviderToken"}), (0, "unsent")),
+                             ((502, {"code": "fcm"}), (502, "fcm")), ((429, {"code": "rate"}), (429, "rate")),
+                             ((410, {"code": "unregistered"}), (410, "unregistered")), ((200, {"ok": True}), (200, ""))):
+            got = push.send(self.state, {"token": "t", "platform": "fcm", "device": "d" * 26}, {"v": 1, "key": "h1"}, "alert",
+                            {"title": "t", "body": "b"}, dial=Dial(answer))
+            self.assertEqual(got, want, answer)
+        gone = socket.create_server(("127.0.0.1", 0))
+        port = gone.getsockname()[1]
+        gone.close()
+        with self.assertRaises(link.NotSent):
+            link._post(http.client.HTTPConnection("127.0.0.1", port, timeout=5), None, "/", b"")
 
     def test_with_a_key_both_paths(self):
         self.p.config = lambda: CFG

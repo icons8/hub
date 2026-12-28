@@ -210,7 +210,7 @@ class Web:
         self.sent_lock = threading.Lock()
         self.req = threading.local()   # this thread's request: its language (Handler.lang) for response texts (t)
         from modules.web import push
-        self.push = push.Push(state_dir, self.push_source, lambda: self.config(), lang=self.hub_lang)
+        self.push = push.Push(state_dir, self.push_source, lambda: self.config(), lang=self.hub_lang, awake=self.tail.awake_at)
         self.config = lambda: catalog.config_or_last(state_dir)
         from modules.web import modproxy
         self.modproxy = modproxy.Proxy(state_dir, self.mod_records)   # module endpoints /api/mod/<name>/… (Module API)
