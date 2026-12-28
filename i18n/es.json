@@ -6396,6 +6396,7 @@
  "web.dive.why_no_codex": "El control por voz necesita Codex y no está instalado",
  "web.dive.why_no_ears": "Esta versión no tiene control por voz",
  "web.dive.why_no_login": "El control por voz requiere un inicio de sesión de ChatGPT en Codex",
+ "web.dive.why_no_voice": "El control por voz usa el dictado del hub: actívelo en Ajustes → Módulos → Voz",
  "web.dive.why_no_wall": "El control por voz requiere un hub en Linux con bubblewrap: aquí no se puede aislar Codex del resto del equipo",
  "web.dive.why_old": "El control por voz funcionará tras el reinicio del servidor de la página del hub",
  "web.dive.why_other_tab": "La voz está activada en otra pestaña",

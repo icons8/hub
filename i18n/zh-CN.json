@@ -6295,6 +6295,7 @@
  "web.dive.why_no_codex": "语音控制需要 Codex，但尚未安装",
  "web.dive.why_no_ears": "此版本不支持语音控制",
  "web.dive.why_no_login": "语音控制需要在 Codex 中登录 ChatGPT",
+ "web.dive.why_no_voice": "语音控制使用 Hub 的听写功能：请在 设置 → 模块 → 语音 中开启",
  "web.dive.why_no_wall": "语音控制需要运行在装有 bubblewrap 的 Linux 上的 Hub：在这里无法将 Codex 与本机其他部分隔离",
  "web.dive.why_old": "Hub 页面服务器重启后，语音控制即可使用",
  "web.dive.why_other_tab": "语音已在另一个标签页中开启",

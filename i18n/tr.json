@@ -6355,6 +6355,7 @@
  "web.dive.why_no_codex": "Sesli kontrol için Codex gerekli, ancak yüklü değil",
  "web.dive.why_no_ears": "Bu sürümde sesli kontrol yok",
  "web.dive.why_no_login": "Sesle kontrol için Codex'te ChatGPT girişi gerekir",
+ "web.dive.why_no_voice": "Sesli kontrol, hub'ın dikte özelliğiyle dinler: Ayarlar → Modüller → Ses bölümünden açın",
  "web.dive.why_no_wall": "Sesle kontrol için bubblewrap yüklü Linux'ta çalışan bir hub gerekir: burada Codex makinenin geri kalanından yalıtılamıyor",
  "web.dive.why_old": "Sesli kontrol, hub'ın sayfa sunucusu yeniden başlatıldıktan sonra çalışacak",
  "web.dive.why_other_tab": "Ses başka bir sekmede açık",

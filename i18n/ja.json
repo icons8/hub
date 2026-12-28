@@ -6295,6 +6295,7 @@
  "web.dive.why_no_codex": "音声操作には Codex が必要ですが、インストールされていません",
  "web.dive.why_no_ears": "このビルドには音声操作がありません",
  "web.dive.why_no_login": "音声操作には Codex での ChatGPT サインインが必要です",
+ "web.dive.why_no_voice": "音声操作はハブの音声入力を使います。「設定 → モジュール → 音声」でオンにしてください",
  "web.dive.why_no_wall": "音声操作には bubblewrap を備えた Linux 上のハブが必要です。この環境では Codex をマシンの他の部分から隔離できません",
  "web.dive.why_old": "ハブのページサーバーの再起動後に音声操作が使えるようになります",
  "web.dive.why_other_tab": "音声は別のタブでオンになっています",
