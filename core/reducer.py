@@ -2764,6 +2764,7 @@ def _model_set(st, ev, data, actions, name, kind, ts, sess, current):
                                                "the engine of a session is changed by the owner and the hub; a model of "
                                                "your own engine you can set yourself"), ENGINE_FOR))
             data = word = named()
+        level = data.get("level")   # without the one he did not name
         if model == "default":   # the default model of the hub's main engine (a Codex session next to claude: back on it)
             sess.pop("model", None)
             sess["engine"] = main
@@ -5938,8 +5939,8 @@ def _delegated_words_answer_form(st, ev, d, actions):
         coretext.prepend(msg, coretext.join(YOUR_ANSWER_HEAD.format(id=ask["id"], question=owner.question_head(ask)),
                                             ".\n"))
         return
-    if owner.open_asks(sess, ev["ts"]):
-        return   # the question was asked after his words: the task goes its own way
+    if any((owner.open_asks(sess, ev["ts"]), src.get("spoken"))):
+        return   # the question was asked after his words, or they were dictated and name no card: the task goes its own way
     _owner_answers_form(st, ev, sess, msg, actions, text=d["words"], after=src["created"])
     if msg.get("answered_form"):
         sess["delegation"] = sess["last_task"] = d["id"]

@@ -619,8 +619,9 @@ paths. A new core endpoint will not break a module, and a module cannot replace 
   recipient (as the core understood it; a rename carries over), `ts` is when, `answers` is the card `qN` the core counted
   this as an answer to, and `form` is the `request_id` of the form you answered (or `null`). As in the core: "Deny" on a
   card is your message but its `answers` is `null`; closing a card with × is a core note to the session and is not listed
-  here. A message said by voice is your word like a typed one and carries `voice: true` (API 1.54): when the module gives a
-  right by it (new code, a permission that stays), ask for a press. No text. In Python use `hubmod.owner_message("mN")` → a record or `None` (not yet recorded or already removed).
+  here. A message said by voice is your word like a typed one and carries `voice: true` (API 1.54); in Python it comes only
+  to a module that asks for it, `hubmod.owner_message("mN", voice=True)`: a right (new code, a permission that stays) is given
+  by a press, not by such a message. No text. In Python use `hubmod.owner_message("mN")` → a record or `None` (not yet recorded or already removed).
 - Without the right the part is absent from the file and `hubmod` raises `PermissionError`. If there is no slice file
   (hubd has not written it yet, or the write failed and the next tick writes again): `sessions()` reads the whole hub state
   as in 2.4, while `accounts()` and `owner_message()` return `None` ("I don't know", ask later) and do not read the whole

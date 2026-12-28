@@ -129,7 +129,7 @@ COMMON = {"none", "minimal", "low", "medium", "high", "max"}
 ENDINGS = ("", "a", "e", "i", "o", "u", "y", "om", "oi", "ei", "ov", "ami", "ah")
 # how the owner's language says a name, in Latin letters, where that is not the name itself (opus, astra, haiku are)
 SOUNDS = {"fable": ("feibl", "feibel", "faibl", "faibel", "fabl"), "sonnet": ("sonet",), "luna": ("lune", "lunu", "luny", "lunoi")}
-LEVEL_SOUNDS = {"high": ("vysok", "hai"), "medium": ("sredn",), "low": ("nizk", "lou")}   # its level words: how they begin, a short one - whole
+LEVEL_SOUNDS = {"high": ("vysok", "hai"), "medium": ("sredn",), "low": ("nizk", "lou"), "minimal": ("minimal",)}   # its level words: how they begin, a short one - whole
 NEAR = 2   # the level within this many words after the model's name (opus max, opus with max), or right before it
 
 
@@ -209,12 +209,24 @@ def unnamed(text, model=None, effort=None, heard=False):
     "effort". `hub task run … --model M --effort E --for mN` from a session (owner 08.12: raise it at once on the model
     he named): his message must name what the session typed, so the pair is his choice, not the session's. heard — names by
     their sound too (a core that says so, core/spoken.py WORD: an earlier one refused them, and its journal folds so)."""
-    words = _words(text)
+    words = _heard(text) if heard else _words(text)
     at = _model_at(words, model, heard) if model else []
     out = ["model"] if model and not at else []
     if effort and not _level_named(words, effort, at, heard):
         out.append("effort")
     return out
+
+
+def level_said(text, model=None):
+    """The words name some level, whichever: then a session's other one is a mistake to correct, not a level he left open."""
+    words = _heard(text)
+    at = _model_at(words, model, True) if model else []
+    return any(_level_named(words, level, at, True) for level in LEVELS)
+
+
+def _heard(text):
+    """_words of what was said: x high, extra high is one word, whichever way it was written down."""
+    return _words(re.sub(r"\b(?:x|ix|ex|extra)[\s-]?(?:high|hai)\b", "xhigh", _flat(text)))
 
 
 def _reread(state_dir, ids):

@@ -246,8 +246,9 @@ def owner_index(st):
     core.pruned): ({mN: {to, ts, answers, form}}, {session: {id, ts} of the last one to it}). to - the addressee as the core
     understood it (session; the core carries a rename over); answers - the card qN the core counted it as an answer to; form
     - the request_id of the form he answered. As in the core (tools.card_answer): "Deny" is his message but not an answer; the
-    core's note about closing a card with the x is not his message. What he said by voice is his word too, with `voice`: a
-    module that gives a right by this list asks for a press then (core/spoken.py RIGHTS). No text."""
+    core's note about closing a card with the x is not his message. What he said by voice is his word too, with `voice`:
+    hubmod.owner_message leaves it out unless the module asks for it, since a module may give a right by a yes of his
+    (core/spoken.py RIGHTS). No text."""
     from core import spoken, tools
     index, last = {}, {}
     for mid, m in (st.get("messages") or {}).items():

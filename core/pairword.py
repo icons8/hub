@@ -5,7 +5,7 @@ By a core that says so (core/spoken.py WORD) the words name a model by its sound
 level the session typed and he did not say is not taken and not refused — the usual one stays."""
 from core import coretext, i18n, modelrule, spoken
 from core.coretext import T
-from core.tools import Rejected
+from core.tools import Rejected, card_answer
 
 PAIR_FOR = T("core.reducer.pair_for",
              "an explicit --model/--effort is the owner's choice: add --for mN — his message to you that names this "
@@ -31,8 +31,9 @@ def named(st, data, word, level="effort"):
         raise Rejected(PAIR_FOR)
     msg = st["messages"].get(word.get("message") or "") or {}
     heard = bool(st.get(spoken.WORD))
-    missing = modelrule.unnamed(msg.get("text") or word.get("text") or "", model, effort, heard=heard)
-    if missing == ["effort"] and heard:
+    text = msg.get("text") or word.get("text") or ""
+    missing = modelrule.unnamed(text, model, effort, heard=heard)
+    if heard and _left_open(text, model, effort):
         return _usual(data, level)
     if missing:
         raise _refused(data.get("for"), missing[:1] if heard else missing, model, effort)
@@ -44,8 +45,16 @@ def _refused(ref, missing, model, effort):
     return Rejected(PAIR_UNNAMED.format(ref=ref, what=coretext.join(*what[:1], *(p for w in what[1:] for p in (", ", w)))))
 
 
+def _left_open(text, model, effort):
+    """The words name the model and no level at all: another level than the typed one is a mistake to correct."""
+    return modelrule.unnamed(text, model, effort, heard=True) == ["effort"] and not modelrule.level_said(text, model)
+
+
 def _usual(data, level):
-    """Without the level typed: the kind's own (data["usual"], pair), else none - a session stays on the one it has."""
+    """Without the level typed: the kind's own (data["usual"], pair), else none - a session stays on the one it has. For
+    a session `default` is the usual one itself (reducer._effort_to), a run knows no such level."""
+    if data[level] == "default" and level == "level":
+        return data
     data = {k: v for k, v in data.items() if k != level}
     return {**data, level: data["usual"]} if data.get("usual") else data
 
@@ -65,14 +74,17 @@ def _typed(data, level):
     return tuple(data.get(k) if k in typed else None for k in ("model", "effort"))
 
 
-def put(send, current, kind, name, data):
-    """`hub task run`, `hub session model`: the event goes as any (send — bin/hub put, returns its number); a level typed with
-    --for that the owner did not name was not taken — said at once, or the session would tell him of a level that is not set."""
+def put(send, current, refused, kind, name, data):
+    """`hub task run`, `hub session model`: the event goes as any (send — bin/hub put, returns its number; refused —
+    the numbers the core refused); a level typed with --for that the owner did not name was not taken — said at once, or the
+    session would tell him of a level that is not set."""
     seq = send(kind, name, data)
     level = _typed(data, "level" if kind == "session.model_set" else "effort")[1]
-    if seq and level and data.get("for"):
+    if seq and seq not in refused and level not in (None, "default") and data.get("for"):
         st = current()
         now = (st.get("runs") or {}).get(name) or st["sessions"].get(name) or {}
-        if now.get("model") == data.get("model") and now.get("effort") != level:
+        text = (st["messages"].get(data["for"]) or card_answer(st, data["for"]) or {}).get("text") or ""
+        # not taken, and by his words: the hub's pair needs no word, a budget lowers a level on its own (core/budget.py)
+        if now.get("effort") != level and _left_open(text, data.get("model") if data.get("model") != "default" else None, level):
             print(i18n.t("cli.session.level_usual", ref=data["for"], level=level, name=name))
     return seq

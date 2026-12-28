@@ -4,7 +4,7 @@
 earlier page, the core takes it so too; "draft": a person pressed Send. client_id is a must: one number is one message, and GET /api/send/receipt tells by it whether the message got there. A refusal of the core is
 409 {receipt: "refused", code: "spoken_route", error}: nothing was sent, the draft stays in the field.
 """
-from core import spoken
+from core import forms, spoken
 
 
 def _known(web):
@@ -15,6 +15,27 @@ def _known(web):
 
 def features(web):
     return [f for f, mark in ((spoken.FEATURE, spoken.MARK), (spoken.FULL, spoken.WORD)) if web.tail.reader.state.get(mark)]
+
+
+def refused(web, body):
+    """An answer of the page (a card, a permission, a tool) with the mark of the voice: why it is not taken, or None. A client
+    that writes the mark otherwise, or a core that would take the answer for a press, gets none in."""
+    if body.get("spoken") is None:
+        return None
+    if not spoken.aloud(body):
+        return 400, web.t("web.srv.spoken_bad")
+    return None if spoken.FULL in features(web) else (409, {"error": web.t("web.srv.spoken_old"), "code": spoken.CODE})
+
+
+def answer(web, path, body, name, sess):
+    """POST /api/answer, /api/permission, /api/question/dismiss: by a press or by voice."""
+    return refused(web, body) or web.answer(path, body, name, sess)
+
+
+def why(web, reason):
+    """The core's refusal of an answer: with the code when it waits for a press."""
+    said = web.said(reason)
+    return {"error": said, "code": spoken.CODE} if forms.code_of(reason) == spoken.CODE else said
 
 
 def send(web, name, body, data):

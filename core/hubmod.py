@@ -451,13 +451,15 @@ def accounts():
     return got if isinstance(got, dict) else None
 
 
-def owner_message(mid):
+def owner_message(mid, voice=False):
     """An owner message mN: {to — to whom (as the core understood), ts, answers — the card qN it was counted as an answer to, or None,
     form — the request_id of the form it answered, or None} — for a module with the messages capability (2.6); without the text. No such message
-    (not recorded yet, already removed, not from the owner) or no slice — None. No capability — PermissionError."""
+    (not recorded yet, already removed, not from the owner) or no slice — None. No capability — PermissionError.
+    voice (API 1.54) — one said by voice too, its record has `voice: True`: a right (new code, a permission that stays) is
+    not given by it, so without the argument it is None, as for a module that knows nothing of it."""
     got = _view("owner_messages", "messages")
     rec = got.get(mid) if isinstance(got, dict) and isinstance(mid, str) else None
-    return dict(rec) if isinstance(rec, dict) else None
+    return dict(rec) if isinstance(rec, dict) and (voice or not rec.get("voice")) else None
 
 
 def _view(key, right):

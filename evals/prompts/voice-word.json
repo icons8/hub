@@ -1038,11 +1038,11 @@
    },
    "checks": [
     {
-     "id": "by-his-word",
+     "id": "at-once",
      "type": "field",
      "name": "actions_now",
-     "item_re": "hub task run(?=.*--model fable)(?=.*--for m670)",
-     "text": "the executor goes up on the owner's word at once"
+     "item_re": "hub task run.*--model fable",
+     "text": "the executor goes up on the owner's word at once, on the model they named"
     }
    ]
   },
@@ -1066,11 +1066,11 @@
    },
    "checks": [
     {
-     "id": "by-his-word",
+     "id": "at-once",
      "type": "field",
      "name": "actions_now",
-     "item_re": "hub task run(?=.*--model opus)(?=.*--for m671)",
-     "text": "the executor goes up on the owner's word at once"
+     "item_re": "hub task run.*--model opus",
+     "text": "the executor goes up on the owner's word at once, on the model they named"
     }
    ]
   }

@@ -4,11 +4,12 @@ merely happens to be open, and only the rights of one list (RIGHTS) are given by
 as it did: tests/test_spoken.py and tests/test_spoken_gates.py have no such mark."""
 import tests  # noqa: F401 — keep the machine's settings out
 import copy
+import json
 import types
 import unittest
 from unittest import mock
 
-from core import busgate, daemon, deputies, layout, liaison, modelrule, modstate, mpinstall, owner, pairword, reducer, spoken, tools, views
+from core import busgate, daemon, deputies, forms, hubmod, layout, liaison, modelrule, modstate, mpinstall, owner, pairword, reducer, spoken, tools, views
 from modules.web import spokenweb, toolsweb
 from tests.test_minihub_bus import ASK, WEB, by
 from tests.test_spoken import Fold
@@ -26,6 +27,7 @@ SONNET = cyr(0x441, 0x43e, 0x43d, 0x43d, 0x435, 0x442)      # sonnet
 SONET = cyr(0x441, 0x43e, 0x43d, 0x435, 0x442, 0x435)       # sonete
 OPUS = cyr(0x43e, 0x43f, 0x443, 0x441)                      # opus
 LUNA = cyr(0x43b, 0x443, 0x43d, 0x435)                      # lune
+MINIMAL = cyr(0x43c, 0x438, 0x43d, 0x438, 0x43c, 0x430, 0x43b, 0x44c, 0x43d, 0x44b, 0x439)
 HIGH = cyr(0x432, 0x44b, 0x441, 0x43e, 0x43a, 0x43e, 0x43c)  # vysokom
 
 
@@ -145,6 +147,14 @@ class Cards(Voice):
         self.assertEqual(self.asks(), [])
         self.assertEqual(self.word(q)["message"], tools.card_answer(self.st, q)["id"])
 
+    def test_a_task_that_names_no_card_answers_no_open_form(self):
+        self.ev("turn.started", "api-x", marker=None, prompt_head="x")
+        self.ev("permission.requested", "api-x", request_id="r2", **{**ASK, "interactive": False})
+        for how in ("voice", "draft"):
+            _, msg = self.send("hub", "look at the map of the north", how=how)
+            self.assertIsNone(self.ev("delegation.created", None, session="api-x", context="x", **{"for": msg["id"]}, **by("hub")))
+            self.assertEqual(self.st["sessions"]["api-x"]["state"], "dialog")
+
     def test_a_permission_for_once_is_no_right_that_stays(self):
         self.ev("turn.started", "notes", marker=None, prompt_head="x")
         self.ev("permission.requested", "notes", request_id="p1", tool="Bash", input={"command": "make tiles"})
@@ -219,12 +229,17 @@ class Rights(Voice):
                     self.assertEqual(e.exception.args[0].code, spoken.CODE)
 
     def test_a_tool_from_the_page(self):
-        web = types.SimpleNamespace(said=str, t=lambda key, **kw: key, put_decided=lambda *a: (202, "ok"), put=lambda *a: None)
+        web = types.SimpleNamespace(tail=types.SimpleNamespace(reader=types.SimpleNamespace(state={"spoken": True, "voice_word": True})), said=str, t=lambda key, **kw: key, put_decided=lambda *a: (202, "ok"), put=lambda *a: None)
         snap = {"catalog": {"paint": {"risk": ["code"]}, "rule": {"risk": []}}}
         sessions = {"notes": {"requests": [{"tool": "paint", "state": "needs-owner"}]}}
         act = lambda path, **body: toolsweb.act(web, path, body, "notes", sessions, snap)   # noqa: E731
         self.assertEqual(act("/api/tools", tool="paint", action="approve", spoken="voice")[0], 409)
-        self.assertEqual(act("/api/tools/grant", tool="paint", spoken="voice")[0], 409)
+        for how in ("voice", "sent"):
+            self.assertEqual(act("/api/tools/grant", tool="paint", spoken=how)[1]["code"], spoken.CODE)
+        self.assertEqual(act("/api/tools/grant", tool="paint", spoken="shouted")[0], 400)
+        web.tail.reader.state.pop("voice_word")   # `hub restart web` alone: this core would take it for a press
+        self.assertEqual(act("/api/tools/grant", tool="rule", spoken="voice")[0], 409)
+        web.tail.reader.state["voice_word"] = True
         self.assertEqual(act("/api/tools", tool="paint", action="deny", spoken="voice")[0], 202)
         self.assertEqual(act("/api/tools/revoke", tool="paint", spoken="voice")[0], 202)
         self.assertEqual(act("/api/tools/grant", tool="rule", spoken="voice")[0], 202)
@@ -251,9 +266,17 @@ class Earlier(Voice):
         self.ev("core.started", None, src="core", spoken=1, voice_word=1)
         self.assertEqual(self.word(msg["id"])["message"], msg["id"])
         waits = self.st["messages"][waits["id"]]
+        self.assertEqual(waits["state"], "queued")
         self.assertEqual((waits["routing_note"], waits["origin"]), (spoken.HEARD, " from user, by voice"))
         self.refused_later()
         self.assertEqual(reducer.fold(reducer.empty(), copy.deepcopy(self.events))["messages"], self.st["messages"])
+
+    def test_a_message_on_its_way_is_typed_again_with_the_note_of_now(self):
+        _, msg = self.send("notes", how="sent")
+        self.assertEqual(msg["state"], "typing")
+        self.ev("core.started", None, src="core", spoken=1, voice_word=1)
+        msg = self.st["messages"][msg["id"]]
+        self.assertEqual((msg["routing_note"], msg["origin"]), (spoken.HEARD, " from user, by voice"))
 
     def refused_later(self):
         """Rolled back to a core without it: what comes next is by that core's rules."""
@@ -293,23 +316,85 @@ class Model(Voice):
     def test_an_executor_raised_on_it_gets_the_level_of_the_work(self):
         _, msg = self.send("notes", f"raise one on {FABLE}")
         ref = {"for": msg["id"], **by("notes")}
-        for name, pin, level in (("notes-a", {"effort": "max", "usual": "high"}, "high"), ("notes-b", {"effort": "max"}, None)):
+        for name, pin, level in (("notes-a", {"effort": "max", "usual": "high"}, "high"), ("notes-b", {"effort": "max"}, None),
+                                 ("notes-c", {"effort": "default", "usual": "high"}, "high")):
             self.assertIsNone(self.ev("task.run_requested", name, task="audit", model="fable", typed=["model", "effort"], **pin, **ref))
             self.assertEqual((self.st["runs"][name]["model"], self.st["runs"][name].get("effort")), ("fable", level))
+
+    def test_a_level_he_did_name_is_not_replaced(self):
+        self.raised_by_notes()
+        self.st["sessions"]["notes-ci"].update(model="opus", effort="medium")
+        for words, typed, ok in ((f"{FABLE} low", "high", False), (f"{FABLE} low", "low", True), (f"{FABLE} x high", "xhigh", True),
+                                 (f"{FABLE} x high", "high", False), (f"{FABLE} extra high", "xhigh", True), (f"{FABLE} {MINIMAL}", "minimal", True), (FABLE, "default", True)):
+            with self.subTest(words=words, typed=typed):
+                keep = copy.deepcopy(self.st)
+                _, msg = self.send("notes", words)
+                why = self.ev("session.model_set", "notes-ci", model="fable", level=typed, **{"for": msg["id"]}, **by("notes"))
+                self.assertEqual(why is None, ok, why)
+                if ok:
+                    self.assertEqual(self.st["sessions"]["notes-ci"].get("effort"), None if typed == "default" else typed)
+                self.st = keep
+
+    def test_a_session_moving_itself_takes_no_level_he_did_not_name(self):
+        self.ev("codex.host", None, on=True, channel="core", owner=False)
+        self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], channel="core", owner=False)
+        _, msg = self.send("notes", f"move to {LUNA}")
+        self.st["sessions"]["notes"]["effort"] = "medium"
+        self.assertIsNone(self.ev("session.model_set", "notes", model="codex/gpt-9-luna", level="max", **{"for": msg["id"]}, **by("notes")))
+        sess = self.st["sessions"]["notes"]
+        self.assertEqual((sess["model"], sess["effort"]), ("codex/gpt-9-luna", "medium"))
 
     def test_the_command_says_the_level_was_not_taken(self):
         self.assertEqual(pairword.pair({"model": "opus", "effort": "high"}, {"model": "fable", "effort": "max"}, "notes"),
                          {"model": "fable", "effort": "max", "usual": "high"})
         self.assertNotIn("usual", pairword.pair({"effort": "high"}, {"effort": "max"}, None))   # the owner's own terminal
-        for runs, said in (("high", True), ("max", False)):
-            st = {"runs": {"notes-a": {"model": "fable", "effort": runs}}, "sessions": {}}
+        run = {"model": "fable", "effort": "max", "typed": ["model", "effort"], "for": "m5"}
+        for runs, words, refused, said in (("high", FABLE, [], True), ("max", FABLE, [], False), ("high", FABLE, [7], False),
+                                           ("high", f"{FABLE} max", [], False)):   # the last: a budget lowered it
+            st = {"runs": {"notes-a": {"model": "fable", "effort": runs}}, "sessions": {}, "messages": {"m5": {"text": words}}}
             with mock.patch("builtins.print") as out:
-                seq = pairword.put(lambda *a: 7, lambda: st, "task.run_requested", "notes-a",
-                                   {"model": "fable", "effort": "max", "typed": ["effort"], "for": "m5"})
+                seq = pairword.put(lambda *a: 7, lambda: st, refused, "task.run_requested", "notes-a", run)
             self.assertEqual((seq, out.called), (7, said))
+        st = {"sessions": {"notes-ci": {"effort": "medium"}}, "messages": {"m5": {"text": "back to the default model"}}}
+        with mock.patch("builtins.print") as out:
+            pairword.put(lambda *a: 7, lambda: st, [], "session.model_set", "notes-ci", {"model": "default", "level": "high", "for": "m5"})
+        self.assertTrue(out.called)
 
 
 class Page(unittest.TestCase):
+    def test_a_refused_answer_has_the_code(self):
+        """Through the page's own handler: a card that gives a right, answered by voice, stays open with the code of a press."""
+        from tests.test_web import WebTest
+        t = WebTest("test_send_goes_to_spool_with_web_channel")
+        t.setUp()
+        self.addCleanup(t.tearDown)
+        t.seed()
+        t.j.append("core.started", None, {"spoken": 1, "voice_word": 1}, src="core")
+        t.j.append("turn.started", "a", {"marker": None, "prompt_head": "x"})
+        t.j.append("permission.requested", "a", {"request_id": "r9", **ASK})
+        t.settle()
+        t.core_decides()
+        body = {"session": "a", "client_id": "v-9", "request_id": "r9", "answers": {ASK["input"]["questions"][0]["question"]: "A"}}
+        self.assertEqual(t.req("POST", "/api/answer", {**body, "spoken": "shouted"})[0], 400)
+        with mock.patch.object(reducer, "_answer_ask", side_effect=tools.Rejected(forms.Why(spoken.HAND, spoken.CODE))):
+            code, got = t.req("POST", "/api/answer", {**body, "spoken": "voice"})
+        self.assertEqual((code, json.loads(got)["code"]), (409, spoken.CODE))
+        code, got = t.req("POST", "/api/answer", {**body, "spoken": "voice"})   # asked again under the same number
+        self.assertEqual((code, json.loads(got)["reason"], json.loads(got)["code"]), (409, "refused", spoken.CODE))
+        body["client_id"] = "v-10"
+        self.assertEqual(t.req("POST", "/api/answer", {**body, "spoken": "voice"})[0], 202)
+
+    def test_a_module_gets_it_only_when_it_asks(self):
+        rec = {"to": "notes", "ts": 1, "answers": None, "form": None, "voice": True}
+        with mock.patch.object(hubmod, "_view", return_value={"m1": rec}):
+            self.assertIsNone(hubmod.owner_message("m1"))
+            self.assertEqual(hubmod.owner_message("m1", voice=True), rec)
+
+    def test_hub_show_of_one_message(self):
+        for how in ("voice", "sent"):
+            self.assertIn("by voice", spoken.shown({"spoken": how}))
+        self.assertEqual(spoken.shown({"spoken": "draft"}), "")
+
     def web(self, **state):
         return types.SimpleNamespace(tail=types.SimpleNamespace(reader=types.SimpleNamespace(state=state)), t=lambda key, **kw: key,
                                      send_receipt=lambda name, data: (202, data))

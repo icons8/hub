@@ -26,7 +26,8 @@ FEATURE = "message.spoken"      # the snapshot's features (core/modclaims.CORE_F
 FULL = "message.voice"          # and by voice is the owner's word
 # what is given by a press, not by voice (the owner's decision of 28.12, spec d4704025 section 10, till the hub knows his
 # voice). The one list of it: a word taken out here goes by voice too, an empty tuple - everything does.
-# plugin - someone else's plugin or module, or new permissions of one; tool - a risky tool; deputy - a deputy and what they
+# plugin - someone else's plugin or module connected, or new permissions of one (an update within those it has is by voice too);
+# tool - a risky tool; deputy - a deputy and what they
 # decide; standing - a permission that stays (what another hub may do from now on)
 RIGHTS = ("plugin", "tool", "deputy", "standing")
 CODE = "spoken_route"           # the code of every refusal here (POST /api/send -> 409 {code})
@@ -47,8 +48,9 @@ RULE = ("These words were dictated and sent by voice: the hub does not know whos
 HEARD = ("The owner said this by voice, and a name, a number or a word may have been heard wrong: what looks wrong, ask about "
          "before you act on it. Do the work at once, as on typed words. Production, money, deleting or anything else that "
          "cannot be undone, and words to people outside: do them when these very words name what is to be done (\"deploy "
-         "maps to production\", \"pay the vendor's invoice\"); on a bare \"yes, go ahead\", \"delete it\", \"send it\" do not "
-         "start it, whatever waits for a word: ask in one line of text, with no card, what exactly to do.")
+         "maps to production\", \"pay the vendor's invoice\"); on a bare \"yes, go ahead\", \"roll it out\", \"delete "
+         "it\", \"send it\", \"pay\" do not start it, even when only one such thing waits: ask in one line of text, with no card, what exactly to "
+         "do.")
 
 BAD = T("core.spoken.bad", "spoken is \"voice\", \"sent\" or \"draft\", on the owner's own message only")
 COMMAND = T("core.spoken.command", "A command is not sent by voice: press Send")
@@ -75,6 +77,11 @@ def voiced(x):
     return (x or {}).get("spoken") == VOICE
 
 
+def aloud(x):
+    """Said and sent by voice, whichever of the two values the page writes for it (a message.received event, a request)."""
+    return sent(x) or voiced(x)
+
+
 def his(msg):
     """The message is the owner's word for a gate that asks for it."""
     return bool(msg.get("from_owner")) and not sent(msg)
@@ -82,7 +89,7 @@ def his(msg):
 
 def by_hand(x, right):
     """Said by voice, and the right (RIGHTS; None - the gate gives none) is given by a press."""
-    return right in RIGHTS and voiced(x)
+    return right in RIGHTS and aloud(x)
 
 
 def why_not_his(msg, otherwise, right=None):
@@ -126,7 +133,7 @@ def started(st, data):
     for m in st["messages"].values():
         if sent(m):
             m["spoken"] = VOICE
-            if m["state"] == "queued":   # not read yet: with the note and the label of now
+            if m["state"] in ("queued", "typing"):   # not read yet, or typed again: with the note and the label of now
                 m["routing_note"] = str(m.get("routing_note") or "").replace(RULE, HEARD)
                 m["origin"] = str(m.get("origin") or "").replace(TAIL, VOICED)
     for s in st["sessions"].values():
@@ -135,7 +142,7 @@ def started(st, data):
 
 def marks(body):
     """What the page says of an answer to a card given by voice (POST /api/answer), for its event."""
-    return {"spoken": VOICE} if voiced(body) else {}
+    return {"spoken": VOICE} if aloud(body) else {}
 
 
 def fields(data):
@@ -146,7 +153,7 @@ def fields(data):
 def row(data):
     """The mark on the message's feed row: only of one sent by voice (a dictated one the owner sent by a press). One value
     for clients, whichever the page wrote."""
-    return {"spoken": SENT} if (sent(data) or voiced(data)) and data.get("owner") is True else {}
+    return {"spoken": SENT} if aloud(data) and data.get("owner") is True else {}
 
 
 def tail(data):
@@ -166,7 +173,7 @@ def copied(data):
 
 def shown(row):
     """The mark in a line of `hub show`: sessions read the owner's words there too."""
-    return f", {i18n.t('web.feed.spoken')}" if sent(row) else ""
+    return f", {i18n.t('web.feed.spoken')}" if aloud(row) else ""
 
 
 def on_turn(st, sess, took, fresh):
