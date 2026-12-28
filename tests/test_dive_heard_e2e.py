@@ -116,8 +116,8 @@ class Heard(D.Dive):
         got = self.page(*self.start(), js("D.runner.start([D.acts.open('billing')])"), js("D.stop()"), js("D.say({ line: 'The north is cut' })"), {"sleep": 5600}, js("phrase('go on')"), {"until": "location.hash === '#/s/billing'", "ms": 4000})
         self.assertTrue(got[-1]["until"])
 
-    def test_a_silent_model_is_told_of_with_a_way_to_ask_again(self):
-        got = self.page(*self.start(), js("phrase('make it nicer here somehow')"), {"eval": f"[{MODE}]"}, line("ChatGPT didn't answer|Do it", 14_500), {"mclick": ".dive-press"}, {"until": "asked.length === 2", "ms": 2000})
+    def test_a_silent_model_is_told_of_with_the_words_themselves(self):
+        got = self.page(*self.start(), js("phrase('make it nicer here somehow')"), {"eval": f"[{MODE}]"}, {"until": f"({LINE}).startsWith(\"ChatGPT didn't answer|\u00abmake it nicer here somehow\u00bb\")", "ms": 14_500})
         self.assertEqual(lines(got), [["thinking"]])
         self.assertTrue(got[-1]["until"])
 
