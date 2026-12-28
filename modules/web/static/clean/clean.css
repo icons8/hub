@@ -3146,6 +3146,7 @@ html.th-clean .set-page :is(h3.day, h4.set-sub) { padding-bottom: 8px; border-bo
   html.th-clean .sp-alert { flex-wrap: wrap; }
   html.th-clean .sp-at { flex-basis: calc(100% - 40px); }
   html.th-clean .sp-alert > .btn { margin-inline-start: 28px; }
+  html.th-clean .phone > .sp-alert > .btn + .btn { margin-inline-start: 0; }
   html.th-clean :where(.set-page) .sp-row:not(.sp-link) { flex-wrap: wrap; row-gap: 8px; }
 }
 /* Plugins in Settings: rows over thin lines, no plate around the list; one line of what a plugin does */

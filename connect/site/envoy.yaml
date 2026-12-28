@@ -2,6 +2,7 @@
 # does it. @HOST@ — this server's own name (hubs: HTTPS, WebSocket, CONNECT — TLS ends here); *.@HOST@ — the phones' names,
 # passed through untouched. Every connection comes with a PROXY v2 header from the proxy in front (Traefik).
 # setup.py writes it with the names filled in to /site/envoy.yaml.
+node: { id: hub-connect, cluster: hub-connect }     # the file-watched certificate needs them
 static_resources:
   listeners:
   - name: https

@@ -10502,7 +10502,8 @@ class PageInChrome(test_web.WebTest):
         keys.write(self.state, s)
         self.ev("owner.notify", None, id="connect-down", title="The server does not answer: Europe", text="Switch?",
                 channel="core", owner=False, push=False, connect={"kind": "down", "shard": "e1", "to": "s1"})
-        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/s/hub"},
+        # the tab is the one of before: a page of its own, for Settings asks for the state again no sooner than in ten seconds
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/hub"},
                         {"until": "document.querySelectorAll('.notify .phone-link button').length === 2", "ms": 10000},
                         {"go": f"http://127.0.0.1:{self.port}/#/settings"},
                         {"until": "!!document.querySelector('.phone .sp-alert')", "ms": 10000},

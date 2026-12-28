@@ -6486,7 +6486,7 @@
  "web.connect.revoke_confirm": "Отвязать {name}? Доступ пропадёт сразу",
  "web.connect.scan": "На телефоне: отсканируйте в приложении Hub",
  "web.connect.server": "Сервер",
- "web.connect.server_about": "Выберите ближайший к вам: телефоны перейдут сами, когда в следующий раз покажут хаб",
+ "web.connect.server_about": "Выберите ближайший к вам: телефоны перейдут сами, когда снова покажут хаб",
  "web.connect.server_temp": "Сейчас временно «{now}»: «{chosen}» не отвечает",
  "web.connect.this_device": "это устройство",
  "web.connect.title": "Телефон",
