@@ -32,7 +32,7 @@ from core.coretext import T  # noqa: E402
 from core.reducer import NAME  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from hosts import worktree  # noqa: E402
-from modules.files import imgthumb, lost, paths  # noqa: E402
+from modules.files import imgthumb, lost, paths, signin as filesignin  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1114,7 +1114,7 @@ class Files:
             def allowed(self):
                 """localhost is as for the hub page; from the tailnet, only the owner (modules/tailnet/access.py)."""
                 return access.allowed(files.state_dir, self.headers.get("Host"), self.client_address[0],
-                                      headers=self.headers)
+                                      headers=self.headers) or filesignin.carried(files.state_dir, self)
 
             def lang(self):
                 """Page language for this request (as for the hub page)."""
@@ -1285,7 +1285,7 @@ class Files:
                     url = url._replace(path=marked)
                 if not marked and not self.allowed():
                     if self.signin_needed():
-                        return self.send(401, {"error": say(self.lang, "files.signin"), "code": "signin"})
+                        return filesignin.ask(files, self)
                     if access.via_proxy(self.client_address[0], self.headers):
                         return self.send(403, {"error": say(self.lang, self.proxied())})
                     return self.send(403, {"error": say(self.lang, self.refused("files.no_access"))})
@@ -1418,9 +1418,9 @@ class Files:
 
             def do_POST(self):
                 let_in = self.allowed()
+                if filesignin.answered(files, self, let_in):
+                    return
                 if not let_in or self.headers.get("X-Hub") != "1" or access.cross_site(self):
-                    if not let_in and self.signin_needed():
-                        return self.send(401, {"error": say(self.lang, "files.signin"), "code": "signin"})
                     if access.via_proxy(self.client_address[0], self.headers) and not let_in:
                         return self.send(403, {"error": say(self.lang, self.proxied())})
                     return self.send(403, {"error": say(self.lang, self.refused("files.not_from_page") if not let_in

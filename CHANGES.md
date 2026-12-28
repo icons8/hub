@@ -5,6 +5,12 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-29
+- On a hub with a password, a file opened from a chat in the phone app now opens, instead of showing a line of raw text that
+  asked for the password you had already typed. Signing in on the page opens the app's "Files" too, until you sign out on
+  the phone, change the password or unpair it; where there is no sign-in, "Files" now show the password form itself. Needs
+  `hub restart web files`; the app needs no update — thanks: @summers-julia (PR #304)
+
 ## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now

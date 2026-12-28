@@ -147,6 +147,18 @@ class Password(Folder):
         self.assertEqual(got.count("wrong"), 5)
         self.assertEqual(got.count("locked"), 15)
 
+    def test_a_try_waits_for_another_process_at_the_counter(self):
+        # "Files" check the password too, in a process of their own: one try at a time across processes
+        self.set()
+        got = []
+        th = threading.Thread(target=lambda: got.append(pagepass.attempt("wrong one")[0]), daemon=True)
+        with current.exclusive(pagepass._tries_path() + ".lock"):
+            th.start()
+            th.join(0.5)
+            self.assertEqual(got, [])
+        th.join(20)
+        self.assertEqual(got, ["wrong"])
+
     def test_one_counter_per_hub_whoever_checks(self):
         # the form of the hub and the row of a neighbour's page check the same file: one ceiling
         self.set()

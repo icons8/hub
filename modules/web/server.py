@@ -35,7 +35,7 @@ from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.web import apphello, modelentry, pagecache, plainget, preload, refusallog, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
-from modules.web import diveweb, linkweb  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
+from modules.web import diveweb, linkweb, signin  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
 from modules.web import stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
 
@@ -3227,7 +3227,7 @@ class Web:
 
             def local_host(self):
                 # localhost (with DNS rebinding protection) or the owner from the tailnet — modules/tailnet/access.py
-                return access.allowed(web.state_dir, self.headers.get("Host"), self.client_address[0], headers=self.headers)
+                return signin.admitted(web, self, access.allowed(web.state_dir, self.headers.get("Host"), self.client_address[0], headers=self.headers))
 
             def signin_needed(self):
                 """Who came is known (this machine, the owner by a provider), only the page's password is missing

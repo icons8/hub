@@ -37,7 +37,7 @@ ZONES = (
                 "core/bussecret.py", "core/bussecretcli.py", "modules/web/bussecretweb.py")),   # a secret to another hub
     # ^ what a session may run or reach, who may answer for the owner, which plugins and programs are trusted, which
     # settings a session changed behind the owner's back, the vault of secrets and what hands its values out
-    ("access", ("modules/tailnet/", "modules/cloudflare/", "modules/files/server.py", "modules/files/imgthumb.py", "core/remote.py", "core/jwt.py", "core/httpbody.py",
+    ("access", ("modules/tailnet/", "modules/cloudflare/", "modules/files/server.py", "modules/files/imgthumb.py", "modules/files/signin.py", "modules/connect/signedin.py", "core/remote.py", "core/jwt.py", "core/httpbody.py",
                 "core/pagekey.py", "core/pagepass.py", "modules/web/pagekeyweb.py", "modules/web/signin.py", "modules/web/signlook.py",
                 "bin/hub-tailnet", "bin/hub-cloudflare", "bin/hub-files")),   # who reaches the page and the files
     ("data_out", ("modules/stats/", "modules/gateway/", "modules/conduit/", "modules/accounts/", "modules/bus_relay/",
