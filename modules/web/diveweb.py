@@ -19,6 +19,9 @@ listens to the microphone but the page. While the plugin is off, as it is by def
 - POST /api/dive/log {k, n, len, wait, ms, how, first, seen, kind} - a line for the hub's log (stderr, logs/hub-up.log): what
   became of a phrase, in ms from the last sound of it. Numbers and the codes of HOW and KINDS only: what was said, a name or
   a sound has no way into it.
+- POST /api/dive/trace {run, k, text?, to?, why?} - a line of the owner's trace of the talk (modules/voice/trace.py): what was
+  heard, what the plate said, what went where. Kept only where the owner has turned the trace on (hub.json voice_control.trace;
+  the answer of start says so, and only then the page sends them); else dropped.
 Nothing here writes to the journal, sends a message or answers a card: the page does, as the person's own hand would. The
 recording of a phrase is kept nowhere: it lives for the time it is being made out.
 
@@ -37,7 +40,7 @@ from modules.voice import decide, feeds, head_claude, heard, talk, trace
 from modules.voice import transcribe as voice
 from modules.web import spokenweb
 
-PATHS = ("/api/dive/start", "/api/dive/heard", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log")
+PATHS = ("/api/dive/start", "/api/dive/heard", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace")
 CONTRACT = 4   # what the page and this server say to each other
 TEXT_MAX = 2000
 WAV_MAX = 8_000_000   # base64 characters of a phrase: three minutes of it
@@ -100,12 +103,14 @@ def _off(web):
 
 _talks = {}   # the run on the air -> the conversation of its model (modules/voice/talk.py)
 _airs = {}    # ... -> what its page is told
+_traces = {}  # ... -> the owner's trace of it, where they have turned it on (modules/voice/trace.py)
 
 
 def _quiet(run=None, why="other_tab"):
     """That conversation is over (None - every one before the next)."""
     for r in [r for r in list(_talks) if run in (None, r)]:
         _talks.pop(r).end()
+        _traces.pop(r, None)
         air = _airs.pop(r, None)
         if air:
             air.end(why)
@@ -196,7 +201,9 @@ def _start(web, body):
     open_, stamp = _backend(web, who, run)
     kept = trace.Trace(web.state_dir, run, who) if trace.wanted(web.config()) else None   # the owner's own, off by default
     _talks[run] = talk.Talk(open_, lambda: _feeds(web), air.tell, stamp, trace=kept)
-    return 200, {"run": run, "v": CONTRACT, "wait": MAKE_OUT}
+    if kept:
+        _traces[run] = kept
+    return 200, {"run": run, "v": CONTRACT, "wait": MAKE_OUT, **({"trace": True} if kept else {})}
 
 
 def _heard(web, run, body):
@@ -263,6 +270,9 @@ def act(web, path, body):
             print(f"voice control: {said}", file=sys.stderr, flush=True)
         return 200, {"ok": bool(said)}
     run = str(body.get("run") or "")
+    if path == "/api/dive/trace":   # the owner keeps the talks: with the trace off there is nowhere for the words to go
+        kept = _traces.get(run)
+        return 200, {"ok": bool(kept and kept.note(body))}
     if path == "/api/dive/stop":
         _quiet(run, "off")
         return 200, {"ok": True}

@@ -48,7 +48,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   let no = 0, closed = 0;      // phrases; those up to the last stop are closed: whatever is answered about them is not done
   let unsure = 0;              // phrases up to this one were followed by a sound that was not made out: nothing leaves by them without a press
   let unheard = false;         // such a sound took a send away: the line about that send says so too
-  let ending = 0;              // the wait for the end of a phrase the model took for broken off
+  let ending = 0, unended = null;   // the wait for the end of a phrase the model took for broken off, and the phrase that waits
+  let plate = "";              // what the plate said last, for the owner's trace of the talk
   const asks = new Map();      // phrase number → { no, text, acc — the answer so far, acts, at — lines done, facts, kinds, done }
   let chain = Promise.resolve();   // the lines of the answers, done one after another
   let note = null, shownNo = 0;    // what stands under the plate; the phrase it answers
@@ -82,7 +83,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   const gathers = () => attached.some((x) => x.notes?.());   // a list of remarks is being said (shots.js)
   const screen = createScreen({ gathers });
   const pending = (after = closed) => [...asks.values()].some((a) => a.no > after && a.no > closed && !a.done);
-  const busy = () => runner.busy() || sending > 0 || !!held || pending();
+  const busy = () => runner.busy() || sending > 0 || !!held || pending() || !!unended;
   // the person is speaking, or has spoken and the text has not come: what they say may add to the words that wait, or take them back
   const speaking = () => talking || owed > 0;
 
@@ -93,6 +94,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     // while a send or an answer can still be stopped, the plate says to whom and what goes, in the very words that go
     const going_ = runner.busy() && st.step?.send ? { line: `${named(st.step.name)}: ${st.step.text || ""}`, more: "", stay: true } : null;
     const told_ = going_ || note || leftover();
+    const shown = told_ && !told_.grows ? [told_.line, told_.more, told_.label && `[${told_.label}]`].filter(Boolean).join(" | ") : "";
+    if (shown !== plate) { plate = shown; if (shown) mic.trace?.({ k: "plate", text: shown.replaceAll(NAME, "") }); }
     // the sign: it acts; it hears them (also while an earlier phrase is still with the model); it thinks; it listens
     const view = { mode: acting ? (st.step?.send ? "sending" : "acting") : thinking ? "thinking" : told_ ? "answer" : "listening",
       sign: acting ? "stop" : voice ? "wave" : thinking ? "dots" : "wave", act: acting, voice, note: told_ };
@@ -171,6 +174,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (h) shelve(h);
     else if (took) { unheard = true; did.push("what was about to be sent was not sent: what the person said then was not made out"); }
     did.push("a phrase of the person was not made out and is lost: they are asked to say it again");
+    mic.trace?.({ k: "missed" });
+    shelveBegun();   // it may have been the end of a phrase the model waits for: its beginning is not lost
     runner.thaw();
     say({ line: t("web.dive.not_heard") });
   }
@@ -189,6 +194,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   function final(text) {
     text = String(text || "").trim();
+    mic.trace?.({ k: "heard", text });
+    taken(text);
+    if (unended && !speaking()) arm();   // a cough, or a word the page did itself: the phrase the model waits the end of still waits
+  }
+  function taken(text) {
     owed = Math.max(0, owed - 1);
     const last = !owed && !talking;
     if (last) clearTimeout(silent);
@@ -214,10 +224,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
 
   // --- the model: a phrase with the screen of now; its answer comes a piece at a time (part), then whole (line)
-  function ask(text) {
+  function ask(text, cards = new Set((S.snap?.sessions || []).flatMap((s) => (s.pending || []).map((r) => r.request_id)))) {   // the cards that were there when it was said
+    clearTimeout(ending); unended = null;   // words: the end of the phrase that waited, or the phrase asked anew
     const a = { no: ++no, text, run: mic.run?.() || "", acc: "", whole: false, why: "", told: did.splice(0), acts: [], at: 0, facts: [], kinds: [], done: false,
       from: Date.now(), voice: quiet, wait: quiet ? Math.max(0, Date.now() - quiet) : 0, first: 0,
-      cards: new Set((S.snap?.sessions || []).flatMap((s) => (s.pending || []).map((r) => r.request_id))) };   // the cards that were there when it was said
+      cards };
     asks.set(a.no, a);
     spokenLog.push(text); spokenLog.splice(0, spokenLog.length - 8);
     runner.thaw();
@@ -253,15 +264,26 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // The model waits for the end of a phrase ("..."), and the wait has an end: the person has said nothing more for WHOLE ms
   // after their voice - the phrase is whole as it stands, and the model is asked about it once more, told so. A phrase said to
   // the hub always ends in an answer or a deed that can be seen
-  function awaited(a) {
+  function awaited(a) { unended = a; arm(); }
+  function arm() {
     clearTimeout(ending);
-    ending = setTimeout(() => {
-      if (!on || speaking() || carry?.no !== a.no || a.no <= closed) return;   // they went on: the end comes as the next phrase
-      const text = carry.text;
-      carry = null;
-      did.push("nothing was added to the phrase you waited the end of: it is whole as it stands, here it is again");
-      ask(text).whole_ = true;
-    }, Math.max(0, WHOLE - (Date.now() - quiet)));
+    if (unended) ending = setTimeout(whole, Math.max(0, WHOLE - (Date.now() - quiet)));
+  }
+  function whole() {
+    const a = unended;
+    if (!on || !a || speaking()) return;   // they speak: the text of that sound is the end itself, or the wait begins anew after it
+    unended = null;
+    if (carry?.no !== a.no || a.no <= closed) return;
+    const text = carry.text;
+    carry = null;
+    did.push("nothing was added to the phrase you waited the end of: it is whole as it stands, here it is again");
+    ask(text, a.cards).whole_ = true;   // the cards are those that were there when it was said: one that came since gets no answer by it
+  }
+  // the beginning of a phrase whose end will not come by itself (a stop, a sound that was not made out): under the plate
+  function shelveBegun() {
+    const text = unended && carry?.no === unended.no ? carry.text : "";
+    clearTimeout(ending); unended = null;
+    if (text) { carry = null; keep(text, ""); }
   }
   // every line of an answer has been done
   async function ended(a) {
@@ -340,6 +362,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const steps = [...(at?.steps || []), ...(can.step ? [can.step] : [])];
     const st = steps.length ? await ran(steps) : { mode: "done", results: [] };
     const given = !!can.step && st.mode === "done";
+    if (can.step) mic.trace?.({ k: given ? "answered" : "not answered", to: can.name, text: can.step.text });
     did.push(given ? `answered the card of ${can.name}: ${can.step.text}` : can.step ? `the card of ${can.name} was not answered` : `the card of ${can.name} is open, the person presses the answer: ${can.why}`);
     if (a.no > closed) fact(a, can.step ? toldOf(st) : [steps.length ? lineOf(st) : "", t("web.dive.press_only")].filter(Boolean).join(". "));
   }
@@ -420,11 +443,13 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     } finally { sending -= 1; }
     if (ok) {
       passed = { to, at: Date.now() }; did.push(`passed to ${to}`);
+      mic.trace?.({ k: "sent", to, text });
       const line = t("web.dive.sent", { name: named(to) });
       if (a && a.no > closed && !a.done) fact(a, line); else say({ line });   // an answer read long ago is not shown again for it
       return;
     }
     did.push(`not passed to ${to}${why ? `: ${why}` : ""}`);
+    mic.trace?.({ k: "not sent", to, text, why });
     keep(text, to, why, id);   // the same words again go under the same number: one message
   }
   // what is written in the field of the open session, by hand or by voice, goes by the send's own rules (send.js)
@@ -441,6 +466,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // --- stopping and taking back
   function stop() {
     const h = held, was = busy();
+    shelveBegun();
     closed = no; held = null; stoppedAt = Date.now(); carry = null;
     for (const a of asks.values()) mic.drop?.(a.no);
     runner.stop();
@@ -523,6 +549,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // found no free field
   function laid() {
     const all = [...unsent.splice(0), ...(held?.kind === "pass" ? [{ text: held.text, to: held.to }] : []),
+      ...(unended && carry?.no === unended.no ? [{ text: carry.text, to: reader(onScreen() || hubName()) }] : []),   // a phrase whose end was waited for
       ...[...asks.values()].filter((a) => a.no > closed && !a.done && !a.kinds.length).map((a) => ({ text: saidOf(a), to: reader(onScreen() || hubName()) }))];
     const by = new Map();
     for (const x of all) by.set(x.to, [...(by.get(x.to) || []), x.text]);
@@ -554,7 +581,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const mine = ++round;
     if (!on) {
       const left = laid();
-      closed = unsure = no; held = null; carry = null; note = null; talking = false; owed = 0; did = []; draft = null; clearTimeout(silent); clearTimeout(ending);
+      closed = unsure = no; held = null; carry = null; note = null; talking = false; owed = 0; did = []; draft = null; plate = ""; clearTimeout(silent); clearTimeout(ending); unended = null;
       for (const a of [...asks.values()]) finish(a, "off");
       runner.stop(); runner.rest();
       for (const ok of [...waits.values()]) ok({ mode: "stopped", why: "asked", results: [] });
