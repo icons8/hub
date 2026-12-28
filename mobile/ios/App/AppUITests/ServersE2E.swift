@@ -98,10 +98,10 @@ extension HubE2E {
     func test63TheChosenOneIsSilentInTls() { opensAnyway("hang-e1", in: 40) }
     func test64TheChosenOneAnswersNothing() { opensAnyway("mute-e1", in: 40) }
 
-    /// A server where every long answer stops: the document is asked again whole, and nothing of a script is put together of two.
+    /// A server where every long answer stops (1500 bytes: less than the document packed): the document is asked again whole, and nothing of a script is put together of two.
     func test65TheChosenOneStallsInTheMiddle() {
         let n = log().count
-        opensAnyway("stall-e1", "5000", in: 60)
+        opensAnyway("stall-e1", "1500", in: 60)
         XCTAssertTrue(log().dropFirst(n).contains { document($0) && !eu($0) }, "the document through the other one")
     }
 
@@ -109,7 +109,7 @@ extension HubE2E {
     /// shown, no error in its place, and what is asked again goes by the other one.
     func test65bTheChosenOneBreaksOff() {
         let n = log().count
-        opensAnyway("break-e1", "5000", in: 40)
+        opensAnyway("break-e1", "1500", in: 40)
         XCTAssertTrue(log().dropFirst(n).contains { document($0) && !eu($0) }, "the document through the other one")
     }
 
@@ -134,7 +134,7 @@ extension HubE2E {
         openHub()
         seen("the first one is the way", from: n, 30) { stream($0) && !eu($0) }
         app.terminate()
-        for (how, text) in [("hang-s1", ""), ("mute-s1", ""), ("stall-s1", "5000")] { opensAnyway(how, text, in: 60, over: true) }
+        for (how, text) in [("hang-s1", ""), ("mute-s1", ""), ("stall-s1", "1500")] { opensAnyway(how, text, in: 60, over: true) }
         set("servers", #"["e1.example.test", "s1.example.test"]"#)
         let m = log().count
         launch()
