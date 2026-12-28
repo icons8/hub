@@ -176,17 +176,17 @@ def check_file(path, kind):
 
 
 def put_file(c, kind, path, name, size, digest, send):
-    """'same' / 'stored' / 'todo' (a look); Stop(3) when other bytes are there."""
+    """The file onto the server, unless it is there already or this is a look; Stop(3) when other bytes are there. The
+    document is the caller's, and a look ends before it whatever is said here: a file already there is no leave to write."""
     had = c.stored(kind, name)
     print(f"  {kind}/{name}  {size / 1e6:.1f} MB  sha256 {digest}")
     if had == digest:
         print("  already on the server, the same")
-        return "same"
+        return
     if had:
         raise Stop(3, f"REFUSED: {name} is already on the server with other content (sha256 {had})")
-    if not send:
-        return "todo"
-    return c.send(kind, path, name, size, digest)
+    if send:
+        c.send(kind, path, name, size, digest)
 
 
 def ref(kind, name, size, digest):
@@ -213,7 +213,8 @@ def layer(c, a):
     read = c.doc("/v1/releases.json")
     was = ((read[0] or {}).get("channels") or {}).get(a.channel, {}).get("version")
     print(f"{a.channel}: {was or '—'} → {a.version}")
-    if put_file(c, "layer", a.file, name, size, digest, a.send) == "todo":
+    put_file(c, "layer", a.file, name, size, digest, a.send)
+    if not a.send:
         return look()
 
     def edit(d):
@@ -241,7 +242,8 @@ def app(c, a):
                 raise authenticode.Bad(f"{name} changed after it was signed (its signature claims another digest)")
         except authenticode.Bad as e:
             raise Stop(2, f"{e} — a Windows app is sent signed (tools/package/sign.py); --unsigned to send it as is")
-    if put_file(c, "app", a.file, name, size, digest, a.send) == "todo":
+    put_file(c, "app", a.file, name, size, digest, a.send)
+    if not a.send:
         return look()
 
     def edit(d):
@@ -265,7 +267,8 @@ def shell(c, a):
     name, size, digest = check_file(a.file, "app")
     if not name.endswith(f"-{a.platform}.tar.gz"):
         raise Stop(2, f"{name}: the archive of {a.platform} is named ...-{a.platform}.tar.gz")
-    if put_file(c, "app", a.file, name, size, digest, a.send) == "todo":
+    put_file(c, "app", a.file, name, size, digest, a.send)
+    if not a.send:
         return look()
 
     def edit(d):
@@ -313,7 +316,8 @@ def script(c, a):
             f.write(data)
         _, size, digest = check_file(path, "script")
         name = f"install-{a.version}.{base.split('.', 1)[1]}"
-        if put_file(c, "script", path, name, size, digest, a.send) == "todo":
+        put_file(c, "script", path, name, size, digest, a.send)
+        if not a.send:
             return look()
 
     def edit(d):
