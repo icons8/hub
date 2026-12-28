@@ -61,7 +61,7 @@ function shut(tell = true) {
 
 // the window under the PIN's end closes as it does after "Save": what was changed in it and is not saved is said over the
 // PIN's form (the values typed go, as everything shown; no name: the lock hides those). A save on its way: its answer
-// says (submit)
+// says (send)
 function closeLocked() {
   pinSaid = win.dirty && !win.saving ? t("web.secrets.pin_not_saved") : "";
   win.dirty = false;
@@ -104,11 +104,13 @@ async function fetchInfo() {
   }
 }
 
-async function load(force = false) {
+// keep — no answer leaves the list as it was (what went wrong is said over it); the PIN's clock runs on
+async function load(force = false, keep = false) {
   if (!force && Date.now() - asked < AGAIN) return;
   asked = Date.now();
-  const was = info?.pin;
-  info = await fetchInfo();
+  const was = info?.pin, fresh = await fetchInfo();
+  if (!fresh && keep && info) return draw();
+  info = fresh;
   if (was !== "open" && info?.pin === "open") pinSaid = "";   // opened, maybe from another tab: what the lock's form said is over
   clockPin();
   if (was === "open" && info && info.pin !== "open") {   // the time ran out, or the PIN changed elsewhere
@@ -535,23 +537,16 @@ function addMenu() {
 
 // "Previous values": folded, each with "Return"
 function previous(m) {
-  const box = el("details", "sec-prev");
+  const box = el("details", "sec-prev"), w = win;
   box.append(el("summary", null, `${t("web.secrets.prev_title")} (${m.prev.length})`));
   for (const p of m.prev) {
     const when = ago(p.changed), who = whoName(p.by && p.by.who);
     const r = el("div", "sec-row");
     r.append(el("span", "ac-muted", p.by && p.by.source ? t("web.secrets.prev_row_from", { when, who, source: sourceText(p.by) })
       : t("web.secrets.prev_row", { when, who })));
-    r.append(button(t("web.secrets.restore"), "", () => {
-      confirmDlg(t("web.secrets.restore_title", { when }), t("web.secrets.restore_text"), t("web.secrets.restore"), async () => {
-        const res = await post("/api/secrets/restore", { name: m.name, id: p.id });   // its error is the window's
-        if (pinGone(res)) return;
-        if (res.error) return say(res.error, true);
-        said = t("web.secrets.restored");
-        win.dirty = false;
-        win.dlg.close();
-        await load(true);
-      }, "");   // not a removal: an ordinary button
+    r.append(button(t("web.secrets.restore"), "", (b) => {
+      confirmDlg(t("web.secrets.restore_title", { when }), t("web.secrets.restore_text"), t("web.secrets.restore"),
+        () => send(w, b, "restore", { name: m.name, id: p.id }, t("web.secrets.restored")), "");   // not a removal: an ordinary button
     }));
     box.append(r);
   }
@@ -559,7 +554,7 @@ function previous(m) {
 }
 
 function drawWindow() {
-  const { dlg, m, isNew } = win;
+  const w = win, { dlg, m, isNew } = w;
   // set-page: the window lives in the top layer, outside the Settings page, and takes its look all the same (the
   // switches, the fields' fonts)
   const f = el("form", "set-page sec-dlg-form");
@@ -617,15 +612,9 @@ function drawWindow() {
   if (!isNew && m.prev && m.prev.length) body.append(previous(m));
   if (!isNew) body.append(giveBlock(m, (text, bad) => say(text, bad)));   // to another hub over the bus
   const foot = el("div", "sec-dlg-foot");
-  if (!isNew) foot.append(button(t("web.secrets.remove"), "danger", () => {
-    confirmDlg(t("web.secrets.remove_title", { name: m.name }), t("web.secrets.remove_text"), t("web.secrets.remove"), async () => {
-      const r = await post("/api/secrets/remove", { name: m.name });   // its error is the window's, not the list's
-      if (pinGone(r)) return;
-      if (r.error) return say(r.error, true);
-      win.dirty = false;
-      win.dlg.close();
-      await load(true);
-    });
+  if (!isNew) foot.append(button(t("web.secrets.remove"), "danger", (b) => {
+    confirmDlg(t("web.secrets.remove_title", { name: m.name }), t("web.secrets.remove_text"), t("web.secrets.remove"),
+      () => send(w, b, "remove", { name: m.name }, ""));
   }));
   foot.append(el("span", "sec-dlg-gap"));
   const cancel = button(t("web.secrets.cancel"), "", leave);
@@ -638,14 +627,9 @@ function drawWindow() {
   dlg.replaceChildren(f);
   redrawFields();
   say(win.line, win.bad);
-  f.addEventListener("submit", async (e) => {
+  f.addEventListener("submit", (e) => {
     e.preventDefault();
-    save.disabled = true;
-    try {
-      await submit({ name, sites, commands, note });
-    } finally {
-      save.disabled = false;
-    }
+    submit({ name, sites, commands, note }, save);
   });
 }
 
@@ -679,7 +663,7 @@ function changes(form) {
   return body;
 }
 
-async function submit(form) {
+async function submit(form, save) {
   const body = changes(form);
   const bad = (info.fields ? win.rows : []).find((r) => !r.main && !r.removed && (!KEY.test(r.key) || RESERVED.includes(r.key)
     || win.rows.filter((x) => !x.removed && x.key === r.key).length > 1));
@@ -693,32 +677,47 @@ async function submit(form) {
   if (empty) return say(t("web.secrets.field_needs_value", { name: empty.label || empty.key }), true);
   const has = (key) => win.rows.some((r) => r.key === key && r.main && (r.hasValue || r.typed));
   if (body.login && !has("password")) return say(t("web.secrets.login_needs_password"), true);
-  const w = win;
-  w.saving = true;
-  const r = await post("/api/secrets/save", body);
+  await send(win, save, "save", body, t("web.secrets.saved"));
+}
+
+const shown = (w) => win === w && w.dlg.open;
+
+// "Save", "Remove" and "Return" of the window w: b, its button, is off until the answer; words — said over the list when
+// it is done. The owner may have closed w by then and opened another one: only w is closed, and what went wrong with a
+// closed one is said over the list with the secret's name (locked: over the PIN's form). The list is read again after
+// every answer: one that was lost may have done its work
+async function send(w, b, what, body, words) {
+  b.disabled = true;
+  w.saving = what === "save";   // the others do not carry what was typed: a lock meanwhile says it is lost
+  const r = await post("/api/secrets/" + what, body);
   w.saving = false;
-  if (win !== w) {   // closed before the answer, by the lock or by the owner: it is said over the PIN's form or the list
-    if (r.error && (w.locked || pinGone(r) || info?.pin === "locked")) { pinSaid = t("web.secrets.pin_not_saved"); draw(); }
-    else if (r.error) { error = r.error; draw(); }
-    else if (!w.locked) { said = t("web.secrets.saved"); await load(true); }
-    return;
+  b.disabled = false;
+  if (r.error && !(what === "remove" && r.status === 404 && r.data?.error)) {   // the hub's 404: removed already
+    if (w.locked ? info?.pin !== "open" : pinGone(r) || info?.pin === "locked") {   // opened again since: over the list
+      pinSaid = t("web.secrets.pin_not_saved");
+      return draw();
+    }
+    if (r.data?.key === "cli.secrets.changed_meanwhile" && shown(w)) await takeIn(w);
+    if (shown(w)) say(r.error, true);
+    // a new one's name is as typed, maybe a value put into the wrong field: it is not drawn
+    else error = body.new || r.data?.params?.name ? r.error : `${body.name}: ${r.error}`;
+    return load(true, true);
   }
-  if (pinGone(r)) return;
-  if (r.error) {
-    if (r.data?.key === "cli.secrets.changed_meanwhile") await takeIn();
-    return say(r.error, true);
+  if (!w.locked && words) said = words;
+  if (shown(w)) {
+    for (const x of w.rows) x.typed = "";
+    w.dirty = false;
+    w.dlg.close();
   }
-  for (const x of win.rows) x.typed = "";
-  said = t("web.secrets.saved");
-  win.dirty = false;
-  win.dlg.close();
-  await load(true);
+  if (what === "remove" && info) info = { ...info, items: info.items.filter((x) => x.name !== body.name) };
+  await load(true, true);
 }
 
 // the secret changed while the window was open (a session added a field): the window takes in its new version — new
 // fields appear, the rest stays as typed — and the next "Save" goes over it
-async function takeIn() {
+async function takeIn(w) {
   const fresh = await fetchInfo();
+  if (!shown(w)) return;
   const m = fresh && fresh.items.find((x) => x.name === win.m.name);
   if (!m) return;
   info = fresh;

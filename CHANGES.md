@@ -33,6 +33,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   own answer: what the option's description names is not taken as approved. Words that did not go with an answer (on a card
   of the hub, with "Need more context", still being dictated) stay on the card, to be moved to the message field. Reload
   the page — thanks: @summers-julia (PR #299)
+- Settings → Secrets: a removal whose window you closed before the hub answered no longer fails in silence. If it did not go
+  through, the line over the list says so and names the secret; if it did, the row goes away at once. A late answer closes
+  only its own window: another secret you have opened since stays open, with what you typed in it. The same holds for "Return"
+  of a previous value. Reload the page
 
 ### For sessions
 - `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
