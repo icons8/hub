@@ -141,6 +141,34 @@ class Passed(D.Dive):
                          {"eval": "[sent.map((x) => x[1]), document.getElementById('msg').value]"})
         self.assertEqual(got, [[["Check the refunds for November."], "Make the table shorter"]])
 
+    def test_a_request_of_the_page_said_next_does_not_lose_the_words_before_it(self):
+        # the text of the first phrase never comes, that of the second one does: a request the page does by itself
+        got = self.page(*self.start(), *say("Make the table shorter", ""), {"sleep": 3400}, *say("Open maps"), {"until": "location.hash === '#/s/maps'", "ms": 4000},
+                        {"until": f"({LINE}).includes('Make the table shorter')", "ms": 9000}, {"eval": "sent.length"})
+        self.assertEqual([got[-3]["until"], got[-2]["until"], got[-1]["eval"]], [True, True, 0])
+
+    def test_words_on_their_way_stay_in_the_field_when_the_voice_goes_off_by_itself(self):
+        two = [*say("Make the table shorter", ""), {"sleep": 2600}, *say("Check the refunds for November", ""), {"sleep": 900}]
+        empty = js("D.acts.write('billing', '').run()")   # the browser keeps the draft of the scene before
+        value = {"eval": "[document.getElementById('msg').value, sent.length]"}
+        self.assertEqual(self.evals(empty, *two, js("D.turn(false, 'failed')"), {"sleep": 200}, value), [["Make the table shorter Check the refunds for November", 0]])
+        # the field has words of the person's own: these are on the plate; another session is open by then
+        got = self.evals(empty, js("D.acts.write('billing', 'my own words').run()"), *say("Make the table shorter", ""), {"sleep": 900}, js("D.turn(false, 'failed')"), {"sleep": 200}, value, {"eval": f"[({LINE}).includes('\u00abMake the table shorter\u00bb')]"},
+                         # and offered once more when the voice is on again
+                         js("D.turn(true)"), {"sleep": 400}, {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 4000}, SENT)
+        self.assertEqual(got, [["my own words", 0], [True], [["billing", "Make the table shorter", "sent"]]])
+        got = self.evals(empty, *say("Make the table shorter", ""), {"sleep": 900}, js("location.hash = '#/s/maps'"), {"sleep": 700}, js("D.turn(false, 'failed')"), js("location.hash = '#/s/billing'"), {"sleep": 900}, value)
+        self.assertEqual(got, [["Make the table shorter", 0]])
+        # the page loads anew
+        self.assertEqual(self.evals(empty, *say("Make the table shorter", ""), {"sleep": 900}, {"go": "about:blank"}, *self.start(), value), [["Make the table shorter", 0]])
+        # the first one is with the hub already and is refused after the second one has taken the field
+        got = self.evals(empty, self.HUB, js("(answers = (b) => ({ ok: false, receipt: 'refused', error: 'billing is gone', client_id: b.client_id }), window.asks = window.fetch, window.fetch = async (u, o) => { if (o?.method === 'POST' && String(u).startsWith('/api/send')) await new Promise((r) => setTimeout(r, 3500)); return asks(u, o); })"),
+                         *say("Make the table shorter", after=300), {"until": f"document.querySelector('.dive-side').hidden && {MODE} === 'sending'", "ms": 5000}, *say("Check the refunds for November", ""), {"sleep": 700}, js("D.turn(false, 'failed')"), {"until": "sent.length", "ms": 6000}, {"sleep": 300}, value,
+                         js("(answers = null, sent.length = 0, D.turn(true))"), {"sleep": 400}, {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 6000}, {"eval": "sent.map((x) => x.slice(0, 2))"})
+        self.assertEqual(got, [["Check the refunds for November", 1], [["billing", "Make the table shorter"]]])
+        # the person's own cross says that they are not wanted
+        self.assertEqual(self.evals(empty, *say("Make the table shorter", ""), {"sleep": 900}, js("D.turn(false)"), {"sleep": 200}, value), [["", 0]])
+
     def test_the_words_go_to_the_session_that_was_open_when_they_were_said(self):
         got = self.evals(*say("Make the table shorter", ""), js("location.hash = '#/s/maps'"), {"sleep": 1200}, js("D.hear.final('Make the table shorter.')"), {"until": "sent.length", "ms": 5000}, SENT)
         self.assertEqual(got, [[["billing", "Make the table shorter.", "sent"]]])

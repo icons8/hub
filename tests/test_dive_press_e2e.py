@@ -100,8 +100,21 @@ class Words(D.Dive):
 
     def test_the_persons_own_press_after_the_cross_is_theirs(self):
         got = self.page(*self.at(), js("phrase('press Detailed')"), {"sleep": 500}, js("D.turn(false)"),
-                        {"eval": "fetch('/api/settings/set', { method: 'POST', headers: { 'X-Hub': '1', 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.status)"})
+                        js("fetch('/api/queue/cancel', { method: 'POST', headers: { 'X-Hub': '1', 'Content-Type': 'application/json' }, body: '{}' }).then((r) => { window.answer = r.status; })"), {"until": "!!window.answer", "ms": 3000}, {"eval": "answer"})
         self.assertNotEqual(got[-1]["eval"], 403)
+
+    def test_the_persons_own_press_right_after_the_voices_is_theirs(self):
+        # the hand on the page lifts the guard at once, with the microphone still on
+        put = """(() => { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Paint blue'; b.onclick = () => { window.blue = 1; }; document.querySelector('#main').append(b);
+          window.write = () => fetch('/api/queue/cancel', { method: 'POST', headers: { 'X-Hub': '1', 'Content-Type': 'application/json' }, body: '{}' }).then((r) => { (window.answers ||= []).push(r.status === 403); }); })()"""
+        hand = "document.querySelector('#main').dispatchEvent(new %s('%s', { bubbles: true }))"
+        got = self.page(*self.at(), js(put), js("phrase('press paint blue')"), {"until": "window.blue === 1", "ms": 4000},
+                        js(hand % ("WheelEvent", "wheel")), js("write()"), {"until": "answers?.length === 1", "ms": 1500}, {"mclick": "#main .feed"}, js("write()"), {"until": "answers.length === 2", "ms": 3000}, {"eval": "[...answers, D.on]"})
+        self.assertEqual(got[-1]["eval"], [True, False, True])   # a scroll starts nothing: the guard stands
+        # the voice has gone off by itself: the guard stands its time, and the person's click lifts it all the same
+        got = self.page(*self.at(), js(put), js("phrase('press paint blue')"), {"until": "window.blue === 1", "ms": 4000}, js("D.turn(false, 'failed')"), js("write()"), {"until": "answers?.length === 1", "ms": 1500},
+                        {"mclick": "#main .feed"}, js("write()"), {"until": "answers.length === 2", "ms": 1500}, {"eval": "[...answers, D.on]"})
+        self.assertEqual(got[-1]["eval"], [True, False, False])
 
 
 for name in [k for k in dir(D.Dive) if k.startswith("test_")]:
