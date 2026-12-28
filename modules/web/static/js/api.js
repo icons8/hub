@@ -569,7 +569,7 @@ addEventListener("input", (e) => { if (e.target) typed.add(e.target); }, { captu
 function unsaved() {
   if (Object.values(S.pending).some((l) => l?.length) || document.querySelector("[data-unsaved]")) return true;
   for (const f of document.querySelectorAll("textarea, input, [contenteditable]:not([contenteditable=false])")) {
-    if (f.tagName === "TEXTAREA") { if (f.value.trim() || f.dataset.held) return true; }
+    if (f.tagName === "TEXTAREA") { if (f.value.trim()) return true; }
     else if (typed.has(f) && (f.tagName === "INPUT" ? /^(text|search|url|email|tel|password|number|)$/.test(f.type) && f.value.trim() : f.textContent.trim())) return true;
   }
   return false;

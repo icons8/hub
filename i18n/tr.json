@@ -5961,6 +5961,7 @@
  "web.cards.frozen_close": "Kapat",
  "web.cards.frozen_closed": "Soru kapandı — metniniz korundu",
  "web.cards.frozen_to_input": "Giriş alanına",
+ "web.cards.goes_with": "Bu metin seçiminizle birlikte gönderilir. Yalnızca seçimi göndermek için metni silin",
  "web.cards.kept": "Yanıtınız: {answer}, bağlantı yok, telefonda saklandı; hub yanıt verince gönderilecek…",
  "web.cards.kept_stale": "hub ile bağlantı olmadan 10 dakikada gönderilemedi",
  "web.cards.more_context": "Daha fazla bağlam gerekli",

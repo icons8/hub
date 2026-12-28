@@ -108,6 +108,7 @@ export function dictateButton(field, opts = {}, fail = (what, err) => console.wa
     if (res.error) { report(R.failureText(res), R.noSpeech(res) ? null : rec); return R.redraw(); }
     report("");
     words = String(res.data?.text || "").trim();
+    if (words) b.dataset.heard = "1";   // received, not inserted yet: the redraw before settle keeps its card (dictationIn)
     R.redraw();   // settle inserts after the redraw: it may rebuild the plugin field, and the focus would be lost
   }
   // the recording ended: the transcription goes into the field at the caret (if the caret moved during the recording — there)
@@ -115,6 +116,7 @@ export function dictateButton(field, opts = {}, fail = (what, err) => console.wa
     if (!words) return;
     const said = words;
     words = "";
+    delete b.dataset.heard;
     // the field was rebuilt during recognition, or it became read-only (a card frozen mid-recording): the text goes to
     // the plugin or is shown to the owner, not into the void and not into a field nobody can edit or send from
     if (!field.isConnected || locked(field)) {
@@ -200,7 +202,7 @@ const mics = new WeakMap();
 // a dictation into a field inside node is recording or recognizing, or its failure (a kept recording, the text that was
 // not inserted) is shown under the field: a card with it does not just go away when its question closes — it freezes
 export const dictationIn = (node) => (R.recording() && !!R.V.target && node.contains(R.V.target.field))
-  || !!node.querySelector(".dictate-note[data-keep]");
+  || !!node.querySelector(".dictate-note[data-keep], .dictate[data-heard]");
 export function fieldMic(field, opts = {}) {
   let b = mics.get(field);
   if (b) return b;

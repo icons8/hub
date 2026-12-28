@@ -34,9 +34,9 @@ function errorLine() { const e = el("p", "error-text"); e.setAttribute("role", "
 // a second time: the answer used to arrive on the first click while the card hung there with an active button, and 7
 // more clicks became 7 core refusals. Keys match the card cache's (dock.js ownerCards)
 export const answered = new Set();
-// request_id → what the card on this page sent: { answers, marks } — the labels picked for each question, null for the
-// owner's own words (the feed tells what was not chosen only from picks it knows: an own answer "Yes — later" is not
-// the pick "Yes"). Set only when the answer really went out, dropped when the core refused it, and used by the feed
+// request_id → what the card on this page sent: { answers, marks } — the labels picked for each question, null where
+// nothing was picked (the feed tells what was not chosen only from picks it knows: own words "Yes — later" alone are
+// not the pick "Yes"). Set only when the answer really went out, dropped when the core refused it, and used by the feed
 // only when the recorded answer is this one (a tap refused with 409, then an answer from Telegram: not our pick)
 export const picked = new Map();
 const PICKED_MAX = 200;
@@ -432,9 +432,6 @@ const MORE_CONTEXT = "Need more context";   // core/owner.py MORE_CONTEXT: an an
 
 const words = (v) => v.replace(/\[Image #\d+\]/g, "").trim();   // what is typed besides the marks of pasted images
 
-// an own answer with the text a pick took out of the field (data-held, askCard yieldText)
-export const ownText = (ta) => [ta.dataset.held, ta.value].filter(Boolean).join(" ");
-
 export function askCard(s, req) {
   const f = el("form", "card ask-card");
   f.dataset.session = s.name;
@@ -471,6 +468,22 @@ export function askCard(s, req) {
   if (instant) f.classList.add("instant");
   if (qs.length && qs.every((q) => q.plain)) f.dataset.plain = "1";   // drawn as it is written: its answer says so
   const keys = [];   // draft key of each question's attachments
+  const checked = (i) => [...f.querySelectorAll(`input[name="q${i}"]:checked`)];
+  // the cards of the hub bus (core/busstate.py CARD_TAG) are acted on by the pressed option's exact label: a press there
+  // goes alone, words joined to it would turn a yes into a refusal
+  const pressOnly = String(req.request_id).startsWith("bus-");
+  // words typed in the question's own field that count (the "[Image #N]" marks a paste leaves there are not words)
+  const ownWords = (i) => !!words(f.elements["other" + i].value) && !(pressOnly && checked(i).length);
+  // the picked options and the typed words go together: the words stay where they were typed and are sent with the pick
+  const answerOf = (i) => [checked(i).map((x) => x.value).join(", "), ownWords(i) ? f.elements["other" + i].value.trim() : ""]
+    .filter(Boolean).join(" — ");
+  // "Answer" of a one-tap card: shown when there is something a tap has not sent — words, a file, a waiting pick
+  let go = null;
+  const goesWith = [];   // under a question's field: says, before the answer goes, that these words go with the pick
+  const paintGo = () => {
+    if (go) go.hidden = !(f.elements.other0.value.trim() || S.pending[keys[0]].length || (checked(0).length && !f.classList.contains("aimed")));
+    goesWith.forEach((hint, i) => { hint.hidden = !(checked(i).length && ownWords(i)); });
+  };
   qs.forEach((q, i) => {
     // the separator between questions is a separate <hr>, not the fieldset border: that one breaks on <legend> (the
     // browser cuts border-top at the legend, so the line comes out as a stub)
@@ -521,13 +534,6 @@ export function askCard(s, req) {
     other.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); }
     });
-    other.addEventListener("input", () => { other.style.height = "auto"; other.style.height = `${other.scrollHeight + 2}px`; });
-    // typing an own answer takes the pick off (the "[Image #N]" marks a paste leaves are not words): what is shown is what goes
-    other.addEventListener("input", () => {
-      if (!words(other.value)) return;
-      delete other.dataset.held;   // new words replace the text an earlier pick took out
-      for (const x of f.querySelectorAll(`input[name="q${i}"]:checked`)) x.checked = false;
-    });
     other.placeholder = t("web.cards.other_ph");
     other.setAttribute("aria-label", t("web.cards.other_label", { question: q.question }));
     // without the shared "Answer" (a tap answers) a custom answer needs its own — on the same row as the field, when it has text
@@ -547,8 +553,7 @@ export function askCard(s, req) {
       chips.replaceChildren(...chipNodes(key, draw));
       chips.hidden = !S.pending[key].length;
       if (S.errors[key]) err.textContent = S.errors[key];
-      const go = row.querySelector(".btn.primary");   // a tap answers; with only a file there is no text — the button must show
-      if (go) go.hidden = !other.value.trim() && !S.pending[key].length;
+      paintGo();
     };
     boxes.set(key, { ta: other, refresh: draw, flash: () => {} });
     other.addEventListener("paste", (e) => {
@@ -570,16 +575,20 @@ export function askCard(s, req) {
     const row = el("div", "other-row"), mic = fieldMic(other);
     row.append(other, clip, mic);
     if (instant) {
-      const go = el("button", "btn primary", t("web.cards.answer"));
+      go = el("button", "btn primary", t("web.cards.answer"));
       go.type = "submit";
       go.hidden = true;
-      other.addEventListener("input", () => { go.hidden = !other.value.trim() && !S.pending[key].length; });
       row.append(go);
     }
+    other.addEventListener("input", () => paintGo());
+    // the field grows with the text; after "Answer" has appeared beside it (words put in at once wrap in the narrower field)
+    other.addEventListener("input", () => { other.style.height = "auto"; other.style.height = `${other.scrollHeight + 2}px`; });
     chips.hidden = true;
+    goesWith[i] = el("p", "hint goes-with", t("web.cards.goes_with"));
+    goesWith[i].hidden = true;
     // a card of the core that only its buttons answer (core/repocard.py: words never do): no field of an own answer
     if (q.options_only === true) { other.hidden = true; fs.append(other); }
-    else fs.append(chips, row, mic.hubNote);   // a failed dictation: the reason and the kept recording, under the field
+    else fs.append(chips, row, goesWith[i], mic.hubNote);   // a failed dictation: the reason and the kept recording, under the field
     f.append(fs);
   });
   const err = errorLine(), btns = el("div", "btns"), ok = button("primary", "allow", t(looked ? "web.cards.choose" : "web.cards.answer"), "submit");
@@ -600,32 +609,36 @@ export function askCard(s, req) {
   const uploading = () => keys.some((k) => (S.pending[k] || []).some((p) => !p.meta));
   const filesOf = (i) => S.pending[keys[i]] || [];
   // lost(why) — the core refused: the words of a comment from the session's field go back there (deliver)
-  // marks — the labels picked per question (null — own words); none for "more context"
+  // marks — the labels picked per question (null — none picked); none for "more context"
   // the options pressed per question: labels for the feed (marks), indexes for the core (picked — their descriptions
-  // count as the owner's word, owner.chosen_notes); a question answered in own words presses nothing, and neither does
-  // an option whose description the card cut off (under a preview it shows its first lines only): he did not read it all
+  // count as the owner's word, owner.chosen_notes), with typed words or without; a question answered in own words alone
+  // presses nothing, and neither does an option whose description the card cut off (under a preview it shows its first
+  // lines only): he did not read it all
   const cut = (x) => { const sm = x.closest("label")?.querySelector("small"); return !!sm && sm.scrollHeight > sm.clientHeight + 1; };
-  const checked = (i) => [...f.querySelectorAll(`input[name="q${i}"]:checked`)];
-  // an option picked after text was typed is the answer: the text leaves the field (it used to go instead of the option)
-  // and comes back when nothing is picked any more — a slip of the finger must not cost a long answer. Held on the field
-  // itself (data-held): a card taken off (dock.js) and a reload of the page (api.js unsaved) see it
-  const yieldText = (i) => {
-    const other = f.elements["other" + i], on = checked(i).length > 0;
-    if (on ? !words(other.value) : !other.dataset.held) return;
-    if (on) [other.dataset.held, other.value] = [other.value, ""];
-    else other.value = ownText(other);
-    other.dispatchEvent(new Event("input", { bubbles: true }));
+  // the pick of a one-tap card is taken off by the page (refused, the field no longer aimed at it) so that the same tap
+  // answers again: no change event, it would answer. With words in the field the pick waits for "Answer" and stays
+  f.__unpick = () => {
+    if (ownWords(0)) return;
+    for (const x of f.querySelectorAll("input[type=radio]:checked")) x.checked = false;
+    paintGo();
   };
-  // the pick of a one-tap card is taken off by the page (refused, the field no longer aimed at it): no change event, it would answer
-  f.__unpick = () => { for (const x of f.querySelectorAll("input[type=radio]:checked")) x.checked = false; qs.forEach((q, i) => yieldText(i)); };
+  const marksOf = () => Object.fromEntries(qs.map((q, i) => [q.question, checked(i).length ? checked(i).map((x) => x.value) : null]));
   const pickedOf = (marks) => Object.fromEntries(qs.map((q, i) => [q.question, marks?.[q.question] ? checked(i).filter((x) => !cut(x)).map((x) => +x.dataset.i) : []])
     .filter(([, idx]) => idx.length));
+  // words typed in the card that did not go with its answer (a card of the core takes the press alone, "more context"
+  // takes none, a dictation that ends after the tap): the card stays with them instead of going away (dock.js)
+  let sent = null;
+  f.__left = () => !!sent && qs.some((q, i) => {
+    const typed = f.elements["other" + i].value.trim();
+    return words(typed) && !String(sent[q.question] ?? "").includes(typed);
+  });
   // cid0 — an answer the phone app already holds (below): followed, not sent again
   const send = (answers, lost = null, marks = null, cid0 = null) => {
     if (f.dataset.sending || f.dataset.frozen) return;   // an answer already on its way keeps its own lost (and its picks)
     // a tap before the app's outbox was looked at (below) waits for it: an answer the app holds wins, this one is not sent
     if (!cid0 && !boxRead) { boxReading.then(() => send(answers, lost, marks)); return; }
     f.__done?.();   // the session's field is no longer aimed at it (dock.js)
+    sent = answers;
     const rid = req.request_id;
     picked.delete(rid);
     if (marks) picked.set(rid, { answers, marks });
@@ -649,24 +662,24 @@ export function askCard(s, req) {
     send(Object.fromEntries(qs.map((q, i) => [q.question, withFiles(t("web.cards.more_context"), filesOf(i))])));
   });
   // tapping an option is the answer; keyboard arrows only switch the option (the browser fires change for them too —
-  // an arrow used to submit the answer), Space and Enter answer
+  // an arrow used to submit the answer), Space and Enter answer. With words typed in the field, or the field aimed at
+  // the card, a tap only picks: the pick and the words go together with "Answer" (or the comment)
   let arrow = false;
   f.addEventListener("keydown", (e) => {
     arrow = e.key.startsWith("Arrow");
     if (instant && e.key === "Enter" && e.target.matches("input[type=radio]")) {
       e.preventDefault();
       e.target.checked = true;
-      yieldText(0);
       f.requestSubmit();
     }
   });
   f.addEventListener("keyup", () => { arrow = false; });
   // a chosen option pressed again is taken back (a radio circle cannot do it by itself): the press remembers which radio
-  // was on, the click that follows turns it off. A card where the tap is the answer keeps the tap — unless the session's
-  // field is aimed at it (the pick then waits for the comment). Space on the chosen option does the same: the browser
-  // sends no click for it, so the key's release takes the choice back
+  // was on, the click that follows turns it off. A card where the tap is the answer keeps the tap — unless its pick
+  // waits (the session's field is aimed at it, words are typed, "Answer" is shown). Space on the chosen option does the
+  // same: the browser sends no click for it, so the key's release takes the choice back
   let wasOn = null;
-  const takesBack = () => !instant || f.classList.contains("aimed");
+  const takesBack = () => !instant || f.classList.contains("aimed") || !go.hidden;
   const takeBack = (r) => {
     if (!r.checked) return;
     r.checked = false;
@@ -696,29 +709,22 @@ export function askCard(s, req) {
     takeBack(r);
   });
   f.addEventListener("change", (e) => {
-    // an arrow on a card where a tap answers only looks through the options: the text waits for Enter
-    const of = /^q(\d+)$/.exec(e.target.name || "");
-    if (of && !(instant && arrow && !f.classList.contains("aimed"))) yieldText(+of[1]);
-    // the field is aimed at this card: the pick waits for the comment from the field and goes with it
-    if (instant && !arrow && !f.classList.contains("aimed") && e.target.matches("input[type=radio]")) f.requestSubmit();
+    // the field is aimed at this card: the pick waits for the comment from the field and goes with it; typed words in
+    // the card's own field wait for "Answer" the same way. A pick taken back sends nothing
+    if (instant && !arrow && !f.classList.contains("aimed") && !ownWords(0) && e.target.matches("input[type=radio]:checked")) f.requestSubmit();
+    else paintGo();
   });
   f.addEventListener("submit", (e) => {
     e.preventDefault();
     if (f.dataset.frozen) return;
     if (uploading()) { err.textContent = t("web.composer.wait_upload"); if (instant && !f.classList.contains("aimed")) f.__unpick(); return; }
-    const answers = {}, marks = {};
-    qs.forEach((q, i) => {
-      // the "[Image #N]" marks a paste leaves in the field are not words: with a chosen option and no other text, the option is the answer
-      const typed = f.elements["other" + i].value.trim(), own = words(typed) ? typed : "";
-      const labels = checked(i).map((x) => x.value);
-      answers[q.question] = withFiles(own || labels.join(", "), filesOf(i));
-      marks[q.question] = own ? null : labels;
-    });
+    const answers = {};
+    qs.forEach((q, i) => { answers[q.question] = withFiles(answerOf(i), filesOf(i)); });
     if (Object.values(answers).some((v) => !v)) { err.textContent = t("web.cards.pick_each"); return; }
     // a secret to another hub (bussecret.js): its own path, with the tab's PIN — the general answer gives nothing
     const give = qs[0].bussecret, pick0 = checked(0)[0]?.value;
     if (give && pick0) return cardAnswer(f, req, pick0 === give.give ? "give" : "no", pick0);
-    send(answers, null, marks);
+    send(answers, null, marksOf());
   });
   // a comment written in the session's field while the field is aimed at this card (dock.js): it is the answer to
   // every question left without a pick; picks (and own answers typed in the card, as its own submit takes them) stay
@@ -733,14 +739,12 @@ export function askCard(s, req) {
   };
   f.__comment = (text, lost) => {
     if (f.dataset.frozen || f.dataset.sending || buttonsOnly) return false;
-    const own = qs.map((q, i) => f.elements["other" + i].value.trim());
-    const labels = qs.map((q, i) => checked(i).map((x) => x.value));
-    const picks = qs.map((q, i) => own[i] || labels[i].join(", "));
+    const picks = qs.map((q, i) => answerOf(i));
     const answers = Object.fromEntries(qs.map((q, i) => [q.question, picks[i] || text]));
     if (qs.length && picks.every(Boolean)) answers[qs[0].question] = `${picks[0]} — ${text}`;
     // files attached in the card go with it (those still uploading cannot: the comment does not wait)
     qs.forEach((q, i) => { answers[q.question] = withFiles(answers[q.question], filesOf(i).filter((p) => p.meta)); });
-    send(answers, lost, Object.fromEntries(qs.map((q, i) => [q.question, own[i] || !labels[i].length ? null : labels[i]])));
+    send(answers, lost, marksOf());
     return true;
   };
   return f;

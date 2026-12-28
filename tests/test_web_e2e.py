@@ -12271,40 +12271,149 @@ class PageInChrome(test_web.WebTest):
                                      "'.ask-card label.opt').length]"})
         self.assertEqual(got[-1]["eval"], [False, 1])
 
-    def test_a_tapped_option_wins_over_a_draft_left_in_the_own_answer_field(self):
-        # owner report: started typing an own answer, changed her mind and tapped a ready option without erasing the
-        # text — the draft went instead of the option. Now a pick clears the field and the option goes; typing takes the pick off
-        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
-        self.ev("session.started", "a", session_id="s-a")
-        self.ev("turn.started", "a", marker=None, prompt_head="x")
-        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True, input={
-            "questions": [{"question": "Which option?", "options": [{"label": "A"}, {"label": "B"}]},
-                          {"question": "And which?", "options": [{"label": "C"}, {"label": "D"}]}]})
-        field = "document.querySelector('.ask-card [name=other%d]')"
-        typed = "(() => { const t = %s; t.value = 'half-typed'; t.dispatchEvent(new Event('input', {bubbles: true})); return 1; })()"
-        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "The session is waiting for your answer"},
-                        {"eval": "document.querySelector('.ask-card input[value=\"A\"]').click(), 1"},
-                        {"eval": typed % (field % 0)},
-                        {"eval": "document.querySelector('.ask-card input[value=\"A\"]').checked"},   # typing took the pick off
-                        {"eval": "document.querySelector('.ask-card input[value=\"B\"]').click(), 1"},
-                        {"eval": field % 0 + ".value"},                                              # the pick took the draft off
-                        {"eval": "document.querySelector('.ask-card input[value=\"B\"]').checked"})
-        self.assertFalse(got[4]["eval"])
-        self.assertEqual(got[6]["eval"], "")
-        self.assertTrue(got[7]["eval"])
-        got = self.page({"eval": typed % (field % 1)},
-                        {"eval": "document.querySelector('.ask-card input[value=\"C\"]').click(), 1"},
-                        {"eval": "document.querySelector('.ask-card button[type=submit]').click(), 1"}, {"sleep": 800})
-        sent = self.spooled_answers()
-        self.assertEqual([d["answers"] for d in sent], [{"Which option?": "B", "And which?": "C"}])
-
     CARD_TYPE = ("(() => { const t = document.querySelector('.ask-card [name=other0]'); t.value = %s; "
                  "t.dispatchEvent(new Event('input', {bubbles: true})); return 1; })()")
     CARD_NOW = ("[document.querySelector('.ask-card [name=other0]').value, "
                 "[...document.querySelectorAll('.ask-card [name=q0]:checked')].map((x) => x.value)]")
 
-    def test_the_text_a_pick_took_out_of_the_own_answer_comes_back_with_the_pick_taken_off(self):
-        # a slip of the finger on an option must not cost a long own answer; several options work the same way
+    def test_picking_an_option_never_takes_the_typed_answer_off_the_card(self):
+        # owner report: "I select something and my text gets erased", three times over. A comment dictated into the
+        # question's own field, then the option it is about picked: the text left the field into a place nothing showed,
+        # and the next words typed deleted it for good
+        self.ask_two_questions()
+        now = {"eval": self.CARD_NOW}
+        say = lambda text: {"eval": self.CARD_TYPE % json.dumps(text)}
+        got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
+                              self.OPT_STEADY, say("this one, but"), {"mclick": ".ask-card label.opt"}, now,
+                              say("this one, but later"), now,
+                              {"mclick": ".ask-card fieldset:nth-of-type(2) label.opt"}, {"mclick": ".ask-card button[type=submit]"},
+                              {"until": "!document.querySelector('.feed .ask-card:not(.sent)')", "ms": 5000})
+        self.assertEqual([got[5]["eval"], got[7]["eval"]],
+                         [["this one, but", ["Browser 1"]], ["this one, but later", ["Browser 1"]]])
+        self.assertEqual([d["answers"] for d in self.spooled_answers()],
+                         [{"Which Chrome?": "Browser 1 — this one, but later", "And the tests?": "Yes"}])
+
+    def test_a_tap_with_words_in_the_own_answer_field_waits_for_the_answer_button_and_sends_both(self):
+        # where a tap is the answer it must not send while the field holds words (they would be left behind): the option
+        # is only marked, pressed again it is taken back, "Answer" sends it with the words
+        self.one_question()
+        opt, go = ".ask-card label.opt", ".ask-card .other-row button[type=submit]"
+        now = {"eval": self.CARD_NOW + f".concat(!document.querySelector('{go}').hidden)"}
+        got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
+                              self.OPT_STEADY, {"eval": self.CARD_TYPE % json.dumps("a long\nanswer")},
+                              {"mclick": opt}, {"sleep": 500}, now, {"mclick": opt}, now, {"mclick": opt}, now)
+        self.assertEqual([got[i]["eval"] for i in (6, 8, 10)],
+                         [["a long\nanswer", ["Yes"], True], ["a long\nanswer", [], True], ["a long\nanswer", ["Yes"], True]])
+        self.assertFalse([e for e in self.spooled() if e["type"] == "permission.answered"])
+        self.page_until({"mclick": go}, {"until": "!document.querySelector('.feed .ask-card:not(.sent)')", "ms": 5000})
+        self.assertEqual([d["answers"] for d in self.spooled_answers()], [{"Only one?": "Yes — a long\nanswer"}])
+
+    def test_words_that_arrive_at_once_are_seen_whole_beside_the_answer_button(self):
+        # dictation and paste put all the words in at once: the field measured its height before "Answer" stood beside it
+        # and made it narrower, so the last line was out of sight
+        self.one_question()
+        whole = ("(() => { const t = document.querySelector('.ask-card [name=other0]'); "
+                 "return [t.scrollHeight - t.clientHeight <= 1, !t.form.querySelector('.other-row button[type=submit]').hidden]; })()")
+        got = self.page_until({"size": [390, 844]}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                              {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
+                              {"eval": self.CARD_TYPE % json.dumps("word " * 12)}, {"eval": whole})
+        self.assertEqual(got[-1]["eval"], [True, True], got)
+
+    QUEUED = {"until": "!!document.querySelector('.ask-card .sent-line')?.textContent.includes('queued')", "ms": 5000}
+    FROZEN_TEXT = [{"until": "!!document.querySelector('.ask-card.frozen')", "ms": 8000},
+                   {"eval": "[...document.querySelectorAll('.ask-card.frozen textarea')].map((t) => t.value)"},
+                   {"eval": "document.querySelector('.frozen-bar button').click(), 1"},
+                   {"until": "!document.querySelector('.ask-card')", "ms": 3000},
+                   {"eval": "[document.getElementById('msg').value, document.querySelectorAll('.composer .pending > *').length]"}]
+
+    def record_sent(self):
+        """What the page put into the spool goes into the journal, as the core would do (decide_wait 0: it only queued)."""
+        from core import spool
+        for path, item in spool.take(os.path.join(self.state, "spool")):
+            self.j.append(item["type"], item["entity"], item["data"], src="web")
+            os.unlink(path)
+
+    def test_a_press_on_a_card_the_core_acts_on_itself_sends_the_option_alone_and_keeps_the_text(self):
+        # the cards of the hub bus (request id "bus-…", core/busstate.py CARD_TAG) act on the option's exact label: words
+        # joined to it would turn a marked yes into a refusal. The words and the file that did not go stay on the card
+        # when the question leaves; the file went with the answer and is not attached a second time
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("permission.requested", "a", request_id="bus-o1", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Send this letter?", "options": [{"label": "Send"}, {"label": "Do not send"}]}]})
+        self.web.decide_wait = 0
+        attach = ("(() => { const d = new DataTransfer(); d.items.add(new File(['x'], 'plan.txt', {type: 'text/plain'})); "
+                  "document.querySelector('.ask-card [name=other0]').dispatchEvent(new ClipboardEvent('paste', "
+                  "{clipboardData: d, bubbles: true, cancelable: true})); return 1; })()")
+        got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
+                              {"eval": attach}, {"until": "!!document.querySelector('.ask-card .ask-chips:not([hidden])')", "ms": 5000},
+                              {"sleep": 700}, self.OPT_STEADY, {"eval": self.CARD_TYPE % json.dumps("a note")},
+                              {"eval": "document.querySelector('.ask-card .goes-with').hidden"},
+                              {"mclick": ".ask-card label.opt"}, self.QUEUED)
+        self.assertEqual(got[7]["eval"], True)   # nothing goes with a pick here, and the card does not say it would
+        (sent,) = self.spooled_until(lambda ev: any(e["type"] == "permission.answered" for e in ev))[:1]
+        self.assertRegex(sent["data"]["answers"]["Send this letter?"], r"^Send\n\nAttached files:\n- \S*plan\.txt")
+        self.j.append(sent["type"], sent["entity"], sent["data"], src="web")
+        got = self.page_until(*self.FROZEN_TEXT)
+        self.assertEqual([got[1]["eval"], got[4]["eval"]], [["a note"], ["a note", 0]])
+
+    def test_need_more_context_keeps_the_typed_text_on_the_card(self):
+        self.ask_two_questions()
+        self.web.decide_wait = 0
+        self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
+                        {"eval": self.CARD_TYPE % json.dumps("half a thought")},
+                        {"eval": "document.querySelector('.ask-card .btn.more').click(), 1"}, self.QUEUED)
+        self.record_sent()
+        got = self.page_until(*self.FROZEN_TEXT)
+        self.assertEqual([got[1]["eval"], got[4]["eval"]], [["half a thought", ""], ["half a thought", 0]])
+
+    def test_the_card_says_before_the_answer_goes_that_the_text_goes_with_the_pick(self):
+        # a forgotten draft must not ride along unseen: the line is under the field of each question that has both, and
+        # clearing the field takes it away
+        self.ask_two_questions()
+        hint = {"eval": "[...document.querySelectorAll('.ask-card .goes-with')].map((h) => h.offsetParent !== null)"}
+        say = lambda text: {"eval": self.CARD_TYPE % json.dumps(text)}
+        pick = {"eval": "document.querySelector('.ask-card input[value=\"Browser 1\"]').click(), 1"}
+        got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
+                              say("an old draft"), hint, pick, hint, say(""), hint, say("new words"), hint, pick, hint)
+        # (the second click on the chosen radio leaves it chosen: element.click(), not a press)
+        self.assertEqual([got[i]["eval"] for i in (3, 5, 7, 9, 11)],
+                         [[False, False], [True, False], [False, False], [True, False], [True, False]])
+
+    def test_every_question_sends_its_own_picks_with_its_own_words(self):
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("permission.requested", "a", request_id="r1", tool="AskUserQuestion", interactive=True, input={"questions": [
+            {"question": "Which ones?", "multiSelect": True, "options": [{"label": "A"}, {"label": "B"}, {"label": "C"}]},
+            {"question": "Anything else?", "options": [{"label": "Yes"}, {"label": "No"}]},
+            {"question": "And last?", "options": [{"label": "X"}, {"label": "Y"}]}]})
+        tap = lambda v: {"eval": f"document.querySelector('.ask-card input[value=\"{v}\"]').click(), 1"}
+        say = lambda i, text: {"eval": self.CARD_TYPE.replace("other0", f"other{i}") % json.dumps(text)}
+        self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
+                        tap("C"), say(0, "one"), tap("A"), say(1, "two"), tap("Y"),
+                        {"eval": "document.querySelector('.ask-card button[type=submit]').click(), 1"},
+                        {"until": "!document.querySelector('.feed .ask-card:not(.sent)')", "ms": 5000})
+        (sent,) = self.spooled_answers()
+        self.assertEqual(sent["answers"], {"Which ones?": "A, C — one", "Anything else?": "two", "And last?": "Y"})
+        self.assertEqual(sent["picked"], {"Which ones?": [0, 2], "And last?": [1]})
+
+    def test_the_typed_text_and_the_pick_outlive_a_redraw_of_the_card(self):
+        self.ask_two_questions()
+        self.ev("session.requested", "b", session_id="s-b", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "b", session_id="s-b")
+        self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
+                        {"eval": self.CARD_TYPE % json.dumps("my words")},
+                        {"eval": "document.querySelector('.ask-card input[value=\"Browser 1\"]').click(), 1"},
+                        {"eval": "location.hash = '#/s/b', 1"}, {"until": "!document.querySelector('.ask-card')", "ms": 5000})
+        self.ev("message.received", None, to="a", text="one more thing", channel="web", owner=True)
+        got = self.page_until({"eval": "location.hash = '#/s/a', 1"}, {"until": "!!document.querySelector('.ask-card')", "ms": 5000},
+                              {"sleep": 1500},
+                              {"eval": self.CARD_NOW + ".concat(!document.querySelector('.ask-card .goes-with').hidden)"})
+        self.assertEqual(got[-1]["eval"], ["my words", ["Browser 1"], True])
+
+    def test_several_picked_options_go_with_the_words_typed_beside_them(self):
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
         self.ev("turn.started", "a", marker=None, prompt_head="x")
@@ -12312,25 +12421,37 @@ class PageInChrome(test_web.WebTest):
             "questions": [{"question": "Which ones?", "multiSelect": True, "options": [{"label": "A"}, {"label": "B"}]}]})
         tap, now = "document.querySelector('.ask-card input[value=\"%s\"]').click(), 1", {"eval": self.CARD_NOW}
         got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
-                              {"eval": self.CARD_TYPE % json.dumps("a long\nanswer")},
-                              {"eval": tap % "A"}, now, {"eval": tap % "B"}, now, {"eval": tap % "A"}, now, {"eval": tap % "B"}, now,
-                              {"eval": tap % "B"}, {"eval": self.CARD_TYPE % json.dumps("other words")}, now)
-        self.assertEqual([got[i]["eval"] for i in (4, 6, 8, 10, 13)],
-                         [["", ["A"]], ["", ["A", "B"]], ["", ["B"]], ["a long\nanswer", []], ["other words", []]])
+                              {"eval": tap % "A"}, {"eval": self.CARD_TYPE % json.dumps("and a note")}, {"eval": tap % "B"}, now,
+                              {"eval": "document.querySelector('.ask-card button[type=submit]').click(), 1"},
+                              {"until": "!document.querySelector('.feed .ask-card:not(.sent)')", "ms": 5000})
+        self.assertEqual(got[5]["eval"], ["and a note", ["A", "B"]])
+        self.assertEqual([d["answers"] for d in self.spooled_answers()], [{"Which ones?": "A, B — and a note"}])
 
-    def test_a_refused_tap_gives_the_text_of_the_own_answer_back(self):
+    def test_the_mark_of_a_pasted_image_is_not_words_beside_a_picked_option(self):
+        self.ask_two_questions()
+        self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
+                        {"eval": self.CARD_TYPE % json.dumps("[Image #1]")},
+                        {"eval": "document.querySelector('.ask-card input[value=\"Browser 1\"]').click(), 1"},
+                        {"eval": "document.querySelector('.ask-card input[value=\"Yes\"]').click(), 1"},
+                        {"eval": "document.querySelector('.ask-card button[type=submit]').click(), 1"},
+                        {"until": "!document.querySelector('.feed .ask-card:not(.sent)')", "ms": 5000})
+        self.assertEqual([d["answers"] for d in self.spooled_answers()], [{"Which Chrome?": "Browser 1", "And the tests?": "Yes"}])
+
+    def test_a_refused_tap_can_be_tapped_again_and_a_refused_answer_keeps_pick_and_words(self):
         self.one_question()
-        first = "document.querySelector('.ask-card label.opt input')"
+        opt, go = ".ask-card label.opt", ".ask-card .other-row button[type=submit]"
+        error = {"until": "!!document.querySelector('.ask-card .error-text')?.textContent", "ms": 5000}
         with mock.patch.object(self.web, "answer", return_value=(409, "Session no longer waits")) as answer:
             got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
-                                  {"eval": self.CARD_TYPE % json.dumps("a long answer")}, {"eval": f"{first}.click(), {first}.value"},
-                                  {"until": "!!document.querySelector('.ask-card .error-text')?.textContent", "ms": 5000},
-                                  {"eval": self.CARD_NOW})
-        self.assertIn(got[3]["eval"], str(answer.call_args))          # the option went, not the text
-        self.assertNotIn("a long answer", str(answer.call_args))
-        self.assertEqual(got[-1]["eval"], ["a long answer", []])
+                                  self.OPT_STEADY, {"mclick": opt}, error, {"eval": self.CARD_NOW},
+                                  {"eval": self.CARD_TYPE % json.dumps("a long answer")}, {"mclick": opt},
+                                  {"eval": "document.querySelector('.ask-card .error-text').textContent = '', 1"},
+                                  {"mclick": go}, error, {"eval": self.CARD_NOW})
+        self.assertEqual(got[5]["eval"], ["", []])                     # a bare tap: unmarked, the same tap answers again
+        self.assertEqual(got[-1]["eval"], ["a long answer", ["Yes"]])   # with words: both stay for another "Answer"
+        self.assertIn("Yes — a long answer", str(answer.call_args))
 
-    def test_an_arrow_over_the_options_leaves_the_own_answer_and_enter_sends_the_option(self):
+    def test_an_arrow_over_the_options_leaves_the_own_answer_and_enter_sends_both(self):
         self.one_question()
         key = "document.querySelector('.ask-card label.opt input').dispatchEvent(new KeyboardEvent('%s', {key: '%s', bubbles: true, cancelable: true})), 1"
         got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
@@ -12340,14 +12461,14 @@ class PageInChrome(test_web.WebTest):
                               {"eval": key % ("keydown", "Enter")}, {"until": "!document.querySelector('.feed .ask-card:not(.sent)')", "ms": 5000})
         text, picked, label = got[6]["eval"]
         self.assertEqual((text, picked), ("a long answer", [label]))
-        self.assertEqual([list(d["answers"].values()) for d in self.spooled_answers()], [[label]])
+        self.assertEqual([list(d["answers"].values()) for d in self.spooled_answers()], [[f"{label} — a long answer"]])
 
-    def test_a_pick_on_an_aimed_card_goes_with_the_comment_instead_of_the_text_left_in_the_card(self):
-        # the chip over the field names the pick, and the answer carried the leftover text instead
+    def test_a_comment_for_an_aimed_card_goes_with_its_pick_and_the_words_typed_in_it(self):
         self.two_cards()
         self.aim_and_send(0, "but slowly", then=f"{self.CARD_TYPE % json.dumps('half-typed')}; "
                                                 "document.querySelector('.ask-card input[value=\"B\"]').click()")
-        self.assertEqual([d["answers"] for d in self.spooled_answers()], [{"What about Release?": "B — but slowly"}])
+        self.assertEqual([d["answers"] for d in self.spooled_answers()],
+                         [{"What about Release?": "B — half-typed — but slowly"}])
 
     def test_an_arrow_pick_on_an_aimed_card_goes_with_the_comment_too(self):
         self.two_cards()
@@ -12355,43 +12476,34 @@ class PageInChrome(test_web.WebTest):
         self.aim_and_send(0, "but slowly", then=f"{self.CARD_TYPE % json.dumps('half-typed')}; "
                                                 "const b = document.querySelector('.ask-card input[value=\"B\"]'); "
                                                 f"{key % 'keydown'}; b.click(); {key % 'keyup'}")
-        self.assertEqual([d["answers"] for d in self.spooled_answers()], [{"What about Release?": "B — but slowly"}])
+        self.assertEqual([d["answers"] for d in self.spooled_answers()], [{"What about Release?": "B — half-typed — but slowly"}])
 
-    def test_the_text_comes_back_when_the_field_is_no_longer_aimed_at_the_card(self):
+    def test_the_pick_stays_with_the_typed_words_when_the_field_is_no_longer_aimed_at_the_card(self):
         self.two_cards()
         aim = {"eval": "document.querySelector('.ask-card .card-aim').click(), 1"}
         aimed = "document.querySelector('.ask-card').classList.contains('aimed')"
+        pick = {"eval": "document.querySelector('.ask-card input[value=\"B\"]').click(), 1"}
+        say = lambda text: {"eval": self.CARD_TYPE % json.dumps(text)}
+        now = {"eval": self.CARD_NOW}
+        on, off = {"until": aimed, "ms": 3000}, {"until": f"!{aimed}", "ms": 3000}
         got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "document.querySelectorAll('.ask-card .card-aim').length > 1", "ms": 15000},
-                              aim, {"until": aimed, "ms": 3000}, {"eval": self.CARD_TYPE % json.dumps("a long answer")},
-                              {"eval": "document.querySelector('.ask-card input[value=\"B\"]').click(), 1"}, {"eval": self.CARD_NOW},
-                              aim, {"until": f"!{aimed}", "ms": 3000}, {"eval": self.CARD_NOW})
-        self.assertEqual([got[6]["eval"], got[9]["eval"]], [["", ["B"]], ["a long answer", []]])
+                              aim, on, say("a long answer"), pick, now, aim, off, now,
+                              say(""), aim, on, aim, off, now)
+        # with words both stay; a bare pick is unmarked, as before — the tap would be the answer again
+        self.assertEqual([got[i]["eval"] for i in (6, 9, 15)], [["a long answer", ["B"]], ["a long answer", ["B"]], ["", []]])
+        self.assertFalse([e for e in self.spooled() if e["type"] == "permission.answered"])
 
-    def test_a_card_taken_away_elsewhere_keeps_the_text_a_pick_took_out(self):
-        # the text is out of sight while an option is picked: the card taken off and the page's own reload must still see it
+    def test_a_card_taken_away_elsewhere_keeps_the_words_typed_beside_a_picked_option(self):
         self.ask_two_questions()
         pick = "document.querySelector('.ask-card input[value=\"%s\"]').click(), 1"
         self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
-                        {"eval": self.CARD_TYPE % json.dumps("a long answer")}, {"eval": pick % "Browser 1"},
-                        {"until": "document.querySelector('.ask-card [name=other0]').dataset.held === 'a long answer'", "ms": 3000})
+                        {"eval": self.CARD_TYPE % json.dumps("a long answer")}, {"eval": pick % "Browser 1"})
         self.ev("question.dismissed", "a", request_id="r1", channel="telegram", owner=True)
         got = self.page_until({"until": "!!document.querySelector('.ask-card.frozen')", "ms": 5000},
                               {"eval": "document.querySelector('.ask-card.frozen [name=other0]').value"},
                               {"eval": "document.querySelector('.frozen-bar button').click(), 1"},
                               {"until": "document.getElementById('msg').value === 'a long answer'", "ms": 3000})
         self.assertEqual(got[1]["eval"], "a long answer")
-
-    def test_the_held_text_joins_a_pasted_image_and_gives_way_to_new_words(self):
-        self.ask_two_questions()
-        pick = {"eval": "document.querySelector('.ask-card input[value=\"Browser 1\"]').click(), 1"}
-        now = {"eval": self.CARD_NOW}
-        say = lambda text: {"eval": self.CARD_TYPE % json.dumps(text)}
-        got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
-                              self.OPT_STEADY,
-                              say("abc"), pick, say("[Image #1]"), now, {"mclick": ".ask-card label.opt"}, now,
-                              pick, say("other words"), say(""), pick, {"mclick": ".ask-card label.opt"}, now)
-        self.assertEqual([got[i]["eval"] for i in (6, 8, 14)],
-                         [["[Image #1]", ["Browser 1"]], ["abc [Image #1]", []], ["", []]])
 
     def test_answered_card_folds_at_once_and_is_not_sent_twice(self):
         # owner complaint: pressing the button on an ask question does nothing, it takes several clicks: the answer
@@ -29084,6 +29196,55 @@ class PageInChrome(test_web.WebTest):
                         {"until": "document.querySelector('#msg')?.value === 'good world'", "ms": 4000})
         self.assertTrue(all(g["until"] for g in got1 + got if "until" in g), got1 + got)
         self.assertEqual(got[4]["eval"], [1, ""])
+
+    def dictating_card(self):
+        """A one-question card with the dictation stubbed, open in the page; returns (the microphone, the field)."""
+        self.one_question()
+        env = mock.patch.dict(os.environ, {"VOICE_CMD": "true"})
+        env.start()
+        self.addCleanup(env.stop)
+        mic, other = ".ask-card .other-row .dictate.mini", ".ask-card [name=other0]"
+        shown = f"(() => {{ const b = document.querySelector('{mic}'); return !!b && !b.hidden && !b.disabled; }})()"
+        self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": shown, "ms": 9000},
+                        {"eval": self.DICTATE_STUB}, {"eval": f"(document.querySelector('{other}').focus(), 1)"}, self.OPT_STEADY)
+        return mic, other
+
+    def test_words_dictated_into_a_card_go_with_the_option_pressed_after(self):
+        mic, other = self.dictating_card()
+        got = self.page_until({"eval": self.dz_click(mic)}, {"until": self.dz_rec(mic), "ms": 4000}, {"eval": self.dz_click(mic)},
+                              {"until": f"document.querySelector('{other}').value === 'good world'", "ms": 5000},
+                              {"mclick": ".ask-card label.opt"}, {"sleep": 500}, {"eval": self.CARD_NOW})
+        self.assertEqual(got[-1]["eval"], ["good world", ["Yes"]])
+        self.assertFalse([e for e in self.spooled() if e["type"] == "permission.answered"])
+        self.page_until({"mclick": ".ask-card .other-row button[type=submit]"},
+                        {"until": "!document.querySelector('.feed .ask-card:not(.sent)')", "ms": 5000})
+        self.assertEqual([d["answers"] for d in self.spooled_answers()], [{"Only one?": "Yes — good world"}])
+
+    def test_a_dictation_that_ends_after_the_tap_is_kept_on_the_card(self):
+        # the field was still empty at the tap, so the tap answered; the transcription lands after it
+        mic, other = self.dictating_card()
+        self.web.decide_wait = 0
+        self.page_until({"eval": self.dz_click(mic)}, {"until": self.dz_rec(mic), "ms": 4000}, {"mclick": ".ask-card label.opt"},
+                        self.QUEUED, {"eval": self.dz_click(mic)},
+                        {"until": f"document.querySelector('{other}').value === 'good world'", "ms": 5000})
+        self.record_sent()
+        got = self.page_until(*self.FROZEN_TEXT)
+        self.assertEqual([got[1]["eval"], got[4]["eval"]], [["good world"], ["good world", 0]])
+
+    def test_a_dictation_that_ends_after_the_answer_is_recorded_stays_under_the_field(self):
+        # the core takes the question off while the dictation is still going: the transcription has no field to go into,
+        # and the redraw between its arrival and its insertion must not take the card away with it
+        mic, other = self.dictating_card()
+        self.web.decide_wait = 0
+        self.page_until({"eval": self.dz_click(mic)}, {"until": self.dz_rec(mic), "ms": 4000}, {"mclick": ".ask-card label.opt"},
+                        self.QUEUED)
+        self.record_sent()
+        got = self.page_until({"until": "!!document.querySelector('.ask-card.frozen')", "ms": 8000}, {"eval": self.dz_click(mic)},
+                              {"until": "!!document.querySelector('.ask-card .dictate-note')?.textContent.includes('good world')", "ms": 5000},
+                              {"sleep": 1500},   # the next snapshots keep the frozen card
+                              {"eval": "document.querySelector('.ask-card.frozen .frozen-bar .btn.primary').click(), 1"},
+                              {"until": "document.querySelector('#msg')?.value === 'good world'", "ms": 4000})
+        self.assertEqual([g["until"] for g in got if "until" in g], [True, True, True])
 
     def test_a_card_with_only_a_dictation_error_goes_away_with_its_question(self):
         # review of the #294 merge: a card freezes for a dictation only when there is something to keep; the microphone was

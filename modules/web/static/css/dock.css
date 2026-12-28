@@ -150,6 +150,8 @@ html:not(.from-cache) .feed-loading ~ .card:not(:focus-within) { opacity: 0; poi
 .card.frozen hr.q-sep { border-top-color: var(--border); }
 .card.frozen legend, .card.frozen .opt, .card.frozen .card-why, .card.frozen .code, .card.frozen .hint { opacity: 0.55; }
 .card.frozen .opt { cursor: default; }
+.ask-card .goes-with { margin: var(--space-1) 0 0; }
+.card.frozen .goes-with { display: none; }   /* nothing goes from it any more */
 .card.frozen .opt:hover { background: var(--card); }
 .frozen-bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .frozen-bar .frozen-note { flex: 1 1 12em; font-size: var(--text-sm); color: var(--muted-foreground); }
@@ -288,8 +290,8 @@ html:not(.th-clean) .composer.rec:has(> .attach):not(:has(> .to-line, > .reply-b
 .card-aim:hover { background: color-mix(in srgb, var(--foreground) 15%, transparent); }
 .card-aim[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
 .card.sent .card-aim, .card.frozen .card-aim { display: none; }
-/* on the aimed card a tap only marks the option (it goes with the comment) — the marked row is shown */
-.card.aimed .opt.pick:has(input:checked) { border-color: var(--ring); box-shadow: inset 0 0 0 1px var(--ring); background: color-mix(in srgb, var(--ring) 10%, transparent); }
+/* a tap that only marks the option (the card is aimed at, or words are typed: it goes with them) shows the marked row */
+.card .opt.pick:has(input:checked) { border-color: var(--ring); box-shadow: inset 0 0 0 1px var(--ring); background: color-mix(in srgb, var(--ring) 10%, transparent); }
 .card.ask-card.aimed { border-color: var(--ring); box-shadow: 0 0 0 1px var(--ring); }
 /* the card a link led to (main.js landCard): briefly lit, as a found row in the feed */
 .card.ask-card.flash { background: color-mix(in oklab, var(--primary) 16%, var(--card)); }

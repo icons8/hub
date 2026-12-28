@@ -6001,6 +6001,7 @@
  "web.cards.frozen_close": "Cerrar",
  "web.cards.frozen_closed": "Pregunta cerrada; su texto se conserva",
  "web.cards.frozen_to_input": "Al campo de entrada",
+ "web.cards.goes_with": "Este texto se enviará con la opción elegida. Bórrelo para enviar solo la opción",
  "web.cards.kept": "Su respuesta: {answer}, sin conexión, guardada en el teléfono; se enviará cuando el hub responda…",
  "web.cards.kept_stale": "no se envió en 10 minutos sin conexión con el hub",
  "web.cards.more_context": "Se necesita más contexto",
