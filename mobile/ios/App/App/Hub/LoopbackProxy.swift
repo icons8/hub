@@ -637,7 +637,7 @@ final class LoopbackProxy {
             return req.keepAlive
         case let .answer(answer, hubReader):
             if let entry { return try answered(entry, answer, hubReader, req, to: s, keep: &keep) }
-            if answer.header("Content-Type")?.hasPrefix("text/event-stream") == true { cur?.streams = true }
+            if answer.header("Content-Type")?.hasPrefix("text/event-stream") == true { cur?.silence.streams = true }
             do {
                 return try respond(answer, hubReader, req, port: port, kept: kept, stream: stream, lang: lang, to: s, keep: &keep)
             } catch {
@@ -679,8 +679,8 @@ final class LoopbackProxy {
                 // the hub's page stream: silent past HubClient.streamFor — a dead connection, ended (the page reconnects
                 // and gets a whole snapshot). Any request ends when the app goes to the background (suspend). From its
                 // request on: a kept connection may be dead before the head as well
-                if stream { cur!.readFor = HubClient.streamFor }
-                cur!.streams = stream
+                if stream { cur!.silence.limit = HubClient.streamFor }
+                cur!.silence.streams = stream
                 guard track(cur, fd: fd, began: began) else { return .gone }   // the caller's close takes `cur`
                 if let big = req.stream {
                     try cur!.write(head)

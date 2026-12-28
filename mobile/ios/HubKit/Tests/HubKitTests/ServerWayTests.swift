@@ -110,6 +110,67 @@ final class ServerWayTests: XCTestCase {
         XCTAssertEqual(w.relief(of: eu, files: false), us, "it never stalled")
     }
 
+    func testANewChoiceKeepsWhatIsKnownOfASilentServer() {
+        let w = moved()
+        w.out(eu, files: false, gen: w.plan(files: false).gen, stalled: false)
+        XCTAssertTrue(w.learned([us, eu]))
+        XCTAssertEqual(w.plan(files: false).now, us, "not back to the silent one while the new choice is asked")
+    }
+
+    // ---- the silence of a connection
+
+    private func looks(_ s: inout Silence, _ n: Int) -> [Silence.Word] { (0..<n).map { _ in s.look(after: 1) }.filter { $0 != .nothing } }
+
+    func testABigFirstStateOnASlowNetworkIsNoSilence() {
+        var s = Silence()
+        s.limit = ServerTimes.streamFor
+        s.streams = true
+        s.asked()
+        for i in 0..<60 {   // ten minutes of it, a piece every nine seconds
+            s.waits()
+            XCTAssertEqual(looks(&s, 9), [], "piece \(i)")
+            s.heard(Data("event: snapshot\ndata: {\"a\": \(i)".utf8))
+        }
+        s.waits()
+        XCTAssertEqual(looks(&s, 10), [.ask], "stopped inside the event")
+        XCTAssertEqual(looks(&s, 10), [.ask], "and asked about again")
+    }
+
+    func testAStreamMayBeSilentBetweenItsEvents() {
+        for end in [Data("data: 1\n\n".utf8), Data([7, 0, 0, 0xff, 0xff]), Data("data: 1\n\n\r\n".utf8), Data("HTTP/1.1 200 OK\r\n\r\n".utf8)] {
+            var s = Silence()
+            s.streams = true
+            s.asked()
+            s.heard(end)
+            s.waits()
+            XCTAssertEqual(looks(&s, 300), [], "a module's stream says nothing as long as it likes")
+            s.limit = ServerTimes.streamFor
+            s.waits()
+            XCTAssertEqual(looks(&s, 44), [])
+            XCTAssertEqual(s.look(after: 1), .dead, "the hub's own says something every 15 s")
+        }
+        var s = Silence()
+        s.streams = true
+        s.asked()
+        s.waits()
+        XCTAssertEqual(looks(&s, 10), [.ask], "not begun: as any request")
+        s.heard(Data("data: 1\n".utf8)); s.heard(Data("\n".utf8))
+        s.waits()
+        XCTAssertEqual(looks(&s, 30), [], "the blank line came in two pieces")
+    }
+
+    func testAnAnswerThatStoppedIsAskedAboutAndAFrozenAppIsNoSilence() {
+        var s = Silence()
+        s.asked()
+        s.waits()
+        XCTAssertEqual(looks(&s, 9), [])
+        XCTAssertEqual(s.look(after: 3600), .ask, "a second at most for a look")
+        s.heard(Data("half\n\n".utf8))
+        XCTAssertTrue(s.begun)
+        s.waits()
+        XCTAssertEqual(looks(&s, 10), [.ask], "no stream: a blank line means nothing")
+    }
+
     // ---- two tries
 
     private let pick: (Error, Error) -> Error = { a, _ in a }

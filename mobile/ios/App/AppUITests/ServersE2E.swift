@@ -152,7 +152,7 @@ extension HubE2E {
         seen("the change, its answer lost", from: n, 40) { $0.contains("once=") }
         Thread.sleep(forTimeInterval: 12)
         let posts = log().dropFirst(n).filter { $0.contains("once=") }
-        let ids = posts.compactMap { $0.range(of: #"once=\d+"#, options: .regularExpression).map { r in String($0[r]) } }
+        let ids = posts.compactMap { l in l.range(of: #"once=\d+"#, options: .regularExpression).map { String(l[$0]) } }
         XCTAssertEqual(ids.count, Set(ids).count, "each change once: \(posts)")
         app.terminate()
         unset("lose-e1")

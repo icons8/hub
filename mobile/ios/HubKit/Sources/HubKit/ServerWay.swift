@@ -9,8 +9,10 @@ public enum ServerTimes {
     public static let helloFor: TimeInterval = 5
     /// a request with no byte of its answer, or an answer that stopped, this long: the servers are asked beside
     public static let silentFor: TimeInterval = 10
-    /// the same for a stream of events that began (the hub's own says something every 15 s)
+    /// the hub's page stream between two events (it says something every 15 s): dead. Inside an event it is silentFor
     public static let streamFor: TimeInterval = 45
+    /// a hello nobody answers ends (the window says the hub is out of reach by then)
+    public static let helloMost: TimeInterval = 30
     /// how long a server asked beside has to open and to answer, each
     public static let askFor: TimeInterval = 10
     /// ... and what the server in doubt still has once the other one answered
@@ -35,7 +37,7 @@ public final class ServerWay {
     private struct Way {
         var at: String
         var out: String?
-        var stalled = Set<String>()   // opened and then fell silent: it does not take over for a silent one (no ping-pong)
+        var stalled = Set<String>()   // stopped in the middle of an answer, short ones pass: its hello says nothing (no ping-pong)
         var trying = false
         var failed: String?           // the chosen one did not answer its hello: not again until the next hello
     }
@@ -100,7 +102,7 @@ public final class ServerWay {
         return other(s)
     }
 
-    /// The server that may take over for a silent `s`: not one that itself fell silent since the hub was shown.
+    /// The server that may take over for a silent `s`: not one that itself stopped in the middle since the hub was shown.
     public func relief(of s: String, files: Bool) -> String? {
         lock.lock(); defer { lock.unlock() }
         return other(s).flatMap { ways[files]!.stalled.contains($0) ? nil : $0 }
@@ -113,12 +115,11 @@ public final class ServerWay {
         for f in [false, true] { ways[f]!.failed = nil }
         guard list != pair else { return false }
         pair = list
-        gen += 1
+        let named = Set(list ?? [paired])   // what is known of a server still named stays: a silent one is no better for a new choice
         for f in [false, true] {
-            var w = Way(at: ways[f]!.at)
-            w.trying = ways[f]!.trying
-            if !(list ?? [paired]).contains(w.at) { w.at = paired }
-            ways[f] = w
+            if !named.contains(ways[f]!.at) { ways[f]!.at = paired }
+            if let s = ways[f]!.out, list == nil || !named.contains(s) { ways[f]!.out = nil }
+            ways[f]!.stalled.formIntersection(named)
         }
         return true
     }
@@ -146,7 +147,7 @@ public final class ServerWay {
         return true
     }
 
-    /// `s` did not answer while the other one did. `stalled` — it had opened. -> true: the next connections go elsewhere now.
+    /// `s` did not answer while the other one did. `stalled` — it stopped in the middle of an answer. -> true: the next connections go elsewhere now.
     @discardableResult
     public func out(_ s: String, files: Bool, gen g: Int, stalled: Bool) -> Bool {
         lock.lock(); defer { lock.unlock() }
@@ -166,6 +167,54 @@ public final class ServerWay {
             ways[f]!.stalled = []
             ways[f]!.failed = nil
         }
+    }
+}
+
+/// The silence of one connection, counted while its reader or writer waits for the hub: in looks of a second at most, so a
+/// frozen app's time is not the hub's silence; any byte ends it, so a big answer on a slow network is as long as it is.
+public struct Silence {
+    public enum Word: Equatable {
+        case nothing
+        /// long: the servers are asked about it
+        case ask
+        /// past `limit`: the connection ends
+        case dead
+    }
+
+    /// The hub's page stream, a hello: no byte this long and it is over; nil — no end of its own.
+    public var limit: TimeInterval?
+    /// A stream of events: silent for good reasons between two of them, never inside one.
+    public var streams = false
+    /// A byte of the answer to the last request came.
+    public private(set) var begun = false
+    private var tail: [UInt8] = []
+    private var waited: TimeInterval = 0, said: TimeInterval = 0
+
+    public init() {}
+
+    public mutating func asked() { begun = false; tail = [] }
+    public mutating func waits() { waited = 0; said = 0 }
+    public mutating func heard(_ d: Data) {
+        begun = true
+        tail = Array((tail + d.suffix(8)).suffix(8))
+    }
+
+    /// The last bytes end an event: a blank line, or the mark the hub's packer flushes after each one (Z_SYNC_FLUSH) — with the
+    /// end of its HTTP chunk after either.
+    var between: Bool {
+        var t = tail[...]
+        if t.suffix(4) == [13, 10, 13, 10] { return true }   // the answer's head, or a blank line of CRLFs
+        if t.suffix(2) == [13, 10] { t = t.dropLast(2) }
+        return t.suffix(2) == [10, 10] || t.suffix(4) == [0, 0, 0xff, 0xff]
+    }
+
+    public mutating func look(after t: TimeInterval) -> Word {
+        waited += min(1, max(0, t))
+        if let limit, waited >= limit { return .dead }
+        if streams, begun, between { return .nothing }
+        guard waited - said >= ServerTimes.silentFor else { return .nothing }
+        said += ServerTimes.silentFor
+        return .ask
     }
 }
 

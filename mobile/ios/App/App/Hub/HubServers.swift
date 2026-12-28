@@ -44,7 +44,7 @@ extension HubClient {
     /// Its silences are looked into while it carries the page's requests (an ask has limits of its own, shorter ones).
     private func watched(_ u: Upstream, files: Bool) -> Upstream {
         u.onQuiet = { [weak self] u, begun, steps in self?.quiet(u, files: files, begun: begun, steps: steps) }
-        u.onDead = { [weak self] u in if u.streams { self?.dead(u, files: files) } }
+        u.onDead = { [weak self] u in if u.silence.streams { self?.dead(u, files: files) } }
         return u
     }
 
@@ -59,7 +59,7 @@ extension HubClient {
     /// The hub answers a hello through exactly this server, on a connection made for it (kept for the next requests).
     private func ask(_ server: String, files: Bool) -> Bool {
         guard let u = try? dial(server, files: files, timeout: ServerTimes.askFor) else { return false }
-        u.readFor = ServerTimes.askFor
+        u.silence.limit = ServerTimes.askFor
         guard let (status, _) = try? request("GET", Self.hello, on: watched(u, files: files), files: files) else { return false }
         return status < 500
     }
@@ -84,17 +84,19 @@ extension HubClient {
             looksLock.unlock()
             // (another generation: the app was away meanwhile, or the network is another)
             guard isOut, servers.plan(files: files).gen == gen else { return }
-            out(s, files: files, gen: gen, stalled: true)
+            out(s, files: files, gen: gen, stalled: begun)
             for x in all { x.u.move(ifStill: x.steps) }
         }
     }
 
-    /// The page's stream silent for its whole time: it ends whatever the servers say, and the next one goes through the other
-    /// server when that one answers.
+    /// The page's stream was silent for its whole time and has ended, whatever the servers say; the next one goes through the
+    /// other server when that one answers.
     private func dead(_ u: Upstream, files: Bool) {
         guard let s = u.server, let other = servers.relief(of: s, files: files) else { return }
         let gen = servers.plan(files: files).gen
-        if ask(other, files: files) { out(s, files: files, gen: gen, stalled: true) }
+        Thread.detachNewThread { [self] in
+            if ask(other, files: files) { out(s, files: files, gen: gen, stalled: false) }
+        }
     }
 
     /// The hub's hello; not answered in helloFor after it was sent — the same through the other server, the first answer is it.
@@ -106,6 +108,7 @@ extension HubClient {
         let got: (value: (Int, Data), bySecond: Bool) = try FirstOf.run(after: ServerTimes.helloFor, first: { begin in
             let u = try self.connect(files: false)
             lock.lock(); used = u; lock.unlock()
+            u.silence.limit = ServerTimes.helloMost
             return try self.request("GET", Self.hello, on: u, files: false, sent: begin)
         }, second: {
             // straight at home, one server, or neither opened: nothing else to ask
@@ -113,10 +116,11 @@ extension HubClient {
                 throw ChannelFailure(reason: "channel", detail: "no other server")
             }
             let u = try self.dial(other, files: false)
+            u.silence.limit = ServerTimes.helloMost
             return try self.request("GET", Self.hello, on: self.watched(u, files: false), files: false)
         }, late: { _ in }, why: { a, _ in a })
         if got.bySecond, let u = first(), let s = u.server {
-            out(s, files: false, gen: gen, stalled: true)
+            out(s, files: false, gen: gen, stalled: false)
             u.close()
         }
         return got.value

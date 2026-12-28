@@ -150,28 +150,24 @@ final class Upstream: ByteSource {
     func write(_ data: Data) throws {
         let sent = DispatchSemaphore(value: 0)
         var err: NWError?
-        begun = false
+        silence.asked()
         conn.send(content: data, completion: .contentProcessed { e in
             err = e
             sent.signal()
         })
-        try wait(sent, limit: nil)
+        try wait(sent)
         if let err { throw failure(err) }
     }
 
-    /// Set while it carries the hub's page stream: no byte this long and the connection is dead (the stream says
-    /// something every 15 s; a connection the network dropped without a word — after the background, a NAT gone —
-    /// would block a read for hours, and the page would show an old state as the live one).
-    var readFor: TimeInterval?
-    /// It carries a stream of events: once begun, its silence is counted by ServerTimes.streamFor, not silentFor.
-    var streams = false
-    /// Its silence: said each time the hub gave no byte (or took none) for the time above, off the reading thread's way
-    /// (HubClient.quiet asks the servers and cuts it by `move`, or leaves it); nil — nobody watches.
+    /// Its silence, counted while a read or a write waits (its limit, whether it carries a stream of events). The page's
+    /// stream has a limit: a connection the network dropped without a word — after the background, a NAT gone — would block a
+    /// read for hours, and the page would show an old state as the live one.
+    var silence = Silence()
+    /// The silence is long (Silence.ask), again each time it grew by as much: HubClient.quiet asks the servers off this
+    /// thread and cuts it by `move`, or leaves it; nil — nobody watches.
     var onQuiet: ((_ u: Upstream, _ begun: Bool, _ steps: Int) -> Void)?
-    /// ... and at `readFor`, on the reading thread, before the connection ends.
+    /// ... and it was past its limit: the connection has ended.
     var onDead: ((_ u: Upstream) -> Void)?
-    /// A byte of the answer to the last request came.
-    private(set) var begun = false
     /// It was ended because its server fell silent while the other one answers.
     private(set) var moved = false
     private var steps = 0   // the reads and writes that ended: a verdict on an earlier silence cuts nothing now
@@ -185,10 +181,9 @@ final class Upstream: ByteSource {
         if still { close() }
     }
 
-    /// Waits for a read or a write to end. The wait is counted in looks of a second at most: a frozen app looks at nothing,
-    /// and its time is not the hub's silence. Only here is anything waited for from the hub: a page that does not read what
+    /// Waits for a read or a write to end. Only here is anything waited for from the hub: a page that does not read what
     /// came (a paused video) holds the proxy's writes to it, not this.
-    private func wait(_ ended: DispatchSemaphore, limit: TimeInterval?) throws {
+    private func wait(_ ended: DispatchSemaphore) throws {
         waiting.lock()
         let cut = closed, n = steps
         blocked = ended
@@ -200,18 +195,18 @@ final class Upstream: ByteSource {
             waiting.unlock()
         }
         if cut { throw ChannelFailure(reason: "channel", detail: "closed") }
-        let step = begun && streams ? HubClient.streamFor : ServerTimes.silentFor
-        var waited: TimeInterval = 0, said = step
+        silence.waits()
+        var at = ProcessInfo.processInfo.systemUptime
         while ended.wait(timeout: .now() + 1) == .timedOut {
-            waited += 1
-            if let limit, waited >= limit {
-                onDead?(self)
+            let was = at
+            at = ProcessInfo.processInfo.systemUptime
+            switch silence.look(after: at - was) {
+            case .nothing: break
+            case .ask: onQuiet?(self, silence.begun, n)
+            case .dead:
                 close()
-                throw ChannelFailure(reason: "channel", detail: "no byte in \(Int(limit)) s")
-            }
-            if waited >= said {
-                said += step
-                onQuiet?(self, begun, n)
+                onDead?(self)
+                throw ChannelFailure(reason: "channel", detail: "no byte in \(Int(silence.limit ?? 0)) s")
             }
         }
         waiting.lock()
@@ -246,8 +241,8 @@ final class Upstream: ByteSource {
     /// Its last answer was read to the end: it waits for the next request, and hears meanwhile whether the hub or the server
     /// closed it (`gone`). A request that may not be sent twice is thus not written on a connection already closed.
     func rest() {
-        readFor = nil
-        streams = false
+        silence.limit = nil
+        silence.streams = false
         guard ahead == nil else { return }
         idleSince = Date()
         ahead = receive(Self.block)
@@ -262,14 +257,14 @@ final class Upstream: ByteSource {
         return a.came
     }
 
-    /// ByteSource: blocks until bytes come (at most `readFor`); 0 at the end of the stream.
+    /// ByteSource: blocks until bytes come (at most the silence's limit); 0 at the end of the stream.
     func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
         let r = ahead ?? receive(min(buffer.count, Self.block))
         ahead = nil
-        try wait(r.ended, limit: readFor)
+        try wait(r.ended)
         if let d = r.data, !d.isEmpty {
             guard d.count <= buffer.count else { throw ChannelFailure(reason: "channel", detail: "a read too big") }
-            begun = true
+            silence.heard(d)
             d.copyBytes(to: buffer.bindMemory(to: UInt8.self), count: d.count)
             return d.count
         }
@@ -613,8 +608,8 @@ final class HubClient {
         let u = try connect(files: false)
         do {
             try u.write(head(method: "GET", target: target, files: false, headers: headers + [GzipBody.ask], bodyLength: nil))
-            u.readFor = silence
-            u.streams = true
+            u.silence.limit = silence
+            u.silence.streams = true
             let r = Reader(u)
             let h = try Http.readResponse(r)
             keep(h, files: false, target: target)

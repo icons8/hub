@@ -2,6 +2,7 @@
 what the UI tests cannot do themselves — a push to the app in the background, the hub's password, the words counted."""
 import json
 import os
+import re
 import threading
 import time
 
@@ -27,11 +28,15 @@ def lines(run, start=0):
     return run.read("requests.log").splitlines()[start:]
 
 
-def times(run, text):
-    """How many of the hub's own files hold a message of these words (a page's send is one file, by its number)."""
-    seen = []
-    for d, _, fs in os.walk(os.path.join(run.tmp, "state")):
-        seen += [os.path.join(d, n) for n in fs if text in open(os.path.join(d, n), errors="replace").read()]
+def numbers(run, text):
+    """The client_id of every send of these words the page server took: the core takes a number once (`duplicate`), and
+    there is no core on this stand — one number is one message."""
+    box, seen = os.path.join(run.tmp, "state", "spool"), []
+    for n in os.listdir(box):
+        with open(os.path.join(box, n), errors="replace") as f:
+            said = f.read()
+        if text in said:
+            seen.append(re.findall(r'"client_id":\s*"([^"]+)"', said))
     return seen
 
 
@@ -78,8 +83,8 @@ def steps(run, only=None):
             clear(run)
             run.ui(t)
         if not only:
-            sent = times(run, "words by two ways")
-            run.check("servers: the words are the hub's once", len(sent) == 1, str(sent))
+            sent = numbers(run, "words by two ways")
+            run.check("servers: the words came twice under one number", len(sent) == 2 and sent[0] and sent[0] == sent[1], str(sent))
             clear(run)
             push_over(run)
             clear(run)

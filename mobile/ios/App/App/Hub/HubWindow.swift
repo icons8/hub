@@ -773,10 +773,14 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         refreshEdge()
     }
 
+    private var began: [ObjectIdentifier: TimeInterval] = [:]   // when each web view last went to a page
+
     /// The document broke off on the way (LoopbackProxy.cut): it is loaded anew, whole; broken off again before a page came, the
     /// window says the hub is out of reach. `asked` — when it was asked for: one of a load "Try again" replaced is no news.
     func cut(files: Bool, asked: TimeInterval) {
-        if files { filesWeb?.reload(); return }
+        // what the person went to since is not touched (its start is told a moment after its request)
+        guard let w = files ? filesWeb : web, asked >= (began[ObjectIdentifier(w)] ?? 0) - 1 else { return }
+        if files { w.reload(); return }
         guard asked >= loadBegan, loading.stage != .failed else { return }
         if !restore.cut() { loading.failed("unreachable") }
     }
@@ -1108,6 +1112,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        began[ObjectIdentifier(webView)] = ProcessInfo.processInfo.systemUptime
         restore.started(webView, navigation)
     }
 
