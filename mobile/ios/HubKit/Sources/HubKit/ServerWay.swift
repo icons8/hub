@@ -149,11 +149,13 @@ public final class ServerWay {
         return true
     }
 
-    /// `s` did not answer while the other one did. `stalled` — it stopped in the middle of an answer. -> true: the next connections go elsewhere now.
+    /// `s` did not answer while the other one did. `stalled` — it stopped in the middle of an answer. `still` — it is silent yet:
+    /// an answer that went on while the other one was asked says nothing against its server. -> true: the next connections go
+    /// elsewhere now.
     @discardableResult
-    public func out(_ s: String, files: Bool, gen g: Int, stalled: Bool) -> Bool {
+    public func out(_ s: String, files: Bool, gen g: Int, stalled: Bool, still: Bool = true) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        guard g == gen, other(s) != nil else { return false }
+        guard still, g == gen, other(s) != nil else { return false }
         let was = now(ways[files]!)
         ways[files]!.out = s
         if stalled { ways[files]!.stalled.insert(s) }

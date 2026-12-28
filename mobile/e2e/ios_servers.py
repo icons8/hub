@@ -10,7 +10,8 @@ ALSO = "e1.example.test"
 MARKS = [f"{w}-{s}" for w in ("down", "hang", "mute", "stall", "lose") for s in ("s1", "e1", "e1-f", "e1-w")]
 OPENS = ("test60GoesOverWithTheWindowAlive", "test61BackFromTheBackground", "test62TheChosenOneIsDown",
          "test63TheChosenOneIsSilentInTls", "test64TheChosenOneAnswersNothing", "test65TheChosenOneStallsInTheMiddle",
-         "test66TheFirstOneIsDown", "test67OnlyFilesIsRefused", "test68AChangeGoesOnce", "test69WordsThroughBothServers")
+         "test66TheFirstOneIsDown", "test67OnlyFilesIsRefused", "test68AChangeGoesOnce", "test69WordsThroughBothServers",
+         "test69bWordsWhoseAnswerBroke")
 
 
 def clear(run, *more):
@@ -83,8 +84,9 @@ def steps(run, only=None):
             clear(run)
             run.ui(t)
         if not only:
-            sent = numbers(run, "words by two ways")
-            run.check("servers: the words came twice under one number", len(sent) == 2 and sent[0] and sent[0] == sent[1], str(sent))
+            for words in ("words by two ways", "words cut short"):
+                sent = numbers(run, words)
+                run.check(f"servers: {words}: twice under one number", len(sent) == 2 and sent[0] and sent[0] == sent[1], str(sent))
             clear(run)
             push_over(run)
             clear(run)

@@ -110,6 +110,14 @@ final class ServerWayTests: XCTestCase {
         XCTAssertEqual(w.relief(of: eu, files: false), us, "it never stalled")
     }
 
+    func testAnAnswerThatWentOnSaysNothingAgainstItsServer() {
+        let w = moved(), g = w.plan(files: false).gen
+        XCTAssertFalse(w.out(eu, files: false, gen: g, stalled: true, still: false), "it spoke while the other one was asked")
+        XCTAssertEqual(w.plan(files: false).now, eu)
+        w.out(eu, files: false, gen: g, stalled: false)
+        XCTAssertEqual(w.relief(of: us, files: false), eu, "nor is it one that stops in the middle")
+    }
+
     func testANewChoiceKeepsWhatIsKnownOfASilentServer() {
         let w = moved()
         w.out(eu, files: false, gen: w.plan(files: false).gen, stalled: false)

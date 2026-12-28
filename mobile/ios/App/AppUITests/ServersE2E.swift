@@ -158,8 +158,8 @@ extension HubE2E {
         unset("lose-e1")
     }
 
-    /// The words of the outbox may come twice, by both servers: the hub takes their number once (ios_servers.py counts them).
-    func test69WordsThroughBothServers() {
+    /// These words typed in a chat, ready to go. -> its field
+    private func typed(_ words: String) -> XCUIElement {
         launch()
         openHub()
         let all = app.buttons["All sessions"]
@@ -172,16 +172,37 @@ extension HubE2E {
         let field = app.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Message to")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the field")
         field.tap()
-        field.typeText("words by two ways")
+        field.typeText(words)
+        return field
+    }
+
+    private func send() { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Send")).firstMatch.tap() }
+
+    /// The words of the outbox may come twice, by both servers: the hub takes their number once (ios_servers.py counts them).
+    func test69WordsThroughBothServers() {
+        _ = typed("words by two ways")
         let n = log().count
         set("lose-e1")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Send")).firstMatch.tap()
+        send()
         seen("taken, the answer lost", from: n, 20) { $0.contains("POST /api/send ") && $0.contains(" lost") }
         set("down-e1")
         unset("lose-e1")
         seen("sent again by the other one", from: n, 60) { $0.hasPrefix("2") && $0.contains("POST /api/send ") && !eu($0) }
         app.terminate()
         unset("down-e1")
+    }
+
+    /// The answer to the words stops after its head: they are kept and go by the other one, not given back to the field (sent from
+    /// there they would come as another message).
+    func test69bWordsWhoseAnswerBroke() {
+        let field = typed("words cut short")
+        let n = log().count
+        set("stall-e1", "1")
+        send()
+        seen("sent again by the other one", from: n, 60) { $0.hasPrefix("2") && $0.contains("POST /api/send ") && !eu($0) }
+        XCTAssertFalse((field.value as? String ?? "").contains("words cut short"), "the words are not back in the field")
+        app.terminate()
+        unset("stall-e1")
     }
 
     /// The hub went back to a version that names no servers: the phone hears it and goes by the first one only.

@@ -48,8 +48,8 @@ extension HubClient {
         return u
     }
 
-    private func out(_ s: String, files: Bool, gen: Int, stalled: Bool) {
-        guard servers.out(s, files: files, gen: gen, stalled: stalled) else { return }
+    private func out(_ s: String, files: Bool, gen: Int, stalled: Bool, still: Bool = true) {
+        guard servers.out(s, files: files, gen: gen, stalled: stalled, still: still) else { return }
         NSLog("HubServers %@ out for %@ (%@)", Self.label(s), files ? "Files" : "the page", stalled ? "silent" : "not open")
         switched(files)
     }
@@ -84,7 +84,7 @@ extension HubClient {
             looksLock.unlock()
             // (another generation: the app was away meanwhile, or the network is another)
             guard isOut, servers.plan(files: files).gen == gen else { return }
-            out(s, files: files, gen: gen, stalled: begun)
+            out(s, files: files, gen: gen, stalled: begun, still: all.contains { $0.u.still($0.steps) })
             for x in all { x.u.move(ifStill: x.steps) }
         }
     }

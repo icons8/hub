@@ -707,7 +707,7 @@ final class LoopbackProxy {
                     continue
                 }
                 // written on a connection that broke with no answer: a read goes through the other server
-                if broken == nil, opened, let server, client.servers.other(of: server) != nil, Resend.reads(req.method) {
+                if broken == nil, opened, isOpen, let server, client.servers.other(of: server) != nil, Resend.reads(req.method) {
                     broken = server
                     continue
                 }
@@ -830,8 +830,17 @@ final class LoopbackProxy {
     private func answered(_ entry: Outbox.Entry, _ answer: HttpResponseHead, _ hubReader: Reader, _ req: HttpRequest,
                           to s: SocketStream, keep: inout Bool) throws -> Bool {
         client.keep(answer, files: false, target: req.target)
-        let body = try BodyReader(hubReader, head: answer, method: req.method)
-        let text = try body.all(limit: OutboxSend.answerMax)
+        let body: BodyReader, text: Data
+        do {
+            body = try BodyReader(hubReader, head: answer, method: req.method)
+            text = try body.all(limit: OutboxSend.answerMax)
+        } catch {
+            // broken after its head: no answer, as one that never came — the entry waits and goes again under its number, and
+            // the page is told "kept" (a broken request would give the words back, and they would come twice)
+            NSLog("HubProxy hub: the answer to kept words broke (\(error))")
+            resend?.waiting()
+            return try writeApp(AppRoutes.kept(entry), req, to: s)
+        }
         if answer.status == 403, ProxyAnswer.revoked(text), isOpen { events?.revoked() }
         // the page reads its outcome from this answer right here, so the entry goes (one the hub did not take — 5xx,
         // 408, 429 — stays waiting for the outbox's next pass)

@@ -59,12 +59,17 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
             for route in Vault.routes() where only == nil || route == only {
                 guard let ch = Vault.channel(route) else { continue }
                 let body: [String: Any] = ["token": hex, "platform": "apns", "env": env, "mode": "asks", "caps": ["clear"]]
-                do {
-                    let (status, _) = try HubViewPlugin.client(ch).request(
-                        "POST", "/api/push/register", json: try JSONSerialization.data(withJSONObject: body))
-                    NSLog("HubPush register \(route.prefix(6)): \(status)")
-                } catch {
-                    NSLog("HubPush register \(route.prefix(6)): \(error)")
+                let client = HubViewPlugin.client(ch)
+                // a hub on two servers: once more, by the one that answers then (the same token twice is the same)
+                for _ in 0..<(client.servers.plan(files: false).other == nil ? 1 : 2) {
+                    do {
+                        let (status, _) = try client.request(
+                            "POST", "/api/push/register", json: try JSONSerialization.data(withJSONObject: body))
+                        NSLog("HubPush register \(route.prefix(6)): \(status)")
+                        break
+                    } catch {
+                        NSLog("HubPush register \(route.prefix(6)): \(error)")
+                    }
                 }
                 refresh(route)   // a hub that took no token may still answer: the number is its word either way
             }
