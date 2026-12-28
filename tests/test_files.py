@@ -1547,7 +1547,7 @@ class FilesTest(unittest.TestCase):
         self.assertLessEqual(len(folded), 3)   # after the snapshot, not the whole journal
 
     def test_a_rotation_seen_by_a_thread_poll_does_not_leave_an_empty_state(self):
-        """The thread poll (track) meets a journal started anew first: the state it leaves is the new journal's, not the
+        """The thread poll meets a journal started anew first: the state it leaves is the new journal's, not the
         empty one, also for the requests that take the state of a moment ago."""
         from core import reducer
         path = os.path.join(self.dir, "journal.jsonl")
@@ -1557,7 +1557,7 @@ class FilesTest(unittest.TestCase):
         os.replace(path, path + ".archived")
         j = journal.Journal(path)
         j.append("session.requested", "new", {"session_id": "s2", "cwd": self.proj})
-        self.files.track()
+        self.files.threads("proj", "doc.md")
         self.assertEqual(sorted(self.files.state(stale_ok=True)["sessions"]), ["new"])
 
     def test_a_spec_made_a_moment_ago_has_its_strip(self):
@@ -1583,49 +1583,6 @@ class FilesTest(unittest.TestCase):
         j.append("session.requested", "fresh", {"session_id": "s2", "cwd": self.dir})
         self.assertEqual(self.files.session_cwd("fresh"), self.dir)
         self.assertIsNone(self.files.session_cwd("nobody"))
-
-    def test_requests_that_only_read_do_not_fold_the_journal_again_within_a_moment(self):
-        """11-10: every request read the journal on and copied the whole state (0.3 s on a 30 MB state) while a busy hub
-        wrote events all the time; the page's one open makes four such requests in a row under one lock. Reads that only
-        look (the language, the session list, a spec's strip) take the state of a moment ago; an action and a comment
-        thread read the journal on as before."""
-        from core import tailfold
-        j = journal.Journal(os.path.join(self.dir, "journal.jsonl"))
-        j.append("session.requested", "w", {"session_id": "s", "cwd": self.proj})
-        self.files.state()
-        folds = []
-        real = tailfold.on_copy
-        with mock.patch.object(tailfold, "on_copy", lambda st, evs: folds.append(len(evs)) or real(st, evs)):
-            j.append("session.requested", "late", {"session_id": "s9", "cwd": self.proj})
-            self.assertNotIn("late", self.files.state(stale_ok=True)["sessions"])   # a moment ago: not folded
-            self.assertEqual(folds, [])
-            self.assertIn("late", self.files.state()["sessions"])   # an action wants the current one
-            self.assertEqual(folds, [1])
-            with mock.patch.object(files_server, "STATE_TTL", 0):
-                j.append("session.requested", "later", {"session_id": "s8", "cwd": self.proj})
-                self.assertIn("later", self.files.state(stale_ok=True)["sessions"])   # the moment has passed
-
-    def test_a_thread_poll_reads_the_journal_without_folding_it(self):
-        """11-10: the comments panel asks for the threads every 4 s while a file is open; each ask folded the journal into
-        the state (a copy of the whole of it). Session replies come from the events themselves: the poll reads them and
-        leaves the folding to the next request that needs the state, which then sees everything the poll read."""
-        from core import tailfold
-        j = journal.Journal(os.path.join(self.dir, "journal.jsonl"))
-        j.append("session.requested", "w", {"session_id": "s", "cwd": self.proj})
-        self.files.state()
-        folds = []
-        real = tailfold.on_copy
-        with mock.patch.object(tailfold, "on_copy", lambda st, evs: folds.append(len(evs)) or real(st, evs)):
-            j.append("session.requested", "late", {"session_id": "s9", "cwd": self.proj})
-            self.files.track()
-            j.append("session.requested", "later", {"session_id": "s8", "cwd": self.proj})
-            self.files.track()
-            self.assertEqual(folds, [])
-            self.assertEqual(sorted(self.files.state()["sessions"]), ["late", "later", "w"])
-            self.assertEqual(folds, [2])   # both events, once, and none twice
-            self.files.track()
-            self.assertEqual(sorted(self.files.state()["sessions"]), ["late", "later", "w"])
-            self.assertEqual(folds, [2])
 
     def test_git_in_a_found_repo_never_runs_its_fsmonitor(self):
         """git in the found folder runs without the repo's core.fsmonitor (it is a command git would execute) and

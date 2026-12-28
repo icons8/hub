@@ -27,12 +27,12 @@ from urllib.parse import quote, unquote, urlparse
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
 import platforms  # noqa: E402
-from core import catalog, coretext, delegations, httpbody, i18n, jpegframe, journal, langdata, pagepass, reducer, specmode, spool, tailfold, views  # noqa: E402
+from core import catalog, coretext, delegations, httpbody, i18n, jpegframe, langdata, pagepass, specmode, spool, views  # noqa: E402
 from core.coretext import T  # noqa: E402
 from core.reducer import NAME  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from hosts import worktree  # noqa: E402
-from modules.files import imgthumb, lost, netpaths, paths  # noqa: E402
+from modules.files import corestate, imgthumb, lost, netpaths, paths  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -85,8 +85,8 @@ PORT = 8788
 THEME_ID = re.compile(r"[\w:.-]{1,200}|system")   # a theme id as /api/themes gives it ("plugin:file.json")
 WEB_PORT = 8787   # the hub page, unless HUB_WEB_PORT is set (a second hub has its own port); it may embed "Files"
 WORKTREES_TTL = 30
-PENDING_MAX = 2000   # events a thread poll may leave unfolded (track()); past it the state is folded
-STATE_TTL = 3   # s: a request that only looks takes the state read this long ago (Files.state(stale_ok=True))
+SPEC_NEW = 30   # s: a spec this young, or a session, the view of the core's state may not have yet: it is read on (Files.state)
+LOOK_WAIT, ACT_WAIT = 2.0, 20.0   # s a request waits for that: one that only shows then goes by what is known, an action is refused
 MAC = "Mac"  # the "whole disk" root, only for requests from the Mac itself
 # root name in "Files" addresses (#/<PROOF>/...) and in links of earlier feeds, the word of the Russian texts (language
 # data, core/langdata.py); hub shot and hub video write here, not into the session's repo: the picture from the feed is
@@ -497,20 +497,21 @@ class Files:
         self.state_dir = state_dir or default_state_dir()
         self.config = config or (lambda: catalog.config_or_last(self.state_dir))
         self._worktrees = {}  # project folder -> (when, [worktree folders])
-        self._state, self._offset, self._read_at = reducer.empty(), 0, 0.0  # core state for comments: whom to send them to
-        self._pending = []   # events read (and tracked) but not folded into the state yet: track()
+        self.core = corestate.CoreState(self.state_dir, self)  # the language, the sessions, the tasks with a spec; comment replies
         self._cmid, self._cturn = {}, {}  # thread message -> thread; session -> thread of its current turn
         self._croot = {}   # thread message -> (thread, its session): a chain it starts (core/chain.py) may come back later
-        self._cnext = set()   # seqs of the results and forms of thread sessions not matched by a thread message (_cchain)
-        self._cwho = set()   # the sessions of those threads
-        self._lock = threading.RLock()  # the journal and thread files: one at a time
+        # what the reader of the journal asks for (corestate.CoreState): the seqs of the results and forms of thread sessions
+        # not matched by a thread message, to see again with the state as of them (thread_chain); the sessions with a thread
+        self.thread_due, self.thread_sessions = set(), set()
+        self._lock = threading.RLock()  # the thread files: one at a time; never held while the journal is read
+        self._desktop_lock = threading.Lock()
         self.reveal = lambda path: subprocess.Popen(platforms.current.reveal_command(path), stdin=subprocess.DEVNULL,
                                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     @property
     def desktop(self):
         """The id of the hub machine's file manager, None without a desktop (platforms.*.file_manager); asked once."""
-        with self._lock:
+        with self._desktop_lock:
             if not hasattr(self, "_desktop"):
                 self._desktop = platforms.current.file_manager()
             return self._desktop
@@ -568,7 +569,7 @@ class Files:
             return None
         st = self.state(stale_ok=True)
         found = self._spec_tasks(real, st)
-        if not found and time.time() - os.path.getmtime(real) < STATE_TTL * 10:   # a spec made a moment ago is not in the state of a moment ago
+        if not found and time.time() - os.path.getmtime(real) < SPEC_NEW:   # a spec made a moment ago is not in the state of a moment ago
             st = self.state()
             found = self._spec_tasks(real, st)
         if not found:
@@ -585,8 +586,10 @@ class Files:
         """POST /api/spec {delegation, action: accept|drop} from the file's strip (specmode.request)."""
         lang = lang or self.lang
         did = str(body.get("delegation") or "")
-        code, out = specmode.request(self.state_dir, self.state(), did, body.get("action"), channel="web",
-                                     wait=self.spec_wait)
+        st = self.core.now(ACT_WAIT)
+        if st is None:
+            return 503, {"error": say(lang, "files.spec_not_sent")}
+        code, out = specmode.request(self.state_dir, st, did, body.get("action"), channel="web", wait=self.spec_wait)
         if out.get("error"):
             return 409, {"error": say(lang, "files.spec_closed", id=did) if out["error"] == "closed"
                          else coretext.human(out["error"], lang)}
@@ -640,15 +643,15 @@ class Files:
         return (best[0], rel) if self.resolve(best[0], rel, local) else None
 
     # --- actions -----------------------------------------------------------------------------------------------
-    def lang(self, header=None, st=None):
+    def lang(self, header=None, facts=None):
         """A person's language: hub.json -> owner -> hub before languages -> browser (header) -> English (core/i18n.py human).
-        st is the state already read (in the middle of reading the journal, do not re-read it)."""
+        facts - i18n.lang_facts already at hand (in the middle of reading the journal, do not read it)."""
         try:
             cfg = self.config()
         except (OSError, ValueError):
             cfg = {}
-        st = i18n.lang_facts(self.state(stale_ok=True) if st is None else st)
-        return i18n.human(cfg, st, header, page=header is not None)
+        facts = self.state(stale_ok=True)["lang"] if facts is None else facts
+        return i18n.human(cfg, facts, header, page=header is not None)
 
     def listing(self, root, rel, local=False, lang=None):
         lang = lang or self.lang
@@ -767,112 +770,17 @@ class Files:
     # --- file comments (owner decision 2026-10-01: like in Google Docs, select pieces, comment and ask to
     # rewrite): the page collects them, here they go to the session in one message through the core's mailbox ---------------------------
     def state(self, stale_ok=False):
-        """Core state from the journal, reading on from the last position (the core snapshot comes first). Under a lock: the server
-        is multithreaded, and two reads from one position moved the position twice and lost session replies (01.10).
-        stale_ok: for a request that only looks (the language, the session list): the state read less than STATE_TTL
-        ago is good enough, the journal is not read on and the state is not copied again (a busy hub writes events all
-        the time, and each of the page's four requests of one open copied the whole state, 0.3 s on 30 MB)."""
-        with self._lock:
-            if stale_ok and self._offset and time.monotonic() - self._read_at < STATE_TTL:
-                return self._state
-            return self._read_state()
-
-    def _saved(self, path):
-        """(seq, offset, state) of the state file of this journal (journal.save_state), or None: the state the commands start from.
-        A periodic snapshot is written only after the journal grew by the weight of the state, so on a big hub the last
-        snapshot lags by tens of thousands of events, and folding them from it took 34 s."""
-        try:
-            snap = journal.read_state_file(self.state_dir)
-            if snap["first"] != journal._first_seq(path) or (
-                    hasattr(journal, "of_this_journal") and not journal.of_this_journal(snap, path)):
-                return None
-            return snap["seq"], snap["offset"], snap["state"]
-        except (OSError, ValueError, KeyError, TypeError):
-            return None
-
-    @staticmethod
-    def _joins(lines, seq, offset):
-        """Whether the state file (folded up to the event seq, journal offset) is of this journal: a line starts at the
-        offset, and it is event seq + 1, or the journal ends there (as journal.load_state checks), and the line before it is
-        event seq."""
-        if offset > len(lines) or (offset and lines[offset - 1:offset] != b"\n"):
-            return False
-        line = lines[offset:].split(b"\n", 1)[0]
-        before = lines[lines.rfind(b"\n", 0, offset - 1) + 1:offset - 1] if offset else b""   # the line the file ends at
-        try:
-            return (json.loads(line)["seq"] == seq + 1 if line.strip() else offset == len(lines)) and \
-                (not offset or json.loads(before)["seq"] == seq)
-        except (ValueError, KeyError, TypeError):
-            return False
-
-    def track(self):
-        """Read the journal on for the session replies to comment threads, without folding the events into the state (they
-        wait for the next state(): a thread poll every few seconds must not copy the whole state each time). The first
-        read is whole, as state()."""
-        with self._lock:
-            if self._offset:
-                self._read_state(fold=False)
-            else:
-                self._read_state()
-
-    def _read_state(self, fold=True):
-        path = os.path.join(self.state_dir, "journal.jsonl")
-        ino = journal.identity(path)
-        if ino != getattr(self, "_ino", ino):   # the journal was started anew (journal.rotate): read the new one from the start, not from the old position
-            self._state, self._offset, self._pending = reducer.empty(), 0, []   # (12.10: after rotation, session replies to threads vanished silently)
-            fold = True   # and the empty state is not left for the requests that take a state of a moment ago
-        self._ino = ino
-        cold = not self._offset
-        try:
-            with open(path, "rb") as f:
-                f.seek(self._offset)
-                chunk = f.read()
-        except FileNotFoundError:
-            return self._state
-        end = chunk.rfind(b"\n")
-        events = []
-        for line in chunk[:end].split(b"\n") if end >= 0 else []:
-            try:
-                events.append(json.loads(line))
-            except ValueError:
-                continue
-        for ev in events:  # session replies to comment threads come from all events, including those before the snapshot
-            self._ctrack(ev)
-        events, self._pending = self._pending + events, []
-        # a turn of a thread session not on a thread message: whose chain it continues is in the state as of it (_cchain),
-        # so a poll that read one folds (rare: only sessions with a thread)
-        if not fold and len(events) < PENDING_MAX and not self._cnext:
-            self._pending = events
-            self._offset += end + 1 if end >= 0 else 0
-            return self._state
-        state, own = self._state, False   # own: built here, no other request has it yet, nothing to copy
-        # from the last core snapshot: folding the whole journal takes seconds (the first request hung)
-        snaps = [i for i, ev in enumerate(events) if ev.get("type") == "core.snapshot" and (ev.get("data") or {}).get("state")]
-        snap_at = events[snaps[-1]].get("seq", 0) if snaps else 0
-        # at the first read the state file and the events after it are fewer to fold than those after the last snapshot
-        # (unless the snapshot is newer): the same state, the commands start from it
-        saved = self._saved(path) if cold and events else None
-        if saved and saved[0] >= snap_at and self._joins(chunk[:end + 1], saved[0], saved[1]):
-            state, own = reducer.loaded({**reducer.empty(), **saved[2], "seq": saved[0]}), True
-            self._cskipped(state, [ev for ev in events if ev.get("seq", 0) <= saved[0]])
-            events = [ev for ev in events if ev.get("seq", 0) > saved[0]]
-        elif snaps:
-            state, own = reducer.restore(events[snaps[-1]]), True
-            self._cskipped(state, events[:snaps[-1]])
-            events = events[snaps[-1] + 1:]
-        # the event's outcome is recorded in the journal: one copy per read-on, not per event (18.10: ~25 ms per event on a
-        # large hub, the first open waited tens of seconds); a copy because other requests read the previous state
-        # without a lock (sessions, session_cwd)
-        self._state = self._fold(state, events, own) if events else state
-        self._cnext.clear()
-        self._offset += end + 1 if end >= 0 else 0
-        self._read_at = time.monotonic()
-        return self._state
+        """What the requests take of the core's state (corestate.view_of): the sessions, the tasks with a spec, the owner's
+        language. stale_ok - as of a moment ago, for a request that only shows; else with what the journal holds now, or, when
+        the reading did not get there in LOOK_WAIT, as of a moment ago too: an action asks self.core.now itself."""
+        return self.core.look() if stale_ok else self.core.now(LOOK_WAIT) or self.core.look()
 
     def session_cwd(self, name, cwd=None):
         """The folder from which /open looks up a relative path: the session's own folder, by its name. A folder from the address only
         if it is already the folder of some session or project (links made before the session name was in them): git is
         run in it, and a folder named by a foreign site could have been prepared with harmful repo settings."""
+        if not NAME.fullmatch(name or "") and not cwd:
+            return None
         for stale_ok in (True, False):   # a session made a moment ago is not in the state of a moment ago
             st = self.state(stale_ok=stale_ok)["sessions"]
             if NAME.fullmatch(name or "") and (st.get(name) or {}).get("cwd"):
@@ -883,6 +791,10 @@ class Files:
                 if real in known:
                     return real
         return None
+
+    def link_cwd(self, q):
+        """The folder a link's path (/open) is looked up from: none for a whole path, it needs no session."""
+        return None if os.path.isabs(os.path.expanduser(q.get("path", ""))) else self.session_cwd(q.get("session", ""), q.get("cwd"))
 
     def sessions(self, path=""):
         """Who can be sent to: first the sessions whose folder is above the file (or in a worktree of its repo), then the rest."""
@@ -928,37 +840,48 @@ class Files:
 
     def _creply(self, tid, who, text, seq, ts=None):
         key = tid.split(".")[0]
-        data = self._cload(key)
-        for t in data["threads"]:
-            if t["id"] == tid and not any(m.get("seq") == seq for m in t["messages"]):
-                # a reply found at the fold (_cchain) may be older than one found before it in the same read: by the journal
-                at = next((i for i, m in enumerate(t["messages"]) if (m.get("seq") or 0) > seq), len(t["messages"]))
-                t["messages"].insert(at, {"who": who, "text": text, "ts": ts or time.time(), "seq": seq})
-                self._csave(key, data)
+        with self._lock:
+            data = self._cload(key)
+            for t in data["threads"]:
+                if t["id"] == tid and not any(m.get("seq") == seq for m in t["messages"]):
+                    # a reply found at the fold (thread_chain) may be older than one found before it in the same read: by the journal
+                    at = next((i for i, m in enumerate(t["messages"]) if (m.get("seq") or 0) > seq), len(t["messages"]))
+                    t["messages"].insert(at, {"who": who, "text": text, "ts": ts or time.time(), "seq": seq})
+                    self._csave(key, data)
 
-    def _ctrack(self, ev):
+    def thread_anew(self):
+        """The journal is about to be read from its start: the turns of now are not those of its first events, whose start may
+        have stayed in the archive - an old answer would go into the thread of today."""
+        self._cturn.clear()
+        self.thread_due.clear()
+
+    def thread_event(self, ev):
         """A thread message (data.comment) -> its turn in the session -> the turn result is a reply in the thread. A turn
         of a thread session on something else (another session's answer to the question it asked in a thread turn, a
-        continuation after background work) waits for the fold: _cchain."""
+        continuation after background work) waits for the fold: thread_chain."""
         t, d, name = ev.get("type"), ev.get("data") or {}, ev.get("entity")
         if t == "message.received" and d.get("comment"):
             self._cmid[f"m{ev['seq']}"] = d["comment"]
             self._croot[f"m{ev['seq']}"] = (d["comment"], d.get("to"))
-            self._cwho.add(d.get("to"))
-        elif t == "session.renamed" and name in self._cwho and d.get("to"):   # the core moves its messages to the new name
+            self.thread_sessions.add(d.get("to"))
+        elif t == "session.renamed" and name in self.thread_sessions and d.get("to"):   # the core moves its messages to the new name
             self._croot = {m: (tid, d["to"] if to == name else to) for m, (tid, to) in self._croot.items()}
-            self._cwho.add(d["to"])
+            self.thread_sessions.add(d["to"])
         elif t == "turn.started":
+            self._cturn.pop(name, None)
             tid = self._cmid.pop(d.get("marker") or "", None)
             if tid:
                 self._cturn[name] = tid
-            else:
-                self._cturn.pop(name, None)
-        elif t in ("permission.requested", "turn.result") and (t == "turn.result" or d.get("tool") == "AskUserQuestion"):
+        else:
+            self._thread_said(t, d, name, ev)
+
+    def _thread_said(self, t, d, name, ev):
+        """What a session said in a turn, its result or a question by a form: to the thread of the turn, if it has one."""
+        if t in ("permission.requested", "turn.result") and (t == "turn.result" or d.get("tool") == "AskUserQuestion"):
             if name in self._cturn:
                 self._cpost(self._cturn.pop(name) if t == "turn.result" else self._cturn[name], name, ev)
-            elif name in self._cwho:
-                self._cnext.add(ev.get("seq"))
+            elif name in self.thread_sessions:
+                self.thread_due.add(ev.get("seq"))
 
     def _cpost(self, tid, name, ev):
         d = ev.get("data") or {}
@@ -968,12 +891,12 @@ class Files:
             text = "\n\n".join(f"{q.get('question', '')}\n" + " / ".join(o.get("label", "") for o in q.get("options") or [])
                                 for q in qs if isinstance(q, dict))
             if text.strip():
-                self._creply(tid, name, say(self.lang(st=self._state), "files.question_card", text=text), ev["seq"],
+                self._creply(tid, name, say(self.lang(facts=self.core.view["lang"]), "files.question_card", text=text), ev["seq"],
                              ev.get("ts"))
         elif (d.get("text") or "").strip() and not d.get("is_error"):
             self._creply(tid, name, d["text"], ev["seq"], ev.get("ts"))   # when it said it: a late read does not move it
 
-    def _cchain(self, st, ev):
+    def thread_chain(self, st, ev):
         """A result (or a form) of a turn not on a thread message, with the state folded up to it: the turn is in the chain
         the owner's thread message started (core/chain.py: the session's question to another session takes its turn's
         start, the answer takes the start of the turn that wrote it, a task and its result too) — it continues the
@@ -988,46 +911,37 @@ class Files:
         if tid and to == name:
             self._cpost(tid, name, ev)
 
-    def _fold(self, state, events, own):
-        """reducer.fold; with an event _cchain must see in the state as of it, the same fold that stops after it (the
-        verdicts of the whole batch: a split batch folds its last event with a copy and without its core.rejected).
-        own - nobody else reads the state; another one stays as it was, the fold takes a copy."""
-        if not any(ev.get("seq") in self._cnext for ev in events):
-            return reducer.fold(state, events) if own else tailfold.on_copy(state, events)
-        state = state if own else reducer.copy_state(state)
-        for ev, known in reducer.verdicts(events):
-            state, _ = tailfold.step(state, ev, known)
-            if ev.get("seq") in self._cnext and known != "rejected":
-                self._cchain(state, ev)
-        return state
-
-    def _cskipped(self, st, events):
+    def thread_past(self, st, events):
         """The events before the snapshot (or the state file) the fold starts from: a result there is resolved by that
         state when its session had no turn of its own after it (turn_root changes only on a turn with a marker) — the
         thread page was closed while the answer came, and a snapshot was written before it opened."""
         later, mine = set(), []
         for ev in reversed(events):
             name = ev.get("entity")
-            if ev.get("seq") in self._cnext and name not in later:
+            if ev.get("seq") in self.thread_due and name not in later:
                 mine.append(ev)
             elif ev.get("type") == "turn.started" and ((ev.get("data") or {}).get("marker") or (ev.get("data") or {}).get("also")):
                 later.add(name)
         for ev in reversed(mine):
-            self._cchain(st, ev)
+            self.thread_chain(st, ev)
 
     def threads(self, root, rel, local=False, lang=None):
         real = self.resolve(root, rel, local)
         if not real or not os.path.isfile(real):
             return 404, {"error": say(lang or self.lang, "files.no_file")}
-        self.track()  # read the journal on: fresh session replies
+        self.core.look()  # the session replies come into the thread files as the journal is read
         return 200, self._cload(self._ckey(real))["threads"]
 
     def comment(self, body, local=False, lang=None):
         """A new comment on a piece (quote) or a reply in a thread (thread), sent as a message to the thread's session."""
+        lang = lang or self.lang
+        st = self.core.now(ACT_WAIT)   # whom it goes to, by what the core knows now: a removed session takes no comment
+        if st is None:
+            return 503, {"error": say(lang, "files.no_answer")}
         with self._lock:
-            return self._comment(body, local, lang or self.lang)
+            return self._comment(body, local, lang, st["sessions"])
 
-    def _comment(self, body, local, lang):
+    def _comment(self, body, local, lang, sessions):
         real = self.resolve(str(body.get("root") or ""), str(body.get("path") or ""), local)
         if not real or not os.path.isfile(real):
             return 400, {"error": say(lang, "files.comment_no_file")}
@@ -1035,7 +949,6 @@ class Files:
         if not text:
             return 400, {"error": say(lang, "files.comment_empty")}
         key = self._ckey(real)
-        self.state()
         data = self._cload(key)
         data["path"] = real
         if body.get("thread"):
@@ -1048,7 +961,7 @@ class Files:
             th = {"id": f"{key}.{os.urandom(4).hex()}", "quote": str(body.get("quote") or "")[:2000],
                   "nth": _count(body.get("nth")) or 0, "line": _count(body.get("line")),
                   "session": name, "created": time.time(), "resolved": False, "messages": []}
-        sess = self.state()["sessions"].get(name)
+        sess = sessions.get(name)
         if not sess or sess["state"] in ("removed", "closed", "failed"):
             return 400, {"error": say(lang, "files.no_session", name=name or say(lang, "files.session_none"))}
         q = " ".join(th["quote"].split())
@@ -1315,7 +1228,7 @@ class Files:
                     with open(os.path.join(WEB, "favicon.svg"), "rb") as f:
                         return self.send(200, f.read(), "image/svg+xml")
                 if url.path == "/open":
-                    found = paths.find(q.get("path", ""), files.session_cwd(q.get("session", ""), q.get("cwd")),
+                    found = paths.find(q.get("path", ""), files.link_cwd(q),
                                        extra=[os.path.dirname(catalog.config_path(files.state_dir))])
                     hit = files.locate(found, self.local()) if found else None
                     if not hit and q.get("alt"):   # the source of a sent file was deleted: its copy is in the attachments (hub send-file)
@@ -1456,6 +1369,7 @@ def main():
     port = instance.port("files")
     files = Files()
     files.desktop   # the file manager is asked once, here, not inside the first page request
+    files.core.start()   # from here on no request reads the journal
     server = files.serve(port)
     print(f"hub files: http://127.0.0.1:{port}/", flush=True)
     access.serve_tailnet(lambda ip, p: files.serve(p, ip), port, files.state_dir)  # and from a phone, through the tailnet

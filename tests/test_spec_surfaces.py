@@ -9,11 +9,9 @@ import os
 import tempfile
 import threading
 import unittest
-from unittest import mock
 
 import platforms
 from core import journal, spool
-from modules.files import server as files_server
 from modules.files.server import Files
 from modules.telegram import bot as tg
 from tests.test_telegram import OWNER, FakeBotApi
@@ -59,9 +57,6 @@ class InFiles(unittest.TestCase):
         self.did = spec_journal(self.j, state=self.dir)
         self.files = Files(config=lambda: {}, state_dir=self.dir)
         self.files.spec_wait = 0
-        patch = mock.patch.object(files_server, "STATE_TTL", 0)   # the steps below change the journal and read at once
-        patch.start()
-        self.addCleanup(patch.stop)
         self.server = self.files.serve(port=0)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()

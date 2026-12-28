@@ -30,10 +30,11 @@ import time
 import urllib.parse
 
 import core.net  # noqa: F401 — the hub reaches its own address without the machine's proxy (tests/test_net.py)
-from modules.connect import keys, models, servers
+from modules.connect import keys, models, servers, watch
 
 PING = 25                    # the hub pings this often by its own clock, whatever the server sends (the server drops a
 #                              control it has heard nothing from for 80 s)
+LATE = 5                     # an answer to a ping later than this: the server was silent and is back (watch.answered)
 SILENT = 2                   # pings in a row with no answer at all: the server is gone without a word (its pong is a frame)
 FRAME_FOR = 30               # the rest of a frame once it began
 BACKOFF = (1, 30)
@@ -178,9 +179,18 @@ class Dial:
         return _post(http.client.HTTPSConnection(self.host, self.port, timeout=15, context=self.ctx), key, path, body)
 
 
+class NotSent(ConnectionError):
+    """no connection to the server: nothing of the request left the hub (any other error — it may have been taken)"""
+    sent = False
+
+
 def _post(c, key, path, body):
     """a signed POST of the hub to the server: (status, the JSON answer or {})"""
     try:
+        try:
+            c.connect()
+        except OSError as e:
+            raise NotSent(f"{type(e).__name__}: {e}") from e
         c.request("POST", path, body, {"Content-Type": "application/json", **sign_headers(key, "POST", path, body)})
         r = c.getresponse()
         data = r.read()
@@ -733,6 +743,7 @@ class Held:
         key, _ = keys.identity(self.link.state_dir)
         s = self.sock = d.control(key, self.link.role)
         self.set_state(True)
+        watch.answered(self.link.state_dir, d.shard)
         pinged, silent = time.monotonic(), 0
         try:
             while not self.ended():
@@ -750,6 +761,8 @@ class Held:
                     op, data = ws_recv(s, wait=left)
                 except (socket.timeout, TimeoutError):
                     continue
+                if silent and time.monotonic() - pinged > LATE or silent > 1:   # it held through a silence (a frozen server)
+                    watch.answered(self.link.state_dir, d.shard)
                 silent = 0
                 why = self.heard(d, op, data)
                 if why:
