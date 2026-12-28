@@ -109,12 +109,22 @@ def stay(st, name, fail):
             m["reason"] = "session stopped"
 
 
+def _named_words(st, text):
+    """The messages a text names: mN, and qN — the owner's answer to that card."""
+    from core import tools
+    refs = re.findall(r"\b[mq]\d+\b", str(text or ""))
+    return [st["messages"].get(r) or {} if r[0] == "m" else tools.card_answer(st, r) or {} for r in refs]
+
+
+def names_his(st, text):
+    """The text names a word of the owner's (mN, or qN he answered), checked in the state: a session writes the number."""
+    return any(map(his, _named_words(st, text)))
+
+
 def decided(st, data):
     """`hub decided` on words sent by voice (a message it names, or the turn it runs) with no word of the owner's named
     beside them: the session's own decision. It stays in the list, but is no decision of the owner's for others."""
-    from core import tools
-    refs = re.findall(r"\b[mq]\d+\b", str(data.get("text") or ""))
-    msgs = [st["messages"].get(r) or {} if r[0] == "m" else tools.card_answer(st, r) or {} for r in refs]
+    msgs = _named_words(st, data.get("text"))
     if any(map(his, msgs)):
         return False
     sess = st["sessions"].get(data.get("sender") or "") or {}

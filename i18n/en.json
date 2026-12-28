@@ -3176,6 +3176,8 @@
  "core.msg.cut_why_set": "a new tool, model or folder",
  "core.msg.cwd_moved": "The folder is changed to {cwd}, you are restarted with the same conversation. Continue the task; nothing to continue — answer with one line «{nothing}».",
  "core.msg.decision_filed": " The core puts it into the decisions of the direction's backlog itself — do not duplicate it with a record of your own.",
+ "core.msg.decision_own": "A decision recorded by {by}: {text}\nThe core sees no word of the owner's behind it (their message mN or answer qN of the last day), so it counts as {by}'s own: for your information. Do not record it as the owner's decision unless you have found their word yourself (hub show mN).",
+ "core.msg.decision_own_withdrawn": "Decision #{seq}, recorded by {by}, was withdrawn: {text}\nFor your information; if you wrote it down anywhere — take it out.",
  "core.msg.decision_relayed": "An owner's decision (recorded by {by}): {text}\nIf it is about your area — add it to your CLAUDE.md, section \"Owner's decisions\".",
  "core.msg.decision_withdrawn": "The owner's decision #{seq} (recorded by {by}) was withdrawn: {text}\nIf you added it to your CLAUDE.md — take it out. What was already done on it stays — do not ask the owner about it.",
  "core.reducer.decision_unknown": "decision #{seq} is not among the last recorded ones (hub decided list)",

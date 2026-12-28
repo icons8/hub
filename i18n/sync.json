@@ -74877,6 +74877,8 @@
   "core.msg.cut_why_set": "2053121aaf36",
   "core.msg.cwd_moved": "222a5255d621",
   "core.msg.decision_filed": "fc366a3bf9d4",
+  "core.msg.decision_own": "e8ac29443c1f",
+  "core.msg.decision_own_withdrawn": "d2ae6ddedd40",
   "core.msg.decision_relayed": "cec2eda1ba20",
   "core.msg.decision_withdrawn": "5cedad9f6613",
   "core.msg.decision_withdrawn_card": "1d7f75bbf216",

@@ -372,10 +372,12 @@ class Decisions(Base):
         self.decided(f"we do not track GTM until the new analytics · m{self.seq}")
         self.assertEqual(len(self.to("frontend", "An owner's decision")), 1)
         self.decided("no link to the owner's word")
-        self.assertEqual(len(self.to("frontend", "An owner's decision")), 2)
+        self.assertEqual(len(self.to("frontend", "An owner's decision")), 1)
+        self.assertEqual(len(self.to("frontend", "counts as frontend-ci's own")), 1)
         self.ev("message.received", None, to="frontend", text="analysis from the hub", **by("hub"))
         self.decided(f"do not merge without review · see m{self.seq}")                    # not the owner's word to whoever started it
-        self.assertEqual(len(self.to("frontend", "An owner's decision")), 3)
+        self.assertEqual(len(self.to("frontend", "An owner's decision")), 1)
+        self.assertEqual(len(self.to("frontend", "counts as frontend-ci's own")), 2)
 
 
 if __name__ == "__main__":

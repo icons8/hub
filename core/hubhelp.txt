@@ -272,6 +272,8 @@ hub decided --card qN "<what> · <deputy>, deputy · <rollback>"
 hub decided list
 hub decided undo <seq>
 : (from a session) decided something reversible without the owner — into his summary
+  The owner decided it — name their word of the last day in the text (mN, or qN they answered): only then is
+  whoever raised an executor told it is the owner's decision; otherwise it counts as the session's own.
   list — the last recorded decisions (#seq, who, text; a withdrawn one marked). The core keeps the last 100; a hub
   updated to this version finds the earlier ones at its first start in the last 32 MB of the journal file, not in the
   journal archives.
@@ -284,6 +286,7 @@ hub decided undo <seq>
 --file PATH  the text from a file; `-` alone (or `--file -`) — from stdin (<<'EOF'): $ and backticks stay as typed
 @ session
 $ hub decided "tile cache 1 h · lowers load · rollback: TTL=0 in config"
+$ hub decided "exports in ISO 8601 only · the owner's word m300"
 $ hub decided undo 812
 ! flags like --q, --text are not needed here: everything goes as one text in quotes
 

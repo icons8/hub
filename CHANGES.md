@@ -30,6 +30,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   downloaded file keeps a name that is not in Latin letters. Nothing to do on the hub; the app comes from its store
 
 ## 2026-12-27
+- What an executor decided by itself no longer reaches the session that raised it as "An owner's decision", with a request
+  to write it into its CLAUDE.md. `hub decided` records both kinds, and every one was passed on as yours. Now it is yours
+  only when the record names your message or your answer to a card (`m300`, `q41`), checked by the core; otherwise the
+  session is told that the core sees no word of yours behind it. Takes effect after `hub restart`
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself
   while you were reading, and for several seconds the app could draw nothing new as you scrolled. Now it stays as it is
   and works on; a line at the top says "The hub was updated. Tap to refresh the page". It also refreshes by itself when
@@ -64,6 +68,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   well as `dN`. Anything else after `--about` is refused, not sent as text. An executor in a turn that is not on its
   closed task: wait until it is free (`hub show <name>`), then `hub session wake <name> --about dN "…"` — the result
   comes to you. A plain `hub send` to it is read, but its result may not reach you.
+- `hub decided` for what the owner decided: name their word in the text (`mN`, or `qN` they answered, within a
+  day). Otherwise whoever raised you is told it counts as your own decision.
 
 ## 2026-12-26
 - The session list on a hub with hundreds of sessions is put together with less work: under whom an executor stands is

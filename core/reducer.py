@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
                   keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
@@ -1141,10 +1141,10 @@ def _decisions_and_deputies(st, ev, kind, data, actions, ctx):
         dep = deputyroute.decided(st, ev, data) if data.get("card") else None
         st["owner"]["decided"].append({"session": data.get("sender"), "text": data.get("text"), "ts": ev["ts"],
                                        **({"deputy": dep} if dep else {})})
-        decisions = st.setdefault("decisions", [])   # the last ones, for `hub decided list` and a withdrawal
-        decisions.append({"seq": ev["seq"], "by": data.get("sender"), "text": data.get("text"), "ts": ev["ts"],
-                          **({"card": dep["card"], "told": dep["asker"]} if dep else {})})
-        del decisions[:-DECISIONS_KEPT]
+        recorded = st.setdefault("decisions", [])   # the last ones, for `hub decided list` and a withdrawal
+        recorded.append({"seq": ev["seq"], "by": data.get("sender"), "text": data.get("text"), "ts": ev["ts"],
+                         **({"card": dep["card"], "told": dep["asker"]} if dep else {})})
+        del recorded[:-DECISIONS_KEPT]
         # a deputy's word or words sent by voice, never the owner's: not into a direction's decisions, not relayed as his
         if any((dep, spoken.decided(st, data))):
             return
@@ -1155,7 +1155,7 @@ def _decisions_and_deputies(st, ev, kind, data, actions, ctx):
             # the owner's word during direction work also goes to decisions/ of its backlog (spec dir-sync K3): after
             # compaction `hub direction resume` shows it; the daemon writes the file, a repeat of the same event
             # makes no second file
-            decisions[-1]["slug"] = slug   # a withdrawal takes the file out of the backlog again
+            recorded[-1]["slug"] = slug   # a withdrawal takes the file out of the backlog again
             actions.append({"do": "board_decision", "session": None, "slug": slug, "seq": ev["seq"], "ts": ev["ts"],
                             "by": by["name"], "text": str(data["text"]).strip()})
         up = st["sessions"].get(by.get("raised_by") or "") if minihub.runner(by) else None   # a direction is not an executor
@@ -1167,11 +1167,8 @@ def _decisions_and_deputies(st, ev, kind, data, actions, ctx):
             # the core has already put it in the direction's backlog decisions/ (board_decision above); no second record needed
             filed = T("core.msg.decision_filed", " The core puts it into the decisions of the direction's backlog itself "
                                                  "— do not duplicate it with a record of your own.") if slug else ""
-            new_message(st, f"m{ev['seq']}", up["name"], T("core.msg.decision_relayed",
-                        "An owner's decision (recorded by {by}): {text}\nIf it is about your area — add it to your "
-                        "CLAUDE.md, section \"Owner's decisions\".").format(by=by["name"], text=data.get("text")) + filed,
-                        ev["ts"], origin=forms.ORIGIN_CORE)
-            decisions[-1]["told"] = up["name"]   # a withdrawal tells it too
+            new_message(st, f"m{ev['seq']}", up["name"], decisions.told(st, recorded[-1], up["name"]) + filed, ev["ts"],
+                        origin=forms.ORIGIN_CORE)
         return
     return NEXT
 
@@ -6927,8 +6924,8 @@ def _decision_revoked(st, ev, data, actions):
         actions.append({"do": "board_decision_revoke", "session": None, "slug": slug, "seq": rec["seq"]})
     up = st["sessions"].get(rec.get("told") or "")
     if up and up["state"] not in ("removed", "closed", "failed"):
-        new_message(st, f"m{ev['seq']}", up["name"], (DECISION_WITHDRAWN_CARD if rec.get("card") else DECISION_WITHDRAWN)
-                    .format(seq=rec["seq"], by=rec["by"], text=rec["text"], card=rec.get("card")),
+        new_message(st, f"m{ev['seq']}", up["name"], decisions.withdrawn(rec, DECISION_WITHDRAWN_CARD,
+                    DECISION_WITHDRAWN).format(seq=rec["seq"], by=rec["by"], text=rec["text"], card=rec.get("card")),
                     ev["ts"], origin=forms.ORIGIN_CORE)
 
 
