@@ -1,5 +1,5 @@
 """The answer «option — words»: a question card's field goes with the picked option (cards.js answerOf). What the core's
-readers make of it: the option is pressed (`picked`), and the answer is the owner's own words, not the bare label."""
+readers make of it: the owner's own words, not the bare label and not a press."""
 import os
 import sys
 import unittest

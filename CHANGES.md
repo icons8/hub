@@ -16,17 +16,17 @@ attaches to each session's next message only what it has not seen yet; the page 
   model, Claude or ChatGPT, holds one conversation while the microphone is on and is given the recent messages of your sessions
   and the text of the screen; the keys the hub recognizes and the Secrets section are left out. Turn it on in Settings → Plugins;
   works after `hub restart`
-
-## 2026-12-28
 - A question card no longer takes away what you typed in it. Picking an option used to move the words out of the field,
   where nothing showed them, and typing or dictating again deleted them for good. Now the words stay, and the answer is the
   picked option with your words: "Option — your words". On a card where a tap answers, a tap with words in the field only
   marks the option: "Answer" sends both, another press on the option takes it back. A line under the field says so before
-  you send. This replaces the rule below that cleared a leftover text on a tap: a draft you no longer want, erase it
-  yourself. The cards the hub itself puts about other hubs are as before: a press there sends the option alone. On the
-  liaison's own question the words go to the liaison with the option, and with the bus gate on "Send — your words" sends
-  nothing by itself. Words that did not go with an answer (on a card of the hub, with "Need more context", still being
-  dictated) stay on the card, to be moved to the message field. Reload the page — thanks: @summers-julia (PR #299)
+  you send; a draft you no longer want, erase it yourself (a tap used to clear it). The cards the hub itself puts about
+  other hubs take a press on an option alone, and "Answer" there sends your words alone. Words beside an option count as your
+  own answer: what the option's description names is not taken as approved. Words that did not go with an answer (on a card
+  of the hub, with "Need more context", still being dictated) stay on the card, to be moved to the message field. Reload the
+  page — thanks: @summers-julia (PR #299)
+
+## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
   stands on top; a plugin's author has nothing to change. A picture, a video or a sound from a question's "Files" opens over the

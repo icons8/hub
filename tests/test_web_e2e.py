@@ -12358,6 +12358,61 @@ class PageInChrome(test_web.WebTest):
         got = self.page_until(*self.FROZEN_TEXT)
         self.assertEqual([got[1]["eval"], got[4]["eval"]], [["a note"], ["a note", 0]])
 
+    # an arrow over the options marks one without answering (the browser clicks the next radio itself)
+    ARROW = ("(() => { const r = document.querySelector('.ask-card label.opt input'), key = (type) => r.dispatchEvent(new "
+             "KeyboardEvent(type, {key: 'ArrowDown', bubbles: true})); key('keydown'); r.click(); key('keyup'); return r.checked; })()")
+    ENTER_WORDS = ("(() => { document.querySelector('.ask-card [name=other0]').dispatchEvent(new KeyboardEvent('keydown', "
+                   "{key: 'Enter', bubbles: true, cancelable: true})); return 1; })()")
+
+    def bus_card(self, **question):
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("turn.started", "a", marker=None, prompt_head="x")
+        self.ev("permission.requested", "a", request_id="bus-o1", tool="AskUserQuestion", interactive=True, input={
+            "questions": [{"question": "Send this letter?", "options": [{"label": "Send"}, {"label": "Do not send"}], **question}]})
+        return [{"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000}]
+
+    def test_words_on_a_card_the_core_acts_on_are_never_passed_over_for_an_option_only_marked(self):
+        # "Send" marked by an arrow or by a tap while the field is aimed at the card, and words that say no: the letter
+        # must not go. Whichever came first, the mark does not stay beside the words, and Enter in the field sends them
+        opened = self.bus_card(question="Is the letter ready?")
+        aim = {"eval": "document.querySelector('.ask-card .card-aim').click(), 1"}
+        aimed = {"until": "document.querySelector('.ask-card').classList.contains('aimed')", "ms": 3000}
+        tap = {"eval": "document.querySelector('.ask-card label.opt input').click(), 1"}
+        say, arrow = {"eval": self.CARD_TYPE % json.dumps("no, cut the price first")}, {"eval": self.ARROW}
+        bar = "[...document.querySelectorAll('.composer .to-line, .composer .reply-bar')].map((b) => b.textContent).join(' ')"
+        for name, steps in (("arrow, words", [arrow, say]), ("words, arrow", [say, arrow]),
+                            ("aimed, words", [aim, aimed, tap, say]), ("words, aimed", [aim, aimed, say, tap])):
+            with self.subTest(name), mock.patch.object(self.web, "answer", return_value=(409, "no")) as answer:
+                got = self.page({"go": "about:blank"}, *opened, *steps, {"sleep": 300}, {"eval": bar}, {"eval": self.CARD_NOW},
+                                {"eval": "document.querySelector('.ask-card .goes-with').hidden"}, {"eval": self.ENTER_WORDS},
+                                {"until": "!!document.querySelector('.ask-card .error-text')?.textContent", "ms": 5000})
+                self.assertTrue(got[-1]["until"], got)
+                self.assertEqual(got[-4]["eval"], ["no, cut the price first", []])
+                self.assertNotIn("Send", got[-5]["eval"])   # nor does the bar over the message field name it
+                self.assertTrue(got[-3]["eval"], got)
+                self.assertIn("{'Is the letter ready?': 'no, cut the price first'}", str(answer.call_args))
+
+    def test_an_option_of_such_a_card_walked_to_by_an_arrow_is_sent_by_a_tap_past_the_words(self):
+        got = self.page(*self.bus_card(), self.OPT_STEADY, {"eval": self.CARD_TYPE % json.dumps("a note")}, {"eval": self.ARROW},
+                        {"mclick": ".ask-card label.opt"}, {"until": "!!document.querySelector('.ask-card.sent')", "ms": 5000})
+        self.assertTrue(got[-1]["until"], got)
+        self.assertEqual([d["answers"] for d in self.spooled_answers()], [{"Send this letter?": "Send"}])
+
+    def test_words_on_a_card_of_a_secret_to_another_hub_do_not_give_it(self):
+        opened = self.bus_card(question="Give the key?", options=[{"label": "Give"}, {"label": "Do not give"}],
+                               bussecret={"give": "Give"})
+        spy = ("(() => { const real = window.fetch; window.__posts = []; window.fetch = (u, o) => { if (o?.method === 'POST') "
+               "window.__posts.push([String(u), o.body]); return real(u, o); }; return 1; })()")
+        got = self.page(*opened, {"eval": spy}, {"eval": self.ARROW}, {"eval": self.CARD_TYPE % json.dumps("no, the other key")},
+                        {"eval": self.ENTER_WORDS},
+                        {"until": "window.__posts.some(([u]) => /api\\/(answer|secrets\\/send)/.test(u))", "ms": 5000},
+                        {"eval": "window.__posts.filter(([u]) => /api\\/(answer|secrets\\/send)/.test(u))"})
+        self.assertTrue(got[-2]["until"], got)
+        ((url, body),) = got[-1]["eval"]
+        self.assertIn("/api/answer", url)
+        self.assertEqual(json.loads(body)["answers"], {"Give the key?": "no, the other key"})
+
     def test_need_more_context_keeps_the_typed_text_on_the_card(self):
         self.ask_two_questions()
         self.web.decide_wait = 0
@@ -12397,7 +12452,8 @@ class PageInChrome(test_web.WebTest):
                         {"until": "!document.querySelector('.feed .ask-card:not(.sent)')", "ms": 5000})
         (sent,) = self.spooled_answers()
         self.assertEqual(sent["answers"], {"Which ones?": "A, C — one", "Anything else?": "two", "And last?": "Y"})
-        self.assertEqual(sent["picked"], {"Which ones?": [0, 2], "And last?": [1]})
+        # words beside a pick may narrow it: only the bare pick lets its description count as the owner's word
+        self.assertEqual(sent["picked"], {"And last?": [1]})
 
     def test_the_typed_text_and_the_pick_outlive_a_redraw_of_the_card(self):
         self.ask_two_questions()
