@@ -270,11 +270,12 @@ extension HubE2E {
 
     // ---- a server gone silent, the app in use
 
-    /// The chosen server takes the words and says nothing: they reach the hub as they were written (ios_servers.py reads the order).
+    /// The first words are taken and never answered, the ones after them would be at once: they reach the hub as they were
+    /// written (ios_servers.py reads the order).
     func test72WordsInTheOrderWritten() {
         var field = typed("in order 1")
         let n = log().count
-        set("mute-e1")
+        set("mute-e1", "POST /api/send")
         send()
         for i in 2...5 {
             Thread.sleep(forTimeInterval: 2)
@@ -293,7 +294,8 @@ extension HubE2E {
     }
 
     /// The app started anew with both servers silent inside TLS: the hub as last seen does not wait for them (the plugins'
-    /// styles stand before the page's first line of code), and is live once they answer.
+    /// styles stand before the page's first line of code, its strings before the first drawing), and is live once they answer.
+    /// (Without that it never comes: the window says "does not answer" after 30 s. A simulator alone takes six.)
     func test73AsLastSeenWithBothSilent() {
         launch()
         openHub()
@@ -304,7 +306,7 @@ extension HubE2E {
         set("hang-s1")
         launch()
         openHub()
-        drawn(10)
+        drawn(20)
         shot("servers-last-seen")
         let n = log().count
         unset("hang-e1", "hang-s1")

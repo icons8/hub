@@ -156,6 +156,7 @@ class Server:
         down-e1    TCP is closed before TLS is done, as a server without the hub does: nothing was sent
         hang-e1    silence inside TLS while the mark is there
         mute-e1    TLS is done, a request is taken and written to the log, and never answered — hello too
+                   (a text in the mark: only the first request that begins with it, "POST /api/send")
         stall-e1   an answer's body stops after this many bytes (the mark's text) and the connection stays; hello passes
         break-e1   an answer's body stops after this many bytes and the connection is closed; hello passes
         lose-e1    a request is carried out by the hub, its answer is cut before the first byte; hello passes
@@ -172,6 +173,21 @@ class Server:
             if self.shard and os.path.exists(os.path.join(self.dir, n)):
                 return os.path.join(self.dir, n)
         return None
+
+    def mutes(self, line):
+        """Whether this request (its first line) is never answered: any — or, with a text in the mark, the first that begins so."""
+        m = self.mark("mute")
+        try:
+            only = open(m).read().strip() if m else ""
+        except OSError:   # a test takes the mark away meanwhile
+            return False
+        if not only:
+            return bool(m)
+        if not line.startswith(only):
+            return False
+        with open(m, "w") as f:
+            f.write("(taken)")
+        return True
 
     def silent(self, conn):
         """The request is taken and never answered: until the phone closes, or the mark goes."""
@@ -402,8 +418,9 @@ def serve(conn, ports, names, pairing, d, fixed=None, direct=None, server=None):
                 while conn.recv(65536):
                     pass
                 return
-            if server and server.mark("mute"):
-                log_request(d, head.split(b"\r\n")[0].decode(errors="replace") + " mute " + server.shard, "-")
+            line = head.split(b"\r\n")[0].decode(errors="replace")
+            if server and server.mutes(line):
+                log_request(d, line + " mute " + server.shard, "-")
                 return server.silent(conn)
             if not one(conn, head, rest, port, ports, pairing, d, fixed, direct, server):
                 return
