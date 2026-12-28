@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, errands, executors, gitaccess, guards, hubrun, identity, journal, layout,
                   keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
@@ -196,11 +196,12 @@ def reduce(state, event, known=None):
         if f is not None or "by" in event or event.get("type") == "core.rejected":
             corewrite.folded(new, event)
         actions += [spawn_action(new["sessions"][name], st=new) for name in new.pop("_wake", [])]
-        for n in new.pop("_notes", []):   # a task trail goes into its record, written by the daemon (delegations.trail)
-            actions.append({"do": "task_note", "session": None, **n})
-        for fact in new.pop("_facts", []):   # a fact the daemon writes after this one (schedule._drop: a milestone the core removed)
-            actions.append({"session": None, **fact})
+        # a task trail goes into its record, written by the daemon (delegations.trail)
+        actions += [{"do": "task_note", "session": None, **n} for n in new.pop("_notes", [])]
+        # a fact the daemon writes after this one (schedule._drop: a milestone the core removed)
+        actions += [{"session": None, **fact} for fact in new.pop("_facts", [])]
         questions.settle(new, event)   # the cards that left their session: answered or closed (core/questions.py)
+        errands.follow(new, event)   # what it means for the errands of the voice (core/errands.py)
         pumped = sessionrows.pumped(new, PUMPED)   # one pass over the sessions on every event for both
         _closing_after_turn(new, event, actions, pumped)
         _pump(new, event, actions, pumped)
@@ -235,7 +236,7 @@ CODEX_ACCOUNT_KINDS = ("codex.pool", "codex.account_login", "codex.account_logou
 
 
 def prunable(st, before):
-    keep = {x for d in st["delegations"].values() if d["state"] not in ENDED for x in (d.get("for"), d.get("message"))}
+    keep = errands.keeps(st) | {x for d in st["delegations"].values() if d["state"] not in ENDED for x in (d.get("for"), d.get("message"))}
     return any(m["state"] in PRUNABLE and m["created"] < before and mid not in keep for mid, m in st["messages"].items())
 
 
@@ -530,6 +531,9 @@ def _apply(st, ev, actions):
     if out is NEXT:
         raise Rejected("unknown event type")
     return toolsuggest.follow(st, ev, actions, out)   # the hub's advice on tools it starts or ends (core/toolsuggest.py)
+
+
+APPLY.on("timer.fired", prefix="errand.")(errands.apply)   # an errand's commands and its check (core/errands.py)
 
 
 @APPLY.on("timer.fired", "session.interrupt_requested", "host.error", prefix="critic.")
@@ -2239,7 +2243,7 @@ def _core_facts(st, ev, kind, data, actions, ctx):
     """The core's own facts: pruned, slept, dark, imported, started."""
     if kind == "core.pruned":
         # long-delivered messages leave the state (they are in the journal); those needed by open assignments stay
-        keep = {x for d in st["delegations"].values() if d["state"] not in ENDED for x in (d.get("for"), d.get("message"))}
+        keep = errands.keeps(st) | {x for d in st["delegations"].values() if d["state"] not in ENDED for x in (d.get("for"), d.get("message"))}
         for mid, m in list(st["messages"].items()):  # the same condition as in prunable
             if m["state"] in PRUNABLE and m["created"] < data.get("before", 0) and mid not in keep:
                 del st["messages"][mid]
@@ -2285,7 +2289,7 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         # request granted by the core (core/toolsuggest.py, core/tools.py: spec d3716993); a command job's failure told
         # (core/schedran.py); a letter of another hub given to its reader before its files came is not given again at its
         # release (core/busfilesfold.py: the messages an earlier core made twice stay in its journal)
-        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", "bus_files_once", schedran.MARK, spoken.MARK):
+        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", "bus_files_once", schedran.MARK, spoken.MARK, errands.MARK):
             if data.get(mark):
                 st[mark] = True
             else:
@@ -2500,7 +2504,7 @@ def _messages(st, ev, kind, data, actions, ctx):
         msg["urgency"] = data.get("p")
         return
     if kind == "message.received":
-        return _received(st, ev, spoken.admitted(st, data, ev["ts"]), actions)
+        return _received(st, ev, errands.admitted(st, spoken.admitted(st, data, ev["ts"]), ev["ts"]), actions)
     if kind == "message.reacted":
         return _reacted(st, ev, data)
     if kind == "permission.answered" and data.get("channel") == "plugin" and str(data.get("sender")).startswith("mod:"):
@@ -5586,7 +5590,7 @@ def _received(st, ev, data, actions=None, queued=None):
             gone_card = False   # he copied an open card verbatim: an answer to it
     # routing hints (who was written to, how to wake) are a service note to the recipient, not the sender's words: the
     # text (feed, quote, edit, a reply to it) holds only his words; the recipient gets the note as a block when typed (_typed)
-    routing = spoken.note(data)
+    routing = spoken.note(data) + errands.note(st, ev, data, name)
     group_note = _group_note(ev, data)   # who in the hub's Telegram group wrote it
     if group_note:
         routing.append(group_note)
@@ -10079,5 +10083,5 @@ def pending_timers(state, now=None):
                   + [(s["net_cut"]["due"], NET_TIMER + n, 0) for n, s in state.get("sessions", {}).items()
                      if s.get("net_cut") and n not in _awaited(state)]
                   + (restart.hold_timer(state) if "sessions" in state else []) + cutturn.timer(state)
-                  + (criticflow.pending(state) if state.get("critics") else []),
+                  + (criticflow.pending(state) if state.get("critics") else []) + errands.pending(state, now),
                   key=lambda x: x[0])

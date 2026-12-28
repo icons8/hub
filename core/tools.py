@@ -462,6 +462,17 @@ def dismissal(m):
     return bool(m.get("card_dismissed")) or str(m.get("text") or "").startswith(DISMISSED)
 
 
+def _trainer_asks(st, sender, data):
+    """The asking session is the hub's agent-dev (owner_word trainer)."""
+    return bool(sender) and sender.get("name") == st.get("trainer") and data.get("channel") == "session"
+
+
+def _errand_word(st, msg, sender):
+    """The owner's words are of an open errand the asking session holds (core/errands.py)."""
+    from core import errands   # it imports this module
+    return bool(msg) and errands.word_for(st, msg, sender)
+
+
 def owner_word(st, data, ts, own=False, lead=None, cards=False, lift=False, trainer=False, spec=None, deputy=None):
     """"--for mN": the owner's word to the hub (owner decision 2026-09-30) — his "yes" in the chat counts as permission.
     own — for the session's own executor (hub task run): then the owner's word to the session itself counts too
@@ -481,14 +492,14 @@ def owner_word(st, data, ts, own=False, lead=None, cards=False, lift=False, trai
     answer to its own card, never one written to someone else.
     spec — the task whose open spec is accepted or dropped (hub task spec accept|drop dN): his reply to that spec's
     card, written to its executor (the message's spec_card, reducer._spec_card), counts too.
+    An open errand's words (core/errands.py) count for whoever holds it now, whomever they were said to and whenever.
     deputy — the gate (its event type) takes "--for qN" closed on the decision of a deputy who decides everything in
     their area (core/deputyroute.py word: still a ground — the same appointment, channel and away), as his answer to
     that card would be: their word, never his — the result names them ("deputy"), and the owner's summary has the gate.
     Only the gates that pass it (tools, executors, specs, roles); naming a deputy never does."""
     sender = st["sessions"].get(data.get("sender") or "") or {}
     hub = sender.get("kind") == "hub"
-    own = own or (trainer and bool(sender) and sender.get("name") == st.get("trainer")
-                  and data.get("channel") == "session")
+    own = own or (trainer and _trainer_asks(st, sender, data))
     ref = str(data.get("for") or "")
     card = cards and re.fullmatch(r"q\d+", ref) and card_answer(st, ref)
     if deputy and cards and not card and re.fullmatch(r"q\d+", ref):
@@ -497,6 +508,7 @@ def owner_word(st, data, ts, own=False, lead=None, cards=False, lift=False, trai
     else:
         dep = None
     msg = card or dep or st["messages"].get(ref)
+    errand = _errand_word(st, msg, sender)
     trusted = hub or (own and sender and data.get("channel") == "session")
     # action gate: "Deny" and × are his messages to the hub, but not a "yes" (forwarding his words, hub send --for,
     # is fine)
@@ -507,8 +519,8 @@ def owner_word(st, data, ts, own=False, lead=None, cards=False, lift=False, trai
     why = None if not trusted or not ref else (
         (FOR_NO_ANSWER if cards and re.fullmatch(r"q\d+", ref) else FOR_NO_MESSAGE) if not msg else
         spoken.why_not_his(msg, FOR_NOT_OWNER) if not (spoken.his(msg) or dep) else
-        FOR_OLD.format(hours=int((ts - msg["created"]) // 3600)) if ts - msg["created"] > OWNER_WORD_TTL else
-        FOR_ELSEWHERE.format(to=msg["session"]) if not (msg["session"] in (sender["name"], lead) or hub and (card or dep or lift)
+        FOR_OLD.format(hours=int((ts - msg["created"]) // 3600)) if ts - msg["created"] > OWNER_WORD_TTL and not errand else
+        FOR_ELSEWHERE.format(to=msg["session"]) if not (errand or msg["session"] in (sender["name"], lead) or hub and (card or dep or lift)
                                                         or spec and msg.get("spec_card") == spec)
         else None)
     if not trusted and not cards and msg and msg.get("from_owner") and msg.get("session") == sender.get("name"):

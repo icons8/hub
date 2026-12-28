@@ -1,0 +1,553 @@
+"""Errands of the voice control (core/errands.py, spec d4704025 section 5): what the owner told a session by voice stays
+open until its holder closes it by its number, and the core asks about it in time."""
+import tests  # noqa: F401 — keep the machine's settings out
+import contextlib
+import io
+import json
+import unittest
+from unittest import mock
+
+from core import errandcli, errands, reducer, spoken, tools, views
+from tests.test_minihub_bus import ASK, WEB, Base, by
+
+MIN, HOUR, DAY = 60, 3600, 86400
+_admitted = spoken.admitted
+
+
+def voice_admitted(st, data, now):
+    """The value `voice` comes with another change of core/spoken.py: here it goes to the session it names or nowhere."""
+    if data.get("spoken") != "voice":
+        return _admitted(st, data, now)
+    why = spoken._elsewhere(st, data, now)
+    if why:
+        raise tools.Rejected(why)
+    return data
+
+
+class Case(Base):
+    def setUp(self):
+        self.now = 1000.0
+        patch = mock.patch.object(spoken, "admitted", voice_admitted)
+        patch.start()
+        self.addCleanup(patch.stop)
+        super().setUp()
+        self.assertIsNone(self.ev("core.started", None, src="core", errands_on=1))
+
+    def ev(self, type, entity=None, ts=None, src=None, **data):
+        self.now = max(self.now + 1, ts or 0)
+        return super().ev(type, entity, ts=self.now, src=src, **data)
+
+    def say(self, to="hub", text="get the summary ready", errand=True, **extra):
+        """→ the refusal, or the number of the errand and the message."""
+        why = self.ev("message.received", None, src="web", to=to, text=text, errand=errand, **{"spoken": "voice", **WEB, **extra})
+        return why or (f"e{self.seq}" if errand is True else errand, f"m{self.seq}")
+
+    def took(self, name, *mids, text="ok", **result):
+        """A turn of the session on these messages."""
+        self.ev("turn.started", name, marker=mids[0] if mids else None, also=list(mids[1:]))
+        self.ev("turn.result", name, text=text, **result)
+        self.ev("turn.stopped", name)
+
+    def cmd(self, kind, eid, who="hub", **data):
+        return self.ev(f"errand.{kind}", eid, **data, **(by(who) if who else WEB))
+
+    def done(self, eid, who="hub", how="done", text="ready"):
+        return self.cmd("closed_requested", eid, who, how=how, text=text)
+
+    def e(self, eid):
+        return self.st["errands"].get(eid)
+
+    def due(self, until):
+        """What hubd does on its ticks up to `until`: the timers whose time has come."""
+        fired = []
+        while self.now < until:
+            at = min(until, self.now + MIN)
+            for deadline, timer, n in errands.pending(self.st, at):
+                if deadline <= at:
+                    self.ev("timer.fired", timer, ts=at, attempt=n)
+                    fired.append(timer)
+            self.now = max(self.now, at)
+        return fired
+
+    def checks(self, eid):
+        return [m for m in self.st["messages"].values() if m.get("errand") == eid]
+
+    def rows(self):
+        return self.snapshot().get("errands")
+
+
+class Start(Case):
+    def test_the_message_and_the_errand_have_one_number(self):
+        eid, mid = self.say(text="get the summary ready")
+        self.assertEqual(eid[1:], mid[1:])
+        e = self.e(eid)
+        self.assertEqual((e["message"], e["to"], e["state"], e["rev"]), (mid, "hub", "open", 0))
+        note = self.st["messages"][mid]["routing_note"]
+        self.assertIn(f"hub errand done {eid}", note)
+        self.assertNotIn("hub errand pass", note)   # the hub has nobody to give it to
+        _, mid = self.say("notes")
+        self.assertIn("hub errand pass", self.st["messages"][mid]["routing_note"])
+
+    def test_without_the_field_nothing_is_kept(self):
+        self.assertIsNone(self.ev("message.received", None, src="web", to="hub", text="x", spoken="voice", **WEB))
+        self.assertNotIn("errands", self.st)
+        self.assertNotIn("routing_note", self.st["messages"][f"m{self.seq}"])
+        self.assertIsNone(self.rows())
+
+    def test_a_core_that_keeps_no_errands_ignores_the_field(self):
+        self.ev("core.started", None, src="core")
+        self.say()
+        self.assertNotIn("errands", self.st)
+
+    def test_only_the_owners_voice_starts_one(self):
+        for extra in ({"spoken": "draft"}, by("notes")):
+            why = self.say(**extra)
+            self.assertIsInstance(why, str)
+            self.assertNotIn("errands", self.st)
+        self.assertEqual(self.say(spoken="draft").code, errands.CODE)
+        self.assertEqual(self.say(errand="e999").code, errands.CODE)
+
+    def test_a_repeat_after_a_lost_answer_is_one_message_and_one_errand(self):
+        self.say(client_id="c1")
+        n = len(self.st["messages"])
+        self.assertEqual(self.say(client_id="c1").code, "duplicate")
+        self.assertEqual((len(self.st["messages"]), len(self.st["errands"])), (n, 1))
+
+    def test_a_session_asleep_wakes_and_the_errand_is_its(self):
+        self.ev("session.parked", "notes", src="core", channel="core")
+        eid, _ = self.say("notes")
+        self.assertEqual((self.st["sessions"]["notes"]["state"], self.e(eid)["to"]), ("starting", "notes"))
+
+
+class Close(Case):
+    def test_the_holder_closes_it_by_its_number(self):
+        eid, mid = self.say()
+        self.ev("turn.started", "hub", marker=mid)
+        self.assertIn("hub", self.done(eid, "notes"))   # only its holder
+        self.assertEqual(self.done(eid, text=" "), errands.NEEDS_LINE)
+        self.assertIsNone(self.done(eid, text="three points\nwait for you"))
+        e = self.e(eid)
+        self.assertEqual((e["state"], e["how"], e["result"], e["rev"]), ("done", "done", "three points wait for you", 1))
+        self.assertIn("closed", self.done(eid))
+        self.assertEqual(errands.pending(self.st, self.now + DAY), [])
+
+    def test_no_errand_and_cancelled_need_no_words(self):
+        for how in ("no_errand", "cancelled"):
+            eid, _ = self.say()
+            self.assertIsNone(self.done(eid, how=how, text=""))
+            self.assertEqual((self.e(eid)["state"], self.e(eid)["how"]), ("dropped", how))
+
+    def test_a_task_an_answer_or_a_promise_closes_nothing(self):
+        eid, mid = self.say()
+        self.ev("turn.started", "hub", marker=mid)
+        self.ev("delegation.created", None, session="notes", context="T", **{"for": mid}, **by("hub"))
+        did = f"d{self.seq}"
+        self.ev("turn.result", "hub", text="I will do it")
+        self.ev("turn.stopped", "hub")
+        self.took("notes", f"m{did[1:]}", text="done")
+        self.ev("delegation.done", did, **by("hub"))
+        self.assertEqual((self.st["delegations"][did]["state"], self.e(eid)["state"]), ("done", "open"))
+        other, mid = self.say(text="and the map")
+        self.ev("turn.started", "hub", marker=mid)
+        self.ev("delegation.created", None, session="docs", context="T", **{"for": mid}, **by("hub"))
+        self.ev("turn.result", "docs", text="", is_error=True)
+        self.assertEqual(self.e(other)["state"], "open")
+
+    def test_more_words_are_the_same_errand_and_hold_it_open_until_read(self):
+        eid, mid = self.say("notes")
+        self.ev("turn.started", "notes", marker=mid)
+        self.assertEqual(self.say("notes", "add the costs", errand=eid)[0], eid)
+        add = f"m{self.seq}"
+        self.assertEqual(len(self.st["errands"]), 1)
+        self.assertIn(eid, self.st["messages"][add]["routing_note"])
+        self.assertIn("add the costs", self.done(eid, "notes"))   # not read yet: refused with the words
+        self.ev("turn.stopped", "notes")
+        self.ev("turn.started", "notes", marker=add)
+        self.assertIsNone(self.done(eid, "notes"))
+
+    def test_not_done_opens_it_again_for_a_day(self):
+        eid, _ = self.say()
+        self.took("hub", eid.replace("e", "m"))
+        self.done(eid)
+        self.assertEqual(self.say(text="no, it is not", errand=eid)[0], eid)
+        e = self.e(eid)
+        self.assertEqual((e["state"], "result" in e, "how" in e), ("open", False, False))
+        self.took("hub", e["adds"][0])
+        self.assertIsNone(self.done(eid))
+        self.now += DAY
+        self.ev("owner.seen", "hub", seq=1, **WEB)
+        self.assertIsNone((self.st.get("errands") or {}).get(eid))
+        self.assertEqual(self.say(errand=eid).code, errands.CODE)
+
+    def test_an_addition_to_an_errand_that_moved_names_who_has_it(self):
+        eid, mid = self.say("notes")
+        self.took("notes", mid)
+        self.cmd("pass_requested", eid, "notes", text="not mine")
+        why = self.say("notes", errand=eid)
+        self.assertEqual(why.code, errands.MOVED_CODE)
+        self.assertIn("hub", why)
+
+    def test_the_words_taken_from_the_queue_take_the_errand(self):
+        self.ev("turn.started", "notes", marker=None)
+        eid, mid = self.say("notes")
+        self.assertIsNone(self.ev("message.cancel", mid, **WEB))
+        self.assertNotIn(eid, self.st.get("errands") or {})
+
+
+class Pass(Case):
+    def test_the_hub_gets_the_owners_words_and_may_name_them_days_later(self):
+        eid, mid = self.say("notes", "check the billing")
+        self.took("notes", mid)
+        self.assertIsNone(self.cmd("pass_requested", eid, "notes", text="not mine"))
+        copy = self.st["messages"][f"m{self.seq}"]
+        self.assertEqual((copy["session"], copy["text"], copy["from_owner"], self.e(eid)["to"]),
+                         ("hub", "check the billing", True, "hub"))
+        self.assertIn("notes gave you", copy["routing_note"])
+        self.took("hub", copy["id"], text="taken")
+        self.cmd("later_requested", eid, minutes=3 * 24 * 60)
+        self.now += 25 * HOUR
+        self.ev("core.pruned", None, src="core", before=self.now - DAY)
+        self.assertIsNone(self.ev("delegation.created", None, session="docs", context="T", **{"for": mid}, **by("hub")))
+        self.assertIn("with hub", self.done(eid, "notes"))   # the former holder no longer closes it
+        self.assertEqual(self.cmd("pass_requested", eid), errands.HUB_KEEPS)
+
+    def test_the_word_goes_to_its_holder_only_while_the_errand_is_open(self):
+        eid, mid = self.say("notes", "raise it")
+        self.took("notes", mid)
+        word = lambda who: tools.owner_word(self.st, {"for": mid, **by(who)}, self.now, own=True)  # noqa: E731
+        self.now += 25 * HOUR
+        self.assertEqual(word("notes")["message"], mid)
+        self.assertRaises(tools.Rejected, word, "docs")
+        self.assertRaises(tools.Rejected, word, "hub")
+        self.cmd("pass_requested", eid, "notes")
+        self.assertEqual(word("hub")["message"], mid)
+        self.assertRaises(tools.Rejected, word, "notes")
+        self.took("hub", self.e(eid)["adds"][-1])
+        self.done(eid)
+        self.assertRaises(tools.Rejected, word, "hub")
+
+    def test_what_the_former_holder_has_not_read_leaves_its_queue(self):
+        self.ev("turn.started", "notes", marker=None)
+        eid, mid = self.say("notes")
+        self.assertIsNone(self.cmd("pass_requested", eid, None))   # the owner's button
+        self.assertEqual((self.st["messages"][mid]["state"], self.e(eid)["to"]), ("failed", "hub"))
+
+    def test_an_executor_that_handed_in_leaves_it_to_whoever_raised_it(self):
+        self.assertIsNone(self.run_task("hub-x", who="hub"))
+        self.start("hub-x")
+        eid, mid = self.say("hub-x")
+        self.took("hub-x", mid)
+        self.st["sessions"]["hub-x"]["state"] = "retired"
+        self.due(self.now + 11 * MIN)
+        self.assertEqual((self.e(eid)["to"], self.e(eid)["state"]), ("hub", "open"))
+
+
+class Cards(Case):
+    def ask(self, name, rid="r1"):
+        self.ev("permission.requested", name, request_id=rid, **ASK)
+        return self.st["sessions"][name]["asks"][-1]["id"]
+
+    def test_it_waits_while_its_card_is_open_and_goes_on_with_the_answer(self):
+        eid, mid = self.say("notes")
+        self.ev("turn.started", "notes", marker=mid)
+        q = self.ask("notes")
+        self.ev("turn.result", "notes", text="asked")
+        self.ev("turn.stopped", "notes")
+        self.assertEqual((self.e(eid)["state"], self.rows()[0]["card"], self.e(eid)["rev"]), ("waiting", q, 1))
+        self.assertEqual(self.due(self.now + 5 * HOUR), [])
+        self.assertIsNone(self.ev("permission.answered", "notes", request_id="r1", behavior="allow",
+                                  answers={"Which?": "A"}, **WEB))
+        answer = f"m{self.seq}"
+        self.assertEqual((self.e(eid)["state"], self.e(eid)["rev"]), ("open", 1))
+        # the work that begins after the answer is still of the errand
+        self.ev("turn.started", "notes", marker=answer)
+        self.assertEqual(self.due(self.now + HOUR), [])
+        self.ev("delegation.created", None, session="docs", context="T", for_session="notes", **by("notes"))
+        self.assertEqual(self.rows()[0]["by"], "docs")
+
+    def test_a_card_withdrawn_or_gone_with_its_time(self):
+        for end in ("withdrawn", "old"):
+            eid, mid = self.say("notes")
+            self.ev("turn.started", "notes", marker=mid)
+            q = self.ask("notes", end)
+            self.ev("turn.result", "notes", text="asked")
+            self.ev("turn.stopped", "notes")
+            if end == "withdrawn":
+                self.assertIsNone(self.ev("question.withdrawn", "notes", id=q, **by("notes")))
+            else:
+                self.now += 20 * DAY
+                self.ev("owner.seen", "notes", seq=1, **WEB)
+            self.assertEqual(self.e(eid)["state"], "open")
+            self.assertGreater(self.e(eid)["next"], self.now)
+            self.done(eid, "notes")
+
+    def test_two_errands_and_two_cards(self):
+        one, two = self.say("notes", "one"), self.say("notes", "two")
+        for (eid, mid), rid in ((one, "r1"), (two, "r2")):
+            self.ev("turn.started", "notes", marker=mid)
+            self.ask("notes", rid)
+            self.ev("turn.result", "notes", text="asked")
+            self.ev("turn.stopped", "notes")
+        self.ev("permission.answered", "notes", request_id="r1", behavior="allow", answers={"Which?": "A"}, **WEB)
+        self.assertEqual([self.e(x)["state"] for x, _ in (one, two)], ["open", "waiting"])
+        self.ev("session.stop_requested", "notes", **WEB)
+        self.st["sessions"]["notes"]["state"] = "asleep"
+        self.assertIsNone(self.ev("session.remove_requested", "notes", **WEB))
+        self.assertEqual([self.e(x)["state"] for x, _ in (one, two)], ["stalled", "stalled"])
+
+    def test_a_card_of_a_turn_on_two_requests_is_nobodys(self):
+        one, two = self.say("notes", "one"), self.say("notes", "two")
+        self.ev("turn.started", "notes", marker=one[1], also=[two[1]])
+        self.ask("notes")
+        self.assertEqual([self.e(x)["state"] for x, _ in (one, two)], ["open", "open"])
+
+
+class Check(Case):
+    def test_after_ten_quiet_minutes_the_holder_is_asked(self):
+        eid, mid = self.say(text="get the summary ready")
+        self.took("hub", mid, text="on it")
+        end = self.now
+        self.assertEqual(self.due(end + 9 * MIN), [])
+        self.assertEqual(self.due(end + 11 * MIN), [f"errand:{eid}"])
+        (check,) = self.checks(eid)
+        self.assertIn("get the summary ready", check["text"])
+        self.assertFalse(check.get("urgent"))
+        self.took("hub", check["id"])
+        self.cmd("later_requested", eid, minutes=180)
+        at = self.now
+        self.assertEqual(self.due(at + 179 * MIN), [])
+        self.assertEqual(len(self.due(at + 181 * MIN)), 1)
+
+    def test_two_checks_without_a_command(self):
+        eid, mid = self.say("notes")
+        self.took("notes", mid)
+        self.due(self.now + 11 * MIN)
+        self.took("notes", self.checks(eid)[-1]["id"], text="still busy")
+        self.assertEqual((self.e(eid)["state"], self.e(eid)["misses"]), ("open", 1))
+        self.assertEqual(self.due(self.now + 119 * MIN), [])
+        self.due(self.now + 2 * MIN)
+        self.took("notes", self.checks(eid)[-1]["id"], text="still busy")
+        self.assertEqual((self.e(eid)["state"], self.e(eid)["rev"], len(self.checks(eid))), ("stalled", 1, 2))
+        self.assertEqual(self.due(self.now + 5 * DAY), [])
+        self.assertIsNone(self.cmd("pass_requested", eid, None))
+        self.assertEqual((self.e(eid)["state"], self.e(eid)["to"]), ("open", "hub"))
+
+    def test_the_hub_itself_stalls(self):
+        eid, mid = self.say()
+        self.took("hub", mid)
+        for wait in (11 * MIN, 121 * MIN):
+            self.due(self.now + wait)
+            self.took("hub", self.checks(eid)[-1]["id"])
+        self.assertEqual(self.e(eid)["state"], "stalled")
+        self.assertEqual(self.cmd("pass_requested", eid, None), errands.HUB_KEEPS)
+        self.assertIsNone(self.cmd("later_requested", eid, minutes=5))
+        self.assertEqual(self.e(eid)["state"], "open")
+
+    def test_a_cut_check_is_no_silence_and_comes_again(self):
+        eid, mid = self.say("notes")
+        self.took("notes", mid)
+        self.due(self.now + 11 * MIN)
+        self.took("notes", self.checks(eid)[-1]["id"], text="", is_error=True)
+        self.assertEqual(self.e(eid)["misses"], 0)
+        self.assertEqual(len(self.due(self.now + 2 * HOUR)), 1)
+
+    def test_nobody_is_asked_while_the_work_runs(self):
+        eid, mid = self.say()
+        self.ev("turn.started", "hub", marker=mid)
+        self.assertEqual(self.due(self.now + 5 * HOUR), [])   # its own turn: it would not read the check before its end
+        self.ev("delegation.created", None, session="notes", context="T", **{"for": mid}, **by("hub"))
+        self.ev("turn.result", "hub", text="given to notes")
+        self.ev("turn.stopped", "hub")
+        self.ev("turn.started", "notes", marker=f"m{self.seq - 2}")
+        self.assertEqual(self.rows()[0]["by"], "notes")
+        self.assertEqual(self.due(self.now + 100 * MIN), [])
+        self.assertEqual(len(self.due(self.now + 30 * MIN)), 1)   # a turn of over two hours no longer holds it
+
+    def test_the_second_request_of_one_turn_is_asked_about_in_time(self):
+        """Two requests read in one turn; long work goes on the first, the second is forgotten."""
+        one, two = self.say(text="one"), self.say(text="two")
+        self.took("hub", one[1], two[1], text="on it")
+        end = self.now
+        self.ev("turn.started", "hub", marker=None)
+        self.ev("delegation.created", None, session="notes", context="T", **{"for": one[1]}, **by("hub"))
+        did = f"m{self.seq}"
+        self.ev("turn.result", "hub", text="—")
+        self.ev("turn.stopped", "hub")
+        self.ev("turn.started", "notes", marker=did)
+        self.assertEqual(self.due(end + 20 * MIN), [f"errand:{two[0]}"])
+
+    def test_a_check_not_read_yet_leaves_with_the_errand(self):
+        eid, mid = self.say("notes")
+        self.took("notes", mid)
+        self.ev("turn.started", "notes", marker=None)
+        self.st["sessions"]["notes"]["turn_root"] = None
+        self.due(self.now + 11 * MIN)
+        (check,) = self.checks(eid)
+        self.assertEqual(check["state"], "queued")
+        self.assertEqual(self.due(self.now + 5 * HOUR), [])   # unread: no second one
+        self.done(eid, "notes")
+        self.assertEqual(check["id"] and self.st["messages"][check["id"]]["state"], "failed")
+
+    def test_the_holder_removed_or_renamed(self):
+        eid, mid = self.say("notes")
+        self.took("notes", mid)
+        other, mid = self.say("docs")
+        self.took("docs", mid)
+        self.assertIsNone(self.ev("session.renamed", "docs", to="papers", **WEB))
+        self.assertEqual(self.e(other)["to"], "papers")
+        self.st["sessions"]["notes"]["state"] = "asleep"
+        self.assertIsNone(self.ev("session.remove_requested", "notes", **WEB))
+        self.assertEqual((self.e(eid)["state"], self.e(other)["state"]), ("stalled", "open"))
+
+
+class Lasting(Case):
+    def test_none_is_lost_in_two_weeks_and_a_restart(self):
+        self.assertIsNone(self.ev("message.received", None, src="web", to="notes", text="plain words", **WEB))
+        plain = f"m{self.seq}"
+        self.took("notes", plain)
+        ids = [self.say("notes", f"request {n}")[0] for n in range(21)]
+        for eid in ids:
+            self.took("notes", eid.replace("e", "m"))
+            self.assertIsNone(self.cmd("later_requested", eid, "notes", minutes=7 * 24 * 60))
+        self.now += 6 * DAY
+        self.assertTrue(reducer.prunable(self.st, self.now - DAY))
+        self.ev("core.pruned", None, src="core", before=self.now - DAY)
+        self.assertNotIn(plain, self.st["messages"])
+        self.assertEqual({e["message"] for e in self.st["errands"].values()} - set(self.st["messages"]), set())
+        self.st = reducer.loaded(json.loads(json.dumps(self.st)))   # hubd starts from the saved state
+        self.assertIsNone(self.ev("core.started", None, src="core", errands_on=1))
+        self.assertEqual([r["id"] for r in self.rows()], ids[::-1])
+        self.assertEqual(self.rows()[-1]["text"], "request 0")
+        self.assertEqual(len(self.due(self.now + 2 * DAY)), 21)
+
+    def test_the_same_from_the_journal(self):
+        eid, mid = self.say("notes")
+        self.took("notes", mid)
+        self.due(self.now + 11 * MIN)
+        self.cmd("pass_requested", eid, "notes")
+        self.assertEqual(reducer.fold(reducer.empty(), json.loads(json.dumps(self.events)))["errands"], self.st["errands"])
+
+
+class Page(Case):
+    def test_a_change_is_told_once(self):
+        eid, _ = self.say()
+        self.done(eid)
+        self.assertIsNone(self.cmd("shown", eid, None, rev=1))
+        self.assertEqual(self.cmd("shown", eid, None, rev=1).code, errands.SHOWN_CODE)
+        self.assertIsNotNone(self.cmd("shown", eid, None, rev=7))
+        self.assertIsNotNone(self.cmd("shown", eid, "hub", rev=1))
+        self.assertEqual((self.rows()[0]["rev"], self.rows()[0]["shown"]), (1, 1))
+
+    def test_forget_is_the_owners(self):
+        eid, _ = self.say()
+        self.assertEqual(self.cmd("forget_requested", eid), errands.OWNER_ONLY)
+        self.assertIsNone(self.cmd("forget_requested", eid, None))
+        self.assertIsNone(self.rows())
+
+    def test_the_row(self):
+        eid, _ = self.say(text="x" * 500)
+        self.assertEqual(set(self.rows()[0]), {"id", "text", "to", "by", "state", "how", "result", "created", "since", "news",
+                                               "card", "rev", "shown"})
+        self.assertEqual(len(self.rows()[0]["text"]), 200)
+
+
+class Server(unittest.TestCase):
+    """POST /api/send with `errand` and POST /api/errand through the page server."""
+
+    def setUp(self):
+        from modules.web import spokenweb
+        from tests.test_web import WebTest
+        for patch in (mock.patch.object(spoken, "admitted", voice_admitted), mock.patch.object(
+                spokenweb, "send", lambda web, name, body, data: web.send_receipt(name, {**data, "spoken": body["spoken"]}))):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.t = WebTest("test_send_goes_to_spool_with_web_channel")
+        self.t.setUp()
+        self.addCleanup(self.t.tearDown)
+        self.t.seed()
+
+    def post(self, path, **body):
+        code, out = self.t.req("POST", path, body)
+        try:
+            return code, json.loads(out)
+        except ValueError:
+            return code, out
+
+    def snapshot(self):
+        self.t.settle()
+        return json.loads(self.t.req("GET", "/api/snapshot")[1])
+
+    def say(self, **body):
+        return self.post("/api/send", **{"session": "a", "text": "get the summary ready", "spoken": "voice", "errand": True,
+                                         "client_id": "c1", **body})
+
+    def test_an_earlier_core_gets_none(self):
+        self.assertNotIn("errands", self.snapshot()["features"])
+        self.assertEqual(self.say()[1]["code"], errands.CODE)
+
+    def test_the_way_of_one(self):
+        self.t.j.append("core.started", None, {"errands_on": 1}, src="core")
+        self.t.settle()
+        self.t.core_decides()
+        self.assertIn("errands", self.snapshot()["features"])
+        code, got = self.say()
+        self.assertEqual((code, got["receipt"]), (202, "accepted"))
+        eid = f"e{got['seq']}"
+        self.assertEqual([(r["id"], r["state"], r["to"]) for r in self.snapshot()["errands"]], [(eid, "open", "a")])
+        self.assertEqual(self.say()[1]["already"], True)
+        self.assertEqual(self.say(errand="e1", client_id="c2")[1]["code"], errands.CODE)
+        self.assertEqual(self.say(errand={"a": 1}, client_id="c3")[0], 409)
+        self.t.j.append("errand.closed_requested", eid, {"how": "done", "text": "ready", **by("a")}, src="session")
+        self.t.settle()
+        self.assertEqual(self.post("/api/errand", id=eid, do="shown", rev=1), (202, {"ok": True}))
+        self.assertEqual(self.post("/api/errand", id=eid, do="shown", rev=1), (200, {"ok": True, "already": True}))
+        self.assertEqual(self.post("/api/errand", id=eid, do="hub")[0], 409)
+        self.assertEqual(self.post("/api/errand", id=eid, do="forget")[0], 202)
+        self.assertNotIn("errands", self.snapshot())
+        for bad in ({"id": "m1", "do": "hub"}, {"id": eid}, {"id": eid, "do": "close"}):
+            self.assertEqual(self.post("/api/errand", **bad)[0], 400)
+
+    def test_an_errand_that_moved_names_its_holder(self):
+        from modules.web import errandweb
+        web = mock.Mock(tail=mock.Mock(reader=mock.Mock(state={"errands_on": True, "errands": {"e5": {"to": "hub"}}})))
+        web.send_receipt.return_value = 409, {"receipt": "refused", "code": errands.MOVED_CODE}
+        self.assertEqual(errandweb.send(web, "a", {"errand": "e5", "spoken": "voice"}, {})[1]["to"], "hub")
+
+
+class Cli(Case):
+    def run_(self, *words, me="hub", refuse=False):
+        got = []
+
+        def put(kind, entity, data):
+            got.append((kind, entity, data))
+            return 7
+        out = io.StringIO()
+        with mock.patch.dict("os.environ", {"HUB_SESSION": me} if me else {}), contextlib.redirect_stdout(out):
+            code = errandcli.main(list(words), put, lambda: self.st, {7: "no"} if refuse else {})
+        return code, got, out.getvalue()
+
+    def test_the_words_of_the_command(self):
+        for words, want in (
+                (("done", "e5", "three", "points"), ("errand.closed_requested", "e5", {"how": "done", "text": "three points"})),
+                (("drop", "e5", "no access"), ("errand.closed_requested", "e5", {"how": "not_done", "text": "no access"})),
+                (("drop", "e5", "--no-errand"), ("errand.closed_requested", "e5", {"how": "no_errand", "text": ""})),
+                (("drop", "e5", "--cancelled"), ("errand.closed_requested", "e5", {"how": "cancelled", "text": ""})),
+                (("later", "e5", "3h"), ("errand.later_requested", "e5", {"minutes": 180})),
+                (("pass", "e5", "not mine"), ("errand.pass_requested", "e5", {"text": "not mine"}))):
+            self.assertEqual(self.run_(*words)[:2], (0, [want]))
+        self.assertEqual(self.run_("done", "e5", "x", refuse=True)[0], 1)
+        for bad in (("done", "e5"), ("done",), ("drop", "e5"), ("later", "e5", "soon"), ("close", "e5", "x"), ("done", "m5", "x")):
+            with self.assertRaises(SystemExit):
+                self.run_(*bad)
+
+    def test_the_list_is_the_sessions_own_and_the_hub_sees_all(self):
+        self.say("notes", "one")
+        self.say("hub", "two")
+        self.assertNotIn("two", self.run_("list", me="notes")[2])
+        for me in ("hub", None):
+            self.assertIn("one", self.run_("list", me=me)[2])
+            self.assertIn("two", self.run_(me=me)[2])
+
+
+if __name__ == "__main__":
+    unittest.main()

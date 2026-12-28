@@ -2307,11 +2307,12 @@ class Hub:
         the words it names go out, with --text-from mN --text (core/busstate._send_request); tool_suggest: the hub's
         advice on tools (core/toolsuggest.py; hub.json "tool_suggest": false turns it off) and tools_self: a safe tool on a
         session's own request is granted by the core (core/tools._self_grant), spec d3716993; ran_told: a command job's
-        failure is told once (core/schedran.py); spoken: words sent by voice (core/spoken.py); bus_files_once: a letter of
+        failure is told once (core/schedran.py); spoken: words sent by voice (core/spoken.py); errands_on: errands of the voice
+        control (core/errands.py); bus_files_once: a letter of
         another hub held for its files goes to its reader once (core/busfilesfold.file_fact); hub_batch: the hub's queue
         goes in batches (core/queuebatch.py)."""
         rel = self.app_release()
-        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "bus_files_once": 1, "hub_batch": 1,
+        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "errands_on": 1, "bus_files_once": 1, "hub_batch": 1,
                 "host": getattr(self.host, "kind", "stream"), "tool_suggest": int((getattr(self, "config", None) or {}).get("tool_suggest") is not False), **busgate.started(getattr(self, "config", None)),   # bus_gate: hub.json bus.gate
                 **({"release": rel[0]} if rel else {}), **({"release_base": rel[1]} if rel and rel[1] != rel[0] else {})}
 

@@ -2280,6 +2280,13 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   command (`/…`), a quote, a reply, a card, the liaison, a mini-hub's executor and a session that is gone are a 409
   `{receipt: "refused", code: "spoken_route", error}`: nothing was sent, keep the draft. Its feed row carries
   `spoken: "sent"`: say so next to the words. A hub without the feature: do not send by voice.
+- Errands of the voice control (API 1.54, `errands` in `features`): `POST /api/send` with `spoken: "voice"` takes `errand`:
+  `true` starts one (`e<seq>` beside the message `m<seq>`), `"e123"` adds to one that is there. Refusals are 409: `errand_bad`
+  (nothing to add to: send it anew), `errand_moved` with `to`, the session that has it now (ask the owner again). The snapshot
+  has `errands` only while there are any, the newest first: `{id, text, to, by, state, how, result, created, since, news, card,
+  rev, shown}`; `text` is the start of the owner's words, `by` is who does it, `state` is `open`, `waiting` (for the owner:
+  `card`), `done`, `dropped` or `stalled`. `POST /api/errand {id, do}`: `hub` gives it to the hub, `forget` takes it off the list
+  (the work goes on), `shown` with `rev` says this page told the owner of that change; `{already: true}`: another page did.
 - `news: true` on a feed row `out` (API 1.32) is a result that the core counts as new for the owner (the same one as `out_head`
   and `unread`: an answer to the owner, not an answer to the hub or a result sent to another session). The page counts
   "New N" from such rows and places the "Last read" line; a plugin that draws its own "new" mark should take them too, not
