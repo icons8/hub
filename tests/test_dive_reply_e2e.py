@@ -42,12 +42,13 @@ class Reply(D.Dive):
                                 {"eval": f"[given, sent.length, {NOTE}]"}, *said("and", "ok"), {"eval": "[sees.did]"})
                 self.assertEqual(got, [[0, "stop"], [[["billing", [want], "voice", *nos]], 0, f"Answered billing: \u201c{want}\u201d|"], [[f"answered the card of billing: {want}"]]])
 
-    def test_words_typed_in_the_card_are_not_lost_with_an_answer_by_voice(self):
-        # the card closes with the answer: what stood in its own field becomes the draft of the session's message
+    def test_words_typed_in_the_card_stay_with_the_card_and_the_same_line_twice_is_one_answer(self):
+        # the card keeps what was typed in it by itself (and offers to move it to the message field): the voice does not put it
+        # there a second time
         typed = js("(document.querySelector('.ask-card textarea').value = 'and keep the receipt', document.querySelector('.ask-card textarea').dispatchEvent(new Event('input', { bubbles: true })))")
-        got = self.page(*self.begin(), {"until": "!!document.querySelector('.ask-card textarea')", "ms": 5000}, typed, *said("the second one", "answer billing 2"),
-                        {"until": "given.length", "ms": 8000}, {"sleep": 500}, {"eval": "[given, document.getElementById('msg').value]"})
-        self.assertEqual(got[-1]["eval"], [[["billing", ["Site"], "voice"]], "and keep the receipt"])
+        got = self.page(*self.begin(), {"until": "!!document.querySelector('.ask-card textarea')", "ms": 5000}, typed, *said("the second one", "answer billing 2", "answer billing 2"),
+                        {"until": "given.length", "ms": 8000}, {"sleep": 2500}, {"eval": "[given, document.getElementById('msg').value]"})
+        self.assertEqual(got[-1]["eval"], [[["billing", ["Site"], "voice"]], ""])
 
     def test_a_card_of_a_session_that_is_not_on_the_screen_is_opened_and_answered(self):
         got = self.says("for billing take the site", "answer billing 2", {"until": "given.length", "ms": 8000}, {"eval": "[given, location.hash]"}, name="maps")
@@ -88,6 +89,16 @@ class Reply(D.Dive):
         got = self.page(*self.begin(), js("(D.hear.speech(true), D.hear.live('the first'), D.hear.speech(false))"), {"until": "asked.length", "ms": 3000}, js("line('answer billing 1')"),
                         {"until": f"{D.SIGN} === 'stop'", "ms": 6000}, js("D.hear.final('not the first')"), {"sleep": 2500}, {"eval": "[given.length, asked.length]"})
         self.assertEqual(got[-1]["eval"], [0, 2])
+
+    def test_an_answer_is_given_once_whatever_the_order_its_text_and_the_end_of_the_voice_come_in(self):
+        # the phrase went to the model twice, and no answer went at all
+        live, end, text = "D.hear.live('the second one')", "D.hear.speech(false)", "D.hear.final('the second one')"
+        for cough, order in (("", (live, text, end)), ("", (text, live, end)), ("", (live, end, text)), ("D.hear.speech(true), D.hear.speech(false), ", (live, end, text)),
+                             ("D.hear.speech(true), D.hear.speech(false), ", (live, text, end))):
+            with self.subTest(cough=bool(cough), order=[x.split("(")[0][-6:] for x in order]):
+                got = self.page(*self.begin(), js(f"({cough}D.hear.speech(true), {', '.join(order)})"), {"sleep": 800}, {"eval": "[asked.length]"},
+                                js("asked.forEach(([no]) => line('answer billing 2', '', no))"), {"until": "given.length", "ms": 9000}, {"sleep": 2200}, {"eval": "[given]"})
+                self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[1], [[["billing", ["Site"], "voice"]]]])
 
     def test_a_card_that_took_the_place_of_the_one_they_spoke_of_gets_no_answer(self):
         # the card has no number yet and is named by its session: "the first" said to the one before went into the new one
