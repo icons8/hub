@@ -26,6 +26,7 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -140,20 +141,27 @@ PLACES = ["#/settings/about", "#/settings/general", "#/settings/accounts", "#/se
           "#/updates", "#/sessions"]
 
 
-def recorded(out, shared):
+STARTED = time.time()
+
+
+def recorded(out, shared, started=STARTED):
     """Build the demo into `out`. One that failed is told to the other chunks of the run by a note in the folder they share:
-    they waited for it, and a recording of their own after that would pass the runner's limit as hung, the reason unseen."""
+    they waited for it, and a recording of their own after that would pass the runner's limit as hung, the reason unseen.
+    A process started after the note is the runner's retry: it records anew. An ordinary error in every case: on a
+    SystemExit unittest ends with no result, and the runner then retries nothing."""
     note = os.path.join(shared, "site-demo.failed") if shared else None
     if note and os.path.exists(note):
         with open(note, encoding="utf-8") as f:
-            raise SystemExit(f"the demo was not recorded, in another chunk of this run: {f.read()}")
+            failed = json.load(f)
+        if failed["at"] >= started:
+            raise RuntimeError(f"the demo was not recorded, in another chunk of this run: {failed['why']}")
     try:
         site_demo.build(out)
     except (Exception, SystemExit) as e:
         if note:
             with open(note, "w", encoding="utf-8") as f:
-                f.write(f"{type(e).__name__}: {e}")
-        raise
+                json.dump({"at": time.time(), "why": f"{type(e).__name__}: {e}"}, f)
+        raise RuntimeError(f"the demo was not recorded: {e}") from e
 
 
 @unittest.skipUnless(READY, f"node and headless Chrome are needed; {testchrome.INSTALL}")
@@ -1109,10 +1117,14 @@ class Packing(unittest.TestCase):
     def test_a_recording_that_failed_is_not_tried_by_the_chunks_that_waited_for_it(self):
         with tempfile.TemporaryDirectory() as shared, \
                 mock.patch.object(site_demo, "build", side_effect=SystemExit("a scene step failed")) as build:
+            out, before = os.path.join(shared, "demo"), time.time() - 60
             for _ in range(2):
-                with self.assertRaisesRegex(SystemExit, "a scene step failed"):
-                    recorded(os.path.join(shared, "demo"), shared)
+                with self.assertRaisesRegex(RuntimeError, "a scene step failed"):
+                    recorded(out, shared, before)
             self.assertEqual(build.call_count, 1)
+            with self.assertRaisesRegex(RuntimeError, "a scene step failed"):   # the runner's retry, a later process
+                recorded(out, shared, time.time() + 60)
+            self.assertEqual(build.call_count, 2)
 
     def test_repeated_parts_go_once_and_come_back_whole(self):
         from tools.sitedemo import packing
