@@ -81,6 +81,29 @@ class Dive(E.PageInChrome):
                          js("line('say All is quiet.')"), {"sleep": 7000}, {"eval": f"[{NOTE}]"})
         self.assertEqual(got, [["All is quiet.|"], [""]])
 
+    def test_the_model_is_asked_by_the_live_words_and_its_answer_waits_for_the_finished_text(self):
+        # the finished text comes one to three seconds after the voice: the answer is ready by then
+        got = self.evals(js("(D.hear.speech(true), D.hear.live('open billing'), D.hear.speech(false))"), {"until": "asked.length", "ms": 3000}, js("line('open billing')"), {"sleep": 400},
+                         {"eval": f"[asked, location.hash, {SIGN}]"}, js("D.hear.final('Open billing.')"), {"until": "location.hash === '#/s/billing'", "ms": 4000},
+                         {"until": "logged.some((x) => x.k === 'phrase')", "ms": 3000}, {"eval": "[asked.length, gone, logged.at(-1).early > 300, logged.at(-1).kind]"})
+        self.assertEqual(got, [[[[1, "open billing"]], "#/s/design", "dots"], [1, [], True, "open"]])
+
+    def test_a_finished_text_that_says_something_else_is_asked_anew_and_the_early_answer_is_not_done(self):
+        got = self.evals(js("(D.hear.speech(true), D.hear.live('open billing'), D.hear.speech(false))"), {"until": "asked.length", "ms": 3000}, js("line('open billing')"),
+                         js("D.hear.final('Open billing? No, maps.')"), {"sleep": 300}, {"eval": "[asked, gone, location.hash, sees.did]"}, js("line('open maps')"),
+                         {"until": "location.hash === '#/s/maps'", "ms": 4000}, {"eval": "[asked.length]"})
+        self.assertEqual(got, [[[[1, "open billing"], [2, "Open billing? No, maps."]], [1], "#/s/design",
+                                ["the phrase before this one was heard wrong and your answer to it was not used: here it is as it was said"]], [2]])
+
+    def test_with_no_finished_text_the_live_words_are_the_phrase_and_a_late_text_is_not_a_second_one(self):
+        got = self.evals(js("(D.hear.speech(true), D.hear.live('open billing'), D.hear.speech(false))"), {"until": "asked.length", "ms": 3000}, js("line('open billing')"),
+                         {"until": "location.hash === '#/s/billing'", "ms": 6000}, js("D.hear.final('Open billing.')"), {"sleep": 300}, {"eval": "[asked.length, gone]"})
+        self.assertEqual(got, [[1, []]])
+
+    def test_what_the_page_does_by_itself_is_not_asked_ahead(self):
+        got = self.evals(js("(D.hear.speech(true), D.hear.live('send'), D.hear.speech(false))"), {"sleep": 800}, {"eval": "[asked.length]"})
+        self.assertEqual(got, [[0]])
+
     def test_a_name_in_the_answer_opens_its_session(self):
         got = self.page(*self.at(), *said("what about billing", "say billing waits for the price list."), {"mclick": ".dive-name"},
                         {"until": "location.hash === '#/s/billing'", "ms": 4000}, {"eval": "document.querySelector('.dive-name')?.textContent || ''"})
