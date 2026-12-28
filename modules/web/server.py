@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, board, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spool, tools, views  # noqa: E402
+from core import archivefile, board, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spoken, spool, tools, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -1302,7 +1302,7 @@ class Web:
         if path in ("/api/tools", "/api/tools/grant", "/api/tools/revoke", "/api/tools/suggest"):   # toolsweb.py
             return toolsweb.act(self, path, body, name, sessions, snap) or (404, self.t("web.srv.no_action"))
         if path in ("/api/question/dismiss", "/api/answer", "/api/permission"):
-            return self.answer(path, body, name, sessions[name])
+            return spokenweb.answer(self, path, body, name, sessions[name])
         return 404, self.t("web.srv.no_action")
 
     def answer(self, path, body, name, sess):
@@ -1358,10 +1358,10 @@ class Web:
         if not req:
             return self.answered_before(sess, rid, sig, cid) or (409, self.t("web.srv.question_gone"))
         if refused:   # the question is open but the core rejected this reply: no point repeating it
-            return 409, {"error": refused["error"], "reason": "refused", "seq": refused["seq"]}
+            return 409, {**refused, "reason": "refused"}
         if cid is not None:
             data["client_id"] = cid
-        seq, why, box = self.decide(kind, name, data)
+        seq, why, box = self.decide(kind, name, {**data, **spoken.marks(body)})
         if cid is not None:
             self.remember_box(name, cid, box)
         if seq is None:
@@ -1374,7 +1374,7 @@ class Web:
         if self.tail.peek(lambda r: None, self.READ_WAIT, poll=True) is Tail.BUSY:
             raise ReaderBusy()
         now = next((s for s in self.tail.snapshot["sessions"] if s["name"] == name), sess)
-        return self.answered_before(now, rid, sig, cid) or (409, self.said(why))
+        return self.answered_before(now, rid, sig, cid) or (409, spokenweb.why(self, why))
 
     def answered_before(self, sess, rid, sig, cid):
         """Card rid is already closed (the core applied a reply): the same reply gives 200 "already accepted" with that

@@ -128,7 +128,7 @@ def views(st, sets):
 
 
 # right -> the top-level keys its part puts into the slice
-PART_OF = {"sessions": ("sessions", "renamed"), "accounts": ("accounts",), "messages": ("owner_messages",)}
+PART_OF = {"sessions": ("sessions", "renamed"), "accounts": ("accounts",), "messages": ("owner_messages", "owner_messages_voice")}
 PART_KEYS = tuple(k for keys in PART_OF.values() for k in keys)
 
 
@@ -146,7 +146,9 @@ def part(views_, caps):
     if "accounts" in caps:
         out["accounts"] = views_["accounts"]
     if "messages" in caps:
-        out["owner_messages"] = views_["messages"]
+        # apart: a module that reads the file itself and knows nothing of the voice would give a right by such a message
+        out["owner_messages"] = {k: m for k, m in views_["messages"].items() if not m.get("voice")}
+        out["owner_messages_voice"] = {k: m for k, m in views_["messages"].items() if m.get("voice")}
     return out
 
 
@@ -246,8 +248,9 @@ def owner_index(st):
     core.pruned): ({mN: {to, ts, answers, form}}, {session: {id, ts} of the last one to it}). to - the addressee as the core
     understood it (session; the core carries a rename over); answers - the card qN the core counted it as an answer to; form
     - the request_id of the form he answered. As in the core (tools.card_answer): "Deny" is his message but not an answer; the
-    core's note about closing a card with the x is not his message, and one sent by voice is not his word (core/spoken.py:
-    a module checks a yes of his by this list). No text."""
+    core's note about closing a card with the x is not his message. What he said by voice is his word too, with `voice`:
+    in the slice it stands apart (part), and hubmod.owner_message leaves it out unless the module asks for it, since a module
+    may give a right by a yes of his (core/spoken.py RIGHTS). No text."""
     from core import spoken, tools
     index, last = {}, {}
     for mid, m in (st.get("messages") or {}).items():
@@ -256,7 +259,7 @@ def owner_index(st):
         to, ts = m.get("session"), m.get("created")
         index[mid] = {"to": to, "ts": ts,
                       "answers": None if m.get("card_declined") else m.get("answers_question") or None,
-                      "form": m.get("answered_form") or None}
+                      "form": m.get("answered_form") or None, **({"voice": True} if spoken.voiced(m) else {})}
         if isinstance(to, str) and _num(ts) and ts >= (last.get(to) or {}).get("ts", float("-inf")):
             last[to] = {"id": mid, "ts": ts}
     return index, last

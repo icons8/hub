@@ -208,8 +208,10 @@ def _clash(cfg, key, url, sub, market=None, entry=None):
 def card_names(st, ref, name):
     """The owner's answer to card ref (its text carries the start of the question) names this plugin: `x@catalog`,
     `author:x`, `author/repo` - any of the name, the key or the repo will do."""
-    from core import tools
+    from core import spoken, tools
     msg = tools.card_answer(st, str(ref or "")) or {}
+    if spoken.by_hand(msg, "plugin"):   # new permissions are a press
+        return False
     text = str(msg.get("text") or "").lower()
     n = str(name or "").strip().lower()
     names = {n, n.split("@")[0], n.split(":")[-1], n.split("/")[-1], re.sub(r"^hub-plugin-", "", n.split("/")[-1])}

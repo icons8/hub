@@ -45,8 +45,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   const asks = new Map();      // phrase number → { no, text, acc — the answer so far, acts, at — lines done, facts, kinds, done }
   let chain = Promise.resolve();   // the lines of the answers, done one after another
   let note = null, shownNo = 0;    // what stands under the plate; the phrase it answers
-  let held = null;             // words for a session that wait while the person goes on speaking: { to, text, a }
-  let carry = null;            // a phrase that broke off, as the model read it: { text, no }
+  let held = null;             // words for a session that wait while the person goes on speaking: { to, text, a, said }
+  let carry = null;            // a phrase that broke off, as the model read it: { text, no, said }
   let did = [];                // what became of the model's lines: told to it with the next phrase
   let passed = null;           // the words that went last: { to, at }
   const unsent = [];           // words that did not go: { text, to, why, id }. They stay until sent or taken away by their own cross
@@ -114,7 +114,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   }
   function fact(a, line) { a.facts.push(line); show(a); }
   // nothing said is lost: the words stand under the plate, one press sends them to the session they were for. why — only
-  // when it tells what to do about it (the core has refused them, the session is gone)
+  // when it tells what to do about it (the core has refused them, the session is gone). The press is the person's own: the
+  // words go as by the field's button, also when the core does not take them by voice
   function keep(text, to, why = "", id = newClientId()) {
     unsent.push({ text, to: reader(to || onScreen() || hubName()), why, id });
     draw();
@@ -123,7 +124,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     const u = unsent[0];
     if (!u) return null;
     return { line: [u.why, t("web.dive.not_sent", { text: u.text })].filter(Boolean).join(". "), more: "", stay: true,
-      ...(u.to ? { press: () => { unsent.splice(unsent.indexOf(u), 1); chain = chain.then(() => pass(u.text, u.to, null, u.id)); draw(); }, label: t(u.to === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: u.to }) } : {}) };
+      ...(u.to ? { press: () => { unsent.splice(unsent.indexOf(u), 1); chain = chain.then(() => { unguard(); return pass(u.text, u.to, null, u.id, null); }); draw(); }, label: t(u.to === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: u.to }) } : {}) };
   }
 
   // --- hearing
@@ -177,7 +178,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
 
   // --- the model: a phrase with the screen of now; its answer comes a piece at a time (part), then whole (line)
   function ask(text) {
-    const a = { no: ++no, text, acc: "", acts: [], at: 0, facts: [], kinds: [], done: false, from: Date.now(), wait: quiet ? Math.max(0, Date.now() - quiet) : 0, first: 0 };
+    const a = { no: ++no, text, run: mic.run?.() || "", acc: "", acts: [], at: 0, facts: [], kinds: [], done: false, from: Date.now(), wait: quiet ? Math.max(0, Date.now() - quiet) : 0, first: 0 };
     asks.set(a.no, a);
     spokenLog.push(text); spokenLog.splice(0, spokenLog.length - 8);
     runner.thaw();
@@ -229,13 +230,16 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   }
   const reason = (code) => { const key = `web.dive.why_${code}`, line = t(key); return line === key ? t("web.dive.why_network") : line; };
   // the phrase as it was said, with the piece before it when that one broke off
-  const saidOf = (a) => (carry && carry.no === a.no - 1 ? `${carry.text} ${a.text}` : a.text);
+  const cut = (a) => (carry && carry.no === a.no - 1 ? carry : null);
+  const saidOf = (a) => (cut(a) ? `${carry.text} ${a.text}` : a.text);
+  // the phrases the words of an answer come from: the server compares them with what was said (modules/voice/heard.py)
+  const from = (a) => ({ run: a.run, no: [...(cut(a)?.said.no || []), a.no] });
 
   // --- doing a line
   async function perform(a, x) {
     if (a.no <= closed) return;
     if (x.do === "pass") return passing(a, x);
-    if (x.do === "more") { carry = { text: saidOf(a), no: a.no }; return; }
+    if (x.do === "more") { carry = { text: saidOf(a), no: a.no, said: from(a) }; return; }
     if (x.do === "ok" || x.do === "none") return;
     // a list of remarks is being said: the model tells which phrase is the next of them, and whom the list is handed to
     if (x.do === "note") { const steps = planned([["note", "", a.text]], a.text); if (steps) await run(steps); else did.push("note: no remarks are being gathered"); return; }
@@ -279,7 +283,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     const to = reader(named_);   // an executor's lead reads what is said to it (the core sends such words nowhere else)
     if ((a.went ||= new Set()).has(`${to}\n${text}`)) return;   // the same line twice in one answer is one message
     a.went.add(`${to}\n${text}`);
-    if (held && held.to === to) { held.text = `${held.text} ${text}`; held.a = a; } else { await flush(); held = { to, text, a }; }
+    if (held && held.to === to) { held.text = `${held.text} ${text}`; held.a = a; held.said.no.push(...from(a).no); } else { await flush(); held = { to, text, a, said: from(a) }; }
     // the person goes on speaking: what they say next may add to these words or take them back
     if (!speaking() && !pending(a.no)) await flush();
   }
@@ -291,13 +295,14 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   async function flush() {
     const h = held;
     held = null;
-    if (h) await pass(h.text, h.to, h.a);
+    if (h) await pass(h.text, h.to, h.a, undefined, h.said);
   }
-  async function pass(text, to, a = null, id = newClientId()) {
+  // said - the phrases they come from; null - the person has read them on the plate and pressed
+  async function pass(text, to, a, id = newClientId(), said) {
     let ok = null, why = "";
     sending += 1; draw();
     try {
-      const r = await sendMessage({ session: to, text, client_id: id, spoken: "sent" });
+      const r = await sendMessage({ session: to, text, client_id: id, ...(said ? { spoken: "sent", said } : { spoken: "draft" }) });
       ok = r.receipt === "accepted" ? true : r.receipt === "refused" ? false : null;
       why = r.error || "";
       for (let i = 0; ok === null && i < 8; i += 1) { await nap(700); const g = await receiptOf(to, id); ok = g.receipt === "accepted" ? true : g.receipt === "refused" ? false : null; }
@@ -421,7 +426,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   function why(code, left) {
     cloud.on();
     const v = trouble(t, code, { again: () => turn(true) });
-    cloud.show({ sign: "mute", mode: "off", act: false, note: { line: v.line, more: [v.more, ...left.map((x) => `\u00ab${x}\u00bb`)].filter(Boolean).join(" "), press: v.press, label: v.label, stay: true } });
+    cloud.show({ sign: "mute", mode: "off", act: false, note: { line: [v.line, ...left.map((x) => t("web.dive.not_sent", { text: x }))].join(". "), more: v.more, press: v.press, label: v.label, stay: true } });   // the words stand in the line: a press takes the place of what is under it
   }
 
   async function turn(next, code = "") {

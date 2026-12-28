@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.cutturn import CUT_CRASH, CUT_TURN  # noqa: F401 — the names other code and tests read here
@@ -662,9 +662,9 @@ def _run_requested(st, ev, kind, data, actions, ctx):
             # the hub decides those (friction digest 16.10)
             word = _owner_word_for(st, data, ev, own=True, deputy=kind)
             owner_word, deputy_word = True, word if word.get("deputy") else None
-            tool_word = me.get("kind") == "hub"
+            tool_word = spoken.gives_tools(st, me, word)
         if raiser and me.get("kind") != "hub":
-            _named_pair(st, data, word)   # an explicit --model/--effort: the model the owner named (08.12)
+            data = pairword.named(st, data, word)   # an explicit --model/--effort: the model the owner named (08.12)
         if len(name) > NAME_MAX and NAME_CHARS.fullmatch(name):   # the "Latin, digits" refusal was repeated in
             raise Rejected(coretext.join(T("core.reducer.run_name_long",   # a loop for a long name
                                            "an executor's name is at most {max} characters, and this one has {n}: "
@@ -2282,11 +2282,12 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         # request granted by the core (core/toolsuggest.py, core/tools.py: spec d3716993); a command job's failure told
         # (core/schedran.py); a letter of another hub given to its reader before its files came is not given again at its
         # release (core/busfilesfold.py: the messages an earlier core made twice stay in its journal)
-        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", "bus_files_once", schedran.MARK, spoken.MARK):
+        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", "bus_files_once", schedran.MARK, spoken.MARK, spoken.WORD):
             if data.get(mark):
                 st[mark] = True
             else:
                 st.pop(mark, None)
+        spoken.started(st, data)
         busgate.fold(st, data)   # the gate of the liaison's sends (hub.json bus.gate, core/busgate.py); none — as before
         appwatch.fold_release(st, data)   # the release of the app's code layer this core runs; none — a hub from git
         restart_taken(st, start=True)
@@ -2735,13 +2736,11 @@ def _model_set(st, ev, data, actions, name, kind, ts, sess, current):
         # --for mN (08.12): whoever raised it, on the owner's message to it that names the model (and the level), another
         # engine too, as the owner and the hub set it; the session itself — for another engine (below). default (back to
         # the settings) names no model: the message is checked for being his, not for the word
-        named = lambda: _named_pair(st, data, _owner_word_for(st, data, ev, own=True),   # noqa: E731
-                                    model if model not in ("", "default") else None,
-                                    str(data["level"]) if data.get("level") else None, check=True) or True
+        named = lambda: pairword.named(st, data, _owner_word_for(st, data, ev, own=True), "level")   # noqa: E731
         word = None
         if raiser and data.get("for"):
             _setter(st, sess, data, name, model_who, itself=True, raiser=True)   # a live session (removed: refused)
-            word = named()
+            data = word = named()
         else:
             _setter(st, sess, data, name, coretext.join(model_who, ENGINE_FOR) if raiser else model_who, itself=True)
         if model != "default" and not known_model(model, catalog.codex_state(st)):
@@ -2764,7 +2763,8 @@ def _model_set(st, ev, data, actions, name, kind, ts, sess, current):
                 raise Rejected(coretext.join(T("core.reducer.engine_who",
                                                "the engine of a session is changed by the owner and the hub; a model of "
                                                "your own engine you can set yourself"), ENGINE_FOR))
-            word = named()
+            data = word = named()
+        level = data.get("level")   # without the one he did not name
         if model == "default":   # the default model of the hub's main engine (a Codex session next to claude: back on it)
             sess.pop("model", None)
             sess["engine"] = main
@@ -3858,39 +3858,8 @@ def _owner_word_for(st, data, ev, own=False, lead=None, deputy=None):
     return tools.owner_word(st, data, ev["ts"], own=own, lead=lead, cards=True, deputy=deputy)
 
 
-PAIR_FOR = T("core.reducer.pair_for",
-             "an explicit --model/--effort is the owner's choice: add --for mN — his message to you that names this "
-             "model (and the level, if you type one): hub task run <name> … --model M --effort E --for mN; otherwise "
-             "only --work normal|risky (the pair from Settings → Executors)")
-PAIR_UNNAMED = T("core.reducer.pair_unnamed",
-                 "{ref}: the owner's words do not name {what} — type the model and level as he named them (the model "
-                 "list: hub session model --help), or only --work normal|risky")
-PAIR_MODEL = T("core.reducer.pair_model", "the model {model}")
-PAIR_EFFORT = T("core.reducer.pair_effort", "the level {effort}")
 ENGINE_FOR = T("core.reducer.engine_for",
                " — or with --for mN: the owner's message to you that names this model")
-
-
-def _named_pair(st, data, word, model=None, effort=None, check=False):
-    """A session's explicit executor pair (`hub task run … --model M --effort E`, the flags it typed: data["typed"]) or
-    a model it sets on another engine (`hub session model … --for mN`): the owner's own words must name it (owner 08.12:
-    «why can't you raise it right away»: the session raises the executor at once on the model he named, without a
-    launch on the pair's engine and a switch after). word — tools.owner_word of --for (None: no --for). The pair of the
-    kind (--work, an agent's own pair) is no typed one and passes as before. check — the model and level are given
-    (hub session model; None — not to be named), not read from data["typed"]."""
-    if not check:
-        typed = data.get("typed") if isinstance(data.get("typed"), list) else ()
-        model, effort = (str(data[k]) if k in typed and data.get(k) else None for k in ("model", "effort"))
-    if not (model or effort):
-        return
-    if not word:
-        raise Rejected(PAIR_FOR)
-    text = (st["messages"].get(word.get("message") or "") or {}).get("text") or word.get("text") or ""
-    missing = modelrule.unnamed(text, model, effort)
-    if missing:
-        what = [PAIR_MODEL.format(model=model) if k == "model" else PAIR_EFFORT.format(effort=effort) for k in missing]
-        raise Rejected(PAIR_UNNAMED.format(ref=data.get("for"), what=coretext.join(*what[:1], *(
-            p for w in what[1:] for p in (", ", w)))))
 
 
 def _heard_it(st, name, text):
@@ -5953,7 +5922,7 @@ def _delegated_words_answer_form(st, ev, d, actions):
     The owner's words are the answer to the form, and the result of the resumed turn is the answer to the assignment."""
     src, msg, sess = st["messages"].get(d["for"] or ""), st["messages"].get(d["message"]), st["sessions"][d["session"]]
     if not (src and src.get("from_owner") and msg and msg["state"] == "queued") \
-            or any(src.get(k) for k in ("attachments", "action", "no_tty", "spoken")):
+            or any((src.get("attachments"), src.get("action"), src.get("no_tty"), spoken.no_card(st, src))):
         return
     # an answer is only words written after the question (05.10: a new request to the hub 2 s before the card closed
     # it), and only to a card the hub named (`hub task new --for mN --card qN`): without it this is a new task, not an
@@ -5970,8 +5939,8 @@ def _delegated_words_answer_form(st, ev, d, actions):
         coretext.prepend(msg, coretext.join(YOUR_ANSWER_HEAD.format(id=ask["id"], question=owner.question_head(ask)),
                                             ".\n"))
         return
-    if owner.open_asks(sess, ev["ts"]):
-        return   # the question was asked after his words: the task goes its own way
+    if any((owner.open_asks(sess, ev["ts"]), src.get("spoken"))):
+        return   # the question was asked after his words, or they were dictated and name no card: the task goes its own way
     _owner_answers_form(st, ev, sess, msg, actions, text=d["words"], after=src["created"])
     if msg.get("answered_form"):
         sess["delegation"] = sess["last_task"] = d["id"]
@@ -6372,7 +6341,7 @@ def _answer_ask(st, ev, data, sess):
                 **({"chose": notes} if data.get("behavior") == "allow"
                    and (notes := owner.chosen_notes(ask, data.get("picked"))) else {}),
                 **({"card_declined": True} if data.get("behavior") != "allow" else {}),
-                **({"for_delegation": ask["delegation"]} if ask.get("delegation") else {}))
+                **({"for_delegation": ask["delegation"]} if ask.get("delegation") else {}), **spoken.marks(data))
     if data.get("behavior") == "allow":
         _worded(st, st["messages"][f"m{ev['seq']}"], ask, answers)
     return True

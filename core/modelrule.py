@@ -127,6 +127,9 @@ LEVELS = {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}
 COMMON = {"none", "minimal", "low", "medium", "high", "max"}
 # case endings of the owner's language in Latin letters (astra — astre, astroi; opus — opuse, opusom)
 ENDINGS = ("", "a", "e", "i", "o", "u", "y", "om", "oi", "ei", "ov", "ami", "ah")
+# how the owner's language says a name, in Latin letters, where that is not the name itself (opus, astra, haiku are)
+SOUNDS = {"fable": ("feibl", "feibel", "faibl", "faibel", "fabl"), "sonnet": ("sonet",), "luna": ("lune", "lunu", "luny", "lunoi")}
+LEVEL_SOUNDS = {"high": ("vysok", "hai"), "medium": ("sredn",), "low": ("nizk", "lou"), "minimal": ("minimal",)}   # its level words: how they begin, a short one - whole
 NEAR = 2   # the level within this many words after the model's name (opus max, opus with max), or right before it
 
 
@@ -149,6 +152,18 @@ def _is(word, token):
     return any(word == stem + e for e in ENDINGS)
 
 
+def _called(word, token, heard):
+    """word names the token of a model's id; heard — by its sound too (SOUNDS)."""
+    return any(_is(word, x) for x in ((token, *SOUNDS.get(token, ())) if heard else (token,)))
+
+
+def _level_word(word, level, heard):
+    """One word that says the level otherwise: max — maximum, maximal; heard — the owner's language's word for it."""
+    if level == "max" and (word == "maximum" or word.startswith("maximal")):
+        return True
+    return heard and any(word == x or len(x) > 3 and word.startswith(x) for x in LEVEL_SOUNDS.get(level, ()))
+
+
 def _version_ok(words, i, versions):
     """No other version written with the name: «opus 4.1» does not name claude-opus-5-5. His version is the number
     right after the name, or right before it after a family word (gpt 6.2 astra) — not a count («2 opus executors»).
@@ -159,21 +174,22 @@ def _version_ok(words, i, versions):
                                for n in near if n[0].isdigit())
 
 
-def _model_at(words, model):
+def _model_at(words, model, heard=False):
     """Where in his words the model is named: the positions of each distinct word of its id (3+ letters, not GENERIC,
     not a level), with no other version next to it — [] if one of them is missing; an id of only generic words, levels
-    and numbers (gpt-9, codex-max) — the id as written in his words (the position of its last word)."""
+    and numbers (gpt-9, codex-max) — the id as written in his words (the position of its last word). heard — a name by its
+    sound counts too (SOUNDS)."""
     bare = _flat(str(model).split("/", 1)[-1])
     tokens = [t for t in re.findall(r"[a-z]+", bare) if len(t) >= 3 and t not in GENERIC and t not in LEVELS]
     versions = [re.sub(r"-", ".", v) for v in re.findall(r"\d+(?:[.-]\d+)*", bare)]
     if not tokens:
         id_words = _words(bare)
         return [i + len(id_words) - 1 for i in range(len(words)) if id_words and words[i:i + len(id_words)] == id_words]
-    found = {t: [i for i, w in enumerate(words) if _is(w, t) and _version_ok(words, i, versions)] for t in tokens}
+    found = {t: [i for i, w in enumerate(words) if _called(w, t, heard) and _version_ok(words, i, versions)] for t in tokens}
     return [] if not all(found.values()) else sorted(i for at in found.values() for i in at)
 
 
-def _level_named(words, effort, at):
+def _level_named(words, effort, at, heard=False):
     """The level is named: its word (max — maximum, maximal too), next to the model's name (at), or after a word about
     the level, before or after it (effort, level, reasoning; in the owner's language usilie, uroven); a level other than an everyday word —
     anywhere."""
@@ -181,23 +197,40 @@ def _level_named(words, effort, at):
     if not level:
         return False
     hits = [i for i in range(len(words)) if words[i:i + len(level)] == level
-            or level == ["max"] and (words[i] in ("maximum", "maximal") or words[i].startswith("maximal"))]
+            or _level_word(words[i], "".join(level), heard)]
     about = lambda w: w in ("effort", "level", "reasoning", "thinking") or w.startswith(("usili", "urov"))  # noqa: E731
     return any("".join(level) not in COMMON or any(0 < i - j <= NEAR or i == j - 1 for j in at)
                or any(about(w) for w in words[max(0, i - 2):i] + words[i + len(level):i + len(level) + 2])
                for i in hits)
 
 
-def unnamed(text, model=None, effort=None):
+def unnamed(text, model=None, effort=None, heard=False):
     """What of an explicit executor pair the owner's words do not name: [] — both named (or not given), else "model",
     "effort". `hub task run … --model M --effort E --for mN` from a session (owner 08.12: raise it at once on the model
-    he named): his message must name what the session typed, so the pair is his choice, not the session's."""
-    words = _words(text)
-    at = _model_at(words, model) if model else []
+    he named): his message must name what the session typed, so the pair is his choice, not the session's. heard — names by
+    their sound too (a core that says so, core/spoken.py WORD: an earlier one refused them, and its journal folds so)."""
+    words = _heard(text) if heard else _words(text)
+    at = _model_at(words, model, heard) if model else []
     out = ["model"] if model and not at else []
-    if effort and not _level_named(words, effort, at):
+    if effort and not _level_named(words, effort, at, heard):
         out.append("effort")
     return out
+
+
+def level_said(text, model=None):
+    """The words name some level, whichever: then a session's other one is a mistake to correct, not a level he left open."""
+    words = _heard(text)
+    at = _model_at(words, model, True) if model else []
+    return any(_level_named(words, level, at, True) for level in LEVELS)
+
+
+# "extra high resolution", "extra high image quality": not a level
+NO_LEVEL = r"(?![\s-]+(?:\w+[\s-]+)?(?:resolution|quality|priority|definition|contrast|load|speed|traffic)\b)"
+
+
+def _heard(text):
+    """_words of what was said: x high, extra high is one word, whichever way it was written down."""
+    return _words(re.sub(rf"\b(?:x|ix|ex|extra)[\s-]?(?:high|hai)\b{NO_LEVEL}", "xhigh", _flat(text)))
 
 
 def _reread(state_dir, ids):
