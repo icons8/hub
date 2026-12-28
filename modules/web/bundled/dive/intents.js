@@ -25,12 +25,6 @@ const views = () => [...document.querySelectorAll("#nav-extra .srow.nav[data-vie
 
 // the places of the page that are no sessions, for the model: [id, title]
 export const places = () => [...Object.keys(PAGES).map((id) => [id, title(id)]), ...sectionNames().map((x) => [`set-${x.id}`, `${t("web.dive.to_settings")}: ${x.title}`]), ...views().map((v) => [v.id, v.title])];
-// what the recognizer is told to expect: the places, then the sessions from the newest. Names only
-export function spoken(most = 80) {
-  const rows = live().sort((a, b) => (b.name === S.cur?.name) - (a.name === S.cur?.name) || (b.role === "agent") - (a.role === "agent") || (b.last_out || 0) - (a.last_out || 0));
-  return [...new Set([...Object.keys(PAGES).map(title), ...sectionNames().map((x) => x.title), ...views().map((v) => v.title), ...rows.map((s) => s.name)])].slice(0, most);
-}
-
 // a session by the id the model wrote: as it is, in other capitals, or by its title
 export function session(id) {
   const want = plain(id), all = live();

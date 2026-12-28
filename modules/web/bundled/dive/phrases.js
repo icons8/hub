@@ -11,8 +11,6 @@ export function createPhrases(t) {
   return {
     // "stop" | "off" | "send" | "undo" | ""
     exact: (text) => Object.keys(forms).find((k) => forms[k].has(plain(text))) || "",
-    // the live words end with a stop said alone: "…  stop"
-    stops: (text) => forms.stop.has(plain(text)),
   };
 }
 

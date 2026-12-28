@@ -55,7 +55,7 @@ class Reply(D.Dive):
         self.assertEqual(got, [[[["billing", ["Site"], "voice"]], "#/s/billing"]])
 
     def test_a_word_or_a_press_before_it_goes_gives_nothing_and_the_plate_says_what_goes(self):
-        for stop in (js("(D.hear.speech(true), D.hear.live('no'))"), js("D.stop()"), {"mclick": ".dive-sign"}):
+        for stop in (js("(D.hear.speech(true), D.hear.speech(false), D.hear.final('no'))"), js("D.stop()"), {"mclick": ".dive-sign"}):
             with self.subTest(str(stop)):
                 got = self.says("the second one", "answer billing 2", {"sleep": 500}, {"eval": f"[{NOTE}]"}, stop, {"sleep": 2300}, {"eval": "[given.length]"})
                 self.assertEqual(got, [["billing: Site|"], [0]])   # to whom and what goes, in the words that go
@@ -63,13 +63,22 @@ class Reply(D.Dive):
     def test_a_sound_with_no_words_in_it_only_holds_the_answer(self):
         # a cough took it away for good, and it did not go on by itself
         got = self.says("the second one", "answer billing 2", {"sleep": 500}, js("D.hear.speech(true)"), {"sleep": 1800}, {"eval": "[given.length]"},
-                        js("D.hear.speech(false)"), {"until": "given.length", "ms": 9000}, {"eval": "[given]"})
+                        js("(D.hear.speech(false), D.hear.final(''))"), {"until": "given.length", "ms": 9000}, {"eval": "[given]"})   # the ears tell the text of every sound: none in this one
         self.assertEqual(got, [[0], [[["billing", ["Site"], "voice"]]]])
+
+    def test_a_sound_that_was_not_made_out_stops_the_answer_and_the_plate_says_so(self):
+        # "the first", then "no, the second" that the recognition failed on: it was told as a cough, and the first went
+        heard = "I didn't make that out, say it again|"
+        for how, note, steps in (("while the answer counts down", "The answer did not go. " + heard, [js("phrase('the first')"), js("line('answer billing 1')"), {"sleep": 400}, js("(D.hear.speech(true), D.hear.speech(false))"), {"sleep": 1000}, js("D.hear.missed()")]),
+                                 ("before the model answered", heard, [js("phrase('the first')"), js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), js("line('answer billing 1', '', 1)")])):
+            with self.subTest(how):
+                got = self.page(*self.begin(), *steps, {"sleep": 2500}, {"eval": f"[given.length, {NOTE}]"}, *said("the second", "answer billing 2"), {"until": "given.length", "ms": 9000}, {"eval": "[given]"})
+                self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[0, note], [[["billing", ["Site"], "voice"]]]])
 
     def test_what_they_say_next_corrects_the_answer_before_it_goes(self):
         # "the first... no, the second": the first one went, because the answer did not wait for the end of their speech
-        for how, before, text in (("they speak when the line comes", js("D.hear.speech(true)"), "(D.hear.live('no the second'), D.hear.speech(false), D.hear.final('no, the second'))"),
-                                  ("the text has not come yet", js("(D.hear.speech(true), D.hear.live('no the second'), D.hear.speech(false))"), "D.hear.final('no, the second')")):
+        for how, before, text in (("they speak when the line comes", js("D.hear.speech(true)"), "(D.hear.speech(false), D.hear.final('no, the second'))"),
+                                  ("the text has not come yet", js("(D.hear.speech(true), D.hear.speech(false))"), "D.hear.final('no, the second')")):
             with self.subTest(how):
                 got = self.page(*self.begin(), js("phrase('the first')"), before, js("line('answer billing 1', '', 1)"), {"sleep": 600}, {"eval": "[given.length]"},
                                 js(text), {"until": "asked.length === 2", "ms": 3000}, js("line('answer billing 2')"), {"until": "given.length", "ms": 9000}, {"sleep": 2000}, {"eval": "[given]"})
@@ -78,25 +87,22 @@ class Reply(D.Dive):
     def test_the_answer_waits_for_the_text_of_every_speech_begun_not_only_of_the_one_going_on(self):
         # "the first" - a short pause - "no, the second", and the text of the first comes when the second has been said already:
         # nobody was speaking then, the time to stop it ran out before the second text came, and the first one went
-        got = self.page(*self.begin(), js("(D.hear.speech(true), D.hear.live('the first'), D.hear.speech(false))"), {"sleep": 500},
-                        js("(D.hear.speech(true), D.hear.live('no, the second'), D.hear.speech(false))"), {"sleep": 100}, js("D.hear.final('the first')"),
+        got = self.page(*self.begin(), js("(D.hear.speech(true), D.hear.speech(false))"), {"sleep": 500},
+                        js("(D.hear.speech(true), D.hear.speech(false))"), {"sleep": 100}, js("D.hear.final('the first')"),
                         {"until": "asked.length", "ms": 3000}, js("line('answer billing 1', '', 1)"), {"sleep": 2300}, {"eval": "[given.length]"},
                         js("D.hear.final('no, the second')"), {"until": "asked.length === 2", "ms": 3000}, js("line('answer billing 2')"), {"until": "given.length", "ms": 9000}, {"sleep": 2000}, {"eval": "[given]"})
         self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[0], [[["billing", ["Site"], "voice"]]]])
 
-    def test_a_text_that_says_something_else_than_the_live_words_acted_on_takes_the_answer_back(self):
-        # no text came in three seconds, the live words were taken for the phrase and the answer was on its way: then the text came, another one
-        got = self.page(*self.begin(), js("(D.hear.speech(true), D.hear.live('the first'), D.hear.speech(false))"), {"until": "asked.length", "ms": 3000}, js("line('answer billing 1')"),
-                        {"until": f"{D.SIGN} === 'stop'", "ms": 6000}, js("D.hear.final('not the first')"), {"sleep": 2500}, {"eval": "[given.length, asked.length]"})
+    def test_words_said_while_the_answer_is_on_its_way_take_it_back(self):
+        # the answer was to go in a second and a half: the text of what they said next came before that
+        got = self.page(*self.begin(), js("phrase('the first')"), js("line('answer billing 1')"),
+                        {"until": f"{D.SIGN} === 'stop'", "ms": 6000}, js("phrase('not the first')"), {"sleep": 2500}, {"eval": "[given.length, asked.length]"})
         self.assertEqual(got[-1]["eval"], [0, 2])
 
-    def test_an_answer_is_given_once_whatever_the_order_its_text_and_the_end_of_the_voice_come_in(self):
-        # the phrase went to the model twice, and no answer went at all
-        live, end, text = "D.hear.live('the second one')", "D.hear.speech(false)", "D.hear.final('the second one')"
-        for cough, order in (("", (live, text, end)), ("", (text, live, end)), ("", (live, end, text)), ("D.hear.speech(true), D.hear.speech(false), ", (live, end, text)),
-                             ("D.hear.speech(true), D.hear.speech(false), ", (live, text, end))):
-            with self.subTest(cough=bool(cough), order=[x.split("(")[0][-6:] for x in order]):
-                got = self.page(*self.begin(), js(f"({cough}D.hear.speech(true), {', '.join(order)})"), {"sleep": 800}, {"eval": "[asked.length]"},
+    def test_an_answer_is_given_once_also_after_a_sound_with_no_words(self):
+        for cough in ("", "D.hear.speech(true), D.hear.speech(false), D.hear.final(''), "):
+            with self.subTest(cough=bool(cough)):
+                got = self.page(*self.begin(), js(f"({cough}D.hear.speech(true), D.hear.speech(false), D.hear.final('the second one'))"), {"sleep": 800}, {"eval": "[asked.length]"},
                                 js("asked.forEach(([no]) => line('answer billing 2', '', no))"), {"until": "given.length", "ms": 9000}, {"sleep": 2200}, {"eval": "[given]"})
                 self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[1], [[["billing", ["Site"], "voice"]]]])
 

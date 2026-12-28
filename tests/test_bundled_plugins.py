@@ -2,6 +2,7 @@
 (modules/web/bundled/<name>/), are on by default and update together with the hub; they can be turned off in
 Settings -> Plugins (that is all the settings store), not removed. The first one is Flow."""
 import tests  # noqa: F401 — keep the machine's settings out
+import base64
 import json
 import os
 import re
@@ -83,13 +84,13 @@ class Bundled(unittest.TestCase):
 
     @cut.needs("listen")
     def test_voice_control_is_off_until_turned_on_and_starts_nothing(self):
-        # raw yet: a hub that has not turned it on has no trace of it on the page, and the server opens no ears for it
-        from modules.voice import listen, talk
+        # raw yet: a hub that has not turned it on has no trace of it on the page, and the server starts no conversation for it
+        from modules.voice import talk
+        from modules.voice import transcribe as voice
         self.h.seed()
         row = lambda: next(p for p in self.snap()["plugins"] if p["name"] == "dive")  # noqa: E731
-        start = lambda **kw: self.h.req("POST", "/api/dive/start", {"sdp": "v=0", "v": 3, **kw})  # noqa: E731
-        with mock.patch.object(listen, "start", return_value={"run": "r1", "sdp": "v=1"}) as ears, \
-                mock.patch.object(talk, "Talk") as decides, mock.patch.object(listen, "status", return_value={"ok": True}) as can:
+        start = lambda **kw: self.h.req("POST", "/api/dive/start", {"v": 4, **kw})  # noqa: E731
+        with mock.patch.object(talk, "Talk") as decides, mock.patch.object(voice, "enabled", return_value=True):
             def off():
                 self.assertTrue(row()["disabled"])
                 self.assertNotIn("dive", [e["name"] for e in self.snap()["extensions"]])
@@ -99,44 +100,71 @@ class Bundled(unittest.TestCase):
                 code, out = start()
                 self.assertEqual((code, json.loads(out)["why"]), (409, "disabled"))
             off()
-            self.assertEqual((ears.call_count, can.call_count, decides.call_count), (0, 0, 0))
+            self.assertEqual(decides.call_count, 0)
             self.assertEqual(self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})[0], 200)
             with open(self.cfg) as f:
                 self.assertEqual(json.load(f)["extensions"]["dive"], {"enabled": True})
             self.assertFalse(row()["disabled"])
             self.assertIn("dive", [e["name"] for e in self.snap()["extensions"]])
             self.assertEqual(self.h.req("GET", "/ext/dive/main.js")[0], 200)
-            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 3, "head": "sonnet"})
-            self.assertEqual((start()[0], ears.call_count, decides.call_count), (200, 1, 1))
+            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 4, "head": "sonnet"})
+            self.assertEqual((start()[0], decides.call_count), (200, 1))
+            self.assertEqual((start(v=3)[0], decides.call_count), (409, 1))   # a page of the release before: it says another thing
             with mock.patch.object(spokenweb, "features", return_value=[spoken.FEATURE, spoken.FULL]):   # there his words by voice are his
-                self.assertEqual((start()[0], start(said=True)[0], ears.call_count), (409, 200, 2))
-            ears.reset_mock()
+                self.assertEqual((start()[0], start(said=True)[0], decides.call_count), (409, 200, 2))
+            decides.reset_mock()
             self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": False})
             off()   # also for a page left open from before
-            self.assertEqual(ears.call_count, 0)
+            self.assertEqual(decides.call_count, 0)
+
+    @cut.needs("listen")
+    def test_voice_control_hears_with_the_hubs_dictation_and_says_so_when_there_is_none(self):
+        from modules.voice import talk
+        from modules.voice import transcribe as voice
+        from modules.web import diveweb
+        self.h.seed()
+        self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})
+        self.addCleanup(diveweb._quiet)
+        with mock.patch.object(voice, "enabled", return_value=False), mock.patch.object(talk, "Talk") as decides:
+            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": False, "why": "no_voice"})
+            code, out = self.h.req("POST", "/api/dive/start", {"v": 4})
+            self.assertEqual((code, json.loads(out)["why"], decides.call_count), (409, "no_voice", 0))
+        sound = base64.b64encode(b"RIFF" + bytes(60)).decode()
+        heard = lambda run, wav=sound: (lambda code, out: (code, json.loads(out)))(*self.h.req("POST", "/api/dive/heard", {"run": run, "wav": wav}))  # noqa: E731
+        with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk"), \
+                mock.patch.object(voice, "transcribe", return_value="open maps") as made:
+            run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 4})[1])["run"]
+            self.assertEqual(heard(run), (200, {"text": "open maps"}))
+            raw, cfg = made.call_args.args
+            self.assertEqual((raw, made.call_args.kwargs["suffix"], made.call_args.kwargs["state"]), (b"RIFF" + bytes(60), ".wav", self.h.web.state_dir))
+            self.assertEqual(cfg, self.h.web.config())   # the recognition is the one the dictation has: nothing of its own is chosen
+            made.side_effect = voice.Empty("empty transcription")
+            self.assertEqual(heard(run), (200, {"text": ""}))   # a sound with no words in it
+            made.side_effect = voice.VoiceError("recognition rc=1")
+            self.assertEqual((heard(run)[0], heard(run)[1]["why"]), (409, "failed"))
+            self.assertEqual((heard("r0")[0], heard("r0")[1]["why"]), (409, "over"))   # a conversation that is not on the air
+            self.assertEqual((heard(run, "no base64!")[0], heard(run, "")[0], made.call_count), (400, 400, 4))
 
     @cut.needs("listen")
     def test_a_conversation_ends_when_voice_control_is_turned_off(self):
         # a page with unsent words does not reload by itself: its microphone would go on after the switch in another tab
-        from modules.voice import listen
+        from modules.web import diveweb
         self.h.seed()
         turn = lambda on: self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": on})  # noqa: E731
         events = lambda: json.loads(self.h.req("GET", "/api/dive/events?run=r1&after=3")[1])  # noqa: E731
         over = {"events": [], "next": 3, "over": "disabled"}
         turn(True)
-        with mock.patch.object(listen, "events", return_value={"events": [], "next": 3}) as heard, \
-                mock.patch.object(listen, "ask", return_value=True) as ask, mock.patch.object(listen, "stop") as stop:
-            self.assertEqual(events(), {"events": [], "next": 3})
-            heard.side_effect = lambda run, after: (turn(False), {"events": [{"k": "final", "text": "x"}], "next": 4})[1]
-            self.assertEqual(events(), over)   # turned off while the request waited
-            stop.assert_called_with("r1")
-            stop.reset_mock()
-            self.assertEqual((events(), heard.call_count), (over, 2))
-            stop.assert_called_with("r1")
-            stop.reset_mock()
+        head, air = mock.Mock(over=None), diveweb._Air()
+        for n in range(4):
+            air.tell({"k": "part", "no": 1, "text": str(n)})
+        with mock.patch.dict(diveweb._talks, {"r1": head}), mock.patch.dict(diveweb._airs, {"r1": air}):
+            self.assertEqual(events(), {"events": [{"k": "part", "no": 1, "text": "3"}], "next": 4})
+            with mock.patch.object(air, "after", side_effect=lambda after: (turn(False), {"events": [{"k": "line", "no": 1, "text": "x"}], "next": 4})[1]) as waited:
+                self.assertEqual(events(), over)   # turned off while the request waited
+            head.end.assert_called_once_with()
+            self.assertEqual((events(), waited.call_count, air.over), (over, 1, "disabled"))
             code, out = self.h.req("POST", "/api/dive/ask", {"run": "r1", "no": 1, "text": "open maps"})
-            self.assertEqual((code, json.loads(out)["why"], ask.call_count), (409, "disabled", 0))
-            stop.assert_called_with("r1")
+            self.assertEqual((code, json.loads(out)["why"], head.ask.call_count), (409, "disabled", 0))
 
     def test_default_off_stays_off_until_the_owner_turns_it_on(self):
         # owner decision 2026-10-05: a bundled plugin with default_off in its manifest is off by default; turned on —
