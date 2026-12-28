@@ -14,7 +14,7 @@ from contextlib import redirect_stdout
 from tests.test_hubbus import need_lib, need_ssh
 from tests import test_hubbus_s1 as base
 from tests.test_hubbus_direct import session_put
-from core import bus, buscli, busd, bussecret, bussecretcli, busstate, liaison
+from core import bus, buscli, busd, bussecret, bussecretcli, busstate, liaison, spoken
 from modules.secrets import vault
 
 VALUE = "dk-" + "Qx7vB2nL9pR4tW8yZ3cF6hJ1mS5"      # the form of a key, not a real one
@@ -275,6 +275,31 @@ class Give(unittest.TestCase):
         self.assertEqual((a.bus["out"][oid]["status"], a.bus["out"][oid]["code"]), ("refused", "declined"))
         self.assertTrue([m for m in a.messages_to("api") if oid in m["text"]])
 
+    def test_by_voice_none_is_given_and_not_giving_is_an_answer(self):
+        """Each secret to another hub is the owner's press (core/spoken.py RIGHTS): on the card's own path, on its general
+        answer and on the tab; the card stays open for the press."""
+        a = self.a
+        a.rec("core.started", {"pid": 1, "spoken": 1, "voice_word": 1})
+        ask(a)
+        oid, _ = secret_out(a)
+        card = card_of(a)
+        owner_ = {"channel": "web", "owner": True, "spoken": "voice"}
+        label = card["hubbus"]["labels"][bussecret.GIVE]
+        with a.env():
+            meta = vault.items(a.h.state_dir)["deploy-token"]
+        ways = (("secret.send_answered", None, {"card": card["id"], "pick": "give"}),
+                ("permission.answered", liaison.NAME, {"request_id": card["request_id"], "behavior": "allow", "answers": {"q": label}}),
+                ("bus.secret_requested", None, {"press": True, "contact": "bee", "text": "the stand's key", "item": "deploy-token",
+                                                "as": "deploy-token", "rev": meta["rev"], "parts": bussecretcli.parts_of(meta)}))
+        for kind, entity, data in ways:
+            with self.subTest(kind):
+                why = a.verdict(a.rec(kind, {**data, **owner_}, entity=entity))
+                self.assertIn(str(spoken.HAND), str(why))
+                self.assertEqual(card_of(a)["id"], card["id"])
+                self.assertEqual((len(a.bus["out"]), a.bus["out"][oid]["status"]), (1, "held"))
+        self.assertIsNone(a.verdict(a.rec("secret.send_answered", {"card": card["id"], "pick": "no", **owner_})))
+        self.assertEqual(a.bus["out"][oid]["status"], "refused")
+
     def test_a_secret_changed_after_the_card_is_not_given(self):
         a = self.a
         ask(a)
@@ -480,6 +505,7 @@ class Page(unittest.TestCase):
             return 7, None, None
 
     def test_give_needs_the_pin_once_set_and_never_puts_it_in_the_fact(self):
+        from types import SimpleNamespace
         from unittest import mock
         from modules.web import bussecretweb
         from core import secretpin
@@ -492,5 +518,18 @@ class Page(unittest.TestCase):
             with mock.patch.object(secretpin, "attempt", return_value=("ok", 0)):
                 self.assertEqual(bussecretweb.send(web, None, {"card": "q12", "pick": "give", "pin": "1234"})[0], 200)
         self.assertEqual(web.decided, [("secret.send_answered", {"card": "q12", "pick": "give"})])
+        with mock.patch.multiple(bussecretweb, spoken=None, spokenweb=None):   # an update in place: the page server holds the ones of before
+            self.assertEqual(bussecretweb.send(web, None, {"card": "q12", "pick": "no"})[0], 200)
+        web.decided.clear()
+        web.tail = SimpleNamespace(reader=SimpleNamespace(state={"spoken": True, "voice_word": True}))
+        with mock.patch.object(secretpin, "attempt", side_effect=AssertionError("no PIN is asked for by voice")):
+            for how in ("voice", "sent"):
+                for code, body in (bussecretweb.send(web, None, {"card": "q12", "pick": "give", "pin": "1234", "spoken": how}),
+                                   bussecretweb.give(web, None, {"name": "k", "contact": "bee", "text": "w", "spoken": how})):
+                    self.assertEqual((code, json.loads(body)["code"]), (409, spoken.CODE))
+            self.assertEqual(bussecretweb.send(web, None, {"card": "q12", "pick": "give", "spoken": "shouted"})[0], 400)
+            self.assertEqual(web.decided, [])
+            self.assertEqual(bussecretweb.send(web, None, {"card": "q12", "pick": "no", "spoken": "voice"})[0], 200)
+        self.assertEqual(web.decided, [("secret.send_answered", {"card": "q12", "pick": "no", "spoken": "voice"})])
         with mock.patch.object(secretpin, "state", return_value="set"):   # «Do not give» needs no PIN
             self.assertEqual(bussecretweb.send(web, None, {"card": "q13", "pick": "no"})[0], 200)

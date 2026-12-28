@@ -9,9 +9,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-from core import version
+from core import spoken, version
 from modules.market import market
-from modules.web import server
+from modules.web import server, spokenweb
 from tests import test_web
 from tests.fakes import cut
 
@@ -87,7 +87,7 @@ class Bundled(unittest.TestCase):
         from modules.voice import listen, talk
         self.h.seed()
         row = lambda: next(p for p in self.snap()["plugins"] if p["name"] == "dive")  # noqa: E731
-        start = lambda: self.h.req("POST", "/api/dive/start", {"sdp": "v=0", "v": 3})  # noqa: E731
+        start = lambda **kw: self.h.req("POST", "/api/dive/start", {"sdp": "v=0", "v": 3, **kw})  # noqa: E731
         with mock.patch.object(listen, "start", return_value={"run": "r1", "sdp": "v=1"}) as ears, \
                 mock.patch.object(talk, "Talk") as decides, mock.patch.object(listen, "status", return_value={"ok": True}) as can:
             def off():
@@ -108,9 +108,12 @@ class Bundled(unittest.TestCase):
             self.assertEqual(self.h.req("GET", "/ext/dive/main.js")[0], 200)
             self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 3, "head": "sonnet"})
             self.assertEqual((start()[0], ears.call_count, decides.call_count), (200, 1, 1))
+            with mock.patch.object(spokenweb, "features", return_value=[spoken.FEATURE, spoken.FULL]):   # there his words by voice are his
+                self.assertEqual((start()[0], start(said=True)[0], ears.call_count), (409, 200, 2))
+            ears.reset_mock()
             self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": False})
             off()   # also for a page left open from before
-            self.assertEqual(ears.call_count, 1)
+            self.assertEqual(ears.call_count, 0)
 
     @cut.needs("listen")
     def test_a_conversation_ends_when_voice_control_is_turned_off(self):

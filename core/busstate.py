@@ -2953,7 +2953,7 @@ def card_answered(st, ev, data, sess, actions, behavior=None):
     """permission.answered / question.dismissed / question.withdrawn on a card of the bus: True if it was one (handled
     here, not as a session's form). Only the owner's "Send" sends; "Send and from now on…" also allows the pair
     «source session × contact»; anything else — closing, another answer, words — is not a yes."""
-    from core import guards, owner, reducer
+    from core import guards, owner, reducer, spoken
     rid = data.get("request_id")
     ask = next((a for a in sess.get("asks") or [] if a.get("request_id") == rid and a.get("hubbus")), None) \
         if rid else next((a for a in sess.get("asks") or [] if a.get("id") == data.get("id") and a.get("hubbus")), None)
@@ -2962,14 +2962,14 @@ def card_answered(st, ev, data, sess, actions, behavior=None):
     kind = ev["type"]
     if kind == "permission.answered" and guards.from_owner_strict(st, data):
         raise reducer.Rejected(T("core.busstate.card_owner_only", "only the owner answers a card of the bus"))
-    sess["asks"].remove(ask)
-    reducer._answered(sess, ev, data, behavior, ask=ask, why=data.get("why"))
-    st["owner"]["reminders"].pop(f"q:{sess['name']}:{ask['request_id']}", None)
     answers = data.get("answers") or {} if kind == "permission.answered" and data.get("behavior") == "allow" else {}
     said = next(iter(answers.values()), None) if answers else None
     labels = ask["hubbus"].get("labels") or {}
     # files he attached on the page come under the label as a list of paths (owner.answer_words): still that press
-    pick = next((k for k, v in labels.items() if isinstance(said, str) and v == owner.answer_words(said)), None)
+    spoken.standing(data, pick := next((k for k, v in labels.items() if isinstance(said, str) and v == owner.answer_words(said)), None))
+    sess["asks"].remove(ask)
+    reducer._answered(sess, ev, data, behavior, ask=ask, why=data.get("why"))
+    st["owner"]["reminders"].pop(f"q:{sess['name']}:{ask['request_id']}", None)
     what = ask["hubbus"].get("kind")
     if what in CORE_CARDS:   # not the bus's: the core's own cards (CORE_CARDS)
         __import__(CORE_CARDS[what], fromlist=["answered"]).answered(st, ev, ask, pick, actions)

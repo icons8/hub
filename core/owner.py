@@ -832,8 +832,9 @@ def cards_note(st, mid, now, hub=None):
     A card asked without them that they had not seen by these words is left out (the core refuses its --card, before;
     the hub got it as a card of the away when it was asked). A script's message (no_tty, core/tools.py written_from)
     answers no card, relayed neither: no hint with it."""
+    from core import spoken   # it imports this module
     msg = st["messages"].get(mid) or {}
-    if msg.get("no_tty") or msg.get("spoken"):   # nor do dictated words (core/spoken.py)
+    if msg.get("no_tty") or spoken.no_card(st, msg):
         return None
     created = msg.get("created", now)
     cards = [(name, a) for name, s in st["sessions"].items() if name != hub for a in open_asks(s, now)

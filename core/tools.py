@@ -462,7 +462,7 @@ def dismissal(m):
     return bool(m.get("card_dismissed")) or str(m.get("text") or "").startswith(DISMISSED)
 
 
-def owner_word(st, data, ts, own=False, lead=None, cards=False, lift=False, trainer=False, spec=None, deputy=None):
+def owner_word(st, data, ts, own=False, lead=None, cards=False, lift=False, trainer=False, spec=None, deputy=None, right=None):
     """"--for mN": the owner's word to the hub (owner decision 2026-09-30) — his "yes" in the chat counts as permission.
     own — for the session's own executor (hub task run): then the owner's word to the session itself counts too
     (friction digest 16.10: the mini-hub passes the executor what was said to it — 15 task.run refusals, followed by
@@ -484,7 +484,8 @@ def owner_word(st, data, ts, own=False, lead=None, cards=False, lift=False, trai
     deputy — the gate (its event type) takes "--for qN" closed on the decision of a deputy who decides everything in
     their area (core/deputyroute.py word: still a ground — the same appointment, channel and away), as his answer to
     that card would be: their word, never his — the result names them ("deputy"), and the owner's summary has the gate.
-    Only the gates that pass it (tools, executors, specs, roles); naming a deputy never does."""
+    Only the gates that pass it (tools, executors, specs, roles); naming a deputy never does.
+    right — what the gate gives, when that is a right (core/spoken.py RIGHTS): words said by voice do not give it."""
     sender = st["sessions"].get(data.get("sender") or "") or {}
     hub = sender.get("kind") == "hub"
     own = own or (trainer and bool(sender) and sender.get("name") == st.get("trainer")
@@ -506,7 +507,7 @@ def owner_word(st, data, ts, own=False, lead=None, cards=False, lift=False, trai
     # which condition failed, first (13.11: one phrase for every reason, and a session repeated the same --for)
     why = None if not trusted or not ref else (
         (FOR_NO_ANSWER if cards and re.fullmatch(r"q\d+", ref) else FOR_NO_MESSAGE) if not msg else
-        spoken.why_not_his(msg, FOR_NOT_OWNER) if not (spoken.his(msg) or dep) else
+        bad if (bad := None if dep else spoken.why_not_his(msg, FOR_NOT_OWNER, right)) else
         FOR_OLD.format(hours=int((ts - msg["created"]) // 3600)) if ts - msg["created"] > OWNER_WORD_TTL else
         FOR_ELSEWHERE.format(to=msg["session"]) if not (msg["session"] in (sender["name"], lead) or hub and (card or dep or lift)
                                                         or spec and msg.get("spec_card") == spec)
@@ -631,12 +632,12 @@ NOT_TYPED = T("core.tools.not_typed",
               "it on without --card; the card waits for the owner")
 
 
-def cited_task(msg, card=None):
+def cited_task(msg, card=None, st=None):
     """`hub task new <session> --for mN [--card qN]`: the words become a "task from the owner", so it must be the
     owner's message, and one a person typed when it is to answer a card. None means yes, otherwise the reason."""
     if not spoken.his(msg):
         return coretext.join(msg["id"], ": ", spoken.NOT_HIS) if spoken.sent(msg) else NOT_OWNERS.format(id=msg["id"])
-    if card and msg.get("spoken"):
+    if card and spoken.no_card(st or {}, msg):
         return spoken.NO_CARD.format(card=card, id=msg["id"])
     return NOT_TYPED.format(card=card, id=msg["id"]) if card and msg.get("no_tty") else None
 
@@ -645,7 +646,7 @@ def relayed_word(st, data, ts):
     """`hub send <session> --for mN [--card qN]`: the owner's message it passes on (owner_word); a script's message
     answers no card, as in cited_task."""
     msg = st["messages"][owner_word(st, data, ts)["message"]]
-    why = cited_task(msg, data.get("card"))
+    why = cited_task(msg, data.get("card"), st)
     if why:
         raise Rejected(why)
     return msg
@@ -742,7 +743,7 @@ def apply(st, ev, data, ctx=None):
         shown_now(st, sess, tool, data)   # the owner's press: the conditions he was shown still hold
         if asleep:
             if not from_owner(data):
-                words = owner_word(st, data, ts, cards=True, trainer=True, deputy=kind)
+                words = owner_word(st, data, ts, cards=True, trainer=True, deputy=kind, right=spoken.risk(info))
                 # checked before the request changes: a journal replay folds a refusal in place
                 deputy_may(words, info, tool)
                 if info.get("risk") and not names_tool(st, words, tool):
@@ -762,7 +763,7 @@ def apply(st, ev, data, ctx=None):
                 req["lead"] = lead
                 req.pop("held_until", None)
         elif info.get("risk") and not from_owner(data) and data.get("for"):
-            words = owner_word(st, data, ts, cards=True, trainer=True, deputy=kind)
+            words = owner_word(st, data, ts, cards=True, trainer=True, deputy=kind, right="tool")
             deputy_may(words, info, tool)
             if not names_tool(st, words, tool):
                 # "find skills for maps" or "show me the status" is not a yes to a hook or a server with his data — the

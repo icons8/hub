@@ -127,7 +127,7 @@ class Dive(E.PageInChrome):
                          js("(D.hear.live('wait'), D.hear.speech(false), D.hear.final('Wait.'))"), {"sleep": 400}, {"eval": f"[sent.length, asked.length, {NOTE}]"},
                          {"key": "Escape"}, {"sleep": 400}, {"eval": f"[{NOTE}]"},   # "Stopped" is read: the words that did not go stand there
                          {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 5000}, {"eval": "[sent]"})
-        self.assertEqual(got, [[0, 1, "Stopped|"], ["Not sent: “Delete the old tiles”|Send to maps"], [[["maps", "Delete the old tiles", "sent"]]]])
+        self.assertEqual(got, [[0, 1, "Stopped|"], ["Not sent: “Delete the old tiles”|Send to maps"], [[["maps", "Delete the old tiles", "draft"]]]])
 
     def test_an_answer_about_a_phrase_that_was_stopped_is_not_done(self):
         got = self.evals(js("phrase('open billing')"), js("(D.hear.speech(true), D.hear.live('stop'), D.hear.speech(false), D.hear.final('Stop'))"),
@@ -143,7 +143,7 @@ class Dive(E.PageInChrome):
                          {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 5000}, {"eval": "[sent]"})
         self.assertEqual(got[0][1], 0)
         self.assertEqual(got[0][0], "Not sent: “Make the table shorter”|Send to design")
-        self.assertEqual(got[1], [[["design", "Make the table shorter", "sent"]]])
+        self.assertEqual(got[1], [[["design", "Make the table shorter", "draft"]]])
 
     def test_a_name_that_is_not_here_sends_nothing(self):
         got = self.evals(*said("Tell the lawyers to check it", "pass lawyers", "open lawyers"), {"sleep": 400}, {"eval": f"[sent.length, location.hash, {NOTE}]"},
@@ -162,7 +162,7 @@ class Dive(E.PageInChrome):
                          {"mclick": ".dive-shut"}, {"sleep": 400}, {"eval": f"[{NOTE}]"}, *said("I see", "ok"), {"eval": f"[{NOTE}]"},
                          {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": f"[sent, {NOTE}]"})
         self.assertEqual(got[:3], [["All is quiet.|"], ["Not sent: “Make the table shorter”|Send to design"], ["Not sent: “Make the table shorter”|Send to design"]])
-        self.assertEqual(got[3], [[["design", "Make the table shorter", "sent"]], "Sent to design|"])
+        self.assertEqual(got[3], [[["design", "Make the table shorter", "draft"]], "Sent to design|"])
 
     def test_turned_off_the_words_that_have_not_gone_lie_in_the_field_of_their_session(self):
         # the cross, "off" or a reload dropped them without a word: those that waited for the end of the speech, and a phrase still with the model
@@ -234,6 +234,13 @@ class Dive(E.PageInChrome):
                         {"eval": SIGN}, {"key": "Escape"}, {"sleep": 300}, {"eval": f"[{SIGN}, D.on, document.getElementById('msg')?.value || '']"}, {"key": "Escape"}, {"sleep": 300})
         self.assertEqual((got[-6]["eval"], got[-3]["eval"]), ("stop", ["wave", True, ""]))
         self.assertFalse([e for e in self.spooled() if "interrupt" in e["type"]], "the late Esc went to the session")
+
+    def test_gone_off_by_itself_it_says_why_and_the_words_that_found_no_field(self):
+        # the field of the session has the person's own text in it: the words of the voice are not put over it, the plate keeps them
+        got = self.page(*self.at("billing"), js("(document.getElementById('msg').value = 'mine', document.getElementById('msg').dispatchEvent(new Event('input', { bubbles: true })))"),
+                        js("phrase('Take the new price list')"), js("D.turn(false, 'network')"), {"sleep": 400},
+                        {"eval": f"[D.on, document.getElementById('msg').value, document.querySelector('.dive-first').textContent, document.querySelector('.dive-more').textContent, {SIGN}]"})
+        self.assertEqual(got[-1]["eval"], [False, "mine", "The connection to ChatGPT is lost. Not sent: “Take the new price list”", "Turn on again", "mute"])
 
     def test_the_cross_turns_it_off_and_the_log_has_numbers_only(self):
         got = self.page(*self.at(), *said("so what is going on", "say All is quiet."), {"sleep": 200}, {"mclick": ".dive-off"}, {"sleep": 300},
