@@ -175,6 +175,16 @@ export function createPass(dive) {
       if (all.length) tell({ mode: "stopped", word: t("web.dive.stopped"), line: t("web.dive.stopped") });
       return all.length > 0;
     },
+    // the voice goes off by itself: the words on their way are in their session's field; → those for which there is no place there
+    leave() {
+      const by = new Map();
+      for (const a of waiting()) { by.set(a.asked, [...(by.get(a.asked) || []), a.text]); a.off = true; dive.over(a, "lost"); }
+      return [...by].map(([name, all]) => [name, all.join(" ")]).filter(([name, text]) => {
+        if (!dive.fieldFree(name)) return true;
+        S.drafts[name] = S.dictated[name] = text; boxes.get(name)?.refresh();
+        return false;
+      }).map(([, text]) => text);
+    },
     clear() { for (const a of waiting()) a.off = true; clearTimeout(fade); last = null; },
     // for the plate, as words.js said() tells of the steps
     view() {

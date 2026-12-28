@@ -141,6 +141,24 @@ class Passed(D.Dive):
                          {"eval": "[sent.map((x) => x[1]), document.getElementById('msg').value]"})
         self.assertEqual(got, [[["Check the refunds for November."], "Make the table shorter"]])
 
+    def test_a_request_of_the_page_said_next_does_not_lose_the_words_before_it(self):
+        # the text of the first phrase never comes, that of the second one does: a request the page does by itself
+        got = self.page(*self.start(), *say("Make the table shorter", ""), {"sleep": 1900}, *say("Open maps"), {"until": "location.hash === '#/s/maps'", "ms": 4000},
+                        {"until": f"({LINE}).includes('Make the table shorter')", "ms": 9000}, {"eval": "sent.length"})
+        self.assertEqual([got[-3]["until"], got[-2]["until"], got[-1]["eval"]], [True, True, 0])
+
+    def test_words_on_their_way_stay_in_the_field_when_the_voice_goes_off_by_itself(self):
+        two = [*say("Make the table shorter", ""), {"sleep": 2600}, *say("Check the refunds for November", "")]
+        value = {"eval": "[document.getElementById('msg').value, sent.length]"}
+        self.assertEqual(self.evals(*two, js("D.turn(false, 'failed')"), {"sleep": 200}, value), [["Make the table shorter Check the refunds for November", 0]])
+        # the field has words of the person's own: these are on the plate; another session is open by then
+        got = self.evals(js("D.acts.write('billing', 'my own words').run()"), *say("Make the table shorter", ""), js("D.turn(false, 'failed')"), {"sleep": 200}, value, {"eval": f"[({LINE}).includes('\u00abMake the table shorter\u00bb')]"})
+        self.assertEqual(got, [["my own words", 0], [True]])
+        got = self.evals(*say("Make the table shorter", ""), js("location.hash = '#/s/maps'"), {"sleep": 700}, js("D.turn(false, 'failed')"), js("location.hash = '#/s/billing'"), {"sleep": 900}, value)
+        self.assertEqual(got, [["Make the table shorter", 0]])
+        # the person's own cross says that they are not wanted
+        self.assertEqual(self.evals(*say("Make the table shorter", ""), js("D.turn(false)"), {"sleep": 200}, value), [["", 0]])
+
     def test_the_words_go_to_the_session_that_was_open_when_they_were_said(self):
         got = self.evals(*say("Make the table shorter", ""), js("location.hash = '#/s/maps'"), {"sleep": 1200}, js("D.hear.final('Make the table shorter.')"), {"until": "sent.length", "ms": 5000}, SENT)
         self.assertEqual(got, [[["billing", "Make the table shorter.", "sent"]]])

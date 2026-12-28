@@ -103,6 +103,13 @@ class Words(D.Dive):
                         {"eval": "fetch('/api/settings/set', { method: 'POST', headers: { 'X-Hub': '1', 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.status)"})
         self.assertNotEqual(got[-1]["eval"], 403)
 
+    def test_the_persons_own_press_right_after_the_voices_is_theirs(self):
+        # the hand on the page lifts the guard at once, with the microphone still on
+        got = self.page(*self.at(), js("phrase('press Detailed')"), {"sleep": 500}, js("dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))"),
+                        {"eval": "fetch('/api/settings/set', { method: 'POST', headers: { 'X-Hub': '1', 'Content-Type': 'application/json' }, body: '{}' }).then((r) => [r.status, D.on])"})
+        self.assertNotEqual(got[-1]["eval"][0], 403)
+        self.assertTrue(got[-1]["eval"][1])
+
 
 for name in [k for k in dir(D.Dive) if k.startswith("test_")]:
     setattr(Words, name, None)

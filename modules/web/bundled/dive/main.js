@@ -15,7 +15,7 @@ import { setLiveKey } from "/static/js/livekey.js";
 import { createBook } from "./book.js";
 import { createCloud } from "./cloud.js";
 import { createEars } from "./ears.js";
-import { release } from "./controls.js";
+import { release as unguard } from "./controls.js";
 import { settled } from "./look.js";
 import { after, called, context, here, live as alive, obey, places, pressable, spoken, theirs } from "./intents.js";
 import { createJoin, glue, LEAST, MOST, WAIT } from "./join.js";
@@ -139,7 +139,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       return runner.state().no === was ? 0 : runner.state().no;   // an answer or a question has begun no plan: nothing to take back
     },
     ask: (text) => (!question && !doubt && starts > stopped && !kindOf(text) && goesTo(text) ? ahead_(text) : question || doubt || words.kind(text) || starts <= stopped || plain(text).split(" ").length < 2 || quick.begun(text) || quick.retold(text) || attached.some((p) => p.notes?.()) ? 0 : inquire(text, true, aboutOne(text))),
-    drop: (n) => (passes.has(n) ? passing.cancel(passes.get(n)) : drop(n)), same });
+    drop: (n, past) => (!passes.has(n) ? drop(n) : past || passing.cancel(passes.get(n))), same });
   // somebody is speaking: a plan goes on only after the end of these words
   const thaw = () => { if (!talking) runner.thaw(); };
   const sendable = () => attached.some((p) => p.send && p.ready());
@@ -909,7 +909,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       if (MODIFIERS.has(e.key) || e.key === "Escape") return;
       typed = Date.now();
     }
-    hands = Date.now(); release();
+    hands = Date.now(); unguard();
     // the page is theirs: what is being done on it ends. A question goes on being answered, whatever they press or scroll
     if (runner.busy() || [...asked.values()].some((a) => a.acted || a.led)) stop();
   }
@@ -946,7 +946,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     cloud.on();
   }
   function down() {
-    release();
+    unguard();
     removeEventListener("pagehide", leave);
     removeEventListener("hashchange", moved);
     removeEventListener("keydown", esc, true);
@@ -960,10 +960,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   const off = (v) => cloud.show({ text: v.word, sign: v.sign, mode: v.mode, note: v });
   // the microphone is off and the plate says why, with the way to turn it on again; it stands until its cross is pressed
   let leaving = 0;
-  function why(code) {
+  function why(code, left = []) {
     cloud.on();
     plate.clear();
-    off(trouble(t, code, { again: () => turn(true) }));
+    const v = trouble(t, code, { again: () => turn(true) });
+    off({ ...v, more: [v.more, ...left.map((x) => `\u00ab${x}\u00bb`)].filter(Boolean).join(" ") });
     clearTimeout(leaving);
     if (code === "quiet") leaving = setTimeout(function go() { if (on) return; if (Date.now() - typed < TYPING) { leaving = setTimeout(go, TYPING); return; } cloud.off(); }, 10_000);
   }
@@ -978,12 +979,12 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     clearTimeout(leaving);
     if (!on) {
       runner.stop(); runner.rest(); plate.clear(); clearTimeout(idle); clearTimeout(silent);
-      forget(); passing.clear(); spokenAt = memo = null; held = null; before = []; question = null; note = null; heard = ""; talking = false; doubt = ""; begun = []; draft = null; closed = no; seenIt(); hushed(); stood = null; apart(); clearTimeout(cold);
+      forget(); const left = code ? passing.leave() : []; passing.clear(); spokenAt = memo = null; held = null; before = []; question = null; note = null; heard = ""; talking = false; doubt = ""; begun = []; draft = null; closed = no; seenIt(); hushed(); stood = null; apart(); clearTimeout(cold);
       book.turned(false, code || "asked");
       mic.stop();
       for (const p of attached) p.off?.();
       down();
-      if (code) why(code);
+      if (code) why(code, left);
       return;
     }
     up();
