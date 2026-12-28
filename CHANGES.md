@@ -38,6 +38,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   the page and in Telegram), and goes back when it has been there again for ten minutes. In the terminal:
   `hub remote connect use us|eu`. `hub remote connect server` no longer cuts paired phones off without a word: it asks for
   `--pair-again`. Works after `hub restart`
+- In Clean the "Star on GitHub" and "Review on Product Hunt" cards under the session list are neutral now, one look for both,
+  with a thin line and a soft shadow; only their signs keep a colour. Classic looks as before. Reload the page to see it
+  — thanks: @kalimullin (PR #297)
 
 ## 2026-12-27
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself

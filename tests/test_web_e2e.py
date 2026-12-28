@@ -36754,19 +36754,32 @@ class CleanTheme(PageInChrome):
                         steps.insert(i + 1, pic(name))
                     self.page({"size": [width, 800], "scheme": theme}, *steps)
 
-    def test_the_star_card_is_a_warm_plate_in_both_clean_themes_and_tab_reaches_the_cross_and_the_button(self):
-        # Clean: a plate is the star's yellow over the list's colour, solid (the plate behind must not show through the one in
-        # front); the list's own fade runs under the stack, so it draws no gradient of its own; one key press moves the focus:
-        # the front plate's cross, then its link
+    def test_the_star_card_is_a_neutral_card_in_both_clean_themes_and_tab_reaches_the_cross_and_the_button(self):
+        # Clean: both plates are one neutral card, colour only in the signs: a white fill (dark: white 9%) over the list's
+        # colour, a 1 px inner line and one soft shadow (the cross: the same line, a smaller shadow); solid, the plate behind
+        # too (nothing shows through); the list's own fade runs under the stack, so it draws no gradient of its own; one key
+        # press moves the focus: the front plate's cross, then its link
         self.star_answer("hub")
-        probe = ("(() => { const c = document.getElementById('star-card'), p = c.querySelector('.star-plate'), cs = getComputedStyle(p),"
+        probe = ("(() => { const c = document.getElementById('star-card'), p = c.querySelector('.star-plate'),"
                  " ic = getComputedStyle(c.querySelector('[data-plate=\"star\"] .star-ic')),"
                  " a = c.getBoundingClientRect(), aside = document.querySelector('aside').getBoundingClientRect(),"
                  " foot = document.getElementById('aside-foot').getBoundingClientRect();"
-                 " return [document.documentElement.classList.contains('th-clean-dark'), cs.backgroundColor.match(/\\/ ([0-9.]+)\\)/)?.[1] ?? null,"
+                 " const list = document.createElement('i'); list.style.background = 'var(--c-shell)'; document.body.append(list);"
+                 " const under = getComputedStyle(list).backgroundColor; list.remove();"
+                 " const plates = [...c.querySelectorAll('.star-plate')].map((n) => { const s = getComputedStyle(n);"
+                 " return [s.backgroundColor === under, s.backgroundImage, s.boxShadow, s.opacity,"
+                 " getComputedStyle(n.querySelector('.star-sign')).backgroundColor]; });"
+                 " return [document.documentElement.classList.contains('th-clean-dark'), plates,"
                  " ic.color, getComputedStyle(c, '::before').display, p.querySelector('a').scrollWidth <= p.querySelector('a').clientWidth,"
-                 " a.left >= aside.left && a.right <= aside.right, a.bottom <= foot.top + 1, getComputedStyle(c.querySelector('.star-go')).backgroundColor]; })()")
-        for theme, alpha, star, dark in (("core:clean-light", None, "rgb(255, 191, 36)", False), ("core:clean-dark", None, "rgb(255, 191, 36)", True)):
+                 " a.left >= aside.left && a.right <= aside.right, a.bottom <= foot.top + 1, getComputedStyle(c.querySelector('.star-go')).backgroundColor,"
+                 " [...c.querySelectorAll('.star-x')].map((n) => getComputedStyle(n).boxShadow)]; })()")
+        light = "color(srgb 0.152941 0.152941 0.164706 / 0.14) 0px 0px 0px 1px inset, rgba(24, 24, 27, 0.06) "   # the line: --foreground 14%
+        dim = "color(srgb 0.92549 0.92549 0.933333 / 0.14) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0.25) "
+        looks = (("core:clean-light", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0.05)", False,
+                  light + "0px 1px 10px -2px", light + "0px 1px 4px -1px"),
+                 ("core:clean-dark", "rgba(255, 255, 255, 0.09)", "rgba(255, 255, 255, 0.9)", True,
+                  dim + "0px 1px 10px -2px", dim + "0px 1px 4px -1px"))
+        for theme, fill, sign, dark, edge, cross in looks:
             with self.subTest(theme=theme):
                 got = self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": theme})}},
                                 {"go": f"http://127.0.0.1:{self.port}/#/"},
@@ -36777,9 +36790,14 @@ class CleanTheme(PageInChrome):
                 self.assertEqual(got[-1]["eval"], "star-pr")
                 seen = got[5]["eval"]
                 self.assertEqual(seen[0], dark)
-                self.assertEqual(seen[1], alpha)
-                self.assertEqual(seen[2], star)
+                self.assertEqual(len(seen[1]), 2)
+                for based, image, shadow, opacity, circle in seen[1]:
+                    self.assertTrue(based, theme)   # an opaque base in the list's colour under the fill
+                    self.assertEqual(image, f"linear-gradient({fill} 0px, {fill} 0px), none")
+                    self.assertEqual((shadow, opacity, circle), (edge, "1", sign))
+                self.assertEqual(seen[2], "rgb(255, 191, 36)")   # the star keeps its yellow
                 self.assertEqual(seen[3:7], ["none", True, True, True])   # no own gradient, nothing runs out of the card, it sits above the footer
+                self.assertEqual(seen[8], [cross, cross])
 
     def test_the_star_card_in_clean_draws_the_designers_signs_in_both_themes(self):
         # Clean: the same signs as in Classic, the cross in the theme's --c-t2 (light and dark)
