@@ -143,10 +143,16 @@ class Fate(Stand, unittest.TestCase):
         self.turn(self.approved(m, other))
         self.sends("Please check the north part.", to=CONTACT)
         self.assertIn(m, next(reversed(self.st["bus"]["out"].values()))["words_of"])
-        self.assertEqual(self.of(m), {"state": "unsent"})
+        self.assertIsNone(self.of(m))              # it may be all there was to send, the rest a note to the liaison
+        with mock.patch.dict(self.st["messages"]):
+            del self.st["messages"][m]             # the same a day later
+            self.assertIsNone(self.of(m))
         self.sends(long, to=CONTACT, fate="remote")
         self.sends("Please check the north part.", to=CONTACT)
         self.assertEqual(self.of(m), {"state": "lost"})            # the main part was refused, a sentence went
+        self.sends(long, to=CONTACT, fate="requested")
+        self.sends("Please check the north part.", to=CONTACT)
+        self.assertEqual(self.of(m), {"state": "unsent"})          # the main part is on its way again
         req = self.st["bus"]["requests"][m]
         req["questions"] = [{"qid": "q9", "labels": []}]
         with mock.patch.object(busletters, "_cards", return_value={"q9"}):
@@ -186,6 +192,11 @@ class Fate(Stand, unittest.TestCase):
         self.assertEqual(self.of(m), {"state": "unsent"})
         self.ok("message.cancel", m, src="web", channel="web", owner=True)
         self.assertEqual(self.of(m), {"state": "failed"})
+        self.st["bus"]["requests"][m]["stale"] = 1000 + self.seq
+        off = {**self.st["bus"]["requests"][m], "outcome": "declined", "why": "bus_off"}
+        with mock.patch.dict(self.st["bus"]["requests"], {m: off}), \
+                mock.patch.object(busletters._Tables, "reworded", return_value={CONTACT: 10 ** 9}):
+            self.assertEqual(busletters.view(self.st)[m], {"state": "failed"})   # the bus was turned off after that
         del self.st["messages"][m]                                       # a day later the core drops the message
         self.assertEqual(self.of(m), {"state": "failed"})
 

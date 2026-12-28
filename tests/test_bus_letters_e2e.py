@@ -48,7 +48,9 @@ class LettersInTheFeed(E.PageInChrome):
             "kind": "message", "size": 100, "agent_from": "tiles", "agent_to": None, "label": "North", "thread": "e" * 32,
             "in_reply_to": None, "seq": 1, "text": text})
         if passed:   # an answer in the thread of its letter the core gives to the session itself
-            self.ev("core.bus_passed", None, inbox=f"b{e['seq']}", to="maps")
+            e = self.j.append("core.bus_passed", None, {"inbox": f"b{e['seq']}", "to": "maps"})
+        self.ev("turn.started", "maps", marker=f"m{e['seq']}")   # the session read it: before that it is in the queue
+        self.ev("turn.result", "maps", text="Read.")
 
     def threads(self, want):
         got = self.page({"until": f"JSON.stringify({THREADS}) === {json.dumps(json.dumps(want, ensure_ascii=False, separators=(',', ':')))}", "ms": 10000},

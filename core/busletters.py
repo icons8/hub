@@ -81,33 +81,29 @@ class _Tables:
                 loose[o["contact"]] = max(o["ts"], loose.get(o["contact"], 0))
         return loose
 
-    @staticmethod
-    def tried(states):
-        """Some of a request's words are in letters of these states, the latest last; most of them did not go."""
-        if states[-1] != "sent":
-            return states[-1]
-        return "lost" if "lost" in states else "unsent"
-
     def untied(self, mid, req, mine):
-        """A request whose words did not go, as far as the letters tell; mine — those with some of its words. None —
+        """A request whose words are not known to have gone; mine — the letters with a smaller part of them. None —
         nothing is claimed, the page shows it as before: a letter in the liaison's own words went to that hub since."""
         declined = req.get("outcome") == "declined"
-        if declined and req.get("why") != "bus_off" or not declined and self.dropped(mid, req):
-            return {"state": "failed"}
+        if declined and req.get("why") != "bus_off" or self.messages.get(mid, {}).get("state") == "failed":
+            return {"state": "failed"}   # by the liaison, or the owner took it out of the queue
         if not declined and any(q["qid"] in self.cards for q in req.get("questions") or ()):
             return {"state": "unsent"}
         if mine:
-            state = self.tried([self.of_out(o) for o in sorted(mine, key=lambda o: o["ts"])])
-            return {"state": "failed" if declined and state == "unsent" else state}
+            return self.partly(req, sorted(mine, key=lambda o: o["ts"]), declined)
         if self.loose.get(req["contact"], 0) > req["ts"]:
             return None
-        return {"state": "failed" if declined else "unsent"}   # declined: the bus was turned off
+        # the bus was turned off; or the core has dropped the message, a day old, and the liaison never asked about it
+        never = declined or mid not in self.messages and not req.get("questions")
+        return {"state": "failed" if never else "unsent"}
 
-    def dropped(self, mid, req):
-        """The owner took an open request out of the queue. A day later the core drops the message; one the liaison had
-        taken up is dropped too, but bears the mark of the 30 minutes or a question."""
-        m = self.messages.get(mid)
-        return m.get("state") == "failed" if m else not (req.get("stale") or req.get("questions"))
+    def partly(self, req, mine, declined):
+        """The latest try of what did not go; none — the part that went may be all there was to send, the rest a note to
+        the liaison."""
+        stuck = next((s for o in reversed(mine) if (s := self.of_out(o)) != "sent"), None)
+        if stuck is None:
+            return self.went(req["contact"], req["ts"], max(o.get("signed") or 0 for o in mine))
+        return {"state": "failed" if declined and stuck == "unsent" else stuck}
 
 
 def view(st):
@@ -120,15 +116,15 @@ def view(st):
 
 def _mark(st):
     """What a letter's state changes with, cheap to take: the fold edits the bus's tables in place and counts no edits. The
-    fate of every outgoing message, the letter of every request; of the open ones also what `untied` and `dropped` read."""
+    fate of every outgoing message, the letter of every request; of those not decided also what `untied` reads."""
     bus = st.get("bus") or {}
     inbox, out, requests = (bus.get(k) or {} for k in ("inbox", "out", "requests"))
     messages, cards = st.get("messages") or {}, _cards(st)
     return ([(len(t), next(reversed(t), None)) for t in (inbox, out, requests)], [o.get("status") for o in out.values()],
             [(r.get("outcome"), r.get("out")) for r in requests.values()],
             [(m, (messages.get(m) or {}).get("state"), any(q["qid"] in cards for q in r.get("questions") or ()),
-              bool(r.get("stale") or r.get("questions")))
-             for m, r in requests.items() if r.get("outcome") is None])
+              bool(r.get("questions")))
+             for m, r in requests.items() if r.get("outcome") is None or r.get("why") == "bus_off"])
 
 
 def kept(st, last):
