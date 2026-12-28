@@ -136,6 +136,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   while the page was loading is not lost: of two notifications the last one's chat opens. iPhone and Android. On Android the
   app no longer closes when the system takes the memory of its list of hubs: the hub opens again at its chat; and a
   downloaded file keeps a name that is not in Latin letters. Nothing to do on the hub; the app comes from its store
+- A session's thread with another hub says whether its words have gone. While a letter is with the liaison or on your "Send?"
+  card, the thread says "not sent yet"; it used to say "waiting for a reply" with a time, as if the letter had left. One you
+  declined says "not sent", one the other hub did not take says "not delivered", and the time is when the letter went. What
+  that hub writes before your letter goes no longer stands under it as the answer. Works after `hub restart web`, reload the
+  page — thanks: @Serjiios
 
 ### For sessions
 - `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they
