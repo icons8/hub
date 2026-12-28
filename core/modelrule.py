@@ -224,10 +224,13 @@ def level_said(text, model=None):
     return any(_level_named(words, level, at, True) for level in LEVELS)
 
 
+# "extra high resolution", "extra high image quality": not a level
+NO_LEVEL = r"(?![\s-]+(?:\w+[\s-]+)?(?:resolution|quality|priority|definition|contrast|load|speed|traffic)\b)"
+
+
 def _heard(text):
-    """_words of what was said: x high, extra high is one word, whichever way it was written down; "extra high resolution"
-    is no level (at the end of the words, or before a word about the level)."""
-    return _words(re.sub(r"\b(?:x|ix|ex|extra)[\s-]?(?:high|hai)\b(?=\s*(?:$|[^\w\s]|(?:effort|level|reasoning|thinking|usili|urov|and|for|on|i|dlya|na)))", "xhigh", _flat(text)))
+    """_words of what was said: x high, extra high is one word, whichever way it was written down."""
+    return _words(re.sub(rf"\b(?:x|ix|ex|extra)[\s-]?(?:high|hai)\b{NO_LEVEL}", "xhigh", _flat(text)))
 
 
 def _reread(state_dir, ids):

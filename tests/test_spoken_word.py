@@ -301,7 +301,10 @@ class Model(Voice):
         self.assertEqual(n(f"{FABLE} {HIGH}", "fable", "high"), [])
         self.assertEqual(n(FABLE, "fable", "high"), ["effort"])
         self.assertEqual(n(f"{FABLE}, extra high", "fable", "xhigh"), [])
-        self.assertEqual(n(f"{FABLE}, it needs extra high resolution", "fable", "xhigh"), ["effort"])
+        for said in ("take an extra high fable executor", "fable extra high please", "fable extra high to fix the map", "fable, x-high"):
+            self.assertEqual((n(said, "fable", "xhigh"), n(said, "fable", "high")), ([], ["effort"]), said)
+        for said in ("fable, it needs extra high resolution", "fable, it needs extra high image quality", "fable, extra-high-resolution tiles"):
+            self.assertEqual(n(said, "fable", "xhigh"), ["effort"], said)
         self.assertEqual(modelrule.unnamed(FABLE, "fable"), ["model"])   # a journal from before: refused as it was
 
     def raised_by_notes(self):

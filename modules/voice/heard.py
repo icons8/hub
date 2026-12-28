@@ -28,12 +28,18 @@ def keep(run, no, text):
             del _runs[next(iter(_runs))]
 
 
+def _unspaced(c):
+    """A letter of a script written without spaces: Thai, Lao, Burmese, Khmer, kana, Han."""
+    n = ord(c)
+    return 0xE00 <= n < 0xF00 or 0x1000 <= n < 0x10A0 or 0x1780 <= n < 0x1800 or 0x3040 <= n < 0x3100 or 0x3400 <= n < 0xA000 or n >= 0x20000
+
+
 def _plain(text):
     """(letters and digits only, small; where a word begins or ends in them)."""
     out, edges, n = [], {0}, 0
     for c in unicodedata.normalize("NFKC", str(text)).casefold().translate(SAME):
         if unicodedata.category(c)[0] in "LNM":
-            if unicodedata.category(c) == "Lo":   # a script with no capitals, and often with no spaces: a word may begin at any letter
+            if _unspaced(c):   # a word may begin at any letter
                 edges |= {n, n + 1}
             out.append(c)
             n += 1
@@ -60,7 +66,7 @@ def holds(phrase, words):
 
 def _with_source(talk, at, words):
     """The phrases answered, and before them the last earlier one the words are from when they are in none of these."""
-    if (len(str(words).split()) < FROM and sum(unicodedata.category(c) == "Lo" for c in str(words)) < 2 * FROM) or any(holds(talk[i][1], words) for i in at):
+    if (len(str(words).split()) < FROM and sum(map(_unspaced, str(words))) < 2 * FROM) or any(holds(talk[i][1], words) for i in at):
         return at
     return sorted({*at, *[i for i in range(max(0, at[0] - BACK), at[-1]) if holds(talk[i][1], words)][-1:]})
 
