@@ -126,8 +126,8 @@ class Passed(D.Dive):
     def test_a_message_whose_fate_is_not_known_keeps_its_words_and_its_number(self):
         got = self.evals(js("(window.ids = [], window.asks = window.fetch, window.fetch = (u, o) => { if (o?.method === 'POST' && String(u).startsWith('/api/send')) { ids.push(JSON.parse(o.body).client_id); if (ids.length === 1) return Promise.reject(new TypeError('x')); }"
                             " if (String(u).startsWith('/api/send/receipt')) return Promise.resolve(new Response('{}', { status: 500 })); return asks(u, o); })"),
-                         *say("Make the table shorter"), {"until": "ids.length === 1", "ms": 4000}, {"sleep": 200}, {"mclick": ".dive-state"}, {"until": f"({LINE}).startsWith(\"I don't know\")", "ms": 24_000}, {"eval": f"[{LINE}]"}, {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 3000}, {"eval": "[ids[0] === ids[1], sent[0][1]]"})
-        self.assertEqual(got, [["I don't know whether billing got it: \u00abMake the table shorter\u00bb|Pass to billing"], [True, "Make the table shorter"]])
+                         *say("Make the table shorter"), {"until": "ids.length === 1", "ms": 4000}, {"sleep": 200}, {"mclick": ".dive-state"}, {"until": f"({LINE}).startsWith(\"I don't know\")", "ms": 24_000}, {"eval": f"[{LINE}]"}, {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 3000}, {"sleep": 200}, {"eval": f"[ids[0] === ids[1], sent[0][1], {LINE}]"})
+        self.assertEqual(got, [["I don't know whether billing got it: \u00abMake the table shorter\u00bb|Pass to billing"], [True, "Make the table shorter", "Passed to billing|"]])
 
     def test_two_phrases_do_not_lose_each_other(self):
         # the text of the first one never comes: it is on the plate or in the field, and the second one goes
@@ -146,14 +146,27 @@ class Passed(D.Dive):
         got = self.evals(*say("What has naps said about refunds", "What has maps said about refunds?"), {"sleep": 2000}, {"eval": "[sent.length, asked.length > 0]"})
         self.assertEqual(got, [[0, True]])
 
+    def test_a_cough_in_another_session_does_not_change_whom_it_was_said_to(self):
+        got = self.evals(*say("Make the table shorter", ""), {"sleep": 300}, js("location.hash = '#/s/maps'"), {"sleep": 1600}, js("D.hear.speech(true)"), {"sleep": 100}, js("(D.hear.speech(false, 60, 0), D.hear.final('Make the table shorter.'))"), {"until": "sent.length", "ms": 6000}, SENT)
+        self.assertEqual(got, [[["billing", "Make the table shorter.", "sent"]]])
+
+    def test_a_correction_later_on_takes_the_place_of_what_waits(self):
+        got = self.evals(*say("Drop the table", ""), {"sleep": 3400}, *say("No, keep the table and shorten it", after=700), {"until": "sent.length", "ms": 6000}, {"sleep": 1800}, SENT)
+        self.assertEqual(got, [[["billing", "No, keep the table and shorten it", "sent"]]])
+
+    def test_a_stop_after_the_message_has_gone_does_not_say_stopped(self):
+        got = self.evals(self.HUB, js("(window.asks = window.fetch, window.fetch = async (u, o) => { if (o?.method === 'POST' && String(u).startsWith('/api/send')) await new Promise((r) => setTimeout(r, 1500)); return asks(u, o); })"), *say("Make the table shorter", after=300),
+                         {"until": f"document.querySelector('.dive-side').hidden && {MODE} === 'sending'", "ms": 5000}, js("(D.hear.speech(true), D.hear.live('stop'))"), {"sleep": 100}, {"eval": f"[{LINE}]"}, js("D.hear.speech(false)"), {"until": "sent.length", "ms": 4000}, {"sleep": 200}, {"eval": f"[{STATE}]"})
+        self.assertEqual(got, [["It can't be stopped now|"], ["Passed to billing"]])
+
     def test_after_no_during_the_ring_the_next_words_go(self):
         got = self.evals(*say("Make the table shorter"), {"until": f"{MODE} === 'sending'", "ms": 2000}, *say("No"), {"sleep": 1800}, SENT, *say("Check the refunds"), {"until": "sent.length", "ms": 5000}, SENT)
         self.assertEqual(got, [[], [["billing", "Check the refunds", "sent"]]])
 
     def test_nothing_the_model_failed_at_is_lost(self):
         got = self.page(*self.at("billing"), js("location.hash = '#/settings/general'"), {"sleep": 500}, WIRE, self.HUB, js("phrase('sort out why the build fell')"),
-                        js("D.hear.answer({ no: asked.at(-1)[0], text: '?' })"), {"sleep": 200}, {"eval": LINE}, {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 4000}, SENT)
-        self.assertIn("sort out why the build fell|Pass to the hub".replace("fell|", "fell\u201d|"), got[-4]["eval"])
+                        js("D.hear.answer({ no: asked.at(-1)[0], text: '?' })"), {"sleep": 200}, {"eval": LINE}, {"sleep": 6500}, {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 4000}, SENT)
+        self.assertIn("sort out why the build fell|Pass to the hub".replace("fell|", "fell\u201d|"), got[-5]["eval"])
         self.assertEqual(got[-1]["eval"], [["hub", "sort out why the build fell", "sent"]])
 
     def test_the_log_tells_when_the_plate_said_whom_it_goes_to(self):

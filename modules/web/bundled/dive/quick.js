@@ -31,6 +31,7 @@ const EN_WORDS = { open: "open|show|show me|go to|switch to|take me to", press: 
   on: "turn on|enable|expand", find: "find|search for|search|look for", about: "everything about|all about|about", reply: "answer|reply to", tell: "tell|ask|let|write to|say to|remind|remark|note", let: "let|remark|note", what: "what|why|who|when|how|where|which|has|is|did|does", said: "he said|she said|they said|he says|she says|they say|he told|she told|they told|i was told|he asked|she asked|they asked|i heard", more: "more details|details|more|tell me more|in detail", kind: "the|session|chat|agent|section|tab|page|button|menu|to", polite: "please|now|well|okay|ok|so|then|let s|can you|could you", repeat: "i said|i told you", hey: "hub|hey hub|okay hub", one: "which session|what session|who|which one", which: "that|which|who|whose|where|when", it: "it|he|she|him|her|that one|this one" };
 
 const SOLID = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/u;   // written without spaces, or with endings joined to the word
+const NOBODY = new Set(["me", "us", "them"]);   // "tell me how billing is doing" is a question about billing
 const FAINT = 0.45;   // a name alike enough to ask about, too little to open
 const ABOUT = 14;     // words: a longer phrase is no question about one session, and to look through it for names takes long
 const SOLE = 0.55;    // alike enough to open, when no other name is anywhere near; "show me the details" is 0.53 of "tiles"
@@ -224,14 +225,19 @@ export function createQuick(t, sounds) {
       if (verb && verb !== p) {
         // an article, a preposition or "the session" may stand before the name, "session" after it is not looked at
         const all = cut(p, verb).split(" ");
-        for (let i = 0; i < Math.min(3, all.length); i++) { const got = first(all.slice(i)); if (got) return got; if (all[i].length > 3 && !words.kind.includes(all[i])) break; }
+        for (let i = 0; i < Math.min(3, all.length); i++) { const got = first(all.slice(i)); if (got) return got; if ((all[i].length > 3 && !words.kind.includes(all[i])) || NOBODY.has(all[i]) || words.it.includes(all[i]) || words.what.includes(all[i])) break; }
         return "";
       }
       const call = /^([^,:\u060c\u3001\uff0c\uff1a\n]{2,40})[,:\u060c\u3001\uff0c\uff1a]\s*(\S.{3,})$/u.exec(text.trim());   // called by its name, and something is said to it
       const name = call ? polite(plain(call[1])) : "";
-      if (name && name.split(" ").length < 4) { if (isHub(name)) return "hub"; const got = sounds.pick(name, near); if (got?.id && got.score >= 0.9) return got.id; }
+      if (name && name.split(" ").length < 4) {
+        if (words.hey.includes(name)) return "hub";
+        const got = sounds.pick(name, near), hub = isHub(name.split(" ")[0]);
+        if (got?.id && got.score >= 0.9 && !(hub && !name.includes(" "))) return got.id;   // "hub 2" is a session, "hub" is the hub
+        if (hub) return "hub";
+      }
       // languages that put the verb last or write without spaces: the exact name at the beginning, and a "tell" after it
-      const solid = verbs.find((v) => SOLID.test(v) && p.startsWith(v)), rest = solid ? p.slice(solid.length).trim() : p, tells = solid || verbs.some((v) => (SOLID.test(v) ? p.includes(v) : p.endsWith(" " + v)));
+      const solid = verbs.find((v) => SOLID.test(v) && p.startsWith(v)), rest = solid ? p.slice(solid.length).trim() : p, tells = solid || verbs.some((v) => (SOLID.test(v) ? v.length > 1 && p.includes(v) : p.endsWith(" " + v)));
       const own = tells && near.filter((x) => x.names.some((n) => rest.startsWith(plain(n)) && !/^[a-z0-9]/.test(rest.slice(plain(n).length)))).sort((x, y) => y.id.length - x.id.length)[0];
       return own ? own.id : tells && solid && isHub(rest.slice(0, 3)) ? "hub" : "";
     },

@@ -17,6 +17,7 @@ const SPEECH = 2000;    // ms the words wait for somebody who speaks to say "wai
 const HEARD = 150, LATE = 500;   // ms of sound past the ring that must be looked through before the words go; to wait for that
 const SLOW = 5000, TELL = 20_000;   // ms without an answer of the hub: the plate says that it is being checked; it is given up
 const STAND = 4000;     // ms the plate says what has come of it
+const KEPT = 60_000;    // ms words that did not go stand on the plate beside those after them
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const hubName = () => (S.snap?.sessions || []).find((s) => s.kind === "hub" || (s.system && s.name === "hub"))?.name || "";
@@ -34,7 +35,8 @@ function shared(a, b) {
 // dive: { t, same, say, redraw, cloud, acts, fieldFree, speaking(), beginnings(), heardUntil(), noisy(), kept(draft, why), over(a, how) }
 export function createPass(dive) {
   const { t } = dive;
-  let line = [], last = null, fade = 0, kept = null;   // last — what the plate says of the one that is over; kept — the words left in a field
+  let line = [], last = null, fade = 0, kept = null, lost = [];   // last — what the plate says of the one that is over; kept — the words left in a field,
+  // lost — those that are only on the plate
 
   // --- the words, one after another: { text, live, head, asked — the session they were said to, to — who gets them, final — the
   // finished text has come, rung — the time to stop them is over, went, off — nobody wants them sent }
@@ -104,7 +106,7 @@ export function createPass(dive) {
     if (got === false) return keep(a, r.error || t("web.dive.send_not_line"));
     dive.over(a, got ? "done" : "lost");
     // the same words again go under the same number: the core keeps one message
-    if (got === null) return dive.say({ line: `${words(a, "unknown")}: \u00ab${a.text}\u00bb`, stay: true, long: true, ...again(a) });
+    if (got === null) return show(a, words(a, "unknown"), a.id);
     if (kept && dive.same(kept.text, a.text)) empty();
     tell({ mode: "answer", line: words(a, "done") });
     // the words that went are not those the plate decided by: they are shown
@@ -125,12 +127,18 @@ export function createPass(dive) {
     a.off = true;
     dive.over(a, "lost");
     const name = a.asked;
-    if (S.cur?.name !== name || !dive.fieldFree(name)) return dive.say({ line: `${why}: \u00ab${a.text}\u00bb`, stay: true, long: true, ...again({ ...a, id: newClientId() }) });
+    if (S.cur?.name !== name || !dive.fieldFree(name)) return show(a, why);
     dive.acts.write(name, a.text).run();
     kept = { name, text: a.text };
     dive.kept(kept, why);
   }
-  const again = (a) => ({ press: () => begin({ text: a.text, asked: a.asked, id: a.id, final: true, rung: true, byHand: true, ended: a.ended, entry: null }), label: t(a.to === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: a.asked }) });
+  // one press passes on all that is there: the words of the second one do not take the place of the first
+  function show(a, why, id = "") {
+    lost = [...lost.filter((x) => Date.now() - x.at < KEPT && x.why === why && x.to === a.asked), { text: a.text, to: a.asked, id, why, at: Date.now() }];
+    const all = lost;
+    dive.say({ line: `${why}: ${all.map((x) => `\u00ab${x.text}\u00bb`).join(" ")}`, stay: true, long: true,
+      press() { lost = []; for (const x of all) dive.passTo(x.text, x.to, x.id); }, label: t(a.asked === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: a.asked }) });
+  }
   // the text of words that were put into a field has come after all, and they went: the field is empty again
   function empty() {
     if (S.drafts[kept.name] === kept.text) { S.drafts[kept.name] = ""; delete S.dictated[kept.name]; boxes.get(kept.name)?.refresh(); }
@@ -141,6 +149,7 @@ export function createPass(dive) {
   return {
     begin,
     busy: () => waiting().length > 0,
+    sending: () => line.some((a) => a.went),   // it cannot be stopped any more, and it is not known yet whether it has arrived
     pending: (but = null) => waiting().some((a) => a !== but),
     alive: (a) => !!a && !a.off && !a.went,
     // the words whose finished text this is: of those that wait for one the nearest to it; those said last may be written
@@ -156,6 +165,7 @@ export function createPass(dive) {
     text(a, text, entry) { Object.assign(a, { text: a.head ? glue(a.head, text) : text, entry, final: true }); if (entry) entry.act = a.shown; dive.redraw(); },
     // more of the same request, or something else, was said: these are not wanted
     cancel(a) { if (a && !a.went) a.off = true; },
+    drop(but) { for (const a of waiting()) if (a !== but) { a.off = true; dive.over(a, "newer"); } },
     // the person's own stop → was there anything to stop
     stop() {
       const all = waiting();
