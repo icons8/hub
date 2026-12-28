@@ -10,6 +10,19 @@ export function tree(adb) {
   return adb("shell", "cat", "/sdcard/hub-ui.xml");
 }
 
+/** What `fn` gives once it gives something: asked every quarter of a second, a throw is "not yet". */
+export async function until(what, fn, ms = 20000) {
+  const t0 = Date.now();
+  for (;;) {
+    try {
+      const v = await fn();
+      if (v) return v;
+    } catch { /* not yet */ }
+    if (Date.now() - t0 > ms) throw new Error(`timed out: ${what}`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
 /**
  * After each test: one that stopped half-way leaves the phone where it was (the launcher, a window, the shade open), and
  * every test after it would wait for an app that is not on the screen — the app starts anew at its list, so that one red

@@ -115,8 +115,8 @@ extension HubE2E {
         XCTAssertTrue(app.buttons["Back to hubs"].exists)
         XCTAssertFalse(isSet("try-again"), "not failed")
         shot("slow-try-again")
+        retry.tap()   // the state is held still: once it comes, the button goes
         unset("hold-stream")
-        retry.tap()
         XCTAssertTrue(waitAddress("#/s/maps-04", 60), "Try again opened the hub at the chat asked for: \(windowURL(2))")
         Thread.sleep(forTimeInterval: 3)
         XCTAssertTrue(windowURL(5).hasSuffix("#/s/maps-04"), "and it stays there")

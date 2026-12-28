@@ -25,6 +25,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import ios_servers  # noqa: E402
 import macroom  # noqa: E402
 MOBILE = os.path.dirname(HERE)
 CORE = os.path.dirname(MOBILE)
@@ -98,7 +99,7 @@ class Run:
     def fakehub(self, port=None):
         self.start("fakehub", [PY, os.path.join(MOBILE, "test", "fakehub.py"), "--listen", f"127.0.0.1:{port or self.hub_port}",
                                "--web", str(self.web), "--files", str(self.files), "--route", ROUTE, "--s", S,
-                               "--dir", self.tmp, f"--pair-token={self.token}", "--name", "Stand hub"])
+                               "--dir", self.tmp, f"--pair-token={self.token}", "--name", "Stand hub", "--also", ios_servers.ALSO])
         return self.until("the stand's pin", lambda: json.loads(
             open(os.path.join(self.tmp, "fakehub.log")).readline())["k"])
 
@@ -652,7 +653,7 @@ class Run:
         self.ui("test5NewerAppWanted")
         unmark("mobile_min")
 
-        self.signin()
+        self.ways()
 
         self.rekey(keep=False)
         self.ui("test6KeyChanged")
@@ -660,6 +661,11 @@ class Run:
 
         mark("revoked")
         self.ui("test7Unpaired")
+
+    def ways(self):
+        """The hub behind a password, then the hub on two servers."""
+        self.signin()
+        ios_servers.steps(self)
 
     def after_front(self, test):
         """One step of a page that is away and back -> what it asked the hub from the test's "front-now" mark on."""
@@ -928,6 +934,8 @@ def main(app=None, out=None, log=print, run=None, conf=None):
             r.live(conf["live_link"], conf.get("live_name", "Hub"), conf.get("live_session", "maps-01"))
         elif conf.get("signin"):
             r.signin_steps()
+        elif conf.get("servers"):
+            ios_servers.alone(r)
         else:
             r.steps()
     except StopIteration as e:

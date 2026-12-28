@@ -1,6 +1,8 @@
 package com.icons8.hub.mobile.proxy
 
 import android.util.Log
+import com.icons8.hub.mobile.channel.AnswerLost
+import com.icons8.hub.mobile.channel.HubCut
 import com.icons8.hub.mobile.channel.PinMismatch
 import com.icons8.hub.mobile.channel.Silence
 import java.io.IOException
@@ -59,6 +61,9 @@ class LoopbackProxy(
         /** The page's own document, `asked` for then (nanoTime, ms), could not come: the window shows the
          *  reason (offline, key_changed…). */
         fun failed(reason: String, asked: Long)
+        /** The page's own document (or Files', `files`), asked for then at `target`, broke off halfway (HubCut), and no other
+         *  one was asked for since: it is to be loaded anew. */
+        fun cut(files: Boolean, target: String, asked: Long) {}
         /** The hub answered 403 device_revoked: this phone is no longer paired with it. */
         fun revoked()
         /** One answer of the hub carried to the WebView whole (the window's loading bar counts them). */
@@ -75,6 +80,8 @@ class LoopbackProxy(
     val rules = Rules(webPort, filesPort, hubWeb, hubFiles, secret)
     private val pool = Executors.newCachedThreadPool { r -> Thread(r, "hub-proxy").apply { isDaemon = true } }
     @Volatile private var open = true
+    // the last document asked for, the page's and Files' (by port): one that broke off is news only while it is that one
+    private val documents = java.util.concurrent.ConcurrentHashMap<Int, Any>()
     // the WebView's connections in this window: closed with it, else the next window on the same port (the cache's
     // origin) would get the WebView's idle ones still served by this stopped proxy and its old launch secret
     private val clients: MutableSet<Socket> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
@@ -279,6 +286,8 @@ class LoopbackProxy(
         // the owner's words with their client_id in the header (spec d3626933 §2.4): on the disk before they go
         val kept = if (port == webPort) outbox?.admit(req.method, req.target, req.headers, req.body) else null
         val asked = System.nanoTime() / 1_000_000
+        val me = Any()
+        if (dest == "document") documents[port] = me
         val resp = try {
             send(to, req, port)
         } catch (e: InterruptedException) {
@@ -296,6 +305,19 @@ class LoopbackProxy(
             Http.writeSimple(out, 502, "Bad Gateway", reason.toByteArray(), "text/plain; charset=utf-8", req.keepAlive)
             return req.keepAlive
         }
+        try {
+            return handOn(to, req, port, dest, lang, resp, kept, out)
+        } catch (e: HubCut) {
+            // a page (not a file on its way to the downloads), and still the one the person went to
+            val page = resp.header("Content-Type")?.startsWith("text/html", true) == true && (port == webPort || req.method == "GET")
+            if (page && documents[port] === me && open) events.cut(port == filesPort, req.target, asked)
+            throw e   // the WebView's connection closes: half an answer never passes for a whole one
+        }
+    }
+
+    /** The hub's answer, as Answer.reply reads it, to the WebView. */
+    private fun handOn(to: Answer.Route.Hub, req: Request, port: Int, dest: String?, lang: String, resp: okhttp3.Response,
+                       kept: Outbox.Entry?, out: java.io.OutputStream): Boolean {
         resp.use { r ->
             val a = Answer.reply(port == webPort, req.method, req.target, to.kept, r.code, r.header("Content-Type")) {
                 r.peekBody(4096).string()
@@ -325,7 +347,13 @@ class LoopbackProxy(
      *  entry goes (one the hub did not take — 5xx, 408, 429 — stays waiting for the outbox's next pass). */
     private fun answered(kept: Outbox.Entry, r: okhttp3.Response, h: List<Pair<String, String>>, req: Request,
                          out: java.io.OutputStream): Boolean {
-        val body = OutboxSend.answerOf(r)
+        val body = try {
+            OutboxSend.answerOf(r)
+        } catch (e: IOException) {   // its outcome never came whole: as no answer — kept, and sent again under its number
+            Log.w(TAG, "hub: an answer to kept words broke off ($e)")
+            resend?.waiting()
+            return writeApp(AppRoutes.kept(kept), req, out)
+        }
         val o = outbox!!
         if (r.code >= 500 || r.code == 408 || r.code == 429) {
             // the hub did not take it (a relay's 502 for a hub that is out): the phone sends it again — the page is told
@@ -469,7 +497,8 @@ class LoopbackProxy(
             }
             return when (e) {
                 is java.net.UnknownHostException -> "offline"
-                is java.net.ConnectException, is java.net.SocketTimeoutException -> "unreachable"
+                is java.net.ConnectException, is java.net.SocketTimeoutException, is HubCut -> "unreachable"
+                is AnswerLost -> e.cause?.let { reason(it) } ?: "channel"
                 is SSLException -> "tls"
                 else -> "channel"
             }

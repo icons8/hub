@@ -12,8 +12,10 @@ import org.json.JSONObject
  */
 object Hello {
     sealed class Answer {
-        /** `direct` — the hub's direct port at home (hub spec d3212826 §3.1), null on a hub without it */
-        data class Ok(val name: String, val version: String, val updateApp: Boolean, val direct: Direct? = null) : Answer()
+        /** `direct` — the hub's direct port at home (hub spec d3212826 §3.1), null on a hub without it; `servers` — its
+         *  servers, the chosen one first (hub spec d4690251 §2, Servers.pair), null on a hub of one */
+        data class Ok(val name: String, val version: String, val updateApp: Boolean, val direct: Direct? = null,
+                      val servers: List<String>? = null) : Answer()
         object HubTooOld : Answer()
         object Revoked : Answer()
         /** The hub's page has a password and this phone is not signed in (401 {code: "signin"}): the window shows the
@@ -21,11 +23,16 @@ object Hello {
         object SignIn : Answer()
     }
 
-    fun ask(client: OkHttpClient, base: String, appVersion: String): Answer = ask({ client.newCall(it).execute() }, base, appVersion)
+    /** A hello nobody answers ends, in s: the window says the hub is out of reach by then (HubViewPlugin.HELLO_FOR). With no
+     *  end of its own each hello to a silent hub would hold its thread and its connection. */
+    const val MOST = 30L
+
+    fun ask(client: OkHttpClient, base: String, appVersion: String): Answer =ask({ client.newCall(it).execute() }, base, appVersion)
 
     /** `call` carries the request — the window's HubPaths: at home without the internet hello comes by the direct way */
     fun ask(call: (Request) -> okhttp3.Response, base: String, appVersion: String): Answer {
-        val r = call(Request.Builder().url("$base/api/app/hello").header("X-Hub", "1").build())
+        val r = call(Request.Builder().url("$base/api/app/hello").header("X-Hub", "1")
+            .tag(Silence::class.java, Silence(MOST)).build())
         r.use {
             val text = it.body.string()
             if (it.code == 403 && text.contains("\"device_revoked\"")) return Answer.Revoked
@@ -36,7 +43,7 @@ object Hello {
             if (j.optInt("v") != 1) return Answer.HubTooOld
             val min = j.optString("mobile_min").takeIf { j.has("mobile_min") && !j.isNull("mobile_min") }
             return Answer.Ok(j.optString("name"), j.optString("version"), min != null && older(appVersion, min),
-                Direct.parse(j.optJSONObject("direct")))
+                Direct.parse(j.optJSONObject("direct")), Servers.names(j))
         }
     }
 

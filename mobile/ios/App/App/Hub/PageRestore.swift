@@ -224,6 +224,7 @@ final class PageRestore {
     /// The page is there: the next lost script has its own second load.
     func afresh() {
         deadOnce = false
+        cutOnce = false
         ours = nil
     }
 
@@ -256,6 +257,18 @@ final class PageRestore {
         anew(web, page)
         return true
     }
+
+    /// The document broke off in the middle, the way to the hub is another now: loaded once more. -> false: it was already, no page
+    /// since.
+    func cut() -> Bool {
+        guard !cutOnce, let window, let web = window.web, let page = lastPage ?? URL(string: window.hub.start) else { return false }
+        cutOnce = true
+        NSLog("HubWindow the page's document broke off: loaded once more")
+        cover(window)
+        anew(web, page)
+        return true
+    }
+    private var cutOnce = false
 
     /// The hub's page loaded by this class: WebKit's memory of files first of all empty. The files a page was still asking
     /// for as it went stay there as asked for, and the next document gets their failure for its own: without its scripts

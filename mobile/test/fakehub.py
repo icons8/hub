@@ -4,12 +4,14 @@ with a self-signed P-256 certificate for <route>.<s> and <route>-f.<s>, which ha
 this machine by the name the phone asked for (SNI): the page's port or Files'. The phone pins the printed `k`.
 
     fakehub.py --listen 127.0.0.1:18943 --web 18911 --files 18912 --route <26 base32> --s s1.example.test --dir DIR
-               [--pair-token TOKEN [--name NAME]]
+               [--pair-token TOKEN [--name NAME]] [--also e1.example.test]
 
 It prints one JSON line {"route", "s", "k", "listen"} and serves until killed. Each request goes with `Host:
 127.0.0.1:<port>` and `Connection: close`, as a local browser would come; the phone's connection closes after each
 answer too, unless the file `keep-alive` is in DIR — then it stays open for the next request, as the hub's own server
 keeps it, and the file `frozen` makes the ones that served before it was written forget their requests without a word.
+`--also` names a second server of the same hub (its choice of the US or Europe): the same port, told apart by the name the
+phone asked for (SNI) — Server below is what a test's marks do to one of them.
 The service in front (splicing by SNI) and the hub's own identity of devices are the hub-connect slices; this stand only
 lets the app's channel be tested."""
 import argparse
@@ -145,6 +147,97 @@ def signin_form(conn, status, said):
            '<button type="submit">Sign in</button></form></body></html>').encode()
     conn.sendall(b"HTTP/1.1 %d X\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %d\r\n"
                  b"Cache-Control: no-store\r\nConnection: close\r\n\r\n" % (status, len(doc)) + doc)
+
+
+class Server:
+    """The server a connection came by and what the marks in DIR do to it. A mark is <what>-<shard> (both the page and Files),
+    <what>-<shard>-w (the page only) or <what>-<shard>-f (Files only); the shard is the first label of the server's name:
+
+        down-e1    TCP is closed before TLS is done, as a server without the hub does: nothing was sent
+        hang-e1    silence inside TLS while the mark is there
+        mute-e1    TLS is done, a request is taken and written to the log, and never answered — hello too
+        stall-e1   an answer's body stops after this many bytes (the mark's text) and the connection stays; hello passes
+        break-e1   an answer's body stops after this many bytes and the connection is closed; hello passes
+        lose-e1    a request is carried out by the hub, its answer is cut before the first byte; hello passes
+
+    <dir>/servers (a JSON list) is hello's `servers`; no file — no field."""
+
+    def __init__(self, d, route, name):
+        self.dir, self.also = d, ""   # `also`: how the log names a server that is not the first
+        host, _, rest = (name or "").partition(".")
+        self.shard, self.dest = rest.split(".")[0], "f" if host == route + "-f" else "w"
+
+    def mark(self, what):
+        for n in (f"{what}-{self.shard}", f"{what}-{self.shard}-{self.dest}"):
+            if self.shard and os.path.exists(os.path.join(self.dir, n)):
+                return os.path.join(self.dir, n)
+        return None
+
+    def silent(self, conn):
+        """The request is taken and never answered: until the phone closes, or the mark goes."""
+        while self.mark("mute"):
+            r, _, _ = select.select([conn], [], [], 0.25)
+            if r and not conn.recv(65536):
+                return
+
+    def stalls(self):
+        """How many bytes of a body pass before it stops, or None."""
+        return self.room("stall")
+
+    def room(self, what):
+        m = self.mark(what)
+        try:
+            return int(open(m).read().strip() or 0) if m else None
+        except (OSError, ValueError):   # a test takes the mark away meanwhile
+            return None
+
+
+class Stalled:
+    """The phone's connection through a server that lets `room` bytes of a body by and then says nothing, the connection open."""
+
+    def __init__(self, conn, server, room):
+        self.conn, self.server, self.room, self.head = conn, server, room, b""
+
+    def sendall(self, data):
+        if self.head is not None:   # the head passes whole
+            self.head += data
+            end = self.head.find(b"\r\n\r\n") + 4
+            if end < 4:
+                return
+            data, whole = self.head[end:], self.head
+            self.conn.sendall(whole[:end])
+            self.head = None
+        self.conn.sendall(data[:self.room])
+        if len(data) > self.room:
+            while self.server.stalls() is not None:
+                r, _, _ = select.select([self.conn], [], [], 0.25)
+                if r and not self.conn.recv(65536):
+                    break
+            raise OSError("stalled")
+        self.room -= len(data)
+
+    def __getattr__(self, name):
+        return getattr(self.conn, name)
+
+
+def servers_named(d):
+    """hello's `servers` as <dir>/servers has them; no file — a hub of one server, or an earlier one: no field."""
+    try:
+        return {"servers": json.load(open(os.path.join(d, "servers")))}
+    except (OSError, ValueError):
+        return {}
+
+
+def passed(conn, up, server, d, line, way):
+    """The connection the hub's answer goes to as the marks of its server have it; None — the hub does what was asked and
+    the phone hears nothing (lose)."""
+    if server and server.mark("lose"):
+        while up.recv(65536):
+            pass
+        log_request(d, line.decode(errors="replace") + " lost" + way, "-")
+        return None
+    room = server and (server.stalls() if server.mark("stall") else server.room("break"))
+    return conn if room is None else Stalled(conn, server, room)
 
 
 def pair(conn, rest, length, pairing):
@@ -290,11 +383,11 @@ def log_request(d, line, status):
         f.write(f"{status} {line}\n")
 
 
-def serve(conn, ports, names, pairing, d, fixed=None, direct=None):
+def serve(conn, ports, names, pairing, d, fixed=None, direct=None, server=None):
     """`fixed` — the page server's port of a direct listener (no SNI there: the listener says which name it is);
     `direct` — hello's `direct` (hub spec d3212826 §3.1) when the stand has direct ports"""
     try:
-        port = fixed or ports.get(names.get(id(conn)) or "", ports["web"])
+        port = fixed or ports.get(names.pop(id(conn), None) or "", ports["web"])
         last = None   # when this connection's last answer ended (kept open: <dir>/keep-alive)
         while True:
             head, rest = read_head(conn)
@@ -309,7 +402,10 @@ def serve(conn, ports, names, pairing, d, fixed=None, direct=None):
                 while conn.recv(65536):
                     pass
                 return
-            if not one(conn, head, rest, port, ports, pairing, d, fixed, direct):
+            if server and server.mark("mute"):
+                log_request(d, head.split(b"\r\n")[0].decode(errors="replace") + " mute " + server.shard, "-")
+                return server.silent(conn)
+            if not one(conn, head, rest, port, ports, pairing, d, fixed, direct, server):
                 return
             last = time.time()
     except OSError:
@@ -318,21 +414,28 @@ def serve(conn, ports, names, pairing, d, fixed=None, direct=None):
         conn.close()
 
 
-def one(conn, head, rest, port, ports, pairing, d, fixed, direct):
+def known_device(conn, lines, rest, pairing):
+    """A paired phone's request goes on (True); the pairing itself, a stranger and a phone unpaired are answered here."""
+    length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
+    if lines[0].startswith(b"POST /connect/v1/pair "):
+        pair(conn, rest, length, pairing)
+        return False
+    if not conn.getpeercert():   # every other path: the device's certificate (§3.4)
+        answer(conn, 403, {"code": "device_needed"})
+        return False
+    if os.path.exists(os.path.join(pairing["dir"], "revoked")):   # the test unpairs by this mark
+        answer(conn, 403, {"code": "device_revoked"})
+        return False
+    return True
+
+
+def one(conn, head, rest, port, ports, pairing, d, fixed, direct, server=None):
     """One request of the phone's connection. -> True when the answer left it open for the next one (<dir>/keep-alive:
     a framed answer of the page or Files, as the hub's own server keeps its connections; else each answer closes it)."""
     lines = head.split(b"\r\n")
-    if pairing:
-        length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
-        if lines[0].startswith(b"POST /connect/v1/pair "):
-            pair(conn, rest, length, pairing)
-            return False
-        if not conn.getpeercert():   # every other path: the device's certificate (§3.4)
-            answer(conn, 403, {"code": "device_needed"})
-            return False
-        if os.path.exists(os.path.join(pairing["dir"], "revoked")):   # the test unpairs by this mark
-            answer(conn, 403, {"code": "device_revoked"})
-            return False
+    way = server.also if server else " direct"   # by which way it came, in the log
+    if pairing and not known_device(conn, lines, rest, pairing):
+        return False
     if signin_gate(conn, lines, rest, d, port == ports["web"]):
         return False
     if lines[0].startswith(b"GET /api/app/hello"):   # as the hub's connect provider answers it (§3.5)
@@ -342,7 +445,8 @@ def one(conn, head, rest, port, ports, pairing, d, fixed, direct):
                  "mobile_min": open(mark).read().strip() if mark and os.path.exists(mark) else None}
         if direct and not os.path.exists(os.path.join(d, "no-direct")):
             hello["direct"] = direct
-        log_request(d, lines[0].decode(errors="replace") + (" direct" if fixed else ""), "200")
+        hello.update(servers_named(d))
+        log_request(d, lines[0].decode(errors="replace") + way, "200")
         answer(conn, 200, hello)
         return False
     if port == ports["web"] and os.path.exists(os.path.join(d, "probe")):
@@ -359,6 +463,8 @@ def one(conn, head, rest, port, ports, pairing, d, fixed, direct):
             for name, p in ports.items():
                 if "." in name:
                     l = re.sub(rb"https://" + re.escape(name.encode()) + rb"(:\d+)?", b"http://127.0.0.1:%d" % p, l)
+        if low.startswith((b"if-none-match:", b"if-modified-since:")) and lines[0].startswith(b"GET / ") and os.path.exists(os.path.join(d, "whole-page")):
+            continue   # <dir>/whole-page: the document whole, not "as you have it" — there is something of it to break
         if low.startswith(b"accept-encoding:") and lines[0].startswith(b"GET /api/stream") and os.path.exists(os.path.join(d, "late-snapshot")):
             continue   # the late snapshot's stream is plain: a comment line can open it ahead of the snapshot
         kept.append(l)
@@ -379,13 +485,16 @@ def one(conn, head, rest, port, ports, pairing, d, fixed, direct):
     up = socket.create_connection(("127.0.0.1", port))
     try:
         up.sendall(head + b"\r\n\r\n" + rest)
+        conn = passed(conn, up, server, d, lines[0], way)
+        if conn is None:
+            return False
         if not stream and os.path.exists(os.path.join(d, "keep-alive")):
             # the next request read on this connection must start where this one ended: a body of its length only
             plain = len(rest) <= length and not any(l.lower().startswith(b"transfer-encoding:") for l in kept)
-            return whole(conn, up, lines[0], d, fixed, plain)
+            return whole(conn, up, lines[0], d, way, plain)
         first = up.recv(65536)   # the status of every answer, for a test that wants no failed resource
         status = first.split(b" ", 2)[1].decode(errors="replace") if first.startswith(b"HTTP/") else "?"
-        log_request(d, lines[0].decode(errors="replace") + (" direct" if fixed else ""), status)
+        log_request(d, lines[0].decode(errors="replace") + way, status)
         # <dir>/late-snapshot: the stream opens at once (its head and a comment line: the page's connection mark goes on),
         # the first snapshot itself comes this many seconds later (a plain stream: the request's Accept-Encoding is dropped)
         late = os.path.join(d, "late-snapshot")
@@ -464,7 +573,7 @@ def cut_script(d, line):
     return which in ("", path)
 
 
-def whole(conn, up, line, d, fixed, keepable=True):
+def whole(conn, up, line, d, way, keepable=True):
     """The page server's whole answer (it closes after each), to the phone on a connection kept open when the answer
     says where it ends (a length, chunks, or no body) and the request ended where its length said (`keepable`); else as
     it is, and the connection closes."""
@@ -475,7 +584,7 @@ def whole(conn, up, line, d, fixed, keepable=True):
             break
         data += part
     status = data.split(b" ", 2)[1].decode(errors="replace") if data.startswith(b"HTTP/") else "?"
-    log_request(d, line.decode(errors="replace") + (" direct" if fixed else ""), status)
+    log_request(d, line.decode(errors="replace") + way, status)
     end = data.find(b"\r\n\r\n")
     hl = data[:end].split(b"\r\n") if end >= 0 else []
     low = [h.lower() for h in hl]
@@ -504,6 +613,7 @@ def main():
     ap.add_argument("--direct", help="the hub's direct port at home: ADDR,WEB_PORT,FILES_PORT — listeners on this machine's "
                                      "loopback, hello names ADDR (an emulator reaches the machine's loopback at its own "
                                      "private address); a file `no-direct` in DIR keeps it out of hello")
+    ap.add_argument("--also", help="the name of the hub's second server (e1.example.test): the same port, told apart by SNI")
     a = ap.parse_args()
     os.makedirs(a.dir, exist_ok=True)
     key, crt, k = make_cert(a.dir, a.route, a.s)
@@ -523,25 +633,43 @@ def main():
         ctx.post_handshake_auth = False
     names = {}
     ports = {f"{a.route}.{a.s}": a.web, f"{a.route}-f.{a.s}": a.files, "web": a.web}
+    # the second server's names lead to the same page and Files (not in `ports`: hello and the origins name the first)
+    second = {f"{a.route}.{a.also}": f"{a.route}.{a.s}", f"{a.route}-f.{a.also}": f"{a.route}-f.{a.s}"} if a.also else {}
+    came = {}   # the server's name a connection asked for
 
     def sni(sock, name, _ctx):
-        names[id(sock)] = name
+        names[id(sock)] = second.get(name, name)
+        came[id(sock)] = name
+        server = Server(a.dir, a.route, name)
+        while server.mark("hang"):
+            time.sleep(0.1)
+        if server.mark("down"):   # closed with no alert, as TCP ends under an unfinished handshake
+            socket.socket.shutdown(sock, socket.SHUT_RDWR)
+            return ssl.ALERT_DESCRIPTION_UNRECOGNIZED_NAME
 
     ctx.sni_callback = sni
     host, port = a.listen.rsplit(":", 1)
     srv = socket.create_server((host, int(port)))
     direct = None
 
+    def take(raw, fixed):   # on a thread of its own: a handshake held by a mark holds no other
+        try:
+            conn = ctx.wrap_socket(raw, server_side=True)
+        except (ssl.SSLError, OSError) as e:
+            print(f"handshake: {e}", flush=True)
+            raw.close()
+            return
+        server = None
+        if not fixed:
+            name = came.pop(id(conn), None)
+            server = Server(a.dir, a.route, name)
+            server.also = " " + server.shard if name in second else ""
+        serve(conn, ports, names, pairing, a.dir, fixed, direct, server)
+
     def listen(server, fixed=None):
         while True:
             raw, _ = server.accept()
-            try:
-                conn = ctx.wrap_socket(raw, server_side=True)
-            except (ssl.SSLError, OSError) as e:
-                print(f"handshake: {e}", flush=True)
-                raw.close()
-                continue
-            threading.Thread(target=serve, args=(conn, ports, names, pairing, a.dir, fixed, direct), daemon=True).start()
+            threading.Thread(target=take, args=(raw, fixed), daemon=True).start()
 
     if a.direct:   # the hub's direct ports: the same TLS, the same devices, no SNI — the listener names the page or Files
         addr, dweb, dfiles = a.direct.split(",")
