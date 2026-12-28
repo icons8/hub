@@ -41,6 +41,28 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In Clean the "Star on GitHub" and "Review on Product Hunt" cards under the session list are neutral now, one look for both,
   with a thin line and a soft shadow; only their signs keep a colour. Classic looks as before. Reload the page to see it
   — thanks: @kalimullin (PR #297)
+- Voice control (off by default) lets you think in the middle of a phrase. A pause no longer cuts the request in two: the words
+  after it are put to the ones before, and what was begun by the first half is dropped. A phrase that breaks off ("open the card
+  for…") waits for its end for two and a half seconds, then the plate says so and offers to do it as it is. "No" after a pause
+  calls the first half off. While you speak the plate says "Listening", and what it is busy with stands on the line below
+- With `"bus": {"gate": "owner"}`, your "Send" on a letter to another hub holds for its whole day. If the letter had not gone
+  yet and the liaison asked you thirty more cards meanwhile, the core forgot the press, refused the letter and you had to
+  approve the same text again. Now the press waits for its letter, and so does an answer you typed in the card's field. As
+  before, one "Send" sends one letter, with that text and to that hub, within a day. Takes effect after `hub restart`
+  — thanks: @eniwito (PR #296)
+- With `"marketplaces_auto_update": true` in `hub.json` (off by default) the hub now says in its chat, and in Telegram, which
+  updates of plugins it left to you: both versions, why, and where to update. The usual reason is that the new version asks for
+  new rights. Each version is named once; until now it was only in a log. Nothing to do on update
+  — thanks: @DeValar (PR #295)
+- What an executor decided by itself no longer reaches the session that raised it as "An owner's decision", with a request
+  to write it into its CLAUDE.md. `hub decided` records both kinds, and every one was passed on as yours. Now it is yours
+  only when the record names your message, your answer to a card or a spec you accepted (`m300`, `q41`, `d12`), checked by
+  the core; otherwise the session is told that the core sees no word of yours behind it. Takes effect after `hub restart`
+  — thanks: @ManyLattice (PR #294)
+
+### For sessions
+- `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they
+  accepted, within a day). Otherwise whoever raised you is told it counts as your own decision.
 
 ## 2026-12-27
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself

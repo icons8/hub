@@ -650,7 +650,7 @@ class DecisionsOfTheDirection(Case):
         self.assertEqual(self.decided("maps-a")[0]["by"], "maps-a")
         self.assertEqual(self.decided("notes"), [])
         (note,) = [m for m in self.st["messages"].values() if m["session"] == "maps" and "maps-a" in m["text"]
-                   and "An owner's decision" in m["text"]]
+                   and "counts as maps-a's own" in m["text"]]
         self.assertIn("The core puts it into the decisions of the direction's backlog itself", note["text"])
         self.assertEqual(self.decided("maps", text="  "), [])
 
