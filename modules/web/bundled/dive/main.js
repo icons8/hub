@@ -44,8 +44,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   const asks = new Map();      // phrase number → { no, text, acc — the answer so far, acts, at — lines done, facts, kinds, done }
   let chain = Promise.resolve();   // the lines of the answers, done one after another
   let note = null, shownNo = 0;    // what stands under the plate; the phrase it answers
-  let held = null;             // words for a session that wait while the person goes on speaking: { to, text, a }
-  let carry = null;            // a phrase that broke off, as the model read it: { text, no }
+  let held = null;             // words for a session that wait while the person goes on speaking: { to, text, a, said }
+  let carry = null;            // a phrase that broke off, as the model read it: { text, no, said }
   let did = [];                // what became of the model's lines: told to it with the next phrase
   let passed = null;           // the words that went last: { to, at }
   let tail = "", silent = 0, sending = 0, stoppedAt = 0, doneAt = 0, draft = null;
@@ -106,11 +106,12 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     draw();
   }
   function fact(a, line) { a.facts.push(line); if (shownNo === a.no || !note?.press) show(a); }
-  // nothing said is lost: the words stand on the plate, one press sends them to the session they were for
+  // nothing said is lost: the words stand on the plate, one press sends them to the session they were for. That press is the
+  // person's own: the words go as by the field's button, also when the core does not take them by voice
   function keep(text, to, why = "", id = newClientId()) {
     const whom = to || onScreen() || hubName();
     say({ line: [why, `\u00ab${text}\u00bb`].filter(Boolean).join(": "), stay: true,
-      ...(whom ? { press: () => { note = null; chain = chain.then(() => pass(text, whom, null, id)); draw(); }, label: t(whom === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: whom }) } : {}) });
+      ...(whom ? { press: () => { note = null; unguard(); chain = chain.then(() => pass(text, whom, null, id, null)); draw(); }, label: t(whom === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: whom }) } : {}) });
   }
 
   // --- hearing
@@ -163,7 +164,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
 
   // --- the model: a phrase with the screen of now; its answer comes a piece at a time (part), then whole (line)
   function ask(text) {
-    const a = { no: ++no, text, acc: "", acts: [], at: 0, facts: [], kinds: [], done: false, from: Date.now(), wait: quiet ? Math.max(0, Date.now() - quiet) : 0, first: 0 };
+    const a = { no: ++no, text, run: mic.run?.() || "", acc: "", acts: [], at: 0, facts: [], kinds: [], done: false, from: Date.now(), wait: quiet ? Math.max(0, Date.now() - quiet) : 0, first: 0 };
     asks.set(a.no, a);
     runner.thaw();
     draw();
@@ -212,13 +213,16 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   }
   const reason = (code) => { const key = `web.dive.why_${code}`, line = t(key); return line === key ? t("web.dive.why_network") : line; };
   // the phrase as it was said, with the piece before it when that one broke off
-  const saidOf = (a) => (carry && carry.no === a.no - 1 ? `${carry.text} ${a.text}` : a.text);
+  const cut = (a) => (carry && carry.no === a.no - 1 ? carry : null);
+  const saidOf = (a) => (cut(a) ? `${carry.text} ${a.text}` : a.text);
+  // the phrases the words of an answer come from: the server compares them with what was said (modules/voice/heard.py)
+  const from = (a) => ({ run: a.run, no: [...(cut(a)?.said.no || []), a.no] });
 
   // --- doing a line
   async function perform(a, x) {
     if (a.no <= closed) return;
     if (x.do === "pass") return passing(a, x);
-    if (x.do === "more") { carry = { text: saidOf(a), no: a.no }; return; }
+    if (x.do === "more") { carry = { text: saidOf(a), no: a.no, said: from(a) }; return; }
     if (x.do === "ok" || x.do === "none") return;
     // a list of remarks is being said: the model tells which phrase is the next of them, and whom the list is handed to
     if (x.do === "note") { const steps = planned([["note", "", a.text]], a.text); if (steps) await run(steps); else did.push("note: no remarks are being gathered"); return; }
@@ -257,20 +261,21 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     const list = gathers() && to && planned([["collect", to]], a.text);
     if (list) return run(list);
     if (!to) { did.push(`pass ${x.id}: there is no such session, the words were not sent`); return keep(text, ""); }
-    if (held && held.to === to) { held.text = `${held.text} ${text}`; held.a = a; } else { await flush(); held = { to, text, a }; }
+    if (held && held.to === to) { held.text = `${held.text} ${text}`; held.a = a; held.said.no.push(...from(a).no); } else { await flush(); held = { to, text, a, said: from(a) }; }
     // the person goes on speaking: what they say next may add to these words or take them back
     if (!talking && !pending(a.no)) await flush();
   }
   async function flush() {
     const h = held;
     held = null;
-    if (h) await pass(h.text, h.to, h.a);
+    if (h) await pass(h.text, h.to, h.a, undefined, h.said);
   }
-  async function pass(text, to, a = null, id = newClientId()) {
+  // said - the phrases they come from; null - the person has read them on the plate and pressed
+  async function pass(text, to, a, id = newClientId(), said) {
     let ok = null, why = "";
     sending += 1; draw();
     try {
-      const r = await sendMessage({ session: to, text, client_id: id, spoken: "sent" });
+      const r = await sendMessage({ session: to, text, client_id: id, ...(said ? { spoken: "sent", said } : { spoken: "draft" }) });
       ok = r.receipt === "accepted" ? true : r.receipt === "refused" ? false : null;
       why = r.error || "";
       for (let i = 0; ok === null && i < 8; i += 1) { await nap(700); const g = await receiptOf(to, id); ok = g.receipt === "accepted" ? true : g.receipt === "refused" ? false : null; }

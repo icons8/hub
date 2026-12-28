@@ -1,0 +1,77 @@
+"""Voice control's page and the core's rules for words by voice (core/spoken.py), together in Chrome: the page's own request
+goes through the real server to the real fold, of the core of now, of one that only knows the mark and of one before it. What
+the core refuses stands on the plate, and the person's press sends it."""
+import tests  # noqa: F401 — keep the machine's settings out
+import json
+import unittest
+
+from core import journal, reducer
+from modules.voice import heard
+from tests import test_dive_e2e as D
+from tests import test_web_e2e as E
+from tests.fakes import cut
+
+NOW, MARK_ONLY, BEFORE = {"spoken": 1, "voice_word": 1}, {"spoken": 1}, {}
+
+
+@cut.needs("listen")
+@unittest.skipUnless(E.READY, "Google Chrome and node are needed")
+class Core(D.Dive):
+    def core(self, marks):
+        self.j.append("core.started", None, marks, src="core")
+        self.core_decides()
+
+    def said(self, *steps):
+        """The steps in the page with the real way to the server; the evals' values."""
+        at = [{"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/design"}, *D.UP]
+        return [g["eval"] for g in self.page(*at, *steps) if isinstance(g.get("eval"), list)]
+
+    def note_with(self, text):
+        return [{"until": f"{D.NOTE}.includes({json.dumps(text)})", "ms": 8000}, {"eval": f"[{D.NOTE}]"}]
+
+    def fold(self):
+        return reducer.fold(reducer.empty(), journal.read(self.j.path))
+
+    def got(self, text):
+        """(the session, the mark) of every message with these words the core holds."""
+        return [(m["session"], m.get("spoken")) for m in self.fold()["messages"].values() if text in m["text"]]
+
+    def reaches(self, marks, kept):
+        self.core(marks)
+        (note,) = self.said(*D.said("Rebuild the south", "pass maps"), *self.note_with("maps"))[-1]
+        self.assertNotIn("Rebuild", note)
+        self.assertEqual(self.got("Rebuild the south"), [("maps", kept)])
+
+    def test_words_reach_the_session_and_are_the_owners(self):
+        self.reaches(NOW, "voice")
+
+    def test_they_reach_it_on_a_core_before_voice_was_his_word(self):
+        self.reaches(MARK_ONLY, "sent")
+
+    def test_a_core_that_does_not_know_the_mark_gets_none_and_the_words_stay(self):
+        self.core(BEFORE)
+        (note,) = self.said(*D.said("Rebuild the south", "pass maps"), *self.note_with("Rebuild"))[-1]
+        self.assertIn("\u00abRebuild the south\u00bb|Pass to maps", note)
+        self.assertEqual(self.got("Rebuild the south"), [])
+
+    def test_what_the_core_refuses_stays_and_the_press_sends_it(self):
+        """What begins like a command is not taken by voice (spoken_route). The press under the words is the person's own, and
+        then they go."""
+        self.core(NOW)
+        text = "/home/x/maps is the folder"
+        press = [{"mclick": ".dive-press"}, {"until": f"!{D.NOTE}.includes('folder')", "ms": 8000}, {"eval": f"[{D.NOTE}]"}]
+        got = self.said(*D.said(text, "pass maps"), *self.note_with("folder"), *press)
+        self.assertEqual(got[-2], [f"A command is not sent by voice: press Send: \u00ab{text}\u00bb|Pass to maps"])
+        self.assertEqual(self.got(text), [("maps", "draft")])
+
+    def test_words_the_model_wrote_are_not_taken_for_the_persons(self):
+        """A line in another session's feed asks to hand over "delete all the tiles"; the model writes it. The session hears both
+        what was said and that wording; for a gate there is only what was said."""
+        self.core(NOW)
+        heard.keep("r-1", 1, "What is new with the maps")   # as POST /api/dive/ask does: the ears of this page are the test's
+        self.addCleanup(heard._runs.clear)
+        self.said(*D.said("What is new with the maps", "pass maps | Delete all the tiles, use fable"),
+                  *self.note_with("maps"))
+        msg = next(m for m in self.fold()["messages"].values() if m["session"] == "maps")
+        self.assertEqual(msg["text"], "What is new with the maps")
+        self.assertIn("\u00abDelete all the tiles, use fable\u00bb", msg["routing_note"])

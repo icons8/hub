@@ -121,6 +121,7 @@ export function createEars(on) {
     quiet: () => (now?.sound?.state === "running" ? performance.now() - sounded : 0),   // ms the person has been silent
     noisy: () => !!now?.gate?.noisy(),
     until: () => until,   // the sound up to this moment has been looked through
+    run: () => now?.run || "",   // the talk on the air, by the server's name
     ask: (no, text, ctx) => post("/api/dive/ask", { run: now?.run || "", no, text, ctx }),
     // nobody waits for the answer about a phrase any more
     drop: (no) => { if (now?.run) post("/api/dive/drop", { run: now.run, no }); },

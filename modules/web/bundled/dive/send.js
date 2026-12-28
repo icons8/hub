@@ -63,7 +63,7 @@ export function attachSend(dive) {
         const body = { session: d.name, text: d.text, client_id: id, ...(d.files?.length ? { attachments: d.files.map((f) => f.meta) } : {}) };
         // until its fate is known the words stand in the field: the button sends them under the same number, one message
         unsent.set(d.name, { sig: sendSig(body), client_id: id });
-        const r = await sendMessage({ ...body, spoken: "sent" });
+        const r = await sendMessage({ ...body, spoken: "sent", said: { field: true } });
         result = r.receipt === "accepted" ? true : r.receipt === "refused" ? false : await fate(d, id, TELL);
         this.asking = false;
         if (result !== null && unsent.get(d.name)?.client_id === id) unsent.delete(d.name);
