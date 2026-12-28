@@ -139,3 +139,12 @@ class Joined(D.Dive):
         self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)],
                          [["listening", "Listening|The north is cut"], ["answer"], ["listening", "Listening|For whom?. Say a name or press it: billing"], ["billing"], ["listening", "Listening|I'll go on if that wasn't for me"], ["stopped"]])
 
+
+
+def load_tests(loader, _standard, _pattern):
+    """Only its own tests: the class inherits the page's, and those run in their own modules."""
+    return unittest.TestSuite(Joined(n) for n in Joined.__dict__ if n.startswith("test"))
+
+
+if __name__ == "__main__":
+    unittest.main()
