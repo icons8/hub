@@ -176,11 +176,12 @@ def no_card(st, msg):
 
 def started(st, data):
     """core.started of a core that takes words by voice for the owner's (WORD): those the state holds become his too - he said
-    them within the day a gate looks back (tools.OWNER_WORD_TTL). Its own events tell when, so a replay does the same."""
+    them within the day a gate looks back (tools.OWNER_WORD_TTL). Its own events tell when, so a replay does the same. Not one
+    with `own_words`, the mark of a later core gone back from: its text is the voice model's writing."""
     if not data.get(WORD):
         return
     for m in st["messages"].values():
-        if sent(m):
+        if sent(m) and not m.get("own_words"):
             m.update(HIS)
             if m["state"] in ("queued", "typing"):   # not read yet, or typed again: with the note and the label of now
                 m["routing_note"] = str(m.get("routing_note") or "").replace(RULE, HEARD)
