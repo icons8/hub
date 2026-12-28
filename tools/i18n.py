@@ -47,7 +47,7 @@ SCOPE = re.compile(r"^(modules/web/(static/|bundled/|[^/]+\.py$)|modules/files/|
 DYNAMIC = {f"web.{p}.manifest_{f}" for p in ("files", "flow", "usage", "tools", "components", "dive") for f in ("description", "why")}   # server.manifest_text
 # the strip of voice control: the words of a step (words.js), the page's own phrases (phrases.js), why it is off (main.js)
 DYNAMIC |= {f"web.dive.{s}_{e}" for s in ("open", "view", "back", "find", "scroll", "write", "send", "reply", "note", "collect", "close", "press", "type") for e in ("done", "not", "unknown")}   # words.js
-DYNAMIC |= {f"web.dive.say_{k}" for k in ("stop", "off", "send", "undo")} | {"web.dive.send_asking", "web.dive.reply_asking", "web.dive.send_doing", "web.dive.reply_doing"}   # phrases.js; main.js: what goes while it can be stopped
+DYNAMIC |= {f"web.dive.say_{k}" for k in ("stop", "off", "send", "undo")} | {"web.dive.send_asking", "web.dive.reply_asking"}   # phrases.js
 DYNAMIC |= {f"web.dive.{k}" for k in ("press_only", "nothing_to_send", "sent", "send_press", "send_not_line",
                                       "send_unknown_line", "to_schedule", "to_settings", "to_sessions")}   # main.js tell(), intents.js
 DYNAMIC |= {f"web.dive.why_{w}" for w in ("no_ears", "no_codex", "no_login", "no_wall", "limit", "failed", "network", "mic_denied", "mic_none", "https", "browser",

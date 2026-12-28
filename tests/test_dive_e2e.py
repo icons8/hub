@@ -264,6 +264,14 @@ class Dive(E.PageInChrome):
         # the core of this test takes no words sent by voice: the page says so, and the field is as it was
         self.assertEqual(got[-1]["eval"], [0, "check the refunds", "Send it with the button|"])
 
+    def test_while_a_send_can_be_stopped_the_plate_says_to_whom_and_what_goes(self):
+        # a sign ran on the plate, and nobody could see what was about to leave
+        self.ev("core.started", None, i18n=1, spoken=1)
+        got = self.page(*self.at("billing"), {"until": "(D.hub.snapshot().features || []).includes('message.spoken')", "ms": 5000},
+                        js("D.runner.start([D.acts.write('billing', 'roll maps out to prod')])"), {"until": "document.getElementById('msg').value !== ''", "ms": 4000}, {"sleep": 300},
+                        js("phrase('send')"), {"until": f"{SIGN} === 'stop'", "ms": 4000}, {"eval": f"[{NOTE}]"})
+        self.assertEqual(got[-1]["eval"], ["billing: roll maps out to prod|"])
+
     def test_esc_and_a_press_on_the_sign_stop_what_is_being_done(self):
         self.ev("turn.started", "design", marker=None, prompt_head="x")
         got = self.page(*self.at(), js("D.run([D.acts.open('billing'), D.acts.write('billing', 'x')])"), {"until": "document.querySelector('.dive').hasAttribute('data-aim')", "ms": 4000},

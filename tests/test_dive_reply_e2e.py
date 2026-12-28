@@ -50,7 +50,7 @@ class Reply(D.Dive):
         for stop in (js("(D.hear.speech(true), D.hear.live('no'))"), js("D.stop()"), {"mclick": ".dive-sign"}):
             with self.subTest(str(stop)):
                 got = self.says("the second one", "answer billing 2", {"sleep": 500}, {"eval": f"[{NOTE}]"}, stop, {"sleep": 2300}, {"eval": "[given.length]"})
-                self.assertEqual(got, [["Answering billing: \u201cSite\u201d|"], [0]])
+                self.assertEqual(got, [["billing: Site|"], [0]])   # to whom and what goes, in the words that go
 
     def test_a_sound_with_no_words_in_it_only_holds_the_answer(self):
         # a cough took it away for good, and it did not go on by itself
@@ -66,6 +66,21 @@ class Reply(D.Dive):
                 got = self.page(*self.begin(), js("phrase('the first')"), before, js("line('answer billing 1', '', 1)"), {"sleep": 600}, {"eval": "[given.length]"},
                                 js(text), {"until": "asked.length === 2", "ms": 3000}, js("line('answer billing 2')"), {"until": "given.length", "ms": 9000}, {"sleep": 2000}, {"eval": "[given]"})
                 self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[0], [[["billing", ["Site"], "voice"]]]])
+
+    def test_the_answer_waits_for_the_text_of_every_speech_begun_not_only_of_the_one_going_on(self):
+        # "the first" - a short pause - "no, the second", and the text of the first comes when the second has been said already:
+        # nobody was speaking then, the time to stop it ran out before the second text came, and the first one went
+        got = self.page(*self.begin(), js("(D.hear.speech(true), D.hear.live('the first'), D.hear.speech(false))"), {"sleep": 500},
+                        js("(D.hear.speech(true), D.hear.live('no, the second'), D.hear.speech(false))"), {"sleep": 100}, js("D.hear.final('the first')"),
+                        {"until": "asked.length", "ms": 3000}, js("line('answer billing 1', '', 1)"), {"sleep": 2300}, {"eval": "[given.length]"},
+                        js("D.hear.final('no, the second')"), {"until": "asked.length === 2", "ms": 3000}, js("line('answer billing 2')"), {"until": "given.length", "ms": 9000}, {"sleep": 2000}, {"eval": "[given]"})
+        self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[0], [[["billing", ["Site"], "voice"]]]])
+
+    def test_a_text_that_says_something_else_than_the_live_words_acted_on_takes_the_answer_back(self):
+        # no text came in three seconds, the live words were taken for the phrase and the answer was on its way: then the text came, another one
+        got = self.page(*self.begin(), js("(D.hear.speech(true), D.hear.live('the first'), D.hear.speech(false))"), {"until": "asked.length", "ms": 3000}, js("line('answer billing 1')"),
+                        {"until": f"{D.SIGN} === 'stop'", "ms": 6000}, js("D.hear.final('not the first')"), {"sleep": 2500}, {"eval": "[given.length, asked.length]"})
+        self.assertEqual(got[-1]["eval"], [0, 2])
 
     def test_a_card_that_took_the_place_of_the_one_they_spoke_of_gets_no_answer(self):
         # the card has no number yet and is named by its session: "the first" said to the one before went into the new one

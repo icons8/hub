@@ -23,7 +23,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   "by voice". For production, money, deleting and letters to people say what exactly: on a bare "yes, go" the session asks
   back in one line. Five things still need your press: to connect somebody else's plugin or module or give it new
   permissions, a risky tool, a deputy, a permission that stays, a secret to another hub. When voice control puts your words in
-  a wording of its own, the session gets both, and only what you said yourself counts as your yes. Works after `hub restart`
+  a wording of its own, the session gets both, and only what you said yourself counts as your yes, in an answer to a card too.
+  Works after `hub restart`
 
 ### For sessions
 - `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin

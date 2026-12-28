@@ -5,7 +5,7 @@ export const NAME = "\u0001";   // where a name goes, so that the line can show 
 
 const cap = (s) => (s.startsWith(NAME) ? s : s.charAt(0).toLocaleUpperCase() + s.slice(1));
 // a section's title, a button's or a field's caption is not a session's name: there is nothing to press
-const args = (step) => ({ name: step.name && !["view", "press", "type"].includes(step.id) ? NAME + step.name + NAME : step.name || "", text: step.text || "" });
+const args = (step) => ({ name: step.name && !["view", "press", "type"].includes(step.id) ? NAME + step.name + NAME : step.name || "", text: step.said ?? step.text ?? "" });   // said — the short of a long answer, for the line about it
 
 // a finished step, or one that did not happen, as a part of a sentence
 const fact = (t, r) => t(r.step.asking ? `web.dive.${r.id}_asking` : `web.dive.${r.id}_${r.result === DONE ? "done" : r.result === UNKNOWN ? "unknown" : "not"}`, args(r.step));

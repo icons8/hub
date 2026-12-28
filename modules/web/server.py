@@ -1337,13 +1337,9 @@ class Web:
         if path == "/api/question/dismiss":
             kind, data = "question.dismissed", {"request_id": rid}
         elif path == "/api/answer":
-            answers = body.get("answers") or {}
-            if not isinstance(answers, dict):
-                return 400, self.t("web.srv.answer_each")
-            if req:
-                questions = [q["question"] for q in req["input"].get("questions", [])]
-                if set(answers) != set(questions) or not all(str(v).strip() for v in answers.values()):
-                    return 400, self.t("web.srv.answer_each")
+            answers, bad = spokenweb.answers(self, body, req)
+            if bad:
+                return bad
             kind, data = "permission.answered", {"request_id": rid, "behavior": "allow", "answers": answers}
             # the options the owner pressed in the card, by index (cards.js send): the descriptions of those count
             # as his word (owner.chosen_notes); his own words in the card press nothing

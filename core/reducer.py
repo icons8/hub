@@ -5934,7 +5934,7 @@ def _delegated_words_answer_form(st, ev, d, actions):
         deputyroute.owner_answered(st, ev, sess, ask)   # a deputy's answer on it is no ground any more
         sess["asks"].remove(ask)
         st["owner"]["reminders"].pop(f"q:{sess['name']}:{ask['request_id']}", None)
-        msg["answers_question"] = ask["id"]
+        msg.update(answers_question=ask["id"], routing_note=None)   # the card names what the words are to (spoken.handed)
         _worded(st, msg, ask, {"": src["text"]})
         coretext.prepend(msg, coretext.join(YOUR_ANSWER_HEAD.format(id=ask["id"], question=owner.question_head(ask)),
                                             ".\n"))
@@ -5955,7 +5955,7 @@ def _relayed_answer(st, msg, word, ev, card=None):
     """The hub relayed the owner's words (word): the turn result goes to the owner where he wrote from (re ->
     modules/telegram); his words answer the card named by the hub (card, `--card qN`); if none is named, this is not an
     answer to a card but a new request (10.10: the only open card was closed by any owner words relayed to the session)."""
-    msg["re"] = word["id"]
+    msg.update({"re": word["id"], **({} if card else spoken.handed(word, msg))})
     words = str(msg["text"])   # the hub's words as written: what goes on by reference (coretext.said), not the core's
     # where the result will go is told to the session, as in a task (delegations.task_text): otherwise it sends the
     # same result to the hub (`hub send hub`), and the hub retells the owner what he already got (analysis 13.10). A
@@ -6341,7 +6341,7 @@ def _answer_ask(st, ev, data, sess):
                 **({"chose": notes} if data.get("behavior") == "allow"
                    and (notes := owner.chosen_notes(ask, data.get("picked"))) else {}),
                 **({"card_declined": True} if data.get("behavior") != "allow" else {}),
-                **({"for_delegation": ask["delegation"]} if ask.get("delegation") else {}), **spoken.marks(data))
+                **({"for_delegation": ask["delegation"]} if ask.get("delegation") else {}), **spoken.answered(data))
     if data.get("behavior") == "allow":
         _worded(st, st["messages"][f"m{ev['seq']}"], ask, answers)
     return True

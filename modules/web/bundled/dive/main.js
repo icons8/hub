@@ -42,7 +42,9 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function createDive(hub, { ears = createEars, parts = [attachSend, attachReply], changed = () => {}, swap } = {}) {   // swap — ms a press on a new answer does nothing (cloud.js); a test presses at once
   const t = hub.t, own = createPhrases(t);
-  let on = false, talking = false, worded = false, owed = false, round = 0, starts = 0, spoke = 0, quiet = 0;   // spoke — speeches that had words in them   // owed — the text of the words said last has not come yet
+  // owed — speeches whose text has not come yet (a text comes one to three seconds after its words, in their order);
+  // spoke — speeches that had words in them
+  let on = false, talking = false, worded = false, owed = 0, round = 0, starts = 0, spoke = 0, quiet = 0;
   let no = 0, closed = 0;      // phrases; those up to the last stop are closed: whatever is answered about them is not done
   const asks = new Map();      // phrase number → { no, text, acc — the answer so far, acts, at — lines done, facts, kinds, done }
   let chain = Promise.resolve();   // the lines of the answers, done one after another
@@ -80,14 +82,14 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   const pending = (after = closed) => [...asks.values()].some((a) => a.no > after && a.no > closed && !a.done);
   const busy = () => runner.busy() || sending > 0 || !!held || pending();
   // the person is speaking, or has spoken and the text has not come: what they say may add to the words that wait, or take them back
-  const speaking = () => talking || owed;
+  const speaking = () => talking || owed > 0;
 
   // --- the plate: the sign, and what the hub tells under it
   function draw() {
     if (!on) return;
     const st = runner.state(), acting = runner.busy() || sending > 0, thinking = pending(), voice = talking && worded;
-    // while a send or an answer can still be stopped, the plate says what goes and to whom
-    const going_ = runner.busy() && st.step?.send ? { line: t(`web.dive.${st.step.id}_doing`, { name: named(st.step.name), text: st.step.text || "" }), more: "", stay: true } : null;
+    // while a send or an answer can still be stopped, the plate says to whom and what goes, in the very words that go
+    const going_ = runner.busy() && st.step?.send ? { line: `${named(st.step.name)}: ${st.step.text || ""}`, more: "", stay: true } : null;
     const told_ = going_ || note || leftover();
     // the sign: it acts; it hears them (also while an earlier phrase is still with the model); it thinks; it listens
     const view = { mode: acting ? (st.step?.send ? "sending" : "acting") : thinking ? "thinking" : told_ ? "answer" : "listening",
@@ -140,7 +142,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   function speech(start) {
     clearTimeout(silent);
     if (start) {
-      talking = owed = true; worded = false; tail = ""; starts += 1;
+      talking = true; owed += 1; worded = false; tail = ""; starts += 1;
       runner.freeze();   // a send is cancelled by the first sound, not when it is understood
       for (const p of attached) p.speech?.(true);
       return draw();
@@ -182,7 +184,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   function settle() {
     if (talking) return;
     if (early) { const e = early; early = null; confirm(e, e.text); }   // the finished text has not come: the live words are the phrase
-    owed = false;
+    owed = 0;
     runner.thaw();
     if (!pending()) chain = chain.then(flush);
     draw();
@@ -195,15 +197,20 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   function final(text) {
     text = String(text || "").trim();
-    if (plain(text) && !worded) { spoke += 1; runner.words(); }   // words with no live ones before them
-    clearTimeout(silent); clearTimeout(soon); tail = ""; worded = false; owed = talking;   // said while the next words are being said already: theirs is still to come
+    // a text is of the oldest speech that has none yet: words said since then are of a later one, and theirs is still to come
+    owed = Math.max(0, owed - 1);
+    const last = owed === 0 && !talking;
+    if (plain(text) && !worded && last) spoke += 1;   // words with no live ones before them
+    if (last) { clearTimeout(silent); clearTimeout(soon); tail = ""; worded = false; } else if (!talking) { clearTimeout(silent); silent = setTimeout(settle, SILENT); }
     const e = early;
     early = null;
     if (e && plain(text) && same(e.text, text)) return confirm(e, text);
-    unask(e);
-    if (!plain(text)) { settle(); return; }
+    if (e && !last) early = e; else unask(e);   // asked by the live words of a later speech: its own text is still to come
+    if (!plain(text)) { if (last) settle(); return; }
     // its live words were taken for the phrase when no text came in time: the text that comes late is not a second phrase
     if (taken && Date.now() - taken.at < 15_000 && same(taken.text, text)) { taken = null; return; }
+    // the text says something else than the words that were acted on, or than nothing at all: what is about to leave does not
+    runner.words();
     const kind = own.exact(text);
     if (kind === "stop" && (busy() || Date.now() - stoppedAt < JUST)) { if (busy()) stop(); return draw(); }
     if (kind === "off") return turn(false);
@@ -535,7 +542,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const mine = ++round;
     if (!on) {
       const left = laid();
-      closed = no; held = null; carry = null; note = null; talking = owed = false; did = []; draft = null; early = taken = null; clearTimeout(silent); clearTimeout(soon);
+      closed = no; held = null; carry = null; note = null; talking = false; owed = 0; did = []; draft = null; early = taken = null; clearTimeout(silent); clearTimeout(soon);
       for (const a of [...asks.values()]) finish(a, "off");
       runner.stop(); runner.rest();
       for (const ok of [...waits.values()]) ok({ mode: "stopped", why: "asked", results: [] });
