@@ -206,6 +206,7 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
       try {
         names(us, eu);
         await fresh();
+        const first = log().length;
         await click();
         const port = await until("the sign-in form", async () => {
           const p = await portOf();
@@ -213,7 +214,10 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
         }, 30000);
         await cdp(`127.0.0.1:${port}`, `(() => { const f = document.querySelector('form[action="/signin"]');
           f.querySelector('input[type=password]').value = "a horse at two servers"; f.requestSubmit(); return 1; })()`);
-        await until("the hub's page", () => drawn(port), 30000);
+        await until("the hub's page", () => drawn(port), 30000).catch(async (e) => {
+          const p = await cdp(`127.0.0.1:${port}`, "[location.href, document.title, !!document.querySelector('form'), document.body.innerText.slice(0, 200)]", 3000).catch(String);
+          throw new Error(`${e.message}: ${JSON.stringify(p)}; ${log().slice(first).join(" | ")}`);
+        });
         names(eu, us);
         home();
         await sleep(1500);

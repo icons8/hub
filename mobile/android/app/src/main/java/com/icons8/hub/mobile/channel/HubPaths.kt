@@ -9,6 +9,7 @@ import javax.net.SocketFactory
 import javax.net.ssl.KeyManager
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import okhttp3.ConnectionSpec
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -228,9 +229,10 @@ class HubPaths(
     companion object {
         const val CONNECT_MS = 1500L
 
-        /** the request never left: the connection did not open (no route, refused, timed out connecting, another key) */
+        /** the request never left: the connection did not open (no route, refused, timed out connecting, another key, an
+         *  address the hub named no more by the time it opened) */
         fun unsent(e: IOException): Boolean = e !is AnswerLost && e !is HubCut && (e is ConnectException || e is NoRouteToHostException ||
-            e is SSLHandshakeException || (e is SocketTimeoutException && e.message?.contains("connect") == true) ||
+            e is SSLHandshakeException || e is SSLPeerUnverifiedException || (e is SocketTimeoutException && e.message?.contains("connect") == true) ||
             generateSequence(e as Throwable) { it.cause }.any { it is PinMismatch })
     }
 }
