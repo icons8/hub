@@ -25,7 +25,7 @@ find <words> - search the list of sessions
 scroll down | up | top | end
 pass <id> - SAID goes to that session, whole, as it was said
 pass <id> | <words> - these words of theirs go instead: the part of the phrase that is for the session, a phrase said in pieces put together, or what they said earlier and now send elsewhere. Their own words copied as they said them, never retold, shortened or put better: words that are not theirs do not go
-answer <card> <numbers> - their answer to that question card: the numbers of the options they chose (one, or several with commas when the card takes several); in words of their own - answer <card> own
+answer <card> <numbers> - their answer to that question card: the numbers of the options they chose (one, or several with commas when the card takes several); in words of their own - answer <card> own. A card of several questions takes an answer to each, in their order, with ";" between: answer q7 2 ; 1,3 ; own
 send - what stands in the message field of the session on the screen goes
 undo - take back the last thing you did; words that have not left yet stay unsent
 off - turn the microphone off

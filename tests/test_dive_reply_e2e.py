@@ -57,7 +57,21 @@ class Reply(D.Dive):
         got = self.says("north and east", "answer maps 1,3", {"until": "given.length", "ms": 8000}, {"eval": "[given]"}, name="maps")
         self.assertEqual(got, [[[["maps", ["North, East"], "voice"]]]])
         got = self.says("the third", "answer billing 3", {"sleep": 2500}, *said("and", "ok"), {"eval": f"[given.length, sees.did, {NOTE}]"})
-        self.assertEqual(got, [[0, ["the card of billing is open, the person presses the answer: the card has no such option, or takes only one"], "Only your own press can do this|"]])
+        self.assertEqual(got, [[0, ["the card of billing is open, the person presses the answer: the card has no such option, or takes only one of them"], "Only your own press can do this|"]])
+
+    def test_a_card_of_several_questions_gets_an_answer_to_each(self):
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")
+        self.ev("permission.requested", "maps", request_id="r-maps", tool="AskUserQuestion", input={"questions": [
+            {"question": "Which part?", "header": "Part", "options": [{"label": "North", "description": ""}, {"label": "South", "description": ""}]},
+            {"question": "How large?", "header": "Size", "options": [{"label": "Usual", "description": ""}, {"label": "Double", "description": ""}]},
+            {"question": "Anything else?", "header": "More", "options": [{"label": "No", "description": ""}]}]})
+        text = "the south, double, and keep the old tiles"
+        got = self.says(text, "answer maps 2 ; 2 ; own", {"until": "given.length", "ms": 8000}, {"sleep": 400}, {"eval": f"[given, {NOTE}]"},
+                        {"eval": "[sees.screen.filter((r) => r.join('').includes('question ')).length]"}, name="maps")
+        self.assertEqual(got, [[[["maps", ["South", "Double", text], "voice", [1]]], f"Answered maps: \u201cSouth; Double; {text}\u201d|"], [3]])
+        # an answer to one of the three opens the card and tells the model why nothing went
+        got = self.says("the south", "answer maps 2", {"sleep": 2500}, *said("and", "ok"), {"eval": "[given.length, sees.did]"}, name="maps")
+        self.assertEqual(got, [[0, ["the card of maps is open, the person presses the answer: the card has 3 questions: an answer to each is needed, in their order"]]])
 
     def test_a_hub_that_does_not_take_it_yet_opens_the_card_for_their_press(self):
         got = self.says("for billing take the site", "answer billing 2", {"until": "location.hash === '#/s/billing'", "ms": 6000}, {"sleep": 2500}, *said("and", "ok"),

@@ -20,11 +20,14 @@ function one(raw) {
     const [id, ...own] = arg.split("|");
     return { do: "pass", id: id.trim().split(/\s+/)[0], words: unquoted(own.join("|").trim()) };
   }
-  if (kind === "answer") {   // a question card: its options by their numbers, or the person's own words
-    const [card = "", ...how] = arg.split(/\s+/), said = how.join(" ").toLowerCase();
-    const picks = [...new Set(said.split(/[\s,]+/).filter(Boolean).map(Number))];
-    if (said === "own") return { do: "answer", card, own: true, picks: [] };
-    return { do: "answer", card, own: false, picks: picks.every((n) => Number.isInteger(n) && n > 0) ? picks : [] };   // no option named: the card is opened for their press
+  if (kind === "answer") {   // a question card: for each of its questions the options by their numbers, or the person's own words
+    const [card = "", ...how] = arg.split(/\s+/);
+    const one_ = (said) => {
+      const picks = [...new Set(said.split(/[\s,]+/).filter(Boolean).map(Number))];
+      // no option named: the card is opened for their press
+      return said === "own" ? { own: true, picks: [] } : { own: false, picks: picks.every((n) => Number.isInteger(n) && n > 0) ? picks : [] };
+    };
+    return { do: "answer", card, parts: how.join(" ").toLowerCase().split(";").map((x) => one_(x.trim())) };
   }
   if (kind === "press") {
     const state = /\s*\((on|off)\)\s*$/i.exec(arg);   // the state a switch is wanted in
