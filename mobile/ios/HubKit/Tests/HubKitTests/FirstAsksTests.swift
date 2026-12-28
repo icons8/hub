@@ -30,6 +30,24 @@ final class FirstAsksTests: XCTestCase {
         XCTAssertFalse(a.take("i18n"))
     }
 
+    func testTheHubsWordIsWaitedForAndASilentHubIsNot() {
+        let word = HubsWord(limit: 5), t0 = Date()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { word.done() }
+        word.wait()
+        let took = Date().timeIntervalSince(t0)
+        XCTAssertGreaterThan(took, 0.15)
+        XCTAssertLessThan(took, 4)
+        word.wait()   // said once, no more waiting
+
+        let silent = HubsWord(limit: 0.3), t1 = Date()
+        Thread.sleep(forTimeInterval: 0.2)
+        silent.wait()
+        let whole = Date().timeIntervalSince(t1)
+        XCTAssertGreaterThan(whole, 0.25)
+        XCTAssertLessThan(whole, 3, "counted from the asking, not from the wait")
+        silent.wait()
+    }
+
     func testStartedAnewItIsAsAtTheOpenUnlessTheHubWantsTheSignIn() {
         var a = FirstAsks()
         for _ in 0..<2 {

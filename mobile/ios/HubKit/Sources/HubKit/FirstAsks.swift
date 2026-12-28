@@ -37,3 +37,27 @@ public struct FirstAsks {
         if !hubOnly { asked = [] }
     }
 }
+
+/// The hub asked about a copy the phone gave already: whoever needs that copy once more waits for its word — new strings (another
+/// language of the hub, an update) are in the store by then — but no longer than `limit` from the asking: a silent hub holds nobody.
+public final class HubsWord {
+    private let lock = NSCondition()
+    private let end: Date
+    private var came = false
+
+    public init(limit: TimeInterval) { end = Date().addingTimeInterval(limit) }
+
+    /// The hub answered, or it is out.
+    public func done() {
+        lock.lock()
+        came = true
+        lock.broadcast()
+        lock.unlock()
+    }
+
+    public func wait() {
+        lock.lock()
+        while !came, lock.wait(until: end) {}
+        lock.unlock()
+    }
+}

@@ -84,6 +84,8 @@ final class LoopbackProxy {
     private(set) var resend: OutboxSend?
     /// Which asks of the kept files are answered from the phone.
     private var firstAsks = FirstAsks()
+    /// The hub's word on the strings given to this start of the page once, until they are given again.
+    private var stringsWord: HubsWord?
     /// The hub's stream kept on the phone for the page (spec d3626933 §2.2), and its connection to the hub — made anew
     /// after a background (suspend ends it, resume makes the next).
     let keptStream: KeptStream?
@@ -483,7 +485,10 @@ final class LoopbackProxy {
         case let .app(web):
             return try app(web: web, req, to: s)
         case let .copy(name, entry):
-            return try fromPhone(name, entry, req, port: port, to: s)
+            guard name == "i18n", let word = givenBefore() else { return try fromPhone(name, entry, req, port: port, to: s) }
+            word.wait()
+            if let now = store?.get(name, lang: lang) { return try write(now, req, port: port, to: s) }
+            return try toHub(req, port: port, kept: name, whole: true, stream: false, lang: lang, to: s, up: &up)   // the hub took it back
         case let .hub(name, whole, stream):
             return try toHub(req, port: port, kept: name, whole: whole, stream: stream, lang: lang, to: s, up: &up)
         }
@@ -563,17 +568,37 @@ final class LoopbackProxy {
 
     /// A kept copy to the WebView at once; the hub asked beside (revalidate).
     private func fromPhone(_ name: String, _ e: PageStore.Entry, _ req: HttpRequest, port: Int, to s: SocketStream) throws -> Bool {
+        let word = name == "i18n" ? HubsWord(limit: Self.copyFor) : nil
         lock.lock()
         firstAsks.given(name)
+        stringsWord = word   // (a document: a new start, its strings are not given yet)
         lock.unlock()
         let headers = upstream(req)
         let target = req.target
+        let goesOn = try write(e, req, port: port, to: s)
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            self?.revalidate(name, target: target, headers: headers, entry: e)
+            word?.done()
+        }
+        return goesOn
+    }
+
+    /// The hub's word on the strings this start was given already; nil — not given yet.
+    private func givenBefore() -> HubsWord? {
+        lock.lock()
+        defer {
+            stringsWord = nil
+            lock.unlock()
+        }
+        return stringsWord
+    }
+
+    private func write(_ e: PageStore.Entry, _ req: HttpRequest, port: Int, to s: SocketStream) throws -> Bool {
         var h = rules.withPolicy(e.headers, port: port, dest: req.header("Sec-Fetch-Dest"))
         h.append(("Content-Length", String(e.body.count)))
         h.append(("Connection", req.keepAlive ? "keep-alive" : "close"))
         try s.write(Http.head(200, "OK", h) + e.body)
         if isOpen { events?.answered() }
-        DispatchQueue.global(qos: .utility).async { [weak self] in self?.revalidate(name, target: target, headers: headers, entry: e) }
         return req.keepAlive
     }
 
@@ -900,6 +925,7 @@ final class LoopbackProxy {
         lock.lock()
         defer { lock.unlock() }
         firstAsks.anew()
+        stringsWord = nil
     }
 
     /// A file answered from the phone asked of the hub beside: unchanged (304) — kept; another (200) — kept for the next
