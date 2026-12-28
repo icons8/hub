@@ -7,7 +7,7 @@ import json
 import time
 import unittest
 
-from tests import test_web_e2e as E
+from tests import test_web, test_web_e2e as E
 from tests.test_phone_exits_e2e import APP, BOTTOM, BOX, TOP
 
 FEW, MANY = ["maps", "tiles"], ["maps", "tiles", "search-index-of-every-region", "routes", "geocoder"]
@@ -99,6 +99,69 @@ class PhoneBands(E.PageInChrome):
         self.waits(WAIT, state="failed", error="the sign-in timed out: start again")
         got = self.page_until(*self.open(), {"eval": said}, {"until": "document.getElementById('banner').classList.contains('on')"}, {"eval": look})
         self.assertEqual(got[-1]["eval"], ["0px", "1px"], got)
+
+
+    WHY = "the download stopped at 46 MB: no answer for 30 seconds"
+    URL = "https://claude.example/oauth/authorize?code=true"
+    SETUP = {   # the checklist's items over a ready hub, and what the snapshot adds
+        "failed": ({"claude": {"id": "claude", "state": "failed", "version": None, "need": "2.1.218", "job": {"state": "failed", "why": "x", "text": WHY}}}, {}),
+        "sign-in": ({"login": {"id": "login", "state": "running", "job": {"step": "login", "state": "running", "url": URL, "local_url": URL}}}, {}),
+        "command": ({"chrome": {"id": "chrome", "state": "failed", "system": "sudo apt-get install -y ./google-chrome-stable_current_amd64.deb",
+                                "job": {"state": "failed", "text": WHY}}}, {}),
+        "restart": ({}, {"update_check": {"layer": True, "result": "restarting", "ask_restart": True, "version": "1.21.0", "ts": 1}}),
+        "minimum": ({}, {"update_check": {"layer": True, "ts": 1, "min": {"below": True, "version": "1.22.0", "stops": ["claude", "bus"]}}})}
+    # the parts of the band in the order they are read: the left edge, the top and the bottom of each; how far they run past the band
+    PARTS = """((b) => { const at = (n) => { const r = n.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.bottom)]; };
+      const t = b.querySelector('.setupbar-t, .minbar-t'), f = b.querySelector('form'), a = [...b.querySelectorAll('.btn')].filter((x) => !f?.contains(x));
+      const end = Math.max(...[...b.firstChild.querySelectorAll('*')].map((x) => x.getBoundingClientRect().right));
+      return { parts: [at(t), ...(f ? [at(f.querySelector('input'))] : []), at(a[0])], wide: end - innerWidth + 16 }; })(document.querySelector('%s'))"""
+
+    def setup_says(self, items, more):
+        ready = E.PageInChrome.APP_OK
+
+        class Stub(test_web.ReadySetup):
+            app = True
+
+            def status(self, local=False, full=True, working=False):
+                return {"ready": False, "blocking": ["x"], "local": False, "items": list({**ready, **items}.values()), "auto": [], "app": True,
+                        "update": None, "waits": {}, "steps_running": False}
+        self.web._setup = Stub()
+        self.waits(WAIT)
+        self.snap.update(more)
+
+    def test_the_bands_of_the_setup_and_of_an_update_keep_one_column_too(self):
+        for look in ("core:clean", "core:classic"):
+            for name, (items, more) in self.SETUP.items():
+                with self.subTest(look=look, band=name):
+                    self.setup_says(items, more)
+                    band = ".minbar" if name == "minimum" else ".setupbar"
+                    got = self.page_until(*self.open(320, look), {"until": f"!!document.querySelector('{band}:not([hidden]) .btn')", "ms": 9000},
+                                          {"eval": self.PARTS % band}, {"eval": BOX % json.dumps(f"{band} .btn:last-child")})
+                    r, button = got[-2]["eval"], got[-1]["eval"]
+                    for above, below in zip(r["parts"], r["parts"][1:]):
+                        self.assertAlmostEqual(above[0], below[0], delta=1, msg=str(got))
+                        self.assertLessEqual(above[2], below[1], got)
+                    self.assertLessEqual(r["wide"], 1, got)
+                    self.assertGreaterEqual(min(button["w"], button["h"]), 43, got)
+
+    def test_the_strips_over_the_list_are_of_one_width(self):
+        for look in ("core:clean", "core:classic"):
+            with self.subTest(look=look):
+                self.strips(look)
+
+    def strips(self, look):
+        self.waits(WAIT)
+        self.snap.update(owner={"state": "away", "away_since": time.time() - 60, "deferred": 3}, queue_paused={"by": "maps", "why": "a build", "queued": 2, "ts": 1})
+        edges = """(() => { const c = document.getElementById('connection-side'); c.textContent = 'No connection'; c.classList.add('on');
+          return ['connection-side', 'away', 'queue-paused'].map((i) => { const r = document.getElementById(i).getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; }); })()"""
+        steps = self.open(look=look)
+        steps[4]["go"] = steps[4]["go"].replace("s/maps", "sessions")
+        got = self.page_until(*steps[:5], {"until": "!!document.querySelector('#away:not([hidden]) button')", "ms": 9000}, {"eval": edges},
+                              {"eval": BOX % json.dumps("#away button")})
+        link, away, paused = got[-2]["eval"]
+        self.assertEqual((link[:2], away[:2]), (away[:2], paused[:2]), got)
+        self.assertGreaterEqual(away[2] - link[3], 7, got)
+        self.assertGreaterEqual(got[-1]["eval"]["h"], 43, got)
 
 
 def load_tests(loader, _standard, _pattern):

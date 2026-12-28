@@ -2046,6 +2046,7 @@ html.th-clean .pal-reset:disabled { display: none; }
   html.th-clean .cu-clock { width: 36px; height: 36px; margin-bottom: -15px; }
   html.th-clean main > .head { padding: 0 16px; }
   html.th-clean main > .banner.on { padding: 8px 16px; }
+  html.th-clean.in-app main > .banner.on:not([data-conn]) { border-radius: 0; }   /* the app's card has no corners (in-app main) */
   html.th-clean main > .head .chips { display: none; }
   html.th-clean main > .head .clean-bg { max-width: 108px; }   /* on a phone the header is two lines; in the second, the chip with "Brief | Detailed", the magnifier and "More" must stay in it */
   html.th-clean main > .head { position: relative; }
@@ -2351,6 +2352,8 @@ html.th-clean .mcpwait-x .icon { width: 16px; height: 16px; }
   html.th-clean .mcpwait-said { color: var(--destructive); }
   html.th-clean .mcpwait-link { gap: 12px 8px; }
   html.th-clean .mcpwait-link input { flex: 1 1 100%; width: auto; height: 44px; background: var(--background); }
+  html.th-clean main > .top > :not([hidden]) ~ :is(.minbar, .mcpwait, .topbar):not([hidden]) { border-top: 1px solid var(--c-line); }
+  html.th-clean .minbar { border: 0; }
   /* the page's line under a band is the next band, not the first row of the card: no corners, a line between the two */
   html.th-clean main > .top:has(> :not([hidden])) ~ .banner.on:not([data-conn]) { border-radius: 0; border-top: 1px solid var(--c-line); }
 }
@@ -2402,12 +2405,14 @@ html.th-clean .setupbar-code input { flex: 0 1 260px; width: 260px; height: 32px
 html.th-clean .setupbar-code input::placeholder { color: var(--c-t2); }
 html.th-clean .setupbar-code input:focus, html.th-clean .setupbar-code input:focus-visible { background: var(--background); outline: 0;
   box-shadow: 0 0 0 1px var(--c-line-strong); }
-/* phone: 12/16, the icon in the text line, the buttons under it from the left edge */
+/* phone: 12/16, the icon in the text line, the field and the buttons under the words from the words' edge (16 icon + 12) */
 @media (max-width: 760px) {
-  html.th-clean .setupbar-row { flex-wrap: wrap; align-items: flex-start; padding: 12px 16px; gap: 8px 8px; }
+  html.th-clean .setupbar-row { padding: 12px 16px; gap: 8px 12px; }
   html.th-clean .setupbar-row::before { margin-top: var(--space-050); }
-  html.th-clean .setupbar-t { flex: 1 1 calc(100% - 24px); }
-  html.th-clean :is(.setupbar-acts, .setupbar-code) { flex: 1 1 100%; }
+  html.th-clean .setupbar-row > .setupbar-t { flex: 1 1 calc(100% - 28px); }
+  html.th-clean .setupbar-row > :is(.setupbar-acts, .setupbar-code) { flex: 1 1 100%; box-sizing: border-box; padding-inline-start: 28px; }
+  html.th-clean .setupbar-row > .setupbar-code { margin-bottom: 4px; }
+  html.th-clean .setupbar-acts { gap: var(--space-500) 8px; }   /* wrapped rows of 24 with a 44 target each */
   html.th-clean .setupbar-row .btn { min-height: calc(24px * var(--c-rel)); }
   html.th-clean .setupbar-code input { flex: 1 1 auto; height: 40px; background: var(--background); }
 }
@@ -2443,7 +2448,7 @@ html.th-clean :is(main > .banner, .connection-side)[title].on:focus-visible { ou
   html.th-clean main:has(> .banner.on[data-conn]) > .btn.jumpnew { margin-bottom: 80px; }   /* "To the latest" above the plate, not on its button */
   html.th-clean main > .banner.on[data-conn] { grid-row: 4; align-self: end; background: linear-gradient(var(--c-badge), var(--c-badge)), var(--background);
     position: relative; z-index: 5; margin: 0 16px 32px; padding: 8px 8px 8px 16px; border-radius: 12px; }
-  html.th-clean .connection-side.on { margin: 4px 0; padding: 8px 8px 8px 16px; border: 0; border-radius: 12px; background: var(--c-badge); color: var(--c-t1);
+  html.th-clean .connection-side.on { margin: 4px 12px 8px; padding: 8px 8px 8px 12px; border: 0; border-radius: 12px; background: var(--c-badge); color: var(--c-t1);
     font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); }
 }
 

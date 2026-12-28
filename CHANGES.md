@@ -98,6 +98,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   renews itself in the background; a renewal that came while the list was open closed it with nothing chosen, and one that
   came late showed the old server again. A choice the hub did not get is said right under the list. Reload the page to get it;
   in the phone app, tap "The hub was updated" if it is shown
+- The other bands of a phone are laid out the same way: "Claude Code was not installed", the sign-in to Claude or Codex, an update
+  that waits for a restart, "the hub needs an update". The words come first, the field and the buttons under them from the same
+  edge, a line between two bands. "Send" of the sign-in's code no longer runs off a narrow screen, a long command no longer
+  squeezes the text into a narrow column, and the strips over the list ("Connecting…", "Away") are of one width. Needs
+  `hub restart web`. A computer looks as before
 
 ### For sessions
 - `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they
