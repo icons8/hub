@@ -25,7 +25,7 @@ import { createPass, hubName, reader, shared } from "./pass.js";
 import { createSteady, face } from "./plate.js";
 import { createRunner } from "./plan.js";
 import { createQuick } from "./quick.js";
-import { createScreen } from "./screen.js";
+import { cardOf, createScreen } from "./screen.js";
 import { attachSend } from "./send.js";
 import { attach as remarks } from "./shots.js";
 import { createSoon } from "./soon.js";
@@ -688,7 +688,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     send: (a, got, text) => own.send(text),
     again: (a, got, text) => own.again(text),
     // an answer to a card is the person's own press so far: they are shown it
-    answer(a, got) { const c = cards().find((x) => x.id === got.card); done(c ? { steps: [acts.card(c.name, c.id)], about: c.name } : { say: "press_only" }, a.text); if (c) say({ line: t("web.dive.press_only") }); },
+    answer(a, got) {
+      const c = cards().find((x) => x.id === got.card), at = c?.name || (cardOf(got.card) ? got.card : "");
+      done(at ? { steps: [c ? acts.card(c.name, c.id) : acts.open(at)], about: at } : { say: "press_only" }, a.text);
+      if (at) say({ line: t("web.dive.press_only") }); },
     pass(a, got, text) {
       const list = (got.id !== "hub" && has(got.id) && noted(text, ["collect", got.id])) || noted(text);
       if (list) return run(list);

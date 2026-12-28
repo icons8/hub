@@ -84,8 +84,12 @@ class Screen(P.Passed):
     def test_a_question_of_another_session_stands_there_with_its_number(self):
         self.ev("turn.started", "maps", marker=None, prompt_head="x")
         self.ev("permission.requested", "maps", id="q7", tool="AskUserQuestion", input={"questions": [{"question": "Cut the south too?", "header": "South", "options": [{"label": "Yes", "description": ""}, {"label": "No", "description": ""}]}]})
-        text = self.said({"until": "D.screen.text().includes('Cut the south too?')", "ms": 5000}, {"eval": "D.screen.text()"})[-1]
-        self.assertRegex(text, r"maps \| [^\n]*\| card q\w+ \| [^\n]*Cut the south too\?")
+        see = [{"until": "D.screen.text().includes('Cut the south too?')", "ms": 5000}, {"eval": "D.screen.text()"}]
+        self.assertRegex(self.said(*see)[-1], r"maps \| [^\n]*\| card maps \| [^\n]*Cut the south too\?")   # the session still stands at it: no number yet
+        got = self.said(*see, js("D.hub.snapshot().sessions.find((s) => s.name === 'maps').pending[0].id = 'q7'"), js("dispatchEvent(new Event('hashchange'))"), {"eval": "D.screen.text()"},
+                        *P.say("Take the first one for the maps"), {"until": "asked.length", "ms": 3000}, js("line('answer q7 1')"), {"until": "location.hash === '#/s/maps'", "ms": 4000}, {"eval": "[location.hash]"})
+        self.assertIn("| card q7 |", got[-2])
+        self.assertEqual((got[-1], [e for e in self.spooled() if e["type"] == "permission.answered"]), (["#/s/maps"], []))
 
     def test_a_late_answer_to_the_words_before_does_not_come_over_the_newer_one(self):
         go = [*self.at("billing"), P.WIRE, js("location.hash = '#/schedule'"), {"sleep": 600}]
