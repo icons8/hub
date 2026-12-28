@@ -103,6 +103,29 @@ class Fate(Stand, unittest.TestCase):
         self.seq += 1
         self.assertEqual(self.of(self.ask()), {"state": "unsent"})   # a letter written after it is its own
 
+    def test_words_on_an_open_card_have_not_gone_whatever_else_went(self):
+        m = self.ask()
+        self.turn(m, self.request("Is the route service up?", "api", to=CONTACT))
+        self.ok("permission.requested", liaison.NAME, src="hook", request_id="r9", tool="AskUserQuestion", interactive=True,
+                input=base.FORM)
+        self.ok("turn.result", liaison.NAME, src="host", text="The card is up.", subtype="success", is_error=False)
+        self.turn(self.request("The road map moved", "api", to=CONTACT), self.request("The map is late", to=CONTACT))
+        self.sends("Another matter of ours", to=CONTACT)
+        self.assertEqual(self.of(m), {"state": "unsent"})
+
+    def test_the_latest_try_of_such_a_turn_tells(self):
+        m, other = self.ask(), self.request("Is the route service up?", "api", to=CONTACT)
+        self.turn(self.approved(m, other))
+        self.sends(WORDS, to=CONTACT, fate="remote")
+        self.sends(WORDS, to=CONTACT, fate="requested")
+        self.assertEqual(self.of(m), {"state": "unsent"})
+
+    def test_a_reworded_letter_that_was_refused_carried_nothing(self):
+        m, other = self.ask(), self.request("Is the route service up?", "api", to=CONTACT)
+        self.turn(self.approved(m, other))
+        self.sends("All is ready on our side", to=CONTACT, fate="remote")
+        self.assertEqual(self.of(m), {"state": "unsent"})
+
     def test_a_letter_of_such_a_turn_that_did_not_arrive(self):
         m, other = self.ask(), self.request("Is the route service up?", "api", to=CONTACT)
         self.turn(self.approved(m, other))
@@ -124,6 +147,8 @@ class Fate(Stand, unittest.TestCase):
         m = self.ask()
         self.assertEqual(self.of(m), {"state": "unsent"})
         self.ok("message.cancel", m, src="web", channel="web", owner=True)
+        self.assertEqual(self.of(m), {"state": "failed"})
+        del self.st["messages"][m]                                       # a day later the core drops the message
         self.assertEqual(self.of(m), {"state": "failed"})
 
     def test_words_straight_to_an_own_hub(self):

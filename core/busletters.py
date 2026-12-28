@@ -14,21 +14,14 @@ TIED = ("basis", "asker", "answers", "words_of", "decline")   # what says whose 
 LATE = 10   # seconds from the words to their going, from which the time of the row is not the time they went
 
 
-def _reworded(out):
-    """{contact: when the latest letter in the liaison's own words, tied to nobody's, went to it}."""
-    loose = {}
-    for o in out.values():
-        if o.get("source") == liaison.NAME and o.get("signed") and not any(o.get(k) for k in TIED):
-            loose[o["contact"]] = max(o["signed"], loose.get(o["contact"], 0))
-    return loose
-
-
 class _Tables:
     """The bus's tables as one snapshot reads them, each passed over once."""
 
     def __init__(self, st):
         bus = st.get("bus") or {}
         self.messages, self.requests, self.out = st.get("messages") or {}, bus.get("requests") or {}, bus.get("out") or {}
+        asks = ((st.get("sessions") or {}).get(liaison.NAME) or {}).get("asks") or []
+        self.cards = {a.get("id") for a in asks}   # the liaison's questions the owner has not answered
         self.heard, self.answered = {}, {}   # when each contact wrote, in order; when a thread last had its words
         for x in (bus.get("inbox") or {}).values():
             at, thread = x.get("ts") or 0, (x.get("contact"), x.get("thread"))
@@ -38,7 +31,7 @@ class _Tables:
             times.sort()
         # letters the core tied to no request: with the words of some in them (busstate._words_of), or quite reworded
         self.parts = {k: o for k, o in self.out.items() if o.get("words_of")}
-        self.loose = _reworded(self.out)
+        self.loose = self.reworded()
 
     def went(self, contact, wrote, at):
         """Words that went at `at`; None — at once. That hub's words between the letter and its going are not an answer to
@@ -69,20 +62,35 @@ class _Tables:
             return self.letter(o, req["contact"], req["ts"])
         if req.get("outcome") == "sent":
             return None
-        return self.untied(mid, req)
-
-    def untied(self, mid, req):
-        """A request with no letter of its own by the core's record."""
         mine = [o for o in self.parts.values() if mid in o["words_of"]]
+        return self.by_words(mid, req, mine) if mine else self.untied(mid, req)
+
+    def reworded(self):
+        """{contact: when the latest letter in the liaison's own words, tied to nobody's, was written}, of those that went."""
+        loose = {}
+        for o in self.out.values():
+            if o.get("source") == liaison.NAME and not any(o.get(k) for k in TIED) and self.of_out(o) == "sent":
+                loose[o["contact"]] = max(o["ts"], loose.get(o["contact"], 0))
+        return loose
+
+    def by_words(self, mid, req, mine):
+        """A request the core tied to no letter, by the letters that hold its words (mine)."""
         if bustext.went(self.parts, mid):
             return self.went(req["contact"], req["ts"], max(o.get("signed") or 0 for o in mine))
-        if req.get("outcome") == "declined" or (self.messages.get(mid) or {}).get("state") == "failed":
-            return {"state": "failed"}   # the owner may also take it out of the liaison's queue
-        if any(self.of_out(o) == "lost" for o in mine):
-            return {"state": "lost"}
+        return self.letter(max(mine, key=lambda o: o["ts"]), req["contact"], req["ts"])   # the latest try
+
+    def untied(self, mid, req):
+        """A request whose words are in no letter. None — nothing is claimed, the page shows it as before: a letter in the
+        liaison's own words went to that hub since."""
+        declined = req.get("outcome") == "declined"
+        if declined and req.get("why") != "bus_off" or self.messages.get(mid, {}).get("state") == "failed":
+            return {"state": "failed"}   # by the liaison, or the owner took it out of the queue
+        if any(q["qid"] in self.cards for q in req.get("questions") or ()):
+            return {"state": "unsent"}
         if self.loose.get(req["contact"], 0) > req["ts"]:
-            return None   # a reworded letter went to that hub since: whether it was this one is unknown, nothing is claimed
-        return {"state": "unsent"}
+            return None
+        # the bus was turned off, or nobody took it up for so long that the core has dropped the message
+        return {"state": "failed" if declined or mid not in self.messages else "unsent"}
 
 
 def view(st):
