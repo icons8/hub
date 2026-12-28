@@ -154,7 +154,7 @@ class TwoServers : AutoCloseable {
             if (m == Mode.REFUSE) c.outputStream.write("HTTP/1.1 400 Bad Request\r\nContent-Length: 11\r\n\r\nBad Request".toByteArray())
             return false
         }
-        val module = Regex("^GET /(api/)?mod/|^GET /made").containsMatchIn(what)
+        val module = Regex("^GET /(api/mod/|mod/[^/]+/view/)|^GET /made").containsMatchIn(what)
         if (module) {
             out.write((if (what == "GET /made") head.dropLast(2) + "X-Hub-Module: reports\r\n\r\n" else head).toByteArray() + body.take(1).toByteArray())
             out.flush()

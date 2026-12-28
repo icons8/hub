@@ -187,5 +187,6 @@ final class ProxyAnswerTests: XCTestCase {
         XCTAssertTrue(ProxyAnswer.isModule(target: "/api/mod/reports/file", headers: []))
         XCTAssertTrue(ProxyAnswer.isModule(target: "/mod/reports/view/", headers: []))
         XCTAssertFalse(ProxyAnswer.isModule(target: "/api/timeline?session=mod", headers: []))
+        XCTAssertFalse(ProxyAnswer.isModule(target: "/mod/todo/web/style.css", headers: []), "a file the hub gives itself")
     }
 }

@@ -70,7 +70,10 @@ class OutboxSend(
             return
         }
         if (!busy.compareAndSet(false, true)) return
-        run(Runnable { try { while (pass() && maybe) { /* one more came during the pass */ } } finally { busy.set(false) } })
+        run(Runnable {
+            try { while (pass() && maybe) { /* one more came during the pass */ } } finally { busy.set(false) }
+            if (maybe) kick()   // ... or at its very end: its own kick found the pass still on its way
+        })
     }
 
     /** One pass: -> true when everything due went and the hub took it (tests). */

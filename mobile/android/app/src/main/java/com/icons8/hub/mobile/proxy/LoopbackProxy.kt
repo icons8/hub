@@ -287,11 +287,10 @@ class LoopbackProxy(
         // the owner's words with their client_id in the header (spec d3626933 §2.4): on the disk before they go
         val kept = if (port == webPort) outbox?.admit(req.method, req.target, req.headers, req.body) else null
         if (kept == null) return toHub(to, req, port, dest, lang, out, null)
-        return inLine.after(Outbox.line(kept.target, kept.body)) {
-            if (outbox!!.behind(kept)) {   // the one before it had no answer: both go again, in their order
-                resend?.joined()
-                writeApp(AppRoutes.kept(kept), req, out)
-            } else toHub(to, req, port, dest, lang, out, kept)
+        // the one before it had no answer: both go again, in their order
+        val behind = { resend?.joined(); writeApp(AppRoutes.kept(kept), req, out) }
+        return inLine.after(Outbox.line(kept.target, kept.body), behind) {
+            if (outbox!!.behind(kept)) behind() else toHub(to, req, port, dest, lang, out, kept)
         }
     }
 

@@ -290,20 +290,9 @@ class Proxy:
         lines.append("Connection: close")
         return ("\r\n".join(lines) + "\r\n\r\n").encode("latin-1", "replace")
 
-    def answer(self, h, m, kind, code, headers, rest, deadline):
-        """The module's headers to the client (without service ones) and the body in chunks until the end, the deadline
-        or either side leaving."""
-        size = None
-        for k, v in headers:
-            if k.lower() == "content-length" and number(v) and size is None:
-                size = int(v.strip())
-        if any(k.lower() == "transfer-encoding" for k, _ in headers):
-            size = None
-        h.relayed = True   # the module's own answer, not the page's refusal (modules/web/refusallog.py)
-        try:
-            h.send_response(code)
-        finally:
-            h.relayed = False
+    @staticmethod
+    def answer_head(h, kind, headers, size):
+        """The module's headers to the client, without the service ones and those that are the hub's own to say."""
         for k, v in headers:
             low = k.lower()
             if low in HOP - {"transfer-encoding"} or low in ANSWER_DROPPED:
@@ -320,6 +309,22 @@ class Proxy:
             h.send_header("Content-Security-Policy", VIEW_CSP)
             h.send_header("X-Content-Type-Options", "nosniff")
         h.end_headers()
+
+    def answer(self, h, m, kind, code, headers, rest, deadline):
+        """The module's headers to the client (without service ones) and the body in chunks until the end, the deadline
+        or either side leaving."""
+        size = None
+        for k, v in headers:
+            if k.lower() == "content-length" and number(v) and size is None:
+                size = int(v.strip())
+        if any(k.lower() == "transfer-encoding" for k, _ in headers):
+            size = None
+        h.relayed = True   # the module's own answer, not the page's refusal (modules/web/refusallog.py)
+        try:
+            h.send_response(code)
+        finally:
+            h.relayed = False
+        self.answer_head(h, kind, headers, size)
         left = size
         client, watch = h.connection, True
         # asked again while the answer streams: a remote token expires, the page key is turned on or changed

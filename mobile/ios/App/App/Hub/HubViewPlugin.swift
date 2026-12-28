@@ -401,12 +401,12 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         e.looking = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let got = try? client.hello()
-            _ = self?.heard(e.id, client, got)
+            let answered = self?.heard(e.id, client, got) != nil   // (a 502 of something in front of a hub that is out is none)
             if let got { Pushes.count(e.id, got) }
             DispatchQueue.main.async {
                 e.looking = false
                 if e.lookAgain { e.lookAgain = false; self?.look(e); return }
-                guard got == nil, let wait = waits.first else { return }
+                guard !answered, let wait = waits.first else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self, weak e] in
                     guard let self, let e, self.shown === e, !e.looking else { return }
                     self.look(e, waits: Array(waits.dropFirst()))

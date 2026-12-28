@@ -45,16 +45,4 @@ class HelloTest {
         val ok = answer(200, """{"v":1,"name":"h","version":"1.9","mobile_min":"0.2"}""")
         assertTrue(ok is Hello.Answer.Ok && ok.name == "h" && ok.updateApp)
     }
-
-    @org.junit.Test fun aHubShownAgainIsAskedUntilItAnswers() {
-        fun run(answers: List<Boolean>, still: () -> Boolean = { true }): Pair<Boolean, List<Long>> {
-            val left = answers.toMutableList()
-            val slept = ArrayList<Long>()
-            return Hello.again(longArrayOf(1, 3, 8), still, { slept.add(it) }) { left.removeAt(0) } to slept
-        }
-        assertEquals(true to emptyList<Long>(), run(listOf(true)))
-        assertEquals("the network came a moment later", true to listOf(1L, 3L), run(listOf(false, false, true)))
-        assertEquals(false to listOf(1L, 3L, 8L), run(listOf(false, false, false, false)))
-        assertEquals("the hub left the screen", false to listOf(1L), run(listOf(false), { false }))
-    }
 }

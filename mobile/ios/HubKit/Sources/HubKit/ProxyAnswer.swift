@@ -8,7 +8,8 @@ import Foundation
 public enum ProxyAnswer {
     /// The hub's mark of a module's answer (modules/web/modproxy.py); a hub before it — by the module's own paths.
     public static func isModule(target: String, headers: [Header]) -> Bool {
-        headers.contains { $0.name.lowercased() == "x-hub-module" } || target.hasPrefix("/mod/") || target.hasPrefix("/api/mod/")
+        headers.contains { $0.name.lowercased() == "x-hub-module" }
+            || target.range(of: "^/(api/mod/|mod/[^/?]+/view([/?]|$))", options: .regularExpression) != nil   // (web/: the hub's files)
     }
 
     /// A plugin's file the WebView has and only checks with the hub (its styles stand before the page's first line of code): its

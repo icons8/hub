@@ -58,7 +58,7 @@ class HubViewPlugin : Plugin() {
          *  own requests may all meet it */
         val told = java.util.concurrent.atomic.AtomicBoolean()
         /** a hello of a hub shown again is under way (hearAgain) */
-        val hearing = java.util.concurrent.atomic.AtomicBoolean()
+        val hearing = com.icons8.hub.mobile.channel.HelloAgain()
     }
 
     /** A window's refusal to the shell, once per window. */
@@ -255,9 +255,17 @@ class HubViewPlugin : Plugin() {
         net ?: LocalNet(context, switched = { for (p in ways) p.switched() }) { startOver() }.also { net = it; if (!over) it.start() }   // a new network
     }
 
+    @Volatile private var front = true
+
+    override fun handleOnPause() {
+        super.handleOnPause()
+        front = false
+    }
+
     /** back from the background: the network may be another one (the phone left home or came back) */
     override fun handleOnResume() {
         super.handleOnResume()
+        front = true
         if (ways.isNotEmpty()) startOver()
         shown?.let { hearAgain(it) }
     }
@@ -265,15 +273,15 @@ class HubViewPlugin : Plugin() {
     /**
      * A hub shown again as it was (its window lived on, the app came back): its hello beside the page, for which of its
      * servers it wants the phone to go by now (hub spec d4690251 §2) and its direct port. The page is not touched, a
-     * failure says nothing: the page's own requests do. Not answered, it is asked again a few times (Hello.again).
+     * failure says nothing: the page's own requests do. Not answered, it is asked again a few times (HelloAgain).
      */
     private fun hearAgain(e: Live) {
         val p = e.paths ?: return
         // one at a time: the open's own hello, still on its way, says the same
-        if (!e.ready || e.asking.get() != null || !e.hearing.compareAndSet(false, true)) return
+        if (!e.ready || e.asking.get() != null || !e.hearing.shown()) return
         kotlin.concurrent.thread(name = "hub-hello") {
             try {
-                Hello.again(Hello.AGAIN, { shown === e && live[e.id] === e }) {
+                e.hearing.run({ front && shown === e && live[e.id] === e }) {
                     try {
                         when (val hello = Hello.ask({ p.execute(false, it) }, p.webBase, appVersion())) {
                             is Hello.Answer.Ok -> heard(e, p, hello)
@@ -287,8 +295,6 @@ class HubViewPlugin : Plugin() {
                 }
             } catch (ex: Exception) {
                 // closed meanwhile: the next time it is shown
-            } finally {
-                e.hearing.set(false)
             }
         }
     }

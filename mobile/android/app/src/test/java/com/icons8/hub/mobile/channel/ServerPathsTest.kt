@@ -382,6 +382,14 @@ class ServerPathsTest {
     }
 
     @Test
+    fun `a file of a module's plugin is the hub's own answer`() {
+        hub.set(e1, Mode.STALL)
+        val p = moved()
+        val (_, ms) = took { assertThrows(IOException::class.java) { p.get("/mod/todo/web/big") } }
+        assertTrue("$ms", ms < 3000)
+    }
+
+    @Test
     fun `the first server lost the answer, the second one takes the read and is silent - it ends`() {
         for (m in listOf(Mode.MUTE, Mode.HANG)) {
             hub.set(e1, Mode.LOSE)

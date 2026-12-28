@@ -589,11 +589,20 @@ final class LoopbackProxy {
                let goesOn = try soon(req, port: port, to: s) { return goesOn }
             return try toHub(req, port: port, kept: kept, whole: whole, stream: stream, lang: lang, to: s, up: &up, entry: nil)
         }
-        return try inLine.after(Outbox.line(entry.target, entry.body)) {
-            if outbox!.behind(entry) {   // the one before it had no answer: both go again, in their order
-                resend?.joined()
-                return try writeApp(AppRoutes.kept(entry), req, to: s)
+        lock.lock()
+        let began = suspends
+        lock.unlock()
+        // the one before it had no answer: both go again, in their order
+        let behind = { [self] () throws -> Bool in
+            resend?.joined()
+            return try writeApp(AppRoutes.kept(entry), req, to: s)
+        }
+        return try inLine.after(Outbox.line(entry.target, entry.body), late: behind) {
+            if gone(since: began) {   // the app left meanwhile: nothing is asked of the hub now, the way back sends it
+                resend?.noted()
+                return false
             }
+            if outbox!.behind(entry) { return try behind() }
             return try toHub(req, port: port, kept: kept, whole: whole, stream: stream, lang: lang, to: s, up: &up, entry: entry)
         }
     }
@@ -607,32 +616,37 @@ final class LoopbackProxy {
     /// answer (a sign-in, a phone no longer known) — nil: the request goes as any.
     private func soon(_ req: HttpRequest, port: Int, to s: SocketStream) throws -> Bool? {
         let headers = upstream(req)
-        let lock = NSCondition()
-        var got: Result<(HttpResponseHead, Data), Error>?
+        let wait = NSCondition()
+        var got: HubClient.Begun?
+        var ended = false, late = false
         Thread.detachNewThread { [client] in
-            let r = Result { try client.get(req.target, headers: headers, limit: 8 << 20) }
-            lock.lock()
-            got = r
-            lock.broadcast()
-            lock.unlock()
+            let b = try? client.begin("GET", req.target, headers: headers)
+            wait.lock()
+            ended = true
+            if !late { got = b }
+            let mine = late ? b : nil
+            wait.broadcast()
+            wait.unlock()
+            mine.map { client.end($0, whole: false) }   // nobody waits for it any more
         }
-        lock.lock()
+        wait.lock()
         let end = Date().addingTimeInterval(Self.copyFor)
-        while got == nil, lock.wait(until: end) {}
-        let answer = try? got?.get()
-        lock.unlock()
-        if let answer, ![200, 304].contains(answer.0.status) { return nil }
+        while !ended, wait.wait(until: end) {}
+        late = !ended
+        let answer = got
+        wait.unlock()
         let connection: Header = ("Connection", req.keepAlive ? "keep-alive" : "close")
-        guard let (head, body) = answer, head.status == 200 else {
+        guard let answer else {
             try s.write(Http.head(304, "Not Modified", [("ETag", req.header("If-None-Match") ?? ""), ("Cache-Control", "no-cache"), connection]))
             return req.keepAlive
         }
-        var h = rules.withPolicy(rules.downstreamHeaders(head.headers), port: port, dest: req.header("Sec-Fetch-Dest"))
-        h.append(("Content-Length", String(body.count)))
-        h.append(connection)
-        try s.write(Http.head(200, head.reason, h) + body)
-        if isOpen { events?.answered() }
-        return req.keepAlive
+        var whole = false
+        defer { client.end(answer, whole: whole) }
+        guard [200, 304].contains(answer.head.status) else { return nil }
+        // only the head was waited for: a big new file comes as it comes
+        let body = try BodyReader(answer.reader, head: answer.head, method: "GET")
+        let h = rules.withPolicy(rules.downstreamHeaders(answer.head.headers), port: port, dest: req.header("Sec-Fetch-Dest")) + [connection]
+        return try pass(answer.head, body, h, to: s, req: req, keep: &whole)
     }
 
     private func toHub(_ req: HttpRequest, port: Int, kept: String?, whole: Bool, stream: Bool, lang: String,

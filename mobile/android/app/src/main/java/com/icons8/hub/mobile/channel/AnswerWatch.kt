@@ -173,6 +173,6 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
     companion object {
         /** the hub's mark of a module's answer (modules/web/modproxy.py) */
         const val QUIET = "X-Hub-Module"
-        private val MODULE = Regex("^/(api/)?mod/")
+        private val MODULE = Regex("^/(api/mod/|mod/[^/]+/view(/|$))")   // (not /mod/<name>/web/: files the hub gives itself)
     }
 }

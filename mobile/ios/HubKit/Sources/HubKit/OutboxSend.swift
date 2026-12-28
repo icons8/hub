@@ -59,6 +59,13 @@ public final class OutboxSend {
     /// One more waits, behind an earlier one (Outbox.behind): it goes with it, by the pause that one has.
     public func joined() { again() }
 
+    /// The same with the app on its way to the background: it only waits, the way back (kick) sends it.
+    public func noted() {
+        lock.lock()
+        maybe = true
+        lock.unlock()
+    }
+
     /// The hub took a request of the page's (2xx, 4xx): it is there — the pause after the failures in a row starts over,
     /// and what may wait goes now.
     public func heard() {
@@ -99,13 +106,12 @@ public final class OutboxSend {
         if plan { after(wait) { [self] in lock.lock(); planned = false; lock.unlock(); kick() } }
         guard go else { return done() }
         run { [self] in
-            while pass() {
+            while true {
+                let whole = pass()
                 lock.lock()
-                let more = maybe && !stopped   // one more came during the pass
-                lock.unlock()
-                if !more { break }
+                if whole && maybe && !stopped { lock.unlock(); continue }   // one more came during the pass
+                break   // (the lock is held: none comes between this look and the end below)
             }
-            lock.lock()
             busy = false
             let all = ends
             ends = []
