@@ -97,12 +97,11 @@ SPECS = "specs"   # the root of executors' specs (core/specmode.DIR): <state>/sp
 # frame-ancestors 'self'). sandbox without allow-same-origin: the document has an opaque origin, its
 # scripts read neither the "Files" API (POST requires X-Hub, and the server does not approve CORS), nor localStorage, nor the module's cookie
 RENDER_CSP = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms; frame-ancestors 'self'"
-# report links open in a new tab, not inside the "Files" window (08.10); anchors #... and javascript: stay in place. The tab has no
-# sandbox: a foreign site works as usual, and /render in it again comes under its own CSP sandbox; noopener so that an
-# opened site cannot replace the report in the "Files" window via window.opener
-RENDER_LINKS = (b'\n<script id="files-links">addEventListener("click", (e) => { const a = e.target.closest && '
-                b'e.target.closest("a[href]"); const h = a && a.getAttribute("href"); if (h && !/^(#|javascript:)/i.test(h)) '
-                b'{ a.target = "_blank"; a.rel = "noopener"; } }, true);</script>\n')
+# report links open in a new tab, not inside the "Files" window (08.10), file:///... ones in "Files" (static/render-links.js).
+# The tab has no sandbox: a foreign site works as usual, and /render in it again comes under its own CSP sandbox; noopener
+# so that an opened site cannot replace the report in the "Files" window via window.opener
+with open(os.path.join(STATIC, "render-links.js"), "rb") as _js:
+    RENDER_LINKS = b'\n<script id="files-links">\n' + _js.read() + b'</script>\n'
 MAX_RENDER = 64 * 1024 * 1024  # an html report is read into memory (a script is appended to it); everything else in chunks
 CHUNK = 256 * 1024  # a file is served in chunks: a gigabyte video is not read into memory whole
 # types missing from Python 3.12 mimetypes (or different there): iPhone photos, phone videos, markdown

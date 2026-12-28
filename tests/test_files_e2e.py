@@ -417,6 +417,29 @@ class FilesInChrome(unittest.TestCase):
         self.assertTrue(came.wait(CDP_WAIT), "the link opened no tab")
         self.assertEqual(origins, [address])
 
+    def test_a_file_link_of_a_report_opens_the_file_in_files(self):
+        """A browser does not follow a file: link from an http page: a click in the report did nothing."""
+        import http.server
+        import pathlib
+        from unittest import mock
+        picture = os.path.join(self.root, "img", "φωτό my pic!.png")
+        png(picture)
+        with open(os.path.join(self.root, "docs", "files.html"), "w", encoding="utf-8") as f:
+            f.write(f'<a href="{pathlib.Path(picture).as_uri()}" style="position: fixed; inset: 0">picture</a>')
+        seen, shown = [], threading.Event()
+        real = http.server.BaseHTTPRequestHandler.send_response
+
+        def answered(handler, code, message=None):
+            seen.append((handler.path, code))
+            if handler.path.startswith("/raw?root=demo&path=img%2F") and code == 200:
+                shown.set()
+            return real(handler, code, message)
+        with mock.patch.object(http.server.BaseHTTPRequestHandler, "send_response", answered):
+            self.page({"go": self.url("docs/files.html")}, {"until": "!!document.querySelector('#view iframe')", "ms": 8000},
+                      {"sleep": 500}, {"drag": "#view iframe", "to": "#view iframe"})
+            self.assertTrue(shown.wait(CDP_WAIT), seen)
+        self.assertIn(302, [code for path, code in seen if path.startswith("/open?path=")], seen)
+
     def test_table_with_a_long_unbroken_string_still_fits_its_columns(self):
         """A long string without spaces in a cell wraps instead of inflating the column: the second column does not run off the edge."""
         with open(os.path.join(self.root, "docs", "hosts.md"), "w") as f:

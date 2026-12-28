@@ -14,13 +14,14 @@ import threading
 import time
 import unittest
 from unittest import mock
-from urllib.parse import quote, unquote
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import platforms
 from core import journal
 from modules.files import paths
 from modules.files import server as files_server
 from modules.files.server import Files
+from modules.testchrome import chrome as testchrome
 from tests import winsafe
 
 
@@ -1848,6 +1849,47 @@ class FilesTest(unittest.TestCase):
         with open(os.path.join(self.proj, "docs", "style.css"), "w") as f:
             f.write("a{}")
         self.assertNotIn(b"files-links", self.raw("GET", "/render/proj/docs/style.css")[2])  # css is left alone
+
+    @unittest.skipUnless(testchrome.node()[0], testchrome.node()[1])
+    def test_render_links_to_files_of_the_machine_go_to_open(self):
+        """A browser opens no file: link from an http page. The appended script sends such a link to /open of the same
+        server, on a click and on the middle button; a network address stays as it is."""
+        with open(os.path.join(self.proj, "docs", "links.html"), "w") as f:
+            f.write("<p>x</p>")
+        script = self.raw("GET", "/render/proj/docs/links.html")[2].decode()
+        script = script.split('<script id="files-links">', 1)[1].rsplit("</script>", 1)[0]
+        greek = quote("αναφορά")
+        opened = {"file:///D:/work/a%20b/c!!.html": "D:/work/a b/c!!.html",
+                  # portable: the address is the test's input, not a path of this machine
+                  f"file:///D:/{greek}/x.png": "D:/αναφορά/x.png",
+                  "FILE:///d:/work/dir": "d:/work/dir",
+                  "file:///D:/a%23b%26c%25d+e.md?v=1#part": "D:/a#b&c%d+e.md",
+                  "file:///D:/100% done/%zz%41.md": "D:/100% done/%zzA.md",   # a broken sequence stays as written
+                  "file:///Users/me/a.html": "/Users/me/a.html",
+                  "  file:///D:/pad.md ": "D:/pad.md"}
+        kept = ["file://host/share/a", "file:////host/share/a", "file:///%2Fhost/share", "file:///%5C%5Chost%5Cshare",
+                "file:///\\\\host\\share", "file:///\n/host/share", "file:///%3F%3F/UNC/host/share", "file:///",
+                "#part", "javascript:void(0)", "https://example.com/?u=file:///D:/a", "docs/a.html"]
+        probe = ("const on = {}; globalThis.addEventListener = (type, f) => { on[type] = f; };\n"
+                 "globalThis.location = { href: 'http://127.0.0.1:9/render/proj/docs/links.html' };\n" + script +
+                 "const click = (type, h) => { let href = h; const a = { getAttribute: () => href,"
+                 " setAttribute: (_, v) => { href = v; } }; on[type]({ target: { closest: () => a } });"
+                 " return [href, a.target || '', a.rel || '']; };\n"
+                 f"const hrefs = {json.dumps([*opened, *kept])};\n"
+                 "process.stdout.write(JSON.stringify(['click', 'auxclick'].map((t) => hrefs.map((h) => click(t, h)))));")
+        r = subprocess.run([testchrome.node()[0], "-"], input=probe, capture_output=True, encoding="utf-8", timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        click, middle = json.loads(r.stdout)
+        self.assertEqual(click, middle)
+        for h, (href, target, rel) in zip([*opened, *kept], click):
+            with self.subTest(h):
+                if h in opened:
+                    url = urlparse(href)
+                    self.assertEqual((url.netloc, url.path, parse_qs(url.query)["path"]),
+                                     ("127.0.0.1:9", "/open", [opened[h]]))
+                    self.assertEqual((target, rel), ("_blank", "noopener"))
+                else:
+                    self.assertEqual(href, h)
 
     def test_render_nothing_outside_projects(self):
         for path in ("/render/proj/../secret.txt", "/render/proj/docs/..%2F..%2Fsecret.txt", "/render/proj/leak.txt",
