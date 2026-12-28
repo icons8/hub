@@ -254,4 +254,5 @@ class Dive(E.PageInChrome):
                 for width in (390, 1400):
                     for name, steps in states:
                         self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}, *self.at("billing"), *steps, {"sleep": 500},
-                                  {"shot": os.path.join(SHOTS, f"dive-{name}-{theme}-{look}-{width}.png"), "theme": look, "width": width, "height": 700})
+                                  {"shot": os.path.join(SHOTS, f"dive-{name}-{theme}-{look}-{width}.png"), "theme": look, "width": width, "height": 700},
+                                  js("asked.length && line('ok')"))   # a phrase still with the model would lie down in the field when the page leaves
