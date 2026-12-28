@@ -163,6 +163,16 @@ class Screen(P.Passed):
         for key in (word, aws[:12], token[:14]):
             self.assertNotIn(key, said)
 
+    def test_send_works_at_the_bare_address_where_the_feed_stands(self):
+        got = self.page(*self.at("billing"), P.WIRE, self.HUB, js("location.hash = '#/'"), {"sleep": 900}, js("D.runner.start([D.acts.write(D.whose(), 'send me the table')])"), {"sleep": 1500}, js("phrase('Send it')"), {"until": "sent.length", "ms": 6000},
+                        {"eval": "[sent.length, sent[0]?.[1], document.querySelector('#main form.composer textarea')?.value]"})
+        self.assertEqual(got[-1]["eval"], [1, "send me the table", ""])
+
+    def test_words_confirmed_by_send_are_not_held_back_by_a_late_answer(self):
+        got = self.said(*P.say("Mum, make the tiles smaller", ""), {"until": f"{MODE} === 'sending'", "ms": 3000}, *P.say("Send it", ""), js("D.hear.final('Mum, make the tiles smaller.')"), {"sleep": 50}, js("D.hear.final('Send it.')"), js("D.hear.line({ no: asked[0][0], text: '-' })"),
+                        {"until": "sent.length", "ms": 8000}, {"sleep": 700}, SENT)
+        self.assertEqual(got[-1], [["billing", "Mum, make the tiles smaller.", "sent"]])
+
     # what the review of the release found: each of these lost words or sent them where nobody had meant
     def test_a_draft_goes_only_when_the_words_ask_for_it(self):
         got = self.said(js("D.acts.write('billing', 'half a draft, not ready').run()"), {"sleep": 1500}, *P.say("The report looks good to me now", after=300), {"until": f"{MODE} === 'sending'", "ms": 2000}, js("line('send')"),

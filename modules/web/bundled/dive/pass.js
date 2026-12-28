@@ -91,7 +91,7 @@ export function createPass(dive) {
     if (a.off) return;
     if (!a.final) return keep(a, t("web.dive.half_heard"));
     // the model reads them meanwhile: talk nearby and what the screen answers go nowhere (main.js judged)
-    while (!a.off && !a.byHand && a.judge && Date.now() < a.judge) await nap(30);
+    while (!a.off && !a.byHand && !a.sure && a.judge && Date.now() < a.judge) await nap(30);
     for (const end = performance.now() + SPEECH; !a.off && dive.speaking() && performance.now() < end;) await nap(40);
     // a "wait" said just now must have been heard before the words go
     const now = performance.now();
@@ -196,7 +196,7 @@ export function createPass(dive) {
       return all.length > 0;
     },
     // "send", said while they wait: the time to stop them is over
-    hurry() { const all = waiting(); for (const a of all) a.rung = true; return all.length > 0; },
+    hurry() { const all = waiting(); for (const a of all) a.rung = a.sure = true; return all.length > 0; },
     // words that did not go anywhere: "send" sends them
     unsent: () => lost.some((x) => Date.now() - x.at < KEPT),
     // the words that session was given last, while it has said nothing since: "send" is about them

@@ -17,8 +17,8 @@ const BUTTONS = 24, TALK = 6, LINE = 170;  // captions; phrases kept; a session'
 const EVERY = 400;                         // ms between two looks at a page that goes on changing
 const SECRET = '.sec-dlg, [data-secret], input[type="password"]';
 
-// the session whose feed is on the screen; the hub's own stands at the page's bare address
-const shown = () => (/^#\/s\//.test(location.hash) || ["", "#", "#/"].includes(location.hash) ? S.cur?.name || "" : "");
+// the session whose feed is on the screen; the hub's own stands at the page's bare address, where a phone has the list instead
+export const shown = () => (/^#\/s\//.test(location.hash) || (["", "#", "#/"].includes(location.hash) && [...document.querySelectorAll("#main form.composer")].some(seen)) ? S.cur?.name || "" : "");
 const raw = (text, most) => [String(text ?? "").slice(0, most * 3 + PAST), most];
 const live = () => (S.snap?.sessions || []).filter((s) => !["closed", "failed", "removed"].includes(s.state));
 const seen = (n) => n.getClientRects().length > 0;

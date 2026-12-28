@@ -26,7 +26,7 @@ import { createPass, hubName, reader, shared } from "./pass.js";
 import { createSteady, face } from "./plate.js";
 import { createRunner } from "./plan.js";
 import { createQuick } from "./quick.js";
-import { cardOf, createScreen } from "./screen.js";
+import { cardOf, createScreen, shown as onScreen } from "./screen.js";
 import { attachSend } from "./send.js";
 import { attach as remarks } from "./shots.js";
 import { createSoon } from "./soon.js";
@@ -592,7 +592,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
 
   // --- the words said to a session go to it as they are (pass.js)
   // the session on the screen; "" — another page of the hub. And the one that was there when the person began to speak
-  const seenNow = () => (/^#\/s\//.test(location.hash) && S.cur?.name && here() === S.cur.name ? S.cur.name : "");
+  const seenNow = () => { const name = onScreen(); return name && here() === name ? name : ""; };
   const opened = () => (direct ? seenNow() : "");
   const place = () => (direct ? spokenAt ?? opened() : "");
   // what "it" is: with a session open, only what the plate has just told of
@@ -735,7 +735,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   function judged(a) {
     const { got, pass } = a, holds = (TELLS.has(got.do) && quick.question(pass.text || a.text)) || ["none", "send", "again", "answer", "moved"].includes(got.do);
     a.pass = null; pass.judge = null;
-    if (!holds || pass.byHand || !passing.alive(pass)) return void asked.delete(a.no);   // by hand: the person has said whose they are
+    if (!holds || pass.byHand || pass.sure || !passing.alive(pass)) return void asked.delete(a.no);   // by hand, or by a "send it" said since: the person has said whose they are
     if (pass.entry) { a.ahead = false; a.entry = pass.entry; pass.entry = null; }
     passing.cancel(pass); a.pass = pass;
     if (!a.ahead || TELLS.has(got.do) || got.do === "none") settle(a);
@@ -972,7 +972,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   const dive = { t, hub, acts, tell, redraw: draw, beginnings: () => starts, heardUntil: () => mic.until?.() ?? performance.now(), fieldFree, runner, cloud, say, ask, run, stop, undo, turn, pick, seen, named, words, get on() { return on; }, get draft() { return draft; },
     // sessions whose name is in the words, by the list's own names
     names: (text) => { const p = ` ${plain(text)} `; return (S.snap?.sessions || []).map((s) => s.name).filter((n) => p.includes(` ${plain(n)} `)); },
-    hear: { speech, live, final, line: (e) => verdict(e) }, screen };   // what the ears call: a test speaks through it
+    hear: { speech, live, final, line: (e) => verdict(e) }, screen, whose: seenNow };   // what the ears call: a test speaks through it
   const attached = [];
   // what pass.js asks of the page; whom — the address alone (the probes)
   Object.assign(dive, { same, speaking: () => talking, noisy: () => !!mic.noisy?.(), whom: (text) => (words.stops(text) && !longer(text) ? "" : kindOf(text) ? "" : goesTo(text)),
