@@ -168,14 +168,14 @@ class Word(test_spoken.Fold):
             self.ev("turn.stopped", "notes")
 
     def test_hub_show_says_it(self):
-        for how, mark in (("sent", "someone nearby could have said it"), ("draft", None), (None, None)):
+        for how, mark in (("sent", "by voice"), ("draft", None), (None, None)):
             self.send("notes", how=how)
             ((_, row),) = views._items(self.st, self.events[-1])
             line = views._item_text(row)
             self.assertIn("add the night map", line)
-            self.assertEqual("nearby" in line, bool(mark), how)
+            self.assertEqual("by voice" in line, bool(mark), how)
             with mock.patch.object(views.journal, "event_at", return_value=self.events[-1]):
-                self.assertEqual("nearby" in views.entry("/x", row["id"])[0], bool(mark), how)
+                self.assertEqual("by voice" in views.entry("/x", row["id"])[0], bool(mark), how)
 
     def test_a_repeat_after_the_session_is_gone_is_still_the_same_message(self):
         self.assertIsNone(self.send("api-x", client_id="v-1")[0])

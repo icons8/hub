@@ -11,6 +11,9 @@ while that still holds (core/tools.shown_now).
   says how each went.
 - POST /api/tools/suggest {session, tool, action: dismiss} — "Not needed" on the hub's advice."""
 
+from core import spoken
+from modules.web import spokenweb
+
 FP_MAX = 32
 
 
@@ -26,7 +29,12 @@ def _shown(item):
 
 def act(web, path, body, name, sessions, snap):
     """(code, answer) of one of the tool actions, or None for another path."""
-    f = ROUTES.get(path)
+    f, no = ROUTES.get(path), spokenweb.refused(web, body)
+    if no:
+        return no
+    risky = path == "/api/tools" or ((snap.get("catalog") or {}).get(str(body.get("tool"))) or {}).get("risk")   # a card is up only for a risky one
+    if (path == "/api/tools/grant" or body.get("action") == "approve") and spoken.by_hand(body, risky and "tool"):
+        return 409, {"error": web.said(spoken.HAND), "code": spoken.CODE}
     return f(web, body, name, sessions, snap) if f else None
 
 

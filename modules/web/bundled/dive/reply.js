@@ -30,8 +30,10 @@ export function attachReply(dive) {
     }
     return null;
   }
-  function step(card, answer) {
-    const at = dive.beginnings(), body = { session: card.name, request_id: card.rid, answers: { [card.asks[0].question]: answer }, spoken: "voice", client_id: newClientId() };
+  // said — the phrases an answer in the person's own words is made of: the server compares them with what was said
+  // (modules/voice/heard.py); an option is the card's own text
+  function step(card, answer, said = null) {
+    const at = dive.beginnings(), body = { session: card.name, request_id: card.rid, answers: { [card.asks[0].question]: answer }, spoken: "voice", client_id: newClientId(), ...(said ? { said } : {}) };
     let result = false;
     return { id: "reply", name: card.name, text: answer.length > SHOWN ? `${answer.slice(0, SHOWN)}\u2026` : answer, send: true,
       target: () => document.querySelector(`[data-key="${CSS.escape(`card:${card.name}:req:${card.rid}`)}"]`) || document.querySelector("#main form.composer"),
@@ -45,15 +47,16 @@ export function attachReply(dive) {
       check: () => result };
   }
   return {
-    // got — the model's line { card, picks: [numbers] } or { card, own: true }; text — the phrase as it was said
+    // got — the model's line { card, picks: [numbers] } or { card, own: true }; text — the phrase as it was said, said — the
+    // numbers of its phrases: an answer in words is theirs, never the model's
     // → { name, step } — it goes; { name, why } — the card is there, but the answer is the person's own press: why, for the model
-    reply(got, text) {
+    reply(got, text, said) {
       const card = find(got.card);
       if (!card) return null;
       if (!(S.snap?.features || []).includes("message.voice")) return { name: card.name, why: "this hub does not take an answer by voice yet" };
       if (card.asks.length !== 1) return { name: card.name, why: "a card of several questions is answered by hand" };
       const q = card.asks[0], options = q.options || [];
-      if (got.own) return q.options_only === true ? { name: card.name, why: "this card takes one of its options only" } : { name: card.name, step: step(card, text) };
+      if (got.own) return q.options_only === true ? { name: card.name, why: "this card takes one of its options only" } : { name: card.name, step: step(card, text, said) };
       if (!got.picks.length || got.picks.some((n) => !options[n - 1]) || (got.picks.length > 1 && !q.multiSelect)) return { name: card.name, why: "the card has no such option, or takes only one" };
       return { name: card.name, step: step(card, got.picks.map((n) => options[n - 1].label).join(", ")) };
     },

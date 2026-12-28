@@ -522,7 +522,7 @@ def deputy_text(st, sess, ask, text_of):
 def _typed(st, mid, ts):
     """The words the owner typed in message mid, within a day; None — it is not such a message: not his own channel (a
     session, a module's request in his name, another hub), a script's with no terminal (`no_tty`: nobody typed it), one
-    sent by voice (core/spoken.py: anyone near the microphone could have said it), a note of the core in his name (a press
+    sent by voice to a core that did not take it for his (core/spoken.py sent), a note of the core in his name (a press
     on a card, a ×, a decline), a page button, or a comment in «Files» (it carries a
     quote of the file). Of an answer to a card — only his answer, without the core's head with the question; one typed in
     the card's own field is on the card (liaison_answered)."""

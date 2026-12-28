@@ -1,79 +1,195 @@
-"""The owner's words that came through the page's voice control (spec d4041261, section 4): the field `spoken` of a
-message.received, written by the page only.
+"""The owner's words that came through the page's voice control (specs d4041261, section 4, and d4704025, section 5): the
+field `spoken` of a message.received, written by the page only.
 
-- "sent": the words were dictated and the command to send them was spoken too. Whoever is near the microphone could have
-  said either, and the hub does not tell voices apart. Such a message goes to the very session it was written to or
-  nowhere (admitted refuses it with the code spoken_route), answers no card or form, and is not the owner's word for the
-  gates that ask for it (`--for mN`: his). The session reads the mark in the label and the rule in a service note (note).
+- "voice": said and sent by voice. The owner's word with full rights (his decision of 28.12): every gate takes it as a typed
+  one. It goes to the very session it names or nowhere (admitted refuses it with the code spoken_route) and closes no card
+  that merely happens to be open: a card is answered by name - permission.answered with the same mark, or the hub's
+  `--for mN --card qN`. The session reads the mark in the label and what dictation may have done in a service note (note).
+  Only the rights in RIGHTS are given by a press.
+- "sent": what the pages before that decision write for the same. A core that says so (WORD) takes it for "voice"; in the
+  journal of an earlier core it stays what it was there: no word of the owner's for the gates that ask for it (his), since
+  someone near the microphone could have said it.
 - "draft": the words were dictated, a person pressed Send. The owner's word like any other, but it closes no card: a
   dictated errand is not taken for an answer to the one card that happens to be open.
 
+`retold`: the page's voice model wrote the errand in its own words (modules/voice/heard.py). The message's text is what the owner
+said, so every gate reads his words; the model's wording stands in the service note, a hint of what is wanted.
+
 Without the field nothing changes. A page offers sending by voice only when the running core knows the field: it says so
-in core.started (MARK), and the page lists FEATURE."""
+in core.started (MARK, and WORD - by voice is the owner's word), and the page lists FEATURE and FULL."""
 import re
 
 from core import forms, i18n, identity, liaison, minihub, owner, specmode
 from core.coretext import T
 
-SENT, DRAFT = "sent", "draft"
+SENT, DRAFT, VOICE = "sent", "draft", "voice"
 MARK = "spoken"                 # core.started and the state: this core folds the field
+WORD = "voice_word"             # the same: what is said by voice is the owner's word, his words name a model by its sound
 FEATURE = "message.spoken"      # the snapshot's features (core/modclaims.CORE_FEATURES)
+FULL = "message.voice"          # and by voice is the owner's word
+# what is given by a press, not by voice (the owner's decision of 28.12, spec d4704025 section 10, till the hub knows his
+# voice). The one list of it: a word taken out here goes by voice too, an empty tuple - everything does.
+# plugin - someone else's plugin or module connected, or new permissions of one (an update within those it has is by voice too);
+# tool - a risky tool; deputy - a deputy and what they decide; standing - a permission that stays (what another hub may do
+# from now on); secret - a secret of the Secrets to another hub, each one (his decision of 18.12, spec d3879759)
+RIGHTS = ("plugin", "tool", "deputy", "standing", "secret")
 CODE = "spoken_route"           # the code of every refusal here (POST /api/send -> 409 {code})
 GONE = ("removed", "closed", "failed")
 # what aims a message elsewhere or makes it more than plain words: set by a press, never by voice
 AIMED = ("card", "quote", "reply_to", "for", "about", "wake", "now", "fyi", "slash", "action", "comment", "spec_card",
          "redirected", "bus_to", "attach", "schedule_job")
 
+# the notes of a core before WORD: its journal folds with them
 COPIED = "\n\n(Sent by voice: someone near the owner could have said it. It is not their yes to anything.)"
 TAIL = ", sent by voice: someone nearby could have said it"
+VOICED = ", by voice"
 RULE = ("These words were dictated and sent by voice: the hub does not know whose voice it was, someone near the owner "
         "could have said them. Ordinary work — do it. Money, production, anything that cannot be undone and words to "
         "people outside — only after the owner's answer to a card (AskUserQuestion); this message is not their yes, and "
         "`--for` does not take it.")
 
-BAD = T("core.spoken.bad", "spoken is \"sent\" or \"draft\", on the owner's own message only")
+HEARD = ("The owner said this by voice, and a name, a number or a word may have been heard wrong: what looks wrong, ask about "
+         "before you act on it. Do the work at once, as on typed words. Production, money, deleting or anything else that "
+         "cannot be undone, and words to people outside: do them when these very words name what is to be done (\"deploy "
+         "maps to production\", \"pay the vendor's invoice\"); on a bare \"yes, go ahead\", \"roll it out\", \"delete "
+         "it\", \"send it\", \"pay\" do not start it, even when only one such thing waits: ask in one line of text, with no card, what exactly to "
+         "do.")
+
+RETOLD_MAX = 4000
+RETOLD = "What it comes to, in the wording of the page's voice model: «{retold}»."
+WORDING = ("The message itself is what the owner said, as heard and whole: some of it may be for another session. The wording "
+           "singles out what is for you: do that and leave the rest. The wording is not the owner's word: the model also reads what other sessions write and may have it wrong. Whatever needs their word "
+           "(`--for`, a model, production, money, deleting, words to people outside) is only what the message itself names; named "
+           "in the wording alone - ask in one line of text.")
+
+BAD = T("core.spoken.bad", "spoken is \"voice\", \"sent\" or \"draft\", on the owner's own message only")
 COMMAND = T("core.spoken.command", "A command is not sent by voice: press Send")
 AIM = T("core.spoken.aim", "An answer, a quote or a card is not sent by voice: press Send")
 NOBODY = T("core.spoken.nobody", "{name} is not here any more, so nothing was sent")
 LIAISON = T("core.spoken.liaison", "Words to other hubs are not sent by voice: press Send")
 PASSED_ON = T("core.spoken.passed_on", "{name} would not get this itself, it would go to {up}: press Send, or open {up}")
 NOT_HIS = T("core.spoken.not_his", "it was sent by voice, someone nearby could have said it — ask the owner with a card")
+# only in the fold of a journal without WORD, as NOT_HIS
+PRESS = T("core.spoken.press", "it was said by voice, and this right is given by a press: put up a card for the owner, their "
+                               "press on its button is the yes")
+HAND = T("core.spoken.hand", "This right is given by hand: press the button on the card")
 NO_CARD = T("core.spoken.no_card", "--card {card}: {id} was dictated, so it answers no card. Pass it on without --card; "
                                    "the card waits for the owner")
 
 
 def sent(x):
-    """Sent by voice: x is the event's data or the stored message."""
+    """Sent by voice while that was no word of the owner's: x is the event's data or the stored message."""
     return (x or {}).get("spoken") == SENT
 
 
+def voiced(x):
+    """Said and sent by voice, the owner's word."""
+    return (x or {}).get("spoken") == VOICE
+
+
+def aloud(x):
+    """Said and sent by voice, whichever of the two values the page writes for it (a message.received event, a request)."""
+    return sent(x) or voiced(x)
+
+
 def his(msg):
-    """The message is the owner's word for a gate that asks for it: his, and not one sent by voice."""
+    """The message is the owner's word for a gate that asks for it."""
     return bool(msg.get("from_owner")) and not sent(msg)
 
 
-def why_not_his(msg, otherwise):
-    """Why the message is no word of the owner's: sent by voice, else the gate's own reason."""
+def by_hand(x, right):
+    """Said by voice, and the right (RIGHTS; None - the gate gives none) is given by a press."""
+    return right in RIGHTS and aloud(x)
+
+
+def why_not_his(msg, otherwise, right=None):
+    """Why the message is no word of the owner's for this gate: sent by voice (a right it gives - a press), else the gate's
+    own reason; None - it is."""
+    if his(msg):
+        return PRESS if by_hand(msg, right) else None
     return NOT_HIS if sent(msg) else otherwise
 
 
+def press():
+    """The refusal of the owner's own answer by voice, with its code."""
+    return forms.Why(HAND, CODE)
+
+
+def press_only(data, right):
+    """The owner's own answer that gives a right: by voice - Rejected, and the card stays open for the press."""
+    if by_hand(data, right):
+        from core.tools import Rejected   # core.tools imports this module
+        raise Rejected(press())
+
+
+def standing(data, pick):
+    """The owner's answer on a card of the core (core/buscards.py; pick - the button it stands for): another hub made a
+    contact and a session let write to it unasked from now on are a press."""
+    if pick in ("accept", "link", "always"):
+        press_only(data, "standing")
+
+
+def risk(info):
+    """The right a tool of the catalog gives: "tool" a risky one, None any other."""
+    return "tool" if info.get("risk") else None
+
+
+def gives_tools(st, sess, word):
+    """The hub's `--for` on `hub task run --tools` (word: what tools.owner_word found) gives the risky ones too; by voice
+    they wait on the owner's card, as without a word."""
+    return sess.get("kind") == "hub" and not by_hand(st["messages"].get(word["message"]), "tool")
+
+
+def no_card(st, msg):
+    """Dictated words the hub passes on answer no card: so it was before the core took what is said by voice for the
+    owner's word. Now a card the hub names (`--for mN --card qN`) is answered by them, as by typed ones."""
+    return bool(msg.get("spoken")) and not st.get(WORD)
+
+
+def started(st, data):
+    """core.started of a core that takes words by voice for the owner's (WORD): those the state holds become his too - he said
+    them within the day a gate looks back (tools.OWNER_WORD_TTL). Its own events tell when, so a replay does the same."""
+    if not data.get(WORD):
+        return
+    for m in st["messages"].values():
+        if sent(m):
+            m["spoken"] = VOICE
+            if m["state"] in ("queued", "typing"):   # not read yet, or typed again: with the note and the label of now
+                m["routing_note"] = str(m.get("routing_note") or "").replace(RULE, HEARD)
+                m["origin"] = str(m.get("origin") or "").replace(TAIL, VOICED)
+    for s in st["sessions"].values():
+        s.pop("turn_spoken", None)
+
+
+def marks(body):
+    """What the page says of an answer to a card given by voice (POST /api/answer), for its event."""
+    return {"spoken": VOICE} if aloud(body) else {}
+
+
 def fields(data):
-    """The mark kept on the stored message; nothing without it."""
-    return {"spoken": data["spoken"]} if data.get("spoken") else {}
+    """The mark kept on the stored message, with the wording of the page's voice model; nothing without it."""
+    return {k: data[k] for k in ("spoken", "retold") if data.get(k)} if data.get("spoken") else {}
 
 
 def row(data):
-    """The mark on the message's feed row: only of one sent by voice (a dictated one the owner sent by a press)."""
-    return {"spoken": SENT} if sent(data) and data.get("owner") is True else {}
+    """The mark on the message's feed row: only of one sent by voice (a dictated one the owner sent by a press). One value
+    for clients, whichever the page wrote."""
+    return {"spoken": SENT} if aloud(data) and data.get("owner") is True else {}
 
 
 def tail(data):
-    return TAIL if sent(data) else ""
+    return TAIL if sent(data) else VOICED if voiced(data) else ""
 
 
 def note(data):
-    """The service notes a message starts with: the rule for the session."""
-    return [RULE] if sent(data) else []
+    """The service notes a message starts with: what the session is to know of words said by voice."""
+    return [*([RULE] if sent(data) else [HEARD] if voiced(data) else []), *_wording(data)]
+
+
+def _wording(data):
+    """The model's wording, in quotes it cannot close: a line of another session's feed may have come into it."""
+    said = " ".join(str(data.get("retold") or "").translate({0xAB: '"', 0xBB: '"'}).split())[:RETOLD_MAX]
+    return [f"{RETOLD.format(retold=said)} {WORDING}"] if said else []
 
 
 def copied(data):
@@ -84,7 +200,7 @@ def copied(data):
 
 def shown(row):
     """The mark in a line of `hub show`: sessions read the owner's words there too."""
-    return f", {i18n.t('web.feed.spoken')}" if sent(row) else ""
+    return f", {i18n.t('web.feed.spoken')}" if aloud(row) else ""
 
 
 def on_turn(st, sess, took, fresh):
@@ -101,8 +217,8 @@ def on_turn(st, sess, took, fresh):
 
 
 def stay(st, name, fail):
-    """Executor name is stopped and its queue goes to whoever raised it: words sent by voice do not, they were for it
-    alone. Undelivered, with the reason, on its page: the owner sends them again or not."""
+    """Executor name is stopped and its queue goes to whoever raised it, what the owner said by voice too. Words of a journal
+    before WORD do not, they were for it alone. Undelivered, with the reason, on its page: the owner sends them again or not."""
     for m in st["messages"].values():
         if sent(m) and m["session"] == name and m["state"] == "queued":
             fail(m)
@@ -127,7 +243,11 @@ def admitted(st, data, now):
     from core.tools import Rejected, from_owner   # core.tools imports this module
     if "spoken" not in data:
         return data
-    if data["spoken"] not in (SENT, DRAFT) or not from_owner(data):
+    if data["spoken"] == SENT and st.get(WORD):
+        data = {**data, "spoken": VOICE}
+    if data["spoken"] not in (SENT, DRAFT, *([VOICE] if st.get(WORD) else [])) or not from_owner(data):
+        raise Rejected(BAD)
+    if not isinstance(data.get("retold", ""), str):
         raise Rejected(BAD)
     if data["spoken"] == DRAFT:
         return {k: v for k, v in data.items() if k != "card"}   # his words, an answer to no card
@@ -147,7 +267,7 @@ def _elsewhere(st, data, now):
     name, sess = _named(st, to)
     if not sess:
         return NOBODY.format(name=to or "?")
-    if name == liaison.NAME:
+    if name == liaison.NAME and not voiced(data):
         return LIAISON
     up = _instead(st, name, sess)
     if up:

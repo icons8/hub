@@ -21,8 +21,9 @@ import json
 import sys
 from urllib.parse import parse_qs, urlsplit
 
-from core import cutout
-from modules.voice import decide, feeds, head_claude, talk
+from core import cutout, spoken
+from modules.voice import decide, feeds, head_claude, heard, talk
+from modules.web import spokenweb
 
 PATHS = ("/api/dive/start", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log")
 CONTRACT = 3   # what the page and this server say to each other
@@ -122,7 +123,9 @@ def _start(web, ears, body):
     if not isinstance(sdp, str) or not 0 < len(sdp) <= SDP_MAX:
         return 400, {"error": "sdp"}
     names = [n for n in names if isinstance(n, str)][:NAMES_MAX] if isinstance(names, list) else []
-    if body.get("v") != CONTRACT:
+    # said - the page names the phrases its words come from (modules/voice/heard.py). Where words by voice are the owner's, a tab
+    # from before that starts nothing; the page of now works with a server and a core from before it
+    if body.get("v") != CONTRACT or (body.get("said") is not True and spoken.FULL in spokenweb.features(web)):
         return 409, {"error": "old", "why": "old"}
     try:
         got = ears.start(web.state_dir, sdp, names, "")
@@ -140,6 +143,8 @@ def _ask(run, body):
     if not isinstance(text, str) or not 0 < len(text) <= TEXT_MAX or not isinstance(no, int) or isinstance(no, bool):
         return 400, {"error": "no and text"}
     head = _talks.get(run)
+    if head:
+        heard.keep(run, no, text)   # before its answer: what leaves for a session is compared with it (spokenweb.send)
     if not head or not head.ask(no, text, body.get("ctx")):   # the page has not asked for anything for a minute: it is taken for gone
         return 409, {"error": "over", "why": "over"}
     return 200, {"ok": True}

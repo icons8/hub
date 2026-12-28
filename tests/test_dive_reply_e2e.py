@@ -11,7 +11,7 @@ from tests.fakes import cut
 js, NOTE, said = D.js, D.NOTE, D.said
 # no core runs here: what is given to a card is caught, `gives` answers
 CARDS = js("""(window.given = [], window.gives = null, window.fetched2 = window.fetch, window.fetch = (u, o) => { if (String(u) !== '/api/answer') return fetched2(u, o);
-  const b = JSON.parse(o.body); given.push([b.session, Object.values(b.answers), b.spoken]); return Promise.resolve(gives?.(b) || new Response(JSON.stringify({ ok: true, seq: 7 }), { status: 202 })); })""")
+  const b = JSON.parse(o.body); given.push([b.session, Object.values(b.answers), b.spoken, ...(b.said ? [b.said.no] : [])]); return Promise.resolve(gives?.(b) || new Response(JSON.stringify({ ok: true, seq: 7 }), { status: 202 })); })""")
 VOICE = js("D.hub.snapshot().features.includes('message.voice') || D.hub.snapshot().features.push('message.voice')")   # a core that takes words said by voice for the owner's
 
 
@@ -35,11 +35,12 @@ class Reply(D.Dive):
         return [g["eval"] for g in got if isinstance(g.get("eval"), list)]
 
     def test_an_option_or_their_own_words_go_as_their_answer(self):
-        for line, want in (("answer billing 2", "Site"), ("answer billing own", "By the courier, it is urgent")):
+        # an option is the card's own text; words of their own go with the numbers of the phrases they were said in
+        for line, want, nos in (("answer billing 2", "Site", []), ("answer billing own", "By the courier, it is urgent", [[1]])):
             with self.subTest(line):
                 got = self.says("By the courier, it is urgent", line, {"sleep": 600}, {"eval": f"[given.length, {D.SIGN}]"}, {"until": "given.length", "ms": 6000}, {"sleep": 400},
                                 {"eval": f"[given, sent.length, {NOTE}]"}, *said("and", "ok"), {"eval": "[sees.did]"})
-                self.assertEqual(got, [[0, "stop"], [[["billing", [want], "voice"]], 0, f"Answered billing: \u201c{want}\u201d|"], [[f"answered the card of billing: {want}"]]])
+                self.assertEqual(got, [[0, "stop"], [[["billing", [want], "voice", *nos]], 0, f"Answered billing: \u201c{want}\u201d|"], [[f"answered the card of billing: {want}"]]])
 
     def test_a_card_of_a_session_that_is_not_on_the_screen_is_opened_and_answered(self):
         got = self.says("for billing take the site", "answer billing 2", {"until": "given.length", "ms": 8000}, {"eval": "[given, location.hash]"}, name="maps")
