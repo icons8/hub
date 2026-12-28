@@ -487,8 +487,8 @@ final class LoopbackProxy {
         case let .copy(name, entry):
             guard name == "i18n", let word = givenBefore() else { return try fromPhone(name, entry, req, port: port, to: s) }
             word.wait()
-            if let now = store?.get(name, lang: lang) { return try write(now, req, port: port, to: s) }
-            return try toHub(req, port: port, kept: name, whole: true, stream: false, lang: lang, to: s, up: &up)   // the hub took it back
+            // (gone from the store meanwhile, or half replaced: the one this start has already)
+            return try write(store?.get(name, lang: lang) ?? entry, req, port: port, to: s)
         case let .hub(name, whole, stream):
             return try toHub(req, port: port, kept: name, whole: whole, stream: stream, lang: lang, to: s, up: &up)
         }
@@ -575,12 +575,13 @@ final class LoopbackProxy {
         lock.unlock()
         let headers = upstream(req)
         let target = req.target
-        let goesOn = try write(e, req, port: port, to: s)
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            self?.revalidate(name, target: target, headers: headers, entry: e)
-            word?.done()
+        defer {   // (also when the WebView left halfway: the next ask waits for this word)
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                self?.revalidate(name, target: target, headers: headers, entry: e)
+                word?.done()
+            }
         }
-        return goesOn
+        return try write(e, req, port: port, to: s)
     }
 
     /// The hub's word on the strings this start was given already; nil — not given yet.
