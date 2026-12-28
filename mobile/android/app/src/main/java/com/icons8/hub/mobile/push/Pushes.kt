@@ -15,6 +15,8 @@ import com.icons8.hub.mobile.channel.DeviceKeys
 import com.icons8.hub.mobile.channel.HubClient
 import com.icons8.hub.mobile.channel.HubCookies
 import com.icons8.hub.mobile.channel.Seal
+import com.icons8.hub.mobile.channel.ServerPaths
+import com.icons8.hub.mobile.channel.Servers
 import java.io.File
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -127,9 +129,15 @@ class Pushes(private val context: Context) {
                     HubCookies(File(context.filesDir, "hubs/${hub.route}/cookies.bin"), Seal::seal, Seal::open, writes = false))
                 val body = JSONObject().put("token", token).put("env", "production").put("mode", "asks")
                     .put("caps", org.json.JSONArray().put("clear")).put("platform", "fcm")   // §3.7, hub-connect C4
-                client.newCall(Request.Builder().url(ch.webBase + "/api/push/register").header("X-Hub", "1")
-                    .post(body.toString().toRequestBody("application/json".toMediaType())).build()).execute().use {
-                    Log.i(TAG, "register ${hub.route.take(6)}: ${it.code}")
+                // by the hub's servers as its window goes, the other one when the first does not open (ServerPaths)
+                val servers = ServerPaths(ch, client, Servers.kept(context, ch))
+                try {
+                    servers.execute(false, Request.Builder().url(ch.webBase + "/api/push/register").header("X-Hub", "1")
+                        .post(body.toString().toRequestBody("application/json".toMediaType())).build()).use {
+                        Log.i(TAG, "register ${hub.route.take(6)}: ${it.code}")
+                    }
+                } finally {
+                    servers.close()
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "register ${hub.route.take(6)}: $e")

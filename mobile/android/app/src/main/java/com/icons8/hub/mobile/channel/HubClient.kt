@@ -22,6 +22,14 @@ data class Channel(val route: String, val s: String, val pin: String, val dial: 
     val webBase get() = "https://$webHost" + (dial?.let { ":${it.port}" } ?: "")
     val filesBase get() = "https://$filesHost" + (dial?.let { ":${it.port}" } ?: "")
 
+    /** `host` is one of this hub's two names at `s`, or the same at another server of its domain (Servers.near): the name
+     *  it has at `s` — the hub's own, for its cookies and its Host. Null — not this hub's. */
+    fun home(host: String): String? {
+        val name = host.substringBefore('.')
+        if (name != route && name != "$route-f") return null
+        return if (Servers.near(s, host.substringAfter('.', ""))) "$name.$s" else null
+    }
+
     init {
         require(Regex("^[a-z2-7]{26}$").matches(route)) { "route" }
         require(Regex("^[a-z0-9.-]{1,200}$").matches(s) && !s.startsWith(".") && !s.endsWith(".")) { "s" }
@@ -41,20 +49,22 @@ object HubClient {
         val b = OkHttpClient.Builder()
             .sslSocketFactory(tls.socketFactory, trust)
             .connectionSpecs(listOf(ConnectionSpec.Builder(ConnectionSpec.RESTRICTED_TLS).tlsVersions(TlsVersion.TLS_1_3).build()))
-            // the pin is the identity; the name only has to be one of this hub's two
-            .hostnameVerifier { host, _ -> host == channel.webHost || host == channel.filesHost }
+            // the pin is the identity; the name only has to be one of this hub's two, at any of its servers
+            .hostnameVerifier { host, _ -> channel.home(host) != null }
             .protocols(listOf(Protocol.HTTP_1_1))
             .followRedirects(false)
             .followSslRedirects(false)
             .retryOnConnectionFailure(true)
-            .cookieJar(cookies)
+            .cookieJar(ByName(cookies) { u -> channel.home(u.host) })
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.SECONDS)
             .addInterceptor(Silence.interceptor)   // the page's stream: its own limit
+            .addInterceptor(Once.call)             // a change is written once, whatever breaks
+            .addNetworkInterceptor(Once.connection)
             .writeTimeout(60, TimeUnit.SECONDS)
         channel.dial?.let { d -> b.dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> =
-                if (hostname == channel.webHost || hostname == channel.filesHost) listOf(d.address) else Dns.SYSTEM.lookup(hostname)
+                if (channel.home(hostname) != null) listOf(d.address) else Dns.SYSTEM.lookup(hostname)
         }) }
         return b.build()
     }

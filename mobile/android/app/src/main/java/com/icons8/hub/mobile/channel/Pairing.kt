@@ -113,6 +113,7 @@ class Pairing(private val context: Context) {
         for (s in listOf("", "a", "b")) store.deleteEntry(Slots.alias(route, s))
         File(context.filesDir, "hubs/$route").deleteRecursively()
         com.icons8.hub.mobile.proxy.HubData.forget(context, route)   // what its page kept: the key, then the folder
+        Servers.keep(context, route, null)
     }
 
     companion object {

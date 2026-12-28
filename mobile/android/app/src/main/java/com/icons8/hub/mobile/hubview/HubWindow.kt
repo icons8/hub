@@ -548,6 +548,22 @@ class HubWindow(
         if (asked >= loadBegan) loading.failed(reason)
     }
 
+    /** The page's document, asked for then, broke off halfway (a server of the hub went silent, the other one answers): the
+     *  window loads it anew, once; broken off again before a page came — the window says so, with "Try again". */
+    fun cut(asked: Long) {
+        if (destroyed || asked < loadBegan) return
+        Log.w(TAG, "the page's document broke off: ${if (anewAfterCut) "said" else "loaded anew"}")
+        if (anewAfterCut) return loading.failed("unreachable")
+        anewAfterCut = true
+        start()
+    }
+    private var anewAfterCut = false
+
+    /** Files' document, asked for at this address, broke off the same way. */
+    fun filesCut(target: String) {
+        if (!destroyed && files.shown) files.cut(target)
+    }
+
     /** Somebody waits: the window is on the screen, the app in front. A hidden window's page lets its stream go after a while. */
     private val waitedFor get() = shown && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
@@ -563,6 +579,7 @@ class HubWindow(
             LoadingView.Stage.READY, LoadingView.Stage.FAILED -> {
                 waits += 1
                 Log.i(TAG, "the page answered within ${wait.longest} ms, ${wait.longestBefore} ms before its document")
+                anewAfterCut = false
                 if (loading.stage == LoadingView.Stage.FAILED) return
                 wanted?.let { show(it) }
                 wanted = null
