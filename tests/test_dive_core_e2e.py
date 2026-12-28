@@ -80,3 +80,8 @@ class Core(D.Dive):
                 msg = [m for m in self.fold()["messages"].values() if m["session"] == "maps"][-1]
                 self.assertEqual(msg["text"], said)
                 self.assertEqual(words in msg["routing_note"], beside)
+
+
+def load_tests(loader, _standard, _pattern):
+    """Only its own tests: the class inherits those of the plate, and they run in their own module."""
+    return unittest.TestSuite(Core(n) for n in Core.__dict__ if n.startswith("test"))
