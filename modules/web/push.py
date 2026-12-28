@@ -37,7 +37,9 @@ MAX_TOKENS = 20   # the owner's devices; beyond that the oldest are evicted (a s
 MODES = ("none", "asks", "results", "all")   # client level; asks and results are the same for now
 CAPS = ("clear",)          # what the client can do: clear — dismiss a shown banner on a silent push
 CURL_SECONDS = 10          # a long network failure holds the queue no longer than this per push
-RETRY = (3, 30, 300)       # retries until APNs accepts the push (network, 429, 5xx) while the reason is open
+RETRY = (3, 30, 300)       # retries until APNs accepts the push (network, 429, 5xx) while the reason is open; a push the
+#                            hub-connect server did not send goes on every 300 s, and at once when that server is back
+#                            or another one is in use (_hurry)
 PAUSE_429 = 3600           # 429 — pause this device for an hour
 LOG_403 = 3600             # 403 (key, topic) — log a line no more than once an hour
 SILENT_EVERY = 20 * 60     # silent pushes — at most 3 an hour per device (Apple advises no more than 2-3)
@@ -531,6 +533,7 @@ class Push:
         while True:
             t = time.time() if now is None else now
             with self.lock:
+                self._hurry(t)
                 cfg = self.settings()
                 on = bool(cfg) or self.active()
                 due = next((j for j in sorted(self.queue, key=lambda j: j["at"]) if j["at"] <= t and (
@@ -563,7 +566,8 @@ class Push:
                     send = self.connect_sender
                     if send is None:
                         from modules.connect.push import send
-                    code, out = send(self.state_dir, {**meta, "token": due["token"]}, body["hub"],
+                    due = self._by_connect(due, meta, t)
+                    code, out = send(self.state_dir, {**meta, "token": due["token"], "push_id": due.get("id")}, body["hub"],
                                      "alert" if due["kind"] == "alert" else "clear", alert)
                 else:
                     code, out = self.sender(cfg, due["token"], body, host, head)
@@ -595,10 +599,38 @@ class Push:
         if code == 403 and now - self.told403 >= LOG_403:
             self.told403 = now
             self.log(f"push: {'hub-connect' if connect else 'APNs'} 403 — {str(out)[:200]}", flush=True)
-        if (code == 0 or code == 429 or code >= 500) and job["kind"] == "alert" and job["attempt"] < len(RETRY):
-            wait = PAUSE_429 if code == 429 else RETRY[job["attempt"]]
-            self.queue.append({**job, "at": now + wait, "attempt": job["attempt"] + 1})
+        n = job["attempt"]
+        if (code == 0 or code == 429 or code >= 500) and job["kind"] == "alert" \
+                and (n < len(RETRY) or connect and self._waits(job, code, out, now)):
+            wait = PAUSE_429 if code == 429 else RETRY[min(n, len(RETRY) - 1)]
+            self.queue.append({**job, "at": now + wait, "attempt": n + 1})
         return 0
+
+    # --- a push through the hub-connect server (modules/connect) that did not go -------------------------------------
+    def _by_connect(self, job, meta, now):
+        """The job with what its later tries go by: the way it is sent (watch.way) and, for an Android, its id — the answer
+        may be lost and the push not, the phone drops the second. An iPhone would take the banner on its screen away for a
+        dropped one (the same collapse id): there each try is a push of its own, and one banner replaces the other."""
+        from modules.connect import watch
+        return {**job, "way": watch.way(self.state_dir), "first": job.get("first") or now,
+                **({"id": job.get("id") or uuid.uuid4().hex} if meta.get("platform") == "fcm" else {})}
+
+    @staticmethod
+    def _waits(job, code, out, now):
+        """the server did not send it: it is tried on while its reason is open, for as long as a banner would be kept"""
+        from modules.connect.push import unsent
+        return unsent(code, out) and now - job.get("first", now) < EXPIRE
+
+    def _hurry(self, now):
+        """pushes waiting for their next try go now: the server they were left by is back on line, or another is in use (a
+        phone paused after a 429 waits its pause)"""
+        waiting = [j for j in self.queue if j["at"] > now and "way" in j and self.paused.get(j["token"], 0) <= now]
+        if waiting:
+            from modules.connect import watch
+            way = watch.way(self.state_dir)
+            for j in waiting:
+                if j["way"] != way:
+                    j["at"] = now
 
     def run(self, stop):
         threading.Thread(target=self.sending, args=(stop,), daemon=True).start()

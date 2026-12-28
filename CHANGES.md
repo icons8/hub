@@ -16,6 +16,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   model, Claude or ChatGPT, holds one conversation while the microphone is on and is given the recent messages of your sessions
   and the text of the screen; the keys the hub recognizes and the Secrets section are left out. Turn it on in Settings → Plugins;
   works after `hub restart`
+- A notification to your phone is no longer lost when the server it goes through is out for more than a few minutes: the hub
+  keeps trying and sends it as soon as the server is back, or at once when you press "Switch" to the other server. Before, it
+  came with the reminder half an hour later. "The server does not answer" goes away when the server is back on line, not with
+  the next notification, and does not return when you choose that server again. Works after `hub restart`
 
 ## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.

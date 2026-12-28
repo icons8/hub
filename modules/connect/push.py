@@ -30,12 +30,12 @@ def b64d(s):
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
-def plain(hub, alert=None, now=None, name=""):
-    """What the phone opens: the push module's `hub` object, an id and the time, the hub's name, the banner's title,
-    body and where a press leads. Fitted into SEALED_MAX: first `open` goes, then the oldest `closed`, then the body is
-    cut."""
+def plain(hub, alert=None, now=None, name="", pid=None):
+    """What the phone opens: the push module's `hub` object, an id (`pid` — the push's own, one for all its tries) and the
+    time, the hub's name, the banner's title, body and where a press leads. Fitted into SEALED_MAX: first `open` goes, then
+    the oldest `closed`, then the body is cut."""
     now = time.time() if now is None else now
-    p = {"v": 1, "id": secrets.token_hex(16), "ts": int(now), "name": name, "hub": dict(hub)}
+    p = {"v": 1, "id": pid or secrets.token_hex(16), "ts": int(now), "name": name, "hub": dict(hub)}
     if alert is not None:
         p.update(title=str(alert.get("title") or ""), body=str(alert.get("body") or ""))
         if alert.get("session"):
@@ -82,6 +82,12 @@ def theirs(answer):
     return bool(code) and code != "network" and not code.endswith("_off") and "ProviderToken" not in str(answer.get("reason"))
 
 
+def unsent(status, code):
+    """whether the server in use did not send it — no answer, an error of its own or of its entrance — so that the push waits
+    for the server; Apple's or Google's refusal is not that"""
+    return status == 0 or (status >= 500 and (not code or code == "network" or code.endswith("_off")))
+
+
 def post(state_dir, body, dial=None):
     """-> (status, answer) of the server in use (servers.current: the one chosen in Settings, or the temporary one); the
     request signed by the hub's key as every request of the channel. No other server is tried: one that does not answer is
@@ -90,13 +96,13 @@ def post(state_dir, body, dial=None):
     now = servers.current(keys.read(state_dir))
     d = dial or link.Dial(now["url"], now["shard"])
     key, _ = keys.identity(state_dir)
-    ok = False
+    ok = said = False
     try:
         status, answer = d.post(key, f"/{d.shard}/v1/push", json.dumps(body, separators=(",", ":")).encode())
-        ok = 0 < status < 500 or theirs(answer)
+        ok, said = 0 < status < 500 or theirs(answer), isinstance(answer, dict) and bool(answer.get("code"))
         return status, answer
     finally:
-        watch.pushed(state_dir, d.shard, ok)
+        watch.pushed(state_dir, d.shard, ok, said)
 
 
 def device_key(state_dir, device):
@@ -108,8 +114,9 @@ def device_key(state_dir, device):
 
 
 def send(state_dir, meta, hub, kind, alert=None, now=None, dial=None):
-    """One push for one token registered through the channel. -> (code, text): 200 — taken; 410 — the token is no
-    longer valid (unregistered) or the device is gone; anything else — the push module's usual handling."""
+    """One push for one token registered through the channel (meta["push_id"] — its id, the push module's). -> (code,
+    text): 200 — taken; 410 — the token is no longer valid (unregistered) or the device is gone; anything else — the push
+    module's usual handling."""
     try:
         pk = device_key(state_dir, meta.get("device"))
     except (OSError, ValueError) as e:   # not a 410: the token stays, the push module tries again as on a lost answer
@@ -117,7 +124,7 @@ def send(state_dir, meta, hub, kind, alert=None, now=None, dial=None):
     if not pk:
         return 410, "device"
     from modules.connect.link import hub_name
-    data = plain(hub, alert if kind == "alert" else None, now, hub_name(state_dir))
+    data = plain(hub, alert if kind == "alert" else None, now, hub_name(state_dir), meta.get("push_id"))
     h = seal(state_dir, pk, data, meta["device"])
     status, answer = post(state_dir, envelope(meta, kind, hub.get("key"), h, now), dial)
     code = (answer or {}).get("code") if isinstance(answer, dict) else None

@@ -192,6 +192,119 @@ class Module(unittest.TestCase):
         self.assertEqual([m["token"] for m, *_ in self.sent], ["fcm-token:x"])
         self.assertEqual(self.apns, [])
 
+    def failing(self, answers, platform="fcm"):
+        """one question for a paired phone whose server answers with `answers`, one a try, then 200"""
+        self.p.register("fcm-token:x" if platform == "fcm" else "ab" * 32, via="connect", platform=platform, device="d" * 26)
+        left = list(answers)
+        self.p.connect_sender = lambda st, meta, hub, kind, alert: self.sent.append(meta) or (left.pop(0) if left else (200, ""))
+        self.step(T0)
+        self.snap = snap("r1")
+        self.step(T0 + 3)
+
+    def test_a_push_is_tried_until_the_server_takes_it(self):
+        """the server was out for longer than the three retries last (333 s): the push still goes, not the reminder of half
+        an hour later"""
+        self.failing([(0, "timed out")] * 6)
+        now = T0 + 3
+        while now < T0 + 1300:
+            now += 1
+            self.p.flush(now)
+        self.assertEqual(len(self.sent), 7)              # 0, 3, 33, 333 s, then every 300: 633, 933, 1233
+        self.assertEqual(self.p.queue, [])
+
+    def test_apple_s_and_google_s_refusal_is_tried_three_times(self):
+        """their word on this push, not the server's silence: asked again for ever, it would only spend the limits"""
+        self.failing([(502, "fcm")] * 50)
+        now = T0 + 3
+        while now < T0 + 4000:
+            now += 10
+            self.p.flush(now)
+        self.assertEqual(len(self.sent), 4)
+
+    def test_a_push_closed_or_a_day_old_is_not_tried_any_more(self):
+        self.failing([(0, "timed out")] * 500)
+        for at in (6, 36, 336, 24 * 3600 + 60):
+            self.p.flush(T0 + at)
+        self.assertEqual((len(self.sent), self.p.queue), (5, []))   # a banner is kept for a day
+        self.snap = snap("r1", "r2")
+        self.step(T0 + 24 * 3600 + 63)
+        self.assertEqual((len(self.sent), len(self.p.queue)), (6, 1))
+        self.snap = snap("r1")                           # answered on the page
+        for i in range(1, 4):
+            self.step(T0 + 24 * 3600 + 63 + 400 * i)
+        self.assertEqual((len(self.sent), self.p.queue), (6, []))
+
+    def test_it_goes_at_once_when_the_server_is_back(self):
+        from modules.connect import watch
+        self.addCleanup(watch._lost.pop, self.state, None)
+        self.failing([(0, "timed out")] * 3)
+        self.p.flush(T0 + 6)
+        self.p.flush(T0 + 36)                            # the next one by itself: 300 s later
+        self.assertEqual((len(self.sent), self.p.flush(T0 + 40)), (3, 0))
+        watch.pushed(self.state, "s1", False)
+        watch.answered(self.state, "s1")
+        self.assertEqual(self.p.flush(T0 + 41), 1)
+
+    def test_it_goes_at_once_by_the_server_switched_to(self):
+        s = self.keys.read(self.state)
+        s["also"] = [{"url": "https://e1.connect.example.test", "shard": "e1", "s": "e1.connect.example.test", "place": "EU"}]
+        s["use"] = "e1"
+        self.keys.write(self.state, s)
+        self.failing([(0, "timed out")] * 3)
+        self.p.flush(T0 + 6)
+        self.p.flush(T0 + 36)
+        self.assertEqual(self.p.flush(T0 + 40), 0)
+        s["temp"] = "s1"                                 # the owner pressed "Switch"
+        self.keys.write(self.state, s)
+        self.assertEqual(self.p.flush(T0 + 41), 1)
+
+    def test_a_pause_of_an_hour_is_not_cut_short(self):
+        from modules.connect import watch
+        self.addCleanup(watch._lost.pop, self.state, None)
+        self.failing([(429, "rate")])
+        watch.pushed(self.state, "s1", False)
+        watch.answered(self.state, "s1")
+        self.p.flush(T0 + 60)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_a_push_left_before_the_phone_was_paused_waits_the_pause_too(self):
+        from modules.connect import watch
+        self.addCleanup(watch._lost.pop, self.state, None)
+        self.failing([(0, "timed out")])
+        self.snap = snap("r1", "r2")
+        self.p.connect_sender = lambda st, meta, hub, kind, alert: self.sent.append(meta) or (429, "rate")
+        self.step(T0 + 4)
+        watch.answered(self.state, "s1")
+        ended = threading.Thread(target=self.p.flush, args=(T0 + 5,), daemon=True)
+        ended.start()
+        ended.join(10)
+        self.assertFalse(ended.is_alive(), "it goes round the queue for ever")
+        self.assertEqual(len(self.sent), 2)
+
+    def test_the_tries_of_one_push_are_one_to_an_android(self):
+        """the answer was lost, the push was not: the phone drops the second by its id. An iPhone would take the banner on
+        its screen away for a dropped one (the same collapse id), so there each try is a push of its own"""
+        self.failing([(0, "timed out")])
+        self.p.flush(T0 + 6)
+        ids = [m.get("push_id") for m in self.sent]
+        self.assertRegex(ids[0], r"^[0-9a-f]{32}$")
+        self.assertEqual(ids[0], ids[1])
+        self.snap = snap("r1", "r2")
+        self.step(T0 + 9)
+        self.assertNotEqual(self.sent[-1]["push_id"], ids[0])
+        data = self.push_module().plain({"v": 1, "hub": "x", "rev": 1, "closed": []}, now=T0, pid=ids[0])
+        self.assertEqual(data["id"], ids[0])
+
+    def test_each_try_is_a_push_of_its_own_to_an_iphone(self):
+        self.failing([(0, "timed out")], platform="apns")
+        self.p.flush(T0 + 6)
+        self.assertEqual([m.get("push_id") for m in self.sent], [None, None])
+
+    @staticmethod
+    def push_module():
+        from modules.connect import push
+        return push
+
     def test_with_a_key_both_paths(self):
         self.p.config = lambda: CFG
         self.p.register("ab" * 32)

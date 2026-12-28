@@ -280,6 +280,37 @@ class TestWatch(Conf):
         self.after(600)
         self.assertEqual(self.said, [])
 
+    def test_the_server_back_on_line_ends_the_offer(self):
+        """pushes had no answer; the server is there again — said at its word, not at the next push, which may be hours away"""
+        self.put(use="e1")
+        self.w.look()
+        for _ in range(2):
+            self.watch.pushed(self.state, "e1", False)
+        self.after(5)
+        self.assertEqual(self.kinds(), [("owner.notify", "connect-down")])
+        self.watch.answered(self.state, "s1")                 # the other server's word says nothing of this one
+        self.after(5)
+        self.assertEqual(len(self.said), 1)
+        self.watch.answered(self.state, "e1")
+        self.after(5)
+        self.assertEqual(self.kinds()[-1], ("owner.notify_resolved", "connect-down"))
+        self.servers.use(self.state, "e1")                    # chosen again: it answers, there is nothing to offer
+        self.after(3600)
+        self.assertEqual(len(self.said), 2)
+
+    def test_a_server_that_answers_and_cannot_send_is_still_said(self):
+        """its own word that it has no way to Apple or Google (or no key): a control connection does not make it better"""
+        self.put(use="e1")
+        self.w.look()
+        for _ in range(2):
+            self.watch.pushed(self.state, "e1", False, said=True)
+        self.watch.answered(self.state, "e1")
+        self.after(5)
+        self.assertEqual(self.kinds(), [("owner.notify", "connect-down")])
+        self.watch.pushed(self.state, "e1", True)
+        self.after(5)
+        self.assertEqual(self.kinds()[-1], ("owner.notify_resolved", "connect-down"))
+
     def test_a_choice_by_hand_ends_the_offer(self):
         self.put(use="e1")
         self.w.look()
@@ -414,6 +445,35 @@ class TestTwoServers(TestLink):
                 while True:
                     if not t.recv(65536):
                         raise StopIteration
+
+    def left_by(self, shard):
+        """two pushes the server gave no answer to -> is the hub still counting them against it"""
+        from modules.connect import watch
+        self.addCleanup(watch._lost.pop, self.state, None)
+        for _ in range(2):
+            watch.pushed(self.state, shard, False)
+        return lambda: watch.lost(self.state, shard) == 2
+
+    def test_a_server_come_back_is_said_to_the_watch(self):
+        for shard, srv, loop in (("e1", self.other, self.loop2), ("s1", self.srv, self.loop)):
+            counted = self.left_by(shard)
+            self.assertTrue(counted(), "the connection stands as it stood: nothing new is known")
+            loop.call_soon_threadsafe(lambda s=srv: [c.bye("test") for r in s.routes.values() for c in list(r.controls.values())])
+            self.until(lambda: not counted(), f"{shard} came back, and its pushes are held against it")
+
+    def test_a_server_that_was_silent_without_a_word_and_speaks_again(self):
+        """frozen for a while, its connections whole: it answers late, and no new connection says so"""
+        from modules.connect import link
+        pongs, heard = [], link.Held.heard
+        with mock.patch.object(link, "LATE", 0.3), \
+                mock.patch.object(link.Held, "heard", lambda h, d, op, data: pongs.append(d.shard) or heard(h, d, op, data)):
+            counted = self.left_by("e1")
+            self.until(lambda: pongs.count("e1") >= 2, "no answers to its pings")
+            self.assertTrue(counted(), "answers to pings in time are not a return")
+            before = self.lk.state["servers"]["e1"]["since"]
+            self.loop2.call_soon_threadsafe(time.sleep, 0.8)
+            self.until(lambda: not counted(), "it spoke, and its pushes are held against it")
+            self.assertEqual(self.lk.state["servers"]["e1"], {"online": True, "error": None, "since": before})
 
     def test_the_list_gone_drops_the_neighbour_and_keeps_the_main_one(self):
         from modules.connect import servers

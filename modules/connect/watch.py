@@ -4,9 +4,10 @@
 Runs in the page process: its Link sees whether the hub's control connections hold, its push module whether pushes go out.
 "Does not answer" — no control connection for DOWN_FOR seconds (a restart of the server's machine took up to 104 s) while
 another server held all that time, or PUSHES pushes in a row that did not go for the network or the server's own error. A
-hub with no other server on line offers nothing and forgets the pushes that failed: it is its own network. One offer per failure, whatever the answer; the next one after the server was
-back. Switched — `temp` in connect.json (servers.current), and `temp_at`, its time, until the chosen server has held for
-BACK_FOR seconds since.
+hub with no other server on line offers nothing and forgets the pushes that failed: it is its own network. One offer per
+failure, whatever the answer; the next one after the server was back: its word on the control connection (answered) — or, when
+it answers and says it cannot send (no way to Apple or Google, no key), a push that went. Switched — `temp` in connect.json
+(servers.current), and `temp_at`, its time, until the chosen server has held for BACK_FOR seconds since.
 
 connect.json: `down` — {"shard", "to", "at"[, "no": true]}: the offer open now (or declined). The page shows it from there
 (Settings → Phone, the notice in the hub's feed), Telegram by the notice.
@@ -23,14 +24,36 @@ PUSHES = 2
 NOTICE = "connect-down"
 
 _lock = threading.Lock()
-_lost = {}          # state dir → pushes in a row that did not go, by the server in use then: (shard, count)
+_lost = {}          # state dir → pushes in a row that did not go, by the server in use then: (shard, count, whether
+#                     the server itself said it cannot send)
+_back = {}          # (state dir, shard) → how many times the server came back on line (answered)
 
 
-def pushed(state_dir, shard, ok):
-    """a push went (the server took it, or refused it on its merits) or did not (the network, a 5xx)"""
+def pushed(state_dir, shard, ok, said=False):
+    """a push went (the server took it, or refused it on its merits) or did not (the network, a 5xx); `said` — the server
+    answered, with its own word that it cannot send"""
     with _lock:
         was = _lost.get(state_dir)
-        _lost[state_dir] = (shard, 0 if ok else (was[1] if was and was[0] == shard else 0) + 1)
+        n, told = was[1:] if was and was[0] == shard else (0, False)
+        _lost[state_dir] = (shard, 0, False) if ok else (shard, n + 1, told or said)
+
+
+def answered(state_dir, shard):
+    """The server's word on the control connection: a new one stands, or it spoke after a silence. The pushes it had left
+    without an answer say nothing of it any more"""
+    with _lock:
+        _back[state_dir, shard] = _back.get((state_dir, shard), 0) + 1
+        was = _lost.get(state_dir)
+        if was and was[0] == shard and not was[2]:
+            _lost[state_dir] = (shard, 0, False)
+
+
+def way(state_dir):
+    """The way of a push as it is now; another value — a push that did not go is tried again at once (modules/web/push.py):
+    another server is in use (the owner switched), or this one is back on line"""
+    shard = (servers.current(keys.read(state_dir)) or {}).get("shard")
+    with _lock:
+        return shard, _back.get((state_dir, shard), 0)
 
 
 def lost(state_dir, shard):
