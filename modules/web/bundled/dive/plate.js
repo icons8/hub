@@ -7,14 +7,16 @@ const THINK = 800;   // ms after the ears have told the end of the voice (0.7 s 
                      // the same request (join.js GAP), and the plate goes on listening
 
 // own — the line of the runner (words.js said); st — its state; note — a line of the page's own; missed — nothing was done for a
-// phrase, and why; voice — somebody is speaking; thinking — a phrase is being made out → { text, sign, mode, act, side, note }
+// phrase, and why; voice — somebody is speaking; thinking — a phrase is being made
+// out: { act } — a press stops that too → { text, sign, mode, act, side, note }
 export function face(t, { own, note, missed, voice, thinking, held }) {
   const act = !!own?.act, state = (text, sign, mode) => ({ text, sign, mode, act });
   const listening = state(t("web.dive.listening"), "wave", "listening");
   const top = voice ? { ...listening, sign: act ? own.sign : "wave" }   // the way to stop what is being done stays
     : act ? state(own.line || own.word, own.sign, own.mode)
-      : thinking ? state(t("web.dive.deciding"), "dots", "thinking")
+      : thinking ? { ...state(t("web.dive.deciding"), "dots", "thinking"), act: !!thinking.act }
         : own && !held && (own.mode === "stopped" || !added(own)) ? state(own.mode === "stopped" ? own.word : own.line || own.word, own.sign, own.mode) : listening;
+  if (voice && thinking?.act) top.act = true;
   return { ...top, side: act && own.press ? { label: own.label, press: own.press } : null, note: bubble(own, note, missed) };
 }
 

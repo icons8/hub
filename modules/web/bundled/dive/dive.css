@@ -6,7 +6,7 @@
 .dive button { font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; cursor: pointer; }
 
 /* the sizes of the plate and of the bubble, in one place: they do not depend on what is said */
-.dive { --dive-w: min(320px, calc(100vw - 32px)); --dive-h: max(44px, calc(44px * var(--ui-scale, 1))); --dive-side: 104px; --dive-state: 500 calc(14px * var(--ui-scale, 1))/1.36 var(--font);
+.dive { --dive-w: min(calc(320px * var(--ui-scale, 1)), calc(100vw - 32px)); --dive-h: max(44px, calc(44px * var(--ui-scale, 1))); --dive-side: 104px; --dive-state: 500 calc(14px * var(--ui-scale, 1))/1.36 var(--font);
   --dive-note-w: min(440px, calc(100vw - 32px)); --dive-note-text: 400 calc(16px * var(--ui-scale, 1))/1.44 var(--font); --dive-note-more: 400 calc(13px * var(--ui-scale, 1))/1.4 var(--font);
   --dive-shadow: 0 0 0 1px light-dark(rgb(24 24 27 / .1), rgb(255 255 255 / .14)), 0 2px 6px rgb(0 0 0 / .08), 0 10px 28px -6px rgb(0 0 0 / .28); }
 .dive-cloud { position: absolute; top: 0; left: 0; box-sizing: border-box; width: var(--dive-w); height: var(--dive-h);   /* physical: placed by spot.js */

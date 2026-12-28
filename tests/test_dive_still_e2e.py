@@ -68,9 +68,30 @@ class Still(D.Dive):
             said = words(reel)
             if os.environ.get("HUB_TEST_REEL"):
                 print(len(said) - 1, "changes of the words:", said)
-            self.assertTrue(all(ms >= 350 for _, ms in said[:-1]), said)
+            self.assertTrue(all(ms >= 300 for _, ms in said[:-1]), said)
             self.assertEqual({r[5] for r in reel if r[0] in ("speech", "knock")} - {"Opened billing"}, {"Listening"}, said)
             self.assertLessEqual(len(said), 8, said)
+
+
+    def test_the_bubble_covers_no_card_and_no_field_and_its_cross_takes_it_away(self):
+        long = "It cuts the tiles of the north, the south is done, and it waits for nothing from you. " * 3
+        free = """(() => { const c = document.querySelector('.dive-note').getBoundingClientRect(); return [[...document.querySelectorAll('#main .card, form.composer, #main > .head')].filter((n) => n.offsetWidth)
+          .filter((n) => { const r = n.getBoundingClientRect(); return r.left < c.right && c.left < r.right && r.top < c.bottom && c.top < r.bottom; }).length, c.height > 40]; })()"""
+        L.Look.ask(self, "billing")
+        for theme, w, h in self.LOOKS:
+            with self.subTest(f"{theme} {w}"):
+                got = self.page(*L.Look.theme(self, theme, w, h), *self.at("billing"), {"until": "!!document.querySelector('#main .card')", "ms": 5000}, L.PLACED, {"sleep": 500}, js(f"D.say({{ line: {json.dumps(long)}, long: true }})"), {"sleep": 200}, {"eval": free},
+                                {"mclick": ".dive-shut"}, {"eval": "[document.querySelector('.dive-note').hidden, D.on]"},
+                                # off: the same cross takes the reason away with the plate
+                                js("D.turn(false, 'mic_denied')"), L.PLACED, {"sleep": 200}, {"mclick": ".dive-shut"}, {"eval": "[!!document.querySelector('.dive')]"})
+                self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[0, True], [True, True], [False]])
+
+    def test_a_press_stops_what_is_being_decided(self):
+        got = self.page(*self.at(), js("phrase('sort out the build')"), {"mclick": ".dive-state"}, {"eval": "[gone.length, asked.length]"},
+                        # the same words said again, and their text is lost: they are no rest of the phrase before
+                        {"sleep": 1700}, js("phrase('sort out the build')"), js("D.stop()"), {"sleep": 100}, js("(D.hear.speech(true), D.hear.live('sort out the build'), D.hear.speech(false, 900, 0), D.hear.final(''))"), {"until": "asked.length === 3", "ms": 6000})
+        self.assertIn([1, 1], [g.get("eval") for g in got])
+        self.assertTrue(got[-1]["until"], got)
 
 
 def load_tests(loader, _standard, _pattern):

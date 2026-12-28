@@ -10,6 +10,7 @@ import { parts } from "./words.js";
 const SVG = "http://www.w3.org/2000/svg";
 const SETTLE = 160;                  // ms after the last change of the page before the plate looks for its place again
 const GAP = 8, EDGE = 16;             // px between the plate and the bubble; between the bubble and the edge of the page
+const ROOM = 200, LEAST = 64;         // px a side must have for a long answer; the least the bubble has anywhere
 const HINTED = "hub.dive.hinted";    // the examples were shown at the first start; later they are behind "?"
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -48,12 +49,12 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     note.append(line, hint, shut); cloud.append(sign, state, side, help, close); root.append(light, pointer, cloud, note);
   }
 
-  let view = null, pressed = false, fades = {}, over = false, last = "", at = null, up = false, settling = 0, frame = 0;
+  let view = null, pressed = false, fades = {}, over = false, last = "", at = null, up = null, page = "", settling = 0, frame = 0;
   const acting = () => !!view?.act;
 
   // what a press means is decided when it begins: the finger went down on a stop, the action ended under it — still a stop
-  cloud.addEventListener("pointerdown", (e) => {
-    pressed = acting() && !e.target.closest(".dive-off, .dive-side");
+  root.addEventListener("pointerdown", (e) => {
+    pressed = cloud.contains(e.target) && acting() && !e.target.closest(".dive-off, .dive-side");
     if (pressed) { e.preventDefault(); onStop(); }
   });
   root.addEventListener("click", (e) => {
@@ -89,7 +90,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     const was = note.hidden;
     line.hidden = !doc && !view?.note;
     note.hidden = hint.hidden && line.hidden;
-    if (was && !note.hidden) hang();
+    if (note.hidden) up = null; else if (was) hang();
   }
   function put(node, text) {
     node.replaceChildren(...parts(text).map((p) => {
@@ -127,11 +128,13 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     root.dataset.sign = next.sign;
     cloud.toggleAttribute("data-act", !!next.act);
     draw(next);
+    state.setAttribute("aria-live", ["listening", "thinking"].includes(next.mode) ? "off" : "polite");   // what is done is read out, not that it listens
     if (was?.text !== next.text) { put(state, next.text); state.title = parts(next.text).map((p) => p.name || p).join(""); clearTimeout(fades.state); fades.state = 0; }
-    if (!next.act && ["answer", "stopped"].includes(next.mode)) fades.state ||= setTimeout(away, next.note ? 10_000 : 5000, "state");
+    if (!next.act && next.mode === "answer") fades.state ||= setTimeout(away, 5000, "state");
     side.hidden = !next.side; help.hidden = !!next.side || !!next.act || next.mode === "off";
     if (next.side) side.textContent = next.side.label;
-    told(next.note);
+    // whom the words go to is seen whole: a long name does not fit on the plate
+    told(next.note || (next.mode === "sending" && state.scrollWidth > state.clientWidth ? { line: next.text, more: "", stay: true, mode: "sending" } : null));
     if ((next.mode !== "listening" || next.note) && !hint.hidden) examples(false);
     if (!next.act) aim(null);
     settle(0);
@@ -150,6 +153,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
       if (n.label) more.append(...(n.more ? [" ", b] : [b])); else more.replaceChildren(b);
       more.hidden = false;
     }
+    hang();
     const size = n.line.length + (n.more || "").length;
     if (n.mode === "answer" && !n.stay) fades.note = setTimeout(away, n.long ? Math.min(60_000, Math.max(15_000, size * 150)) : Math.min(10_000, Math.max(5000, size * 90)), "note");   // long — an answer to read, perhaps after a look at the page
   }
@@ -189,7 +193,11 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
       if (!root.isConnected || (at && over)) return;
       if (at && view?.voice) return void settle(SETTLE);
       const next = spot({ ...lay(top()), size: { width: cloud.offsetWidth, height: cloud.offsetHeight }, was: at });
-      if (at && Math.abs(at.x - next.x) < 1 && at.y === next.y) return;
+      if (page !== location.hash) {   // a page drawn in steps, or in a frame of its own whose changes are not seen from here
+        page = location.hash;
+        for (const later of [600, 1500, 3000]) setTimeout(moved, later);
+      }
+      if (at && Math.abs(at.x - next.x) < 1 && at.y === next.y) return hang();
       cloud.toggleAttribute("data-new", !at);   // the first place is taken at once, the next ones are moved to
       at = next;
       cloud.toggleAttribute("data-placed", true);
@@ -197,14 +205,18 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
       hang();
     }, ms);
   }
-  // the bubble hangs under the plate, or stands over it when there is more room there; it does not change sides while it is seen
+  // the bubble hangs under the plate, or stands over it where it would cover less (a card, the field); it does not change
+  // sides while it is seen
   function hang() {
-    if (!at) return;
-    const below = innerHeight - at.y - cloud.offsetHeight;
-    up = below < 200 && at.y > below;
+    if (!at || note.hidden) return;
+    const tall = cloud.offsetHeight, half = note.offsetWidth / 2, x = Math.max(EDGE + half, Math.min(innerWidth - EDGE - half, at.x));
+    const busy = lay(top()).busy.filter((r) => r.left < x + half && r.right > x - half);
+    const below = Math.min(innerHeight - GAP, ...busy.filter((r) => r.top >= at.y + tall).map((r) => r.top - GAP)) - at.y - tall - GAP;
+    const above = at.y - GAP - Math.max(GAP, ...busy.filter((r) => r.bottom <= at.y).map((r) => r.bottom + GAP));
+    up ??= below < Math.min(note.scrollHeight, ROOM) && above > below;
     note.toggleAttribute("data-up", up);
-    const half = note.offsetWidth / 2, x = Math.max(EDGE + half, Math.min(innerWidth - EDGE - half, at.x));
-    Object.assign(note.style, { left: `${x}px`, top: up ? "" : `${at.y + cloud.offsetHeight + GAP}px`, bottom: up ? `${innerHeight - at.y + GAP}px` : "", maxHeight: `${(up ? at.y : below) - 2 * GAP}px` });
+    const room = Math.max(up ? above : below, LEAST);   // no room on either side: two lines of it, the rest scrolls
+    Object.assign(note.style, { left: `${x}px`, top: up ? "" : `${at.y + tall + GAP}px`, bottom: up ? `${innerHeight - at.y + GAP}px` : "", maxHeight: `${room}px` });
   }
   // the wave: four bars, each a little behind the voice
   const REACH = [0.55, 1, 0.75, 0.4];

@@ -161,7 +161,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     if (now !== quiet && !talking) book.seen();
     // a sound with no words in it does not touch the plate: what is held up by it is shown as it was
     const own = st.mode === "stopped" && st.no === seenStop ? null : said(t, st.mode === "frozen" && !voiced_ ? { ...st, mode: "acting" } : st, { first, touch: TOUCH.matches });
-    plate.show({ ...face(t, { own, note, missed, voice: voiced_, thinking: now.mode === "thinking", held: !!note }), voice: talking, whole: voiced_ ? under(now, quiet) : now });
+    plate.show({ ...face(t, { own, note, missed, voice: voiced_, thinking: now.mode === "thinking" && now, held: !!note }), voice: talking, whole: voiced_ ? under(now, quiet) : now });
     if (["answer", "ask", "stopped"].includes(now.mode)) for (const e of book.open) if (turnOf >= e.came) book.close(e, (!runner.busy() && note?.how) || now.mode);
   }
   // somebody is speaking: words of it have come. A knock, a cough or music has none
@@ -182,10 +182,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   const idling = () => !runner.busy() && !question && ![...asked.values()].some((a) => !a.ahead);
   // an answer has been on the plate for its time: it does not come back with the next line
   function read(what) {
+    if (!on) return shut();   // the bubble says why the voice is off
     if (what === "note") { const q = question; question = note = null; q?.no?.(); seenIt(); }
     const st = runner.state();
     if (st.mode === "stopped") seenStop = st.no;   // it may be gone on with, but its line does not come back
-    else if (idling()) runner.rest();
+    else if (what === "note" || idling()) runner.rest();
     draw();
   }
   // nothing was done for what was said: the plate says so, and why
@@ -299,13 +300,13 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     if (start) {
       if (doubt && !talking && Date.now() - Math.max(stoppedAt, quiet) > TAIL) doubt = "";   // the text it waited for never came
       const on = goesOn();
-      talking = true; worded = false; soundFrom = Date.now(); starts += 1; since = on ? `${since} ${tail}`.trim() : ""; tail = "";
+      talking = true; worded = false; lately = ""; soundFrom = Date.now(); starts += 1; since = on ? `${since} ${tail}`.trim() : ""; tail = "";
       heard = on && (heard || join.half?.text) ? `${heard || join.half.text} ` : "";
       begun.push({ from: Date.now(), to: 0, on });
       if (!voiced) torn = false;
       if (on) soon.more(); else soon.next();
       runner.freeze(); for (const p of attached) p.speech?.(true);
-      return;
+      return draw();
     }
     talking = false; quiet = Date.now(); soundTo = quiet - still; book.sound(false, still);
     if (begun.length) Object.assign(begun.at(-1), { to: Date.now(), ms, typed: typed > soundFrom });
@@ -431,7 +432,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     // an end with no text in it, though words have come: a rest of the phrase before, or words whose text is lost, and then
     // they are the phrase themselves (instead)
     const rest = !!words_ && ` ${lately}`.endsWith(` ${words_}`);
-    if (!plain(text) && !join.waits && !torn && (rest || words_.includes(" "))) { came(); covered(); if (rest) hushed(); else heard = all; thaw(); return draw(); }
+    if (!plain(text) && !join.waits && !torn && (rest || words_.includes(" "))) { came(); covered(); if (rest) { hushed(); soon.final(""); } else heard = all; thaw(); return draw(); }
     if (!old || !words_) { hushed(); torn = over; }
     if (plain(text)) lately = plain(text);
     if (!plain(text)) { came(); covered(); if (join.waits && !coming(false) && release()) return draw(); soon.final(""); thaw(); return doubt || !(words_ || ms) ? draw() : (book.nothing(ms), miss(t("web.dive.not_heard"))); }
@@ -904,7 +905,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       return;
     }
     up();
-    plate.show({ text: t("web.dive.connecting"), sign: "dots", mode: "listening", whole: { mode: "listening", word: t("web.dive.connecting"), sign: "dots", line: "", more: "" } });
+    cloud.show({ text: t("web.dive.connecting"), sign: "dots", mode: "listening" });
     let bad = "failed";
     try { bad = await mic.start(); } catch {}
     if (mine !== round) return;   // turned off meanwhile, or off and on again
