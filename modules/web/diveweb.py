@@ -50,6 +50,7 @@ CONTRACT = 5   # what the page and this server say to each other
 TEXT_MAX = 2000
 PCM_MAX = 200_000     # base64 characters of a piece of the sound: four seconds of it
 AHEAD = 8             # pieces that came before the one awaited: it is taken for lost
+LEAD_MOST = 10        # s of the speech heard before the person's first words
 WAIT = 25             # s one question for events may stay open
 MAKE_OUT = 30         # s a phrase may take to be made out
 
@@ -213,7 +214,7 @@ def _start(web, body):
     _talks[run] = talk.Talk(open_, lambda: _feeds(web), air.tell, stamp, trace=kept)
     if kept:
         _traces[run] = kept
-    flow = _streams[run] = stream.Stream(lambda pcm, cancel: _make_out(web, pcm, cancel), lambda event: _told(run, event))
+    flow = _streams[run] = stream.Stream(lambda pcm, cancel: _make_out(web, pcm, cancel), lambda event: _told(run, event), lead=_lead(web))
     flow.order, flow.late, flow.awaited = threading.Lock(), {}, 0   # the pieces of the sound in the order of their numbers
     return 200, {"run": run, "v": CONTRACT, "wait": MAKE_OUT, **({"trace": True} if kept else {})}
 
@@ -237,6 +238,26 @@ def _make_out(web, pcm, cancel):
         if many:
             raise stream.TooMany() from None
         raise
+
+
+def _lead(web):
+    """A few seconds of speech in the hub's language that are heard before the person's first words, which have no speech of
+    their own before them: alone, a first short word ("file", "yes") is taken for another language. The owner's own files
+    with the hub, <state>/runtime/voice-lead-<language>.wav (16 kHz, 16 bits, one channel, up to LEAD_MOST s) and .txt (what
+    is said in it); without them the first words are heard alone. -> (pcm, text) or None."""
+    from core import i18n
+    from modules.voice import install, local
+    base = os.path.join(local.runtime(web.state_dir), f"voice-lead-{install.base(i18n.current()) or 'en'}")
+    try:
+        with wave.open(base + ".wav", "rb") as f:
+            if (f.getframerate(), f.getsampwidth(), f.getnchannels()) != (stream.RATE, 2, 1) or f.getnframes() > LEAD_MOST * stream.RATE:
+                return None
+            pcm = f.readframes(f.getnframes())
+        with open(base + ".txt", encoding="utf-8") as f:
+            text = f.read(1000).strip()
+    except (OSError, EOFError, wave.Error, ValueError):
+        return None
+    return (pcm, text) if pcm and text else None
 
 
 def _told(run, event):

@@ -172,5 +172,35 @@ class Thoughts(unittest.TestCase):
         self.assertNotIn("wait", h.asked[-1])   # once they have spoken, their own speech is what is heard again
 
 
+class Lead(unittest.TestCase):
+    def test_the_lead_is_the_owners_own_file_with_the_hub_and_without_it_the_first_words_are_heard_alone(self):
+        import os
+        import shutil
+        import tempfile
+        import types
+        import wave
+        from modules.voice import local
+        from modules.web import diveweb
+        state = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, state, ignore_errors=True)
+        web = types.SimpleNamespace(state_dir=state)
+        self.assertIsNone(diveweb._lead(web))
+        os.makedirs(local.runtime(state))
+        base = os.path.join(local.runtime(state), "voice-lead-en")
+
+        def record(rate, seconds=2):
+            with wave.open(base + ".wav", "wb") as f:
+                f.setnchannels(1), f.setsampwidth(2), f.setframerate(rate), f.writeframes(bytes(rate * seconds * 2))
+        record(stream.RATE)
+        self.assertIsNone(diveweb._lead(web))   # the sound without its text is of no use: the text is cut out of what is heard
+        with open(base + ".txt", "w") as f:
+            f.write("A few words said before.\n")
+        self.assertEqual([(len(p), t) for p, t in [diveweb._lead(web)]], [(stream.RATE * 2 * 2, "A few words said before.")])
+        record(48000)
+        self.assertIsNone(diveweb._lead(web))   # not the sound the stream is made of
+        record(stream.RATE, diveweb.LEAD_MOST + 1)
+        self.assertIsNone(diveweb._lead(web))   # too long: every request would carry it
+
+
 if __name__ == "__main__":
     unittest.main()
