@@ -12299,10 +12299,11 @@ class PageInChrome(test_web.WebTest):
         self.one_question()
         opt, go = ".ask-card label.opt", ".ask-card .other-row button[type=submit]"
         now = {"eval": self.CARD_NOW + f".concat(!document.querySelector('{go}').hidden)"}
+        still = ({"sleep": 400}, self.OPT_STEADY)   # the field grown with the words, the line under it: the card moves, a click waits
         got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
-                              self.OPT_STEADY, {"eval": self.CARD_TYPE % json.dumps("a long\nanswer")},
-                              {"mclick": opt}, {"sleep": 500}, now, {"mclick": opt}, now, {"mclick": opt}, now)
-        self.assertEqual([got[i]["eval"] for i in (6, 8, 10)],
+                              self.OPT_STEADY, {"eval": self.CARD_TYPE % json.dumps("a long\nanswer")}, *still,
+                              {"mclick": opt}, *still, now, {"mclick": opt}, *still, now, {"mclick": opt}, *still, now)
+        self.assertEqual([got[i]["eval"] for i in (9, 13, 17)],
                          [["a long\nanswer", ["Yes"], True], ["a long\nanswer", [], True], ["a long\nanswer", ["Yes"], True]])
         self.assertFalse([e for e in self.spooled() if e["type"] == "permission.answered"])
         self.page_until({"mclick": go}, {"until": "!document.querySelector('.feed .ask-card:not(.sent)')", "ms": 5000})
