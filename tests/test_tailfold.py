@@ -175,18 +175,20 @@ class TailFold(unittest.TestCase):
             self.assertIsNone(journal.state_at(self.dir, last + 1))
             self.assertIs(journal.state_at(self.dir, 1), journal.AHEAD)
 
-    def test_the_files_page_reads_on_with_one_copy(self):
+    def test_the_files_page_reads_on_in_place(self):
+        """One state, folded in place; what the requests read is a view of their own. Only an event the fold itself refuses,
+        with no word of the core on it, costs a new read of the state file and a copy."""
         files = Files(state_dir=self.dir)
         files.state()
-        for text, copies in (("again", 1), ("bad", 4), ("after", 1)):
-            before = files._state
+        for text, copies, reads in (("again", 0, 0), ("bad", 2, 1), ("after", 0, 0)):
+            before, folded = files.state(stale_ok=True), json.loads(json.dumps(files.core._state))
             kept = json.dumps(before)
             ev = self.message("maps", text)
             with self.subTest(text=text), self.failing(reducer.Rejected("no")):
-                got, n, _ = self.counted(files.state)
-                self.assertEqual(got, by_copy(json.loads(kept), [ev]))
-            self.assertEqual(n, copies)
-            self.assertEqual(json.dumps(before), kept)   # another request may be reading it
+                _, n, r = self.counted(files.state)
+                self.assertEqual(files.core._state, by_copy(folded, [ev]))
+                self.assertEqual((n, r), (copies, reads))
+                self.assertEqual(json.dumps(before), kept)   # another request may be reading it
 
     def test_the_state_file_is_read_as_utf8(self):
         name = "".join(map(chr, (0x3B1, 0x3B2, 0x2028, 0x1F5FA)))

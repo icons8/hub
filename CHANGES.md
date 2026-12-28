@@ -45,6 +45,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   own answer: what the option's description names is not taken as approved. Words that did not go with an answer (on a card
   of the hub, with "Need more context", still being dictated) stay on the card, to be moved to the message field. Reload
   the page — thanks: @summers-julia (PR #299)
+- "Files" opens at once again. On a hub with a long history a file, a picture or the window itself could take seconds to
+  appear, and up to a minute after a while without opening any: each request first read everything the hub had written since
+  the last one. That is done in the background now, and no request waits for it; "Files" also takes about half the memory at
+  its peak. The window asks for its parts and for the file at once, not one after another, so on a phone away from home it
+  opens about a second sooner. The `hub` commands are up to half a second faster on such a hub too. Works after `hub restart`
 
 ### For sessions
 - `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
