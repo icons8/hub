@@ -29,7 +29,7 @@ def _his(st, ref):
     else:
         m = st["messages"].get(ref) or {}
         word = m if m.get("from_owner") or forms.is_core(m) else st["messages"].get(m.get("re") or "") or {}
-        found = [m] if spoken.his(word) else []
+        found = [word] if spoken.his(word) else []
     return any(not tools.dismissal(m) and not m.get("card_declined") for m in found)
 
 
