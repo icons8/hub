@@ -1,0 +1,39 @@
+import Foundation
+
+/// Which asks of the page's kept files (PageStore) are answered from the phone: the first one of each in a start of the page.
+/// Of the strings also the one after it, when the start's document came from the phone: that document has the browser load them
+/// ahead, WebKit does not count this for the page's own ask, and the page draws nothing without them — a hub that is out would
+/// hold the hub as last seen behind its answer. A document of the hub's own goes with the hub's own strings.
+public struct FirstAsks {
+    private var asked = Set<String>()
+    private var stringsAgain = false
+    private var hubOnly = false
+
+    public init() {}
+
+    /// An ask of a kept file: whether the phone may answer it.
+    public mutating func take(_ name: String) -> Bool {
+        let first = asked.insert(name).inserted
+        if name == "doc" { stringsAgain = false }   // a new start: whose document it is, `given` tells
+        guard name == "i18n", !first, stringsAgain else { return first }
+        stringsAgain = false
+        return true
+    }
+
+    /// The phone's copy goes to the page.
+    public mutating func given(_ name: String) {
+        if name == "doc" { stringsAgain = true }
+    }
+
+    /// From now on the hub answers all of them.
+    public mutating func fromHub() {
+        asked.formUnion(PageStore.names)
+        stringsAgain = false
+        hubOnly = true
+    }
+
+    /// The page starts anew from the phone, as at the open.
+    public mutating func anew() {
+        if !hubOnly { asked = [] }
+    }
+}

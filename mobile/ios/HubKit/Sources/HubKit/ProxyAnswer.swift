@@ -13,12 +13,10 @@ public enum ProxyAnswer {
     }
 
     /// A plugin's file the WebView has and only checks with the hub (its styles stand before the page's first line of code): its
-    /// copy will do when the hub does not answer soon. So will the strings': the phone's copy goes to the document's preload of
-    /// them, which WebKit does not count for the page's own ask, and nothing is drawn without them. The page's other files are
-    /// never asked about: their address is their version.
+    /// copy will do when the hub does not answer soon. The page's own files are never asked about: their address is their version.
     public static func hasCopy(method: String, target: String, tag: String?) -> Bool {
         guard method == "GET", let tag, !tag.isEmpty else { return false }
-        return PageStore.name(target) == "i18n" || target.range(of: "^/(ext/|mod/[^/?]+/web/)", options: .regularExpression) != nil
+        return target.range(of: "^/(ext/|mod/[^/?]+/web/)", options: .regularExpression) != nil
     }
 
     /// Where the hub's sign-in form posts (modules/web/signin.py).
@@ -26,7 +24,7 @@ public enum ProxyAnswer {
 
     /// The page's kept files (PageStore and the window's first asks), asked by `route` only as far as it needs.
     public struct Kept {
-        /// The window's first ask of this file (true once per name: the ask is counted).
+        /// Whether the phone may answer this ask (FirstAsks: the ask is counted).
         public let first: (String) -> Bool
         /// The copy kept for this language, or nil.
         public let copy: (_ name: String, _ lang: String) -> PageStore.Entry?
