@@ -8,53 +8,86 @@ as it was written (and that hub wrote nothing in between), or is older than the 
 at its row's time."""
 from bisect import bisect_left, bisect_right
 
-from core import bustext
+from core import bustext, liaison
 
+TIED = ("basis", "asker", "answers", "words_of", "decline")   # what says whose words an outgoing message carries
 LATE = 10   # seconds from the words to their going, from which the time of the row is not the time they went
 
 
-def _of_out(o, wrote, heard):
-    """The state of the words an outgoing message carries; None — they went at once. heard — when that hub wrote, in order:
-    its words between the letter and its going are not an answer to it, so the page needs the time."""
-    if o.get("status") in ("requested", "held"):
+def _reworded(out):
+    """{contact: when the latest letter in the liaison's own words, tied to nobody's, went to it}."""
+    loose = {}
+    for o in out.values():
+        if o.get("source") == liaison.NAME and o.get("signed") and not any(o.get(k) for k in TIED):
+            loose[o["contact"]] = max(o["signed"], loose.get(o["contact"], 0))
+    return loose
+
+
+class _Tables:
+    """The bus's tables as one snapshot reads them, each passed over once."""
+
+    def __init__(self, st):
+        bus = st.get("bus") or {}
+        self.messages, self.requests, self.out = st.get("messages") or {}, bus.get("requests") or {}, bus.get("out") or {}
+        self.heard, self.answered = {}, {}   # when each contact wrote, in order; when a thread last had its words
+        for x in (bus.get("inbox") or {}).values():
+            at, thread = x.get("ts") or 0, (x.get("contact"), x.get("thread"))
+            self.heard.setdefault(x.get("contact"), []).append(at)
+            self.answered[thread] = max(at, self.answered.get(thread, 0))
+        for times in self.heard.values():
+            times.sort()
+        # letters the core tied to no request: with the words of some in them (busstate._words_of), or quite reworded
+        self.parts = {k: o for k, o in self.out.items() if o.get("words_of")}
+        self.loose = _reworded(self.out)
+
+    def went(self, contact, wrote, at):
+        """Words that went at `at`; None — at once. That hub's words between the letter and its going are not an answer to
+        it, so the page needs the time then too."""
+        heard = self.heard.get(contact, ())
+        between = bisect_left(heard, wrote) < bisect_right(heard, at)
+        return {"state": "sent", "at": at} if at - wrote >= LATE or between else None
+
+    def of_out(self, o):
+        """The state of the words the outgoing message o carries, before the time they were written is looked at."""
+        if o.get("status") in ("requested", "held"):
+            return "unsent"
+        if o.get("status") == "expired" and self.answered.get((o["contact"], o.get("thread")), 0) > (o.get("signed") or 0):
+            return "sent"   # only the receipt was lost: that hub answered in the thread
+        if o.get("status") in ("refused", "expired"):
+            return "lost" if o.get("signed") else "failed"
+        return "sent"
+
+    def letter(self, o, contact, wrote):
+        state = self.of_out(o)
+        return self.went(contact, wrote, o.get("signed") or wrote) if state == "sent" else {"state": state}
+
+    def request(self, mid, req):
+        """The state of a session's request to the liaison. Its answer is the message in `out`, whatever that one's basis
+        (the liaison may write the text anew after the owner's correction)."""
+        o = self.out.get(req.get("out") or "")
+        if o is not None:
+            return self.letter(o, req["contact"], req["ts"])
+        if req.get("outcome") == "sent":
+            return None
+        return self.untied(mid, req)
+
+    def untied(self, mid, req):
+        """A request with no letter of its own by the core's record."""
+        mine = [o for o in self.parts.values() if mid in o["words_of"]]
+        if bustext.went(self.parts, mid):
+            return self.went(req["contact"], req["ts"], max(o.get("signed") or 0 for o in mine))
+        if req.get("outcome") == "declined" or (self.messages.get(mid) or {}).get("state") == "failed":
+            return {"state": "failed"}   # the owner may also take it out of the liaison's queue
+        if any(self.of_out(o) == "lost" for o in mine):
+            return {"state": "lost"}
+        if self.loose.get(req["contact"], 0) > req["ts"]:
+            return None   # a reworded letter went to that hub since: whether it was this one is unknown, nothing is claimed
         return {"state": "unsent"}
-    if o.get("status") in ("refused", "expired"):
-        return {"state": "lost" if o.get("signed") else "failed"}
-    went = o.get("signed") or wrote
-    between = bisect_left(heard, wrote) < bisect_right(heard, went)
-    return {"state": "sent", "at": went} if went - wrote >= LATE or between else None
-
-
-def _of_request(req, mid, out, parts, heard):
-    """The state of a session's request to the liaison. Its answer is the message in `out`, whatever that one's basis (the
-    liaison may write the text anew after the owner's correction). parts — the messages that hold the words of a request
-    the core could not tie to them (busstate._words_of)."""
-    o = out.get(req.get("out") or "")
-    if o is not None:
-        return _of_out(o, req["ts"], heard)
-    if req.get("outcome") == "sent":
-        return None
-    if bustext.went(parts, mid):
-        went = max(p.get("signed") or 0 for p in parts.values() if mid in p["words_of"])
-        return _of_out({"signed": went}, req["ts"], heard)
-    return {"state": "failed" if req.get("outcome") == "declined" else "unsent"}
-
-
-def _heard(bus):
-    """{contact: the times that hub wrote, in order}."""
-    heard = {}
-    for x in (bus.get("inbox") or {}).values():
-        heard.setdefault(x.get("contact"), []).append(x.get("ts") or 0)
-    return {name: sorted(times) for name, times in heard.items()}
 
 
 def view(st):
-    bus = (st or {}).get("bus") or {}
-    out = bus.get("out") or {}
-    parts = {k: o for k, o in out.items() if o.get("words_of")}
-    heard = _heard(bus)
-    got = {mid: _of_request(req, mid, out, parts, heard.get(req.get("contact"), ())) for mid, req in (bus.get("requests") or {}).items()}
+    t = _Tables(st or {})
+    got = {mid: t.request(mid, req) for mid, req in t.requests.items()}
     # words straight to an own hub have no request: their row is named by the event that sent them (views._items)
-    got.update({f"m{o['of']}": _of_out(o, o["ts"], heard.get(o.get("contact"), ()))
-                for o in out.values() if o.get("direct") and o.get("of")})
+    got.update({f"m{o['of']}": t.letter(o, o["contact"], o["ts"]) for o in t.out.values() if o.get("direct") and o.get("of")})
     return {mid: x for mid, x in got.items() if x}

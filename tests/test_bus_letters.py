@@ -95,6 +95,37 @@ class Fate(Stand, unittest.TestCase):
         self.assertNotIn("out", self.st["bus"]["requests"][m])
         self.assertEqual((self.of(m)["state"], self.of(other)["state"]), ("sent", "unsent"))
 
+    def test_a_reworded_letter_of_such_a_turn_claims_nothing(self):
+        m, other = self.ask(), self.request("Is the route service up?", "api", to=CONTACT)
+        self.turn(self.approved(m, other))
+        self.sends("All is ready on our side", to=CONTACT)
+        self.assertEqual((self.of(m), self.of(other)), (None, None))
+        self.seq += 1
+        self.assertEqual(self.of(self.ask()), {"state": "unsent"})   # a letter written after it is its own
+
+    def test_a_letter_of_such_a_turn_that_did_not_arrive(self):
+        m, other = self.ask(), self.request("Is the route service up?", "api", to=CONTACT)
+        self.turn(self.approved(m, other))
+        self.sends(WORDS, to=CONTACT, fate="remote")
+        self.assertEqual(self.of(m), {"state": "lost"})
+
+    def test_an_expired_letter_that_was_answered(self):
+        m = self.ask()
+        self.turn(m)
+        oid = self.sends(WORDS, to=CONTACT, fate="signed")
+        o = self.st["bus"]["out"][oid]
+        o["status"] = "expired"
+        self.assertEqual(self.of(m), {"state": "lost"})
+        self.st["bus"]["inbox"]["b1"] = {"contact": CONTACT, "thread": o["thread"], "ts": o["signed"] + 5, "status": "ok"}
+        self.assertIsNone(self.of(m))
+
+    def test_the_owner_took_it_out_of_the_queue(self):
+        self.ok("turn.started", liaison.NAME, src="hook", marker=None)   # busy: the letter stands in the queue
+        m = self.ask()
+        self.assertEqual(self.of(m), {"state": "unsent"})
+        self.ok("message.cancel", m, src="web", channel="web", owner=True)
+        self.assertEqual(self.of(m), {"state": "failed"})
+
     def test_words_straight_to_an_own_hub(self):
         out = self.st["bus"]["out"]
         out["o50"] = {"direct": True, "of": 50, "ts": 1050, "status": "requested", "contact": CONTACT}

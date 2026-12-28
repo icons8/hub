@@ -1250,8 +1250,9 @@ def _hubbus(st, msg):
     if not isinstance(item, dict) or not isinstance(item.get("text"), str) or not isinstance(hb.get("contact"), str):
         return None
     agent = _agent_name(item.get("agent_from"))
+    # at — when that hub wrote: the row's own time is when the session got the words
     return {"contact": hb["contact"], "body": item["text"], **({"agent": agent} if agent else {}),
-            **({"thread": item["thread"]} if isinstance(item.get("thread"), str) else {}), **({"direct": True} if item.get("direct") else {})}
+            **({"thread": item["thread"]} if isinstance(item.get("thread"), str) else {}), **({"direct": True} if item.get("direct") else {}), **({"at": item["ts"]} if item.get("ts") else {})}
 
 
 def _engine_rows(st, ev, base):

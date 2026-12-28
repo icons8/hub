@@ -4,14 +4,15 @@
 export const letterOf = (it, letters) => letters?.[it.id] || { state: "sent" };
 
 // the answer takes the nearest earlier request of this feed to the same contact that has no answer yet; a request with no
-// answer stays a row of its own. Only words that had gone before it can be answered. Rows are copied, not changed: the same
+// answer stays a row of its own. Only words that had gone before that
+// hub wrote (hubbus.at; the row may come later, passed on by the liaison) can be answered. Rows are copied, not changed: the same
 // list is drawn again on every snapshot
 export function joinLetters(list, letters) {
   if (!list.some((it) => it.kind === "bus")) return list;
   const out = [];
   const answers = (it, req) => {
     const { state, at } = letterOf(req, letters);
-    return req.contact === it.hubbus.contact && state === "sent" && (at ?? req.ts) <= it.ts;
+    return req.contact === it.hubbus.contact && state === "sent" && (at ?? req.ts) <= (it.hubbus.at ?? it.ts);
   };
   for (const it of list) {
     if (it.kind === "in" && it.hubbus) {

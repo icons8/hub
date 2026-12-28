@@ -19,6 +19,12 @@ test("words that came before the letter went, or for one that never went, stand 
   assert.deepEqual(drawn([...list, word("m3", 40)], { m1: { state: "sent", at: 30 } }), ["m2", "m1+m3"]);
 });
 
+test("words written before the letter went and passed on after it stand apart", () => {
+  const late = word("m2", 40);
+  late.hubbus.at = 20;
+  assert.deepEqual(drawn([letter("m1", 10), late], { m1: { state: "sent", at: 30 } }), ["m1", "m2"]);
+});
+
 test("the answer goes past an unsent letter to the one before it", () => {
   const list = [letter("m1", 10), letter("m2", 15), word("m3", 20)];
   assert.deepEqual(drawn(list, { m2: { state: "unsent" } }), ["m2", "m1+m3"]);
