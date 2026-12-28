@@ -39209,6 +39209,24 @@ class HeadNoteStays(PageInChrome):
         self.assertEqual(got["light"]["until"], True, got)
         self.assertEqual(got["dark"]["eval"], "title pill clean-bg chips", got)
 
+    def test_new_words_of_the_note_bring_its_tooltip_back_under_a_resting_mouse(self):
+        # the tooltip that repeats the whole text is switched off when the mouse comes; the note is the same node when its words
+        # change, and no new mouse event comes
+        off = f"document.querySelector({self.NOTE!r}).hasAttribute('data-tip-off')"
+        self.ev("session.wake_requested", "maps", channel="cli", owner=True)   # parked by the switch to a mini-hub: no background of its own
+        self.ev("session.started", "maps", session_id="s-m")
+        self.settle()
+        got = self.named({"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}}, {"go": "about:blank"},
+                         {"go": f"http://127.0.0.1:{self.port}/#/s/maps", "look": None},
+                         {"until": f"!!document.querySelector({self.NOTE!r})", "ms": 10000}, {"hover": self.NOTE},
+                         ("off", {"until": off, "ms": 5000}),
+                         {"eval": f"window.__note = document.querySelector({self.NOTE!r}), window.__tip = window.__note.dataset.tip, 1"})
+        self.assertEqual(got["off"]["until"], True, got)
+        self.ev("session.background", "maps", id="b1", kind="bash", title="tiles --all")
+        got = self.page({"until": f"document.querySelector({self.NOTE!r}).dataset.tip !== window.__tip", "ms": 10000},
+                        {"eval": f"[document.querySelector({self.NOTE!r}) === window.__note, {off}]"})
+        self.assertEqual([got[0]["until"], got[1]["eval"]], [True, [True, False]], got)
+
     def test_the_header_note_goes_with_its_reason_the_theme_and_the_session(self):
         # the core's redraw leaves the theme's node in the header, so the theme has to take it away itself
         notes = "document.querySelectorAll('.clean-bg').length"

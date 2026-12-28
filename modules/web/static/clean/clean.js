@@ -413,11 +413,13 @@ export default function register(hub, core = {}) {
       chip.append(hub.el("span", "clean-bg-t"));
     }
     const t = chip.firstElementChild;
+    const other = t.textContent !== label || chip.dataset.tip !== tip;
     if (t.textContent !== label) t.textContent = label;
     if (chip.dataset.tip !== tip) { chip.dataset.tip = tip; chip.setAttribute("aria-label", tip.replace(/\n/g, ". ")); }
     const pill = head.querySelector(":scope > .pill, :scope > .head-name > .head-sub > .pill");
     // a new pill the core put right after the chip goes to it, the chip stays; anywhere else (the whole header put in anew) the chip goes to the pill
     if (pill && chip.previousElementSibling !== pill) chip.nextElementSibling === pill ? chip.before(pill) : pill.after(chip);
+    if (other && chip.dataset.tipOff !== undefined) chipTip({ target: chip });   // the mouse may rest on it: decided anew for the new words
   };
   // A tooltip on a header chip says something the chip does not: its text is cut by an ellipsis, or the tip is longer than the text (the
   // schedule's job list, a refusal's reason). A tip that repeats the whole visible text is dropped — it would only cover the chip.
