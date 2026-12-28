@@ -81,6 +81,21 @@ class Dive(E.PageInChrome):
                          js("line('say All is quiet.')"), {"sleep": 7000}, {"eval": f"[{NOTE}]"})
         self.assertEqual(got, [["All is quiet.|"], [""]])
 
+    def test_a_phrase_goes_to_the_model_once_whatever_the_order_its_text_and_the_end_of_the_voice_come_in(self):
+        # The end of a voice is told 700 ms after its last sound, and the finished text may come sooner: the live words of
+        # the phrase, already answered, were asked about once more, and "tell design to wait tell design to wait" went. The
+        # same after a cough with no text of its own before the phrase
+        # (the ears give the live words of a speech before its text; the text is written a little otherwise at times)
+        live, end = "D.hear.live('tell design to wait')", "D.hear.speech(false)"
+        for cough in ("", "D.hear.speech(true), D.hear.speech(false), "):
+            for words in ("tell design to wait", "Tell Design to wait, please."):
+                text = f"D.hear.final({json.dumps(words)})"
+                for order in ((live, end, text), (live, text, end), *([(text, live, end)] if not cough else [])):
+                    with self.subTest(cough=bool(cough), words=words, order=[x.split("(")[0][-6:] for x in order]):
+                        got = self.evals(js(f"({cough}D.hear.speech(true), {', '.join(order)})"), {"sleep": 800}, {"eval": "[asked.length]"},
+                                         js("asked.forEach(([no]) => line('pass design', '', no))"), {"until": "sent.length", "ms": 9000}, {"sleep": 1200}, {"eval": "[sent, gone]"})
+                        self.assertEqual(got, [[1], [[["design", words, "sent"]], []]])
+
     def test_the_model_is_asked_by_the_live_words_and_its_answer_waits_for_the_finished_text(self):
         # the finished text comes one to three seconds after the voice: the answer is ready by then
         got = self.evals(js("(D.hear.speech(true), D.hear.live('open billing'), D.hear.speech(false))"), {"until": "asked.length", "ms": 3000}, js("line('open billing')"), {"sleep": 400},

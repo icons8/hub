@@ -89,6 +89,16 @@ class Reply(D.Dive):
                         {"until": f"{D.SIGN} === 'stop'", "ms": 6000}, js("D.hear.final('not the first')"), {"sleep": 2500}, {"eval": "[given.length, asked.length]"})
         self.assertEqual(got[-1]["eval"], [0, 2])
 
+    def test_an_answer_is_given_once_whatever_the_order_its_text_and_the_end_of_the_voice_come_in(self):
+        # the phrase went to the model twice, and no answer went at all
+        live, end, text = "D.hear.live('the second one')", "D.hear.speech(false)", "D.hear.final('the second one')"
+        for cough, order in (("", (live, text, end)), ("", (text, live, end)), ("", (live, end, text)), ("D.hear.speech(true), D.hear.speech(false), ", (live, end, text)),
+                             ("D.hear.speech(true), D.hear.speech(false), ", (live, text, end))):
+            with self.subTest(cough=bool(cough), order=[x.split("(")[0][-6:] for x in order]):
+                got = self.page(*self.begin(), js(f"({cough}D.hear.speech(true), {', '.join(order)})"), {"sleep": 800}, {"eval": "[asked.length]"},
+                                js("asked.forEach(([no]) => line('answer billing 2', '', no))"), {"until": "given.length", "ms": 9000}, {"sleep": 2200}, {"eval": "[given]"})
+                self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[1], [[["billing", ["Site"], "voice"]]]])
+
     def test_a_card_that_took_the_place_of_the_one_they_spoke_of_gets_no_answer(self):
         # the card has no number yet and is named by its session: "the first" said to the one before went into the new one
         other = "self"
