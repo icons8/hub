@@ -12436,6 +12436,22 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual([got[i]["eval"] for i in (3, 5, 7, 9, 11)],
                          [[False, False], [True, False], [False, False], [True, False], [True, False]])
 
+    def test_the_line_under_the_field_is_seen_over_the_keyboard_of_a_phone(self):
+        # an option picked, then the first words typed: the browser brings only the field into sight, and the line that
+        # says what will go stood below the edge
+        self.ask_two_questions()
+        seen = ("(() => { const h = document.querySelectorAll('.ask-card .goes-with')[1], r = h.getBoundingClientRect(), "
+                "at = document.elementFromPoint(r.x + 20, r.bottom - 4); return !h.hidden && (at === h || h.contains(at)); })()")
+        for theme in ("core:classic", "core:clean"):
+            with self.subTest(theme):
+                got = self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": theme})}}, {"touch": True},
+                                {"size": [390, 844]}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"},
+                                {"until": "!!document.querySelector('.ask-card')", "ms": 15000}, self.OPT_STEADY,
+                                {"eval": "document.querySelector('.ask-card [name=q1]').click(), 1"},
+                                {"tap": ".ask-card [name=other1]"}, {"size": [390, 480]}, {"sleep": 300},
+                                {"typed": "but later"}, {"until": seen, "ms": 3000})
+                self.assertIs(got[-1]["until"], True, got)
+
     def test_every_question_sends_its_own_picks_with_its_own_words(self):
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")

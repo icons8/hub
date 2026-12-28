@@ -489,7 +489,13 @@ export function askCard(s, req) {
   const goesWith = [];   // under a question's field: says, before the answer goes, that these words go with the pick
   const paintGo = () => {
     if (go) go.hidden = !(f.elements.other0.value.trim() || S.pending[keys[0]].length || (checked(0).length && !f.classList.contains("aimed")));
-    goesWith.forEach((hint, i) => { hint.hidden = !(checked(i).length && ownWords(i)); });
+    goesWith.forEach((hint, i) => {
+      const was = hint.hidden;
+      hint.hidden = !(checked(i).length && ownWords(i));
+      // it comes up under the field being typed in: over a phone's keyboard the field stands at the very edge, and the line
+      // would be below it. Once, as it appears; after the field has grown with the words
+      if (was && !hint.hidden && document.activeElement === f.elements["other" + i]) requestAnimationFrame(() => hint.scrollIntoView({ block: "nearest" }));
+    });
   };
   qs.forEach((q, i) => {
     // the separator between questions is a separate <hr>, not the fieldset border: that one breaks on <legend> (the
