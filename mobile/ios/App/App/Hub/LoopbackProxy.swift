@@ -617,16 +617,28 @@ final class LoopbackProxy {
     /// How long the page waits for the hub's word on a file it has already (ProxyAnswer.hasCopy): on a long way a new connection
     /// and an answer take a second and a half.
     private static let copyFor: TimeInterval = 2
+    /// The hub was silent for one such file: the next ones (each asked after the one before it) do not wait, until it answers.
+    private var quiet = false
+
+    private func setQuiet(_ on: Bool) {
+        lock.lock()
+        quiet = on
+        lock.unlock()
+    }
 
     /// The hub's word on a file the WebView has and only checks: its answer begun (the head read), whatever it says; nil — none
     /// came in copyFor. Then the page starts with its copy, not with the wait for a server that went silent; the next open checks
     /// again.
     private func soon(_ req: HttpRequest) -> HubClient.Begun? {
+        lock.lock()
+        let silent = quiet
+        lock.unlock()
+        if silent { return nil }
         let headers = upstream(req)
         let wait = NSCondition()
         var got: HubClient.Begun?
         var ended = false, late = false
-        Thread.detachNewThread { [client] in
+        Thread.detachNewThread { [client, weak self] in
             let b = try? client.begin("GET", req.target, headers: headers)
             wait.lock()
             ended = true
@@ -634,13 +646,17 @@ final class LoopbackProxy {
             let mine = late ? b : nil
             wait.broadcast()
             wait.unlock()
-            mine?.upstream.close()   // nobody waits for it any more
+            if let mine {   // nobody waits for it any more
+                self?.setQuiet(false)
+                mine.upstream.close()
+            }
         }
         wait.lock()
         defer { wait.unlock() }
         let end = Date().addingTimeInterval(Self.copyFor)
         while !ended, wait.wait(until: end) {}
         late = !ended
+        if late { setQuiet(true) }
         return got
     }
 
@@ -714,6 +730,7 @@ final class LoopbackProxy {
                                     keepAlive: req.keepAlive))
             return req.keepAlive
         case let .answer(answer, hubReader):
+            setQuiet(false)
             if let entry { return try answered(entry, answer, hubReader, req, to: s, keep: &keep) }
             if answer.header("Content-Type")?.hasPrefix("text/event-stream") == true { cur?.silence.streams = true }
             do {
