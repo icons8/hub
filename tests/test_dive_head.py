@@ -136,6 +136,15 @@ class Request(unittest.TestCase):
             self.assertNotIn(part, got)
         self.assertIn("files.example", got)
 
+    def test_a_key_written_with_marks_around_it_does_not_leave_either(self):
+        key, word = "Zx9" * 9, "pa" + "ss9word"
+        for text in (f"`API_KEY`: `{key}`", f"\nAPI_KEY = `{key}`", f"\n**secret_key** = {key}\nregion = eu", f"<b>token</b>: {key}", f"**password**: {key}", f"password:\n{key}", f"https://user:a@{word}@files.example/x"):
+            with self.subTest(text):
+                got = decide.state([["said: ", [f"It is there. {text}", 400]]])
+                self.assertIn("It is there.", got)
+                self.assertNotIn(key[:9], got)
+                self.assertNotIn(word, got)
+
     def test_the_words_of_the_screen_are_cleaned_and_cut_by_whole_lines(self):
         self.assertEqual(decide.state([["a: ", ["**bold** `code`\n\n<b>x</b> m1234567 q12", 100]], ["b: ", ["long " * 50, 9]], [7, ["x"], "c"], "no"]), "a: bold code x q12\nb: long long\u2026\nc\n")
         self.assertEqual(decide.state("SCREEN"), "")

@@ -40,8 +40,8 @@ def prompt(known=None):
 # what a feed is written with and the model has no use for: tags, bold, the rest of an address (its host stays), numbers of the inside
 _CLEAN = ((re.compile(r"</?(?:feed|b|i|code|pre|a|br|p|div|span|details|summary|system|[a-z]+(?:-[a-z]+)+)(?:\s[^<>]*)?>", re.I), " "),
           (re.compile(r'\{\s*"[^{}]*\}?'), " "), (re.compile(r"`+"), ""), (re.compile(r"(?<![\w*])(\*{1,3})(?=\S)([^*]+?)(?<=\S)\1(?![\w*])"), r"\2"),
-          (re.compile(r"https?://(?:[^/\s@)]*@)?([^/\s)]+)\S*"), r"\1"),
-          (re.compile(r"\b(?:[mqd]\d{4,}(?:x\d+)?|(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40})\b"), ""), (re.compile(r"\s+"), " "))
+          (re.compile(r"https?://(?:[^/\s)]*@)?([^/\s)]+)\S*"), r"\1"),
+          (re.compile(r"\b(?:[mqd]\d{4,}(?:x\d+)?|(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40})\b"), ""))
 
 
 def _part(x):
@@ -54,7 +54,9 @@ def _part(x):
     text = redact.mask_head(x[0], most * 3)
     for what, with_ in _CLEAN:
         text = what.sub(with_, text)
-    text = text.strip()
+    # and again: without the marks around it a key is known that was not before; some only by the line they stand on, some only
+    # when the lines are one
+    text = redact.mask(" ".join(redact.mask(text).split()))
     return text if len(text) <= most else text[:most] + "\u2026"
 
 

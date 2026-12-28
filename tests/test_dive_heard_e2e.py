@@ -58,7 +58,7 @@ class Heard(D.Dive):
         live = "(D.hear.speech(true), D.hear.live('{}'))"
         at = "[location.hash, asked.length]"
         got = self.page(*self.start(), js(live.format("Open billing")), {"until": "location.hash === '#/s/billing'", "ms": 6000}, {"sleep": 500},
-                        js("D.hear.final('Open maps.')"), {"until": "location.hash === '#/s/maps'", "ms": 4000}, js("D.undo()"), {"sleep": 500}, {"eval": at},   # heard otherwise: the first one was taken back
+                        js("D.hear.final('Open maps.')"), {"until": "location.hash === '#/s/maps' && !D.runner.busy()", "ms": 4000}, js("D.undo()"), {"sleep": 500}, {"eval": at},   # heard otherwise: the first one was taken back
                         # the same words once more are a request of their own
                         *self.start(), js(live.format("Open billing")), {"until": "location.hash === '#/s/billing'", "ms": 6000}, js("(location.hash = '#/s/design')"), {"sleep": 700},
                         js("D.hear.live('Open billing')"), js("D.hear.final('Open billing.')"), {"until": "location.hash === '#/s/billing'", "ms": 4000},
