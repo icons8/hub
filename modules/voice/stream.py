@@ -81,6 +81,7 @@ class Stream:
         self._loud = 0           # its last loud sample
         self._over = False       # the page said the voice has ended
         self._begun = 0          # sounds of the page so far
+        self._alone = False      # the thought is made out by itself: with the earlier speech nothing new came of it
         self._got = None         # (the sample it is made out up to, its text): the newest text of the thought
         self._failed = None      # the loud sample the newest try that failed covered
         self._done = []          # earlier thoughts, the newest last: (pcm, text)
@@ -150,14 +151,25 @@ class Stream:
         if self._from is None:
             return None
         covered = self._got is not None and self._got[0] >= self._loud
-        if self._over and covered:
-            return ("say", self._got[1])
-        if self._over and self._failed is not None and self._failed >= self._loud:
-            return ("miss",)
+        if self._over and (covered or (self._failed is not None and self._failed >= self._loud)):
+            return self._closing(covered)
         if covered or self._clock() < self._next:   # all the sound there is has been made out; or it is too soon to ask again
             return None
         if not self._ended() and (self._failed is not None or self._n - self._from < RATE):
             return None   # it failed a moment ago, or there is under a second of it: when the voice is silent
+        return ("hear", self._loud, self._cut(self._from, self._loud + int(AFTER * RATE)))
+
+    def _closing(self, covered):
+        """The voice has ended and its sound is made out to the end, or could not be: what the thought ends in."""
+        if not covered:
+            return ("miss",)
+        if self._got[1] or self._alone or not (self._done or self._lead):
+            return ("say", self._got[1])
+        # a voice sounded, and with the earlier speech nothing new came of it: a short word is lost so at times ("yes", "no").
+        # It is made out once more by itself before it is taken for a sound with no words
+        if self._clock() < self._next:
+            return None
+        self._alone = True
         return ("hear", self._loud, self._cut(self._from, self._loud + int(AFTER * RATE)))
 
     def _earlier(self):
@@ -182,7 +194,7 @@ class Stream:
                     self._settle(do)
                     continue
                 _, loud, pcm = do
-                before, earlier, size = self._earlier()
+                before, earlier, size = (b"", "", 0) if self._alone else self._earlier()
                 cancel = threading.Event()
                 self._flying = (loud, cancel)
                 self._next = self._clock() + self._apart
@@ -224,12 +236,14 @@ class Stream:
         had theirs when the voice went on)."""
         text = do[1] if do[0] == "say" else None
         upto = round(self._loud / RATE, 2)   # the second of the stream the thought ends at
-        self._tell({"k": "said", "text": text, "upto": upto} if text is not None else {"k": "missed", "upto": upto})
+        # unsure - a voice sounded and no words came of it, heard with the earlier speech and alone: a cough, or a word that
+        # was lost. Whoever waits for a "no" must not take it for a silence
+        self._tell({"k": "said", "text": text, "upto": upto, **({} if text else {"unsure": True})} if text is not None else {"k": "missed", "upto": upto})
         if text:
             self._done.append((self._cut(self._from, self._loud + int(AFTER * RATE)), text))
             while len(self._done) > 1 and sum(len(p) for p, _ in self._done[1:]) >= CONTEXT * RATE * 2:
                 self._done.pop(0)
-        self._from, self._got, self._failed, self._over = None, None, None, False
+        self._from, self._got, self._failed, self._over, self._alone = None, None, None, False, False
 
 
 class Cancelled(Exception):

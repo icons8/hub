@@ -17,7 +17,8 @@ const SPARE = 5000;        // ms over that its word is waited for
 const OFF = new Set(["no_voice", "over", "disabled"]);   // why the sound was not taken, when the voice cannot go on
 const HEAD = { "Content-Type": "application/json", "X-Hub": "1" };
 
-// on: { speech(start) — a voice sounds, or has fallen silent; final(text) — what was said, "" — a sound with no words;
+// on: { speech(start) — a voice sounds, or has fallen silent; final(text, unsure) — what was said, "" — a sound with no words
+// (unsure — a voice sounded, and no words came of it);
 // missed() — a sound that was not made out: nobody knows what was said; words?({text}) — the thought as it is so far;
 // part({no, text}) — the next piece of the model's answer to a phrase, line({no, text, why}) — the whole of it, over(why),
 // level?(rms) }. Every sound ends in one final or one missed, in the order of the sounds: the hub sees to it
@@ -105,7 +106,7 @@ export function createEars(on) {
         if (c.gone) return;   // an earlier one of these turned the microphone off
         if (e.k === "part") on.part?.(e);
         else if (e.k === "line") on.line(e);
-        else if (e.k === "said") on.final(String(e.text || ""));
+        else if (e.k === "said") on.final(String(e.text || ""), e.unsure === true);   // unsure — a voice sounded and no words came of it
         else if (e.k === "missed") on.missed();
         else if (e.k === "words") on.words?.(e);
       }

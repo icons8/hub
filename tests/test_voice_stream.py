@@ -140,6 +140,18 @@ class Thoughts(unittest.TestCase):
         cough = [(array.array("h", [99] * PIECE).tobytes(), True, 0), *sound("-", "-", "-", "-")]   # a noise: no word of the recognition
         h.feed(sound("yes", "-", "-", "-", "-") + cough + sound("stop", "-", "-", "-", "-"), 0.01)
         self.assertEqual(h.ends(3), [("said", "yes"), ("said", ""), ("said", "stop")])
+        # it was made out with the earlier speech and once more by itself; nobody can tell a cough from a word that was lost
+        self.assertEqual(([e.get("unsure") for e in h.told if e["k"] == "said"], h.asked.count("")), ([None, True, None], 1))
+
+    def test_a_short_word_lost_when_heard_with_the_earlier_speech_is_made_out_by_itself(self):
+        # "yes", "no" after a phrase: the recognition gave the earlier speech and nothing new, and the word was taken for a
+        # silence - an answer that was counting down went though the person had said "no"
+        h = Heard(self)
+        lossy = h.hear
+        h.stream._hear = lambda pcm, cancel: (lambda text: "open the last file" if text == "open the last file no" else text)(lossy(pcm, cancel))
+        h.feed(sound("open", "the", "last", "file", "-", "-", "-", "-", "-", "-") + sound("no", "-", "-", "-", "-", "-"), 0.01)
+        self.assertEqual(h.ends(2), [("said", "open the last file"), ("said", "no")])
+        self.assertEqual(h.asked[-2:], ["open the last file no", "no"])
 
     def test_a_sound_that_cannot_be_made_out_is_missed_not_silent_and_too_many_requests_come_further_apart(self):
         h = Heard(self, fail=lambda n: RuntimeError("the recognition failed") if n else None)

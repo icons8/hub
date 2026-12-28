@@ -199,9 +199,12 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (!pending()) chain = chain.then(flush);
     draw();
   }
-  function final(text) {
+  // unsure — a voice sounded and no words came of it: a cough, or a short word the recognition lost. While something waits to
+  // leave it may have been a "no": it is a sound that was not made out, not a silence
+  function final(text, unsure = false) {
     text = String(text || "").trim();
-    mic.trace?.({ k: "heard", text });
+    mic.trace?.({ k: "heard", text, ...(unsure && !text ? { why: "no words" } : {}) });
+    if (unsure && !plain(text) && (held || unended || pending() || (runner.busy() && runner.state().step?.send))) return missed();
     taken(text);
     if (unended && !speaking()) arm();   // a cough, or a word the page did itself: the phrase the model waits the end of still waits
   }
