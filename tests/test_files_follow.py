@@ -171,6 +171,67 @@ class Follow(unittest.TestCase):
             core.read()   # another core may have written it: its state is taken
         self.assertEqual(taken.call_count, 1)
 
+    def test_a_periodic_snapshot_at_the_end_of_the_journal_starts_nothing_anew(self):
+        core = self.files.core
+        core.read()
+        ev = self.j.append("core.snapshot", None, {"why": "periodic", "state": reducer.replay(journal.read(self.path))})
+        with mock.patch.object(core, "_begin", side_effect=AssertionError("anew")):
+            core.read()
+            self.assertEqual(core.view["seq"], ev["seq"])
+            self.session("tiles", self.dir)
+            core.read()
+        self.assertEqual(sorted(core.view["sessions"]), ["maps", "tiles"])
+
+    def test_the_journal_is_not_held_open_while_it_is_folded(self):
+        """On Windows hubd could not start the journal anew meanwhile."""
+        opened, held, real = [], [], tailfold.step
+
+        def track(*a, **kw):
+            opened.append(open(*a, **kw))
+            return opened[-1]
+
+        def step(*a, **kw):
+            held.append([f.name for f in opened if not f.closed])
+            return real(*a, **kw)
+        with mock.patch.object(corestate, "open", track, create=True), mock.patch.object(tailfold, "step", step):
+            self.files.core.read()
+        self.assertEqual(held, [[], []])
+
+    def test_a_journal_started_anew_in_the_middle_of_a_read(self):
+        core, real = self.files.core, tailfold.step
+        with mock.patch.object(corestate, "CHUNK", 8), mock.patch.object(corestate, "BATCH", 8):
+            def step(*a, **kw):
+                patch.stop()
+                os.replace(self.path, self.path + ".old")
+                self.j = journal.Journal(self.path)
+                self.session("tiles", self.dir)
+                return real(*a, **kw)
+            patch = mock.patch.object(tailfold, "step", step)
+            patch.start()
+            core.read()
+        self.assertEqual(sorted(core.view["sessions"]), ["tiles"])
+
+    def test_reading_anew_does_not_put_an_old_answer_into_the_thread_of_now(self):
+        """The journal begins in the middle of a turn of the session (after a rotation): its result has no start there."""
+        os.unlink(self.path)
+        self.j = journal.Journal(self.path)
+        self.j.append("turn.result", "maps", {"text": "an old answer"})
+        self.session("maps", self.proj)
+        status, _ = self.ask("POST", "/api/comment", {"session": "maps", "root": "maps", "path": "plan.md", "quote": "Plan",
+                                                      "text": "why?"})
+        self.assertEqual(status, 202)
+        ((path, ev),) = spool.take(os.path.join(self.dir, "spool"))
+        os.unlink(path)
+        sent = self.j.append(ev["type"], None, ev["data"])
+        self.j.append("turn.started", "maps", {"marker": f"m{sent['seq']}", "prompt_head": "x"})
+        self.files.core.read()
+        self.files.core._state = None   # as after a failed read
+        self.files.core.read()
+        self.j.append("turn.result", "maps", {"text": "because"})
+        self.files.core.read()
+        (thread,) = json.loads(self.ask("GET", "/api/comments?root=maps&path=plan.md")[1])
+        self.assertEqual([m["text"] for m in thread["messages"]], ["why?", "because"])
+
     def test_a_failed_read_is_tried_again(self):
         self.follow()
         self.ask("GET", "/")

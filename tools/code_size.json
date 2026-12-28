@@ -975,7 +975,7 @@
   "hosts/streamjson.py": [1408, 95],
   "hosts/worktree.py": [1338, 119],
   "modules/browser/run.py": [1002, 89],
-  "modules/files/server.py": [967, 88],
+  "modules/files/server.py": [969, 88],
   "modules/telegram/bot.py": [2724, 197],
   "modules/update/update.py": [1247, 98],
   "modules/watch/watch.py": [1023, 69],

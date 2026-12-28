@@ -21,6 +21,7 @@ import time
 from core import i18n, journal, reducer, tailfold
 
 TICK = 1.0          # s between two looks at the journal
+CHUNK = 1 << 20     # bytes of the journal read at once
 BATCH = 1 << 20     # bytes of the journal folded between two views
 STEP = 0.005        # s of folding after which the thread sleeps as long: the requests' turn
 FIRST_WAIT = 5.0    # s a request waits for the first view after the start; then the language of the settings and the browser
@@ -28,6 +29,7 @@ RETRY_MAX = 60.0    # s between tries when the journal cannot be read
 # the start of an event line as the journal writes it: which event it is, without parsing it (a snapshot is tens of MB)
 HEAD = re.compile(rb'\{"seq":\s*(\d+),\s*"ts":\s*[\d.eE+-]+,\s*(?:"src":\s*"[^"]*",\s*)?"type":\s*"([^"]+)"')
 HEAD_BYTES = 300
+FOLDED = "core.snapshot, not read"   # stands for a snapshot of the state this reader has folded itself
 THREAD_KINDS = {"message.received", "session.renamed", "turn.started", "turn.result", "permission.requested"}
 
 
@@ -73,9 +75,13 @@ class Refused(Exception):
     """The fold itself refused the journal's last event, and the state is half changed."""
 
 
+class Replaced(Exception):
+    """The journal was started anew while it was being read."""
+
+
 class CoreState:
     """threads - who follows the comment threads as the journal is read (Files): thread_event(ev) for each event,
-    thread_due - the seqs it wants to see with the state as of them, thread_chain(state, ev) for those, thread_past(state,
+    thread_anew() before the journal is read from its start again, thread_due - the seqs it wants to see with the state as of them, thread_chain(state, ev) for those, thread_past(state,
     events) for those before the place the fold starts from, thread_sessions - the sessions with a thread."""
 
     def __init__(self, state_dir, threads):
@@ -156,7 +162,7 @@ class CoreState:
             while True:
                 try:
                     return self._read()
-                except Refused:
+                except (Refused, Replaced):
                     self._state = None
                 except FileNotFoundError:
                     return self._first.set()
@@ -167,12 +173,34 @@ class CoreState:
     def _read(self):
         with open(self.path, "rb") as f:
             ino = os.fstat(f.fileno()).st_ino
-            if self._state is None or ino != self._ino:
-                self._ino = ino
-                self._begin(f)
-            while self._batch(f):
-                self._publish()
-            self._publish(whole=True)
+        if self._state is None or ino != self._ino:
+            self._ino = ino
+            self._begin()
+        while self._batch():
+            self._publish()
+        self._publish(whole=True)
+
+    def _lines(self, at):
+        """(offset, line) of the whole lines from offset at to the end; one hubd is writing is not among them. The file is
+        open for the read of a CHUNK alone, not for the parsing and the fold: on Windows hubd cannot put a new journal in
+        the place of one somebody holds open."""
+        while True:
+            lines, size = [], 0
+            with open(self.path, "rb") as f:
+                if os.fstat(f.fileno()).st_ino != self._ino:
+                    raise Replaced
+                f.seek(at)
+                while size < CHUNK and (line := f.readline()).endswith(b"\n"):
+                    lines.append(line)
+                    size += len(line)
+            if not lines:
+                return
+            lines.reverse()
+            while lines:   # each let go as it is taken: a snapshot is tens of MB
+                line = lines.pop()
+                yield at, line
+                at += len(line)
+                self._give_way()
 
     def _publish(self, whole=False):
         """A new view, if there is anything new. Part of the way (whole=False) - not one older than the requests have."""
@@ -181,14 +209,15 @@ class CoreState:
             self.view, self._shown = view_of(self._state), shown
         self._first.set()
 
-    def _begin(self, f):
+    def _begin(self):
+        self.threads.thread_anew()
         self._let_go()   # the earlier one goes before the next is read: not two of them in memory
         with self._loading():
-            state, offset = self._saved() or self._snapshot(f) or (reducer.empty(), 0)
+            state, offset = self._saved() or self._snapshot() or (reducer.empty(), 0)
         if not self._first.is_set():   # the language of the page's first request does not wait for the rest
             self.view = view_of(state)
             self._first.set()
-        self._past(f, offset, state)
+        self._past(offset, state)
         self._state, self._offset = state, offset
 
     @contextlib.contextmanager
@@ -225,32 +254,23 @@ class CoreState:
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
-    def _snapshot(self, f):
+    def _snapshot(self):
         """(state, offset after it) of the journal's last snapshot, or None."""
-        f.seek(0)
-        places, at = [], 0
-        for line in f:
-            if kind_of_line(line)[1] == "core.snapshot":
-                places.append(at)
-            at += len(line)
-            self._give_way()
-        for at in reversed(places):
-            f.seek(at)
-            line = f.readline()
-            ev = parsed(line) if line.endswith(b"\n") else None
+        places = [at for at, line in self._lines(0) if kind_of_line(line)[1] == "core.snapshot"]
+        for place in reversed(places):
+            at, line = next(self._lines(place))
+            ev = parsed(line)
             if ev and has_state(ev):
                 return from_snapshot(ev), at + len(line)
         return None
 
-    def _past(self, f, end, state):
+    def _past(self, end, state):
         """The comment threads of the events before the place the fold starts from. Only the few kinds they are made of are
         parsed, and none until the first thread message."""
-        f.seek(0)
-        at, kept = 0, []
-        while at < end:
-            line = f.readline()
-            at += len(line)
-            self._give_way()
+        kept = []
+        for at, line in self._lines(0):
+            if at >= end:
+                break
             kind = kind_of_line(line)[1]
             if kind not in THREAD_KINDS or not self.threads.thread_sessions and not (
                     kind == "message.received" and b'"comment"' in line):
@@ -263,32 +283,27 @@ class CoreState:
         self.threads.thread_past(state, kept)
         self.threads.thread_due.clear()
 
-    def _events(self, f):
+    def _events(self):
         """(events, offset after them, the event after them) of the next BATCH; the one after them, None at the journal's
         end, only says whether the core rejected the last (reducer.verdicts)."""
-        f.seek(self._offset)
-        events, size, seq = [], 0, self._state.get("seq", 0)
-        while True:
-            line = f.readline()
-            if not line.endswith(b"\n"):   # the end, or a line hubd is writing
-                return events, self._offset + size, None
+        events, end, seq = [], self._offset, self._state.get("seq", 0)
+        for at, line in self._lines(self._offset):
             n, kind = kind_of_line(line)
-            if size >= BATCH and kind:
-                ahead = parsed(line) if kind == "core.rejected" else {"seq": n, "type": kind}
-                return events, self._offset + size, ahead
-            size += len(line)
+            if at - self._offset >= BATCH and kind:
+                return events, end, parsed(line) if kind == "core.rejected" else {"seq": n, "type": kind}
+            end = at + len(line)
             if kind == "core.snapshot" and n == seq + 1 and b'"why":"periodic"' in line[:HEAD_BYTES]:
-                ev = {"seq": n, "type": kind}   # the core's copy of the state folded here: not parsed, tens of MB
+                ev = {"seq": n, "type": FOLDED}   # the core's copy of the state folded here: not parsed, tens of MB
             else:
                 ev = parsed(line)
             if ev:
                 events.append(ev)
                 seq = ev.get("seq", seq)
-            self._give_way()
+        return events, end, None
 
-    def _batch(self, f):
+    def _batch(self):
         """Fold the next part of the journal; False - its end is reached."""
-        events, end, ahead = self._events(f)
+        events, end, ahead = self._events()
         for ev in events:
             self.threads.thread_event(ev)
         last = None if ahead else len(events) - 1
@@ -304,6 +319,9 @@ class CoreState:
     def _fold(self, ev, known, last):
         """One event, in place: nobody else holds the state. Only the journal's last event may have no word of the core on
         it yet; the fold refusing that one leaves the state half changed: it is read anew, and then that event goes on a copy."""
+        if ev["type"] == FOLDED:
+            self._state["seq"] = ev["seq"]
+            return
         if has_state(ev):
             self._let_go()   # not the old state, the event's and the new one at once
             with self._loading():

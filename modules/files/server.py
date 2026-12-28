@@ -849,6 +849,12 @@ class Files:
                     t["messages"].insert(at, {"who": who, "text": text, "ts": ts or time.time(), "seq": seq})
                     self._csave(key, data)
 
+    def thread_anew(self):
+        """The journal is about to be read from its start: the turns of now are not those of its first events, whose start may
+        have stayed in the archive - an old answer would go into the thread of today."""
+        self._cturn.clear()
+        self.thread_due.clear()
+
     def thread_event(self, ev):
         """A thread message (data.comment) -> its turn in the session -> the turn result is a reply in the thread. A turn
         of a thread session on something else (another session's answer to the question it asked in a thread turn, a
