@@ -8,9 +8,12 @@ listens to the microphone but the page. While the plugin is off, as it is by def
 - POST /api/dive/start {v, said} -> {run, v, wait}, 409 {why: code} when it cannot. v - CONTRACT: a page of another release
   is told "old" and starts nothing. wait - s a phrase may take to be made out here: the page waits for its text that long and
   a little more, never less. The model's conversation begins here, with the hub in words (modules/voice/feeds.py);
-- POST /api/dive/heard {run, wav} - a phrase as the page recorded it (base64 of a WAV, 16 kHz mono) -> {text}: what was
-  said, "" - no words in it; 409 {why} when it cannot be made out;
-- GET /api/dive/events?run=&after=N - past event N (waits up to 25 s): what the model answers, {k: "part", no, text} a
+- POST /api/dive/sound {run, n, pcm, speaking, still} - the next piece of the microphone's sound, all the time it is on (base64
+  of PCM, 16 kHz, 16 bits, one channel; n - its number, in order; speaking - a voice sounds now, still - ms since its last loud
+  moment). Nothing is cut out and made out alone: the sound is one stream (modules/voice/stream.py), and what is said comes
+  back as events - {k: "words", text} as a thought grows, {k: "said", text} when it has ended ("" - a sound with no words),
+  {k: "missed"} when it could not be made out. Every sound ends in one `said` or one `missed`;
+- GET /api/dive/events?run=&after=N - past event N (waits up to 25 s): those, and what the model answers, {k: "part", no, text} a
   piece at a time, then {k: "line", no, text, why?} whole;
 - POST /api/dive/ask {run, no, text, ctx} - a phrase to the model: ctx.screen - the page in words (lines of parts as they
   stand on the screen, the mask of keys goes over each before it is cleaned and cut), ctx.did - what became of its last lines;
@@ -28,22 +31,25 @@ recording of a phrase is kept nowhere: it lives for the time it is being made ou
 ChatGPT as the model holds its conversation in a process of the build's embed (the slot "listen": hold, talk, stop)."""
 import base64
 import binascii
+import io
 import json
 import os
 import sys
 import threading
 import time
+import wave
 from urllib.parse import parse_qs, urlsplit
 
 from core import cutout, spoken
-from modules.voice import decide, feeds, head_claude, heard, talk, trace
+from modules.voice import decide, feeds, head_claude, heard, stream, talk, trace
 from modules.voice import transcribe as voice
 from modules.web import spokenweb
 
-PATHS = ("/api/dive/start", "/api/dive/heard", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace")
-CONTRACT = 4   # what the page and this server say to each other
+PATHS = ("/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace")
+CONTRACT = 5   # what the page and this server say to each other
 TEXT_MAX = 2000
-WAV_MAX = 8_000_000   # base64 characters of a phrase: three minutes of it
+PCM_MAX = 200_000     # base64 characters of a piece of the sound: four seconds of it
+AHEAD = 8             # pieces that came before the one awaited: it is taken for lost
 WAIT = 25             # s one question for events may stay open
 MAKE_OUT = 30         # s a phrase may take to be made out
 
@@ -104,6 +110,7 @@ def _off(web):
 _talks = {}   # the run on the air -> the conversation of its model (modules/voice/talk.py)
 _airs = {}    # ... -> what its page is told
 _traces = {}  # ... -> the owner's trace of it, where they have turned it on (modules/voice/trace.py)
+_streams = {} # ... -> its sound as one stream, and the text of it (modules/voice/stream.py)
 
 
 def _quiet(run=None, why="other_tab"):
@@ -111,6 +118,9 @@ def _quiet(run=None, why="other_tab"):
     for r in [r for r in list(_talks) if run in (None, r)]:
         _talks.pop(r).end()
         _traces.pop(r, None)
+        flow = _streams.pop(r, None)
+        if flow:
+            flow.end()
         air = _airs.pop(r, None)
         if air:
             air.end(why)
@@ -203,28 +213,65 @@ def _start(web, body):
     _talks[run] = talk.Talk(open_, lambda: _feeds(web), air.tell, stamp, trace=kept)
     if kept:
         _traces[run] = kept
+    flow = _streams[run] = stream.Stream(lambda pcm, cancel: _make_out(web, pcm, cancel), lambda event: _told(run, event))
+    flow.order, flow.late, flow.awaited = threading.Lock(), {}, 0   # the pieces of the sound in the order of their numbers
     return 200, {"run": run, "v": CONTRACT, "wait": MAKE_OUT, **({"trace": True} if kept else {})}
 
 
-def _heard(web, run, body):
-    """A phrase as the page recorded it -> what was said, by the hub's own recognition (the one its dictation has)."""
-    wav = body.get("wav")
-    if run not in _talks:
-        return 409, {"error": "over", "why": "over"}
-    if not isinstance(wav, str) or not 0 < len(wav) <= WAV_MAX:
-        return 400, {"error": "wav"}
+def _make_out(web, pcm, cancel):
+    """The sound -> its text, by the hub's own recognition (the one its dictation has); "" - no words in it."""
+    out = io.BytesIO()
+    with wave.open(out, "wb") as f:
+        f.setnchannels(1), f.setsampwidth(2), f.setframerate(stream.RATE), f.writeframes(pcm)
     try:
-        raw = base64.b64decode(wav, validate=True)
-    except (binascii.Error, ValueError):
-        return 400, {"error": "wav"}
-    _talks[run].touch()
-    try:
-        return 200, {"text": voice.transcribe(raw, web.config(), suffix=".wav", state=web.state_dir, deadline=time.monotonic() + MAKE_OUT)}
+        return voice.transcribe(out.getvalue(), web.config(), suffix=".wav", state=web.state_dir, cancel=cancel, deadline=time.monotonic() + MAKE_OUT)
     except voice.Empty:
-        return 200, {"text": ""}
+        return ""
+    except voice.Stopped as e:
+        if cancel.is_set():
+            raise stream.Cancelled() from None
+        raise e
     except voice.VoiceError as e:
-        print(f"voice control: a phrase of {len(raw)} B was not made out ({e.kind or 'other'})", file=sys.stderr, flush=True)
-        return 409, {"error": "failed", "why": "no_voice" if not voice.enabled(web.config(), state=web.state_dir) else "failed"}
+        many = e.kind == "cloud_limit" or e.status == 429 or " 429" in str(e)   # a command of the owner's own names it in its last line
+        print(f"voice control: {len(pcm) // 2 / stream.RATE:.1f} s of sound were not made out ({'too many requests' if many else e.kind or 'other'})", file=sys.stderr, flush=True)
+        if many:
+            raise stream.TooMany() from None
+        raise
+
+
+def _told(run, event):
+    """What the stream tells goes to the page, and into the owner's trace of the talk where it is kept."""
+    air, kept = _airs.get(run), _traces.get(run)
+    if kept and event.get("k") == "words":
+        kept.note(event)
+    if air:
+        air.tell(event)
+
+
+def _sound(run, body):
+    """The next piece of the microphone's sound, in the order of the numbers the page gives them."""
+    flow, pcm, n = _streams.get(run), body.get("pcm"), body.get("n")
+    if not flow or run not in _talks:
+        return 409, {"error": "over", "why": "over"}
+    if not isinstance(pcm, str) or len(pcm) > PCM_MAX or not isinstance(n, int) or isinstance(n, bool) or n < 0:
+        return 400, {"error": "pcm"}
+    try:
+        raw = base64.b64decode(pcm, validate=True)
+    except (binascii.Error, ValueError):
+        return 400, {"error": "pcm"}
+    count = lambda v: v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0  # noqa: E731
+    piece = (raw[:len(raw) // 2 * 2], body.get("speaking") is True, count(body.get("still")), count(body.get("begun")))
+    _talks[run].touch()
+    with flow.order:
+        flow.late[n] = piece
+        if len(flow.late) > AHEAD and flow.awaited not in flow.late:   # the piece awaited is lost: the sound goes on without it
+            flow.awaited = min(flow.late)
+        while flow.awaited in flow.late:
+            flow.feed(*flow.late.pop(flow.awaited))
+            flow.awaited += 1
+        for old in [k for k in flow.late if k < flow.awaited]:
+            del flow.late[old]
+    return 200, {"ok": True}
 
 
 def _ask(run, body):
@@ -281,8 +328,8 @@ def act(web, path, body):
         return 409, {"error": "disabled", "why": "disabled"}
     if path == "/api/dive/start":
         return _start(web, body)
-    if path == "/api/dive/heard":
-        return _heard(web, run, body)
+    if path == "/api/dive/sound":
+        return _sound(run, body)
     if path == "/api/dive/drop":
         head = _talks.get(run)
         if head:

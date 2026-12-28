@@ -1,27 +1,26 @@
-// The ears of voice control: the microphone of this browser, and nothing else listens to it. When somebody speaks is found
-// here, by the loudness (gate.js); the sound is kept here too (tape.js), and the moment they fall silent the phrase goes to
-// the hub's own recognition, the one its dictation has (POST /api/dive/heard, modules/web/diveweb.py): the text comes back
-// in a second, in the order the phrases were said. What the model answers to a phrase comes through the hub a piece at a
-// time (GET /api/dive/events).
+// The ears of voice control: the microphone of this browser, and nothing else listens to it. Its sound goes to the hub all the
+// time the microphone is on, a quarter of a second at a time (POST /api/dive/sound, modules/web/diveweb.py): nothing is cut
+// out by the loudness and made out alone. The hub makes the stream out with the recognition its dictation has
+// (modules/voice/stream.py) and tells what was said as it grows and when a thought has ended; what the model answers comes
+// the same way, a piece at a time (GET /api/dive/events). The loudness is looked at here only to tell that a voice sounds
+// now (gate.js): the plate shows it, and what is about to be sent waits.
 import { post } from "/static/js/api.js";
 import { createGate } from "./gate.js";
-import { base64, createTape, wav } from "./tape.js";
+import { base64, pcm } from "./tape.js";
 
-const CONTRACT = 4;    // what the page and its server say to each other (modules/web/diveweb.py): of another number they do not talk
+const CONTRACT = 5;    // what the page and its server say to each other (modules/web/diveweb.py): of another number they do not talk
 const TICK = 30;       // ms between looks at the level
 const LOST = 10_000;   // ms without the hub's server: the microphone goes off
-const BEFORE = 700;    // ms of sound kept before the first sound of a phrase: its first syllable is quieter than the gate, and a busy page looks late
-const AFTER = 400;     // ... and after its last one (the end of a phrase is told later than that: gate.js QUIET)
-// ms: a click is shorter and is not sent to be made out. A "no" and a "yes" are not (the gate counts a sound from its second
-// loud look: a word of 300 ms is 150 to 270 there); a clap or a cough is sent too and comes back with no words
-const KNOCK = 60;
-const MAKE_OUT = 30_000;   // ms the server may take over a phrase, until it says its own (POST /api/dive/start: wait)
-const SPARE = 5000;        // ms over that its answer is waited for
-const OFF = new Set(["no_voice", "over", "disabled"]);   // why a phrase was not made out, when the voice cannot go on
+const PIECE = 250;     // ms of sound in a piece
+const MAKE_OUT = 30_000;   // ms the server may take over what was said, until it says its own (POST /api/dive/start: wait)
+const SPARE = 5000;        // ms over that its word is waited for
+const OFF = new Set(["no_voice", "over", "disabled"]);   // why the sound was not taken, when the voice cannot go on
+const HEAD = { "Content-Type": "application/json", "X-Hub": "1" };
 
-// on: { speech(start), final(text) — the text of a phrase, "" — a sound with no words; missed() — a sound that was not made
-// out: nobody knows what was said; part({no, text}) — the next piece of the model's answer to a phrase, line({no, text, why}) —
-// the whole of it, over(why), level?(rms) }. Every sound ends in one final or one missed, in the order of the sounds
+// on: { speech(start) — a voice sounds, or has fallen silent; final(text) — what was said, "" — a sound with no words;
+// missed() — a sound that was not made out: nobody knows what was said; words?({text}) — the thought as it is so far;
+// part({no, text}) — the next piece of the model's answer to a phrase, line({no, text, why}) — the whole of it, over(why),
+// level?(rms) }. Every sound ends in one final or one missed, in the order of the sounds: the hub sees to it
 export function createEars(on) {
   // the conversation on the air. Each start has its own, so what answers late finds its own closed, never a newer one: the
   // microphone given after "off" is let go, two starts in a row leave one
@@ -36,7 +35,18 @@ export function createEars(on) {
     if (now === c) now = null;
   }
   // the page may be on its way out: the request outlives it
-  const end = (run) => run && fetch("/api/dive/stop", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-Hub": "1" }, body: JSON.stringify({ run }) }).catch(() => {});
+  const end = (run) => run && fetch("/api/dive/stop", { method: "POST", keepalive: true, headers: HEAD, body: JSON.stringify({ run }) }).catch(() => {});
+
+  // the next piece of the sound. begun — the sounds the gate has found so far: the hub answers each of them once
+  function piece(c, samples) {
+    const body = { run: c.run, n: c.n++, pcm: base64(pcm(samples, c.sound.sampleRate)), speaking: c.gate.speaking(), begun: c.begun,
+      still: sounded ? Math.max(0, Math.round(performance.now() - sounded)) : 0 };
+    fetch("/api/dive/sound", { method: "POST", headers: HEAD, body: JSON.stringify(body) }).then(async (r) => {
+      if (r.ok || c.gone) return;
+      const why = (await r.json().catch(() => ({}))).why;
+      if (OFF.has(why) && !c.gone) on.over(why);
+    }, () => {});   // a piece that did not get there is lost: the stream goes on without it
+  }
 
   function listen(c) {
     const sound = c.sound = new AudioContext();
@@ -44,19 +54,30 @@ export function createEars(on) {
     wake(); sound.onstatechange = wake;   // a call or another device took the sound away: it comes back by itself
     const from = sound.createMediaStreamSource(c.stream), look = sound.createAnalyser(), buf = new Float32Array(look.fftSize = 1024);
     from.connect(look);
-    // every sound as it comes: a phrase is cut out of it when it has ended. It plays nowhere (the gain is none)
-    c.tape = createTape(sound.sampleRate);
+    // every sound as it comes goes to the hub. It plays nowhere (the gain is none)
     const grab = sound.createScriptProcessor(4096, 1, 1), mute = sound.createGain();
     mute.gain.value = 0;
-    grab.onaudioprocess = (e) => c.tape.push(new Float32Array(e.inputBuffer.getChannelData(0)), performance.now());
+    grab.onaudioprocess = (e) => {
+      if (c.gone || !c.run) return;
+      c.bits.push(new Float32Array(e.inputBuffer.getChannelData(0))); c.had += e.inputBuffer.length;
+      if (c.had < sound.sampleRate * PIECE / 1000) return;
+      const all = new Float32Array(c.had);
+      let at = 0;
+      for (const b of c.bits) { all.set(b, at); at += b.length; }
+      c.bits = []; c.had = 0;
+      piece(c, all);
+    };
     from.connect(grab); grab.connect(mute); mute.connect(sound.destination);
-    c.gate = createGate((start, ms = 0, still = 0) => { on.speech(start, ms, still); if (!start) phrase(c, ms, still); });
+    c.gate = createGate((start) => { if (start) c.begun += 1; on.speech(start); });
     c.timer = setInterval(() => {
-      // a sound that does not run is not silence: nothing has been looked through, so nothing is sent (send.js)
+      // a sound that does not run is not silence: nothing has been looked through, so nothing is sent (send.js). The hub is
+      // told once that the voice is over, lest it wait for the end of what was being said
       if (sound.state !== "running" || !c.stream.getAudioTracks()[0]?.enabled) {
         c.gate.end();
+        if (!c.idle && c.run) { c.idle = true; c.bits = []; c.had = 0; piece(c, new Float32Array(0)); }
         return;
       }
+      c.idle = false;
       look.getFloatTimeDomainData(buf);
       let sum = 0;
       for (const v of buf) sum += v * v;
@@ -65,29 +86,6 @@ export function createEars(on) {
       on.level?.(level);
       if (c.gate.take(level, at)) sounded = at;
     }, TICK);
-  }
-  // A phrase has ended: ms — how long its sound was, still — how long ago it ended. It is sent at once, and the texts are told
-  // in the order the phrases were said, whichever comes back first
-  function phrase(c, ms, still) {
-    const to = performance.now() - still, sound = ms < KNOCK ? null : c.tape.cut(to - ms - BEFORE, to + AFTER);
-    const made = sound?.length ? madeOut(c, sound) : Promise.resolve({ data: { text: "" } });
-    c.texts = (c.texts || Promise.resolve()).then(() => made).then((r) => {
-      if (c.gone) return;
-      if (!r.error) return on.final(String(r.data?.text || ""));
-      on.missed();   // not a sound without words: it may have been a "no"
-      if (OFF.has(r.data?.why)) on.over(r.data.why);
-    });
-  }
-  // The phrase to the hub's recognition -> { data: { text } } or { error, data? }. The wait is the server's own and a little
-  // more: an answer that never comes is a phrase that was not made out, not a silence
-  async function madeOut(c, sound) {
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), c.wait + SPARE);
-    try {
-      const r = await fetch("/api/dive/heard", { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json", "X-Hub": "1" },
-        body: JSON.stringify({ run: c.run, wav: base64(wav(sound, c.tape.rate)) }) });
-      const data = await r.json().catch(() => ({}));
-      return r.ok ? { data } : { error: true, data };
-    } catch { return { error: true }; } finally { clearTimeout(timer); }
   }
 
   async function follow(c) {
@@ -107,6 +105,9 @@ export function createEars(on) {
         if (c.gone) return;   // an earlier one of these turned the microphone off
         if (e.k === "part") on.part?.(e);
         else if (e.k === "line") on.line(e);
+        else if (e.k === "said") on.final(String(e.text || ""));
+        else if (e.k === "missed") on.missed();
+        else if (e.k === "words") on.words?.(e);
       }
       if (c.gone) return;
       if (r.over || !r.events) return on.over(r.over || "failed");
@@ -117,7 +118,7 @@ export function createEars(on) {
     // said - this page names the phrases its words for a session are made of (modules/voice/heard.py)
     const r = await post("/api/dive/start", { v: CONTRACT, said: true });
     if (c.gone) { end(r.data?.run); return "off"; }
-    // (the server of the release before wants a WebRTC offer first and names no reason: it is "old" too)
+    // (the server of a release before wants a WebRTC offer first and names no reason: it is "old" too)
     if (r.error) return r.data?.why || (r.data?.error === "sdp" ? "old" : "failed");
     c.run = r.data.run;
     if (r.data.wait > 0) c.wait = r.data.wait * 1000;
@@ -134,7 +135,7 @@ export function createEars(on) {
       if (!window.isSecureContext) return "https";   // a page over plain http has no microphone at all
       if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) return "browser";
       close(now);
-      const c = now = { stream: null, sound: null, tape: null, texts: null, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
+      const c = now = { stream: null, sound: null, bits: [], had: 0, n: 0, begun: 0, idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }   // as the hub's dictation asks for it
       catch (e) { return e?.name === "NotAllowedError" ? "mic_denied" : "mic_none"; }
@@ -147,11 +148,11 @@ export function createEars(on) {
     noisy: () => !!now?.gate?.noisy(),
     until: () => until,   // the sound up to this moment has been looked through
     run: () => now?.run || "",
-    patience: () => (now?.wait || MAKE_OUT) + SPARE,   // ms in which the text of a sound comes, or the word that it was not made out
+    patience: () => (now?.wait || MAKE_OUT) + SPARE,   // ms in which the hub tells what a sound was, or that it was not made out
     // a line of the owner's trace of the talk (modules/voice/trace.py): what was heard, what the plate said, what went where.
     // Only where the owner has turned the trace on: else nothing of it leaves the page
     trace(row) {
-      if (now?.trace && now.run) fetch("/api/dive/trace", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-Hub": "1" }, body: JSON.stringify({ run: now.run, ...row }) }).catch(() => {});
+      if (now?.trace && now.run) fetch("/api/dive/trace", { method: "POST", keepalive: true, headers: HEAD, body: JSON.stringify({ run: now.run, ...row }) }).catch(() => {});
     },
     ask: (no, text, ctx) => post("/api/dive/ask", { run: now?.run || "", no, text, ctx }),
     // nobody waits for the answer about a phrase any more
@@ -159,7 +160,7 @@ export function createEars(on) {
     // the strip cannot be seen: nothing is heard
     hear(yes) { const track = now?.stream?.getAudioTracks()[0]; if (track) track.enabled = yes; if (!yes) now?.gate?.end(); },
     // a line for the hub's log: numbers and codes, never a word; the page may be on its way out
-    log: (line) => { fetch("/api/dive/log", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-Hub": "1" }, body: JSON.stringify(line) }).catch(() => {}); },
+    log: (line) => { fetch("/api/dive/log", { method: "POST", keepalive: true, headers: HEAD, body: JSON.stringify(line) }).catch(() => {}); },
     stop() { close(now); },
   };
 }
