@@ -286,7 +286,9 @@ def plans(scene_list):
     """The passes that cover every branch once: the first pass takes the first branch of every scene, each other pass
     one other branch of one scene (and the first ones elsewhere). The story's branches touch different sessions, so a
     pass per combination would only repeat what is already recorded (the player keeps the latest choice). A scene that
-    `needs` a branch of an earlier one is empty in a pass without that branch, and its own branches take it."""
+    `needs` a branch of an earlier one is empty in a pass without that branch, and its own branches take it. The
+    visitor's own look (look-<hub>, two minutes of a walk) has steps in the first pass only: the pack keeps no other
+    pass's (bundle.shared_look)."""
     ids = [s["id"] for s in scene_list]
 
     def plan(chosen):
@@ -307,7 +309,8 @@ def plans(scene_list):
             if got not in out:
                 out.append(got)
     assert all(len(p) == len(ids) for p in out)
-    return out
+    return out[:1] + [[(s, page, key, [] if s.startswith("look-") else steps, items) for s, page, key, steps, items in p]
+                      for p in out[1:]]
 
 
 def one_pass(work, out, n, plan, tries=2):
@@ -339,12 +342,12 @@ def one_pass(work, out, n, plan, tries=2):
 
 
 def record(out, keep=False, jobs=None):
-    """Record every pass of the story into `out`, `jobs` passes at once (SITEDEMO_JOBS, 2 by default: each pass is two
-    hubs, a relay and two browsers); returns {hub: [paths in the order of the passes]}."""
+    """Record every pass of the story into `out`, `jobs` passes at once (SITEDEMO_JOBS, 3 by default: each pass is two
+    hubs, a relay and two browsers; the first, with the walk, lasts about as long as two of the others); returns {hub: [paths in the order of the passes]}."""
     import concurrent.futures
     from tools.sitedemo import scenes
     work = tempfile.mkdtemp(prefix="site-demo-rec-")
-    jobs = jobs or int(os.environ.get("SITEDEMO_JOBS") or 2)
+    jobs = jobs or int(os.environ.get("SITEDEMO_JOBS") or 3)
     try:
         with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
             done = list(pool.map(lambda np: one_pass(work, out, *np), enumerate(plans(scenes.scenes()))))

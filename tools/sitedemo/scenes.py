@@ -221,9 +221,11 @@ def row(name):
     return [{"until": PICK % name, "ms": 10000}, {"mclick": "[data-demo-pick]"}]
 
 
-# marks the option of a question card whose text starts with the answer
+# marks the option of a question card whose text starts with the answer, once a press reaches it: the page holds a card
+# unseen and unpressed while the feed's rows are on their way (css/dock.css, .feed-loading), its words are there already
 OPTION = ("(() => { const o = [...document.querySelectorAll('form.ask-card label.opt')]"
-          ".find((e) => e.innerText.trim().startsWith(%s)); if (o) o.dataset.demoPick = '1'; return !!o; })()")
+          ".find((e) => e.innerText.trim().startsWith(%s) && getComputedStyle(e).pointerEvents !== 'none'); "
+          "if (o) o.dataset.demoPick = '1'; return !!o; })()")
 
 
 def answer(label):
