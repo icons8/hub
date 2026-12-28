@@ -50,7 +50,7 @@ DYNAMIC |= {f"web.dive.{s}_{e}" for s in ("open", "view", "back", "find", "scrol
 DYNAMIC |= {f"web.dive.say_{k}" for k in ("stop", "off", "send", "undo")} | {"web.dive.send_asking", "web.dive.reply_asking"}   # phrases.js
 DYNAMIC |= {f"web.dive.{k}" for k in ("press_only", "nothing_to_send", "sent", "send_press", "send_not_line",
                                       "send_unknown_line", "to_schedule", "to_settings", "to_sessions")}   # main.js tell(), intents.js
-DYNAMIC |= {f"web.dive.why_{w}" for w in ("no_ears", "no_codex", "no_login", "no_wall", "limit", "failed", "network", "mic_denied", "mic_none", "https", "browser",
+DYNAMIC |= {f"web.dive.why_{w}" for w in ("no_ears", "no_voice", "no_codex", "no_login", "no_wall", "limit", "failed", "network", "mic_denied", "mic_none", "https", "browser",
                                           "other_tab", "quiet", "old", "disabled")}
 DYNAMIC |= {f"web.dive.{k}" for k in ("do_again", "do_here", "do_to_connect", "fix_browser", "fix_mic_denied", "fix_mic_none")}   # why.js
 DYNAMIC |= {f"web.dive.shot_{k}" for k in ("asking", "asking_more", "chosen", "failed", "how", "lost", "none", "noted", "off", "on", "pick", "refused",

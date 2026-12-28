@@ -1,39 +1,53 @@
-"""Voice control of the page (specs d4041261, d4704025; the bundled plugin "dive"): the page's way to its ears, the slot
-"listen" (modules/voice/listen.py of a build's embed), and to the model that runs the hub by the person's words
-(modules/voice/talk.py). A build without the ears answers {ok: false, why: "no_ears"}; while the plugin is off, as it is
-by default, nothing starts or goes on: why "disabled".
+"""Voice control of the page (specs d4041261, d4704025; the bundled plugin "dive"): the page's way to the hub's own
+recognition of speech, the one its dictation has (modules/voice/transcribe.py), and to the model that runs the hub by the
+person's words (modules/voice/talk.py). The page finds by itself when somebody speaks and records the phrase; nothing
+listens to the microphone but the page. While the plugin is off, as it is by default, nothing starts or goes on: why
+"disabled"; with no recognition set up in Settings - why "no_voice".
 
 - GET /api/dive - can it start on this machine: {ok, v, head} or {ok: false, why: code}; head - which model it is now;
-- POST /api/dive/start {sdp, v, names?} - the browser's WebRTC offer -> {run, sdp, v} (the sound goes to OpenAI from
-  the browser), 409 {why: code} when it cannot. v - CONTRACT: a page of another release is told "old" and starts nothing.
-  The model's conversation begins here, with the hub in words (modules/voice/feeds.py);
-- GET /api/dive/events?run=&after=N - past event N (waits up to 25 s): what was heard, and what the model answers:
-  {k: "part", no, text} a piece at a time, then {k: "line", no, text, why?} whole;
+- POST /api/dive/start {v, said} -> {run, v}, 409 {why: code} when it cannot. v - CONTRACT: a page of another release is
+  told "old" and starts nothing. The model's conversation begins here, with the hub in words (modules/voice/feeds.py);
+- POST /api/dive/heard {run, wav} - a phrase as the page recorded it (base64 of a WAV, 16 kHz mono) -> {text}: what was
+  said, "" - no words in it; 409 {why} when it cannot be made out;
+- GET /api/dive/events?run=&after=N - past event N (waits up to 25 s): what the model answers, {k: "part", no, text} a
+  piece at a time, then {k: "line", no, text, why?} whole;
 - POST /api/dive/ask {run, no, text, ctx} - a phrase to the model: ctx.screen - the page in words (lines of parts as they
   stand on the screen, the mask of keys goes over each before it is cleaned and cut), ctx.did - what became of its last lines;
 - POST /api/dive/drop {run, no} - nobody waits for the answer about this phrase any more;
 - POST /api/dive/stop {run};
-- POST /api/dive/log {k, n, len, wait, ms, how, first, early, seen, kind} - a line for the hub's log (stderr, logs/hub-up.log): what
+- POST /api/dive/log {k, n, len, wait, ms, how, first, seen, kind} - a line for the hub's log (stderr, logs/hub-up.log): what
   became of a phrase, in ms from the last sound of it. Numbers and the codes of HOW and KINDS only: what was said, a name or
   a sound has no way into it.
-Nothing here writes to the journal, sends a message or answers a card: the page does, as the person's own hand would."""
+Nothing here writes to the journal, sends a message or answers a card: the page does, as the person's own hand would. The
+recording of a phrase is kept nowhere: it lives for the time it is being made out.
+
+ChatGPT as the model holds its conversation in a process of the build's embed (the slot "listen": hold, talk, stop)."""
+import base64
+import binascii
 import json
+import os
 import sys
+import threading
+import time
 from urllib.parse import parse_qs, urlsplit
 
 from core import cutout, spoken
 from modules.voice import decide, feeds, head_claude, heard, talk, trace
+from modules.voice import transcribe as voice
 from modules.web import spokenweb
 
-PATHS = ("/api/dive/start", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log")
-CONTRACT = 3   # what the page and this server say to each other
-SDP_MAX, TEXT_MAX, NAMES_MAX = 64_000, 2000, 120
+PATHS = ("/api/dive/start", "/api/dive/heard", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log")
+CONTRACT = 4   # what the page and this server say to each other
+TEXT_MAX = 2000
+WAV_MAX = 8_000_000   # base64 characters of a phrase: three minutes of it
+WAIT = 25             # s one question for events may stay open
+MAKE_OUT = 30         # s a phrase may take to be made out
 
 # how a phrase ended, as the plate showed it (modules/web/bundled/dive/main.js)
 HOW = {"answer", "done", "passed", "kept", "stopped", "nothing", "not_mine", "more", "lost", "exact", "remarks", "off"}
 # what the model's lines were (modules/web/bundled/dive/decide.js), the first three of them
 KINDS = {"say", "open", "back", "press", "find", "scroll", "pass", "send", "undo", "off", "ok", "none", "more", "note"}
-OFF = {"asked", "quiet", "network", "failed", "limit", "no_login", "mic_none", "mic_denied", "other_tab", "old", "browser", "https", "no_codex", "no_wall", "no_ears", "disabled"}
+OFF = {"asked", "quiet", "network", "failed", "limit", "no_login", "mic_none", "mic_denied", "other_tab", "old", "browser", "https", "no_codex", "no_wall", "no_ears", "no_voice", "disabled"}
 
 
 def carried(slot):
@@ -46,10 +60,35 @@ def carried(slot):
 
 
 def _ears():
+    """The embed's part: needed only when ChatGPT is the model (it holds the conversation there)."""
     if not carried("listen"):
         return None
     from modules.voice import listen
-    return listen if hasattr(listen, "tell") else None   # an embed of the Embed API before 1.6
+    return listen if hasattr(listen, "hold") and hasattr(listen, "talk") else None   # an embed of before: Claude holds it
+
+
+class _Air:
+    """What the page of one conversation is told: the pieces of the model's answers, in their order."""
+
+    def __init__(self):
+        self.events, self.cond, self.over = [], threading.Condition(), None
+
+    def tell(self, event):
+        with self.cond:
+            self.events.append(event)
+            self.cond.notify_all()
+
+    def after(self, n, wait=WAIT):
+        end = time.monotonic() + wait
+        with self.cond:
+            while not self.events[n:] and not self.over and (left := end - time.monotonic()) > 0:
+                self.cond.wait(left)
+            return {"events": self.events[n:], "next": len(self.events), **({"over": self.over} if self.over else {})}
+
+    def end(self, why):
+        with self.cond:
+            self.over = self.over or why
+            self.cond.notify_all()
 
 
 def _off(web):
@@ -59,36 +98,55 @@ def _off(web):
 
 
 _talks = {}   # the run on the air -> the conversation of its model (modules/voice/talk.py)
+_airs = {}    # ... -> what its page is told
 
 
-def _quiet(run=None):
+def _quiet(run=None, why="other_tab"):
     """That conversation is over (None - every one before the next)."""
     for r in [r for r in list(_talks) if run in (None, r)]:
         _talks.pop(r).end()
+        air = _airs.pop(r, None)
+        if air:
+            air.end(why)
+        ears = _ears()
+        if ears:
+            ears.stop(r)
 
 
 def status(web, handler=None):
-    ears = _ears()
-    if ears and _off(web):
+    if not carried("listen"):   # the plugin comes with a build that has this slot (hub-plugin.json "needs")
+        return {"ok": False, "why": "no_ears"}
+    if _off(web):
         return {"ok": False, "why": "disabled"}
-    return {**ears.status(web.state_dir), "v": CONTRACT, "head": _who(web, ears)} if ears else {"ok": False, "why": "no_ears"}
+    if not voice.enabled(web.config(), state=web.state_dir):   # the hub's dictation is what hears: nothing is chosen there
+        return {"ok": False, "why": "no_voice"}
+    who = _who(web)
+    if who not in head_claude.MODELS:   # ChatGPT holds the conversation in the embed's process: can it start here
+        can = _ears().status(web.state_dir)
+        if not can.get("ok"):
+            return can
+    return {"ok": True, "v": CONTRACT, "head": who}
 
 
 def events(web, handler):
     q = parse_qs(urlsplit(handler.path).query)
     run, after = (q.get("run") or [""])[0], (q.get("after") or [""])[0]
-    ears = _ears()
-    if not ears or not after.isdecimal():
+    if not after.isdecimal():
         return 400, json.dumps({"error": "run and after"})
-    head = _talks.get(run)
+    head, air = _talks.get(run), _airs.get(run)
     if head:
         head.touch()
-    got = None if _off(web) else ears.events(run, int(after))
-    if got is None or _off(web):   # turned off before the request or while it waited
-        ears.stop(run)
+    if _off(web):   # turned off before the request
+        _quiet(run, "disabled")
+        return 200, json.dumps({"events": [], "next": int(after), "over": "disabled"})
+    # nobody is on the air: the page's server has started anew, the conversation went with the old one
+    got = air.after(int(after)) if air else {"events": [], "next": int(after), "over": "other_tab" if _talks else "network"}
+    if head and head.over and not got.get("over"):
+        got["over"] = "network"
+    if _off(web):   # ... or while it waited
         got = {"events": [], "next": int(after), "over": "disabled"}
     if got.get("over"):
-        _quiet(run)
+        _quiet(run, got["over"])
     return 200, json.dumps(got, ensure_ascii=False)
 
 
@@ -100,43 +158,65 @@ def _feeds(web):
     return feeds.Feeds(lambda: web.tail.snapshot, read)
 
 
-def _who(web, ears):
-    """The model that holds the conversation, as it is: ChatGPT only with ears that can hold one (an embed of the Embed API
-    before its talk leaves it to Claude)."""
+def _who(web):
+    """The model that holds the conversation, as it is: ChatGPT only with an embed that can hold one, else Claude."""
     who = decide.head(web.config())
-    return who if who in head_claude.MODELS or hasattr(ears, "talk") else head_claude.MODELS[0]
+    return who if who in head_claude.MODELS or _ears() else head_claude.MODELS[0]
 
 
-def _backend(web, ears, run):
-    """-> (open(prompt), stamp()): who holds the conversation. ChatGPT is the ears' own process."""
-    who = _who(web, ears)
+def _backend(web, who, run):
+    """-> (open(prompt), stamp()): who holds the conversation. ChatGPT is the embed's own process."""
     if who not in head_claude.MODELS:
-        return (lambda prompt: ears.talk(run, prompt)), None
+        return (lambda prompt: _ears().talk(run, prompt)), None
 
     def account():
         return dict(web.tail.reader.state.get("account") or {}).get("active")
     return (lambda prompt: head_claude.Conversation(who, prompt, account())), account
 
 
-def _start(web, ears, body):
-    sdp, names = body.get("sdp"), body.get("names")
-    if not isinstance(sdp, str) or not 0 < len(sdp) <= SDP_MAX:
-        return 400, {"error": "sdp"}
-    names = [n for n in names if isinstance(n, str)][:NAMES_MAX] if isinstance(names, list) else []
+def _start(web, body):
     # said - the page names the phrases its words come from (modules/voice/heard.py). Where words by voice are the owner's, a tab
     # from before that starts nothing; the page of now works with a server and a core from before it
     if body.get("v") != CONTRACT or (body.get("said") is not True and spoken.FULL in spokenweb.features(web)):
         return 409, {"error": "old", "why": "old"}
-    try:
-        got = ears.start(web.state_dir, sdp, names, "")
-    except ears.Failure as e:
-        return 409, {"error": e.code, "why": e.code}
+    can = status(web)
+    if not can.get("ok"):
+        return 409, {"error": can["why"], "why": can["why"]}
+    who = can["head"]
     _quiet()
-    run = got["run"]
-    open_, stamp = _backend(web, ears, run)
-    kept = trace.Trace(web.state_dir, run, _who(web, ears)) if trace.wanted(web.config()) else None   # the owner's own, off by default
-    _talks[run] = talk.Talk(open_, lambda: _feeds(web), lambda event: ears.tell(run, event), stamp, trace=kept)
-    return 200, {**got, "v": CONTRACT}
+    run = os.urandom(8).hex()
+    if who not in head_claude.MODELS:
+        ears = _ears()
+        try:
+            run = ears.hold(web.state_dir)["run"]
+        except ears.Failure as e:
+            return 409, {"error": e.code, "why": e.code}
+    air = _airs[run] = _Air()
+    open_, stamp = _backend(web, who, run)
+    kept = trace.Trace(web.state_dir, run, who) if trace.wanted(web.config()) else None   # the owner's own, off by default
+    _talks[run] = talk.Talk(open_, lambda: _feeds(web), air.tell, stamp, trace=kept)
+    return 200, {"run": run, "v": CONTRACT}
+
+
+def _heard(web, run, body):
+    """A phrase as the page recorded it -> what was said, by the hub's own recognition (the one its dictation has)."""
+    wav = body.get("wav")
+    if run not in _talks:
+        return 409, {"error": "over", "why": "over"}
+    if not isinstance(wav, str) or not 0 < len(wav) <= WAV_MAX:
+        return 400, {"error": "wav"}
+    try:
+        raw = base64.b64decode(wav, validate=True)
+    except (binascii.Error, ValueError):
+        return 400, {"error": "wav"}
+    _talks[run].touch()
+    try:
+        return 200, {"text": voice.transcribe(raw, web.config(), suffix=".wav", state=web.state_dir, deadline=time.monotonic() + MAKE_OUT)}
+    except voice.Empty:
+        return 200, {"text": ""}
+    except voice.VoiceError as e:
+        print(f"voice control: a phrase of {len(raw)} B was not made out ({e.kind or 'other'})", file=sys.stderr, flush=True)
+        return 409, {"error": "failed", "why": "no_voice" if not voice.enabled(web.config(), state=web.state_dir) else "failed"}
 
 
 def _ask(run, body):
@@ -172,7 +252,6 @@ def line(body):
     kinds = [k for k in str(body.get("kind") or "").split(",") if k in KINDS][:3]
     return (f"phrase {num('n')}: {num('len')} characters, text {num('wait')} ms after the voice, {code('how', HOW)} in {num('ms')} ms"
             + (f", the first word at {num('first')} ms" if num("first") else "")
-            + (f", asked {num('early')} ms before the text" if num("early") else "")
             + (f", seen {num('seen')} ms after the voice" if num("seen") else "") + (f", read as {' '.join(kinds)}" if kinds else ""))
 
 
@@ -182,20 +261,17 @@ def act(web, path, body):
         if said:
             print(f"voice control: {said}", file=sys.stderr, flush=True)
         return 200, {"ok": bool(said)}
-    ears = _ears()
-    if not ears:
-        return 409, {"error": "no_ears", "why": "no_ears"}
     run = str(body.get("run") or "")
-    if path == "/api/dive/stop" or _off(web):
-        _quiet(run)
     if path == "/api/dive/stop":
-        ears.stop(run)
+        _quiet(run, "off")
         return 200, {"ok": True}
     if _off(web):
-        ears.stop(run)
+        _quiet(run, "disabled")
         return 409, {"error": "disabled", "why": "disabled"}
     if path == "/api/dive/start":
-        return _start(web, ears, body)
+        return _start(web, body)
+    if path == "/api/dive/heard":
+        return _heard(web, run, body)
     if path == "/api/dive/drop":
         head = _talks.get(run)
         if head:

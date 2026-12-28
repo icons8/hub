@@ -16,6 +16,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   model, Claude or ChatGPT, holds one conversation while the microphone is on and is given the recent messages of your sessions
   and the text of the screen; the keys the hub recognizes and the Secrets section are left out. Turn it on in Settings → Plugins;
   works after `hub restart`
+- Voice control hears with the recognition your hub's dictation has (Settings → Modules → Voice): the built-in model, the
+  ChatGPT row or your own command, whichever is set up there. The page records each phrase and hands it over the moment you
+  fall silent, so names and words come out as they do when you dictate; the text comes about two seconds after your last
+  sound. Nothing of its own to choose or set up. With no dictation set up the plate says so and opens that section. Works after
+  `hub restart web`; reload the page
 - What you say by voice counts as what you type (voice control, off by default). "Take an executor on Fable" said into the
   microphone changes the model at once: before, the session answered that somebody nearby could have said it and put up a card.
   The same with tasks, settings, a restart, a cancel, ordinary tools and the answers to cards. A model is known by its sound

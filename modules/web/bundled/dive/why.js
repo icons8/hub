@@ -1,8 +1,9 @@
 // Why the voice is off, as the plate says it: the reason, what to do about it, and a press where the page can help.
 const settings = () => { location.hash = "#/settings/accounts"; };   // Codex and its sign-in stand there
 const plugins = () => { location.hash = "#/settings/plugins"; };   // turned off there while this page was open
+const voice = () => { location.hash = "#/settings/modules"; };   // the hub's dictation is set up there: the voice hears with it
 const DO = {
-  disabled: ["", "to_connect", plugins],
+  disabled: ["", "to_connect", plugins], no_voice: ["", "to_connect", voice],
   no_codex: ["", "to_connect", settings], no_login: ["", "to_connect", settings],
   mic_denied: ["mic_denied", "again"], mic_none: ["mic_none", "again"], browser: ["browser"], https: [], no_wall: [], no_ears: [],
   other_tab: ["", "here"], limit: ["", "again"], quiet: ["", "again"], network: ["", "again"], failed: ["", "again"],

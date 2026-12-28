@@ -5622,6 +5622,7 @@
  "web.dive.why_network": "Нет связи с ChatGPT",
  "web.dive.why_no_codex": "Для голоса нужен Codex, он не установлен",
  "web.dive.why_no_ears": "В этой сборке нет управления голосом",
+ "web.dive.why_no_voice": "Управление голосом слышит диктовкой хаба: включите её в «Настройки → Модули → Голос»",
  "web.dive.why_no_login": "Для голоса нужен вход ChatGPT в Codex",
  "web.dive.why_no_wall": "Голосу нужен хаб на Linux с bubblewrap: здесь Codex не отделить от остального компьютера",
  "web.dive.why_old": "Голос заработает после перезапуска страницы хаба",
