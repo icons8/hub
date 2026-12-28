@@ -308,6 +308,15 @@ class Earlier(Voice):
         msg = self.st["messages"][msg["id"]]
         self.assertEqual((msg["routing_note"], msg["origin"]), (spoken.HEARD, " from user, by voice"))
 
+    def test_an_errand_of_a_later_core_does_not_become_his(self):
+        """Gone back to from a core that keeps the voice model's writing as the text, his phrases beside it in own_words."""
+        _, msg = self.send("hub", "roll it out", how="sent")
+        msg["own_words"] = "well, all right"
+        for _ in range(2):
+            self.ev("core.started", None, src="core", spoken=1, voice_word=1)
+            self.assertFalse(spoken.his(self.st["messages"][msg["id"]]))
+            self.assertRaises(tools.Rejected, self.word, msg["id"])
+
     def refused_later(self):
         """Rolled back to a core without it: what comes next is by that core's rules."""
         self.ev("core.started", None, src="core", spoken=1)
