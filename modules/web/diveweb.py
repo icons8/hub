@@ -22,7 +22,7 @@ import sys
 from urllib.parse import parse_qs, urlsplit
 
 from core import cutout, spoken
-from modules.voice import decide, feeds, head_claude, heard, talk
+from modules.voice import decide, feeds, head_claude, heard, talk, trace
 from modules.web import spokenweb
 
 PATHS = ("/api/dive/start", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log")
@@ -134,7 +134,8 @@ def _start(web, ears, body):
     _quiet()
     run = got["run"]
     open_, stamp = _backend(web, ears, run)
-    _talks[run] = talk.Talk(open_, lambda: _feeds(web), lambda event: ears.tell(run, event), stamp)
+    kept = trace.Trace(web.state_dir, run, _who(web, ears)) if trace.wanted(web.config()) else None   # the owner's own, off by default
+    _talks[run] = talk.Talk(open_, lambda: _feeds(web), lambda event: ears.tell(run, event), stamp, trace=kept)
     return 200, {**got, "v": CONTRACT}
 
 
