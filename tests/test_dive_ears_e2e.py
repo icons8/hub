@@ -67,3 +67,8 @@ class Ears(D.Dive):
         # it wants a WebRTC offer first and names no reason: the plate said that the voice did not connect
         got = self.hears({"eval": "[started[0]]"}, begun="{ status: 400, body: { error: 'sdp' } }")
         self.assertEqual(got, [["old"]])
+
+
+def load_tests(loader, _standard, _pattern):
+    """Only its own tests: the class inherits those of the plate, and they run in their own module."""
+    return unittest.TestSuite(Ears(n) for n in Ears.__dict__ if n.startswith("test"))

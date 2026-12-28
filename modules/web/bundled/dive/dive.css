@@ -18,8 +18,8 @@
 }
 
 /* the plate: the sign and the cross */
-.dive-cloud { position: absolute; top: var(--dive-top); left: 50%; translate: -50% 0; box-sizing: border-box; width: var(--dive-w); height: var(--dive-h);
-  display: grid; grid-template-columns: 40px 38px; justify-content: space-between; align-items: center; padding: 0 6px 0 var(--space-1); border-radius: 22px; background: var(--dive-plate); box-shadow: var(--dive-shadow); pointer-events: auto; }
+.dive-cloud { position: absolute; top: var(--dive-top); left: 50%; translate: -50% 0; box-sizing: border-box; width: var(--dive-w); height: var(--dive-h);   /* physical: the middle of the page, whichever way the writing goes */
+  display: grid; grid-template-columns: 40px 38px; justify-content: space-between; align-items: center; padding-block: 0; padding-inline: var(--space-1) 6px; border-radius: 22px; background: var(--dive-plate); box-shadow: var(--dive-shadow); pointer-events: auto; }
 .dive-cloud > * { grid-row: 1; }
 .dive-cloud > [hidden] { display: none; }
 .dive-cloud[data-act], .dive-cloud[data-act] button { cursor: pointer; }
@@ -47,7 +47,7 @@
 .dive-off .icon { width: 18px; height: 18px; }
 
 /* the answer: all that is longer than a state. Too tall for the window, its text scrolls; the press under it is always seen */
-.dive-note { position: absolute; top: calc(var(--dive-top) + var(--dive-h) + var(--dive-gap)); left: 50%; translate: -50% 0; box-sizing: border-box; width: var(--dive-note-w); display: flex; flex-direction: column;
+.dive-note { position: absolute; top: calc(var(--dive-top) + var(--dive-h) + var(--dive-gap)); left: 50%; translate: -50% 0; box-sizing: border-box; width: var(--dive-note-w); display: flex; flex-direction: column;   /* physical: under the plate, in the middle */
   max-height: calc(100dvh - var(--dive-top) - var(--dive-h) - var(--dive-gap) - 16px); padding: var(--dive-note-pad); border-radius: 16px; background: var(--dive-plate); box-shadow: var(--dive-shadow);
   opacity: 0; visibility: hidden; transition: opacity var(--dive-fade) ease, visibility 0s var(--dive-fade); }
 .dive-note[data-on] { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity var(--dive-fade) ease; }

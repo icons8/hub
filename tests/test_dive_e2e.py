@@ -264,6 +264,15 @@ class Dive(E.PageInChrome):
                          *said("so what is going on", "say maps has finished the tiles of the north, the south takes two more hours, and nothing else needs you."), {"eval": brief})
         self.assertEqual(got, [[True, False, True], [False, True, False]])
 
+    def test_the_plate_and_what_is_under_it_stand_in_the_middle_whichever_way_the_writing_goes(self):
+        mid = "[document.querySelector('.dive-cloud'), document.querySelector('.dive-note')].map((x) => { const r = x.getBoundingClientRect(); return Math.round(r.left + r.width / 2 - innerWidth / 2); })"
+        got = self.evals(*said("so what is going on", "say maps has finished the tiles of the north, the south takes two more hours."), {"eval": mid},
+                         js("document.documentElement.dir = 'rtl'"), {"sleep": 300}, {"eval": mid},
+                         {"eval": "[getComputedStyle(document.querySelector('.dive-cloud')).paddingRight, getComputedStyle(document.querySelector('.dive-sign')).direction]"})
+        self.assertEqual(got[:2], [[0, 0], [0, 0]])
+        self.assertEqual(got[2][1], "rtl")
+        self.assertNotEqual(got[2][0], "6px")   # the sign's side has the wider edge, and the sign is on the right there
+
     def test_the_model_is_told_the_screen_and_what_became_of_its_lines(self):
         got = self.evals(*said("open billing", "open billing"), {"until": "location.hash === '#/s/billing'", "ms": 5000}, {"sleep": 300},
                          *said("and what is there", "say Nothing yet."), {"eval": "[sees.did, sees.screen[0], sees.screen.some((r) => r.join('').includes('the session billing')), sees.screen.some((r) => r.join('').includes('to-settings'))]"})
@@ -322,3 +331,8 @@ class Dive(E.PageInChrome):
                         self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}, *self.at("billing"), *steps, {"sleep": 500},
                                   {"shot": os.path.join(SHOTS, f"dive-{name}-{theme}-{look}-{width}.png"), "theme": look, "width": width, "height": 700},
                                   js("asked.length && line('ok')"))   # a phrase still with the model would lie down in the field when the page leaves
+
+
+def load_tests(loader, _standard, _pattern):
+    """Only its own tests: the class inherits those of the page's, and they run in their own module."""
+    return unittest.TestSuite(Dive(n) for n in Dive.__dict__ if n.startswith("test"))
