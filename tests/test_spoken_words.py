@@ -8,7 +8,7 @@ import os
 import unittest
 from unittest import mock
 
-from core import coretext, i18n, ownerlang, reducer, spoken, tools, views
+from core import coretext, delegations, executors, i18n, ownerlang, reducer, spoken, tools, views
 from modules.voice import heard
 from tests.test_minihub_bus import ASK, WEB, by
 from tests.test_spoken import Fold
@@ -72,6 +72,8 @@ class Errand(Fold):
         task = self.st["messages"][f"m{self.seq}"]
         self.assertIn(f"Put together by voice control from their talk with it:\n> {ERRAND}", task["text"])
         self.assertNotIn("Their words", task["text"])
+        self.assertIn(f"{spoken.whose(msg)}:\n> {ERRAND}", delegations.open_task(self.st, "notes")[1])   # typed again: the same
+        self.assertEqual(executors.auto_name(self.st, "notes", task["text"]), executors.auto_name(self.st, "notes", ERRAND))   # an executor is named by the work
         self.assertIn(f"({msg['id']}), said by voice and as heard: \u00ab{' '.join(SAID)}\u00bb", task["routing_note"])
         self.assertNotIn("own_words", task)   # not the owner's message: it is no word for a gate
 

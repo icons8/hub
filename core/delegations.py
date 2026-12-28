@@ -1756,7 +1756,7 @@ def open_task(st, name):
     if d.get("trimmed"):   # brought back from the archive: the core's record holds the beginning of the task text
         context = "\n".join(x for x in (context, TRIMMED.format(did=d["id"])) if x)
     return d["id"], task_text(d["words"], d["for"], context or None, d.get("for_session"), d.get("by"), d["id"],
-                              minihub.boss(st, st["sessions"].get(name)), lang_word(st))
+                              minihub.boss(st, st["sessions"].get(name)), lang_word(st), whose=spoken.whose(st["messages"].get(d["for"])))
 
 
 def archivable(st, before):
