@@ -150,7 +150,7 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
                     val waits = AtomicBoolean(true)
                     aside { try { if (frozen() && waits.getAndSet(false)) left(true) } finally { known.countDown() } }
                     // no longer: by the same server is better than half a page, and what is known later moves nothing
-                    known.await(limits.hello, TimeUnit.MILLISECONDS)
+                    try { known.await(limits.hello, TimeUnit.MILLISECONDS) } catch (e: InterruptedException) { Thread.currentThread().interrupt() }
                     waits.set(false)
                 }
                 else -> if (again()) aside { if (frozen()) left(true) }

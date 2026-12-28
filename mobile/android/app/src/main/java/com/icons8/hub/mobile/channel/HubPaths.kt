@@ -220,6 +220,9 @@ class HubPaths(
                 if (r != null) return a
             }
             return null
+        } catch (e: InterruptedException) {   // the window closed
+            Thread.currentThread().interrupt()
+            return null
         } finally {
             over.set(true)
             drain()

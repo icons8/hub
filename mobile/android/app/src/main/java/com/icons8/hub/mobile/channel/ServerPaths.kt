@@ -1,6 +1,7 @@
 package com.icons8.hub.mobile.channel
 
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
@@ -207,7 +208,13 @@ class ServerPaths(
         if (order.size < 2) return client.newCall(req).execute()
         if (stale) { stale = false; client.connectionPool.evictAll() }
         val trip = Trip(d, order, req)
-        return try { trip.run() } catch (e: RejectedExecutionException) { throw IOException("closed") } finally { trip.end() }
+        return try { trip.run() } catch (e: RejectedExecutionException) {
+            throw IOException("closed")
+        } catch (e: InterruptedException) {
+            // the window closed: said as OkHttp says it of a call of its own — a thread that waits only for that would end the app
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException("closed")
+        } finally { trip.end() }
     }
 
     /** One request on its way by one or both servers: every try runs on its own thread and says here what came of it. */

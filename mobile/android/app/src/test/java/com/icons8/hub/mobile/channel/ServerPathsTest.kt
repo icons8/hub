@@ -683,6 +683,39 @@ class ServerPathsTest {
         assertFalse(hub.dialed.contains(e1))
     }
 
+    /** What `work`, on a thread interrupted while it waits (the window's pool is shut down), ends with. */
+    private fun interrupted(ready: () -> Boolean, work: () -> Unit): Throwable? {
+        var end: Throwable? = null
+        val t = thread { try { work() } catch (e: Throwable) { end = e } }
+        until("waits", ok = ready)
+        t.interrupt()
+        t.join(TimeUnit.SECONDS.toMillis(5))
+        assertFalse(t.isAlive)
+        return end
+    }
+
+    @Test
+    fun `the window closed while a request waits - an end every caller knows, nothing that ends the app`() {
+        hub.set(e1, Mode.MUTE)
+        hub.set(s1, Mode.MUTE)
+        val p = moved()
+        val end = interrupted({ hub.lines().contains("POST /api/act") }) { p.post(id = "1").close() }
+        assertTrue("$end", end is IOException)
+        assertEquals(1, hub.lines().count { it == "POST /api/act" })
+    }
+
+    @Test
+    fun `the window closed while a broken page waits for word of the other server - the same`() {
+        val slow = Servers.Limits(open = 500, hello = 60_000, first = 700, rest = 700, grace = 500, check = 60_000, tick = 50, module = 4000, alone = 1500)
+        hub.set(e1, Mode.BREAK)
+        hub.set(s1, Mode.MUTE)
+        val p = ServerPaths(hub.channel, hub.client(), Servers.Kept(s1, listOf(e1, s1), e1, e1), slow, { kept = it }, { moves.add(it) }).also { made.add(it) }
+        val end = interrupted({ hub.lines(s1).contains("GET /api/app/hello") }) {
+            p.execute(false, req("/page").header("Sec-Fetch-Dest", "document").build()).use { it.body.string() }
+        }
+        assertTrue("$end", end is IOException)
+    }
+
     @Test
     fun `closed - a request under way ends`() {
         hub.set(e1, Mode.MUTE)
