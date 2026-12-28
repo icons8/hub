@@ -28,7 +28,8 @@ PLAIN = {
     "hosts/codex_set.py", "hosts/copyfolder.py", "hosts/orphancopy.py", "hosts/tmux.py", "hosts/worktree.py", "modules/files/__init__.py",
     "modules/files/lost.py", "modules/files/netpaths.py", "modules/files/paths.py", "modules/web/__init__.py", "modules/web/apphello.py", "modules/web/attach.py", "modules/web/busweb.py", "modules/web/instancesweb.py", "modules/web/library.py",
     "modules/web/modelentry.py", "modules/web/modelsettings.py", "modules/web/modinfo.py", "modules/web/modmodel.py", "modules/web/modproxy.py", "modules/web/pagecache.py", "modules/web/plainget.py",
-    "modules/web/preload.py", "modules/web/push.py", "modules/web/refusallog.py", "modules/web/server.py", "modules/web/settings.py",
+    "modules/web/preload.py", "modules/web/push.py", "modules/web/pushwait.py", "modules/web/refusallog.py", "modules/web/server.py",
+    "modules/web/settings.py",
     "modules/web/stream_delta.py", "modules/web/stream_feed.py", "modules/web/stream_lean.py",
     "platforms/__init__.py", "platforms/macapps.py", "platforms/posix.py", "platforms/windows.py", "platforms/windows_argv.py", "platforms/windows_console.py",
 }

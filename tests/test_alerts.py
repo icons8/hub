@@ -3,7 +3,10 @@ state, and an `owner.notify` notification from the core's `notices` registry. A 
 labels that `put` (bin/hub) and `hubmod.fact` set, is updated under the same id, lives 24 h, with at most 50 open. The
 snapshot carries `alerts`: the open reasons as one list, which the client uses to reconcile banners on opening."""
 import tests  # noqa: F401 — hide the machine's settings
+import os
+import tempfile
 import unittest
+from unittest import mock
 
 from core import owner, reducer, views
 
@@ -208,6 +211,21 @@ class Alerts(unittest.TestCase):
         t = tail.Tail(j.path)
         t.poll()
         self.assertEqual(t.alerts_now(), owner.alerts(t.reader.state, 10 ** 10))
+
+    def test_when_a_push_that_waited_for_its_server_may_come(self):
+        """Tail.awake_at: as a reminder would — not in the night (23:00–09:00 of the owner's day), nor in non-working hours
+        when they are on; an urgent question minds the night only"""
+        from core.tail import Tail
+        t = Tail(os.path.join(tempfile.mkdtemp(prefix="alerts-hours-"), "journal.jsonl"))
+        own = t.reader.state["owner"]
+        own.update(tz="UTC")
+        day = 1_900_022_400                                   # Monday, 18 March 2030, 00:00 UTC
+        at = lambda h: day + h * 3600   # noqa: E731
+        self.assertEqual([t.awake_at(at(h), "q:maps:r1") for h in (12, 20, 3, 23)], [at(12), at(20), at(9), at(33)])
+        own["review"] = {"from": "19:00", "to": "10:00"}
+        self.assertEqual([t.awake_at(at(h), "q:maps:r1") for h in (12, 20)], [at(12), at(34)])
+        with mock.patch.object(owner, "loud_questions", lambda st: {"q:maps:r1"}):
+            self.assertEqual([t.awake_at(at(h), "q:maps:r1") for h in (20, 3)], [at(20), at(9)])
 
 
 if __name__ == "__main__":

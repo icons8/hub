@@ -41,6 +41,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   own answer: what the option's description names is not taken as approved. Words that did not go with an answer (on a card
   of the hub, with "Need more context", still being dictated) stay on the card, to be moved to the message field. Reload
   the page — thanks: @summers-julia (PR #299)
+- A notification to your phone is no longer lost when the server it goes through is out for more than a few minutes: the hub
+  keeps trying and sends it as soon as the server is back, or at once when you press "Switch" to the other server. Before,
+  it came with the reminder half an hour later. One that waited long does not ring at night: it comes in the morning, as
+  reminders do. "The server does not answer" goes away when the server is back on line, not with the next notification, and
+  does not return when you choose that server again. Works after `hub restart`
 - Settings → Secrets: a removal whose window you closed before the hub answered no longer fails in silence. If it did not go
   through, the line over the list says so and names the secret; if it did, the row goes away at once. A late answer closes
   only its own window: another secret you have opened since stays open, with what you typed in it. The same holds for "Return"
