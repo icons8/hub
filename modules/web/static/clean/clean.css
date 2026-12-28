@@ -3147,6 +3147,7 @@ html.th-clean :is(:where(.set-page) .sp-row, .sp-row-more, .sp-fold-body) { bord
 html.th-clean :where(.set-page) .sp-row { min-height: calc(56px * var(--c-rel)); padding: 12px 0; gap: 16px; }
 html.th-clean .sp-lb { font-weight: 500; color: var(--c-t1); }
 html.th-clean :is(.sp-h, .sp-l > .hint, .sp-l > .hint *) { font: 400 calc(13px * var(--c-rel))/calc(18px * var(--c-rel)) var(--font); color: var(--c-t2); }
+html.th-clean .sp-h.warn { color: var(--c-busy); }   /* a choice the hub did not get (phone.js) */
 html.th-clean .sp-v { color: var(--c-t2); }
 html.th-clean :where(.set-page) .sp-link .sp-lb { font-weight: 400; }
 html.th-clean .sp-chev { color: var(--c-t3); }

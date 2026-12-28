@@ -252,6 +252,18 @@ class Page(unittest.TestCase):
         self.assertEqual(self.local("POST", "/api/connect/use", {"server": "x9"})[0], 404)
         self.assertEqual(self.local("POST", "/api/connect/use", {})[0], 404)
 
+    def test_the_choice_made_on_the_phone_itself_is_kept(self):
+        # the app shows the page through the channel: the choice comes from there, and the note "last seen" written into the
+        # same file a moment later leaves it
+        from modules.connect import link
+        self.two()
+        status, got = self.phone("/api/connect/use", body={"server": "e1"})
+        self.assertEqual((status, got["status"]["use"]), (200, "e1"), got)
+        link.Link(self.state, "page", self.server, dial=mock.Mock()).seen(self.dev)
+        s = self.keys.read(self.state)
+        self.assertEqual(s["use"], "e1")
+        self.assertGreater(s["devices"][self.dev]["last"], 1)
+
     def test_the_offer_is_answered_once(self):
         self.two(use="e1", down={"shard": "e1", "to": "s1", "at": 1})
         self.assertEqual(self.local("GET", "/api/connect")[1]["offer"], {"server": "Europe", "to": "US"})

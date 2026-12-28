@@ -72,6 +72,7 @@ main > .head.set-head { display: none; }
 .sp-l { display: flex; flex-direction: column; gap: var(--space-050); flex: 1 1 auto; min-width: 0; }
 .sp-lb { display: flex; align-items: center; gap: var(--space-150); min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .sp-h, .sp-l > .hint { margin: 0; color: var(--muted-foreground); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.sp-h.warn { color: var(--warning); }
 .sp-r { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); flex: 0 1 auto; min-width: 0; }
 .sp-v { color: var(--muted-foreground); text-align: end; overflow-wrap: anywhere; }
 /* Phone: the buttons keep their width (the label is what gives way) and go under the words when there is no room, never over them */

@@ -90,6 +90,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   yet; the hub's own Python then refused GitHub, though the browser opens it. Such a file is now downloaded by Windows' own
   `curl.exe`, which checks the certificate too, and its checksum is compared as before. The same for the update that brings a
   new environment. If the install stopped there, run the same install line again: what is already downloaded is kept
+- The choice of the phone's server (Settings → General → Phone → "Server") no longer goes away under the finger. The section
+  renews itself in the background; a renewal that came while the list was open closed it with nothing chosen, and one that
+  came late showed the old server again. A choice the hub did not get is said right under the list. Reload the page to get it;
+  in the phone app, tap "The hub was updated" if it is shown
 
 ### For sessions
 - `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they

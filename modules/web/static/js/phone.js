@@ -17,17 +17,31 @@ import { copyText } from "./markdown.js";
 import { switchButtons } from "./connectswitch.js";
 
 const AGAIN = 10000;   // the tab is drawn on every snapshot: the state is asked again no more often than this
-let root = null, info = null, asked = 0, shown = null, error = "", busy = false, directWait = 0;
+const USE = "/api/connect/use";
+let root = null, info = null, asked = 0, shown = null, error = "", errorOf = "", busy = false, directWait = 0;
+// `turn` — an order of the owner's was given since: an answer asked for before it tells of the state of before it;
+// `sending` — an order is on its way: nothing is asked for or drawn under it, its own answer brings the state
+let turn = 0, sending = 0;
+// a control of the section is in use (a list open under the finger: a redraw would take it away, unchosen); not "Copy
+// the link" — the owner is in the app then, and the device it pairs shows here
+const inUse = () => { const at = document.activeElement; return !!root?.contains(at) && !at.closest(".phone-link"); };
+async function order(path, body) {
+  turn++; sending++;
+  try { return await post(path, body); } finally { sending--; }
+}
 
 async function load(force = false) {
-  if (!force && Date.now() - asked < AGAIN) return;
+  if (sending || (!force && Date.now() - asked < AGAIN)) return;
   asked = Date.now();
+  const mine = turn;
+  let got = null;
   try {
     const r = await fetch("/api/connect", { headers: { "X-Hub": "1" } });
-    info = r.ok ? await r.json() : null;
-  } catch {
-    info = null;
-  }
+    got = r.ok ? await r.json() : null;
+  } catch { /* no answer: no section */ }
+  if (mine !== turn) return;
+  if (inUse()) { asked = 0; return; }   // asked again once the control is let go
+  info = got;
   draw();
 }
 
@@ -69,8 +83,8 @@ function qrSvg(make, text) {
 
 async function pair() {
   if (busy) return;
-  busy = true; error = ""; draw();
-  const r = await post("/api/connect/pair", {});
+  busy = true; error = errorOf = ""; draw();
+  const r = await order("/api/connect/pair", {});
   busy = false;
   if (r.error) { error = r.error; if (r.data?.status) info = r.data.status; return draw(); }
   info = r.data.status;
@@ -90,8 +104,8 @@ async function pair() {
 }
 
 async function act(path, body = {}) {
-  const r = await post(path, body);
-  error = r.error || "";
+  const r = await order(path, body);
+  error = r.error || ""; errorOf = path;
   if (r.data?.status) info = r.data.status;
   if (path === "/api/connect/off") shown = null;
   draw();
@@ -151,11 +165,16 @@ function serverRow() {
     o.selected = s.shard === info.use;
     pick.append(o);
   }
-  pick.addEventListener("change", () => { pick.disabled = true; act("/api/connect/use", { server: pick.value }); });
+  pick.addEventListener("change", () => { pick.disabled = true; act(USE, { server: pick.value }); });
   const name = (shard) => all.find((s) => s.shard === shard)?.name || shard;
   const hint = document.createDocumentFragment();
   hint.append(el("span", "sp-h", t("web.connect.server_about")),
     ...(info.now !== info.use ? [el("span", "sp-h", t("web.connect.server_temp", { now: name(info.now), chosen: name(info.use) }))] : []));
+  if (error && errorOf === USE) {   // not taken: said where the owner looks, the list shows the server of before again
+    const why = el("span", "sp-h warn", error);
+    why.setAttribute("role", "alert");
+    hint.append(why);
+  }
   return [row({ label: t("web.connect.server"), hint, value: pick, cls: "phone-server" })];
 }
 
@@ -164,7 +183,8 @@ function offerBand() {
   const o = info.offer;
   if (!o) return [];
   return [band(t("web.connect.down_title", o), t("web.connect.down_text", o), switchButtons((r) => {
-    error = r.error || "";
+    turn++;
+    error = r.error || ""; errorOf = "";
     if (r.data?.status) info = r.data.status;
     draw();
   }))];
@@ -176,7 +196,7 @@ function copyLink(link) {
   const btn = rowButton(label, () => copyText(link).then(() => {
     btn.textContent = t("web.markdown.copied");
     setTimeout(() => { btn.textContent = label; }, 1400);
-  }, () => { error = t("web.markdown.copy_failed"); draw(); }));
+  }, () => { error = t("web.markdown.copy_failed"); errorOf = ""; draw(); }));
   btn.setAttribute("aria-live", "polite");   // "Copied" is read out too
   const box = el("div", "phone-link");
   box.append(el("p", "sp-h", t("web.connect.link_hint")), btn);
@@ -215,7 +235,7 @@ function draw() {
   rows.push(row({ label: t("web.connect.access"), hint: t("web.connect.about"), value: stateText(), cls: "phone-state",
     actions: [pairBtn, ...(info.enabled ? [rowButton(t("web.connect.turn_off"), () => act("/api/connect/off"), "quiet")] : [])] }));
   rows.push(...serverRow(), ...directRows());
-  if (error) rows.push(el("p", "hint warn", error));
+  if (error && errorOf !== USE) rows.push(el("p", "hint warn", error));
   if (shown) {
     const box = el("div", "phone-qr");
     const until = clock(shown.until / 1000, locale);
@@ -237,7 +257,5 @@ export function phoneSection() {
 }
 
 export function refreshPhone() {
-  // no redraw under a control in use, but "Copy the link": the owner is in the app then, and the device it pairs shows here
-  const at = document.activeElement;
-  if (!(root && root.contains(at)) || at.closest(".phone-link")) load();
+  if (!inUse()) load();
 }
