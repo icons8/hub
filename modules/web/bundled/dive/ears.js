@@ -121,6 +121,7 @@ export function createEars(on) {
     if (r.error) return r.data?.why || (r.data?.error === "sdp" ? "old" : "failed");
     c.run = r.data.run;
     if (r.data.wait > 0) c.wait = r.data.wait * 1000;
+    c.trace = r.data.trace === true;   // the owner keeps the talks of this hub to look into them later
     if (r.data.v !== CONTRACT) return "old";   // the page and its server are of different releases
     listen(c);
     follow(c);
@@ -147,6 +148,11 @@ export function createEars(on) {
     until: () => until,   // the sound up to this moment has been looked through
     run: () => now?.run || "",
     patience: () => (now?.wait || MAKE_OUT) + SPARE,   // ms in which the text of a sound comes, or the word that it was not made out
+    // a line of the owner's trace of the talk (modules/voice/trace.py): what was heard, what the plate said, what went where.
+    // Only where the owner has turned the trace on: else nothing of it leaves the page
+    trace(row) {
+      if (now?.trace && now.run) fetch("/api/dive/trace", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-Hub": "1" }, body: JSON.stringify({ run: now.run, ...row }) }).catch(() => {});
+    },
     ask: (no, text, ctx) => post("/api/dive/ask", { run: now?.run || "", no, text, ctx }),
     // nobody waits for the answer about a phrase any more
     drop: (no) => { if (now?.run) post("/api/dive/drop", { run: now.run, no }); },

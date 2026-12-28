@@ -13,7 +13,7 @@ function one(raw) {
   if (/^[-\u2013\u2014]$/.test(s)) return { do: "none" };
   if (/^(\.{2,}|\u2026)$/.test(s)) return { do: "more" };
   const [, verb = "", rest = ""] = /^([a-z]+)\b[:\s]*([\s\S]*)$/i.exec(s) || [], kind = verb.toLowerCase(), arg = rest.trim();
-  if (BARE.has(kind) && !arg) return { do: kind };
+  if (BARE.has(kind) && /^[.!]*$/.test(arg)) return { do: kind };   // "ok." is the word too, not a text for the plate
   if (!WORDS[kind] || !arg) return { do: "say", text: s };   // it has written to the person without the word for it
   if (kind === "say") return { do: "say", text: arg };
   if (kind === "pass") {

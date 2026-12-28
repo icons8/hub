@@ -16,7 +16,7 @@ SHOTS = os.environ.get("HUB_TEST_SHOTS")
 UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms": 8000},
       {"until": "!!document.querySelector('.live-nav')", "ms": 8000},   # the plugin is up, its item in the ☰ menu
       {"eval": """import('/ext/dive/main.js').then((m) => { window.asked = []; window.gone = []; window.logged = [];
-        window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, log: (x) => logged.push(x), patience: () => window.patience ?? 35000,
+        window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, log: (x) => logged.push(x), patience: () => window.patience ?? 35000, trace: (x) => (window.traced ||= []).push(x),
           ask: async (no, text, ctx) => { window.sees = ctx; asked.push([no, text]); return window.unheard || {}; }, drop: (no) => gone.push(no) }), swap: 0 });
         window.phrase = (text) => { D.hear.speech(true); D.hear.speech(false); D.hear.final(text); };
         window.part = (text, no) => D.hear.part({ no: no || asked.at(-1)[0], text });
@@ -154,6 +154,54 @@ class Dive(E.PageInChrome):
                          {"until": "sent.length", "ms": 5000}, {"eval": "[sent]"})
         self.assertEqual(got, [[0, ""], [[["billing", "Tell billing that the price list is ready", "sent"]]]])
 
+    def test_a_phrase_the_model_waits_the_end_of_is_asked_again_as_whole_when_nothing_is_added(self):
+        # the model took a whole phrase for a broken one and answered "...": its end never came, and the page was silent for good
+        text = "I want the south to be ready and laid out by Friday without reminders"
+        got = self.evals(*said(text, "..."), {"sleep": 1200}, {"eval": "[asked.length]"}, {"until": "asked.length === 2", "ms": 4000}, {"eval": "[asked, sees.did]"},
+                         js("line('pass maps')"), {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": "[sent, asked.length]"})
+        self.assertEqual(got, [[1], [[[1, text], [2, text]], ["nothing was added to the phrase you waited the end of: it is whole as it stands, here it is again"]],
+                               [[["maps", text, "sent"]], 2]])
+
+    def test_a_phrase_that_does_go_on_is_not_asked_again_and_one_waited_for_twice_stands_under_the_plate(self):
+        # they go on within the wait: the end comes as the next phrase, as before
+        got = self.evals(*said("Tell billing that", "..."), {"sleep": 800}, js("D.hear.speech(true)"), {"sleep": 3000}, {"eval": "[asked.length]"},
+                         js("(D.hear.speech(false), D.hear.final('the price list is ready'))"), js("line('pass billing')"), {"until": "sent.length", "ms": 5000}, {"sleep": 2800}, {"eval": "[sent, asked.length]"})
+        self.assertEqual(got, [[1], [[["billing", "Tell billing that the price list is ready", "sent"]], 2]])
+        # asked again as whole, the model waits once more: the words are not lost and the plate is not empty
+        got = self.evals(*said("Tell billing that", "..."), {"until": "asked.length === 2", "ms": 5000}, js("line('...')"), {"sleep": 3500}, {"eval": f"[asked.length, sent.length, {NOTE}]"})
+        self.assertEqual(got, [[2, 0, "Not sent: “Tell billing that”|Send to design"]])
+
+    def test_the_wait_for_the_end_of_a_phrase_outlives_a_cough_and_a_sound_that_was_not_made_out(self):
+        # a sound began in the wait and had no words in it: the wait was never begun again, and the phrase stayed without an answer
+        got = self.evals(*said("Tell billing that the price", "..."), {"sleep": 500}, js("D.hear.speech(true)"), {"sleep": 2500}, js("(D.hear.speech(false), D.hear.final(''))"),
+                         {"sleep": 800}, {"eval": "[asked.length]"}, {"until": "asked.length === 2", "ms": 4000}, js("line('pass billing')"), {"until": "sent.length", "ms": 5000}, {"eval": "[sent]"})
+        self.assertEqual(got, [[1], [[["billing", "Tell billing that the price", "sent"]]]])
+        # not made out: nobody knows whether it was the end. The beginning is not lost: it stands under the plate
+        got = self.evals(*said("Tell billing that the price", "..."), {"sleep": 500}, js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), {"sleep": 3500},
+                         {"eval": f"[asked.length, sent.length, {NOTE}]"}, {"key": "Escape"}, {"sleep": 300}, {"eval": f"[{NOTE}]"})
+        self.assertEqual(got, [[1, 0, "I didn't make that out, say it again|"], ["Not sent: “Tell billing that the price”|Send to design"]])
+
+    def test_a_phrase_the_model_waits_the_end_of_after_a_sound_that_was_not_made_out_is_not_asked_again(self):
+        # the sound came before the model's "...": asked again, the phrase had a new number, past the mark of that sound, and its words left by themselves
+        got = self.evals(js("phrase('Tell billing that the price')"), js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), js("line('...', '', 1)"), {"sleep": 3500},
+                         {"eval": "[asked.length, sent.length]"}, {"key": "Escape"}, {"sleep": 300}, {"eval": f"[{NOTE}]"})
+        self.assertEqual(got, [[1, 0], ["Not sent: “Tell billing that the price”|Send to design"]])
+
+    def test_stop_and_esc_end_the_wait_for_the_end_of_a_phrase(self):
+        # in those seconds nothing looked busy: Esc did nothing, "stop" went to the model as a phrase, and the phrase was asked again
+        for how, stop in (("esc", {"key": "Escape"}), ("the word", js("(D.hear.speech(true), D.hear.speech(false), D.hear.final('Stop'))"))):
+            with self.subTest(how):
+                got = self.evals(*said("Tell billing that the price", "..."), {"sleep": 400}, stop, {"sleep": 3500}, {"eval": f"[asked.length, sent.length, {NOTE}]"},
+                                 {"key": "Escape"}, {"sleep": 300}, {"eval": f"[{NOTE}]"})
+                self.assertEqual(got, [[1, 0, "Stopped|"], ["Not sent: “Tell billing that the price”|Send to design"]])
+
+    def test_the_talk_is_told_for_the_owners_trace_what_was_heard_what_the_plate_said_and_what_went(self):
+        got = self.evals(*said("so what is going on", "say All is quiet."), {"sleep": 300}, js("(D.hear.speech(true), D.hear.speech(false), D.hear.final(''))"),
+                         *said("tell maps to build the south", "pass maps"), {"until": "sent.length", "ms": 5000}, {"sleep": 400},
+                         js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), {"sleep": 300}, {"eval": "[traced.map((x) => [x.k, x.text ?? '', x.to ?? ''])]"})
+        self.assertEqual(got, [[[["heard", "so what is going on", ""], ["plate", "All is quiet.", ""], ["heard", "", ""], ["heard", "tell maps to build the south", ""],
+                                 ["sent", "tell maps to build the south", "maps"], ["plate", "Sent to maps", ""], ["missed", "", ""], ["plate", "I didn't make that out, say it again", ""]]]])
+
     def test_undo_keeps_back_the_words_that_have_not_left(self):
         got = self.evals(js("phrase('Delete the old tiles')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"),
                          js("(D.hear.speech(false), D.hear.final('no, give it to billing'))"), js("line('undo\\npass billing | Delete the old tiles')"),
@@ -232,16 +280,55 @@ class Dive(E.PageInChrome):
                          {"eval": "[sent.length]"}, js("(D.hear.speech(false), D.hear.final('and send it by Friday'))"), js("line('pass billing')"), {"until": "sent.length", "ms": 5000}, {"eval": "[sent]"})
         self.assertEqual(got, [[0], [[["billing", "Take the new price list and send it by Friday", "sent"]]]])
 
-    def test_the_words_for_a_session_are_the_persons_own_never_the_models(self):
-        got = self.evals(*said("Build it", "pass maps | Please rebuild every tile of the map at once"), {"until": "sent.length", "ms": 5000}, *said("and", "ok"), {"eval": "[sent, sees.did]"})
-        self.assertEqual(got, [[[["maps", "Build it", "sent"]], ["pass: the words after the bar were not the person's own, so the phrase went as it was said", "passed to maps"]]])
+    def test_what_was_talked_over_goes_as_one_message_the_model_writes_and_names_the_phrases_it_is_made_of(self):
+        # "all right, let maps do it": the session got the bare phrase and knew nothing of what had been talked over
+        wire = js("(window.saidNo = [], window.fetched9 = window.fetch, window.fetch = (u, o) => { if (String(u).startsWith('/api/send') && o?.method === 'POST') saidNo.push(JSON.parse(o.body).said?.no); return fetched9(u, o); })")
+        text = "Rebuild the tiles of the south in double size and keep the old ones until Friday; see m1234 for the sizes that were agreed."
+        got = self.evals(wire, *said("the south looks blurred", "say It is cut at the usual size."), *said("Mum, I will call you back", "-"), *said("then double it, and keep the old ones till Friday", "say Noted."),
+                         *said("all right, let maps do it", f"pass maps | {text}"), {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": f"[sent, saidNo, {NOTE}]"})
+        self.assertEqual(got, [[[["maps", text, "sent"]], [[1, 3, 4]], "Sent to maps: Rebuild the tiles of the south in double size and keep the old ones\u2026|"]])
 
-    def test_an_earlier_phrase_the_model_has_mended_a_word_of_goes_as_it_was_said(self):
-        # "no, that is for billing": the model gave the phrase before with one word put better, and the phrase of now went instead
-        got = self.evals(js("phrase('Make the table shorter')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"),
-                         js("(D.hear.speech(false), D.hear.final('no, that is for billing'))"), js("line('undo\\npass billing | Make the tables shorter')"),
-                         {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": "[sent]"})
-        self.assertEqual(got, [[[["billing", "Make the table shorter", "sent"]]]])
+    SAID_NO = js("(window.saidNo = [], window.fetched9 = window.fetch, window.fetch = (u, o) => { if (String(u).startsWith('/api/send') && o?.method === 'POST') saidNo.push(JSON.parse(o.body).said?.no); return fetched9(u, o); })")
+
+    def test_a_phrase_that_went_to_one_session_is_not_among_the_words_of_an_errand_for_another(self):
+        # "billing, take the big model and roll it out", then "let maps do it": the core read both as the person's word in the message for maps
+        got = self.evals(self.SAID_NO, *said("billing, roll the refunds out", "pass billing"), {"until": "sent.length === 1", "ms": 5000},
+                         *said("the south looks blurred", "say It is cut at the usual size."), *said("let maps double it", "pass maps | Rebuild the tiles of the south in double size."),
+                         {"until": "sent.length === 2", "ms": 5000}, *said("and tell billing all of it", "pass billing | Roll the refunds out; the tiles of the south are being doubled."),
+                         {"until": "sent.length === 3", "ms": 5000}, {"sleep": 300}, {"eval": "[sent.map((x) => x[0]), saidNo]"})
+        # the errand for maps: without the phrase that went to billing; the next one for billing: with it, without what went to maps
+        self.assertEqual(got, [[["billing", "maps", "billing"], [[1], [2, 3], [1, 4]]]])
+
+    def test_one_answer_that_hands_the_talk_to_two_sessions_names_its_phrases_in_both(self):
+        # "let maps and billing double it": the first message took the phrases, the phrase of now too, and the second named none
+        got = self.evals(self.SAID_NO, *said("the south looks blurred", "say It is cut at the usual size."),
+                         *said("let maps and billing double it", "pass maps | Rebuild the tiles of the south in double size.", "pass billing | Count what the south costs in double size."),
+                         {"until": "sent.length === 2", "ms": 6000}, {"sleep": 300}, {"eval": "[sent.map((x) => x[0]), saidNo]"})
+        self.assertEqual(got, [[["maps", "billing"], [[1, 2], [1, 2]]]])
+
+    def test_a_phrase_that_was_stopped_is_not_among_the_words_of_an_errand(self):
+        got = self.evals(self.SAID_NO, js("phrase('Delete the old tiles')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"),
+                         js("(D.hear.speech(false), D.hear.final('Stop'))"), {"sleep": 400}, {"eval": "[sent.length]"}, {"key": "Escape"},
+                         *said("the south looks blurred", "say It is cut at the usual size."), *said("let maps double it", "pass maps | Rebuild the tiles of the south in double size."),
+                         {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": "[sent.map((x) => x[1]), saidNo]"})
+        self.assertEqual(got, [[0], [["Rebuild the tiles of the south in double size."], [[2, 3]]]])   # "stop" itself is no phrase of the talk
+
+    def test_a_phrase_that_was_taken_back_is_among_the_words_of_what_takes_its_place_and_of_nothing_after(self):
+        # "delete the old tiles... no, give it to billing": the words that go to billing instead are theirs; an errand after that is not made of them
+        got = self.evals(self.SAID_NO, js("phrase('Delete the old tiles')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"),
+                         js("(D.hear.speech(false), D.hear.final('no, give it to billing'))"), js("line('undo\\npass billing | Delete the old tiles')"), {"until": "sent.length === 1", "ms": 5000},
+                         *said("the south looks blurred", "say It is cut at the usual size."), *said("let maps double it", "pass maps | Rebuild the tiles of the south in double size."),
+                         {"until": "sent.length === 2", "ms": 5000}, {"sleep": 300}, {"eval": "[sent.map((x) => x[0]), saidNo]"})
+        self.assertEqual(got, [[["billing", "maps"], [[1, 2], [3, 4]]]])
+        # "undo" said alone: taken back for good
+        got = self.evals(self.SAID_NO, js("phrase('Delete the old tiles')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"), js("(D.hear.speech(false), D.hear.final('Undo.'))"), {"sleep": 400},
+                         *said("let maps double the south", "pass maps | Rebuild the tiles of the south in double size."), {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": "[sent.map((x) => x[1]), saidNo]"})
+        self.assertEqual(got, [[["Rebuild the tiles of the south in double size."], [[2]]]])
+
+    def test_a_plain_phrase_names_itself_alone_and_the_plate_does_not_repeat_it(self):
+        wire = js("(window.saidNo = [], window.fetched9 = window.fetch, window.fetch = (u, o) => { if (String(u).startsWith('/api/send') && o?.method === 'POST') saidNo.push(JSON.parse(o.body).said?.no); return fetched9(u, o); })")
+        got = self.evals(wire, *said("so what is going on", "say All is quiet."), *said("Build it", "pass maps | Build it"), {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": f"[sent, saidNo, {NOTE}]"})
+        self.assertEqual(got, [[[["maps", "Build it", "sent"]], [[2]], "Sent to maps|"]])
 
     def test_words_that_wait_go_when_the_phrase_after_them_gets_no_answer(self):
         # they hung with nothing on the plate until the next sound
@@ -263,6 +350,15 @@ class Dive(E.PageInChrome):
         got = self.evals(*said("Build it", "pass maps"), {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": brief},
                          *said("so what is going on", "say maps has finished the tiles of the north, the south takes two more hours, and nothing else needs you."), {"eval": brief})
         self.assertEqual(got, [[True, False, True], [False, True, False]])
+
+    def test_the_plate_and_what_is_under_it_stand_in_the_middle_whichever_way_the_writing_goes(self):
+        mid = "[document.querySelector('.dive-cloud'), document.querySelector('.dive-note')].map((x) => { const r = x.getBoundingClientRect(); return Math.round(r.left + r.width / 2 - innerWidth / 2); })"
+        got = self.evals(*said("so what is going on", "say maps has finished the tiles of the north, the south takes two more hours."), {"eval": mid},
+                         js("document.documentElement.dir = 'rtl'"), {"sleep": 300}, {"eval": mid},
+                         {"eval": "[getComputedStyle(document.querySelector('.dive-cloud')).paddingRight, getComputedStyle(document.querySelector('.dive-sign')).direction]"})
+        self.assertEqual(got[:2], [[0, 0], [0, 0]])
+        self.assertEqual(got[2][1], "rtl")
+        self.assertNotEqual(got[2][0], "6px")   # the sign's side has the wider edge, and the sign is on the right there
 
     def test_the_model_is_told_the_screen_and_what_became_of_its_lines(self):
         got = self.evals(*said("open billing", "open billing"), {"until": "location.hash === '#/s/billing'", "ms": 5000}, {"sleep": 300},
@@ -299,7 +395,7 @@ class Dive(E.PageInChrome):
         got = self.page(*self.at("billing"), js("(document.getElementById('msg').value = 'mine', document.getElementById('msg').dispatchEvent(new Event('input', { bubbles: true })))"),
                         js("phrase('Take the new price list')"), js("D.turn(false, 'network')"), {"sleep": 400},
                         {"eval": f"[D.on, document.getElementById('msg').value, document.querySelector('.dive-first').textContent, document.querySelector('.dive-more').textContent, {SIGN}]"})
-        self.assertEqual(got[-1]["eval"], [False, "mine", "The connection to ChatGPT is lost. Not sent: “Take the new price list”", "Turn on again", "mute"])
+        self.assertEqual(got[-1]["eval"], [False, "mine", "The connection is lost. Not sent: “Take the new price list”", "Turn on again", "mute"])
 
     def test_the_cross_turns_it_off_and_the_log_has_numbers_only(self):
         got = self.page(*self.at(), *said("so what is going on", "say All is quiet."), {"sleep": 200}, {"mclick": ".dive-off"}, {"sleep": 300},
@@ -322,3 +418,8 @@ class Dive(E.PageInChrome):
                         self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}}, *self.at("billing"), *steps, {"sleep": 500},
                                   {"shot": os.path.join(SHOTS, f"dive-{name}-{theme}-{look}-{width}.png"), "theme": look, "width": width, "height": 700},
                                   js("asked.length && line('ok')"))   # a phrase still with the model would lie down in the field when the page leaves
+
+
+def load_tests(loader, _standard, _pattern):
+    """Only its own tests: the class inherits those of the page's, and they run in their own module."""
+    return unittest.TestSuite(Dive(n) for n in Dive.__dict__ if n.startswith("test"))

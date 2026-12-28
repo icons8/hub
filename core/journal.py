@@ -430,9 +430,18 @@ def _line(event):
     return json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
+_SEQ = re.compile(rb'\{"seq":([0-9]+),')   # the head of an event line as _line writes it
+
+
 def _first_seq(path):
+    """The number of the journal's first event. By the line's head: after a rotation that line is the whole state (70 MB on
+    a big hub), and every reader of the state file parsed it for this number (0.4 s)."""
     try:
         with open(path, "rb") as f:
+            m = _SEQ.match(f.read(40))
+            if m:
+                return int(m[1])
+            f.seek(0)
             return json.loads(f.readline()).get("seq")
     except (OSError, ValueError):
         return None

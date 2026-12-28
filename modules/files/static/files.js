@@ -265,7 +265,9 @@ function closeFile() {
   location.hash = href(S.root, parentOf(S.file.rel));
 }
 
-async function showList(root, dir, current) {
+const listUrl = (root, dir) => `/api/list?root=${enc(root)}&path=${enc(dir)}`;
+
+async function showList(root, dir, current, asked) {   // asked — the folder's list, if it is on its way already
   const box = $("list");
   if (!root) {
     const r = await get("/api/roots");
@@ -273,7 +275,7 @@ async function showList(root, dir, current) {
       : [el("p", "hint", t("files.no_roots"))]));
     return;
   }
-  const r = await get(`/api/list?root=${encodeURIComponent(root)}&path=${encodeURIComponent(dir)}`);
+  const r = await (asked || get(listUrl(root, dir)));
   if (!r.ok) { box.replaceChildren(el("p", "hint", r.data.error || t("files.folder_missing"))); return; }
   const items = [];
   if (dir) items.push(entry("..", true, href(root, dir.split("/").slice(0, -1).join("/"))));
@@ -527,12 +529,16 @@ async function route() {
   // a folder (path above the file, cross, Esc, a link in the document) in the embedded window leaves embed: "file only"
   // hid the folder list, and the folder opened as an empty panel
   if (!root) { setTitle(false); delete $("app").dataset.embed; $("app").dataset.view = "list"; await showList(null); renderFile(); return; }
-  const dir = await get(`/api/list?root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}`);
+  // a name with an extension is a file almost always: the file and its folder are asked for along with "is it a folder",
+  // not one after another (three round trips on a phone before the picture itself)
+  const parent = parentOf(path), readUrl = `/api/read?root=${enc(root)}&path=${enc(path)}`;
+  const early = /\.[^./]+$/.test(path) ? [get(readUrl), get(listUrl(root, parent))] : [];
+  for (const p of early) p.catch(() => {});   // not needed for a folder; a failure is met where the answer is awaited
+  const dir = await get(listUrl(root, path));
   if (dir.ok) { setTitle(false); delete $("app").dataset.embed; $("app").dataset.view = "list"; await showList(root, path); renderFile(); return; }
-  const r = await get(`/api/read?root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}`);
-  const parent = parentOf(path);
+  const r = await (early[0] || get(readUrl));
   setTitle(true);   // an unreadable file is named too: the tab says what the address asks for
-  await showList(root, parent, path);
+  await showList(root, parent, path, early[1]);
   if (!r.ok) {   // a phone shows the window with the reason and the way back, not the folder without a word
     S.missing = true;
     $("app").dataset.view = "file";

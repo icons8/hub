@@ -146,6 +146,36 @@ class Bundled(unittest.TestCase):
             self.assertEqual((heard(run, "no base64!")[0], heard(run, "")[0], made.call_count), (400, 400, 4))
 
     @cut.needs("listen")
+    def test_the_page_tells_of_the_talk_only_where_the_owner_keeps_its_trace(self):
+        from modules.voice import talk, trace
+        from modules.voice import transcribe as voice
+        from modules.web import diveweb
+        self.h.seed()
+        self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})
+        self.addCleanup(diveweb._quiet)
+        kept = os.path.join(self.h.web.state_dir, "logs", trace.NAME)
+        start = lambda: json.loads(self.h.req("POST", "/api/dive/start", {"v": 4})[1])  # noqa: E731
+        tell = lambda run, **row: json.loads(self.h.req("POST", "/api/dive/trace", {"run": run, **row})[1])  # noqa: E731
+        with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk"):
+            off = start()
+            self.assertNotIn("trace", off)   # by default: the page is not asked for a word of the talk
+            self.assertEqual((tell(off["run"], k="plate", text="maps has finished"), os.path.exists(kept)), ({"ok": False}, False))
+            with open(self.cfg) as f:
+                cfg = json.load(f)
+            with open(self.cfg, "w") as f:
+                json.dump({**cfg, "voice_control": {"trace": True}}, f)
+            on = start()   # read when the talk begins: no restart
+            self.assertIs(on.get("trace"), True)
+            self.assertEqual([tell(on["run"], k="plate", text="maps has finished"), tell(on["run"], k="sent", to="maps", text="build the south"),
+                              tell(off["run"], k="plate", text="of a talk that is over"), tell(on["run"], k="feed", text="no such line")],
+                             [{"ok": True}, {"ok": True}, {"ok": False}, {"ok": False}])
+            with open(kept) as f:
+                rows = [json.loads(x) for x in f]
+            self.assertEqual([(r["run"], r["k"], r["text"], r.get("to")) for r in rows], [(on["run"], "plate", "maps has finished", None), (on["run"], "sent", "build the south", "maps")])
+            self.h.req("POST", "/api/dive/stop", {"run": on["run"]})
+            self.assertEqual(tell(on["run"], k="plate", text="after it was turned off"), {"ok": False})
+
+    @cut.needs("listen")
     def test_a_conversation_ends_when_voice_control_is_turned_off(self):
         # a page with unsent words does not reload by itself: its microphone would go on after the switch in another tab
         from modules.web import diveweb

@@ -171,8 +171,16 @@ main > .top:has(> .setupbar[data-link]:not([hidden])) ~ .banner.on[data-conn] { 
 .su-doc li[data-level="warn"] b { color: var(--warning); }
 .su-doc .su-lead { margin: var(--space-1) 0 var(--space-1); }   /* «Open “Accounts”» under a sign-in row of the check */
 @media (max-width: 760px) {
-  .setupbar-row { flex-wrap: wrap; padding: var(--space-2) var(--space-4); }
+  /* the bands over a chat (this one, "needs an update", "waits for a login") read alike: the words, then the field and the
+     buttons under them from the same edge; every target takes a finger (44), whatever its drawn size */
+  .setupbar-row { flex-wrap: wrap; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+  .setupbar-row > :is(.setupbar-t, .setupbar-code, .setupbar-acts) { flex: 1 1 100%; min-width: 0; max-width: none; }
+  .setupbar-acts a.btn:not(.primary) { color: var(--foreground); }
+  .setupbar-acts { gap: var(--space-3) var(--space-2); }
+  .setupbar-line { overflow-wrap: anywhere; }
   .setupbar-row .btn, .su-acts .btn { min-height: 40px; }
+  :is(.setupbar-row, .minbar-row) .btn, .away-strip button { position: relative; }
+  :is(.setupbar-row, .minbar-row) .btn::after, .away-strip button::after { content: ""; position: absolute; inset: min(0px, calc((100% - 44px) / 2)); }
   .su-code input { height: 40px; } }
 @media (prefers-reduced-motion: reduce) { .su-item[data-state="running"] .su-dot { animation: none; } }
 

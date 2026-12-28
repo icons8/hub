@@ -14,6 +14,24 @@
 <link rel="stylesheet" href="/web/css/code.css">
 <link rel="stylesheet" href="/web/clean/palette.css">  <!-- Clean, the default theme: its colors and font under html.th-clean (theme.js) -->
 <link rel="stylesheet" href="/static/files.css">
+<!-- what the page's script imports, all at once: else each level of imports is a round trip more, on a phone 0.5 s before the file is asked for -->
+<link rel="preload" href="/i18n.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="/static/files.js">
+<link rel="modulepreload" href="/static/comments.js">
+<link rel="modulepreload" href="/static/magic.js">
+<link rel="modulepreload" href="/static/more.js">
+<link rel="modulepreload" href="/web/js/ahead.js">
+<link rel="modulepreload" href="/web/js/clock.js">
+<link rel="modulepreload" href="/web/js/code.js">
+<link rel="modulepreload" href="/web/js/dom.js">
+<link rel="modulepreload" href="/web/js/i18n.js">
+<link rel="modulepreload" href="/web/js/keptturns.js">
+<link rel="modulepreload" href="/web/js/lent.js">
+<link rel="modulepreload" href="/web/js/markdown.js">
+<link rel="modulepreload" href="/web/js/mdtilde.js">
+<link rel="modulepreload" href="/web/js/origin.js">
+<link rel="modulepreload" href="/web/js/state.js">
+<link rel="modulepreload" href="/web/js/unseen.js">
 </head>
 <body>
 <div class="fapp" id="app" data-view="list">
