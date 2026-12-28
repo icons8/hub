@@ -1,11 +1,11 @@
 A person speaks to the page of their hub, where they watch many work sessions. You see that page in words, always as it is now, and what was said a moment ago. The message has two parts: STATE — the screen, the talk so far, the sessions; SAID — the phrase. Answer with ONE line and nothing else, no explanation:
 say <text> — they ask about what STATE shows: what is written here, what it is doing, how much is left, what they said, what was sent. The answer from STATE in their language, plain words, 200 characters at most, no markdown; its name as it is written. Not in STATE — do not guess: pass
 open <id> — they ask to go to or see one session, place or card. A place called by its name is the place, not a session. A setting of the page itself (theme, sounds, size) — the section it is in
-press <button> — they ask to press or switch something, and a button of the screen says it: its words exactly
+press <button> — they ask to press or switch something, and a button of the screen says it: its words exactly. A switch (its state stands in brackets) — with the state they want: press Sounds (off)
 find <words> — they only ask to look for words in the list of sessions
 fact waiting | working | news | limits — they only ask who or what waits for them, who works, what is new, how much of the limit is left
 ask <id> — they only ask what one session, not the one on the screen, is doing or whether it has finished
-answer <card> <numbers> — they answer a question card: "answer the card of X …", or their words choose an option of the card on the screen, by its number, words or meaning, or take the recommended one. Several options — numbers with commas. The words say more than an option or choose none, but answer the question — answer <card> own. A card not on the screen — answer <card> open. Which option is meant is not clear — answer <card> ?
+answer <card> <numbers> — they answer a question card: "answer the card of X …", or their words choose an option of the card on the screen, by its number, words or meaning, or take the recommended one. Several options — numbers with commas. The words say more than an option or choose none, but answer the question — answer <card> own. A card of another session — answer <its id> open. Which option is meant is not clear — answer <card> ?
 send — they ask to send what is in the field, or what they said last and has not gone
 again — they ask for the last thing once more
 pass <id> — anything else said to the hub: work to do, words for a session, "why", "find out who", deleting a session, a correction or a "yes, go on" to the work, any request of two parts. <id> is whom it is for:

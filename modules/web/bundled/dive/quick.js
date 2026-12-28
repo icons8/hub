@@ -170,7 +170,7 @@ export function createQuick(t, sounds) {
     // it says "it" or "there" instead of a name; it has a verb of opening, of pressing
     means(text) {
       const p = polite(plain(text), words.hey), has = (list) => list.some((w) => ` ${p} `.includes(` ${w} `));
-      return { points: has(words.it), opens: has(words.open), presses: has(words.press) };
+      return { points: has(words.it), opens: has(words.open), presses: has(words.press), wants: has(words.off) ? false : has(words.on) ? true : null };
     },
     // the beginning of a plain question whose name has not been said yet: nothing to ask about so far
     begun: (text) => { const p = polite(plain(text), words.hey); return asks.some(([before]) => before === p); },

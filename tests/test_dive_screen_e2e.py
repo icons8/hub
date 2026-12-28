@@ -81,6 +81,37 @@ class Screen(P.Passed):
                 got = self.page(*self.at("billing"), P.WIRE, js("phrase('what is written here')"), js(f"line({json.dumps(answer)})"), {"sleep": 700}, {"eval": "[location.hash, sent.length, D.runner.state().no]"})
                 self.assertEqual(got[-1]["eval"], ["#/s/billing", 0, 0])
 
+    def test_a_question_of_another_session_stands_there_with_its_number(self):
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")
+        self.ev("permission.requested", "maps", id="q7", tool="AskUserQuestion", input={"questions": [{"question": "Cut the south too?", "header": "South", "options": [{"label": "Yes", "description": ""}, {"label": "No", "description": ""}]}]})
+        text = self.said({"until": "D.screen.text().includes('Cut the south too?')", "ms": 5000}, {"eval": "D.screen.text()"})[-1]
+        self.assertRegex(text, r"maps \| [^\n]*\| card q\w+ \| [^\n]*Cut the south too\?")
+
+    def test_a_late_answer_to_the_words_before_does_not_come_over_the_newer_one(self):
+        go = [*self.at("billing"), P.WIRE, js("location.hash = '#/schedule'"), {"sleep": 600}]
+        got = self.page(*go, js("phrase('let me see the billing one')"), js("(window.first = asked.at(-1)[0], phrase('let me see the maps one'))"), js("line('open maps')"), {"until": "location.hash === '#/s/maps'", "ms": 4000},
+                        js("D.hear.line({ no: first, text: 'open billing' })"), {"sleep": 700}, {"eval": "location.hash"})
+        self.assertEqual(got[-1]["eval"], "#/s/maps")
+
+    def test_send_by_the_models_word_finds_the_words_that_did_not_go(self):
+        no = js("answers = (b) => ({ ok: false, receipt: 'refused', error: 'busy', client_id: b.client_id })")
+        got = self.said(no, *P.say("Tell maps to make the tiles smaller"), {"until": f"({LINE}).includes('make the tiles smaller')", "ms": 6000}, js("(answers = null, sent.length = 0, location.hash = '#/schedule')"), {"sleep": 700},
+                        *P.say("Now send that off please"), {"until": "asked.length", "ms": 3000}, js("line('send')"), {"until": "sent.length", "ms": 5000}, SENT)
+        self.assertEqual([x[0] for x in got[-1]], ["maps"])
+
+    def test_words_the_person_gave_to_the_hub_by_hand_are_not_held_back(self):
+        got = self.page(*self.begin(), self.HUB, *P.say("sort out the import", ""), {"until": f"{MODE} === 'sending'", "ms": 3000},
+                        {"mclick": ".dive-side"}, js("line('-')"), {"sleep": 200}, js("D.hear.final('Sort out the import.')"), {"until": "sent.length", "ms": 6000}, SENT)
+        self.assertEqual(got[-1]["eval"][0][:2], ["hub", "Sort out the import."])
+
+    def test_a_card_after_the_words_is_what_send_it_is_said_to(self):
+        self.ev("turn.started", "billing", marker=None, prompt_head="x")
+        got = self.page(*self.begin(), *P.say("Prepare the letter to the bank"), {"until": "sent.length", "ms": 6000}, {"sleep": 500})
+        self.assertTrue(got[-2]["until"])
+        self.ev("permission.requested", "billing", id="q1", tool="AskUserQuestion", input={"questions": [{"question": "Shall I send it?", "header": "Letter", "options": [{"label": "Yes", "description": ""}, {"label": "No", "description": ""}]}]})
+        got = self.page({"until": "D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending?.length", "ms": 5000}, {"sleep": 400}, *P.say("Send it"), {"sleep": 1500}, {"eval": f"[{LINE}]"})
+        self.assertNotIn("Prepare the letter", got[-1]["eval"][0])
+
     def test_the_secrets_are_not_put_into_words(self):
         got = self.said(js("location.hash = '#/settings/secrets'"), {"sleep": 900}, {"eval": "D.screen.text()"})
         self.assertIn("On the screen: the secrets. It is not read.", got[-1])

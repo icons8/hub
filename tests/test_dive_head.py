@@ -86,6 +86,23 @@ class Claude(unittest.TestCase):
         self.until(lambda: len(self.got) == 4)
         self.assertEqual({g[2] for g in self.got[1:]}, {""})
 
+    def test_the_next_phrase_goes_by_the_sign_in_the_pool_has_gone_over_to(self):
+        with_ = ["one"]
+        self.head._account = lambda: with_[0]
+        self.head._with = "one"
+        self.head.ask(1, "slow one")
+        with_[0] = "two"
+        was = list(self.made)
+        self.head.ask(2, "quick one")
+        self.until(lambda: len(self.got) == 2)   # what was asked of the one before is answered all the same
+        self.assertEqual((self.head._with, {g[2] for g in self.got}), ("two", {""}))
+        self.until(lambda: all(p.poll() is not None for p in was))
+        self.assertGreater(len(self.made), len(was))
+
+    def test_a_page_that_is_gone_without_a_word_leaves_nothing_running(self):
+        self.head.seen -= head_claude.GONE + 1
+        self.until(lambda: all(p.poll() is not None for p in self.made))
+
     def test_the_limit_has_a_reason_of_its_own(self):
         self.head.ask(1, "limit")
         self.until(lambda: self.got)

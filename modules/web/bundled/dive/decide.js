@@ -23,6 +23,8 @@ export function parse(line) {
     const picks = [...new Set(said.split(/[\s,]+/).filter(Boolean).map(Number))];
     return picks.length && picks.every((n) => Number.isInteger(n) && n > 0) ? { do: "answer", card, how: "pick", picks } : { do: "bad" };
   }
+  const state = kind === "press" && /\s*\((on|off)\)\s*$/i.exec(arg);   // the state a switch is wanted in
+  if (state && state.index) return { do: kind, title: arg.slice(0, state.index).trim(), want: state[1].toLowerCase() === "on" };
   if (!NEXT[kind] || !arg || (kind === "fact" && !FACTS.has(arg))) return { do: "bad" };
   return { do: kind, [NEXT[kind]]: ["say", "press", "find"].includes(kind) ? arg.replace(/^[\u00ab"\u201c](.*)[\u00bb"\u201d]$/s, "$1") : arg.split(/\s+/)[0] };
 }

@@ -82,6 +82,9 @@ def events(web, handler):
     ears = _ears()
     if not ears or not after.isdecimal():
         return 400, json.dumps({"error": "run and after"})
+    head = _deciding.get(run)
+    if head:
+        head.touch()
     got = None if _off(web) else ears.events(run, int(after))
     if got is None or _off(web):   # turned off before the request or while it waited
         ears.stop(run)
@@ -105,7 +108,8 @@ def _start(web, ears, body):
         return 409, {"error": e.code, "why": e.code}
     _quiet()
     if who in head_claude.MODELS:
-        account = dict(web.tail.reader.state.get("account") or {}).get("active")
+        def account():
+            return dict(web.tail.reader.state.get("account") or {}).get("active")
         _deciding[got["run"]] = head_claude.Head(who, told, lambda no, said, why, run=got["run"]: ears.tell(
             run, {"k": "line", "no": no, "text": decide.line(said), **({"why": why} if why else {})}), account=account)
     return 200, {**got, "v": CONTRACT}

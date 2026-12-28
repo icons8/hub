@@ -5,11 +5,11 @@ import { allowed, parse } from "../../modules/web/bundled/dive/decide.js";
 
 test("a line is one request", () => {
   for (const [line, want] of [["open billing", { do: "open", id: "billing" }], ["say 214 refunds, two do not match", { do: "say", text: "214 refunds, two do not match" }], ["-", { do: "none" }], ["…", { do: "more" }],
-    ["fact waiting", { do: "fact", what: "waiting" }], ["press «Dark»", { do: "press", title: "Dark" }], ["send", { do: "send" }], ["answer q41 1, 3", { do: "answer", card: "q41", how: "pick", picks: [1, 3] }],
+    ["fact waiting", { do: "fact", what: "waiting" }], ["press «Dark»", { do: "press", title: "Dark" }], ["press Sounds (off)", { do: "press", title: "Sounds", want: false }], ["press Dark (on)", { do: "press", title: "Dark", want: true }], ["send", { do: "send" }], ["answer q41 1, 3", { do: "answer", card: "q41", how: "pick", picks: [1, 3] }],
     ["answer q41 own", { do: "answer", card: "q41", how: "own" }], ["pass hub", { do: "pass", id: "hub" }], ["PASS seo", { do: "pass", id: "seo" }]]) assert.deepEqual(parse(line), want, line);
 });
 test("anything else is nothing the page does", () => {
-  for (const line of ["", "I think you want billing", "delete billing", "fact weather", "answer q41 first", "open", "send it now"]) assert.equal(parse(line).do, "bad", line);
+  for (const line of ["", "I think you want billing", "delete billing", "fact weather", "answer q41 first", "open", "press", "send it now"]) assert.equal(parse(line).do, "bad", line);
 });
 test("what the screen says is no request: a question opens and presses nothing", () => {
   const asks = { question: true, near: [], points: false, opens: false, presses: false };

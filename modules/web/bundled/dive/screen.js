@@ -13,6 +13,8 @@ const BUTTONS = 24, TALK = 6, LINE = 170;  // captions; phrases kept; a session'
 const EVERY = 400;                         // ms between two looks at a page that goes on changing
 const SECRET = '.sec-dlg, [data-secret], input[type="password"]';
 
+// the session whose feed is on the screen; the hub's own stands at the page's bare address
+const shown = () => (/^#\/s\//.test(location.hash) || ["", "#", "#/"].includes(location.hash) ? S.cur?.name || "" : "");
 const live = () => (S.snap?.sessions || []).filter((s) => !["closed", "failed", "removed"].includes(s.state));
 const seen = (n) => n.getClientRects().length > 0;
 const top = () => [...document.querySelectorAll("dialog[open]")].at(-1) || null;
@@ -26,12 +28,12 @@ function words(node, most) {
 }
 const title = (node) => cut([...(node || document).querySelectorAll(node ? "h1, h2, h3" : "#main h1, #main h2")].find(seen)?.textContent, 80);
 
-// the question card of a session, as the model reads it: { id, session, question, options, several, of }; null — there is none
+// the question card of a session, as the model reads it: { id, session, question, options, several, all }; null — there is none
 export function cardOf(name) {
   const s = live().find((x) => x.name === name), p = (s?.pending || []).find((r) => r.tool === "AskUserQuestion" && (r.input?.questions || []).length);
   if (!p) return null;
   const q = p.input.questions[0];
-  return { id: p.qid || p.request_id, rid: p.request_id, session: name, question: cut(clean(q.question), 500), options: (q.options || []).map((o) => cut([o.label, clean(o.description)].filter(Boolean).join(" — "), 200)), several: !!q.multiSelect, all: p.input.questions.length };
+  return { id: p.qid || p.id, session: name, question: cut(clean(q.question), 500), options: (q.options || []).map((o) => cut([o.label, clean(o.description)].filter(Boolean).join(" — "), 200)), several: !!q.multiSelect, all: p.input.questions.length };
 }
 
 function session(name) {
@@ -52,7 +54,7 @@ export function where() {
 }
 function screen() {
   if (secrets()) return ["On the screen: the secrets. It is not read."];
-  const over = top(), at = where(), name = /^#\/s\//.test(location.hash) ? S.cur?.name : "";
+  const over = top(), at = where(), name = shown();
   const caps = (over ? [...controls()] : controls()).filter((c) => !c.node.closest(".md, .ask-card, #list")).slice(0, BUTTONS).map((c) => { const on = stateOf(c); return c.title + (on === null ? "" : on ? " (on)" : " (off)"); });
   return [over && `A window over the page: ${title(over)}. ${words(over, 500)}`, ...(name ? session(name) : [`On the screen: ${at || "a page"} "${title(null) || document.title}". ${over ? "" : words(document.getElementById("main"), PLAIN)}`]),
     caps.length && `Buttons: ${caps.join(", ")}`];
@@ -60,9 +62,9 @@ function screen() {
 // what waits, what works, what has changed since the last phrase, then the rest from the newest
 function sessions(since) {
   const rank = (s) => (s.status === "waiting" ? 0 : s.status === "working" ? 1 : 2), last = (s) => Math.max(s.gist?.ts || 0, s.out_head_ts || 0, s.since || 0);
-  return live().filter((s) => s.name !== S.cur?.name).sort((a, b) => rank(a) - rank(b) || last(b) - last(a)).map((s) => {
-    const h = headline(s.name), fresh = since && last(s) > since ? " | new since the last phrase" : "";
-    return `${s.name} | ${stateLine(s)}${fresh} | ${cut(s.status === "waiting" ? waitsFor(s)[0] || h?.text : h?.text || s.about, LINE)}`;
+  return live().filter((s) => s.name !== shown()).sort((a, b) => rank(a) - rank(b) || last(b) - last(a)).map((s) => {
+    const h = headline(s.name), card = cardOf(s.name), fresh = since && last(s) > since ? " | new since the last phrase" : "";
+    return `${s.name} | ${stateLine(s)}${fresh}${card ? ` | card ${card.id}` : ""} | ${cut(s.status === "waiting" ? waitsFor(s)[0] || h?.text : h?.text || s.about, LINE)}`;
   });
 }
 
@@ -75,7 +77,7 @@ export function createScreen({ gathers = () => false } = {}) {
     const head = ["SCREEN", ...(gathers() ? ["REMARKS are being gathered by voice"] : []), ...screen().filter(Boolean)], before = talk.filter((x) => x !== but), said = before.length ? ["TALK, the newest last", ...before.map((x) => `${ago(x.at)} «${cut(x.text, 200)}» → ${x.did || "nothing yet"}`)] : [];
     const out = [...head, ...said, "SESSIONS"];
     let left = MOST - out.join("\n").length;
-    for (const row of sessions(last)) { left -= row.length + 1; if (left < 0) break; out.push(row); }
+    for (const row of sessions(but ? but.since : last)) { left -= row.length + 1; if (left < 0) break; out.push(row); }
     text = out.join("\n").slice(0, MOST + 500);
     dirty = !!but; was = S.snap;
   }
@@ -85,7 +87,7 @@ export function createScreen({ gathers = () => false } = {}) {
     // but — the phrase of now: it is not among those said before it
     text(but = null) { if (dirty || was !== S.snap || !text || but) build(but); return text; },
     // a phrase and what became of it; the same phrase again only says what became of it
-    heard(phrase) { const x = { at: Date.now() / 1000, text: phrase, did: "" }; talk = [...talk, x].slice(-TALK); last = x.at; dirty = true; return x; },
+    heard(phrase) { const x = { at: Date.now() / 1000, text: phrase, did: "", since: last }; talk = [...talk, x].slice(-TALK); last = x.at; dirty = true; return x; },
     did(x, what) { if (x && what) { x.did = cut(what, 160); dirty = true; } },
     get talk() { return talk; },
     start() {

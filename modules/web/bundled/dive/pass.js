@@ -87,15 +87,15 @@ export function createPass(dive) {
     dive.redraw();
     while (!a.off && !a.rung) await time(a);
     while (!a.off && !a.final && (dive.speaking() || Date.now() - a.ended() < TEXT)) await nap(40);
+    if (a.off) return;
+    if (!a.final) return keep(a, t("web.dive.half_heard"));
+    // the model reads them meanwhile: talk nearby and what the screen answers go nowhere (main.js judged)
+    while (!a.off && !a.byHand && a.judge && Date.now() < a.judge) await nap(30);
     for (const end = performance.now() + SPEECH; !a.off && dive.speaking() && performance.now() < end;) await nap(40);
     // a "wait" said just now must have been heard before the words go
     const now = performance.now();
     while (!a.off && dive.heardUntil() < now - HEARD && performance.now() < now + LATE) await nap(20);
     while (a.held && !a.off && !a.byHand) await nap(30);   // the finger is still on "to the hub"
-    if (a.off) return;
-    if (!a.final) return keep(a, t("web.dive.half_heard"));
-    // the model reads them meanwhile: talk nearby and what the screen answers go nowhere (main.js judged)
-    while (!a.off && !a.byHand && a.judge && Date.now() < a.judge) await nap(30);
     if (a.off) return;
     if (!a.byHand && (dive.noisy() || dive.heardUntil() < now - HEARD)) return keep(a, t("web.dive.send_press"));
     await send(a);
@@ -185,7 +185,7 @@ export function createPass(dive) {
     // words that did not go anywhere: "send" sends them
     unsent: () => lost.some((x) => Date.now() - x.at < KEPT),
     // the words that session was given last, while it has said nothing since: "send" is about them
-    gone: (name) => (gone?.to === name && !(S.snap?.timelines?.[name] || []).some((i) => i.kind === "out" && i.ts * 1000 > gone.at) ? gone : null),
+    gone: (name) => (gone?.to === name && !(S.snap?.timelines?.[name] || []).some((i) => ["out", "ask"].includes(i.kind) && i.ts * 1000 > gone.at) && !(S.snap?.sessions || []).find((s) => s.name === name)?.pending?.length ? gone : null),
     again() { const all = lost.filter((x) => Date.now() - x.at < KEPT); lost = []; for (const x of all) dive.passTo(x.text, x.to, x.id); return all.length > 0; },
     // for the plate, as words.js said() tells of the steps
     view() {

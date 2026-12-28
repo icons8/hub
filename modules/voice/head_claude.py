@@ -10,9 +10,11 @@ import os
 import subprocess
 import tempfile
 import threading
+import time
 
 MODELS = ("sonnet", "opus")   # Claude Code's names: the latest of the family
 WARM, MOST = 2, 3        # processes kept, processes at once
+GONE = 60                # s without a word from the page: it is closed, and nobody has said so
 TOKENS = "300"
 
 
@@ -86,6 +88,14 @@ class _Process:
                 self.done(no, "", "failed")
         self.waits.clear()
 
+    def leave(self):
+        """Ends when what it was asked is answered, or not at all in a while."""
+        for _ in range(100):
+            if not self.busy():
+                break
+            time.sleep(0.2)
+        self.end()
+
     def end(self):
         try:
             self.proc.kill()
@@ -95,12 +105,37 @@ class _Process:
 
 
 class Head:
-    """done(no, line, why) — the answer about phrase no, from a thread of its own; why — a code, when there is none."""
+    """done(no, line, why) — the answer about phrase no, from a thread of its own; why — a code, when there is none.
+    account() — the sign-in to start with, asked at each phrase: the pool may have gone over to another one meanwhile."""
 
     def __init__(self, model, prompt, done, account=None, spawn=None):
-        self._new = spawn or (lambda: _spawn(model, prompt, account))
+        self._account = account or (lambda: None)
+        self._with, self.seen = self._account(), time.monotonic()
+        self._new = spawn or (lambda: _spawn(model, prompt, self._with))
         self._done, self._dropped, self._all, self._over = done, set(), [], False
         self._lock = threading.Lock()
+        threading.Thread(target=self._warm, daemon=True).start()
+        threading.Thread(target=self._watch, daemon=True).start()
+
+    def touch(self):
+        """The page is there."""
+        self.seen = time.monotonic()
+
+    def _watch(self):
+        while not self._over:
+            time.sleep(1)
+            if time.monotonic() - self.seen > GONE:
+                self.end()
+
+    def _renewed(self):
+        """The processes of the sign-in of before go, those at work after their answer."""
+        now = self._account()
+        if now == self._with:
+            return
+        with self._lock:
+            self._with, old, self._all = now, self._all, []
+        for p in old:
+            p.end() if not p.busy() else threading.Thread(target=p.leave, daemon=True).start()
         threading.Thread(target=self._warm, daemon=True).start()
 
     def _warm(self):
@@ -131,6 +166,7 @@ class Head:
         self._done(no, said, code)
 
     def ask(self, no, body):
+        self._renewed()
         with self._lock:
             self._all = [p for p in self._all if p.alive()]
             free = next((p for p in self._all if not p.busy()), None)
