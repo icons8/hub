@@ -181,6 +181,7 @@ class Dial:
 
 class NotSent(ConnectionError):
     """no connection to the server: nothing of the request left the hub (any other error — it may have been taken)"""
+    sent = False
 
 
 def _post(c, key, path, body):

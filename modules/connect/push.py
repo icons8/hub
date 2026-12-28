@@ -130,7 +130,7 @@ def send(state_dir, meta, hub, kind, alert=None, now=None, dial=None):
     try:
         status, answer = post(state_dir, envelope(meta, kind, hub.get("key"), h, now), dial)
     except (OSError, http.client.HTTPException) as e:
-        return 0, "unsent" if isinstance(e, getattr(link, "NotSent", ())) else "no answer"
+        return 0, "no answer" if getattr(e, "sent", True) else "unsent"   # link.NotSent
     code = (answer or {}).get("code") if isinstance(answer, dict) else None
     if status >= 500 and not theirs(answer):
         # "network" may be Apple's answer that did not come: a push that went. An Android drops the repeats, an iPhone rings

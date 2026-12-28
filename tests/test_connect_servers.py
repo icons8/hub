@@ -510,13 +510,13 @@ class TestTwoServers(TestLink):
         """frozen for a while, its connections whole: it answers late, and no new connection says so"""
         from modules.connect import link
         pongs, heard = [], link.Held.heard
-        with mock.patch.object(link, "LATE", 0.3), \
+        with mock.patch.object(link, "LATE", 0.2), \
                 mock.patch.object(link.Held, "heard", lambda h, d, op, data: pongs.append(d.shard) or heard(h, d, op, data)):
             counted = self.left_by("e1")
             self.until(lambda: pongs.count("e1") >= 2, "no answers to its pings")
             self.assertTrue(counted(), "answers to pings in time are not a return")
             before = self.lk.state["servers"]["e1"]["since"]
-            self.loop2.call_soon_threadsafe(time.sleep, 0.8)
+            self.loop2.call_soon_threadsafe(time.sleep, 1.0)   # (a ping every 0.5 s: one waits for half a second at least)
             self.until(lambda: not counted(), "it spoke, and its pushes are held against it")
             self.assertEqual(self.lk.state["servers"]["e1"], {"online": True, "error": None, "since": before})
 
