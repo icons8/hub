@@ -85,7 +85,7 @@ export function attachSend(dive) {
         if (sent.lost) return dive.tell("send_not_line");
         return dive.tell("send_unknown_line", { name: d.name });
       }
-      dive.run([step(d)]);
+      return dive.run([step(d)]);
     },
   };
 }

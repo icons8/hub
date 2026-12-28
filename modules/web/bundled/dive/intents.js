@@ -10,6 +10,11 @@ import { plain } from "./phrases.js";
 export const live = () => (S.snap?.sessions || []).filter((s) => !["closed", "failed", "removed"].includes(s.state));
 export const has = (name) => live().some((s) => s.name === name);
 export const hubName = () => live().find((s) => s.kind === "hub" || (s.system && s.name === "hub"))?.name || "";
+// who reads what is said to a session: an executor's lead, whoever raised one that has handed in its work, else itself
+export function reader(name) {
+  const s = (S.snap?.sessions || []).find((x) => x.name === name);
+  return s?.relay || (s?.retired && s.raised_by) || name;
+}
 export const cards = () => live().flatMap((s) => (s.pending || []).filter((r) => r.tool === "AskUserQuestion").map((r) => ({ id: r.qid || r.id, name: s.name }))).filter((c) => /^q\d+$/.test(c.id || ""));
 const PAGES = { "to-settings": "#/settings", "to-schedule": "#/schedule", "to-sessions": "#/sessions" };
 const pageOf = (id) => PAGES[id] || (id.startsWith("set-") && sectionNames().some((x) => `set-${x.id}` === id) ? `#/settings/${id.slice(4)}` : "");

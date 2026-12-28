@@ -105,7 +105,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     sign.toggleAttribute("aria-hidden", !next.act);
   }
   // next: { sign, mode, act — a press on the plate stops what is being done, voice — the person speaks, note — what stands
-  // under the plate: { line, more?, press?, label?, stay?, grows? }, null — nothing }
+  // under the plate: { line, more?, press?, label?, stay?, grows?, brief? — a short word of the hub's own }, null — nothing }
   function show(next) {
     // the small window is given a line: there it is all the plate says
     if (doc) next = { ...next, note: next.line || next.word || next.more ? { line: next.line || next.word || "", more: next.more || "", press: next.press, label: next.label, stay: true } : null };
@@ -121,8 +121,8 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     if (!next.act) aim(null);
   }
   function told(n) {
-    const now = n ? [n.line, n.more, !!n.press, n.label].join("\n") : "";
-    if (now === last) return;
+    const now = n ? [n.line, n.more, !!n.press, n.label, !!n.grows, !!n.brief].join("\n") : "";   // an answer that has ended is another one: its time to be read begins
+    if (now && now === last) return;
     const grown = !!n && !!told_ && !!told_.grows && n.line.startsWith(told_.line);   // the same answer, further on: no new fade, no dead press
     last = now; clearTimeout(fades.note);
     told_ = n;
@@ -132,6 +132,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
   }
   function write(n, grown) {
     if (!grown) { born = performance.now(); line.style.animation = "none"; line.offsetWidth; line.style.animation = ""; }   // a new answer comes by its opacity
+    note.toggleAttribute("data-brief", !!n.brief);
     put(first, n.line); put(more, n.press ? "" : n.more || "");
     if (n.press) {
       const b = el("button", "dive-press", n.label || n.more);
