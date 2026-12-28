@@ -10,7 +10,7 @@ from tests.fakes import cut
 # heard — the sizes of the recordings sent; told — what the ears told; answers(n) — how the n-th recording is answered:
 # { status, body }, or nothing — no answer ever comes
 EARS = {"eval": """(async () => {
-  const sound = new AudioContext(), out = sound.createMediaStreamDestination(), tone = sound.createOscillator(), loud = sound.createGain();
+  const sound = new AudioContext({ sinkId: { type: 'none' } }), out = sound.createMediaStreamDestination(), tone = sound.createOscillator(), loud = sound.createGain();
   tone.frequency.value = 300; loud.gain.value = 0; tone.connect(loud); loud.connect(out); tone.start();
   window.beep = (ms) => { loud.gain.setValueAtTime(0.5, sound.currentTime); loud.gain.setValueAtTime(0, sound.currentTime + ms / 1000); };
   navigator.mediaDevices.getUserMedia = async () => out.stream;

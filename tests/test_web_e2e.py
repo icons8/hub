@@ -26222,9 +26222,10 @@ class PageInChrome(test_web.WebTest):
         self.ev("account.exhausted", None, until=week, retry=nxt, blocked={"conduit": week}, why="conduit: week 90%",
                 channel="core")
         band = "document.querySelector('.ac .sp-alert .sp-atl')?.textContent || ''"
+        drawn = {"until": f"document.body.innerText.includes('conduit') && !!({band})"}   # the accounts may be drawn before it
         shots = os.environ.get("HUB_TEST_SHOTS")
         got = self.page({"local": {"hub.settingsTab": "accounts"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings/accounts"},
-                        {"wait": "conduit"}, {"eval": band},
+                        drawn, {"eval": band},
                         *([{"shot": os.path.join(self.state, "pool-retry.png"), "width": 900, "height": 600}] if shots else []))
         if shots:   # a picture of the band for the review (the browser writes only into the stand's folder)
             import shutil
@@ -26235,7 +26236,7 @@ class PageInChrome(test_web.WebTest):
         self.ev("account.exhausted", None, until=week, why="conduit: the same token", channel="core")   # a stand now
         self.settle()
         got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/settings/accounts"},
-                        {"wait": "conduit"}, {"eval": band})
+                        drawn, {"eval": band})
         self.assertTrue(got[3]["eval"].startswith(en("web.accounts.pool_exhausted").strip()), got)
 
     def account_cards_fit(self):
