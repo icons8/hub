@@ -47,7 +47,7 @@ CUT_ENTRY = {"hub-export": "cut-entry"}  # a whole entry (an MCP server…) with
 PROFILE = re.compile(r"^CLAUDE(\.[A-Za-z0-9_-]+)?\.(md|json)$")
 # the state folder: what goes into the archive whole
 TAKEN = ("agents", "directions", "tasks", "specs", "comments", "moddata", "ext", "plugins", "my-skills", "marketplaces",
-         "stops-audit", "agent-dev")
+         "stops-audit", "agent-dev", "icons8")   # icons8: the picked pictures of the directions (modules/web/iconsearch.py)
 TOP_FILES = ("journal.jsonl", "migrated")
 LOGINS = ("moddata/accounts",)   # a module's sign-ins: never in the open
 HOME = "hub-home"                # the hub session's folder: its files, not the rules links the install makes

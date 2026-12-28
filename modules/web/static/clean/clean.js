@@ -40,6 +40,7 @@ import { fontWait } from "./fontwait.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
+import * as dirIcons from "./dir-icons.js";
 import { characterOf, faceByName, glyphOf, hubCharacter, isEmoji, loadTags, tileOf } from "./faces.js";
 
 const on = () => document.documentElement.classList.contains("th-clean");
@@ -259,15 +260,17 @@ export default function register(hub, core = {}) {
   };
   // the direction a named author belongs to (a byline, a reply line), or null
   const directionOf = (name, dirs) => { const s = sessionOf(name); return s ? dirOf(s, sessions().byName, dirs) : null; };
-  // a direction is never a head, whatever its own icon is: a tile, with the Forma icon its emoji stands for (faces.js tileOf), else the compass
+  // a direction is never a head, whatever its own icon is: a tile, with the icon picked for it (dir-icons.js), else the Forma icon its
+  // emoji stands for (faces.js tileOf), else the compass ("")
+  const dirIconOf = (d) => { const e = tileOf(d.own_icon); return dirIcons.maskOf(d.own_picture) || (e ? `url("${e}")` : ""); };
   // the tile for an author of the feed: a direction's, or its executor's; but not when the author is that direction and its icon is no
   // emoji (the core's node stays, as in the list)
-  const dirTile = (d, name) => !!d && !(d.name === name && d.own_icon && !isEmoji(d.own_icon));
+  const dirTile = (d, name) => !!d && !(d.name === name && !d.own_picture && d.own_icon && !isEmoji(d.own_icon));
   // the tile of a direction on the picture node of the feed (data-clean-dir; clean.css draws the icon, --clean-ic, or the compass), or taken off it
   const putTile = (n, on, d) => {
     if (on && !n.dataset.cleanDir) n.dataset.cleanDir = "1";
     else if (!on && n.dataset.cleanDir) delete n.dataset.cleanDir;
-    const ic = on ? tileOf(d.own_icon) : "", v = ic ? `url("${ic}")` : "";
+    const v = on ? dirIconOf(d) : "";
     if ((n.style.getPropertyValue("--clean-ic") || "") === v) return;
     if (v) n.style.setProperty("--clean-ic", v); else n.style.removeProperty("--clean-ic");
   };
@@ -849,7 +852,7 @@ export default function register(hub, core = {}) {
   // icon, else of the icon of whoever raised them, else one by the name; an icon that is no emoji stays (the core's
   // .nm > .avatar), without an icon and without a character — the first letter of the name (data-clean-letter on .txt); "Hub" — the
   // character of its own icon, else its own head (faces.js HUB_FACE), else the hub's icon (data-clean-face); a direction and its executors —
-  // the direction's own icon, else a tile with a Forma compass (data-clean-tile).
+  // a tile (data-clean-tile) with the icon picked for the direction or the one of its emoji (dirIconOf), else a Forma compass.
   // Rows get no new nodes (the core rebuilds them)
   const rowFaces = () => {
     const rows = document.querySelectorAll("#list .srow:not(.nav, .queued)");
@@ -871,8 +874,8 @@ export default function register(hub, core = {}) {
       const droot = dirOf(s, ix.byName, dirs), own = droot && droot.own_icon;   // a direction, or whoever it raised: the direction's picture, never a character of their own
       const u = droot ? "" : hubRow ? hubCharacter(s) : characterOf(s, ix.byName), v = u ? `url("${u}")` : "";
       // ⏰ 🔔 ⛔ the core draws as the theme's icon, a background the frame wipes: no character — a tile with that icon instead of an empty square
-      const glyph = u ? "" : droot ? tileOf(own) : glyphOf(s.own_icon || s.icon), ic = glyph ? `url("${glyph}")` : "";
-      put(r, "cleanTile", (droot && (droot !== s || !own || isEmoji(own))) || glyph ? "1" : "");   // the tile (the compass, or the icon of the direction's emoji); a direction whose own icon is no emoji shows that icon
+      const glyph = u || droot ? "" : glyphOf(s.own_icon || s.icon), ic = droot ? dirIconOf(droot) : glyph ? `url("${glyph}")` : "";
+      put(r, "cleanTile", (droot && (droot !== s || droot.own_picture || !own || isEmoji(own))) || glyph ? "1" : "");   // the tile (dirIconOf, else the compass); a direction whose own icon is no emoji shows that icon
       put(r, "cleanFace", hubRow && !s.icon && !u && !glyph ? "1" : "");   // no head of its own to draw: the hub's icon (CSS)
       if (v) { if (r.style.getPropertyValue("--clean-face") !== v) r.style.setProperty("--clean-face", v); }
       else if (r.style.getPropertyValue("--clean-face")) r.style.removeProperty("--clean-face");
@@ -1546,6 +1549,7 @@ export default function register(hub, core = {}) {
   hub.addSlot("sidebar.footer", {
     id: "clean-limits",
     render(root, snap) {
+      if (dirIcons.changed(snap)) requestAnimationFrame(() => { if (on()) { rowFaces(); avatars(); } });   // drawn by the theme alone: the core's rows stay as they are, and no change of theirs wakes the sweep
       // the phone app's list headed by "Hub ▾" (sidebar.js appSwitch) has the limits at that row's right end, as a text line
       // (the bars do not fit a row), and none in the footer — whatever the footer is (the list's, a tab bar's)
       const top = document.getElementById("hub-switch-end");
@@ -1595,8 +1599,14 @@ export default function register(hub, core = {}) {
     pop.style.left = `${x}px`;
     pop.style.top = `${y}px`;
   };
+  // a direction has no emoji on its tile: the popup the core has just opened for it becomes the picker of Forma icons (dir-icons.js),
+  // from the tile and from the row menu alike. Every other session keeps the core's palette, and so does a direction with the chat avatars off
+  const tiled = (name) => {
+    const s = document.documentElement.classList.contains("th-clean-av") && on() && sessionOf(name);
+    return s && isDir(s, hub.snapshot?.()?.directions || []) ? s : null;
+  };
   new MutationObserver((list) => {
-    for (const m of list) for (const n of m.addedNodes) if (n.classList?.contains("palette") && n.classList.contains("gpop")) placePalette(n);
+    for (const m of list) { for (const n of m.addedNodes) if (n.classList?.contains("palette") && n.classList.contains("gpop")) { dirIcons.pickIn(n, { direction: tiled, el: hub.el, T }); placePalette(n); } for (const n of m.removedNodes || []) n._stop?.(); }
   }).observe(document.body, { childList: true });
 
   // the page's theme-color in Clean: the shell's colour, a chat's own ground in a chat on a phone (themecolor.js)

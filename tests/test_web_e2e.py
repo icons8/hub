@@ -8446,6 +8446,129 @@ class PageInChrome(test_web.WebTest):
                 self.assertTrue(got["loaded"]["until"], got)
                 self.assertEqual(got["end"]["eval"], [False, False])
 
+    def test_a_direction_icon_is_picked_among_forma_icons_and_every_browser_shows_it(self):
+        # owner: the tile of a direction took an emoji and showed a compass for most of them. In Clean a click opens the Forma Regular
+        # icons, the choice is written by the core and shown in the list, in the feed and in another browser; "Pick automatically"
+        # takes it back to the icon of the emoji. The page's calls to Icons8 are answered by a stub: a test reaches nobody
+        from core import journal, reducer
+        self.direction_stand()
+        self.ev("session.iconed", "maps", icon="\U0001F3A8", channel="web", owner=True)
+        png = b"\x89PNG\r\n\x1a\n" + b"\0" * 40
+        hits = {"icons": [{"id": "aaaaaaaaaaaa", "commonName": "rocket", "platform": "forma-regular"}]}
+        asked = []
+
+        def answer(method, url, *rest):
+            asked.append(url)
+            return (200, {}, json.dumps(hits).encode()) if "/search" in url else (200, {}, png)
+        net = mock.patch("core.nethttp.request", side_effect=answer)
+        net.start()
+        self.addCleanup(net.stop)
+        for name, stub in (("get", lambda pool, target, *_: (asked.append(target), (200, png))[1]), ("warm", lambda *_: None)):
+            way = mock.patch("modules.web.iconpool.Pool." + name, stub)
+            way.start()
+            self.addCleanup(way.stop)
+        ic = "(document.querySelector('#list li[data-s=\"maps\"] > .srow')?.style.getPropertyValue('--clean-ic') || '')"
+        av = "[...document.querySelectorAll('.byline .av[data-clean-dir]')].map((a) => a.style.getPropertyValue('--clean-ic')).join()"
+        tile = '#list li[data-s="maps"] > .srow .nm > .avatar'
+        go = {"go": f"http://127.0.0.1:{self.port}/#/s/maps", "look": None}
+        cells = "document.querySelectorAll('.palette .dir-e').length"
+        opened = ({"mclick": tile}, {"until": f"{cells} >= 60", "ms": 8000})
+        high = "Math.round(document.querySelector('.palette .dir-grid').getBoundingClientRect().height)"
+        self.core_decides()
+        own = lambda: reducer.fold(reducer.empty(), journal.read(self.j.path))["sessions"]["maps"]
+        got = self.named({"go": "about:blank", "look": None}, go, {"until": f"{ic}.includes('.svg')", "ms": 15000}, ("emoji", {"eval": ic}), *opened,
+                         ("palette", {"eval": "[document.querySelectorAll('.palette .pal-own, .palette .pal-e:not(.dir-e)').length, "
+                                              "getComputedStyle(document.querySelector('.palette .pal-reset')).display, document.activeElement.placeholder]"}),
+                         {"mclick": ".palette .dir-e"}, ("list", {"until": f"{ic}.includes('/dir-icons/briefcase.png')", "ms": 8000}),
+                         ("closed", {"until": "document.querySelector('.palette') === null", "ms": 3000}),
+                         ("feed", {"until": f"{av}.includes('/dir-icons/briefcase.png')", "ms": 8000}))
+        self.assertEqual(got["palette"]["eval"], [0, "inline-block", "Search Icons8"], "its emoji can be taken off")
+        self.assertTrue(got["list"]["until"] and got["closed"]["until"] and got["feed"]["until"], got)
+        self.assertEqual(asked, [], "a popular icon asks nobody")
+        self.assertEqual((own()["own_icon"], own()["own_picture"]["name"]), ("\U0001F3A8", "briefcase"))
+        # another browser (no storage of the first), the keyboard only: a word, Enter takes the first found
+        got2 = self.named({"eval": "localStorage.clear(), sessionStorage.clear(), 1"}, {"go": "about:blank", "look": None}, go,
+                          ("same", {"until": f"{ic}.includes('/dir-icons/briefcase.png')", "ms": 15000}),
+                          {"eval": f"document.querySelector('{tile}').focus(), 1"}, {"key": "Enter"}, {"until": f"{cells} >= 60", "ms": 8000},
+                          ("marked", {"eval": "document.querySelectorAll('.palette .dir-e.on').length"}),
+                          ("tall", {"eval": high}), {"typed": "rocket"}, {"until": f"{cells} === 1", "ms": 8000}, ("one", {"eval": high}), {"key": "Enter"},
+                          ("found", {"until": f"{ic}.includes('/api/icons/picture?id=aaaaaaaaaaaa')", "ms": 8000}), *opened,
+                          ("first", {"eval": "document.querySelector('.palette .dir-e').getAttribute('aria-label')"}),
+                          {"mclick": ".palette .pal-reset"}, ("back", {"until": f"{ic} === {json.dumps(got['emoji']['eval'])}", "ms": 8000}))
+        self.assertTrue(got2["same"]["until"] and got2["found"]["until"] and got2["back"]["until"], got2)
+        self.assertEqual((got2["marked"]["eval"], got2["first"]["eval"]), (1, "rocket"), got2)
+        self.assertEqual(got2["one"]["eval"], got2["tall"]["eval"], "one found icon does not shrink the popup away from its tile")
+        self.assertTrue(os.path.isfile(os.path.join(self.state, "icons8", "aaaaaaaaaaaa.png")))
+        self.assertEqual((own()["own_icon"], own().get("own_picture")), ("\U0001F3A8", None))
+        # with no picture the same button takes the emoji off: then nothing is left to take back
+        got4 = self.named(*opened, {"mclick": ".palette .pal-reset"}, ("compass", {"until": f"{ic} === ''", "ms": 8000}), *opened,
+                          ("button", {"eval": "getComputedStyle(document.querySelector('.palette .pal-reset')).display"}))
+        self.assertEqual((got4["compass"]["until"], got4["button"]["eval"], own().get("own_icon")), (True, "none", None), got4)
+        # Classic keeps the palette of emoji for a direction
+        got3 = self.named({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/maps"}, {"until": f"!!document.querySelector('{tile}')", "ms": 15000}, {"mclick": tile},
+                          ("classic", {"until": "document.querySelectorAll('.palette .pal-own').length === 1 && !document.querySelector('.palette .dir-e')", "ms": 8000}))
+        self.assertTrue(got3["classic"]["until"], got3)
+
+    def test_while_the_pictures_of_the_icon_search_are_on_their_way_the_page_works(self):
+        # a browser opens six connections to the hub: with a request for each picture a click and a message waited behind them. All
+        # the pictures come over one; "Searching…" stays until the first screen has them, or for 4 s; a closed picker asks for no more
+        from modules.web import iconsearch
+        iconsearch._seen.clear()
+        self.direction_stand()
+        ids = [f"found{n:07d}" for n in range(48)]
+        hits = {"icons": [{"id": i, "commonName": i, "platform": "forma-regular"} for i in ids]}
+        png, asked, free = b"\x89PNG\r\n\x1a\n" + b"\0" * 40, [], threading.Event()
+        self.addCleanup(free.set)
+
+        def get(pool, target, *_):
+            asked.append(target)
+            if ids[0] in target:   # one that comes at once
+                return 200, png
+            free.wait(60)
+            return 200, png
+        for name, stub in (("core.nethttp.request", lambda *_: (200, {}, json.dumps(hits).encode())), ("modules.web.iconpool.Pool.get", get),
+                           ("modules.web.iconpool.Pool.warm", lambda *_: None)):
+            way = mock.patch(name, stub)
+            way.start()
+            self.addCleanup(way.stop)
+        tile = '#list li[data-s="maps"] > .srow .nm > .avatar'
+        cells, note = "document.querySelectorAll('.palette .dir-e').length", "document.querySelector('.palette .pal-none')?.textContent"
+        drawn = "[...document.querySelectorAll('.palette .dir-ic')].filter((e) => getComputedStyle(e).maskImage.startsWith('url(')).length"
+        calls = "performance.getEntriesByType('resource').filter((e) => e.name.includes('/api/icons/picture?')).length"
+        got = self.named({"go": "about:blank", "look": None}, {"go": f"http://127.0.0.1:{self.port}/#/s/maps", "look": None},
+                         {"until": f"!!document.querySelector('{tile}')", "ms": 15000}, {"mclick": tile}, {"until": f"{cells} >= 60", "ms": 8000},
+                         {"eval": "performance.clearResourceTimings(), performance.setResourceTimingBufferSize(5000), 1"},
+                         {"typed": "planet"}, ("wait", {"until": f"{note} === 'Searching…'", "ms": 5000}), {"sleep": 1500},
+                         ("still", {"eval": note}),
+                         {"eval": "window.__n = 0, Promise.all([...Array(5)].map(() => fetch('/api/health').then((r) => r.ok && window.__n++))), 1"},
+                         ("free", {"until": "window.__n === 5", "ms": 3000}),
+                         ("shown", {"until": f"{cells} === 48", "ms": 8000}), ("some", {"eval": drawn}), ("alone", {"eval": calls}),
+                         {"key": "Escape"}, {"key": "Escape"}, ("closed", {"until": "!document.querySelector('.palette')", "ms": 3000}), {"sleep": 1500})
+        for step in ("wait", "free", "shown", "closed"):
+            self.assertTrue(got[step]["until"], (step, got))
+        self.assertEqual((got["still"]["eval"], got["some"]["eval"], got["alone"]["eval"]), ("Searching…", 1, 0), got)
+        free.set()
+        before = len(asked)   # six on their way and the one that came
+        got = self.named({"sleep": 700}, {"mclick": tile}, {"until": f"{cells} >= 60", "ms": 8000})
+        self.assertLessEqual(len(asked), before, "the closed picker has left: the rest are not asked for")
+        self.assertLess(before, 48)
+        got = self.named({"typed": "planet"}, ("all", {"until": f"{cells} === 48 && {drawn} === 48", "ms": 15000}))
+        self.assertTrue(got["all"]["until"], got)
+
+    def test_the_phone_apps_head_of_a_direction_shows_the_picked_icon(self):
+        # the app's head drew the emoji: the tile was put on it (clean.js), but the stylesheet knew the tile only in the feed
+        self.direction_stand()
+        self.ev("session.iconed", "maps", icon="\U0001F3A8", picture={"id": "VfUYnBLRi9Of", "name": "briefcase"}, channel="web", owner=True)
+        look = ("((e) => { const b = e && getComputedStyle(e, '::before'), r = e?.getBoundingClientRect(); return e && [e.dataset.cleanDir, getComputedStyle(e).fontSize, "
+                "b.maskImage.includes('/dir-icons/briefcase.png'), b.width, r.width, r.height]; })(document.querySelector('main > .head h2 .head-av'))")
+        app = "{ const u = navigator.userAgent + ' AgentsHub/0.1.0 (iOS)'; Object.defineProperty(navigator, 'userAgent', { get: () => u }); }"
+        got = self.named({"size": [390, 741]}, {"touch": True}, {"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}},
+                         {"go": f"http://127.0.0.1:{self.port}/#/s/maps", "look": None, "init": app},
+                         {"until": "!!document.querySelector('main > .head h2 .head-av[data-clean-dir]')", "ms": 9000}, ("head", {"eval": look}), {"touch": False},
+                         {"size": [1024, 1000]}, ("wide", {"eval": "getComputedStyle(document.querySelector('main > .head h2 .head-av')).display"}))
+        self.assertEqual(got["wide"]["eval"], "none", "a tablet: the head has no avatar, as before")
+        self.assertEqual(got["head"]["eval"], ["1", "0px", True, "20px", 32, 32], got)
+
     def test_on_a_phone_the_search_closes_with_a_word_and_the_head_switches_are_in_the_more_menu(self):
         # owner decision (Clean's designer): on a phone the feed search has a text "Cancel" instead of the cross; "Brief | Detailed" and
         # "Feed | Board" leave the header for the "More" menu (they are there on a wide screen too, hidden, for a theme's narrow header)

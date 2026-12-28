@@ -37,7 +37,7 @@ from modules.web import attach  # noqa: E402
 from modules.files import netpaths  # noqa: E402 — a path inside its folder
 from modules.web import apphello, modelentry, pagecache, plainget, preload, refusallog, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import diveweb, linkweb  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
-from modules.web import stream_delta, stream_lean  # noqa: E402
+from modules.web import iconsearch, stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1122,7 +1122,7 @@ class Web:
         if name not in sessions and not (path == "/api/send" and isinstance(name, str) and NAME.fullmatch(name)):
             return 404, self.t("web.srv.no_session", name=name)
         if path == "/api/session/icon":   # the session's own icon (palette); empty clears it
-            return self.put_decided("session.iconed", name, {"icon": body.get("icon") or None})
+            return iconsearch.choose(self, name, body)
         if path == "/api/seen":  # the owner is viewing the session: its results up to seq are read (read/unread)
             try:
                 seq = int(body.get("seq") or 0)
@@ -3449,7 +3449,7 @@ class Web:
                 if self.path in plainget.PLAIN:   # signin, health, connect, instances, secrets, schedule/ended (modules/web/plainget.py)
                     return self.send(200, json.dumps(plainget.PLAIN[self.path](web, self), ensure_ascii=False))
                 if route := plainget.ROUTES.get(self.path.split("?")[0]):   # library: a query, its own status
-                    return self.send(*route(web, self))
+                    return (answer := route(web, self)) and self.send(*answer)   # None: a stream, already sent
                 if self.path in ("/", "/index.html"):
                     if self.headers.get("Accept-Language"):   # a person's browser; a probe of the port (hub instance) sends none
                         web.came(i18n.negotiate(self.headers["Accept-Language"]))
