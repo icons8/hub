@@ -38,6 +38,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   own answer: what the option's description names is not taken as approved. Words that did not go with an answer (on a card
   of the hub, with "Need more context", still being dictated) stay on the card, to be moved to the message field. Reload
   the page — thanks: @summers-julia (PR #299)
+- "Files" opens at once again. On a hub with a long history a file, a picture or the window itself could take seconds to
+  appear, and up to a minute after a while without opening any: each request first read everything the hub had written since
+  the last one. That is done in the background now, and no request waits for it; "Files" also takes about half the memory at
+  its peak. The window asks for its parts and for the file at once, not one after another, so on a phone away from home it
+  opens about a second sooner. The `hub` commands are up to half a second faster on such a hub too. Works after `hub restart`
 - A notification to your phone is no longer lost when the server it goes through is out for more than a few minutes: the hub
   keeps trying and sends it as soon as the server is back, or at once when you press "Switch" to the other server. Before,
   it came with the reminder half an hour later. One that waited long does not ring at night: it comes in the morning, as
