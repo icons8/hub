@@ -174,8 +174,12 @@ class Conversation(unittest.TestCase):
         self.models[0].go("say two")
         self.assertTrue(until(lambda: self.models[0].ended))
         t.ask(3, "and now", {})
-        self.assertEqual(self.models[1].got[1], "SCREEN\n\n\nSAID\nand now")
+        # what was said to the old one while this one was starting comes with its first phrase: "it" has something to mean
+        self.assertEqual(self.models[1].got[1], "THE TALK went on while you were starting\nSAID: " + "x" * 400 + "\nYOU: say one\n"
+                         "SAID: while the first is still answered\nYOU: say two\n\nSCREEN\n\n\nSAID\nand now")
         self.models[1].go("say three")
+        t.ask(4, "once more", {})
+        self.assertEqual(self.models[1].got[2], "SCREEN is as it was\n\nSAID\nonce more")   # told once
         self.assertEqual(self.lines(), [(1, "say one"), (2, "say two"), (3, "say three")])
 
     def test_the_conversation_begun_anew_is_told_the_last_exchanges(self):
@@ -183,6 +187,43 @@ class Conversation(unittest.TestCase):
         t.ask(1, "open maps", {})
         self.assertTrue(until(lambda: len(self.models) == 2 and self.models[1].got))
         self.assertIn("THE TALK SO FAR, begun before this\nSAID: open maps\nYOU: say 1", self.models[1].got[0])
+
+    def test_a_key_said_aloud_is_not_retold_to_the_conversation_begun_anew(self):
+        t = self.talk(grow=10)
+        t.ask(1, f"the key is {KEY} " + "and so on " * 60, {})
+        self.assertTrue(until(lambda: len(self.models) == 2 and self.models[1].got))
+        self.assertIn("THE TALK SO FAR", self.models[1].got[0])
+        self.assertNotIn(KEY[:30], self.models[1].got[0])
+        self.assertNotIn(KEY[:30], str(t._last))
+
+    def test_a_conversation_that_failed_or_is_needed_no_more_is_ended(self):
+        # a model that answers with an error (a limit, a sign-in) left its process running
+        t = self.talk(hold=True)
+        t.ask(1, "one", {})
+        self.models[0].waits.pop(0)[1]("", "limit")
+        self.assertTrue(until(lambda: self.models[0].ended))
+        t.ask(2, "two", {})   # the next phrase begins another one
+        self.assertTrue(until(lambda: len(self.models) == 2 and len(self.models[1].got) == 2))
+        self.models[1].go("say two")
+        self.assertEqual([(e["no"], e.get("text"), e.get("why")) for e in self.events if e["k"] == "line"], [(1, "", "limit"), (2, "say two", None)])
+        t.end()
+        self.assertTrue(until(lambda: all(m.ended for m in self.models)))
+
+    def test_one_that_could_not_begin_beside_the_old_is_ended_too(self):
+        made = []
+
+        def open_(prompt):
+            made.append(Backend())
+            if len(made) == 2:
+                made[-1].send = lambda text, part, done: (done("", "no_login"), True)[1]   # its first message is refused
+            return made[-1]
+        t = talk.Talk(open_, lambda: self.hub, self.events.append, grow=10)
+        self.addCleanup(t.end)
+        self.assertTrue(until(lambda: made and made[0].got))
+        t.ask(1, "one", {})
+        self.assertTrue(until(lambda: len(made) == 2 and made[1].ended))
+        t.ask(2, "two", {})
+        self.assertEqual(self.lines(), [(1, "say 1"), (2, "say 2")])   # the old one goes on
 
     def test_another_sign_in_begins_it_anew(self):
         who = ["a"]
@@ -284,6 +325,25 @@ class Feeds(unittest.TestCase):
         self.assertIn("now: maps | its turn is over", got)
         self.assertEqual(self.feeds.news(self.NOW + 6), "")
         self.assertFalse(self.feeds.stale)
+
+    def test_what_a_working_session_is_at_now_is_news_and_a_cut_feed_says_so(self):
+        self.feeds.whole(self.NOW)
+        self.sessions[1]["recap"] = {"text": "uploads the tiles", "ts": self.NOW + 1}
+        self.assertIn("now: maps | works now", self.feeds.news(self.NOW + 2))
+        self.assertEqual(self.feeds.news(self.NOW + 3), "")
+        self.reader.timelines["billing"] += [{"seq": 50 + i, "ts": self.NOW, "kind": "out", "text": f"line {i}"} for i in range(17)]
+        got = self.feeds.news(self.NOW + 4)
+        self.assertIn("in billing, 3 earlier messages are left out", got)
+        self.assertNotIn("it: line 2\n", got)
+        self.assertIn("it: line 16", got)
+
+    def test_a_key_in_the_command_of_a_permission_does_not_leave(self):
+        # the mask knows such a key only from the beginning of a line: the command is a part of its own
+        secret = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+        self.sessions[2]["pending"] = [{"tool": "Bash", "input": {"command": f"aws_secret_access_key = {secret}"}}]
+        got = self.feeds.whole(self.NOW)
+        self.assertIn("asks the person, permission for Bash: ", got)
+        self.assertNotIn(secret[:20], got)
 
     def test_too_much_news_asks_for_a_new_conversation(self):
         self.feeds.whole(self.NOW)

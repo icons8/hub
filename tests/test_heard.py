@@ -61,6 +61,8 @@ class Checked(unittest.TestCase):
 
     def test_only_the_last_talks_are_kept(self):
         self.talk("x")
+        heard.keep("r", 1, "y")
+        self.assertEqual(heard._runs["r"], [(1, "y")])   # asked again under its number: one phrase
         for n in range(heard.RUNS):
             heard.keep(f"n{n}", 1, "x")
         self.assertNotIn("r", heard._runs)

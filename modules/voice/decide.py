@@ -69,9 +69,11 @@ def did(rows):
         if isinstance(rows, list) else ""
 
 
-def request(said, news="", screen_=None, done=""):
-    """One phrase, with what has changed since the last one. screen_ None - the screen is as it was."""
-    parts = [f"NEW IN THE HUB\n{news}" if news else "",
+def request(said, news="", screen_=None, done="", before=""):
+    """One phrase, with what has changed since the last one. screen_ None - the screen is as it was. before - what was said and
+    answered while this conversation was being begun, masked already."""
+    parts = [f"THE TALK went on while you were starting\n{before}" if before else "",
+             f"NEW IN THE HUB\n{news}" if news else "",
              "SCREEN is as it was" if screen_ is None else f"SCREEN\n{screen_}",
              f"DONE by your last lines\n{done}" if done else "",
              f"SAID\n{redact.mask(said[:TEXT_MAX])}"]

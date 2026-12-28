@@ -23,7 +23,7 @@ def keep(run, no, text):
     """The person said this: phrase `no` of the conversation."""
     with _lock:
         said = _runs.pop(run, [])
-        _runs[run] = [*said, (no, text)][-MOST:]
+        _runs[run] = [*(x for x in said if x[0] != no), (no, text)][-MOST:]
         while len(_runs) > RUNS:
             del _runs[next(iter(_runs))]
 

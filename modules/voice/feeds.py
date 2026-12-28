@@ -29,19 +29,20 @@ def _raw(text, most):
 
 
 def _question(p):
-    """A card as the model reads it: (its number, the question with its options); a permission has no number."""
+    """A card as the model reads it: (its number, what it is, its text); a permission has no number. The text is a part of
+    its own: the mask knows some keys only from the beginning of a line (a command with `aws_secret_access_key = ...`)."""
     asked, what = (p.get("input") or {}).get("questions") or [], p.get("input") or {}
     if not asked:
-        return [("", f"permission for {p.get('tool', '')}: {what.get('description') or what.get('command') or ''}")]
+        return [("", f"permission for {p.get('tool', '')}", what.get("description") or what.get("command") or "")]
     card = p.get("qid") or p.get("id") or ""
-    return [(card, f"{q.get('question', '')} " + "; ".join(f"{i}) {o.get('label', '')}" for i, o in enumerate(q.get("options") or [], 1)))
+    return [(card, "", f"{q.get('question', '')} " + "; ".join(f"{i}) {o.get('label', '')}" for i, o in enumerate(q.get("options") or [], 1)))
             for q in asked]
 
 
 def _asks(s):
-    """What a session waits for the person with: (card, text)."""
+    """What a session waits for the person with: (card, what it is, text)."""
     out = [x for p in s.get("pending") or [] for x in _question(p)]
-    return out + [("", f"wants the tool {r.get('tool', '')}: {r.get('why') or ''}")
+    return out + [("", f"wants the tool {r.get('tool', '')}", r.get("why") or "")
                   for r in s.get("requests") or [] if r.get("state") == "needs-owner"]
 
 
@@ -127,8 +128,8 @@ class Feeds:
         word about itself."""
         out = [f"{s['name']} | {STATE.get(s.get('status'), s.get('status') or '')} since {self._clock(s.get('since'), now)}",
                *_whose(s, tasks.get(s["name"], ("", "")))]
-        for card, q in _asks(s):
-            out += [f" | asks the person{f' (card {card})' if card else ''}: ", _raw(q, CARD)]
+        for card, what, q in _asks(s):
+            out += [f" | asks the person{f' (card {card})' if card else ''}{f', {what}' if what else ''}: ", _raw(q, CARD)]
         if _waits(s):
             out += [" | it says it waits for: ", _raw(_waits(s), 160)]
         how, last, at = _last(s)
@@ -195,6 +196,8 @@ class Feeds:
                 was = self._seen.get(name, 0)
                 self._seen[name] = max(was, self._seq(line))
                 rows = [x for x in (self._row(it, now) for it in line if it.get("seq", 0) > was) if x]
+                if len(rows) > DEEP:   # the model is told that it has not seen all of it
+                    out.append([f"in {name}, {len(rows) - DEEP} earlier messages are left out"])
                 out += [[f"in {name}, ", *x] for x in rows[-DEEP:]]
             return out
         got = self._read(of)
@@ -221,4 +224,5 @@ class Feeds:
 
     @staticmethod
     def _mark(s):
-        return s.get("status"), tuple(k for k, _ in _asks(s)), _waits(s)
+        # what it is doing now is told again when it is another thing, though no row of its feed has come of it
+        return s.get("status"), tuple(k for k, _, _ in _asks(s)), _waits(s), _last(s)[1] if s.get("status") == "working" else ""
