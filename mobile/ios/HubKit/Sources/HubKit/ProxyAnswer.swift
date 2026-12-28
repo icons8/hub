@@ -13,10 +13,12 @@ public enum ProxyAnswer {
     }
 
     /// A plugin's file the WebView has and only checks with the hub (its styles stand before the page's first line of code): its
-    /// copy will do when the hub does not answer soon. The page's own files are never asked about: their address is their version.
+    /// copy will do when the hub does not answer soon. So will the strings': the phone's copy goes to the document's preload of
+    /// them, which WebKit does not count for the page's own ask, and nothing is drawn without them. The page's other files are
+    /// never asked about: their address is their version.
     public static func hasCopy(method: String, target: String, tag: String?) -> Bool {
         guard method == "GET", let tag, !tag.isEmpty else { return false }
-        return target.range(of: "^/(ext/|mod/[^/?]+/web/)", options: .regularExpression) != nil
+        return PageStore.name(target) == "i18n" || target.range(of: "^/(ext/|mod/[^/?]+/web/)", options: .regularExpression) != nil
     }
 
     /// Where the hub's sign-in form posts (modules/web/signin.py).

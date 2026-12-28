@@ -179,6 +179,8 @@ final class ProxyAnswerTests: XCTestCase {
         XCTAssertTrue(ProxyAnswer.hasCopy(method: "GET", target: "/mod/todo/web/style.css?x=1", tag: tag))
         XCTAssertFalse(ProxyAnswer.hasCopy(method: "GET", target: "/ext/files/files.css", tag: nil))
         XCTAssertFalse(ProxyAnswer.hasCopy(method: "POST", target: "/ext/files/files.css", tag: tag))
+        XCTAssertTrue(ProxyAnswer.hasCopy(method: "GET", target: "/i18n.json", tag: tag), "the strings, asked after their preload took the phone's copy")
+        XCTAssertFalse(ProxyAnswer.hasCopy(method: "GET", target: "/i18n.json", tag: nil))
         for t in ["/mod/todo/view/", "/api/file?path=/ext/a", "/"] { XCTAssertFalse(ProxyAnswer.hasCopy(method: "GET", target: t, tag: tag), t) }
     }
 
