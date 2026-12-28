@@ -5878,6 +5878,7 @@
  "web.cards.frozen_close": "关闭",
  "web.cards.frozen_closed": "问题已关闭 — 你输入的文字已保留",
  "web.cards.frozen_to_input": "移到输入框",
+ "web.cards.goes_with": "这段文字会随您的选项一起发送。清空后将只发送选项",
  "web.cards.kept": "您的回答：{answer}，暂无连接，已保存在手机上；Hub 恢复响应后即发送…",
  "web.cards.kept_stale": "与 Hub 断开连接 10 分钟，仍未发出",
  "web.cards.more_context": "需要更多上下文",

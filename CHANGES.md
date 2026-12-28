@@ -9,9 +9,12 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A question card no longer takes away what you typed in it. Picking an option used to move the words out of the field,
   where nothing showed them, and typing or dictating again deleted them for good. Now the words stay, and the answer is the
   picked option with your words: "Option — your words". On a card where a tap answers, a tap with words in the field only
-  marks the option: "Answer" sends both, another press on the option takes it back. This replaces the rule below that
-  cleared a leftover text on a tap: a draft you no longer want, erase it yourself. The cards about other hubs are as
-  before: a press there sends the option alone. Reload the page
+  marks the option: "Answer" sends both, another press on the option takes it back. A line under the field says so before
+  you send. This replaces the rule below that cleared a leftover text on a tap: a draft you no longer want, erase it
+  yourself. The cards the hub itself puts about other hubs are as before: a press there sends the option alone. On the
+  liaison's own question the words go to the liaison with the option, and with the bus gate on "Send — your words" sends
+  nothing by itself. Words that did not go with an answer (on a card of the hub, with "Need more context", still being
+  dictated) stay on the card, to be moved to the message field. Reload the page
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
   stands on top; a plugin's author has nothing to change. A picture, a video or a sound from a question's "Files" opens over the

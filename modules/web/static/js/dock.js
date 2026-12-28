@@ -79,6 +79,8 @@ function ours(c) {
   const to = (S.snap.sessions || []).find((x) => x.name === c.dataset.to);
   return !!to?.answered?.some((r) => r.request_id === c.dataset.rid && r.client_id === c.dataset.cid);
 }
+// our answer went out, yet the card still has words it did not take (cards.js askCard __left) or a dictation under way
+const holds = (c) => !!c.__left?.() || dictationIn(c);
 // a card that is gone for good lets go of what it held: the files attached to its answer (S.pending: while there, the page
 // counts them unsent and does not reload itself on an update) and the big view of a preview (cards.js askCard __drop)
 function unfreeze(k) {
@@ -107,7 +109,7 @@ function freeze(s, k, card) {
   const move = el("button", "btn primary small", t("web.cards.frozen_to_input"));
   move.type = "button";
   move.addEventListener("click", () => {
-    const text = typed(card), files = card.__files?.() || [];
+    const text = typed(card), files = card.dataset.got ? [] : card.__files?.() || [];   // ours went: its files with it
     S.drafts[s.name] = (S.drafts[s.name] ? S.drafts[s.name] + "\n" : "") + text;
     if (files.length) S.pending[s.name] = [...(S.pending[s.name] || []), ...files];   // the files attached to that answer go along
     unfreeze(k);
@@ -191,11 +193,12 @@ export function ownerCards(s) {
     if (!k.startsWith(s.name + ":") || want.some(([w]) => w === k)) continue;
     const c = cardCache.get(k);
     // our own answer arrived (got — a receipt or the snapshot's answered[]) or our own "close" (closing) — not a
-    // freeze: the typed text went out with the answer. If the question was taken off while our answer is still in
-    // flight (the hub is not responding, it was answered from Telegram), the card freezes with the typed text and goes
-    // away when the answer arrives (below); if it is refused, the reason is shown in a strip (cards.js deliver)
+    // freeze: the typed text went out with the answer. Words it did not take (holds) freeze the card all the same.
+    // If the question was taken off while our answer is still in flight (the hub is not responding, it was answered
+    // from Telegram), the card freezes with the typed text and goes away when the answer arrives (below); if it is
+    // refused, the reason is shown in a strip (cards.js deliver)
     if (ours(c)) c.dataset.got = "1";
-    if (!c.dataset.got && !c.dataset.closing && (typed(c) || dictationIn(c) || c.__files?.().length)) frozen.set(k, freeze(s, k, c));
+    if ((!c.dataset.got || holds(c)) && !c.dataset.closing && (typed(c) || dictationIn(c) || c.__files?.().length)) frozen.set(k, freeze(s, k, c));
     else c.__drop?.();
     cardCache.delete(k);
   }
@@ -205,7 +208,7 @@ export function ownerCards(s) {
     const names = new Set((S.snap.sessions || []).map((x) => x.name)), wanted = new Set(want.map(([w]) => w));
     for (const [k, c] of [...frozen]) {
       if (ours(c)) c.dataset.got = "1";
-      if (wanted.has(k) || c.dataset.got || !names.has(k.split(":")[0])) unfreeze(k);
+      if (wanted.has(k) || (c.dataset.got && !holds(c)) || !names.has(k.split(":")[0])) unfreeze(k);
     }
   }
   // the answer went out — the card is collapsed into a row with the answer (cards.js deliver) until the core's

@@ -6163,6 +6163,7 @@
  "web.cards.frozen_close": "إغلاق",
  "web.cards.frozen_closed": "أُغلق السؤال — نصك محفوظ",
  "web.cards.frozen_to_input": "إلى حقل الإدخال",
+ "web.cards.goes_with": "سيُرسَل هذا النص مع اختيارك. امسحه لإرسال الاختيار وحده",
  "web.cards.kept": "إجابتك: {answer}، لا يوجد اتصال، لذا حُفظت على الهاتف؛ وستُرسل حين يستجيب المركز…",
  "web.cards.kept_stale": "لم تُرسل خلال 10 دقائق لعدم وجود اتصال بالمركز",
  "web.cards.more_context": "أحتاج إلى مزيد من السياق",
