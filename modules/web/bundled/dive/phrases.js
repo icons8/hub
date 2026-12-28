@@ -5,6 +5,7 @@ import { plain } from "./sounds.js";
 
 const EN = { stop: "stop|wait|hold on", off: "stop listening|voice off", send: "send|send it|send the message|send the remarks",
   undo: "undo|take it back", resume: "go on|finish it", yes: "yes|yeah", no: "no" };
+const EN_OPEN = "for|or|and|the|of|because|if|but";   // a request that ends with these breaks off, a question may; the page's own words: say_unfinished
 
 export { plain };
 // the last n words off a text as it was written: the same words plain() counts
@@ -16,7 +17,7 @@ export const ending = (text, n) => text.match(new RegExp(`(?:[\\p{L}\\p{M}\\p{N}
 export function createPhrases(t) {
   const forms = {};
   for (const [k, en] of Object.entries(EN)) forms[k] = new Set([...en.split("|"), ...t(`web.dive.say_${k}`).split("|")].map(plain).filter(Boolean));
-  const open = t("web.dive.say_unfinished").split("|").map(plain).filter(Boolean);   // no request ends with these, a question may
+  const open = `${EN_OPEN}|${t("web.dive.say_unfinished")}`.split("|").map(plain).filter(Boolean);
   const cut = (kind, text) => whole(kind, text) || [...forms[kind]].some((f) => new RegExp(`^${f}\\s*[.,!?\u0964\u060c\u3001\u3002\uff01\uff1f]`, "u").test(text.trim().toLowerCase().replaceAll("\u0451", "\u0435")));
   const whole = (kind, text) => forms[kind].has(plain(text));
   const heads = (kind, text) => { const p = plain(text) + " "; return [...forms[kind]].some((f) => p.startsWith(f + " ")); };

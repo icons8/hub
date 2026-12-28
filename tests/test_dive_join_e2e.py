@@ -71,8 +71,10 @@ class Joined(D.Dive):
 
     def test_a_phrase_broken_off_waits_for_its_end_and_then_says_so(self):
         got = self.said(on("Open the card for"), off(1900), text("Open the card for."), {"sleep": 300}, TOP, ASKED, {"sleep": 200}, on("billing"), off(), text("Billing."), {"sleep": 200}, ASKED,
-                        js("(D.stop(), asked.length = 0)"), on("Open the card for"), off(1900), text("Open the card for."), {"until": f"({LINE}).startsWith('You broke off')", "ms": 2500}, ASKED, {"mclick": ".dive-press"}, {"sleep": 200})
-        self.assertEqual(got, [["listening", "Listening|"], [], ["Open the card for Billing."], [], ["Open the card for."]])
+                        js("(D.stop(), asked.length = 0)"), on("Open the card for"), off(1900), text("Open the card for."), {"until": f"({LINE}).startsWith('You broke off')", "ms": 2500}, ASKED, {"mclick": ".dive-press"}, {"sleep": 200}, ASKED,
+                        # the plate has asked for the rest: said now, it goes on with the words before it
+                        js("(D.stop(), asked.length = 0)"), on("Open the card for"), off(1900), text("Open the card for."), {"until": f"({LINE}).includes('You broke off')", "ms": 2500}, on("maps"), off(), text("maps"), {"sleep": 200})
+        self.assertEqual(got, [["listening", "Listening|"], [], ["Open the card for Billing."], [], ["Open the card for."], ["Open the card for maps"]])
 
     def test_a_question_may_end_with_such_a_word(self):
         self.assertEqual(self.said(on("What is maps waiting for"), off(1900), text("What is maps waiting for?"), {"sleep": 200}), [["What is maps waiting for?"]])
@@ -112,6 +114,14 @@ class Joined(D.Dive):
         # the first half had no live words at all
         got = self.said(on(), off(700), on("the refunds for November and December"), text("Tell billing to check"), off(), {"until": "asked.length === 1", "ms": 6000})
         self.assertEqual(got, [["Tell billing to check the refunds for November and December"]])
+
+    def test_a_cough_in_the_middle_of_the_end_loses_no_word_of_it(self):
+        got = self.said(on("Tell billing to check"), off(700), on(" the refunds"), text("Tell billing to check"), off(700), on(), off(), {"until": "asked.length === 1", "ms": 7000})
+        self.assertEqual(got, [["Tell billing to check the refunds"]])
+
+    def test_a_late_text_of_an_earlier_phrase_makes_no_stop_of_the_words_of_now(self):
+        got = self.page(*self.start(), on("Open DMG two"), off(4000), on("Tell maps to"), text("Sort out dmg2"), js("D.hear.live(' stop')"), {"eval": "[asked.length]"}, off(), text("Tell maps to stop"), {"sleep": 200}, ASKED)
+        self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[1], ["Sort out dmg2", "Tell maps to stop"]])
 
     def test_a_cough_takes_nothing_from_the_phrase_before_it(self):
         got = self.said(on("Sort out why the build fell"), off(700), {"sleep": 300}, on(), {"sleep": 300}, off(), text("Sort out why the build fell"), {"sleep": 5000}, ASKED)
