@@ -405,8 +405,7 @@ export default function register(hub, core = {}) {
     const tip = extra.map((x) => x.textContent.trim()).join("\n");
     let chip = now;
     if (!chip) {
-      chip = hub.el("span", "chip clean-bg");
-      chip.tabIndex = 0;
+      chip = Object.assign(hub.el("span", "chip clean-bg"), { tabIndex: 0, __stays: true });   // the core's redraw leaves it in the page (dom.js placeNodes)
       chip.setAttribute("role", "note");
       chip.append(hub.el("span", "clean-bg-t"));
     }
@@ -414,7 +413,7 @@ export default function register(hub, core = {}) {
     if (t.textContent !== label) t.textContent = label;
     if (chip.dataset.tip !== tip) { chip.dataset.tip = tip; chip.setAttribute("aria-label", tip.replace(/\n/g, ". ")); }
     const pill = head.querySelector(":scope > .pill, :scope > .head-name > .head-sub > .pill");
-    if (pill && chip.previousElementSibling !== pill) pill.after(chip);
+    if (pill && chip.previousElementSibling !== pill) chip.isConnected ? chip.before(pill) : pill.after(chip);   // a new pill goes to the chip, the chip stays
   };
   // A tooltip on a header chip says something the chip does not: its text is cut by an ellipsis, or the tip is longer than the text (the
   // schedule's job list, a refusal's reason). A tip that repeats the whole visible text is dropped — it would only cover the chip.
@@ -1037,6 +1036,7 @@ export default function register(hub, core = {}) {
     if (strip) queuePlate();
     if (board) boardRecap();
     if (tools) groupTools();
+    headNote();   // the chip by the status follows the header in the same task: a new header gets it before the paint
     rest.early();   // a dock just put in is at rest before the first frame, not a frame later (rest.js)
     if (strip || board || tools) early.takeRecords();   // its own edits: the sweep still comes for the core's changes, as before
   });

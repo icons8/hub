@@ -38706,6 +38706,110 @@ class BoardKeepsCards(PageInChrome):
         self.assertIn("Details about Slice 1: schema", got["detail"]["eval"])
 
 
+class HeadNoteStays(PageInChrome):
+    """Clean's header note (.clean-bg: "uncommitted changes in the folder", background work) while the hub works. The theme
+    puts it next to the status and the core's redraw takes it out; it came back only in the next animation frame. A redraw
+    that runs inside a frame (the board's) painted one frame without it: the note blinked and the schedule chip jumped left
+    and back."""
+
+    CHROME_FLAGS = BoardKeepsCards.CHROME_FLAGS
+    NOTE = "main > .head .clean-bg"
+    # every frame as it is painted: a resize observer asked anew in a frame runs after all the frame's callbacks and before
+    # the paint. missing — frames without the note; swapped — with another node; unhovered — the node under the mouse not
+    # hovered; lefts — the places of the schedule chip; redraws — the hub's redraws seen (the feed or the board changed)
+    RECORD = ("(() => { const sel = 'main > .head .clean-bg', first = document.querySelector(sel);"
+              " const r = window.__rec = {frames: 0, missing: 0, swapped: 0, unhovered: 0, redraws: 0, lefts: [], done: false};"
+              " new MutationObserver(() => { r.redraws++; }).observe(document.querySelector('main > .feed'), {childList: true, subtree: true});"
+              " const probe = document.body.appendChild(document.createElement('i')); probe.style.cssText = 'position:fixed;width:1px;height:1px';"
+              " const ro = new ResizeObserver(() => { const c = document.querySelector(sel); r.frames++;"
+              " if (!c) r.missing++; else { if (c !== first) r.swapped++; if (!c.matches(':hover')) r.unhovered++; }"
+              " const x = Math.round(document.querySelector('main > .head .chip.sched').getBoundingClientRect().left);"
+              " if (!r.lefts.includes(x)) r.lefts.push(x); });"
+              " const t0 = performance.now(); const step = () => { ro.unobserve(probe); ro.observe(probe);"
+              " if (performance.now() - t0 < 5200) requestAnimationFrame(step); else r.done = true; };"
+              " requestAnimationFrame(step); return 1; })()")
+
+    def setUp(self):
+        super().setUp()
+        self.picking_board(parallel=3)
+        self.ev("session.folder", "maps", channel="core", git="ok", dirty=1)
+        self.ev("schedule.set", "maps-daily", session="maps", at=time.time() + 19.5 * 60, prompt="Walk the pier",
+                channel="cli", owner=True)
+        self.settle()
+        stop = threading.Event()
+
+        def pulse():   # the hub at work: a new snapshot every 1.3 s
+            n = 0
+            while not stop.wait(1.3):
+                n += 1
+                self.ev("session.said", "maps", text=f"Noted: step {n}.")
+        worker = threading.Thread(target=pulse, daemon=True)
+        worker.start()
+        self.addCleanup(worker.join)
+        self.addCleanup(stop.set)
+
+    def watched(self, where, ready):
+        got = self.named({"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}}, {"go": "about:blank"},
+                         {"go": f"http://127.0.0.1:{self.port}/{where}", "look": None},
+                         {"until": f"!!document.querySelector({ready!r}) && !!document.querySelector({self.NOTE!r})"
+                                   " && !!document.querySelector('main > .head .chip.sched')", "ms": 10000},
+                         {"hover": self.NOTE}, {"until": f"document.querySelector({self.NOTE!r}).matches(':hover')"},
+                         {"eval": self.RECORD}, {"until": "window.__rec.done", "ms": 15000},
+                         ("rec", {"eval": "window.__rec"}))
+        rec = got["rec"]["eval"]
+        self.assertGreaterEqual(rec["redraws"], 3, f"the hub did not redraw the page: nothing was tested {rec}")
+        self.assertGreater(rec["frames"], 20, rec)
+        self.assertEqual(rec["missing"], 0, f"frames were painted without the note {rec}")
+        self.assertEqual(len(rec["lefts"]), 1, f"the schedule chip moved {rec}")
+        self.assertEqual(rec["swapped"], 0, f"the note was built anew {rec}")
+        self.assertEqual(rec["unhovered"], 0, f"the note under the mouse lost its hover on some frames {rec}")
+
+    def test_the_header_note_stays_on_a_board_across_snapshots(self):
+        self.watched("#/board/maps", ".board .board-card")
+
+    def test_the_header_note_stays_in_the_feed_across_snapshots(self):
+        self.watched("#/s/maps", "main > .feed .row")
+
+    def test_a_new_status_pill_goes_beside_the_note_and_the_note_stays(self):
+        # another state is another pill node: the theme moves the pill to the note, not the note to the pill
+        pill = "document.querySelector('main > .head > .pill')"
+        here = (f"[document.querySelector({self.NOTE!r}) === window.__note, {pill}.nextElementSibling === window.__note,"
+                f" {pill}.textContent !== window.__word]")
+        # the switch to a mini-hub has parked it: wake it, so a turn of its own makes it "working"
+        self.ev("session.wake_requested", "maps", channel="cli", owner=True)
+        self.ev("session.started", "maps", session_id="s-m")
+        self.settle()
+        got = self.page({"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}}, {"go": "about:blank"},
+                        {"go": f"http://127.0.0.1:{self.port}/#/board/maps", "look": None},
+                        {"until": f"!!document.querySelector({self.NOTE!r}) && {pill}.dataset.s === 'idle'", "ms": 15000},
+                        {"eval": f"window.__note = document.querySelector({self.NOTE!r}), window.__word = {pill}.textContent, 1"})
+        self.assertEqual(got[-2]["until"], True, got)
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")   # the page is open: the same tab, the next steps
+        got = self.page({"until": f"{pill}.dataset.s === 'busy'", "ms": 15000}, {"eval": here})
+        self.assertEqual(got[-1]["eval"], [True, True, True], got)
+
+    def test_the_header_note_goes_with_its_reason_the_theme_and_the_session(self):
+        # the core's redraw leaves the theme's node in the header, so the theme has to take it away itself
+        notes = "document.querySelectorAll('.clean-bg').length"
+        there = {"until": f"{notes} === 1", "ms": 10000}
+        gone = {"until": f"!{notes}", "ms": 10000}
+        board = {"go": f"http://127.0.0.1:{self.port}/#/board/maps", "look": None}
+        theme = ("(localStorage.setItem('hub.theme', JSON.stringify({ id: '%s' })), import('/static/js/themes.js')"
+                 ".then((m) => { m.applySavedTheme(); window.dispatchEvent(new CustomEvent('hub-theme')); }), 1)")
+        got = self.named({"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}}, {"go": "about:blank"}, board,
+                         there, {"eval": theme % "core:classic"}, ("classic", gone),
+                         {"eval": theme % "core:clean-light"}, ("clean", there),
+                         {"eval": "location.hash = '#/s/maps-x', 1"},
+                         {"until": "document.querySelector('main > .head h2')?.title === 'maps-x'"}, ("other", gone),
+                         {"eval": "location.hash = '#/board/maps', 1"}, ("back", there))
+        for step, n in (("classic", True), ("clean", True), ("other", True), ("back", True)):
+            self.assertEqual(got[step]["until"], n, (step, got))
+        self.ev("session.folder", "maps", channel="core", git="ok", dirty=0)   # the same header, the reason gone
+        self.settle()
+        got = self.page(gone)
+        self.assertEqual(got[0]["until"], True, got)
+
+
 class PluginsButtonsKeepUnderMouse(PageInChrome):
     """Settings > Plugins while the hub works (a snapshot about once a second): the "Hide" button of the notice after an update
     and the "Update all" button stay the same nodes. The tab was put into a new container on every snapshot, so a button under
@@ -38794,6 +38898,7 @@ def load_tests(loader, standard, pattern):
     suite.addTests(HubBus(n) for n in HubBus.__dict__ if n.startswith("test"))
     suite.addTests(CleanTheme(n) for n in CleanTheme.__dict__ if n.startswith("test"))
     suite.addTests(BoardKeepsCards(n) for n in BoardKeepsCards.__dict__ if n.startswith("test"))
+    suite.addTests(HeadNoteStays(n) for n in HeadNoteStays.__dict__ if n.startswith("test"))
     suite.addTests(PluginsButtonsKeepUnderMouse(n) for n in PluginsButtonsKeepUnderMouse.__dict__ if n.startswith("test"))
     suite.addTests(InheritedWebTests(n) for n in InheritedWebTests.__dict__ if n.startswith("test"))
     return suite
