@@ -54,7 +54,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
 
   // what a press means is decided when it begins: the finger went down on a stop, the action ended under it — still a stop
   root.addEventListener("pointerdown", (e) => {
-    pressed = cloud.contains(e.target) && acting() && !e.target.closest(".dive-off, .dive-side");
+    pressed = cloud.contains(e.target) && acting() && !e.target.closest(".dive-off, .dive-side, .dive-press");
     if (pressed) { e.preventDefault(); onStop(); }
   });
   root.addEventListener("click", (e) => {

@@ -1,16 +1,22 @@
 // Passing the person's words on: what they say with a session open is said to that session, and goes to it as a message
-// without asking any model. The plate names who gets it while a ring of a second and a half runs: a word, a press or Esc
-// stops it. It goes by the finished text, not by the live words; when that does not come, or the message is refused, the
-// words stay in the session's field: nothing that was said is lost. The core checks where they go (core/spoken.py).
+// without asking any model. The plate names who gets it while a ring of a second and a half runs: a word, a press on the plate
+// or Esc stops it. It goes by the finished text, not by the live words; when that does not come, or the message does not get
+// there, the words stay in the session's field or on the plate: nothing that was said is lost. The core checks where they go
+// (core/spoken.py). It has a line of its own, apart from the steps of the page (plan.js): several may be on their way.
 import { S } from "/static/js/state.js";
 import { newClientId, receiptOf, sendMessage } from "/static/js/api.js";
 import { boxes } from "/static/js/boxes.js";
+import { glue } from "./join.js";
+import { plain } from "./phrases.js";
+import { NAME } from "./words.js";
 
 const RING = 1500;      // ms the words can be stopped
 const TEXT = 6000;      // ms after the voice the finished text is waited for
 const KNOCK = 900;      // ms after a sound: no word has come of it, the ring runs anew
+const SPEECH = 2000;    // ms the words wait for somebody who speaks to say "wait"; talk nearby may go on for long
 const HEARD = 150, LATE = 500;   // ms of sound past the ring that must be looked through before the words go; to wait for that
 const SLOW = 5000, TELL = 20_000;   // ms without an answer of the hub: the plate says that it is being checked; it is given up
+const STAND = 4000;     // ms the plate says what has come of it
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const hubName = () => (S.snap?.sessions || []).find((s) => s.kind === "hub" || (s.system && s.name === "hub"))?.name || "";
@@ -19,84 +25,154 @@ export function reader(name) {
   const s = (S.snap?.sessions || []).find((x) => x.name === name);
   return s?.relay || (s?.retired && s.raised_by) || name;
 }
+// how much of the words of one text is in the other
+function shared(a, b) {
+  const A = new Set(plain(a).split(" ")), B = new Set(plain(b).split(" "));
+  return [...A].filter((w) => B.has(w)).length / Math.max(A.size, B.size, 1);
+}
 
+// dive: { t, same, say, redraw, cloud, acts, fieldFree, speaking(), beginnings(), heardUntil(), noisy(), kept(draft, why), over(a, how) }
 export function createPass(dive) {
   const { t } = dive;
-  let kept = null;   // the words left in a field: { name, text }
-  const later = (what) => setTimeout(what);   // once the plan has ended: what its end says does not cover it
-  const mine = () => kept && S.drafts[kept.name] === kept.text;
-  // their text has come after all, and they go
-  function empty(text) { if (!kept || !dive.same(kept.text, text)) return; if (mine()) { S.drafts[kept.name] = ""; delete S.dictated[kept.name]; boxes.get(kept.name)?.refresh(); } kept = null; }
+  let line = [], last = null, fade = 0, kept = null;   // last — what the plate says of the one that is over; kept — the words left in a field
 
-  // it did not go: the words are in the session's field, or on the plate with a press when there is no place for them there
-  function keep(a, why) {
-    const name = a.asked;
-    if (S.cur?.name === name && dive.fieldFree(name)) {
-      dive.acts.write(name, a.text).run();
-      kept = { name, text: a.text };
-      return dive.kept(kept, why);
-    }
-    dive.say({ line: `${why}: \u00ab${a.text}\u00bb`, stay: true, long: true, press: () => dive.passTo(a.text, a.asked), label: t("web.dive.to_name", { name: a.asked }) });
+  // --- the words, one after another: { text, live, head, asked — the session they were said to, to — who gets them, final — the
+  // finished text has come, rung — the time to stop them is over, went, off — nobody wants them sent }
+  const first = () => line.find((a) => !a.off);
+  const waiting = () => line.filter((a) => !a.off && !a.went), nearly = 0.34;   // that share of the words is the same: it is their text
+  function begin(more) {
+    const a = { live: "", head: "", id: newClientId(), final: false, rung: false, went: false, off: false, asking: false, shown: Date.now(), speech: dive.beginnings(), ...more };
+    a.to = reader(a.asked);
+    line.push(a);
+    tell(null);
+    if (line.length === 1) go();
+    return a;
   }
-  async function fate(a, id, ms) {
-    for (const end = performance.now() + ms; ;) {
-      const { receipt } = await receiptOf(a.to, id);
+  async function go() {
+    while (line.length) {
+      try { await one(line[0]); } catch { if (!line[0].off) keep(line[0], t("web.dive.send_not_line")); }
+      line.shift();
+      dive.redraw();
+    }
+  }
+  function tell(view) {
+    clearTimeout(fade);
+    last = view;
+    if (view) fade = setTimeout(() => tell(null), STAND);
+    dive.redraw();
+  }
+
+  const ring = (part) => dive.cloud.root.style.setProperty("--dive-ring", `${Math.min(100, part * 100)}%`);
+  async function time(a) {
+    const at = dive.beginnings();
+    for (let from = performance.now(), past = 0; past < RING && !a.rung; past = performance.now() - from) {
+      if (a.off) return;
+      if (dive.speaking() || dive.beginnings() !== at) {
+        // somebody speaks: the words wait until it turns out that no word was said, or that it was something else
+        ring(0);
+        while (!a.off && dive.speaking()) await nap(40);
+        for (const end = performance.now() + KNOCK; !a.off && !dive.speaking() && performance.now() < end;) await nap(40);
+        return;
+      }
+      ring(past / RING);
+      await nap(40);
+    }
+    a.rung = true;
+    ring(1);
+  }
+  async function one(a) {
+    dive.redraw();
+    while (!a.off && !a.rung) await time(a);
+    while (!a.off && !a.final && (dive.speaking() || Date.now() - a.ended() < TEXT)) await nap(40);
+    for (const end = performance.now() + SPEECH; !a.off && dive.speaking() && performance.now() < end;) await nap(40);
+    // a "wait" said just now must have been heard before the words go
+    const now = performance.now();
+    while (!a.off && dive.heardUntil() < now - HEARD && performance.now() < now + LATE) await nap(20);
+    if (a.off) return;
+    if (!a.final) return keep(a, t("web.dive.half_heard"));
+    if (!a.byHand && (dive.noisy() || dive.heardUntil() < now - HEARD)) return keep(a, t("web.dive.send_press"));
+    await send(a);
+  }
+  async function send(a) {
+    a.went = true;
+    const slow = setTimeout(() => { a.asking = true; dive.redraw(); }, SLOW);
+    dive.redraw();
+    const text = a.to === a.asked ? a.text : `${a.text}\n\n(${t("web.dive.said_at", { name: a.asked })})`;
+    const r = await sendMessage({ session: a.to, text, client_id: a.id, spoken: "sent" });
+    const got = r.receipt === "accepted" ? true : r.receipt === "refused" ? false : await fate(a);
+    clearTimeout(slow);
+    if (got === false) return keep(a, r.error || t("web.dive.send_not_line"));
+    dive.over(a, got ? "done" : "lost");
+    // the same words again go under the same number: the core keeps one message
+    if (got === null) return dive.say({ line: `${words(a, "unknown")}: \u00ab${a.text}\u00bb`, stay: true, long: true, ...again(a) });
+    if (kept && dive.same(kept.text, a.text)) empty();
+    tell({ mode: "answer", line: words(a, "done") });
+    // the words that went are not those the plate decided by: they are shown
+    if (a.live && !dive.same(a.live, a.text)) dive.say({ line: `\u00ab${a.text}\u00bb`, long: true });
+  }
+  // true — arrived, false — refused, null — not known
+  async function fate(a) {
+    for (const end = performance.now() + TELL; ;) {
+      const { receipt } = await receiptOf(a.to, a.id);
       if (receipt === "accepted") return true;
       if (receipt === "refused") return false;
       if (performance.now() > end) return null;
       await nap(700);
     }
   }
-
-  // a: { text, asked — the session it was said to, to — who gets it, final — the finished text has come, off — nobody wants it any
-  // more, rung — the ring is over or was not needed, ended() — when the voice ended }
-  function step(a) {
-    const id = newClientId();
-    let result = false;
-    const over = () => a.off || !dive.runner.busy();
-    const ring = (part) => dive.cloud.root.style.setProperty("--dive-ring", `${Math.min(100, part * 100)}%`);
-    // somebody speaks: until it turns out that no word was said, or that it was something else
-    async function still() {
-      while (!over() && dive.speaking()) await nap(40);
-      for (const end = performance.now() + KNOCK; !over() && !dive.speaking() && performance.now() < end;) await nap(40);
-    }
-    async function rung() {
-      const at = dive.beginnings();
-      for (let from = performance.now(), past = 0; past < RING && !a.rung; past = performance.now() - from) {
-        if (over()) return;
-        if (dive.speaking() || dive.beginnings() !== at) { ring(0); return still(); }
-        ring(past / RING);
-        await nap(40);
-      }
-      a.rung = true;
-      ring(1);
-    }
-    const self = { ring: true, swift: true, get id() { return a.to === hubName() ? "pass_hub" : "pass"; }, get name() { return a.to; }, target: () => null, get gone() { return a.off; },
-      // the hub instead, with no second ring: the hand has said so
-      aside: () => (a.to === hubName() || a.went ? null : { label: t("web.dive.rather_hub"), press() { a.to = a.asked = hubName(); a.rung = true; dive.redraw(); } }),
-      async hold() {
-        while (!over() && !a.rung) await rung();
-        while (!over() && !a.final && (dive.speaking() || Date.now() - a.ended() < TEXT)) await nap(40);
-        while (!over() && dive.speaking() && !a.final) await nap(40);
-        const end = performance.now();
-        while (!over() && dive.heardUntil() < end - HEARD && performance.now() < end + LATE) await nap(20);
-      },
-      guard: () => !a.off,
-      async run() {
-        if (!a.final) return dive.passed(a, null), void later(() => keep(a, t("web.dive.half_heard")));
-        a.went = true; result = null; empty(a.text);
-        const slow = setTimeout(() => { this.asking = true; dive.redraw(); }, SLOW);
-        const text = a.to === a.asked ? a.text : `${a.text}\n\n(${t("web.dive.said_at", { name: a.asked })})`;
-        const r = await sendMessage({ session: a.to, text, client_id: id, spoken: "sent" });
-        result = r.receipt === "accepted" ? true : r.receipt === "refused" ? false : await fate(a, id, TELL);
-        clearTimeout(slow); this.asking = false;
-        dive.passed(a, result);
-        if (result === false) later(() => keep(a, r.error || t("web.dive.send_not_line")));
-        // the words that went are not those the plate decided by: they are shown
-        else if (result && a.live && !dive.same(a.live, a.text)) later(() => dive.say({ line: `\u00ab${a.text}\u00bb`, long: true }));
-      },
-      check: () => result };
-    return self;
+  // it did not go: the words are in the session's field, or on the plate with a press when there is no place for them there
+  function keep(a, why) {
+    a.off = true;
+    dive.over(a, "lost");
+    const name = a.asked;
+    if (S.cur?.name !== name || !dive.fieldFree(name)) return dive.say({ line: `${why}: \u00ab${a.text}\u00bb`, stay: true, long: true, ...again({ ...a, id: newClientId() }) });
+    dive.acts.write(name, a.text).run();
+    kept = { name, text: a.text };
+    dive.kept(kept, why);
   }
-  return { step };
+  const again = (a) => ({ press: () => begin({ text: a.text, asked: a.asked, id: a.id, final: true, rung: true, byHand: true, ended: a.ended, entry: null }), label: t(a.to === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: a.asked }) });
+  // the text of words that were put into a field has come after all, and they went: the field is empty again
+  function empty() {
+    if (S.drafts[kept.name] === kept.text) { S.drafts[kept.name] = ""; delete S.dictated[kept.name]; boxes.get(kept.name)?.refresh(); }
+    kept = null;
+  }
+
+  const words = (a, end) => { const s = t(`web.dive.${a.to === hubName() ? "pass_hub" : "pass"}_${end}`, { name: NAME + a.to + NAME }); return s.charAt(0).toLocaleUpperCase() + s.slice(1); };
+  return {
+    begin,
+    busy: () => waiting().length > 0,
+    pending: (but = null) => waiting().some((a) => a !== but),
+    alive: (a) => !!a && !a.off && !a.went,
+    // the words whose finished text this is: of those that wait for one the nearest to it; those said last may be written
+    // quite otherwise, the ones before them may have lost their text
+    match(text) {
+      const now = dive.beginnings(), score = (a) => (dive.same(a.live, text) ? 2 : shared(a.live, text)) + (a.speech === now ? 0.5 : 0);
+      const near = waiting().filter((a) => !a.final).map((a) => [score(a), a]).sort((x, y) => y[0] - x[0])[0];
+      return near?.[0] >= nearly ? near[1] : null;
+    },
+    of: (entry) => line.find((a) => entry && a.entry === entry && !a.off) || null,
+    newest: () => waiting().findLast((a) => !a.final) || null,
+    // head — the part of the request before a pause whose text has come already
+    text(a, text, entry) { Object.assign(a, { text: a.head ? glue(a.head, text) : text, entry, final: true }); if (entry) entry.act = a.shown; dive.redraw(); },
+    // more of the same request, or something else, was said: these are not wanted
+    cancel(a) { if (a && !a.went) a.off = true; },
+    // the person's own stop → was there anything to stop
+    stop() {
+      const all = waiting();
+      for (const a of all) { a.off = true; dive.over(a, "stopped"); }
+      if (all.length) tell({ mode: "stopped", word: t("web.dive.stopped"), line: t("web.dive.stopped") });
+      return all.length > 0;
+    },
+    clear() { for (const a of waiting()) a.off = true; clearTimeout(fade); last = null; },
+    // for the plate, as words.js said() tells of the steps
+    view() {
+      const a = first(), as = (v) => ({ word: t("web.dive.answer"), sign: "wave", more: "", ...v });
+      if (!a) return last && as(last);
+      if (a.went) return as({ mode: a.asking ? "checking" : "sending", word: t("web.dive.sending"), sign: a.asking ? "dots" : "ring", line: words(a, a.asking ? "asking" : "doing") });
+      const hub = hubName();
+      return as({ mode: "sending", word: t("web.dive.sending"), sign: "ring", line: words(a, "doing"), act: true, ...(a.to === hub || !hub ? {} : { label: t("web.dive.rather_hub"),
+        // the hub instead, with no second ring: the hand has said so
+        press() { Object.assign(a, { to: hub, asked: hub, rung: true, byHand: true }); dive.redraw(); } }) });
+    },
+  };
 }

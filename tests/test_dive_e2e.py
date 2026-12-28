@@ -310,8 +310,8 @@ class Dive(E.PageInChrome):
 
     # ears that tell how long the person has been silent: the live words are enough
     SOON = """import('/ext/dive/main.js').then((m) => { D.turn(false); window.asked = [];
-      window.D = m.createDive(m.dive.hub, { steady: { hold: 0, think: 0 }, direct: false, ears: () => ({ start: async () => '', hear() {}, stop() {}, quiet: () => still, ask: async (no, text) => { asked.push([no, text]); return {}; },
-        tell: (id, text, ok) => told.push([id, text, ok]), drop: (no) => gone.push(no) }) }); D.turn(true); window.still = 1000; })"""
+      window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, quiet: () => still, ask: async (no, text) => { asked.push([no, text]); return {}; },
+        tell: (id, text, ok) => told.push([id, text, ok]), drop: (no) => gone.push(no) }), steady: { hold: 0, think: 0 }, direct: false }); D.turn(true); window.still = 1000; })"""
     LIVE = "((text) => { D.hear.speech(true); D.hear.live(text); })"
 
     def test_a_plain_request_is_done_by_the_live_words_once(self):

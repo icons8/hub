@@ -14,7 +14,7 @@ export function outcome(t, results) {
   const done = results.filter((r) => r.result === DONE), left = results.filter((r) => r.result !== DONE);
   const unknown = left.find((r) => r.result === UNKNOWN);
   if (unknown) return cap(fact(t, unknown));
-  if (!done.length) return ["send", "pass", "pass_hub"].includes(left[0]?.id) ? cap(fact(t, left[0])) : t("web.dive.nothing");
+  if (!done.length) return left[0]?.id === "send" ? cap(fact(t, left[0])) : t("web.dive.nothing");
   if (!left.length) return cap(fact(t, done[done.length - 1]));
   if (results.length > 2) return cap(t("web.dive.count", { n: done.length, all: results.length, what: fact(t, left[0]) }));
   return cap(t("web.dive.two", { done: fact(t, done[0]), left: fact(t, left[0]) }));
@@ -34,9 +34,8 @@ export function said(t, st, { first = false, touch = false } = {}) {
   }
   if (st.mode === "acting") {
     const line = cap(t(`web.dive.${st.step.id}_doing`, args(st.step)));
-    const ring = st.step.send || st.step.ring;
-    return { mode: ring ? "sending" : "acting", word: t(ring ? "web.dive.sending" : "web.dive.acting"),
-      sign: ring ? "ring" : "stop", line, more: ring ? t("web.dive.can_stop") : first ? how() : "", act: true, ...st.step.aside?.() };
+    return { mode: st.step.send ? "sending" : "acting", word: t(st.step.send ? "web.dive.sending" : "web.dive.acting"),
+      sign: st.step.send ? "ring" : "stop", line, more: st.step.send ? t("web.dive.can_stop") : first ? how() : "", act: true };
   }
   if (st.mode === "frozen") return { mode: "waiting", word: t("web.dive.waiting"), sign: "stop", line: t("web.dive.go_on_later"), more: "", act: true };
   if (st.mode === "stopped") {
