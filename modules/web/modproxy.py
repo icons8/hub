@@ -46,6 +46,8 @@ import time
 from core import i18n, modclaims, modrun, modules
 from modules.tailnet import access
 
+MARK = "X-Hub-Module"               # on every module's answer: the phone app waits for its next byte as long as the hub (IDLE)
+#                                     does, not the ten seconds of the hub's own answers (mobile/PAGE-CONTRACT.md)
 IDLE = 60.0                         # how long to wait for a byte in either direction, seconds
 RECHECK = 60.0                      # an open response asks again who may read it (a remote token expired), seconds
 MAX_BODY = 20 << 20                 # default request body — like a page attachment; up to HTTP_MAX_BODY in the manifest
@@ -75,7 +77,8 @@ SIGN_IN_COOKIES = ("hub_", "CF_")
 # What the hub says to the desktop app in its own name is never a module's either: X-Hub-Proof (this hub answers, not a
 # program on its port — a module's would come first and make the app take its hub for another) and X-Hub-Script-Hashes
 # (the inline scripts its window's policy allows)
-ANSWER_DROPPED = ("server", "date", "clear-site-data", "www-authenticate", "x-hub-proof", "x-hub-script-hashes")
+ANSWER_DROPPED = ("server", "date", "clear-site-data", "www-authenticate", "x-hub-proof", "x-hub-script-hashes",
+                  "x-hub-module")
 
 
 def sign_in_cookie(name):
@@ -312,6 +315,7 @@ class Proxy:
             h.send_header("Content-Length", str(size))
         else:
             h.send_header("Connection", "close")   # the end of the response is the connection closing
+        h.send_header(MARK, "1")
         if kind == "view":
             h.send_header("Content-Security-Policy", VIEW_CSP)
             h.send_header("X-Content-Type-Options", "nosniff")

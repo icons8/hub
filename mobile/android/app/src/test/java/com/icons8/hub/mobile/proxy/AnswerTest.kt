@@ -173,4 +173,14 @@ class AnswerTest {
         assertNull(Answer.keptAsk("/api/stream?kept=2"))
         assertNull(Answer.keptAsk("/api/stream?nokept=1"))
     }
+
+    @org.junit.Test fun aPluginsFileTheWebViewHasIsNotWaitedFor() {
+        val tag = "W/\"17-5\""
+        assertTrue(Answer.hasCopy("GET", "/ext/files/files.css", tag))
+        assertTrue(Answer.hasCopy("GET", "/mod/todo/web/style.css?x=1", tag))
+        for ((m, t, h) in listOf(Triple("GET", "/ext/files/files.css", null), Triple("POST", "/ext/files/files.css", tag),
+            Triple("GET", "/mod/todo/view/", tag), Triple("GET", "/api/file?path=/ext/a", tag), Triple("GET", "/", tag))) {
+            assertFalse("$m $t $h", Answer.hasCopy(m, t, h))
+        }
+    }
 }

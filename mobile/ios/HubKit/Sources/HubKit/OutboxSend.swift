@@ -56,6 +56,9 @@ public final class OutboxSend {
         kick()
     }
 
+    /// One more waits, behind an earlier one (Outbox.behind): it goes with it, by the pause that one has.
+    public func joined() { again() }
+
     /// The hub took a request of the page's (2xx, 4xx): it is there — the pause after the failures in a row starts over,
     /// and what may wait goes now.
     public func heard() {
@@ -96,7 +99,12 @@ public final class OutboxSend {
         if plan { after(wait) { [self] in lock.lock(); planned = false; lock.unlock(); kick() } }
         guard go else { return done() }
         run { [self] in
-            _ = pass()
+            while pass() {
+                lock.lock()
+                let more = maybe && !stopped   // one more came during the pass
+                lock.unlock()
+                if !more { break }
+            }
             lock.lock()
             busy = false
             let all = ends

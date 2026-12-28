@@ -315,7 +315,7 @@ class ServerPaths(
             }
             if (!t.free && owner !== t) return   // the one that opened later, or was let go
             // written, and the connection broke before an answer: a read is asked once more, by the other one
-            if (reads && tries.none { it.free }) { start(order.first { it != t.server }, true); return }
+            if (reads && tries.none { it.free }) { waited = 0; start(order.first { it != t.server }, true); return }
             if (tries.any { it.error == null && (it.free || it === owner) }) return   // the other one is still asked
             throw owner!!.error ?: e
         }
@@ -336,7 +336,11 @@ class ServerPaths(
                 if (waited >= limits.open && second() == null) start(order[1], false)
                 return
             }
-            if (!o.written || o.error != null) { waited = 0; return }
+            if (o.error != null) {   // the second one alone is asked now: a read has no end of its own, nor has a handshake
+                if (waited >= limits.alone) throw HubCut("no answer by either server")
+                return
+            }
+            if (!o.written) { waited = 0; return }
             if (tries.any { it.free }) return
             val other = order.first { it != o.server }
             if (hello) {
@@ -355,6 +359,7 @@ class ServerPaths(
             if (!reads) { t.call.cancel(); throw e }
             t.error = e
             t.call.cancel()
+            waited = 0
             start(order.first { it != t.server }, true)
         }
 

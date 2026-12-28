@@ -47,6 +47,21 @@ object Hello {
         }
     }
 
+    /** A hub shown again asks its hello until it is answered: the system gives an app back from the background its network a
+     *  moment later, and the phone may still be looking for one. The waits between the asks, ms. */
+    val AGAIN = longArrayOf(1_000, 3_000, 8_000)
+
+    /** `ask` until it says the hub answered, once and after each of `waits`, while `still` (the hub is on the screen). */
+    fun again(waits: LongArray, still: () -> Boolean, sleep: (Long) -> Unit = Thread::sleep, ask: () -> Boolean): Boolean {
+        if (ask()) return true
+        for (w in waits) {
+            sleep(w)
+            if (!still()) return false
+            if (ask()) return true
+        }
+        return false
+    }
+
     /** The hub's refusal for its page's password (core/pagepass.py): {"error": …, "code": "signin"}. */
     fun signin(text: String): Boolean = try {
         JSONObject(text).optString("code") == "signin"

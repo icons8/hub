@@ -226,7 +226,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return
         if what == "proofs":   # what the hub answers the desktop app with in its own name (core/pagepass.proof_header)
-            self.wfile.write(b"HTTP/1.0 200 OK\r\nX-Hub-Proof: 0\r\nX-Hub-Script-Hashes: 'sha256-AAAA'\r\n"
+            self.wfile.write(b"HTTP/1.0 200 OK\r\nX-Hub-Proof: 0\r\nX-Hub-Script-Hashes: 'sha256-AAAA'\r\nX-Hub-Module: 0\r\n"
                              b"X-Mod: kept\r\nContent-Length: 2\r\n\r\nok")
             self.close_connection = True
             return

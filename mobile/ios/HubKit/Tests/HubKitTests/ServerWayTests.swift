@@ -192,6 +192,20 @@ final class ServerWayTests: XCTestCase {
         XCTAssertFalse(s.inside, "nothing came yet")
     }
 
+    func testAModuleThinksHalfwayForAsLongAsTheHubWaitsForIt() {
+        var s = Silence()
+        s.asked()
+        s.waits()
+        s.heard(Data("half".utf8))
+        s.module = true
+        XCTAssertEqual(looks(&s, 60), [])
+        XCTAssertEqual(looks(&s, 10), [.ask])
+        s.asked()   // the next answer on the same connection is the hub's own
+        s.waits()
+        s.heard(Data("half".utf8))
+        XCTAssertEqual(looks(&s, 12), [.ask])
+    }
+
     func testAnAnswerThatStoppedIsAskedAboutAndAFrozenAppIsNoSilence() {
         var s = Silence()
         s.asked()

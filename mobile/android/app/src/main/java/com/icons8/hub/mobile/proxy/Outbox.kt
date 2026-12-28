@@ -75,6 +75,12 @@ class Outbox(private val store: DataStore, private val now: () -> Long = System:
         }.sortedWith(compareBy({ it.at }, { it.id }))
     }
 
+    /** Whether an earlier message to the same session is still waiting for the hub: then this one waits behind it. */
+    fun behind(e: Entry): Boolean {
+        val to = line(e.target, e.body) ?: return false
+        return due().any { it.id != e.id && (it.at < e.at || it.at == e.at && it.id < e.id) && line(it.target, it.body) == to }
+    }
+
     fun get(id: String): Entry? = store.get(listOf(id))[id]?.let { read(id, it) }
 
     /** The person's "send again" (a refused, stale or paused one): waiting anew, its time from now; null when there is
@@ -113,6 +119,14 @@ class Outbox(private val store: DataStore, private val now: () -> Long = System:
     }
 
     companion object {
+        /** The conversation a message belongs to: the ones of one keep the order they were written in. Null — no message
+         *  (a card's answer stands for itself). */
+        fun line(target: String, body: ByteArray): String? = if (target.substringBefore('?') != "/api/send") null else try {
+            JSONObject(String(body, Charsets.UTF_8)).optString("session")
+        } catch (e: org.json.JSONException) {
+            null
+        }
+
         const val HEADER = "X-Hub-Client-Id"
         /** The answer the page gets for an entry kept with no answer from the hub: "on the phone, it goes when it can". */
         const val KEPT_HEADER = "X-Hub-Outbox"

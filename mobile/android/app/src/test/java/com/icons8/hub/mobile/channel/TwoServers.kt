@@ -56,6 +56,8 @@ class TwoServers : AutoCloseable {
     @Volatile var slow = 0L
     /** ms the hub takes for every hello and handshake: a hub with no processor time */
     @Volatile var loaded = 0L
+    /** ms a module's answer (/mod/…, /api/mod/…, /made) stops halfway, at any server: it is making the rest */
+    @Volatile var thinks = 0L
     private val sockets = ConcurrentLinkedQueue<Socket>()
     private val door = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     private val port = door.localPort
@@ -140,7 +142,7 @@ class TwoServers : AutoCloseable {
         if (m == Mode.LOSE && !hello) return false
         if (hello) Thread.sleep(loaded) else Thread.sleep(slow)
         if (what.startsWith("GET /events")) return events(out, c)
-        val body = if (hello) """{"v":1,"name":"h","version":"1"}""" else if (what == "GET /big" || what == "GET /page") BIG else "ok"
+        val body = if (hello) """{"v":1,"name":"h","version":"1"}""" else if (what.endsWith("/big") || what == "GET /page") BIG else "ok"
         val cookie = if (hello) "" else "Set-Cookie: by=$server; Path=/; Max-Age=600; Secure\r\n"
         val type = if (what == "GET /page") "Content-Type: text/html; charset=utf-8\r\n" else ""
         val head = "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\n$type$cookie\r\n"
@@ -152,7 +154,13 @@ class TwoServers : AutoCloseable {
             if (m == Mode.REFUSE) c.outputStream.write("HTTP/1.1 400 Bad Request\r\nContent-Length: 11\r\n\r\nBad Request".toByteArray())
             return false
         }
-        out.write((head + body).toByteArray())
+        val module = Regex("^GET /(api/)?mod/|^GET /made").containsMatchIn(what)
+        if (module) {
+            out.write((if (what == "GET /made") head.dropLast(2) + "X-Hub-Module: reports\r\n\r\n" else head).toByteArray() + body.take(1).toByteArray())
+            out.flush()
+            Thread.sleep(thinks)
+        }
+        out.write((if (module) body.drop(1) else head + body).toByteArray())
         out.flush()
         return true
     }

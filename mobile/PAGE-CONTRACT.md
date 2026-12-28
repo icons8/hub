@@ -56,6 +56,13 @@ that still read them; this app reads them only on a page without `data-hub-state
 `tests/test_web_e2e.py` (`test_the_page_says_its_state_to_the_phone_app_at_the_moments_its_marks_did`) checks that the
 two answers are the same after every change of the page.
 
+### A module's answer
+
+`X-Hub-Module` on an answer (`modules/web/modproxy.py`) says that a module makes it, not the hub: it may stop halfway for as
+long as the hub waits for its module, a minute. With two servers of hub-connect the app takes ten seconds of silence inside
+the hub's own answer for a server that stopped, asks the hub by the other one and leaves; a marked answer has a little over a
+minute. From a hub without the mark the app knows a module's answer by `/mod/` and `/api/mod/` alone.
+
 ## What the app tells the page
 
 | What | Where | What the page does with it |

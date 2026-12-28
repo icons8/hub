@@ -41,6 +41,7 @@ class LoopbackProxy(
 ) {
     /** the owner's words kept until the hub answers them (spec d3626933 §2.4), in the same store */
     private val outbox = data?.let { Outbox(it) }
+    private val inLine = InLine()
     private val resend = outbox?.let { o ->
         val onPool = { r: Runnable ->
             try { if (open) pool.execute(r) } catch (e: java.util.concurrent.RejectedExecutionException) { /* stopped */ }
@@ -285,11 +286,23 @@ class LoopbackProxy(
                       out: java.io.OutputStream): Boolean {
         // the owner's words with their client_id in the header (spec d3626933 §2.4): on the disk before they go
         val kept = if (port == webPort) outbox?.admit(req.method, req.target, req.headers, req.body) else null
+        if (kept == null) return toHub(to, req, port, dest, lang, out, null)
+        return inLine.after(Outbox.line(kept.target, kept.body)) {
+            if (outbox!!.behind(kept)) {   // the one before it had no answer: both go again, in their order
+                resend?.joined()
+                writeApp(AppRoutes.kept(kept), req, out)
+            } else toHub(to, req, port, dest, lang, out, kept)
+        }
+    }
+
+    private fun toHub(to: Answer.Route.Hub, req: Request, port: Int, dest: String?, lang: String,
+                      out: java.io.OutputStream, kept: Outbox.Entry?): Boolean {
         val asked = System.nanoTime() / 1_000_000
         val me = Any()
         if (dest == "document") documents[port] = me
         val resp = try {
-            send(to, req, port)
+            (if (port == webPort && Answer.hasCopy(req.method, req.target, req.header("If-None-Match"))) soon(to, req, port)
+             else send(to, req, port)) ?: return unchanged(req, out)
         } catch (e: InterruptedException) {
             throw e   // the window closed: serve() ends the connection quietly
         } catch (e: IOException) {
@@ -313,6 +326,27 @@ class LoopbackProxy(
             if (page && documents[port] === me && open) events.cut(port == filesPort, req.target, asked)
             throw e   // the WebView's connection closes: half an answer never passes for a whole one
         }
+    }
+
+    /** The hub's word on a file the WebView has and only checks, when it comes in COPY_FOR; null — not by then, or not at all:
+     *  the page starts with its copy, not with the wait for a server that went silent. The next open checks again. */
+    private fun soon(to: Answer.Route.Hub, req: Request, port: Int): okhttp3.Response? {
+        val asked = pool.submit(java.util.concurrent.Callable { send(to, req, port) })
+        return try {
+            asked.get(COPY_FOR, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (e: java.util.concurrent.ExecutionException) {
+            if (e.cause is IOException) null else throw e
+        } catch (e: java.util.concurrent.TimeoutException) {
+            pool.execute { try { asked.get().close() } catch (_: Exception) { /* it did not come */ } }
+            null
+        }
+    }
+
+    private fun unchanged(req: Request, out: java.io.OutputStream): Boolean {
+        Http.writeHead(out, 304, "Not Modified", listOf("ETag" to req.header("If-None-Match")!!.substringBefore(',').trim(),
+            "Cache-Control" to "no-cache", "Connection" to if (req.keepAlive) "keep-alive" else "close"))
+        out.flush()
+        return req.keepAlive
     }
 
     /** The hub's answer, as Answer.reply reads it, to the WebView. */
@@ -482,6 +516,9 @@ class LoopbackProxy(
         /** A page following the keeper hears something this often: a page gone shows as a failed write. */
         const val PING_MS = 15_000L
         private val PING = ": ping\n\n".toByteArray()
+        /** How long the page waits for the hub's word on a file it has already (Answer.hasCopy): on a long way a new
+         *  connection and an answer take a second and a half. */
+        const val COPY_FOR = 2_000L
         private val WITH_BODY = setOf("POST", "PUT", "PATCH", "PROPPATCH", "REPORT")
         /** Where the hub's sign-in form posts (modules/web/signin.py). */
         const val SIGNIN = "/signin"

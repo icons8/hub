@@ -23,7 +23,7 @@ class ServerPathsTest {
     private val hub = TwoServers()
     private val s1 = hub.s1
     private val e1 = hub.e1
-    private val limits = Servers.Limits(open = 500, hello = 500, first = 700, rest = 700, grace = 500, check = 3000, tick = 50)
+    private val limits = Servers.Limits(open = 500, hello = 500, first = 700, rest = 700, grace = 500, check = 3000, tick = 50, module = 4000, alone = 1500)
     @Volatile private var kept: Servers.Kept? = null
     private val moves = java.util.concurrent.ConcurrentLinkedQueue<Boolean>()
     private val made = ArrayList<ServerPaths>()
@@ -361,6 +361,36 @@ class ServerPathsTest {
         assertEquals(1, hub.lines().count { it == "GET /big" })
         assertEquals(s1, p.at(false))
         assertEquals(TwoServers.BIG, p.get("/big"))
+    }
+
+    @Test
+    fun `a module that thinks halfway is waited for as long as the hub waits for it`() {
+        hub.thinks = 2200
+        val p = moved()
+        for (path in listOf("/api/mod/reports/file", "/mod/reports/view/", "/made")) assertEquals(path, "ok", p.get(path))
+        assertEquals("its server leads on", e1, p.at(false))
+    }
+
+    @Test
+    fun `a module's answer that stopped for good is cut all the same`() {
+        hub.set(e1, Mode.STALL)
+        val p = moved()
+        val (e, ms) = took { assertThrows(IOException::class.java) { p.get("/api/mod/reports/big") } }
+        assertTrue("$e", e is HubCut)
+        assertTrue("$ms", ms in 3500..8000)
+        assertEquals(s1, p.at(false))
+    }
+
+    @Test
+    fun `the first server lost the answer, the second one takes the read and is silent - it ends`() {
+        for (m in listOf(Mode.MUTE, Mode.HANG)) {
+            hub.set(e1, Mode.LOSE)
+            hub.set(s1, m)
+            val p = moved()
+            val (e, ms) = took { assertThrows(IOException::class.java) { p.get("/a") } }
+            assertTrue("$m $e", e is HubCut)
+            assertTrue("$m $ms", ms in 1200..6000)
+        }
     }
 
     /** What came of an answer before it broke off. */

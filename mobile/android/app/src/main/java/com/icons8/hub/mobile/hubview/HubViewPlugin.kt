@@ -265,7 +265,7 @@ class HubViewPlugin : Plugin() {
     /**
      * A hub shown again as it was (its window lived on, the app came back): its hello beside the page, for which of its
      * servers it wants the phone to go by now (hub spec d4690251 §2) and its direct port. The page is not touched, a
-     * failure says nothing: the page's own requests do.
+     * failure says nothing: the page's own requests do. Not answered, it is asked again a few times (Hello.again).
      */
     private fun hearAgain(e: Live) {
         val p = e.paths ?: return
@@ -273,13 +273,20 @@ class HubViewPlugin : Plugin() {
         if (!e.ready || e.asking.get() != null || !e.hearing.compareAndSet(false, true)) return
         kotlin.concurrent.thread(name = "hub-hello") {
             try {
-                when (val hello = Hello.ask({ p.execute(false, it) }, p.webBase, appVersion())) {
-                    is Hello.Answer.Ok -> heard(e, p, hello)
-                    Hello.Answer.Revoked -> tell(e, "revoked")
-                    else -> {}
+                Hello.again(Hello.AGAIN, { shown === e && live[e.id] === e }) {
+                    try {
+                        when (val hello = Hello.ask({ p.execute(false, it) }, p.webBase, appVersion())) {
+                            is Hello.Answer.Ok -> heard(e, p, hello)
+                            Hello.Answer.Revoked -> tell(e, "revoked")
+                            else -> {}
+                        }
+                        true
+                    } catch (ex: java.io.IOException) {
+                        false   // no network, no hub
+                    }
                 }
             } catch (ex: Exception) {
-                // no network, no hub: the next time it is shown
+                // closed meanwhile: the next time it is shown
             } finally {
                 e.hearing.set(false)
             }

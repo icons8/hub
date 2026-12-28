@@ -45,6 +45,12 @@ class OutboxSend(
         kick()
     }
 
+    /** One more waits, behind an earlier one (Outbox.behind): it goes with it, by the pause that one has. */
+    fun joined() {
+        maybe = true
+        kick()
+    }
+
     /** The hub took a request of the page's (2xx, 4xx): it is there — the pause after the failures in a row starts
      *  over, and what may wait goes now. */
     fun heard() {
@@ -64,7 +70,7 @@ class OutboxSend(
             return
         }
         if (!busy.compareAndSet(false, true)) return
-        run(Runnable { try { pass() } finally { busy.set(false) } })
+        run(Runnable { try { while (pass() && maybe) { /* one more came during the pass */ } } finally { busy.set(false) } })
     }
 
     /** One pass: -> true when everything due went and the hub took it (tests). */
