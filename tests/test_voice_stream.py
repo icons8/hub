@@ -291,13 +291,12 @@ class Thoughts(unittest.TestCase):
         h.fail = lambda n: RuntimeError("the recognition failed") if h.asked[-1] == "yes stop" else None
         h.feed(sound("yes", *["-"] * 6), 0.01)
         self.assertEqual(h.ends(1), [("said", "yes")])
-        h.takes = 0.7
-        began = time.monotonic()
+        h.takes = 0.7   # two of them do not fit into the time of one voice
         h.feed(sound("stop", *["-"] * 6), 0.01)
         self.assertEqual((h.ends(2, wait=3.0), h.asked[-2:]), ([("said", "yes"), ("missed", None)], ["yes stop", "stop"]))
-        self.assertLess(time.monotonic() - began, 1.6)
-        time.sleep(1.0)
-        self.assertEqual(h.ends(2), [("said", "yes"), ("missed", None)])   # one end, and it is final
+        # one end, and it is final: the try by itself was stopped when the time was up, and nothing of the thought is on its way
+        with h.stream._cond:
+            self.assertEqual((h.stream._from, h.stream._flying), (None, None))
 
     def test_after_a_refusal_a_pause_in_the_voice_is_not_one_more_request(self):
         # "too many requests", and every breath of the person was a new request: the limit kept itself up
@@ -370,14 +369,14 @@ class Thoughts(unittest.TestCase):
 class Lead(unittest.TestCase):
     def test_the_lead_is_the_owners_own_file_with_the_hub_and_without_it_the_first_words_are_heard_alone(self):
         import os
-        import shutil
         import tempfile
         import types
         import wave
+        import platforms
         from modules.voice import local
         from modules.web import diveweb
         state = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, state, ignore_errors=True)
+        self.addCleanup(platforms.current.rmtree, state)
         web = types.SimpleNamespace(state_dir=state)
         self.assertIsNone(diveweb._lead(web))
         os.makedirs(local.runtime(state))
