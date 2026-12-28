@@ -401,6 +401,36 @@ class ServerPathsTest {
     }
 
     @Test
+    fun `answers that went down together are one break`() {
+        hub.set(e1, Mode.STALL)
+        val p = moved()
+        val under = List(3) { p.execute(false, req("/big").build()) }
+        hub.set(e1, Mode.UP)   // each of them closed there, one after another
+        for (r in under) assertThrows(IOException::class.java) { r.body.bytes() }
+        Thread.sleep(300)
+        assertEquals(e1, p.at(false))
+        assertEquals("nothing was asked of the other server", emptyList<String>(), hub.lines(s1))
+    }
+
+    @Test
+    fun `a stream let go by the app itself, or a module's with nothing to say, is no break`() {
+        val p = moved()
+        repeat(3) {
+            val r = p.execute(false, req("/events").build())
+            val t = thread { try { r.body.bytes() } catch (e: Exception) { /* closed below */ } }
+            Thread.sleep(150)
+            r.close()
+            hub.say.put("")   // (the stand's end of it goes too)
+            t.join(3000)
+        }
+        repeat(3) { ended(p, "") }
+        hub.say.clear()
+        Thread.sleep(300)
+        assertEquals("nothing was asked of the other server", emptyList<String>(), hub.lines(s1))
+        assertEquals(e1, p.at(false))
+    }
+
+    @Test
     fun `a break before the hub was shown again does not count with one after it`() {
         hub.set(e1, Mode.BREAK)
         val p = moved()

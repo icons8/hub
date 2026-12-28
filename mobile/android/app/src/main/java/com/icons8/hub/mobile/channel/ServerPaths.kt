@@ -55,11 +55,14 @@ class ServerPaths(
         val froze = HashSet<String>()      // stopped halfway through an answer since the last reset: its hello says nothing
         var epoch = 0
         var probing = false
-        private var broke = ""             // the server that broke an answer off, and in which epoch
-        /** `server` closed a connection in the middle of an answer: not the first time since the last reset? */
-        fun brokeAgain(server: String, at: Int): Boolean = synchronized(this) {
-            val now = "$at $server"
-            (broke == now).also { broke = now }
+        private var broke = "" to 0L       // the server that broke an answer off, in which epoch; when
+        /** `server` closed a connection in the middle of an answer to a request of `began`: not the first time since the last
+         *  reset? What was on its way when it broke before went down with it: that is one break. */
+        fun brokeAgain(server: String, at: Int, began: Long): Boolean = synchronized(this) {
+            val (who, last) = broke
+            if (who == "$at $server") return began - last > 0
+            broke = "$at $server" to System.nanoTime()
+            false
         }
         fun order(): List<String> = synchronized(this) {
             val t = two ?: return listOf(main)
@@ -219,6 +222,7 @@ class ServerPaths(
         }
 
         private val epoch = synchronized(d) { d.epoch }
+        private val began = System.nanoTime()
         private val repeat = Once.repeatable(req)
         private val reads = Once.reads(req)
         private val hello = reads && req.url.encodedPath == HELLO
@@ -295,7 +299,7 @@ class ServerPaths(
             val o = owner
             if (t.free && hello && o != null && o.error == null) left(d, o.server, epoch, halfway = false)
             taken = t
-            return watch.over(r, t.call, { frozen(d, t.server) }, { d.brokeAgain(t.server, epoch) }) { halfway ->
+            return watch.over(r, t.call, { frozen(d, t.server) }, { d.brokeAgain(t.server, epoch, began) }) { halfway ->
                 left(d, t.server, epoch, halfway)
             }
         }

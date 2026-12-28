@@ -106,6 +106,7 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
         private val events = type.startsWith("text/event-stream", true)
         /** a window's own document, not a piece of a page got by it */
         private val page = type.startsWith("text/html", true) && call.request().header("Sec-Fetch-Dest") == "document"
+        @Volatile private var letGo = false   // closed here, by any thread
         private var inside = false   // an event has begun and is not over
         private var tail = 0         // its last byte (but for \r)
 
@@ -121,14 +122,19 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
                     throw HubCut("cut: $e", e)
                 }
                 if (events && n > 0) ended(sink, n)
-                if (events && n < 0) broke(null)   // (a stream has no length: one cut off may look like its end)
+                if (inside && n < 0) broke(null)   // (a stream has no length: one cut off may look like its end)
                 return n
+            }
+
+            override fun close() {
+                letGo = true
+                super.close()
             }
         }.buffer()
 
         /** Its connection ended before it did, and nobody here let it go. */
         private fun broke(e: IOException?) {
-            if (call.isCanceled()) return
+            if (letGo || call.isCanceled()) return
             when {
                 // the hub's stream past its own limit: over at once (the page says so), its server asked about beside
                 events && e is SocketTimeoutException -> { val halfway = inside; aside { if (frozen()) left(halfway) } }
