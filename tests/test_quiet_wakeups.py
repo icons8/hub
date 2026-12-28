@@ -398,9 +398,18 @@ class Decisions(Base):
         self.assertEqual(len(self.to("frontend", "An owner's decision")), 3)
         self.ev("question.dismissed", "frontend-ci", request_id="r2", **OWNER)   # closed with no answer: the note about it is no word of theirs
         note = [m["id"] for m in self.to("frontend-ci") if m.get("card_dismissed")]
-        for ref in (closed, *note):
-            self.decided(f"cache for 1 h · {ref}")
         self.assertTrue(note)
+        self.ev("turn.started", "hub", marker=None, prompt_head="x")
+        self.ev("permission.requested", "hub", request_id="r3", tool="AskUserQuestion", interactive=True,
+                input={"questions": [{"question": "When?", "options": [{"label": "now"}, {"label": "later"}]}]})
+        self.ev("question.dismissed", "hub", request_id="r3", **OWNER)
+        (hubs,) = [m["id"] for m in self.to("hub") if m.get("card_dismissed")]
+        self.assertIsNone(self.ev("message.received", None, to="frontend-ci", text="they closed it",
+                                  **{"for": hubs}, **by("hub")))   # nor is it when the hub passes the note on
+        passed = f"m{self.seq}"
+        self.assertEqual(self.st["messages"][passed].get("re"), hubs)
+        for ref in (closed, *note, passed):
+            self.decided(f"cache for 1 h · {ref}")
         self.assertEqual(len(self.to("frontend", "An owner's decision")), 3)
 
 
