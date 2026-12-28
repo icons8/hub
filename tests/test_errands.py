@@ -272,6 +272,34 @@ class Pass(Case):
         (told,) = [m for m in self.st["messages"].values() if m["session"] == "docs" and eid in m["text"]]
         self.assertEqual(told["state"], "aside")   # no turn for its sake
 
+        # its words on their way in: the turn is about to begin on them
+        eid, mid = self.say("docs")
+        self.assertEqual(self.st["messages"][mid]["state"], "typing")
+        self.cmd("pass_requested", eid, None)
+        self.assertTrue([m for m in self.st["messages"].values() if m["session"] == "docs" and eid in m["text"]][-1]["urgent"])
+        # asleep with its card open: the note goes with the answer
+        eid, mid = self.say("notes")
+        self.ev("turn.started", "notes", marker=mid)
+        self.ev("permission.requested", "notes", request_id="r1", **ASK)
+        self.ev("turn.result", "notes", text="asked")
+        self.ev("turn.stopped", "notes")
+        self.st["sessions"]["notes"]["state"] = "asleep"
+        self.cmd("pass_requested", eid, None)
+        self.assertEqual((self.st["sessions"]["notes"]["state"], self.e(eid)["state"]), ("asleep", "open"))
+        self.assertEqual([m["state"] for m in self.st["messages"].values() if m["session"] == "notes" and eid in m["text"]], ["aside"])
+
+    def test_an_executor_stopped_with_only_an_addition_unread(self):
+        self.assertIsNone(self.run_task("hub-x", who="hub"))
+        self.start("hub-x")
+        eid, mid = self.say("hub-x", "prepare the report")
+        self.ev("turn.started", "hub-x", marker=mid)
+        self.say("hub-x", "add the costs", errand=eid)
+        self.assertIsNone(self.ev("session.stop_requested", "hub-x", **WEB))
+        self.assertEqual(self.e(eid)["to"], "hub")
+        got = [m for m in self.to("hub", int(mid[1:])) if m["state"] in ("queued", "typing")]
+        (copy,) = [m for m in got if m.get("from_owner")]
+        self.assertRegex(copy["text"], r"(?s)^prepare the report\n.*add the costs$")
+
     def test_an_executor_stopped_before_it_read_the_words(self):
         self.assertIsNone(self.run_task("hub-x", who="hub"))
         self.start("hub-x")
@@ -319,6 +347,9 @@ class Cards(Case):
                 self.now += 20 * DAY
                 self.ev("owner.seen", "notes", seq=1, **WEB)
             self.assertEqual(self.e(eid)["state"], "open")
+            if self.e(eid)["answers"]:   # the core's word that it was withdrawn: the turn on it is of the errand
+                self.took("notes", self.e(eid)["answers"][0])
+                self.assertEqual(self.e(eid)["news"], self.now)
             self.assertGreater(self.e(eid)["next"], self.now)
             self.done(eid, "notes")
 

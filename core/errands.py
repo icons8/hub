@@ -41,6 +41,7 @@ LATER_MAX = 7 * 24 * 60         # minutes
 LINE = 300                      # a result, a reason: one line
 HOW = {"done": "_done", "not_done": "_dropped", "no_errand": "_dropped", "cancelled": "_dropped"}
 WORKS = ("working", "waiting-owner")
+ANSWERS = ("answers_question", "hub_answers", "deputy_reply")   # the card a message closes
 
 # A state machine as those of core/machines.py; here, because a process of the previous release reads new modules with its
 # own machines in memory. "told": the page tells the owner of the new state.
@@ -248,16 +249,19 @@ def _pass(st, ev, e, data, actions):
 
 
 def _tell_former(st, ev, e, was, actions):
-    """The owner gave it over from the page: the former holder may be at it, and two would do the same. In a turn on it —
-    at once, between its steps; alive — with its next message; asleep — nothing goes on there."""
+    """The owner gave it over from the page: the former holder may be at it, and two would do the same. In a turn on it, or
+    with its words on their way in — at once, between its steps; background work runs there — a message; else with
+    whatever it gets next (an answer to its card, say): no turn for the sake of it."""
     from core import reducer
-    sess = st["sessions"].get(was) or {}
-    if sess.get("state") not in reducer.LIVE:
+    sess = st["sessions"].get(was) or {"state": "removed"}
+    if sess["state"] in GONE:
         return
-    on_it = sess["state"] in chain.BUSY and e in _of_turn(st, sess)
+    typed = any(m and m["session"] == was and m["state"] == "typing" for m in map(st["messages"].get, links(e)))
+    at_it = typed or sess["state"] in chain.BUSY and e in _of_turn(st, sess)
+    works = sess["state"] in reducer.LIVE and sess.get("background")
     msg = reducer.new_message(st, f"m{ev['seq']}", was, GIVEN.format(id=e["id"], name=e["to"], text=_cut(text_of(st, e), 80)),
-                              ev["ts"], origin=forms.ORIGIN_CORE, **({} if on_it else {"fyi": True}))
-    if on_it:
+                              ev["ts"], origin=forms.ORIGIN_CORE, **({} if at_it or works else {"fyi": True}))
+    if at_it:
         reducer._rush(st, msg, ev["ts"], actions)
 
 
@@ -268,7 +272,9 @@ def _give(st, ev, e, name, why=""):
     was, ts, first = e["to"], ev["ts"], st["messages"].get(e["message"]) or {}
     text = text_of(st, e)
     _heard(st, e, ts)
-    _take_back(st, words_of(e), was, ts, f"given to {name}")
+    _take_back(st, links(e), was, ts, f"given to {name}")
+    if e["state"] == "waiting":   # its card is the former holder's
+        _move(e, "_card_gone", ts)
     e.setdefault("passed", []).append({"from": was, "ts": ts, "why": why})
     e.update(to=name, asks=[])
     cards = [m["answers_question"] for m in map(st["messages"].get, e["answers"]) if m and m.get("answers_question")]
@@ -320,7 +326,7 @@ def follow(st, ev):
     elif kind == "message.cancel":
         _withdrawn(st, ev)
     for e in list(st["errands"].values()):
-        _where(st, e)
+        _where(st, ev, e)
         if e["state"] not in OVER:
             _settle(st, ev, e)
         elif ev["ts"] - e["since"] >= KEEP:
@@ -389,11 +395,19 @@ def _withdrawn(st, ev):
             e["adds"].remove(mid)
 
 
-def _where(st, e):
-    """The holder is whose queue or conversation its last words are in: a session renamed, an executor stopped before it
-    read them (they went to whoever raised it)."""
-    last = st["messages"].get(words_of(e)[-1]) or {}
-    e["to"] = last.get("session") or e["to"]
+def _where(st, ev, e):
+    """The holder is where its last words are: a session renamed, an executor stopped before it read them (its queue went
+    to whoever raised it). Only an addition went there — the new holder gets the whole."""
+    words = [m for m in map(st["messages"].get, words_of(e)) if m]
+    now = words[-1]["session"] if words else e["to"]
+    if now == e["to"]:
+        return
+    whole = next((m for m in reversed(words) if m.get("errand_copy")), words[0])
+    if whole["session"] == now or e["state"] in OVER:
+        e["to"] = now
+        return
+    _take_back(st, words_of(e), now, ev["ts"], "given whole")
+    _give(st, ev, e, now, "it was stopped")
 
 
 def _settle(st, ev, e):
@@ -403,18 +417,21 @@ def _settle(st, ev, e):
         e["asks"] = []
         _move(e, "_stuck", ts)
     if e["asks"]:
-        _cards(st, e, ts)
+        _cards(st, ev, e)
 
 
-def _cards(st, e, ts):
+def _cards(st, ev, e):
     from core import owner
+    ts, mid = ev["ts"], f"m{ev['seq']}" if ev["type"] == "question.withdrawn" else None   # its notice names no card
     live = {a["id"] for _, s in sessionrows.listed(st) if s.get("asks") and s["state"] not in GONE
             for a in owner.open_asks(s, ts)}
     for qid in [q for q in e["asks"] if q not in live]:
         e["asks"].remove(qid)
-        # the work goes on with the answer: the owner's, or the hub's while they are away
-        e["answers"] += [m["id"] for m in st["messages"].values()
-                         if qid in (m.get("answers_question"), m.get("hub_answers")) and m["id"] not in e["answers"]]
+        # the work goes on with the answer: the owner's, or the hub's or a deputy's while they are away
+        for m in st["messages"].values():
+            if (qid in map(m.get, ANSWERS) or m["id"] == mid) and m["id"] not in e["answers"]:
+                e["answers"].append(m["id"])
+                m.setdefault("root", e["message"])   # what begins in the turn on it is of the errand too
     if not e["asks"] and e["state"] == "waiting":
         _heard(st, e, ts)
         _move(e, "_card_gone", ts)
