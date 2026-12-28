@@ -28,6 +28,16 @@ attaches to each session's next message only what it has not seen yet; the page 
   while the page was loading is not lost: of two notifications the last one's chat opens. iPhone and Android. On Android the
   app no longer closes when the system takes the memory of its list of hubs: the hub opens again at its chat; and a
   downloaded file keeps a name that is not in Latin letters. Nothing to do on the hub; the app comes from its store
+- Links to files in an HTML report now work: a `file:///…` link to a page, a picture, a video or a folder on the hub's
+  computer opens in "Files" in a new tab. Before, a click did nothing — thanks: @Eugenius-S (PR #293)
+- Security: update
+- Two servers for the phone, "US" and "Europe": Settings → General → Phone → "Server", once the server your hub uses names a
+  second one. The phones and the notifications go through the one you choose; nothing is paired again — a phone moves by
+  itself the next time it shows the hub, with the next build of the app, and an older app stays on the first server. The hub
+  stays on line on both. When the chosen one does not answer for three minutes, the hub offers to use the other meanwhile (on
+  the page and in Telegram), and goes back when it has been there again for ten minutes. In the terminal:
+  `hub remote connect use us|eu`. `hub remote connect server` no longer cuts paired phones off without a word: it asks for
+  `--pair-again`. Works after `hub restart`
 
 ## 2026-12-27
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself

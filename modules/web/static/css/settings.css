@@ -62,6 +62,7 @@ main > .head.set-head { display: none; }
    light, never a theme's colours */
 .phone-qr { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) 0; }
 .phone-link { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.notify .phone-link { margin-top: var(--space-2); }
 .phone-qr-svg { display: block; inline-size: 220px; block-size: 220px; background: #fff; border-radius: 8px; }
 /* .sp-row, .sp-link and .sp-menu are the rows of the Settings page (and of the windows that take its look, .set-page):
    a plugin's own element with the same class name elsewhere on the page is not theirs to draw. :where keeps the weight
@@ -120,6 +121,12 @@ main > .head.set-head { display: none; }
 .sp-at { flex: 1; min-width: 0; }
 .sp-at p { margin: 0; overflow-wrap: anywhere; }
 .sp-atl { font-weight: 600; }
+/* the phone's offer with its two buttons (phone.js), narrow: the buttons go under the words */
+@media (max-width: 760px) {
+  .phone > .sp-alert { flex-wrap: wrap; }
+  .phone > .sp-alert > .sp-at { flex-basis: calc(100% - 28px); }
+  .phone > .sp-alert > .sp-at + .btn { margin-inline-start: 28px; }
+}
 
 /* the sections that are not built of rows yet keep their parts; inside the page they read as rows too: the switches and
    the checkboxes of a group are lines with the switch on the right */
@@ -475,7 +482,7 @@ main > .head.set-head { display: none; }
 .engines .eng-name { display: inline-flex; align-items: center; gap: var(--space-2); }
 .engines .eng-main { padding: 0 var(--space-150); border: 1px solid var(--border); border-radius: 9999px; font-size: var(--text-xs); font-weight: 400; color: var(--muted-foreground); }
 .engines .eng-data { display: block; margin-top: var(--space-1); }
-.engines .eng-pick, .critic-set .eng-pick { min-height: 32px; min-width: 160px; padding: 0 22px 0 var(--space-3);
+.engines .eng-pick, .critic-set .eng-pick, .phone .eng-pick { min-height: 32px; min-width: 160px; padding: 0 22px 0 var(--space-3);
   border: 1px solid var(--input); border-radius: var(--radius); background-color: var(--card); color: var(--foreground); }
 /* «Settings → Critic» (js/critic.js): the note under its rows is there only when it says something */
 .critic-set .critic-note:empty { display: none; }

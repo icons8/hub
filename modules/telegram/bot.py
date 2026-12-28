@@ -2147,7 +2147,7 @@ class Bot:
             note = self.restart_press(payload)
         elif str(payload["do"]).startswith("bus_"):   # linking hubs (modules/telegram/hubs.py)
             note = self.hubs.press(payload, cq)
-        elif payload["do"] == "connect_revoke":   # «Unpair» a phone of hub-connect (modules/connect/telegram.py)
+        elif payload["do"] in ("connect_revoke", "connect_switch"):   # «Unpair» a phone, «Switch» the server (modules/connect/telegram.py)
             from modules.connect import telegram as connecttg
             note = connecttg.press(self, payload)
         try:
