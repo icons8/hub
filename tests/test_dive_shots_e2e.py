@@ -96,7 +96,7 @@ class Shots(D.Dive):
                         {"eval": "[document.getElementById('msg').value, document.querySelectorAll('#main .pchip').length]"})
         self.assertEqual(got[-1]["eval"], ["The label is small", 0])
 
-    def test_the_list_goes_by_voice_with_its_own_pictures_only(self):
+    def test_the_list_goes_by_voice_with_its_pictures(self):
         self.ev("core.started", None, i18n=1, spoken=1)
         # no core runs here: its answer that the message has arrived is played
         accepted = """(window.f1 = fetch, window.fetch = (u, o) => String(u.url || u).includes('/api/send/receipt')
@@ -105,17 +105,15 @@ class Shots(D.Dive):
         got = self.page(*self.picked(), {"until": "(D.hub.snapshot().features || []).includes('message.spoken')", "ms": 5000}, {"eval": accepted},
                         said("Remark: the label is small, snap"), line("Snapped, 1 in all|The label is small", LITTLE), said("That's all for billing"),
                         {"until": "D.runner.state().mode === 'done'", "ms": 9000},
-                        # one more file by hand: not the draft of the voice any more
+                        # one more file by hand goes too: what stands in the field is what is sent
                         {"eval": "(import('/static/js/attachments.js').then((m) => m.addFiles('billing', [new File(['x'], 'x.txt')])), 1)"},
-                        {"until": f"{chips} === 2", "ms": 4000}, said("send"), {"sleep": 300}, {"eval": LINE},
-                        {"eval": "([...document.querySelectorAll('#main .pchip .x')].at(-1).click(), 1)"}, {"until": f"{chips} === 1", "ms": 4000},
+                        {"until": f"{chips} === 2", "ms": 4000}, {"until": "!document.querySelector('#main .pchip.up, #main .pchip[data-up]')", "ms": 4000}, {"sleep": 700},
                         said("send"), {"until": f"{SMALL}.querySelector('.dive').dataset.mode === 'sending'", "ms": 5000}, {"eval": LITTLE},
                         {"until": f"{chips} === 0", "ms": 9000}, {"eval": f"[document.getElementById('msg').value, {LITTLE}]"})
-        self.assertEqual(got[-8]["eval"], "There is nothing to send|")
         self.assertEqual(got[-3]["eval"], "Sending to billing|Pictures: 1")
         self.assertEqual(got[-1]["eval"][0], "")
         (data,) = self.sent()
-        self.assertEqual((data["to"], data["text"], data["spoken"], len(data["attachments"])), ("billing", "The label is small [Image #1]", "sent", 1))
+        self.assertEqual((data["to"], "The label is small [Image #1]" in data["text"], data["spoken"], len(data["attachments"])), ("billing", True, "sent", 2))
 
     def test_a_remark_heard_ahead_leaves_no_request_behind(self):
         """The live words had sent it to the model; taken as a remark, it is waited for no more: "send" is not refused."""
@@ -125,21 +123,22 @@ class Shots(D.Dive):
         self.assertTrue(got[-4]["until"])
         self.assertEqual(got[-1]["eval"], [1, True])
 
-    def test_the_small_model_names_a_remark_and_whose_the_list_is(self):
-        got = self.page(*self.at(), said("Remark: the label is small"), said("The gap is wide as well"), {"eval": "(plan(['note', '', 'The gap']), P.notes())"},
-                        line("No. 2 has no picture|Choose a window"), said("Give them to the design people"), {"eval": "(plan(['collect', 'design', '']), 1)"},
+    def test_what_is_said_after_a_remark_is_the_next_one_and_the_model_tells_whose_the_list_is(self):
+        got = self.page(*self.at(), said("Remark: the label is small"), said("The gap is wide as well"),
+                        line("No. 2 has no picture|Choose a window"), said("Give them to the design people"), {"eval": "(window.line('pass design'), 1)"},
                         {"until": "D.runner.state().mode === 'done'", "ms": 9000},
                         {"eval": f"[document.getElementById('msg').value, D.draft?.name, D.draft?.text === document.getElementById('msg').value, ({LINE}).split('|')[0]]"},
                         # with no list there is nothing to hand over: the model's word for it does nothing
-                        said("Give them to billing"), {"eval": "(plan(['collect', 'billing', '']), 1)"}, {"sleep": 400}, {"eval": "location.hash"})
+                        said("Give them to billing"), {"eval": "(window.line('pass hub'), 1)"}, {"sleep": 400}, {"eval": "[location.hash, asked.length]"})
         self.assertEqual(got[-5]["eval"], ["1. The label is small\n2. The gap is wide as well", "design", True, "The text is in the field of design"])
-        self.assertEqual(got[-1]["eval"], "#/s/design")
+        self.assertEqual(got[-1]["eval"], ["#/s/design", 2])
 
-    def test_a_remark_in_the_words_of_a_question_reaches_the_model(self):
-        # with a list begun and without one: the microphone is on to speak to the hub
+    def test_a_remark_in_the_words_of_a_question_is_not_lost(self):
+        # without a list it is the model's; with one begun it is the next remark
         got = self.page(*self.at(), said("Is it me or the header is too dark"), {"eval": "asked.length"}, said("Remark: the button is small"), {"sleep": 300}, said("Is it me or the header is too dark"),
-                        {"eval": "asked.map((x) => x[1]).join()"})
-        self.assertEqual([g["eval"] for g in got if "eval" in g][-1], ",".join(["Is it me or the header is too dark"] * 2))
+                        {"until": f"({LINE}).startsWith('No. 2')", "ms": 3000}, {"eval": "asked.map((x) => x[1]).join()"})
+        self.assertTrue(got[-2]["until"], got)
+        self.assertEqual(got[-1]["eval"], "Is it me or the header is too dark")
 
     def test_taking_back_a_snap_that_took_nothing_keeps_the_remark(self):
         got = self.page(*self.at(), said("Remark: the label is small"), {"sleep": 500}, said("Snap"), {"sleep": 500}, said("undo"), {"sleep": 200}, said("That's all for design"),

@@ -71,13 +71,14 @@ class Joined(D.Dive):
 
     def test_a_phrase_broken_off_waits_for_its_end_and_then_says_so(self):
         got = self.said(on("Open the card for"), off(1900), text("Open the card for."), {"sleep": 300}, TOP, ASKED, {"sleep": 200}, on("billing"), off(), text("Billing."), {"sleep": 200}, ASKED,
-                        js("(D.stop(), asked.length = 0)"), on("Open the card for"), off(1900), text("Open the card for."), {"until": f"({LINE}).startsWith('You broke off')", "ms": 2500}, ASKED, {"mclick": ".dive-press"}, {"sleep": 200}, ASKED,
+                        js("(D.stop(), asked.length = 0)"), on("Open the card for"), off(1900), text("Open the card for."), {"until": f"({LINE}).startsWith('You broke off')", "ms": 2500}, ASKED,
                         # the plate has asked for the rest: said now, it goes on with the words before it
                         js("(D.stop(), asked.length = 0)"), on("Open the card for"), off(1900), text("Open the card for."), {"until": f"({LINE}).includes('You broke off')", "ms": 2500}, on("maps"), off(), text("maps"), {"sleep": 200})
-        self.assertEqual(got, [["listening", "Listening|"], [], ["Open the card for Billing."], [], ["Open the card for."], ["Open the card for maps"]])
+        self.assertEqual(got, [["listening", "Listening|"], [], ["Open the card for Billing."], [], ["Open the card for maps"]])
 
     def test_a_question_may_end_with_such_a_word(self):
-        self.assertEqual(self.said(on("What is maps waiting for"), off(1900), text("What is maps waiting for?"), {"sleep": 200}), [["What is maps waiting for?"]])
+        # and the page has its answer: the line of the session is in the snapshot
+        self.assertEqual(self.said(on("What is maps waiting for"), off(1900), text("What is maps waiting for?"), {"sleep": 200}, TOP), [["answer", "maps has said nothing yet|"], []])
 
     def test_no_after_a_pause_calls_the_first_half_off(self):
         got = self.said(on("Sort out why the build fell"), off(700), on(" no"), text("Sort out why the build fell"), off(), text("No."), {"sleep": 300}, ASKED,

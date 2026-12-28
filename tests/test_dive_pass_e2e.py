@@ -1,6 +1,6 @@
 """With a session open the words are said to it (spec d4704025). The owner opened a session and talked to it by voice, and
 every phrase was taken apart into commands of the page; of thirteen phrases two reached a session, and each took five
-seconds. Now a phrase that is not plainly for the page goes to the open session as it was said, with no model asked."""
+seconds. Now a phrase that is not plainly for the page goes to the open session as it was said."""
 import tests  # noqa: F401 — keep the machine's settings out
 import json
 import unittest
@@ -14,9 +14,10 @@ STATE = "document.querySelector('.dive-state').textContent"
 WIRE = js("""(window.sent = [], window.answers = null, window.fetched = window.fetch, window.fetch = (u, o) => { if (!String(u).startsWith('/api/send')) return fetched(u, o);
   if (o?.method !== 'POST') return Promise.resolve(new Response(JSON.stringify({ receipt: 'accepted' }), { status: 200 }));
   const b = JSON.parse(o.body); sent.push([b.session, b.text, b.spoken]); const a = window.answers?.(b) || { ok: true, receipt: 'accepted', client_id: b.client_id }; return Promise.resolve(new Response(JSON.stringify(a), { status: a.ok ? 200 : 409 })); })""")
-# the ears tell how long it has been silent: the live words are acted on before the finished text
-QUIET = js("(D.turn(false), window.since = performance.now(), D = make({ steady: { hold: 0, think: 0, swap: 0 }, ears: (on) => ({ start: async () => '', hear() {}, stop() {}, tell() {}, drop: (no) => gone.push(no), log: (x) => (window.logged ||= []).push(x),"
-           " ask: async (no, text) => { asked.push([no, text]); return {}; }, quiet: () => (window.talks ? 0 : performance.now() - since) }) }), D.turn(true))")
+# the ears tell how long it has been silent: the live words are acted on before the finished text. The model that decides says of
+# every phrase that it is work for the session; `mute` — it says nothing by itself (test_dive_screen_e2e)
+QUIET = js("(D.turn(false), window.since = performance.now(), D = make({ steady: { hold: 0, think: 0, swap: 0 }, ears: (on) => ({ start: async () => '', hear() {}, stop() {}, drop: (no) => gone.push(no), log: (x) => (window.logged ||= []).push(x),"
+           " ask: async (no, text, ctx) => { window.sees_ = ctx; asked.push([no, text]); if (!window.mute) setTimeout(() => D.hear.line({ no, text: 'pass billing' }), 30); return {}; }, quiet: () => (window.talks ? 0 : performance.now() - since) }) }), D.turn(true))")
 SENT = {"eval": "sent"}
 # whom a phrase is said to with "billing" open: to it, to the page itself
 TO_SESSION = (
@@ -53,14 +54,14 @@ class Passed(D.Dive):
         return [g["eval"] for g in self.page(*self.start(name), *steps) if isinstance(g.get("eval"), list)]
 
     def test_what_is_said_with_a_session_open_goes_to_it(self):
-        got = self.evals({"eval": f"[{STATE}]"}, *say("Make the table shorter", "Make the table shorter."), {"eval": f"[{MODE}, {STATE}, asked.length]"}, {"until": "sent.length", "ms": 4000}, {"sleep": 200}, {"eval": f"[{STATE}]"}, SENT)
-        self.assertEqual(got, [["Listening, for billing"], ["sending", "Passing to billing", 0], ["Passed to billing"], [["billing", "Make the table shorter.", "sent"]]])
+        got = self.evals({"eval": f"[{STATE}]"}, *say("Make the table shorter", "Make the table shorter."), {"eval": f"[{MODE}, {STATE}]"}, {"until": "sent.length", "ms": 4000}, {"sleep": 200}, {"eval": f"[{STATE}]"}, SENT)
+        self.assertEqual(got, [["Listening, for billing"], ["sending", "Passing to billing"], ["Passed to billing"], [["billing", "Make the table shorter.", "sent"]]])
 
     def test_the_words_of_commands_inside_a_request_are_the_sessions(self):
         for text in ("Open the second part of the report and mend it", "Find where it breaks", "No, without this", "Yes, go on", "Why is it so slow", "Wait, check the numbers first", "Show me the logs", "Yes", "No", "Go on", "Send it", "Undo", "Open it and find the error", "Let maps go out at nine"):
             with self.subTest(text):
-                got = self.evals(*say(text), {"until": "sent.length", "ms": 5000}, {"eval": "[sent, asked.length, location.hash]"})
-                self.assertEqual(got, [[[["billing", text, "sent"]], 0, "#/s/billing"]])
+                got = self.evals(*say(text), {"until": "sent.length", "ms": 5000}, {"eval": "[sent, location.hash]"})
+                self.assertEqual(got, [[[["billing", text, "sent"]], "#/s/billing"]])
 
     def test_whom_each_phrase_is_said_to(self):
         got = self.evals({"eval": f"{json.dumps(TO_SESSION)}.filter((x) => D.whom(x) !== 'billing')"}, {"eval": f"{json.dumps(TO_PAGE)}.filter((x) => D.whom(x) !== '')"})
@@ -145,11 +146,11 @@ class Passed(D.Dive):
         got = self.evals(*say("Make the table shorter", ""), js("location.hash = '#/s/maps'"), {"sleep": 1200}, js("D.hear.final('Make the table shorter.')"), {"until": "sent.length", "ms": 5000}, SENT)
         self.assertEqual(got, [[["billing", "Make the table shorter.", "sent"]]])
         # none was: they are for the model, whatever has been opened since
-        got = self.page(*self.at("billing"), QUIET, WIRE, js("location.hash = '#/settings/general'"), {"sleep": 600}, *say("Sort out why the build fell", ""), {"sleep": 300}, js("location.hash = '#/s/maps'"), {"sleep": 900}, js("D.hear.final('Sort out why the build fell.')"), {"sleep": 2500}, {"eval": "[sent.length, asked.length > 0]"})
+        got = self.page(*self.at("billing"), QUIET, WIRE, js("(window.mute = true, location.hash = '#/settings/general')"), {"sleep": 600}, *say("Sort out why the build fell", ""), {"sleep": 300}, js("location.hash = '#/s/maps'"), {"sleep": 900}, js("D.hear.final('Sort out why the build fell.')"), {"sleep": 2500}, {"eval": "[sent.length, asked.length > 0]"})
         self.assertEqual(got[-1]["eval"], [0, True])
 
     def test_a_question_about_another_session_is_not_said_to_this_one(self):
-        got = self.evals(*say("What has naps said about refunds", "What has maps said about refunds?"), {"sleep": 2000}, {"eval": "[sent.length, asked.length > 0]"})
+        got = self.evals(js("window.mute = true"), *say("What has naps said about refunds", "What has maps said about refunds?"), {"sleep": 2000}, {"eval": "[sent.length, asked.length > 0]"})
         self.assertEqual(got, [[0, True]])
 
     def test_a_cough_in_another_session_does_not_change_whom_it_was_said_to(self):
@@ -171,8 +172,8 @@ class Passed(D.Dive):
 
     def test_nothing_the_model_failed_at_is_lost(self):
         got = self.page(*self.at("billing"), js("location.hash = '#/settings/general'"), {"sleep": 500}, WIRE, self.HUB, js("phrase('sort out why the build fell')"),
-                        js("D.hear.answer({ no: asked.at(-1)[0], text: '?' })"), {"sleep": 200}, {"eval": LINE}, {"sleep": 6500}, {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 4000}, SENT)
-        self.assertIn("sort out why the build fell|Pass to the hub".replace("fell|", "fell\u201d|"), got[-5]["eval"])
+                        js("line('', 'failed')"), {"sleep": 200}, {"eval": LINE}, {"sleep": 6500}, {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 4000}, SENT)
+        self.assertEqual("No answer came|\u00absort out why the build fell\u00bb Pass to the hub", got[-5]["eval"])
         self.assertEqual(got[-1]["eval"], [["hub", "sort out why the build fell", "sent"]])
 
     def test_the_log_tells_when_the_plate_said_whom_it_goes_to(self):

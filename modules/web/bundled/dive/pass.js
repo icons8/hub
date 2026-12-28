@@ -27,7 +27,7 @@ export function reader(name) {
   return s?.relay || (s?.retired && s.raised_by) || name;
 }
 // how much of the words of one text is in the other
-function shared(a, b) {
+export function shared(a, b) {
   const A = new Set(plain(a).split(" ")), B = new Set(plain(b).split(" "));
   return [...A].filter((w) => B.has(w)).length / Math.max(A.size, B.size, 1);
 }
@@ -35,8 +35,8 @@ function shared(a, b) {
 // dive: { t, same, say, redraw, cloud, acts, fieldFree, speaking(), beginnings(), heardUntil(), noisy(), kept(draft, why), over(a, how) }
 export function createPass(dive) {
   const { t } = dive;
-  let line = [], last = null, fade = 0, kept = null, lost = [];   // last — what the plate says of the one that is over; kept — the words left in a field,
-  // lost — those that are only on the plate
+  let line = [], last = null, fade = 0, kept = null, lost = [], gone = null;   // last — what the plate says of the one that is over; kept — the words left in
+  // a field, lost — those that are only on the plate, gone — the last ones that have arrived
 
   // --- the words, one after another: { text, live, head, asked — the session they were said to, to — who gets them, final — the
   // finished text has come, rung — the time to stop them is over, went, off — nobody wants them sent }
@@ -94,6 +94,9 @@ export function createPass(dive) {
     while (a.held && !a.off && !a.byHand) await nap(30);   // the finger is still on "to the hub"
     if (a.off) return;
     if (!a.final) return keep(a, t("web.dive.half_heard"));
+    // the model reads them meanwhile: talk nearby and what the screen answers go nowhere (main.js judged)
+    while (!a.off && !a.byHand && a.judge && Date.now() < a.judge) await nap(30);
+    if (a.off) return;
     if (!a.byHand && (dive.noisy() || dive.heardUntil() < now - HEARD)) return keep(a, t("web.dive.send_press"));
     await send(a);
   }
@@ -110,6 +113,7 @@ export function createPass(dive) {
     // the same words again go under the same number: the core keeps one message
     if (got === null) return show(a, words(a, "unknown"), a.id);
     if (kept && dive.same(kept.text, a.text)) empty();
+    gone = { text: a.text, to: a.asked, line: words(a, "done"), at: Date.now() };
     tell({ mode: "answer", line: words(a, "done") });
     // the words that went are not those the plate decided by: they are shown
     if (a.live && !dive.same(a.live, a.text)) dive.say({ line: `\u00ab${a.text}\u00bb`, long: true });
@@ -176,6 +180,13 @@ export function createPass(dive) {
       return all.length > 0;
     },
     clear() { for (const a of waiting()) a.off = true; clearTimeout(fade); last = null; },
+    // "send", said while they wait: the time to stop them is over
+    hurry() { const all = waiting(); for (const a of all) a.rung = true; return all.length > 0; },
+    // words that did not go anywhere: "send" sends them
+    unsent: () => lost.some((x) => Date.now() - x.at < KEPT),
+    // the words that session was given last, while it has said nothing since: "send" is about them
+    gone: (name) => (gone?.to === name && !(S.snap?.timelines?.[name] || []).some((i) => i.kind === "out" && i.ts * 1000 > gone.at) ? gone : null),
+    again() { const all = lost.filter((x) => Date.now() - x.at < KEPT); lost = []; for (const x of all) dive.passTo(x.text, x.to, x.id); return all.length > 0; },
     // for the plate, as words.js said() tells of the steps
     view() {
       const a = first(), as = (v) => ({ word: t("web.dive.answer"), sign: "wave", more: "", ...v });

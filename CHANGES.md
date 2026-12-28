@@ -5,6 +5,17 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-29
+- Voice control (off by default) sees the screen. The page keeps itself in words, always ready: the open session, its last
+  messages, a question card with its options, what stands unsent in the field, the buttons, a line about every session, and
+  the last things you said with what became of them. It goes along with each phrase, so "send it", "what does it ask",
+  "how many do not match", "once more" are understood at once, with no question back: what the screen answers is answered on
+  the plate and goes to no session, in a second and a half to two; talk with somebody beside you is held back, and one press
+  passes it on after all. "Send" sends what stands in the field, sends words on their way at once, and says "Passed to maps"
+  when they have gone already. One request to the model a phrase instead of several rounds, on the engine your hub runs on:
+  Claude (Sonnet) or ChatGPT; the listening is ChatGPT's as before. What leaves the computer: with each phrase the text of the
+  screen goes to that model; the secrets never do. Works after `hub restart web`
+
 ## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now

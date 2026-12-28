@@ -72,17 +72,6 @@ test("a request to press or set, and words for a session, are no questions", () 
   assert.deepEqual(["Answer billing what we have agreed", "Reply to billing why it is late"].map((x) => quick.about(x, places)), ["", ""]);
   assert.deepEqual([quick.question("What was the answer from billing"), quick.about("What was the answer from billing", places), quick.read("Find question and answer", world("en")).words], [true, "billing", 3]);
 });
-test("only somebody's words retold are taken for a talk nearby by the page itself", () => {
-  const quick = make("en"), ru = make("ru");
-  for (const text of ["He said: \"Open the settings\"", "Then she asked to open billing", "I was told open maps", "I heard him say open maps yesterday"]) assert.equal(quick.retold(text), true, text);
-  for (const text of ["What is mum doing?", "What did she say?", "Why?", "Open maps", "Ask billing what he said about the refunds", "Open the one where he said it is done", "Mum, I will call you back", "I said open maps", "Hey hub, she asked to open billing"]) assert.equal(quick.retold(text), false, text);
-  for (const [lang, texts] of Object.entries(retold)) for (const text of texts) assert.equal(make(lang).retold(text), true, text);
-  // said once more with "I said" before it, a request is the same request
-  assert.deepEqual(["I said open maps", "Open maps", "Go back I said"].map((x) => told(quick.read(x, world("en")))), ["open maps", "open maps", "back"]);
-  const again = book("ru")["web.dive.say_repeat"].split("|");
-  assert.equal(quick.read("Find what I said", world("en")).words, 3);
-  for (const words of again) assert.equal(ru.retold(`${words} ${book("ru")["web.dive.say_open"].split("|")[0]} maps`), false, words);
-});
 test("it and more are about the session last spoken of, and about nothing when that was long ago", () => {
   const quick = make("en"), here = world("en");
   assert.equal(quick.read("open it", { ...here, focus: "maps" }).id, "maps");

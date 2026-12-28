@@ -1,16 +1,16 @@
-"""Voice control of the page (spec d4041261; the bundled plugin "dive"): the page's way to its ears, the slot "listen"
-(modules/voice/listen.py of a build's embed). A build without them answers {ok: false, why: "no_ears"}; while the plugin
-is off, as it is by default, nothing starts or goes on: why "disabled".
+"""Voice control of the page (specs d4041261, d4704025; the bundled plugin "dive"): the page's way to its ears, the slot
+"listen" (modules/voice/listen.py of a build's embed), and to the model that decides what a phrase asks for
+(modules/voice/decide.py). A build without the ears answers {ok: false, why: "no_ears"}; while the plugin is off, as it is
+by default, nothing starts or goes on: why "disabled".
 
-- GET /api/dive — can it start on this machine: {ok} or {ok: false, why: code};
-- POST /api/dive/start {sdp, names?} — the browser's WebRTC offer → {run, sdp} (the sound goes to OpenAI from the browser), 409
-  {why: code} when it cannot;
-- GET /api/dive/events?run=&after=N — past event N (waits up to 25 s): what was heard, what the small model wants done on
-  the page {k: "call", no, id, tool, args}, how it ended {k: "answer", no, text};
-- POST /api/dive/ask {run, no, text, ctx, kind?} — a phrase to the small model; kind "answer" — a question about one session
-  with its data in ctx: one round, no tools, the words come as they are written {k: "part", no, text};
-- POST /api/dive/tool {run, id, text, ok} — what came of a call. The page read it from the hub's own pages, masked
-  already; it leaves for OpenAI, so the mask of keys goes over it once more;
+- GET /api/dive — can it start on this machine: {ok, v, head} or {ok: false, why: code}; head — who decides now;
+- POST /api/dive/start {sdp, v, names?, known?} — the browser's WebRTC offer → {run, sdp, v} (the sound goes to OpenAI from
+  the browser), 409 {why: code} when it cannot. v — CONTRACT: a page of another release is told "old" and starts nothing.
+  known — the names of the sessions and pages, for the model that decides;
+- GET /api/dive/events?run=&after=N — past event N (waits up to 25 s): what was heard, and the line of the model that decides
+  {k: "line", no, text, why?};
+- POST /api/dive/ask {run, no, text, ctx} — a phrase to that model with the page in words (ctx.state, the mask of keys goes
+  over it once more: it leaves the machine);
 - POST /api/dive/drop {run, no} — nobody waits for the answer about this phrase any more;
 - POST /api/dive/stop {run};
 - POST /api/dive/log {k, n, len, wait, ms, how, rule, first, act, pieces, pause, alike, kind} — a line for the hub's log (stderr,
@@ -22,17 +22,19 @@ import sys
 from urllib.parse import parse_qs, urlsplit
 
 from core import cutout, redact
+from modules.voice import decide, head_claude
 
-PATHS = ("/api/dive/start", "/api/dive/ask", "/api/dive/tool", "/api/dive/drop", "/api/dive/stop", "/api/dive/log")
-SDP_MAX, TEXT_MAX, NAMES_MAX, RESULT_MAX = 64_000, 2000, 120, 16_000
+PATHS = ("/api/dive/start", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log")
+CONTRACT = 2   # what the page and this server say to each other
+SDP_MAX, TEXT_MAX, NAMES_MAX = 64_000, 2000, 120
 
 # how a phrase ended, as the plate showed it, and by which rule of the page (modules/web/bundled/dive/book.js, main.js)
 HOW = {"answer", "ask", "stopped", "done", "unheard", "not_mine", "lost", "newer", "off", "no_text", "joined"}
-RULES = {"live", "live_words", "unfinished", "joined", "stop", "after_stop", "off", "send", "undo", "resume", "yes", "no", "remarks", "retold", "model", "insisted", "direct",
+RULES = {"live", "live_words", "unfinished", "joined", "stop", "after_stop", "off", "send", "undo", "resume", "yes", "no", "remarks", "model", "again", "insisted", "direct",
          "nothing_shown", "ask", "more", "info", "which", "open", "press", "find", "theirs", "back", "close", "home", "list", "down", "up",
          "end", "top", "next", "prev", "lost_slow", "lost_failed", "lost_limit", "lost_no_login", "lost_over"}
-# what the small model was at last for the phrase: the tools of the build's live/tools.json
-KINDS = {"session", "sessions", "hub", "search", "read", "look", "open", "press", "type", "scroll", "back", "undo", "draft", "note", "collect", "show"}
+# what the model that decides made of the phrase (modules/web/bundled/dive/decide.js)
+KINDS = {"say", "open", "press", "find", "fact", "ask", "answer", "send", "again", "pass", "more", "none"}
 OFF = {"asked", "quiet", "network", "failed", "limit", "no_login", "mic_none", "mic_denied", "other_tab", "old", "browser", "https", "no_codex", "no_wall", "no_ears", "disabled"}
 
 
@@ -49,7 +51,7 @@ def _ears():
     if not carried("listen"):
         return None
     from modules.voice import listen
-    return listen
+    return listen if hasattr(listen, "tell") else None   # an embed of the Embed API before 1.6
 
 
 def _off(web):
@@ -58,11 +60,20 @@ def _off(web):
     return bool((web.ext_config().get("dive") or {"disabled": True}).get("disabled"))
 
 
+_deciding = {}   # the run on the air -> the Claude that decides for it (modules/voice/head_claude.py); ChatGPT is the ears' own
+
+
+def _quiet(run=None):
+    """That conversation is over (None - every one before the next): Claude decides for it no more."""
+    for r in [r for r in list(_deciding) if run in (None, r)]:
+        _deciding.pop(r).end()
+
+
 def status(web, handler=None):
     ears = _ears()
     if ears and _off(web):
         return {"ok": False, "why": "disabled"}
-    return ears.status(web.state_dir) if ears else {"ok": False, "why": "no_ears"}
+    return {**ears.status(web.state_dir), "v": CONTRACT, "head": decide.head(web.config())} if ears else {"ok": False, "why": "no_ears"}
 
 
 def events(web, handler):
@@ -75,6 +86,8 @@ def events(web, handler):
     if got is None or _off(web):   # turned off before the request or while it waited
         ears.stop(run)
         got = {"events": [], "next": int(after), "over": "disabled"}
+    if got.get("over"):
+        _quiet(run)
     return 200, json.dumps(got, ensure_ascii=False)
 
 
@@ -83,25 +96,32 @@ def _start(web, ears, body):
     if not isinstance(sdp, str) or not 0 < len(sdp) <= SDP_MAX:
         return 400, {"error": "sdp"}
     names = [n for n in names if isinstance(n, str)][:NAMES_MAX] if isinstance(names, list) else []
+    if body.get("v") != CONTRACT:
+        return 409, {"error": "old", "why": "old"}
+    who, told = decide.head(web.config()), decide.prompt(redact.mask_data(body.get("known")))
     try:
-        return 200, ears.start(web.state_dir, sdp, names)
+        got = ears.start(web.state_dir, sdp, names, "" if who in head_claude.MODELS else told)
     except ears.Failure as e:
         return 409, {"error": e.code, "why": e.code}
-
-
-def _tool(ears, run, body):
-    text, key = body.get("text"), body.get("id")
-    if not isinstance(text, str) or not isinstance(key, str):
-        return 400, {"error": "id and text"}
-    return 200, {"ok": ears.tool(run, key, redact.mask_head(text, RESULT_MAX), body.get("ok") is not False)}
+    _quiet()
+    if who in head_claude.MODELS:
+        account = dict(web.tail.reader.state.get("account") or {}).get("active")
+        _deciding[got["run"]] = head_claude.Head(who, told, lambda no, said, why, run=got["run"]: ears.tell(
+            run, {"k": "line", "no": no, "text": decide.line(said), **({"why": why} if why else {})}), account=account)
+    return 200, {**got, "v": CONTRACT}
 
 
 def _ask(ears, run, body):
     text, no = body.get("text"), body.get("no")
     if not isinstance(text, str) or not 0 < len(text) <= TEXT_MAX or not isinstance(no, int) or isinstance(no, bool):
         return 400, {"error": "no and text"}
+    said = decide.request(text, redact.mask_data(body.get("ctx")))
+    head = _deciding.get(run)
+    if head:
+        head.ask(no, said)
+        return 200, {"ok": True}
     try:
-        return (200, {"ok": True}) if ears.ask(run, no, text, redact.mask_data(body.get("ctx")), body.get("kind") == "answer") else (409, {"error": "over", "why": "over"})
+        return (200, {"ok": True}) if ears.ask(run, no, said, None) else (409, {"error": "over", "why": "over"})
     except ears.Failure as e:
         return 409, {"error": e.code, "why": e.code}
 
@@ -130,12 +150,12 @@ def line(body):
 
 def _more(body, num, code):
     """The rest of a phrase's line, only what there is: when the plate first answered, whether the live words were the
-    finished text, in how many pieces it was said, what the model did last."""
+    finished text, in how many pieces it was said, what the model made of it."""
     out = [f"seen at {num('first')} ms" if num("first") else "",
            "" if not isinstance(body.get("alike"), bool) else "the live words the same" if body["alike"] else "the live words other",
            f"passing on at {num('act')} ms" if num("act") else "",
            f"{num('pieces', 50)} pieces, up to {num('pause')} ms apart" if num("pieces", 50) > 1 else "",
-           f"tool {code('kind', KINDS)}" if body.get("kind") else ""]
+           f"read as {code('kind', KINDS)}" if body.get("kind") else ""]
     return "".join(f", {x}" for x in out if x)
 
 
@@ -149,6 +169,8 @@ def act(web, path, body):
     if not ears:
         return 409, {"error": "no_ears", "why": "no_ears"}
     run = str(body.get("run") or "")
+    if path == "/api/dive/stop" or _off(web):
+        _quiet(run)
     if path == "/api/dive/stop":
         ears.stop(run)
         return 200, {"ok": True}
@@ -157,9 +179,8 @@ def act(web, path, body):
         return 409, {"error": "disabled", "why": "disabled"}
     if path == "/api/dive/start":
         return _start(web, ears, body)
-    if path == "/api/dive/tool":
-        return _tool(ears, run, body)
     if path == "/api/dive/drop":
-        ears.drop(run, body.get("no"))
+        head = _deciding.get(run)
+        head.drop(body.get("no")) if head else ears.drop(run, body.get("no"))
         return 200, {"ok": True}
     return _ask(ears, run, body)

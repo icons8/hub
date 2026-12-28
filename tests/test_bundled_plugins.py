@@ -84,12 +84,12 @@ class Bundled(unittest.TestCase):
     @cut.needs("listen")
     def test_voice_control_is_off_until_turned_on_and_starts_nothing(self):
         # raw yet: a hub that has not turned it on has no trace of it on the page, and the server opens no ears for it
-        from modules.voice import listen
+        from modules.voice import head_claude, listen
         self.h.seed()
         row = lambda: next(p for p in self.snap()["plugins"] if p["name"] == "dive")  # noqa: E731
-        start = lambda: self.h.req("POST", "/api/dive/start", {"sdp": "v=0"})  # noqa: E731
+        start = lambda: self.h.req("POST", "/api/dive/start", {"sdp": "v=0", "v": 2})  # noqa: E731
         with mock.patch.object(listen, "start", return_value={"run": "r1", "sdp": "v=1"}) as ears, \
-                mock.patch.object(listen, "status", return_value={"ok": True}) as can:
+                mock.patch.object(head_claude, "Head") as decides, mock.patch.object(listen, "status", return_value={"ok": True}) as can:
             def off():
                 self.assertTrue(row()["disabled"])
                 self.assertNotIn("dive", [e["name"] for e in self.snap()["extensions"]])
@@ -99,15 +99,15 @@ class Bundled(unittest.TestCase):
                 code, out = start()
                 self.assertEqual((code, json.loads(out)["why"]), (409, "disabled"))
             off()
-            self.assertEqual((ears.call_count, can.call_count), (0, 0))
+            self.assertEqual((ears.call_count, can.call_count, decides.call_count), (0, 0, 0))
             self.assertEqual(self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})[0], 200)
             with open(self.cfg) as f:
                 self.assertEqual(json.load(f)["extensions"]["dive"], {"enabled": True})
             self.assertFalse(row()["disabled"])
             self.assertIn("dive", [e["name"] for e in self.snap()["extensions"]])
             self.assertEqual(self.h.req("GET", "/ext/dive/main.js")[0], 200)
-            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True})
-            self.assertEqual((start()[0], ears.call_count), (200, 1))
+            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 2, "head": "sonnet"})
+            self.assertEqual((start()[0], ears.call_count, decides.call_count), (200, 1, 1))
             self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": False})
             off()   # also for a page left open from before
             self.assertEqual(ears.call_count, 1)

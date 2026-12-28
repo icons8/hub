@@ -49,7 +49,7 @@ class Still(D.Dive):
         that is opened, and a knock on the table."""
         return [part("speech"), js("D.hear.speech(true)"), {"sleep": 400}, js("D.hear.live('Sort out')"), {"sleep": 700}, js("D.hear.speech(false, 1000, 0)"), {"sleep": 600},
                 js("(D.hear.speech(true), D.hear.live(' what is with the tiles of maps'))"), {"sleep": 900}, js("D.hear.speech(false, 900, 0)"), part("deciding"), {"sleep": 1400}, js("D.hear.final('Sort out what is with the tiles of maps')"), {"sleep": 300},
-                js("D.hear.answer({ no: asked.at(-1)[0], text: 'It cuts the tiles of the north, the south is done, and it waits for nothing from you' })"), part("answer"), {"sleep": 2000},
+                js("line('say It cuts the tiles of the north, the south is done, and it waits for nothing from you')"), part("answer"), {"sleep": 2000},
                 part("speech"), js("D.hear.speech(true)"), {"sleep": 900}, js("(D.hear.live('Open billing'), D.hear.speech(false, 800, 0))"), part("opening"), {"sleep": 900}, js("D.hear.final('Open billing')"),
                 {"until": "location.hash === '#/s/billing'", "ms": 4000}, {"sleep": 1200}, part("knock"), js("(D.hear.speech(true), setTimeout(() => D.hear.speech(false, 60, 0), 700))"), {"sleep": 1500}, part("end")]
 

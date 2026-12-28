@@ -27,16 +27,6 @@ class Heard(D.Dive):
     def start(self):
         return self.at("design")
 
-    def test_a_phrase_taken_for_a_talk_nearby_says_so_and_one_press_does_it(self):
-        for text, first in (("he said open billing please", []), ("open the billing thing", [js("D.hear.answer({ no: asked.at(-1)[0], text: '-' })")])):   # by the page's own rule; by the model
-            with self.subTest(text):
-                got = self.page(*self.start(), js(f"phrase({json.dumps(text)})"), *first, line("I took that as not for me|Do it", 1500), {"eval": "[asked.length]"}, {"mclick": ".dive-press"},
-                                {"until": f"asked.length === {len(first) + 1}", "ms": 2000}, {"eval": f"[asked.at(-1)[1], {MODE}]"},
-                                # the person has said it is for the hub: the model's "people" counts for nothing now
-                                js("D.hear.call({ no: asked.at(-1)[0], id: 'x', tool: 'open', args: { to: 'people', id: 'billing' } })"), {"until": "location.hash === '#/s/billing'", "ms": 4000})
-                self.assertEqual(lines(got), [[len(first)], [text, "thinking"]])
-                self.assertTrue(got[-1]["until"])
-
     def test_a_sound_with_no_words_is_told_of_and_takes_nothing_away(self):
         got = self.page(*self.start(), js("D.hear.speech(true)"), {"sleep": 700}, js("D.hear.speech(false)"), {"eval": f"[{MODE}, {LINE}]"}, line("Didn't catch that, say it again", 4500),
                         # an empty text, right away
@@ -108,7 +98,7 @@ class Heard(D.Dive):
                         {"sleep": 2600}, {"eval": "[location.hash]"},
                         # a question asked meanwhile is not against the plan
                         *self.start(), js("(window.hits = 0, D.runner.start([{ id: 'open', name: 'maps', run: () => new Promise((r) => setTimeout(r, 300)), check: () => true }, { id: 'open', name: 'billing', run() { hits += 1; }, check: () => hits > 0 }]))"),
-                        js("phrase('what is there in the schedule for tomorrow')"), {"until": "hits === 1", "ms": 4000})
+                        js("phrase('what is there in the schedule for tomorrow')"), js("line('say Nothing is there for tomorrow')"), {"until": "hits === 1", "ms": 4000})
         self.assertEqual(lines(got), [["Listening|"], ["#/s/design"]])
         self.assertTrue(got[-1]["until"])
 
@@ -117,7 +107,7 @@ class Heard(D.Dive):
         self.assertTrue(got[-1]["until"])
 
     def test_a_silent_model_is_told_of_with_the_words_themselves(self):
-        got = self.page(*self.start(), js("phrase('make it nicer here somehow')"), {"eval": f"[{MODE}]"}, {"until": f"({LINE}).startsWith(\"ChatGPT didn't answer|\u00abmake it nicer here somehow\u00bb\")", "ms": 14_500})
+        got = self.page(*self.start(), js("phrase('make it nicer here somehow')"), {"eval": f"[{MODE}]"}, {"until": f"({LINE}).startsWith(\"No answer came|\u00abmake it nicer here somehow\u00bb\")", "ms": 14_500})
         self.assertEqual(lines(got), [["thinking"]])
         self.assertTrue(got[-1]["until"])
 
@@ -134,10 +124,10 @@ class Heard(D.Dive):
     def test_the_log_has_how_each_phrase_ended_and_no_word_of_it(self):
         go = self.start()
         go[-3] = {"eval": go[-3]["eval"].replace("hear() {},", "hear() {}, log: (x) => (window.logged ||= []).push(x),")}
-        got = self.page(*go, js("phrase('Open billing')"), {"until": "location.hash === '#/s/billing'", "ms": 4000}, {"sleep": 700}, js("phrase('he said open maps')"), js("phrase('make it nicer here somehow')"),
-                        js("D.hear.answer({ no: asked.at(-1)[0], text: '?' })"), {"sleep": 200}, js("phrase('what about the weather')"), js("D.hear.answer({ no: asked.at(-1)[0], text: 'It is not in the hub.' })"), {"sleep": 200},
+        got = self.page(*go, js("phrase('Open billing')"), {"until": "location.hash === '#/s/billing'", "ms": 4000}, {"sleep": 700}, js("phrase('mum I will call you')"), js("line('-')"), js("phrase('make it nicer here somehow')"),
+                        js("line('', 'slow')"), {"sleep": 200}, js("phrase('what is written on this one')"), js("line('say The north is cut')"), {"sleep": 200},
                         js("D.turn(false)"), {"eval": "logged.map((x) => [x.k, x.len || 0, x.how, x.rule || ''].join(' '))"})
-        self.assertEqual(lines(got), [["on 0  ", "phrase 12 answer open", "phrase 17 not_mine retold", "phrase 26 unheard model", "phrase 22 answer model", "off 0 asked "]])
+        self.assertEqual(lines(got), [["on 0  ", "phrase 12 answer open", "phrase 19 not_mine model", "phrase 26 lost lost_slow", "phrase 27 answer model", "off 0 asked "]])
 
 
 class Log(unittest.TestCase):
@@ -150,13 +140,13 @@ class Log(unittest.TestCase):
 
     def test_no_word_gets_into_the_line(self):
         from modules.web import diveweb
-        self.assertEqual(diveweb.line({"k": "phrase", "n": 3, "len": 24, "wait": 1840, "ms": 2100, "how": "not_mine", "rule": "retold", "text": "open maps"}),
-                         "phrase 3: 24 characters, text 1840 ms after the voice, not_mine by retold in 2100 ms")
+        self.assertEqual(diveweb.line({"k": "phrase", "n": 3, "len": 24, "wait": 1840, "ms": 2100, "how": "not_mine", "rule": "model", "text": "open maps"}),
+                         "phrase 3: 24 characters, text 1840 ms after the voice, not_mine by model in 2100 ms")
         self.assertEqual(diveweb.line({"k": "phrase", "n": "maps", "len": True, "how": "open maps", "rule": ["maps"], "ms": -5}),
                          "phrase 0: 0 characters, text 0 ms after the voice, other by other in 0 ms")
         self.assertTrue(diveweb.line({"k": "phrase", "how": "done", "rule": "model", "first": 780, "pieces": 2, "pause": 900, "alike": True, "kind": "open"})
-                        .endswith("done by model in 0 ms, seen at 780 ms, the live words the same, 2 pieces, up to 900 ms apart, tool open"))
-        self.assertTrue(diveweb.line({"k": "phrase", "first": "maps", "pieces": ["maps"], "alike": "maps", "kind": "maps"}).endswith("in 0 ms, tool other"))
+                        .endswith("done by model in 0 ms, seen at 780 ms, the live words the same, 2 pieces, up to 900 ms apart, read as open"))
+        self.assertTrue(diveweb.line({"k": "phrase", "first": "maps", "pieces": ["maps"], "alike": "maps", "kind": "maps"}).endswith("in 0 ms, read as other"))
         self.assertEqual([diveweb.line(x) for x in ({"k": "on"}, {"k": "off", "how": "quiet"}, {"k": "off", "how": "maps"}, {"k": "sound", "ms": 900}, {"k": "maps"}, {})],
                          ["on", "off (quiet)", "off (other)", "a sound of 900 ms, no words came of it", "", ""])
 

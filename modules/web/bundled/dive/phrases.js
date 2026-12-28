@@ -4,7 +4,7 @@ import { breaks } from "./join.js";
 import { plain } from "./sounds.js";
 
 const EN = { stop: "stop|wait|hold on", off: "stop listening|voice off", send: "send|send it|send the message|send the remarks",
-  undo: "undo|take it back", resume: "go on|finish it", yes: "yes|yeah", no: "no" };
+  undo: "undo|take it back", resume: "go on|finish it", yes: "yes|yeah", no: "no", again: "again|once more|say it again|repeat|one more time" };
 const EN_OPEN = "for|or|and|the|of|because|if|but";   // a request that ends with these breaks off, a question may; the page's own words: say_unfinished
 
 export { plain };
@@ -37,8 +37,6 @@ export function createPhrases(t) {
     broken: (text) => !/[?!\uff1f]\s*$/u.test(text) && breaks(plain(text), open),
     refuses: (text) => heads("no", text),
     begins: (text) => heads("stop", text),
-    // the word for sending glued to the end of dictated words: how many words it takes there, 0 — none
-    glued: (text) => { const p = plain(text); return Math.max(0, ...[...forms.send].filter((f) => p !== f && p.endsWith(" " + f)).map((f) => f.split(" ").length)); },
   };
 }
 

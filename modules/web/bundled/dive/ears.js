@@ -1,9 +1,10 @@
 // The ears of voice control: the microphone of this browser → OpenAI over WebRTC (the hub passes only the offer and the
-// answer, modules/web/diveweb.py), and what comes back through the hub: words as they are said, the finished phrase, what
-// the small model wants done for it. The first sound is found here, on the sound itself: the words come two seconds later.
+// answer, modules/web/diveweb.py), and what comes back through the hub: words as they are said, the finished phrase, what the
+// model that decides makes of it. The first sound is found here, on the sound itself: the words come two seconds later.
 import { post } from "/static/js/api.js";
 import { createGate } from "./gate.js";
 
+const CONTRACT = 2;    // what the page and its server say to each other (modules/web/diveweb.py): of another number they do not talk
 const TICK = 30;       // ms between looks at the level
 const LOST = 10_000;   // ms without the hub's server: the microphone goes off
 
@@ -18,7 +19,7 @@ async function offer(pc) {
   return pc.localDescription.sdp;
 }
 
-// on: { speech(start), live(text), final(text), call({no, id, tool, args}), part({no, text}), answer({no, text}), over(why), names() — what the recognizer should know, level?(rms) }
+// on: { speech(start), live(text), final(text), line({no, text, why}) — what the model that decides has said of a phrase, over(why), names() — what the recognizer should know, known() — the names for that model, level?(rms) }
 export function createEars(on) {
   // the conversation on the air. Each start has its own, so what answers late finds its own closed, never a newer one: the
   // microphone given after "off" is let go, two starts in a row leave one
@@ -76,9 +77,7 @@ export function createEars(on) {
         if (c.gone) return;   // an earlier one of these turned the microphone off
         if (e.k === "live") on.live(e.text);
         else if (e.k === "final") on.final(e.text);
-        else if (e.k === "call") on.call(e);
-        else if (e.k === "part") on.part?.(e);
-        else if (e.k === "answer") on.answer(e);
+        else if (e.k === "line") on.line(e);
       }
       if (c.gone) return;
       if (r.over || !r.events) return on.over(r.over || "failed");
@@ -89,11 +88,11 @@ export function createEars(on) {
     c.pc = new RTCPeerConnection();
     c.pc.addTrack(c.stream.getAudioTracks()[0], c.stream);   // its own voice comes back on a track of its own: never played
     c.pc.createDataChannel("oai-events");
-    const r = await post("/api/dive/start", { sdp: await offer(c.pc), names: on.names?.() || [] });
+    const r = await post("/api/dive/start", { sdp: await offer(c.pc), v: CONTRACT, names: on.names?.() || [], known: on.known?.() || {} });
     if (c.gone) { end(r.data?.run); return "off"; }
     if (r.error) return r.data?.why || "failed";
     c.run = r.data.run;
-    if (!r.data.hands) return "old";   // the page's server is of an earlier release: it knows nothing of the tools yet
+    if (r.data.v !== CONTRACT) return "old";   // the page and its server are of different releases
     await c.pc.setRemoteDescription({ type: "answer", sdp: r.data.sdp });
     if (c.gone) return "off";
     c.pc.addEventListener("connectionstatechange", () => { if (!c.gone && ["failed", "closed"].includes(c.pc.connectionState)) on.over("network"); });
@@ -120,9 +119,8 @@ export function createEars(on) {
     quiet: () => (now?.sound?.state === "running" ? performance.now() - sounded : 0),   // ms the person has been silent
     noisy: () => !!now?.gate?.noisy(),
     until: () => until,   // the sound up to this moment has been looked through
-    ask: (no, text, ctx, kind) => post("/api/dive/ask", { run: now?.run || "", no, text, ctx, kind }),
-    // what came of a call of the model; nobody waits for the answer about a phrase any more
-    tell: (id, text, ok) => { if (now?.run) post("/api/dive/tool", { run: now.run, id, text, ok }); },
+    ask: (no, text, ctx) => post("/api/dive/ask", { run: now?.run || "", no, text, ctx }),
+    // nobody waits for the answer about a phrase any more
     drop: (no) => { if (now?.run) post("/api/dive/drop", { run: now.run, no }); },
     // the strip cannot be seen: nothing is heard
     hear(yes) { const track = now?.stream?.getAudioTracks()[0]; if (track) track.enabled = yes; if (!yes) now?.gate?.end(); },
