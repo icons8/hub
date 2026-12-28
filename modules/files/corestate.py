@@ -18,7 +18,7 @@ import sys
 import threading
 import time
 
-from core import i18n, journal, reducer, tailfold
+from core import i18n, journal, reducer, startsnap, tailfold
 
 TICK = 1.0          # s between two looks at the journal
 CHUNK = 1 << 20     # bytes of the journal read at once
@@ -96,6 +96,7 @@ class CoreState:
         self._turn = threading.Condition()   # _asked: requests for a read from now on; _done: the last one served
         self._asked = self._done = 0
         self._thread, self._gave_way, self._over = None, 0.0, False
+        self._own = None   # how a periodic snapshot by this very code begins, None - not known: every snapshot is taken
 
     # --- for the requests --------------------------------------------------------------------------------------------
     def look(self):
@@ -120,6 +121,8 @@ class CoreState:
 
     # --- the thread ----------------------------------------------------------------------------------------------------
     def start(self):
+        code = startsnap.mark().get("code")
+        self._own = code and b'"why":"periodic","code":"%s"' % code.encode()
         self._thread = threading.Thread(target=self._follow, name="files-journal", daemon=True)
         self._thread.start()
 
@@ -138,14 +141,14 @@ class CoreState:
             except Exception as e:  # noqa: BLE001 — a thread that died would leave the view as it is for good
                 print(f"files: the journal was not read — {type(e).__name__}: {e}", file=sys.stderr, flush=True)
                 self._first.set()
-                time.sleep(pause)
-                pause = min(pause * 2, RETRY_MAX)
-                continue
-            pause = TICK
-            with self._turn:
-                self._done = asked
-                self._turn.notify_all()
-                self._turn.wait_for(lambda: self._over or self._asked > asked, TICK)
+                wait, pause = pause, min(pause * 2, RETRY_MAX)
+            else:
+                wait = pause = TICK
+                with self._turn:
+                    self._done = asked
+                    self._turn.notify_all()
+            with self._turn:   # a request wakes it after a failure too
+                self._turn.wait_for(lambda: self._over or self._asked > asked, wait)
 
     def _give_way(self):
         if self._thread is not threading.current_thread():
@@ -292,8 +295,10 @@ class CoreState:
             if at - self._offset >= BATCH and kind:
                 return events, end, parsed(line) if kind == "core.rejected" else {"seq": n, "type": kind}
             end = at + len(line)
-            if kind == "core.snapshot" and n == seq + 1 and b'"why":"periodic"' in line[:HEAD_BYTES]:
-                ev = {"seq": n, "type": FOLDED}   # the core's copy of the state folded here: not parsed, tens of MB
+            if kind == "core.snapshot" and n == seq + 1 and self._own and self._own in line[:HEAD_BYTES]:
+                # the core's copy of the state folded here by the same code: not parsed, tens of MB. After an update of one
+                # of the two processes the folds may differ, and the core's state is taken
+                ev = {"seq": n, "type": FOLDED}
             else:
                 ev = parsed(line)
             if ev:
