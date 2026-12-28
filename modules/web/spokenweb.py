@@ -6,7 +6,7 @@ earlier page, the core takes it so too; "draft": a person pressed Send. client_i
 said - the phrases the words by voice come from (modules/voice/heard.py): written by the model of voice control otherwise than
 the person said them, they go as `retold`, and the text of the message is what was said.
 """
-from core import forms, spoken
+from core import forms, owner, spoken
 from modules.voice import heard
 
 
@@ -33,6 +33,30 @@ def refused(web, body):
 def answer(web, path, body, name, sess):
     """POST /api/answer, /api/permission, /api/question/dismiss: by a press or by voice."""
     return refused(web, body) or web.answer(path, body, name, sess)
+
+
+def answers(web, body, req):
+    """(the answers of /api/answer for card req, None - it is closed; why they are not taken, or None). By voice an option is
+    the card's own text, and words of their own are what the person said (heard.checked), not what a model made of it."""
+    given = body.get("answers") or {}
+    if not isinstance(given, dict):
+        return None, (400, web.t("web.srv.answer_each"))
+    if not req:
+        return given, None
+    asks = {q["question"]: q for q in req["input"].get("questions", [])}
+    if set(given) != set(asks) or not all(str(v).strip() for v in given.values()):
+        return None, (400, web.t("web.srv.answer_each"))
+    if spoken.aloud(body):
+        given = {k: v if q.get("options") and not owner.own_words({"input": {"questions": [q]}}, {k: v}) else _theirs(body, v)
+                 for k, q in asks.items() for v in [given[k]]}
+        if None in given.values():
+            return None, (409, {"error": web.t("web.srv.spoken_lost"), "code": spoken.CODE})
+    return given, None
+
+
+def _theirs(body, words):
+    got = heard.checked(body.get("said"), words)
+    return None if got is None else got.get("text", words)
 
 
 def why(web, reason):
