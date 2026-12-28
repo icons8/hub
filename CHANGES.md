@@ -34,6 +34,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   own answer: what the option's description names is not taken as approved. Words that did not go with an answer (on a card
   of the hub, with "Need more context", still being dictated) stay on the card, to be moved to the message field. Reload
   the page — thanks: @summers-julia (PR #299)
+- The phone app when the server it goes through falls silent: messages you write one after another to a session arrive in
+  the order you wrote them; the hub as you last saw it is on the screen in about two seconds, not after the wait for the
+  server; a server chosen in Settings is taken as soon as the app is on the screen again, also when the phone finds its
+  network a moment later; a long report made by a module is not cut off after ten seconds of silence. Comes with the next
+  build of the app
 
 ### For sessions
 - `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
