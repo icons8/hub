@@ -372,9 +372,44 @@ class Decisions(Base):
         self.decided(f"we do not track GTM until the new analytics · m{self.seq}")
         self.assertEqual(len(self.to("frontend", "An owner's decision")), 1)
         self.decided("no link to the owner's word")
-        self.assertEqual(len(self.to("frontend", "An owner's decision")), 2)
+        self.assertEqual(len(self.to("frontend", "An owner's decision")), 1)
+        self.assertEqual(len(self.to("frontend", "counts as frontend-ci's own")), 1)
         self.ev("message.received", None, to="frontend", text="analysis from the hub", **by("hub"))
         self.decided(f"do not merge without review · see m{self.seq}")                    # not the owner's word to whoever started it
+        self.assertEqual(len(self.to("frontend", "An owner's decision")), 1)
+        self.assertEqual(len(self.to("frontend", "counts as frontend-ci's own")), 2)
+
+    def test_the_owners_word_however_it_came_is_told_as_the_owners(self):
+        self.ev("turn.started", "frontend-ci", marker=None, prompt_head="x")
+        for rid in ("r1", "r2"):
+            self.ev("permission.requested", "frontend-ci", request_id=rid, tool="AskUserQuestion", interactive=True,
+                    input={"questions": [{"question": "Where to?", "options": [{"label": "site"}, {"label": "store"}]}]})
+        q, closed = [a["id"] for a in self.st["sessions"]["frontend-ci"]["asks"]]
+        self.assertIsNone(self.ev("permission.answered", "frontend-ci", request_id="r1", behavior="allow",
+                                  answers={"Where to?": "site"}, **OWNER))
+        self.ev("owner.decided", None, text="only on the site", card=q, **by("frontend-ci"))   # named by --card alone
+        self.assertEqual(len(self.to("frontend", "An owner's decision")), 1)
+        self.decided(f"{chr(0x7B54)}{q}{chr(0x3002)}")   # no space around the number
+        self.assertEqual(len(self.to("frontend", "An owner's decision")), 2)
+        self.ev("message.received", None, text="only in the store", **OWNER)   # to the hub, which passes it on
+        self.assertIsNone(self.ev("message.received", None, to="frontend-ci", text="they say: the store",
+                                  **{"for": f"m{self.seq}"}, **by("hub")))
+        self.decided(f"only in the store · m{self.seq}")
+        self.assertEqual(len(self.to("frontend", "An owner's decision")), 3)
+        self.ev("question.dismissed", "frontend-ci", request_id="r2", **OWNER)   # closed with no answer: the note about it is no word of theirs
+        note = [m["id"] for m in self.to("frontend-ci") if m.get("card_dismissed")]
+        self.assertTrue(note)
+        self.ev("turn.started", "hub", marker=None, prompt_head="x")
+        self.ev("permission.requested", "hub", request_id="r3", tool="AskUserQuestion", interactive=True,
+                input={"questions": [{"question": "When?", "options": [{"label": "now"}, {"label": "later"}]}]})
+        self.ev("question.dismissed", "hub", request_id="r3", **OWNER)
+        (hubs,) = [m["id"] for m in self.to("hub") if m.get("card_dismissed")]
+        self.assertIsNone(self.ev("message.received", None, to="frontend-ci", text="they closed it",
+                                  **{"for": hubs}, **by("hub")))   # nor is it when the hub passes the note on
+        passed = f"m{self.seq}"
+        self.assertEqual(self.st["messages"][passed].get("re"), hubs)
+        for ref in (closed, *note, passed):
+            self.decided(f"cache for 1 h · {ref}")
         self.assertEqual(len(self.to("frontend", "An owner's decision")), 3)
 
 
