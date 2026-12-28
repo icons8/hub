@@ -33,10 +33,14 @@ async function order(path, body) {
   if (!long) sending++;
   const r = await post(path, body);   // never throws
   if (!long) sending--;
-  const ours = mine === turn && (!inUse() || document.activeElement === at);
+  const newest = mine === turn;
+  if (newest) turn++;   // a look begun during a long order tells of the state of before its answer
+  if (newest || (r.error && !error)) { error = r.error || ""; errorOf = path; told = ""; }   // the outcome of a newer order stays
+  const ours = newest && (!inUse() || document.activeElement === at);
   if (!ours) asked = 0;
   return { ...r, ours };
 }
+const redraw = () => { if (sending || inUse()) asked = 0; else draw(); };   // not by the owner's press on what is drawn
 
 async function load(force = false) {
   if (sending || (!force && Date.now() - asked < AGAIN)) return;
@@ -95,9 +99,8 @@ async function pair() {
   busy = true; error = errorOf = ""; draw();
   const r = await order("/api/connect/pair", {});
   busy = false;
-  if (!r.ours && r.error) return void (error = r.error);
-  if (r.error) { error = r.error; if (r.data?.status) info = r.data.status; return draw(); }
-  info = r.data.status;
+  if (r.ours && r.data?.status) info = r.data.status;
+  if (r.error) return redraw();
   try {
     const make = await loadLib();
     // the code's end on this browser's clock, which may be minutes off the hub's (`left`; a page server before it has
@@ -106,16 +109,15 @@ async function pair() {
     shown = { svg: qrSvg(make, r.data.link), link: r.data.link, until: Date.now() + left };
     // a code lives two minutes: its QR leaves the screen when it stops pairing, not at the next look at the section
     const gone = shown;
-    setTimeout(() => { if (shown !== gone) return; if (inUse()) asked = 0; else draw(); }, Math.max(0, shown.until - Date.now()) + 200);
+    setTimeout(() => { if (shown === gone) { shown = null; root?.querySelector(".phone-qr")?.remove(); } }, Math.max(0, shown.until - Date.now()) + 200);
   } catch {
-    error = t("web.markdown.lib_not_loaded");
+    error = t("web.markdown.lib_not_loaded"); errorOf = "";
   }
-  draw();
+  redraw();
 }
 
 async function act(path, body = {}) {
   const r = await order(path, body);
-  error = r.error || ""; errorOf = path; told = "";
   if (path === "/api/connect/off") shown = null;
   if (!r.ours) return;
   if (r.data?.status) info = r.data.status;

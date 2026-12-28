@@ -17,7 +17,8 @@ FAKE = """{ window.srv = { use: 's1', keep: false, held: [], asked: 0 };
       if (srv.drop !== true) srv.use = JSON.parse(o.body).server;
       return srv.drop ? Promise.reject(new TypeError('gone')) : say({ status: state() }); }
     if (u.endsWith('/api/connect/direct')) return say({ status: state() });
-    if (u.endsWith('/api/connect/install')) return new Promise(() => {});
+    if (u.endsWith('/api/connect/pair')) return say({ link: 'https://pair.example.test/#c', left: srv.left || 100, status: state() });
+    if (u.endsWith('/api/connect/install')) return new Promise((ok) => { srv.installed = () => ok(new Response(JSON.stringify({ status: { ...state(), lib: true } }))); });
     return f(u, o, ...a); }; }"""
 LIST = "document.querySelector('.phone-server select')"
 # the page's own look at the state, as a snapshot more than ten seconds later makes it (an "eval" does not wait for a promise)
@@ -69,6 +70,20 @@ class ServerPick(P.PhoneExits):
         with self.subTest("a server is chosen when it comes"):
             got = self.pick(KEEP, press, CHOOSE, *let_go(0), {"eval": f"[{LIST}.value, {LIST}.disabled]"}, *let_go(1), {"eval": f"[{LIST}.value, {LIST}.disabled]"})
             self.assertEqual(got, [["e1", True], ["e1", False]])
+
+    def test_a_code_that_comes_or_ends_does_not_take_the_list_away(self):
+        got = self.pick(KEEP, {"eval": "srv.left = 1.5, document.querySelector('.phone-state .btn').click(), 0"}, {"eval": f"window.mine = {LIST}, mine.focus(), 0"},
+                        *let_go(0), {"eval": "[mine.isConnected]"}, {"eval": "mine.blur(), 0"}, *LOOK, {"eval": "srv.held.at(-1)(), 0"},
+                        {"until": "!!document.querySelector('.phone-qr')", "ms": 3000}, {"eval": f"window.mine = {LIST}, mine.focus(), 0"},
+                        {"until": "!document.querySelector('.phone-qr')", "ms": 5000}, {"eval": "[mine.isConnected]"})
+        self.assertEqual(got, [[True], [True]])
+
+    def test_an_install_that_ends_leaves_the_refusal_of_a_newer_choice(self):
+        got = self.pick({"eval": "srv.nolib = true, 0"}, *LOOK, {"until": "!!document.querySelector('.phone .sp-alert .btn')", "ms": 3000},
+                        {"eval": "document.querySelector('.phone .sp-alert .btn').click(), document.activeElement.blur(), srv.drop = true, 0"}, CHOOSE,
+                        {"until": "!!document.querySelector('.phone-server .warn')", "ms": 4000}, {"eval": "srv.nolib = false, srv.installed(), 0"}, {"sleep": 150},
+                        *LOOK, {"until": "!document.querySelector('.phone .sp-alert')", "ms": 3000}, {"eval": "[!!document.querySelector('.phone-server .warn')]"})
+        self.assertEqual(got, [[True]])
 
     def test_an_install_does_not_stop_the_looks(self):
         got = self.pick({"eval": "srv.nolib = true, 0"}, *LOOK, {"until": "!!document.querySelector('.phone .sp-alert .btn')", "ms": 3000},
