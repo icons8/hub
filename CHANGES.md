@@ -46,6 +46,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   approve the same text again. Now the press waits for its letter, and so does an answer you typed in the card's field. As
   before, one "Send" sends one letter, with that text and to that hub, within a day. Takes effect after `hub restart`
   — thanks: @eniwito (PR #296)
+- With `"marketplaces_auto_update": true` in `hub.json` (off by default) the hub now says in its chat, and in Telegram, which
+  updates of plugins it left to you: both versions, why, and where to update. The usual reason is that the new version asks for
+  new rights. Each version is named once; until now it was only in a log. Nothing to do on update
+  — thanks: @DeValar (PR #295)
 
 ## 2026-12-27
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself
