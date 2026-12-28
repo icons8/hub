@@ -48,6 +48,8 @@ html.th-clean {
   --c-warn-bar: var(--warning);   /* the 80–95% orange of the usage block: the same orange as the ☰ dot (3.9:1 to the panel) */
   --c-star: light-dark(#e5a100, #f2b33d);   /* the GitHub star's yellow: the star in the "Star on GitHub" card */
   --c-star-soft: light-dark(color-mix(in srgb, var(--c-star) 14%, transparent), color-mix(in srgb, var(--c-star) 16%, transparent));   /* its warm plate: 14% on light, 16% on dark */
+  --c-stack-plate: light-dark(#fff, rgb(255 255 255 / 0.09));   /* the fill of a "Star on GitHub" / "Review" card under the list, over the list's colour */
+  --c-stack-sign: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.90));   /* the circle under its sign */
   --c-secondary-on-tint: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)); --c-secondary-on-tint-hover: light-dark(rgb(0 0 0 / 0.14), rgb(255 255 255 / 0.14));
   --c-busy: light-dark(#a35d1c, #f2b25a); --c-busy-bg: light-dark(rgb(255 200 0 / 0.08), rgb(255 190 40 / 0.14));
   --c-key: 0 0 0 1px light-dark(#18181b0d, #ffffff14), 0 1px 2px light-dark(#18181b0d, #0000004d);   /* white key */
@@ -252,14 +254,21 @@ html.th-clean.th-clean-footcounts .aside-foot .counts [data-s="fail"]::before { 
 html.th-clean.th-clean-footcounts .aside-foot .slot-sidebar-footer { flex: 1 1 100%; min-height: var(--clean-menu-w); align-items: center;
   padding-inline-start: calc(var(--clean-menu-x) + var(--clean-menu-w) - 12px); }
 html.th-clean .aside-foot .slot-sidebar-footer { display: flex; justify-content: flex-end; flex: 1 1 0; min-width: 0; }
-/* "Enjoying Hub?" (js/starcard.js, the layout in css/sidebar.css): the stack between the list and ☰ with the limits, as the
-   Figma component Clean/Enjoying stack draws it. No fade of its own: the list's own bottom fade (.list[data-clean-fade~="down"])
+/* "Enjoying Hub?" (js/starcard.js, the layout in css/sidebar.css): the stack between the list and ☰ with the limits, its
+   layout and type as the Figma component Clean/Enjoying stack draws them. No fade of its own: the list's own bottom fade (.list[data-clean-fade~="down"])
    runs out above it. Title 14/20 Medium, line 12/16 Regular in the theme's font; the mockup's signs, the cross in --c-t2 */
 html.th-clean .star-card { margin: 0 12px; color: var(--c-t1); }
 html.th-clean .star-card::before { display: none; }
+/* both plates are one neutral card (Figma 1641:43015): a fill over the list's colour, a 1 px inner line and one soft shadow
+   (soft and short: --shadow-lift would reach ☰, 12 below, 8 on a phone), colour only in the signs; solid, the folded strip
+   behind too */
+html.th-clean .star-plate[data-plate] { background: linear-gradient(var(--c-stack-plate) 0 0), var(--c-shell); opacity: 1;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent), 0 1px 10px -2px light-dark(#18181b0f, #00000040); }
+html.th-clean .star-sign { background: var(--c-stack-sign); }
 html.th-clean .star-t { font: 500 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); }
 html.th-clean .star-s { font: 400 var(--c-fs-s)/var(--c-lh-s) var(--font); color: var(--plate-t2); }
-html.th-clean .star-x { color: var(--c-t2); }
+html.th-clean .star-x { color: var(--c-t2);   /* the card's line, a smaller shadow of its own */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent), 0 1px 4px -1px light-dark(#18181b0f, #00000040); }
 html.th-clean .star-card :is(.star-go, .star-pr, .star-x):focus-visible { outline: 2px solid var(--c-ring); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .star-plate > a:hover { background-color: var(--c-hover); }

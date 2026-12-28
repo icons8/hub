@@ -26,7 +26,7 @@ export function createSoon({ quiet, read, act, ask, drop, same = (a, b) => a ===
     if (got) {
       if (got.wait) return;   // free words, or a name to ask about: the finished text says
       if (!wait(steady >= (got.longer || (got.brief && !ENDED.test(now.text)) ? LONGER : got.sure ? CLEAR : ALIKE))) return;
-      if (now.done?.key !== got.key) { now.done = { key: got.key, no: 0, text: now.text }; now.done.no = act(got); } else now.done.text = now.text;
+      if (now.done?.key !== got.key) { now.done = { key: got.key, no: 0, text: now.text, at: Date.now() }; now.done.no = act(got); } else now.done.text = now.text;
       return;
     }
     if (now.tries >= TRIES || (now.sent && same(now.sent.text, now.text)) || !wait(steady >= ASK)) return;
@@ -49,6 +49,9 @@ export function createSoon({ quiet, read, act, ask, drop, same = (a, b) => a ===
       const old = past.filter((x) => performance.now() - x.at > LATE);
       forget(old); past = past.filter((x) => !old.includes(x));
     },
+    // the person goes on with the same request after a pause: the words before it stay
+    more() { now.tries = 0; },
+    did: () => !!now.done,
     // the finished text → what was done ahead by its live words: { done, sent }, each null when there is none
     final(text) {
       // two phrases said close together come as one finished text: both are done already

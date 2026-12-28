@@ -206,6 +206,21 @@ class Core(unittest.TestCase):
         self.assertEqual(self.st["delegations"][did]["state"], "replied")
         self.assertIsNone(self.ev("delegation.done", did, **by("maps")))
 
+    def test_a_decision_naming_the_accepted_spec_is_told_as_the_owners(self):
+        """Their press of "Accept" leaves no message of theirs: the task's number is all the executor can name."""
+        did = self.raised()
+        self.turn("maps-1", self.st["delegations"][did]["message"], "The spec is ready.")
+        text = f"tiles from a CDN · the spec of {did}"
+        self.ev("owner.decided", None, text=text, **by("maps-1"))
+        self.assertIn("counts as maps-1's own", self.to("maps")[-1]["text"])   # not accepted yet
+        self.ev("delegation.spec_accepted", did, sha256="ab" * 32,
+                pending=f"specs/{did}/.accepted-abababababab-00000000.md", **WEB)
+        self.ev("owner.decided", None, text=text, **by("maps-1"))
+        self.assertIn("An owner's decision", self.to("maps")[-1]["text"])
+        self.st["delegations"][did]["spec"]["at"] -= 24 * 3600   # more than a day ago
+        self.ev("owner.decided", None, text=text, **by("maps-1"))
+        self.assertIn("counts as maps-1's own", self.to("maps")[-1]["text"])
+
     def test_accept_in_the_middle_of_the_first_turn(self):
         did = self.raised()
         self.ev("turn.started", "maps-1", marker=self.st["delegations"][did]["message"])
