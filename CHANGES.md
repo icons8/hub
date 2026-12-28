@@ -47,8 +47,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   calls the first half off
 - The plate of voice control (off by default) stays still: one size and one place for as long as the microphone is on. It used to
   grow and shrink with its words and go to and fro while you spoke. It says only what goes on ("Listening", "Deciding", "Opening
-  maps"); an answer, a question or why nothing was done stands in a bubble under it and stays there while you speak; its cross
-  or Esc takes it away. A knock or a cough no longer changes anything on it
+  maps"); an answer, a question or why nothing was done stands under it, in larger type, and stays there while you speak; its
+  cross or Esc takes it away, a long one leads to its session ("More in maps"). In a wide window the plate stands in the header,
+  in a narrower one under it, and the page keeps that much of its top free. A knock or a cough no longer changes anything on it
 - Voice control (off by default) with a session open: what you say goes to that session, as a message, with no "send". The plate
   says whom you speak to ("Listening, for maps"), a second after you fall silent — "Passing to maps", with a ring of a second
   and a half: a word, a press or Esc stops it, "To the hub" sends it there. Only a short request of the page ("open the

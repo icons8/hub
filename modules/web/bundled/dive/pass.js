@@ -69,6 +69,7 @@ export function createPass(dive) {
     const at = dive.beginnings();
     for (let from = performance.now(), past = 0; past < RING && !a.rung; past = performance.now() - from) {
       if (a.off) return;
+      if (a.held) { const at_ = performance.now(); while (a.held && !a.off && !a.rung) await nap(30); from += performance.now() - at_; continue; }   // the finger is on "to the hub"
       if (dive.speaking() || dive.beginnings() !== at) {
         // somebody speaks: the words wait until it turns out that no word was said, or that it was something else
         ring(0);
@@ -90,6 +91,7 @@ export function createPass(dive) {
     // a "wait" said just now must have been heard before the words go
     const now = performance.now();
     while (!a.off && dive.heardUntil() < now - HEARD && performance.now() < now + LATE) await nap(20);
+    while (a.held && !a.off && !a.byHand) await nap(30);   // the finger is still on "to the hub"
     if (a.off) return;
     if (!a.final) return keep(a, t("web.dive.half_heard"));
     if (!a.byHand && (dive.noisy() || dive.heardUntil() < now - HEARD)) return keep(a, t("web.dive.send_press"));
@@ -180,7 +182,7 @@ export function createPass(dive) {
       if (!a) return last && as(last);
       if (a.went) return as({ mode: a.asking ? "checking" : "sending", word: t("web.dive.sending"), sign: a.asking ? "dots" : "ring", line: words(a, a.asking ? "asking" : "doing") });
       const hub = hubName();
-      return as({ mode: "sending", word: t("web.dive.sending"), sign: "ring", line: words(a, "doing"), act: true, ...(a.to === hub || !hub ? {} : { label: t("web.dive.rather_hub"),
+      return as({ mode: "sending", word: t("web.dive.sending"), sign: "ring", line: words(a, "doing"), act: true, ...(a.to === hub || !hub ? {} : { label: t("web.dive.rather_hub"), hold(on) { a.held = on; },
         // the hub instead, with no second ring: the hand has said so
         press() { Object.assign(a, { to: hub, asked: hub, rung: true, byHand: true }); dive.redraw(); } }) });
     },

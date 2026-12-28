@@ -15,7 +15,7 @@ WIRE = js("""(window.sent = [], window.answers = null, window.fetched = window.f
   if (o?.method !== 'POST') return Promise.resolve(new Response(JSON.stringify({ receipt: 'accepted' }), { status: 200 }));
   const b = JSON.parse(o.body); sent.push([b.session, b.text, b.spoken]); const a = window.answers?.(b) || { ok: true, receipt: 'accepted', client_id: b.client_id }; return Promise.resolve(new Response(JSON.stringify(a), { status: a.ok ? 200 : 409 })); })""")
 # the ears tell how long it has been silent: the live words are acted on before the finished text
-QUIET = js("(D.turn(false), window.since = performance.now(), D = make({ steady: { hold: 0, think: 0 }, ears: (on) => ({ start: async () => '', hear() {}, stop() {}, tell() {}, drop: (no) => gone.push(no), log: (x) => (window.logged ||= []).push(x),"
+QUIET = js("(D.turn(false), window.since = performance.now(), D = make({ steady: { hold: 0, think: 0, swap: 0 }, ears: (on) => ({ start: async () => '', hear() {}, stop() {}, tell() {}, drop: (no) => gone.push(no), log: (x) => (window.logged ||= []).push(x),"
            " ask: async (no, text) => { asked.push([no, text]); return {}; }, quiet: () => (window.talks ? 0 : performance.now() - since) }) }), D.turn(true))")
 SENT = {"eval": "sent"}
 # whom a phrase is said to with "billing" open: to it, to the page itself
@@ -122,6 +122,12 @@ class Passed(D.Dive):
             with self.subTest(len(steps)):
                 got = self.evals(self.HUB, *steps, {"until": "sent.length", "ms": 1200}, {"sleep": 2000}, SENT)
                 self.assertEqual(got, [[["hub", "Make the table shorter", "sent"]]])
+
+    def test_one_thing_stands_at_the_right_while_the_person_speaks_into_the_ring(self):
+        see = "[document.querySelector('.dive-state').textContent, ['.dive-side', '.dive-help'].filter((q) => document.querySelector(q).offsetWidth).join()]"
+        got = self.evals(self.HUB, *say("Make the table shorter"), {"until": f"{MODE} === 'sending'", "ms": 2000}, js("(D.hear.speech(true), D.hear.live('yes'))"), {"sleep": 100}, {"eval": see}, js("D.stop()"), {"sleep": 200}, {"eval": see})
+        self.assertEqual(got[0], ["Listening", ".dive-side"])
+        self.assertEqual(got[1][1], ".dive-help")
 
     def test_a_message_whose_fate_is_not_known_keeps_its_words_and_its_number(self):
         got = self.evals(js("(window.ids = [], window.asks = window.fetch, window.fetch = (u, o) => { if (o?.method === 'POST' && String(u).startsWith('/api/send')) { ids.push(JSON.parse(o.body).client_id); if (ids.length === 1) return Promise.reject(new TypeError('x')); }"

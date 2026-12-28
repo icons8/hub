@@ -12,12 +12,14 @@ const THINK = 800;   // ms after the ears have told the end of the voice (0.7 s 
 export function face(t, { own, note, missed, voice, thinking, held, to = "" }) {
   const act = !!own?.act, state = (text, sign, mode) => ({ text, sign, mode, act });
   const listening = state(to ? t("web.dive.listening_for", { name: to }) : t("web.dive.listening"), "wave", "listening");
-  const top = voice ? { ...listening, sign: act ? own.sign : "wave" }   // the way to stop what is being done stays
+  if (to) listening.short = t("web.dive.only_for", { name: to });   // the name is what matters: that it listens is seen by the wave
+  const heard = state(t("web.dive.listening"), "wave", "listening");   // beside a word on the right: no room for a name, and it has just been named
+  const top = voice ? (act ? { ...heard, sign: own.sign } : listening)   // the way to stop what is being done stays
     : act ? state(own.line || own.word, own.sign, own.mode)
       : thinking ? { ...state(t("web.dive.deciding"), "dots", "thinking"), act: !!thinking.act }
         : own && (own.mode === "stopped" ? !held : !added(own)) ? state(own.mode === "stopped" ? own.word : own.line || own.word, own.sign, own.mode) : listening;
   if (voice && thinking?.act) top.act = true;
-  return { ...top, side: act && own.press ? { label: own.label, press: own.press } : null, note: bubble(own, note, missed) };
+  return { ...top, side: act && own.press ? { label: own.label, press: own.press, hold: own.hold } : null, note: bubble(own, note, missed) };
 }
 
 // the bubble: a line of the page's own, else what the runner has to add to the plate ("Stopped" — what was done and what was
@@ -29,7 +31,7 @@ function bubble(own, note, missed) {
   // the names to choose from and the press of an answer stay
   if (base.press && !base.label) return { ...base, line: `${missed.line}. ${base.line}` };
   const more = [missed.line, base.more].filter(Boolean).join(". ");
-  return missed.press ? { ...base, more, press: missed.press, label: missed.label } : { ...base, more };
+  return missed.press ? { ...base, more, press: missed.press, label: missed.label, session: "" } : { ...base, more };
 }
 function added(own) {
   if (own.mode === "stopped") return own.line !== own.word ? own : own.more ? { ...own, line: own.more, more: "" } : null;
@@ -51,7 +53,8 @@ export function createSteady(show, { hold = HOLD, think = THINK, clock = () => p
   }
   return {
     show(v) {
-      if (!now || same(now, v) || v.mode === "off") { clearTimeout(timer); return put(v); }
+      // the time to stop has begun, or it was stopped: that is said without waiting
+      if (!now || same(now, v) || ["off", "sending", "stopped"].includes(v.mode)) { clearTimeout(timer); return put(v); }
       if (!next || next.mode !== v.mode) since = clock();
       next = v;
       if (Math.max(hold, think)) show(now = { ...now, note: v.note, act: v.act, voice: v.voice });
