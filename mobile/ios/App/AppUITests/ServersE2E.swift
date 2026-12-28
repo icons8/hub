@@ -82,6 +82,7 @@ extension HubE2E {
     /// The chosen server does not take the phone, `how` it does: the hub opens through the other one, from nothing kept.
     private func opensAnyway(_ how: String, _ text: String = "", in secs: TimeInterval, over: Bool = false) {
         anew()
+        set("whole-page")
         set(how, text)
         let n = log().count
         launch()
@@ -90,7 +91,7 @@ extension HubE2E {
         seen("the stream through the other one", from: n, 20) { stream($0) && eu($0) == over }
         XCTAssertFalse(app.buttons["Try again"].exists)
         app.terminate()
-        unset(how)
+        unset(how, "whole-page")
     }
 
     func test62TheChosenOneIsDown() { opensAnyway("down-e1", in: 30) }
@@ -100,14 +101,15 @@ extension HubE2E {
     /// A server where every long answer stops: the document is asked again whole, and nothing of a script is put together of two.
     func test65TheChosenOneStallsInTheMiddle() {
         let n = log().count
-        opensAnyway("stall-e1", "9000", in: 60)
+        opensAnyway("stall-e1", "5000", in: 60)
         XCTAssertTrue(log().dropFirst(n).contains { document($0) && !eu($0) }, "the document through the other one")
     }
 
-    /// The same with a server that closes the connection there: no half of the page is shown, no error in its place.
+    /// The same with a server that closes the connection there — the document's, a script's, the stream's: no half of the page is
+    /// shown, no error in its place, and what is asked again goes by the other one.
     func test65bTheChosenOneBreaksOff() {
         let n = log().count
-        opensAnyway("break-e1", "9000", in: 40)
+        opensAnyway("break-e1", "5000", in: 40)
         XCTAssertTrue(log().dropFirst(n).contains { document($0) && !eu($0) }, "the document through the other one")
     }
 
@@ -132,7 +134,7 @@ extension HubE2E {
         openHub()
         seen("the first one is the way", from: n, 30) { stream($0) && !eu($0) }
         app.terminate()
-        for (how, text) in [("hang-s1", ""), ("mute-s1", ""), ("stall-s1", "9000")] { opensAnyway(how, text, in: 60, over: true) }
+        for (how, text) in [("hang-s1", ""), ("mute-s1", ""), ("stall-s1", "5000")] { opensAnyway(how, text, in: 60, over: true) }
         set("servers", #"["e1.example.test", "s1.example.test"]"#)
         let m = log().count
         launch()
@@ -147,6 +149,7 @@ extension HubE2E {
 
     private func filesThroughTheOther(_ how: String, _ bytes: String = "") {
         app.launchEnvironment["HUB_E2E_FILES_LINK"] = "1"
+        set("whole-page")
         set(how, bytes)
         launch()
         openHub()
@@ -166,7 +169,7 @@ extension HubE2E {
         app.activate()
         seen("the page's stream where it was", from: after, 20) { stream($0) && eu($0) }
         app.terminate()
-        unset(how)
+        unset(how, "whole-page")
     }
 
     /// The hub does a request and its answer is lost: a change goes once, whatever the servers do; a read is asked again.

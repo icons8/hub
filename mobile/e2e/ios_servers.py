@@ -16,7 +16,7 @@ OPENS = ("test60GoesOverWithTheWindowAlive", "test61BackFromTheBackground", "tes
 
 
 def clear(run, *more):
-    for n in [*MARKS, *more]:
+    for n in [*MARKS, "whole-page", *more]:
         if os.path.exists(os.path.join(run.tmp, n)):
             os.remove(os.path.join(run.tmp, n))
 
