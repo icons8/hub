@@ -156,7 +156,7 @@ class Core(unittest.TestCase):
         self.assertGreater(lay["rev"], old)   # a tab with the old name will be refused
 
     def test_removed_keeps_place_revive_returns_new_session_starts_clean(self):
-        self.assertIsNone(self.ev("session.iconed", "maps", icon="🗺", **OWNER))
+        self.assertIsNone(self.ev("session.iconed", "maps", icon="🗺", picture={"id": "aaaaaaaaaaaa", "name": "rocket"}, **OWNER))
         self.assertIsNone(self.lay({"groups": GROUPS, "place": {"maps": "g-a1"}, "order": {"g-a1": ["maps"]}}))
         self.ev("session.ended", "maps", reason="prompt_input_exit")
         self.assertIsNone(self.ev("session.remove_requested", "maps", **CLI))
@@ -165,6 +165,7 @@ class Core(unittest.TestCase):
         self.assertIsNone(self.ev("session.requested", "maps", cwd="/w", session_id="s-m", revive=True, **CLI))
         self.assertEqual(self.st["layout"]["place"], {"maps": "g-a1"})
         self.assertEqual(self.st["sessions"]["maps"].get("own_icon"), "🗺")
+        self.assertEqual(self.st["sessions"]["maps"].get("own_picture"), {"id": "aaaaaaaaaaaa", "name": "rocket"})
         # a new session under the same name starts from a clean slate
         self.ev("session.ended", "maps", reason="prompt_input_exit")
         self.assertIsNone(self.ev("session.remove_requested", "maps", **CLI))
@@ -173,6 +174,7 @@ class Core(unittest.TestCase):
         self.assertEqual((self.st["layout"]["place"], self.st["layout"]["order"]), ({}, {}))
         self.assertGreater(self.rev(), old)
         self.assertIsNone(self.st["sessions"]["maps"].get("own_icon"))
+        self.assertIsNone(self.st["sessions"]["maps"].get("own_picture"))
 
     def test_first_session_does_not_create_layout(self):
         self.assertNotIn("layout", self.st)   # the layout was not touched: there is none, the view is as before
@@ -195,6 +197,24 @@ class Core(unittest.TestCase):
         self.assertIn("the hub or the owner", self.ev("session.iconed", "maps", icon="🚀", **FROM_WORKER))
         self.assertIsNone(self.ev("session.iconed", "maps", icon="🚀", **FROM_HUB))
         self.assertIsNotNone(self.ev("session.iconed", "nobody", icon="🚀", **OWNER))
+
+    def test_a_picture_stands_over_the_emoji_and_the_emoji_picked_later_wins(self):
+        pic = {"id": "aaaaaaaaaaaa", "name": "rocket"}
+        own = lambda: tuple(self.st["sessions"]["maps"].get(k) for k in ("own_icon", "own_picture"))
+        self.assertIsNone(self.ev("session.iconed", "maps", icon="🗺", picture=pic, **OWNER))
+        self.assertEqual(own(), ("🗺", pic))   # Classic, Telegram and an earlier core read the emoji
+        self.assertIsNone(self.ev("session.iconed", "maps", icon="🗺", picture=None, **OWNER))
+        self.assertEqual(own(), ("🗺", None))
+        self.assertIsNone(self.ev("session.iconed", "maps", picture=pic, **OWNER))
+        self.assertIsNone(self.ev("session.iconed", "maps", icon="🚀", **OWNER))   # the palette of Classic, hub session icon
+        self.assertEqual(own(), ("🚀", None))
+        for bad in ({"id": "../x"}, {"id": "aaaaaaaaaaaa\n"}, {"id": 5}, {}, "aaaaaaaaaaaa", ["a"], {"name": "x"}):
+            why = self.ev("session.iconed", "maps", icon="🧭", picture=bad, **OWNER)
+            self.assertIn("not a picture", why, repr(bad))
+            self.assertEqual(own(), ("🚀", None), "a refusal changes nothing")
+        self.assertIsNone(self.ev("session.iconed", "maps", picture={"id": "aaaaaaaaaaaa", "name": "x" * 90, "more": 1}, **OWNER))
+        self.assertEqual(own()[1], {"id": "aaaaaaaaaaaa", "name": "x" * 48})
+        self.assertIn("the hub or the owner", self.ev("session.iconed", "maps", picture=pic, **FROM_WORKER))
 
     def test_icon_refuses_lone_surrogates_and_replacement_mark(self):
         # a lone surrogate cannot be written to the journal as UTF-8; the replacement mark is what the spool turns it into
@@ -315,10 +335,17 @@ class View(unittest.TestCase):
             ("session.iconed", "devops", {"icon": "🚀", **OWNER}),
             ("layout.set", None, {"layout": {"groups": GROUPS, "place": {"devops": "g-a1"}}, "base": 0, **OWNER})])
         s = snap["sessions"][0]
-        self.assertEqual((s["icon"], s["own_icon"]), ("🚀", "🚀"))   # an old client sees its own icon in icon
+        self.assertEqual((s["icon"], s["own_icon"], s["own_picture"]), ("🚀", "🚀", None))   # an old client sees its own icon in icon
         self.assertEqual(snap["layout"]["groups"], GROUPS)
         self.assertEqual(snap["layout"]["place"], {"devops": "g-a1"})
         self.assertEqual(snap["layout"]["rev"], 3)
+
+    def test_snapshot_carries_the_picture_beside_the_emoji(self):
+        pic = {"id": "aaaaaaaaaaaa", "name": "rocket"}
+        snap = self.feed([("session.requested", "maps", {"cwd": "/w", "session_id": "s", **CLI}),
+                          ("session.iconed", "maps", {"icon": "🗺", "picture": pic, **OWNER})])
+        s = snap["sessions"][0]
+        self.assertEqual((s["icon"], s["own_icon"], s["own_picture"]), ("🗺", "🗺", pic))
 
     def test_snapshot_shows_own_icon_or_icon(self):
         """Snapshot: icon is the own or the previous one; for an executor it is its starter's icon at birth, not the current one."""

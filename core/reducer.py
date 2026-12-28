@@ -3272,7 +3272,7 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
             sess.pop("new_tools", None)
         if data.get("revive") and old.get("session_id") == data.get("session_id"):
             # bring back a deleted session with its conversation (02.10): the same set and --resume, not a new session
-            for k in ("has_history", "tools", "role", "about", "icon", "own_icon", "profile", "mode", "project",
+            for k in ("has_history", "tools", "role", "about", "icon", "own_icon", "own_picture", "profile", "mode", "project",
                       "context", "solo", "parallel", "bus", "here", "owner_talks", "raised_by", "board",
                       "handed_in", "spec", "refused",
                       "engines_seen", "engine_log", "engine_log_from"):   # its conversations on each engine come back with it
@@ -4803,16 +4803,9 @@ def _iconed(st, ev, data):
     sess = st["sessions"].get(ev.get("entity"))
     if not sess or sess["state"] == "removed":
         raise Rejected("unknown session")
-    why = layout.who_may(st, data)
+    why = layout.who_may(st, data) or layout.set_icon(sess, data)
     if why:
         raise Rejected(why)
-    icon = data.get("icon")
-    if icon in (None, ""):
-        sess.pop("own_icon", None)
-    elif layout.icon_ok(icon):
-        sess["own_icon"] = icon
-    else:
-        raise Rejected(T("core.reducer.icon_one", "an icon is one emoji (not text, no spaces)"))
 
 
 def _auto_sleep(st, name, ev, actions):

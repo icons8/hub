@@ -26,10 +26,13 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import unittest
+from unittest import mock
 
 import platforms
 from modules.testchrome import chrome as testchrome
+from tests.fakes import stands
 from tools import site_demo
 from tools.sitedemo import clean, record, scenes
 
@@ -138,13 +141,38 @@ PLACES = ["#/settings/about", "#/settings/general", "#/settings/accounts", "#/se
           "#/updates", "#/sessions"]
 
 
+STARTED = time.time()
+
+
+def recorded(out, shared, started=STARTED):
+    """Build the demo into `out`. One that failed is told to the other chunks of the run by a note in the folder they share:
+    they waited for it, and a recording of their own after that would pass the runner's limit as hung, the reason unseen.
+    A process started after the note is the runner's retry: it records anew. An ordinary error in every case: on a
+    SystemExit unittest ends with no result, and the runner then retries nothing."""
+    note = os.path.join(shared, "site-demo.failed") if shared else None
+    if note and os.path.exists(note):
+        with open(note, encoding="utf-8") as f:
+            failed = json.load(f)
+        if failed["at"] >= started:
+            raise RuntimeError(f"the demo was not recorded, in another chunk of this run: {failed['why']}")
+    try:
+        site_demo.build(out)
+    except (Exception, SystemExit) as e:
+        if note:
+            with open(note, "w", encoding="utf-8") as f:
+                json.dump({"at": time.time(), "why": f"{type(e).__name__}: {e}"}, f)
+        raise RuntimeError(f"the demo was not recorded: {e}") from e
+
+
 @unittest.skipUnless(READY, f"node and headless Chrome are needed; {testchrome.INSTALL}")
 @unittest.skipUnless(LIB, "the bus of the demo's hubs needs cryptography >= 47: .pylib or HUB_TEST_PYLIB")
 class SiteDemo(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.out = tempfile.mkdtemp(prefix="site-demo-test-")
-        site_demo.build(cls.out)
+        root = cls.out = tempfile.mkdtemp(prefix="site-demo-test-")
+        # recorded once for a run of tools/test.py: the class goes in several chunks, and each recorded the story anew
+        stands.cached(["site-demo"], root, ["demo"], lambda: recorded(os.path.join(root, "demo"), stands.enabled()))
+        cls.out = os.path.join(root, "demo")
         # the folder and its "Files" on the next port, as `site_demo.py serve` shows them
         cls.srv, cls.side = site_demo.servers(cls.out, 0)
         for s in (cls.srv, cls.side):
@@ -159,7 +187,7 @@ class SiteDemo(unittest.TestCase):
         cls.browser.stop()
         cls.srv.shutdown()
         cls.side.shutdown()
-        platforms.current.rmtree(cls.out)
+        platforms.current.rmtree(os.path.dirname(cls.out))
         platforms.current.rmtree(cls.work)
 
     window = None   # [w, h]: the window of the steps (cdp.mjs keeps a "size" only while one run of it lasts)
@@ -861,10 +889,13 @@ class SiteDemo(unittest.TestCase):
 
     def press_mic(self, where=""):
         """The visitor's tap on the microphone of the open session's field and "stop and send" after (the page listens
-        to the press, not a click; the player hears silence and gives the story's words)."""
+        to the press, not a click; the player hears silence and gives the story's words). The page has had a person's
+        click first, as a visitor's has: with none Chrome keeps the player's sound suspended, the recording is a header
+        with no sound in it, and the page does not send one."""
         w = f"{where}." if where else ""
         # the field's own microphone: a card that waits has one of its own (an answer by voice)
-        return [{"until": f"!!{w}document.querySelector('main .composer button.mic')", "ms": WAIT},
+        return [{"mclick": "#bar-nora"},
+                {"until": f"!!{w}document.querySelector('main .composer button.mic')", "ms": WAIT},
                 {"eval": f"(() => {{ const d = {w}document, v = d.defaultView, "
                          "m = d.querySelector('main .composer button.mic'); "
                          "m.dispatchEvent(new v.PointerEvent('pointerdown', {button: 0, bubbles: true, pointerId: 7})); "
@@ -1074,6 +1105,26 @@ class Packing(unittest.TestCase):
                          ["GET", "/raw", "", 200, "text/plain", "plain words"],
                          ["GET", "/api/icon", "", 200, "image/svg+xml", "<svg/>"]],
                 "timelines": {"s1": {"rev": 3, "items": [snap]}}, "state": snap}
+
+    def test_the_visitors_look_is_walked_in_the_first_pass_only(self):
+        # the pack keeps the look of the first pass alone (bundle.shared_look); every pass walked it, two minutes each,
+        # and the recording ran past the test runner's limit of five
+        looks = [[len(steps) for scene, _, _, steps, _ in plan if scene.startswith("look-")]
+                 for plan in record.plans(scenes.scenes())]
+        self.assertTrue(looks[0] and all(looks[0]), looks)
+        self.assertEqual(looks[1:], [[0] * len(looks[0])] * (len(looks) - 1))
+
+    def test_a_recording_that_failed_is_not_tried_by_the_chunks_that_waited_for_it(self):
+        with tempfile.TemporaryDirectory() as shared, \
+                mock.patch.object(site_demo, "build", side_effect=SystemExit("a scene step failed")) as build:
+            out, before = os.path.join(shared, "demo"), time.time() - 60
+            for _ in range(2):
+                with self.assertRaisesRegex(RuntimeError, "a scene step failed"):
+                    recorded(out, shared, before)
+            self.assertEqual(build.call_count, 1)
+            with self.assertRaisesRegex(RuntimeError, "a scene step failed"):   # the runner's retry, a later process
+                recorded(out, shared, time.time() + 60)
+            self.assertEqual(build.call_count, 2)
 
     def test_repeated_parts_go_once_and_come_back_whole(self):
         from tools.sitedemo import packing

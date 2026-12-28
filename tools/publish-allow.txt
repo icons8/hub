@@ -7,3 +7,7 @@ github.com/danyiimp/handy-codex
 # Owner decision 2026-11-30 (the catalog repo renamed): its new address; the former one above stays in its "was".
 # 2026-11-12: the team build profile names its issues repository (embed/icons8/profile.json; hub version shows it, the
 # open build cuts embed/).
+# 2026-12-28: the icon search of a direction's tile (modules/web/iconsearch.py) asks these two addresses, and only once a
+# person types a word there; the operator decides whether every hub gets it - without these lines the search goes too.
+https://search.icons8.com/
+img.icons8.com

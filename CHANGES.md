@@ -76,6 +76,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   The address of the pairing stays as the way back, and at home the direct connection still comes first. A change is never
   sent twice, and a page that stopped halfway is loaded anew. iPhone and Android, with the app's next build. On Android a
   pairing link is no longer lost when the system had closed the list of hubs
+- Clean: a direction gets an icon instead of an emoji. Press its tile in the list ("Icon" in the row's menu does the same):
+  a grid of 60 popular Forma Regular icons opens, with a search in the whole pack above it. The icon is kept by the hub,
+  so the list, the feed, the phone and another browser show the same one, without the network too. "Pick automatically"
+  takes it back: the tile is drawn as before, by the direction's emoji or with a compass; pressed with no icon picked, it takes
+  the emoji off. A pick does not change the emoji, Classic and Telegram go on showing it; an emoji for a direction is now set
+  in the palette of the Classic theme or with `hub session icon <name> <emoji>`. Nothing goes outside until you type in the
+  search; then the word is sent to Icons8 by the hub, not by the browser. The phone app shows the direction's tile in a chat's
+  head too, not the emoji. Specialists, executors and the Hub keep their picker of pictures and emoji.
+  Needs `hub restart` — thanks: @kalimullin (PR #298)
 
 ### For sessions
 - `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they
