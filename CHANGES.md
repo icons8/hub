@@ -6,6 +6,9 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-28
+- A press is no longer lost while one chat fades into another. For that moment nothing on the page took a press: a click
+  on the next row of the list did nothing, and a right click opened the browser's own menu; on a slow or busy machine the
+  moment was long enough to hit. The list, its menus and the header take presses now
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
   stands on top; a plugin's author has nothing to change. A picture, a video or a sound from a question's "Files" opens over the

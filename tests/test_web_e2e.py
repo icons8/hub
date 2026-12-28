@@ -5205,6 +5205,34 @@ class PageInChrome(test_web.WebTest):
                                                 " return JSON.stringify({ full: window.__calls.full - f, pane: window.__calls.pane }); })()"})
         self.assertEqual(json.loads(got[-1]["eval"]), {"full": 0, "pane": 1})   # in the one task of the click: no snapshot between
 
+    def test_a_press_on_the_list_lands_while_the_chat_dissolves(self):
+        # a change of view dissolves the window for 140 ms, longer on a loaded machine. The root was captured with it and
+        # the transition's layer took the presses: a click on a row was lost, a right click opened the browser's own menu.
+        # The dissolve is stretched here, so that the presses come in the middle of it
+        for name in ("a", "b", "c"):
+            self.ev("session.requested", name, session_id="s-" + name, cwd="/w", channel="cli", owner=True)
+            self.ev("session.started", name, session_id="s-" + name)
+        row = '#list li[data-s="c"] .srow'
+        loaded = {"until": f"!!document.querySelector('{row}') && !document.documentElement.classList.contains('vt-pane')", "ms": 8000}
+        dissolving = "document.getAnimations().some((a) => a.effect.pseudoElement && a.playState === 'running')"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, loaded,
+                        {"eval": "document.documentElement.style.setProperty('--dur-pane', '60s'), location.hash = '#/s/b', 1"},
+                        {"until": dissolving, "ms": 4000},
+                        {"rclick": row}, {"until": "!!document.querySelector('.gpop')", "ms": 3000},
+                        {"eval": dissolving}, {"key": "Escape"}, {"until": "!document.querySelector('.gpop')", "ms": 3000},
+                        {"mclick": row}, {"until": "location.hash === '#/s/c'", "ms": 3000})
+        self.assertEqual([x["until"] for x in got if "until" in x], [True] * 5, got)
+        self.assertTrue([x["eval"] for x in got if "eval" in x][-1], got)   # the menu came while it still dissolved
+        # a phone going back to its list: main.js drops html.vt-pane halfway, and there may be nothing to dissolve, so
+        # the row is looked for under its point at the moment the transition's layer is up
+        probe = ("const start = Document.prototype.startViewTransition; Document.prototype.startViewTransition = function (fn) { "
+                 "const t = start.call(this, fn); t.ready.then(() => { const n = document.querySelector('%s'), r = n.getBoundingClientRect(); "
+                 "window.__under = String(n.contains(document.elementFromPoint(r.x + 30, r.y + r.height / 2))); }); return t; };" % row)
+        got = self.page({"size": [390, 800]}, {"go": "about:blank"},
+                        {"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": probe}, loaded,
+                        {"eval": "location.hash = '#/sessions', 1"}, {"until": "window.__under", "ms": 4000})
+        self.assertEqual(got[-1]["until"], "true", got)
+
     def test_cleanup_after_executors_does_not_list_directions(self):
         # the hub's "Clean up after the executors" listed directions (role executor, raised_by hub and a backlog), and the
         # owner almost deleted 14 directions; the list now has only executors without a backlog
