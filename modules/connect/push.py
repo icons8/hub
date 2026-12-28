@@ -97,9 +97,12 @@ def post(state_dir, body, dial=None):
         ok, said = 0 < status < 500 or theirs(answer), isinstance(answer, dict) and bool(answer.get("code"))
         return status, answer
     finally:
-        watch.pushed(state_dir, d.shard, ok)
-        if said and not ok and hasattr(watch, "refused"):   # a page process started before this file: its watch has none
-            watch.refused(state_dir, d.shard)
+        if hasattr(watch, "refused"):
+            watch.pushed(state_dir, d.shard, ok, body.get("platform"))
+            if said and not ok:
+                watch.refused(state_dir, d.shard)
+        else:   # a page process started before this file: its watch knows neither
+            watch.pushed(state_dir, d.shard, ok)
 
 
 def device_key(state_dir, device):
@@ -130,7 +133,8 @@ def send(state_dir, meta, hub, kind, alert=None, now=None, dial=None):
         return 0, "unsent" if isinstance(e, getattr(link, "NotSent", ())) else "no answer"
     code = (answer or {}).get("code") if isinstance(answer, dict) else None
     if status >= 500 and not theirs(answer):
-        return 0, "no answer" if status == 504 else "unsent"
+        # "network" may be Apple's answer that did not come: a push that went. An Android drops the repeats, an iPhone rings
+        return 0, "no answer" if status == 504 or code == "network" and meta.get("platform") == "apns" else "unsent"
     if code == "unregistered":
         return 410, code
     return status, code or ""

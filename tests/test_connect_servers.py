@@ -280,6 +280,17 @@ class TestWatch(Conf):
         self.after(600)
         self.assertEqual(self.said, [])
 
+    def test_one_question_to_two_phones_is_one_failure(self):
+        self.put(use="e1")
+        self.w.look()
+        for platform in ("fcm", "apns"):
+            self.watch.pushed(self.state, "e1", False, platform)
+        self.after(5)
+        self.assertEqual(self.said, [])
+        self.watch.pushed(self.state, "e1", False, "fcm")
+        self.after(5)
+        self.assertEqual(self.kinds(), [("owner.notify", "connect-down")])
+
     def test_the_server_back_on_line_ends_the_offer(self):
         """pushes had no answer; the server is there again — said at its word, not at the next push, which may be hours away"""
         self.put(use="e1")

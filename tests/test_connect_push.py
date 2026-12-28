@@ -305,15 +305,15 @@ class Module(unittest.TestCase):
             self.p.flush(T0 + 4)
         self.assertEqual(self.p.flush(T0 + 6), 1)        # as it was due: 3 s after the first
 
-    def test_a_push_that_may_have_gone_is_asked_four_times_and_then_when_the_server_is_back(self):
+    def test_a_push_that_may_have_gone_is_asked_four_times_and_then_twice_an_hour_or_when_the_server_is_back(self):
         """a frozen server takes what it was sent once it thaws: a banner every five minutes of the outage"""
-        self.failing([(0, "no answer")] * 5)
-        self.assertEqual(self.flushed(4, 4000, 3), 4)
+        self.failing([(0, "no answer")] * 6)
+        self.assertEqual(self.flushed(4, 2100, 3), 4)
+        self.assertEqual(self.flushed(2100, 2400, 3), 5)
         self.back()
-        self.flushed(4000, 8000, 3)
-        self.assertEqual(len(self.sent), 5)
+        self.assertEqual(self.flushed(2400, 2500, 3), 6)
         self.back()
-        self.assertEqual(self.p.flush(T0 + 8000), 1)
+        self.assertEqual(self.p.flush(T0 + 2600), 1)
 
     def test_a_late_push_comes_at_the_hours_of_a_reminder(self):
         """asked in the evening, the server back in the night: the phone rings in the morning; the urgent at once"""
@@ -340,6 +340,37 @@ class Module(unittest.TestCase):
         self.back()
         self.p.flush(T0 + 3 * 3600)
         self.assertEqual((len(self.sent), len(self.p.queue)), (4, 2))
+
+    def test_the_night_holds_the_push_the_server_s_return_lets_go(self):
+        """not due yet by itself when the server speaks: it is let go in that very pass"""
+        for left in ("unsent", "no answer"):
+            self.sent.clear()
+            self.p.queue.clear()
+            self.p.data["sent"].clear()
+            self.snap = snap()
+            self.p.awake = lambda at, reason: T0 + 9 * 3600
+            self.failing([(0, left)] * 9)
+            n = self.flushed(4, 1000)
+            self.back()
+            self.p.flush(T0 + 1300)
+            self.assertEqual((len(self.sent), [j["at"] for j in self.p.queue]), (n if left == "no answer" else 4, [T0 + 9 * 3600]))
+
+    def test_what_waited_is_forgotten_with_the_pushes_turned_off_and_in_a_day(self):
+        from modules.web import push, pushwait
+        self.failing([(0, "unsent")] * 3)
+        self.p.flush(T0 + 4)
+        self.assertEqual(len(self.p.data["left"]), 1)
+        alerts, tokens = {"q:maps:r1": {"id": "q:maps:r1", "v": 0}}, self.p.data["tokens"]
+        self.assertEqual(len(pushwait.again(self.p.data["left"], alerts, tokens, T0 + 3600)), 1)
+        self.assertEqual(pushwait.again(self.p.data["left"], alerts, tokens, T0 + 3 * 24 * 3600), [])
+        meta = tokens.pop("fcm-token:x")                 # hub-connect off: no phone to send to
+        self.step(T0 + 5)
+        p = push.Push(self.state, lambda: self.snap, lambda: {}, lambda *a: (200, ""))
+        p.connect_sender, p.data["tokens"]["fcm-token:x"] = self.p.connect_sender, meta
+        self.sent.clear()
+        p.tick(T0 + 60)
+        p.flush(T0 + 60)
+        self.assertEqual(self.sent, [])
 
     def test_a_page_started_anew_sends_what_waited(self):
         """a reason once announced is not announced again: what waits is on the disk"""
@@ -435,6 +466,8 @@ class Module(unittest.TestCase):
             got = push.send(self.state, {"token": "t", "platform": "fcm", "device": "d" * 26}, {"v": 1, "key": "h1"}, "alert",
                             {"title": "t", "body": "b"}, dial=Dial(answer))
             self.assertEqual(got, want, answer)
+        self.assertEqual(push.send(self.state, {"token": "t", "platform": "apns", "device": "d" * 26}, {"v": 1, "key": "h1"},
+                                   "alert", {"title": "t", "body": "b"}, dial=Dial((502, {"code": "network"}))), (0, "no answer"))
         gone = socket.create_server(("127.0.0.1", 0))
         port = gone.getsockname()[1]
         gone.close()

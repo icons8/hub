@@ -26,17 +26,19 @@ SETTLED = 35         # the server spoke again: the pushes it left count against 
 NOTICE = "connect-down"
 
 _lock = threading.Lock()
-_lost = {}          # state dir → pushes in a row that did not go, by the server in use then: (shard, count)
+_lost = {}          # state dir → pushes in a row that did not go, by the server in use then: (shard, {platform: count})
 _said = {}          # state dir → the shard of a server that itself said it cannot send (until a push goes)
 _spoke = {}         # (state dir, shard) → when it spoke again, no push has failed since (answered)
 _back = {}          # (state dir, shard) → how many times it came back on line
 
 
-def pushed(state_dir, shard, ok):
-    """a push went (the server took it, or refused it on its merits) or did not (the network, a 5xx)"""
+def pushed(state_dir, shard, ok, platform=None):
+    """A push went (the server took it, or refused it on its merits) or did not (the network, a 5xx). Counted by platform: one
+    question to an iPhone and an Android, both left in the same second, is one failure, not two in a row"""
     with _lock:
         was = _lost.get(state_dir)
-        _lost[state_dir] = (shard, 0 if ok else (was[1] if was and was[0] == shard else 0) + 1)
+        n = dict(was[1]) if was and was[0] == shard and not ok else {}
+        _lost[state_dir] = (shard, n if ok else {**n, platform: n.get(platform, 0) + 1})
         _spoke.pop((state_dir, shard), None)
         if ok:
             _said.pop(state_dir, None)
@@ -74,7 +76,7 @@ def way(state_dir):
 def lost(state_dir, shard):
     with _lock:
         was = _lost.get(state_dir)
-        return was[1] if was and was[0] == shard else 0
+        return max(was[1].values(), default=0) if was and was[0] == shard else 0
 
 
 def offer(s):

@@ -347,7 +347,7 @@ class Push:
             first, last = not self.primed, self.data.get("last")
             self.primed = True
             if first:   # after a restart: only remember the old ones; on the first enable (no last) — everything
-                self.queue += again(self.data["left"], alerts, tokens, now)
+                self.queue += again(self.data["left"], alerts, tokens, now) if last is not None else []
                 keep = [a for a in fresh if last is not None and a["since"] > last and now - a["since"] <= FRESH]
                 for a in fresh:
                     if a not in keep:
@@ -591,7 +591,7 @@ class Push:
         """{reason: when its push may come} for those that waited long for their server: at the hours of a reminder, an urgent
         notification at any. Without the lock: the core's state is asked, and its reader may hold it for long"""
         late = {j["alert"]["id"] for j in list(self.queue) if j["kind"] == "alert" and now - j.get("born", now) >= LATE
-                and not j["alert"].get("urgent") and self._due(j, now) and self._wait(j)}
+                and j["at"] <= now and not j["alert"].get("urgent") and self._wait(j)}
         return {reason: self.awake(now, reason) for reason in late}
 
     def _by_connect(self, job, meta, body):
