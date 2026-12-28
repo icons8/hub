@@ -105,7 +105,7 @@ extension HubClient {
     /// A server closed its connection in the middle of an answer. -> true: the other one answered and is the way now, so the same
     /// may be asked there. At most once a showing: a server that broke off does not take over again.
     func broke(_ u: Upstream, files: Bool) -> Bool {
-        guard let s = u.server, let other = servers.relief(of: s, files: files) else { return false }
+        guard !u.ended, let s = u.server, let other = servers.relief(of: s, files: files) else { return false }
         let gen = servers.plan(files: files).gen
         guard ask(other, files: files), servers.plan(files: files).gen == gen else { return false }
         out(s, files: files, gen: gen, stalled: true)

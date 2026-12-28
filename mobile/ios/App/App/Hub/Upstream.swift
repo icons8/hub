@@ -172,6 +172,13 @@ final class Upstream: ByteSource {
     private(set) var moved = false
     private var steps = 0   // the reads and writes that ended: a verdict on an earlier silence cuts nothing now
 
+    /// It was ended here (the window, a new network, its limit), not by the other side.
+    var ended: Bool {
+        waiting.lock()
+        defer { waiting.unlock() }
+        return closed
+    }
+
     /// No byte moved since `steps`.
     func still(_ n: Int) -> Bool {
         waiting.lock()
