@@ -92,6 +92,14 @@ class Heard(D.Dive):
                         *self.start(), js("D.hear.speech(true)"), {"sleep": 600}, js("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))"), js("D.hear.speech(false)"), {"sleep": 3300}, {"eval": f"[{LINE}]"})
         self.assertEqual(lines(got), [["For whom?|Didn't catch that, say it again. Say a name or press it: billing"], ["billing"], ["Listening|"]])
 
+    def test_an_end_without_a_text_says_nothing_and_loses_no_words(self):
+        # the recognizer closes a phrase and then once more with nothing in it: "I did not catch that" came up after each of them
+        got = self.page(*self.start(), js("phrase('make it nicer here somehow')"), js("(D.hear.live(' somehow'), D.hear.final(''))"), {"sleep": 200}, {"eval": f"[{LINE}, asked.length]"},
+                        # words of a new phrase, and its text is lost: they are the phrase
+                        {"sleep": 1700}, js("(D.hear.speech(true), D.hear.live('sort out the build'), D.hear.speech(false, 900, 0), D.hear.final(''))"), {"until": "asked.length === 2", "ms": 6000}, {"eval": "asked.at(-1)"})
+        self.assertEqual(lines(got)[0], ["Deciding|", 1])
+        self.assertEqual(got[-1]["eval"][1], "sort out the build")
+
     def test_what_is_over_does_not_come_back(self):
         live = "(D.hear.speech(true), D.hear.live('{}'))"
         got = self.page(*self.start(), js("D.runner.start([D.acts.open('billing')])"), js("D.stop()"), js("D.say({ line: 'The north is cut' })"), {"sleep": 5600}, js("D.redraw()"), {"eval": f"[{LINE}]"},

@@ -53,7 +53,7 @@ class Loop(D.Dive):
         self.assertIn("the south is next", told[0][1])
         self.assertEqual([t[2] for t in told], [True, False, False, False])
         self.assertTrue(all(t[1].startswith("Refused") for t in told[1:]), told)
-        self.assertEqual(evals[-3], "Looking at maps|")
+        self.assertEqual(evals[-3], "Deciding|")
         self.assertEqual(evals[-2], ["maps cuts the tiles of the south.|More details", ["#/s/design", "", ""]])
         self.assertEqual(evals[-1], "maps cuts the tiles of the south.|More details")
         self.assertTrue(got[-1]["until"])
@@ -120,7 +120,7 @@ class Loop(D.Dive):
     def test_an_answer_by_the_live_words_goes_when_the_finished_text_is_another(self):
         got = self.page(*self.at(), js(self.SOON), {"until": "window.still && D.on", "ms": 3000}, DO, js(f"{self.LIVE}('What is maps doing')"),
                         {"until": "document.querySelector('.dive-first').textContent.startsWith('maps is at work')", "ms": 3000}, js("D.hear.part({ no: asked.at(-1)[0], text: 'The north is cut.' })"), js("(D.hear.speech(false), D.hear.final('What is maps doing on Friday, mum?'))"),
-                        {"sleep": 200}, {"eval": "document.querySelector('.dive-first').textContent"})
+                        {"sleep": 200}, {"eval": D.LINE})
         self.assertNotIn("uts the tiles", got[-1]["eval"])
 
     def test_a_request_is_done_and_not_only_talked_about(self):

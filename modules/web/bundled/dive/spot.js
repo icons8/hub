@@ -1,7 +1,7 @@
 // Where the plate of voice control lies: over the page, never on the header, the field or a card. The page's size and places
 // stay as they are; the plate looks for a free place itself, and keeps the one it has while that one is free.
 const GAP = 8;
-const TALL = 64;   // px kept for the plate: a second line does not send it to another place
+const TALL = 44;   // px kept for the plate
 
 const over = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
@@ -10,9 +10,10 @@ const over = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left,
 export function spot({ area, size, busy, from = "top", was = null }) {
   const width = Math.min(size.width, area.right - area.left), height = Math.max(size.height, TALL);
   const x = (area.left + area.right) / 2;
-  const covers = (y) => { const me = { left: x - width / 2, right: x + width / 2, top: y, bottom: y + height }; return busy.reduce((n, r) => n + over(me, r), 0); };
+  const covers = (y, x_ = x) => { const me = { left: x_ - width / 2, right: x_ + width / 2, top: y, bottom: y + height }; return busy.reduce((n, r) => n + over(me, r), 0); };
   const first = area.top + GAP, last = Math.max(first, area.bottom - GAP - height);
-  if (was && Math.abs(was.x - x) < 1 && was.y >= first && was.y <= last && !covers(was.y)) return { x, y: was.y };
+  // the place it has, wherever the middle of the page is now: left only when it does not fit there or covers something
+  if (was && was.x - width / 2 >= area.left && was.x + width / 2 <= area.right && was.y >= first && was.y <= last && !covers(was.y, was.x)) return was;
   // the ends, and right under and right over everything it must not cover
   const tries = [first, last, ...busy.flatMap((r) => [r.bottom + GAP, r.top - GAP - height])].filter((y) => y >= first && y <= last);
   tries.sort((a, b) => (from === "top" ? a - b : b - a));
