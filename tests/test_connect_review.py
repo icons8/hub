@@ -156,7 +156,7 @@ class HubCases(unittest.TestCase):
         sock = Chatty()
         lk = link.Link(self.state, "page", lambda t, d: None, dial=types.SimpleNamespace(control=lambda k, r: sock))
         with mock.patch.object(link, "PING", 0.2):
-            th = threading.Thread(target=lk.run_once, args=(lk.dial_given,), daemon=True)
+            th = threading.Thread(target=lk.main.run_once, args=(lk.dial_given,), daemon=True)
             th.start()
             until = time.monotonic() + 10
             while time.monotonic() < until and sum(1 for b in sock.sent if b[0] == 0x89) < 3:

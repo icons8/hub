@@ -74,13 +74,29 @@ def envelope(meta, kind, key, h, now=None):
             "expires": int(now + EXPIRE) if kind == "alert" else 0, "h": h}
 
 
+def theirs(answer):
+    """a 5xx that is Apple's or Google's word on this push, said with its code: the server did its part, the other one
+    would get the same. Not theirs: no code (the entrance's own answer), no way to them from this server ("network"), no
+    key on it ("…_off") or a key they do not take"""
+    code = str((answer.get("code") or "") if isinstance(answer, dict) else "")
+    return bool(code) and code != "network" and not code.endswith("_off") and "ProviderToken" not in str(answer.get("reason"))
+
+
 def post(state_dir, body, dial=None):
-    """-> (status, answer) of the server; the request signed by the hub's key as every request of the channel"""
-    from modules.connect import link
-    s = keys.read(state_dir)
-    d = dial or link.Dial(s["server"], s["shard"])
+    """-> (status, answer) of the server in use (servers.current: the one chosen in Settings, or the temporary one); the
+    request signed by the hub's key as every request of the channel. No other server is tried: one that does not answer is
+    offered to be switched (modules/connect/watch.py), so each outcome is counted there"""
+    from modules.connect import link, servers, watch
+    now = servers.current(keys.read(state_dir))
+    d = dial or link.Dial(now["url"], now["shard"])
     key, _ = keys.identity(state_dir)
-    return d.post(key, f"/{d.shard}/v1/push", json.dumps(body, separators=(",", ":")).encode())
+    ok = False
+    try:
+        status, answer = d.post(key, f"/{d.shard}/v1/push", json.dumps(body, separators=(",", ":")).encode())
+        ok = 0 < status < 500 or theirs(answer)
+        return status, answer
+    finally:
+        watch.pushed(state_dir, d.shard, ok)
 
 
 def device_key(state_dir, device):

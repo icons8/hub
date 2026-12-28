@@ -16,6 +16,7 @@ exchange between processes — both read connect.json, and a revocation written 
   this process, which no request from the network can forge (core/remote.py, provider connect).
 """
 import base64
+import copy
 import hashlib
 import http.client
 import json
@@ -23,15 +24,17 @@ import os
 import random
 import socket
 import ssl
+import sys
 import threading
 import time
 import urllib.parse
 
 import core.net  # noqa: F401 — the hub reaches its own address without the machine's proxy (tests/test_net.py)
-from modules.connect import keys, models
+from modules.connect import keys, models, servers
 
 PING = 25                    # the hub pings this often by its own clock, whatever the server sends (the server drops a
 #                              control it has heard nothing from for 80 s)
+SILENT = 2                   # pings in a row with no answer at all: the server is gone without a word (its pong is a frame)
 FRAME_FOR = 30               # the rest of a frame once it began
 BACKOFF = (1, 30)
 HANDSHAKE_FOR = 75           # a pooled stream waits for its phone up to the server's 60 s, then the handshake itself
@@ -392,27 +395,47 @@ class Link:
         self.lock = threading.Lock()
         self.devices = set()
         self.stamp = None
-        self.control_sock = None
-        self.state = {"online": False, "since": None, "error": None}
+        self.state = {"online": False, "since": None, "error": None}   # the main server's; the others' — in `servers`
+        self.state_lock = threading.RLock()
+        self.where = {}                      # device → the shard its last connection through a server came by
+        self.main = Held(self, None, self.dial)
 
     # --- status -----------------------------------------------------------------------------------------------------
     def set_state(self, online, error=None):
-        if online != self.state["online"]:
-            self.state["since"] = int(self.clock())
-        self.state.update(online=online, error=error)
+        with self.state_lock:
+            if online != self.state["online"]:
+                self.state["since"] = int(self.clock())
+            self.state.update(online=online, error=error)
         self.write_state()
+
+    def set_server(self, shard, online, error=None):
+        """the state of a server next to the main one: {shard: {"online", "since", "error"}} in the status file"""
+        with self.state_lock:
+            was = self.state.setdefault("servers", {}).get(shard) or {}
+            self.state["servers"][shard] = {"online": online, "error": error, "since": was.get("since")
+                                            if was.get("online") == online else int(self.clock())}
+        self.write_state()
+
+    def drop_server(self, shard):
+        with self.state_lock:
+            had = (self.state.get("servers") or {}).pop(shard, None)
+        if had is not None:
+            self.write_state()
 
     def set_direct(self, direct):
         """the direct port's addresses and port ({"addrs", "port"}) or None — written every look of it, so a reader
         knows by `ts` whether the process is alive (modules/connect/direct.py, web.hello)"""
-        self.state["direct"] = direct
+        with self.state_lock:
+            self.state["direct"] = direct
         self.write_state()
 
     def write_state(self):
         path = os.path.join(self.state_dir, f"connect-status-{self.role}.json")
         try:
             from core import catalog
-            catalog.write_private(path, dict(self.state, role=self.role, ts=int(self.clock())))
+            with self.state_lock:      # several control connections write it, each from its own thread
+                said = copy.deepcopy(self.state)
+                catalog.write_private(path, dict(said, role=self.role, ts=int(self.clock())))
         except OSError:
             pass
 
@@ -426,7 +449,7 @@ class Link:
         ctx.sslsocket_class = _Notifying
         return ctx
 
-    def serve_stream(self, outer):
+    def serve_stream(self, outer, shard=None):
         """the phone's TLS on one stream: pump, handshake, who, then the HTTP server or pairing. Once the pump runs, the
         stream and the pump's end of the pair are its alone: here only the hub's end (`b`, then the TLS socket on it) is
         closed, and the pump, seeing that end, sends out what is left and closes the rest itself."""
@@ -452,12 +475,12 @@ class Link:
             b.close()
             return
         try:
-            self.who(t, a, outer)
+            self.who(t, a, outer, shard)
         except Exception:
             t.close()     # whatever broke after the handshake: the pump sees the end and closes the stream
             raise
 
-    def who(self, t, a, outer):
+    def who(self, t, a, outer, shard=None):
         """after the handshake: pairing, a refusal, or the HTTP server"""
         der = t.getpeercert(binary_form=True)
         if not der:
@@ -470,6 +493,7 @@ class Link:
             # what a revocation cuts: the pump's end of the pair, the TLS socket's descriptor and the stream's — never
             # the outer TLS object itself, which only the pump thread touches
             self.conns.setdefault(dev, set()).add((a, t, outer))
+            self.where[dev] = shard
         try:
             self.seen(dev)
         except (TimeoutError, OSError):
@@ -648,7 +672,7 @@ class Link:
             except Exception:  # noqa: BLE001
                 pass
 
-    # --- the control loop -------------------------------------------------------------------------------------------
+    # --- the control connections ------------------------------------------------------------------------------------
     def dial(self):
         if self.dial_given is not None:
             return self.dial_given
@@ -657,61 +681,122 @@ class Link:
             return None
         return Dial(s["server"], s["shard"])
 
+    def dial_to(self, e):
+        """how a server next to the main one is reached (servers.every)"""
+        return Dial(e["url"], e["shard"])
+
     def open_stream(self, d, ticket):
         try:
             outer = d.stream(ticket)
         except (OSError, ConnectionError, ssl.SSLError):
             return
-        self.serve_stream(outer)
+        self.serve_stream(outer, d.shard)
+
+    def run(self):
+        threading.Thread(target=self.watch, daemon=True, name="connect-watch").start()
+        self.main.run()
+
+    def start(self):
+        threading.Thread(target=self.run, daemon=True, name=f"connect-{self.role}").start()
+        return self
+
+    def close(self):
+        self.stop.set()
+        self.main.close()
+        with self.lock:
+            for pairs in self.conns.values():
+                for c in pairs:
+                    cut(*c)
+            self.conns.clear()
+
+
+class Held:
+    """One server's control connection of a Link, kept up for ever: the main server's (`shard` None — its state is the
+    Link's own) or a neighbour's (modules/connect/servers.py). Tickets of either become phones of the same Link."""
+
+    def __init__(self, link, shard, dial):
+        self.link, self.shard, self.dial = link, shard, dial
+        self.stop = threading.Event()
+        self.sock = None
+        self.unsaved = None          # a `ready` whose list is not in connect.json yet
+
+    def set_state(self, online, error=None):
+        if self.shard is None:
+            self.link.set_state(online, error)
+        elif not self.stop.is_set():
+            self.link.set_server(self.shard, online, error)
+
+    def ended(self):
+        return self.stop.is_set() or self.link.stop.is_set()
 
     def run_once(self, d):
-        key, _ = keys.identity(self.state_dir)
-        s = d.control(key, self.role)
-        self.control_sock = s
+        key, _ = keys.identity(self.link.state_dir)
+        s = self.sock = d.control(key, self.link.role)
         self.set_state(True)
-        pinged = time.monotonic()
+        pinged, silent = time.monotonic(), 0
         try:
-            while not self.stop.is_set():
+            while not self.ended():
                 left = PING - (time.monotonic() - pinged)
                 if left <= 0:   # every PING seconds, busy or not: the ping and the look whether the channel is still on
-                    if not keys.read(self.state_dir).get("enabled"):
+                    if not keys.read(self.link.state_dir).get("enabled"):
                         return "off"
+                    if silent >= SILENT:   # the pings before this one had no answer: the connection is gone without a word
+                        return "silent"
+                    self.save()
                     ws_send(s, 9, b"")
-                    pinged = time.monotonic()
+                    pinged, silent = time.monotonic(), silent + 1
                     continue
                 try:
                     op, data = ws_recv(s, wait=left)
                 except (socket.timeout, TimeoutError):
                     continue
-                if op == 1:
-                    msg = json.loads(data)
-                    if msg.get("t") == "open":
-                        for t in msg.get("tickets") or []:
-                            threading.Thread(target=self.open_stream, args=(d, t), daemon=True,
-                                             name="connect-stream").start()
-                    elif msg.get("t") == "bye":
-                        return msg.get("why")
-                elif op == 8:
-                    return "closed"
+                silent = 0
+                why = self.heard(d, op, data)
+                if why:
+                    return why
         finally:
             try:
                 s.close()
             except OSError:
                 pass
 
+    def save(self):
+        """the neighbours the main server named, into connect.json; not to be written now (held, no space) — the phones'
+        connection stands all the same, and the next ping tries again"""
+        if self.unsaved is None:
+            return
+        try:
+            servers.learned(self.link.state_dir, self.unsaved)
+            self.unsaved = None
+        except (OSError, ValueError, TimeoutError) as e:
+            print(f"connect: the list of servers was not saved: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+
+    def heard(self, d, op, data):
+        """one frame of the server -> why the connection ends, or None"""
+        if op == 8:
+            return "closed"
+        msg = json.loads(data) if op == 1 else {}
+        if msg.get("t") == "open":
+            for t in msg.get("tickets") or []:
+                threading.Thread(target=self.link.open_stream, args=(d, t), daemon=True, name="connect-stream").start()
+        elif msg.get("t") == "ready" and self.shard is None:
+            self.unsaved = msg
+            self.save()
+        elif msg.get("t") == "bye":
+            return msg.get("why") or "bye"
+        return None
+
     def run(self):
-        threading.Thread(target=self.watch, daemon=True, name="connect-watch").start()
-        fails = 0
-        while not self.stop.is_set():
-            st = keys.read(self.state_dir)
-            d = self.dial() if st.get("enabled") else None
+        link, fails = self.link, 0
+        while not self.ended():
+            d = self.dial() if keys.read(link.state_dir).get("enabled") else None
             if d is None:
-                if self.state["online"] or self.state["error"] != "off":
+                if self.shard is None and (link.state["online"] or link.state["error"] != "off"):
                     self.set_state(False, "off")
                 self.stop.wait(2)
                 continue
             try:
-                keys.ensure(self.state_dir)
+                keys.ensure(link.state_dir)
                 why = self.run_once(d)
                 fails = 0 if why != "limits" else fails + 1
                 self.set_state(False, why)
@@ -724,21 +809,18 @@ class Link:
             self.stop.wait(pause)
 
     def start(self):
-        threading.Thread(target=self.run, daemon=True, name=f"connect-{self.role}").start()
+        threading.Thread(target=self.run, daemon=True, name=f"connect-{self.link.role}-{self.shard}").start()
         return self
 
     def close(self):
         self.stop.set()
-        if self.control_sock is not None:
+        if self.sock is not None:
             try:
-                self.control_sock.close()
-            except OSError:
+                socket.socket.shutdown(self.sock, socket.SHUT_RDWR)   # wakes the read at once; the thread closes it
+            except (OSError, ValueError):
                 pass
-        with self.lock:
-            for pairs in self.conns.values():
-                for c in pairs:
-                    cut(*c)
-            self.conns.clear()
+        if self.shard is not None:
+            self.link.drop_server(self.shard)
 
 
 def cut(*socks):
@@ -772,4 +854,8 @@ def start_in(state_dir, role, server):
     from modules.connect import direct as directport
     link = Link(state_dir, role, dispatch, hub_name=lambda: hub_name(state_dir)).start()
     directport.Direct(link).start()
+    servers.Neighbours(link).start()
+    if role == "page":        # pushes are the page process's too: it sees both signs of a server that does not answer
+        from modules.connect import watch
+        watch.Watch(link).start()
     return link

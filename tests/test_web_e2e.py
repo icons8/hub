@@ -10463,6 +10463,63 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(hint[:2], ["iPhone18,3", "iOS 27.2.1"], hint)
         self.assertEqual(got[-1]["errors"], [])
 
+    def test_settings_phone_chooses_the_server_and_answers_the_offer(self):
+        # two hub-connect servers (spec d4690251 §4, §5): the row "Server" with the choice, the offer on top while the one in
+        # use does not answer, and the same two buttons under the hub's notice in its feed
+        from unittest import mock
+        try:
+            from modules.connect import keys
+            keys.lib(self.state)
+        except Exception:  # noqa: BLE001 — no cryptography library here
+            self.skipTest("no cryptography library")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        s = keys.read(self.state)
+        s.update(enabled=True, server="https://connect.example.test", shard="s1", shard_host="s1.connect.example.test",
+                 place="US", also=[{"url": "https://e1.connect.example.test", "shard": "e1", "s": "e1.connect.example.test",
+                                    "place": "EU"}])
+        keys.write(self.state, s)
+        self.ev("session.requested", "hub", session_id="s-hub", cwd="/w", channel="cli", owner=True, kind="hub")
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"until": "!!document.querySelector('.phone-server select')", "ms": 10000},
+                        {"eval": "[...document.querySelectorAll('.phone-server option')].map((o) => [o.textContent, o.selected])"},
+                        {"eval": "(() => { const p = document.querySelector('.phone-server select'); p.value = 'e1';"
+                                 " p.dispatchEvent(new Event('change')); return 1; })()"},
+                        {"until": "document.querySelector('.phone-server select')?.value === 'e1'"
+                                  " && !document.querySelector('.phone-server select').disabled", "ms": 5000},
+                        {"errors": 300})
+        self.assertTrue(got[2]["until"])
+        self.assertEqual(got[3]["eval"], [["US", True], ["Europe", False]])
+        self.assertTrue(got[5]["until"])
+        self.assertEqual(keys.read(self.state)["use"], "e1")
+        self.assertEqual(got[-1]["errors"], [])
+        s = keys.read(self.state)
+        s["down"] = {"shard": "e1", "to": "s1", "at": 1}
+        keys.write(self.state, s)
+        self.ev("owner.notify", None, id="connect-down", title="The server does not answer: Europe", text="Switch?",
+                channel="core", owner=False, push=False, connect={"kind": "down", "shard": "e1", "to": "s1"})
+        # the tab is the one of before: a page of its own, for Settings asks for the state again no sooner than in ten seconds
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/hub"},
+                        {"until": "document.querySelectorAll('.notify .phone-link button').length === 2", "ms": 10000},
+                        {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"until": "!!document.querySelector('.phone .sp-alert')", "ms": 10000},
+                        {"eval": "document.querySelector('.phone .sp-alert').textContent"},
+                        {"eval": "(() => { document.querySelector('.phone .sp-alert .btn').click(); return 1; })()"},
+                        {"until": "!document.querySelector('.phone .sp-alert')", "ms": 5000},
+                        {"eval": "document.querySelector('.phone-server').textContent"},
+                        {"errors": 300})
+        self.assertTrue(got[2]["until"], "no buttons under the notice")
+        self.assertTrue(got[4]["until"], "no offer in Settings")
+        self.assertIn("The server does not answer: Europe", got[5]["eval"])
+        self.assertTrue(got[7]["until"], "the offer stays after the press")
+        self.assertIn("Now US, for a while: Europe does not answer", got[8]["eval"])
+        self.assertEqual((keys.read(self.state)["temp"], keys.read(self.state)["use"]), ("s1", "e1"))
+        self.assertEqual(got[-1]["errors"], [])
+
     def test_settings_phone_pairs_with_a_qr_and_lists_the_phones(self):
         # hub-connect (spec d3121692 §4.4): Settings -> General -> Phone; "Pair a phone" shows the QR of a one-time code
         from unittest import mock
@@ -36697,19 +36754,32 @@ class CleanTheme(PageInChrome):
                         steps.insert(i + 1, pic(name))
                     self.page({"size": [width, 800], "scheme": theme}, *steps)
 
-    def test_the_star_card_is_a_warm_plate_in_both_clean_themes_and_tab_reaches_the_cross_and_the_button(self):
-        # Clean: a plate is the star's yellow over the list's colour, solid (the plate behind must not show through the one in
-        # front); the list's own fade runs under the stack, so it draws no gradient of its own; one key press moves the focus:
-        # the front plate's cross, then its link
+    def test_the_star_card_is_a_neutral_card_in_both_clean_themes_and_tab_reaches_the_cross_and_the_button(self):
+        # Clean: both plates are one neutral card, colour only in the signs: a white fill (dark: white 9%) over the list's
+        # colour, a 1 px inner line and one soft shadow (the cross: the same line, a smaller shadow); solid, the plate behind
+        # too (nothing shows through); the list's own fade runs under the stack, so it draws no gradient of its own; one key
+        # press moves the focus: the front plate's cross, then its link
         self.star_answer("hub")
-        probe = ("(() => { const c = document.getElementById('star-card'), p = c.querySelector('.star-plate'), cs = getComputedStyle(p),"
+        probe = ("(() => { const c = document.getElementById('star-card'), p = c.querySelector('.star-plate'),"
                  " ic = getComputedStyle(c.querySelector('[data-plate=\"star\"] .star-ic')),"
                  " a = c.getBoundingClientRect(), aside = document.querySelector('aside').getBoundingClientRect(),"
                  " foot = document.getElementById('aside-foot').getBoundingClientRect();"
-                 " return [document.documentElement.classList.contains('th-clean-dark'), cs.backgroundColor.match(/\\/ ([0-9.]+)\\)/)?.[1] ?? null,"
+                 " const list = document.createElement('i'); list.style.background = 'var(--c-shell)'; document.body.append(list);"
+                 " const under = getComputedStyle(list).backgroundColor; list.remove();"
+                 " const plates = [...c.querySelectorAll('.star-plate')].map((n) => { const s = getComputedStyle(n);"
+                 " return [s.backgroundColor === under, s.backgroundImage, s.boxShadow, s.opacity,"
+                 " getComputedStyle(n.querySelector('.star-sign')).backgroundColor]; });"
+                 " return [document.documentElement.classList.contains('th-clean-dark'), plates,"
                  " ic.color, getComputedStyle(c, '::before').display, p.querySelector('a').scrollWidth <= p.querySelector('a').clientWidth,"
-                 " a.left >= aside.left && a.right <= aside.right, a.bottom <= foot.top + 1, getComputedStyle(c.querySelector('.star-go')).backgroundColor]; })()")
-        for theme, alpha, star, dark in (("core:clean-light", None, "rgb(255, 191, 36)", False), ("core:clean-dark", None, "rgb(255, 191, 36)", True)):
+                 " a.left >= aside.left && a.right <= aside.right, a.bottom <= foot.top + 1, getComputedStyle(c.querySelector('.star-go')).backgroundColor,"
+                 " [...c.querySelectorAll('.star-x')].map((n) => getComputedStyle(n).boxShadow)]; })()")
+        light = "color(srgb 0.152941 0.152941 0.164706 / 0.14) 0px 0px 0px 1px inset, rgba(24, 24, 27, 0.06) "   # the line: --foreground 14%
+        dim = "color(srgb 0.92549 0.92549 0.933333 / 0.14) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0.25) "
+        looks = (("core:clean-light", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0.05)", False,
+                  light + "0px 1px 10px -2px", light + "0px 1px 4px -1px"),
+                 ("core:clean-dark", "rgba(255, 255, 255, 0.09)", "rgba(255, 255, 255, 0.9)", True,
+                  dim + "0px 1px 10px -2px", dim + "0px 1px 4px -1px"))
+        for theme, fill, sign, dark, edge, cross in looks:
             with self.subTest(theme=theme):
                 got = self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": theme})}},
                                 {"go": f"http://127.0.0.1:{self.port}/#/"},
@@ -36720,9 +36790,14 @@ class CleanTheme(PageInChrome):
                 self.assertEqual(got[-1]["eval"], "star-pr")
                 seen = got[5]["eval"]
                 self.assertEqual(seen[0], dark)
-                self.assertEqual(seen[1], alpha)
-                self.assertEqual(seen[2], star)
+                self.assertEqual(len(seen[1]), 2)
+                for based, image, shadow, opacity, circle in seen[1]:
+                    self.assertTrue(based, theme)   # an opaque base in the list's colour under the fill
+                    self.assertEqual(image, f"linear-gradient({fill} 0px, {fill} 0px), none")
+                    self.assertEqual((shadow, opacity, circle), (edge, "1", sign))
+                self.assertEqual(seen[2], "rgb(255, 191, 36)")   # the star keeps its yellow
                 self.assertEqual(seen[3:7], ["none", True, True, True])   # no own gradient, nothing runs out of the card, it sits above the footer
+                self.assertEqual(seen[8], [cross, cross])
 
     def test_the_star_card_in_clean_draws_the_designers_signs_in_both_themes(self):
         # Clean: the same signs as in Classic, the cross in the theme's --c-t2 (light and dark)

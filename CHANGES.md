@@ -31,6 +31,25 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Links to files in an HTML report now work: a `file:///…` link to a page, a picture, a video or a folder on the hub's
   computer opens in "Files" in a new tab. Before, a click did nothing — thanks: @Eugenius-S (PR #293)
 - Security: update
+- Two servers for the phone, "US" and "Europe": Settings → General → Phone → "Server", once the server your hub uses names a
+  second one. The phones and the notifications go through the one you choose; nothing is paired again — a phone moves by
+  itself the next time it shows the hub, with the next build of the app, and an older app stays on the first server. The hub
+  stays on line on both. When the chosen one does not answer for three minutes, the hub offers to use the other meanwhile (on
+  the page and in Telegram), and goes back when it has been there again for ten minutes. In the terminal:
+  `hub remote connect use us|eu`. `hub remote connect server` no longer cuts paired phones off without a word: it asks for
+  `--pair-again`. Works after `hub restart`
+- In Clean the "Star on GitHub" and "Review on Product Hunt" cards under the session list are neutral now, one look for both,
+  with a thin line and a soft shadow; only their signs keep a colour. Classic looks as before. Reload the page to see it
+  — thanks: @kalimullin (PR #297)
+- With `"bus": {"gate": "owner"}`, your "Send" on a letter to another hub holds for its whole day. If the letter had not gone
+  yet and the liaison asked you thirty more cards meanwhile, the core forgot the press, refused the letter and you had to
+  approve the same text again. Now the press waits for its letter, and so does an answer you typed in the card's field. As
+  before, one "Send" sends one letter, with that text and to that hub, within a day. Takes effect after `hub restart`
+  — thanks: @eniwito (PR #296)
+- With `"marketplaces_auto_update": true` in `hub.json` (off by default) the hub now says in its chat, and in Telegram, which
+  updates of plugins it left to you: both versions, why, and where to update. The usual reason is that the new version asks for
+  new rights. Each version is named once; until now it was only in a log. Nothing to do on update
+  — thanks: @DeValar (PR #295)
 - What an executor decided by itself no longer reaches the session that raised it as "An owner's decision", with a request
   to write it into its CLAUDE.md. `hub decided` records both kinds, and every one was passed on as yours. Now it is yours
   only when the record names your message, your answer to a card or a spec you accepted (`m300`, `q41`, `d12`), checked by

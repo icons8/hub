@@ -302,6 +302,14 @@ def _prune_notices(notices, now):
         del notices[k]
 
 
+def notice_marks(data):
+    """what a notice's row in the hub's feed carries beside its words: urgent, and the core's own offer to use another
+    hub-connect server (modules/connect/watch.py) — the page puts its two buttons under it"""
+    about = data.get("connect")
+    down = data.get("channel") == "core" and isinstance(about, dict) and about.get("kind") == "down"
+    return {"urgent": bool(data.get("urgent")), **({"connect": {"kind": "down"}} if down else {})}
+
+
 def job_gone(st, job_id):
     """Schedule job job_id was removed or ran past its until: its notices (sender schedule:<job>) close with it. A
     milestone job is removed at the end of the work (hosts/streamjson.PROGRESS), and its last line stayed open for the

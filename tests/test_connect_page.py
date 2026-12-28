@@ -220,10 +220,47 @@ class Page(unittest.TestCase):
         """`hub remote connect server` drops the shard while the channel stays on: "Pair a phone" asks the new server
         for its shard (here it does not answer) instead of failing on the missing shard"""
         from modules.connect import cli
-        self.assertEqual(cli.set_server(self.state, "https://127.0.0.1:9")[0], 0)
+        self.assertEqual(cli.set_server(self.state, "https://127.0.0.1:9", again=True)[0], 0)
         status, got = self.local("POST", "/api/connect/pair", {})
         self.assertEqual(status, 409, got)
         self.assertIn("127.0.0.1:9", got["error"])
+
+    def two(self, **more):
+        s = self.keys.read(self.state)
+        s.update(place="US", also=[{"url": "https://e1.connect.example.test", "shard": "e1",
+                                    "s": "e1.connect.example.test", "place": "EU"}], **more)
+        self.keys.write(self.state, s)
+
+    def test_one_server_says_nothing_of_servers(self):
+        self.assertNotIn("servers", self.phone("/api/app/hello")[1])
+        self.assertNotIn("servers", self.local("GET", "/api/connect")[1])
+        self.assertEqual(self.local("POST", "/api/connect/use", {"server": "e1"})[0], 404)
+        self.assertEqual(self.local("POST", "/api/connect/switch", {"yes": True})[0], 409)
+
+    def test_the_owner_chooses_the_server_and_the_phone_hears_the_order(self):
+        s1, e1 = "s1.connect.example.test", "e1.connect.example.test"
+        self.two()
+        got = self.phone("/api/app/hello")[1]
+        self.assertEqual(got["servers"], [s1, e1])
+        self.assertEqual(got["files"], f"https://{self.route}-f.{s1}")      # Files keep the name of the pairing
+        status, got = self.local("POST", "/api/connect/use", {"server": "e1"})
+        self.assertEqual(status, 200, got)
+        st = got["status"]
+        self.assertEqual([(s["shard"], s["name"]) for s in st["servers"]], [("s1", "US"), ("e1", "Europe")])
+        self.assertEqual((st["use"], st["now"], st["offer"]), ("e1", "e1", None))
+        self.assertEqual(self.phone("/api/app/hello")[1]["servers"], [e1, s1])
+        self.assertEqual(self.local("POST", "/api/connect/use", {"server": "x9"})[0], 404)
+        self.assertEqual(self.local("POST", "/api/connect/use", {})[0], 404)
+
+    def test_the_offer_is_answered_once(self):
+        self.two(use="e1", down={"shard": "e1", "to": "s1", "at": 1})
+        self.assertEqual(self.local("GET", "/api/connect")[1]["offer"], {"server": "Europe", "to": "US"})
+        self.assertEqual(self.local("POST", "/api/connect/switch", {"yes": 1})[0], 400)
+        status, got = self.local("POST", "/api/connect/switch", {"yes": True})
+        self.assertEqual((status, got["status"]["use"], got["status"]["now"], got["status"]["offer"]), (200, "e1", "s1", None))
+        status, got = self.local("POST", "/api/connect/switch", {"yes": True})
+        self.assertEqual(status, 409)
+        self.assertIn("US", got["error"])
 
     def test_a_phone_registers_its_push_token_for_itself(self):
         status, got = self.phone("/api/push/register", body={"token": "fcm:APA91b", "platform": "fcm", "mode": "asks"})
