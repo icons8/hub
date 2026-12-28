@@ -932,11 +932,14 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   };
   function awake() { clearTimeout(idle); idle = setTimeout(() => turn(false, "quiet"), IDLE); }
 
+  // another session is open: the plate names it, once the page has drawn it
+  const moved = () => { for (const ms of [0, 300, 1200]) setTimeout(draw, ms); };
   const leave = () => turn(false);   // the tab closes or loads anew: the microphone and the conversation go with it
 
   function up() {
     first = true;
     addEventListener("pagehide", leave);
+    addEventListener("hashchange", moved);
     addEventListener("keydown", esc, true);
     for (const k of HANDS) addEventListener(k, hand, { capture: true, passive: true });
     document.addEventListener("visibilitychange", seen);
@@ -945,6 +948,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   function down() {
     release();
     removeEventListener("pagehide", leave);
+    removeEventListener("hashchange", moved);
     removeEventListener("keydown", esc, true);
     for (const k of HANDS) removeEventListener(k, hand, { capture: true });
     document.removeEventListener("visibilitychange", seen);

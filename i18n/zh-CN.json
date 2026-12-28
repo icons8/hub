@@ -6238,6 +6238,7 @@
  "web.dive.nothing": "没有变化",
  "web.dive.nothing_to_send": "没有可发送的内容",
  "web.dive.off": "已关闭",
+ "web.dive.only_for": "仅限 {name}",
  "web.dive.open_doing": "正在打开 {name}",
  "web.dive.open_done": "已打开 {name}",
  "web.dive.open_not": "{name} 未打开",

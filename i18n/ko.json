@@ -6238,6 +6238,7 @@
  "web.dive.nothing": "변경된 것이 없습니다",
  "web.dive.nothing_to_send": "보낼 것이 없습니다",
  "web.dive.off": "꺼짐",
+ "web.dive.only_for": "{name} 전용",
  "web.dive.open_doing": "{name} 여는 중",
  "web.dive.open_done": "{name} 열었습니다",
  "web.dive.open_not": "{name} 열리지 않음",

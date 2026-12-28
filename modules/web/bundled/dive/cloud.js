@@ -103,9 +103,10 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     const on = !hint.hidden || !!told_;
     note.toggleAttribute("data-on", on); note.inert = !on;   // its text stays while it fades
   }
-  function put(node, text) {
+  // plain — a name is no press of its own: the whole plate is a stop then
+  function put(node, text, plain = false) {
     node.replaceChildren(...parts(text).map((p) => {
-      if (typeof p === "string") return document.createTextNode(p);
+      if (plain || typeof p === "string") return document.createTextNode(p.name || p);
       const b = el("button", "dive-name", p.name);
       b.type = "button"; b.dataset.name = p.name;
       return b;
@@ -139,10 +140,11 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     root.dataset.sign = next.sign;
     cloud.toggleAttribute("data-act", !!next.act);
     draw(next);
-    if (was?.text !== next.text) { put(state, next.text); state.title = parts(next.text).map((p) => p.name || p).join(""); clearTimeout(fades.state); fades.state = 0; }
+    if (was?.text !== next.text || was?.act !== next.act) { put(state, next.text, next.act); state.title = parts(next.text).map((p) => p.name || p).join(""); clearTimeout(fades.state); fades.state = 0; }
     if (!next.act && next.mode === "answer") fades.state ||= setTimeout(away, 5000, "state");
     // the word on the right gives way to the name of a session
     side.hidden = !next.side; help.hidden = !!next.side || !!next.act || next.mode === "off" || next.text.includes(NAME);
+    if (next.short) fit(next);
     if (next.side) { side.textContent = next.side.label; side.title = next.side.label; }
     // whom the words go to is seen whole: a long name does not fit on the plate
     told(next.note || (next.mode === "sending" && state.scrollWidth > state.clientWidth ? { line: next.text, more: "", stay: true, mode: "sending" } : null));
@@ -152,6 +154,16 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
   }
   // told_ — what stands in the answer; opens — the session its press leads to: an answer too long for its six lines
   let told_ = null, opens = "";
+  // whom the person speaks to is seen whole: the short form when the name does not fit beside "Listening", then without "?" too.
+  // Settled once for a name: nothing changes its width during a talk
+  let fitted = { text: "", how: 0 };
+  function fit(next) {
+    const how = (n) => { put(state, n ? next.short : next.text); help.hidden = n > 1; };
+    if (fitted.text === next.text) return how(fitted.how);
+    const wide = () => state.scrollWidth > state.clientWidth;
+    how(0); fitted = { text: next.text, how: !wide() ? 0 : (how(1), !wide()) ? 1 : 2 };
+    how(fitted.how);
+  }
   function told(n) {
     const now = n ? [n.line, n.more, !!n.press, n.label].join("\n") : "";
     if (now && now === last) return;
@@ -238,7 +250,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     },
     off() {
       watch.disconnect(); for (const f of Object.values(fades)) clearTimeout(f); cancelAnimationFrame(frame); aim(null);
-      root.remove(); view = told_ = null; fades = {}; last = opens = ""; over = false; frame = loud = heard = 0; hint.hidden = true; note.inert = true; note.removeAttribute("data-on");
+      root.remove(); view = told_ = null; fades = {}; last = opens = fitted.text = ""; over = false; frame = loud = heard = 0; hint.hidden = true; note.inert = true; note.removeAttribute("data-on");
     },
   };
 }

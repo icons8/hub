@@ -6298,6 +6298,7 @@
  "web.dive.nothing": "कुछ नहीं बदला",
  "web.dive.nothing_to_send": "भेजने के लिए कुछ नहीं है",
  "web.dive.off": "बंद",
+ "web.dive.only_for": "{name} के लिए",
  "web.dive.open_doing": "{name} खोल रहा हूँ",
  "web.dive.open_done": "{name} खोला",
  "web.dive.open_not": "{name} नहीं खुला",

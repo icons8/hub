@@ -5472,6 +5472,7 @@
  "web.dive.nothing": "Nothing has changed",
  "web.dive.nothing_to_send": "There is nothing to send",
  "web.dive.off": "Off",
+ "web.dive.only_for": "For {name}",
  "web.dive.open_doing": "Opening {name}",
  "web.dive.open_done": "opened {name}",
  "web.dive.open_not": "{name} is not open",

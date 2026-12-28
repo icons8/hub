@@ -6298,6 +6298,7 @@
  "web.dive.nothing": "Hiçbir şey değişmedi",
  "web.dive.nothing_to_send": "Gönderilecek bir şey yok",
  "web.dive.off": "Kapalı",
+ "web.dive.only_for": "{name} için",
  "web.dive.open_doing": "{name} açılıyor",
  "web.dive.open_done": "{name} açıldı",
  "web.dive.open_not": "{name} açık değil",

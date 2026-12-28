@@ -6418,6 +6418,7 @@
  "web.dive.nothing": "Нічого не змінилося",
  "web.dive.nothing_to_send": "Надсилати нічого",
  "web.dive.off": "Вимкнено",
+ "web.dive.only_for": "Для {name}",
  "web.dive.open_doing": "Відкриваю {name}",
  "web.dive.open_done": "відкрив {name}",
  "web.dive.open_not": "{name} не на екрані",

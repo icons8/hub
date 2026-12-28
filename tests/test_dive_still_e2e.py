@@ -91,6 +91,24 @@ class Still(D.Dive):
                                 js("D.turn(false, 'mic_denied')"), {"sleep": 200}, {"mclick": ".dive-shut"}, {"eval": "[!!document.querySelector('.dive')]"})
                 self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[4, True, True, True, "More in billing"], [False, True], [True, True, False], [True, False, True], [False]])
 
+    def test_the_name_of_whom_the_person_speaks_to_is_seen_whole(self):
+        names = ["maps", "hub-dev-diving-suit", "neo-monorepo-maintainer"]
+        for n in names[1:]:
+            self.ev("session.requested", n, session_id="s-" + n, cwd="/home/x/" + n, channel="cli", owner=True)
+            self.ev("session.started", n, session_id="s-" + n)
+        see = "(() => { const n = document.querySelector('.dive-state'); return [n.textContent, n.scrollWidth <= n.clientWidth]; })()"
+        for theme, w, h in self.LOOKS:
+            with self.subTest(f"{theme} {w}"):
+                got = self.page(*L.Look.theme(self, theme, w, h), *self.at(), js("(D.turn(false), D = make({ steady: { hold: 0, think: 0, swap: 0 } }), D.turn(true))"), *[x for n in names for x in (js(f"location.hash = '#/s/{n}'"), {"until": f"document.querySelector('.dive-state').textContent.includes('{n}')", "ms": 4000}, {"eval": see})])
+                said = [g["eval"] for g in got if isinstance(g.get("eval"), list)]
+                self.assertEqual(said[0], ["Listening, for maps", True])
+                self.assertEqual([x[1] for x in said], [True] * 3, said)
+
+    def test_a_name_is_no_press_while_the_whole_plate_is_a_stop(self):
+        got = self.page(*self.at(), js("D.runner.start([{ id: 'open', name: 'maps', run: () => new Promise(() => {}), check: () => true }])"), {"sleep": 100}, {"eval": "[document.querySelector('.dive-state').textContent, document.querySelectorAll('.dive-state .dive-name').length]"},
+                        js("D.stop()"), js("D.runner.start([D.acts.open('billing')])"), {"until": "document.querySelector('.dive-state').textContent === 'Opened billing'", "ms": 4000}, {"eval": "[document.querySelectorAll('.dive-state .dive-name').length]"})
+        self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [["Opening maps", 0], [1]])
+
     def test_a_press_stops_what_is_being_decided(self):
         got = self.page(*self.at(), js("phrase('sort out the build')"), {"mclick": ".dive-state"}, {"eval": "[gone.length, asked.length]"},
                         # the same words said again, and their text is lost: they are no rest of the phrase before

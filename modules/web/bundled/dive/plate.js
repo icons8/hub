@@ -12,6 +12,7 @@ const THINK = 800;   // ms after the ears have told the end of the voice (0.7 s 
 export function face(t, { own, note, missed, voice, thinking, held, to = "" }) {
   const act = !!own?.act, state = (text, sign, mode) => ({ text, sign, mode, act });
   const listening = state(to ? t("web.dive.listening_for", { name: to }) : t("web.dive.listening"), "wave", "listening");
+  if (to) listening.short = t("web.dive.only_for", { name: to });   // the name is what matters: that it listens is seen by the wave
   const top = voice ? { ...listening, sign: act ? own.sign : "wave" }   // the way to stop what is being done stays
     : act ? state(own.line || own.word, own.sign, own.mode)
       : thinking ? { ...state(t("web.dive.deciding"), "dots", "thinking"), act: !!thinking.act }

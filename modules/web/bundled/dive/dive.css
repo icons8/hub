@@ -106,7 +106,7 @@ html.dive-on #main:not(:has(> .head)) > .ext-view:not(.full) { border-top-width:
 @media (max-width: 760px) {
   html.dive-on { --dive-under: 112px; }
   html.dive-on.in-app { --dive-under: 124px; }
-  html.dive-on:not(.th-clean) { --dive-free: 94px; --dive-under: 146px; }
+  html.dive-on:not(.th-clean) { --dive-free: 104px; --dive-under: 146px; }
   html.dive-on.in-app:not(.th-clean) { --dive-under: 172px; }   /* its header has a second row at times, and the plate stands under both */
   html.dive-on aside .search-row { margin-bottom: 52px; }
   html.dive-on:not(.th-clean) aside .search-row { margin-bottom: 90px; }

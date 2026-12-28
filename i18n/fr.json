@@ -6322,6 +6322,7 @@
  "web.dive.nothing": "Rien n'a changé",
  "web.dive.nothing_to_send": "Rien à envoyer",
  "web.dive.off": "Désactivé",
+ "web.dive.only_for": "Pour {name}",
  "web.dive.open_doing": "Ouverture de {name}",
  "web.dive.open_done": "{name} ouvert",
  "web.dive.open_not": "{name} n'est pas ouvert",

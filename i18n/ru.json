@@ -5566,6 +5566,7 @@
  "web.dive.nothing": "Ничего не изменилось",
  "web.dive.nothing_to_send": "Отправлять нечего",
  "web.dive.off": "Выключен",
+ "web.dive.only_for": "Для {name}",
  "web.dive.open_doing": "Открываю {name}",
  "web.dive.open_done": "открыл {name}",
  "web.dive.open_not": "{name} не на экране",
