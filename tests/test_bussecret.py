@@ -518,6 +518,8 @@ class Page(unittest.TestCase):
             with mock.patch.object(secretpin, "attempt", return_value=("ok", 0)):
                 self.assertEqual(bussecretweb.send(web, None, {"card": "q12", "pick": "give", "pin": "1234"})[0], 200)
         self.assertEqual(web.decided, [("secret.send_answered", {"card": "q12", "pick": "give"})])
+        with mock.patch.multiple(bussecretweb, spoken=None, spokenweb=None):   # an update in place: the page server holds the ones of before
+            self.assertEqual(bussecretweb.send(web, None, {"card": "q12", "pick": "no"})[0], 200)
         web.decided.clear()
         web.tail = SimpleNamespace(reader=SimpleNamespace(state={"spoken": True, "voice_word": True}))
         with mock.patch.object(secretpin, "attempt", side_effect=AssertionError("no PIN is asked for by voice")):

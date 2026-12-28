@@ -4,7 +4,7 @@
 import { post } from "/static/js/api.js";
 import { createGate } from "./gate.js";
 
-const CONTRACT = 4;    // what the page and its server say to each other (modules/web/diveweb.py): of another number they do not talk
+const CONTRACT = 3;    // what the page and its server say to each other (modules/web/diveweb.py): of another number they do not talk
 const TICK = 30;       // ms between looks at the level
 const LOST = 10_000;   // ms without the hub's server: the microphone goes off
 
@@ -90,7 +90,7 @@ export function createEars(on) {
     c.pc = new RTCPeerConnection();
     c.pc.addTrack(c.stream.getAudioTracks()[0], c.stream);   // its own voice comes back on a track of its own: never played
     c.pc.createDataChannel("oai-events");
-    const r = await post("/api/dive/start", { sdp: await offer(c.pc), v: CONTRACT, names: on.names?.() || [] });
+    const r = await post("/api/dive/start", { sdp: await offer(c.pc), v: CONTRACT, said: true, names: on.names?.() || [] });
     if (c.gone) { end(r.data?.run); return "off"; }
     if (r.error) return r.data?.why || "failed";
     c.run = r.data.run;

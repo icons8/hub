@@ -25,7 +25,7 @@ def _answer(code, out):
 def _decided(web, kind, data):
     seq, why, _ = web.decide(kind, None, data)
     if why:
-        said = spokenweb.why(web, why)
+        said = spokenweb.why(web, why) if data.get("spoken") else web.said(why)
         return _answer(409, said if isinstance(said, dict) else {"error": said})
     if seq is None:
         return _answer(202, {"ok": True, "queued": True})
@@ -33,11 +33,18 @@ def _decided(web, kind, data):
 
 
 def _by_voice(web, body, gives=True):
-    """Why an answer with the mark of the voice is not taken, or None."""
+    """Why an answer with the mark of the voice is not taken, or None. A press names nothing of core/spoken.py: this module is
+    loaded at the first of them, by a page server that may hold the spoken.py of before an update until its restart."""
+    if body.get("spoken") is None:
+        return None
     no = spokenweb.refused(web, body)
     if no:
         return _answer(no[0], no[1] if isinstance(no[1], dict) else {"error": no[1]})
     return _answer(409, spokenweb.why(web, spoken.press())) if gives and spoken.by_hand(body, "secret") else None
+
+
+def _marks(body):
+    return spoken.marks(body) if body.get("spoken") else {}
 
 
 def send(web, handler, body):
@@ -46,7 +53,7 @@ def send(web, handler, body):
     if not (isinstance(card, str) and card[:1] == "q" and card[1:].isdigit() and pick in ("give", "no")):
         return _answer(400, {"error": web.t("web.srv.no_action")})
     refused = _by_voice(web, body, pick == "give") or (secretcardweb._pin(web, body) if pick == "give" else None)
-    return refused or _decided(web, "secret.send_answered", {"card": card, "pick": pick, **spoken.marks(body),
+    return refused or _decided(web, "secret.send_answered", {"card": card, "pick": pick, **_marks(body),
                                                              **({"plain": True} if body.get("plain") is True else {})})
 
 
@@ -73,4 +80,4 @@ def give(web, handler, body):
         return _answer(409, {"error": web.t(bad[0], **bad[1])})
     return _decided(web, "bus.secret_requested", {"press": True, "contact": contact, "text": text, "item": name,
                                                   "as": name, "rev": meta["rev"],
-                                                  "parts": bussecretcli.parts_of(meta), **spoken.marks(body)})
+                                                  "parts": bussecretcli.parts_of(meta), **_marks(body)})
