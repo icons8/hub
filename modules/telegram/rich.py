@@ -9,6 +9,7 @@ import os
 import re
 import urllib.parse
 
+from modules.files import netpaths
 from modules.telegram import fmt
 
 MAX_CHARS = 32768
@@ -87,6 +88,11 @@ def kind_of(path):
     return "document", "document"
 
 
+def _share(path):
+    """[host, share] of a network path, None of any other."""
+    return path.replace("\\", "/").lower().split("/")[2:4] if netpaths.remote(path) else None
+
+
 def build(path, title=None, base=None, media=None, sender=None):
     """A report file → Rich. .html/.htm is the html field (only <body>, no <style>/<script>), the rest is markdown.
     base: the folder pictures are named from (the report's own by default; the source's when `path` is a copy);
@@ -102,8 +108,10 @@ def build(path, title=None, base=None, media=None, sender=None):
         p = local(ref, base)
         if p is None:
             return None
+        # "//host/x.png" of a copied text is a web address, not a file, unless it is on the report's own share
+        foreign = p not in media and _share(p) not in (None, _share(base))
         p = media.get(p, p)
-        if not os.path.isfile(p):
+        if foreign or not os.path.isfile(p):
             return ""
         if p not in ids:
             link, kind = kind_of(p)

@@ -34,7 +34,7 @@ from modules.scheduler.clock import read_status  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
-from modules.files.paths import inner  # noqa: E402 — a path inside its folder
+from modules.files import netpaths  # noqa: E402 — a path inside its folder
 from modules.web import apphello, modelentry, pagecache, plainget, preload, refusallog, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import diveweb, linkweb  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
 from modules.web import stream_delta, stream_lean  # noqa: E402
@@ -386,12 +386,12 @@ class Web:
             it = it if isinstance(it, dict) else {}
             key = tuple(str(it.get(k) or "") for k in ("path", "cwd", "hint"))
             if key not in seen:
-                path, cwd, hint = key
+                path, cwd, hint = netpaths.kept(key[0], lambda: files.roots(local)), *key[1:]
                 found = paths.resolve(path, cwd or None, hint or None, extra, projects) if path else None
                 hit = files.locate(found, local) if found else None
                 seen[key] = {"open": f"#/{quote(hit[0])}/{quote(hit[1])}"} if hit else \
                     ({"web": paths.web_address(path)} if not found and paths.web_address(path) else {})
-                if not hit and found and self.shown_file(found):
+                if not hit and netpaths.kept(found, lambda: files.roots(local)) and self.shown_file(found):
                     # an image the session showed (or a file it sent) outside the project folders: "Files" cannot
                     # open it over the tailnet, so link to it from the page itself, otherwise the path would turn
                     # into plain text and the thumbnail would vanish; a non-image is downloaded (/api/file)
@@ -3480,7 +3480,7 @@ class Web:
                     if self.path.startswith(pagecache.PREFIX) and not versioned:
                         return self.send(404, self.err(self.t("web.srv.err_no_file")))
                     rest = versioned[1] if versioned else self.path[len("/static/"):].split("?")[0]
-                    real = os.path.realpath(os.path.join(STATIC, inner(rest)))
+                    real = os.path.realpath(os.path.join(STATIC, netpaths.inner(rest)))
                     kind = STATIC_TYPES.get(os.path.splitext(real)[1])
                     if not kind or not real.startswith(os.path.realpath(STATIC) + os.sep) or not os.path.isfile(real):
                         return self.send(404, self.err(self.t("web.srv.err_no_file")))
@@ -3559,7 +3559,7 @@ class Web:
                 if self.path.startswith("/ext/"):  # page extension files (EXTENDING.md)
                     parts = pagecache.plugin_path(self.path).split("/", 3)
                     ext = next((e for e in web.extensions() if len(parts) == 4 and e["name"] == parts[2]), None)
-                    rel = inner(unquote(parts[3])) if ext else ""   # "my clip.mp4" comes as my%20clip.mp4
+                    rel = netpaths.inner(unquote(parts[3])) if ext else ""   # "my clip.mp4" comes as my%20clip.mp4
                     real = os.path.realpath(os.path.join(ext["dir"], rel)) if ext and "\0" not in rel else ""
                     if not real or not real.startswith(os.path.realpath(ext["dir"]) + os.sep) or not os.path.isfile(real):
                         return self.send(404, self.err(self.t("web.srv.err_no_ext_file")))
@@ -3567,7 +3567,7 @@ class Web:
                 parts = pagecache.plugin_path(self.path).split("/", 4)
                 if len(parts) == 5 and parts[1] == "mod" and parts[3] == "web":
                     # page plugin files from a core module (core/modstate.py); /mod/<name>/view/ is handled by modproxy above
-                    rel = inner(unquote(parts[4]))
+                    rel = netpaths.inner(unquote(parts[4]))
                     real = modstate.web_file(web.state_dir, parts[2], rel) if "\0" not in rel else None
                     if not real:
                         return self.send(404, self.err(self.t("web.srv.err_no_mod_file")))

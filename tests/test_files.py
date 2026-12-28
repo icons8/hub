@@ -1872,9 +1872,9 @@ class FilesTest(unittest.TestCase):
                 "#part", "javascript:void(0)", "https://example.com/?u=file:///D:/a", "docs/a.html"]
         probe = ("const on = {}; globalThis.addEventListener = (type, f) => { on[type] = f; };\n"
                  "globalThis.location = { href: 'http://127.0.0.1:9/render/proj/docs/links.html' };\n" + script +
-                 "const click = (type, h) => { let href = h; const a = { getAttribute: () => href,"
-                 " setAttribute: (_, v) => { href = v; } }; on[type]({ target: { closest: () => a } });"
-                 " return [href, a.target || '', a.rel || '']; };\n"
+                 "const click = (type, h) => { const at = { href: h }; const a = { getAttribute: (n) => at[n],"
+                 " setAttribute: (n, v) => { at[n] = v; } }; on[type]({ target: { closest: () => a } });"
+                 " return [at.href, at.target || '', at.rel || '']; };\n"
                  f"const hrefs = {json.dumps([*opened, *kept])};\n"
                  "process.stdout.write(JSON.stringify(['click', 'auxclick'].map((t) => hrefs.map((h) => click(t, h)))));")
         r = subprocess.run([testchrome.node()[0], "-"], input=probe, capture_output=True, encoding="utf-8", timeout=60)

@@ -15,8 +15,8 @@
     const a = e.target.closest && e.target.closest("a[href]");
     const h = a && a.getAttribute("href").trim();
     if (!h || /^(#|javascript:)/i.test(h)) return;
-    a.target = "_blank";
-    a.rel = "noopener";
+    a.setAttribute("target", "_blank");   // not a.target: a link of an inline svg has it read-only
+    a.setAttribute("rel", "noopener");
     const path = local(h);   // from the page's own address, not from a <base> of the report
     if (path) a.setAttribute("href", new URL("/open?path=" + encodeURIComponent(path), location.href).href);
   };

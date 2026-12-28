@@ -13,14 +13,15 @@ from urllib.parse import quote, urlencode
 
 import platforms
 from core import modstate
-from modules.files import paths
+from modules.files import netpaths, paths
 from modules.files.server import Files
 from modules.web.server import Web
 
 HOST = "host.invalid"   # a name that never resolves; nothing here may reach the disk functions with it anyway
 TAIL = rf"{HOST}\share\a.md"
 FORMS = [rf"\\{TAIL}", f"//{HOST}/share/a.md", rf"/\{TAIL}", rf"\/{TAIL}", rf"\\?\UNC\{TAIL}",
-         f"//?/UNC/{HOST}/share/a.md", rf"\\.\UNC\{TAIL}", rf"\??\UNC\{TAIL}"]
+         f"//?/UNC/{HOST}/share/a.md", rf"\\.\UNC\{TAIL}", rf"\??\UNC\{TAIL}",
+         f"/./??/UNC/{HOST}/share/a.md", f"/x/../??/UNC/{HOST}/share/a.md"]
 
 
 def far(value):
@@ -136,7 +137,13 @@ class FilesAddressTest(unittest.TestCase):
                    rf"\\?\UNC\{HOST}\share\proj\a.md"]
         for value in dropped:
             with self.subTest(value=value):
-                self.assertEqual(paths.query(urlencode({**kept, "cwd": value}), lambda: roots), kept)
+                self.assertEqual(netpaths.query(urlencode({**kept, "cwd": value}), lambda: roots), kept)
+
+    def test_a_network_root_is_told_however_it_is_written(self):
+        path = rf"\\{HOST}\share\proj\a.md"
+        for base in (rf"\\{HOST.upper()}\Share\Proj", f"//{HOST}/share/proj", rf"\\{HOST}\share\proj" + "\\", rf"\\{HOST}\share"):
+            with self.subTest(base=base):
+                self.assertTrue(netpaths.reachable(path, lambda: {"net": base}))
 
 
 @unittest.skipUnless(os.name == "nt", "a network path is Windows' own")
@@ -197,6 +204,60 @@ class PageAddressTest(unittest.TestCase):
                     del self.disk.asked[:]
                     self.get(url)
                     self.assertTrue(self.disk.asked, url)   # let through to the disk
+
+
+class TextPathTest(unittest.TestCase):
+    """A network path in a text. On every system: only the question "is it a network path" is answered as on Windows."""
+    PATH = f"//{HOST}/share/a.md"
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="netpaths-")
+        self.addCleanup(platforms.current.rmtree, self.dir)
+        Disk.patch(self, netpaths, "remote", lambda p: p.replace("/", "\\").startswith(("\\\\", "\\??\\")))
+        self.disk = Disk(self)
+
+    def test_the_page_does_not_look_up_a_network_path_of_a_text(self):
+        web = Web(self.dir)
+        self.addCleanup(web.stop.set)
+        self.assertEqual(web.resolve_paths([{"path": self.PATH, "cwd": self.dir}], True), [{}])
+        self.assertEqual(self.disk.asked, [])
+        with mock.patch.object(Files, "roots", return_value={"net": f"//{HOST}/share"}):   # added to "Files"
+            web.resolve_paths([{"path": self.PATH, "cwd": self.dir}], True)
+        self.assertTrue(self.disk.asked)
+
+    def test_telegram_does_not_look_up_a_network_path_of_a_text(self):
+        from modules.telegram import fmt
+        code = f"<code>{self.PATH}</code>"
+        self.assertEqual(fmt.link_paths(code, "http://x", self.dir, exists=os.path.exists), code)
+        words = f"see {self.PATH} first"
+        self.assertEqual(fmt.link_text(words, "http://x", self.dir, exists=os.path.exists), words)
+        self.assertEqual(self.disk.asked, [])
+
+    def test_the_library_does_not_look_up_a_network_path_of_a_text(self):
+        from types import SimpleNamespace
+        from modules.web import library
+        roots = {}
+        gate = SimpleNamespace(files=SimpleNamespace(roots=lambda local=False: roots), local=True, roots_sig="",
+                               web=SimpleNamespace(library=None), in_git=lambda p: False, ways=lambda p, copy: os.path.exists(p) and {})
+        f = {"key": self.PATH, "how": "named", "last": {"path": self.PATH}, "apps": [1]}
+        self.assertIsNone(library._disk(f, gate, None, "image"))
+        self.assertEqual(self.disk.asked, [])
+        roots["net"] = f"//{HOST}/share"   # added to "Files"
+        library._disk(f, gate, None, "image")
+        self.assertTrue(self.disk.asked)
+
+    def test_a_network_picture_of_a_report_is_not_a_file(self):
+        from modules.telegram import rich
+        report = os.path.join(self.dir, "report.md")
+        with open(report, "w", encoding="utf-8") as f:
+            f.write(f"![x](//{HOST}/share/a.png)")
+        self.assertEqual(rich.build(report).files, [])
+        self.assertEqual(self.disk.asked, [])
+
+    def test_the_page_of_a_file_that_did_not_open_names_the_path(self):
+        from modules.files import lost
+        self.assertEqual(lost.asked("path=" + quote(self.PATH, safe="")), self.PATH)
+        self.assertEqual(lost.asked(""), "")
 
 
 if __name__ == "__main__":
