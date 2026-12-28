@@ -42,6 +42,13 @@ class Reply(D.Dive):
                                 {"eval": f"[given, sent.length, {NOTE}]"}, *said("and", "ok"), {"eval": "[sees.did]"})
                 self.assertEqual(got, [[0, "stop"], [[["billing", [want], "voice", *nos]], 0, f"Answered billing: \u201c{want}\u201d|"], [[f"answered the card of billing: {want}"]]])
 
+    def test_words_typed_in_the_card_are_not_lost_with_an_answer_by_voice(self):
+        # the card closes with the answer: what stood in its own field becomes the draft of the session's message
+        typed = js("(document.querySelector('.ask-card textarea').value = 'and keep the receipt', document.querySelector('.ask-card textarea').dispatchEvent(new Event('input', { bubbles: true })))")
+        got = self.page(*self.begin(), {"until": "!!document.querySelector('.ask-card textarea')", "ms": 5000}, typed, *said("the second one", "answer billing 2"),
+                        {"until": "given.length", "ms": 8000}, {"sleep": 500}, {"eval": "[given, document.getElementById('msg').value]"})
+        self.assertEqual(got[-1]["eval"], [[["billing", ["Site"], "voice"]], "and keep the receipt"])
+
     def test_a_card_of_a_session_that_is_not_on_the_screen_is_opened_and_answered(self):
         got = self.says("for billing take the site", "answer billing 2", {"until": "given.length", "ms": 8000}, {"eval": "[given, location.hash]"}, name="maps")
         self.assertEqual(got, [[[["billing", ["Site"], "voice"]], "#/s/billing"]])

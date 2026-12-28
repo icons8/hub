@@ -22,7 +22,7 @@ import { GUARD, release as unguard } from "./controls.js";
 import { parse, told } from "./decide.js";
 import { back, hubName, opening, pressing, reader, session, spoken } from "./intents.js";
 import { createPhrases, plain } from "./phrases.js";
-import { attachReply } from "./reply.js";
+import { attachReply, typed } from "./reply.js";
 import { createRunner } from "./plan.js";
 import { createScreen, shown as onScreen } from "./screen.js";
 import { attachSend } from "./send.js";
@@ -333,8 +333,13 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (!can) { did.push(`answer ${x.card}: there is no such card`); return; }
     for (const s of at?.steps || []) s.swift = true;
     const steps = [...(at?.steps || []), ...(can.step ? [can.step] : [])];
+    const words_ = can.step ? typed(can.card) : "";   // read before the card closes with the answer
     const st = steps.length ? await ran(steps) : { mode: "done", results: [] };
     const given = !!can.step && st.mode === "done";
+    if (given && words_) {   // typed into the card and not said: they do not go with an answer by voice, and stay the person's draft
+      if (boxes.get(can.name) && fieldFree(can.name)) { S.drafts[can.name] = words_; boxes.get(can.name).refresh(); } else unsent.push({ text: words_, to: can.name, why: "", id: newClientId() });
+      did.push(`the words typed in the card were not sent with the answer: they are the person's draft for ${can.name} now`);
+    }
     did.push(given ? `answered the card of ${can.name}: ${can.step.text}` : can.step ? `the card of ${can.name} was not answered` : `the card of ${can.name} is open, the person presses the answer: ${can.why}`);
     if (a.no > closed) fact(a, can.step ? lineOf(st) : [steps.length ? lineOf(st) : "", t("web.dive.press_only")].filter(Boolean).join(". "));
   }

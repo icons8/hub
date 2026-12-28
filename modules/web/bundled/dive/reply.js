@@ -17,6 +17,12 @@ export function find(id) {
     if (p.tool === "AskUserQuestion" && [p.qid, p.id, s.name].includes(id)) return { name: s.name, rid: p.request_id, asks: p.input?.questions || [] };
   return null;
 }
+// what the person has typed in the card's own fields and not sent: an answer by voice is what they said, so these words do
+// not go with it, and they are not lost with the card either (main.js puts them into the session's message field)
+export function typed(c) {
+  const at = document.querySelector(`[data-key="${CSS.escape(`card:${c.name}:req:${c.rid}`)}"]`), f = at?.matches("form") ? at : at?.querySelector("form");
+  return c.asks.map((_, i) => (f?.elements[`other${i}`]?.value || "").trim()).filter(Boolean).join("\n");
+}
 const open = (c) => (S.snap?.sessions || []).find((s) => s.name === c.name)?.pending?.some((p) => p.request_id === c.rid);
 // true — taken, false — refused, null — not known yet: no answer, or it is still in the hub's box
 const verdict = (r) => (!r.error ? (r.data?.queued ? null : true) : r.status >= 400 && r.status < 500 ? false : null);
@@ -69,7 +75,7 @@ export function attachReply(dive) {
       const given = card.asks.map((q, i) => one(q, got.parts[i], text));
       if (given.includes(null)) return { name: card.name, why: "the card has no such option, or takes only one of them" };
       // words of their own go with the phrases they were said in: the server compares them
-      return { name: card.name, step: step(card, Object.fromEntries(card.asks.map((q, i) => [q.question, given[i]])), got.parts.some((x) => x.own) ? said : null) };
+      return { name: card.name, card, step: step(card, Object.fromEntries(card.asks.map((q, i) => [q.question, given[i]])), got.parts.some((x) => x.own) ? said : null) };
     },
   };
 }
