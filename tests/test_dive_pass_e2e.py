@@ -123,6 +123,12 @@ class Passed(D.Dive):
                 got = self.evals(self.HUB, *steps, {"until": "sent.length", "ms": 1200}, {"sleep": 2000}, SENT)
                 self.assertEqual(got, [[["hub", "Make the table shorter", "sent"]]])
 
+    def test_one_thing_stands_at_the_right_while_the_person_speaks_into_the_ring(self):
+        see = "[document.querySelector('.dive-state').textContent, ['.dive-side', '.dive-help'].filter((q) => document.querySelector(q).offsetWidth).join()]"
+        got = self.evals(self.HUB, *say("Make the table shorter"), {"until": f"{MODE} === 'sending'", "ms": 2000}, js("(D.hear.speech(true), D.hear.live('and'))"), {"sleep": 100}, {"eval": see}, js("D.stop()"), {"sleep": 200}, {"eval": see})
+        self.assertEqual(got[0], ["Listening", ".dive-side"])
+        self.assertEqual(got[1][1], ".dive-help")
+
     def test_a_message_whose_fate_is_not_known_keeps_its_words_and_its_number(self):
         got = self.evals(js("(window.ids = [], window.asks = window.fetch, window.fetch = (u, o) => { if (o?.method === 'POST' && String(u).startsWith('/api/send')) { ids.push(JSON.parse(o.body).client_id); if (ids.length === 1) return Promise.reject(new TypeError('x')); }"
                             " if (String(u).startsWith('/api/send/receipt')) return Promise.resolve(new Response('{}', { status: 500 })); return asks(u, o); })"),

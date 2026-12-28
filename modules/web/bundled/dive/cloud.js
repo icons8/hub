@@ -158,7 +158,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
   // Settled once for a name: nothing changes its width during a talk
   let fitted = { text: "", how: 0 };
   function fit(next) {
-    const how = (n) => { put(state, n ? next.short : next.text); help.hidden = n > 1; };
+    const how = (n) => { put(state, n ? next.short : next.text); help.hidden = n > 1 || !!next.side || !!next.act; };
     if (fitted.text === next.text) return how(fitted.how);
     const wide = () => state.scrollWidth > state.clientWidth;
     how(0); fitted = { text: next.text, how: !wide() ? 0 : (how(1), !wide()) ? 1 : 2 };

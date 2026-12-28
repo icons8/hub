@@ -13,7 +13,8 @@ export function face(t, { own, note, missed, voice, thinking, held, to = "" }) {
   const act = !!own?.act, state = (text, sign, mode) => ({ text, sign, mode, act });
   const listening = state(to ? t("web.dive.listening_for", { name: to }) : t("web.dive.listening"), "wave", "listening");
   if (to) listening.short = t("web.dive.only_for", { name: to });   // the name is what matters: that it listens is seen by the wave
-  const top = voice ? { ...listening, sign: act ? own.sign : "wave" }   // the way to stop what is being done stays
+  const heard = state(t("web.dive.listening"), "wave", "listening");   // beside a word on the right: no room for a name, and it has just been named
+  const top = voice ? (act ? { ...heard, sign: own.sign } : listening)   // the way to stop what is being done stays
     : act ? state(own.line || own.word, own.sign, own.mode)
       : thinking ? { ...state(t("web.dive.deciding"), "dots", "thinking"), act: !!thinking.act }
         : own && (own.mode === "stopped" ? !held : !added(own)) ? state(own.mode === "stopped" ? own.word : own.line || own.word, own.sign, own.mode) : listening;
