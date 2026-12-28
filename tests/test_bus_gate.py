@@ -213,6 +213,17 @@ class Gate(Stand, unittest.TestCase):
         self.assertIn("--owner-words", str(why))
         self.assertEqual(self.st["bus"]["out"], {})
 
+    def test_a_press_with_words_typed_beside_it_is_no_ground(self):
+        # the card's field goes with the picked option: «Send — words» changes what was to be sent, so it is no press
+        text = "The cart is ready."
+        m = self.asked(text)
+        self.card(text, marker=m)
+        self.press("r1", "Send — but say it ships on Monday", picked=0)
+        o, why = self.send(text=text)
+        self.assertIsNone(o)
+        self.assertEqual(self.code(why), "gate", why)
+        self.assertEqual(self.st["bus"]["out"], {})
+
     def test_a_press_that_names_another_option_is_no_ground(self):
         # `picked` names the second option, so «chose» holds its description: the text of the first is not his word
         text = "The cart is ready."
