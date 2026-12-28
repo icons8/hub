@@ -5,6 +5,7 @@ that begins with the hub in words; a phrase brings only what has changed; the co
 never on one; a key never leaves with any of it."""
 import tests  # noqa: F401 — ignore the machine's settings
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -12,7 +13,7 @@ import time
 import unittest
 from unittest import mock
 
-from modules.voice import decide, feeds, head_claude, talk
+from modules.voice import decide, feeds, head_claude, talk, trace
 
 # a Claude Code that answers as the real one does: pieces of text, then the result
 FAKE = """import json,sys,time
@@ -290,6 +291,42 @@ class Conversation(unittest.TestCase):
             self.assertFalse(t.ask(1, "one", {}))
 
 
+class Traced(unittest.TestCase):
+    """The owner's own trace of a talk (modules/voice/trace.py): off by default, a file of theirs alone, a week of it."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, self.dir, ignore_errors=True)
+        self.path = os.path.join(self.dir, "logs", trace.NAME)
+
+    def test_it_is_off_until_the_owner_turns_it_on(self):
+        self.assertEqual([trace.wanted(c) for c in ({}, {"voice_control": {}}, {"voice_control": {"trace": "yes"}}, {"voice_control": {"trace": True}})],
+                         [False, False, False, True])
+
+    def test_a_phrase_and_its_answer_are_kept_masked_for_the_owner_alone_and_a_week(self):
+        os.makedirs(os.path.dirname(self.path))
+        with open(self.path, "w") as f:
+            f.write(json.dumps({"ts": time.time() - 8 * 86400, "said": "old"}) + "\n" + json.dumps({"ts": time.time() - 3600, "said": "of today"}) + "\n")
+        hub = Hub()
+        models = []
+
+        def open_(prompt):
+            models.append(Backend())
+            return models[-1]
+        t = talk.Talk(open_, lambda: hub, lambda e: None, trace=trace.Trace(self.dir, "r1", "sonnet"))
+        self.addCleanup(t.end)
+        self.assertTrue(until(lambda: models and models[0].got))
+        t.ask(4, f"the key is {KEY}", {})
+        with open(self.path) as f:
+            rows = [json.loads(x) for x in f]
+        self.assertEqual([r.get("said", "")[:11] for r in rows], ["of today", "the key is "])
+        self.assertEqual((rows[1]["run"], rows[1]["model"], rows[1]["no"], rows[1]["answered"]), ("r1", "sonnet", 4, "say 1"))
+        self.assertNotIn(KEY[:30], json.dumps(rows))
+        if os.name == "posix":
+            self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
+
+
 class Reader:
     def __init__(self, state, timelines):
         self.state, self.timelines = state, timelines
@@ -391,10 +428,12 @@ class Request(unittest.TestCase):
         got = decide.lines([["see ", ["https://user:secret@example.com/path?token=abc and card q1234 of m123456", 200]]], 500)
         self.assertEqual(got, "see example.com and card q1234 of")
 
-    def test_who_decides_is_the_choice_or_the_hubs_engine(self):
-        self.assertEqual(decide.chosen({"voice_control": {"head": "luna"}}), "luna")
-        self.assertEqual(decide.chosen({"voice_control": {"head": "gpt"}}), decide.AUTO)
-        self.assertEqual(json.loads(json.dumps(decide.HEADS)), ["sonnet", "opus", "luna"])
+    def test_the_model_is_of_the_hubs_engine_and_nothing_chooses_another(self):
+        # a hidden key chose it: the voice has one switch, and the model is the best of the probes on the hub's engine
+        with mock.patch("core.codexmodel.on_codex", return_value=False):
+            self.assertEqual([decide.head({}), decide.head({"voice_control": {"head": "luna"}})], ["sonnet", "sonnet"])
+        with mock.patch("core.codexmodel.on_codex", return_value=True):
+            self.assertEqual(decide.head({"voice_control": {"head": "opus"}}), "luna")
 
 
 if __name__ == "__main__":

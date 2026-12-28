@@ -29,6 +29,17 @@ class Checked(unittest.TestCase):
         self.talk("vs" + chr(0x451))
         self.assertEqual(self.check("Vs" + chr(0x435), 1), {})
 
+    def test_a_number_is_the_same_only_with_its_marks(self):
+        for said, words in (("pay the vendor 1.5 thousand", "pay the vendor 15 thousand"), ("set it to -5", "set it to 5"), ("take 10-20", "take 1020"),
+                            ("cut it by 5%", "cut it by 5"), ("at 3:30", "at 330"), ("rooms 1 5", "rooms 15"), ("pay $5", "pay 5"), ("rooms 5, 10", "rooms 510"), ("take 10 - 20", "take 1020"),
+                            ("take .5", "take 5"), ("add - 5", "add 5"), ("pay 1,500", "pay 1.500")):
+            for a, b in ((said, words), (words, said)):
+                self.talk(a)
+                self.assertEqual(self.check(b, 1), {"text": a, "retold": b})
+        for said, words in (("done. 5 more", "done, 5 more"), ("opus-5, now", "opus 5 now"), ("set it to -5", "set it to " + chr(0x2212) + "5."), ("on the 5.", "on the 5")):
+            self.talk(said)
+            self.assertEqual(self.check(words, 1), {}, said)
+
     def test_a_part_goes_beside_the_whole_phrase(self):
         said = "Do not delete the tiles, tell billing to go on"
         self.talk(said)

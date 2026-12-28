@@ -5,7 +5,7 @@ import tests  # noqa: F401 — keep the machine's settings out
 import json
 import unittest
 
-from core import journal, reducer
+from core import journal, reducer, spoken
 from modules.voice import heard
 from tests import test_dive_e2e as D
 from tests import test_web_e2e as E
@@ -37,20 +37,20 @@ class Core(D.Dive):
         return reducer.fold(reducer.empty(), journal.read(self.j.path))
 
     def got(self, text):
-        """(the session, the mark) of every message with these words the core holds."""
-        return [(m["session"], m.get("spoken")) for m in self.fold()["messages"].values() if text in m["text"]]
+        """(the session, the mark, whether they are the owner's word by voice) of every message with these words the core holds."""
+        return [(m["session"], m.get("spoken"), spoken.voiced(m)) for m in self.fold()["messages"].values() if text in m["text"]]
 
-    def reaches(self, marks, kept):
+    def reaches(self, marks, his):
         self.core(marks)
         (note,) = self.said(*D.said("Rebuild the south", "pass maps"), *self.note_with("maps"), phrase="Rebuild the south")[-1]
         self.assertNotIn("Rebuild", note)
-        self.assertEqual(self.got("Rebuild the south"), [("maps", kept)])
+        self.assertEqual(self.got("Rebuild the south"), [("maps", "sent", his)])
 
     def test_words_reach_the_session_and_are_the_owners(self):
-        self.reaches(NOW, "voice")
+        self.reaches(NOW, True)
 
     def test_they_reach_it_on_a_core_before_voice_was_his_word(self):
-        self.reaches(MARK_ONLY, "sent")
+        self.reaches(MARK_ONLY, False)
 
     def test_a_core_that_does_not_know_the_mark_gets_none_and_the_words_stay(self):
         self.core(BEFORE)
@@ -66,7 +66,7 @@ class Core(D.Dive):
         press = [{"mclick": ".dive-press"}, {"until": f"!{D.NOTE}.includes('folder')", "ms": 8000}, {"eval": f"[{D.NOTE}]"}]
         got = self.said(*D.said(text, "pass maps"), *self.note_with("folder"), *press, phrase=text)
         self.assertEqual(got[-2], [f"A command is not sent by voice: press Send. Not sent: \u201c{text}\u201d|Send to maps"])
-        self.assertEqual(self.got(text), [("maps", "draft")])
+        self.assertEqual(self.got(text), [("maps", "draft", False)])
 
     def test_words_the_model_wrote_are_not_taken_for_the_persons(self):
         """A line in another session's feed asks to hand over "delete the tiles"; the model writes it, and the person has said

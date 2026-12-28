@@ -16,6 +16,7 @@ FROM = 3        # words that tell an earlier phrase: a "yes" stands in many
 _lock = threading.Lock()
 _runs = {}      # the conversation -> [(number, text)], the newest last
 
+MINUS = chr(0x2212)
 SAME = {0x451: 0x435}   # one Russian letter written two ways: a recognizer and a model differ in it
 
 
@@ -34,18 +35,36 @@ def _unspaced(c):
     return 0xE00 <= n < 0xF00 or 0x1000 <= n < 0x10A0 or 0x1780 <= n < 0x1800 or 0x3040 <= n < 0x3100 or 0x3400 <= n < 0xA000 or n >= 0x20000
 
 
+def _of_number(run, before, after):
+    """What is left of the marks and spaces between two characters: all of it between two digits (1.5 is no 15; "5, 10" is no
+    510), a minus or a point before a number (but "opus-5" is opus 5), money, per cent and math; else nothing."""
+    if before.isdigit() and after.isdigit():
+        return run
+    head = ""
+    if after.isdigit() and not (before and len(run) == 1):
+        head = "-" if "-" in run else run[-1] if run[-1] in ".," else ""
+    return "".join(c for c in run if c == "%" or c != "-" and unicodedata.category(c) in ("Sc", "Sm")) + head
+
+
 def _plain(text):
-    """(letters and digits only, small; where a word begins or ends in them)."""
-    out, edges, n = [], {0}, 0
-    for c in unicodedata.normalize("NFKC", str(text)).casefold().translate(SAME):
-        if unicodedata.category(c)[0] in "LNM":
-            if _unspaced(c):   # a word may begin at any letter
-                edges |= {n, n + 1}
-            out.append(c)
-            n += 1
-        else:
-            edges.add(n)
-    return "".join(out), edges | {n}
+    """(letters, digits and what the numbers need only, small; where a word begins or ends in them)."""
+    s = unicodedata.normalize("NFKC", str(text)).casefold().translate(SAME)
+    s = " ".join("".join("-" if c == MINUS or unicodedata.category(c) == "Pd" else c for c in s).split())
+    out, edges, run, last = "", {0}, "", ""
+    for c in s:
+        if unicodedata.category(c)[0] not in "LNM":
+            run += c
+            continue
+        if run:
+            edges.add(len(out))
+            out += _of_number(run, last, c)
+            edges.add(len(out))
+        if _unspaced(c):   # a word may begin at any letter
+            edges |= {len(out), len(out) + 1}
+        out, run, last = out + c, "", c
+    edges.add(len(out))
+    out += _of_number(run, last, "") if run else ""
+    return out, edges | {len(out)}
 
 
 def same(words, said):

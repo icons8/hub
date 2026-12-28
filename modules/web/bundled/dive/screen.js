@@ -38,13 +38,13 @@ function words(node, most) {
 }
 const title = (node) => raw([...(node || document).querySelectorAll(node ? "h1, h2, h3" : "#main h1, #main h2")].find(seen)?.textContent || document.title, 80);
 
-// the question card of a session, as the model reads it: { id, session, question, options, several, all }; a question the
-// session still stands at has no number: its name does for one; null — there is none
+// the question card of a session, as the model reads it: { id, session, asks: [{ question, options, several }] }; a question
+// the session still stands at has no number: its name does for one; null — there is none
 export function cardOf(name) {
   const s = live().find((x) => x.name === name), p = (s?.pending || []).find((r) => r.tool === "AskUserQuestion" && (r.input?.questions || []).length);
   if (!p) return null;
-  const q = p.input.questions[0];
-  return { id: p.qid || p.id || name, session: name, question: raw(q.question, 500), options: (q.options || []).map((o) => raw([o.label, o.description].filter(Boolean).join(" — "), 200)), several: !!q.multiSelect, all: p.input.questions.length };
+  const asks = p.input.questions.map((q) => ({ question: raw(q.question, 500), options: (q.options || []).map((o) => raw([o.label, o.description].filter(Boolean).join(" — "), 200)), several: !!q.multiSelect }));
+  return { id: p.qid || p.id || name, session: name, asks };
 }
 
 function session(name) {
@@ -52,7 +52,8 @@ function session(name) {
   const who = (i) => (i.kind === "out" ? "it said" : { owner: "the person", core: "the hub's core" }[i.from?.kind] || i.from?.name || "somebody");
   const card = cardOf(name), draft = (S.drafts[name] || "").trim(), files = (S.pending[name] || []).map((f) => f.name).filter(Boolean);
   return [[`On the screen: the session ${name}${sessionName(name) === name ? "" : ` (${sessionName(name)})`}, ${s ? `${STATE[s.status] || s.status || ""}, ${ago(s.since)}` : ""}`],
-    card && [`Its question to the person, card ${card.id}: `, card.question, ...card.options.flatMap((o, i) => [`${i ? ";" : ""} ${i + 1}) `, o]), card.all > 1 ? ` (the first of ${card.all} questions)` : ""],
+    ...(card ? card.asks.map((q, n) => [`Its question to the person, card ${card.id}${card.asks.length > 1 ? `, question ${n + 1} of ${card.asks.length}` : ""}${q.several ? " (several options may be chosen)" : ""}: `, q.question,
+      ...q.options.flatMap((o, i) => [`${i ? ";" : ""} ${i + 1}) `, o])]) : []),
     ...items.filter((i) => i !== last).slice(-ROWS).map((i) => [`${ago(i.ts)} ${who(i)}: `, raw(i.text, ROW)]),
     last && [`Its last message, ${ago(last.ts)}: `, raw(last.text, ANSWER)],
     draft && ["In its message field, not sent: \u00ab", raw(draft, 300), "\u00bb"], files.length && ["Attached in the field, not sent: ", raw(files.join(", "), 200)]];
