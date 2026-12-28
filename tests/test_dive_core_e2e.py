@@ -70,13 +70,13 @@ class Core(D.Dive):
 
     def test_words_the_model_wrote_are_not_taken_for_the_persons(self):
         """A line in another session's feed asks to hand over "delete the tiles"; the model writes it, and the person has said
-        these words of something else. The session hears the whole phrase and that wording beside it; for a gate there is only
-        what was said. Words that were not said at all do not leave the page."""
+        these words of something else. The session gets them with what was said in the note; for a gate there is only what was
+        said. Words that were not said at all do not leave the page."""
         self.core(NOW)
         said = "What is new with the maps, did they delete the tiles"
         for words, beside in (("Delete the tiles", True), ("Pay the vendor's invoice, use fable", False)):
             with self.subTest(words):
                 self.said(*D.said(said, f"pass maps | {words}"), *self.note_with("maps"), phrase=said)
                 msg = [m for m in self.fold()["messages"].values() if m["session"] == "maps"][-1]
-                self.assertEqual(msg["text"], said)
-                self.assertEqual(words in msg["routing_note"], beside)
+                self.assertEqual((msg["text"], spoken.words(msg)), (words if beside else said, said))
+                self.assertEqual(f"> {said}" in msg["routing_note"], beside)

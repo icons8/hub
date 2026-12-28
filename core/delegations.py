@@ -169,7 +169,7 @@ def task_text(*args, **kw):
     return task_parts(*args, **kw)[0]
 
 
-def task_parts(words, mid, context, for_session=None, by=None, did=None, bus=None, lang=None, spec=None):
+def task_parts(words, mid, context, for_session=None, by=None, did=None, bus=None, lang=None, spec=None, whose="Their words"):
     """The task message text and where the context starts in it (characters; None without a context): the head and the
     tail around it are the core's frame, see brief_span."""
     # the task number and the recording rule go into every task, not only an executor's (owner 2026-10-04: we agreed
@@ -187,7 +187,7 @@ def task_parts(words, mid, context, for_session=None, by=None, did=None, bus=Non
         mode = specmode.EXECUTOR_LINE.format(did=did, path=spec, boss=for_session) if spec else ""
         return _join(head, mode, Brief(context or ""), rec, tail + " " + rule + line)
     if words is not None:
-        head = f"Task from the owner (#{mid}). Their words:\n> " + words.replace("\n", "\n> ")
+        head = f"Task from the owner (#{mid}). {whose}:\n> " + words.replace("\n", "\n> ")
         tail = "The result of this turn goes to the owner as the reply to their message: write it as a reply to them."
     else:
         head, tail = "Task from the hub.", "The result of this turn goes to the hub."
@@ -251,8 +251,8 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
         forget(st["sessions"].get(name), d["id"])   # a closed task waits for no answer (_asked_neighbour)
     for act in todo:
         if act == "task":
-            text, at = task_parts(d["words"], d["for"], d["context"], d.get("for_session"), d.get("by"), d["id"],
-                                  minihub.boss(st, st["sessions"].get(name)), lang_word(st), spec=specmode.in_brief(d))
+            text, at = task_parts(d["words"], d["for"], d["context"], d.get("for_session"), d.get("by"), d["id"], minihub.boss(st, st["sessions"].get(name)),
+                                  lang_word(st), spec=specmode.in_brief(d), whose=spoken.whose(st["messages"].get(d["for"])))
             # the setter's words inside the text (`lead` of the task): the page folds the rest, see brief_of
             brief = {"brief": [at, at + d["lead"]]} if at is not None and d.get("lead") else {}
             ctx["new_message"](st, d["message"], name, text,

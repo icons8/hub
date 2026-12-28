@@ -139,9 +139,9 @@ def said(msg):
     """The author's own words of a message: its text without what the core put around them — the head of the owner's
     answer to a card (answer_body, what the page shows him as his answer), the head and the tail of words the hub passed
     on for him (said, set where the core adds them), the frame of a task around the setter's words (brief: where they
-    lie in the text, moved with a head). A message with none of them (nothing put around, or one of an earlier
-    version): its text."""
-    for key in ("said", "answer_body"):
+    lie in the text, moved with a head), the errand the page's voice control put together of the owner's phrases
+    (own_words, core/spoken.py). A message with none of them (nothing put around, or one of an earlier version): its text."""
+    for key in ("own_words", "said", "answer_body"):
         if isinstance(msg.get(key), str):
             return msg[key]
     span = brief_span(msg)
