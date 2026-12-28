@@ -109,6 +109,13 @@ class Dive(E.PageInChrome):
         self.assertEqual(got, [[0, "I didn't make that out, say it again|"], ["Not sent: “tell design to wait”|Send to design"],
                                [["the words for design were not sent: what the person said after them was not made out", "a phrase of the person was not made out and is lost: they are asked to say it again"]]])
 
+    def test_the_beginning_of_a_long_speech_whose_end_was_not_made_out_stands_under_the_plate_and_nothing_is_done_by_it(self):
+        # the whole dictation was lost with its end. Nobody knows how it ended, so the model is not asked and nothing goes: what
+        # was made out stands under the plate, and the person's press sends it
+        got = self.evals(js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed(false, 'tell design to rebuild the south'))"), {"sleep": 600},
+                         {"eval": f"[asked.length, sent.length, {NOTE}]"}, {"key": "Escape"}, {"sleep": 300}, {"eval": f"[{NOTE}]"})
+        self.assertEqual(got, [[0, 0, "I didn't make that out, say it again|"], ["Not sent: \u201ctell design to rebuild the south\u201d|Send to design"]])
+
     def test_what_the_model_answers_about_a_phrase_after_a_sound_that_was_not_made_out_does_not_leave_by_itself(self):
         got = self.evals(js("phrase('tell design to wait')"), js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), js("line('pass design', '', 1)"), {"sleep": 1500},
                          {"eval": "[sent.length]"}, *said("tell design to wait till Friday", "pass design"), {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": "[sent]"})

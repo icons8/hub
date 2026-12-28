@@ -10,11 +10,12 @@ import itertools
 import threading
 import time
 import unittest
+from unittest import mock
 
 from modules.voice import stream
 
 PIECE = 4000   # samples: a quarter of a second
-WORDS = ["", "open", "the", "last", "file", "logs", "no", "second", "tell", "maps", "to", "wait", "yes", "stop"]
+WORDS = ["", "open", "the", "last", "file", "logs", "no", "second", "tell", "maps", "to", "wait", "yes", "stop", "please", "now", "go", "do", "not", "send"]
 
 
 def sound(*said):
@@ -25,6 +26,16 @@ def sound(*said):
         quiet = 0 if w != "-" else quiet + 1
         out.append((array.array("h", [WORDS.index(w) if w != "-" else 0] * PIECE).tobytes(), quiet < 3, quiet * 250 + (0 if w == "-" else 0)))
     return out
+
+
+def drawl(*said, word=0.75, gap=0.25):
+    """The pieces of a voice that goes on with no pause the gate would notice: a word sounds for most of `word` s, and for
+    `gap` s between two words it is quiet, as speech is."""
+    a = array.array("h")
+    for w in said:
+        a.extend([WORDS.index(w)] * int((word - gap) * stream.RATE))
+        a.extend([0] * int(gap * stream.RATE))
+    return [(a[i:i + PIECE].tobytes(), True, 0) for i in range(0, len(a), PIECE)]
 
 
 def read(pcm):
@@ -42,17 +53,21 @@ def read(pcm):
 class Heard:
     """A stream fed in the test's own time, with a recognition that takes `takes` s and may be told to fail."""
 
-    def __init__(self, test, takes=0.0, fail=None, lead=None):
-        self.told, self.asked, self.fail, self.takes = [], [], fail or (lambda n: None), takes
-        self.stream = stream.Stream(self.hear, self.told.append, lead=lead)
+    def __init__(self, test, takes=0.0, fail=None, lead=None, **more):
+        self.told, self.asked, self.sizes, self.fail, self.takes = [], [], [], fail or (lambda n: None), takes
+        self.clock = more.get("clock", time.monotonic)
+        self.stream = stream.Stream(self.hear, self.told.append, lead=lead, **more)
         test.addCleanup(self.stream.end)
 
-    def hear(self, pcm, cancel):
+    def hear(self, pcm, cancel, until):
         self.asked.append(read(pcm))
+        self.sizes.append(len(pcm) / 2 / stream.RATE)   # s of sound in the request
         end = time.monotonic() + self.takes
         while time.monotonic() < end:
             if cancel.is_set():
                 raise stream.Cancelled()
+            if self.clock() >= until:   # as the hub's recognition does: not a moment over the time it is given
+                raise RuntimeError("the time is up")
             time.sleep(0.005)
         why = self.fail(len(self.asked))
         if why:
@@ -85,16 +100,37 @@ class Beyond(unittest.TestCase):
         self.assertEqual(stream.beyond("Does it write the logs for debug?", "Does it write the logs at debug? The file."), "The file.")
         # its end was made out as other words: as many words as it had are the earlier speech
         self.assertEqual(stream.beyond("who waits for me code review", "Who waits for me? Open the review. Does it write"), "Does it write")
-        # nothing of it is the same: by how much of the sound it is
-        self.assertEqual(stream.beyond("one two three", "quite another beginning and then the new", 0.5), "then the new")
+
+    def test_where_the_earlier_speech_is_not_in_the_text_to_its_end_nothing_is_cut_by_a_guess(self):
+        # the place was guessed by how much of the sound the earlier speech was: the recognition gave the new phrase alone, and
+        # "do not send" was told as "send"
+        self.assertIsNone(stream.beyond("open the last file please now go", "do not send"))
+        self.assertIsNone(stream.beyond("one two three", "quite another beginning and then the new"))
+        # its beginning is there and its end is not: the words after it may be its end made out otherwise, or the new ones
+        self.assertIsNone(stream.beyond("open the last file please now go", "open the last file do not send"))
+        self.assertEqual(stream.beyond("open the last file please now go", "Open the last file, please, now go. Do not send."), "Do not send.")
+        # the new phrase says the words of the earlier one again, and the earlier one is not in the text: they were taken for
+        # it, and "wait, do not send it to maps" was told as "to maps"
+        self.assertIsNone(stream.beyond("send it", "wait do not send it to maps"))
+        self.assertIsNone(stream.beyond("open maps", "tell maps to wait"))
+        self.assertEqual(stream.beyond("send it", "Send it. Wait, do not send it to maps."), "Wait, do not send it to maps.")
+
+    def test_a_script_written_without_spaces_is_compared_by_its_characters(self):
+        # the whole of such a text was one word: nothing of the earlier speech was found in it, and what was done was done again
+        self.assertEqual(stream.beyond("\u6253\u5f00\u5730\u56fe", "\u6253\u5f00\u5730\u56fe\u544a\u8bc9\u5b83\u91cd\u5efa\u5357\u90e8"), "\u544a\u8bc9\u5b83\u91cd\u5efa\u5357\u90e8")
+        self.assertEqual(stream.beyond("\u5730\u56f3\u3092\u958b\u3044\u3066", "\u5730\u56f3\u3092\u958b\u3044\u3066\u3002\u30ed\u30b0\u3092\u898b\u305b\u3066"), "\u30ed\u30b0\u3092\u898b\u305b\u3066")
+        self.assertEqual(stream.words("maps\u5730\u56fe v2"), ["maps", "\u5730", "\u56fe", "v2"])
 
     def test_what_the_new_speech_began_with_a_moment_ago_is_where_it_begins(self):
         # the earlier speech came out so otherwise that the place by the same words was wrong, and the beginning of a long
         # phrase was lost: "does it write the logs for debug" came as "the logs for debug"
         earlier, whole = "Do the merge. Who waits for me? Code review.", "Do a merge, and who is waiting? Open the review. Does it write the logs for debug?"
-        self.assertEqual(stream.beyond(earlier, whole, 0.7, "Does it write?"), "Does it write the logs for debug?")
-        self.assertEqual(stream.beyond("yes no", "yes no yes no maybe", 0.5, "yes no"), "yes no maybe")   # the nearest such place
-        self.assertEqual(stream.beyond("The file of logs.", "The file of logs. File.", 0.5, "File."), "File.")   # one word is no place
+        self.assertEqual(stream.beyond(earlier, whole, "Does it write?"), "Does it write the logs for debug?")
+        self.assertEqual(stream.beyond("yes no", "yes no yes no maybe", "yes no"), "yes no maybe")   # the nearest such place
+        self.assertEqual(stream.beyond("The file of logs.", "The file of logs. File.", "File."), "File.")   # one word is no place
+        # the earlier speech is not there to its end, and the new one begins in two places: not certain
+        self.assertIsNone(stream.beyond("one two three", "go now and go now again", "go now"))
+        self.assertEqual(stream.beyond("one two three", "do not send it", "do not"), "do not send it")   # in one place: there
 
 
 class Thoughts(unittest.TestCase):
@@ -148,7 +184,7 @@ class Thoughts(unittest.TestCase):
         # silence - an answer that was counting down went though the person had said "no"
         h = Heard(self)
         lossy = h.hear
-        h.stream._hear = lambda pcm, cancel: (lambda text: "open the last file" if text == "open the last file no" else text)(lossy(pcm, cancel))
+        h.stream._hear = lambda *a: (lambda text: "open the last file" if text == "open the last file no" else text)(lossy(*a))
         h.feed(sound("open", "the", "last", "file", "-", "-", "-", "-", "-", "-") + sound("no", "-", "-", "-", "-", "-"), 0.01)
         self.assertEqual(h.ends(2), [("said", "open the last file"), ("said", "no")])
         self.assertEqual(h.asked[-2:], ["open the last file no", "no"])
@@ -157,11 +193,148 @@ class Thoughts(unittest.TestCase):
         h = Heard(self, fail=lambda n: RuntimeError("the recognition failed") if n else None)
         h.feed(sound("no", "second", "-", "-", "-", "-"), 0.01)
         self.assertEqual(h.ends(1), [("missed", None)])
-        # "too many": asked again later, and the phrase is told
+        # "too many" while the voice goes on: fewer requests, and the phrase is told when it has ended
         h = Heard(self, fail=lambda n: stream.TooMany() if n == 1 else None)
-        h.feed(sound("no", "second", "-", "-", "-", "-"), 0.01)
-        self.assertEqual(h.ends(1, wait=4.0), [("said", "no second")])
-        self.assertGreaterEqual(h.stream._apart + 1, 1.0)
+        h.feed(sound("open", "the", "last", "file", "logs", "no", "second"), 0.05)
+        self.assertEqual(len(h.asked), 1)
+        h.feed(sound("-", "-", "-", "-"), 0.01)
+        self.assertEqual(h.ends(1, wait=4.0), [("said", "open the last file logs no second")])
+
+    def test_too_many_requests_when_the_voice_has_ended_is_a_sound_not_made_out_at_once_and_its_text_never_comes(self):
+        # the recognition was asked again and again and the page was told nothing: it said "not made out" by itself half a
+        # minute later, and when the limit was lifted the old text came as a phrase and was done, with what they had said again
+        limited = [True]
+        h = Heard(self, fail=lambda n: stream.TooMany() if limited[0] else None)
+        h.feed(sound("do", "not", "send", "-", "-", "-", "-"), 0.01)
+        self.assertEqual(h.ends(1, wait=1.0), [("missed", None)])
+        asked = len(h.asked)
+        limited[0] = False
+        h.feed(sound("-", "-", "-", "-", "-", "-", "-", "-"), 0.05)
+        self.assertEqual((h.ends(1), len(h.asked)), ([("missed", None)], asked))   # nothing of it later, and it is asked about no more
+        h.feed(sound("stop", "-", "-", "-", "-"), 0.01)
+        self.assertEqual(h.ends(2), [("missed", None), ("said", "stop")])
+
+    def test_the_recognition_gave_the_new_phrase_alone_and_it_is_told_whole(self):
+        # "open the last file please now go", then "do not send": the text had no earlier speech in it, its place was guessed by
+        # the share of the sound, and "send" was told - the opposite of what was said
+        h = Heard(self)
+        whole = h.hear
+        h.stream._hear = lambda *a: whole(*a).split("go ", 1)[-1]
+        h.feed(sound("open", "the", "last", "file", "please", "now", "go", *["-"] * 6) + sound("do", "not", "send", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(2), [("said", "open the last file please now go"), ("said", "do not send")])
+        self.assertEqual(h.asked[-1], "do not send")   # made out once more by itself, not cut by a guess
+
+    def test_a_short_word_after_a_long_dictation_is_not_made_out_together_with_it(self):
+        # the last thought was heard again whole, however long: every "stop" after a dictation waited as long as the dictation
+        # took, or fell by the time allowed, until the next phrase that came through
+        long = ["tell", "maps", "to", "wait", "open", "the", "last", "file"] * 4   # 8 s: longer than what is heard again
+        h = Heard(self)
+        h.feed(sound("yes", *["-"] * 6) + sound(*long, *["-"] * 6) + sound("stop", *["-"] * 6), 0.005)
+        self.assertEqual(h.ends(3), [("said", "yes"), ("said", " ".join(long)), ("said", "stop")])
+        self.assertEqual(h.asked[-1], "yes stop")   # with the short speech before it, without the dictation
+        self.assertLess(h.sizes[-1], 4.0)
+
+    def test_a_request_that_fails_with_the_earlier_speech_is_tried_once_more_by_itself(self):
+        h = Heard(self)
+        h.fail = lambda n: RuntimeError("too long a sound") if h.asked[-1] == "yes stop" else None
+        h.feed(sound("yes", *["-"] * 6) + sound("stop", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(2), [("said", "yes"), ("said", "stop")])
+        self.assertEqual(h.asked[-2:], ["yes stop", "stop"])
+
+    def test_speech_with_no_pause_is_made_out_in_parts_and_no_request_carries_all_of_it(self):
+        # a call or a film beside the microphone: the whole of the sound went anew in every request, six minutes of it in the
+        # last one. A thought longer than LONGEST keeps its text so far, and what follows is made out from there
+        # The parts end where it is quietest, between two words: cut where a word sounds, its piece was heard in both parts
+        said = ["tell", "maps", "to", "wait", "open", "the", "last", "file", "logs", "no"] * 4   # 30 s without a pause
+        with mock.patch.object(stream, "LONGEST", 5.0), mock.patch.object(stream, "SEAM", 2.0):
+            h = self.long(said)
+            self.assertEqual(h.ends(1), [("said", " ".join(said))])   # whole, every word once
+        self.assertLess(max(h.sizes), 2 * 5.0 + 1)
+        self.assertLess(len(h.asked), 60)   # a request is the further from the one before, the longer the part is: not one a piece
+
+    def long(self, said, fail=None):
+        """A speech with no pause the gate would notice, fed in the sound's own time: a request a few seconds of it apart."""
+        fed = [0]
+        h = Heard(self, clock=lambda: fed[0] * 0.25)
+        if fail:
+            h.fail = lambda n: fail(h)
+        for piece in drawl(*said) + sound(*["-"] * 6):
+            h.stream.feed(*piece)
+            fed[0] += 1
+            time.sleep(0.004)
+        return h
+
+    def test_the_end_of_a_long_speech_fails_and_what_was_made_out_of_it_is_told_with_the_word_that_it_was_not(self):
+        # the whole of a long dictation was lost with its last part, though its beginning had been made out and shown
+        said = ["tell", "maps", "to", "wait", "open", "the", "last", "file", "logs", "no"] * 2
+        with mock.patch.object(stream, "LONGEST", 5.0), mock.patch.object(stream, "SEAM", 2.0):
+            h = self.long(said, fail=lambda h: RuntimeError("the recognition failed") if h.stream._head else None)   # once a part is made out
+            self.assertEqual(h.ends(1), [("missed", " ".join(said[:5]))])   # its beginning: not done, and not lost
+
+    def test_a_speech_that_could_not_be_made_out_for_too_long_is_not_told_as_if_it_were_whole(self):
+        # after a minute and a half without luck the beginning of the sound was dropped, and what came then was told as the
+        # whole of what was said: "do not send ..." without its "do not"
+        said = ["do", "not", "send", "the", "file", "to", "maps", "now", "please", "go"] * 2
+        lifted = [False]
+        with mock.patch.object(stream, "LONGEST", 2.0), mock.patch.object(stream, "SEAM", 1.0):
+            h = Heard(self, fail=lambda n: None if lifted[0] else RuntimeError("the recognition failed"))
+            for n, piece in enumerate(drawl(*said) + sound(*["-"] * 6)):
+                lifted[0] = n > 30   # it works again when the speech is 7 s long: more than twice the longest
+                h.stream.feed(*piece)
+                time.sleep(0.01)
+            self.assertEqual(h.ends(1), [("missed", None)])
+
+    def test_both_tries_of_a_voice_that_has_ended_share_one_time_and_nothing_comes_after_it(self):
+        # the try with the earlier speech failed late, the try alone got a time of its own: the page said "not made out", and
+        # the text came after that and was done
+        h = Heard(self, takes=0.0, most=1.0)
+        h.fail = lambda n: RuntimeError("the recognition failed") if h.asked[-1] == "yes stop" else None
+        h.feed(sound("yes", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(1), [("said", "yes")])
+        h.takes = 0.7   # two of them do not fit into the time of one voice
+        h.feed(sound("stop", *["-"] * 6), 0.01)
+        self.assertEqual((h.ends(2, wait=3.0), h.asked[-2:]), ([("said", "yes"), ("missed", None)], ["yes stop", "stop"]))
+        # one end, and it is final: the try by itself was stopped when the time was up, and nothing of the thought is on its way
+        with h.stream._cond:
+            self.assertEqual((h.stream._from, h.stream._flying), (None, None))
+
+    def test_after_a_refusal_a_pause_in_the_voice_is_not_one_more_request(self):
+        # "too many requests", and every breath of the person was a new request: the limit kept itself up
+        h = Heard(self, fail=lambda n: stream.TooMany())
+        h.feed(sound(*["open", "the", "last", "file", "-", "-"] * 6, "-", "-", "-", "-"), 0.01)   # six pauses, the voice goes on
+        self.assertEqual(h.ends(1), [("missed", None)])
+        self.assertLessEqual(len(h.asked), 3)
+
+    def test_a_try_that_failed_while_the_voice_went_on_does_not_take_the_earlier_speech_from_its_end(self):
+        h = Heard(self)
+        failed = []
+        h.fail = lambda n: (failed.append(n), RuntimeError("the recognition failed"))[1] if not failed and h.asked[-1].startswith("yes open") else None
+        h.feed(sound("yes", *["-"] * 6), 0.01)
+        h.feed(sound("open", "the", "last", "file", "logs", "no", "second"), 0.06)
+        h.feed(sound(*["-"] * 6), 0.01)
+        self.assertEqual((h.ends(2), len(failed)), ([("said", "yes"), ("said", "open the last file logs no second")], 1))
+        self.assertEqual(h.asked[-1], "yes open the last file logs no second")   # its end is heard with the earlier speech
+
+    def test_the_answers_name_the_sound_they_are_of(self):
+        h = Heard(self)
+        h.feed(sound("yes", *["-"] * 6), 0.01, begun=1)
+        h.ends(1)
+        h.feed(sound("tell", "maps", "to"), 0.01, begun=2)
+        h.feed(sound("wait", *["-"] * 6), 0.01, begun=3)
+        h.ends(3)
+        self.assertEqual([(e["k"], e.get("text"), e["sound"]) for e in h.told if e["k"] != "words"], [("said", "yes", 1), ("said", "", 2), ("said", "tell maps to wait", 3)])
+
+    def test_the_stream_ends_when_nobody_is_there_to_hear_it(self):
+        # the browser fell: the talk ended by itself, and the stream kept its sound and went on asking the recognition
+        gone = [False]
+        h = Heard(self, gone=lambda: gone[0])
+        h.feed(sound("tell", "maps", "to", "wait"), 0.01)
+        gone[0] = True
+        end = time.monotonic() + 2.0
+        while time.monotonic() < end and not h.stream._closed:
+            time.sleep(0.01)
+        self.assertTrue(h.stream._closed)
+        self.assertEqual((len(h.stream._sound), h.ends(0)), (0, []))
 
     def test_the_first_words_are_heard_after_a_lead_in_the_persons_language_and_its_text_is_not_theirs(self):
         lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
@@ -169,20 +342,41 @@ class Thoughts(unittest.TestCase):
         h.feed(sound("file", "-", "-", "-", "-", "-") + sound("logs", "-", "-", "-", "-", "-"), 0.01)
         self.assertEqual(h.ends(2), [("said", "file"), ("said", "logs")])
         self.assertEqual(h.asked[0], "tell maps to wait file")
-        self.assertNotIn("wait", h.asked[-1])   # once they have spoken, their own speech is what is heard again
+        # their own speech is heard again too, and the lead stands last, right before the new words: it comes out the same
+        # each time, and the new words are told from it
+        self.assertEqual(h.asked[-1], "file tell maps to wait logs")
+
+    def test_the_new_speech_is_told_from_what_comes_out_the_same_and_a_short_word_before_it_may_come_out_anyhow(self):
+        # a single short word is made out otherwise each time, or not at all: when the earlier speech ended in one, the place of
+        # the new speech was never certain, and every short phrase was made out once more by itself - in another language
+        h = Heard(self)
+        garbled = h.hear
+        h.stream._hear = lambda *a: garbled(*a).replace("yes ", "")   # "yes" heard again is lost every time
+        h.feed(sound("logs", *["-"] * 6) + sound("open", "the", "last", "file", *["-"] * 6) + sound("yes", *["-"] * 6) + sound("stop", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(4), [("said", "logs"), ("said", "open the last file"), ("said", "yes"), ("said", "stop")])
+        # the thought of several words stands last in what is heard again, the short ones before it; and "stop" needed no
+        # second try by itself
+        self.assertEqual((h.asked[-1], h.asked.count("stop")), ("logs yes open the last file stop", 0))
+
+    def test_what_stands_before_the_last_of_the_earlier_speech_may_be_lost_and_the_place_is_still_certain(self):
+        self.assertEqual(stream.beyond("open the last file", "Yes. Open the last file. Stop.", before="logs yes"), "Stop.")   # one word of two came out
+        self.assertEqual(stream.beyond("open the last file", "Lux. Jess. Open the last file. Stop.", before="logs yes"), "Stop.")   # otherwise
+        self.assertEqual(stream.beyond("open the last file", "Open the last file. Stop.", before="yes"), "Stop.")   # not at all
+        # ... but not found further on than it can stand: there the new speech says its words again
+        self.assertIsNone(stream.beyond("send it", "wait do not send it to maps", before="yes"))
 
 
 class Lead(unittest.TestCase):
     def test_the_lead_is_the_owners_own_file_with_the_hub_and_without_it_the_first_words_are_heard_alone(self):
         import os
-        import shutil
         import tempfile
         import types
         import wave
+        import platforms
         from modules.voice import local
         from modules.web import diveweb
         state = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, state, ignore_errors=True)
+        self.addCleanup(platforms.current.rmtree, state)
         web = types.SimpleNamespace(state_dir=state)
         self.assertIsNone(diveweb._lead(web))
         os.makedirs(local.runtime(state))

@@ -10,7 +10,7 @@ from tests.fakes import cut
 
 # pieces — what the page sent: [n, bytes of the sound, speaking, begun]; told — what the ears told; tell(event) — the hub's word
 EARS = {"eval": """(async () => {
-  const sound = new AudioContext(), out = sound.createMediaStreamDestination(), tone = sound.createOscillator(), loud = sound.createGain();
+  const sound = new AudioContext({sinkId: {type: 'none'}}), out = sound.createMediaStreamDestination(), tone = sound.createOscillator(), loud = sound.createGain();
   tone.frequency.value = 300; loud.gain.value = 0; tone.connect(loud); loud.connect(out); tone.start();
   window.beep = (ms) => { loud.gain.setValueAtTime(0.5, sound.currentTime); loud.gain.setValueAtTime(0, sound.currentTime + ms / 1000); };
   navigator.mediaDevices.getUserMedia = async () => out.stream;
@@ -32,7 +32,7 @@ EARS = {"eval": """(async () => {
     return as(refuse || { status: 200, body: { ok: true } });
   };
   const ears = await import('/ext/dive/ears.js');
-  window.X = ears.createEars({ speech: (on) => told.push(on ? 'on' : 'off'), final: (text) => told.push(['final', text]), missed: () => told.push('missed'),
+  window.X = ears.createEars({ speech: (on) => told.push(on ? 'on' : 'off'), final: (text) => told.push(['final', text]), missed: (all, text) => told.push(text ? ['missed', text] : 'missed'),
     words: (e) => told.push(['words', e.text]), over: (why) => told.push(['over', why]), part() {}, line() {} });
   window.started = [await X.start()];
 })(), 1"""}
@@ -61,6 +61,14 @@ class Ears(D.Dive):
                          {"until": "told.some((x) => x[0] === 'final')", "ms": 4000}, D.js("tell({ k: 'missed' })"), D.js("tell({ k: 'said', text: '' })"),
                          {"until": "told.filter((x) => x[0] === 'final').length === 2", "ms": 4000}, {"eval": "[told.filter((x) => x !== 'on' && x !== 'off')]"})
         self.assertEqual(got, [[[["words", "open"], ["final", "open maps"], "missed", ["final", ""]]]])
+
+    def test_a_sound_the_page_gave_up_has_had_its_end_and_what_comes_of_it_later_is_dropped(self):
+        # the page waited its time and said "not made out"; the text of that sound came after it and was done as a phrase
+        got = self.hears(D.js("beep(400)"), {"until": "told.includes('off')", "ms": 6000}, D.js("X.lose()"),
+                         D.js("tell({ k: 'said', text: 'send it', sound: 1 })"), D.js("tell({ k: 'missed', sound: 1 })"),
+                         D.js("tell({ k: 'missed', sound: 2, text: 'the first part' })"), D.js("tell({ k: 'said', text: 'stop', sound: 3 })"),
+                         {"until": "told.some((x) => x[0] === 'final')", "ms": 4000}, {"eval": "[told.filter((x) => x !== 'on' && x !== 'off')]"})
+        self.assertEqual(got, [[[["missed", "the first part"], ["final", "stop"]]]])   # (the beginning of a long one comes with its "missed")
 
     def test_a_hub_that_takes_no_sound_any_more_turns_the_voice_off_with_its_reason(self):
         got = self.hears(D.js("window.refuse = { status: 409, body: { error: 'over', why: 'over' } }"), {"until": "told.some((x) => x[0] === 'over')", "ms": 5000},

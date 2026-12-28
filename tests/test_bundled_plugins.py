@@ -7,6 +7,7 @@ import json
 import os
 import re
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -134,7 +135,7 @@ class Bundled(unittest.TestCase):
         sound = lambda run, n, loud, **more: (lambda code, out: (code, json.loads(out)))(  # noqa: E731
             *self.h.req("POST", "/api/dive/sound", {"run": run, "n": n, "pcm": piece(loud), "speaking": loud, "still": 0 if loud else 250, **more}))
         said = lambda run: [e for e in json.loads(self.h.req("GET", f"/api/dive/events?run={run}&after=0")[1])["events"] if e["k"] in ("said", "missed")]  # noqa: E731
-        with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
+        with mock.patch.object(voice, "enabled", return_value=True) as dictation, mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
                 mock.patch.object(voice, "transcribe", return_value="open maps") as made:
             run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 5})[1])["run"]
             self.assertEqual([sound(run, n, True) for n in (0, 2, 1)], [(200, {"ok": True})] * 3)   # the pieces are put in their order
@@ -148,6 +149,18 @@ class Bundled(unittest.TestCase):
             self.assertEqual([e["k"] for e in said(run)], ["said", "missed"])   # it could not be made out: the page is told so
             self.assertEqual((sound("r0", 0, True)[0], sound("r0", 0, True)[1]["why"]), (409, "over"))   # a conversation that is not on the air
             self.assertEqual((sound(run, 6, True, pcm="no base64!")[0], sound(run, "six", True)[0], sound(run, -1, True)[0]), (400, 400, 400))
+            # the dictation is turned off in the middle of the talk: the voice stayed on and said "not made out" to everything.
+            # Nothing hears any more, and the talk is over with that reason
+            # piece 6 never came, and 7 says the sound has stopped: no later piece will step over the gap, so this one does
+            self.assertEqual((sound(run, 7, False, last=True)[0], diveweb._streams[run].awaited), (200, 8))
+            air, calls = diveweb._airs[run], made.call_count
+            dictation.return_value = False
+            self.assertEqual([sound(run, 8, True)[0], sound(run, 9, False)[0]], [200, 200])
+            for _ in range(150):
+                if air.over:
+                    break
+                time.sleep(0.02)
+            self.assertEqual((air.over, run in diveweb._talks, made.call_count, sound(run, 10, True)[1].get("why")), ("no_voice", False, calls, "over"))
 
     @cut.needs("listen")
     def test_the_page_tells_of_the_talk_only_where_the_owner_keeps_its_trace(self):
