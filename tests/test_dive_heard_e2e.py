@@ -46,7 +46,7 @@ class Heard(D.Dive):
                         # a chair moved while the hub works: the request goes on to its end
                         *self.start(), js("D.runner.start([D.acts.open('billing')])"), js("D.hear.speech(true)"), {"sleep": 700}, js("D.hear.speech(false)"),
                         {"until": "location.hash === '#/s/billing'", "ms": 6000})
-        self.assertEqual(lines(got), [["thinking", "Working it out|"], ["Didn't catch that, say it again|"], ["Listening|"]])
+        self.assertEqual(lines(got), [["thinking", "Deciding|"], ["Didn't catch that, say it again|"], ["Listening|"]])
         self.assertTrue(got[-1]["until"])
 
     def test_words_that_never_come_offer_to_connect_anew(self):
