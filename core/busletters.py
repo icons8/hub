@@ -34,7 +34,9 @@ class _Tables:
         for times in self.heard.values():
             times.sort()
         # letters the core tied to no request: with the words of some in them (busstate._words_of), or quite reworded
-        self.parts = {k: o for k, o in self.out.items() if o.get("words_of")}
+        # (one whose receipt alone was lost went)
+        self.parts = {k: {**o, "status": "delivered"} if self.of_out(o) == "sent" else o
+                      for k, o in self.out.items() if o.get("words_of")}
         self.loose = self.reworded()
 
     def went(self, contact, wrote, at):
@@ -67,7 +69,9 @@ class _Tables:
         if req.get("outcome") == "sent":
             return None
         mine = [o for o in self.parts.values() if mid in o["words_of"]]
-        return self.by_words(mid, req, mine) if mine else self.untied(mid, req)
+        if mine and bustext.went(self.parts, mid):
+            return self.went(req["contact"], req["ts"], max(o.get("signed") or 0 for o in mine))
+        return self.untied(mid, req, mine)
 
     def reworded(self):
         """{contact: when the latest letter in the liaison's own words, tied to nobody's, was written}, of those that went."""
@@ -77,24 +81,33 @@ class _Tables:
                 loose[o["contact"]] = max(o["ts"], loose.get(o["contact"], 0))
         return loose
 
-    def by_words(self, mid, req, mine):
-        """A request the core tied to no letter, by the letters that hold its words (mine)."""
-        if bustext.went(self.parts, mid):
-            return self.went(req["contact"], req["ts"], max(o.get("signed") or 0 for o in mine))
-        return self.letter(max(mine, key=lambda o: o["ts"]), req["contact"], req["ts"])   # the latest try
+    @staticmethod
+    def tried(states):
+        """Some of a request's words are in letters of these states, the latest last; most of them did not go."""
+        if states[-1] != "sent":
+            return states[-1]
+        return "lost" if "lost" in states else "unsent"
 
-    def untied(self, mid, req):
-        """A request whose words are in no letter. None — nothing is claimed, the page shows it as before: a letter in the
-        liaison's own words went to that hub since."""
+    def untied(self, mid, req, mine):
+        """A request whose words did not go, as far as the letters tell; mine — those with some of its words. None —
+        nothing is claimed, the page shows it as before: a letter in the liaison's own words went to that hub since."""
         declined = req.get("outcome") == "declined"
-        if declined and req.get("why") != "bus_off" or self.messages.get(mid, {}).get("state") == "failed":
-            return {"state": "failed"}   # by the liaison, or the owner took it out of the queue
-        if any(q["qid"] in self.cards for q in req.get("questions") or ()):
+        if declined and req.get("why") != "bus_off" or not declined and self.dropped(mid, req):
+            return {"state": "failed"}
+        if not declined and any(q["qid"] in self.cards for q in req.get("questions") or ()):
             return {"state": "unsent"}
+        if mine:
+            state = self.tried([self.of_out(o) for o in sorted(mine, key=lambda o: o["ts"])])
+            return {"state": "failed" if declined and state == "unsent" else state}
         if self.loose.get(req["contact"], 0) > req["ts"]:
             return None
-        # the bus was turned off, or nobody took it up for so long that the core has dropped the message
-        return {"state": "failed" if declined or mid not in self.messages else "unsent"}
+        return {"state": "failed" if declined else "unsent"}   # declined: the bus was turned off
+
+    def dropped(self, mid, req):
+        """The owner took an open request out of the queue. A day later the core drops the message; one the liaison had
+        taken up is dropped too, but bears the mark of the 30 minutes or a question."""
+        m = self.messages.get(mid)
+        return m.get("state") == "failed" if m else not (req.get("stale") or req.get("questions"))
 
 
 def view(st):
@@ -107,13 +120,14 @@ def view(st):
 
 def _mark(st):
     """What a letter's state changes with, cheap to take: the fold edits the bus's tables in place and counts no edits. The
-    fate of every outgoing message, the letter of every request; of the open ones also their card and their message."""
+    fate of every outgoing message, the letter of every request; of the open ones also what `untied` and `dropped` read."""
     bus = st.get("bus") or {}
     inbox, out, requests = (bus.get(k) or {} for k in ("inbox", "out", "requests"))
     messages, cards = st.get("messages") or {}, _cards(st)
     return ([(len(t), next(reversed(t), None)) for t in (inbox, out, requests)], [o.get("status") for o in out.values()],
             [(r.get("outcome"), r.get("out")) for r in requests.values()],
-            [(m, (messages.get(m) or {}).get("state"), any(q["qid"] in cards for q in r.get("questions") or ()))
+            [(m, (messages.get(m) or {}).get("state"), any(q["qid"] in cards for q in r.get("questions") or ()),
+              bool(r.get("stale") or r.get("questions")))
              for m, r in requests.items() if r.get("outcome") is None])
 
 

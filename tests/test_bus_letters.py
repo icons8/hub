@@ -137,6 +137,39 @@ class Fate(Stand, unittest.TestCase):
         self.sends(WORDS, to=CONTACT, fate="remote")
         self.assertEqual(self.of(m), {"state": "lost"})
 
+    def test_a_part_of_the_words_is_not_the_letter(self):
+        long = "The new tiles are ready and wait for your people. Please check the north part. The rest comes on Monday."
+        m, other = self.request(long, to=CONTACT), self.request("Is the route service up?", "api", to=CONTACT)
+        self.turn(self.approved(m, other))
+        self.sends("Please check the north part.", to=CONTACT)
+        self.assertIn(m, next(reversed(self.st["bus"]["out"].values()))["words_of"])
+        self.assertEqual(self.of(m), {"state": "unsent"})
+        self.sends(long, to=CONTACT, fate="remote")
+        self.sends("Please check the north part.", to=CONTACT)
+        self.assertEqual(self.of(m), {"state": "lost"})            # the main part was refused, a sentence went
+        req = self.st["bus"]["requests"][m]
+        req["questions"] = [{"qid": "q9", "labels": []}]
+        with mock.patch.object(busletters, "_cards", return_value={"q9"}):
+            self.assertEqual(self.of(m), {"state": "unsent"})      # it stands on his card again
+        self.ok("bus.decline_requested", inbox=m, why="the owner said no", **base.L)
+        self.assertEqual(self.of(m), {"state": "failed"})
+
+    def test_a_card_answered_a_day_later(self):
+        m = self.ask()
+        self.turn(m)
+        self.st["bus"]["requests"][m]["questions"] = [{"qid": "q9", "labels": []}]
+        del self.st["messages"][m]                                       # the core drops a delivered message in a day
+        self.assertEqual(self.of(m), {"state": "unsent"})
+
+    def test_the_bus_turned_off_under_an_open_card(self):
+        m = self.ask()
+        self.st["bus"]["requests"][m]["questions"] = [{"qid": "q9", "labels": []}]
+        with mock.patch.object(busletters, "_cards", return_value={"q9"}):
+            self.assertEqual(self.of(m), {"state": "unsent"})
+            busstate._off(self.st, {"seq": self.seq + 1, "ts": 1001 + self.seq}, [])
+            self.assertEqual(self.of(m), {"state": "failed"})
+        self.assertEqual(self.of(m), {"state": "failed"})
+
     def test_an_expired_letter_that_was_answered(self):
         m = self.ask()
         self.turn(m)
