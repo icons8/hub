@@ -89,7 +89,7 @@ class Bundled(unittest.TestCase):
         from modules.voice import transcribe as voice
         self.h.seed()
         row = lambda: next(p for p in self.snap()["plugins"] if p["name"] == "dive")  # noqa: E731
-        start = lambda **kw: self.h.req("POST", "/api/dive/start", {"v": 4, **kw})  # noqa: E731
+        start = lambda **kw: self.h.req("POST", "/api/dive/start", {"v": 5, **kw})  # noqa: E731
         with mock.patch.object(talk, "Talk") as decides, mock.patch.object(voice, "enabled", return_value=True):
             def off():
                 self.assertTrue(row()["disabled"])
@@ -107,9 +107,9 @@ class Bundled(unittest.TestCase):
             self.assertFalse(row()["disabled"])
             self.assertIn("dive", [e["name"] for e in self.snap()["extensions"]])
             self.assertEqual(self.h.req("GET", "/ext/dive/main.js")[0], 200)
-            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 4, "head": "sonnet"})
+            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 5, "head": "sonnet"})
             self.assertEqual((start()[0], decides.call_count), (200, 1))
-            self.assertEqual((start(v=3)[0], decides.call_count), (409, 1))   # a page of the release before: it says another thing
+            self.assertEqual((start(v=4)[0], decides.call_count), (409, 1))   # a page of the release before: it says another thing
             with mock.patch.object(spokenweb, "features", return_value=[spoken.FEATURE, spoken.FULL]):   # there his words by voice are his
                 self.assertEqual((start()[0], start(said=True)[0], decides.call_count), (409, 200, 2))
             decides.reset_mock()
@@ -127,23 +127,27 @@ class Bundled(unittest.TestCase):
         self.addCleanup(diveweb._quiet)
         with mock.patch.object(voice, "enabled", return_value=False), mock.patch.object(talk, "Talk") as decides:
             self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": False, "why": "no_voice"})
-            code, out = self.h.req("POST", "/api/dive/start", {"v": 4})
+            code, out = self.h.req("POST", "/api/dive/start", {"v": 5})
             self.assertEqual((code, json.loads(out)["why"], decides.call_count), (409, "no_voice", 0))
-        sound = base64.b64encode(b"RIFF" + bytes(60)).decode()
-        heard = lambda run, wav=sound: (lambda code, out: (code, json.loads(out)))(*self.h.req("POST", "/api/dive/heard", {"run": run, "wav": wav}))  # noqa: E731
-        with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk"), \
+        # the sound comes all the time, a piece at a time; what is said comes back as events, by the recognition the dictation has
+        piece = lambda loud: base64.b64encode((b"\x00\x20" if loud else bytes(2)) * 4000).decode()  # noqa: E731
+        sound = lambda run, n, loud, **more: (lambda code, out: (code, json.loads(out)))(  # noqa: E731
+            *self.h.req("POST", "/api/dive/sound", {"run": run, "n": n, "pcm": piece(loud), "speaking": loud, "still": 0 if loud else 250, **more}))
+        said = lambda run: [e for e in json.loads(self.h.req("GET", f"/api/dive/events?run={run}&after=0")[1])["events"] if e["k"] in ("said", "missed")]  # noqa: E731
+        with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
                 mock.patch.object(voice, "transcribe", return_value="open maps") as made:
-            run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 4})[1])["run"]
-            self.assertEqual(heard(run), (200, {"text": "open maps"}))
+            run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 5})[1])["run"]
+            self.assertEqual([sound(run, n, True) for n in (0, 2, 1)], [(200, {"ok": True})] * 3)   # the pieces are put in their order
+            self.assertEqual(sound(run, 3, False), (200, {"ok": True}))
+            self.assertEqual([(e["k"], e["text"]) for e in said(run)], [("said", "open maps")])
             raw, cfg = made.call_args.args
-            self.assertEqual((raw, made.call_args.kwargs["suffix"], made.call_args.kwargs["state"]), (b"RIFF" + bytes(60), ".wav", self.h.web.state_dir))
+            self.assertEqual((raw[:4], len(raw) > 3 * 8000, made.call_args.kwargs["suffix"], made.call_args.kwargs["state"]), (b"RIFF", True, ".wav", self.h.web.state_dir))
             self.assertEqual(cfg, self.h.web.config())   # the recognition is the one the dictation has: nothing of its own is chosen
-            made.side_effect = voice.Empty("empty transcription")
-            self.assertEqual(heard(run), (200, {"text": ""}))   # a sound with no words in it
             made.side_effect = voice.VoiceError("recognition rc=1")
-            self.assertEqual((heard(run)[0], heard(run)[1]["why"]), (409, "failed"))
-            self.assertEqual((heard("r0")[0], heard("r0")[1]["why"]), (409, "over"))   # a conversation that is not on the air
-            self.assertEqual((heard(run, "no base64!")[0], heard(run, "")[0], made.call_count), (400, 400, 4))
+            self.assertEqual([sound(run, 4, True)[0], sound(run, 5, False)[0]], [200, 200])
+            self.assertEqual([e["k"] for e in said(run)], ["said", "missed"])   # it could not be made out: the page is told so
+            self.assertEqual((sound("r0", 0, True)[0], sound("r0", 0, True)[1]["why"]), (409, "over"))   # a conversation that is not on the air
+            self.assertEqual((sound(run, 6, True, pcm="no base64!")[0], sound(run, "six", True)[0], sound(run, -1, True)[0]), (400, 400, 400))
 
     @cut.needs("listen")
     def test_the_page_tells_of_the_talk_only_where_the_owner_keeps_its_trace(self):
@@ -154,7 +158,7 @@ class Bundled(unittest.TestCase):
         self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})
         self.addCleanup(diveweb._quiet)
         kept = os.path.join(self.h.web.state_dir, "logs", trace.NAME)
-        start = lambda: json.loads(self.h.req("POST", "/api/dive/start", {"v": 4})[1])  # noqa: E731
+        start = lambda: json.loads(self.h.req("POST", "/api/dive/start", {"v": 5})[1])  # noqa: E731
         tell = lambda run, **row: json.loads(self.h.req("POST", "/api/dive/trace", {"run": run, **row})[1])  # noqa: E731
         with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk"):
             off = start()

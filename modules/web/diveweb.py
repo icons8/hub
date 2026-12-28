@@ -250,17 +250,12 @@ def _told(run, event):
 
 def _sound(run, body):
     """The next piece of the microphone's sound, in the order of the numbers the page gives them."""
-    flow, pcm, n = _streams.get(run), body.get("pcm"), body.get("n")
+    flow, n = _streams.get(run), body.get("n")
     if not flow or run not in _talks:
         return 409, {"error": "over", "why": "over"}
-    if not isinstance(pcm, str) or len(pcm) > PCM_MAX or not isinstance(n, int) or isinstance(n, bool) or n < 0:
+    piece = _piece(body)
+    if piece is None or _count(n) != n or isinstance(n, bool):
         return 400, {"error": "pcm"}
-    try:
-        raw = base64.b64decode(pcm, validate=True)
-    except (binascii.Error, ValueError):
-        return 400, {"error": "pcm"}
-    count = lambda v: v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0  # noqa: E731
-    piece = (raw[:len(raw) // 2 * 2], body.get("speaking") is True, count(body.get("still")), count(body.get("begun")))
     _talks[run].touch()
     with flow.order:
         flow.late[n] = piece
@@ -272,6 +267,24 @@ def _sound(run, body):
         for old in [k for k in flow.late if k < flow.awaited]:
             del flow.late[old]
     return 200, {"ok": True}
+
+
+def _count(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
+
+
+def _piece(body):
+    """-> (the sound, a voice sounds, ms since its last loud moment, the sounds the page has found so far), or None - no sound
+    in it."""
+    pcm = body.get("pcm")
+    if not isinstance(pcm, str) or len(pcm) > PCM_MAX:
+        return None
+    try:
+        raw = base64.b64decode(pcm, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    # (a page that does not count its sounds: a sound is each time the voice begins)
+    return raw[:len(raw) // 2 * 2], body.get("speaking") is True, _count(body.get("still")), _count(body["begun"]) if "begun" in body else None
 
 
 def _ask(run, body):
