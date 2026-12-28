@@ -72,8 +72,11 @@ def kept(value):
     return [e for e in value or [] if isinstance(e, dict) and {"alert", "v", "token", "born"} <= set(e)]
 
 
-def again(kept, alerts, tokens, now):
-    """the queue of what `left` kept: the reasons still open with the same text, for phones still paired, no older than a day"""
+def again(kept, alerts, tokens, now, last=0.0):
+    """the queue of what `left` kept: the reasons still open with the same text, for phones still paired, no older than a day;
+    none when pushes were off meanwhile (`last`, the time of the last pass, is None)"""
+    if last is None:
+        return []
     return [{**{k: v for k, v in e.items() if k not in ("alert", "v")}, "at": now, "kind": "alert", "attempt": 0,
              "alert": alerts[e["alert"]]}
             for e in kept if e["token"] in tokens and now - e["born"] < EXPIRE and (alerts.get(e["alert"]) or {}).get("v") == e["v"]]

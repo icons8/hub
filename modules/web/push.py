@@ -347,7 +347,7 @@ class Push:
             first, last = not self.primed, self.data.get("last")
             self.primed = True
             if first:   # after a restart: only remember the old ones; on the first enable (no last) — everything
-                self.queue += again(self.data["left"], alerts, tokens, now) if last is not None else []
+                self.queue += again(self.data["left"], alerts, tokens, now, last)
                 keep = [a for a in fresh if last is not None and a["since"] > last and now - a["since"] <= FRESH]
                 for a in fresh:
                     if a not in keep:
