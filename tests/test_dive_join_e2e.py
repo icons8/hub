@@ -77,7 +77,7 @@ class Joined(D.Dive):
         self.assertEqual(got, [["listening", "Listening|"], [], ["Open the card for Billing."], [], ["Open the card for."], ["Open the card for maps"]])
 
     def test_a_scroll_does_not_hurry_a_phrase_broken_off(self):
-        got = self.said(on("Open the card for"), off(1900), text("Open the card for."), {"sleep": 200}, js("dispatchEvent(new WheelEvent('wheel', { bubbles: true }))"), {"sleep": 200}, TOP, on("billing"), off(), text("Billing."), {"sleep": 200})
+        got = self.said(on("Open the card for"), off(1900), text("Open the card for."), {"sleep": 200}, js("document.querySelector('#main').dispatchEvent(new WheelEvent('wheel', { bubbles: true }))"), {"sleep": 200}, TOP, on("billing"), off(), text("Billing."), {"sleep": 200})
         self.assertEqual(got, [["listening", "Listening|"], ["Open the card for Billing."]])
 
     def test_a_question_may_end_with_such_a_word(self):

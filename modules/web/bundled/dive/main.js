@@ -909,7 +909,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       if (MODIFIERS.has(e.key) || e.key === "Escape") return;
       typed = Date.now();
     }
-    hands = Date.now(); unguard();
+    hands = Date.now();
+    if (["pointerdown", "keydown"].includes(e.type)) unguard();   // a scroll starts nothing: what a press by voice still writes stays under the guard
     // the page is theirs: what is being done on it ends. A question goes on being answered, whatever they press or scroll
     if (runner.busy() || [...asked.values()].some((a) => a.acted || a.led)) stop();
   }
@@ -979,7 +980,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     clearTimeout(leaving);
     if (!on) {
       runner.stop(); runner.rest(); plate.clear(); clearTimeout(idle); clearTimeout(silent);
-      forget(); const left = code ? passing.leave() : []; passing.clear(); spokenAt = memo = null; held = null; before = []; question = null; note = null; heard = ""; talking = false; doubt = ""; begun = []; draft = null; closed = no; seenIt(); hushed(); stood = null; apart(); clearTimeout(cold);
+      forget(); const left = code ? passing.leave() : passing.clear() || []; spokenAt = memo = null; held = null; before = []; question = null; note = null; heard = ""; talking = false; doubt = ""; begun = []; draft = null; closed = no; seenIt(); hushed(); stood = null; apart(); clearTimeout(cold);
       book.turned(false, code || "asked");
       mic.stop();
       for (const p of attached) p.off?.();
@@ -994,7 +995,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     if (mine !== round) return;   // turned off meanwhile, or off and on again
     if (bad) return turn(false, bad === "off" ? "" : bad);
     book.turned(true);
-    awake(); seen(); draw();
+    awake(); seen(); draw(); passing.again();
   }
 
   const dive = { t, hub, acts, tell, redraw: draw, beginnings: () => starts, heardUntil: () => mic.until?.() ?? performance.now(), fieldFree, runner, cloud, say, ask, run, stop, undo, turn, pick, seen, named, words, context, get on() { return on; }, get draft() { return draft; },

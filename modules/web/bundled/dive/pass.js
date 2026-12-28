@@ -129,17 +129,31 @@ export function createPass(dive) {
     a.off = true;
     dive.over(a, "lost");
     const name = a.asked;
+    if (!dive.on) return void (put(name, a.text) || leftover(a.text, name, why));   // the voice has gone off meanwhile
     if (S.cur?.name !== name || !dive.fieldFree(name)) return show(a, why);
     dive.acts.write(name, a.text).run();
     kept = { name, text: a.text };
     dive.kept(kept, why);
   }
+  // words said by voice go into a field that is free, or after others said by voice; never after what the person has typed
+  function put(name, text) {
+    const has = S.drafts[name], voiced = has && S.dictated[name] === has && !(S.pending[name] || []).length;
+    if (!voiced && !dive.fieldFree(name)) return false;
+    S.drafts[name] = S.dictated[name] = voiced ? `${has} ${text}` : text;
+    boxes.get(name)?.refresh();
+    return true;
+  }
+  const leftover = (text, to, why, id = "") => { lost.push({ text, to, id, why, at: Date.now(), left: !dive.on }); };   // left — the voice was off: to be offered when it is on
   // one press passes on all that is there: the words of the second one do not take the place of the first
   function show(a, why, id = "") {
-    lost = [...lost.filter((x) => Date.now() - x.at < KEPT && x.why === why && x.to === a.asked), { text: a.text, to: a.asked, id, why, at: Date.now() }];
-    const all = lost;
+    lost = lost.filter((x) => Date.now() - x.at < KEPT && x.why === why && x.to === a.asked);
+    leftover(a.text, a.asked, why, id);
+    if (dive.on) offer(lost);
+  }
+  function offer(all) {
+    const [{ why, to }] = all, one = all.every((x) => x.to === to);
     dive.say({ line: `${why}: ${all.map((x) => `\u00ab${x.text}\u00bb`).join(" ")}`, stay: true, long: true,
-      press() { lost = []; for (const x of all) dive.passTo(x.text, x.to, x.id); }, label: t(a.asked === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: a.asked }) });
+      press() { lost = []; for (const x of all) dive.passTo(x.text, x.to, x.id); }, label: one ? t(to === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: to }) : t("web.dive.do_it") });
   }
   // the text of words that were put into a field has come after all, and they went: the field is empty again
   function empty() {
@@ -147,6 +161,7 @@ export function createPass(dive) {
     kept = null;
   }
 
+  const hush = () => { clearTimeout(fade); last = null; };
   const words = (a, end) => { const s = t(`web.dive.${a.to === hubName() ? "pass_hub" : "pass"}_${end}`, { name: NAME + a.to + NAME }); return s.charAt(0).toLocaleUpperCase() + s.slice(1); };
   return {
     begin,
@@ -179,13 +194,14 @@ export function createPass(dive) {
     leave() {
       const by = new Map();
       for (const a of waiting()) { by.set(a.asked, [...(by.get(a.asked) || []), a.text]); a.off = true; dive.over(a, "lost"); }
-      return [...by].map(([name, all]) => [name, all.join(" ")]).filter(([name, text]) => {
-        if (!dive.fieldFree(name)) return true;
-        S.drafts[name] = S.dictated[name] = text; boxes.get(name)?.refresh();
-        return false;
-      }).map(([, text]) => text);
+      hush();
+      lost = lost.filter((x) => x.left);
+      for (const [name, all] of by) if (!put(name, all.join(" "))) leftover(all.join(" "), name, t("web.dive.half_heard"));
+      return lost.map((x) => x.text);
     },
-    clear() { for (const a of waiting()) a.off = true; clearTimeout(fade); last = null; },
+    // the voice is on again: the words that had no place in a field are offered once more
+    again() { const all = lost.filter((x) => x.left); for (const x of all) x.left = false; if (all.length) offer(all); },
+    clear() { for (const a of waiting()) a.off = true; hush(); lost = []; },
     // for the plate, as words.js said() tells of the steps
     view() {
       const a = first(), as = (v) => ({ word: t("web.dive.answer"), sign: "wave", more: "", ...v });

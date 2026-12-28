@@ -152,10 +152,16 @@ class Passed(D.Dive):
         value = {"eval": "[document.getElementById('msg').value, sent.length]"}
         self.assertEqual(self.evals(*two, js("D.turn(false, 'failed')"), {"sleep": 200}, value), [["Make the table shorter Check the refunds for November", 0]])
         # the field has words of the person's own: these are on the plate; another session is open by then
-        got = self.evals(js("D.acts.write('billing', 'my own words').run()"), *say("Make the table shorter", ""), js("D.turn(false, 'failed')"), {"sleep": 200}, value, {"eval": f"[({LINE}).includes('\u00abMake the table shorter\u00bb')]"})
-        self.assertEqual(got, [["my own words", 0], [True]])
+        got = self.evals(js("D.acts.write('billing', 'my own words').run()"), *say("Make the table shorter", ""), js("D.turn(false, 'failed')"), {"sleep": 200}, value, {"eval": f"[({LINE}).includes('\u00abMake the table shorter\u00bb')]"},
+                         # and offered once more when the voice is on again
+                         js("D.turn(true)"), {"sleep": 400}, {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 4000}, SENT)
+        self.assertEqual(got, [["my own words", 0], [True], [["billing", "Make the table shorter", "sent"]]])
         got = self.evals(*say("Make the table shorter", ""), js("location.hash = '#/s/maps'"), {"sleep": 700}, js("D.turn(false, 'failed')"), js("location.hash = '#/s/billing'"), {"sleep": 900}, value)
         self.assertEqual(got, [["Make the table shorter", 0]])
+        # the first one is with the hub already and is refused after the second one has taken the field
+        got = self.evals(js("(answers = (b) => ({ ok: false, receipt: 'refused', error: 'billing is gone', client_id: b.client_id }), window.asks = window.fetch, window.fetch = async (u, o) => { if (o?.method === 'POST' && String(u).startsWith('/api/send')) await new Promise((r) => setTimeout(r, 3500)); return asks(u, o); })"),
+                         *say("Make the table shorter", after=300), {"until": f"document.querySelector('.dive-side').hidden && {MODE} === 'sending'", "ms": 5000}, *say("Check the refunds for November", ""), {"sleep": 700}, js("D.turn(false, 'failed')"), {"until": "sent.length", "ms": 6000}, {"sleep": 300}, value)
+        self.assertEqual(got, [["Check the refunds for November Make the table shorter", 1]])
         # the person's own cross says that they are not wanted
         self.assertEqual(self.evals(*say("Make the table shorter", ""), js("D.turn(false)"), {"sleep": 200}, value), [["", 0]])
 
