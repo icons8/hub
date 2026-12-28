@@ -116,7 +116,7 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
     static func refresh(_ route: String) {
         guard let ch = Vault.channel(route) else { return }
         DispatchQueue.global(qos: .utility).async {
-            guard let r = try? HubViewPlugin.client(ch).request("GET", "/api/app/hello"), r.0 == 200,
+            guard let r = try? HubViewPlugin.client(ch).hello(), r.0 == 200,
                   let n = Hello.waits(r.1) else { return }
             badge(route, open: n)
         }

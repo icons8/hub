@@ -646,6 +646,12 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
             c.addUserScript(WKUserScript(source: "setInterval(() => fetch('/api/setup?full=0&often=1').catch(() => 0), 100);",
                                          injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
+        // e2e: a change asked of the hub every two seconds, each with a number of its own
+        if ProcessInfo.processInfo.environment["HUB_E2E_POST_ONCE"] == "1" {
+            c.addUserScript(WKUserScript(source: "let n = Date.now(); setInterval(() => fetch('/api/none?once=' + n++, "
+                                         + "{method: 'POST', headers: {'X-Hub': '1'}, body: '{}'}).catch(() => 0), 2000);",
+                                         injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         #endif
     }
 
@@ -765,6 +771,14 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         loading.ready()
         restore.afresh()
         refreshEdge()
+    }
+
+    /// The document broke off on the way (LoopbackProxy.cut): it is loaded anew, whole; broken off again before a page came, the
+    /// window says the hub is out of reach. `asked` — when it was asked for: one of a load "Try again" replaced is no news.
+    func cut(files: Bool, asked: TimeInterval) {
+        if files { filesWeb?.reload(); return }
+        guard asked >= loadBegan, loading.stage != .failed else { return }
+        if !restore.cut() { loading.failed("unreachable") }
     }
 
     private func load(_ s: String) {

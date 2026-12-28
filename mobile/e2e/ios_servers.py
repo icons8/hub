@@ -1,0 +1,98 @@
+"""The steps of the iPhone e2e (ios_sim.py) with a hub on two hub-connect servers (hub spec d4690251 §2, ServersE2E.swift):
+what the UI tests cannot do themselves — a push to the app in the background, the hub's password, the words counted."""
+import json
+import os
+import threading
+import time
+
+ALSO = "e1.example.test"
+MARKS = [f"{w}-{s}" for w in ("down", "hang", "mute", "stall", "lose") for s in ("s1", "e1", "e1-f", "e1-w")]
+OPENS = ("test60GoesOverWithTheWindowAlive", "test61BackFromTheBackground", "test62TheChosenOneIsDown",
+         "test63TheChosenOneIsSilentInTls", "test64TheChosenOneAnswersNothing", "test65TheChosenOneStallsInTheMiddle",
+         "test66TheFirstOneIsDown", "test67OnlyFilesIsRefused", "test68AChangeGoesOnce", "test69WordsThroughBothServers")
+
+
+def clear(run, *more):
+    for n in [*MARKS, *more]:
+        if os.path.exists(os.path.join(run.tmp, n)):
+            os.remove(os.path.join(run.tmp, n))
+
+
+def put(run, name, text=""):
+    with open(os.path.join(run.tmp, name), "w") as f:
+        f.write(text)
+
+
+def lines(run, start=0):
+    return run.read("requests.log").splitlines()[start:]
+
+
+def times(run, text):
+    """How many of the hub's own files hold a message of these words (a page's send is one file, by its number)."""
+    seen = []
+    for d, _, fs in os.walk(os.path.join(run.tmp, "state")):
+        seen += [os.path.join(d, n) for n in fs if text in open(os.path.join(d, n), errors="replace").read()]
+    return seen
+
+
+def push_over(run):
+    """The owner chooses the second server while the app is away; a push's tap brings the app up: its window goes over."""
+    put(run, "servers", json.dumps(["s1.example.test", ALSO]))
+    h, at = run.seal("question", "q14", "Which server?"), []
+
+    def on_mark():
+        mark = os.path.join(run.tmp, "push-now")
+        for _ in range(600):
+            if os.path.exists(mark):
+                os.remove(mark)
+                at.append(len(lines(run)))
+                put(run, "servers", json.dumps([ALSO, "s1.example.test"]))
+                return run.push(h)
+            time.sleep(0.25)
+    th = threading.Thread(target=on_mark, daemon=True)
+    th.start()
+    run.ui("test4cPushAfterTheBackground")
+    th.join(1)
+    after = lines(run, at[0]) if at else []
+    run.check("servers: over by a push's tap", any(l.startswith("200 GET /api/stream") and l.endswith(" e1") for l in after),
+              "; ".join(after[-6:]))
+
+
+def signin(run):
+    """The password typed on one server, the page asked for on the other."""
+    put(run, "servers", json.dumps([ALSO, "s1.example.test"]))
+    put(run, "password", "correct horse 1")
+    try:
+        n = len(lines(run))
+        run.ui("test5bSignIn")
+        put(run, "down-e1")
+        run.ui("test71SignedInOnBoth")
+        run.check("servers: the password was taken once", sum(l.startswith("303 POST /signin") for l in lines(run, n)) == 1)
+    finally:
+        clear(run, "password")
+
+
+def steps(run, only=None):
+    try:
+        for t in only or OPENS:
+            clear(run)
+            run.ui(t)
+        if not only:
+            sent = times(run, "words by two ways")
+            run.check("servers: the words are the hub's once", len(sent) == 1, str(sent))
+            clear(run)
+            push_over(run)
+            clear(run)
+            signin(run)
+            clear(run)
+            run.ui("test70TheHubWentBack")
+    finally:
+        clear(run, "servers")
+
+
+def alone(run):
+    """Paired, then these steps only (conf "servers")."""
+    for step in (run.stand, run.build, run.simulator):
+        step()
+    run.ui("test1PairingAsksFirstThenPairs")
+    steps(run)

@@ -1,0 +1,171 @@
+import Foundation
+import XCTest
+@testable import HubKit
+
+/// The servers of a hub: what of hello's list is taken, when the chosen one becomes the way, when the other one takes over —
+/// the same cases as the Android side's.
+final class ServerWayTests: XCTestCase {
+    private let us = "s1.connect.example.com", eu = "e1.connect.example.com"
+    private struct Err: Error, Equatable { let s: String }
+
+    private func hello(_ servers: Any?) -> Data {
+        var o: [String: Any] = ["v": 1, "name": "Hub"]
+        if let servers { o["servers"] = servers }
+        return try! JSONSerialization.data(withJSONObject: o)
+    }
+
+    private func moved() -> ServerWay {
+        let w = ServerWay(paired: us)
+        w.learned([eu, us])
+        for f in [false, true] { XCTAssertEqual(w.toTry(files: f), eu); XCTAssertTrue(w.tried(eu, files: f, ok: true)) }
+        return w
+    }
+
+    func testOnlyAddressesBesideThePairedOneAreTaken() {
+        XCTAssertEqual(ServerWay.of(hello: hello([eu, us]), paired: us), [eu, us])
+        XCTAssertEqual(ServerWay.of(hello: hello([us, eu]), paired: us), [us, eu])
+        XCTAssertEqual(ServerWay.of(hello: hello([eu]), paired: us), [eu, us], "the paired one stays whatever the hub says")
+        for bad in ["e1.connect.example.org", "e1.evil.example.com", "a.e1.connect.example.com", "connect.example.com",
+                    ".connect.example.com", "e1.connect.example.com.", "E1.connect.example.com", "e1/x.connect.example.com",
+                    "e1.connect.example.com:444", "-e.connect.example.com", "xconnect.example.com"] {
+            XCTAssertNil(ServerWay.of(hello: hello([bad, us]), paired: us), bad)
+        }
+        XCTAssertEqual(ServerWay.of(hello: hello(["e1.evil.example", eu, us]), paired: us), [eu, us])
+        for none in [nil, [], [us], [us, us], "e1", [1, 2]] as [Any?] { XCTAssertNil(ServerWay.of(hello: hello(none), paired: us)) }
+        XCTAssertNil(ServerWay.parse(["other.com", "host.com"], paired: "host.com"), "a whole zone is no domain of a service")
+    }
+
+    func testTheChosenOneIsTheWayOnlyAfterItAnswered() {
+        let w = ServerWay(paired: us)
+        XCTAssertEqual(w.plan(files: false).now, us)
+        XCTAssertNil(w.plan(files: false).other)
+        XCTAssertNil(w.toTry(files: false))
+        XCTAssertTrue(w.learned([eu, us]))
+        XCTAssertEqual(w.plan(files: false), .init(now: us, other: eu, gen: w.plan(files: true).gen), "at once a second way, not the first")
+        XCTAssertEqual(w.toTry(files: false), eu)
+        XCTAssertNil(w.toTry(files: false), "one ask at a time")
+        XCTAssertFalse(w.tried(eu, files: false, ok: false))
+        XCTAssertNil(w.toTry(files: false), "not again by itself")
+        XCTAssertFalse(w.learned([eu, us]))
+        XCTAssertEqual(w.toTry(files: false), eu, "the next hello tries again")
+        XCTAssertTrue(w.tried(eu, files: false, ok: true))
+        XCTAssertEqual(w.plan(files: false).now, eu)
+        XCTAssertEqual(w.plan(files: true).now, us, "Files on its own")
+    }
+
+    func testTheWayIsKeptAndForgottenWithTheHubsWord() {
+        let w = moved()
+        XCTAssertEqual(ServerWay(paired: us, saved: w.json).plan(files: false).now, eu)
+        XCTAssertEqual(ServerWay(paired: us, saved: w.json).plan(files: true).other, us)
+        XCTAssertEqual(ServerWay(paired: "s1.other.example.com", saved: w.json).plan(files: false).now, "s1.other.example.com")
+        XCTAssertTrue(w.learned(nil), "the hub went back to a version that names none")
+        XCTAssertEqual(w.plan(files: false).now, us)
+        XCTAssertNil(w.plan(files: false).other)
+        XCTAssertTrue(w.json.isEmpty)
+        XCTAssertEqual(ServerWay(paired: us, saved: Data()).plan(files: false).now, us)
+        XCTAssertEqual(ServerWay(paired: us, saved: Data("{".utf8)).plan(files: false).now, us)
+    }
+
+    func testTheOwnerChoseTheFirstOneAgain() {
+        let w = moved()
+        XCTAssertTrue(w.learned([us, eu]))
+        XCTAssertEqual(w.plan(files: false).now, eu, "stays until the other one answered")
+        XCTAssertEqual(w.toTry(files: false), us)
+        XCTAssertTrue(w.tried(us, files: false, ok: true))
+        XCTAssertEqual(w.plan(files: false).now, us)
+    }
+
+    func testAChoiceThatChangedDuringTheAskDecidesNothing() {
+        let w = ServerWay(paired: us)
+        w.learned([eu, us])
+        XCTAssertEqual(w.toTry(files: false), eu)
+        w.learned([us, eu])
+        XCTAssertFalse(w.tried(eu, files: false, ok: true))
+        XCTAssertEqual(w.plan(files: false).now, us)
+    }
+
+    func testAServerIsOutUntilTheHubIsShownAgain() {
+        let w = moved()
+        let g = w.plan(files: false).gen
+        XCTAssertTrue(w.out(eu, files: false, gen: g, stalled: false))
+        XCTAssertFalse(w.out(eu, files: false, gen: g, stalled: false), "said once")
+        XCTAssertEqual(w.plan(files: false).now, us)
+        XCTAssertEqual(w.plan(files: false).other, eu, "still the last resort")
+        XCTAssertEqual(w.plan(files: true).now, eu, "Files goes on")
+        XCTAssertEqual(ServerWay(paired: us, saved: w.json).plan(files: false).now, eu, "a mark is not kept")
+        w.shown()
+        XCTAssertEqual(w.plan(files: false).now, eu)
+        XCTAssertFalse(w.out(eu, files: false, gen: g, stalled: false), "a look begun before says nothing now")
+        XCTAssertEqual(w.plan(files: false).now, eu)
+    }
+
+    func testAStalledServerTakesOverForNoSilentOne() {
+        let w = moved()
+        let g = w.plan(files: false).gen
+        XCTAssertEqual(w.relief(of: eu, files: false), us)
+        w.out(eu, files: false, gen: g, stalled: true)
+        XCTAssertNil(w.relief(of: us, files: false), "no ping-pong")
+        XCTAssertTrue(w.out(us, files: false, gen: g, stalled: false), "one that does not open at all gives way still")
+        XCTAssertEqual(w.plan(files: false).now, eu)
+        XCTAssertEqual(w.relief(of: eu, files: false), us, "it never stalled")
+    }
+
+    // ---- two tries
+
+    private let pick: (Error, Error) -> Error = { a, _ in a }
+
+    func testTheSecondComesBesideASlowFirstAndOneIsUsed() throws {
+        let late = expectation(description: "the loser is given back")
+        let r = try FirstOf.run(after: 0.1, first: { b in b(); Thread.sleep(forTimeInterval: 0.6); return "a" }, second: { "b" },
+                                late: { XCTAssertEqual($0, "a"); late.fulfill() }, why: pick)
+        XCTAssertEqual(r.value, "b")
+        XCTAssertTrue(r.bySecond)
+        wait(for: [late], timeout: 5)
+    }
+
+    func testAFirstSlowerThanTheLimitStillWins() throws {
+        let late = expectation(description: "the second is given back")
+        let r = try FirstOf.run(after: 0.1, first: { b in b(); Thread.sleep(forTimeInterval: 0.3); return "a" },
+                                second: { Thread.sleep(forTimeInterval: 0.6); return "b" },
+                                late: { XCTAssertEqual($0, "b"); late.fulfill() }, why: pick)
+        XCTAssertEqual(r.value, "a")
+        XCTAssertFalse(r.bySecond)
+        wait(for: [late], timeout: 5)
+    }
+
+    func testAQuickFirstNeedsNoSecondAndAFailedOneDoesNotWait() throws {
+        XCTAssertEqual(try FirstOf.run(after: 0.05, first: { b in b(); return 1 }, second: { XCTFail("no need"); return 2 },
+                                       late: { _ in }, why: pick).value, 1)
+        let t0 = Date()
+        let r = try FirstOf.run(after: 30, first: { _ in throw Err(s: "a") }, second: { 2 }, late: { _ in }, why: pick)
+        XCTAssertEqual(r.value, 2)
+        XCTAssertLessThan(Date().timeIntervalSince(t0), 5)
+        XCTAssertThrowsError(try FirstOf.run(after: 30, first: { _ in throw Err(s: "a") }, second: { () -> Int in throw Err(s: "b") },
+                                             late: { _ in }, why: { _, b in b })) { XCTAssertEqual($0 as? Err, Err(s: "b")) }
+    }
+
+    func testTheCountBeginsWhenTheFirstSaysSo() throws {
+        let r = try FirstOf.run(after: 0.05, first: { b in Thread.sleep(forTimeInterval: 0.4); b(); return "a" }, second: { "b" },
+                                late: { _ in }, why: pick)
+        XCTAssertEqual(r.value, "a")
+    }
+
+    func testASilentServerIsOutOnlyWhileTheOtherAnswers() {
+        let slow = { (t: TimeInterval, ok: Bool) in { () -> Bool in Thread.sleep(forTimeInterval: t); return ok } }
+        XCTAssertTrue(FirstOf.isOut(grace: 0.1, other: slow(0, true), same: slow(1.5, true)))
+        XCTAssertTrue(FirstOf.isOut(grace: 5, other: slow(0, true), same: slow(0, false)), "refused: no need to wait")
+        XCTAssertFalse(FirstOf.isOut(grace: 5, other: slow(0, true), same: slow(0.3, true)), "slow is not out")
+        XCTAssertFalse(FirstOf.isOut(grace: 0.1, other: slow(0, false), same: slow(0.5, false)), "both silent")
+        XCTAssertFalse(FirstOf.isOut(grace: 0.1, other: slow(0.6, true), same: slow(0.1, true)))
+    }
+
+    func testWhatMayGoOnceMore() {
+        XCTAssertTrue(Resend.may("GET", numbered: false, bodyLeft: false))
+        XCTAssertTrue(Resend.may("HEAD", numbered: false, bodyLeft: false))
+        for m in ["POST", "PUT", "PATCH", "DELETE"] {
+            XCTAssertFalse(Resend.may(m, numbered: false, bodyLeft: false), "it may have been done, its answer lost")
+            XCTAssertTrue(Resend.may(m, numbered: true, bodyLeft: false))
+            XCTAssertTrue(Resend.may(m, numbered: false, bodyLeft: true))
+        }
+    }
+}
