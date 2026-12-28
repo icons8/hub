@@ -80,3 +80,13 @@ class Core(D.Dive):
                 msg = [m for m in self.fold()["messages"].values() if m["session"] == "maps"][-1]
                 self.assertEqual((msg["text"], spoken.words(msg)), (words, said))
                 self.assertIn(f"> {said}", msg["routing_note"])
+
+    def test_one_phrase_that_is_an_errand_for_two_sessions_reaches_both(self):
+        """"Let maps and billing double it": the message for the first session took the phrase, the one for the second named
+        no phrase at all, and the server, with no words of the person's to hold it against, did not take it."""
+        self.core(NOW)
+        said = "let maps and billing double the south"
+        maps, billing = "Rebuild the tiles of the south in double size.", "Count what the south costs in double size."
+        self.said(*D.said(said, f"pass maps | {maps}", f"pass billing | {billing}"), *self.note_with("billing"), phrase=said)
+        got = {m["session"]: (m["text"], spoken.words(m)) for m in self.fold()["messages"].values() if m["session"] in ("maps", "billing")}
+        self.assertEqual(got, {"maps": (maps, said), "billing": (billing, said)})

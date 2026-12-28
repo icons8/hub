@@ -66,7 +66,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // taken back ({ by }: only the answer that took it back may give it to another) or stopped ({}: no message is made of it).
   // The core takes the phrases a message names for the person's word in it, so one that was for somebody else, or for nobody, is not named
   const fate = new Map();
-  const free = (n, to, a) => { const w = fate.get(n); return !w || (w.to !== undefined ? w.to === to : w.by === a.no); };
+  const free = (n, to, a) => { const w = fate.get(n); return !w || w.to === to || w.by === a.no; };
   let tail = "", silent = 0, sending = 0, stoppedAt = 0, doneAt = 0, draft = null;
   let early = null, soon = 0, taken = null;   // the phrase asked of the model by its live words, before its finished text; the one done so: { text, at }
   const named = (name) => NAME + name + NAME;
@@ -395,7 +395,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (!named_) { did.push(`pass ${x.id}: there is no such session, the words were not sent`); return keep(text, ""); }
     if ((a.went ||= new Set()).has(`${to}\n${text}`)) return;   // the same line twice in one answer is one message
     a.went.add(`${to}\n${text}`);
-    for (const n of said.no) fate.set(n, { to });   // these phrases are this session's now
+    for (const n of said.no) fate.set(n, { to, by: a.no });   // these phrases are this session's now; the same answer may hand them to one more ("let maps and billing do it")
     if (held?.kind === "pass" && held.to === to) {
       held.text = `${held.text} ${text}`; held.a = a; held.gist ||= gist;
       held.said.no = [...new Set([...held.said.no, ...said.no])].sort((m, n) => m - n).slice(-TALK);

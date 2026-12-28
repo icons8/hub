@@ -251,6 +251,13 @@ class Dive(E.PageInChrome):
         # the errand for maps: without the phrase that went to billing; the next one for billing: with it, without what went to maps
         self.assertEqual(got, [[["billing", "maps", "billing"], [[1], [2, 3], [1, 4]]]])
 
+    def test_one_answer_that_hands_the_talk_to_two_sessions_names_its_phrases_in_both(self):
+        # "let maps and billing double it": the first message took the phrases, the phrase of now too, and the second named none
+        got = self.evals(self.SAID_NO, *said("the south looks blurred", "say It is cut at the usual size."),
+                         *said("let maps and billing double it", "pass maps | Rebuild the tiles of the south in double size.", "pass billing | Count what the south costs in double size."),
+                         {"until": "sent.length === 2", "ms": 6000}, {"sleep": 300}, {"eval": "[sent.map((x) => x[0]), saidNo]"})
+        self.assertEqual(got, [[["maps", "billing"], [[1, 2], [1, 2]]]])
+
     def test_a_phrase_that_was_stopped_is_not_among_the_words_of_an_errand(self):
         got = self.evals(self.SAID_NO, js("phrase('Delete the old tiles')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"),
                          js("(D.hear.live('stop'), D.hear.speech(false), D.hear.final('Stop'))"), {"sleep": 400}, {"eval": "[sent.length]"}, {"key": "Escape"},
