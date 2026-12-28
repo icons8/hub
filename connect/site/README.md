@@ -10,6 +10,7 @@ would answer Let's Encrypt's check of this server itself. With the HTTP or the D
 1. DNS: `A` for `<shard>.<domain>` and `*.<shard>.<domain>` to the machine, with no proxying in front. No `AAAA`.
 2. `.env` beside `compose.yaml` with the names listed at its top. The images by digest. `fcm.json` and `apns.json` — the
    main server's keys, in a folder of files, mode 0400, owner 10002; not in the environment: a panel shows that.
+   Coolify refuses a variable in a volume's `source`: write the folder of `SECRETS` out in the copy pasted there.
 3. `docker compose up -d`. The first certificate comes within a minute or two; until then the entrance shows a self-signed one.
 4. `python probe.py --url https://<shard>.<domain> --shard <shard> --names <shard>.<domain> --key probe.key` from another
    machine: the whole way of a hub and a phone. `--files` — the way of Files. Run it every few minutes as the monitor.
@@ -17,6 +18,9 @@ would answer Let's Encrypt's check of this server itself. With the HTTP or the D
 
 Going back: take `HUB_CONNECT_ALSO` away from the main server. Its hubs drop the neighbour at their next connection and the
 phones go through the main server.
+
+A new certificate may make Envoy say `KEY_VALUES_MISMATCH` once: the key and the certificate are renamed one after the
+other, and it takes the pair a moment later. A connection silent for 120 seconds is closed, as at the main server.
 
 A restart of Traefik or of the entrance ends every connection at once; the hubs come back in 1–32 seconds, each after a
 random pause.
