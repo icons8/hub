@@ -324,7 +324,9 @@ class TestWatch(Conf):
             self.on(s1=True, e1=True)
             self.watch.answered(self.state, "e1")
             self.after(20)
-            self.watch.pushed(self.state, "e1", False)        # the waiting one went at once, and did not
+            with mock.patch.object(self.watch, "SETTLED", 0):   # the waiting one is not tried yet
+                self.after(20)
+            self.watch.pushed(self.state, "e1", False)
             self.after(300)
         self.assertEqual(len(self.said), 1)
 

@@ -331,12 +331,15 @@ class Tail:
                 self._alerts = (key, owner.alerts(self.reader.state, now))
             return [dict(a) for a in self._alerts[1]]
 
-    def awake_at(self, at):
-        """when a reminder due at `at` would come: not in the owner's night, nor in non-working hours (core/owner.py) — a
-        push that waited for its server keeps the same hours (modules/web/push.py)"""
+    def awake_at(self, at, reason):
+        """When a reminder of the open reason due at `at` would come: not in the owner's night, nor — but for an urgent
+        question — in non-working hours (core/owner.py due). A push that waited for its server keeps the same hours
+        (modules/web/push.py)."""
         from core import owner
         with self.reading:
-            return owner._out_of_quiet(at, self.reader.state["owner"])
+            st = self.reader.state
+            return owner._out_of_night(at, st["owner"]["tz"]) if reason in owner.loud_questions(st) \
+                else owner._out_of_quiet(at, st["owner"])
 
     def run(self, stop, every=0.3):
         """Read the journal every `every` seconds until stop. A read the system failed (too many open files, a file

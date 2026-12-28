@@ -130,7 +130,7 @@ def send(state_dir, meta, hub, kind, alert=None, now=None, dial=None):
         return 0, "unsent" if isinstance(e, getattr(link, "NotSent", ())) else "no answer"
     code = (answer or {}).get("code") if isinstance(answer, dict) else None
     if status >= 500 and not theirs(answer):
-        return 0, "no answer" if code == "network" or status == 504 else "unsent"
+        return 0, "no answer" if status == 504 else "unsent"
     if code == "unregistered":
         return 410, code
     return status, code or ""

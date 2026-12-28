@@ -279,6 +279,32 @@ class Module(unittest.TestCase):
         self.keys.write(self.state, s)
         self.assertEqual(self.p.flush(T0 + 60), 1)
 
+    def test_the_server_switched_to_does_not_inherit_the_other_s_waits(self):
+        s = self.keys.read(self.state)
+        s["also"] = [{"url": "https://e1.connect.example.test", "shard": "e1", "s": "e1.connect.example.test", "place": "EU"}]
+        self.keys.write(self.state, s)
+        self.failing([(0, "unsent")] * 5)
+        for at in range(10, 1000, 100):
+            self.back()
+            self.flushed(at, at + 100)
+        self.assertEqual(self.p.queue, [])
+        self.p.connect_sender = lambda st, meta, hub, kind, alert: self.sent.append(meta) or (0, "unsent")
+        self.snap = snap("r1", "r2")
+        self.step(T0 + 1000)
+        self.flushed(1001, 1050)
+        n = len(self.sent)
+        s["use"] = "e1"
+        self.keys.write(self.state, s)
+        self.p.flush(T0 + 1050)
+        self.assertEqual(len(self.sent), n + 1)
+
+    def test_returns_in_a_row_do_not_put_the_next_try_off(self):
+        self.failing([(0, "unsent")])
+        for _ in range(8):
+            self.back()
+            self.p.flush(T0 + 4)
+        self.assertEqual(self.p.flush(T0 + 6), 1)        # as it was due: 3 s after the first
+
     def test_a_push_that_may_have_gone_is_asked_four_times_and_then_when_the_server_is_back(self):
         """a frozen server takes what it was sent once it thaws: a banner every five minutes of the outage"""
         self.failing([(0, "no answer")] * 5)
@@ -292,7 +318,7 @@ class Module(unittest.TestCase):
     def test_a_late_push_comes_at_the_hours_of_a_reminder(self):
         """asked in the evening, the server back in the night: the phone rings in the morning; the urgent at once"""
         morning = T0 + 9 * 3600
-        self.p.awake = lambda at: max(at, morning)
+        self.p.awake = lambda at, reason: max(at, morning)
         self.failing([(0, "unsent")] * 4)
         self.assertEqual(len(self.sent), 1)              # new: at any hour, as every push
         self.flushed(4, 500)
@@ -303,6 +329,52 @@ class Module(unittest.TestCase):
         self.p.queue[0]["alert"]["urgent"] = True
         self.p.queue[0]["at"] = T0
         self.assertEqual(self.p.flush(T0 + 3 * 3600 + 1), 1)
+
+    def test_one_that_only_stood_behind_the_others_is_late_too(self):
+        self.p.awake = lambda at, reason: T0 + 9 * 3600
+        self.failing([(0, "unsent")] * 4)
+        self.snap = snap("r1", "r2")
+        self.step(T0 + 4)
+        self.flushed(5, 400)
+        self.assertEqual(len(self.sent), 4)
+        self.back()
+        self.p.flush(T0 + 3 * 3600)
+        self.assertEqual((len(self.sent), len(self.p.queue)), (4, 2))
+
+    def test_a_page_started_anew_sends_what_waited(self):
+        """a reason once announced is not announced again: what waits is on the disk"""
+        from modules.web import push
+        self.failing([(0, "no answer")] * 3)
+        self.snap = snap("r1", "r2")
+        self.step(T0 + 4)
+        self.flushed(5, 40)
+        ids = {m["push_id"] for m in self.sent}
+        self.snap = snap("r1", "r2", "r3")               # r3 is asked while the page is away
+        self.snap["alerts"][-1]["since"] = T0 + 1000
+        p = push.Push(self.state, lambda: self.snap, lambda: {}, lambda *a: (200, ""))
+        p.connect_sender = self.p.connect_sender
+        self.sent.clear()
+        p.tick(T0 + 1100)
+        p.flush(T0 + 1100)
+        self.assertEqual(len(self.sent), 3)
+        self.assertTrue(ids & {m["push_id"] for m in self.sent}, "a try of the same push, not a second one")
+        p.flush(T0 + 1101)
+        self.assertEqual(p.data["left"], [])
+
+    def test_iphones_and_androids_wait_apart(self):
+        """a server with no key of Apple's"""
+        self.p.register("ab" * 32, via="connect", platform="apns", device="d" * 26)
+        self.p.register("fcm-token:x", via="connect", platform="fcm", device="d" * 26)
+        self.p.connect_sender = lambda st, meta, hub, kind, alert: self.sent.append(meta["platform"]) or (
+            (0, "unsent") if meta["platform"] == "apns" else (200, ""))
+        self.step(T0)
+        self.snap = snap("r1")
+        self.step(T0 + 3)
+        self.flushed(4, 400)
+        self.snap = snap("r1", "r2")
+        self.step(T0 + 401)
+        self.assertEqual(self.sent.count("fcm"), 2)
+        self.assertEqual(self.sent.count("apns"), 4)
 
     def test_a_push_left_before_the_phone_was_paused_waits_the_pause_too(self):
         self.failing([(0, "unsent"), (429, "rate"), (429, "rate")])
@@ -355,7 +427,7 @@ class Module(unittest.TestCase):
                 return self.answer
         for answer, want in ((link.NotSent("refused"), (0, "unsent")), (TimeoutError("timed out"), (0, "no answer")),
                              (http.client.RemoteDisconnected("closed"), (0, "no answer")), ((503, {}), (0, "unsent")),
-                             ((504, {}), (0, "no answer")), ((502, {"code": "network"}), (0, "no answer")),
+                             ((504, {}), (0, "no answer")), ((502, {"code": "network"}), (0, "unsent")),
                              ((503, {"code": "fcm_off"}), (0, "unsent")),
                              ((502, {"code": "apns_error", "reason": "InvalidProviderToken"}), (0, "unsent")),
                              ((502, {"code": "fcm"}), (502, "fcm")), ((429, {"code": "rate"}), (429, "rate")),

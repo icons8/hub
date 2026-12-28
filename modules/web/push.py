@@ -28,7 +28,7 @@ import time
 import uuid
 
 from core import i18n, net, owner
-from modules.web.pushwait import ASKED, EXPIRE, LATE, RETRY, UNSENT, Wait
+from modules.web.pushwait import ASKED, EXPIRE, LATE, RETRY, UNSENT, Wait, again, kept, left
 
 HOST = "https://api.push.apple.com"
 SANDBOX = "https://api.sandbox.push.apple.com"
@@ -174,7 +174,7 @@ def wants(meta, alert, reminder=False):
 
 class Push:
     def __init__(self, state_dir, snapshot, config, sender=send_apns, lang=lambda: None, log=print,
-                 summarize=summarize_model, spawn=None, awake=lambda at: at):
+                 summarize=summarize_model, spawn=None, awake=lambda at, reason: at):
         self.state_dir = state_dir
         self.path = os.path.join(state_dir, "push.json")
         self.connect_sender = None   # (state_dir, meta, hub, kind, alert) -> (code, text); None — modules/connect/push.send
@@ -182,8 +182,8 @@ class Push:
         self.snapshot = snapshot   # () -> {alerts: open reasons (core/owner.py alerts), sessions: the snapshot's sessions,
         #                                  account: the pool account (for the summarizer model)}
         self.config = config       # () -> hub.json
-        self.awake = awake         # time -> when a reminder due then comes (core/owner.py): the same, or the morning
-        self.wait = Wait(state_dir)   # the pushes the hub-connect server did not send (pushwait.py)
+        self.awake = awake         # (time, reason id) -> when a reminder due then comes (core/owner.py): the same, or morning
+        self.by_server = {p: Wait(state_dir) for p in ("fcm", "apns")}   # what the hub-connect server did not send (pushwait.py)
         self.sender = sender
         self.log = log
         self.lock = threading.Lock()
@@ -212,7 +212,8 @@ class Push:
         data = {"hub": hub, "rev": d.get("rev") if isinstance(d.get("rev"), int) else 0, "last": d.get("last"),
                 "tokens": d.get("tokens") if isinstance(d.get("tokens"), dict) else {}, "sent": {},
                 # batches: id -> {members, sender, since, v, shown_v, shown_at, to} — open while its reason is open
-                "batches": d.get("batches") if isinstance(d.get("batches"), dict) else {}}
+                "batches": d.get("batches") if isinstance(d.get("batches"), dict) else {},
+                "left": kept(d.get("left"))}
         for k, v in (d.get("sent") or {}).items():   # the old format {id: ts} → {key, at, v: 0}
             v = v if isinstance(v, dict) else {"at": v, "v": 0}
             data["sent"][k] = {"key": self._key(k, hub), "at": v.get("at") or 0, "v": v.get("v") or 0}
@@ -346,13 +347,13 @@ class Push:
             first, last = not self.primed, self.data.get("last")
             self.primed = True
             if first:   # after a restart: only remember the old ones; on the first enable (no last) — everything
+                self.queue += again(self.data["left"], alerts, tokens, now)
                 keep = [a for a in fresh if last is not None and a["since"] > last and now - a["since"] <= FRESH]
                 for a in fresh:
                     if a not in keep:
                         sent[a["id"]] = {"key": a["key"], "at": now, "v": a["v"]}
                 fresh = keep
-                if last is None:
-                    closed, grown = [], []
+                closed, grown = (closed, grown) if last is not None else ([], [])
             changed = bool(fresh or grown or closed) or set(self.open) != set(alerts)
             if changed:
                 self.data["rev"] += 1
@@ -533,8 +534,9 @@ class Push:
         accepted = 0
         while True:
             t = time.time() if now is None else now
+            hours = self._hours(t)
             with self.lock:
-                self.wait.look(self.queue, t)
+                self._look(t)
                 cfg = self.settings()
                 on = bool(cfg) or self.active()
                 due = next((j for j in sorted(self.queue, key=lambda j: j["at"]) if self._due(j, t)), None)
@@ -550,7 +552,7 @@ class Push:
                 via_connect = meta.get("via") == "connect"
                 if not via_connect and not cfg:
                     continue   # a token of the direct path while the hub has no APNs key of its own
-                later = max(self.paused.get(due["token"], 0), self._awake(due, t))
+                later = max(self.paused.get(due["token"], 0), hours.get((due.get("alert") or {}).get("id"), 0))
                 if later > t:   # 429: the device is paused — requeue for the end of the pause; or a late push at night
                     self.queue.append({**due, "at": later})
                     continue
@@ -570,6 +572,28 @@ class Push:
         return accepted
 
     # --- through the hub-connect server (modules/connect) -----------------------------------------------------------
+    def _wait(self, job):
+        meta = self.data["tokens"].get(job["token"]) or {}
+        return self.by_server.get(meta.get("platform")) if meta.get("via") == "connect" else None
+
+    def _look(self, now):
+        """(under the lock) the servers looked at, and what still waits kept on the disk"""
+        for j in self.queue:
+            j.setdefault("born", now)
+        for w in self.by_server.values():
+            w.look([j for j in self.queue if self._wait(j) is w], now)
+        waits = left(self.queue, self.data["tokens"])
+        if self.primed and waits != self.data["left"]:
+            self.data["left"] = waits
+            self._save(now)
+
+    def _hours(self, now):
+        """{reason: when its push may come} for those that waited long for their server: at the hours of a reminder, an urgent
+        notification at any. Without the lock: the core's state is asked, and its reader may hold it for long"""
+        late = {j["alert"]["id"] for j in list(self.queue) if j["kind"] == "alert" and now - j.get("born", now) >= LATE
+                and not j["alert"].get("urgent") and self._due(j, now) and self._wait(j)}
+        return {reason: self.awake(now, reason) for reason in late}
+
     def _by_connect(self, job, meta, body):
         """-> (the job with what its next try needs, code, text)"""
         from modules.connect import watch
@@ -593,25 +617,20 @@ class Push:
     def _left(self, job, code, out, now):
         """whether the server did not send it: then it waits with the rest (pushwait.py), or is dropped"""
         if code == 0 and out in (UNSENT, ASKED):
-            job = self.wait.failed(job, job["way"], out, now)
+            wait = self._wait(job)   # (None: the phone was unpaired meanwhile)
+            job = wait and wait.failed(job, out, now)
             self.queue += [job] if job else []
             return True
-        if code:   # its answer, whatever it says of this push: the server is there
-            self.wait.sent(self.queue)
+        if code and self._wait(job):   # its answer, whatever it says of this push: the server is there
+            self._wait(job).sent([j for j in self.queue if self._wait(j) is self._wait(job)])
         return False
 
     def _due(self, job, now):
         if job["at"] > now or now < job.get("hold", 0) \
                 and not (self.summaries.get(job["alert"]["id"]) or {}).get("done", True):
             return False
-        connect = (self.data["tokens"].get(job["token"]) or {}).get("via") == "connect"
-        return not connect or self.wait.ready(job, now)
-
-    def _awake(self, job, now):
-        """when a push that waited for its server may come: at the hours of a reminder, the urgent at any"""
-        if now - job.get("first", now) < LATE or job["alert"].get("urgent"):
-            return now
-        return self.awake(now)
+        wait = self._wait(job)
+        return wait is None or wait.ready(job, now)
 
     def _result(self, job, code, out, took, now):
         token = job["token"]

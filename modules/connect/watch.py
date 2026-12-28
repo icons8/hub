@@ -142,7 +142,9 @@ class Watch:
             return self.back(s, held, now)
         cur = servers.current(s)["shard"]
         fails, ago = lost(self.link.state_dir, cur), spoke(self.link.state_dir, cur)
-        if held[cur][0] and (not fails or ago is not None and ago >= SETTLED):
+        # an offer declined is not opened anew by a connection that blinks while pushes fail: the server holds, or sends
+        settled = ago is not None and ago >= (BACK_FOR if (s.get("down") or {}).get("no") else SETTLED)
+        if held[cur][0] and (not fails or settled):
             self.forgive(cur)
             return self.fine(s)
         to = None if s.get("down") else self.instead(s, cur, held, fails if ago is None else 0)
