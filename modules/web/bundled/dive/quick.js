@@ -208,6 +208,31 @@ export function createQuick(t, sounds) {
       }
       return [...new Set([...this.guess(text, items, 4), ...out])].slice(0, 5);
     },
+    // "tell billing to …", "billing, …": the session the words are said to by its name → its id, "hub" for the hub
+    told(text, items) {
+      const near = items.filter((x) => x.session), p = polite(plain(text)), verb = head(p, words.tell);
+      const first = (rest, least) => {
+        const all = rest.split(" ");
+        // "the hub" itself, unless the name goes on: "hub dev"
+        const hub = words.hey.some((h) => !h.includes(" ") && all[0].startsWith(h) && all[0].length - h.length < 3);
+        let best = null;
+        for (let n = hub ? 2 : 1; n <= Math.min(3, all.length); n++) { const got = sounds.pick(all.slice(0, n).join(" "), near); if (got?.id && got.score >= (hub ? 0.9 : least) && got.score > (best?.score || 0)) best = got; }
+        return best?.id || (hub ? "hub" : "");
+      };
+      if (verb && verb !== p) return first(cut(p, verb).replace(/^\p{L}{1,2} (?=\p{L}{3})/u, ""), 0.85);
+      const call = /^([^,:\n]{2,40})[,:]\s+\S+\s+\S/u.exec(text.trim());   // called by its name, and something is said to it
+      const name = call && polite(plain(call[1]));
+      return name && name.split(" ").length < 4 ? (words.hey.includes(name) ? "hub" : [sounds.pick(name, near)].filter((x) => x?.id && x.score >= 0.9)[0]?.id || "") : "";
+    },
+    // with a session open the words are said to it, unless they are plainly for the page: short, and nothing else than a request
+    // of the page. In doubt they are the session's
+    plainly(text, got, { open, told }) {
+      if (!got || got.do === "find") return false;
+      if (got.do === "info") return got.id.split("+").every((x) => ["waiting", "working", "limits"].includes(x));
+      if (got.do === "ask") return got.id !== open;
+      if (got.do === "more") return told;
+      return !["open", "which", "press", "theirs"].includes(got.do) || got.sure || polite(plain(text), words.hey).split(" ").length < 4;
+    },
     // the name alone, as an answer to "which one?" — "open dmg2" is one too
     name(text, items) { const p = polite(plain(text)), f = head(p, words.open); return named(f && f !== p ? cut(p, f) : p, items)?.id || ""; },
   };

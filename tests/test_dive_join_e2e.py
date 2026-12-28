@@ -61,7 +61,7 @@ class Joined(D.Dive):
         self.assertEqual(got, [["#/s/billing"], []])
 
     def test_a_place_opened_by_the_first_half_is_left_when_the_whole_asks_for_something_else(self):
-        soon = js("(D.turn(false), import('/ext/dive/main.js').then((m) => { window.still = 1000; D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, ask: async (no, text) => { asked.push([no, text]); return {}; }, tell() {}, drop: (no) => gone.push(no), quiet: () => still }) }); return D.turn(true); }))")
+        soon = js("(D.turn(false), import('/ext/dive/main.js').then((m) => { window.still = 1000; D = m.createDive(m.dive.hub, { direct: false, ears: () => ({ start: async () => '', hear() {}, stop() {}, ask: async (no, text) => { asked.push([no, text]); return {}; }, tell() {}, drop: (no) => gone.push(no), quiet: () => still }) }); return D.turn(true); }))")
         go = [*self.start(), soon, {"until": "window.still && D.on", "ms": 3000}, on("Open billing"), {"until": "location.hash === '#/s/billing'", "ms": 4000}, off()]
         got = self.page(*go, on(), js("(still = 0, D.hear.live(' is what he said'))"), text("Open billing"), {"sleep": 300}, off(), text("is what he said"), {"until": "location.hash === '#/s/design'", "ms": 4000},
                         # and it stays when the whole asks for the same
