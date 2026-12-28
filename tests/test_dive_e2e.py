@@ -217,16 +217,18 @@ class Dive(E.PageInChrome):
                          {"eval": "[sent.length]"}, js("(D.hear.speech(false), D.hear.final('and send it by Friday'))"), js("line('pass billing')"), {"until": "sent.length", "ms": 5000}, {"eval": "[sent]"})
         self.assertEqual(got, [[0], [[["billing", "Take the new price list and send it by Friday", "sent"]]]])
 
-    def test_the_words_for_a_session_are_the_persons_own_never_the_models(self):
-        got = self.evals(*said("Build it", "pass maps | Please rebuild every tile of the map at once"), {"until": "sent.length", "ms": 5000}, *said("and", "ok"), {"eval": "[sent, sees.did]"})
-        self.assertEqual(got, [[[["maps", "Build it", "sent"]], ["pass: the words after the bar were not the person's own, so the phrase went as it was said", "passed to maps"]]])
+    def test_what_was_talked_over_goes_as_one_message_the_model_writes_and_names_the_phrases_it_is_made_of(self):
+        # "all right, let maps do it": the session got the bare phrase and knew nothing of what had been talked over
+        wire = js("(window.saidNo = [], window.fetched9 = window.fetch, window.fetch = (u, o) => { if (String(u).startsWith('/api/send') && o?.method === 'POST') saidNo.push(JSON.parse(o.body).said?.no); return fetched9(u, o); })")
+        text = "Rebuild the tiles of the south in double size and keep the old ones until Friday; see m1234 for the sizes that were agreed."
+        got = self.evals(wire, *said("the south looks blurred", "say It is cut at the usual size."), *said("Mum, I will call you back", "-"), *said("then double it, and keep the old ones till Friday", "say Noted."),
+                         *said("all right, let maps do it", f"pass maps | {text}"), {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": f"[sent, saidNo, {NOTE}]"})
+        self.assertEqual(got, [[[["maps", text, "sent"]], [[1, 3, 4]], "Sent to maps: Rebuild the tiles of the south in double size and keep the old ones\u2026|"]])
 
-    def test_an_earlier_phrase_the_model_has_mended_a_word_of_goes_as_it_was_said(self):
-        # "no, that is for billing": the model gave the phrase before with one word put better, and the phrase of now went instead
-        got = self.evals(js("phrase('Make the table shorter')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"),
-                         js("(D.hear.speech(false), D.hear.final('no, that is for billing'))"), js("line('undo\\npass billing | Make the tables shorter')"),
-                         {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": "[sent]"})
-        self.assertEqual(got, [[[["billing", "Make the table shorter", "sent"]]]])
+    def test_a_plain_phrase_names_itself_alone_and_the_plate_does_not_repeat_it(self):
+        wire = js("(window.saidNo = [], window.fetched9 = window.fetch, window.fetch = (u, o) => { if (String(u).startsWith('/api/send') && o?.method === 'POST') saidNo.push(JSON.parse(o.body).said?.no); return fetched9(u, o); })")
+        got = self.evals(wire, *said("so what is going on", "say All is quiet."), *said("Build it", "pass maps | Build it"), {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": f"[sent, saidNo, {NOTE}]"})
+        self.assertEqual(got, [[[["maps", "Build it", "sent"]], [[2]], "Sent to maps|"]])
 
     def test_words_that_wait_go_when_the_phrase_after_them_gets_no_answer(self):
         # they hung with nothing on the plate until the next sound

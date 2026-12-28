@@ -86,7 +86,9 @@ class Word(Voice):
         _, msg = self.send("hub", "yes, go ahead")
         self.assertEqual(spoken.handed({**msg, "answers_question": "q1"}), {})   # his answer to a card, handed on
         self.assertEqual(spoken.handed({**msg, "spoken": "draft", "voice": None, "retold": "x"}), {})   # sent by a press
-        self.assertIn("hub show m1)", spoken.handed({**msg, "id": "m1", "text": "tiles " * 900 + "but do not delete them"})["routing_note"])
+        note = spoken.handed({**msg, "id": "m1", "text": "tiles " * 900 + "but do not delete them"})["routing_note"]
+        self.assertIn("hub show m1)", note)
+        self.assertIn("but do not delete them\u00bb", note)   # the newest stay
 
     def test_a_wording_with_no_mark_of_the_voice_says_nothing(self):
         for who in (by("maps"), {"channel": "module", "sender": "desk", "src": "module"}):
@@ -465,7 +467,8 @@ class Page(unittest.TestCase):
         self.assertEqual(send("sent", self.web(spoken=True), **said)[1]["text"], "Rebuild the south")   # there it is nobody's yes
         code, got = send("sent", self.web(spoken=True, voice_word=True), said={"run": "gone", "no": [1]})
         self.assertEqual((code, got["code"], got["receipt"]), (409, spoken.CODE, "refused"))
-        self.assertEqual(send("draft", self.web(spoken=True, voice_word=True), retold="x")[1]["retold"], "x")
+        got = send("draft", self.web(spoken=True, voice_word=True), retold="x", **said)[1]   # read on the plate and sent by a press
+        self.assertEqual((got["text"], "retold" in got), ("Rebuild the south", False))
 
     def test_words_of_an_answer_are_what_was_said(self):
         heard.keep("a", 1, "by the courier, not by mail")

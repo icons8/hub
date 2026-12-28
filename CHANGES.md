@@ -22,9 +22,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   in your language too, and nobody asks for a level you did not name: the usual one stays. The line over such words says just
   "by voice". For production, money, deleting and letters to people say what exactly: on a bare "yes, go" the session asks
   back in one line. Five things still need your press: to connect somebody else's plugin or module or give it new
-  permissions, a risky tool, a deputy, a permission that stays, a secret to another hub. When voice control puts your words in
-  a wording of its own, the session gets both, and only what you said yourself counts as your yes, in an answer to a card too.
-  Works after `hub restart`
+  permissions, a risky tool, a deputy, a permission that stays, a secret to another hub. Works after `hub restart`
+- Talk something over with voice control and say "all right, let maps do it": maps gets one whole message, what to do, what you
+  decided and the details that matter, and that is what stands in its chat. A plain phrase for a session ("rebuild the south")
+  goes as you said it. Production, money, deleting and letters to people a session does only when you named them yourself in that
+  talk; what voice control added on its own it asks about in one line. Works after `hub restart`
 - A question card no longer takes away what you typed in it. Picking an option used to move the words out of the field,
   where nothing showed them, and typing or dictating again deleted them for good. Now the words stay, and the answer is the
   picked option with your words: "Option — your words". On a card where a tap answers, a tap with words in the field only
@@ -38,8 +40,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 ### For sessions
 - `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
   or a module, a risky tool, a deputy, a permission that stays and a secret to another hub are given by a press: put up a card
-- A note "in the wording of the page's voice model" under such a message is a hint of what is wanted, not the owner's word: `--for`
-  reads only the message itself
+- Such a message may be an errand voice control put together from its talk with the owner: do it as a typed one. The note under
+  it, "What the owner said themselves", holds their own words: `--for` and every gate read only those, and what cannot be undone
+  and is not in them you ask about. `hub show mN` prints both
 - `--model M --effort E --for mN`: the message has to name the model only. A level the owner did not name is not set, the usual
   one stays, and the command says so
 

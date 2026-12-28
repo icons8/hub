@@ -1320,7 +1320,7 @@ def _items(st, ev):
                 # the same row (author, channel, attachments, quote), minus what belongs to the mini-hub's copy: its
                 # short label and "Send again" with reply/wake; midturn — the executor's turn was running (feed.js)
                 row = {k: v for k, v in items[0][1].items() if k not in ("label", "reply_to", "wake")}
-                items.append((via, {**row, "text": data.get("text") or "", "relayed": msg["session"],
+                items.append((via, {**row, "text": spoken.text(data), "relayed": msg["session"],
                                     "midturn": st["sessions"][via]["state"] in MIDTURN}))
             return items + _engine_rows(st, ev, base)   # /model of the other engine typed by the owner
         return []
@@ -1808,7 +1808,7 @@ def entry(state_dir, ref, reader=None, tz=None, now=None):
             out.append(i18n.t("cli.show.for_message", ref=data["for"]))
         if data.get("quote"):
             out.append(i18n.t("cli.show.in_reply_to", text=_whole(data["quote"])))
-        return out + ["", str(data.get("text") or "").strip()]
+        return out + ["", str(spoken.text(data)).strip(), *spoken.apart(data)]
     msg = ((reader.state.get("messages") or {}).get(ref) if reader and kind == "m" else None)
     if msg:   # a message the core created (a task, a result, a card answer): its event is not message.received
         who, name = _from(msg)
