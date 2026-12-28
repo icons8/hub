@@ -59,6 +59,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   only when the record names your message, your answer to a card or a spec you accepted (`m300`, `q41`, `d12`), checked by
   the core; otherwise the session is told that the core sees no word of yours behind it. Takes effect after `hub restart`
   — thanks: @ManyLattice (PR #294)
+- The phone app goes by the hub-connect server chosen in the hub's settings, the US or Europe, by itself and with no new
+  pairing: it takes that server the next time the hub is shown, and when it does not answer, the app goes by the other one.
+  The address of the pairing stays as the way back, and at home the direct connection still comes first. A change is never
+  sent twice, and a page that stopped halfway is loaded anew. iPhone and Android, with the app's next build. On Android a
+  pairing link is no longer lost when the system had closed the list of hubs
 
 ### For sessions
 - `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they
