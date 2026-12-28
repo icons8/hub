@@ -5,17 +5,6 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
-## 2026-12-29
-- Voice control (off by default) sees the screen. The page keeps itself in words, always ready: the open session, its last
-  messages, a question card with its options, what stands unsent in the field, the buttons, a line about every session, and
-  the last things you said with what became of them. It goes along with each phrase, so "send it", "what does it ask",
-  "how many do not match", "once more" are understood at once, with no question back: what the screen answers is answered on
-  the plate and goes to no session, in a second and a half to two; talk with somebody beside you is held back, and one press
-  passes it on after all. "Send" sends what stands in the field, sends words on their way at once, and says "Passed to maps"
-  when they have gone already. One request to the model a phrase instead of several rounds, on the engine your hub runs on:
-  Claude (Sonnet) or ChatGPT; the listening is ChatGPT's as before. What leaves the computer: with each phrase the text of the
-  screen goes to that model; the secrets never do. Works after `hub restart web`
-
 ## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
@@ -64,8 +53,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Voice control (off by default) with a session open: what you say goes to that session, as a message, with no "send". The plate
   says whom you speak to ("Listening, for maps"), a second after you fall silent — "Passing to maps", with a ring of a second
   and a half: a word, a press or Esc stops it, "To the hub" sends it there. Only a short request of the page ("open the
-  schedule", "go back", "who is waiting for me") is done by the page; "tell maps to …" goes to that one. No model is asked, so
-  it takes about three seconds instead of eight. Words that could not be sent stay in the session's field; what the model did
+  schedule", "go back", "who is waiting for me") is done by the page; "tell maps to …" goes to that one. It takes
+  about three seconds instead of eight. Words that could not be sent stay in the session's field; what the model did
   not make out is offered to the hub by a press. While the hub does not tell voices apart, anyone nearby can say something to
   the open session
 - With `"bus": {"gate": "owner"}`, your "Send" on a letter to another hub holds for its whole day. If the letter had not gone
@@ -105,6 +94,19 @@ attaches to each session's next message only what it has not seen yet; the page 
   same line, and the button under them; the button used to stand between the two. A long list of sessions is counted ("3 more")
   instead of cut in the middle of a name, the cross and the buttons take a finger, and "The hub was updated" under it is a band
   with a line between the two, not a card with round corners. Needs `hub restart web`. A computer looks as before
+- The choice of the phone's server (Settings → General → Phone → "Server") no longer goes away under the finger. The section
+  renews itself in the background; a renewal that came while the list was open closed it with nothing chosen, and one that
+  came late showed the old server again. A choice the hub did not get is said right under the list. Reload the page to get it;
+  in the phone app, tap "The hub was updated" if it is shown
+- Voice control (off by default) sees the screen. The page keeps itself in words, always ready: the open session, its last
+  messages, a question card with its options, what stands unsent in the field, the buttons, a line about every session, and
+  the last things you said with what became of them. It goes along with each phrase, so "send it", "what does it ask",
+  "how many do not match", "once more" are understood at once, with no question back: what the screen answers is answered on
+  the plate and goes to no session, in a second and a half to two; talk with somebody beside you is held back, and one press
+  passes it on after all. "Send" sends what stands in the field, sends words on their way at once, and says "Passed to maps"
+  when they have gone already. One request to the model a phrase instead of several rounds, on the engine your hub runs on:
+  Claude (Sonnet) or ChatGPT; the listening is ChatGPT's as before. What leaves the computer: with each phrase the text of the
+  screen goes to that model; the secrets never do. Works after `hub restart web`
 
 ### For sessions
 - `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they
