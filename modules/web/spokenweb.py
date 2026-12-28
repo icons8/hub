@@ -1,7 +1,7 @@
 """POST /api/send with `spoken` (core/spoken.py): the words were dictated through the page's voice control.
 
-{spoken: "sent" | "draft", client_id} — "sent": sent by voice too, "draft": a person pressed Send. client_id is a must:
-one number is one message, and GET /api/send/receipt tells by it whether the message got there. A refusal of the core is
+{spoken: "voice" | "sent" | "draft", client_id} — "voice": said and sent by voice, the owner's word; "sent": the same of an
+earlier page, the core takes it so too; "draft": a person pressed Send. client_id is a must: one number is one message, and GET /api/send/receipt tells by it whether the message got there. A refusal of the core is
 409 {receipt: "refused", code: "spoken_route", error}: nothing was sent, the draft stays in the field.
 """
 from core import spoken
@@ -14,7 +14,7 @@ def _known(web):
 
 
 def features(web):
-    return [spoken.FEATURE] if _known(web) else []
+    return [f for f, mark in ((spoken.FEATURE, spoken.MARK), (spoken.FULL, spoken.WORD)) if web.tail.reader.state.get(mark)]
 
 
 def send(web, name, body, data):
@@ -22,9 +22,9 @@ def send(web, name, body, data):
     how = body.get("spoken")
     if how is None:
         return web.send_receipt(name, data)
-    if how not in (spoken.SENT, spoken.DRAFT) or "client_id" not in data:
+    if how not in (spoken.VOICE, spoken.SENT, spoken.DRAFT) or "client_id" not in data:
         return 400, web.t("web.srv.spoken_bad")
-    if how == spoken.SENT and not _known(web):
+    if how == spoken.SENT and not _known(web) or how == spoken.VOICE and spoken.FULL not in features(web):
         return 409, {"ok": False, "receipt": "refused", "error": web.t("web.srv.spoken_old"), "code": spoken.CODE,
                      "client_id": data["client_id"]}
     return web.send_receipt(name, {**data, "spoken": how})

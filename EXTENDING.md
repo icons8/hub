@@ -619,7 +619,8 @@ paths. A new core endpoint will not break a module, and a module cannot replace 
   recipient (as the core understood it; a rename carries over), `ts` is when, `answers` is the card `qN` the core counted
   this as an answer to, and `form` is the `request_id` of the form you answered (or `null`). As in the core: "Deny" on a
   card is your message but its `answers` is `null`; closing a card with × is a core note to the session and is not listed
-  here, nor is a message sent by voice (`spoken: "sent"`): someone nearby could have said it. No text. In Python use `hubmod.owner_message("mN")` → a record or `None` (not yet recorded or already removed).
+  here. A message said by voice is your word like a typed one and carries `voice: true` (API 1.54): when the module gives a
+  right by it (new code, a permission that stays), ask for a press. No text. In Python use `hubmod.owner_message("mN")` → a record or `None` (not yet recorded or already removed).
 - Without the right the part is absent from the file and `hubmod` raises `PermissionError`. If there is no slice file
   (hubd has not written it yet, or the write failed and the next tick writes again): `sessions()` reads the whole hub state
   as in 2.4, while `accounts()` and `owner_message()` return `None` ("I don't know", ask later) and do not read the whole
@@ -2276,12 +2277,18 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   and the Telegram bot do not, their label stays as it was. A hub without `send.app` in `features` ignores both fields.
 - Dictated words (API 1.50, `message.spoken` in `features`): `POST /api/send` takes `spoken`, with a `client_id` (either one
   missing or another value is a 400). `"draft"`: the words were dictated, a person pressed Send — the owner's message as
-  usual, but it answers no open card. `"sent"`: the command to send was spoken too, and someone nearby could have said it.
-  Such a message goes to the very session it names or nowhere, answers no card and is not the owner's word for `--for`; the
-  session reads the mark and the rule to ask by a card before money, production, the irreversible and words to people. A
-  command (`/…`), a quote, a reply, a card, the liaison, a mini-hub's executor and a session that is gone are a 409
+  usual, but it answers no open card by itself. `"sent"`, or `"voice"` where `features` has `message.voice` (API 1.54, both
+  are the same there): the command to send was spoken too. It is the owner's word like a typed one, for `--for` too; it goes
+  to the very session it names or nowhere, and closes no card that merely happens to be open. Production, money, what
+  cannot be undone and words to people the session does on words that name the thing, and asks again on a bare "yes". A
+  command (`/…`), a quote, a reply, a card, a mini-hub's executor and a session that is gone are a 409
   `{receipt: "refused", code: "spoken_route", error}`: nothing was sent, keep the draft. Its feed row carries
-  `spoken: "sent"`: say so next to the words. A hub without the feature: do not send by voice.
+  `spoken: "sent"`: say "by voice" next to the words. A hub without `message.spoken`: do not send by voice; without
+  `message.voice` the words are nobody's yes.
+- An answer to a card by voice (API 1.54, `message.voice` in `features`): `POST /api/answer`, `/api/permission` and
+  `/api/tools` take `spoken: "voice"`. It is the owner's answer to the card it names. Only a right is given by a press, and
+  such an answer is a 409 with the code `spoken_route`, the card stays open: someone else's plugin or module and its new
+  permissions, a risky tool, a deputy, a permission that stays (another hub accepted, "from now on without asking").
 - `news: true` on a feed row `out` (API 1.32) is a result that the core counts as new for the owner (the same one as `out_head`
   and `unread`: an answer to the owner, not an answer to the hub or a result sent to another session). The page counts
   "New N" from such rows and places the "Last read" line; a plugin that draws its own "new" mark should take them too, not

@@ -213,7 +213,7 @@ def _carry(answer, texts, at=0):
     return False
 
 
-def _words(st, ev, data, names, quoted):
+def _words(st, ev, data, names, quoted, right="deputy"):
     """Whose word sets it: "owner" (his own channel), or the mN/qN of his words the hub cites — checked: his, fresh,
     naming the person, with the quoted texts in it verbatim. Rejected otherwise."""
     if guards.from_owner_strict(st, data) is None:
@@ -221,7 +221,7 @@ def _words(st, ev, data, names, quoted):
     sender = (st.get("sessions") or {}).get(data.get("sender") or "") or {}
     if data.get("channel") != "session" or sender.get("kind") != "hub" or not data.get("for"):
         raise tools.Rejected(DEPUTY_WHO)
-    word = tools.owner_word(st, data, ev["ts"], cards=True)
+    word = tools.owner_word(st, data, ev["ts"], cards=True, right=right)
     msg = st["messages"].get(word["message"]) or {}
     ref = str(data["for"])
     if not names_in(msg.get("text"), names):
@@ -259,7 +259,7 @@ def fold(st, ev, data):
     if ev["type"] == "contact.deputy_off":
         if not rec or not rec.get("on"):
             raise tools.Rejected(DEPUTY_NONE.format(name=person["name"]))
-        ref, _ = _words(st, ev, data, names, [])
+        ref, _ = _words(st, ev, data, names, [], right=None)   # taken off
         rec.update(on=False, off={"ts": ev["ts"], "by": ref, "seq": ev["seq"]})
         # the words that set this appointment never set it again, whatever comes later (his words live a day)
         # (each of them: an earlier re-set's words too)
@@ -344,7 +344,7 @@ def away_flag(st, ev, data, extend):
         sender = (st.get("sessions") or {}).get(data.get("sender") or "") or {}
         if data.get("channel") != "session" or sender.get("kind") != "hub" or not data.get("for"):
             raise tools.Rejected(AWAY_FLAG_WORD)
-        tools.owner_word(st, data, ev["ts"])
+        tools.owner_word(st, data, ev["ts"], right="deputy")
     o = st["owner"]
     had = (o.get("deputies") or {}) if extend else {}
     if flag is True or had.get("all"):
