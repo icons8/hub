@@ -90,17 +90,23 @@ class _Tables:
         if not declined and any(q["qid"] in self.cards for q in req.get("questions") or ()):
             return {"state": "unsent"}
         if mine:
-            return self.partly(req, sorted(mine, key=lambda o: o["ts"]), declined)
+            return self.partly(mid, req, sorted(mine, key=lambda o: o["ts"]), declined)
         if self.loose.get(req["contact"], 0) > req["ts"]:
             return None
         # the bus was turned off; or the core has dropped the message, a day old, and the liaison never asked about it
         never = declined or mid not in self.messages and not req.get("questions")
         return {"state": "failed" if never else "unsent"}
 
-    def partly(self, req, mine, declined):
-        """The latest try of what did not go; none — the part that went may be all there was to send, the rest a note to
-        the liaison."""
-        stuck = next((s for o in reversed(mine) if (s := self.of_out(o)) != "sent"), None)
+    def partly(self, mid, req, mine, declined):
+        """The latest try of what did not go, then or later; none — the part that went may be all there was to send, the
+        rest a note to the liaison."""
+        gone, stuck = [], None
+        for o in reversed(mine):
+            if (state := self.of_out(o)) == "sent":
+                gone.append(o["words_of"][mid])
+            elif not bustext.again(o["words_of"][mid], gone):
+                stuck = state
+                break
         if stuck is None:
             return self.went(req["contact"], req["ts"], max(o.get("signed") or 0 for o in mine))
         return {"state": "failed" if declined and stuck == "unsent" else stuck}

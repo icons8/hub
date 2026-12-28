@@ -147,6 +147,10 @@ class Fate(Stand, unittest.TestCase):
         with mock.patch.dict(self.st["messages"]):
             del self.st["messages"][m]             # the same a day later
             self.assertIsNone(self.of(m))
+        self.sends("Please check the north part.", to=CONTACT, fate="remote")
+        self.assertEqual(self.of(m), {"state": "lost"})
+        self.sends("Please check the north part.", to=CONTACT)     # refused, and sent again
+        self.assertEqual(self.of(m)["state"], "sent")
         self.sends(long, to=CONTACT, fate="remote")
         self.sends("Please check the north part.", to=CONTACT)
         self.assertEqual(self.of(m), {"state": "lost"})            # the main part was refused, a sentence went
