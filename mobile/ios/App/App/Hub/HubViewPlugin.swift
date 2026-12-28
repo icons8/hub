@@ -285,9 +285,9 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
                              asked: e.pending != nil, refused: e.told) else { return false }
         bringUp(e, in: host, hubs: hubsOf(call))
         e.client?.shown()
-        look(e)
+        let asks = look(e)
         if let to = call.getString("to") { e.window.go(to) }
-        Pushes.clearHub(id)
+        Pushes.clearHub(id, counted: asks)   // one hello says both: the ways and the icon's number
         call.resolve(answer(e, updateApp: false))
         return true
     }
@@ -392,18 +392,22 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// The hub's hello beside a window that lives on: which servers and which direct port it names now. The page stays as it
-    /// is; a refusal is said by its own requests. Not while the open's own hello is on its way.
-    private func look(_ e: Live) {
-        guard let client = e.client, e.asking == nil, isLive(e) else { return }
-        if e.looking { e.lookAgain = true; return }   // the one under way may be on a connection of before
+    /// is; a refusal is said by its own requests. Not while the open's own hello is on its way (-> false).
+    @discardableResult
+    private func look(_ e: Live) -> Bool {
+        guard let client = e.client, e.asking == nil, isLive(e) else { return false }
+        if e.looking { e.lookAgain = true; return true }   // the one under way may be on a connection of before
         e.looking = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            _ = self?.heard(e.id, client, try? client.hello())
+            let got = try? client.hello()
+            _ = self?.heard(e.id, client, got)
+            if let got { Pushes.count(e.id, got) }
             DispatchQueue.main.async {
                 e.looking = false
                 if e.lookAgain { e.lookAgain = false; self?.look(e) }
             }
         }
+        return true
     }
 
     /// A hello's answer: when it is a good one, what it says of the hub's ways is kept.

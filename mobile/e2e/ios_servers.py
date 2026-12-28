@@ -65,9 +65,11 @@ def push_over(run):
 
 
 def signin(run):
-    """The password typed on one server, the page asked for on the other."""
+    """The password typed on one server, the page asked for on the other. A password of its own: an earlier step may have left
+    the phone signed in with the usual one."""
     put(run, "servers", json.dumps([ALSO, "s1.example.test"]))
-    put(run, "password", "correct horse 1")
+    put(run, "password", "correct horse 2")
+    run.env_extra = {"TEST_RUNNER_HUB_E2E_PASSWORD": "correct horse 2"}
     try:
         n = len(lines(run))
         run.ui("test5bSignIn")
@@ -75,6 +77,7 @@ def signin(run):
         run.ui("test71SignedInOnBoth")
         run.check("servers: the password was taken once", sum(l.startswith("303 POST /signin") for l in lines(run, n)) == 1)
     finally:
+        run.env_extra = {}
         clear(run, "password")
 
 

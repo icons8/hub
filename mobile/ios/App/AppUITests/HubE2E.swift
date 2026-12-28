@@ -1007,7 +1007,7 @@ final class HubE2E: XCTestCase {
         }
         send("not it")
         XCTAssertTrue(text("Wrong password"), "the wrong try said")
-        send("correct horse 1")
+        send(env["HUB_E2E_PASSWORD"] ?? "correct horse 1")
         XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the hub's page after the sign-in")
         // the system's "save this password?" — not the test's business; it comes after the page, if at all
         for b in ["Not Now", "Never for This Website"] where app.buttons[b].waitForExistence(timeout: 5) {
