@@ -15,6 +15,9 @@ field `spoken` of a message.received, written by the page only.
 `retold`: the page's voice model wrote the errand in its own words (modules/voice/heard.py). The message's text is what the owner
 said, so every gate reads his words; the model's wording stands in the service note, a hint of what is wanted.
 
+A stored message by voice has `voice` beside "sent" (HIS): a core from before that decision, gone back to on this state, reads
+"sent" and takes it for nobody's yes, never for a typed one.
+
 Without the field nothing changes. A page offers sending by voice only when the running core knows the field: it says so
 in core.started (MARK, and WORD - by voice is the owner's word), and the page lists FEATURE and FULL."""
 import re
@@ -23,6 +26,7 @@ from core import forms, i18n, identity, liaison, minihub, owner, specmode
 from core.coretext import T
 
 SENT, DRAFT, VOICE = "sent", "draft", "voice"
+HIS = {"spoken": SENT, "voice": True}   # said by voice and the owner's word, as the state keeps it
 MARK = "spoken"                 # core.started and the state: this core folds the field
 WORD = "voice_word"             # the same: what is said by voice is the owner's word, his words name a model by its sound
 FEATURE = "message.spoken"      # the snapshot's features (core/modclaims.CORE_FEATURES)
@@ -55,6 +59,12 @@ HEARD = ("The owner said this by voice, and a name, a number or a word may have 
          "it\", \"send it\", \"pay\" do not start it, even when only one such thing waits: ask in one line of text, with no card, what exactly to "
          "do.")
 
+RELAYED = ("The owner's own words behind this message ({id}), said by voice and as heard: «{own}». Whatever else it says is the "
+           "hub's. Production, money, deleting or anything else that cannot be undone, and words to people outside: do them when "
+           "the owner's own words name what is to be done; on a bare \"yes, go ahead\" there do not start it, ask in one line of "
+           "text, with no card, what exactly to do. The rest do at once.")
+CUT = " (cut here, the whole: hub show {id})"
+
 RETOLD_MAX = 4000
 RETOLD = "What it comes to, in the wording of the page's voice model: «{retold}»."
 WORDING = ("The message itself is what the owner said, as heard and whole: some of it may be for another session. The wording "
@@ -79,12 +89,12 @@ NO_CARD = T("core.spoken.no_card", "--card {card}: {id} was dictated, so it answ
 
 def sent(x):
     """Sent by voice while that was no word of the owner's: x is the event's data or the stored message."""
-    return (x or {}).get("spoken") == SENT
+    return (x or {}).get("spoken") == SENT and not x.get("voice")
 
 
 def voiced(x):
     """Said and sent by voice, the owner's word."""
-    return (x or {}).get("spoken") == VOICE
+    return (x or {}).get("spoken") == VOICE or (x or {}).get("spoken") == SENT and bool(x.get("voice"))
 
 
 def aloud(x):
@@ -148,12 +158,13 @@ def no_card(st, msg):
 
 def started(st, data):
     """core.started of a core that takes words by voice for the owner's (WORD): those the state holds become his too - he said
-    them within the day a gate looks back (tools.OWNER_WORD_TTL). Its own events tell when, so a replay does the same."""
+    them within the day a gate looks back (tools.OWNER_WORD_TTL). Its own events tell when, so a replay does the same. Not one
+    with `own_words`, the mark of a later core gone back from: its text is the voice model's writing."""
     if not data.get(WORD):
         return
     for m in st["messages"].values():
-        if sent(m):
-            m["spoken"] = VOICE
+        if sent(m) and not m.get("own_words"):
+            m.update(HIS)
             if m["state"] in ("queued", "typing"):   # not read yet, or typed again: with the note and the label of now
                 m["routing_note"] = str(m.get("routing_note") or "").replace(RULE, HEARD)
                 m["origin"] = str(m.get("origin") or "").replace(TAIL, VOICED)
@@ -166,9 +177,14 @@ def marks(body):
     return {"spoken": VOICE} if aloud(body) else {}
 
 
+def answered(data):
+    """The mark on the message an answer to a card given by voice makes."""
+    return dict(HIS) if aloud(data) else {}
+
+
 def fields(data):
     """The mark kept on the stored message, with the wording of the page's voice model; nothing without it."""
-    return {k: data[k] for k in ("spoken", "retold") if data.get(k)} if data.get("spoken") else {}
+    return {k: data[k] for k in ("spoken", "voice", "retold") if data.get(k)} if data.get("spoken") else {}
 
 
 def row(data):
@@ -186,10 +202,26 @@ def note(data):
     return [*([RULE] if sent(data) else [HEARD] if voiced(data) else []), *_wording(data)]
 
 
+def _quoted(text):
+    return " ".join(str(text or "").translate({0xAB: '"', 0xBB: '"'}).split())[:RETOLD_MAX]
+
+
 def _wording(data):
     """The model's wording, in quotes it cannot close: a line of another session's feed may have come into it."""
-    said = " ".join(str(data.get("retold") or "").translate({0xAB: '"', 0xBB: '"'}).split())[:RETOLD_MAX]
+    retold = data.get("retold") if data.get("spoken") else None   # without the mark anyone may have written the field
+    said = _quoted(retold)
     return [f"{RETOLD.format(retold=said)} {WORDING}"] if said else []
+
+
+def handed(msg, to=None):
+    """The note on the owner's words by voice the hub hands to a session, `hub task new` or `hub send` with --for mN (to - the
+    message made of them): his words apart from the hub's, a bare "yes" is one there too. None on his answer to a card: the
+    card names what the yes is to (and none stays on words that answer one by --card, reducer)."""
+    if not voiced(msg) or msg.get("answers_question") or (to or {}).get("command"):
+        return {}
+    own, whole = _quoted(msg["text"]), " ".join(msg["text"].split())
+    line = RELAYED.format(id=msg["id"], own=own if len(own) == len(whole) else own + CUT.format(id=msg["id"]))
+    return {"routing_note": "\n".join([*filter(None, [(to or {}).get("routing_note")]), line])}
 
 
 def copied(data):
@@ -243,10 +275,9 @@ def admitted(st, data, now):
     from core.tools import Rejected, from_owner   # core.tools imports this module
     if "spoken" not in data:
         return data
-    if data["spoken"] == SENT and st.get(WORD):
-        data = {**data, "spoken": VOICE}
     if data["spoken"] not in (SENT, DRAFT, *([VOICE] if st.get(WORD) else [])) or not from_owner(data):
         raise Rejected(BAD)
+    data = {**data, **HIS} if aloud(data) and st.get(WORD) else {k: v for k, v in data.items() if k != "voice"}
     if not isinstance(data.get("retold", ""), str):
         raise Rejected(BAD)
     if data["spoken"] == DRAFT:

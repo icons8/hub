@@ -96,22 +96,40 @@ test("frozen: no step starts; released it goes on, stopped it does not", async (
   }
 });
 
-test("speech during a send takes the right to send away: thawed, it is not sent", async () => {
+test("words during a send take the right to send away: thawed, it is not sent", async () => {
   const { world, runner, step } = bench(), ring = gate();
   runner.start([step("write"), step("send", { send: true, slow: ring })]);
   await settle();
   runner.freeze();
-  assert.equal(runner.state().mode, "stopped");   // in the same call, before a word is understood
+  assert.equal(runner.state().mode, "frozen");   // a sound only holds it
+  assert.equal(runner.words(), true);
+  assert.equal(runner.state().mode, "stopped");   // in the same call as the first word
   runner.thaw(); ring.open(); await settle();
   assert.deepEqual(world.log, ["write"]);
   assert.equal(runner.state().mode, "stopped");
   assert.equal(results(runner), "write:done send:not");
 });
 
-test("speech earlier in the plan: its send waits for a new word of the person", async () => {
+test("a sound with no words in it holds a send, and its time to be stopped begins anew", async () => {
+  // a cough took the answer away for good: nothing went, and it did not go on by itself
+  const { world, runner } = bench();
+  let rings = 0, open;
+  const runner2 = createRunner({ approach: async (s) => { if (s.send) { rings += 1; await new Promise((r) => { open = r; }); } } });
+  runner2.start([{ id: "send", send: true, run: () => { world.log.push("send"); }, check: () => world.log.includes("send") }]);
+  await settle();
+  runner2.freeze(); open(); await settle();
+  assert.deepEqual([runner2.state().mode, rings, world.log.length], ["frozen", 1, 0]);
+  runner2.thaw(); await settle();
+  assert.deepEqual([runner2.state().mode, rings, world.log.length], ["acting", 2, 0]);   // counted anew, not sent under the sound
+  open(); await settle();
+  assert.deepEqual([runner2.state().mode, world.log], ["done", ["send"]]);
+  assert.equal(runner.state().mode, "idle");
+});
+
+test("words earlier in the plan: its send waits for a new word of the person", async () => {
   const { world, runner, step } = bench(), way = gate();
   runner.start([step("write", { slow: way }), step("send", { send: true })]);
-  runner.freeze(); runner.thaw(); way.open(); await settle();
+  runner.freeze(); runner.words(); runner.thaw(); way.open(); await settle();
   assert.deepEqual(world.log, ["write"]);
   assert.equal(runner.state().why, "send");
 });

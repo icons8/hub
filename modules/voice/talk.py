@@ -35,8 +35,9 @@ class Talk:
     feeds() -> a Feeds of its own for each conversation; stamp() - what a conversation is opened with (the sign-in): another
     one - it is begun anew."""
 
-    def __init__(self, open_, feeds, tell, stamp=None, grow=GROW):
+    def __init__(self, open_, feeds, tell, stamp=None, grow=GROW, trace=None):
         self._open, self._feeds, self._tell, self._stamp, self._grow = open_, feeds, tell, stamp or (lambda: None), grow
+        self._trace, self._times = trace, {}   # the owner's own trace of the talk (modules/voice/trace.py); phrase -> [sent, first piece at]
         self._lock = threading.RLock()
         self._now = self._next = None
         self._last, self._serial = [], 0   # (number, the conversation it was in, said, answered), the newest last: masked
@@ -134,6 +135,7 @@ class Talk:
             body = self._body(c, said, ctx)
             c["pending"][no] = (time.monotonic(), said)
             c["sent"] += len(body)
+            self._times[no] = [len(body), 0]
             ahead = c["conv"] is None
             if ahead:
                 c["held"].append((no, body))
@@ -149,6 +151,8 @@ class Talk:
             self._done(c, no, "", "failed")
 
     def _part(self, no, piece):
+        if no in self._times and not self._times[no][1]:
+            self._times[no][1] = time.monotonic()
         if no not in self._dropped and not self.over:
             self._tell({"k": "part", "no": no, "text": piece})
 
@@ -157,6 +161,10 @@ class Talk:
             since, asked = c["pending"].pop(no, (0, ""))
             if not since:
                 return   # told of as failed already (stuck)
+            sent, first = self._times.pop(no, (0, 0))
+            if self._trace:
+                now = time.monotonic()
+                self._trace.phrase(no, asked, sent, said, why, (first or now) - since, now - since)
             c["sent"] += len(said)
             if said:
                 self._serial += 1

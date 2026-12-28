@@ -23,7 +23,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   "by voice". For production, money, deleting and letters to people say what exactly: on a bare "yes, go" the session asks
   back in one line. Five things still need your press: to connect somebody else's plugin or module or give it new
   permissions, a risky tool, a deputy, a permission that stays, a secret to another hub. When voice control puts your words in
-  a wording of its own, the session gets both, and only what you said yourself counts as your yes. Works after `hub restart`
+  a wording of its own, the session gets both, and only what you said yourself counts as your yes, in an answer to a card too.
+  Works after `hub restart`
 - A question card no longer takes away what you typed in it. Picking an option used to move the words out of the field,
   where nothing showed them, and typing or dictating again deleted them for good. Now the words stay, and the answer is the
   picked option with your words: "Option — your words". On a card where a tap answers, a tap with words in the field only

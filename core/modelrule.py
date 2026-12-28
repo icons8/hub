@@ -199,7 +199,8 @@ def _level_named(words, effort, at, heard=False):
     hits = [i for i in range(len(words)) if words[i:i + len(level)] == level
             or _level_word(words[i], "".join(level), heard)]
     about = lambda w: w in ("effort", "level", "reasoning", "thinking") or w.startswith(("usili", "urov"))  # noqa: E731
-    return any("".join(level) not in COMMON or any(0 < i - j <= NEAR or i == j - 1 for j in at)
+    near = lambda i, j: 0 < i - j <= NEAR or i == j - 1 and words[i] != "hai"   # noqa: E731 — before a name it is "let"
+    return any("".join(level) not in COMMON or any(near(i, j) for j in at)
                or any(about(w) for w in words[max(0, i - 2):i] + words[i + len(level):i + len(level) + 2])
                for i in hits)
 
@@ -225,12 +226,17 @@ def level_said(text, model=None):
 
 
 # "extra high resolution", "extra high image quality": not a level
-NO_LEVEL = r"(?![\s-]+(?:\w+[\s-]+)?(?:resolution|quality|priority|definition|contrast|load|speed|traffic)\b)"
+NO_LEVEL = (r"(?=[\s-]+(?:(?!(?:and|or|but|for|to|with|on|in|at|as|so|if|since|because|due|the)\b)\w+[\s-]+)?(?:resolution|quality|priority|definition|contrast|load|speed|traffic|precision|accuracy|"
+            r"detail|demand|cost|price|risk|volume|fidelity)s?\b)")
+UKRAINIAN = re.compile("[" + "".join(map(chr, (0x456, 0x457, 0x454, 0x491))) + "]")   # its letters: "hai" is "let" there, no level
 
 
 def _heard(text):
-    """_words of what was said: x high, extra high is one word, whichever way it was written down."""
-    return _words(re.sub(rf"\b(?:x|ix|ex|extra)[\s-]?(?:high|hai)\b{NO_LEVEL}", "xhigh", _flat(text)))
+    """_words of what was said: x high, extra high is one word, whichever way it was written down; before a noun of its own
+    ("the map needs extra high precision") it is no level at all."""
+    said = r"\b(?:x|ix|ex|extra)[\s-]?(?:high|hai)\b"
+    words = _words(re.sub(said, "xhigh", re.sub(said + NO_LEVEL, "extra", _flat(text))))
+    return [w for w in words if w != "hai"] if UKRAINIAN.search(str(text or "").lower()) else words
 
 
 def _reread(state_dir, ids):

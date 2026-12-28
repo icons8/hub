@@ -7,7 +7,7 @@ task is the answer to the owner's message, and `REPLIED` for the hub; a turn wit
 """
 import re
 
-from core import askexpired, busstate, chain, coretext, forms, langdata, liaison, minihub, owner, queuebatch, specmode, taskabout
+from core import askexpired, busstate, chain, coretext, forms, langdata, liaison, minihub, owner, queuebatch, specmode, spoken, taskabout
 from core.coretext import T
 from core.guards import checker
 from core.machines import DELEGATION, ENDED, decide
@@ -258,7 +258,7 @@ def move(st, d, event, ev, ctx, first=False, said=None, held=""):
             ctx["new_message"](st, d["message"], name, text,
                                ev["ts"], **brief,
                                origin=forms.from_session(d["by"], forms.is_hub(st, d["by"])) if d.get("by") else "", delegation=d["id"],
-                               attachments=d.get("attachments") or [],
+                               attachments=d.get("attachments") or [], **spoken.handed(st["messages"].get(d["for"])),
                                **({"frm": forms.origin_from("session", d["by"])} if d.get("by") else {}))
         elif act in ("replied", "followup"):
             text = d["reply"] or ""

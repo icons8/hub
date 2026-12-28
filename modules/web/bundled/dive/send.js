@@ -14,6 +14,18 @@ const LATE = 500;       // ms to wait for that sound: later or lost — not sent
 const TELL = 10_000;    // ms to learn whether it has arrived
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// the time a step that sends can be stopped: any sound of speech does it, and a press on the plate. step.deaf — what sounded at
+// its very end is not known
+export async function countdown(dive, step) {
+  for (let from = performance.now(); performance.now() - from < WAIT;) {
+    if (!dive.runner.busy()) return;
+    await nap(40);
+  }
+  const end = performance.now();
+  while (dive.heardUntil() < end + HEARD && performance.now() < end + LATE) await nap(20);
+  step.deaf = dive.heardUntil() < end + HEARD;
+}
+
 export function attachSend(dive) {
   let sent = null;   // the last request whose fate is not known: { name, text, id }
 
@@ -43,20 +55,12 @@ export function attachSend(dive) {
 
   function step(d) {
     // the same words again go under the same number: whatever became of the first request, the core keeps one message
-    const id = again(d) ? sent.id : newClientId(), at = dive.beginnings();
+    const id = again(d) ? sent.id : newClientId(), at = dive.spoke();
     let result = false;
-    return { id: "send", name: d.name, send: true, target: () => document.querySelector("#main form.composer .send"),
+    return { id: "send", name: d.name, text: d.text, send: true, target: () => document.querySelector("#main form.composer .send"),
       // the plate shows the stop sign meanwhile; the light and the pointer already stand on the button
-      async hold() {
-        for (let from = performance.now(); performance.now() - from < WAIT;) {
-          if (!dive.runner.busy()) return;
-          await nap(40);
-        }
-        const end = performance.now();
-        while (dive.heardUntil() < end + HEARD && performance.now() < end + LATE) await nap(20);
-        this.deaf = dive.heardUntil() < end + HEARD;
-      },
-      guard() { return !this.deaf && dive.beginnings() === at && mine(d); },
+      hold() { return countdown(dive, this); },
+      guard() { return !this.deaf && dive.spoke() === at && mine(d); },
       async run() {
         this.asking = true; dive.redraw();
         sent = { ...d, id }; result = null;
