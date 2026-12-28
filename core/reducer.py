@@ -1167,8 +1167,8 @@ def _decisions_and_deputies(st, ev, kind, data, actions, ctx):
             # the core has already put it in the direction's backlog decisions/ (board_decision above); no second record needed
             filed = T("core.msg.decision_filed", " The core puts it into the decisions of the direction's backlog itself "
                                                  "— do not duplicate it with a record of your own.") if slug else ""
-            new_message(st, f"m{ev['seq']}", up["name"], decisions.told(st, recorded[-1], up["name"]) + filed, ev["ts"],
-                        origin=forms.ORIGIN_CORE)
+            new_message(st, f"m{ev['seq']}", up["name"], decisions.told(st, recorded[-1], up["name"], data.get("card")) + filed,
+                        ev["ts"], origin=forms.ORIGIN_CORE)
         return
     return NEXT
 
