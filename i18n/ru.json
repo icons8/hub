@@ -6265,7 +6265,6 @@
  "web.cards.frozen_close": "Закрыть",
  "web.cards.frozen_closed": "Вопрос закрыт — ваш текст сохранён",
  "web.cards.frozen_to_input": "В поле ввода",
- "web.cards.goes_with": "Этот текст уйдёт вместе с выбранным вариантом. Сотрите его, чтобы отправить только вариант",
  "web.cards.more_context": "Нужно больше контекста",
  "web.cards.not_sent": "Ответ не отправлен: {error}",
  "web.cards.kept": "Ваш ответ: {answer}, нет связи, сохранён на телефоне; уйдёт, когда хаб ответит…",

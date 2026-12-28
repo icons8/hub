@@ -12299,7 +12299,7 @@ class PageInChrome(test_web.WebTest):
         self.one_question()
         opt, go = ".ask-card label.opt", ".ask-card .other-row button[type=submit]"
         now = {"eval": self.CARD_NOW + f".concat(!document.querySelector('{go}').hidden)"}
-        still = ({"sleep": 400}, self.OPT_STEADY)   # the field grown with the words, the line under it: the card moves, a click waits
+        still = ({"sleep": 400}, self.OPT_STEADY)   # the field grown with the words: the card moves, a click waits
         got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
                               self.OPT_STEADY, {"eval": self.CARD_TYPE % json.dumps("a long\nanswer")}, *still,
                               {"mclick": opt}, *still, now, {"mclick": opt}, *still, now, {"mclick": opt}, *still, now)
@@ -12350,9 +12350,7 @@ class PageInChrome(test_web.WebTest):
         got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
                               {"eval": attach}, {"until": "!!document.querySelector('.ask-card .ask-chips:not([hidden])')", "ms": 5000},
                               {"sleep": 700}, self.OPT_STEADY, {"eval": self.CARD_TYPE % json.dumps("a note")},
-                              {"eval": "document.querySelector('.ask-card .goes-with').hidden"},
                               {"mclick": ".ask-card label.opt"}, self.QUEUED)
-        self.assertEqual(got[7]["eval"], True)   # nothing goes with a pick here, and the card does not say it would
         (sent,) = self.spooled_until(lambda ev: any(e["type"] == "permission.answered" for e in ev))[:1]
         self.assertRegex(sent["data"]["answers"]["Send this letter?"], r"^Send\n\nAttached files:\n- \S*plan\.txt")
         self.j.append(sent["type"], sent["entity"], sent["data"], src="web")
@@ -12386,12 +12384,11 @@ class PageInChrome(test_web.WebTest):
                             ("aimed, words", [aim, aimed, tap, say]), ("words, aimed", [aim, aimed, say, tap])):
             with self.subTest(name), mock.patch.object(self.web, "answer", return_value=(409, "no")) as answer:
                 got = self.page({"go": "about:blank"}, *opened, *steps, {"sleep": 300}, {"eval": bar}, {"eval": self.CARD_NOW},
-                                {"eval": "document.querySelector('.ask-card .goes-with').hidden"}, {"eval": self.ENTER_WORDS},
+                                {"eval": self.ENTER_WORDS},
                                 {"until": "!!document.querySelector('.ask-card .error-text')?.textContent", "ms": 5000})
                 self.assertTrue(got[-1]["until"], got)
-                self.assertEqual(got[-4]["eval"], ["no, cut the price first", []])
-                self.assertNotIn("Send", got[-5]["eval"])   # nor does the bar over the message field name it
-                self.assertTrue(got[-3]["eval"], got)
+                self.assertEqual(got[-3]["eval"], ["no, cut the price first", []])
+                self.assertNotIn("Send", got[-4]["eval"])   # nor does the bar over the message field name it
                 self.assertIn("{'Is the letter ready?': 'no, cut the price first'}", str(answer.call_args))
 
     def test_an_option_of_such_a_card_walked_to_by_an_arrow_is_sent_by_a_tap_past_the_words(self):
@@ -12424,35 +12421,6 @@ class PageInChrome(test_web.WebTest):
         got = self.page_until(*self.FROZEN_TEXT)
         self.assertEqual([got[1]["eval"], got[4]["eval"]], [["half a thought", ""], ["half a thought", 0]])
 
-    def test_the_card_says_before_the_answer_goes_that_the_text_goes_with_the_pick(self):
-        # a forgotten draft must not ride along unseen: the line is under the field of each question that has both, and
-        # clearing the field takes it away
-        self.ask_two_questions()
-        hint = {"eval": "[...document.querySelectorAll('.ask-card .goes-with')].map((h) => h.offsetParent !== null)"}
-        say = lambda text: {"eval": self.CARD_TYPE % json.dumps(text)}
-        pick = {"eval": "document.querySelector('.ask-card input[value=\"Browser 1\"]').click(), 1"}
-        got = self.page_until({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.ask-card')", "ms": 15000},
-                              say("an old draft"), hint, pick, hint, say(""), hint, say("new words"), hint, pick, hint)
-        # (the second click on the chosen radio leaves it chosen: element.click(), not a press)
-        self.assertEqual([got[i]["eval"] for i in (3, 5, 7, 9, 11)],
-                         [[False, False], [True, False], [False, False], [True, False], [True, False]])
-
-    def test_the_line_under_the_field_is_seen_over_the_keyboard_of_a_phone(self):
-        # an option picked, then the first words typed: the browser brings only the field into sight, and the line that
-        # says what will go stood below the edge
-        self.ask_two_questions()
-        seen = ("(() => { const h = document.querySelectorAll('.ask-card .goes-with')[1], r = h.getBoundingClientRect(), "
-                "at = document.elementFromPoint(r.x + 20, r.bottom - 4); return !h.hidden && (at === h || h.contains(at)); })()")
-        for theme in ("core:classic", "core:clean"):
-            with self.subTest(theme):
-                got = self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": theme})}}, {"touch": True},
-                                {"size": [390, 844]}, {"go": f"http://127.0.0.1:{self.port}/#/s/a"},
-                                {"until": "!!document.querySelector('.ask-card')", "ms": 15000}, self.OPT_STEADY,
-                                {"eval": "document.querySelector('.ask-card [name=q1]').click(), 1"},
-                                {"tap": ".ask-card [name=other1]"}, {"size": [390, 480]}, {"sleep": 300},
-                                {"typed": "but later"}, {"until": seen, "ms": 3000})
-                self.assertIs(got[-1]["until"], True, got)
-
     def test_every_question_sends_its_own_picks_with_its_own_words(self):
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
         self.ev("session.started", "a", session_id="s-a")
@@ -12483,8 +12451,8 @@ class PageInChrome(test_web.WebTest):
         self.ev("message.received", None, to="a", text="one more thing", channel="web", owner=True)
         got = self.page_until({"eval": "location.hash = '#/s/a', 1"}, {"until": "!!document.querySelector('.ask-card')", "ms": 5000},
                               {"sleep": 1500},
-                              {"eval": self.CARD_NOW + ".concat(!document.querySelector('.ask-card .goes-with').hidden)"})
-        self.assertEqual(got[-1]["eval"], ["my words", ["Browser 1"], True])
+                              {"eval": self.CARD_NOW})
+        self.assertEqual(got[-1]["eval"], ["my words", ["Browser 1"]])
 
     def test_several_picked_options_go_with_the_words_typed_beside_them(self):
         self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)

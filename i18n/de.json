@@ -5964,7 +5964,6 @@
  "web.cards.frozen_close": "Schließen",
  "web.cards.frozen_closed": "Frage geschlossen — Ihr Text bleibt erhalten",
  "web.cards.frozen_to_input": "Ins Eingabefeld",
- "web.cards.goes_with": "Dieser Text wird mit Ihrer Auswahl gesendet. Leeren Sie ihn, um nur die Auswahl zu senden",
  "web.cards.kept": "Ihre Antwort: {answer}, keine Verbindung, auf dem Telefon gespeichert; sie wird gesendet, sobald der Hub antwortet…",
  "web.cards.kept_stale": "sie wurde in 10 Minuten ohne Verbindung zum Hub nicht gesendet",
  "web.cards.more_context": "Mehr Kontext nötig",

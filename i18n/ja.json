@@ -5907,7 +5907,6 @@
  "web.cards.frozen_close": "閉じる",
  "web.cards.frozen_closed": "質問は閉じられました — 入力したテキストは残っています",
  "web.cards.frozen_to_input": "入力欄へ",
- "web.cards.goes_with": "このテキストは選択と一緒に送信されます。選択だけを送るには、テキストを消してください",
  "web.cards.kept": "回答: {answer}、接続がないため端末に保存しました。ハブが応答したら送信します…",
  "web.cards.kept_stale": "ハブに接続できないまま10分経っても送信されませんでした",
  "web.cards.more_context": "詳しい状況が必要です",

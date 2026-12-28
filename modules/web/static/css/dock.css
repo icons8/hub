@@ -150,8 +150,6 @@ html:not(.from-cache) .feed-loading ~ .card:not(:focus-within) { opacity: 0; poi
 .card.frozen hr.q-sep { border-top-color: var(--border); }
 .card.frozen legend, .card.frozen .opt, .card.frozen .card-why, .card.frozen .code, .card.frozen .hint { opacity: 0.55; }
 .card.frozen .opt { cursor: default; }
-.ask-card .goes-with { margin: var(--space-1) 0 0; scroll-margin-bottom: 48px; }   /* clear of the fade over the message field (Clean) */
-.card.frozen .goes-with { display: none; }   /* nothing goes from it any more */
 .card.frozen .opt:hover { background: var(--card); }
 .frozen-bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .frozen-bar .frozen-note { flex: 1 1 12em; font-size: var(--text-sm); color: var(--muted-foreground); }

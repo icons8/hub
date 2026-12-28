@@ -5907,7 +5907,6 @@
  "web.cards.frozen_close": "닫기",
  "web.cards.frozen_closed": "질문이 닫혔습니다 — 입력한 텍스트는 남아 있습니다",
  "web.cards.frozen_to_input": "입력란으로",
- "web.cards.goes_with": "이 텍스트는 선택한 항목과 함께 전송됩니다. 선택만 보내려면 텍스트를 지우세요",
  "web.cards.kept": "내 답변: {answer}, 연결이 없어 휴대폰에 보관했습니다. 허브가 응답하면 전송됩니다…",
  "web.cards.kept_stale": "허브와 연결되지 않아 10분 동안 전송되지 못했습니다",
  "web.cards.more_context": "맥락이 더 필요합니다",

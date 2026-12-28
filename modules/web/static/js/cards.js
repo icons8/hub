@@ -486,16 +486,8 @@ export function askCard(s, req) {
   };
   // "Answer" of a one-tap card: shown when there is something a tap has not sent — words, a file, a waiting pick
   let go = null;
-  const goesWith = [];   // under a question's field: says, before the answer goes, that these words go with the pick
   const paintGo = () => {
     if (go) go.hidden = !(f.elements.other0.value.trim() || S.pending[keys[0]].length || (checked(0).length && !f.classList.contains("aimed")));
-    goesWith.forEach((hint, i) => {
-      const was = hint.hidden;
-      hint.hidden = !(checked(i).length && ownWords(i));
-      // it comes up under the field being typed in: over a phone's keyboard the field stands at the very edge, and the line
-      // would be below it. Once, as it appears; after the field has grown with the words
-      if (was && !hint.hidden && document.activeElement === f.elements["other" + i]) requestAnimationFrame(() => hint.scrollIntoView({ block: "nearest" }));
-    });
   };
   qs.forEach((q, i) => {
     // the separator between questions is a separate <hr>, not the fieldset border: that one breaks on <legend> (the
@@ -597,11 +589,9 @@ export function askCard(s, req) {
     // the field grows with the text; after "Answer" has appeared beside it (words put in at once wrap in the narrower field)
     other.addEventListener("input", () => { other.style.height = "auto"; other.style.height = `${other.scrollHeight + 2}px`; });
     chips.hidden = true;
-    goesWith[i] = el("p", "hint goes-with", t("web.cards.goes_with"));
-    goesWith[i].hidden = true;
     // a card of the core that only its buttons answer (core/repocard.py: words never do): no field of an own answer
     if (q.options_only === true) { other.hidden = true; fs.append(other); }
-    else fs.append(chips, row, goesWith[i], mic.hubNote);   // a failed dictation: the reason and the kept recording, under the field
+    else fs.append(chips, row, mic.hubNote);   // a failed dictation: the reason and the kept recording, under the field
     f.append(fs);
   });
   const err = errorLine(), btns = el("div", "btns"), ok = button("primary", "allow", t(looked ? "web.cards.choose" : "web.cards.answer"), "submit");

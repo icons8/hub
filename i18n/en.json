@@ -6127,7 +6127,6 @@
  "web.cards.frozen_close": "Close",
  "web.cards.frozen_closed": "Question closed, your text is kept",
  "web.cards.frozen_to_input": "Move to the input",
- "web.cards.goes_with": "This text goes with your pick. Clear it to send the pick alone",
  "web.cards.more_context": "Need more context",
  "web.cards.not_sent": "Answer not sent: {error}",
  "web.cards.kept": "Your answer: {answer}, no connection, kept on the phone; it goes once the hub answers…",
