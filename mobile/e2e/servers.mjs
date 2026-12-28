@@ -34,11 +34,9 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
   }
 
   async function toList() {
-    await until("back in the list", async () => {
-      if (await windowPage()) adb("shell", "input", "keyevent", "KEYCODE_BACK");
-      await sleep(800);
-      return !(await windowPage());
-    }, 30000);
+    // as the back gesture leaves it, but for the page's own history (Back walks that first: the chat would be left)
+    await cdp("localhost", "Capacitor.Plugins.HubView.close().then(() => 1)");
+    await until("back in the list", async () => !(await windowPage()), 30000);
   }
 
   /** The phone goes by Europe already, its window ended: the next open is a new one. */
@@ -64,13 +62,17 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
   const push = (to) => adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE",
     "-d", `'icons8-hub://open?hub=${route}&to=${to}'`);
 
+  /** One more chat in the stand's hub, with its field. */
+  const chat = (name) => execFileSync("python3", [path.join(core, "mobile", "test", "perf_seed.py"), path.join(stand().tmp, "state"), "--add", name], { cwd: core });
+
   const steps = {
     /** The owner chose Europe: a window that lives on goes there when it is shown again — from the background, from the list,
      *  by a push's tap — and back; its page is not loaded again, what is typed stays. */
     async moves() {
+      chat("reef");
       const [port] = await opened();
       assert.equal(kept().includes(route), false, "a hub of one server: nothing is remembered");
-      await cdp(`127.0.0.1:${port}`, "(location.hash = '#/s/quay', 1)");
+      await cdp(`127.0.0.1:${port}`, "(location.hash = '#/s/reef', 1)");
       await until("the field", () => cdp(`127.0.0.1:${port}`, "!!document.getElementById('msg')"), 30000);
       await cdp(`127.0.0.1:${port}`, "(() => { const t = document.getElementById('msg'); t.focus(); t.select(); document.execCommand('insertText', false, 'half a word'); return 1; })()");
       const born = await cdp(`127.0.0.1:${port}`, "performance.timeOrigin");
@@ -101,7 +103,7 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
       names(eu, us);
       home();
       await sleep(1500);
-      push("s/quay");
+      push("s/reef");
       await goes(eu, "a push's tap");
       await cdp(`127.0.0.1:${port}`, "(() => { const t = document.getElementById('msg'); t.focus(); t.select(); document.execCommand('delete'); return 1; })()");
     },
@@ -137,7 +139,8 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
       const was = log().length;
       await cdp(`127.0.0.1:${port}`, "(setTimeout(() => { location.href = window.__hubFilesOrigin + '/'; }, 0), 1)", 15000, true);
       await until("Files over the page", () => FILES_BAR.test(screen()), 20000);
-      const doc = await until("Files' page asked of the hub", () => log().slice(was).find((l) => /^200 GET \/ /.test(l)), 30000);
+      const doc = await until("Files' page asked of the hub", () => log().slice(was).find((l) => /^(200|304) GET \/ /.test(l)), 30000)
+        .catch((e) => { throw new Error(`${e.message}: ${log().slice(was).join(" | ")}`); });
       assert.equal(byEurope(doc), false, doc);
       const mine = "/api/app/hello?page";
       assert.equal(await get(port, mine), 200);
@@ -146,7 +149,7 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
 
     /** The hub did what was asked and its answer was lost: the owner's words reach it as one message. */
     async answerLost() {
-      execFileSync("python3", [path.join(core, "mobile", "test", "perf_seed.py"), path.join(stand().tmp, "state"), "--add", "lake"], { cwd: core });
+      chat("lake");
       await inEurope();
       const [port] = await opened();
       await cdp(`127.0.0.1:${port}`, "(location.hash = '#/s/lake', 1)");

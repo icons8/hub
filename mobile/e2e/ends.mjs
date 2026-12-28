@@ -133,7 +133,8 @@ export function endsTests({ skip, nothingKept, core, cdp, until, screen, adb, st
           assert.ok(i < 6, "the list had read the link each time");
         }
         adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1");
-        await until("the question of the link", () => /Pair with/.test(screen()), 30000);
+        await until("the question of the link", () => /Pair this phone with the hub/.test(screen()), 30000)
+          .catch((e) => { throw new Error(`${e.message}: ${log().split("\n").slice(-6).join(" | ")}; ${screen().match(/ (?:text|content-desc)="[^"]+"/g)?.join("")}`); });
       } finally {
         adb("shell", "input", "keyevent", "KEYCODE_BACK");
         await new Promise((r) => setTimeout(r, 1000));

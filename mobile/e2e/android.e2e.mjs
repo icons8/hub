@@ -437,7 +437,7 @@ test("opened again: the same origin, the page's files from the cache", { skip, t
 
 // a tester on a slow network (11.12): back in the list and into the hub again — or to another hub and back — went
 // "Connecting…", "Loading the hub…" every time: the window was destroyed with its page. Now it lives on hidden: the same
-// page comes back as it was (a mark set on it is still there), with no hello and no load
+// page comes back as it was (a mark set on it is still there), with no load and no wait for a hello
 test("back to the list and into the hub again: the same page, not loaded again", { skip, timeout: 120000 }, async () => {
   await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
   const port = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""));
@@ -456,7 +456,7 @@ test("back to the list and into the hub again: the same page, not loaded again",
   const page = await cdp(`127.0.0.1:${port}`, "({ stay: window.__stay, born: performance.timeOrigin, seen: document.visibilityState })");
   console.log(`HUBE2E back into the hub: ${took} ms`);
   assert.deepEqual(page, { stay: 7, born, seen: "visible" }, "the page as it was, not loaded again");
-  assert.equal(hellos(), before, "no hello: the window was there");
+  assert.ok(hellos() - before <= 1, "one hello beside at most (which server, which way): the window was there without it");
   assert.ok(!/Loading the hub|Connecting|Getting the hub/.test(screen()), "no loading screen");
   adb("shell", "input", "keyevent", "KEYCODE_BACK");
   await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
