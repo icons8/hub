@@ -65,6 +65,20 @@ def shown_in_place(kind, address):
     return (raster or kind.startswith(("audio/", "video/"))) and "&download=1" not in address
 
 
+def asked(web, handler, path):
+    """A path from the address of a page GET: "" for a network one outside the network folders of "Files" and of the
+    attachments (modules/files/paths.py reachable)."""
+    from modules.files import paths
+    from modules.files.server import Files
+    from modules.tailnet import access
+
+    def roots():
+        local = access.local(handler.headers.get("Host"), handler.client_address[0], headers=handler.headers)
+        files = Files(config=web.config, state_dir=web.state_dir)
+        return {**files.roots(local), "attachments": root(web.state_dir)}
+    return path if paths.reachable(path, roots) else ""
+
+
 def inside(state_dir, path):
     """Real path of a file among the attachments, or None."""
     real = os.path.realpath(path or "")

@@ -34,6 +34,7 @@ from modules.scheduler.clock import read_status  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
+from modules.files.paths import inner  # noqa: E402 — a path inside its folder
 from modules.web import apphello, modelentry, pagecache, plainget, preload, refusallog, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import diveweb, linkweb  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
 from modules.web import stream_delta, stream_lean  # noqa: E402
@@ -3479,7 +3480,7 @@ class Web:
                     if self.path.startswith(pagecache.PREFIX) and not versioned:
                         return self.send(404, self.err(self.t("web.srv.err_no_file")))
                     rest = versioned[1] if versioned else self.path[len("/static/"):].split("?")[0]
-                    real = os.path.realpath(os.path.join(STATIC, rest))
+                    real = os.path.realpath(os.path.join(STATIC, inner(rest)))
                     kind = STATIC_TYPES.get(os.path.splitext(real)[1])
                     if not kind or not real.startswith(os.path.realpath(STATIC) + os.sep) or not os.path.isfile(real):
                         return self.send(404, self.err(self.t("web.srv.err_no_file")))
@@ -3505,7 +3506,7 @@ class Web:
                         return self.send(404, self.err(self.t("web.srv.err_no_file")))
                     return self.send_versioned(VENDOR_DIR, real, "text/javascript; charset=utf-8", versioned[0])
                 if self.path.startswith("/api/file?"):
-                    asked = parse_qs(urlparse(self.path).query).get("path", [""])[0]
+                    asked = attach.asked(web, self, parse_qs(urlparse(self.path).query).get("path", [""])[0])
                     real = web.own_file(asked) or web.shown_file(asked)
                     if not real:
                         return self.send(404, self.err(self.t("web.srv.err_no_attachment")))
@@ -3558,7 +3559,7 @@ class Web:
                 if self.path.startswith("/ext/"):  # page extension files (EXTENDING.md)
                     parts = pagecache.plugin_path(self.path).split("/", 3)
                     ext = next((e for e in web.extensions() if len(parts) == 4 and e["name"] == parts[2]), None)
-                    rel = unquote(parts[3]) if ext else ""   # "my clip.mp4" comes as my%20clip.mp4
+                    rel = inner(unquote(parts[3])) if ext else ""   # "my clip.mp4" comes as my%20clip.mp4
                     real = os.path.realpath(os.path.join(ext["dir"], rel)) if ext and "\0" not in rel else ""
                     if not real or not real.startswith(os.path.realpath(ext["dir"]) + os.sep) or not os.path.isfile(real):
                         return self.send(404, self.err(self.t("web.srv.err_no_ext_file")))
@@ -3566,7 +3567,7 @@ class Web:
                 parts = pagecache.plugin_path(self.path).split("/", 4)
                 if len(parts) == 5 and parts[1] == "mod" and parts[3] == "web":
                     # page plugin files from a core module (core/modstate.py); /mod/<name>/view/ is handled by modproxy above
-                    rel = unquote(parts[4])
+                    rel = inner(unquote(parts[4]))
                     real = modstate.web_file(web.state_dir, parts[2], rel) if "\0" not in rel else None
                     if not real:
                         return self.send(404, self.err(self.t("web.srv.err_no_mod_file")))
@@ -3853,8 +3854,9 @@ class Web:
                 """An absolute path as the address (a link in a text led here and got "no such page"): to "Files" when it
                 shows this file to this client, otherwise False and the usual 404. Files decides again on its own port."""
                 raw = unquote(urlsplit(self.path).path)
-                if re.match(r"/[A-Za-z]:[/\\]", raw):   # Windows: /C:/Users/x
+                if re.match(r"/([A-Za-z]:[/\\]|[/\\]{2})", raw):   # Windows: /C:/Users/x
                     raw = raw[1:]
+                raw = attach.asked(web, self, raw)
                 if not os.path.isabs(raw) or raw.startswith("/api/") or "\0" in raw:
                     return False
                 if not web.files_target(raw, access.local(self.headers.get("Host"), self.client_address[0], headers=self.headers)):

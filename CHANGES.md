@@ -30,6 +30,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   downloaded file keeps a name that is not in Latin letters. Nothing to do on the hub; the app comes from its store
 - Links to files in an HTML report now work: a `file:///…` link to a page, a picture, a video or a folder on the hub's
   computer opens in "Files" in a new tab. Before, a click did nothing — thanks: @Eugenius-S (PR #293)
+- "Files" and the hub's page are stricter with network paths: they open one only inside a network folder added to "Files".
+  A picture or a file a session named in another network folder no longer opens in the feed: add the folder to "Files"
+  — thanks: @Eugenius-S (PR #293)
 
 ## 2026-12-27
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself

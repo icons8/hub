@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import time
+from urllib.parse import parse_qs
 
 STOP = {"/", os.path.dirname(os.path.expanduser("~"))}
 # git in a folder we did not choose (a link named it, a foreign file landed in it): never run the command
@@ -45,6 +46,39 @@ def _undoubled(path):
         for i in range(n, len(parts) - n + 1):
             if parts[i - n:i] == parts[i:i + n] and all(parts[i:i + n]):
                 yield os.sep.join(parts[:i] + parts[i + n:])
+
+
+def remote(path):
+    """A network path (Windows), told by its text."""
+    return os.sep == "\\" and os.path.expanduser(path).replace("/", "\\").startswith(("\\\\", "\\??\\"))
+
+
+def leaves(rel):
+    """rel is no inner path: it is absolute or names a disk."""
+    return os.path.isabs(rel) or bool(os.path.splitdrive(rel)[0])
+
+
+def inner(rel):
+    """rel, or "" (the folder itself) when joined onto a folder it would leave it."""
+    return "" if leaves(rel) else rel
+
+
+def reachable(path, roots):
+    """False for a network path outside every root that is itself on the network (compared as text). roots() ->
+    {name: base}, called only for a network path."""
+    if not remote(path):
+        return True
+
+    def plain(p):
+        return os.path.normcase(os.path.normpath(os.path.expanduser(p)))
+    shared = {plain(base): base for base in roots().values() if remote(base)}
+    return bool(deepest(plain(path), shared, {}))
+
+
+def query(raw, roots):
+    """The query of a GET as {name: first value}; a network path that is not reachable is dropped."""
+    q = {k: v[0] for k, v in parse_qs(raw).items()}
+    return {k: v for k, v in q.items() if reachable(v, roots)}
 
 
 def candidates(path, cwd=None):

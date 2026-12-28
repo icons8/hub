@@ -22,7 +22,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler
-from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
@@ -612,7 +612,7 @@ class Files:
         """(root, inner path) -> real path or None: no way outside the root, into hidden files, or through links outside."""
         roots = self.roots(local)
         base = roots.get(self.root_name(root, local, roots))
-        if not base or os.path.isabs(rel or ""):
+        if not base or paths.leaves(rel or ""):
             return None
         real = os.path.realpath(os.path.join(base, rel or ""))
         if not inside(real, base):
@@ -1249,7 +1249,7 @@ class Files:
             def static(self, base, rel):
                 """A page file, as for the hub page: the browser keeps it and asks (no-cache), and if unchanged, 304 without
                 a body; text is gzipped. Otherwise every file open pulled everything anew (18.10: ~0.4 MB, 4 MB with mermaid)."""
-                real = os.path.realpath(os.path.join(base, rel))
+                real = os.path.realpath(os.path.join(base, "" if paths.leaves(rel) else rel))
                 kind = TYPES.get(os.path.splitext(real)[1])
                 if not kind or not real.startswith(os.path.realpath(base) + os.sep) or not os.path.isfile(real):
                     return self.send(404, {"error": say(self.lang, "files.no_file")})
@@ -1293,7 +1293,7 @@ class Files:
                 # a /render report in a sandbox has an opaque origin: the browser sends its css and images as cross-site
                 if access.cross_site(self) and not url.path.startswith("/render/"):
                     return self.send(403, {"error": say(self.lang, "files.cross_site")})
-                q = {k: v[0] for k, v in parse_qs(url.query).items()}
+                q = paths.query(url.query, lambda: files.roots(self.local()))   # no network path from an address
                 if url.path in ("/", "/index.html"):
                     return self.page()
                 if url.path == "/i18n.json":   # strings of the hub page scripts that "Files" takes (/web/js/i18n.js)
