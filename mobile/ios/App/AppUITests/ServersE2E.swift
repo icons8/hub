@@ -306,11 +306,20 @@ extension HubE2E {
         set("hang-s1")
         launch()
         openHub()
-        drawn(20)
+        // (WebKit names nothing of a page whose load is not over: the loading screen says it, the shot shows the page)
+        let t0 = Date()
+        let loading = app.otherElements["hub-skeleton"]
+        while loading.exists, Date().timeIntervalSince(t0) < 20 { Thread.sleep(forTimeInterval: 0.25) }
+        print("HUBE2E as last seen: \(String(format: "%.1f", Date().timeIntervalSince(t0))) s")
+        XCTAssertFalse(loading.exists, "the hub as last seen, not the loading screen")
+        XCTAssertFalse(app.buttons["Try again"].exists, "nor a failure")
+        XCTAssertTrue(windowURL(5).hasPrefix("http://127.0.0.1:"), "in the hub's window")
+        Thread.sleep(forTimeInterval: 1)
         shot("servers-last-seen")
         let n = log().count
         unset("hang-e1", "hang-s1")
         seen("live again", from: n, 60, stream)
+        drawn(30)
         app.terminate()
     }
 
