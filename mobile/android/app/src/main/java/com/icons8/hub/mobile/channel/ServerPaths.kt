@@ -266,7 +266,8 @@ class ServerPaths(
                 at = now
                 when (what) {
                     OPEN -> opened(t)
-                    is Response -> return answered(t, what)
+                    // (one let go a moment ago is cut already: the other one is asked)
+                    is Response -> if (t.error == null) return answered(t, what) else what.close()
                     is IOException -> failed(t, what)
                     is Boolean -> { judging = false; waited = 0; if (what) silent(t) }
                     else -> {}
@@ -287,7 +288,7 @@ class ServerPaths(
             val o = owner
             if (t.free && hello && o != null && o.error == null) left(d, o.server, epoch, halfway = false)
             taken = t
-            return watch.over(r, t.call) { halfway -> frozen(d, t.server, epoch, halfway) }
+            return watch.over(r, t.call, { frozen(d, t.server) }) { halfway -> left(d, t.server, epoch, halfway) }
         }
 
         private fun failed(t: Try, e: IOException) {
@@ -347,13 +348,10 @@ class ServerPaths(
 
     private val watch = AnswerWatch(limits)
 
-    /** An answer by this server stopped (`halfway`; else the page's stream was silent between two events and has ended):
-     *  whether the hub answers by the other one (then it is this server's doing). */
-    private fun frozen(d: Dest, server: String, epoch: Int, halfway: Boolean): Boolean {
+    /** An answer by this server stopped: whether the hub answers by the other one (then it is this server's doing). */
+    private fun frozen(d: Dest, server: String): Boolean {
         val other = judge(d, server) ?: return false
-        if (over || answerOf(alive(d, other), limits.check) == null) return false
-        left(d, server, epoch, halfway)
-        return true
+        return !over && answerOf(alive(d, other), limits.check) != null
     }
 
     /** The request's body, saying when it is all written: a long upload is not a hub that keeps silent. */

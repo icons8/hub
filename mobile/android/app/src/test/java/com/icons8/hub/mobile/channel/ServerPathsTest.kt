@@ -323,6 +323,36 @@ class ServerPathsTest {
     }
 
     @Test
+    fun `an answer that goes on while the other server is asked is not cut, and its server leads on`() {
+        val p = moved()
+        val r = p.execute(false, req("/events").build())
+        val i = r.body.byteStream()
+        hub.say.put("event: a\ndata: ")
+        hub.loaded = 700   // the other server's hello takes 1.4 s: from 0.7 s to 2.1 s
+        thread { Thread.sleep(1300); hub.say.put("1\n\n") }
+        val got = StringBuilder()
+        while (!got.endsWith("\n\n")) got.append(i.read().toChar())
+        Thread.sleep(1500)
+        assertTrue("the other one was asked", hub.lines(s1).contains("GET /api/app/hello"))
+        assertEquals(e1, p.at(false))
+        assertTrue(moves.isEmpty())
+        r.close()
+    }
+
+    @Test
+    fun `a stream whose lines end with CR LF is silent between its events too`() {
+        val p = moved()
+        val r = p.execute(false, req("/events").build())
+        val i = r.body.byteStream()
+        hub.say.put("data: 1\r\n\r")
+        hub.say.put("\n")
+        thread { Thread.sleep(2000); hub.say.put("data: 2\r\n\r\n") }
+        assertEquals("data: 1\r\n\r\ndata: 2\r\n\r\n", String(ByteArray(22) { i.read().toByte() }))
+        assertEquals("nothing was asked of the other server", emptyList<String>(), hub.lines(s1))
+        r.close()
+    }
+
+    @Test
     fun `an answer nobody reads is not a stopped one - a video on pause`() {
         val p = moved()
         val r = p.execute(false, req("/big").build())

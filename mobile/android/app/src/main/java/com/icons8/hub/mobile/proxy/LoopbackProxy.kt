@@ -347,7 +347,13 @@ class LoopbackProxy(
      *  entry goes (one the hub did not take — 5xx, 408, 429 — stays waiting for the outbox's next pass). */
     private fun answered(kept: Outbox.Entry, r: okhttp3.Response, h: List<Pair<String, String>>, req: Request,
                          out: java.io.OutputStream): Boolean {
-        val body = OutboxSend.answerOf(r)
+        val body = try {
+            OutboxSend.answerOf(r)
+        } catch (e: IOException) {   // its outcome never came whole: as no answer — kept, and sent again under its number
+            Log.w(TAG, "hub: an answer to kept words broke off ($e)")
+            resend?.waiting()
+            return writeApp(AppRoutes.kept(kept), req, out)
+        }
         val o = outbox!!
         if (r.code >= 500 || r.code == 408 || r.code == 429) {
             // the hub did not take it (a relay's 502 for a hub that is out): the phone sends it again — the page is told

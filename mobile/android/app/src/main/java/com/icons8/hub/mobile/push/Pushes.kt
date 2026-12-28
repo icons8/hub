@@ -14,10 +14,12 @@ import com.icons8.hub.mobile.channel.Channel
 import com.icons8.hub.mobile.channel.DeviceKeys
 import com.icons8.hub.mobile.channel.HubClient
 import com.icons8.hub.mobile.channel.HubCookies
+import com.icons8.hub.mobile.channel.HubPaths
 import com.icons8.hub.mobile.channel.Seal
 import com.icons8.hub.mobile.channel.ServerPaths
 import com.icons8.hub.mobile.channel.Servers
 import java.io.File
+import java.io.IOException
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -131,11 +133,16 @@ class Pushes(private val context: Context) {
                     .put("caps", org.json.JSONArray().put("clear")).put("platform", "fcm")   // §3.7, hub-connect C4
                 // by the hub's servers as its window goes, the other one when the first does not open (ServerPaths)
                 val servers = ServerPaths(ch, client, Servers.kept(context, ch))
+                val request = Request.Builder().url(ch.webBase + "/api/push/register").header("X-Hub", "1")
+                    .post(body.toString().toRequestBody("application/json".toMediaType())).build()
                 try {
-                    servers.execute(false, Request.Builder().url(ch.webBase + "/api/push/register").header("X-Hub", "1")
-                        .post(body.toString().toRequestBody("application/json".toMediaType())).build()).use {
-                        Log.i(TAG, "register ${hub.route.take(6)}: ${it.code}")
+                    val r = try {
+                        servers.execute(false, request)
+                    } catch (e: IOException) {
+                        if (HubPaths.unsent(e)) throw e
+                        servers.execute(false, request)   // the same token twice is the same: once more, by the server that answers
                     }
+                    r.use { Log.i(TAG, "register ${hub.route.take(6)}: ${it.code}") }
                 } finally {
                     servers.close()
                 }

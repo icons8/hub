@@ -43,6 +43,18 @@ class OnceTest {
     }
 
     @Test
+    fun `a change right after the hub closed the kept connections goes by a new one, once`() {
+        val c = hub.client()
+        val open = (1..3).map { c.newCall(Request.Builder().url(hub.channel.webBase + "/$it").build()).execute() }
+        open.forEach { it.close() }   // three of them kept
+        hub.seen.clear()
+        hub.drop()
+        Thread.sleep(200)
+        assertEquals(200, c.ask("POST"))
+        assertEquals(listOf("POST /api/act"), hub.lines())
+    }
+
+    @Test
     fun `a read, and the owner's words with their number, are written again`() {
         // (how many times is OkHttp's own affair)
         assertTrue(sent("GET") > 1)

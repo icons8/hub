@@ -17,12 +17,12 @@ import javax.net.ssl.SNIServerName
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import okhttp3.CookieJar
-import okhttp3.Dns
 import okhttp3.OkHttpClient
 
 /**
- * One hub at two servers on this machine, over the channel's real TLS (its key pinned, TLS 1.3): s1 is 127.0.0.1, e1 is
- * 127.0.0.2, one port. What a server does to the page or to Files is a mode of its own, changed as a test goes.
+ * One hub at two servers on this machine, over the channel's real TLS (its key pinned, TLS 1.3): one address and port, the
+ * server is told by the name in the handshake. What a server does to the page or to Files is a mode of its own, changed
+ * as a test goes.
  */
 class TwoServers : AutoCloseable {
     enum class Mode {
@@ -53,9 +53,8 @@ class TwoServers : AutoCloseable {
     /** ms the hub takes for every hello and handshake: a hub with no processor time */
     @Volatile var loaded = 0L
     private val sockets = ConcurrentLinkedQueue<Socket>()
-    private val first = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
-    private val port = first.localPort
-    private val second = ServerSocket(port, 50, InetAddress.getByName("127.0.0.2"))
+    private val door = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+    private val port = door.localPort
     private val tls: SSLContext
     val channel: Channel
 
@@ -64,12 +63,11 @@ class TwoServers : AutoCloseable {
         val k = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, PASS) }
         tls = SSLContext.getInstance("TLSv1.3").apply { init(k.keyManagers, null, null) }
         channel = Channel(route, s1, spkiPin(ks.getCertificate("hub") as X509Certificate), InetSocketAddress("127.0.0.1", port))
-        for ((s, name) in listOf(first to s1, second to e1)) thread {
+        thread {
             while (true) {
-                val c = try { s.accept() } catch (e: Exception) { break }
+                val c = try { door.accept() } catch (e: Exception) { break }
                 sockets.add(c)
-                dialed.add(name)
-                thread { try { serve(c, name) } catch (e: Exception) { /* the phone left */ } finally { c.close() } }
+                thread { try { serve(c) } catch (e: Exception) { /* the phone left */ } finally { c.close() } }
             }
         }
     }
@@ -86,13 +84,17 @@ class TwoServers : AutoCloseable {
         while (mode(server, files) == m && !c.isClosed) Thread.sleep(10)
     }
 
-    private fun serve(c: Socket, server: String) {
+    private fun serve(c: Socket) {
         val t = tls.socketFactory.createSocket(c, null, port, true) as SSLSocket
         t.useClientMode = false
         var files = false
+        var server = ""
         val by = object : SNIMatcher(0) {
             override fun matches(name: SNIServerName): Boolean {
-                files = String(name.encoded).startsWith("$route-f.")
+                val said = String(name.encoded)
+                files = said.startsWith("$route-f.")
+                server = said.substringAfter('.')
+                dialed.add(server)
                 if (loaded > 0) Thread.sleep(loaded)
                 hold(server, files, Mode.HANG, c)
                 if (mode(server, files) == Mode.DOWN) c.close()
@@ -167,16 +169,12 @@ class TwoServers : AutoCloseable {
 
     val jar = HubCookies(null)
 
-    fun client(cookies: CookieJar = jar): OkHttpClient = HubClient.build(channel, null, cookies).newBuilder().dns(object : Dns {
-        override fun lookup(hostname: String): List<InetAddress> =
-            listOf(InetAddress.getByName(if (hostname.endsWith(".$e1")) "127.0.0.2" else "127.0.0.1"))
-    }).build()
+    fun client(cookies: CookieJar = jar): OkHttpClient = HubClient.build(channel, null, cookies)
 
     fun lines(server: String? = null) = seen.filter { server == null || it.server == server }.map { it.line }
 
     override fun close() {
-        first.close()
-        second.close()
+        door.close()
         drop()
     }
 

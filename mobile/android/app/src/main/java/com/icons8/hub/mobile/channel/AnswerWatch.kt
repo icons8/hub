@@ -17,8 +17,9 @@ class HubCut(message: String, cause: IOException? = null) : IOException(message,
 
 /**
  * The answers of a hub of two servers on their way (hub spec d4690251 §2): one that says nothing for Limits.rest halfway
- * is asked about (`frozen`: does the hub answer by the other server?) and, if so, cut. Only the time somebody waits for a
- * byte of the hub counts — a video on pause is read by nobody — and only while the app runs (Limits.step).
+ * is asked about (`frozen`: does the hub answer by the other server?) and, if so and it is silent still, cut: `left` puts
+ * its server behind. Only the time somebody waits for a byte of the hub counts — a video on pause is read by nobody — and
+ * only while the app runs (Limits.step).
  *
  * An event stream is silent for good reasons between its events: it is looked at only inside one (its last bytes are not
  * an empty line). The hub's own stream says something every 15 s and has its limit for that (Silence): past it `frozen` is
@@ -36,8 +37,8 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
         asks.shutdownNow()
     }
 
-    fun over(r: Response, call: Call, frozen: (halfway: Boolean) -> Boolean): Response {
-        val w = Watched(r.body, call, r.header("Content-Type")?.startsWith("text/event-stream", true) == true, frozen)
+    fun over(r: Response, call: Call, frozen: () -> Boolean, left: (halfway: Boolean) -> Unit): Response {
+        val w = Watched(r.body, call, r.header("Content-Type")?.startsWith("text/event-stream", true) == true, frozen, left)
         return r.newBuilder().body(w).build()
     }
 
@@ -70,13 +71,15 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
 
     private fun ask(w: Watched, at: Long) {
         aside {
-            val gone = w.frozen(true)
-            synchronized(waiting) {
+            val gone = w.frozen()
+            val cut = synchronized(waiting) {
                 w.asked = false
                 w.silent = 0
-                // it spoke meanwhile — then it is alive after all
-                if (gone && w.reads == at && w in waiting) { w.cut = true; w.call.cancel() }
+                // it spoke meanwhile — then it is alive after all, and its server leads on
+                (gone && w.reads == at && w in waiting).also { if (it) w.cut = true }
             }
+            // its server first: what is asked anew after the cut goes by the other one already
+            if (cut) { w.left(true); w.call.cancel() }
         }
     }
 
@@ -87,13 +90,13 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
     }
 
     private inner class Watched(private val body: ResponseBody, val call: Call, private val events: Boolean,
-                                val frozen: (halfway: Boolean) -> Boolean) : ResponseBody() {
+                                val frozen: () -> Boolean, val left: (halfway: Boolean) -> Unit) : ResponseBody() {
         var silent = 0L
         var reads = 0L
         var asked = false
         var cut = false
         private var inside = false   // an event has begun and is not over
-        private var tail = 0         // the last two bytes
+        private var tail = 0         // its last byte (but for \r)
 
         private val source = object : ForwardingSource(body.source()) {
             override fun read(sink: Buffer, byteCount: Long): Long {
@@ -103,7 +106,7 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
                     super.read(sink, byteCount)
                 } catch (e: IOException) {
                     // the hub's stream past its own limit: over at once (the page says so), its server asked about beside
-                    if (events && e is SocketTimeoutException) { val halfway = inside; aside { frozen(halfway) } }
+                    if (events && e is SocketTimeoutException) { val halfway = inside; aside { if (frozen()) left(halfway) } }
                     throw HubCut(if (synchronized(waiting) { cut }) "its server went silent" else "cut: $e", e)
                 } finally {
                     if (watched) end(this@Watched)
@@ -114,10 +117,11 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
         }.buffer()
 
         private fun ended(sink: Buffer, n: Long) {
-            val one = sink[sink.size - 1].toInt()
-            val two = if (n > 1) sink[sink.size - 2].toInt() else tail
-            tail = one
-            inside = !(one == '\n'.code && two == '\n'.code)
+            // the last four are enough for an empty line, a module's stream may end its lines with \r\n
+            for (i in maxOf(sink.size - n, sink.size - 4) until sink.size) {
+                val c = sink[i].toInt()
+                if (c != '\r'.code) { inside = !(c == '\n'.code && tail == '\n'.code); tail = c }
+            }
         }
 
         override fun contentType() = body.contentType()

@@ -105,6 +105,10 @@ class FilesSheet(
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 route(request.url.toString(), request.isForMainFrame)
 
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                if (url != again) again = null   // another page: back at that one, it may break off anew
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
                 if (url != "about:blank") spin.visibility = View.GONE   // Files' page is there
             }
