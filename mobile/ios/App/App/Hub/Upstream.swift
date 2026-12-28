@@ -600,7 +600,7 @@ final class HubClient {
         let reader: Reader
     }
 
-    /// A request of the page (no body) up to its answer's head, on a connection of the pool; `end` gives that back.
+    /// A request of the page (no body) up to its answer's head, on a connection of the pool: the caller's from then on.
     func begin(_ method: String, _ target: String, headers: [Header]) throws -> Begun {
         let (u, _) = try take(files: false)
         do {
@@ -613,11 +613,6 @@ final class HubClient {
             u.close()
             throw error
         }
-    }
-
-    /// `whole` — its body was read to the end: the connection may carry another request.
-    func end(_ b: Begun, whole: Bool) {
-        if whole { give(b.upstream, files: false) } else { b.upstream.close() }
     }
 
     /// A request of the page's own made again by the app (the outbox, OutboxSend): the same, with its body.

@@ -585,9 +585,12 @@ final class LoopbackProxy {
         // the owner's words with their client_id in the header (spec d3626933 §2.4): on the disk before they go
         guard let entry = files ? nil : outbox?.admit(method: req.method, target: req.target,
                                                       headers: req.headers.map { ($0.name, $0.value) }, body: req.body) else {
-            if !files, ProxyAnswer.hasCopy(method: req.method, target: req.target, tag: req.header("If-None-Match")),
-               let goesOn = try soon(req, port: port, to: s) { return goesOn }
-            return try toHub(req, port: port, kept: kept, whole: whole, stream: stream, lang: lang, to: s, up: &up, entry: nil)
+            var begun: HubClient.Begun?
+            if !files, ProxyAnswer.hasCopy(method: req.method, target: req.target, tag: req.header("If-None-Match")) {
+                begun = soon(req)
+                if begun == nil { return try unchanged(req, to: s) }
+            }
+            return try toHub(req, port: port, kept: kept, whole: whole, stream: stream, lang: lang, to: s, up: &up, entry: nil, begun: begun)
         }
         lock.lock()
         let began = suspends
@@ -600,6 +603,10 @@ final class LoopbackProxy {
         return try inLine.after(Outbox.line(entry.target, entry.body), late: behind) {
             if gone(since: began) {   // the app left meanwhile: nothing is asked of the hub now, the way back sends it
                 resend?.noted()
+                lock.lock()
+                let front = !listeners.isEmpty   // back already: its kick may have come before this word
+                lock.unlock()
+                if front { resend?.kick() }
                 return false
             }
             if outbox!.behind(entry) { return try behind() }
@@ -611,10 +618,10 @@ final class LoopbackProxy {
     /// and an answer take a second and a half.
     private static let copyFor: TimeInterval = 2
 
-    /// The hub's word on a file the WebView has and only checks: unchanged, also when none came in copyFor — the page starts with
-    /// its copy, not with the wait for a server that went silent; the next open checks again. Changed — the new one. Any other
-    /// answer (a sign-in, a phone no longer known) — nil: the request goes as any.
-    private func soon(_ req: HttpRequest, port: Int, to s: SocketStream) throws -> Bool? {
+    /// The hub's word on a file the WebView has and only checks: its answer begun (the head read), whatever it says; nil — none
+    /// came in copyFor. Then the page starts with its copy, not with the wait for a server that went silent; the next open checks
+    /// again.
+    private func soon(_ req: HttpRequest) -> HubClient.Begun? {
         let headers = upstream(req)
         let wait = NSCondition()
         var got: HubClient.Begun?
@@ -627,30 +634,25 @@ final class LoopbackProxy {
             let mine = late ? b : nil
             wait.broadcast()
             wait.unlock()
-            mine.map { client.end($0, whole: false) }   // nobody waits for it any more
+            mine?.upstream.close()   // nobody waits for it any more
         }
         wait.lock()
+        defer { wait.unlock() }
         let end = Date().addingTimeInterval(Self.copyFor)
         while !ended, wait.wait(until: end) {}
         late = !ended
-        let answer = got
-        wait.unlock()
-        let connection: Header = ("Connection", req.keepAlive ? "keep-alive" : "close")
-        guard let answer else {
-            try s.write(Http.head(304, "Not Modified", [("ETag", req.header("If-None-Match") ?? ""), ("Cache-Control", "no-cache"), connection]))
-            return req.keepAlive
-        }
-        var whole = false
-        defer { client.end(answer, whole: whole) }
-        guard [200, 304].contains(answer.head.status) else { return nil }
-        // only the head was waited for: a big new file comes as it comes
-        let body = try BodyReader(answer.reader, head: answer.head, method: "GET")
-        let h = rules.withPolicy(rules.downstreamHeaders(answer.head.headers), port: port, dest: req.header("Sec-Fetch-Dest")) + [connection]
-        return try pass(answer.head, body, h, to: s, req: req, keep: &whole)
+        return got
     }
 
+    private func unchanged(_ req: HttpRequest, to s: SocketStream) throws -> Bool {
+        try s.write(Http.head(304, "Not Modified", [("ETag", req.header("If-None-Match") ?? ""), ("Cache-Control", "no-cache"),
+                                                    ("Connection", req.keepAlive ? "keep-alive" : "close")]))
+        return req.keepAlive
+    }
+
+    /// `begun` — its answer has begun already (soon): read here as any other.
     private func toHub(_ req: HttpRequest, port: Int, kept: String?, whole: Bool, stream: Bool, lang: String,
-                       to s: SocketStream, up: inout Upstream?, entry: Outbox.Entry?) throws -> Bool {
+                       to s: SocketStream, up: inout Upstream?, entry: Outbox.Entry?, begun: HubClient.Begun? = nil) throws -> Bool {
         let files = port == filesPort
         var headers = upstream(req)
         // nothing kept yet: the whole answer, not the WebView's 304, so that there is something to keep
@@ -689,7 +691,15 @@ final class LoopbackProxy {
             _ = track(nil, fd: s.fd, began: began)
         }
         let before = s.written
-        switch exchange(req, head: head, files: files, stream: stream, numbered: entry != nil, began: began, fd: s.fd, cur: &cur) {
+        var sent: Sent?
+        if let begun {   // (one of before the background or another way: closed, the request goes as any)
+            if client.fits(begun.upstream, files: files) {
+                cur?.close()
+                cur = begun.upstream
+                sent = track(cur, fd: s.fd, began: began) ? .answer(begun.head, begun.reader) : .gone
+            } else { begun.upstream.close() }
+        }
+        switch sent ?? exchange(req, head: head, files: files, stream: stream, numbered: entry != nil, began: began, fd: s.fd, cur: &cur) {
         case .gone:
             return false
         case let .failed(reason, error):
