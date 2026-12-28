@@ -12,6 +12,7 @@ RUNS = 4        # conversations kept: words of the one before may still be on th
 MOST = 200      # phrases of one
 BACK = 8        # phrases before the one answered that the model may still mean ("no, give it to the hub"); what was said long
 #                 before it is not his word for now
+FROM = 3        # words that tell an earlier phrase: a "yes" stands in many
 _lock = threading.Lock()
 _runs = {}      # the conversation -> [(number, text)], the newest last
 
@@ -55,6 +56,13 @@ def holds(phrase, words):
     return False
 
 
+def _with_source(talk, at, words):
+    """The phrases answered, and before them the last earlier one the words are from when they are in none of these."""
+    if len(str(words).split()) < FROM or any(holds(talk[i][1], words) for i in at):
+        return at
+    return sorted({*at, *[i for i in range(max(0, at[0] - BACK), at[-1]) if holds(talk[i][1], words)][-1:]})
+
+
 def checked(said, words):
     """The words of a message by voice against the talk. said - what the page of voice control names: {run, no: [the phrases
     these words answer]}, or {field: true} - the message field, the person's own text; nothing - another client's own ears.
@@ -71,6 +79,5 @@ def checked(said, words):
         return None
     if same(words, " ".join(talk[i][1] for i in at)):
         return {}
-    if not any(holds(talk[i][1], words) for i in at):
-        at = sorted({*at, *[i for i in range(max(0, at[0] - BACK), at[-1]) if holds(talk[i][1], words)][-1:]})
+    at = _with_source(talk, at, words)
     return {"text": " ".join(talk[i][1] for i in at), "retold": str(words)}

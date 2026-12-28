@@ -44,6 +44,8 @@ class Checked(unittest.TestCase):
         self.talk("open maps and tell it to rebuild the south", "what time is it", "no, give it to billing")
         self.assertEqual(self.check("Rebuild the south", 3), {"text": "open maps and tell it to rebuild the south no, give it to billing", "retold": "Rebuild the south"})
         self.assertEqual(self.check("build the south", 3)["text"], "no, give it to billing")   # not from a word's beginning
+        self.talk("yes, delete the old tiles", "tell billing I agree")
+        self.assertEqual(self.check("yes", 2)["text"], "tell billing I agree")
         self.talk("rebuild the south", *["next"] * heard.BACK, "how are the maps")
         self.assertEqual(self.check("rebuild the south", heard.BACK + 2)["text"], "how are the maps")   # said long before
 

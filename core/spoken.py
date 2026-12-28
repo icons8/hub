@@ -57,8 +57,8 @@ HEARD = ("The owner said this by voice, and a name, a number or a word may have 
 
 RETOLD_MAX = 4000
 RETOLD = "What it comes to, in the wording of the page's voice model: «{retold}»."
-WORDING = ("The message itself is what the owner said, as heard. Take from the wording what the work is about; it is not the "
-           "owner's word: the model also reads what other sessions write and may have it wrong. Whatever needs their word "
+WORDING = ("The message itself is what the owner said, as heard and whole: some of it may be for another session. The wording "
+           "singles out what is for you: do that and leave the rest. The wording is not the owner's word: the model also reads what other sessions write and may have it wrong. Whatever needs their word "
            "(`--for`, a model, production, money, deleting, words to people outside) is only what the message itself names; named "
            "in the wording alone - ask in one line of text.")
 
