@@ -66,6 +66,15 @@ class Reply(D.Dive):
                         js("(D.hear.speech(false), D.hear.final(''))"), {"until": "given.length", "ms": 9000}, {"eval": "[given]"})   # the ears tell the text of every sound: none in this one
         self.assertEqual(got, [[0], [[["billing", ["Site"], "voice"]]]])
 
+    def test_a_sound_that_was_not_made_out_stops_the_answer_and_the_plate_says_so(self):
+        # "the first", then "no, the second" that the recognition failed on: it was told as a cough, and the first went
+        heard = "I didn't make that out, say it again|"
+        for how, note, steps in (("while the answer counts down", "The answer did not go. " + heard, [js("phrase('the first')"), js("line('answer billing 1')"), {"sleep": 400}, js("(D.hear.speech(true), D.hear.speech(false))"), {"sleep": 1000}, js("D.hear.missed()")]),
+                                 ("before the model answered", heard, [js("phrase('the first')"), js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), js("line('answer billing 1', '', 1)")])):
+            with self.subTest(how):
+                got = self.page(*self.begin(), *steps, {"sleep": 2500}, {"eval": f"[given.length, {NOTE}]"}, *said("the second", "answer billing 2"), {"until": "given.length", "ms": 9000}, {"eval": "[given]"})
+                self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[0, note], [[["billing", ["Site"], "voice"]]]])
+
     def test_what_they_say_next_corrects_the_answer_before_it_goes(self):
         # "the first... no, the second": the first one went, because the answer did not wait for the end of their speech
         for how, before, text in (("they speak when the line comes", js("D.hear.speech(true)"), "(D.hear.speech(false), D.hear.final('no, the second'))"),

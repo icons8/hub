@@ -12,11 +12,16 @@ const TICK = 30;       // ms between looks at the level
 const LOST = 10_000;   // ms without the hub's server: the microphone goes off
 const BEFORE = 700;    // ms of sound kept before the first sound of a phrase: its first syllable is quieter than the gate, and a busy page looks late
 const AFTER = 400;     // ... and after its last one (the end of a phrase is told later than that: gate.js QUIET)
-const KNOCK = 200;     // ms: a shorter sound has no words in it, and is not sent to be made out
+// ms: a click is shorter and is not sent to be made out. A "no" and a "yes" are not (the gate counts a sound from its second
+// loud look: a word of 300 ms is 150 to 270 there); a clap or a cough is sent too and comes back with no words
+const KNOCK = 60;
+const MAKE_OUT = 30_000;   // ms the server may take over a phrase, until it says its own (POST /api/dive/start: wait)
+const SPARE = 5000;        // ms over that its answer is waited for
 const OFF = new Set(["no_voice", "over", "disabled"]);   // why a phrase was not made out, when the voice cannot go on
 
-// on: { speech(start), final(text) — the text of a phrase, "" — a sound with no words; part({no, text}) — the next piece of the
-// model's answer to a phrase, line({no, text, why}) — the whole of it, over(why), level?(rms) }
+// on: { speech(start), final(text) — the text of a phrase, "" — a sound with no words; missed() — a sound that was not made
+// out: nobody knows what was said; part({no, text}) — the next piece of the model's answer to a phrase, line({no, text, why}) —
+// the whole of it, over(why), level?(rms) }. Every sound ends in one final or one missed, in the order of the sounds
 export function createEars(on) {
   // the conversation on the air. Each start has its own, so what answers late finds its own closed, never a newer one: the
   // microphone given after "off" is let go, two starts in a row leave one
@@ -65,12 +70,24 @@ export function createEars(on) {
   // in the order the phrases were said, whichever comes back first
   function phrase(c, ms, still) {
     const to = performance.now() - still, sound = ms < KNOCK ? null : c.tape.cut(to - ms - BEFORE, to + AFTER);
-    const made = sound?.length ? post("/api/dive/heard", { run: c.run, wav: base64(wav(sound, c.tape.rate)) }) : Promise.resolve({ data: { text: "" } });
+    const made = sound?.length ? madeOut(c, sound) : Promise.resolve({ data: { text: "" } });
     c.texts = (c.texts || Promise.resolve()).then(() => made).then((r) => {
       if (c.gone) return;
-      on.final(r.error ? "" : String(r.data?.text || ""));
-      if (r.error && OFF.has(r.data?.why)) on.over(r.data.why);
+      if (!r.error) return on.final(String(r.data?.text || ""));
+      on.missed();   // not a sound without words: it may have been a "no"
+      if (OFF.has(r.data?.why)) on.over(r.data.why);
     });
+  }
+  // The phrase to the hub's recognition -> { data: { text } } or { error, data? }. The wait is the server's own and a little
+  // more: an answer that never comes is a phrase that was not made out, not a silence
+  async function madeOut(c, sound) {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), c.wait + SPARE);
+    try {
+      const r = await fetch("/api/dive/heard", { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json", "X-Hub": "1" },
+        body: JSON.stringify({ run: c.run, wav: base64(wav(sound, c.tape.rate)) }) });
+      const data = await r.json().catch(() => ({}));
+      return r.ok ? { data } : { error: true, data };
+    } catch { return { error: true }; } finally { clearTimeout(timer); }
   }
 
   async function follow(c) {
@@ -100,8 +117,10 @@ export function createEars(on) {
     // said - this page names the phrases its words for a session are made of (modules/voice/heard.py)
     const r = await post("/api/dive/start", { v: CONTRACT, said: true });
     if (c.gone) { end(r.data?.run); return "off"; }
-    if (r.error) return r.data?.why || "failed";
+    // (the server of the release before wants a WebRTC offer first and names no reason: it is "old" too)
+    if (r.error) return r.data?.why || (r.data?.error === "sdp" ? "old" : "failed");
     c.run = r.data.run;
+    if (r.data.wait > 0) c.wait = r.data.wait * 1000;
     if (r.data.v !== CONTRACT) return "old";   // the page and its server are of different releases
     listen(c);
     follow(c);
@@ -114,7 +133,7 @@ export function createEars(on) {
       if (!window.isSecureContext) return "https";   // a page over plain http has no microphone at all
       if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) return "browser";
       close(now);
-      const c = now = { stream: null, sound: null, tape: null, texts: null, timer: 0, run: "", gate: null, gone: false };
+      const c = now = { stream: null, sound: null, tape: null, texts: null, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }   // as the hub's dictation asks for it
       catch (e) { return e?.name === "NotAllowedError" ? "mic_denied" : "mic_none"; }
@@ -127,6 +146,7 @@ export function createEars(on) {
     noisy: () => !!now?.gate?.noisy(),
     until: () => until,   // the sound up to this moment has been looked through
     run: () => now?.run || "",
+    patience: () => (now?.wait || MAKE_OUT) + SPARE,   // ms in which the text of a sound comes, or the word that it was not made out
     ask: (no, text, ctx) => post("/api/dive/ask", { run: now?.run || "", no, text, ctx }),
     // nobody waits for the answer about a phrase any more
     drop: (no) => { if (now?.run) post("/api/dive/drop", { run: now.run, no }); },

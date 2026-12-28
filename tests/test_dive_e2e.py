@@ -16,7 +16,7 @@ SHOTS = os.environ.get("HUB_TEST_SHOTS")
 UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms": 8000},
       {"until": "!!document.querySelector('.live-nav')", "ms": 8000},   # the plugin is up, its item in the ☰ menu
       {"eval": """import('/ext/dive/main.js').then((m) => { window.asked = []; window.gone = []; window.logged = [];
-        window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, log: (x) => logged.push(x),
+        window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, log: (x) => logged.push(x), patience: () => window.patience ?? 35000,
           ask: async (no, text, ctx) => { window.sees = ctx; asked.push([no, text]); return window.unheard || {}; }, drop: (no) => gone.push(no) }), swap: 0 });
         window.phrase = (text) => { D.hear.speech(true); D.hear.speech(false); D.hear.final(text); };
         window.part = (text, no) => D.hear.part({ no: no || asked.at(-1)[0], text });
@@ -98,6 +98,26 @@ class Dive(E.PageInChrome):
                          {"eval": "[asked.length, sent.length]"}, js("(D.hear.speech(false), D.hear.final('what about billing'))"), js("line('say billing waits.')"),
                          {"until": "sent.length", "ms": 5000}, {"eval": "[asked.map((x) => x[1]), sent]"})
         self.assertEqual(got, [[1, 0], [["tell design to wait", "what about billing"], [["design", "tell design to wait", "sent"]]]])
+
+    def test_a_sound_that_was_not_made_out_is_no_silence_the_words_that_waited_stay_and_the_plate_says_so(self):
+        # the recognition failed on what they said next, and that was told as a sound with no words: "tell design to wait", then
+        # "no, not yet" that nobody made out - and the first went. A phrase that failed was lost without a word on the plate
+        got = self.evals(js("phrase('tell design to wait')"), js("D.hear.speech(true)"), js("line('pass design', '', 1)"), js("(D.hear.speech(false), D.hear.missed())"), {"sleep": 1500},
+                         {"eval": f"[sent.length, {NOTE}]"}, {"key": "Escape"}, {"sleep": 300}, {"eval": f"[{NOTE}]"},
+                         *said("and", "ok"), {"eval": "[sees.did]"})
+        self.assertEqual(got, [[0, "I didn't make that out, say it again|"], ["Not sent: “tell design to wait”|Send to design"],
+                               [["the words for design were not sent: what the person said after them was not made out", "a phrase of the person was not made out and is lost: they are asked to say it again"]]])
+
+    def test_what_the_model_answers_about_a_phrase_after_a_sound_that_was_not_made_out_does_not_leave_by_itself(self):
+        got = self.evals(js("phrase('tell design to wait')"), js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), js("line('pass design', '', 1)"), {"sleep": 1500},
+                         {"eval": "[sent.length]"}, *said("tell design to wait till Friday", "pass design"), {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": "[sent]"})
+        self.assertEqual(got, [[0], [[["design", "tell design to wait till Friday", "sent"]]]])   # said again: it goes as ever
+
+    def test_a_sound_whose_text_never_comes_is_not_made_out_and_nothing_goes_while_it_is_waited_for(self):
+        # the page let go after 12 s while the server may take 30: the text came after that, when the words before it had left
+        got = self.evals(js("window.patience = 2500"), js("phrase('tell design to wait')"), js("D.hear.speech(true)"), js("line('pass design', '', 1)"), js("D.hear.speech(false)"),
+                         {"sleep": 3000}, {"eval": f"[sent.length, {NOTE}]"}, {"sleep": 2500}, {"eval": f"[sent.length, {NOTE}]"})
+        self.assertEqual(got, [[0, ""], [0, "I didn't make that out, say it again|"]])
 
     def test_a_name_in_the_answer_opens_its_session(self):
         got = self.page(*self.at(), *said("what about billing", "say billing waits for the price list."), {"mclick": ".dive-name"},

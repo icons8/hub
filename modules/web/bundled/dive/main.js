@@ -32,7 +32,7 @@ import { trouble } from "./why.js";
 
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
 const LOOK = 150;            // ms the light stands on the target before the step, so that the eye finds it
-const SILENT = 12_000;       // ms after a sound whose text never came (the ears tell one of every sound): what waited for it goes on
+const SILENT = 37_000;       // ms the text of a sound is waited for when the ears do not say how long they take (they tell of every sound, in time of their own)
 const ANSWER = 32_000;       // ms the model may be silent about a phrase (the server ends a stuck one sooner)
 const JUST = 5000;           // ms after a stop: a "stop" said once more is not a new phrase
 const FRESH = 60_000;        // ms the last thing done is still what "undo" is about
@@ -45,6 +45,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   let on = false, talking = false, round = 0, starts = 0, spoke = 0, quiet = 0;
   let owed = 0;                // sounds whose text has not come yet: the ears tell the text of every sound, in their order
   let no = 0, closed = 0;      // phrases; those up to the last stop are closed: whatever is answered about them is not done
+  let unsure = 0;              // phrases up to this one were followed by a sound that was not made out: nothing leaves by them without a press
+  let unheard = false;         // such a sound took a send away: the line about that send says so too
   const asks = new Map();      // phrase number → { no, text, acc — the answer so far, acts, at — lines done, facts, kinds, done }
   let chain = Promise.resolve();   // the lines of the answers, done one after another
   let note = null, shownNo = 0;    // what stands under the plate; the phrase it answers
@@ -74,7 +76,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     },
   });
   const cloud = createCloud({ el: hub.el, t, onStop: stop, onClose: shut, onName: pick, onRead: read, ...(swap === undefined ? {} : { swap }) });
-  const mic = ears({ speech, final, part: (e) => heard(e, false), line: (e) => heard(e, true), over: (why) => turn(false, why), level: (v) => cloud.level(v) });
+  const mic = ears({ speech, final, missed, part: (e) => heard(e, false), line: (e) => heard(e, true), over: (why) => turn(false, why), level: (v) => cloud.level(v) });
   const gathers = () => attached.some((x) => x.notes?.());   // a list of remarks is being said (shots.js)
   const screen = createScreen({ gathers });
   const pending = (after = closed) => [...asks.values()].some((a) => a.no > after && a.no > closed && !a.done);
@@ -148,8 +150,31 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     }
     talking = false; quiet = Date.now();
     for (const p of attached) p.speech?.(false);
-    silent = setTimeout(settle, SILENT);
+    // the ears tell of every sound within their own time; one they never told of was not made out, it is no silence
+    silent = setTimeout(() => missed(true), mic.patience ? mic.patience() + 2000 : SILENT);
     draw();
+  }
+  // A sound was not made out (the recognition failed, or its text never came): nobody knows what was said, and it may have been
+  // a "no". What waited to leave does not go by itself: words for a session lie under the plate with their press, an answer to a
+  // card and a send are not made, and what the model still answers about the phrases before it is treated the same. The plate
+  // says so. all - every sound still owed its text
+  function missed(all = false) {
+    owed = all === true ? 0 : Math.max(0, owed - 1);
+    if (!on) return;
+    if (!owed && !talking) clearTimeout(silent);
+    unsure = no;
+    const took = runner.words(), h = held;
+    held = null;
+    if (h) shelve(h);
+    else if (took) { unheard = true; did.push("what was about to be sent was not sent: what the person said then was not made out"); }
+    did.push("a phrase of the person was not made out and is lost: they are asked to say it again");
+    runner.thaw();
+    say({ line: t("web.dive.not_heard") });
+  }
+  // what would leave after a sound that was not made out
+  function shelve(h) {
+    if (h.kind === "pass") { did.push(`the words for ${h.to} were not sent: what the person said after them was not made out`); return keep(h.text, h.to); }
+    did.push(h.kind === "answer" ? `the answer to the card ${h.card} was not given: what the person said after it was not made out` : "the send was not made: what the person said after it was not made out");
   }
   // the person is silent and no text is owed: what waited for the end of their words goes on
   function settle() {
@@ -294,9 +319,15 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const st = steps.length ? await ran(steps) : { mode: "done", results: [] };
     const given = !!can.step && st.mode === "done";
     did.push(given ? `answered the card of ${can.name}: ${can.step.text}` : can.step ? `the card of ${can.name} was not answered` : `the card of ${can.name} is open, the person presses the answer: ${can.why}`);
-    if (a.no > closed) fact(a, can.step ? lineOf(st) : [steps.length ? lineOf(st) : "", t("web.dive.press_only")].filter(Boolean).join(". "));
+    if (a.no > closed) fact(a, can.step ? toldOf(st) : [steps.length ? lineOf(st) : "", t("web.dive.press_only")].filter(Boolean).join(". "));
   }
   const lineOf = (st) => (st.why === "changed" ? t("web.dive.page_changed") : st.results.length ? outcome(t, st.results) : t("web.dive.stopped"));
+  // ... and when a sound that was not made out took its send away, the plate says both
+  function toldOf(st) {
+    const why = unheard && st.mode !== "done" ? t("web.dive.not_heard") : "";
+    unheard = false;
+    return [lineOf(st), why].filter(Boolean).join(". ");
+  }
   function ran(steps) {
     return new Promise((ok) => { waits.set(runner.start(steps), ok); if (!talking) runner.thaw(); });
   }
@@ -308,7 +339,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (!on) return;
     const own_ = st.mode === "done" && last?.step.told?.();
     if (last?.id === "collect" && st.mode === "done") draft = { name: last.step.name, text: S.drafts[last.step.name], files: [...(S.pending[last.step.name] || [])] };
-    say(own_ ? { stay: true, ...own_ } : { line: lineOf(st) });
+    say(own_ ? { stay: true, ...own_ } : { line: toldOf(st) });
     return st;
   }
 
@@ -330,6 +361,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // it leaves when the person is silent and nothing of theirs is still to be read: what they say meanwhile may add to it or
   // take it back. instead — it takes the place of what waits (another answer to the same card)
   async function holding(a, what, instead = false) {
+    if (a.no <= unsure) return shelve(what);   // what they said after this phrase was not made out
     if (!instead) await flush();
     held = what;
     return gone(a);
@@ -500,7 +532,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const mine = ++round;
     if (!on) {
       const left = laid();
-      closed = no; held = null; carry = null; note = null; talking = false; owed = 0; did = []; draft = null; clearTimeout(silent);
+      closed = unsure = no; held = null; carry = null; note = null; talking = false; owed = 0; did = []; draft = null; clearTimeout(silent);
       for (const a of [...asks.values()]) finish(a, "off");
       runner.stop(); runner.rest();
       for (const ok of [...waits.values()]) ok({ mode: "stopped", why: "asked", results: [] });
@@ -527,7 +559,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     // sessions whose name is in the words, by the list's own names
     names: (text) => { const p = ` ${plain(text)} `; return (S.snap?.sessions || []).map((s) => s.name).filter((n) => p.includes(` ${plain(n)} `)); },
     get on() { return on; }, get draft() { return draft; },
-    hear: { speech, final, part: (e) => heard(e, false), line: (e) => heard(e, true) } };   // what the ears call: a test speaks through it
+    hear: { speech, final, missed, part: (e) => heard(e, false), line: (e) => heard(e, true) } };   // what the ears call: a test speaks through it
   const attached = parts.map((attach) => attach(dive, hub));
   return dive;
 }

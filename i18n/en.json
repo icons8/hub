@@ -5436,6 +5436,7 @@
  "web.dive.key": "Voice control",
  "web.dive.manifest_description": "An experimental feature, off by default while it is being improved. Run the whole hub by voice, without your hands: ask what is going on, who waits for you or why something stands and read the answer, say what to open, find or press, or speak to any session, and your words go to it as a message. A small plate over the page shows that it listens, “stop” or a press takes the page back, its cross turns the microphone off. The sound goes to OpenAI under your ChatGPT sign-in in Codex, only while you have the microphone on. While it is on, the model that answers you, Claude or ChatGPT, the one your hub runs on, is given the recent messages of your sessions and, with each phrase, the text of the screen. The Secrets section and the keys the hub recognizes are left out; a password written in plain words is not recognized",
  "web.dive.manifest_why": "Hands-free work with many sessions; the microphone turns on only by your press",
+ "web.dive.not_heard": "I didn't make that out, say it again",
  "web.dive.not_sent": "Not sent: “{text}”",
  "web.dive.note_done": "the remark is in the list",
  "web.dive.note_not": "the remark is not in the list",

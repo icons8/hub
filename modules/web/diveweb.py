@@ -5,8 +5,9 @@ listens to the microphone but the page. While the plugin is off, as it is by def
 "disabled"; with no recognition set up in Settings - why "no_voice".
 
 - GET /api/dive - can it start on this machine: {ok, v, head} or {ok: false, why: code}; head - which model it is now;
-- POST /api/dive/start {v, said} -> {run, v}, 409 {why: code} when it cannot. v - CONTRACT: a page of another release is
-  told "old" and starts nothing. The model's conversation begins here, with the hub in words (modules/voice/feeds.py);
+- POST /api/dive/start {v, said} -> {run, v, wait}, 409 {why: code} when it cannot. v - CONTRACT: a page of another release
+  is told "old" and starts nothing. wait - s a phrase may take to be made out here: the page waits for its text that long and
+  a little more, never less. The model's conversation begins here, with the hub in words (modules/voice/feeds.py);
 - POST /api/dive/heard {run, wav} - a phrase as the page recorded it (base64 of a WAV, 16 kHz mono) -> {text}: what was
   said, "" - no words in it; 409 {why} when it cannot be made out;
 - GET /api/dive/events?run=&after=N - past event N (waits up to 25 s): what the model answers, {k: "part", no, text} a
@@ -195,7 +196,7 @@ def _start(web, body):
     open_, stamp = _backend(web, who, run)
     kept = trace.Trace(web.state_dir, run, who) if trace.wanted(web.config()) else None   # the owner's own, off by default
     _talks[run] = talk.Talk(open_, lambda: _feeds(web), air.tell, stamp, trace=kept)
-    return 200, {"run": run, "v": CONTRACT}
+    return 200, {"run": run, "v": CONTRACT, "wait": MAKE_OUT}
 
 
 def _heard(web, run, body):
