@@ -12,6 +12,6 @@ while :; do
     (umask 077; cp "/site/lego/certificates/$HOST.key" /site/live/tls.key.new) && cp "$have" /site/live/tls.crt.new &&
       mv /site/live/tls.key.new /site/live/tls.key && mv /site/live/tls.crt.new /site/live/tls.crt && echo "certificate: new"
   fi
-  # the first one not given yet: again in ten minutes (the authority counts the failures of an hour)
-  if [ -f "$have" ]; then sleep "${EVERY:-43200}"; else sleep "${RETRY:-600}"; fi
+  # the first one not given yet: three tries an hour — Let's Encrypt stops a name after five failures in an hour
+  if [ -f "$have" ]; then sleep "${EVERY:-43200}"; else sleep "${RETRY:-1200}"; fi
 done
