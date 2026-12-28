@@ -5,6 +5,18 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-29
+- Voice control (off by default) runs the whole hub now, not only the open session. Ask what is going on, who waits for you, how
+  another session is getting on or why a release stands: it answers itself, from the recent messages of all your sessions, and
+  the answer appears on the plate as it comes, usually within two seconds. Say what to open, press or find, and it does it,
+  several things in a row ("open maps and tell it to rebuild the south"). Work, decisions and corrections go to the session
+  they are for, whole, also to one that is not on the screen; "undo" or "no, give it to the hub" said right after takes them
+  back. A remark, or talk with somebody beside you, changes nothing. The plate is a sign and a cross: it does not repeat your
+  words, and what the hub tells stands under it; words that could not be sent stay there with one press that sends them. The
+  model, Claude or ChatGPT, holds one conversation while the microphone is on and is given the recent messages of your sessions
+  and the text of the screen; the keys the hub recognizes and the Secrets section are left out. Turn it on in Settings → Plugins;
+  works after `hub restart`
+
 ## 2026-12-28
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
@@ -41,22 +53,6 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In Clean the "Star on GitHub" and "Review on Product Hunt" cards under the session list are neutral now, one look for both,
   with a thin line and a soft shadow; only their signs keep a colour. Classic looks as before. Reload the page to see it
   — thanks: @kalimullin (PR #297)
-- Voice control (off by default) lets you think in the middle of a phrase. A pause no longer cuts the request in two: the words
-  after it are put to the ones before, and what was begun by the first half is dropped. A phrase that breaks off ("open the card
-  for…") waits for its end for two and a half seconds, then the plate says so and offers to do it as it is. "No" after a pause
-  calls the first half off
-- The plate of voice control (off by default) stays still: one size and one place for as long as the microphone is on. It used to
-  grow and shrink with its words and go to and fro while you spoke. It says only what goes on ("Listening", "Deciding", "Opening
-  maps"); an answer, a question or why nothing was done stands under it, in larger type, and stays there while you speak; its
-  cross or Esc takes it away, a long one leads to its session ("More in maps"). In a wide window the plate stands in the header,
-  in a narrower one under it, and the page keeps that much of its top free. A knock or a cough no longer changes anything on it
-- Voice control (off by default) with a session open: what you say goes to that session, as a message, with no "send". The plate
-  says whom you speak to ("Listening, for maps"), a second after you fall silent — "Passing to maps", with a ring of a second
-  and a half: a word, a press or Esc stops it, "To the hub" sends it there. Only a short request of the page ("open the
-  schedule", "go back", "who is waiting for me") is done by the page; "tell maps to …" goes to that one. It takes
-  about three seconds instead of eight. Words that could not be sent stay in the session's field; what the model did
-  not make out is offered to the hub by a press. While the hub does not tell voices apart, anyone nearby can say something to
-  the open session
 - With `"bus": {"gate": "owner"}`, your "Send" on a letter to another hub holds for its whole day. If the letter had not gone
   yet and the liaison asked you thirty more cards meanwhile, the core forgot the press, refused the letter and you had to
   approve the same text again. Now the press waits for its letter, and so does an answer you typed in the card's field. As
@@ -98,16 +94,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   renews itself in the background; a renewal that came while the list was open closed it with nothing chosen, and one that
   came late showed the old server again. A choice the hub did not get is said right under the list. Reload the page to get it;
   in the phone app, tap "The hub was updated" if it is shown
-- Voice control (off by default) sees the screen. The page keeps itself in words, always ready: the open session, its last
-  messages, a question card with its options, what stands unsent in the field, the buttons, a line about every session, and
-  the last things you said with what became of them. It goes along with each phrase, so "send it", "what does it ask",
-  "how many do not match", "once more" are understood at once, with no question back: what the screen answers is answered on
-  the plate and goes to no session, in a second and a half to two; talk with somebody beside you is held back, and one press
-  passes it on after all. "Send" sends what stands in the field, sends words on their way at once, and says "Passed to maps"
-  when they have gone already. One request to the model a phrase instead of several rounds, on the engine your hub runs on:
-  Claude (Sonnet) or ChatGPT; the listening is ChatGPT's as before. What leaves the computer: with each phrase the text of the
-  screen goes to that model, without the Secrets section and the keys the hub recognizes; a password written in plain words
-  is not recognized. Works after `hub restart web`
 
 ### For sessions
 - `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they
