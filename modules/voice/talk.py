@@ -120,7 +120,9 @@ class Talk:
         missed = _retold([x for x in self._last if x[0] > c["told"] and x[1] is not c][-KEPT:]) if c["conv"] is not None else ""
         if c["conv"] is not None:
             c["told"] = self._serial
-        return decide.request(said, c["feeds"].news(), None if same else shown, decide.did(ctx.get("did")), missed)
+        # a phrase said before the conversation has begun brings no news: the hub in words is still to be read, whole
+        news = c["feeds"].news() if c["conv"] is not None else ""
+        return decide.request(said, news, None if same else shown, decide.did(ctx.get("did")), missed)
 
     def ask(self, no, said, ctx):
         """False - the conversation is over."""

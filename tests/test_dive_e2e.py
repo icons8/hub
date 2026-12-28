@@ -97,6 +97,10 @@ class Dive(E.PageInChrome):
         got = self.evals(*said(text, "pass billing"), {"until": "sent.length", "ms": 5000}, {"sleep": 200}, {"eval": f"[sent, location.hash, {NOTE}]"})
         self.assertEqual(got, [[[["billing", text, "sent"]], "#/s/design", "Sent to billing|"]])
 
+    def test_the_same_line_twice_in_an_answer_is_one_message(self):
+        got = self.evals(*said("Build it", "pass maps", "pass maps"), {"until": "sent.length", "ms": 5000}, {"sleep": 400}, {"eval": "[sent]"})
+        self.assertEqual(got, [[[["maps", "Build it", "sent"]]]])
+
     def test_an_answer_and_the_words_passed_on_stand_together(self):
         got = self.evals(*said("why did the release stop", "say I do not see why, asking maps.", "pass maps"), {"until": "sent.length", "ms": 5000}, {"sleep": 200}, {"eval": f"[sent, {NOTE}]"})
         self.assertEqual(got, [[[["maps", "why did the release stop", "sent"]], "I do not see why, asking maps.|Sent to maps"]])

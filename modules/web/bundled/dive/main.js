@@ -277,6 +277,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     if (!own_) did.push("pass: the words after the bar were not the person's own, so the phrase went as it was said");
     if (!named_) { did.push(`pass ${x.id}: there is no such session, the words were not sent`); return keep(text, ""); }
     const to = reader(named_);   // an executor's lead reads what is said to it (the core sends such words nowhere else)
+    if ((a.went ||= new Set()).has(`${to}\n${text}`)) return;   // the same line twice in one answer is one message
+    a.went.add(`${to}\n${text}`);
     if (held && held.to === to) { held.text = `${held.text} ${text}`; held.a = a; } else { await flush(); held = { to, text, a }; }
     // the person goes on speaking: what they say next may add to these words or take them back
     if (!speaking() && !pending(a.no)) await flush();
