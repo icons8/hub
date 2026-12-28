@@ -299,7 +299,7 @@ class Dive(E.PageInChrome):
         got = self.page(*self.at("billing"), js("(document.getElementById('msg').value = 'mine', document.getElementById('msg').dispatchEvent(new Event('input', { bubbles: true })))"),
                         js("phrase('Take the new price list')"), js("D.turn(false, 'network')"), {"sleep": 400},
                         {"eval": f"[D.on, document.getElementById('msg').value, document.querySelector('.dive-first').textContent, document.querySelector('.dive-more').textContent, {SIGN}]"})
-        self.assertEqual(got[-1]["eval"], [False, "mine", "The connection to ChatGPT is lost. Not sent: “Take the new price list”", "Turn on again", "mute"])
+        self.assertEqual(got[-1]["eval"], [False, "mine", "The connection is lost. Not sent: “Take the new price list”", "Turn on again", "mute"])
 
     def test_the_cross_turns_it_off_and_the_log_has_numbers_only(self):
         got = self.page(*self.at(), *said("so what is going on", "say All is quiet."), {"sleep": 200}, {"mclick": ".dive-off"}, {"sleep": 300},
