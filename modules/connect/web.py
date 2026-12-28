@@ -11,6 +11,9 @@ password; X-Hub on POST): these paths have no gate of their own.
   link that carries it.
 - POST /api/connect/revoke {device}; POST /api/connect/off; POST /api/connect/install (the cryptography library);
   POST /api/connect/direct {on} — the direct path at home (modules/connect/direct.py, spec d3212826).
+- POST /api/connect/use {server}: the server the phones and the pushes go through (modules/connect/servers.py);
+  POST /api/connect/switch {yes}: the answer to "the server does not answer, use the other one?" (watch.py). hello's
+  `servers` — the servers' addresses for the phones, the one in use first; the status's `servers` and `offer`.
 - hello and the status carry the direct port: hello's `direct` (addresses and ports, to a paired phone only), the
   status's `direct` (on, addresses, ports) and each device's `path` now ("direct", "relay") and `me`.
 """
@@ -20,7 +23,7 @@ import sys
 import time
 import urllib.parse
 
-from modules.connect import keys, models
+from modules.connect import keys, models, servers, watch
 from modules.connect.link import PEER
 
 MOBILE_MIN = None    # the oldest phone app this hub's code works with; None — any app with hello v1
@@ -66,6 +69,8 @@ def hello(web):
     d = direct(web.state_dir)
     if d:
         out["direct"] = d
+    if order := servers.order(s):    # two servers or more: the phone goes by the first, by the next when it does not answer
+        out["servers"] = order
     return out
 
 
@@ -109,7 +114,32 @@ def _role(state_dir, role):
     st = _status_file(state_dir, role)
     if not st:
         return {"online": False}
+    # a hub with a neighbour's connection only (the main server is down) is on line: its phones reach it there
+    also = [x for x in (st.get("servers") or {}).values() if isinstance(x, dict) and x.get("online")]
+    if also and not st.get("online"):
+        return {"online": True, "since": also[0].get("since"), "error": None}
     return {"online": bool(st.get("online")), "since": st.get("since"), "error": st.get("error")}
+
+
+def server_status(web, s):
+    """the servers for Settings: {"servers": [{"shard", "name", "online"}], "use" — the one chosen, "now" — in use, "offer"
+    — {"server", "to"} while the one in use does not answer}; nothing with one server"""
+    all_ = servers.every(s)
+    if len(all_) < 2:
+        return {}
+    st = _status_file(web.state_dir, "page")
+    also, lang = st.get("servers") or {}, web.hub_lang()
+    name = lambda e: servers.place_name(e, lang)     # noqa: E731
+    on = lambda e: bool((st if e["shard"] == s["shard"] else also.get(e["shard"]) or {}).get("online"))   # noqa: E731
+    offer = watch.offer(s)
+    return {"servers": [{"shard": e["shard"], "name": name(e), "online": on(e)} for e in all_],
+            "use": servers.chosen(s)["shard"], "now": servers.current(s)["shard"],
+            "offer": {"server": name(offer[0]), "to": name(offer[1])} if offer else None}
+
+
+def _where(link, dev):
+    """the shard a device's last connection through a server came by, in this process; None — not known"""
+    return getattr(link, "where", {}).get(dev)
 
 
 def status(web, handler=None):
@@ -126,7 +156,7 @@ def status(web, handler=None):
     paths = link.paths() if link is not None else {}
     me = str(handler.client_address[0])[len(PEER):] if handler is not None and from_phone(handler) else None
     devices = [{"id": d, "name": v.get("name") or "", "model": v.get("model") or "", "os": v.get("os") or "",
-                "paired": v.get("paired"), "last": v.get("last"), "path": paths.get(d), "me": d == me, "mac": models.is_mac(v),
+                "paired": v.get("paired"), "last": v.get("last"), "path": paths.get(d), "at": _where(link, d), "me": d == me, "mac": models.is_mac(v),
                 **models.describe(v, d)}   # title, model_name: what the row says (an older page server sends neither)
                for d, v in s["devices"].items()]
     devices.sort(key=lambda d: d.get("paired") or 0)
@@ -134,7 +164,7 @@ def status(web, handler=None):
     return {"available": bool(s.get("enabled") or devices or server),
             "enabled": bool(s.get("enabled")), "server": server, "lib": lib, "devices": devices,
             "page": _role(web.state_dir, "page"), "files": _role(web.state_dir, "files"),
-            "direct": direct_status(web.state_dir, s)}
+            "direct": direct_status(web.state_dir, s), **server_status(web, s)}
 
 
 def direct_status(state_dir, s=None):
@@ -189,9 +219,37 @@ def register_push(web, handler, body):
     return 200, json.dumps({"ok": True})
 
 
+def act_direct(web, body):    # "At home, directly" (spec d3212826 §4.6): the processes open or close their port in ≤30 s
+    from modules.connect import cli
+    if not isinstance(body.get("on"), bool):
+        return 400, {"error": web.t("web.connect.unknown")}
+    cli.set_direct(web.state_dir, body["on"])
+    return 200, {"status": status(web)}
+
+
+def act_use(web, body):
+    if not isinstance(body.get("server"), str) or servers.use(web.state_dir, body["server"]) is None:
+        return 404, {"error": web.t("web.connect.no_server")}
+    return 200, {"status": status(web)}
+
+
+def act_switch(web, body):
+    if not isinstance(body.get("yes"), bool):
+        return 400, {"error": web.t("web.connect.unknown")}
+    now, taken = watch.answer(web.state_dir, body["yes"])
+    if not taken:    # answered elsewhere, or the server is back: nothing to switch
+        return 409, {"error": web.t("connect.down_over", server=servers.place_name(now, web.hub_lang())), "status": status(web)}
+    return 200, {"status": status(web)}
+
+
+ACTS = {"direct": act_direct, "use": act_use, "switch": act_switch}
+
+
 def act(web, what, body):
     """-> (status, answer dict)"""
     from modules.connect import cli
+    if what in ACTS:
+        return ACTS[what](web, body)
     if what == "pair":
         s = keys.read(web.state_dir)
         if not s.get("enabled") or not s.get("shard_host"):   # off, or on with the shard of a server since changed
@@ -210,11 +268,6 @@ def act(web, what, body):
         return 200, {"status": status(web)}
     if what == "off":
         cli.turn_off(web.state_dir)
-        return 200, {"status": status(web)}
-    if what == "direct":    # "At home, directly" (spec d3212826 §4.6): the processes open or close their port in ≤30 s
-        if not isinstance(body.get("on"), bool):
-            return 400, {"error": web.t("web.connect.unknown")}
-        cli.set_direct(web.state_dir, body["on"])
         return 200, {"status": status(web)}
     if what == "install":
         import platforms

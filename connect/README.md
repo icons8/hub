@@ -30,6 +30,9 @@ pretend to be a hub or a phone.
   replaces the old.
 - A stream: the hub opens TLS to the entrance, `CONNECT`, then the line `HC1 <ticket>\n`; the server answers one byte
   and joins it to a waiting phone or keeps it in the route's pool (four ahead while a phone is active, each for 60 s).
+- Servers in several places: `HUB_CONNECT_PLACE` and `HUB_CONNECT_ALSO` go to a hub in `ready`. The hub keeps a control
+  connection to its main server and to each one named; its owner chooses which of them the phones and the pushes go
+  through. The servers know nothing of each other. A server outside a cluster — `site/`.
 - A phone: TLS to `<route>.<shard>.<domain>` (Files: `<route>-f.…`), port 8443 behind TLS passthrough.
 - `GET /pair` — what a hub's pairing QR (`https://<this host>/pair#…`) shows when a browser opens it instead of the
   app: words only, no script, the code after `#` never reaches the server. `/.well-known/apple-app-site-association`
@@ -43,6 +46,13 @@ Kept in memory. Control connections from one address 200, new routes from one ad
 pod 4000 and 200 MB/s (a bucket that holds open streams too), connections that have not shown their first line 500,
 one route's streams 32 at once and 120 a minute, 20 GB a route a day, unsigned or failed requests from one address 30 a
 minute.
+
+## Checking the whole way
+
+`python probe.py --url https://<host> --shard <shard> --names <shard>.<domain> --key <file>` acts as a hub and as its
+phone: the control connection, the phone's entrance by its name, the hub's stream through CONNECT, bytes both ways —
+exit code 0 or 1 and one line. `/v1/hello` alone sees neither the phones' entrance nor CONNECT. The key file is made at
+the first run and kept: a server takes twenty new hubs a day from one address.
 
 ## Running
 

@@ -1,0 +1,81 @@
+# One hub-connect server behind a Traefik that already holds port 443 (Coolify's, for one): one project per domain — a stage
+# and a live one stand side by side as two projects. Nothing is published: Traefik passes this server's names through
+# untouched to the entrance (Envoy), which ends TLS and CONNECT for hubs and passes the phones on. README.md here.
+#
+# The environment: HOST (e1.connect.example.com), DOMAIN (connect.example.com), SHARD (e1), PLACE (EU), NAME (a word for
+# Traefik's routers, one per project), EMAIL (for Let's Encrypt), CONNECT_IMAGE, ENVOY_IMAGE, LEGO_IMAGE (each by digest),
+# PROXY_NETWORK (a network shared with Traefik and nobody else: a stranger there could send the entrance a PROXY header with
+# any address; on Coolify — the one named by the application's uuid), SECRETS (a folder with fcm.json and apns.json, readable by UID 10002).
+name: hub-connect-${NAME:?}
+x-common: &common
+  restart: unless-stopped
+  user: "10002:10002"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+services:
+  setup:
+    <<: *common
+    image: ${CONNECT_IMAGE:?}
+    pull_policy: missing            # put on the machine by digest beforehand: a panel may not see its registry
+    restart: "no"
+    command: ["python", "/app/site/setup.py", "${HOST:?}", "${SHARD:?}"]
+    healthcheck: { disable: true }
+    network_mode: none
+    volumes: ["site:/site"]
+  connect:
+    <<: *common
+    image: ${CONNECT_IMAGE:?}
+    pull_policy: missing
+    environment:
+      HUB_CONNECT_DOMAIN: ${DOMAIN:?}
+      HUB_CONNECT_SHARD: ${SHARD:?}
+      HUB_CONNECT_PLACE: ${PLACE:-}
+      HUB_CONNECT_PROXY: "1"
+      HUB_CONNECT_TRUST_PROXY: "1"
+      HUB_CONNECT_FCM_FILE: /secrets/fcm.json
+      HUB_CONNECT_APNS_FILE: /secrets/apns.json
+    volumes:
+      - { type: bind, source: "${SECRETS:?}", target: /secrets, read_only: true, bind: { create_host_path: false } }
+    ulimits: { nofile: 65536 }      # up to six descriptors a phone's stream: the usual 1024 is 170 phones
+    networks: [inside]
+    cpus: 1
+    mem_limit: 256m
+  certificate:
+    <<: *common
+    image: ${LEGO_IMAGE:?}
+    depends_on: { setup: { condition: service_completed_successfully } }
+    entrypoint: ["/bin/sh", "/site/certificate.sh"]
+    environment: { HOST: "${HOST:?}", EMAIL: "${EMAIL:?}", ACME_SERVER: "${ACME_SERVER:-}" }
+    volumes: ["site:/site"]
+    networks: [inside]
+    mem_limit: 128m
+  envoy:
+    <<: *common
+    image: ${ENVOY_IMAGE:?}
+    depends_on:
+      setup: { condition: service_completed_successfully }
+      connect: { condition: service_healthy }
+      certificate: { condition: service_started }
+    command: ["-c", "/site/envoy.yaml", "--log-level", "warn", "--concurrency", "2"]
+    volumes: ["site:/site:ro"]
+    networks: [inside, proxy]
+    cpus: 1
+    mem_limit: 512m
+    ulimits: { nofile: 65536 }
+    # no healthcheck here: Traefik drops an unhealthy container from its routes, and the certificate's check with it
+    labels:        # a list: compose puts the variables into a value, never into a key
+      - "traefik.enable=true"
+      - "traefik.docker.network=${PROXY_NETWORK:?}"
+      - "traefik.tcp.routers.hub-connect-${NAME}.rule=HostSNI(`${HOST}`) || HostSNI(`*.${HOST}`)"
+      - "traefik.tcp.routers.hub-connect-${NAME}.entrypoints=${ENTRYPOINT:-https}"
+      - "traefik.tcp.routers.hub-connect-${NAME}.tls.passthrough=true"
+      - "traefik.tcp.routers.hub-connect-${NAME}.service=hub-connect-${NAME}"
+      - "traefik.tcp.services.hub-connect-${NAME}.loadbalancer.server.port=8443"
+      - "traefik.tcp.services.hub-connect-${NAME}.loadbalancer.proxyprotocol.version=2"
+networks:
+  inside: {}
+  proxy: { external: true, name: "${PROXY_NETWORK}" }
+volumes:
+  site: {}

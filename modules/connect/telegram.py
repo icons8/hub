@@ -9,7 +9,7 @@ connect.json: both processes close its connections within two seconds (link.watc
 import html
 
 from core import i18n
-from modules.connect import keys
+from modules.connect import keys, servers, watch
 from modules.connect.models import label
 
 
@@ -20,6 +20,8 @@ def esc(text):
 def notice(bot, data):
     """owner.notify with `connect`: the pairing message with «Unpair». True — shown here."""
     about = data.get("connect") if isinstance(data.get("connect"), dict) else {}
+    if about.get("kind") == "down":
+        return down(bot, data)
     dev = about.get("device")
     if about.get("kind") != "paired" or not isinstance(dev, str):
         return False
@@ -31,6 +33,17 @@ def notice(bot, data):
              buttons=[[{"text": i18n.t("telegram.connect.revoke"),
                         "callback_data": bot.key({"do": "connect_revoke", "device": dev})}]])
     bot.register_commands()    # the menu was set at the bot's start: /devices joins it with the first phone
+    return True
+
+
+def down(bot, data):
+    """the server in use does not answer (modules/connect/watch.py): «Switch» and «Not now». True — shown here; the offer
+    is over already — False, the plain notice tells it"""
+    if watch.offer(keys.read(bot.state_dir)) is None:
+        return False
+    bot.send(esc(data.get("text")), head=f"📱 <b>{esc(data.get('title'))}</b>",
+             buttons=[[{"text": i18n.t(f"web.connect.down_{k}"), "callback_data": bot.key({"do": "connect_switch", "yes": yes})}
+                       for k, yes in (("yes", True), ("no", False))]])
     return True
 
 
@@ -50,7 +63,10 @@ def devices(bot, m):
 
 
 def press(bot, payload):
-    """«Unpair»: the device goes from connect.json; the note under the button says so"""
+    """«Unpair»: the device goes from connect.json; the note under the button says so. «Switch» — watch.answer"""
+    if payload.get("do") == "connect_switch":
+        now, taken = watch.answer(bot.state_dir, payload.get("yes") is True)
+        return i18n.t("connect.down_done" if taken else "connect.down_over", server=servers.place_name(now))[:190]
     dev = payload.get("device")
     d = keys.read(bot.state_dir)["devices"].get(dev) if isinstance(dev, str) else None
     if d is None:

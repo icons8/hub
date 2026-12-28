@@ -5,7 +5,9 @@
   hub remote connect off               turn off: the connections close, the devices stay
   hub remote connect revoke <device>   a device by its id or name: its connections close within two seconds
   hub remote connect reset             new TLS keys: every phone pairs again (the route stays)
-  hub remote connect server <url>      the server's address (https), when the hub's build does not name one
+  hub remote connect use <server>      the server the phones and the pushes go through: us, eu (the page's "Server")
+  hub remote connect server <url> [--pair-again]   the server's address (https), when the hub's build does not name one;
+                                       refused while phones are paired (they know only the old one) without the flag
   hub remote connect direct on|off     at home, a paired phone reaches the hub directly, not through the server
 
 Pairing is only on the page (Settings → General → Phone): the QR code carries a one-time code.
@@ -15,7 +17,7 @@ import os
 import time
 
 from core import i18n
-from modules.connect import keys, models
+from modules.connect import keys, models, servers
 
 
 def _status_of(state_dir, role):
@@ -41,6 +43,7 @@ def status(state_dir):
             since = time.strftime("%Y-%m-%d %H:%M", time.localtime(st["since"])) if st.get("since") else "?"
             out.append(i18n.t("connect.cli.online" if st.get("online") else "connect.cli.offline", role=role,
                               since=since, why=st.get("error") or ""))
+        out += server_lines(s, _status_of(state_dir, "page"))
         from modules.connect import web as connectweb
         d = connectweb.direct_status(state_dir, s)
         if d["state"] == "listening":
@@ -119,33 +122,57 @@ def set_direct(state_dir, on):
     return 0, i18n.t("connect.cli.direct_set_on" if on else "connect.cli.direct_set_off")
 
 
-def set_server(state_dir, url):
+def server_lines(s, st):
+    """the servers of a hub with more than one: the one in use, and whether the hub is on line on each"""
+    all_, now = servers.every(s), servers.current(s)
+    if len(all_) < 2:
+        return []
+    on = {s["shard"]: st.get("online"), **{k: v.get("online") for k, v in (st.get("servers") or {}).items()}}
+    say = lambda e: i18n.t("connect.cli.server_on" if on.get(e["shard"]) else "connect.cli.server_off",   # noqa: E731
+                           server=servers.place_name(e), shard=e["shard"])
+    return [i18n.t("connect.cli.in_use_temp" if s.get("temp") else "connect.cli.in_use", server=servers.place_name(now),
+                   chosen=servers.place_name(servers.chosen(s)))] + ["  " + say(e) for e in all_]
+
+
+def set_use(state_dir, what):
+    got = servers.use(state_dir, what)
+    if got is None:
+        have = ", ".join(f"{(e['place'] or e['shard']).lower()} ({servers.place_name(e)})"
+                         for e in servers.every(keys.read(state_dir)))
+        return 1, i18n.t("connect.cli.no_such_server", what=what, have=have or i18n.t("connect.cli.server_none"))
+    return 0, i18n.t("connect.cli.used", server=servers.place_name(got))
+
+
+def set_server(state_dir, url, again=False):
     if not keys.good_url(url):
         return 2, i18n.t("connect.cli.bad_url", url=url)
     with keys.editing(state_dir) as s:
         if (s.get("server") or "").rstrip("/") != url.rstrip("/"):
-            s.pop("shard", None)                       # another server gives its own shard at the next `on`
-            s.pop("shard_host", None)
+            if s["devices"] and s.get("shard") and not again:   # each of them knows only the old server's name
+                return 1, i18n.t("connect.cli.server_paired", url=url.rstrip("/"),
+                                 devices=", ".join(models.label(d, dev) for dev, d in s["devices"].items()))
+            for k in ("shard", "shard_host", "place", "also", "use", "temp", "down"):
+                s.pop(k, None)                         # another server gives its own shard at the next `on`
         s["server"] = url.rstrip("/")
     return 0, i18n.t("connect.cli.server_set", url=url.rstrip("/"))
 
 
+# a command → (how many words follow it, what runs it)
+COMMANDS = {
+    "on": (0, turn_on), "off": (0, turn_off), "reset": (0, reset), "status": (0, status), "revoke": (1, revoke),
+    "use": (1, set_use), "server": (1, set_server)}
+
+
 def main(argv, state_dir):
-    cmd = argv[0] if argv else "status"
-    if cmd == "status" and len(argv) <= 1:
-        code, text = status(state_dir)
-    elif cmd == "on" and len(argv) == 1:
-        code, text = turn_on(state_dir)
-    elif cmd == "off" and len(argv) == 1:
-        code, text = turn_off(state_dir)
-    elif cmd == "revoke" and len(argv) == 2:
-        code, text = revoke(state_dir, argv[1])
-    elif cmd == "reset" and len(argv) == 1:
-        code, text = reset(state_dir)
-    elif cmd == "server" and len(argv) == 2:
-        code, text = set_server(state_dir, argv[1])
-    elif cmd == "direct" and argv[1:] in (["on"], ["off"]):
-        code, text = set_direct(state_dir, argv[1] == "on")
+    cmd, rest = (argv[0], list(argv[1:])) if argv else ("status", [])
+    again = cmd == "server" and "--pair-again" in rest
+    if again:
+        rest.remove("--pair-again")
+    words, run = COMMANDS.get(cmd, (None, None))
+    if cmd == "direct" and rest in (["on"], ["off"]):
+        code, text = set_direct(state_dir, rest[0] == "on")
+    elif run and len(rest) == words:
+        code, text = run(state_dir, *rest, **({"again": True} if again else {}))
     else:
         code, text = 2, __doc__.strip()
     print(text)

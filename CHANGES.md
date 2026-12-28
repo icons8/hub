@@ -58,6 +58,13 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean, dark: the eye that shows and hides what you type into a hidden field of a secret is drawn again. The button was
   there and worked, but it was empty: its two icons had no file for the dark look. The light look is as before. Reload
   the page, no restart needed — thanks: @visualpharm (PR #290)
+- Two servers for the phone, "US" and "Europe": Settings → General → Phone → "Server", once the server your hub uses names a
+  second one. The phones and the notifications go through the one you choose; nothing is paired again — a phone moves by
+  itself the next time it shows the hub, with the next build of the app, and an older app stays on the first server. The hub
+  stays on line on both. When the chosen one does not answer for three minutes, the hub offers to use the other meanwhile (on
+  the page and in Telegram), and goes back when it has been there again for ten minutes. In the terminal:
+  `hub remote connect use us|eu`. `hub remote connect server` no longer cuts paired phones off without a word: it asks for
+  `--pair-again`. Works after `hub restart`
 
 ### For sessions
 - `hub session wake <name> --about` takes `mN` (the message that carried the task, or the owner's message it is for) as

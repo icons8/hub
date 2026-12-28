@@ -14,6 +14,7 @@ import { confirmDlg } from "./dialogs.js";
 import { group, row, rowButton, band } from "./setrows.js";
 import { clock } from "./clock.js";
 import { copyText } from "./markdown.js";
+import { switchButtons } from "./connectswitch.js";
 
 const AGAIN = 10000;   // the tab is drawn on every snapshot: the state is asked again no more often than this
 let root = null, info = null, asked = 0, shown = null, error = "", busy = false, directWait = 0;
@@ -137,6 +138,38 @@ function directRows() {
   return [row({ label: t("web.connect.direct"), hint, actions: [sw], cls: "phone-direct" })];
 }
 
+// the servers the phones and the pushes may go through (modules/connect/servers.py): shown with two or more of them. The choice
+// is the hub's; the phones take it at their next look at the hub
+function serverRow() {
+  const all = info.servers;
+  if (!all || !info.enabled) return [];
+  const pick = el("select", "eng-pick");
+  pick.setAttribute("aria-label", t("web.connect.server"));
+  for (const s of all) {
+    const o = el("option", null, s.name);
+    o.value = s.shard;
+    o.selected = s.shard === info.use;
+    pick.append(o);
+  }
+  pick.addEventListener("change", () => { pick.disabled = true; act("/api/connect/use", { server: pick.value }); });
+  const name = (shard) => all.find((s) => s.shard === shard)?.name || shard;
+  const hint = document.createDocumentFragment();
+  hint.append(el("span", "sp-h", t("web.connect.server_about")),
+    ...(info.now !== info.use ? [el("span", "sp-h", t("web.connect.server_temp", { now: name(info.now), chosen: name(info.use) }))] : []));
+  return [row({ label: t("web.connect.server"), hint, value: pick, cls: "phone-server" })];
+}
+
+// the server in use does not answer: the hub offers the other one for a while (modules/connect/watch.py)
+function offerBand() {
+  const o = info.offer;
+  if (!o) return [];
+  return [band(t("web.connect.down_title", o), t("web.connect.down_text", o), switchButtons((r) => {
+    error = r.error || "";
+    if (r.data?.status) info = r.data.status;
+    draw();
+  }))];
+}
+
 // "Copy the link" under the QR: a Mac has no camera to point at a screen, its app takes the link as text
 function copyLink(link) {
   const label = t("web.connect.copy_link");
@@ -154,7 +187,9 @@ function deviceRow(d) {
   // the server says the title and the model's name (modules/connect/models.py); a page server not yet restarted sends
   // neither: the row reads as it did, the name and the model as they came
   const name = d.title ?? (d.name || d.model || d.id.slice(0, 8)), model = d.model_name ?? d.model;
-  const path = d.path === "direct" ? t("web.connect.path_direct") : d.path === "relay" ? t("web.connect.path_relay") : "";
+  const at = d.at && info.servers?.find((s) => s.shard === d.at)?.name;   // with one server — no name of it
+  const relay = at ? t("web.connect.path_relay_at", { server: at }) : t("web.connect.path_relay");
+  const path = d.path === "direct" ? t("web.connect.path_direct") : d.path === "relay" ? relay : "";
   // the parts are told apart by a dot CSS draws between them (settings.css), not by ", ": a model id has a comma of
   // its own (iPhone18,3); a "·" typed into the text is not a separator of the page's lines
   const hint = el("span", "sp-h phone-dev-h");
@@ -170,7 +205,7 @@ function draw() {
   // nothing to show on a hub that knows no hub-connect server, has no phone and is off (most hubs): no section at all
   if (!info || !info.available) return void root.replaceChildren();
   if (shown && Date.now() > shown.until) shown = null;   // the code expired: no stale QR on the screen
-  const rows = [];
+  const rows = [...offerBand()];
   if (!info.lib) {
     rows.push(band(t("web.connect.no_lib"), "", [rowButton(t("web.connect.install"), () => act("/api/connect/install"))]));
   }
@@ -179,7 +214,7 @@ function draw() {
   // the name of the row is what it is; the state is its value on the right, like the other rows of Settings
   rows.push(row({ label: t("web.connect.access"), hint: t("web.connect.about"), value: stateText(), cls: "phone-state",
     actions: [pairBtn, ...(info.enabled ? [rowButton(t("web.connect.turn_off"), () => act("/api/connect/off"), "quiet")] : [])] }));
-  rows.push(...directRows());
+  rows.push(...serverRow(), ...directRows());
   if (error) rows.push(el("p", "hint warn", error));
   if (shown) {
     const box = el("div", "phone-qr");

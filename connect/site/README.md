@@ -1,0 +1,19 @@
+# A hub-connect server on one machine
+
+A server next to the main one (`HUB_CONNECT_ALSO` there names it) without a cluster: `compose.yaml` runs the server, its
+entrance (Envoy) and a certificate container behind a Traefik that already holds port 443 on the machine. Traefik only
+passes this server's two names through; the entrance ends TLS and `CONNECT` for hubs and hands the phones' TLS on untouched.
+
+1. DNS: `A` for `<shard>.<domain>` and `*.<shard>.<domain>` to the machine, with no proxying in front. No `AAAA`.
+2. `.env` beside `compose.yaml` with the names listed at its top. The images by digest. `fcm.json` and `apns.json` — the
+   main server's keys, in a folder of files, mode 0400, owner 10002; not in the environment: a panel shows that.
+3. `docker compose up -d`. The first certificate comes within a minute; until then the entrance shows a self-signed one.
+4. `python probe.py --url https://<shard>.<domain> --shard <shard> --names <shard>.<domain> --key probe.key` from another
+   machine: the whole way of a hub and a phone. `--files` — the way of Files. Run it every few minutes as the monitor.
+5. Only then the main server gets `HUB_CONNECT_PLACE` and `HUB_CONNECT_ALSO`, and its hubs come by themselves.
+
+Going back: take `HUB_CONNECT_ALSO` away from the main server. Its hubs drop the neighbour at their next connection and the
+phones go through the main server.
+
+A restart of Traefik or of the entrance ends every connection at once; the hubs come back in 1–32 seconds, each after a
+random pause.

@@ -1335,7 +1335,7 @@ def _items(st, ev):
         return []
     if kind == "owner.notify":  # a monitor wrote to the owner — into the hub timeline
         return [(_hub_name(st), {**base, "kind": "notify", "title": data.get("title") or data.get("source") or i18n.t("core.views.monitor"),
-                                 "text": data.get("text", ""), "urgent": bool(data.get("urgent"))})]
+                                 "text": data.get("text", ""), **owner.notice_marks(data)})]
     if kind == "owner.file":  # hub send-file — a file to the owner: whose feeds show it (core/filerows)
         return filerows.rows(st, data, base, _hub_name(st), IMAGE, VIDEO)
     if kind == "owner.away":

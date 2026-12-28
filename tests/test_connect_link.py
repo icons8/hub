@@ -464,7 +464,9 @@ class TestKeys(unittest.TestCase):
         self.assertEqual(cli.revoke(self.state, "Pixel")[0], 1)
         self.assertEqual(cli.turn_off(self.state)[0], 0)
         self.assertFalse(self.keys.read(self.state)["enabled"])
-        self.assertEqual(cli.set_server(self.state, "https://other.example.test")[0], 0)
+        self.assertEqual(cli.set_server(self.state, "https://other.example.test")[0], 1)   # an iPhone knows only this one
+        self.assertEqual(self.keys.read(self.state)["shard"], "s3")
+        self.assertEqual(cli.set_server(self.state, "https://other.example.test", again=True)[0], 0)
         self.assertNotIn("shard", self.keys.read(self.state))                  # another server: its own shard
 
     def test_the_build_names_the_server(self):

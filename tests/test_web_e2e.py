@@ -10463,6 +10463,62 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(hint[:2], ["iPhone18,3", "iOS 27.2.1"], hint)
         self.assertEqual(got[-1]["errors"], [])
 
+    def test_settings_phone_chooses_the_server_and_answers_the_offer(self):
+        # two hub-connect servers (spec d4690251 §4, §5): the row "Server" with the choice, the offer on top while the one in
+        # use does not answer, and the same two buttons under the hub's notice in its feed
+        from unittest import mock
+        try:
+            from modules.connect import keys
+            keys.lib(self.state)
+        except Exception:  # noqa: BLE001 — no cryptography library here
+            self.skipTest("no cryptography library")
+        cfg = os.path.join(self.state, "hub.json")
+        with open(cfg, "w") as f:
+            json.dump({}, f)
+        env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
+        env.start()
+        self.addCleanup(env.stop)
+        s = keys.read(self.state)
+        s.update(enabled=True, server="https://connect.example.test", shard="s1", shard_host="s1.connect.example.test",
+                 place="US", also=[{"url": "https://e1.connect.example.test", "shard": "e1", "s": "e1.connect.example.test",
+                                    "place": "EU"}])
+        keys.write(self.state, s)
+        self.ev("session.requested", "hub", session_id="s-hub", cwd="/w", channel="cli", owner=True, kind="hub")
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"until": "!!document.querySelector('.phone-server select')", "ms": 10000},
+                        {"eval": "[...document.querySelectorAll('.phone-server option')].map((o) => [o.textContent, o.selected])"},
+                        {"eval": "(() => { const p = document.querySelector('.phone-server select'); p.value = 'e1';"
+                                 " p.dispatchEvent(new Event('change')); return 1; })()"},
+                        {"until": "document.querySelector('.phone-server select')?.value === 'e1'"
+                                  " && !document.querySelector('.phone-server select').disabled", "ms": 5000},
+                        {"errors": 300})
+        self.assertTrue(got[2]["until"])
+        self.assertEqual(got[3]["eval"], [["US", True], ["Europe", False]])
+        self.assertTrue(got[5]["until"])
+        self.assertEqual(keys.read(self.state)["use"], "e1")
+        self.assertEqual(got[-1]["errors"], [])
+        s = keys.read(self.state)
+        s["down"] = {"shard": "e1", "to": "s1", "at": 1}
+        keys.write(self.state, s)
+        self.ev("owner.notify", None, id="connect-down", title="The server does not answer: Europe", text="Switch?",
+                channel="core", owner=False, push=False, connect={"kind": "down", "shard": "e1", "to": "s1"})
+        got = self.page({"local": {"hub.settingsTab": "general"}}, {"go": f"http://127.0.0.1:{self.port}/#/s/hub"},
+                        {"until": "document.querySelectorAll('.notify .phone-link button').length === 2", "ms": 10000},
+                        {"go": f"http://127.0.0.1:{self.port}/#/settings"},
+                        {"until": "!!document.querySelector('.phone .sp-alert')", "ms": 10000},
+                        {"eval": "document.querySelector('.phone .sp-alert').textContent"},
+                        {"eval": "(() => { document.querySelector('.phone .sp-alert .btn').click(); return 1; })()"},
+                        {"until": "!document.querySelector('.phone .sp-alert')", "ms": 5000},
+                        {"eval": "document.querySelector('.phone-server').textContent"},
+                        {"errors": 300})
+        self.assertTrue(got[2]["until"], "no buttons under the notice")
+        self.assertTrue(got[4]["until"], "no offer in Settings")
+        self.assertIn("The server does not answer: Europe", got[5]["eval"])
+        self.assertTrue(got[7]["until"], "the offer stays after the press")
+        self.assertIn("Now US, for a while: Europe does not answer", got[8]["eval"])
+        self.assertEqual((keys.read(self.state)["temp"], keys.read(self.state)["use"]), ("s1", "e1"))
+        self.assertEqual(got[-1]["errors"], [])
+
     def test_settings_phone_pairs_with_a_qr_and_lists_the_phones(self):
         # hub-connect (spec d3121692 §4.4): Settings -> General -> Phone; "Pair a phone" shows the QR of a one-time code
         from unittest import mock

@@ -16,7 +16,7 @@ import { castOf, castClock } from "./cast.js";
 import { busRow, joinBus } from "./busthread.js";
 import { picked } from "./cards.js";
 import { again, byTurns } from "./keptturns.js";
-import { lent } from "./lent.js";
+import { lent } from "./lent.js"; import { switchLine } from "./connectswitch.js";
 import { cutAt } from "./cutat.js";
 import { row as rowOf } from "./ahead.js";
 
@@ -1085,7 +1085,7 @@ const KINDS = {
     reply();
   }), S.cur && quoteTo(it.by)),
   notify: (it) => quotable(row("out notify" + (it.urgent ? " err" : ""), it.urgent ? "⛔" : "🔔", (b) =>
-    b.append(meta(it.title, it.ts), md(it.text))), S.cur && quoteTo()),
+    b.append(meta(it.title, it.ts), md(it.text), switchLine(it))), S.cur && quoteTo()),
   ask: (it) => quotable(row("out ask", "?", (b) => b.append(meta(t("web.feed.asks"), it.ts), it.tool === "AskUserQuestion"
     ? mdIn((it.input.questions || []).map((q) => q.question).join("\n\n"), S.cur?.name, it.seq)  // the question is markdown
     : el("div", null, describeAsk(it)))), S.cur && quoteTo()),

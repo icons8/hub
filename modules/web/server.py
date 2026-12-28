@@ -4010,7 +4010,7 @@ class Web:
                     local = access.local(self.headers.get("Host"), self.client_address[0], headers=self.headers)
                     return self.send(200, json.dumps({"items": web.resolve_paths(items, local)}, ensure_ascii=False))
                 if self.path in ("/api/connect/pair", "/api/connect/revoke", "/api/connect/off", "/api/connect/install",
-                                 "/api/connect/direct"):
+                                 "/api/connect/direct", "/api/connect/use", "/api/connect/switch"):
                     from modules.connect import web as connectweb   # Settings -> General -> Phone
                     code, answer = connectweb.act(web, self.path.rsplit("/", 1)[1], body)
                     return self.send(code, json.dumps(answer, ensure_ascii=False))
