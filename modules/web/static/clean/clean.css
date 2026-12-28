@@ -2338,13 +2338,21 @@ html.th-clean .mcpwait-x .icon { width: 16px; height: 16px; }
 @media (hover: hover) and (pointer: fine) {
   html.th-clean .mcpwait-x:hover { background: var(--c-fill); color: var(--c-t1); }
 }
-/* phone: 12/16, the line on top, the buttons under it from the left edge */
+/* phone: 12/16; the core's grid (feed.css) — one column for the name, the state with its reason and the buttons */
 @media (max-width: 760px) {
-  html.th-clean .mcpwait-row { padding: 12px 16px; gap: 8px 12px; }
-  html.th-clean .mcpwait-row > .btn, html.th-clean :is(.mcpwait-wait, .mcpwait-ok, .mcpwait-err, .mcpwait-link) { margin-inline-start: 0; }
-  html.th-clean .mcpwait-row > :is(.mcpwait-wait, .mcpwait-ok) { order: -2; margin-inline-start: -8px; }
-  html.th-clean .mcpwait-x { width: 32px; height: 32px; margin: -6px -8px 0 0; }
-  html.th-clean .mcpwait-link input { flex: 1 1 100%; width: auto; height: 40px; background: var(--background); }
+  html.th-clean .mcpwait-row { padding: 12px 16px; gap: 4px 12px; }
+  html.th-clean .mcpwait-row + .mcpwait-row { border-top: 1px solid var(--c-line); }
+  html.th-clean .mcpwait-ic { height: 1lh; }
+  html.th-clean .mcpwait-row:has(> :is(.mcpwait-wait, .mcpwait-ok)) > .mcpwait-t { display: block; line-height: 0; }
+  html.th-clean .mcpwait-row:has(> :is(.mcpwait-wait, .mcpwait-ok)) .mcpwait-t b { line-height: var(--c-lh); }
+  html.th-clean .mcpwait-row > :is(.mcpwait-wait, .mcpwait-ok) { margin-inline-start: 0; overflow: visible; }
+  html.th-clean .mcpwait-row > .mcpwait-x { width: 44px; height: 44px; margin-block: calc((1lh - 44px) / 2); margin-inline: 0 -14px; }
+  html.th-clean .mcpwait-why { margin-top: 0; padding-inline-start: 0; }
+  html.th-clean .mcpwait-said { color: var(--destructive); }
+  html.th-clean .mcpwait-link { gap: 12px 8px; }
+  html.th-clean .mcpwait-link input { flex: 1 1 100%; width: auto; height: 44px; background: var(--background); }
+  /* the page's line under a band is the next band, not the first row of the card: no corners, a line between the two */
+  html.th-clean main > .top:has(> :not([hidden])) ~ .banner.on:not([data-conn]) { border-radius: 0; border-top: 1px solid var(--c-line); }
 }
 
 /* ---- the hub setup band above the window (core setup.js: .setupbar[data-level]) — the same row as MCP: 8/24, gap 12,

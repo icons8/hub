@@ -13,6 +13,7 @@ import { confirmDlg } from "./dialogs.js";
 
 const LIFE = 290;       // s: an attempt lives this long in Claude Code (core/mcpwatch.LIFE)
 const ASK_LINK = 2;     // s: a link not there yet (the old way takes up to a minute) is asked for again this often
+const NAMED = 2;        // the sessions a phone names in the row, the rest as "N more"
 const SHOW_DONE = 60;   // s: "signed in" stays this long after the server stopped waiting
 
 export const mcpBar = el("section", "mcpwait");
@@ -112,7 +113,10 @@ function rowNode(row, st) {
   // line is what a screen reader reads, once: the short mark keeps neither the reason in its label nor a tooltip
   for (const e of r.querySelectorAll(".mcpwait-err")) {
     if (!e.title || e.title === e.textContent) continue;
-    const why = el("div", "mcpwait-why", e.title);
+    // on a phone the short mark and the reason are one line ("did not work: …"), the mark's own place is empty (feed.css)
+    const why = el("div", "mcpwait-why");
+    why.append(el("span", "mcpwait-said", `${e.textContent}: `), e.title);
+    e.classList.add("has-why");
     if (e.getAttribute("role")) why.setAttribute("role", e.getAttribute("role"));
     for (const k of ["title", "aria-label", "role"]) e.removeAttribute(k);
     r.append(why);
@@ -130,6 +134,12 @@ function cross(row) {
   return x;
 }
 
+// a wide window cuts the one line at its end; a phone, where the line wraps, names the first ones and counts the rest
+function fewer(who, names) {
+  who.replaceChildren(names.slice(0, NAMED).join(", "), el("span", "mcpwait-rest", `, ${names.slice(NAMED).join(", ")}`),
+    el("span", "mcpwait-more", `, ${t("web.strip.more", { count: names.length - NAMED })}`));
+}
+
 function rowBody(row, st) {
   const k = keyOf(row), r = el("div", "mcpwait-row");
   r.dataset.server = row.server;
@@ -143,6 +153,7 @@ function rowBody(row, st) {
       t("web.mcp.need", { count: row.sessions.length }), ": ", el("span", "mcpwait-who", row.sessions.join(", ")));
   }
   tx.title = tx.textContent;
+  if (row.sessions?.length > NAMED) fewer(tx.lastChild, row.sessions);
   r.append(ic, tx);
   if (st.kind === "opening" || st.kind === "waking" || st.kind === "checking" || st.kind === "done") {
     const w = el("span", st.kind === "done" ? "mcpwait-ok" : "mcpwait-wait", st.kind === "waking"
