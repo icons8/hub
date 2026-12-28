@@ -164,6 +164,15 @@ def localized(port, langs=("ru",)):
     return out
 
 
+def both(do, hubs):
+    """do(hub) for the hubs at once; the first error is the caller's."""
+    import concurrent.futures
+    hubs = list(hubs)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(hubs) or 1) as pool:
+        for done in [pool.submit(do, hub) for hub in hubs]:
+            done.result()
+
+
 class Pass:
     """One pass of the story: both hubs on fresh stands linked through a relay, a recording proxy and a browser each
     (Theo's is his phone), the prelude over the bus, then the scenes of `plan` [(scene, branch key, steps, after)]."""
@@ -234,21 +243,49 @@ class Pass:
         elif steps:
             self.browsers[page].steps(self.bases[page], steps)
         self.after(items)
+        if steps or items:   # a scene this pass has no story of: nothing to wait for
+            self.settle(settle)
         for hub in self.hubs:
-            self.stands[hub].tell(wait=settle)
+            self.keep(hub)
+
+    def settle(self, seconds=2.5):
+        """The hubs take in what the scene left, both at once: each stand is a process of its own."""
+        both(lambda hub: self.stands[hub].tell(wait=seconds), self.hubs)
         time.sleep(0.5)
-        for hub in self.hubs:
-            self.recs[hub].add(timelines=timelines(self.stands[hub].port, scenes.sessions(hub)))
-            for path, body, status, got in bus_reads(self.stands[hub].port):
-                self.recs[hub].add(method="POST", path=path, body=json.dumps(body), status=status,
-                                   type="application/json", resp=json.dumps(got, ensure_ascii=False))
+
+    def keep(self, hub):
+        """The feeds of a hub and what its «Hubs» reads, as they stand at the end of the scene."""
+        from tools.sitedemo import scenes
+        self.recs[hub].add(timelines=timelines(self.stands[hub].port, scenes.sessions(hub)))
+        for path, body, status, got in bus_reads(self.stands[hub].port):
+            self.recs[hub].add(method="POST", path=path, body=json.dumps(body), status=status,
+                               type="application/json", resp=json.dumps(got, ensure_ascii=False))
+
+    def look(self, looks):
+        """The visitor's own look: each hub's page is walked in its own browser, both at once — nothing of the story goes
+        on, and a hub's recording holds the walk of its own page only (the other hub's look is there with its feeds)."""
+        for scene, page, key, _, _ in looks:
+            self.recs[page].mark(scene, key)
+        walks = {page: steps for _, page, _, steps, _ in looks if steps}
+        both(lambda hub: self.browsers[hub].steps(self.bases[hub], walks[hub]), walks)
+        if walks:
+            self.settle()
+        for scene, page, key, _, _ in looks:
+            self.keep(page)
+        for scene, page, key, _, _ in looks:
+            for hub in self.hubs:
+                if hub != page:
+                    self.recs[hub].mark(scene, key)
+                    self.keep(hub)
 
     def run(self, plan, files=False):
         """The scenes of the plan; `files` — and "Files" of the hubs that show them (one pass records them: they do not
         depend on the story's branches)."""
         from tools.sitedemo import scenes
-        for scene, page, key, steps, items in plan:
+        looks = [one for one in plan if one[0].startswith("look-")]   # the last scenes (scenes.scenes)
+        for scene, page, key, steps, items in plan[:len(plan) - len(looks)]:
             self.scene(scene, page, key, steps, items)
+        self.look(looks)
         for hub in self.hubs:
             self.recs[hub].add(localized=localized(self.stands[hub].port))
             if files and hub in scenes.FILES:
