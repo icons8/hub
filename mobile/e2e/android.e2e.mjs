@@ -24,6 +24,7 @@ import * as grab from "./grabs.mjs";
 import { filesStep } from "./files.mjs";
 import { reloadStep } from "./reload.mjs";
 import { askedTests } from "./asked.mjs";
+import { serversTests } from "./servers.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const core = path.join(here, "..", "..");
@@ -35,6 +36,7 @@ const PKG = "com.icons8.hub.mobile";
 const EMULATOR_HOST = [10, 0, 2, 2].join(".");
 const ROUTE = "abcdefghijklmnopqrstuvwxyz";
 const S = "s1.example.test";
+const EUROPE = "e1.example.test";   // the hub's second server (servers.mjs)
 const skip = !SERIAL || !APK ? "HUB_E2E_SERIAL and HUB_E2E_APK name the emulator and the test build" : false;
 const PERF = !!process.env.HUB_E2E_PERF;
 // HUB_E2E_EARLIER_HUB=<a core's tree of before html[data-hub-state]> (e.g. `git archive` of an earlier release): the
@@ -66,17 +68,7 @@ function start(cmd, args, env, log) {
   return p;
 }
 
-async function until(what, fn, ms = 20000) {
-  const t0 = Date.now();
-  for (;;) {
-    try {
-      const v = await fn();
-      if (v) return v;
-    } catch { /* not yet */ }
-    if (Date.now() - t0 > ms) throw new Error(`timed out: ${what}`);
-    await sleep(250);
-  }
-}
+const until = phone.until;
 
 // the DevTools of the app's WebViews (a test build only): evaluate in the page whose URL contains `match`
 async function cdp(match, expression, ms = 15000, userGesture = false) {
@@ -165,7 +157,7 @@ before(async () => {
   start("python3", [path.join(HUB_CORE, "mobile", "test", "fakehub.py"), "--listen", `127.0.0.1:${hubPort}`, "--web", String(web),
     "--files", String(files), "--route", ROUTE, "--s", S, "--dir", tmp, `--pair-token=${token}`, "--name", "Stand hub",   // "=": a token may begin with "-"
     // the hub's direct port at home, kept out of hello (no-direct) but for its own test: the others go by the service
-    "--direct", `${EMULATOR_HOST},${directWeb},${directFiles}`],
+    "--direct", `${EMULATOR_HOST},${directWeb},${directFiles}`, ...(EARLIER_HUB ? [] : ["--also", EUROPE])],
   {}, path.join(tmp, "fakehub.log"));
   fs.writeFileSync(path.join(tmp, "no-direct"), "");
   pin = await until("the stand's pin", () => JSON.parse(fs.readFileSync(path.join(tmp, "fakehub.log"), "utf8").split("\n")[0]).k);
@@ -445,7 +437,7 @@ test("opened again: the same origin, the page's files from the cache", { skip, t
 
 // a tester on a slow network (11.12): back in the list and into the hub again — or to another hub and back — went
 // "Connecting…", "Loading the hub…" every time: the window was destroyed with its page. Now it lives on hidden: the same
-// page comes back as it was (a mark set on it is still there), with no hello and no load
+// page comes back as it was (a mark set on it is still there), with no load and no wait for a hello
 test("back to the list and into the hub again: the same page, not loaded again", { skip, timeout: 120000 }, async () => {
   await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
   const port = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""));
@@ -464,7 +456,7 @@ test("back to the list and into the hub again: the same page, not loaded again",
   const page = await cdp(`127.0.0.1:${port}`, "({ stay: window.__stay, born: performance.timeOrigin, seen: document.visibilityState })");
   console.log(`HUBE2E back into the hub: ${took} ms`);
   assert.deepEqual(page, { stay: 7, born, seen: "visible" }, "the page as it was, not loaded again");
-  assert.equal(hellos(), before, "no hello: the window was there");
+  assert.ok(hellos() - before <= 1, "one hello beside at most (which server, which way): the window was there without it");
   assert.ok(!/Loading the hub|Connecting|Getting the hub/.test(screen()), "no loading screen");
   adb("shell", "input", "keyevent", "KEYCODE_BACK");
   await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
@@ -937,7 +929,9 @@ const loadingUp = () => views.shown(execFileSync(path.join(ANDROID, "platform-to
 
 const tapText = (xml, text) => adb("shell", "input", "tap", ...views.middleOf(xml, text));
 askedTests({ skip, nothingKept, cdp, until, windowPage, loadingUp, screen, shot: (n) => shot(n), tapText, adb, sh, route: ROUTE,
-  stand: () => ({ tmp, devtools, web }) });
+  stand: () => ({ tmp, devtools, web }), pairLink });
+serversTests({ skip: skip || (EARLIER_HUB && "an earlier hub is at one server"), nothingKept, fresh, core, cdp, until, windowPage, screen, adb, sh,
+  route: ROUTE, servers: [S, EUROPE], stand: () => ({ tmp, devtools, web }), relaunch });
 
 // the hub out of reach: the window opens at once with the hub's name and says why, with "Try again" — no trip back to
 // the list; once the hub is there again, "Try again" brings the page and the open call is answered then. (A hub whose

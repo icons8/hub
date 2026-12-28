@@ -79,6 +79,7 @@ class MainActivity : BridgeActivity() {
                 madeAnew = now
                 shellGone = true
                 if (!shellUp) unseen = intent?.data
+                if (unseen != null) Log.i(HubWindow.TAG, "a link still to be read")
                 window.decorView.post { if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) anew() }
                 return true
             }
@@ -106,7 +107,7 @@ class MainActivity : BridgeActivity() {
     // (a push's tap that brings the app to the front comes before onResume)
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (shellGone) unseen = intent.data
+        if (shellGone) intent.data?.let { unseen = it }   // back by the app's icon there is none: the link before it is still to be seen
     }
 
     override fun onResume() {

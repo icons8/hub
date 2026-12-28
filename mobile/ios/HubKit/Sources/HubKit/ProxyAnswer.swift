@@ -104,6 +104,12 @@ public enum ProxyAnswer {
     /// The window shows a failed request's reason only for the page's own document (Files' is their sheet's).
     public static func failTells(web: Bool, dest: String?) -> Bool { dest == "document" && web }
 
+    /// The answer is a document the window (or the sheet of Files) shows: not a download, nor a picture.
+    public static func isDocument(dest: String?, headers: [Header]) -> Bool {
+        let of = { (n: String) in headers.first { $0.name.lowercased() == n }?.value.lowercased() ?? "" }
+        return dest == "document" && of("content-type").hasPrefix("text/html") && !of("content-disposition").hasPrefix("attachment")
+    }
+
     /// The hub's reply to a request that went to it (`kept` from its `Route.hub`).
     public static func reply(web: Bool, method: String, target: String, kept: String?, status: Int,
                              contentType: String?) -> Reply {

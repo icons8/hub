@@ -105,6 +105,10 @@ class FilesSheet(
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 route(request.url.toString(), request.isForMainFrame)
 
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                if (url != again) again = null   // another page: back at that one, it may break off anew
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
                 if (url != "about:blank") spin.visibility = View.GONE   // Files' page is there
             }
@@ -126,7 +130,19 @@ class FilesSheet(
     fun open(url: String, over: ViewGroup) {
         if (!shown) over.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         spin.visibility = View.VISIBLE
+        again = null
         webView().loadUrl(url)
+    }
+
+    private var again: String? = null   // the page loaded anew after it broke off
+
+    /** Its page, asked of the hub at `target`, broke off halfway: loaded anew, once — not when another one is there by now. */
+    fun cut(target: String) {
+        val w = web ?: return
+        val url = w.url ?: return
+        if (url == again || !at(url, target)) return
+        again = url
+        w.reload()
     }
 
     /** The system's back: Files' own history first, then the layer goes. -> false: not shown, not this one's. */
@@ -151,5 +167,13 @@ class FilesSheet(
         close()
         web?.destroy()
         web = null
+    }
+
+    companion object {
+        /** The page at `url` is the one asked for as `target` (a request's path and query). */
+        fun at(url: String, target: String): Boolean {
+            val u = url.substringBefore('#').substringAfter("://", "")
+            return u.substring(u.indexOf('/').coerceAtLeast(0)) == target
+        }
     }
 }

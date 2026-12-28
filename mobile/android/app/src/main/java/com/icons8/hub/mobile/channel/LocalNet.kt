@@ -14,9 +14,10 @@ import javax.net.SocketFactory
  * that is not a VPN, and whether the app may use it. Since Android 17 an app targeting it reaches a private address
  * only with ACCESS_LOCAL_NETWORK (the "Nearby devices" group); without it nothing direct is tried. Sockets of the
  * direct way come from that network's own factory: a VPN's routes or the cellular network never carry them.
- * `changed` — that network came, went or was replaced (the proxy's ways start over).
+ * `changed` — that network came, went or was replaced (the proxy's ways start over); `switched` — the phone's default
+ * network is another one, a cellular one too (the hub's servers have their turn again).
  */
-class LocalNet(private val context: Context, private val changed: () -> Unit) {
+class LocalNet(private val context: Context, private val switched: () -> Unit = {}, private val changed: () -> Unit) {
     private val cm = context.getSystemService(ConnectivityManager::class.java)
     private val nets = java.util.concurrent.CopyOnWriteArrayList<Network>()
     private val watch = object : ConnectivityManager.NetworkCallback() {
@@ -28,6 +29,14 @@ class LocalNet(private val context: Context, private val changed: () -> Unit) {
 
         override fun onLost(network: Network) {
             if (nets.remove(network)) changed()
+        }
+    }
+    private val default = object : ConnectivityManager.NetworkCallback() {
+        private var now: Network? = null
+        override fun onAvailable(network: Network) {
+            val was = now
+            now = network
+            if (was != null && was != network) switched()
         }
     }
     @Volatile private var started = false
@@ -43,13 +52,15 @@ class LocalNet(private val context: Context, private val changed: () -> Unit) {
             cm.registerNetworkCallback(req, watch)
         } catch (e: RuntimeException) {   // too many callbacks of the app: no direct way, the service as before
             started = false
+            return
         }
+        try { cm.registerDefaultNetworkCallback(default) } catch (_: RuntimeException) { /* the hub shown again does it */ }
     }
 
     fun stop() {
         if (!started) return
         started = false
-        try { cm.unregisterNetworkCallback(watch) } catch (_: RuntimeException) {}
+        for (c in listOf(watch, default)) try { cm.unregisterNetworkCallback(c) } catch (_: RuntimeException) {}
         nets.clear()
     }
 

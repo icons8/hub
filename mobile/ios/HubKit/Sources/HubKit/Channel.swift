@@ -25,6 +25,8 @@ public struct Channel: Equatable {
 
     public var webHost: String { "\(route).\(s)" }
     public var filesHost: String { "\(route)-f.\(s)" }
+    /// The name a server routes the hub by (SNI); the hub's own names above stay whichever server carries them.
+    public func name(files: Bool, on server: String) -> String { "\(route)\(files ? "-f" : "").\(server)" }
     var portSuffix: String { dialPort.map { ":\($0)" } ?? "" }
     public var webBase: String { "https://\(webHost)\(portSuffix)" }
     public var filesBase: String { "https://\(filesHost)\(portSuffix)" }

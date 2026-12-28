@@ -892,6 +892,12 @@ class LayerUpdater(base.Updater):
         except (OSError, subprocess.SubprocessError) as e:
             return 1, str(e)
 
+    def _installer(self, env):
+        """install.py of the environment; Windows — through wintls.py: what the certificates its Python sees do not let
+        it download, Windows' own curl.exe does (an environment's download code is frozen with it)."""
+        by = [os.path.join(self.repo, "deploy", "oneline", "wintls.py")] if self._platform().startswith("windows-") else []
+        return [*by, os.path.join(env, "install.py")]
+
     def _install_env(self, url, src, offer, entry):
         """The new environment of the one-line install: the archive into <data>/downloads, unpacked and checked next to
         the current environment by the scripts' own program, its installer's own steps (install.py prepare), then laid
@@ -937,7 +943,7 @@ class LayerUpdater(base.Updater):
             code, said = self._call([python, "-I", "-B", unpack, "unpack", archive, part, target], 1800,
                                     env={**os.environ, "HUB_SHELL_MARK": json.dumps(mark)})
             if code == 0:
-                code, said = self._call([shellnext.python_of(target), "-I", "-B", os.path.join(target, "install.py"),
+                code, said = self._call([shellnext.python_of(target), "-I", "-B", *self._installer(target),
                                          "prepare", "--env", target], 1800)
             if code:
                 with contextlib.suppress(OSError):

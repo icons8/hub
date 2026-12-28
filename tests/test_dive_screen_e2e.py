@@ -46,6 +46,18 @@ class Screen(P.Passed):
         # nothing there and a session is open: the word is the session's, it may have asked "shall I?"
         self.assertEqual(self.said(*P.say("Send it"), {"until": "sent.length", "ms": 6000}, SENT)[-1], [["billing", "Send it", "sent"]])
 
+    def test_send_in_other_words_is_no_message(self):
+        got = self.said(js("D.acts.write('billing', 'send me the table').run()"), {"sleep": 1500}, *P.say("Okay, send it now please"), {"until": "sent.length", "ms": 6000}, {"eval": "[sent, asked.length]"})
+        self.assertEqual(got[-1], [[["billing", "send me the table", "sent"]], 0])
+
+    def test_the_first_half_whose_text_never_came_goes_with_the_second(self):
+        # said with a pause in it, and the recognizer lost the text of the words before the pause
+        got = self.said(*P.say("Make the tiles smaller", ""), {"until": f"{MODE} === 'sending'", "ms": 3000}, *P.say(" and the labels larger", "And the labels larger."), {"until": "sent.length", "ms": 8000}, {"sleep": 1500}, SENT)
+        self.assertEqual(got[-1], [["billing", "Make the tiles smaller And the labels larger.", "sent"]])
+        # both have come: nothing twice
+        got = self.said(*P.say("Make the tiles smaller", ""), {"until": f"{MODE} === 'sending'", "ms": 3000}, *P.say(" and the labels larger", ""), js("D.hear.final('Make the tiles smaller.')"), {"sleep": 700}, js("D.hear.final('And the labels larger.')"), {"until": "sent.length", "ms": 8000}, {"sleep": 1500}, SENT)
+        self.assertEqual(got[-1], [["billing", "Make the tiles smaller. And the labels larger.", "sent"]])
+
     def test_send_said_after_words_that_go_by_themselves_makes_no_second_message(self):
         # while they are on their way: at once; when they have arrived: the plate says so and offers no second time
         got = self.said(*P.say("Make the tiles smaller"), {"sleep": 500}, *P.say("Send it"), {"until": "sent.length", "ms": 6000}, {"sleep": 2500}, SENT, *P.say("Send"), {"sleep": 1500}, {"eval": f"[{LINE}, sent.length]"})

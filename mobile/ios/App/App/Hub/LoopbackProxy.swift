@@ -5,6 +5,7 @@ import HubKit
 /// A client socket of the WebView, read and written blocking on its own thread.
 final class SocketStream: ByteSource {
     let fd: Int32
+    private(set) var written = 0
     init(_ fd: Int32) { self.fd = fd }
 
     func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
@@ -26,6 +27,7 @@ final class SocketStream: ByteSource {
                     throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
                 }
                 at += n
+                written += n
             }
         }
     }
@@ -40,6 +42,8 @@ final class LoopbackProxy {
     protocol Events: AnyObject {
         /// `asked` — when (system uptime) the page's document was asked for.
         func failed(_ reason: String, asked: TimeInterval)
+        /// The page's document (or that of Files) broke off, its server silent or gone: it is to be loaded anew, whole.
+        func cut(files: Bool, asked: TimeInterval)
         func revoked()
         /// One answer of the hub carried to the WebView whole (the window's loading bar counts them).
         func answered()
@@ -64,14 +68,6 @@ final class LoopbackProxy {
     /// The requests on their way to the hub (the page's stream among them): the WebView's socket → the channel
     /// connection carrying it.
     private var flying: [Int32: Upstream] = [:]
-    /// The hub's stream says something every 15 s (modules/web/server.py STREAM_WAIT): three times that with no byte
-    /// is a dead connection. A debug build takes HUB_E2E_STREAM_SILENCE (seconds) for its e2e.
-    static var streamSilence: TimeInterval {
-        #if DEBUG
-        if let v = ProcessInfo.processInfo.environment["HUB_E2E_STREAM_SILENCE"].flatMap(TimeInterval.init) { return v }
-        #endif
-        return 45
-    }
     /// The listeners' generation: suspend(), resume() and stop() start a new one. An accept thread of an older one only
     /// ends — the number of the descriptor it held may be a new listener's by now
     private var gen = 0
@@ -146,7 +142,7 @@ final class LoopbackProxy {
                 lock.lock()
                 let h = streamHeaders
                 lock.unlock()
-                return try client.stream(Self.keeperTarget, headers: h, silence: Self.streamSilence)
+                return try client.stream(Self.keeperTarget, headers: h, silence: HubClient.streamFor)
             }, run: { work in Thread { work() }.start() },
                onSnapshot: { [weak self] in self?.resend?.kick() },
                onRevoked: { [weak self] in self?.events?.revoked() })
@@ -607,24 +603,25 @@ final class LoopbackProxy {
         lock.unlock()
         // one kept from before the background or a new network, or idle past the pool's limit: its way may be gone
         // without a word — closed, the request goes on a connection of now
-        if let held = cur, !client.fits(held) {
+        // (nor one of the server that is not the way now)
+        if let held = cur, !client.fits(held, files: files) {
             held.close()
             cur = nil
         }
         var keep = false
         defer {
             if keep {
-                cur?.idleSince = Date()
+                cur?.rest()
                 up = cur
             } else {
                 cur?.close()
             }
         }
         defer {
-            if stream { cur?.readFor = nil }
             _ = track(nil, fd: s.fd, began: began)
         }
-        switch exchange(req, head: head, files: files, stream: stream, began: began, fd: s.fd, cur: &cur) {
+        let before = s.written
+        switch exchange(req, head: head, files: files, stream: stream, numbered: entry != nil, began: began, fd: s.fd, cur: &cur) {
         case .gone:
             return false
         case let .failed(reason, error):
@@ -640,7 +637,31 @@ final class LoopbackProxy {
             return req.keepAlive
         case let .answer(answer, hubReader):
             if let entry { return try answered(entry, answer, hubReader, req, to: s, keep: &keep) }
-            return try respond(answer, hubReader, req, port: port, kept: kept, stream: stream, lang: lang, to: s, keep: &keep)
+            if answer.header("Content-Type")?.hasPrefix("text/event-stream") == true { cur?.silence.streams = true }
+            do {
+                let goesOn = try respond(answer, hubReader, req, port: port, kept: kept, stream: stream, lang: lang, to: s, keep: &keep)
+                // a stream of no stated length ends without an error wherever it is cut
+                if let u = cur, u.silence.inside, isOpen, !gone(since: began) { _ = client.broke(u, files: files) }
+                return goesOn
+            } catch {
+                // the page left, or the app is on its way to the background: nobody to answer
+                guard !(error is POSIXError), let u = cur, isOpen, !gone(since: began) else { throw error }
+                // the hub's side ended: never a "bad request" of the page, whose answer may have begun
+                let cut = ChannelFailure(reason: "channel", detail: "the answer broke off (\(error))")
+                let untouched = s.written == before && Resend.reads(req.method)
+                let document = ProxyAnswer.isDocument(dest: req.header("Sec-Fetch-Dest"), headers: answer.headers)
+                // its server fell silent in the middle, or closed the connection — then the other one is asked first, so that
+                // what is asked again goes there. (A stream closed between two events is the hub's own way, no fault.)
+                // The page got nothing of it yet (a kept file is taken whole first): asked again, through the other server.
+                // It got a part: two halves are never one answer — a document is loaded anew by its window, the rest is the
+                // page's to ask again, as at any break
+                guard u.moved || ((!u.silence.streams || u.silence.inside) && client.broke(u, files: files)) else { throw cut }
+                if untouched {
+                    return try toHub(req, port: port, kept: kept, whole: whole, stream: stream, lang: lang, to: s, up: &up)
+                }
+                if document { events?.cut(files: files, asked: asked) }
+                throw cut
+            }
         }
     }
 
@@ -653,23 +674,24 @@ final class LoopbackProxy {
     }
 
     /// The request written to the hub and its answer's head read, on `cur` (a new connection when it is nil or the kept
-    /// one the hub closed meanwhile — once). `cur` is left to the caller to keep or close.
-    private func exchange(_ req: HttpRequest, head: Data, files: Bool, stream: Bool, began: Int, fd: Int32,
+    /// one the hub closed meanwhile — once). A way that broke with no byte of the answer: once more, the other server first —
+    /// only what may go twice (Resend). `cur` is left to the caller to keep or close.
+    private func exchange(_ req: HttpRequest, head: Data, files: Bool, stream: Bool, numbered: Bool, began: Int, fd: Int32,
                           cur: inout Upstream?) -> Sent {
-        var tries = 0
+        var again = false, broken: String?
         while true {
-            tries += 1
             var reused = cur != nil
             do {
                 if cur == nil {
-                    let t = try client.take(files: files, fresh: tries > 1)
+                    let t = try client.take(files: files, fresh: again || broken != nil, after: broken)
                     cur = t.upstream
                     reused = t.reused
                 }
-                // the hub's page stream: silent past Self.streamSilence — a dead connection, ended (the page reconnects
+                // the hub's page stream: silent past HubClient.streamFor — a dead connection, ended (the page reconnects
                 // and gets a whole snapshot). Any request ends when the app goes to the background (suspend). From its
                 // request on: a kept connection may be dead before the head as well
-                if stream { cur!.readFor = Self.streamSilence }
+                if stream { cur!.silence.limit = HubClient.streamFor }
+                cur!.silence.streams = stream
                 guard track(cur, fd: fd, began: began) else { return .gone }   // the caller's close takes `cur`
                 if let big = req.stream {
                     try cur!.write(head)
@@ -680,6 +702,7 @@ final class LoopbackProxy {
                 let hubReader = Reader(cur!)
                 return .answer(try Http.readResponse(hubReader), hubReader)
             } catch {
+                let server = cur?.server, opened = cur != nil, moved = cur?.moved == true
                 cur?.close()
                 cur = nil
                 lock.lock()
@@ -689,10 +712,26 @@ final class LoopbackProxy {
                 if ended { return .gone }
                 // a kept connection the hub closed meanwhile: once more on a new one
                 // (a body already read from the WebView's connection cannot be sent again)
-                if tries < 2, reused, req.stream.map({ $0.remaining == $0.length }) ?? true { continue }
+                let bodyLeft = req.stream.map { $0.remaining == $0.length } ?? false
+                if !again, reused, !moved, Resend.may(req.method, numbered: numbered, bodyLeft: bodyLeft) {
+                    again = true
+                    continue
+                }
+                // written on a connection that broke with no answer: a read goes through the other server
+                if broken == nil, opened, isOpen, let server, client.servers.other(of: server) != nil, Resend.reads(req.method) {
+                    broken = server
+                    continue
+                }
                 return .failed((error as? ChannelFailure)?.reason ?? "channel", error)
             }
         }
+    }
+
+    /// A suspend() passed since the request began.
+    private func gone(since began: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return suspends != began
     }
 
     /// The WebView connection `fd`'s request is on its way on `u` (nil — no longer), for suspend() to end it. -> false:
@@ -809,8 +848,17 @@ final class LoopbackProxy {
     private func answered(_ entry: Outbox.Entry, _ answer: HttpResponseHead, _ hubReader: Reader, _ req: HttpRequest,
                           to s: SocketStream, keep: inout Bool) throws -> Bool {
         client.keep(answer, files: false, target: req.target)
-        let body = try BodyReader(hubReader, head: answer, method: req.method)
-        let text = try body.all(limit: OutboxSend.answerMax)
+        let body: BodyReader, text: Data
+        do {
+            body = try BodyReader(hubReader, head: answer, method: req.method)
+            text = try body.all(limit: OutboxSend.answerMax)
+        } catch {
+            // broken after its head: no answer, as one that never came — the entry waits and goes again under its number, and
+            // the page is told "kept" (a broken request would give the words back, and they would come twice)
+            NSLog("HubProxy hub: the answer to kept words broke (\(error))")
+            resend?.waiting()
+            return try writeApp(AppRoutes.kept(entry), req, to: s)
+        }
         if answer.status == 403, ProxyAnswer.revoked(text), isOpen { events?.revoked() }
         // the page reads its outcome from this answer right here, so the entry goes (one the hub did not take — 5xx,
         // 408, 429 — stays waiting for the outbox's next pass)
