@@ -188,6 +188,19 @@ test("the grid shows after 4 s with what it has, and says so when no picture cam
   assert.deepEqual(dead.names(), ["failed", ...POPULAR.map((x) => x.name)], "not a grid of empty cells");
 });
 
+test("the pictures are over: a cell whose picture did not come goes, a popular one among the found stays", async () => {
+  const list = [POPULAR[3], ...MANY], o = await loading(world(), { ask: async () => list });
+  o.net.came(MANY[4].id, "data:image/png;base64,x");
+  for (const x of MANY.slice(0, 4)) o.net.came(x.id, "");
+  o.net.ok();
+  await o.tick();
+  assert.deepEqual(o.grid.children.filter((c) => !c.hidden).map((c) => c.attrs["aria-label"]), [POPULAR[3].name, MANY[4].name]);
+  const none = await loading(world(), { ask: async () => list });
+  none.net.no(new TypeError("Failed to fetch"));
+  await none.tick();
+  assert.deepEqual(none.grid.children.filter((c) => !c.hidden).map((c) => c.attrs["aria-label"]), [POPULAR[3].name], "no picture came: only the one the theme has");
+});
+
 test("another word, or the picker closed: the pictures on their way are given up", async () => {
   const o = await loading(world());
   assert.equal(o.net.signal.aborted, false);

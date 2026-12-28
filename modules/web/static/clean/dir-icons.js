@@ -86,7 +86,11 @@ export function fill(p, { now, emoji, pick, auto, el, words, ask = search, load 
       if (!first.size) go();
     };
     if (!first.size) go();
-    load(list.filter((x) => !FILES.has(x.id)).map((x) => x.id), came, signal).catch(() => {}).then(() => { go(); if (!seen.size && !list.some((x) => FILES.has(x.id))) none(); });
+    load(list.filter((x) => !FILES.has(x.id)).map((x) => x.id), came, signal).catch(() => {}).then(() => {
+      go();
+      if (!seen.size && !list.some((x) => FILES.has(x.id))) return none();
+      list.forEach((x, i) => { cells[i].hidden = !FILES.has(x.id) && !seen.has(x.id); });   // over: a cell whose picture did not come is a button nobody sees
+    });
   });
   const draw = async () => {
     const mine = ++turn, text = q.value.trim();
