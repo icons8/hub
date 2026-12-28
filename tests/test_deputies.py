@@ -779,6 +779,13 @@ class AfterCritic(Route):
         self.assertEqual((rec["zone"], rec["not"]), ("Everything in maps, including the stage rollouts",
                                                      "except merging into the core"))
 
+    def test_an_option_with_words_typed_beside_it_is_quoted_whole(self):
+        # the answer of a card is «option — words»: the option alone is a piece of it, the two halves carry all of it
+        qid = self.card_answer("Everything in maps — except merging into the core")
+        self.assertIn("is not the owner's words", self.set(who=HUB, zone="Everything in maps", **{"for": qid}) or "")
+        self.assertIsNone(self.set(who=HUB, zone="Everything in maps",
+                                   **{"not": "except merging into the core", "for": qid}))
+
     def test_two_halves_must_be_the_whole_answer_not_what_is_left_of_it(self):
         qid = self.card_answer("Everything in maps, including the stage rollouts; except merging into the core")
         # the exception is dropped from "does not decide": the answer is not carried whole

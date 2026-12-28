@@ -110,7 +110,7 @@ class Shots(D.Dive):
                         {"until": f"{chips} === 2", "ms": 4000}, {"until": "!document.querySelector('#main .pchip.up, #main .pchip[data-up]')", "ms": 4000}, {"sleep": 700},
                         said("send"), {"until": f"{SMALL}.querySelector('.dive').dataset.mode === 'sending'", "ms": 5000}, {"eval": LITTLE},
                         {"until": f"{chips} === 0", "ms": 9000}, {"eval": f"[document.getElementById('msg').value, {LITTLE}]"})
-        self.assertEqual(got[-3]["eval"], "|Pictures: 2")   # the plate has the sign of a stop; the small window says what goes: the remark's picture and the file added by hand
+        self.assertEqual(got[-3]["eval"], "billing: The label is small [Image #1]|Pictures: 2")   # to whom and what goes; the remark's picture and the file added by hand
         self.assertEqual(got[-1]["eval"][0], "")
         (data,) = self.sent()
         self.assertEqual((data["to"], "The label is small [Image #1]" in data["text"], data["spoken"], len(data["attachments"])), ("billing", True, "sent", 2))

@@ -86,6 +86,23 @@ class FeedCardAnswer(PageInChrome):
         self.assertIn("Chose Southern road — not the north, Coast road, too narrow; not chosen: Northern road, Coast road (",
                       got[-1]["eval"], got)
 
+    def test_a_label_with_a_dash_of_its_own_stays_one_pick_with_the_words_typed_beside_it(self):
+        # the pick and the words are joined by " — ", and a label may hold one: the feed knows the pick from the page's
+        # marks and does not split the label. The core is told of no press (picked): the words may narrow the option
+        self.ask(("North — the long way", "South", "Coast"))
+        self.web.decide_wait = 0
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "Coast"},
+                        {"eval": "(() => { const t = document.querySelector('.ask-card [name=other0]'); t.value = 'but slowly';"
+                                 " t.dispatchEvent(new Event('input', {bubbles: true}));"
+                                 " document.querySelector('.ask-card label.opt input').click(); " + self.SUBMIT},
+                        {"until": "!!document.querySelector('.ask-card .sent-line')", "ms": 5000})
+        self.assertTrue(got[-1]["until"], got)
+        (sent,) = [e for e in self.sent() if e["type"] == "permission.answered"][:1]
+        self.assertEqual((sent["data"]["answers"], sent["data"].get("picked")),
+                         ({"Which?": "North — the long way — but slowly"}, None))
+        got = self.page(self.ROW, {"eval": self.LINE})
+        self.assertIn("Chose North — the long way — but slowly; not chosen: South, Coast (", got[-1]["eval"], got)
+
     def test_own_words_that_start_with_a_label_stay_an_answer(self):
         # typed in the card: "Yes — but only on Monday" is not the pick "Yes" with a comment
         self.ask(("Yes", "No", "Later"))

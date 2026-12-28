@@ -23,7 +23,17 @@ attaches to each session's next message only what it has not seen yet; the page 
   "by voice". For production, money, deleting and letters to people say what exactly: on a bare "yes, go" the session asks
   back in one line. Five things still need your press: to connect somebody else's plugin or module or give it new
   permissions, a risky tool, a deputy, a permission that stays, a secret to another hub. When voice control puts your words in
-  a wording of its own, the session gets both, and only what you said yourself counts as your yes. Works after `hub restart`
+  a wording of its own, the session gets both, and only what you said yourself counts as your yes, in an answer to a card too.
+  Works after `hub restart`
+- A question card no longer takes away what you typed in it. Picking an option used to move the words out of the field,
+  where nothing showed them, and typing or dictating again deleted them for good. Now the words stay, and the answer is the
+  picked option with your words: "Option — your words". On a card where a tap answers, a tap with words in the field only
+  marks the option: "Answer" sends both, another press on the option takes it back. A draft you no longer want, erase it
+  yourself (a tap used to clear it). The cards the hub itself puts about other hubs take a press on an option alone, and
+  "Answer" there sends your words alone (a card of a secret takes only its buttons). Words beside an option count as your
+  own answer: what the option's description names is not taken as approved. Words that did not go with an answer (on a card
+  of the hub, with "Need more context", still being dictated) stay on the card, to be moved to the message field. Reload
+  the page — thanks: @summers-julia (PR #299)
 - A notification to your phone is no longer lost when the server it goes through is out for more than a few minutes: the hub
   keeps trying and sends it as soon as the server is back, or at once when you press "Switch" to the other server. Before,
   it came with the reminder half an hour later. One that waited long does not ring at night: it comes in the morning, as

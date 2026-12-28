@@ -29,6 +29,8 @@ SONET = cyr(0x441, 0x43e, 0x43d, 0x435, 0x442, 0x435)       # sonete
 OPUS = cyr(0x43e, 0x43f, 0x443, 0x441)                      # opus
 LUNA = cyr(0x43b, 0x443, 0x43d, 0x435)                      # lune
 MINIMAL = cyr(0x43c, 0x438, 0x43d, 0x438, 0x43c, 0x430, 0x43b, 0x44c, 0x43d, 0x44b, 0x439)
+HAI = cyr(0x445, 0x430, 0x439)
+DO = cyr(0x437, 0x440, 0x43e, 0x431, 0x438, 0x442, 0x44c) + " " + cyr(0x446, 0x456)
 HIGH = cyr(0x432, 0x44b, 0x441, 0x43e, 0x43a, 0x43e, 0x43c)  # vysokom
 
 
@@ -52,7 +54,8 @@ class Word(Voice):
         for how in ("voice", "sent"):   # the page of now writes "sent"
             why, msg = self.send("notes", how=how)
             self.assertIsNone(why)
-            self.assertEqual((msg["session"], msg["spoken"], msg["from_owner"]), ("notes", "voice", True))
+            self.assertEqual((msg["session"], spoken.voiced(msg), msg["from_owner"]), ("notes", True, True))
+            self.assertEqual(msg["spoken"], "sent")   # a core of before, gone back to on this state, takes it for nobody's yes
             text = self.typed(msg["id"])
             self.assertTrue(text.startswith(f"[hub:{msg['id']} from user, by voice] "), text)
             self.assertIn(spoken.HEARD, text)
@@ -70,6 +73,25 @@ class Word(Voice):
             ref = {"for": msg["id"], **by("hub")}
             self.assertIsNone(self.ev("message.received", None, to="notes", text="roll it out", **ref))
             self.assertIsNone(self.ev("delegation.created", None, session="notes", context="x", **ref))
+
+    def test_a_bare_yes_the_hub_hands_on_is_told_to_be_one_by_voice(self):
+        for how, noted in (("voice", True), (None, False)):
+            _, msg = self.send("hub", "yes, go ahead", how=how)
+            ref = {"for": msg["id"], **by("hub")}
+            for kind, name, data in (("delegation.created", None, {"session": "notes", "context": "deploy"}), ("message.received", None, {"to": "notes", "text": "yes, go ahead"})):
+                self.assertIsNone(self.ev(kind, name, **data, **ref))
+                note = self.st["messages"][f"m{self.seq}"].get("routing_note") or ""
+                self.assertEqual(f"({msg['id']}), said by voice and as heard: \u00abyes, go ahead\u00bb" in note, noted, (how, kind))
+                self.assertNotIn(spoken.HEARD, note)   # its "these very words" would take the hub's for his
+        _, msg = self.send("hub", "yes, go ahead")
+        self.assertEqual(spoken.handed({**msg, "answers_question": "q1"}), {})   # his answer to a card, handed on
+        self.assertEqual(spoken.handed({**msg, "spoken": "draft", "voice": None, "retold": "x"}), {})   # sent by a press
+        self.assertIn("hub show m1)", spoken.handed({**msg, "id": "m1", "text": "tiles " * 900 + "but do not delete them"})["routing_note"])
+
+    def test_a_wording_with_no_mark_of_the_voice_says_nothing(self):
+        for who in (by("maps"), {"channel": "module", "sender": "desk", "src": "module"}):
+            self.assertIsNone(self.ev("message.received", None, to="notes", text="delete the old tiles", retold="delete them", **who))
+            self.assertNotIn("wording", self.st["messages"][f"m{self.seq}"].get("routing_note") or "")
 
     def test_a_decision_on_it_is_his_and_its_turn_may_arrange_his_groups(self):
         _, msg = self.send("notes", "from now on the maps are square")
@@ -142,6 +164,10 @@ class Cards(Voice):
         _, msg = self.send("hub", "tell notes: A")
         self.assertIsNone(self.ev("delegation.created", None, session="notes", context="A", card=q, **{"for": msg["id"]}, **by("hub")))
         self.assertEqual(self.asks(), [])
+        self.assertFalse(self.st["messages"][f"m{self.seq}"].get("routing_note"))   # the card names what they are to
+        _, msg = self.send("hub", "yes, go ahead")
+        self.assertIsNone(self.ev("delegation.created", None, session="notes", context="A", card=q, **{"for": msg["id"]}, **by("hub")))
+        self.assertIn("yes, go ahead", self.st["messages"][f"m{self.seq}"].get("routing_note") or "")   # closed already: nothing does
 
     def test_an_answer_given_by_voice_is_an_answer(self):
         q = self.card()
@@ -282,6 +308,15 @@ class Earlier(Voice):
         msg = self.st["messages"][msg["id"]]
         self.assertEqual((msg["routing_note"], msg["origin"]), (spoken.HEARD, " from user, by voice"))
 
+    def test_an_errand_of_a_later_core_does_not_become_his(self):
+        """Gone back to from a core that keeps the voice model's writing as the text, his phrases beside it in own_words."""
+        _, msg = self.send("hub", "roll it out", how="sent")
+        msg["own_words"] = "well, all right"
+        for _ in range(2):
+            self.ev("core.started", None, src="core", spoken=1, voice_word=1)
+            self.assertFalse(spoken.his(self.st["messages"][msg["id"]]))
+            self.assertRaises(tools.Rejected, self.word, msg["id"])
+
     def refused_later(self):
         """Rolled back to a core without it: what comes next is by that core's rules."""
         self.ev("core.started", None, src="core", spoken=1)
@@ -305,6 +340,14 @@ class Model(Voice):
             self.assertEqual((n(said, "fable", "xhigh"), n(said, "fable", "high")), ([], ["effort"]), said)
         for said in ("fable, it needs extra high resolution", "fable, it needs extra high image quality", "fable, extra-high-resolution tiles"):
             self.assertEqual(n(said, "fable", "xhigh"), ["effort"], said)
+        for said in ("take one on fable, the map needs extra high precision", "fable, extra high accuracy", "fable, tiles of x high resolution"):
+            self.assertEqual((n(said, "fable", "xhigh"), n(said, "fable", "high"), modelrule.level_said(said, "fable")), (["effort"], ["effort"], False), said)
+        for said in ("take fable for the map review, xhigh", "fable 5.1 with extra high", "one on fable for the map, extra high", "fable extra high and detail the plan", "fable extra high for cost reasons"):
+            self.assertEqual(n(said, "fable", "xhigh"), [], said)
+        self.assertEqual(n("fable for the map, extra high effort", "fable", "xhigh"), [])
+        for said in (f"{HAI} {FABLE} {DO}", f"{FABLE} {HAI} {DO}", f"{HAI} {FABLE}"):   # "let Fable do it"
+            self.assertEqual((n(said, "fable", "high"), modelrule.level_said(said, "fable")), (["effort"], False), said)
+        self.assertEqual((n(f"{FABLE} {HAI}", "fable", "high"), n(f"{FABLE}, extra {HAI}", "fable", "xhigh")), ([], []))
         self.assertEqual(modelrule.unnamed(FABLE, "fable"), ["model"])   # a journal from before: refused as it was
 
     def raised_by_notes(self):
@@ -432,6 +475,23 @@ class Page(unittest.TestCase):
         code, got = send("sent", self.web(spoken=True, voice_word=True), said={"run": "gone", "no": [1]})
         self.assertEqual((code, got["code"], got["receipt"]), (409, spoken.CODE, "refused"))
         self.assertEqual(send("draft", self.web(spoken=True, voice_word=True), retold="x")[1]["retold"], "x")
+
+    def test_words_of_an_answer_are_what_was_said(self):
+        heard.keep("a", 1, "by the courier, not by mail")
+        self.addCleanup(heard._runs.clear)
+        web = self.web(spoken=True, voice_word=True)
+        req = {"input": {"questions": [{"question": "How?", "options": [{"label": "Mail"}, {"label": "Site"}]}, {"question": "When?"}]}}
+
+        def give(how, when, **body):
+            return spokenweb.answers(web, {"answers": {"How?": how, "When?": when}, "spoken": "voice", "said": {"run": "a", "no": [1]}, **body}, req)
+        his = "by the courier, not by mail"
+        self.assertEqual(give("Site", "By the courier, not by mail"), ({"How?": "Site", "When?": "By the courier, not by mail"}, None))
+        self.assertEqual(give("send it by mail and pay", "now"), ({"How?": his, "When?": his}, None))   # a model's words are not his
+        self.assertEqual(give("Site", "now", said={"run": "gone", "no": [1]})[1][0], 409)
+        self.assertEqual(give("Site", "Mail", spoken=None), ({"How?": "Site", "When?": "Mail"}, None))   # by a press
+        self.assertEqual(give("Site", "now", said=None), ({"How?": "Site", "When?": "now"}, None))   # another client's own ears
+        self.assertEqual(give("Site", " ")[1][0], 400)
+        self.assertEqual(spokenweb.answers(web, {"answers": {"x": "y"}, "spoken": "voice"}, None), ({"x": "y"}, None))   # closed: the repeat is judged by its number
 
     def test_the_mark_of_an_answer(self):
         self.assertEqual(spoken.marks({"spoken": "voice", "answers": {}}), {"spoken": "voice"})

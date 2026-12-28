@@ -16,6 +16,15 @@ test("the words of every line", () => {
     { do: "press", title: "Brief", want: null }, { do: "find", words: "price list" }, { do: "scroll", to: "down" }, { do: "pass", id: "billing", words: "" }]);
   assert.deepEqual(acts("Open billing\nPASS hub | a | b"), [{ do: "open", id: "billing" }, { do: "pass", id: "hub", words: "a | b" }]);
 });
+test("an answer to a card names its options or says that the words are their own", () => {
+  const pick = (...n) => ({ own: false, picks: n }), own = { own: true, picks: [] };
+  assert.deepEqual(acts("answer q7 2\nanswer q7 1, 3\nanswer billing own"), [{ do: "answer", card: "q7", parts: [pick(2)] },
+    { do: "answer", card: "q7", parts: [pick(1, 3)] }, { do: "answer", card: "billing", parts: [own] }]);
+  // a card of several questions: an answer to each
+  assert.deepEqual(acts("answer q7 2 ; 1,3 ; own"), [{ do: "answer", card: "q7", parts: [pick(2), pick(1, 3), own] }]);
+  // no option named: nothing is given, the page opens the card for their press
+  assert.deepEqual(acts("answer q7 the good one\nanswer q7"), [{ do: "answer", card: "q7", parts: [pick()] }, { do: "answer", card: "q7", parts: [pick()] }]);
+});
 test("what it writes without a word for it is said to the person", () => {
   assert.deepEqual(acts("Maps has finished."), [{ do: "say", text: "Maps has finished." }]);
   assert.deepEqual(acts("say: so it is\nscroll sideways"), [{ do: "say", text: "so it is" }]);   // a line that names nothing to do is left out

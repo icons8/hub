@@ -12,8 +12,6 @@ import re
 
 from core import redact
 
-HEADS = ("sonnet", "opus", "luna")   # those that passed the probes; the first two are Claude's
-AUTO = "auto"
 TEXT_MAX, SCREEN_MAX, DID_MAX = 2000, 9000, 1200
 ROWS_MAX, PARTS_MAX, PART_MAX = 300, 60, 2400
 
@@ -80,14 +78,8 @@ def request(said, news="", screen_=None, done="", before=""):
     return "\n\n".join(x for x in parts if x)
 
 
-def chosen(cfg):
-    """What the owner has chosen in Settings: one of HEADS, or AUTO."""
-    want = (cfg.get("voice_control") or {}).get("head") if isinstance(cfg.get("voice_control"), dict) else None
-    return want if want in HEADS else AUTO
-
-
 def head(cfg):
-    """Who decides now: the chosen one, else the model of the hub's main engine."""
+    """Who holds the conversation: the model of the hub's main engine that did best in the probes. Nothing to choose: the
+    voice has one switch."""
     from core import codexmodel
-    want = chosen(cfg)
-    return want if want != AUTO else "luna" if codexmodel.on_codex(cfg=cfg) else "sonnet"
+    return "luna" if codexmodel.on_codex(cfg=cfg) else "sonnet"
