@@ -91,6 +91,7 @@ export function createPass(dive) {
     // a "wait" said just now must have been heard before the words go
     const now = performance.now();
     while (!a.off && dive.heardUntil() < now - HEARD && performance.now() < now + LATE) await nap(20);
+    while (a.held && !a.off && !a.byHand) await nap(30);   // the finger is still on "to the hub"
     if (a.off) return;
     if (!a.final) return keep(a, t("web.dive.half_heard"));
     if (!a.byHand && (dive.noisy() || dive.heardUntil() < now - HEARD)) return keep(a, t("web.dive.send_press"));

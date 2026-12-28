@@ -42,7 +42,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
   hint.hidden = side.hidden = note.inert = true;
   line.append(first, more);
   // the small window shows one thing: the plate and the bubble are one there
-  if (doc) { cloud.append(sign, line, close); root.append(light, pointer, cloud); } else {
+  if (doc) { cloud.append(sign, line, close); root.append(light, pointer, cloud, voice); } else {
     note.append(line, hint, shut); cloud.append(sign, state, side, help, close); root.append(light, pointer, cloud, note, voice);
   }
 
@@ -50,12 +50,13 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
   const acting = () => !!view?.act;
 
   // the finger went down on the word at the right: the time to stop runs no further. Let go beside it — stopped
-  side.addEventListener("pointerdown", () => {
+  side.addEventListener("pointerdown", (e) => {
     const at = view.side;
-    if (!at?.hold) return;
+    if (!at?.hold || e.button) return;
     at.hold(true);
     const end = (e) => {
       for (const k of ["pointerup", "pointercancel"]) removeEventListener(k, end, true);
+      setTimeout(() => at.hold(false), 100);   // the press itself comes right after
       if (view?.side && (e.type === "pointercancel" || !side.contains(document.elementFromPoint(e.clientX, e.clientY)))) onStop();
     };
     for (const k of ["pointerup", "pointercancel"]) addEventListener(k, end, true);
@@ -145,6 +146,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     if (next.side) { side.textContent = next.side.label; side.title = next.side.label; }
     // whom the words go to is seen whole: a long name does not fit on the plate
     told(next.note || (next.mode === "sending" && state.scrollWidth > state.clientWidth ? { line: next.text, more: "", stay: true, mode: "sending" } : null));
+    aloud();
     if (next.mode !== "listening" && !hint.hidden) examples(false);
     if (!next.act) aim(null);
   }
@@ -157,7 +159,12 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     told_ = n; opens = ""; born = performance.now();
     if (n) write(n);
     bubble();
-    voice.textContent = n ? parts([n.line, n.more].filter(Boolean).join(". ")).map((p) => p.name || p).join("") : "";
+  }
+  // for a screen reader: what is told to the person, else what is being done and what has come of it
+  function aloud() {
+    const said = !doc && told_ ? [told_.line, told_.more].filter(Boolean).join(". ") : ["listening", "thinking"].includes(view.mode) ? "" : [view.text, doc ? view.more : ""].filter(Boolean).join(". ");
+    const now = parts(said).map((p) => p.name || p).join("");
+    if (voice.textContent !== now) voice.textContent = now;
   }
   function write(n) {
     line.dataset.mode = n.mode || "answer"; line.toggleAttribute("data-answer", !!n.session);

@@ -812,7 +812,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     // about the session this answer names or was read from, not the one spoken of before it
     const id = a.id || (a.then && (names(words)[0] || a.read)), more = id && !a.details ? { press: () => { awake(); tellAbout(id, a.text, true); }, label: t("web.dive.details") } : {};
     const head = a.head ? t({ waits: "web.dive.brief_waits", works: "web.dive.brief_works", rests: "web.dive.brief_rests" }[a.head.kind], { name: named(a.head.id), text: a.head.text }) : "", own = link(words, names(words));
-    say({ line: head && own ? `${head}${/[.!?\u2026]$/.test(head) ? "" : "."} ${own}` : head || own, more: a.head?.ts ? ago(a.head.ts) : "", long: true, from: a, session: id || "", ...more });
+    say({ line: head && own ? `${head}${/[.!?\u2026]$/.test(head) ? "" : "."} ${own}` : head || own, more: a.head?.ts ? ago(a.head.ts) : "", long: true, from: a, session: own || id === opened() ? "" : id || "", ...more });   // cut to a few lines is only what is whole in that session's feed
   }
   // the sessions an answer names, in the order of its words; each stands there as a press
   const names = (text) => (S.snap?.sessions || []).filter((s) => s.state !== "removed" && s.name.length > 2).map((s) => [at(text, s.name), s.name]).filter(([i]) => i >= 0).sort((x, y) => x[0] - y[0]).map(([, n]) => n);

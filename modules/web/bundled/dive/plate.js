@@ -29,7 +29,7 @@ function bubble(own, note, missed) {
   // the names to choose from and the press of an answer stay
   if (base.press && !base.label) return { ...base, line: `${missed.line}. ${base.line}` };
   const more = [missed.line, base.more].filter(Boolean).join(". ");
-  return missed.press ? { ...base, more, press: missed.press, label: missed.label } : { ...base, more };
+  return missed.press ? { ...base, more, press: missed.press, label: missed.label, session: "" } : { ...base, more };
 }
 function added(own) {
   if (own.mode === "stopped") return own.line !== own.word ? own : own.more ? { ...own, line: own.more, more: "" } : null;

@@ -60,12 +60,13 @@
 .dive-first { min-height: 0; margin-inline-end: 28px; overflow: hidden auto; overflow-wrap: anywhere; font-size: var(--dive-note-text); line-height: 1.4375; }
 [data-answer] > .dive-first { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--dive-note-lines); overflow: hidden; }   /* only a session's answer is cut: it is whole in the feed */
 .dive .dive-name { display: inline; text-align: start; font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--muted-foreground); }
-.dive-more { flex: none; display: flex; align-items: baseline; margin-top: var(--space-1); font-size: calc(14px * var(--ui-scale, 1)); line-height: 1.5; color: var(--muted-foreground); }
+.dive-more { flex: none; margin-top: var(--space-1); overflow-wrap: anywhere; font-size: calc(14px * var(--ui-scale, 1)); line-height: 1.5; color: var(--muted-foreground); }
 .dive-more[hidden] { display: none; }
 .dive-more > .dive-press { position: relative; min-width: 44px; }
+.dive-more > .dive-press[data-apart] { display: block; }   /* a line of its own after the text */
 .dive-more > .dive-press::after { content: ""; position: absolute; inset: -10px 0; }
 .dive-pick > .dive-press { flex: none; text-align: center; }                        /* "Press  Yes  No": the zones meet and do not overlap */
-.dive .dive-shut { position: absolute; inset: 8px 8px auto auto; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--muted-foreground); }
+.dive .dive-shut { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--muted-foreground); }
 .dive .dive-shut::after { content: ""; position: absolute; inset: -8px; }
 .dive .dive-shut:hover { color: var(--foreground); background: color-mix(in oklab, var(--foreground) 8%, transparent); }
 .dive .dive-shut .icon { width: 13px; height: 13px; }                                /* smaller than the plate's: that one turns the voice off, this one clears the answer */
@@ -82,22 +83,33 @@ html.vt-pane .dive { view-transition-name: dive; }
 ::view-transition-group(dive), ::view-transition-new(dive) { animation: none; }
 ::view-transition-old(dive) { display: none; }
 
-/* a phone's header may have two rows: always in the app, in Classic while a session works */
-html.in-app .dive { --dive-top: calc(env(safe-area-inset-top) + 72px); }
-html:not(.th-clean) .dive { --dive-top: 94px; }
-html.in-app:not(.th-clean) .dive { --dive-top: calc(env(safe-area-inset-top) + 120px); }
-/* one place on every page: it depends on the window's width and on nothing else */
-@media (min-width: 761px) { html:root .dive { --dive-top: 72px; } }                            /* a narrow window: under the header, there is no room in it */
-@media (min-width: 1360px) { html:root .dive { --dive-top: 14px; } }                           /* in the header, between the name and the buttons */
+/* one place on every page: it depends on the window's width and on nothing else. A phone's header may have two rows: always
+   in the app, in Classic while a session works */
+@media (max-width: 760px) {
+  html.in-app .dive { --dive-top: calc(env(safe-area-inset-top) + 72px); }
+  html:not(.th-clean) .dive { --dive-top: calc(env(safe-area-inset-top) + 94px); }
+  html.in-app:not(.th-clean) .dive { --dive-top: calc(env(safe-area-inset-top) + 120px); }
+}
+@media (min-width: 761px) { .dive { --dive-top: calc(env(safe-area-inset-top) + 72px); } }   /* a narrow window: under the header, there is no room in it */
+@media (min-width: 1360px) { html:not(:has(.app.with-side)) .dive { --dive-top: calc(env(safe-area-inset-top) + 14px); } }   /* in the header, between the name and the buttons; an open panel leaves it no room there */
 @media (prefers-reduced-motion: reduce) { .dive *, .dive-note[data-on] { transition: none; animation: none; } .dive .dive-note { transition: none; } }
 
 .dive-hint { margin: 0; margin-inline-end: 28px; }
-/* below 1360 the plate lies over the page: while the voice is on, a page keeps this much of its top free, so that what stands
-   there first can be reached. Once, when the voice is turned on, and never during a talk */
-@media (max-width: 1359px) {
-  html.dive-on :is(#main > .feed, #main > .ext-view)::before { content: ""; display: block; flex: none; grid-column: 1 / -1; height: 52px; }
-  html.dive-on #setnav .setnav-title { margin-top: 60px; }
+/* below 1360, and beside an open panel, the plate lies over the page: while the voice is on, a page keeps this much of its top
+   free, so that what stands there first can be reached. Once, when the voice is turned on, and never during a talk */
+html.dive-on { --dive-free: 52px; --dive-under: 116px; }   /* under the page's header; for a view that has its own header inside, "Files", and no other: under the plate */
+@media (min-width: 1360px) { html.dive-on:not(:has(.app.with-side)) { --dive-free: 0px; --dive-under: 0px; } }
+html.dive-on #main > .feed::before { content: ""; display: block; flex: none; height: var(--dive-free); }
+html.dive-on #main > .ext-view:not(.full) { box-sizing: border-box; border-top: var(--dive-free) solid transparent; }   /* not a row of its own: a view lays its rows out by their number */
+html.dive-on #main:not(:has(> .head)) > .ext-view:not(.full) { border-top-width: var(--dive-under); }
+@media (max-width: 1359px) { html.dive-on #setnav .setnav-title { margin-top: 60px; } }
+@media (max-width: 760px) {
+  html.dive-on { --dive-under: 112px; }
+  html.dive-on.in-app { --dive-under: 124px; }
+  html.dive-on:not(.th-clean) { --dive-free: 94px; --dive-under: 146px; }
+  html.dive-on.in-app:not(.th-clean) { --dive-under: 172px; }   /* its header has a second row at times, and the plate stands under both */
+  html.dive-on aside .search-row { margin-bottom: 52px; }
+  html.dive-on:not(.th-clean) aside .search-row { margin-bottom: 90px; }
+  html.dive-on .kit-head .kit-period { margin-top: 66px; }
+  html.dive-on .side > :nth-child(2) { margin-top: var(--dive-free); }   /* the panel over the whole phone: under its header */
 }
-@media (max-width: 760px) { html.dive-on aside .search-row { margin-bottom: 52px; }
-  html.dive-on:not(.th-clean) :is(#main > .feed, #main > .ext-view)::before { height: 94px; }   /* its header has a second row at times, and the plate stands under both */
-  html.dive-on .kit-head .kit-period { margin-top: 66px; } }

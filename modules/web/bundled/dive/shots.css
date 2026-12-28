@@ -3,12 +3,14 @@
 html.dive-small, html.dive-small body { height: 100%; min-height: 0; margin: 0; padding: 0; overflow: hidden; }
 html.dive-small body { display: block; background: var(--shell); }
 html.dive-small body::before, html.dive-small body::after { content: none; }
-.dive-small .dive-cloud { inset: 0; width: 100%; max-width: none; height: 100%; border-radius: 0; box-shadow: none; opacity: 1; pointer-events: auto; background: var(--shell); }
+.dive-small .dive-cloud { inset: 0; translate: none; width: 100%; max-width: none; height: 100%; border-radius: 0; box-shadow: none; opacity: 1; pointer-events: auto; background: var(--shell); }
 .dive-small .dive-cloud { grid-template-columns: auto minmax(0, 1fr) auto; }
 .dive-small .dive-cloud > :is(.dive-line, .dive-off) { grid-column: auto; }
 .dive-small .dive-line { padding-block: var(--space-2); padding-inline: var(--space-1) var(--space-2); gap: 0; }
-.dive-small .dive-first { font: var(--dive-state); -webkit-line-clamp: 1; }
-.dive-small .dive-more { -webkit-line-clamp: 2; }
+.dive-small :is(.dive-first, .dive-more) { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; margin: 0; }
+.dive-small .dive-more[hidden] { display: none; }
+.dive-small .dive-first { font-size: 14px; line-height: 19px; font-weight: 500; -webkit-line-clamp: 1; }
+.dive-small .dive-more { font-size: 13px; line-height: 18px; -webkit-line-clamp: 2; }
 .dive-small .dive:has(+ .dive-face:not([hidden])) .dive-cloud { padding-inline-end: 84px; }
 .dive-small .dive[data-mode="off"] .dive-off { display: none; }   /* the window has a cross of its own */
 .dive-face { position: fixed; inset-block: 0; inset-inline-end: 12px; width: 64px; height: 44px; margin-block: auto; border-radius: 5px; overflow: hidden;

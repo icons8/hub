@@ -134,10 +134,10 @@ class Look(D.Dive):
             if (n.closest('.dive') || !n.offsetWidth || !n.checkVisibility() || n.closest('#list')) continue;
             if (r.left + dx < c.right && c.left < r.right + dx && r.top + dy < c.bottom && c.top < r.bottom + dy) hit.push(n.outerHTML.slice(0, 80)); } };
           look(document, 0, 0); for (const f of document.querySelectorAll('iframe')) { const r = f.getBoundingClientRect(); if (r.width) look(f.contentDocument, r.x, r.y); } return hit; })()"""
-        for w, h in ((1300, 820), (390, 844)):
-            with self.subTest(w):
+        for theme, w, h in (("clean", 1300, 820), ("clean", 1024, 820), ("clean", 390, 844), ("classic", 1300, 820), ("classic", 390, 844)):
+            with self.subTest(f"{theme} {w}"):
                 pages = [x for hsh in ("settings/general", "settings/theme", "schedule", "x/files", "") for x in (js(f"location.hash = '#/{hsh}'"), {"sleep": 1200}, {"eval": free})]
-                got = self.page(*self.theme("clean", w, h), *self.at(), PLACED, *pages)
+                got = self.page(*self.theme(theme, w, h), *self.at(), PLACED, *pages)
                 self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[]] * 5)
 
     def shot(self, name):
