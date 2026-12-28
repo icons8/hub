@@ -125,11 +125,16 @@ class TestList(Conf):
         self.put(use="e1")
         held = link.Held(types.SimpleNamespace(state_dir=self.state), None, None)
         ready = json.dumps({"t": "ready"}).encode()
+        said = mock.patch("sys.stderr")
+        said.start()
+        self.addCleanup(said.stop)
         with mock.patch.object(self.keys, "write", side_effect=OSError("no space")):
             self.assertIsNone(held.heard(None, 1, ready))
         with mock.patch.object(self.keys, "read", side_effect=OSError("too many open files")):
             self.assertIsNone(held.heard(None, 1, ready))
         self.assertEqual(self.read()["use"], "e1")                                   # the choice is where it was
+        held.save()                                                                  # the next ping: it goes now
+        self.assertEqual((self.read().get("also"), held.unsaved), (None, None))
 
     def test_no_server_has_a_name_too(self):
         self.assertEqual(self.servers.place_name(None), "none")
@@ -252,6 +257,18 @@ class TestWatch(Conf):
         self.assertEqual(self.servers.current(self.read())["shard"], "s1")
         self.assertNotIn("temp_at", self.read())
 
+    def test_a_connection_that_blinks_does_not_forget_the_failed_pushes(self):
+        self.put()
+        self.w.look()
+        for _ in range(2):
+            self.watch.pushed(self.state, "s1", False)
+        self.after(5)
+        self.watch.answer(self.state, False)
+        for up in (False, True, False, True):
+            self.on(s1=up, e1=True)
+            self.after(5)
+        self.assertEqual(len(self.said), 1)                  # declined once — not offered again for a blink
+
     def test_pushes_that_failed_with_the_hubs_own_network_are_forgotten(self):
         self.put()
         self.w.look()
@@ -317,6 +334,7 @@ class TestPushWay(Conf):
         self.assertEqual(self.watch.lost(self.state, "e1"), 2)
         self.assertEqual(self.sent(use="e1", temp="s1"), [(BASE, "/s1/v1/push")])
         for answer, lost in (((502, {"code": "apns_error"}), 0), ((503, {}), 1), ((503, {"code": "fcm_off"}), 2),
+                             ((502, {"code": "network"}), 3), ((502, {"code": "apns_error", "reason": "InvalidProviderToken"}), 4),
                              ((410, {"code": "unregistered"}), 0)):      # Apple's word is not the server's silence
             self.sent(answer=answer)
             self.assertEqual(self.watch.lost(self.state, "s1"), lost, answer)

@@ -24,6 +24,7 @@ import os
 import random
 import socket
 import ssl
+import sys
 import threading
 import time
 import urllib.parse
@@ -401,9 +402,10 @@ class Link:
 
     # --- status -----------------------------------------------------------------------------------------------------
     def set_state(self, online, error=None):
-        if online != self.state["online"]:
-            self.state["since"] = int(self.clock())
-        self.state.update(online=online, error=error)
+        with self.state_lock:
+            if online != self.state["online"]:
+                self.state["since"] = int(self.clock())
+            self.state.update(online=online, error=error)
         self.write_state()
 
     def set_server(self, shard, online, error=None):
@@ -423,7 +425,8 @@ class Link:
     def set_direct(self, direct):
         """the direct port's addresses and port ({"addrs", "port"}) or None — written every look of it, so a reader
         knows by `ts` whether the process is alive (modules/connect/direct.py, web.hello)"""
-        self.state["direct"] = direct
+        with self.state_lock:
+            self.state["direct"] = direct
         self.write_state()
 
     def write_state(self):
@@ -715,6 +718,7 @@ class Held:
         self.link, self.shard, self.dial = link, shard, dial
         self.stop = threading.Event()
         self.sock = None
+        self.unsaved = None          # a `ready` whose list is not in connect.json yet
 
     def set_state(self, online, error=None):
         if self.shard is None:
@@ -738,6 +742,7 @@ class Held:
                         return "off"
                     if silent >= SILENT:   # the pings before this one had no answer: the connection is gone without a word
                         return "silent"
+                    self.save()
                     ws_send(s, 9, b"")
                     pinged, silent = time.monotonic(), silent + 1
                     continue
@@ -755,6 +760,17 @@ class Held:
             except OSError:
                 pass
 
+    def save(self):
+        """the neighbours the main server named, into connect.json; not to be written now (held, no space) — the phones'
+        connection stands all the same, and the next ping tries again"""
+        if self.unsaved is None:
+            return
+        try:
+            servers.learned(self.link.state_dir, self.unsaved)
+            self.unsaved = None
+        except (OSError, ValueError, TimeoutError) as e:
+            print(f"connect: the list of servers was not saved: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+
     def heard(self, d, op, data):
         """one frame of the server -> why the connection ends, or None"""
         if op == 8:
@@ -764,10 +780,8 @@ class Held:
             for t in msg.get("tickets") or []:
                 threading.Thread(target=self.link.open_stream, args=(d, t), daemon=True, name="connect-stream").start()
         elif msg.get("t") == "ready" and self.shard is None:
-            try:
-                servers.learned(self.link.state_dir, msg)
-            except (OSError, ValueError, TimeoutError):   # connect.json held or not to be written: the phones' connection
-                pass                                      # stands all the same, the next `ready` names them again
+            self.unsaved = msg
+            self.save()
         elif msg.get("t") == "bye":
             return msg.get("why") or "bye"
         return None

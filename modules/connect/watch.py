@@ -85,9 +85,7 @@ class Watch:
         for shard, up in on.items():
             if self.since.get(shard, (None,))[0] != up:
                 self.since[shard] = (up, now)
-                if up:      # it is there again: the pushes that failed before say nothing of it
-                    self.forgive(shard)
-        if not any(on.values()):
+        if not any(on.values()):       # the hub's own outage: the pushes that failed in it say nothing of a server
             self.forgive(s.get("temp") or servers.chosen(s)["shard"])
         self.since = {k: v for k, v in self.since.items() if k in on}
         return {k: (up, now - at) for k, (up, at) in self.since.items()}

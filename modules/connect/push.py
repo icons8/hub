@@ -74,6 +74,14 @@ def envelope(meta, kind, key, h, now=None):
             "expires": int(now + EXPIRE) if kind == "alert" else 0, "h": h}
 
 
+def theirs(answer):
+    """a 5xx that is Apple's or Google's word on this push, said with its code: the server did its part, the other one
+    would get the same. Not theirs: no code (the entrance's own answer), no way to them from this server ("network"), no
+    key on it ("…_off") or a key they do not take"""
+    code = str((answer.get("code") or "") if isinstance(answer, dict) else "")
+    return bool(code) and code != "network" and not code.endswith("_off") and "ProviderToken" not in str(answer.get("reason"))
+
+
 def post(state_dir, body, dial=None):
     """-> (status, answer) of the server in use (servers.current: the one chosen in Settings, or the temporary one); the
     request signed by the hub's key as every request of the channel. No other server is tried: one that does not answer is
@@ -85,10 +93,7 @@ def post(state_dir, body, dial=None):
     ok = False
     try:
         status, answer = d.post(key, f"/{d.shard}/v1/push", json.dumps(body, separators=(",", ":")).encode())
-        # Apple's or Google's refusal comes with its code: the server itself answered, the other one would get the same.
-        # "…_off" — no key on this server; an entrance's own 5xx has no code
-        code = answer.get("code") if isinstance(answer, dict) else None
-        ok = 0 < status < 500 or bool(code) and not str(code).endswith("_off")
+        ok = 0 < status < 500 or theirs(answer)
         return status, answer
     finally:
         watch.pushed(state_dir, d.shard, ok)
