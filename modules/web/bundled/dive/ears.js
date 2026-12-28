@@ -19,7 +19,8 @@ const HEAD = { "Content-Type": "application/json", "X-Hub": "1" };
 
 // on: { speech(start) — a voice sounds, or has fallen silent; final(text, unsure) — what was said, "" — a sound with no words
 // (unsure — a voice sounded, and no words came of it);
-// missed() — a sound that was not made out: nobody knows what was said; words?({text}) — the thought as it is so far;
+// missed(false, text) — a sound that was not made out: nobody knows what was said (text — the beginning of a long one that
+// was made out before its end failed); words?({text}) — the thought as it is so far;
 // part({no, text}) — the next piece of the model's answer to a phrase, line({no, text, why}) — the whole of it, over(why),
 // level?(rms) }. Every sound ends in one final or one missed, in the order of the sounds: the hub sees to it
 export function createEars(on) {
@@ -49,11 +50,15 @@ export function createEars(on) {
       const why = (await r.json().catch(() => ({}))).why;
       if (OFF.has(why) && !c.gone) on.over(why);
     }, () => { if (again > 0 && !c.gone) setTimeout(() => send(again - 1), 700); });
+    if (!samples.length) body.last = true;   // ... and the hub does not wait for a piece lost before it
     send(samples.length ? 0 : 3);
   }
 
   function listen(c) {
-    const sound = c.sound = new AudioContext();
+    // it plays nothing, so it has no output device (sinkId none; a browser that refuses it gets the default one)
+    let sound;
+    try { sound = new AudioContext({ sinkId: { type: "none" } }); } catch { sound = new AudioContext(); }
+    c.sound = sound;
     const wake = () => { if (!c.gone && sound.state !== "running") sound.resume().catch(() => {}); };
     wake(); sound.onstatechange = wake;   // a call or another device took the sound away: it comes back by itself
     const from = sound.createMediaStreamSource(c.stream), look = sound.createAnalyser(), buf = new Float32Array(look.fftSize = 1024);
@@ -109,8 +114,10 @@ export function createEars(on) {
         if (c.gone) return;   // an earlier one of these turned the microphone off
         if (e.k === "part") on.part?.(e);
         else if (e.k === "line") on.line(e);
+        // a sound has one end, and it is final: of one the page gave up for not made out, whatever comes later is dropped
+        else if (["said", "missed"].includes(e.k) && e.sound <= c.lost) continue;
         else if (e.k === "said") on.final(String(e.text || ""), e.unsure === true);   // unsure — a voice sounded and no words came of it
-        else if (e.k === "missed") on.missed();
+        else if (e.k === "missed") on.missed(false, String(e.text || ""));   // text — what was made out of its beginning
         else if (e.k === "words") on.words?.(e);
       }
       if (c.gone) return;
@@ -139,7 +146,7 @@ export function createEars(on) {
       if (!window.isSecureContext) return "https";   // a page over plain http has no microphone at all
       if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) return "browser";
       close(now);
-      const c = now = { stream: null, sound: null, bits: [], had: 0, n: 0, begun: 0, idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
+      const c = now = { stream: null, sound: null, bits: [], had: 0, n: 0, begun: 0, lost: 0, idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }   // as the hub's dictation asks for it
       catch (e) { return e?.name === "NotAllowedError" ? "mic_denied" : "mic_none"; }
@@ -153,6 +160,8 @@ export function createEars(on) {
     until: () => until,   // the sound up to this moment has been looked through
     run: () => now?.run || "",
     patience: () => (now?.wait || MAKE_OUT) + SPARE,   // ms in which the hub tells what a sound was, or that it was not made out
+    // the page has waited that long and said "not made out" itself: the sounds so far have had their end
+    lose() { if (now) now.lost = now.begun; },
     // a line of the owner's trace of the talk (modules/voice/trace.py): what was heard, what the plate said, what went where.
     // Only where the owner has turned the trace on: else nothing of it leaves the page
     trace(row) {
