@@ -41,6 +41,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - In Clean the "Star on GitHub" and "Review on Product Hunt" cards under the session list are neutral now, one look for both,
   with a thin line and a soft shadow; only their signs keep a colour. Classic looks as before. Reload the page to see it
   — thanks: @kalimullin (PR #297)
+- Voice control (off by default) lets you think in the middle of a phrase. A pause no longer cuts the request in two: the words
+  after it are put to the ones before, and what was begun by the first half is dropped. A phrase that breaks off ("open the card
+  for…") waits for its end for two and a half seconds, then the plate says so and offers to do it as it is. "No" after a pause
+  calls the first half off. While you speak the plate says "Listening", and what it is busy with stands on the line below
 
 ## 2026-12-27
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself

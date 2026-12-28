@@ -263,6 +263,7 @@ export function attach(dive, hub) {
   recall();
   return {
     phrase, plan, show, pick,
+    mine: (text) => book.open || !!reader.read(text, { open: book.open, live: live() }),   // each remark is a phrase of its own
     speech: (start) => { if (!start) quiet(); },
     notes: () => book.open,
     seen: () => little.seen(),

@@ -1,9 +1,11 @@
 // The phrases the page understands by itself, before any model: stop, turn off, send, take back, go on, yes, no. The words
 // of the page's language are in the catalogs (web.dive.say_*, forms split by "|"), the English ones work everywhere.
+import { breaks } from "./join.js";
 import { plain } from "./sounds.js";
 
 const EN = { stop: "stop|wait|hold on", off: "stop listening|voice off", send: "send|send it|send the message|send the remarks",
   undo: "undo|take it back", resume: "go on|finish it", yes: "yes|yeah", no: "no" };
+const EN_OPEN = "for|or|and|to|the|a|an|of|because|if|but|with|from|into|about|so that";   // no phrase ends with these, a question may
 
 export { plain };
 // the last n words off a text as it was written: the same words plain() counts
@@ -15,6 +17,7 @@ export const ending = (text, n) => text.match(new RegExp(`(?:[\\p{L}\\p{M}\\p{N}
 export function createPhrases(t) {
   const forms = {};
   for (const [k, en] of Object.entries(EN)) forms[k] = new Set([...en.split("|"), ...t(`web.dive.say_${k}`).split("|")].map(plain).filter(Boolean));
+  const open = [...EN_OPEN.split("|"), ...t("web.dive.say_unfinished").split("|")].map(plain).filter(Boolean);
   const whole = (kind, text) => forms[kind].has(plain(text));
   const heads = (kind, text) => { const p = plain(text) + " "; return [...forms[kind]].some((f) => p.startsWith(f + " ")); };
   return {
@@ -25,6 +28,8 @@ export function createPhrases(t) {
     // the first words of a form that takes back ("bring" of "bring it all back"): alone they may be a request of their own, so
     // by the live words nothing is done before the next one comes
     undoing: (text) => { const p = plain(text); return !!p && [...forms.undo].some((f) => f.startsWith(p + " ")); },
+    // it breaks off in the middle: "open the card for"
+    broken: (text) => !/[?!\uff1f]\s*$/u.test(text) && breaks(plain(text), open),
     refuses: (text) => heads("no", text),
     begins: (text) => heads("stop", text),
     // the word for sending glued to the end of dictated words: how many words it takes there, 0 — none

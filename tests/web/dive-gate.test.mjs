@@ -46,8 +46,8 @@ test("a phrase nothing was shown for is told of; its line in the log has no word
     quiet = true; mock.timers.tick(1300);
     assert.deepEqual(told, ["do the thing"]);
     mock.timers.tick(5000); b.turned(false, "quiet");
-    assert.deepEqual(lines, [{ k: "phrase", n: 1, len: 14, wait: 1800, ms: 2100, how: "answer", rule: "open" },
-      { k: "phrase", n: 2, len: 12, wait: 0, ms: 2600, how: "unheard", rule: "nothing_shown" }, { k: "off", how: "quiet" }]);
+    assert.deepEqual(lines, [{ k: "phrase", n: 1, len: 14, wait: 1800, ms: 2100, first: 0, pieces: 1, pause: 0, alike: null, kind: "", how: "answer", rule: "open" },
+      { k: "phrase", n: 2, len: 12, wait: 0, ms: 2600, first: 0, pieces: 1, pause: 0, alike: null, kind: "", how: "unheard", rule: "nothing_shown" }, { k: "off", how: "quiet" }]);
     assert.ok(!JSON.stringify(lines).includes("tiles"));
   } finally { mock.timers.reset(); }
 });

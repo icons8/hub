@@ -46,7 +46,7 @@ class Heard(D.Dive):
                         # a chair moved while the hub works: the request goes on to its end
                         *self.start(), js("D.runner.start([D.acts.open('billing')])"), js("D.hear.speech(true)"), {"sleep": 700}, js("D.hear.speech(false)"),
                         {"until": "location.hash === '#/s/billing'", "ms": 6000})
-        self.assertEqual(lines(got), [["thinking", "Making it out|"], ["Didn't catch that, say it again|"], ["Listening|"]])
+        self.assertEqual(lines(got), [["thinking", "Working it out|"], ["Didn't catch that, say it again|"], ["Listening|"]])
         self.assertTrue(got[-1]["until"])
 
     def test_words_that_never_come_offer_to_connect_anew(self):
@@ -57,7 +57,7 @@ class Heard(D.Dive):
 
     def test_a_noise_without_an_end_does_not_hold_the_request(self):
         # music: the voice never "ends", the finished text does not come. The live words are the phrase, and it is done once
-        got = self.page(*self.start(), js("(D.hear.speech(true), D.hear.live('Open billing'))"), {"until": f"({LINE}).startsWith('Making it out')", "ms": 1500}, {"until": "location.hash === '#/s/billing'", "ms": 6000},
+        got = self.page(*self.start(), js("(D.hear.speech(true), D.hear.live('Open billing'))"), {"until": f"({LINE}).startsWith('Listening')", "ms": 1500}, {"until": "location.hash === '#/s/billing'", "ms": 6000},
                         js("(location.hash = '#/s/design')"), {"until": "location.hash === '#/s/design'", "ms": 2000}, {"sleep": 200}, js("D.hear.final('Open billing.')"), {"sleep": 700}, SEE,
                         # its text has come, and somebody speaks on and on
                         js("(D.hear.speech(true), D.hear.final('Open maps.'), 1)"), {"until": "location.hash === '#/s/maps'", "ms": 5000})
@@ -146,6 +146,9 @@ class Log(unittest.TestCase):
                          "phrase 3: 24 characters, text 1840 ms after the voice, not_mine by retold in 2100 ms")
         self.assertEqual(diveweb.line({"k": "phrase", "n": "maps", "len": True, "how": "open maps", "rule": ["maps"], "ms": -5}),
                          "phrase 0: 0 characters, text 0 ms after the voice, other by other in 0 ms")
+        self.assertTrue(diveweb.line({"k": "phrase", "how": "done", "rule": "model", "first": 780, "pieces": 2, "pause": 900, "alike": True, "kind": "open"})
+                        .endswith("done by model in 0 ms, seen at 780 ms, the live words the same, 2 pieces, up to 900 ms apart, tool open"))
+        self.assertTrue(diveweb.line({"k": "phrase", "first": "maps", "pieces": ["maps"], "alike": "maps", "kind": "maps"}).endswith("in 0 ms, tool other"))
         self.assertEqual([diveweb.line(x) for x in ({"k": "on"}, {"k": "off", "how": "quiet"}, {"k": "off", "how": "maps"}, {"k": "sound", "ms": 900}, {"k": "maps"}, {})],
                          ["on", "off (quiet)", "off (other)", "a sound of 900 ms, no words came of it", "", ""])
 
