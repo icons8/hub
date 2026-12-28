@@ -113,9 +113,28 @@ class Errand(Fold):
         self.assertEqual(spoken.apart(data), ["", i18n.t("cli.show.own_words"), *SAID])
         self.assertEqual((spoken.text({**data, "spoken": None}), spoken.apart({"text": "x", "spoken": "sent"})), ("\n".join(SAID), []))
 
+    def test_a_core_gone_back_to_takes_it_for_nobodys_word(self):
+        """It reads the message by `spoken` and `voice` alone, and its start leaves the ones with own_words as they are."""
+        def before(x):
+            return x.get("spoken") == "sent" and not x.get("voice")
+        msg = self.by_voice()
+        self.assertEqual((spoken.voiced(msg), spoken.sent(msg), spoken.his(msg)), (True, False, True))
+        self.ev("core.started", None, src="core", spoken=1, voice_word=1)
+        self.assertTrue(before(self.st["messages"][msg["id"]]))
+        with mock.patch.object(spoken, "sent", before):
+            self.ev("core.started", None, src="core", spoken=1, voice_word=1)
+            with self.assertRaises(tools.Rejected):
+                tools.owner_word(self.st, {"for": msg["id"], **by("notes")}, 1000 + self.seq, own=True)
+
+    def test_a_core_that_takes_no_word_by_voice_makes_no_errand_of_it(self):
+        self.st.pop("voice_word")
+        why, msg = self.send("notes", how="sent", text="all right", retold=ERRAND)
+        self.assertIsNone(why)
+        self.assertEqual((msg["text"], spoken.fields(msg), spoken.his(msg)), ("all right", {"spoken": "sent"}, False))
+
     def test_the_journal_folds_to_the_same(self):
         msg = self.by_voice()
-        self.assertEqual(spoken.fields(msg), {"spoken": "sent", "voice": True, "own_words": "\n".join(SAID)})
+        self.assertEqual(spoken.fields(msg), {"spoken": "sent", "own_words": "\n".join(SAID)})
         self.assertIn(msg["id"], reducer.copy_state(self.st)["messages"])
 
 

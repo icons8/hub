@@ -19,7 +19,8 @@ decides by what the owner said reads them through words(), never the text (tests
 not). The session finds them in the service note: what cannot be undone and is not in them it asks about.
 
 A stored message by voice has `voice` beside "sent" (HIS): a core from before that decision, gone back to on this state, reads
-"sent" and takes it for nobody's yes, never for a typed one.
+"sent" and takes it for nobody's yes, never for a typed one. An errand has `own_words` and no `voice`: a core that does not know
+that field would take its text, the model's writing, for the owner's word.
 
 Without the field nothing changes. A page offers sending by voice only when the running core knows the field: it says so
 in core.started (MARK, and WORD - by voice is the owner's word), and the page lists FEATURE and FULL."""
@@ -96,12 +97,12 @@ NO_CARD = T("core.spoken.no_card", "--card {card}: {id} was dictated, so it answ
 
 def sent(x):
     """Sent by voice while that was no word of the owner's: x is the event's data or the stored message."""
-    return (x or {}).get("spoken") == SENT and not x.get("voice")
+    return (x or {}).get("spoken") == SENT and not (x.get("voice") or x.get("own_words"))
 
 
 def voiced(x):
     """Said and sent by voice, the owner's word."""
-    return (x or {}).get("spoken") == VOICE or (x or {}).get("spoken") == SENT and bool(x.get("voice"))
+    return (x or {}).get("spoken") == VOICE or (x or {}).get("spoken") == SENT and bool(x.get("voice") or x.get("own_words"))
 
 
 def aloud(x):
@@ -309,6 +310,8 @@ def admitted(st, data, now):
     data = {k: v for k, v in data.items() if k not in ("voice", "own_words")}   # the core's own fields: nobody writes them
     if aloud(data) and st.get(WORD):
         data.update(HIS)
+    elif aloud(data):
+        data.pop("retold", None)   # nobody's word here, and no errand of his
     if not isinstance(data.get("retold", ""), str):
         raise Rejected(BAD)
     if data["spoken"] == DRAFT:
@@ -321,10 +324,10 @@ def admitted(st, data, now):
 
 
 def _put(data, *drop):
-    """The event's data as the core keeps it: the errand is the text, the owner's phrases go beside it."""
+    """The event's data as the core keeps it: the errand is the text, the owner's phrases go beside it and mark it his."""
     if not data.get("retold"):
         return {k: v for k, v in data.items() if k not in drop} if drop else data
-    return {**{k: v for k, v in data.items() if k not in ("retold", *drop)}, "text": data["retold"], "own_words": data["text"]}
+    return {**{k: v for k, v in data.items() if k not in ("retold", "voice", *drop)}, "text": data["retold"], "own_words": data["text"]}
 
 
 def _elsewhere(st, data, now):
