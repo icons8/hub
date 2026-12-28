@@ -1,5 +1,6 @@
 """A secret another hub sent, and the owner ticking "into commands" in its window: the page's real path, Chrome to the
-vault. What keeps the tick from being saved says so where the owner looks, and no outcome looks like a saved one."""
+vault. What keeps the tick from being saved says so where the owner looks, and no outcome looks like a saved one. The same
+for "Remove" and "Return" whose answer comes when the window is closed."""
 import tests  # noqa: F401 — keep the machine's settings out
 import io
 import json
@@ -27,6 +28,24 @@ TICKED = "document.querySelector('.sec-dlg .opt input').checked"
 SLOW = ("(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o);"   # the save's answer
         " if (String(u) === '/api/secrets/save') { window.__sent = true; await new Promise((ok) => setTimeout(ok, 2500)); }"
         " return r; }; return 1; })()")
+OTHER = "maps-key"
+# the answer of an action waits for window.__go(): "answer" — the hub's own; "drop" — the request never leaves, the line
+# is cut; "502" — a proxy's page in place of the hub's answer
+HELD = ("(() => { const f = window.fetch, go = new Promise((ok) => { window.__go = ok; }); window.fetch = async (u, o) => {"
+        " if (String(u) !== '/api/secrets/%s') return f(u, o); const how = '%s', r = how === 'answer' ? await f(u, o) : null;"
+        " window.__sent = true; await go; if (how === 'drop') throw new TypeError('cut');"
+        " return r || new Response('<html>', {status: 502}); }; window.__errors = [];"
+        " addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason))); return 1; })()")
+SENT = {"until": "window.__sent === true", "ms": 8000}
+GO = {"eval": "(window.__go(), 1)"}
+CROSS = [{"eval": "(document.querySelector('.sec-dlg-close').click(), 1)"},
+         {"until": "!document.querySelector('.sec-dlg')", "ms": 8000}]
+YES = [{"until": "document.getElementById('confirm-dlg').open", "ms": 8000},
+       {"eval": "(document.getElementById('confirm-ok').click(), 1)"}]
+REMOVE = [{"eval": "(document.querySelector('.sec-dlg-foot .btn.danger').click(), 1)"}, *YES]
+RETURN = [{"eval": "(document.querySelector('.sec-prev .btn').click(), 1)"}, *YES]
+SEEN = {"eval": "[[...document.querySelectorAll('.sec-card')].map((c) => c.dataset.name),"
+                " [...document.querySelectorAll('.secrets .hint.warn:not(.sec-pin-said)')].map((p) => p.textContent), window.__errors]"}
 
 
 @needs_lib
@@ -159,6 +178,103 @@ class SecretSave(E.PageInChrome):
         self.assertTrue(self.allowed())
         secretpin._open.clear()
         self.assertEqual(self.locked({"eval": "(new BroadcastChannel('hub-secrets').postMessage('lock'), 1)"}, {"sleep": 2000}), ["", True])
+
+    def test_a_removal_that_failed_after_its_window_was_closed_is_said_over_the_list(self):
+        for how, why in (("drop", "web.api.no_answer"), ("502", "web.api.rejected")):
+            with self.subTest(how=how):
+                self.window({"eval": HELD % ("remove", how)}, *REMOVE, SENT, *CROSS)
+                got = self.page(GO, {"until": "!!document.querySelector('.secrets .hint.warn')", "ms": 8000}, SEEN)
+                self.assertEqual(got[-1]["eval"], [[NAME], [f"{NAME}: {i18n.tr('en', why)}"], []])
+
+    def test_a_removal_answered_after_its_window_was_closed_takes_the_row_away(self):
+        self.window({"eval": HELD % ("remove", "answer")}, *REMOVE, SENT, *CROSS)
+        got = self.page(GO, {"until": "!document.querySelector('.sec-card')", "ms": 8000}, SEEN)
+        self.assertEqual(got[-1]["eval"], [[], [], []])
+        self.assertEqual(list(vault.items(self.state)), [])
+
+    def another(self, action, press):
+        """The action's window closed, another secret's open with a note typed: what is there once the answer came."""
+        vault.save(self.state, OTHER, password="v4lue-other")
+        typed = ("(() => { const n = [...document.querySelectorAll('.sec-dlg input')].at(-1); n.value = 'typed';"
+                 " n.dispatchEvent(new Event('input', {bubbles: true})); return 1; })()")
+        row = f".sec-card[data-name=\"{NAME}\"]"
+        self.window({"eval": "(document.querySelector('.sec-dlg-close').click(), 1)"},
+                    {"until": "!document.querySelector('.sec-dlg')", "ms": 8000},
+                    {"eval": f"(document.querySelector('{row} .sec-line').click(), 1)"},
+                    {"until": "!!document.querySelector('.sec-dlg[open]')", "ms": 8000},
+                    {"eval": HELD % (action, "answer")}, *press, SENT, *CROSS,
+                    {"eval": f"(document.querySelector('.sec-card[data-name=\"{OTHER}\"] .sec-line').click(), 1)"},
+                    {"until": "!!document.querySelector('.sec-dlg[open]')", "ms": 8000}, {"eval": typed})
+        return self.page({"eval": "(window.__list = document.querySelector('.secrets'), window.__go(), 1)"},
+                         {"until": "document.querySelector('.secrets') !== window.__list", "ms": 8000},
+                         {"eval": "[document.querySelector('.sec-dlg[open] h2')?.textContent,"
+                                  " [...document.querySelectorAll('.sec-dlg input')].at(-1)?.value]"}, SEEN)
+
+    def test_a_late_removal_leaves_the_window_of_another_secret_open(self):
+        got = self.another("remove", REMOVE)
+        self.assertEqual(got[-2]["eval"], [OTHER, "typed"])
+        self.assertEqual(got[-1]["eval"], [[OTHER], [], []])
+
+    def test_a_late_return_leaves_the_window_of_another_secret_open(self):
+        vault.save(self.state, NAME, password="v4lue-second")
+        got = self.another("restore", RETURN)
+        self.assertEqual(got[-2]["eval"], [OTHER, "typed"])
+        self.assertEqual(got[-1]["eval"], [[NAME, OTHER], [], []])
+
+    def test_a_secret_removed_elsewhere_meanwhile_is_no_error(self):
+        self.window({"eval": "(window.__errors = [], 1)"})
+        vault.remove(self.state, NAME)
+        got = self.page(*REMOVE, {"until": "!document.querySelector('.sec-dlg') && !document.querySelector('.sec-card')", "ms": 8000}, SEEN)
+        self.assertEqual(got[-1]["eval"], [[], [], []])
+
+    def test_a_removal_the_pin_refused_says_it_was_not_done(self):
+        self.window(pin=True)
+        secretpin._open.clear()
+        self.assertEqual(self.locked(*REMOVE)[0], i18n.tr("en", "web.secrets.pin_not_saved"))
+        self.assertEqual(list(vault.items(self.state)), [NAME])
+
+    def test_a_removal_failed_after_a_lock_and_the_pin_entered_again_is_said_over_the_list(self):
+        self.window({"eval": HELD % ("remove", "drop")}, *REMOVE, SENT, pin=True)
+        kept = dict(secretpin._open)
+        secretpin._open.clear()
+        self.locked({"eval": "(new BroadcastChannel('hub-secrets').postMessage('lock'), 1)"})
+        secretpin._open.update(kept)
+        got = self.page({"eval": "(new BroadcastChannel('hub-secrets').postMessage('open'), 1)"},
+                        {"until": "!!document.querySelector('.sec-card')", "ms": 8000}, GO,
+                        {"until": "!!document.querySelector('.secrets .hint.warn')", "ms": 8000}, SEEN)
+        self.assertEqual(got[-1]["eval"], [[NAME], [f"{NAME}: {i18n.tr('en', 'web.api.no_answer')}"], []])
+
+    def test_a_tick_lost_to_a_lock_during_a_return_is_said(self):
+        vault.save(self.state, NAME, password="v4lue-second")
+        self.window({"eval": HELD % ("restore", "answer")}, TICK, *RETURN, SENT, pin=True)
+        secretpin._open.clear()
+        self.assertEqual(self.locked({"eval": "(new BroadcastChannel('hub-secrets').postMessage('lock'), 1)"}, GO)[0],
+                         i18n.tr("en", "web.secrets.pin_not_saved"))
+
+    def test_the_list_stays_without_the_removed_row_when_it_cannot_be_read_again(self):
+        vault.save(self.state, OTHER, password="v4lue-other")
+        down = ("(() => { const f = window.fetch; window.fetch = (u, o) => (String(u) === '/api/secrets'"
+                " ? Promise.reject(new TypeError('cut')) : f(u, o)); return 1; })()")
+        got = self.window({"eval": HELD % ("remove", "answer")}, *REMOVE, SENT, *CROSS, {"eval": down}, GO,
+                          {"until": "document.querySelectorAll('.sec-card').length < 2", "ms": 8000}, SEEN)
+        self.assertEqual(got[-1]["eval"], [[OTHER], [], []])   # the window was the first row's
+
+    def test_the_name_typed_for_a_new_secret_is_not_drawn_over_the_list(self):
+        new = ("(() => { const n = document.querySelector('.sec-dlg-name'); n.value = 'pasted-here';"
+               " n.dispatchEvent(new Event('input', {bubbles: true})); return 1; })()")
+        self.window(*CROSS, {"eval": "(document.querySelector('.sec-add').click(), 1)"},
+                    {"until": "!!document.querySelector('.sec-dlg-name')", "ms": 8000}, {"eval": HELD % ("save", "drop")},
+                    {"eval": new}, SAVE, SENT, {"eval": "(document.querySelector('.sec-dlg').close(), 1)"},
+                    {"until": "!document.querySelector('.sec-dlg')", "ms": 8000})
+        got = self.page(GO, {"until": "!!document.querySelector('.secrets .hint.warn')", "ms": 8000}, SEEN)
+        self.assertEqual(got[-1]["eval"], [[NAME], [i18n.tr("en", "web.api.no_answer")], []])
+
+    def test_the_button_is_off_until_the_answer_and_the_window_says_the_error(self):
+        off = {"eval": "document.querySelector('.sec-dlg-foot .btn.danger').disabled"}
+        got = self.window({"eval": HELD % ("remove", "502")}, *REMOVE, SENT, off, GO,
+                          {"until": "!document.querySelector('.sec-dlg-line').hidden", "ms": 8000}, off,
+                          {"eval": "document.querySelector('.sec-dlg-line').textContent"})
+        self.assertEqual([got[-5]["eval"], got[-2]["eval"], got[-1]["eval"]], [True, False, i18n.tr("en", "web.api.rejected")])
 
     def test_an_updated_page_does_not_reload_away_a_tick_not_saved(self):
         # a tick is no text: with no sites and no words typed the tab reloaded on the hub's update, the window was gone
