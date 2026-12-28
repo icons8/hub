@@ -125,7 +125,7 @@ class Passed(D.Dive):
 
     def test_one_thing_stands_at_the_right_while_the_person_speaks_into_the_ring(self):
         see = "[document.querySelector('.dive-state').textContent, ['.dive-side', '.dive-help'].filter((q) => document.querySelector(q).offsetWidth).join()]"
-        got = self.evals(self.HUB, *say("Make the table shorter"), {"until": f"{MODE} === 'sending'", "ms": 2000}, js("(D.hear.speech(true), D.hear.live('and'))"), {"sleep": 100}, {"eval": see}, js("D.stop()"), {"sleep": 200}, {"eval": see})
+        got = self.evals(self.HUB, *say("Make the table shorter"), {"until": f"{MODE} === 'sending'", "ms": 2000}, js("(D.hear.speech(true), D.hear.live('yes'))"), {"sleep": 100}, {"eval": see}, js("D.stop()"), {"sleep": 200}, {"eval": see})
         self.assertEqual(got[0], ["Listening", ".dive-side"])
         self.assertEqual(got[1][1], ".dive-help")
 
