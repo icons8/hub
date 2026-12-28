@@ -37,6 +37,8 @@ const ANSWER = 32_000;       // ms the model may be silent about a phrase (the s
 const JUST = 5000;           // ms after a stop: a "stop" said once more is not a new phrase
 const WHOLE = 2500;          // ms after the voice with nothing added: a phrase the model waits the end of is whole
 const FRESH = 60_000;        // ms the last thing done is still what "undo" is about
+const TALK = 40;            // phrases of the talk a message written by the model may be made of
+const GIST = 70;             // characters of such a message the plate shows after the name of the session it went to
 const GIVES = 9;             // words: a longer phrase said while remarks are gathered is one more of them
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -61,7 +63,12 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   let did = [];                // what became of the model's lines: told to it with the next phrase
   let passed = null;           // the words that went last: { to, at }
   const unsent = [];           // words that did not go: { text, to, why, id }. They stay until sent or taken away by their own cross
-  const spokenLog = [];        // the last phrases as they were said: what goes to a session is made of their words only
+  const talked = [];           // the phrases of this talk, by their numbers, without those taken for talk nearby: what the model writes for a session is made of them
+  // what became of a phrase of the talk: it went to a session ({ to }: a message for another one is not made of it), it was
+  // taken back ({ by }: only the answer that took it back may give it to another) or stopped ({}: no message is made of it).
+  // The core takes the phrases a message names for the person's word in it, so one that was for somebody else, or for nobody, is not named
+  const fate = new Map();
+  const free = (n, to, a) => { const w = fate.get(n); return !w || w.to === to || w.by === a.no; };
   let silent = 0, sending = 0, stoppedAt = 0, doneAt = 0, draft = null;
   const named = (name) => NAME + name + NAME;
   const waits = new Map();     // plan number → who waits for its end
@@ -230,7 +237,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
       from: Date.now(), voice: quiet, wait: quiet ? Math.max(0, Date.now() - quiet) : 0, first: 0,
       cards };
     asks.set(a.no, a);
-    spokenLog.push(text); spokenLog.splice(0, spokenLog.length - 8);
+    talked.push(a.no);
     runner.thaw();
     draw();
     setTimeout(() => lost(a, "slow"), ANSWER);
@@ -277,6 +284,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const text = carry.text;
     carry = null;
     did.push("nothing was added to the phrase you waited the end of: it is whole as it stands, here it is again");
+    if (talked.includes(a.no)) talked.splice(talked.indexOf(a.no), 1);   // the phrase of the talk is the one asked now, once
     ask(text, a.cards).whole_ = true;   // the cards are those that were there when it was said: one that came since gets no answer by it
   }
   // the beginning of a phrase whose end will not come by itself (a stop, a sound that was not made out): under the plate
@@ -292,6 +300,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (a.no > closed && !a.kinds.length) keep(saidOf(a), "");   // it has answered nothing at all
     if (!speaking() && !pending(a.no)) await flush();
     const k = a.kinds;
+    if (k.length && k.every((x) => x === "none") && talked.includes(a.no)) talked.splice(talked.indexOf(a.no), 1);   // talk nearby: no message is made of it
     finish(a, a.no <= closed ? "stopped" : k.includes("pass") ? "passed" : k.includes("say") ? "answer" : k.every((x) => x === "none") ? "not_mine" : k.every((x) => x === "ok") ? "nothing" : k.includes("more") ? "more" : "done");
   }
   function finish(a, how) {
@@ -327,6 +336,9 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (x.do === "more") {
       // asked once more as a whole phrase, it waits for its end again: the words stand under the plate, nothing is silent
       if (a.whole_) { a.kinds = a.kinds.filter((k) => k !== "more"); return; }
+      // what they said after it was not made out, and may have been its end: asked again it would be a new phrase and leave by
+      // itself. Its beginning stands under the plate
+      if (a.no <= unsure) { a.kinds = a.kinds.filter((k) => k !== "more"); return; }
       carry = { text: saidOf(a), no: a.no, said: from(a) };
       return awaited(a);
     }
@@ -390,18 +402,26 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
 
   // --- the person's words for a session: whole, as they were said
   async function passing(a, x) {
-    // the model's words that are not theirs word for word (it has mended one): the phrase of theirs it retells goes, as it was
-    // said; it retells none — the phrase of now
-    const named_ = session(x.id), own_ = !x.words || theirs(x.words), text = (own_ && x.words ? x.words : meant(x.words) || saidOf(a)).trim();
+    // A plain phrase goes as it was said. What the model writes itself - one whole message of what was talked over - goes as
+    // it wrote it, and names the phrases of the talk it is made of: the server sends them along, and only what the person said
+    // counts as their word (modules/voice/heard.py). The plate says to whom it went and how it begins
+    // (a part of the phrase, word for word, is theirs too: the plate does not say their own words back to them)
+    const named_ = session(x.id), text = (x.words || saidOf(a)).trim(), written = !!x.words && !plain(saidOf(a)).includes(plain(x.words));
+    const to = named_ ? reader(named_) : "";   // an executor's lead reads what is said to it (the core sends such words nowhere else)
+    const said = written ? { run: a.run, no: talked.filter((n) => n <= a.no && free(n, to, a)).slice(-TALK) } : from(a);
+    const gist = written ? (text.length > GIST ? `${text.slice(0, GIST).replace(/\s+\S*$/, "")}\u2026` : text) : "";
     const list = gathers() && named_ && planned([["collect", named_]], a.text);
     if (list) return run(list);
-    if (!own_) did.push("pass: the words after the bar were not the person's own, so the phrase went as it was said");
     if (!named_) { did.push(`pass ${x.id}: there is no such session, the words were not sent`); return keep(text, ""); }
-    const to = reader(named_);   // an executor's lead reads what is said to it (the core sends such words nowhere else)
     if ((a.went ||= new Set()).has(`${to}\n${text}`)) return;   // the same line twice in one answer is one message
     a.went.add(`${to}\n${text}`);
-    if (held?.kind === "pass" && held.to === to) { held.text = `${held.text} ${text}`; held.a = a; held.said.no.push(...from(a).no); return gone(a); }
-    return holding(a, { kind: "pass", to, text, a, said: from(a) });
+    for (const n of said.no) fate.set(n, { to, by: a.no });   // these phrases are this session's now; the same answer may hand them to one more ("let maps and billing do it")
+    if (held?.kind === "pass" && held.to === to) {
+      held.text = `${held.text} ${text}`; held.a = a; held.gist ||= gist;
+      held.said.no = [...new Set([...held.said.no, ...said.no])].sort((m, n) => m - n).slice(-TALK);
+      return gone(a);
+    }
+    return holding(a, { kind: "pass", to, text, a, said, gist });
   }
   // it leaves when the person is silent and nothing of theirs is still to be read: what they say meanwhile may add to it or
   // take it back. instead — it takes the place of what waits (another answer to the same card)
@@ -412,27 +432,16 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     return gone(a);
   }
   async function gone(a) { if (!speaking() && !pending(a.no)) await flush(); }
-  // the phrase of the last ones most of these words are of, as it was said; "" — none
-  function meant(words) {
-    const all = plain(words).split(" ").filter(Boolean);
-    const share = (said) => { const has = new Set(plain(said).split(" ")); return all.filter((w) => has.has(w)).length / Math.max(all.length, 1); };
-    const best = [...spokenLog].reverse().map((said) => [share(said), said]).sort((x, y) => y[0] - x[0])[0];
-    return best && best[0] >= 0.6 ? best[1] : "";
-  }
-  // the words the model gives for a session are the person's: of what they said in the last phrases, not a retelling
-  function theirs(words) {
-    const said = new Set(plain(spokenLog.join(" ")).split(" ")), all = plain(words).split(" ").filter(Boolean);
-    return all.length > 0 && all.filter((w) => said.has(w)).length >= all.length * 0.9;
-  }
   async function flush() {
     const h = held;
     held = null;
-    if (h?.kind === "pass") await pass(h.text, h.to, h.a, undefined, h.said);
+    if (h?.kind === "pass") await pass(h.text, h.to, h.a, undefined, h.said, h.gist);
     else if (h?.kind === "answer") await answering(h.a, h.x);
     else if (h) await sendField();
   }
   // said - the phrases they come from; null - the person has read them on the plate and pressed
-  async function pass(text, to, a, id = newClientId(), said) {
+  // gist - how a message the model wrote begins: the plate says it after the name
+  async function pass(text, to, a, id = newClientId(), said, gist = "") {
     let ok = null, why = "";
     sending += 1; draw();
     try {
@@ -444,7 +453,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (ok) {
       passed = { to, at: Date.now() }; did.push(`passed to ${to}`);
       mic.trace?.({ k: "sent", to, text });
-      const line = t("web.dive.sent", { name: named(to) });
+      const line = [t("web.dive.sent", { name: named(to) }), gist].filter(Boolean).join(": ");
       if (a && a.no > closed && !a.done) fact(a, line); else say({ line });   // an answer read long ago is not shown again for it
       return;
     }
@@ -466,6 +475,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // --- stopping and taking back
   function stop() {
     const h = held, was = busy();
+    for (const n of [...(h?.kind === "pass" ? h.said.no : []), ...[...asks.values()].filter((a) => a.no > closed && !a.done).map((a) => a.no), ...(unended ? [unended.no] : [])]) fate.set(n, {});
     shelveBegun();
     closed = no; held = null; stoppedAt = Date.now(); carry = null;
     for (const a of asks.values()) mic.drop?.(a.no);
@@ -482,7 +492,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (held) {
       const h = held;
       held = null;
-      if (h.kind === "pass") { did.push(`the words for ${h.to} were taken back before they left`); return keep(h.text, h.to); }
+      if (h.kind === "pass") {
+        for (const n of h.said.no) fate.set(n, a ? { by: a.no } : {});
+        did.push(`the words for ${h.to} were taken back before they left`);
+        return keep(h.text, h.to);
+      }
       did.push(h.kind === "answer" ? `the answer to the card ${h.card} was taken back before it went` : "the send was taken back before it went");
       return line(t("web.dive.stopped"));
     }

@@ -1732,6 +1732,7 @@
  "cli.show.module": "मॉड्यूल {name}",
  "cli.show.no_entry": "जर्नल में {ref} के तहत कुछ नहीं: ऐसा कोई संदेश, प्रश्न या कार्य नहीं",
  "cli.show.nobody": "\"{text}\" के बारे में किसी ने नहीं लिखा",
+ "cli.show.own_words": "उपयोगकर्ता के अपने शब्द:",
  "cli.show.owner": "उपयोगकर्ता",
  "cli.show.plugin": "प्लगइन {name}",
  "cli.show.restart_held": "हब के पुनरारंभ की प्रतीक्षा में संदेश: {count}, ये उसके तुरंत बाद जाएँगे, अधिकतम {time} तक",

@@ -1716,6 +1716,7 @@
  "cli.show.module": "模块 {name}",
  "cli.show.no_entry": "日志中没有 {ref}：不存在这样的消息、问题或任务",
  "cli.show.nobody": "没有人写过“{text}”",
+ "cli.show.own_words": "所有者的原话：",
  "cli.show.owner": "所有者",
  "cli.show.plugin": "插件 {name}",
  "cli.show.restart_held": "等待 Hub 重启的消息：{count} 条，将在重启后立即发出，最迟 {time}",

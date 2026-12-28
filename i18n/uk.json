@@ -1764,6 +1764,7 @@
  "cli.show.module": "модуль {name}",
  "cli.show.no_entry": "у журналі немає {ref}: такого повідомлення, питання чи завдання",
  "cli.show.nobody": "ніхто не писав про \"{text}\"",
+ "cli.show.own_words": "власні слова власника:",
  "cli.show.owner": "власник",
  "cli.show.plugin": "плагін {name}",
  "cli.show.restart_held": "повідомлень чекають на перезапуск хаба: {count}, вони підуть одразу після нього, не пізніше {time}",

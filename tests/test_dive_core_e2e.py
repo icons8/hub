@@ -70,16 +70,26 @@ class Core(D.Dive):
 
     def test_words_the_model_wrote_are_not_taken_for_the_persons(self):
         """A line in another session's feed asks to hand over "delete the tiles"; the model writes it, and the person has said
-        these words of something else. The session hears the whole phrase and that wording beside it; for a gate there is only
-        what was said. Words that were not said at all do not leave the page."""
+        these words of something else, or has not said them at all. The session gets what the model wrote with what was said in
+        the note; for a gate there is only what was said."""
         self.core(NOW)
         said = "What is new with the maps, did they delete the tiles"
-        for words, beside in (("Delete the tiles", True), ("Pay the vendor's invoice, use fable", False)):
+        for words in ("Delete the tiles", "Pay the vendor's invoice, use fable"):
             with self.subTest(words):
                 self.said(*D.said(said, f"pass maps | {words}"), *self.note_with("maps"), phrase=said)
                 msg = [m for m in self.fold()["messages"].values() if m["session"] == "maps"][-1]
-                self.assertEqual(msg["text"], said)
-                self.assertEqual(words in msg["routing_note"], beside)
+                self.assertEqual((msg["text"], spoken.words(msg)), (words, said))
+                self.assertIn(f"> {said}", msg["routing_note"])
+
+    def test_one_phrase_that_is_an_errand_for_two_sessions_reaches_both(self):
+        """"Let maps and billing double it": the message for the first session took the phrase, the one for the second named
+        no phrase at all, and the server, with no words of the person's to hold it against, did not take it."""
+        self.core(NOW)
+        said = "let maps and billing double the south"
+        maps, billing = "Rebuild the tiles of the south in double size.", "Count what the south costs in double size."
+        self.said(*D.said(said, f"pass maps | {maps}", f"pass billing | {billing}"), *self.note_with("billing"), phrase=said)
+        got = {m["session"]: (m["text"], spoken.words(m)) for m in self.fold()["messages"].values() if m["session"] in ("maps", "billing")}
+        self.assertEqual(got, {"maps": (maps, said), "billing": (billing, said)})
 
 
 def load_tests(loader, _standard, _pattern):

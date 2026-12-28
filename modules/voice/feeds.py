@@ -143,7 +143,8 @@ class Feeds:
             return [f"{self._clock(it.get('ts'), now)} it: ", _raw(it["text"], SAID)]
         his = who.get("kind") == "owner"
         name = "the person" if his else "the hub's core" if who.get("kind") == "core" else who.get("name") or who.get("session") or "somebody"
-        return [f"{self._clock(it.get('ts'), now)} {name}: ", _raw(it["text"], HIS if his else NOTE)]
+        no = f" ({it['id']})" if isinstance(it.get("id"), str) and it["id"][:1] == "m" and it["id"][1:].isdigit() else ""   # the message by its number
+        return [f"{self._clock(it.get('ts'), now)} {name}{no}: ", _raw(it["text"], HIS if his else NOTE)]
 
     @staticmethod
     def _seq(line):

@@ -1733,6 +1733,7 @@
  "cli.show.module": "módulo {name}",
  "cli.show.no_entry": "nada no diário sob {ref}: não há mensagem, pergunta ou tarefa assim",
  "cli.show.nobody": "ninguém escreveu sobre \"{text}\"",
+ "cli.show.own_words": "palavras do próprio titular:",
  "cli.show.owner": "titular",
  "cli.show.plugin": "plugin {name}",
  "cli.show.restart_held": "mensagens aguardando o reinício do hub: {count}; vão logo depois dele, até {time} no máximo",

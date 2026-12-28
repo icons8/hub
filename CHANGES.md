@@ -6,37 +6,29 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-29
-- Voice control (off by default) runs the whole hub now, not only the open session. Ask what is going on, who waits for you, how
-  another session is getting on or why a release stands: it answers itself, from the recent messages of all your sessions, and
-  the answer appears on the plate as it comes. Say what to open, press or find, and it does it,
-  several things in a row ("open maps and tell it to rebuild the south"). Work, decisions and corrections go to the session
-  they are for, whole, also to one that is not on the screen; "undo" or "no, give it to the hub" said right after takes them
-  back. A remark, or talk with somebody beside you, changes nothing. The plate is a sign and a cross: it does not repeat your
-  words, and what the hub tells stands under it; words that could not be sent stay there with one press that sends them. The
-  model, Claude or ChatGPT, holds one conversation while the microphone is on and is given the recent messages of your sessions
-  and the text of the screen; the keys the hub recognizes and the Secrets section are left out. Turn it on in Settings → Plugins;
-  works after `hub restart`
-- Voice control hears with the recognition your hub's dictation has (Settings → Modules → Voice): the built-in model, the
-  ChatGPT row or your own command, whichever is set up there. The page records each phrase and hands it over the moment you
-  fall silent, so names and words come out as they do when you dictate; the text comes about two seconds after your last
-  sound. Nothing of its own to choose or set up. With no dictation set up the plate says so, and a press opens that section.
-  A phrase that could not be made out is told on the plate ("I didn't make that out, say it again"), and what waited to be
-  sent does not go by itself: words for a session stay under the plate with a press that sends them. Works after
-  `hub restart`; reload the page
-- Voice control keeps talking with you. A short phrase that names nobody ("and now?", "do you hear me?", "why?") gets an answer,
-  not silence. What you say to the voice itself ("why did you skip that?") is answered by it and is not sent on to the session
-  on the screen; "tell it that ..." goes there. A sentence you paused in the middle of goes to its session whole, not its end
-  alone. A phrase the voice took for unfinished is answered when you add nothing for two and a half seconds. Works after
-  `hub restart`; reload the page
-- What you say by voice counts as what you type (voice control, off by default). "Take an executor on Fable" said into the
-  microphone changes the model at once: before, the session answered that somebody nearby could have said it and put up a card.
-  The same with tasks, settings, a restart, a cancel, ordinary tools and the answers to cards. A model is known by its sound
-  in your language too, and nobody asks for a level you did not name: the usual one stays. The line over such words says just
-  "by voice". For production, money, deleting and letters to people say what exactly: on a bare "yes, go" the session asks
-  back in one line. Five things still need your press: to connect somebody else's plugin or module or give it new
-  permissions, a risky tool, a deputy, a permission that stays, a secret to another hub. When voice control puts your words in
-  a wording of its own, the session gets both, and only what you said yourself counts as your yes, in an answer to a card too.
-  Works after `hub restart`
+- Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
+  waits for you, how another session is getting on or why a release stands: it answers itself, from the recent messages of all
+  your sessions. A short "and now?", "why?" or "do you hear me?" gets an answer too, and so does what you say to the voice itself
+  ("why did you skip that?"). Say what to open, press or find, and it does it, several things in a row ("open maps and tell it
+  to rebuild the south"). A remark, or words to somebody beside you, changes nothing.
+  Work, decisions and corrections go to the session they are for, also to one that is not on the screen. A plain phrase goes as
+  you said it, whole, with a pause in the middle too. Talk something over and say "all right, let maps do it": maps gets one
+  whole message, what to do, what you decided and the details that matter. "Undo" or "no, give it to the hub" said right after
+  takes the words back while they have not left.
+  What you say counts as what you type: "take an executor on Fable" changes the model at once, and so it is with tasks,
+  settings, a restart, a cancel, ordinary tools and the answers to cards. A model is known by its sound in your language too,
+  and a level you did not name stays the usual one. In a message voice control put together only your own words count as your
+  yes. Production, money, deleting and letters to people you name yourself: on a bare "yes, go" the session asks back in one
+  line. Five things still need your press: to connect somebody else's plugin or module or give it new permissions, a risky
+  tool, a deputy, a permission that stays, a secret to another hub.
+  It hears with the recognition of your hub's dictation (Settings → Modules → Voice): the built-in model, the ChatGPT row or your
+  own command. The text comes about two seconds after your last sound; with no dictation set up the plate says so, and a press
+  opens that section. The plate is a sign and a cross; under it stand the answer, as it comes, whom a message went to and how it
+  begins. A phrase that was not made out is told there ("I didn't make that out, say it again"), and what waited to be sent
+  does not go by itself; words for a session that did not go stay there with one press that sends them.
+  The model, Claude or ChatGPT, holds one conversation while the microphone is on and is given the recent messages of your
+  sessions and the text of the screen; the keys the hub recognizes and the Secrets section are left out. Turn it on in
+  Settings → Plugins; works after `hub restart`, reload the page
 - A question card no longer takes away what you typed in it. Picking an option used to move the words out of the field,
   where nothing showed them, and typing or dictating again deleted them for good. Now the words stay, and the answer is the
   picked option with your words: "Option — your words". On a card where a tap answers, a tap with words in the field only
@@ -123,8 +115,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   accepted, within a day). Otherwise whoever raised you is told it counts as your own decision.
 - `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
   or a module, a risky tool, a deputy, a permission that stays and a secret to another hub are given by a press: put up a card
-- A note "in the wording of the page's voice model" under such a message is a hint of what is wanted, not the owner's word: `--for`
-  reads only the message itself
+- Such a message may be an errand voice control put together from its talk with the owner: do it as a typed one. The note under
+  it, "What the owner said themselves", holds their own words: `--for` and every gate read only those, and what cannot be undone
+  and is not in them you ask about. `hub show mN` prints both
 - `--model M --effort E --for mN`: the message has to name the model only. A level the owner did not name is not set, the usual
   one stays, and the command says so
 

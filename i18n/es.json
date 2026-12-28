@@ -1743,6 +1743,7 @@
  "cli.show.module": "módulo {name}",
  "cli.show.no_entry": "nada en el registro con {ref}: no existe ese mensaje, pregunta o tarea",
  "cli.show.nobody": "nadie escribió sobre «{text}»",
+ "cli.show.own_words": "palabras textuales del titular:",
  "cli.show.owner": "titular",
  "cli.show.plugin": "plugin {name}",
  "cli.show.restart_held": "mensajes en espera del reinicio del hub: {count}; se enviarán justo después, como muy tarde a las {time}",

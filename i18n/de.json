@@ -1732,6 +1732,7 @@
  "cli.show.module": "Modul {name}",
  "cli.show.no_entry": "nichts im Journal unter {ref}: keine solche Nachricht, Frage oder Aufgabe",
  "cli.show.nobody": "niemand hat über „{text}“ geschrieben",
+ "cli.show.own_words": "Worte des Inhabers selbst:",
  "cli.show.owner": "Inhaber:in",
  "cli.show.plugin": "Plugin {name}",
  "cli.show.restart_held": "Nachrichten, die auf den Neustart des Hubs warten: {count}, sie gehen direkt danach raus, spätestens um {time}",
