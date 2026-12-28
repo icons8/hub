@@ -34,12 +34,12 @@ export function attachReply(dive) {
   // (modules/voice/heard.py); an option is the card's own text
   function step(card, answers, said = null) {
     const text = Object.values(answers).join("; ");
-    const at = dive.beginnings(), body = { session: card.name, request_id: card.rid, answers, spoken: "voice", client_id: newClientId(), ...(said ? { said } : {}) };
+    const at = dive.spoke(), body = { session: card.name, request_id: card.rid, answers, spoken: "voice", client_id: newClientId(), ...(said ? { said } : {}) };
     let result = false;
     return { id: "reply", name: card.name, text: text.length > SHOWN ? `${text.slice(0, SHOWN)}\u2026` : text, send: true,
       target: () => document.querySelector(`[data-key="${CSS.escape(`card:${card.name}:req:${card.rid}`)}"]`) || document.querySelector("#main form.composer"),
       hold() { return countdown(dive, this); },
-      guard() { return open(card) && !this.deaf && dive.beginnings() === at; },
+      guard() { return open(card) && !this.deaf && dive.spoke() === at; },   // words said since take it away; a sound alone does not
       async run() {
         this.asking = true; result = null; dive.redraw();
         result = verdict(await post("/api/answer", body)) ?? await fate(body);
@@ -57,10 +57,13 @@ export function attachReply(dive) {
   return {
     // got — the model's line { card, parts: [{ picks: [numbers] } | { own: true }] }, a part a question; text — the phrase as
     // it was said, said — the numbers of its phrases: an answer in words is theirs, never the model's
+    // known — the cards that were there when the phrase was said
     // → { name, step } — it goes; { name, why } — the card is there, but the answer is the person's own press: why, for the model
-    reply(got, text, said) {
+    reply(got, text, said, known) {
       const card = find(got.card);
       if (!card) return null;
+      // another card has taken its place since the phrase was said: "the first" was about the one before
+      if (known && !known.has(card.rid)) return { name: card.name, why: "the card has changed since they spoke: read them the new one" };
       if (!(S.snap?.features || []).includes("message.voice")) return { name: card.name, why: "this hub does not take an answer by voice yet" };
       if (got.parts.length !== card.asks.length) return { name: card.name, why: `the card has ${card.asks.length} questions: an answer to each is needed, in their order` };
       const given = card.asks.map((q, i) => one(q, got.parts[i], text));

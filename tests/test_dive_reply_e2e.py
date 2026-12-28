@@ -46,11 +46,38 @@ class Reply(D.Dive):
         got = self.says("for billing take the site", "answer billing 2", {"until": "given.length", "ms": 8000}, {"eval": "[given, location.hash]"}, name="maps")
         self.assertEqual(got, [[[["billing", ["Site"], "voice"]], "#/s/billing"]])
 
-    def test_a_sound_or_a_press_before_it_goes_gives_nothing(self):
-        for stop in (js("D.hear.speech(true)"), js("D.stop()"), {"mclick": ".dive-sign"}):
+    def test_a_word_or_a_press_before_it_goes_gives_nothing_and_the_plate_says_what_goes(self):
+        for stop in (js("(D.hear.speech(true), D.hear.live('no'))"), js("D.stop()"), {"mclick": ".dive-sign"}):
             with self.subTest(str(stop)):
-                got = self.says("the second one", "answer billing 2", {"sleep": 500}, stop, {"sleep": 2300}, {"eval": "[given.length]"})
-                self.assertEqual(got[-1], [0])
+                got = self.says("the second one", "answer billing 2", {"sleep": 500}, {"eval": f"[{NOTE}]"}, stop, {"sleep": 2300}, {"eval": "[given.length]"})
+                self.assertEqual(got, [["Answering billing: \u201cSite\u201d|"], [0]])
+
+    def test_a_sound_with_no_words_in_it_only_holds_the_answer(self):
+        # a cough took it away for good, and it did not go on by itself
+        got = self.says("the second one", "answer billing 2", {"sleep": 500}, js("D.hear.speech(true)"), {"sleep": 1800}, {"eval": "[given.length]"},
+                        js("D.hear.speech(false)"), {"until": "given.length", "ms": 9000}, {"eval": "[given]"})
+        self.assertEqual(got, [[0], [[["billing", ["Site"], "voice"]]]])
+
+    def test_what_they_say_next_corrects_the_answer_before_it_goes(self):
+        # "the first... no, the second": the first one went, because the answer did not wait for the end of their speech
+        for how, before, text in (("they speak when the line comes", js("D.hear.speech(true)"), "(D.hear.live('no the second'), D.hear.speech(false), D.hear.final('no, the second'))"),
+                                  ("the text has not come yet", js("(D.hear.speech(true), D.hear.live('no the second'), D.hear.speech(false))"), "D.hear.final('no, the second')")):
+            with self.subTest(how):
+                got = self.page(*self.begin(), js("phrase('the first')"), before, js("line('answer billing 1', '', 1)"), {"sleep": 600}, {"eval": "[given.length]"},
+                                js(text), {"until": "asked.length === 2", "ms": 3000}, js("line('answer billing 2')"), {"until": "given.length", "ms": 9000}, {"sleep": 2000}, {"eval": "[given]"})
+                self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[0], [[["billing", ["Site"], "voice"]]]])
+
+    def test_a_card_that_took_the_place_of_the_one_they_spoke_of_gets_no_answer(self):
+        # the card has no number yet and is named by its session: "the first" said to the one before went into the new one
+        other = "self"
+        got = self.page(*self.begin(), js("phrase('the first')"), {"sleep": 200})
+        self.ev("permission.answered", "billing", request_id="r-billing", answers={"How shall the letter go?": "Mail"}, channel="web", owner=True)
+        self.ev("permission.requested", "billing", request_id="r-billing-2", tool="AskUserQuestion",
+                input={"questions": [{"question": "Delete the old letters?", "header": "Card", "options": [{"label": "Delete", "description": ""}, {"label": "Keep", "description": ""}]}]})
+        got = self.page({"until": "D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending?.[0]?.request_id === 'r-billing-2'", "ms": 6000}, D.js("0"), VOICE,
+                        js("line('answer billing 1')"), {"sleep": 2500}, *said("and", "ok"), {"eval": "[given.length, sees.did]"})
+        self.assertEqual(got[-1]["eval"], [0, ["the card of billing is open, the person presses the answer: the card has changed since they spoke: read them the new one"]])
+        del other
 
     def test_several_options_where_the_card_takes_them_and_none_that_it_has_not(self):
         self.card("maps", "Which parts?", ("North", "South", "East"), multiSelect=True)

@@ -301,7 +301,7 @@ class Traced(unittest.TestCase):
         self.path = os.path.join(self.dir, "logs", trace.NAME)
 
     def test_it_is_off_until_the_owner_turns_it_on(self):
-        self.assertEqual([trace.wanted(c) for c in ({}, {"voice_control": {"head": "sonnet"}}, {"voice_control": {"trace": "yes"}}, {"voice_control": {"trace": True}})],
+        self.assertEqual([trace.wanted(c) for c in ({}, {"voice_control": {}}, {"voice_control": {"trace": "yes"}}, {"voice_control": {"trace": True}})],
                          [False, False, False, True])
 
     def test_a_phrase_and_its_answer_are_kept_masked_for_the_owner_alone_and_a_week(self):
@@ -428,10 +428,12 @@ class Request(unittest.TestCase):
         got = decide.lines([["see ", ["https://user:secret@example.com/path?token=abc and card q1234 of m123456", 200]]], 500)
         self.assertEqual(got, "see example.com and card q1234 of")
 
-    def test_who_decides_is_the_choice_or_the_hubs_engine(self):
-        self.assertEqual(decide.chosen({"voice_control": {"head": "luna"}}), "luna")
-        self.assertEqual(decide.chosen({"voice_control": {"head": "gpt"}}), decide.AUTO)
-        self.assertEqual(json.loads(json.dumps(decide.HEADS)), ["sonnet", "opus", "luna"])
+    def test_the_model_is_of_the_hubs_engine_and_nothing_chooses_another(self):
+        # a hidden key chose it: the voice has one switch, and the model is the best of the probes on the hub's engine
+        with mock.patch("core.codexmodel.on_codex", return_value=False):
+            self.assertEqual([decide.head({}), decide.head({"voice_control": {"head": "luna"}})], ["sonnet", "sonnet"])
+        with mock.patch("core.codexmodel.on_codex", return_value=True):
+            self.assertEqual(decide.head({"voice_control": {"head": "opus"}}), "luna")
 
 
 if __name__ == "__main__":

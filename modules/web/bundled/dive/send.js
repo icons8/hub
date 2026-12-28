@@ -55,12 +55,12 @@ export function attachSend(dive) {
 
   function step(d) {
     // the same words again go under the same number: whatever became of the first request, the core keeps one message
-    const id = again(d) ? sent.id : newClientId(), at = dive.beginnings();
+    const id = again(d) ? sent.id : newClientId(), at = dive.spoke();
     let result = false;
     return { id: "send", name: d.name, send: true, target: () => document.querySelector("#main form.composer .send"),
       // the plate shows the stop sign meanwhile; the light and the pointer already stand on the button
       hold() { return countdown(dive, this); },
-      guard() { return !this.deaf && dive.beginnings() === at && mine(d); },
+      guard() { return !this.deaf && dive.spoke() === at && mine(d); },
       async run() {
         this.asking = true; dive.redraw();
         sent = { ...d, id }; result = null;

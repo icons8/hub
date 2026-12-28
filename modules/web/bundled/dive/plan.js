@@ -6,7 +6,8 @@
 //   check   asks the page whether it is done; null — cannot tell yet
 //   guard   asked right before run: is the page still what the plan was made for
 //   undo    takes it back; "kept" — the person has changed it since, it stays theirs. No undo — it cannot come back
-//   send    leaves the page for good: any speech takes the right to do it away, "go on" never does it
+//   send    leaves the page for good: words said by the person take the right to do it away (a sound alone only holds it),
+//           "go on" never does it
 //
 // A stop closes every plan asked for before it, in the same call: whatever answers later belongs to a closed number.
 
@@ -38,7 +39,7 @@ export function createRunner({ approach = async () => {}, changed = () => {} } =
     set("stopped", reason);
   }
 
-  // the frozen time is over, or the plan is closed; a send that heard speech has lost its right
+  // the frozen time is over, or the plan is closed; a send that heard words has lost its right
   async function thawed(p, step) {
     while (live(p) && mode === "frozen") await new Promise((ok) => { release = ok; });
     if (!live(p)) return false;
@@ -50,8 +51,9 @@ export function createRunner({ approach = async () => {}, changed = () => {} } =
     const step = p.steps[i];
     p.at = i;
     changed(state());
-    await approach(step);
-    if (!await thawed(p, step)) return false;
+    // a sound while a send can still be stopped only holds it (a cough, a door): no words came of it — its time to be
+    // stopped begins anew
+    do { p.paused = false; await approach(step); if (!await thawed(p, step)) return false; } while (step.send && p.paused);
     if (step.guard && !step.guard()) { halt(p, "changed"); return false; }
     p.began = true;
     try { await step.run(); } catch { p.threw = true; }
@@ -101,12 +103,20 @@ export function createRunner({ approach = async () => {}, changed = () => {} } =
       halt(plan, "asked");
       return true;
     },
+    // a sound: what is being done waits for its end
     freeze() {
       if (mode !== "acting") return;
+      plan.paused = true;
+      set("frozen");
+    },
+    // the person has said words: a send that has not begun is not theirs to make any more. true — one was taken away
+    words() {
+      if (mode !== "acting" && mode !== "frozen") return false;
       plan.heard = true;
       const step = plan.steps[plan.at];
-      if (step.send && !plan.began) return halt(plan, "send");   // cancelled at the first sound, not when it is understood
-      set("frozen");
+      if (!step.send || plan.began) return false;
+      halt(plan, "send");
+      return true;
     },
     thaw() {
       if (mode !== "frozen") return;

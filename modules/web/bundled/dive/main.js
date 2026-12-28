@@ -42,12 +42,15 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function createDive(hub, { ears = createEars, parts = [attachSend, attachReply], changed = () => {}, swap } = {}) {   // swap — ms a press on a new answer does nothing (cloud.js); a test presses at once
   const t = hub.t, own = createPhrases(t);
-  let on = false, talking = false, worded = false, owed = false, round = 0, starts = 0, quiet = 0;   // owed — the text of the words said last has not come yet
+  let on = false, talking = false, worded = false, owed = false, round = 0, starts = 0, spoke = 0, quiet = 0;   // spoke — speeches that had words in them   // owed — the text of the words said last has not come yet
   let no = 0, closed = 0;      // phrases; those up to the last stop are closed: whatever is answered about them is not done
   const asks = new Map();      // phrase number → { no, text, acc — the answer so far, acts, at — lines done, facts, kinds, done }
   let chain = Promise.resolve();   // the lines of the answers, done one after another
   let note = null, shownNo = 0;    // what stands under the plate; the phrase it answers
-  let held = null;             // words for a session that wait while the person goes on speaking: { to, text, a, said }
+  // what is about to leave the page waits while the person goes on speaking: their next words may add to it or take it back.
+  // { kind: "pass", to, text, a, said } — words for a session; { kind: "answer", card, a, x } — an answer to a card;
+  // { kind: "send", a } — what stands in the field
+  let held = null;
   let carry = null;            // a phrase that broke off, as the model read it: { text, no, said }
   let did = [];                // what became of the model's lines: told to it with the next phrase
   let passed = null;           // the words that went last: { to, at }
@@ -82,7 +85,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // --- the plate: the sign, and what the hub tells under it
   function draw() {
     if (!on) return;
-    const st = runner.state(), acting = runner.busy() || sending > 0, thinking = pending(), voice = talking && worded, told_ = note || leftover();
+    const st = runner.state(), acting = runner.busy() || sending > 0, thinking = pending(), voice = talking && worded;
+    // while a send or an answer can still be stopped, the plate says what goes and to whom
+    const going_ = runner.busy() && st.step?.send ? { line: t(`web.dive.${st.step.id}_doing`, { name: named(st.step.name), text: st.step.text || "" }), more: "", stay: true } : null;
+    const told_ = going_ || note || leftover();
     // the sign: it acts; it hears them (also while an earlier phrase is still with the model); it thinks; it listens
     const view = { mode: acting ? (st.step?.send ? "sending" : "acting") : thinking ? "thinking" : told_ ? "answer" : "listening",
       sign: acting ? "stop" : voice ? "wave" : thinking ? "dots" : "wave", act: acting, voice, note: told_ };
@@ -183,13 +189,14 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   function live(text) {
     tail += text;
-    if (plain(tail) && !worded) { worded = true; draw(); }
+    if (plain(tail) && !worded) { worded = true; spoke += 1; runner.words(); draw(); }   // words: a send still to be made is theirs no more
     if (own.stops(tail) && busy()) return stop();   // at once: the finished text comes a second later
     hurry();
   }
   function final(text) {
-    clearTimeout(silent); clearTimeout(soon); tail = ""; worded = false; owed = talking;   // said while the next words are being said already: theirs is still to come
     text = String(text || "").trim();
+    if (plain(text) && !worded) { spoke += 1; runner.words(); }   // words with no live ones before them
+    clearTimeout(silent); clearTimeout(soon); tail = ""; worded = false; owed = talking;   // said while the next words are being said already: theirs is still to come
     const e = early;
     early = null;
     if (e && plain(text) && same(e.text, text)) return confirm(e, text);
@@ -219,7 +226,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // ahead — by the live words: the answer is kept until the finished text says the same (confirm)
   function ask(text, ahead = false) {
     const a = { no: ++no, text, run: mic.run?.() || "", acc: "", whole: false, why: "", ahead, early: 0, told: did.splice(0), acts: [], at: 0, facts: [], kinds: [], done: false,
-      from: Date.now(), voice: quiet, wait: quiet ? Math.max(0, Date.now() - quiet) : 0, first: 0 };
+      from: Date.now(), voice: quiet, wait: quiet ? Math.max(0, Date.now() - quiet) : 0, first: 0,
+      cards: new Set((S.snap?.sessions || []).flatMap((s) => (s.pending || []).map((r) => r.request_id))) };   // the cards that were there when it was said
     asks.set(a.no, a);
     if (!ahead) { spokenLog.push(text); spokenLog.splice(0, spokenLog.length - 8); runner.thaw(); }
     draw();
@@ -297,10 +305,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     // a list of remarks is being said: the model tells which phrase is the next of them, and whom the list is handed to
     if (x.do === "note") { const steps = planned([["note", "", a.text]], a.text); if (steps) await run(steps); else did.push("note: no remarks are being gathered"); return; }
     if (x.do === "undo") return undo(a);
-    if (!speaking()) await flush();   // words on their way to a session leave before anything else is done; not while the person may still take them back
+    if (x.do === "send") return holding(a, { kind: "send", a });
+    // another answer to the same card takes the place of the one that waits: "the first... no, the second"
+    if (x.do === "answer") return holding(a, { kind: "answer", card: x.card, a, x }, held?.kind === "answer" && held.card === x.card);
+    if (!speaking()) await flush();   // what waits to leave goes before anything else is done; not while the person may still take it back
     if (x.do === "off") return turn(false);
-    if (x.do === "send") return sendField();
-    if (x.do === "answer") return answering(a, x);
     const got = x.do === "open" ? opening(x.id) : x.do === "back" ? back() : x.do === "press" ? pressing(x.title, x.want)
       : x.do === "find" ? { steps: [acts.find(x.words)] } : { steps: [acts.scroll(x.to)] };
     const what = [x.do, x.id || x.title || x.words || x.to || ""].join(" ").trim();
@@ -313,7 +322,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   // an answer to a question card: given as the person's word where the hub takes it so, else the card is opened for their press
   async function answering(a, x) {
-    const can = attached.map((p) => p.reply?.(x, saidOf(a), from(a))).find(Boolean), at = can?.name === onScreen() ? null : opening(x.card);
+    const can = attached.map((p) => p.reply?.(x, saidOf(a), from(a), a.cards)).find(Boolean), at = can?.name === onScreen() ? null : opening(x.card);
     if (!can) { did.push(`answer ${x.card}: there is no such card`); return; }
     for (const s of at?.steps || []) s.swift = true;
     const steps = [...(at?.steps || []), ...(can.step ? [can.step] : [])];
@@ -350,10 +359,17 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const to = reader(named_);   // an executor's lead reads what is said to it (the core sends such words nowhere else)
     if ((a.went ||= new Set()).has(`${to}\n${text}`)) return;   // the same line twice in one answer is one message
     a.went.add(`${to}\n${text}`);
-    if (held && held.to === to) { held.text = `${held.text} ${text}`; held.a = a; held.said.no.push(...from(a).no); } else { await flush(); held = { to, text, a, said: from(a) }; }
-    // the person goes on speaking: what they say next may add to these words or take them back
-    if (!speaking() && !pending(a.no)) await flush();
+    if (held?.kind === "pass" && held.to === to) { held.text = `${held.text} ${text}`; held.a = a; held.said.no.push(...from(a).no); return gone(a); }
+    return holding(a, { kind: "pass", to, text, a, said: from(a) });
   }
+  // it leaves when the person is silent and nothing of theirs is still to be read: what they say meanwhile may add to it or
+  // take it back. instead — it takes the place of what waits (another answer to the same card)
+  async function holding(a, what, instead = false) {
+    if (!instead) await flush();
+    held = what;
+    return gone(a);
+  }
+  async function gone(a) { if (!speaking() && !pending(a.no)) await flush(); }
   // the phrase of the last ones most of these words are of, as it was said; "" — none
   function meant(words) {
     const all = plain(words).split(" ").filter(Boolean);
@@ -369,7 +385,9 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   async function flush() {
     const h = held;
     held = null;
-    if (h) await pass(h.text, h.to, h.a, undefined, h.said);
+    if (h?.kind === "pass") await pass(h.text, h.to, h.a, undefined, h.said);
+    else if (h?.kind === "answer") await answering(h.a, h.x);
+    else if (h) await sendField();
   }
   // said - the phrases they come from; null - the person has read them on the plate and pressed
   async function pass(text, to, a, id = newClientId(), said) {
@@ -410,13 +428,19 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     for (const ok of [...waits.values()]) ok({ mode: "stopped", why: "asked", results: [] });
     waits.clear();
     if (was) did.push("the person said stop: what was not done yet is dropped");
-    if (h) keep(h.text, h.to);
+    if (h?.kind === "pass") keep(h.text, h.to);
     if (sending) return say({ line: t("web.dive.too_late") });
     if (was) say({ line: t("web.dive.stopped") }); else draw();
   }
   function undo(a = null) {
     const line = (text) => (a && a.no > closed ? fact(a, text) : say({ line: text }));
-    if (held) { const h = held; held = null; did.push(`the words for ${h.to} were taken back before they left`); return keep(h.text, h.to); }
+    if (held) {
+      const h = held;
+      held = null;
+      if (h.kind === "pass") { did.push(`the words for ${h.to} were taken back before they left`); return keep(h.text, h.to); }
+      did.push(h.kind === "answer" ? `the answer to the card ${h.card} was taken back before it went` : "the send was taken back before it went");
+      return line(t("web.dive.stopped"));
+    }
     if (runner.busy()) runner.stop();
     const r = runner.undo();
     if (r) { did.push("undone"); line(undone(t, r)); return r; }
@@ -479,7 +503,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // model, those that stood under the plate — lie down in the field of the session they were for, as a draft. → those that
   // found no free field
   function laid() {
-    const all = [...unsent.splice(0), ...(held ? [{ text: held.text, to: held.to }] : []),
+    const all = [...unsent.splice(0), ...(held?.kind === "pass" ? [{ text: held.text, to: held.to }] : []),
       ...[...asks.values()].filter((a) => a.no > closed && !a.done && !a.kinds.length).map((a) => ({ text: saidOf(a), to: reader(onScreen() || hubName()) }))];
     const by = new Map();
     for (const x of all) by.set(x.to, [...(by.get(x.to) || []), x.text]);
@@ -534,7 +558,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
 
   const dive = { t, hub, acts, tell, say, run, stop, undo, turn, pick, seen, named, fieldFree, runner, cloud, screen, redraw: draw,
-    beginnings: () => starts, heardUntil: () => mic.until?.() ?? performance.now(),
+    beginnings: () => starts, spoke: () => spoke, heardUntil: () => mic.until?.() ?? performance.now(),
     // sessions whose name is in the words, by the list's own names
     names: (text) => { const p = ` ${plain(text)} `; return (S.snap?.sessions || []).map((s) => s.name).filter((n) => p.includes(` ${plain(n)} `)); },
     get on() { return on; }, get draft() { return draft; },
