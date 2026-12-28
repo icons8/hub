@@ -14,7 +14,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   yourself. The cards the hub itself puts about other hubs are as before: a press there sends the option alone. On the
   liaison's own question the words go to the liaison with the option, and with the bus gate on "Send — your words" sends
   nothing by itself. Words that did not go with an answer (on a card of the hub, with "Need more context", still being
-  dictated) stay on the card, to be moved to the message field. Reload the page
+  dictated) stay on the card, to be moved to the message field. Reload the page — thanks: @summers-julia (PR #299)
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
   stands on top; a plugin's author has nothing to change. A picture, a video or a sound from a question's "Files" opens over the
