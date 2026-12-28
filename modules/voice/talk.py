@@ -6,19 +6,28 @@ code. Nothing is asked of it while the person is silent.
 
 A conversation grows with every phrase. Past GROW, or when more has happened in the hub than a phrase can carry, another is
 begun beside it from the hub as it is now, with the last exchanges retold, and takes over between two phrases: never on one.
+What was said to the old one meanwhile is told to the new one with its first phrase. Whatever is retold has gone through the
+mask of keys first, as the phrase itself has.
 
 A backend is whatever holds such a conversation: open(prompt) -> an object with send(text, part, done), alive() and end()
-(modules/voice/head_claude.py; the slot "listen" of a build's embed for ChatGPT)."""
+(modules/voice/head_claude.py; the slot "listen" of a build's embed for ChatGPT). A conversation that has failed, or that
+nobody needs any more, is always ended: its process does not outlive it."""
 import threading
 import time
 
+from core import redact
 from modules.voice import decide
 
 GROW = 150_000     # characters said past the beginning: about fifty phrases with their screens
 STUCK = 30         # s an answer may take: the conversation is ended and begun anew
 GONE = 60          # s without a word from the page: it is closed, and nobody has said so
 KEPT = 8           # exchanges retold to the conversation begun anew
+SAID, ANSWERED = 400, 600   # characters of an exchange that are retold
 FIRST = "This is the hub as it is now. Answer with the one word: ok"
+
+
+def _retold(rows):
+    return "\n".join(f"SAID: {said}\nYOU: {answered}" for _, _, said, answered in rows)
 
 
 class Talk:
@@ -30,7 +39,7 @@ class Talk:
         self._open, self._feeds, self._tell, self._stamp, self._grow = open_, feeds, tell, stamp or (lambda: None), grow
         self._lock = threading.RLock()
         self._now = self._next = None
-        self._last = []          # (said, answered), the newest last
+        self._last, self._serial = [], 0   # (number, the conversation it was in, said, answered), the newest last: masked
         self._dropped = set()
         self.over, self.seen = False, time.monotonic()
         self._begin()
@@ -40,10 +49,10 @@ class Talk:
         """The page is there."""
         self.seen = time.monotonic()
 
-    # --- a conversation: {conv, feeds, sent, ready, pending: {no: since}, screen, stamp}
+    # --- a conversation: {conv, feeds, sent, ready, dead, pending: {no: (since, said)}, screen, stamp, told, held}
     def _begin(self):
         c = {"conv": None, "feeds": self._feeds(), "sent": 0, "ready": False, "pending": {}, "screen": None, "stamp": self._stamp(),
-             "dead": False}
+             "dead": False, "told": 0, "held": []}
         with self._lock:
             if self._now is None:
                 self._now = c
@@ -58,20 +67,28 @@ class Talk:
             conv = None
         whole = c["feeds"].whole() if conv else ""
         with self._lock:
-            told = "\n".join(f"SAID: {s}\nYOU: {a}" for s, a in self._last[-KEPT:])
+            told, c["told"] = _retold(self._last[-KEPT:]), self._serial
             c["conv"] = conv
             first = f"{whole}\n\n" + (f"THE TALK SO FAR, begun before this\n{told}\n\n" if told else "") + FIRST
-            if self.over or not conv or not conv.send(first, None, lambda said, why: self._ready(c, why)):
-                c["dead"] = True
-                if conv:
-                    conv.end()
-            waiting, c["held"] = c.pop("held", []), None
+            if self.over or c["dead"] or not conv or not conv.send(first, None, lambda said, why: self._ready(c, why)):
+                self._kill(c)
+            waiting, c["held"] = c["held"], []
         for no, body in waiting:   # phrases said before it had started
             self._send(c, no, body)
 
+    def _kill(self, c):
+        """It answers nobody any more, and its process goes. From a thread of its own: a backend ends under its own lock, and
+        tells of the answers it will never give."""
+        c["dead"] = True
+        if c["conv"] and not c.get("ended"):
+            c["ended"] = True
+            threading.Thread(target=c["conv"].end, daemon=True).start()
+
     def _ready(self, c, why):
         with self._lock:
-            c["ready"], c["dead"] = not why, c["dead"] or bool(why)
+            c["ready"] = not why
+            if why or self.over:
+                self._kill(c)
             self._swap()
 
     def _swap(self):
@@ -79,33 +96,47 @@ class Talk:
         n = self._next
         if n and n["dead"]:
             self._next = None
+            self._kill(n)
         elif n and n["ready"] and not self._now["pending"]:
             old, self._now, self._next = self._now, n, None
-            if old["conv"]:
-                old["conv"].end()
+            self._kill(old)
 
     # --- a phrase
+    def _current(self):
+        """The conversation the next phrase goes to: the one begun anew when it is ready; one that could not start or has
+        died is begun once more, and this phrase is its first."""
+        self._swap()
+        if self._now["dead"]:
+            self._kill(self._now)
+            self._now = None
+            self._begin()
+        return self._now
+
+    def _body(self, c, said, ctx):
+        """The phrase with what has changed since the one before, for this conversation."""
+        shown = decide.screen(ctx.get("screen"))
+        same, c["screen"] = shown == c["screen"], shown
+        # what was said to another conversation while this one was starting
+        missed = _retold([x for x in self._last if x[0] > c["told"] and x[1] is not c][-KEPT:]) if c["conv"] is not None else ""
+        if c["conv"] is not None:
+            c["told"] = self._serial
+        return decide.request(said, c["feeds"].news(), None if same else shown, decide.did(ctx.get("did")), missed)
+
     def ask(self, no, said, ctx):
         """False - the conversation is over."""
         ctx = ctx if isinstance(ctx, dict) else {}
         with self._lock:
             if self.over:
                 return False
-            self._swap()
-            c = self._now
-            if c["dead"]:   # it could not start or has died: once more, and this phrase is its first
-                self._now = None
-                self._begin()
-                c = self._now
-            shown = decide.screen(ctx.get("screen"))
-            same, c["screen"] = shown == c["screen"], shown
-            body = decide.request(said, c["feeds"].news(), None if same else shown, decide.did(ctx.get("did")))
+            c = self._current()
+            body = self._body(c, said, ctx)
             c["pending"][no] = (time.monotonic(), said)
             c["sent"] += len(body)
-            if c["conv"] is None:
-                c.setdefault("held", []).append((no, body))
+            ahead = c["conv"] is None
+            if ahead:
+                c["held"].append((no, body))
             due = not self._next and (c["sent"] > self._grow or c["feeds"].stale or c["stamp"] != self._stamp())
-        if c["conv"] is not None:
+        if not ahead:
             self._send(c, no, body)
         if due:
             self._begin()
@@ -126,9 +157,11 @@ class Talk:
                 return   # told of as failed already (stuck)
             c["sent"] += len(said)
             if said:
-                self._last = [*self._last, (asked[:400], said[:600])][-KEPT:]
+                self._serial += 1
+                # masked before it is cut: half a key is known to the mask no more
+                self._last = [*self._last, (self._serial, c, redact.mask(asked)[:SAID], redact.mask(said)[:ANSWERED])][-2 * KEPT:]
             if why:
-                c["dead"] = True
+                self._kill(c)
             quiet = no in self._dropped or self.over
             self._dropped.discard(no)
             self._swap()
@@ -151,14 +184,13 @@ class Talk:
                 c = self._now
                 late = [no for no, (since, _) in c["pending"].items() if now - since > STUCK] if c else []
                 if late:
-                    c["dead"] = True
+                    self._kill(c)
             for no in late:
                 self._done(c, no, "", "slow")
-            if late and c["conv"]:
-                c["conv"].end()
 
     def end(self):
         with self._lock:
-            self.over, gone = True, [c for c in (self._now, self._next) if c and c["conv"]]
-        for c in gone:
-            c["conv"].end()
+            self.over = True
+            for c in (self._now, self._next):
+                if c:
+                    self._kill(c)

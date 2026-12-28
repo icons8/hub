@@ -70,7 +70,7 @@ def status(web, handler=None):
     ears = _ears()
     if ears and _off(web):
         return {"ok": False, "why": "disabled"}
-    return {**ears.status(web.state_dir), "v": CONTRACT, "head": decide.head(web.config())} if ears else {"ok": False, "why": "no_ears"}
+    return {**ears.status(web.state_dir), "v": CONTRACT, "head": _who(web, ears)} if ears else {"ok": False, "why": "no_ears"}
 
 
 def events(web, handler):
@@ -99,17 +99,22 @@ def _feeds(web):
     return feeds.Feeds(lambda: web.tail.snapshot, read)
 
 
-def _backend(web, ears, run):
-    """-> (open(prompt), stamp()): who holds the conversation. ChatGPT is the ears' own process; an embed that cannot hold
-    one (the Embed API before 1.7) leaves it to Claude."""
+def _who(web, ears):
+    """The model that holds the conversation, as it is: ChatGPT only with ears that can hold one (an embed of the Embed API
+    before its talk leaves it to Claude)."""
     who = decide.head(web.config())
-    if who not in head_claude.MODELS and hasattr(ears, "talk"):
+    return who if who in head_claude.MODELS or hasattr(ears, "talk") else head_claude.MODELS[0]
+
+
+def _backend(web, ears, run):
+    """-> (open(prompt), stamp()): who holds the conversation. ChatGPT is the ears' own process."""
+    who = _who(web, ears)
+    if who not in head_claude.MODELS:
         return (lambda prompt: ears.talk(run, prompt)), None
 
     def account():
         return dict(web.tail.reader.state.get("account") or {}).get("active")
-    model = who if who in head_claude.MODELS else head_claude.MODELS[0]
-    return (lambda prompt: head_claude.Conversation(model, prompt, account())), account
+    return (lambda prompt: head_claude.Conversation(who, prompt, account())), account
 
 
 def _start(web, ears, body):
