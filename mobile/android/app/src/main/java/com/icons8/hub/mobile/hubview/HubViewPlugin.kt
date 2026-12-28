@@ -18,6 +18,8 @@ import com.icons8.hub.mobile.channel.HubPaths
 import com.icons8.hub.mobile.channel.LocalNet
 import com.icons8.hub.mobile.channel.PathState
 import com.icons8.hub.mobile.channel.Seal
+import com.icons8.hub.mobile.channel.ServerPaths
+import com.icons8.hub.mobile.channel.Servers
 import com.icons8.hub.mobile.proxy.LoopbackProxy
 import com.icons8.hub.mobile.proxy.PageStore
 import java.io.File
@@ -55,6 +57,8 @@ class HubViewPlugin : Plugin() {
         /** the window's refusal ("revoked", a changed key) is said once: the hello, the kept files' ask and the page's
          *  own requests may all meet it */
         val told = java.util.concurrent.atomic.AtomicBoolean()
+        /** a hello of a hub shown again is under way (hearAgain) */
+        val hearing = java.util.concurrent.atomic.AtomicBoolean()
     }
 
     /** A window's refusal to the shell, once per window. */
@@ -123,6 +127,8 @@ class HubViewPlugin : Plugin() {
         if (e.sig != sig || !(e.ready || e.window.reloading)) return false
         bringUp(e, call)
         call.getString("to")?.let { e.window.go(it) }
+        e.paths?.switched()   // a server left behind has its turn again
+        hearAgain(e)
         com.icons8.hub.mobile.push.Pushes(activity).clearHub(id)
         call.resolve(answer(e, false))
         return true
@@ -191,7 +197,10 @@ class HubViewPlugin : Plugin() {
         // the hub's two ways (hub spec d3212826 §5): the direct port at home its last hello named, until hello says again
         val net = localNet()
         var own: HubPaths? = null
-        val hubPaths = HubPaths(channel, client, keys, cookies, network = { net.factory() }) { files, way ->
+        // its servers, the chosen one first (hub spec d4690251 §2): as its last hello named them, too
+        val servers = ServerPaths(channel, client, Servers.kept(context, channel), save = { Servers.keep(context, route, it) },
+            moved = { files -> if (!files) activity?.runOnUiThread { live[route]?.takeIf { it.paths === own }?.let { reroute(it) } } })
+        val hubPaths = HubPaths(channel, client, keys, cookies, network = { net.factory() }, servers = servers) { files, way ->
             own?.let { pathChanged(route, it, files, way) }
         }
         own = hubPaths
@@ -205,6 +214,9 @@ class HubViewPlugin : Plugin() {
             override fun failed(reason: String, asked: Long) {
                 if (reason == "key_changed") me?.let { tell(it, "failed", reason) }
                 else activity.runOnUiThread { me?.takeIf { live[route] === it }?.window?.failed(reason, asked) }
+            }
+            override fun cut(files: Boolean, target: String, asked: Long) = activity.runOnUiThread {
+                me?.takeIf { live[route] === it }?.window?.let { if (files) it.filesCut(target) else it.cut(asked) }
             }
             override fun revoked() { me?.let { tell(it, "revoked") } }
             override fun signedIn() { me?.let { signedIn(it, hubPaths, channel.webBase) } }
@@ -240,13 +252,45 @@ class HubViewPlugin : Plugin() {
     }
 
     private fun localNet(): LocalNet = synchronized(ways) {
-        net ?: LocalNet(context) { startOver() }.also { net = it; if (!over) it.start() }   // a new network
+        net ?: LocalNet(context, switched = { for (p in ways) p.switched() }) { startOver() }.also { net = it; if (!over) it.start() }   // a new network
     }
 
     /** back from the background: the network may be another one (the phone left home or came back) */
     override fun handleOnResume() {
         super.handleOnResume()
         if (ways.isNotEmpty()) startOver()
+        shown?.let { hearAgain(it) }
+    }
+
+    /**
+     * A hub shown again as it was (its window lived on, the app came back): its hello beside the page, for which of its
+     * servers it wants the phone to go by now (hub spec d4690251 §2) and its direct port. The page is not touched, a
+     * failure says nothing: the page's own requests do.
+     */
+    private fun hearAgain(e: Live) {
+        val p = e.paths ?: return
+        // one at a time: the open's own hello, still on its way, says the same
+        if (!e.ready || e.asking.get() != null || !e.hearing.compareAndSet(false, true)) return
+        kotlin.concurrent.thread(name = "hub-hello") {
+            try {
+                when (val hello = Hello.ask({ p.execute(false, it) }, p.webBase, appVersion())) {
+                    is Hello.Answer.Ok -> heard(e, p, hello)
+                    Hello.Answer.Revoked -> tell(e, "revoked")
+                    else -> {}
+                }
+            } catch (ex: Exception) {
+                // no network, no hub: the next time it is shown
+            } finally {
+                e.hearing.set(false)
+            }
+        }
+    }
+
+    /** What the hub's hello says of the ways to it, kept for the next run. */
+    private fun heard(e: Live, p: HubPaths, hello: Hello.Answer.Ok) {
+        p.heard(hello)
+        keepDirect(e.id, hello.direct)
+        askLocalNetwork(hello.direct)
     }
 
     private fun directPrefs() = context.getSharedPreferences("hub-direct", android.content.Context.MODE_PRIVATE)
@@ -311,7 +355,8 @@ class HubViewPlugin : Plugin() {
     /**
      * The hello beside a kept page failed early (a blip of the network): asked again until its limit. One answered — any
      * answer: the hub is there — and the limit says nothing; a big hub's state has its own longer one (STATE_FOR), and a
-     * refusal is said by the page's own requests, as after signedIn.
+     * refusal is said by the page's own requests, as after signedIn. The hello is over then: the hub shown again asks its
+     * own, which may name another server.
      */
     private fun askAgain(e: Live, hubPaths: HubPaths, webBase: String, ask: Any, until: Long) =
         kotlin.concurrent.thread(name = "hub-hello-again") {
@@ -319,12 +364,12 @@ class HubViewPlugin : Plugin() {
                 Thread.sleep(AGAIN_AFTER)
                 if (e.asking.get() !== ask) return@thread
                 val heard = try {
-                    Hello.ask({ hubPaths.execute(false, it) }, webBase, appVersion())
+                    (Hello.ask({ hubPaths.execute(false, it) }, webBase, appVersion()) as? Hello.Answer.Ok)?.let { heard(e, hubPaths, it) }
                     true
                 } catch (ex: Exception) {
                     false   // a status of something in front of a hub that is out (a 502) is no answer of the hub
                 }
-                if (heard) return@thread activity.runOnUiThread { if (e.asking.get() === ask) e.limit.heard() }
+                if (heard) return@thread activity.runOnUiThread { if (e.asking.compareAndSet(ask, null)) e.limit.heard() }
             }
         }
 
@@ -380,7 +425,9 @@ class HubViewPlugin : Plugin() {
                     // gives up before it would otherwise leave the skeleton to the state's longer limit — the owner, 16.12)
                     if (beside) {
                         e.limit.failedEarly(reason)
-                        askAgain(e, hubPaths, webBase, ask, until)
+                        // past the limit (Hello.MOST ran out under a page that is there): over, the hub shown again asks anew
+                        if (SystemClock.elapsedRealtime() >= until) e.asking.compareAndSet(ask, null)
+                        else askAgain(e, hubPaths, webBase, ask, until)
                         return@runOnUiThread begin(call, e, false, started = true)
                     }
                     if (!e.asking.compareAndSet(ask, null)) return@runOnUiThread
@@ -409,11 +456,7 @@ class HubViewPlugin : Plugin() {
                     e.proxy?.answerFromHub()   // the start below is not answered from the phone either
                     begin(call, e, false)
                 }
-                is Hello.Answer.Ok -> {
-                    hubPaths.learned(hello.direct)
-                    keepDirect(e.id, hello.direct)
-                    askLocalNetwork(hello.direct)
-                }
+                is Hello.Answer.Ok -> heard(e, hubPaths, hello)
             }
             activity.runOnUiThread {
                 if (live[e.id] !== e || !e.asking.compareAndSet(ask, null)) return@runOnUiThread
@@ -440,9 +483,7 @@ class HubViewPlugin : Plugin() {
                 null
             }
             if (hello is Hello.Answer.Ok) {
-                hubPaths.learned(hello.direct)
-                keepDirect(e.id, hello.direct)
-                askLocalNetwork(hello.direct)
+                heard(e, hubPaths, hello)
                 if (hello.updateApp) activity.runOnUiThread {
                     android.widget.Toast.makeText(activity, com.icons8.hub.mobile.R.string.update_app, android.widget.Toast.LENGTH_LONG).show()
                 }
@@ -583,6 +624,7 @@ class HubViewPlugin : Plugin() {
             live[id]?.let { end(it, "forgotten", notify = shown === it) }
             File(context.filesDir, "hubs/$id/page").deleteRecursively()
             com.icons8.hub.mobile.proxy.HubData.forget(context, id)   // what its page kept: the key, then the folder
+            Servers.keep(context, id, null)
             wipe(id, listOfNotNull(ports?.optInt("web", 0), ports?.optInt("files", 0)).filter { it > 0 })
             call.resolve()
         }

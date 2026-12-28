@@ -82,6 +82,8 @@ class DirectPathTest {
         assertTrue(HubPaths.unsent(ConnectException("refused")))
         assertTrue(HubPaths.unsent(SocketTimeoutException("connect timed out")))
         assertTrue(HubPaths.unsent(SSLHandshakeException("another key")))
+        assertTrue("the hub named the address no more while its connection was opening",
+            HubPaths.unsent(javax.net.ssl.SSLPeerUnverifiedException("Hostname not verified")))
         assertTrue(HubPaths.unsent(IOException("x", PinMismatch("hub key"))))   // someone else's address: not the hub
         assertFalse(HubPaths.unsent(SocketTimeoutException("timeout")))           // a read cut: the request may have gone
         assertFalse(HubPaths.unsent(IOException("unexpected end of stream")))

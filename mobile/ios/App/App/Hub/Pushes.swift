@@ -59,12 +59,17 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
             for route in Vault.routes() where only == nil || route == only {
                 guard let ch = Vault.channel(route) else { continue }
                 let body: [String: Any] = ["token": hex, "platform": "apns", "env": env, "mode": "asks", "caps": ["clear"]]
-                do {
-                    let (status, _) = try HubViewPlugin.client(ch).request(
-                        "POST", "/api/push/register", json: try JSONSerialization.data(withJSONObject: body))
-                    NSLog("HubPush register \(route.prefix(6)): \(status)")
-                } catch {
-                    NSLog("HubPush register \(route.prefix(6)): \(error)")
+                let client = HubViewPlugin.client(ch)
+                // a hub on two servers: once more, by the one that answers then (the same token twice is the same)
+                for _ in 0..<(client.servers.plan(files: false).other == nil ? 1 : 2) {
+                    do {
+                        let (status, _) = try client.request(
+                            "POST", "/api/push/register", json: try JSONSerialization.data(withJSONObject: body))
+                        NSLog("HubPush register \(route.prefix(6)): \(status)")
+                        break
+                    } catch {
+                        NSLog("HubPush register \(route.prefix(6)): \(error)")
+                    }
                 }
                 refresh(route)   // a hub that took no token may still answer: the number is its word either way
             }
@@ -98,8 +103,8 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// The hub's window opened: none of its banners is news any more.
-    static func clearHub(_ route: String) {
+    /// The hub's window opened: none of its banners is news any more. `counted` — a hello on its way brings the number.
+    static func clearHub(_ route: String, counted: Bool = false) {
         let center = UNUserNotificationCenter.current()
         center.getDeliveredNotifications { list in
             center.removeDeliveredNotifications(withIdentifiers: list.filter {
@@ -107,7 +112,7 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
             }.map(\.request.identifier))
             badge()
         }
-        refresh(route)
+        if !counted { refresh(route) }
     }
 
     /// The number of questions waiting in this hub now, from the hub itself (its hello). A push that never came — the
@@ -116,10 +121,13 @@ final class Pushes: NSObject, UNUserNotificationCenterDelegate {
     static func refresh(_ route: String) {
         guard let ch = Vault.channel(route) else { return }
         DispatchQueue.global(qos: .utility).async {
-            guard let r = try? HubViewPlugin.client(ch).request("GET", "/api/app/hello"), r.0 == 200,
-                  let n = Hello.waits(r.1) else { return }
-            badge(route, open: n)
+            if let r = try? HubViewPlugin.client(ch).hello() { count(route, r) }
         }
+    }
+
+    /// The number a hello brought.
+    static func count(_ route: String, _ hello: (Int, Data)) {
+        if hello.0 == 200, let n = Hello.waits(hello.1) { badge(route, open: n) }
     }
 
     /// The number on the icon: the questions open in all paired hubs, as their latest pushes counted them.

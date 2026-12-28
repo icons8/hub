@@ -727,6 +727,43 @@ class Upload(Stand):
         self.assertIsNone(self.releases())
         self.assertEqual(self.call("GET", "/v1/layer/code-1.9.0-team.tar.gz", key=READ)[0], 404)
 
+    def test_without_send_no_command_writes_even_when_its_file_is_on_the_server(self):
+        """A file already there leaves only the document to write — that is a write too: pointing back at the previous
+        script "to look" changed what every install line downloads."""
+        def made(name, data):
+            path = os.path.join(self.dir, name)
+            with open(path, "wb") as f:
+                f.write(data)
+            return path
+        dmg = made("agents-hub-1.9.0-mac-arm64.dmg", b"dmg")
+        env = made("agents-hub-v1.9.0-mac-x64.tar.gz", b"env")
+        ps = made("install.ps1", b"echo 1\n")
+        looks = {"layer": self.layer_args(), "app": ["app", dmg, "--platform", "mac-arm64", "--runtime", "4"],
+                 "shell": ["shell", env, "--platform", "mac-x64", "--runtime", "1"],
+                 "script": ["script", ps, "--version", "1.0.0"], "min": ["min", "team", "--version", "1.9.0"],
+                 "show": ["show"]}
+        for args in looks.values():
+            self.assertEqual(self.up(*args, *(() if args == ["show"] else ("--send",)))[0], 0, args)
+        made("install.ps1", b"echo 2\n")
+        self.assertEqual(self.up("script", ps, "--version", "2.0.0", "--send")[0], 0)
+        made("install.ps1", b"echo 1\n")                  # the look at a way back: 1.0.0 is stored, 2.0.0 is current
+        asked, call = [], sys.modules["deliver_send"].Client.call
+
+        def noted(client, method, path, *a, **kw):
+            asked.append(method)
+            return call(client, method, path, *a, **kw)
+        with unittest.mock.patch.object(sys.modules["deliver_send"].Client, "call", noted):
+            for name, args in looks.items():
+                with self.subTest(name):
+                    asked.clear()
+                    code, out, err = self.up(*args)
+                    self.assertEqual(code, 0, err)
+                    self.assertTrue(asked)
+                    self.assertLessEqual(set(asked), {"GET", "HEAD"})
+                    if name != "show":
+                        self.assertIn("a dry run: nothing sent", out)
+        self.assertEqual(self.releases()["scripts"]["install.ps1"]["version"], "2.0.0")
+
     def test_send_stores_the_layer_in_parts_and_points_the_channel_at_it(self):
         code, out, err = self.up(*self.layer_args(), "--send")
         self.assertEqual(code, 0, err + out)

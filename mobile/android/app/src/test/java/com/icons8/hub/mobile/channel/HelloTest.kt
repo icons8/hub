@@ -32,6 +32,13 @@ class HelloTest {
     }
 
     @Test
+    fun `a hello nobody answers has an end of its own`() {
+        var asked: Request? = null
+        assertThrows(IOException::class.java) { Hello.ask({ asked = it; throw IOException("no answer") }, "https://hub.example.test", "0.1.0") }
+        assertEquals(Hello.MOST, asked!!.tag(Silence::class.java)!!.seconds)
+    }
+
+    @Test
     fun `the answers it knew before stay`() {
         assertEquals(Hello.Answer.Revoked, answer(403, """{"code":"device_revoked"}"""))
         assertEquals(Hello.Answer.HubTooOld, answer(404, ""))

@@ -71,6 +71,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   only when the record names your message, your answer to a card or a spec you accepted (`m300`, `q41`, `d12`), checked by
   the core; otherwise the session is told that the core sees no word of yours behind it. Takes effect after `hub restart`
   — thanks: @ManyLattice (PR #294)
+- The phone app goes by the hub-connect server chosen in the hub's settings, the US or Europe, by itself and with no new
+  pairing: it takes that server the next time the hub is shown, and when it does not answer, the app goes by the other one.
+  The address of the pairing stays as the way back, and at home the direct connection still comes first. A change is never
+  sent twice, and a page that stopped halfway is loaded anew. iPhone and Android, with the app's next build. On Android a
+  pairing link is no longer lost when the system had closed the list of hubs
 - Clean: a direction gets an icon instead of an emoji. Press its tile in the list ("Icon" in the row's menu does the same):
   a grid of 60 popular Forma Regular icons opens, with a search in the whole pack above it. The icon is kept by the hub,
   so the list, the feed, the phone and another browser show the same one, without the network too. "Pick automatically"
@@ -80,6 +85,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   search; then the word is sent to Icons8 by the hub, not by the browser. The phone app shows the direction's tile in a chat's
   head too, not the emoji. Specialists, executors and the Hub keep their picker of pictures and emoji.
   Needs `hub restart` — thanks: @kalimullin (PR #298)
+- Windows: the install no longer stops at "git 2.56.0: downloading 119 MB…" with "CERTIFICATE_VERIFY_FAILED: certificate has
+  expired" or "unable to get local issuer certificate". Windows may keep an old copy of a root certificate, or not have the root
+  yet; the hub's own Python then refused GitHub, though the browser opens it. Such a file is now downloaded by Windows' own
+  `curl.exe`, which checks the certificate too, and its checksum is compared as before. The same for the update that brings a
+  new environment. If the install stopped there, run the same install line again: what is already downloaded is kept
 
 ### For sessions
 - `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they

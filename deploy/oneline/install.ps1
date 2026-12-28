@@ -31,7 +31,7 @@ $HubInstallKeyIn = '@@HUB_DELIVER_KEY@@'
 # build key when the server did not write one in), HUB_STATE_DIR (the hub's state folder); the system proxy is used.
 #
 # The hand-over to install.py (contract 1; deploy/oneline/README.md):
-#   <env>\runtime\python\python.exe -I -B -X utf8 <env>\install.py --contract 1 --env <env> --server <url>
+#   <env>\runtime\python\python.exe -I -B -X utf8 <wintls.py> <env>\install.py --contract 1 --env <env> --server <url>
 #       --key-file <file> --platform <p> --flavor <f> --runtime <n> --channel stable|nightly [--state <dir>]
 #       [--move|--stay] [--instance <name>] [--yes] [--no-open] [--no-input]
 #   the console is its own; --no-input when nobody can answer (-NonInteractive, redirected input, -Yes); HUB_LANG is the
@@ -593,6 +593,94 @@ if __name__ == "__main__":
 # --- end of unpack.py ---
 '@
 
+  $winTlsPy = @'
+# --- wintls.py (the same in install.ps1) ---
+"""<install.py of an environment> <its arguments>: runs it as Python would, with one more way to download (Windows).
+
+An environment's installer downloads the parts the archive does not hand on (envfetch.py, frozen with the environment:
+Git for Windows from GitHub) with Python's own TLS. It takes the certificates Windows holds at that moment: an old copy
+of a root among them ends the chain ("certificate has expired"), and a root Windows has not needed yet is not there at
+all ("unable to get local issuer certificate") - Windows itself brings it when its own programs ask. So an address
+Python's TLS refuses is asked again by Windows' own curl.exe, which checks the certificate the way Windows does. Its
+bytes go to the same check of size and sha256 as Python's. The stdlib only; nothing of the hub."""
+import os
+import runpy
+import ssl
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+# --- by Windows (the same in tools/package/envfetch.py) ---
+class ByWindows:
+    """The bytes of an https address from Windows' own curl.exe, read as a response of urlopen is."""
+
+    def __init__(self, url, refused):
+        self.refused = refused
+        env = dict(os.environ)
+        proxy = urllib.request.getproxies().get("https")   # Windows' settings too: curl.exe reads the environment alone
+        if proxy and not urllib.request.proxy_bypass(urllib.parse.urlsplit(url).netloc):
+            env["HTTPS_PROXY"] = proxy
+        # -q: nobody's .curlrc (it may switch the check of certificates off)
+        curl = [os.path.join(os.environ["SystemRoot"], "System32", "curl.exe"), "-q"]
+        quiet = {"env": env, "stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
+                 "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+        # a list of revoked certificates that is not named or does not answer (a network that inspects TLS) is no refusal,
+        # as in a browser; one that names the certificate is. A curl.exe before 7.70 has no such flag and goes without
+        soft = ["--ssl-revoke-best-effort"]
+        if subprocess.run([*curl, *soft, "--version"], **quiet).returncode:
+            soft = []
+        # an address with no byte for a minute ends
+        self.curl = subprocess.Popen(
+            [*curl, *soft, "-sS", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https",
+             "--connect-timeout", "60", "--speed-limit", "1", "--speed-time", "60", url], **quiet)
+
+    def read(self, n=-1):
+        block = self.curl.stdout.read(n)
+        if not block and self.curl.wait():
+            said = self.curl.stderr.read().decode("utf-8", "replace").strip()
+            raise OSError(f"{self.refused}; Windows' curl.exe: {said or f'exit code {self.curl.returncode}'}")
+        return block
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.curl.kill()
+        self.curl.communicate()
+
+
+def open_url(req, timeout, plain):
+    """plain(req, timeout=timeout) - urlopen; an https address whose TLS it refuses comes by Windows (ByWindows)."""
+    try:
+        return plain(req, timeout=timeout)
+    except OSError as e:
+        why = e.reason if isinstance(e, urllib.error.URLError) else e
+        if not isinstance(why, ssl.SSLError) or not os.environ.get("SystemRoot"):
+            raise
+        try:
+            got = ByWindows(req.full_url, why)
+        except OSError:   # no curl.exe (Windows before 10 1803)
+            raise e from None
+        print(f"Python refused the address ({why}): Windows' curl.exe downloads it", file=sys.stderr, flush=True)
+        return got
+# --- end of by Windows ---
+
+
+def main(argv):
+    plain = urllib.request.urlopen
+    urllib.request.urlopen = lambda req, timeout=60: open_url(req, timeout, plain)
+    sys.argv = argv[1:]
+    runpy.run_path(argv[1], run_name="__main__")
+
+
+if __name__ == "__main__":
+    main(sys.argv)
+# --- end of wintls.py ---
+'@
+
   # The Windows installer (deploy/windows/install.ps1) runs in a child process: it writes the folder of the hub command
   # into the user's PATH in the registry, and the window the person pasted this line into keeps the PATH it started
   # with. Whatever of the user's PATH holds hub.cmd (the main hub's bin) or hub-<name>.cmd (an instance's cmd) and this
@@ -781,7 +869,10 @@ if __name__ == "__main__":
     $installer = Join-Path $envDir 'install.py'
     if (-not (Test-Path -LiteralPath $installer)) { Refuse 'this build of the environment has no installer (install.py): the delivery server has an older build' }
     $py = Join-Path $envDir 'runtime\python\python.exe'
-    $argv = @('-I', '-B', '-X', 'utf8', $installer, '--contract', "$Contract", '--env', $envDir, '--server', $S.Server)
+    # through wintls.py: what Python's TLS refuses (an old copy of a root in the Windows store) curl.exe downloads
+    $runner = Join-Path $work 'wintls.py'
+    [IO.File]::WriteAllText($runner, $winTlsPy, (New-Object Text.UTF8Encoding($false)))
+    $argv = @('-I', '-B', '-X', 'utf8', $runner, $installer, '--contract', "$Contract", '--env', $envDir, '--server', $S.Server)
     if ($S.Key) { $argv += @('--key-file', $keyFile) }
     $argv += @('--platform', $S.Platform, '--flavor', $Flavor, '--runtime', "$($rel.runtime)", '--channel', $Channel)
     if ($env:HUB_STATE_DIR) { $argv += @('--state', $env:HUB_STATE_DIR) }
@@ -795,7 +886,7 @@ if __name__ == "__main__":
     try { $lang = (Get-UICulture).Name } catch { }
     if (-not $env:HUB_LANG -and $lang) { $restore.HUB_LANG = Set-Env 'HUB_LANG' $lang }
     $restore.HUB_INSTALL_LOG = Set-Env 'HUB_INSTALL_LOG' $S.Log
-    Note ("install.py " + ($argv[5..($argv.Count - 1)] -join ' '))
+    Note ("install.py " + ($argv[6..($argv.Count - 1)] -join ' '))
     $old = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try { & $py @argv; $code = $LASTEXITCODE } finally { $ErrorActionPreference = $old }

@@ -31,11 +31,16 @@ final class Upstream: ByteSource {
     /// When its last answer was read to the end (the proxy keeps it for the WebView connection's next request): idle
     /// longer than HubClient.idleFor — not used again, as in the client's pool.
     var idleSince: Date?
+    /// The hub-connect server it goes through; nil — straight to the hub at home. One server's connection never carries a
+    /// request meant for the other (HubClient.take, fits).
+    let server: String?
 
     /// host — the name the service routes by (SNI); dialPort — a debug build's local stand instead of DNS; direct —
     /// the hub's address and direct port at home instead of the service.
-    init(host: String, port: Int, dialPort: Int?, pin: String, identity: SecIdentity?, direct: (String, Int)? = nil) {
+    init(host: String, port: Int, dialPort: Int?, pin: String, identity: SecIdentity?, server: String? = nil,
+         direct: (String, Int)? = nil) {
         isDirect = direct != nil
+        self.server = direct == nil ? server : nil
         let tls = NWProtocolTLS.Options()
         let o = tls.securityProtocolOptions
         sec_protocol_options_set_min_tls_protocol_version(o, .TLSv13)
@@ -145,70 +150,151 @@ final class Upstream: ByteSource {
     func write(_ data: Data) throws {
         let sent = DispatchSemaphore(value: 0)
         var err: NWError?
+        silence.asked()
         conn.send(content: data, completion: .contentProcessed { e in
             err = e
             sent.signal()
         })
-        sent.wait()
+        try wait(sent)
         if let err { throw failure(err) }
     }
 
-    /// Set while it carries the hub's page stream: no byte this long and the connection is dead (the stream says
-    /// something every 15 s; a connection the network dropped without a word — after the background, a NAT gone —
-    /// would block a read for hours, and the page would show an old state as the live one).
-    var readFor: TimeInterval?
+    /// Its silence, counted while a read or a write waits (its limit, whether it carries a stream of events). The page's
+    /// stream has a limit: a connection the network dropped without a word — after the background, a NAT gone — would block a
+    /// read for hours, and the page would show an old state as the live one.
+    var silence = Silence()
+    /// The silence is long (Silence.ask), again each time it grew by as much: HubClient.quiet asks the servers off this
+    /// thread and cuts it by `move`, or leaves it; nil — nobody watches.
+    var onQuiet: ((_ u: Upstream, _ begun: Bool, _ steps: Int) -> Void)?
+    /// ... and it was past its limit: the connection has ended.
+    var onDead: ((_ u: Upstream) -> Void)?
+    /// It was ended because its server fell silent while the other one answers.
+    private(set) var moved = false
+    private var steps = 0   // the reads and writes that ended: a verdict on an earlier silence cuts nothing now
 
-    /// ByteSource: blocks until bytes come (at most `readFor`); 0 at the end of the stream.
-    func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
-        let got = DispatchSemaphore(value: 0)
-        var data: Data?
-        var end = false
-        var err: NWError?
-        conn.receive(minimumIncompleteLength: 1, maximumLength: buffer.count) { d, _, complete, e in
-            data = d
-            end = complete
-            err = e
-            got.signal()
-        }
+    /// It was ended here (the window, a new network, its limit), not by the other side.
+    var ended: Bool {
         waiting.lock()
-        let cut = closed
-        reading = got
+        defer { waiting.unlock() }
+        return closed
+    }
+
+    /// No byte moved since `steps`.
+    func still(_ n: Int) -> Bool {
+        waiting.lock()
+        defer { waiting.unlock() }
+        return steps == n && !closed
+    }
+
+    /// Its server is silent, the other one answers: the connection ends, unless a byte moved since `steps`.
+    func move(ifStill n: Int) {
+        waiting.lock()
+        let still = steps == n && !closed
+        if still { moved = true }
+        waiting.unlock()
+        if still { close() }
+    }
+
+    /// Waits for a read or a write to end. Only here is anything waited for from the hub: a page that does not read what
+    /// came (a paused video) holds the proxy's writes to it, not this.
+    private func wait(_ ended: DispatchSemaphore) throws {
+        waiting.lock()
+        let cut = closed, n = steps
+        blocked = ended
         waiting.unlock()
         defer {
             waiting.lock()
-            reading = nil
+            blocked = nil
+            steps += 1
             waiting.unlock()
         }
         if cut { throw ChannelFailure(reason: "channel", detail: "closed") }
-        if let t = readFor {
-            if got.wait(timeout: .now() + t) == .timedOut {
+        silence.waits()
+        var at = ProcessInfo.processInfo.systemUptime
+        while ended.wait(timeout: .now() + 1) == .timedOut {
+            let was = at
+            at = ProcessInfo.processInfo.systemUptime
+            switch silence.look(after: at - was) {
+            case .nothing: break
+            case .ask: onQuiet?(self, silence.begun, n)
+            case .dead:
                 close()
-                throw ChannelFailure(reason: "channel", detail: "no byte in \(Int(t)) s")
+                onDead?(self)
+                throw ChannelFailure(reason: "channel", detail: "no byte in \(Int(silence.limit ?? 0)) s")
             }
-        } else {
-            got.wait()
         }
         waiting.lock()
-        let wasCut = closed
+        let wasCut = closed, wasMoved = moved
         waiting.unlock()
+        if wasMoved { throw ChannelFailure(reason: "unreachable", detail: "its server is silent, the other one answers") }
         if wasCut { throw ChannelFailure(reason: "channel", detail: "closed") }
-        if let d = data, !d.isEmpty {
+    }
+
+    /// One receive on its way: posted for a read, or ahead of it while the connection is idle.
+    private final class Receive {
+        let ended = DispatchSemaphore(value: 0)
+        let lock = NSLock()
+        var data: Data?
+        var end = false
+        var err: NWError?
+        var came = false
+    }
+    private var ahead: Receive?
+
+    private func receive(_ most: Int) -> Receive {
+        let r = Receive()
+        conn.receive(minimumIncompleteLength: 1, maximumLength: most) { d, _, complete, e in
+            r.lock.lock()
+            (r.data, r.end, r.err, r.came) = (d, complete, e, true)
+            r.lock.unlock()
+            r.ended.signal()
+        }
+        return r
+    }
+
+    /// Its last answer was read to the end: it waits for the next request, and hears meanwhile whether the hub or the server
+    /// closed it (`gone`). A request that may not be sent twice is thus not written on a connection already closed.
+    func rest() {
+        silence.limit = nil
+        silence.streams = false
+        guard ahead == nil else { return }
+        idleSince = Date()
+        ahead = receive(Self.block)
+    }
+    static let block = 16 * 1024   // the Reader's own buffer
+
+    /// Closed by the other side while it waited (or it said something nobody asked for).
+    var gone: Bool {
+        guard let a = ahead else { return false }
+        a.lock.lock()
+        defer { a.lock.unlock() }
+        return a.came
+    }
+
+    /// ByteSource: blocks until bytes come (at most the silence's limit); 0 at the end of the stream.
+    func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
+        let r = ahead ?? receive(min(buffer.count, Self.block))
+        ahead = nil
+        try wait(r.ended)
+        if let d = r.data, !d.isEmpty {
+            guard d.count <= buffer.count else { throw ChannelFailure(reason: "channel", detail: "a read too big") }
+            silence.heard(d)
             d.copyBytes(to: buffer.bindMemory(to: UInt8.self), count: d.count)
             return d.count
         }
-        if let err { throw failure(err) }
-        return end ? 0 : 0
+        if let err = r.err { throw failure(err) }
+        return 0
     }
 
     private let waiting = NSLock()
-    private var reading: DispatchSemaphore?
+    private var blocked: DispatchSemaphore?
     private var closed = false
 
-    /// The connection ends; a read waiting on it ends now too (a cancel does not always answer a pending receive).
+    /// The connection ends; a read or a write waiting on it ends now too (a cancel does not always answer a pending receive).
     func close() {
         waiting.lock()
         closed = true
-        let r = reading
+        let r = blocked
         waiting.unlock()
         conn.cancel()
         r?.signal()
@@ -223,12 +309,25 @@ final class HubClient {
     let cookies: CookieJar
     let saveCookies: (Data) -> Void
 
-    init(channel: Channel, identity: @escaping () -> SecIdentity?, cookies: CookieJar, saveCookies: @escaping (Data) -> Void) {
+    init(channel: Channel, identity: @escaping () -> SecIdentity?, cookies: CookieJar, saveCookies: @escaping (Data) -> Void,
+         servers: Data? = nil) {
         self.channel = channel
+        self.servers = ServerWay(paired: channel.s, saved: servers)
         self.identity = identity
         self.cookies = cookies
         self.saveCookies = saveCookies
     }
+
+    // ---- the hub-connect servers (HubServers.swift): which one a connection goes through, and when the other takes over
+
+    let servers: ServerWay
+    /// what of them is kept on the phone changed (empty — nothing any more)
+    var saveServers: (Data) -> Void = { _ in }
+    /// a destination's connections go through another server from now on
+    var switched: (_ files: Bool) -> Void = { _ in }
+    /// the silences being looked into: one look for all of a destination's connections to one server
+    var looks: [String: [(u: Upstream, steps: Int)]] = [:]
+    let looksLock = NSLock()
 
     // ---- the two ways (hub spec d3212826 §5): through the service, as always, and at home straight to the hub's direct
     // port. Each destination (the page, Files) keeps its own PathState; the TLS, the Host and the cookies are the same
@@ -256,6 +355,9 @@ final class HubClient {
         reset()
     }
 
+    /// The hub is shown, the app is back in front, or the network is another: each server is worth a try again.
+    func shown() { servers.shown() }
+
     /// a new network, back from the background, a new address: both destinations start over, the idle ones close
     func reset() {
         addrLock.lock(); addr = nil; addrLock.unlock()
@@ -264,13 +366,6 @@ final class HubClient {
         drain(forever: false)
         changed(false)
         changed(true)
-    }
-
-    private func relayConnect(files: Bool) throws -> Upstream {
-        let u = Upstream(host: files ? channel.filesHost : channel.webHost, port: 443, dialPort: channel.dialPort,
-                         pin: channel.pin, identity: identity())
-        try u.open()
-        return u
     }
 
     private func directConnect(files: Bool, at a: String, port: Int, wait: TimeInterval) throws -> Upstream {
@@ -290,15 +385,16 @@ final class HubClient {
     private var waitFor: TimeInterval { UserDefaults.standard.bool(forKey: Self.askedKey) ? 1.5 : 60 }
     static let askedKey = "hub.direct.asked"
 
-    /// A new connection, of the epoch it was begun in (a drain meanwhile makes it one of before).
-    func connect(files: Bool) throws -> Upstream {
+    /// A new connection, of the epoch it was begun in (a drain meanwhile makes it one of before). `after` — the server whose
+    /// connection just broke under this request: the other one first.
+    func connect(files: Bool, after broken: String? = nil) throws -> Upstream {
         let e = epochNow
-        let u = try connectNow(files: files)
+        let u = try connectNow(files: files, after: broken)
         u.epoch = e
         return u
     }
 
-    private func connectNow(files: Bool) throws -> Upstream {
+    private func connectNow(files: Bool, after broken: String?) throws -> Upstream {
         let st = state(files)
         let d = direct
         let port = d?.port(files: files)
@@ -317,7 +413,7 @@ final class HubClient {
         }
         if plan == .relayAndProbe, let d, let port { probe(files: files, gen: g, direct: d, port: port) }
         do {
-            return try relayConnect(files: files)
+            return try relayConnect(files: files, after: broken)
         } catch {
             // the service cannot be reached: at home without the internet the direct port may still be there
             guard can, let d, let port, st.relayFailed() else { throw error }
@@ -396,7 +492,8 @@ final class HubClient {
 
     /// A connection the proxy kept for a WebView connection's next request may carry it: made in this epoch (not
     /// before the background or a new network) and idle no longer than the pool's own.
-    func fits(_ u: Upstream) -> Bool {
+    func fits(_ u: Upstream, files: Bool) -> Bool {
+        guard !u.gone, u.server == nil || u.server == servers.plan(files: files).now else { return false }
         poolLock.lock()
         defer { poolLock.unlock() }
         return u.epoch == epoch && Date().timeIntervalSince(u.idleSince ?? Date()) < Self.idleFor
@@ -404,16 +501,16 @@ final class HubClient {
 
     /// A ready connection: the freshest idle one (`reused` — a failure on it may only mean the hub closed it
     /// meanwhile), else a new one; `fresh` — a new one whatever is idle.
-    func take(files: Bool, fresh: Bool = false) throws -> (upstream: Upstream, reused: Bool) {
+    func take(files: Bool, fresh: Bool = false, after broken: String? = nil) throws -> (upstream: Upstream, reused: Bool) {
         var got: Upstream?
         var stale: [Upstream] = []
         // only a connection of the destination's way now: the page's stream moved home must not ride an idle one of the
         // service (and one of a way that failed is no use)
-        let way = state(files).way
+        let way = state(files).way, now = servers.plan(files: files).now
         poolLock.lock()
         while !fresh, let last = idle[files]?.popLast() {
             let fits = way == .direct ? last.u.isDirect : way == .relay ? !last.u.isDirect : true
-            if fits && Date().timeIntervalSince(last.at) < Self.idleFor {
+            if fits && !last.u.gone && (last.u.isDirect || last.u.server == now) && Date().timeIntervalSince(last.at) < Self.idleFor {
                 got = last.u
                 break
             }
@@ -422,12 +519,13 @@ final class HubClient {
         poolLock.unlock()
         stale.forEach { $0.close() }
         if let got { return (got, true) }
-        return (try connect(files: files), false)
+        return (try connect(files: files, after: broken), false)
     }
 
     /// A connection whose answer was read to its end, back for the next request (idle since its last answer, not since
     /// the WebView let it go); beyond the room, or made before the last drain, it closes.
     func give(_ u: Upstream, files: Bool) {
+        u.rest()
         poolLock.lock()
         let room = !drained && u.epoch == epoch && (idle[files]?.count ?? 0) < Self.idleMost
         if room { idle[files, default: []].append((u, u.idleSince ?? Date())) }
@@ -524,7 +622,8 @@ final class HubClient {
         let u = try connect(files: false)
         do {
             try u.write(head(method: "GET", target: target, files: false, headers: headers + [GzipBody.ask], bodyLength: nil))
-            u.readFor = silence
+            u.silence.limit = silence
+            u.silence.streams = true
             let r = Reader(u)
             let h = try Http.readResponse(r)
             keep(h, files: false, target: target)
@@ -546,24 +645,30 @@ final class HubClient {
         }
     }
 
-    /// One whole request of the app itself (hello, pairing): its status and body.
+    /// One whole request of the app itself (pairing, the push token): its status and body.
     func request(_ method: String, _ target: String, json: Data? = nil) throws -> (Int, Data) {
-        // a kept connection: the hello's one carries the window's first requests then
-        let u = try connect(files: false)
+        try request(method, target, json: json, on: try connect(files: false), files: false)
+    }
+
+    /// The same on this connection; kept for the next request after it (the hello's one carries the window's first
+    /// requests then), else closed. `sent` — the request is written.
+    func request(_ method: String, _ target: String, json: Data? = nil, on u: Upstream, files: Bool,
+                 sent: () -> Void = {}) throws -> (Int, Data) {
         var kept = false
         defer { if !kept { u.close() } }
         var headers: [Header] = [("X-Hub", "1"), ("User-Agent", HubWindow.userAgentMark)]
         if json != nil { headers.append(("Content-Type", "application/json")) }
-        try u.write(head(method: method, target: target, files: false, headers: headers, bodyLength: json?.count ?? (method == "POST" ? 0 : nil)) + (json ?? Data()))
+        try u.write(head(method: method, target: target, files: files, headers: headers, bodyLength: json?.count ?? (method == "POST" ? 0 : nil)) + (json ?? Data()))
+        sent()
         let r = Reader(u)
         do {
             let h = try Http.readResponse(r)
-            keep(h, files: false, target: target)
+            keep(h, files: files, target: target)
             let b = try BodyReader(r, head: h, method: method)
             let data = try b.all()
             if b.reusable {
                 kept = true
-                give(u, files: false)
+                give(u, files: files)
             }
             return (h.status, data)
         } catch let e as BadRequest {

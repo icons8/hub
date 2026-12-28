@@ -52,6 +52,12 @@ same way on its OS, and then hands over to `install.py` of the environment:
    (a running hub holds its files; Windows refuses to rename them) and a whole one is unpacked next to it as
    `<runtime>-<flavor>-<n>` — setup.py moves the pointer and restarts the hub, the broken one goes later.
 
+On Windows `install.ps1` starts `install.py` through `deploy/oneline/wintls.py` (the same text in the script, held by a
+test): when the environment's Python refuses an address for its certificate — the Windows store holds an old copy of a
+root, or not yet the root at all (Windows brings one when its own programs ask) — the same address is downloaded by
+Windows' `curl.exe`, which checks the certificate itself; the size and sha256 are checked as before. `envfetch.py` of an
+environment built since does the same on its own; the update goes through `wintls.py` too.
+
 The scripts refuse nothing for what the state folder holds (step 7 reads only its pointer): a hub from git, a hub's data nothing runs and another install's hub are told
 apart (and said, with or without a terminal) by install.py's `setup.py`.
 
@@ -61,7 +67,7 @@ apart (and said, with or without a terminal) by install.py's `setup.py`.
 ## The hand-over to install.py — contract 1
 
 ```
-<env>/runtime/python/bin/python3 -I -B <env>/install.py      (Windows: <env>\runtime\python\python.exe -I -B -X utf8)
+<env>/runtime/python/bin/python3 -I -B <env>/install.py      (Windows: <env>\runtime\python\python.exe -I -B -X utf8 <wintls.py>)
     --contract 1 --env <env> --server <url> [--key-file <file>]   (the team build's; the open build has no key)
     --platform <build> --flavor team|open --runtime <n> --channel stable|nightly
     [--state <dir>]            only when HUB_STATE_DIR is set; else install.py finds the state folder as the core does

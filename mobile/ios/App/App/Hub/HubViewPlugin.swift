@@ -45,6 +45,9 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         var retry: (() -> Void)?
         /// the hello under way (a token of its ask), nil — none: answered, failed or out of its time
         var asking: UUID?
+        /// a hello beside the window that lives on is under way (look)
+        var looking = false
+        var lookAgain = false
         /// the hello's limit beside a kept page: what it says at helloFor, if anything (main thread)
         var limit = HelloLimit()
         /// the window's refusal ("revoked", a changed key) is said once: the hello, the kept files' ask and the page's own
@@ -74,6 +77,13 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
                 if reason == "key_changed" { return p.tell(self, "failed", reason) }
                 if asked < self.window.loadBegan { return }   // of a load "Try again" has replaced
                 self.window.loading.failed(reason)
+            }
+        }
+
+        func cut(files: Bool, asked: TimeInterval) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let p = self.plugin, p.isLive(self) else { return }
+                self.window.cut(files: files, asked: asked)
             }
         }
 
@@ -164,9 +174,11 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
                 self.localLock.lock(); self.local = on; self.localLock.unlock()
                 if !first {
                     for e in self.live.values {
+                        e.client?.shown()
                         e.client?.reset()
                         self.reroute(e)
                     }
+                    if !self.away, let e = self.shown { self.look(e) }
                 }
             }
         }
@@ -272,8 +284,10 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
               OpenAgain.same(ready: e.ready, coming: e.coming,
                              asked: e.pending != nil, refused: e.told) else { return false }
         bringUp(e, in: host, hubs: hubsOf(call))
+        e.client?.shown()
+        let asks = look(e)
         if let to = call.getString("to") { e.window.go(to) }
-        Pushes.clearHub(id)
+        Pushes.clearHub(id, counted: asks)   // one hello says both: the ways and the icon's number
         call.resolve(answer(e, updateApp: false))
         return true
     }
@@ -312,6 +326,12 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         let client = Self.client(channel)
         // the hub's two ways: the direct port at home its last hello named, until hello says again
         client.learned(Direct.read(Vault.get(route, "direct")))
+        client.saveServers = { _ = Vault.put(route, "servers", $0) }
+        // the page's stream follows to the new server as it follows home: a connection beside, taking over at its snapshot
+        client.switched = { [weak self, weak client] files in
+            guard !files, client?.web.way != .direct else { return }
+            DispatchQueue.main.async { self?.live[route].map { self?.reroute($0) } }
+        }
         client.localNetwork = { [weak self] in self?.onLocalNetwork ?? false }
         client.changed = { [weak self, weak client] files in
             guard let self, let client else { return }
@@ -361,12 +381,40 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func listen(_ e: Live, _ p: LoopbackProxy) {
+        e.client?.shown()   // first: what connects from here on tries every server again
         if !p.resume() { return lost(p) }   // its ports taken meanwhile: the window's origin is someone else's now
         e.shut = false
         e.window.revive()   // its pages may ask again; one whose process iOS took meanwhile comes back now
         // back from the background: the phone may have left home or come back — both ways start over
         e.client?.reset()
         reroute(e)
+        look(e)
+    }
+
+    /// The hub's hello beside a window that lives on: which servers and which direct port it names now. The page stays as it
+    /// is; a refusal is said by its own requests. Not while the open's own hello is on its way (-> false).
+    @discardableResult
+    private func look(_ e: Live) -> Bool {
+        guard let client = e.client, e.asking == nil, isLive(e) else { return false }
+        if e.looking { e.lookAgain = true; return true }   // the one under way may be on a connection of before
+        e.looking = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let got = try? client.hello()
+            _ = self?.heard(e.id, client, got)
+            if let got { Pushes.count(e.id, got) }
+            DispatchQueue.main.async {
+                e.looking = false
+                if e.lookAgain { e.lookAgain = false; self?.look(e) }
+            }
+        }
+        return true
+    }
+
+    /// A hello's answer: when it is a good one, what it says of the hub's ways is kept.
+    private func heard(_ route: String, _ client: HubClient, _ got: (Int, Data)?) -> Hello.Answer? {
+        guard let got, let a = try? Hello.read(status: got.0, body: got.1, appVersion: HubWindow.appVersion) else { return nil }
+        if case .ok = a { _ = Vault.put(route, "direct", client.heard(got.1)?.json ?? Data()) }
+        return a
     }
 
     /// On the way to the background, in the time iOS gives: the page's last writes (its way out, spec d3626933 §2.3) still
@@ -425,6 +473,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     private static let placeholder = Placeholder()
     private final class Placeholder: LoopbackProxy.Events {
         func failed(_ reason: String, asked: TimeInterval) {}
+        func cut(files: Bool, asked: TimeInterval) {}
         func revoked() {}
         func answered() {}
         func lost(_ proxy: LoopbackProxy) {}
@@ -450,12 +499,13 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let e, e.asking == ask else { return }
             DispatchQueue.global(qos: .utility).async { [weak e] in
                 // an answer of the hub itself (not a status of something in front of a hub that is out: a 502)
-                let heard = (try? client.request("GET", "/api/app/hello")).flatMap {
-                    try? Hello.read(status: $0.0, body: $0.1, appVersion: HubWindow.appVersion)
-                } != nil
+                guard let id = e?.id else { return }
+                let heard = self?.heard(id, client, try? client.hello()) != nil
                 DispatchQueue.main.async {
                     guard let self, let e, e.asking == ask else { return }
-                    if heard { e.limit.heard() } else { self.askAgain(e, ask, until: until) }
+                    guard heard else { return self.askAgain(e, ask, until: until) }
+                    e.limit.heard()
+                    e.asking = nil   // over: the next showing asks its own hello, which may name another server
                 }
             }
         }
@@ -504,12 +554,10 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
             let answer: Hello.Answer
             do {
                 let t0 = Date()
-                let (status, body) = try client.request("GET", "/api/app/hello")
+                let (status, body) = try client.hello()
                 answer = try Hello.read(status: status, body: body, appVersion: HubWindow.appVersion)
                 if case .ok = answer {   // where the hub listens at home now — kept for a start without the internet
-                    let d = Direct.of(hello: body)
-                    client.learned(d)
-                    _ = Vault.put(e.id, "direct", d?.json ?? Data())
+                    _ = Vault.put(e.id, "direct", client.heard(body)?.json ?? Data())
                 }
                 #if DEBUG
                 NSLog("HubTiming hello %d ms", Int(Date().timeIntervalSince(t0) * 1000))
@@ -572,16 +620,10 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     func signedIn(_ e: Live) {
         e.window.signedIn()   // back from the hub's page: the list, not the form
         guard let client = e.client else { return }
-        DispatchQueue.global(qos: .userInitiated).async {
-            if let got = try? client.request("GET", "/api/app/hello"),
-               case .ok(_, _, let updateApp)? = try? Hello.read(status: got.0, body: got.1, appVersion: HubWindow.appVersion) {
-                let d = Direct.of(hello: got.1)
-                client.learned(d)
-                _ = Vault.put(e.id, "direct", d?.json ?? Data())
-                if updateApp {
-                    DispatchQueue.main.async {
-                        Toast.show(NSLocalizedString("update_app", tableName: "HubStrings", comment: ""), in: e.window.view)
-                    }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            if case .ok(_, _, updateApp: true)? = self?.heard(e.id, client, try? client.hello()) {
+                DispatchQueue.main.async {
+                    Toast.show(NSLocalizedString("update_app", tableName: "HubStrings", comment: ""), in: e.window.view)
                 }
             }
             Pushes.again(e.id)
@@ -624,7 +666,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         let route = channel.route
         return HubClient(channel: channel, identity: { Vault.identity(route) },
                          cookies: CookieJar(saved: Vault.get(route, "cookies")),
-                         saveCookies: { Vault.put(route, "cookies", $0) })
+                         saveCookies: { Vault.put(route, "cookies", $0) }, servers: Vault.get(route, "servers"))
     }
 
     private func hubsOf(_ call: CAPPluginCall) -> [HubWindow.Hub.Entry] {

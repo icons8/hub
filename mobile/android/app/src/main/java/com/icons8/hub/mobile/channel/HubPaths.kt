@@ -9,6 +9,7 @@ import javax.net.SocketFactory
 import javax.net.ssl.KeyManager
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import okhttp3.ConnectionSpec
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -20,8 +21,8 @@ import okhttp3.Response
 import okhttp3.TlsVersion
 
 /**
- * One hub's two ways for the proxy (hub spec d3212826 §5): through the service, as always, and at home straight to
- * the hub's direct port. Each request of the WebView goes by its destination's [PathState]; the TLS is the same on
+ * One hub's two ways for the proxy (hub spec d3212826 §5): through the service, as always (by the server of its QR or the
+ * nearer one the hub chose: ServerPaths), and at home straight to the hub's direct port. Each request of the WebView goes by its destination's [PathState]; the TLS is the same on
  * both — the hub's key pinned, the device's certificate — and so are the Host and the cookies, so the page and Files
  * never tell the ways apart.
  *
@@ -40,6 +41,8 @@ class HubPaths(
     private val network: () -> SocketFactory?,
     /** tests: the direct way's client without TLS (the unit tests' hub speaks plain HTTP); null — the pinned one */
     private val plain: OkHttpClient? = null,
+    /** the way through the service: the hub's servers (ServerPaths); null — the one of its QR alone */
+    private val servers: ServerPaths? = null,
     /** a destination's way changed (the proxy tells the window: the label, the page's stream moved) */
     private val changed: (files: Boolean, way: PathState.Way) -> Unit = { _, _ -> },
 ) {
@@ -59,15 +62,32 @@ class HubPaths(
     /** a probe begun at `e` reached the hub at `a`: the address of the network it began on, or none */
     private fun found(e: Int, a: String) = synchronized(lock) { if (e == epoch) addr = a }
 
+    val webBase get() = channel.webBase
+
+    /** What a hello of the hub said of its ways: its servers, its direct port at home. */
+    fun heard(hello: Hello.Answer.Ok) {
+        servers?.learned(hello.servers)
+        learned(hello.direct)
+    }
+
     /** hello named the direct port (or none): a different one — both destinations start over */
     fun learned(d: Direct?) {
         if (d == direct) return
         direct = d
-        reset()
+        restart()
     }
 
     /** a new network, back from the background, the local network just allowed: both destinations start over */
     fun reset() {
+        servers?.reset()
+        restart()
+    }
+
+    /** The hub is shown again, or the phone's network is another one (a cellular one too): a server left behind has its turn
+     *  again. */
+    fun switched() { servers?.reset() }
+
+    private fun restart() {
         synchronized(lock) { addr = null; epoch++ }
         client?.second?.connectionPool?.evictAll()
         client = null
@@ -79,6 +99,7 @@ class HubPaths(
 
     /** the window closed: the direct way's calls end with it, as the service's do (LoopbackProxy.stop) */
     fun close() {
+        servers?.close()
         client?.second?.let { it.dispatcher.cancelAll(); it.connectionPool.evictAll() }
         client = null
     }
@@ -112,6 +133,8 @@ class HubPaths(
             .connectTimeout(CONNECT_MS, TimeUnit.MILLISECONDS)
             .readTimeout(0, TimeUnit.SECONDS)
             .addInterceptor(Silence.interceptor)   // the page's stream at home: the same limit as through the service
+            .addInterceptor(Once.call)
+            .addNetworkInterceptor(Once.connection)
             .writeTimeout(60, TimeUnit.SECONDS)
             .build()
         client = f to c
@@ -147,7 +170,7 @@ class HubPaths(
             probe(files, st, g, dc, d, port, req)
         }
         try {
-            return relay.newCall(req).execute()
+            return servers?.execute(files, req) ?: relay.newCall(req).execute()
         } catch (e: IOException) {
             // the service cannot be reached: at home without the internet the direct port may still be there
             if (!unsent(e) || dc == null || d == null || port == null || !st.relayFailed()) throw e
@@ -206,23 +229,25 @@ class HubPaths(
     companion object {
         const val CONNECT_MS = 1500L
 
-        /** the request never left: the connection did not open (no route, refused, timed out connecting, another key) */
-        fun unsent(e: IOException): Boolean = e is ConnectException || e is NoRouteToHostException ||
-            e is SSLHandshakeException || (e is SocketTimeoutException && e.message?.contains("connect") == true) ||
-            generateSequence(e as Throwable) { it.cause }.any { it is PinMismatch }
+        /** the request never left: the connection did not open (no route, refused, timed out connecting, another key, an
+         *  address the hub named no more by the time it opened) */
+        fun unsent(e: IOException): Boolean = e !is AnswerLost && e !is HubCut && (e is ConnectException || e is NoRouteToHostException ||
+            e is SSLHandshakeException || e is SSLPeerUnverifiedException || (e is SocketTimeoutException && e.message?.contains("connect") == true) ||
+            generateSequence(e as Throwable) { it.cause }.any { it is PinMismatch })
     }
 }
 
 /**
- * The hub's cookie jar seen from the direct way: the URL names an address and a port, the jar knows the hub by its
- * name — `name(url)` gives it by the port (the page's or Files'). A cookie the hub sets there is kept under the name,
+ * The hub's cookie jar seen from a way that calls the hub otherwise (an address and a port at home, its name at another
+ * server): the jar knows the hub by its own name — `name(url)` gives it (the page's or Files'). A cookie the hub sets there is kept under the name,
  * as one set through the service would be (OkHttp made it for the address).
  */
 internal class ByName(private val jar: CookieJar, private val name: (HttpUrl) -> String?) : CookieJar {
-    private fun named(url: HttpUrl): HttpUrl? = name(url)?.let { url.newBuilder().host(it).build() }
+    private fun named(url: HttpUrl): HttpUrl? = name(url)?.let { if (it == url.host) url else url.newBuilder().host(it).build() }
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         val n = named(url) ?: return
+        if (n === url) return jar.saveFromResponse(url, cookies)
         jar.saveFromResponse(n, cookies.map { c ->
             Cookie.Builder().name(c.name).value(c.value).path(c.path).hostOnlyDomain(n.host).apply {
                 if (c.persistent) expiresAt(c.expiresAt)

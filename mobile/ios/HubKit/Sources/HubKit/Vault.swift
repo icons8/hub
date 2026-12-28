@@ -14,11 +14,12 @@ public enum Vault {
 
     public static func service(_ route: String) -> String { "hub.\(route)" }
 
-    // ---- slots: what one pairing wrote — the device key, its certificate, the push key, the device id, the channel.
+    // ---- slots: what one pairing wrote — the device key, its certificate, the push key, the device id, the channel,
+    // and the servers the hub named to it (ServerWay).
     // Pairing again writes the next slot beside the one in use and turns "slot" to it only when all of it is in, so a
     // refused code, an expired QR or a broken network leaves the pairing that works (the audit, 08.12). "" — the
     // names of before slots (a phone paired by an earlier build).
-    static let slotted: Set<String> = ["push", "device", "channel"]
+    static let slotted: Set<String> = ["push", "device", "channel", "servers"]
 
     public static func slot(_ route: String) -> String {
         raw(route, "slot").map { String(decoding: $0, as: UTF8.self) }.flatMap { ["a", "b"].contains($0) ? $0 : nil } ?? ""
@@ -44,7 +45,7 @@ public enum Vault {
         return q
     }
 
-    /// A value of the slot in use ("push", "device", "channel") or of the hub ("cookies", "open", …).
+    /// A value of the slot in use ("push", "device", "channel", "servers") or of the hub ("cookies", "open", …).
     @discardableResult
     public static func put(_ route: String, _ name: String, _ value: Data) -> Bool {
         putRaw(route, slotted.contains(name) ? scoped(name, slot(route)) : name, value)

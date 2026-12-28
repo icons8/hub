@@ -53,6 +53,18 @@ final class HubE2E: XCTestCase {
     /// The next launch opens its hub from the network, with nothing the phone kept of its page.
     func anew() { app.launchEnvironment["HUB_E2E_NOTHING_KEPT"] = "1" }
 
+    /// Yes to the pairing question. The system's alert may drop a tap that lands while it still comes in (a loaded
+    /// machine: the question stood open half a minute later) — tapped again only while the question is still there.
+    func pair() {
+        let yes = app.alerts.buttons["Pair"]
+        XCTAssertTrue(yes.waitForExistence(timeout: 10), "the pairing question's yes")
+        for _ in 0..<3 {
+            if yes.exists { yes.tap() }
+            if yes.waitForNonExistence(timeout: 5) { return }
+        }
+        XCTFail("the pairing question stays open after its yes")
+    }
+
     func text(_ part: String, _ timeout: TimeInterval = 30) -> Bool {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
             .waitForExistence(timeout: timeout)
@@ -124,7 +136,7 @@ final class HubE2E: XCTestCase {
         }
         try openLink(try XCTUnwrap(env["HUB_E2E_LINK"]))
         XCTAssertTrue(text(hubName), "the question names the hub")
-        app.buttons["Pair"].tap()
+        pair()
         // paired — the hub's window at once, no tap on its name in the list
         XCTAssertTrue(windowURL(30).hasPrefix("http://127.0.0.1:"), "paired: the hub's window opened by itself")
         // after the first pairing the app asks for notifications (not on its first start): allowed, as a person would
@@ -148,7 +160,7 @@ final class HubE2E: XCTestCase {
         if !app.staticTexts["Hubs"].exists { back() }   // the only hub opened by itself: the list is a step back
         try openLink(try XCTUnwrap(env["HUB_E2E_LINK"]))   // its code is spent: the hub says no
         XCTAssertTrue(text(hubName), "the question names the hub")
-        app.buttons["Pair"].tap()
+        pair()
         XCTAssertTrue(text("used or expired", 30), "the hub refused the spent code, and the app says so")
         openHub()
         XCTAssertTrue(windowURL().hasPrefix("http://127.0.0.1:"), "the window on the proxy")
@@ -162,7 +174,7 @@ final class HubE2E: XCTestCase {
         if !app.staticTexts["Hubs"].exists { back() }
         try openLink(try XCTUnwrap(env["HUB_E2E_LINK2"]))
         XCTAssertTrue(text(hubName), "the question names the hub")
-        app.buttons["Pair"].tap()
+        pair()
         XCTAssertTrue(windowURL(30).hasPrefix("http://127.0.0.1:"), "paired again: the hub's window")
         XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "its page drawn with the new key")
         back()
@@ -1007,7 +1019,7 @@ final class HubE2E: XCTestCase {
         }
         send("not it")
         XCTAssertTrue(text("Wrong password"), "the wrong try said")
-        send("correct horse 1")
+        send(env["HUB_E2E_PASSWORD"] ?? "correct horse 1")
         XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the hub's page after the sign-in")
         // the system's "save this password?" — not the test's business; it comes after the page, if at all
         for b in ["Not Now", "Never for This Website"] where app.buttons[b].waitForExistence(timeout: 5) {
