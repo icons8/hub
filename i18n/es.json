@@ -3519,6 +3519,8 @@
  "core.msg.cut_why_set": "una nueva herramienta, modelo o carpeta",
  "core.msg.cwd_moved": "La carpeta cambió a {cwd}; se te reinició con la misma conversación. Continúa la tarea; si no hay nada que continuar, responde con una línea «{nothing}».",
  "core.msg.decision_filed": " El núcleo lo añade por sí mismo a las decisiones del backlog de la línea: no lo dupliques con un registro propio.",
+ "core.msg.decision_own": "Decisión registrada por {by}: {text}\nEl núcleo no ve detrás ninguna palabra del titular (su mensaje mN, respuesta qN o especificación aceptada dN del último día), así que cuenta como decisión propia de {by}: para tu información. No la registres como decisión del titular salvo que hayas encontrado tú su palabra (hub show mN).",
+ "core.msg.decision_own_withdrawn": "La decisión #{seq}, registrada por {by}, se ha retirado: {text}\nPara tu información; si la anotaste en algún sitio, quítala.",
  "core.msg.decision_relayed": "Una decisión del titular (registrada por {by}): {text}\nSi afecta a tu área, añádela a tu CLAUDE.md, sección «Decisiones del titular».",
  "core.msg.decision_withdrawn": "Se retiró la decisión #{seq} del titular (registrada por {by}): {text}\nSi la añadiste a tu CLAUDE.md, quítala. Lo que ya se hizo en base a ella se queda así; no preguntes al titular por ello.",
  "core.msg.decision_withdrawn_card": "Se retira la respuesta del hub a la pregunta {card} (decisión #{seq}): {text}\nLa pregunta vuelve a ser del titular: no la repitas mientras esté ausente. Si llega su respuesta, rehaz el paso según ella; si no ha llegado cuando vuelva y tu tarea la necesita, pregúntala una sola vez con el formulario.",

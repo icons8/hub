@@ -3467,6 +3467,8 @@
  "core.msg.cut_why_set": "새 도구, 모델 또는 폴더",
  "core.msg.cwd_moved": "폴더가 {cwd}(으)로 변경되어 같은 대화로 재시작되었습니다. 작업을 계속하세요. 계속할 것이 없으면 한 줄로 «{nothing}»이라고 답하세요.",
  "core.msg.decision_filed": " 코어가 직접 트랙 백로그의 결정 사항에 넣습니다 — 별도 기록으로 중복하지 마세요.",
+ "core.msg.decision_own": "{by}이(가) 기록한 결정: {text}\n코어가 보기에 이 결정의 근거가 되는 소유자의 말(최근 하루 동안의 메시지 mN, 답변 qN 또는 승인된 스펙 dN)이 없어. 그래서 {by}의 자체 결정으로 보고, 참고용으로 알려 주는 거야. 소유자의 말을 직접 찾기 전까지는(hub show mN) 소유자의 결정으로 기록하지 마.",
+ "core.msg.decision_own_withdrawn": "{by}이(가) 기록한 결정 #{seq}이(가) 철회됐어: {text}\n참고로 알려 주는 거야. 어딘가에 적어 뒀다면 지워.",
  "core.msg.decision_relayed": "소유자의 결정({by} 기록): {text}\n내 영역에 관한 것이면 CLAUDE.md의 \"소유자의 결정\" 섹션에 추가하세요.",
  "core.msg.decision_withdrawn": "소유자의 결정 #{seq}({by} 기록)이 철회됐어: {text}\nCLAUDE.md에 추가했다면 빼 줘. 이 결정에 따라 이미 한 일은 그대로 둬. 소유자에게 따로 묻지 마.",
  "core.msg.decision_withdrawn_card": "질문 {card}에 대한 허브의 답이 철회됐어(결정 #{seq}): {text}\n이 질문은 다시 소유자의 몫이야. 소유자가 자리에 없는 동안 다시 묻지 마. 소유자의 답이 오면 그에 따라 그 단계를 다시 해. 소유자가 돌아왔는데도 답이 없고 작업에 꼭 필요하면 양식으로 한 번만 물어봐.",

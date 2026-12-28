@@ -3500,6 +3500,8 @@
  "core.msg.cut_why_set": "nova ferramenta, modelo ou pasta",
  "core.msg.cwd_moved": "A pasta mudou para {cwd}, você foi reiniciado com a mesma conversa. Continue a tarefa; se não houver nada a continuar, responda com uma linha «{nothing}».",
  "core.msg.decision_filed": " O próprio núcleo coloca isso nas decisões do backlog da frente — não duplique com um registro seu.",
+ "core.msg.decision_own": "Decisão registrada por {by}: {text}\nO núcleo não vê nenhuma palavra do titular por trás dela (mensagem mN, resposta qN ou spec aceita dN do último dia), então ela conta como decisão própria de {by}: só para sua informação. Não a registre como decisão do titular, a menos que você mesmo tenha encontrado a palavra dele (hub show mN).",
+ "core.msg.decision_own_withdrawn": "A decisão #{seq}, registrada por {by}, foi retirada: {text}\nSó para sua informação; se você a anotou em algum lugar, tire de lá.",
  "core.msg.decision_relayed": "Uma decisão do titular (registrada por {by}): {text}\nSe for da sua área, adicione ao seu CLAUDE.md, seção \"Decisões do titular\".",
  "core.msg.decision_withdrawn": "A decisão #{seq} do titular (registrada por {by}) foi retirada: {text}\nSe você a adicionou ao seu CLAUDE.md, tire-a de lá. O que já foi feito com base nela continua valendo — não pergunte ao titular sobre isso.",
  "core.msg.decision_withdrawn_card": "A resposta do hub à pergunta {card} foi retirada (decisão #{seq}): {text}\nA pergunta volta a ser do titular: não a repita enquanto o titular estiver ausente. Se vier a palavra do titular sobre ela, refaça o passo de acordo com ela; se não vier até a volta do titular e sua tarefa precisar disso, pergunte uma vez pelo formulário.",

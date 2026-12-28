@@ -3507,6 +3507,8 @@
  "core.msg.cut_why_set": "nouvel outil, modèle ou dossier",
  "core.msg.cwd_moved": "Le dossier devient {cwd}, vous avez redémarré avec la même conversation. Poursuivez la tâche ; rien à poursuivre — répondez par une seule ligne « {nothing} ».",
  "core.msg.decision_filed": " Le cœur l'ajoute lui-même aux décisions du backlog de l'axe — ne la dupliquez pas par votre propre note.",
+ "core.msg.decision_own": "Décision enregistrée par {by} : {text}\nLe cœur ne voit derrière elle aucune parole du propriétaire (son message mN, sa réponse qN ou une spec dN acceptée au cours des dernières 24 heures) : elle est donc comptée comme propre à {by}, pour information. Ne l'enregistre pas comme décision du propriétaire, sauf si tu as trouvé toi-même sa parole (hub show mN).",
+ "core.msg.decision_own_withdrawn": "La décision n° {seq}, enregistrée par {by}, a été retirée : {text}\nPour information ; si tu l'as notée quelque part, retire-la.",
  "core.msg.decision_relayed": "Décision du propriétaire (notée par {by}) : {text}\nSi elle concerne votre domaine, ajoutez-la à votre CLAUDE.md, section « Décisions du propriétaire ».",
  "core.msg.decision_withdrawn": "La décision n° {seq} du propriétaire (consignée par {by}) a été retirée : {text}\nSi tu l'as ajoutée à ton CLAUDE.md, retire-la. Ce qui a déjà été fait en conséquence reste en place : n'en parle pas au propriétaire.",
  "core.msg.decision_withdrawn_card": "La réponse du hub à la question {card} est retirée (décision #{seq}) : {text}\nLa question revient au propriétaire : ne la repose pas pendant son absence. Si sa réponse arrive, refais l'étape en conséquence ; s'il n'a pas répondu à son retour et que ta tâche en a besoin, pose-la une seule fois avec le formulaire.",

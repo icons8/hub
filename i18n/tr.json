@@ -3497,6 +3497,8 @@
  "core.msg.cut_why_set": "yeni bir araç, model veya klasör",
  "core.msg.cwd_moved": "Klasör {cwd} olarak değiştirildi, aynı konuşmayla yeniden başlatıldın. Göreve devam et; devam edecek bir şey yoksa tek satırla yanıt ver: «{nothing}».",
  "core.msg.decision_filed": " Çekirdek bunu iş kolu backlog'unun kararlarına kendisi ekler — kendi kaydınla yineleme.",
+ "core.msg.decision_own": "{by} tarafından kaydedilen karar: {text}\nÇekirdek bunun arkasında sahibin bir sözünü görmüyor (son bir günde sahibin mN mesajı, qN yanıtı veya kabul edilmiş dN spesifikasyonu yok), bu yüzden {by} kaynaklı kendi kararı sayılıyor: bilgin olsun. Sahibin sözünü kendin bulmadıysan (hub show mN) bunu sahibin kararı olarak kaydetme.",
+ "core.msg.decision_own_withdrawn": "{by} tarafından kaydedilen #{seq} numaralı karar geri çekildi: {text}\nBilgin olsun; bir yere not ettiysen oradan çıkar.",
  "core.msg.decision_relayed": "Sahibin bir kararı ({by} kaydetti): {text}\nAlanınla ilgiliyse CLAUDE.md dosyana, \"Sahibin kararları\" bölümüne ekle.",
  "core.msg.decision_withdrawn": "Sahibin #{seq} numaralı kararı ({by} tarafından kaydedilmişti) geri çekildi: {text}\nBunu CLAUDE.md dosyana eklediysen çıkar. Buna göre yapılmış olanlar olduğu gibi kalır; bu konuda sahibine soru sorma.",
  "core.msg.decision_withdrawn_card": "Hub'ın {card} sorusuna verdiği yanıt geri çekildi (karar #{seq}): {text}\nSoru yeniden sahibin: sahip yokken bunu tekrar sorma. Sahip bu konuda karar verirse adımı ona göre yeniden yap; sahip döndüğünde hâlâ karar yoksa ve görevin buna ihtiyaç duyuyorsa formla bir kez sor.",

@@ -3467,6 +3467,8 @@
  "core.msg.cut_why_set": "新的工具、模型或文件夹",
  "core.msg.cwd_moved": "文件夹已改为 {cwd}，你已保留对话重启。请继续任务；无可继续——只回答一行“{nothing}”。",
  "core.msg.decision_filed": " 核心会自动将其记入方向待办的决定中——不要再自行重复记录。",
+ "core.msg.decision_own": "{by} 记录了一项决定：{text}\n核心找不到所有者对此的原话（最近一天内的消息 mN、回答 qN 或已接受的规格 dN），因此视为 {by} 自己的决定，仅供参考。除非你自己找到了所有者的原话（hub show mN），否则不要把它记为所有者的决定。",
+ "core.msg.decision_own_withdrawn": "{by} 记录的决定 #{seq} 已撤回：{text}\n仅供参考；如果你在别处记下了它，请删掉。",
  "core.msg.decision_relayed": "所有者的决定（由 {by} 记录）：{text}\n如果涉及你的领域——请加入你的 CLAUDE.md 的“所有者的决定”部分。",
  "core.msg.decision_withdrawn": "所有者的决定 #{seq}（由 {by} 记录）已撤回：{text}\n如果你已把它写进 CLAUDE.md，请删掉。据此已经做完的部分保留，不要为此去问所有者。",
  "core.msg.decision_withdrawn_card": "Hub 对问题 {card} 的回答已撤回（决定 #{seq}）：{text}\n这个问题重新交回所有者：所有者不在时不要再问。所有者对此给出答复后，按答复重做这一步；如果所有者回来时仍未答复，而你的任务需要它，就用表单问一次。",
