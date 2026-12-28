@@ -45,6 +45,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   after it are put to the ones before, and what was begun by the first half is dropped. A phrase that breaks off ("open the card
   for…") waits for its end for two and a half seconds, then the plate says so and offers to do it as it is. "No" after a pause
   calls the first half off. While you speak the plate says "Listening", and what it is busy with stands on the line below
+- With `"bus": {"gate": "owner"}`, your "Send" on a letter to another hub holds for its whole day. If the letter had not gone
+  yet and the liaison asked you thirty more cards meanwhile, the core forgot the press, refused the letter and you had to
+  approve the same text again. Now the press waits for its letter, and so does an answer you typed in the card's field. As
+  before, one "Send" sends one letter, with that text and to that hub, within a day. Takes effect after `hub restart`
+  — thanks: @eniwito (PR #296)
 
 ## 2026-12-27
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself
