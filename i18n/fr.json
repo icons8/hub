@@ -1735,6 +1735,7 @@
  "cli.show.module": "module {name}",
  "cli.show.no_entry": "rien dans le journal sous {ref} : aucun message, question ou tâche de ce type",
  "cli.show.nobody": "personne n’a écrit à propos de « {text} »",
+ "cli.show.own_words": "propres mots du propriétaire :",
  "cli.show.owner": "propriétaire",
  "cli.show.plugin": "plugin {name}",
  "cli.show.restart_held": "messages en attente du redémarrage du hub : {count}, ils partent juste après, au plus tard à {time}",

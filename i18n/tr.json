@@ -1732,6 +1732,7 @@
  "cli.show.module": "{name} modülü",
  "cli.show.no_entry": "günlükte {ref} yok: böyle bir mesaj, soru veya görev yok",
  "cli.show.nobody": "\"{text}\" hakkında kimse yazmadı",
+ "cli.show.own_words": "sahibin kendi sözleri:",
  "cli.show.owner": "sahip",
  "cli.show.plugin": "{name} eklentisi",
  "cli.show.restart_held": "hub'ın yeniden başlatılmasını bekleyen mesajlar: {count}; hemen ardından, en geç {time} itibarıyla gönderilecek",
