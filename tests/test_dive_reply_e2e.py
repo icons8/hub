@@ -118,6 +118,16 @@ class Reply(D.Dive):
         self.assertEqual(got[-1]["eval"], [0, ["the card of billing is open, the person presses the answer: the card has changed since they spoke: read them the new one"]])
         del other
 
+    def test_a_phrase_asked_again_as_whole_answers_no_card_that_came_while_it_waited(self):
+        # "the first" - the model waits for its end - the card changes in those seconds - asked again, the answer went into the new card
+        self.page(*self.begin(), js("phrase('the first')"), js("line('...')"), {"sleep": 200})
+        self.ev("permission.answered", "billing", request_id="r-billing", answers={"How shall the letter go?": "Mail"}, channel="web", owner=True)
+        self.ev("permission.requested", "billing", request_id="r-billing-2", tool="AskUserQuestion",
+                input={"questions": [{"question": "Delete the old letters?", "header": "Card", "options": [{"label": "Delete", "description": ""}, {"label": "Keep", "description": ""}]}]})
+        got = self.page({"until": "D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending?.[0]?.request_id === 'r-billing-2'", "ms": 6000}, D.js("0"), VOICE,
+                        {"until": "asked.length === 2", "ms": 6000}, js("line('answer billing 1')"), {"sleep": 2500}, *said("and", "ok"), {"eval": "[given.length, sees.did]"})
+        self.assertEqual(got[-1]["eval"], [0, ["the card of billing is open, the person presses the answer: the card has changed since they spoke: read them the new one"]])
+
     def test_several_options_where_the_card_takes_them_and_none_that_it_has_not(self):
         self.card("maps", "Which parts?", ("North", "South", "East"), multiSelect=True)
         got = self.says("north and east", "answer maps 1,3", {"until": "given.length", "ms": 8000}, {"eval": "[given]"}, name="maps")

@@ -326,6 +326,24 @@ class Traced(unittest.TestCase):
         if os.name == "posix":
             self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
 
+    def test_what_the_page_tells_of_the_talk_is_kept_too_masked_and_only_what_it_may_tell(self):
+        # a talk could not be looked into: what was heard and never reached the model, what the plate said and what went where were nowhere
+        kept = trace.Trace(self.dir, "r1", "sonnet")
+        told = [kept.note(row) for row in ({"k": "heard", "text": "stop"}, {"k": "heard", "text": ""}, {"k": "missed"}, {"k": "plate", "text": f"the key is {KEY}"},
+                                           {"k": "sent", "to": "maps", "text": "build the south"}, {"k": "not sent", "to": "maps", "text": "x", "why": "refused"},
+                                           {"k": "answered", "to": "billing", "text": "Site"}, {"k": "journal", "text": "no such line"}, {"text": "no kind"},
+                                           {"k": "plate", "text": 7, "to": ["maps"]})]
+        self.assertEqual(told, [True] * 7 + [False, False, True])
+        with open(self.path) as f:
+            rows = [json.loads(x) for x in f]
+        self.assertEqual([(r["k"], r.get("text"), r.get("to"), r.get("why")) for r in rows[:3] + rows[4:]],
+                         [("heard", "stop", None, None), ("heard", "", None, None), ("missed", None, None, None), ("sent", "build the south", "maps", None),
+                          ("not sent", "x", "maps", "refused"), ("answered", "Site", "billing", None), ("plate", None, None, None)])
+        self.assertTrue(all(r["run"] == "r1" and r["ts"] > time.time() - 60 for r in rows))
+        self.assertNotIn(KEY[:30], json.dumps(rows))
+        if os.name == "posix":
+            self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
+
 
 class Reader:
     def __init__(self, state, timelines):

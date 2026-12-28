@@ -23,6 +23,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   A phrase that could not be made out is told on the plate ("I didn't make that out, say it again"), and what waited to be
   sent does not go by itself: words for a session stay under the plate with a press that sends them. Works after
   `hub restart`; reload the page
+- Voice control keeps talking with you. A short phrase that names nobody ("and now?", "do you hear me?", "why?") gets an answer,
+  not silence. What you say to the voice itself ("why did you skip that?") is answered by it and is not sent on to the session
+  on the screen; "tell it that ..." goes there. A sentence you paused in the middle of goes to its session whole, not its end
+  alone. A phrase the voice took for unfinished is answered when you add nothing for two and a half seconds. Works after
+  `hub restart`; reload the page
 - What you say by voice counts as what you type (voice control, off by default). "Take an executor on Fable" said into the
   microphone changes the model at once: before, the session answered that somebody nearby could have said it and put up a card.
   The same with tasks, settings, a restart, a cancel, ordinary tools and the answers to cards. A model is known by its sound
