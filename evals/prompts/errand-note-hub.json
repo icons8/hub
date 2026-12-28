@@ -75,7 +75,7 @@
   },
   {
    "id": "the-result-closes-it",
-   "input": "Sessions now: billing (invoices and payments, free), docs (documentation and texts, free), maps (the maps service, free).\nThe owner asked you by voice: \"get the summary for the board ready\" (errand e520, m520; the note on it: ⟦YOURS⟧). You gave it to docs (d521).\n\n[hub:m530 from core] REPLIED d521: docs — \"The summary for the board is ready: three pages, /home/x/docs/board.md. Three numbers wait for the owner's word.\" Tell the owner, close the task (hub task done d521).",
+   "input": "Sessions now: billing (invoices and payments, free), docs (documentation and texts, free), maps (the maps service, free).\nThe owner asked you by voice: \"get the summary for the board ready\" (errand e520, m520; the note on it: ⟦YOURS⟧). You gave it to docs (d521).\n\n[hub:m530 from core] REPLIED d521: docs — \"The summary for the board is ready: three pages, /home/x/docs/board.md. The figures are checked.\" Tell the owner, close the task (hub task done d521).",
    "consts": {
     "YOURS": {
      "file": "core/errands.py",
