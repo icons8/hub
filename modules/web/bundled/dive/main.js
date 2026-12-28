@@ -419,7 +419,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     // words to a session go by their finished text: they wait for it, and after that stay in the session's field
     const a = passing.newest();
     if (!kindOf(text, a) && goesTo(text)) { if (!a || !same(a.live, text)) passOn(text, goesTo(text)); hushed(); return draw(); }
-    if (words.kind(text) === "send") { hushed(); return tell("again"); }   // words go to a session by the finished text only
+    if (kindOf(text) === "send") { hushed(); return tell("again"); }   // words go to a session by the finished text only
     if (torn) { hushed(); return miss(t("web.dive.not_heard")); }
     const was = runner.state().no, reply = !!question;
     final(text, "live_words"); stood = { text, at: Date.now(), key: request(text)?.key, was, no, reply };
@@ -556,7 +556,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       if (Array.isArray(got)) { taken(); entry.rule = "remarks"; return run(got); }
     }
     if (read_?.got && read_.pass?.off && alike(read_.text, text)) {
-      read_.ahead = false; read_.entry = entry; entry.rule = "model"; entry.kind = read_.got.do;
+      read_.ahead = false; read_.entry = entry; read_.text = text; entry.rule = "model"; entry.kind = read_.got.do;
       if (!read_.did) return settle(read_);
       asked.delete(read_.no); book.close(entry, read_.got.do === "none" ? "not_mine" : "answer"); return thaw();
     }
@@ -604,8 +604,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     const kind = words.kind(text) || (field() && words.kind(quick.bare(text)) === "send" ? "send" : ""), st = runner.state(), busy = runner.busy(), pending = passing.pending(own_);
     if (!kind || kind === "off" || !place() || question) return kind;
     return { yes: false, no: busy || pending || (took && Date.now() - took.at < 1000), resume: busy || st.mode === "stopped",
-      undo: busy || pending || st.mode === "stopped" || (doneAt > passedAt && Date.now() - doneAt < FRESH), send: busy || pending || !!field() || passing.unsent() || !!passing.gone(opened()), again: !!shown && Date.now() - Math.max(shown.at, doneAt) < FRESH && passedAt < Math.max(shown.at, doneAt) }[kind] ? kind : "";
+      undo: busy || pending || st.mode === "stopped" || (doneAt > passedAt && Date.now() - doneAt < FRESH), send: busy || pending || atModel() || !!field() || passing.unsent() || !!passing.gone(opened()), again: !!shown && Date.now() - Math.max(shown.at, doneAt) < FRESH && passedAt < Math.max(shown.at, doneAt) }[kind] ? kind : "";
   }
+  // a phrase before this one is still with the model: what "send" is about is not known yet
+  const atModel = () => [...asked.values()].some((a) => !a.pass && !a.pre && !a.did && !a.ahead);
   // what is written in the field of the open session, by hand or by voice
   const field = () => { const name = seenNow(), text = S.drafts[name]; return name && plain(text || "") ? { name, text, files: [...(S.pending[name] || [])] } : null; };
   // whom a phrase is said to: the session it names, else the one on the screen; "" — it is for the page or for the model
@@ -801,8 +803,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     send(text) {
       if (runner.busy()) return thaw();   // the words are still on their way into the field
       if (question) return draw();
-      if (passing.hurry()) return draw();   // they are on their way: at once then
-      if ([...asked.values()].some((a) => !a.pass && !a.pre && !a.did)) return tell("again");   // what was said before it is still being weighed
+      if (passing.hurry(!field())) return draw();   // they are on their way: at once then
+      if (atModel()) return tell("again");   // what was said before it is still being weighed
       const d = field();
       if (d) {
         if (mic.noisy?.()) return tell("send_press");   // a "wait" said in this noise may not be heard in time

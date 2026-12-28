@@ -173,6 +173,15 @@ class Screen(P.Passed):
                         {"until": "sent.length", "ms": 8000}, {"sleep": 700}, SENT)
         self.assertEqual(got[-1], [["billing", "Mum, make the tiles smaller.", "sent"]])
 
+    def test_send_with_a_draft_in_the_field_does_not_confirm_the_words_said_nearby(self):
+        got = self.said(js("D.acts.write('billing', 'my own draft').run()"), {"sleep": 1500}, *P.say("Mum, I will call you back", ""), {"until": f"{MODE} === 'sending'", "ms": 3000}, *P.say("Send it", ""), js("D.hear.final('Mum, I will call you back.')"), {"sleep": 50}, js("D.hear.final('Send it.')"),
+                        js("D.hear.line({ no: asked[0][0], text: '-' })"), {"sleep": 4000}, {"eval": "[sent, document.getElementById('msg').value]"})
+        self.assertEqual(got[-1], [[], "my own draft"])
+
+    def test_a_question_about_sending_sends_no_draft(self):
+        got = self.said(js("D.acts.write('billing', 'my own draft').run()"), {"sleep": 1500}, *P.say("Did they ask you to send it?", after=300), {"until": f"{MODE} === 'sending'", "ms": 2000}, js("line('send')"), {"until": "sent.length", "ms": 7000}, {"sleep": 500}, {"eval": "[sent, document.getElementById('msg').value]"})
+        self.assertEqual(got[-1], [[["billing", "Did they ask you to send it?", "sent"]], "my own draft"])
+
     # what the review of the release found: each of these lost words or sent them where nobody had meant
     def test_a_draft_goes_only_when_the_words_ask_for_it(self):
         got = self.said(js("D.acts.write('billing', 'half a draft, not ready').run()"), {"sleep": 1500}, *P.say("The report looks good to me now", after=300), {"until": f"{MODE} === 'sending'", "ms": 2000}, js("line('send')"),

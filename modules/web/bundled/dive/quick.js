@@ -166,7 +166,12 @@ export function createQuick(t, sounds) {
     // it begins as a question and asks to do nothing: for it the page is not touched, whatever the model makes of it
     question(text) {
       const p = polite(plain(text), words.hey), has = (list) => list.some((w) => ` ${p} `.includes(` ${w} `));
-      return (words.what.includes(p.split(" ")[0]) || /[?\uff1f\u061f]\s*$/u.test(text)) && !head(p, words.reply) && !has(words.tell) && !has(words.open) && !has(words.find) && !has(words.press);
+      // a mark at its end: a question, unless a request stands at the beginning; "tell me how many" asks too
+      if (/[?\uff1f\u061f]\s*$/u.test(text)) {
+        const tell = head(p, words.tell), next = tell ? cut(p, tell).split(" ")[0] : "";
+        return tell ? NOBODY.has(next) || words.polite.includes(next) || words.what.includes(next) : ![words.reply, words.open, words.find, words.press, words.send].some((x) => head(p, x));
+      }
+      return words.what.includes(p.split(" ")[0]) && !head(p, words.reply) && !has(words.tell) && !has(words.open) && !has(words.find) && !has(words.press);
     },
     // it says "it" or "there" instead of a name; it has a verb of opening, of pressing
     bare: (text) => polite(plain(text), words.hey),

@@ -14,7 +14,7 @@ const MOST = 160;                          // sessions; the server takes as many
 const ANSWER = 1100, ROW = 220, ROWS = 4;  // of the last answer, of a row before it, how many of those
 const PLAIN = 1200;                        // of a page that is no session
 const BUTTONS = 24, TALK = 6, LINE = 170;  // captions; phrases kept; a session's line
-const EVERY = 400;                         // ms between two looks at a page that goes on changing
+const EVERY = 400, OLD = 45_000;           // ms between two looks at a page that goes on changing; at one that does not: "just now" passes
 const SECRET = '.sec-dlg, [data-secret], input[type="password"]';
 
 // the session whose feed is on the screen; the hub's own stands at the page's bare address, where a phone has the list instead
@@ -83,7 +83,7 @@ function sessions(since) {
 
 // gathers() — a list of remarks is being said (shots.js)
 export function createScreen({ gathers = () => false } = {}) {
-  let rows = null, dirty = true, timer = 0, was = null, talk = [], last = 0;
+  let rows = null, dirty = true, timer = 0, was = null, built = 0, talk = [], last = 0;
   const watch = new MutationObserver((all) => { if (all.some((m) => !m.target.closest?.(".dive"))) dirty = true; });
   const mark = () => { dirty = true; };
   function build(but = null) {
@@ -91,13 +91,14 @@ export function createScreen({ gathers = () => false } = {}) {
     rows = [["SCREEN"], ...(gathers() ? [["REMARKS are being gathered by voice"]] : []), ...screen().filter(Boolean),
       ...(before.length ? [["TALK, the newest last"], ...before.map((x) => [`${ago(x.at)} \u00ab`, raw(x.text, 200), "\u00bb \u2192 ", raw(x.did || "nothing yet", 160)])] : []),
       ["SESSIONS"], ...sessions(but ? but.since : last)];
-    dirty = !!but; was = S.snap;
+    dirty = !!but; was = S.snap; built = Date.now();
   }
-  function tick() { if (dirty || was !== S.snap) build(); }
+  const stale = () => dirty || was !== S.snap || !rows || Date.now() - built > OLD;
+  function tick() { if (stale()) build(); }
   return {
     // as it is now; what has changed within the last moment is taken in, nothing is waited for
     // but — the phrase of now: it is not among those said before it
-    rows(but = null) { if (dirty || was !== S.snap || !rows || but) build(but); return rows; },
+    rows(but = null) { if (but || stale()) build(but); return rows; },
     // a phrase and what became of it; the same phrase again only says what became of it
     heard(phrase) { const x = { at: Date.now() / 1000, text: phrase, did: "", since: last }; talk = [...talk, x].slice(-TALK); last = x.at; dirty = true; return x; },
     did(x, what) { if (x && what) { x.did = what; dirty = true; } },

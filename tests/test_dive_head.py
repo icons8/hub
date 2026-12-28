@@ -19,6 +19,7 @@ for raw in sys.stdin:
     said=json.loads(raw)["message"]["content"]
     if said=="/clear": seen=0; print(json.dumps({"type":"result","result":""}),flush=True); continue
     seen+=1
+    if "hang" in said: time.sleep(60)
     if "slow" in said: time.sleep(0.6)
     if "die" in said: sys.exit(1)
     out={"type":"result","result":f"say {seen} {said[-20:]}"}
@@ -98,6 +99,16 @@ class Claude(unittest.TestCase):
         self.assertEqual((self.head._with, {g[2] for g in self.got}), ("two", {""}))
         self.until(lambda: all(p.poll() is not None for p in was))
         self.assertGreater(len(self.made), len(was))
+
+    def test_a_process_that_hangs_is_ended_and_its_phrase_told_of(self):
+        self.head.ask(1, "hang")
+        for p in self.head._all:
+            p.since -= head_claude.STUCK + 1
+        self.until(lambda: self.got)
+        self.assertEqual(self.got[0], (1, "", "failed"))
+        self.head.ask(2, "quick one")
+        self.until(lambda: len(self.got) == 2)
+        self.assertEqual((self.got[1][0], self.got[1][2]), (2, ""))
 
     def test_a_page_that_is_gone_without_a_word_leaves_nothing_running(self):
         self.head.seen -= head_claude.GONE + 1

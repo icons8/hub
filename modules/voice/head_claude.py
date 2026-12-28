@@ -14,6 +14,7 @@ import time
 
 MODELS = ("sonnet", "opus")   # Claude Code's names: the latest of the family
 WARM, MOST = 2, 3        # processes kept, processes at once
+STUCK = 20               # s one answer may take: a process that hangs is ended, and the next phrase gets another
 GONE = 60                # s without a word from the page: it is closed, and nobody has said so
 TOKENS = "300"
 
@@ -48,7 +49,7 @@ class _Process:
     """One Claude Code; every line sent to it brings one result, in the order they were sent."""
 
     def __init__(self, proc, done):
-        self.proc, self.done, self.waits, self.lock = proc, done, collections.deque(), threading.Lock()
+        self.proc, self.done, self.waits, self.lock, self.since = proc, done, collections.deque(), threading.Lock(), 0
         threading.Thread(target=self._read, daemon=True).start()
 
     def alive(self):
@@ -60,6 +61,7 @@ class _Process:
     def ask(self, no, body):
         """False — it is gone. The conversation is cleared right after the answer."""
         try:
+            self.since = time.monotonic()
             with self.lock:
                 for n, text in ((no, body), (None, "/clear")):
                     self.waits.append(n)
@@ -128,8 +130,12 @@ class Head:
     def _watch(self):
         while not self._over:
             time.sleep(1)
-            if time.monotonic() - self.seen > GONE:
+            now = time.monotonic()
+            if now - self.seen > GONE:
                 self.end()
+            for p in list(self._all):
+                if p.busy() and now - p.since > STUCK:
+                    p.end()   # its phrase is told of as failed
 
     def _renewed(self):
         """The processes of the sign-in of before go, those at work after their answer."""

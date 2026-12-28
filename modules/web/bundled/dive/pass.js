@@ -195,8 +195,9 @@ export function createPass(dive) {
       if (all.length) tell({ mode: "stopped", word: t("web.dive.stopped"), line: t("web.dive.stopped") });
       return all.length > 0;
     },
-    // "send", said while they wait: the time to stop them is over
-    hurry() { const all = waiting(); for (const a of all) a.rung = a.sure = true; return all.length > 0; },
+    // "send", said while they wait: the time to stop them is over. sure — it could be about nothing else: the last of them go
+    // whatever the model makes of them
+    hurry(sure) { const all = waiting(); for (const a of all) a.rung = true; if (sure && all.length) all.at(-1).sure = true; return all.length > 0; },
     // words that did not go anywhere: "send" sends them
     unsent: () => lost.some((x) => Date.now() - x.at < KEPT),
     // the words that session was given last, while it has said nothing since: "send" is about them

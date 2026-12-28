@@ -71,7 +71,8 @@ test("a request to press or set, and words for a session, are no questions", () 
   // words for a session with "what" or "why" in them are no question about it
   assert.deepEqual(["Answer billing what we have agreed", "Reply to billing why it is late"].map((x) => quick.about(x, places)), ["", ""]);
   // a mark at the end makes a question of other words, not of a polite request
-  assert.deepEqual(["The refunds, are they counted?", "Could you please open the maps session for me?", "The refunds are counted."].map((x) => quick.question(x)), [true, false, false]);
+  assert.deepEqual(["The refunds, are they counted?", "Can you tell me how many refunds do not match?", "Are there any open refunds?", "Did they ask you to send it?", "The sounds, did somebody turn off those?"].map((x) => quick.question(x)), [true, true, true, true, true]);
+  assert.deepEqual(["Could you please open the maps session for me?", "Can you send it?", "Could you tell billing to stop?", "The refunds are counted."].map((x) => quick.question(x)), [false, false, false, false]);
   assert.deepEqual([quick.question("What was the answer from billing"), quick.about("What was the answer from billing", places), quick.read("Find question and answer", world("en")).words], [true, "billing", 3]);
 });
 test("it and more are about the session last spoken of, and about nothing when that was long ago", () => {

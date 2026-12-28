@@ -17,7 +17,7 @@ const LATE = 8000;     // ms the finished text of a stretch of speech may still 
 // plan it has begun, or 0; ask(text) → its number, or 0, after ripe(text) ms of silence, before(text) — ahead of that; drop(no, past) — a request to the model that nobody waits for any more;
 // past — its own words were not said anew: only their finished text has not come
 export function createSoon({ quiet, read, act, ask, drop, ripe = () => 0, before = () => {}, same = (a, b) => a === b }) {
-  const fresh = () => ({ text: "", since: 0, done: null, sent: null, tries: 0, at: 0 });
+  const fresh = () => ({ text: "", since: 0, done: null, sent: null, tries: 0, asks: 0, at: 0 });
   let now = fresh(), past = [], timer = 0;   // past — stretches of speech whose finished text is still on its way
   function look() {
     timer = 0;
@@ -31,7 +31,7 @@ export function createSoon({ quiet, read, act, ask, drop, ripe = () => 0, before
       return;
     }
     if (now.tries >= TRIES || (now.sent && same(now.sent.text, now.text)) || !wait(steady >= ASK)) return;
-    if (ripe(now.text) && now.before !== now.text) { now.before = now.text; before(now.text); }
+    if (ripe(now.text) && now.before !== now.text && now.asks < TRIES) { now.asks += 1; now.before = now.text; before(now.text); }
     if (!wait(still >= ripe(now.text))) return;
     if (now.sent) drop(now.sent.no);
     const no = ask(now.text);
