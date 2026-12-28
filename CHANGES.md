@@ -28,6 +28,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   while the page was loading is not lost: of two notifications the last one's chat opens. iPhone and Android. On Android the
   app no longer closes when the system takes the memory of its list of hubs: the hub opens again at its chat; and a
   downloaded file keeps a name that is not in Latin letters. Nothing to do on the hub; the app comes from its store
+- Links to files in an HTML report now work: a `file:///…` link to a page, a picture, a video or a folder on the hub's
+  computer opens in "Files" in a new tab. Before, a click did nothing — thanks: @Eugenius-S (PR #293)
+- Security: update
 - What an executor decided by itself no longer reaches the session that raised it as "An owner's decision", with a request
   to write it into its CLAUDE.md. `hub decided` records both kinds, and every one was passed on as yours. Now it is yours
   only when the record names your message, your answer to a card or a spec you accepted (`m300`, `q41`, `d12`), checked by

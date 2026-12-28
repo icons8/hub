@@ -2,8 +2,14 @@
 so, names the path and has a way out; to a program — the plain line, as before."""
 import html
 import os
+from urllib.parse import parse_qs
 
 from core import i18n
+
+
+def asked(query):
+    """The path as the address has it, for the page to name: also one the server would not look up."""
+    return (parse_qs(query).get("path") or [""])[0]
 
 
 def answer(static, headers, lang, port, path, embedded):

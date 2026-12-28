@@ -18,6 +18,7 @@ import uuid
 from urllib.parse import parse_qs, urlparse
 
 from core import langdata, library
+from modules.files import netpaths
 from modules.web import attach
 
 PAGE = 60
@@ -190,6 +191,8 @@ def _disk(f, gate, copy, kind):
     looked up on the disk (nor its pictures opened) again at every page and every look for new files. "Not listed"
     holds NONE_TTL only: a file named before it is written comes in as soon as it is there."""
     last = f["last"]
+    if not netpaths.reachable(last["path"], lambda: gate.files.roots(gate.local)):
+        return None
     # its appearances' count too: a Write of a file named before it existed is a new answer, not the cached "not listed"
     k = (gate.web.library, f["key"], last["path"], copy, f["how"] == "written", len(f["apps"]), gate.local, gate.roots_sig)
     now = time.monotonic()

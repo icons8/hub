@@ -9,7 +9,7 @@ import re
 from urllib.parse import quote
 
 from core import i18n
-from modules.files import paths
+from modules.files import netpaths, paths
 
 LIMIT = 3800  # headroom below 4096 for tags and escaping
 
@@ -215,6 +215,11 @@ def _from(session):
     return f"&session={quote(session)}" if session else ""
 
 
+def _found(path, cwd, exists):
+    """The file a path of a text leads to, or None; a network path gets no link."""
+    return None if netpaths.remote(path) else paths.find(path, cwd, exists)
+
+
 def link_paths(text, base, cwd, exists=os.path.exists, session=None):
     """`path` → a link into the "Files" module. Only if the file exists; the path is from the session
     folder, `file:line` — to the file. base — the "Files" address in the tailnet; without it — the text as it was."""
@@ -226,7 +231,7 @@ def link_paths(text, base, cwd, exists=os.path.exists, session=None):
         path = re.sub(r":\d+(:\d+)?$", "", raw)
         if "://" in path or not (" " not in path and PATHLIKE.fullmatch(path) or ABS_CODE.fullmatch(path)):
             return m.group(0)
-        full = paths.find(path, cwd, exists)  # from the session folder and its parents; without duplication
+        full = _found(path, cwd, exists)  # from the session folder and its parents; without duplication
         if not full:
             return m.group(0)
         line = re.search(r":(\d+)(?::\d+)?$", raw)  # `file:89` — to line 89
@@ -308,7 +313,7 @@ def link_text(text, base, cwd, exists=os.path.exists, session=None):
 
         def one(m):
             path = html.unescape(m.group(2))
-            full = paths.find(path, cwd, exists) if re.search(r"[a-z]", re.sub(r"\.\w+$", "", path)) else None
+            full = _found(path, cwd, exists) if re.search(r"[a-z]", re.sub(r"\.\w+$", "", path)) else None
             if not full:
                 return m.group(0)
             href = f"{base}/open?path={quote(full)}" + (f"&line={m.group(3)}" if m.group(3) else "") + _from(session)
