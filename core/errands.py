@@ -6,7 +6,9 @@ A message.received with `errand: true` (the owner's words, spoken "voice") start
 got the message; it closes the errand, names the time to ask again or gives it to the hub (`hub errand`, core/errandcli.py).
 
 st["errands"][id] = {id, message, to, state, since, created, next, misses, rev, shown, adds: [mN], asks: [qN],
-                     news?, check?, passed?: [{from, ts, why}], result?, how?}
+                     answers: [mN], news?, check?, passed?: [{from, ts, why}], result?, how?}
+adds — what the owner said more, and the copy a new holder got; answers — the messages that closed its cards: a turn on
+them is of the errand, but they are no words of it (one may be a refusal, or the hub's).
 state: open → waiting (a card that grew out of it is open) | done | dropped | stalled (its holder is gone, or two checks
 brought no command). rev grows with every state the page tells the owner about, shown is the last
 one a page has told.
@@ -71,6 +73,8 @@ HUB_KEEPS = T("core.errands.hub_keeps", "the hub has nobody to give an errand to
 OWNER_ONLY = T("core.errands.owner_only", "the owner does this on the page")
 WHEN = T("core.errands.when", "when to ask again: 1 minute to 7 days")
 TOLD = T("core.errands.told", "the owner has been told already")
+GIVEN = T("core.errands.given", "The owner gave errand {id}, \"{text}\", to {name}: stop your work on it, take back your card "
+                                "on it if one is open (hub question withdraw), and tell {name} what is done already.")
 CHECK = T("core.errands.check",
           "Errand {id} is still open. The owner asked, by voice: \"{text}\"\n\nIs everything they asked for done? Look, then end "
           "this turn with one command:\nall done — `hub errand done {id} \"<what came out, one line>\"`;\nnot yet — push it "
@@ -87,6 +91,7 @@ PASS_ON = " Not your work — leave it and `hub errand pass {id} \"<why>\"`: the
 MORE = ("The owner adds to errand {id}, \"{text}\": it is one matter, still open, with the same number. They call it off — stop "
         "and `hub errand drop {id} --cancelled`. Everything done, this too — `hub errand done {id} \"<what came out>\"`.")
 PASSED = "{name} gave you this errand{why}; the words are the owner's own, `--for {message}` names them. "
+ANSWERED = "The owner has answered cards about it: {cards} (`hub show qN`). "
 
 
 def records(st):
@@ -94,8 +99,13 @@ def records(st):
 
 
 def words_of(e):
-    """Ids of the errand's messages: the request, what was added, the answers to its cards."""
+    """Ids of the errand's own words: the request, what was added, a new holder's copy."""
     return (e["message"], *e["adds"])
+
+
+def links(e):
+    """Ids of the messages a turn on which is a turn on the errand: its words and the answers to its cards."""
+    return (*words_of(e), *e["answers"])
 
 
 def text_of(st, e):
@@ -165,7 +175,7 @@ def _taken(st, ev, data):
         eid = f"e{ev['seq']}"
         st.setdefault("errands", {})[eid] = {
             "id": eid, "message": mid, "to": msg["session"], "state": step(ERRAND, ERRAND["initial"], "_taken")[0],
-            "since": ts, "created": ts, "next": ts + QUIET, "misses": 0, "rev": 0, "shown": 0, "adds": [], "asks": []}
+            "since": ts, "created": ts, "next": ts + QUIET, "misses": 0, "rev": 0, "shown": 0, "adds": [], "asks": [], "answers": []}
 
 
 def _heard(st, e, ts, after=QUIET):
@@ -193,7 +203,7 @@ def apply(st, ev, kind, data, actions, ctx):
         e = records(st).get(str(ev.get("entity")))
         if not e:
             raise tools.Rejected(NONE.format(id=ev.get("entity")))
-        return ACTS[kind](st, ev, e, data)
+        return _pass(st, ev, e, data, actions) if kind == PASS else ACTS[kind](st, ev, e, data)
     return NEXT
 
 
@@ -207,7 +217,7 @@ def _closed(st, ev, e, data):
     how, said = data.get("how"), _cut(data.get("text"), LINE)
     if how not in HOW or not said and how in ("done", "not_done"):
         raise tools.Rejected(NEEDS_LINE)
-    fresh = [m for m in map(st["messages"].get, e["adds"]) if m and m["session"] == e["to"] and m["state"] in UNREAD]
+    fresh = [m for m in map(st["messages"].get, links(e)[1:]) if m and m["session"] == e["to"] and m["state"] in UNREAD]
     if fresh and not tools.from_owner(data):
         raise tools.Rejected(ADDED.format(id=e["id"], text="\n".join(m["text"] for m in fresh)))
     _move(e, HOW[how], ev["ts"])
@@ -224,14 +234,31 @@ def _later(st, ev, e, data):
     _heard(st, e, ev["ts"], n * 60)
 
 
-def _pass(st, ev, e, data):
+def _pass(st, ev, e, data, actions):
     from core import reducer
     _holds(e, data)
     hub = reducer._hub(st)
     if not hub or e["to"] == hub:
         raise tools.Rejected(HUB_KEEPS)
     _move(e, "errand.pass_requested", ev["ts"])
+    was = None if data.get("channel") == "session" else e["to"]
     _give(st, ev, e, hub, _cut(data.get("text"), LINE))
+    if was:
+        _tell_former(st, ev, e, was, actions)
+
+
+def _tell_former(st, ev, e, was, actions):
+    """The owner gave it over from the page: the former holder may be at it, and two would do the same. In a turn on it —
+    at once, between its steps; alive — with its next message; asleep — nothing goes on there."""
+    from core import reducer
+    sess = st["sessions"].get(was) or {}
+    if sess.get("state") not in reducer.LIVE:
+        return
+    on_it = sess["state"] in chain.BUSY and e in _of_turn(st, sess)
+    msg = reducer.new_message(st, f"m{ev['seq']}", was, GIVEN.format(id=e["id"], name=e["to"], text=_cut(text_of(st, e), 80)),
+                              ev["ts"], origin=forms.ORIGIN_CORE, **({} if on_it else {"fyi": True}))
+    if on_it:
+        reducer._rush(st, msg, ev["ts"], actions)
 
 
 def _give(st, ev, e, name, why=""):
@@ -244,12 +271,14 @@ def _give(st, ev, e, name, why=""):
     _take_back(st, words_of(e), was, ts, f"given to {name}")
     e.setdefault("passed", []).append({"from": was, "ts": ts, "why": why})
     e.update(to=name, asks=[])
+    cards = [m["answers_question"] for m in map(st["messages"].get, e["answers"]) if m and m.get("answers_question")]
     msg = reducer.new_message(
         st, f"m{ev['seq']}", name, text, ts, origin=forms.owner_origin(first) + spoken.tail(first), from_owner=True,
         attachments=[f for m in map(st["messages"].get, words_of(e)) if m for f in m.get("attachments") or []],
         channel=first.get("channel"), **spoken.fields(first), errand_copy=e["id"],
+        said=first.get("created", ts),   # when the owner said it: not a live word, whenever it is given over
         routing_note=PASSED.format(name=was, why=f": \"{why}\"" if why else "", message=e["message"])
-        + _yours(st, e["id"], name))
+        + (ANSWERED.format(cards=", ".join(cards)) if cards else "") + _yours(st, e["id"], name))
     e["adds"].append(msg["id"])
 
 
@@ -269,7 +298,8 @@ def _shown(st, ev, e, data):
     e["shown"] = rev
 
 
-ACTS = {"errand.closed_requested": _closed, "errand.later_requested": _later, "errand.pass_requested": _pass,
+PASS = "errand.pass_requested"
+ACTS = {"errand.closed_requested": _closed, "errand.later_requested": _later, PASS: _pass,
         "errand.forget_requested": _forget, "errand.shown": _shown}
 
 
@@ -290,6 +320,7 @@ def follow(st, ev):
     elif kind == "message.cancel":
         _withdrawn(st, ev)
     for e in list(st["errands"].values()):
+        _where(st, e)
         if e["state"] not in OVER:
             _settle(st, ev, e)
         elif ev["ts"] - e["since"] >= KEEP:
@@ -297,11 +328,15 @@ def follow(st, ev):
 
 
 def _of_turn(st, sess):
-    """(errands, clear) of the session's turn: those whose words began it, and whether all it took began with the same
-    message (two requests read in one turn: which of them a card is about is not guessed)."""
+    """The errands the session's turn is on: one of the messages it took is theirs, or began with theirs."""
+    return [e for e in records(st).values() if any(_theirs(st, sess, links(e)))]
+
+
+def _theirs(st, sess, ids):
+    """For each matter the turn took (a turn without a message goes on with the former one): is it one of ids?"""
     from core import reducer
-    began = {chain.root(st, m) for m in reducer._took(sess)} - {None} or {sess.get("turn_root")}
-    return [e for e in records(st).values() if began & set(words_of(e))], len(began) == 1
+    took = [{m, chain.root(st, m)} for m in reducer._took(sess) if chain.root(st, m) or m in ids]
+    return [bool(x & set(ids)) for x in took or [{sess.get("turn_root")}]]
 
 
 def _turn(st, ev, data):
@@ -310,11 +345,12 @@ def _turn(st, ev, data):
     if not sess:
         return
     ts, took = ev["ts"], reducer._took(sess)
-    for e in _of_turn(st, sess)[0]:
+    end = "turn.stopped" if st.get("host") == "tmux" else "turn.result"   # tmux sends no results
+    for e in _of_turn(st, sess):
         if e["state"] in OVER:
             continue
         e["news"], e["next"] = ts, max(e["next"], ts + QUIET)
-        if ev["type"] != "turn.result" or data.get("is_error") or data.get("turns") == 0 or sess["name"] != e["to"]:
+        if ev["type"] != end or data.get("is_error") or data.get("turns") == 0 or sess["name"] != e["to"]:
             continue   # a cut turn is no answer: it goes on, and the check comes again at its time
         if e.get("check") in took:
             _missed(e, ts)
@@ -336,9 +372,8 @@ def _asked(st, ev):
     qid = f"q{ev['seq']}"
     if not any(a.get("id") == qid for a in sess.get("asks") or []):
         return
-    mine, clear = _of_turn(st, sess)
-    for e in mine if clear else ():
-        if e["state"] not in OVER:
+    for e in _of_turn(st, sess):   # two requests read in one turn: which of them it is about is not guessed
+        if e["state"] not in OVER and all(_theirs(st, sess, links(e))):
             e["asks"].append(qid)
             _heard(st, e, ev["ts"])
             _move(e, "_card", ev["ts"])
@@ -354,11 +389,16 @@ def _withdrawn(st, ev):
             e["adds"].remove(mid)
 
 
+def _where(st, e):
+    """The holder is whose queue or conversation its last words are in: a session renamed, an executor stopped before it
+    read them (they went to whoever raised it)."""
+    last = st["messages"].get(words_of(e)[-1]) or {}
+    e["to"] = last.get("session") or e["to"]
+
+
 def _settle(st, ev, e):
-    """The holder renamed or gone, its cards closed: by any event, so it is looked at, not listened for."""
+    """The holder gone, its cards closed: by any event, so it is looked at, not listened for."""
     ts = ev["ts"]
-    if e["to"] not in st["sessions"]:
-        e["to"] = st["aliases"].get(f"was:{e['to']}", e["to"])
     if e["state"] != "stalled" and (st["sessions"].get(e["to"]) or {"state": "removed"})["state"] in GONE:
         e["asks"] = []
         _move(e, "_stuck", ts)
@@ -372,9 +412,9 @@ def _cards(st, e, ts):
             for a in owner.open_asks(s, ts)}
     for qid in [q for q in e["asks"] if q not in live]:
         e["asks"].remove(qid)
-        # the answer goes on with the errand: the turn on it begins with the answer, not with the request
-        e["adds"] += [m["id"] for m in st["messages"].values()
-                      if m.get("answers_question") == qid and m["id"] not in e["adds"]]
+        # the work goes on with the answer: the owner's, or the hub's while they are away
+        e["answers"] += [m["id"] for m in st["messages"].values()
+                         if qid in (m.get("answers_question"), m.get("hub_answers")) and m["id"] not in e["answers"]]
     if not e["asks"] and e["state"] == "waiting":
         _heard(st, e, ts)
         _move(e, "_card_gone", ts)
@@ -385,12 +425,12 @@ def _cards(st, e, ts):
 def _held(st, e, now):
     """Not now: the holder has not read the words or the check yet, or a turn on the errand runs — the holder's own, or
     another session's (whom it gave the work to) that began less than HOLD ago."""
-    for mid in (*words_of(e), e.get("check")):
+    for mid in (*links(e), e.get("check")):
         m = st["messages"].get(mid)
         if m and m["session"] == e["to"] and m["state"] in ("queued", "typing"):
             return True
     return any(s["state"] in chain.BUSY and (name == e["to"] or now - (s.get("turn_ts") or s["since"]) < HOLD)
-               and e in _of_turn(st, s)[0] for name, s in sessionrows.listed(st))
+               and e in _of_turn(st, s) for name, s in sessionrows.listed(st))
 
 
 def pending(st, now=None):
@@ -416,7 +456,7 @@ def on_timer(st, ev):
 
 def keeps(st):
     """Messages the core does not clean away (core.pruned) while their errand is there."""
-    return {m for e in records(st).values() for m in words_of(e)}
+    return {m for e in records(st).values() for m in links(e)}
 
 
 def word_for(st, msg, sender):
@@ -433,7 +473,7 @@ def view(st):
 
 
 def _row(st, e):
-    mine = set(words_of(e))
+    mine = set(links(e))
     does = {d["session"] for d in st["delegations"].values() if d["state"] in WORKS and d.get("root") in mine}
     return {**{k: e.get(k) for k in ("id", "to", "state", "how", "result", "created", "since", "news", "rev", "shown")},
             "text": str((st["messages"].get(e["message"]) or {}).get("text") or "")[:200],

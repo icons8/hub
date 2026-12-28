@@ -4470,6 +4470,7 @@
  "core.errands.owner_only": "the owner does this on the page",
  "core.errands.when": "when to ask again: 1 minute to 7 days",
  "core.errands.told": "the owner has been told already",
+ "core.errands.given": "The owner gave errand {id}, \"{text}\", to {name}: stop your work on it, take back your card on it if one is open (hub question withdraw), and tell {name} what is done already.",
  "core.errands.check": "Errand {id} is still open. The owner asked, by voice: \"{text}\"\n\nIs everything they asked for done? Look, then end this turn with one command:\nall done — `hub errand done {id} \"<what came out, one line>\"`;\nnot yet — push it on and `hub errand later {id} 40m` (40m, 3h: when to ask again);\nit will not be done — `hub errand drop {id} \"<why>\"`.\nNothing new for the owner — answer with one line «—».",
  "core.errands.check.shown": "The core asks whether the errand is done: \"{text}\"",
  "core.reducer.engine_off": "{name} runs on {engine}, and {engine} is turned off on this hub: move it — hub session model {name} default — or turn {engine} on — hub engines allow {id}",
