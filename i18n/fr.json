@@ -6309,6 +6309,7 @@
  "web.dive.listening_for": "J'écoute, pour {name}",
  "web.dive.manifest_description": "Une fonctionnalité expérimentale, désactivée par défaut le temps de l'améliorer.Commande vocale de la page : demandez ce que fait une session et lisez la réponse, ou dites quoi faire, et le hub le fait étape par étape : il ouvre, cherche, appuie, remplit un champ, place vos mots dans le champ d'une session. Un petit panneau au-dessus de la page indique ce que fait le hub ; un appui ou « stop » rend la main sur la page, sa croix coupe le micro. Le son est envoyé à OpenAI via votre connexion ChatGPT dans Codex, uniquement quand le micro est activé ; pour une réponse, la partie du fil ou de l'écran concernée l'est aussi, jamais les secrets",
  "web.dive.manifest_why": "Travailler avec de nombreuses sessions sans les mains ; le micro ne s'allume que sur votre appui",
+ "web.dive.more_in": "Plus dans {name}",
  "web.dive.news": "Au cours de la dernière heure :",
  "web.dive.news_none": "Rien de nouveau au cours de la dernière heure",
  "web.dive.nobody": "Personne ne vous attend",

@@ -17,7 +17,7 @@ export function face(t, { own, note, missed, voice, thinking, held, to = "" }) {
       : thinking ? { ...state(t("web.dive.deciding"), "dots", "thinking"), act: !!thinking.act }
         : own && (own.mode === "stopped" ? !held : !added(own)) ? state(own.mode === "stopped" ? own.word : own.line || own.word, own.sign, own.mode) : listening;
   if (voice && thinking?.act) top.act = true;
-  return { ...top, side: act && own.press ? { label: own.label, press: own.press } : null, note: bubble(own, note, missed) };
+  return { ...top, side: act && own.press ? { label: own.label, press: own.press, hold: own.hold } : null, note: bubble(own, note, missed) };
 }
 
 // the bubble: a line of the page's own, else what the runner has to add to the plate ("Stopped" — what was done and what was
@@ -51,7 +51,8 @@ export function createSteady(show, { hold = HOLD, think = THINK, clock = () => p
   }
   return {
     show(v) {
-      if (!now || same(now, v) || v.mode === "off") { clearTimeout(timer); return put(v); }
+      // the time to stop has begun, or it was stopped: that is said without waiting
+      if (!now || same(now, v) || ["off", "sending", "stopped"].includes(v.mode)) { clearTimeout(timer); return put(v); }
       if (!next || next.mode !== v.mode) since = clock();
       next = v;
       if (Math.max(hold, think)) show(now = { ...now, note: v.note, act: v.act, voice: v.voice });

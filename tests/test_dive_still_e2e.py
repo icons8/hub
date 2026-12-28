@@ -73,18 +73,23 @@ class Still(D.Dive):
             self.assertLessEqual(len(said), 8, said)
 
 
-    def test_the_bubble_covers_no_card_and_no_field_and_its_cross_takes_it_away(self):
-        long = "It cuts the tiles of the north, the south is done, and it waits for nothing from you. " * 3
-        free = """(() => { const c = document.querySelector('.dive-note').getBoundingClientRect(); return [[...document.querySelectorAll('#main .card, form.composer, #main > .head')].filter((n) => n.offsetWidth)
-          .filter((n) => { const r = n.getBoundingClientRect(); return r.left < c.right && c.left < r.right && r.top < c.bottom && c.top < r.bottom; }).length, c.height > 40]; })()"""
-        L.Look.ask(self, "billing")
+    def test_the_answer_hangs_under_the_plate_and_its_cross_takes_it_away(self):
+        long = "It cuts the tiles of the north, the south is done, and it waits for nothing from you. " * 9
+        at = """(() => { const c = document.querySelector('.dive-cloud').getBoundingClientRect(), n = document.querySelector('.dive-note').getBoundingClientRect(), f = document.querySelector('.dive-first');
+          return [Math.round(n.top - c.bottom), Math.abs(n.x + n.width / 2 - c.x - c.width / 2) < 1, n.bottom <= innerHeight, f.scrollHeight > f.clientHeight, document.querySelector('.dive-more .dive-press')?.textContent || '']; })()"""
+        shown = "document.querySelector('.dive-note').hasAttribute('data-on')"
         for theme, w, h in self.LOOKS:
             with self.subTest(f"{theme} {w}"):
-                got = self.page(*L.Look.theme(self, theme, w, h), *self.at("billing"), {"until": "!!document.querySelector('#main .card')", "ms": 5000}, L.PLACED, {"sleep": 500}, js(f"D.say({{ line: {json.dumps(long)}, long: true }})"), {"sleep": 200}, {"eval": free},
-                                {"mclick": ".dive-shut"}, {"eval": "[document.querySelector('.dive-note').hidden, D.on]"},
+                got = self.page(*L.Look.theme(self, theme, w, h), *self.at("design"), L.PLACED, js(f"D.say({{ line: {json.dumps(long)}, long: true, session: 'billing' }})"), {"sleep": 300}, {"eval": at},
+                                {"mclick": ".dive-shut"}, {"eval": f"[{shown}, D.on]"},
+                                # the examples stand alone, and the answer comes back after them
+                                js("D.say({ line: 'The north is cut', stay: true })"), {"mclick": ".dive-help"}, {"eval": f"[{shown}, document.querySelector('.dive-line').hidden, document.querySelector('.dive-hint').hidden]"}, {"mclick": ".dive-help"},
+                                {"eval": f"[{shown}, document.querySelector('.dive-line').hidden, document.querySelector('.dive-hint').hidden]"},
+                                # an answer too long for its six lines leads to the session
+                                js(f"D.say({{ line: {json.dumps(long)}, long: true, session: 'billing' }})"), {"sleep": 400}, {"mclick": ".dive-more .dive-press"}, {"until": "location.hash === '#/s/billing'", "ms": 4000}, {"sleep": 700},
                                 # off: the same cross takes the reason away with the plate
-                                js("D.turn(false, 'mic_denied')"), L.PLACED, {"sleep": 200}, {"mclick": ".dive-shut"}, {"eval": "[!!document.querySelector('.dive')]"})
-                self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[0, True], [True, True], [False]])
+                                js("D.turn(false, 'mic_denied')"), {"sleep": 200}, {"mclick": ".dive-shut"}, {"eval": "[!!document.querySelector('.dive')]"})
+                self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[4, True, True, True, "More in billing"], [False, True], [True, True, False], [True, False, True], [False]])
 
     def test_a_press_stops_what_is_being_decided(self):
         got = self.page(*self.at(), js("phrase('sort out the build')"), {"mclick": ".dive-state"}, {"eval": "[gone.length, asked.length]"},

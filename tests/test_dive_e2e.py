@@ -15,15 +15,15 @@ UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms"
       {"until": "!!document.querySelector('.live-nav')", "ms": 8000},   # the plugin is up, its item in the ☰ menu
       {"eval": """import('/ext/dive/main.js').then((m) => { window.asked = []; window.told = []; window.gone = [];
         window.make = (more) => m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, ask: async (no, text, ctx) => { window.sees = ctx; asked.push([no, text]); return window.unheard || {}; }, tell: (id, text, ok) => told.push([id, text, ok]), drop: (no) => gone.push(no) }), ...more });
-        window.D = make({ steady: { hold: 0, think: 0 }, direct: false });   /* the plate says everything at once (how long it holds a line: test_dive_still_e2e), and the phrases go to the model (words said to the open session: test_dive_pass_e2e) */
+        window.D = make({ steady: { hold: 0, think: 0, swap: 0 }, direct: false });   /* the plate says everything at once (how long it holds a line: test_dive_still_e2e), and the phrases go to the model (words said to the open session: test_dive_pass_e2e) */
         window.phrase = (text) => { D.hear.speech(true); D.hear.live(text); D.hear.speech(false, 900, 4000); D.hear.final(text); };   /* long after the one before it */
         window.plan = async (...steps) => { const no = asked.at(-1)[0], last = { ignore: '-', clarify: '?' };
           for (const [tool, id, from] of steps) { if (last[tool]) return D.hear.answer({ no, text: last[tool] }); await D.hear.call({ no, id: 'x', tool, args: { to: 'hub', id, from } }); }
           D.hear.answer({ no, text: '.' }); }; return !!D; })"""},
       {"until": "!!window.D", "ms": 5000}, {"eval": "(D.turn(true), 1)"}]
-MODE = "(document.querySelector('.dive-line').closest('[hidden]') || document.querySelector('.dive').dataset.mode !== 'listening' ? document.querySelector('.dive') : document.querySelector('.dive-line')).dataset.mode"
+MODE = "(!document.querySelector('.dive-note').hasAttribute('data-on') || document.querySelector('.dive-line').hidden || document.querySelector('.dive').dataset.mode !== 'listening' ? document.querySelector('.dive') : document.querySelector('.dive-line')).dataset.mode"
 # what the plate tells: the bubble by it, else its own state
-LINE = "(document.querySelector('.dive-line').closest('[hidden]') ? document.querySelector('.dive-state').textContent + '|' : document.querySelector('.dive-first').textContent + '|' + document.querySelector('.dive-more').textContent)"
+LINE = "(!document.querySelector('.dive-note').hasAttribute('data-on') || document.querySelector('.dive-line').hidden ? document.querySelector('.dive-state').textContent + '|' : document.querySelector('.dive-first').textContent + '|' + document.querySelector('.dive-more').textContent)"
 
 
 def js(code):
@@ -311,7 +311,7 @@ class Dive(E.PageInChrome):
     # ears that tell how long the person has been silent: the live words are enough
     SOON = """import('/ext/dive/main.js').then((m) => { D.turn(false); window.asked = [];
       window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, quiet: () => still, ask: async (no, text) => { asked.push([no, text]); return {}; },
-        tell: (id, text, ok) => told.push([id, text, ok]), drop: (no) => gone.push(no) }), steady: { hold: 0, think: 0 }, direct: false }); D.turn(true); window.still = 1000; })"""
+        tell: (id, text, ok) => told.push([id, text, ok]), drop: (no) => gone.push(no) }), steady: { hold: 0, think: 0, swap: 0 }, direct: false }); D.turn(true); window.still = 1000; })"""
     LIVE = "((text) => { D.hear.speech(true); D.hear.live(text); })"
 
     def test_a_plain_request_is_done_by_the_live_words_once(self):

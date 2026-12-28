@@ -15,7 +15,7 @@ WIRE = js("""(window.sent = [], window.answers = null, window.fetched = window.f
   if (o?.method !== 'POST') return Promise.resolve(new Response(JSON.stringify({ receipt: 'accepted' }), { status: 200 }));
   const b = JSON.parse(o.body); sent.push([b.session, b.text, b.spoken]); const a = window.answers?.(b) || { ok: true, receipt: 'accepted', client_id: b.client_id }; return Promise.resolve(new Response(JSON.stringify(a), { status: a.ok ? 200 : 409 })); })""")
 # the ears tell how long it has been silent: the live words are acted on before the finished text
-QUIET = js("(D.turn(false), window.since = performance.now(), D = make({ steady: { hold: 0, think: 0 }, ears: (on) => ({ start: async () => '', hear() {}, stop() {}, tell() {}, drop: (no) => gone.push(no), log: (x) => (window.logged ||= []).push(x),"
+QUIET = js("(D.turn(false), window.since = performance.now(), D = make({ steady: { hold: 0, think: 0, swap: 0 }, ears: (on) => ({ start: async () => '', hear() {}, stop() {}, tell() {}, drop: (no) => gone.push(no), log: (x) => (window.logged ||= []).push(x),"
            " ask: async (no, text) => { asked.push([no, text]); return {}; }, quiet: () => (window.talks ? 0 : performance.now() - since) }) }), D.turn(true))")
 SENT = {"eval": "sent"}
 # whom a phrase is said to with "billing" open: to it, to the page itself

@@ -113,7 +113,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       if (end && draft && ["write", "collect"].includes(end.id)) say({ line: t("web.dive.send_ready", { name: named(draft.name) }), more: t(sendable() ? "web.dive.send_how" : "web.dive.send_press"), stay: true });
     },
   });
-  const cloud = createCloud({ el: hub.el, t, onStop: stop, onClose: shut, onName: pick, onRead: read });
+  const cloud = createCloud({ el: hub.el, t, onStop: stop, onClose: shut, onName: pick, onRead: read, ...("swap" in steady ? { swap: steady.swap } : {}) });
   const plate = createSteady((v) => { cloud.show(v); for (const p of attached) p.show?.(v.whole); }, steady);
   const mic = ears({ speech, live, final, call: (e) => loop.call(asked.get(e.no), e), part: (e) => loop.part(asked.get(e.no), e.text), answer: (e) => loop.answer(asked.get(e.no), e), over: (why) => turn(false, why), names: spoken, level: (v) => cloud.level(v) });
   const unfinished = (text) => words.broken(text) && !quick.question(text);
@@ -226,11 +226,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   }
   // a line of the strip: an answer goes out by itself, `stay` — it stands until the next request; press — the second line is
   // a button; aside — nobody asked for it now: it does not cover a question or the outcome of a stop
-  function say({ line, more = "", stay = false, long = false, mode = "answer", how = "", aim = null, press = null, label = "", aside = false, from = null }) {
+  function say({ line, more = "", stay = false, long = false, mode = "answer", how = "", aim = null, press = null, label = "", aside = false, from = null, session = "" }) {
     if (aside && (question || ["acting", "frozen", "stopped"].includes(runner.state().mode)) && !(runner.state().mode === "stopped" && runner.state().no === seenStop && !question)) return;
     shown = { line, more, stay, long, mode, press, label }; spoke = turnOf = Date.now();
     if (!aside) seenIt();
-    note = { mode, word: t(mode === "ask" ? "web.dive.ask" : "web.dive.answer"), sign: "wave", line, more, stay, long, press, label, no, from, how };
+    note = { mode, word: t(mode === "ask" ? "web.dive.ask" : "web.dive.answer"), sign: "wave", line, more, stay, long, press, label, no, from, how, session };
     draw();
     if (aim) cloud.aim(aim);
   }
@@ -363,7 +363,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     hushed(); heard = "";
     if (!h.held) back(h, "");
     const entry = book.text(text, "live_words", h);
-    if (unfinished(text)) { entry.rule = "unfinished"; miss(t("web.dive.unfinished"), entry, () => insist(text), t("web.dive.do_it")); join.heard({ text, entry, broken: true }); thaw(); return true; }
+    if (unfinished(text)) { entry.rule = "unfinished"; miss(`${t("web.dive.unfinished")}: \u00ab${text}\u00bb`, entry, ...Object.values({ press: () => insist(text), label: t("web.dive.do_it"), ...toHub(text) })); join.heard({ text, entry, broken: true }); thaw(); return true; }
     // the words of the rest are the live ones: they go to a session only with their finished text
     if (plain(rest) && !long && goesTo(text)) { stood = null; book.close(entry, "joined"); passOn(text, goesTo(text), { live: rest, head: h.text }); return true; }
     given(text, entry, h);
@@ -812,7 +812,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     // about the session this answer names or was read from, not the one spoken of before it
     const id = a.id || (a.then && (names(words)[0] || a.read)), more = id && !a.details ? { press: () => { awake(); tellAbout(id, a.text, true); }, label: t("web.dive.details") } : {};
     const head = a.head ? t({ waits: "web.dive.brief_waits", works: "web.dive.brief_works", rests: "web.dive.brief_rests" }[a.head.kind], { name: named(a.head.id), text: a.head.text }) : "", own = link(words, names(words));
-    say({ line: head && own ? `${head}${/[.!?\u2026]$/.test(head) ? "" : "."} ${own}` : head || own, more: a.head?.ts ? ago(a.head.ts) : "", long: true, from: a, ...more });
+    say({ line: head && own ? `${head}${/[.!?\u2026]$/.test(head) ? "" : "."} ${own}` : head || own, more: a.head?.ts ? ago(a.head.ts) : "", long: true, from: a, session: id || "", ...more });
   }
   // the sessions an answer names, in the order of its words; each stands there as a press
   const names = (text) => (S.snap?.sessions || []).filter((s) => s.state !== "removed" && s.name.length > 2).map((s) => [at(text, s.name), s.name]).filter(([i]) => i >= 0).sort((x, y) => x[0] - y[0]).map(([, n]) => n);
@@ -917,7 +917,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   // keeps it from stopping a session's turn or closing a card while the strip is on)
   function esc(e) {
     if (e.key !== "Escape") return;
-    if (!(runner.busy() || passing.busy() || talking || owed() || asked.size || question || join.waits)) { if (cloud.dismiss()) { e.preventDefault(); e.stopImmediatePropagation(); } return; }   // then the bubble, then the voice
+    // what has been said and not done yet is dropped first: the answer that stands there can wait for the next Esc
+    if (!(runner.busy() || passing.busy() || talking || owed() || asked.size || question || join.waits)) { if (cloud.dismiss()) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
     e.preventDefault(); e.stopImmediatePropagation();
     stop();
   }

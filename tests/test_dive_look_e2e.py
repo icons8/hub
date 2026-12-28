@@ -1,4 +1,4 @@
-"""The plate of voice control in Chrome (spec d4041261; cloud.js, spot.js and why.js of the bundled plugin "dive"): it lies
+"""The plate of voice control in Chrome (spec d4041261; cloud.js and why.js of the bundled plugin "dive"): it lies
 over the page and moves nothing there, starts from the ☰ menu, a cross takes it away. The strip before it pushed the whole
 page down, and the words printed as they were said looked like a request to read them."""
 import tests  # noqa: F401 — keep the machine's settings out
@@ -19,7 +19,7 @@ OVER = """(() => { const c = document.querySelector('.dive-cloud').getBoundingCl
   const hit = [...document.querySelectorAll('#main > .head, #main > .dock, form.composer, #main .card')].filter((n) => n.offsetWidth).filter((n) => { const r = n.getBoundingClientRect();
     return r.left < c.right - 0.5 && c.left < r.right - 0.5 && r.top < c.bottom - 0.5 && c.top < r.bottom - 0.5; }).map((n) => n.className || n.id);
   return hit.concat(c.left < 0 || c.top < 0 || c.right > innerWidth || c.bottom > innerHeight ? ['off the screen'] : []); })()"""
-PLACED = {"until": "document.querySelector('.dive-cloud')?.hasAttribute('data-placed')", "ms": 8000}
+PLACED = {"until": "!!document.querySelector('.dive-cloud')", "ms": 8000}
 LOOKS = [(theme, w, h) for theme in ("clean", "classic") for w, h in ((1300, 820), (900, 700), (390, 844))]
 
 
@@ -84,7 +84,7 @@ class Look(D.Dive):
         self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[False], [True], [False], [True]])
 
     def test_the_reason_it_is_off_says_what_to_press_and_esc_is_the_pages_again(self):
-        got = self.page(*self.at(), js("D.turn(false, 'mic_denied')"), PLACED, {"sleep": 200}, {"eval": f"[{MODE}, {LINE}, document.documentElement.classList.contains('dive-on')]"}, *self.shot("denied"),
+        got = self.page(*self.at(), js("D.turn(false, 'mic_denied')"), PLACED, {"sleep": 400}, {"eval": f"[{MODE}, {LINE}, document.documentElement.classList.contains('dive-on')]"}, *self.shot("denied"),
                         {"mclick": ".dive-press"}, {"eval": "[D.on]"}, js("D.turn(false, 'no_wall')"), PLACED, {"eval": "[document.querySelectorAll('.dive-press').length]"},
                         {"mclick": ".dive-off"}, {"eval": "[D.on, !!document.querySelector('.dive')]"})
         self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)],

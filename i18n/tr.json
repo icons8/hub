@@ -6285,6 +6285,7 @@
  "web.dive.listening_for": "Dinliyorum, alıcı: {name}",
  "web.dive.manifest_description": "Deneysel bir özellik; geliştirilirken varsayılan olarak kapalıdır.Sayfanın sesle kontrolü: bir oturumun ne yaptığını sorup yanıtı okuyun ya da ne yapılacağını söyleyin, hub adım adım yapsın: açar, arar, basar, alan doldurur, sözlerinizi bir oturumun alanına yazar. Sayfanın üstündeki küçük bir pano hub'ın ne yaptığını gösterir; tek basış ya da “dur” sayfayı geri alır, çarpısı mikrofonu kapatır. Ses, yalnızca mikrofon açıkken Codex'teki ChatGPT girişinizle OpenAI'ye gider; yanıt için sorduğunuz akış veya ekran bölümü de gider, gizli bilgiler asla gitmez",
  "web.dive.manifest_why": "Birçok oturumla eller serbest çalışma; mikrofon yalnızca sizin basmanızla açılır",
+ "web.dive.more_in": "{name} içinde daha fazlası",
  "web.dive.news": "Son bir saatte:",
  "web.dive.news_none": "Son bir saatte yeni bir şey yok",
  "web.dive.nobody": "Sizi bekleyen yok",

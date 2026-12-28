@@ -6225,6 +6225,7 @@
  "web.dive.listening_for": "正在聆听，发给 {name}",
  "web.dive.manifest_description": "实验性功能，改进期间默认关闭。用语音控制页面：问某个会话在做什么并阅读回答，或说出要做的事，Hub 会一步步完成：打开、搜索、点击、填写字段、把您的话填入会话的输入框。页面上的小浮窗会显示 Hub 正在做什么，点一下或说“停”即可收回页面控制，点浮窗上的叉号会关闭麦克风。声音仅在麦克风开启时，通过您在 Codex 中的 ChatGPT 登录发送给 OpenAI；为了回答，您问到的那部分消息流或屏幕内容也会发送，但绝不包括密钥",
  "web.dive.manifest_why": "免动手处理多个会话；麦克风只有您点击才会开启",
+ "web.dive.more_in": "{name} 中的更多内容",
  "web.dive.news": "过去一小时内：",
  "web.dive.news_none": "过去一小时内没有新消息",
  "web.dive.nobody": "没有人在等您",

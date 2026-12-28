@@ -6326,6 +6326,7 @@
  "web.dive.listening_for": "Escuchando, para {name}",
  "web.dive.manifest_description": "Una función experimental, desactivada por defecto mientras se mejora.Control por voz de la página: pregunte qué hace una sesión y lea la respuesta, o diga qué hacer, y el hub lo hace paso a paso: abre, busca, pulsa, rellena un campo, escribe sus palabras en el campo de una sesión. Un pequeño panel sobre la página indica lo que hace el hub; una pulsación o «para» devuelve la página, y su aspa apaga el micrófono. El sonido va a OpenAI con su inicio de sesión de ChatGPT en Codex, solo mientras el micrófono está encendido; para una respuesta, también la parte de la cronología o de la pantalla por la que pregunta, nunca los secretos",
  "web.dive.manifest_why": "Trabajo sin manos con muchas sesiones; el micrófono solo se activa cuando usted lo pulsa",
+ "web.dive.more_in": "Más en {name}",
  "web.dive.news": "En la última hora:",
  "web.dive.news_none": "Nada nuevo en la última hora",
  "web.dive.nobody": "Nadie le está esperando",
