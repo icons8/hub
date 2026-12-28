@@ -14,14 +14,16 @@ SHOTS = os.environ.get("HUB_TEST_SHOTS")
 UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms": 8000},
       {"until": "!!document.querySelector('.live-nav')", "ms": 8000},   # the plugin is up, its item in the ☰ menu
       {"eval": """import('/ext/dive/main.js').then((m) => { window.asked = []; window.told = []; window.gone = [];
-        window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, ask: async (no, text, ctx) => { window.sees = ctx; asked.push([no, text]); return window.unheard || {}; }, tell: (id, text, ok) => told.push([id, text, ok]), drop: (no) => gone.push(no) }) });
+        window.make = (more) => m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, ask: async (no, text, ctx) => { window.sees = ctx; asked.push([no, text]); return window.unheard || {}; }, tell: (id, text, ok) => told.push([id, text, ok]), drop: (no) => gone.push(no) }), ...more });
+        window.D = make({ steady: { hold: 0, think: 0 } });   /* the plate says everything at once: how long it holds a line is for test_dive_still_e2e */
         window.phrase = (text) => { D.hear.speech(true); D.hear.live(text); D.hear.speech(false, 900, 4000); D.hear.final(text); };   /* long after the one before it */
         window.plan = async (...steps) => { const no = asked.at(-1)[0], last = { ignore: '-', clarify: '?' };
           for (const [tool, id, from] of steps) { if (last[tool]) return D.hear.answer({ no, text: last[tool] }); await D.hear.call({ no, id: 'x', tool, args: { to: 'hub', id, from } }); }
           D.hear.answer({ no, text: '.' }); }; return !!D; })"""},
       {"until": "!!window.D", "ms": 5000}, {"eval": "(D.turn(true), 1)"}]
-MODE = "document.querySelector('.dive').dataset.mode"
-LINE = "document.querySelector('.dive-first').textContent + '|' + document.querySelector('.dive-more').textContent"
+MODE = "(document.querySelector('.dive-line').closest('[hidden]') || document.querySelector('.dive').dataset.mode !== 'listening' ? document.querySelector('.dive') : document.querySelector('.dive-line')).dataset.mode"
+# what the plate tells: the bubble by it, else its own state
+LINE = "(document.querySelector('.dive-line').closest('[hidden]') ? document.querySelector('.dive-state').textContent + '|' : document.querySelector('.dive-first').textContent + '|' + document.querySelector('.dive-more').textContent)"
 
 
 def js(code):
@@ -57,7 +59,7 @@ class Dive(E.PageInChrome):
                         {"eval": "[location.hash, document.getElementById('msg').value]"}, js("D.undo()"),
                         {"until": "location.hash === '#/s/design'", "ms": 4000},
                         {"eval": f"[(D.runner.state().mode), {LINE}]"})
-        self.assertEqual(got[-6]["eval"], ["acting", "Opening billing|To stop: “stop”, Esc, a click or a scroll"])
+        self.assertEqual(got[-6]["eval"], ["acting", "Opening billing|"])
         self.assertEqual(got[-4]["eval"], ["#/s/billing", "check the refunds"])
         self.assertEqual(got[-1]["eval"], ["idle", "Everything is back|"])
 
@@ -65,14 +67,14 @@ class Dive(E.PageInChrome):
         # the state changes inside the press itself, not a frame or a request later
         watch = """(window.at = {}, addEventListener('pointerdown', () => { at.before = document.querySelector('.dive').dataset.mode; }, true),
           document.addEventListener('pointerdown', () => { at.after = document.querySelector('.dive').dataset.mode; }))"""
-        for where in (".dive-sign", ".dive-first", "#main .head"):
+        for where in (".dive-sign", ".dive-state", "#main .head"):
             with self.subTest(where):
                 got = self.page(*self.at(), js(watch), js("D.runner.start([D.acts.open('billing'), D.acts.write('billing', 'x')])"),
                                 {"until": "document.querySelector('.dive').hasAttribute('data-aim')", "ms": 4000},
                                 {"mclick": where},
                                 {"eval": f"[at.after, {MODE}, D.on, location.hash, {LINE}]"}, {"sleep": 700},
                                 {"eval": f"[location.hash, {MODE}]"})
-                self.assertEqual(got[-3]["eval"], ["stopped", "stopped", True, "#/s/design", "Stopped|Nothing has changed"])
+                self.assertEqual(got[-3]["eval"], ["stopped", "stopped", True, "#/s/design", "Nothing has changed|"])
                 self.assertEqual(got[-1]["eval"], ["#/s/design", "stopped"])   # nothing went on by itself
 
     def test_esc_lets_go_of_the_page_and_never_stops_a_session(self):
@@ -118,7 +120,7 @@ class Dive(E.PageInChrome):
     def test_send_goes_after_the_ring_marked_as_said_aloud(self):
         got = self.page(*self.ready(), js("phrase('Send')"), {"sleep": 900}, {"eval": f"[{MODE}, {LINE}]"}, {"sleep": 2500},
                         {"eval": "document.getElementById('msg').value"})
-        self.assertEqual(got[-3]["eval"], ["sending", "Sending to billing|You can stop it"])
+        self.assertEqual(got[-3]["eval"], ["sending", "Sending to billing|"])
         (data,) = self.sent()
         self.assertEqual((data["to"], data["text"], data["spoken"]), ("billing", "check the refunds", "sent"))
 
@@ -132,7 +134,7 @@ class Dive(E.PageInChrome):
             with self.subTest(how):
                 got = self.page(*self.ready(), js("phrase('Send')"), {"sleep": 700}, js(how), {"eval": f"[{MODE}, {LINE}]"}, {"sleep": 2200},
                                 {"eval": "document.getElementById('msg').value"}, js("localStorage.clear()"))
-                self.assertEqual(got[-4]["eval"], ["stopped", "Stopped|The text is in the field, not sent"])
+                self.assertEqual(got[-4]["eval"], ["stopped", "The text is in the field, not sent|"])
                 self.assertEqual(got[-2]["eval"], "check the refunds")
                 self.assertEqual(self.sent(), [])
 
@@ -153,7 +155,7 @@ class Dive(E.PageInChrome):
 
     def test_a_question_is_over_once_something_else_is_asked_for(self):
         got = self.page(*self.at(), *self.WHOM, js("phrase('open maps')"), js("plan(['open', 'maps', ''])"),
-                        {"until": "document.querySelector('.dive-first').textContent.startsWith('Opened')", "ms": 8000}, {"sleep": 700}, {"mclick": ".dive-first .dive-name"},
+                        {"until": "document.querySelector('.dive-state').textContent.startsWith('Opened')", "ms": 8000}, {"sleep": 700}, {"mclick": ".dive-state .dive-name"},
                         {"sleep": 900}, {"eval": "[location.hash, document.getElementById('msg').value]"},
                         js("(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })), phrase('open billing'))"), js("plan(['open', 'billing', ''])"),
                         {"eval": "document.querySelector('.dive-first').textContent"}, js("phrase('scroll down')"), js("D.hear.answer({ no: asked.at(-1)[0], text: 'billing has checked the refunds.' })"),
@@ -186,8 +188,9 @@ class Dive(E.PageInChrome):
         for text, step in (("Not billing", ["ignore", "", ""]), ("Open maps", ["open", "maps", ""]), ("yes", None), ("go on", None)):
             with self.subTest(text):
                 got = self.page(*self.at(), *self.WHOM, js(f"phrase({json.dumps(text)})"), *([js(f"plan({json.dumps(step)})")] if step else []), {"sleep": 1200},
-                                {"eval": "[document.getElementById('msg').value, document.querySelector('.dive-first').textContent]"})
-                self.assertEqual(got[-1]["eval"], ["", "Opened maps" if step and step[1] else "For whom?"])
+                                {"eval": f"[document.getElementById('msg').value, {LINE}]"})
+                self.assertEqual(got[-1]["eval"], ["", "Opened maps|" if step and step[1] else got[-1]["eval"][1]])
+                self.assertTrue(got[-1]["eval"][1].startswith("Opened maps" if step and step[1] else "For whom?"), got[-1])
 
     def test_go_on_answers_go_on_with_it(self):
         got = self.page(*self.at(), js("(document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })), phrase('open billing'))"),
@@ -348,7 +351,7 @@ class Dive(E.PageInChrome):
 
     def test_a_section_is_no_session_to_press(self):
         got = self.page(*self.at(), js("phrase('open the schedule')"), js("plan(['open', 'to-schedule', ''])"), {"until": "location.hash === '#/schedule'", "ms": 5000},
-                        {"sleep": 400}, {"eval": "[document.querySelector('.dive-first').textContent, document.querySelectorAll('.dive-first .dive-name').length]"})
+                        {"sleep": 400}, {"eval": "[document.querySelector('.dive-state').textContent, document.querySelectorAll('.dive-state .dive-name').length]"})
         self.assertEqual(got[-1]["eval"], ["Opened Schedule", 0])
 
     def test_send_glued_to_the_words_is_asked_about_and_not_sent(self):

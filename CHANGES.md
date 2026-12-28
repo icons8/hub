@@ -44,7 +44,11 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Voice control (off by default) lets you think in the middle of a phrase. A pause no longer cuts the request in two: the words
   after it are put to the ones before, and what was begun by the first half is dropped. A phrase that breaks off ("open the card
   for…") waits for its end for two and a half seconds, then the plate says so and offers to do it as it is. "No" after a pause
-  calls the first half off. While you speak the plate says "Listening", and what it is busy with stands on the line below
+  calls the first half off
+- The plate of voice control (off by default) stays still: one size and one place for as long as the microphone is on. It used to
+  grow and shrink with its words and go to and fro while you spoke. It says only what goes on ("Listening", "Deciding", "Opening
+  maps"); an answer, a question or why nothing was done stands in a bubble under it and stays there while you speak; its cross
+  or Esc takes it away. A knock or a cough no longer changes anything on it
 - With `"bus": {"gate": "owner"}`, your "Send" on a letter to another hub holds for its whole day. If the letter had not gone
   yet and the liaison asked you thirty more cards meanwhile, the core forgot the press, refused the letter and you had to
   approve the same text again. Now the press waits for its letter, and so does an answer you typed in the card's field. As
