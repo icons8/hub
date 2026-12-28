@@ -216,6 +216,26 @@ class Stalled:
         return getattr(self.conn, name)
 
 
+def servers_named(d):
+    """hello's `servers` as <dir>/servers has them; no file — a hub of one server, or an earlier one: no field."""
+    try:
+        return {"servers": json.load(open(os.path.join(d, "servers")))}
+    except (OSError, ValueError):
+        return {}
+
+
+def passed(conn, up, server, d, line, way):
+    """The connection the hub's answer goes to as the marks of its server have it; None — the hub does what was asked and
+    the phone hears nothing (lose)."""
+    if server and server.mark("lose"):
+        while up.recv(65536):
+            pass
+        log_request(d, line.decode(errors="replace") + " lost" + way, "-")
+        return None
+    room = server.stalls() if server else None
+    return conn if room is None else Stalled(conn, server, room)
+
+
 def pair(conn, rest, length, pairing):
     """/connect/v1/pair as the hub answers it (§3.3): the one-time token, then the CSR signed by the stand's CA."""
     while len(rest) < length:
@@ -390,22 +410,28 @@ def serve(conn, ports, names, pairing, d, fixed=None, direct=None, server=None):
         conn.close()
 
 
+def known_device(conn, lines, rest, pairing):
+    """A paired phone's request goes on (True); the pairing itself, a stranger and a phone unpaired are answered here."""
+    length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
+    if lines[0].startswith(b"POST /connect/v1/pair "):
+        pair(conn, rest, length, pairing)
+        return False
+    if not conn.getpeercert():   # every other path: the device's certificate (§3.4)
+        answer(conn, 403, {"code": "device_needed"})
+        return False
+    if os.path.exists(os.path.join(pairing["dir"], "revoked")):   # the test unpairs by this mark
+        answer(conn, 403, {"code": "device_revoked"})
+        return False
+    return True
+
+
 def one(conn, head, rest, port, ports, pairing, d, fixed, direct, server=None):
     """One request of the phone's connection. -> True when the answer left it open for the next one (<dir>/keep-alive:
     a framed answer of the page or Files, as the hub's own server keeps its connections; else each answer closes it)."""
     lines = head.split(b"\r\n")
-    way = " direct" if fixed else server.also if server else ""   # by which way it came, in the log
-    if pairing:
-        length = next((int(l.split(b":", 1)[1]) for l in lines[1:] if l.lower().startswith(b"content-length:")), 0)
-        if lines[0].startswith(b"POST /connect/v1/pair "):
-            pair(conn, rest, length, pairing)
-            return False
-        if not conn.getpeercert():   # every other path: the device's certificate (§3.4)
-            answer(conn, 403, {"code": "device_needed"})
-            return False
-        if os.path.exists(os.path.join(pairing["dir"], "revoked")):   # the test unpairs by this mark
-            answer(conn, 403, {"code": "device_revoked"})
-            return False
+    way = server.also if server else " direct"   # by which way it came, in the log
+    if pairing and not known_device(conn, lines, rest, pairing):
+        return False
     if signin_gate(conn, lines, rest, d, port == ports["web"]):
         return False
     if lines[0].startswith(b"GET /api/app/hello"):   # as the hub's connect provider answers it (§3.5)
@@ -415,10 +441,7 @@ def one(conn, head, rest, port, ports, pairing, d, fixed, direct, server=None):
                  "mobile_min": open(mark).read().strip() if mark and os.path.exists(mark) else None}
         if direct and not os.path.exists(os.path.join(d, "no-direct")):
             hello["direct"] = direct
-        try:
-            hello["servers"] = json.load(open(os.path.join(d, "servers")))
-        except (OSError, ValueError):   # no file: a hub of one server, or an earlier one
-            pass
+        hello.update(servers_named(d))
         log_request(d, lines[0].decode(errors="replace") + way, "200")
         answer(conn, 200, hello)
         return False
@@ -456,14 +479,9 @@ def one(conn, head, rest, port, ports, pairing, d, fixed, direct, server=None):
     up = socket.create_connection(("127.0.0.1", port))
     try:
         up.sendall(head + b"\r\n\r\n" + rest)
-        if server and server.mark("lose"):   # the hub does it, the phone hears nothing
-            while up.recv(65536):
-                pass
-            log_request(d, lines[0].decode(errors="replace") + " lost" + way, "-")
+        conn = passed(conn, up, server, d, lines[0], way)
+        if conn is None:
             return False
-        room = server.stalls() if server else None
-        if room is not None:
-            conn = Stalled(conn, server, room)
         if not stream and os.path.exists(os.path.join(d, "keep-alive")):
             # the next request read on this connection must start where this one ended: a body of its length only
             plain = len(rest) <= length and not any(l.lower().startswith(b"transfer-encoding:") for l in kept)
