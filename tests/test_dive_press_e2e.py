@@ -109,7 +109,7 @@ class Words(D.Dive):
           window.write = () => fetch('/api/queue/cancel', { method: 'POST', headers: { 'X-Hub': '1', 'Content-Type': 'application/json' }, body: '{}' }).then((r) => { (window.answers ||= []).push(r.status === 403); }); })()"""
         hand = "document.querySelector('#main').dispatchEvent(new %s('%s', { bubbles: true }))"
         got = self.page(*self.at(), js(put), js("phrase('press paint blue')"), {"until": "window.blue === 1", "ms": 4000},
-                        js(hand % ("WheelEvent", "wheel")), js("write()"), {"until": "answers?.length === 1", "ms": 1500}, js(hand % ("PointerEvent", "pointerdown")), js("write()"), {"until": "answers.length === 2", "ms": 3000}, {"eval": "[...answers, D.on]"})
+                        js(hand % ("WheelEvent", "wheel")), js("write()"), {"until": "answers?.length === 1", "ms": 1500}, {"mclick": "#main .feed"}, js("write()"), {"until": "answers.length === 2", "ms": 3000}, {"eval": "[...answers, D.on]"})
         self.assertEqual(got[-1]["eval"], [True, False, True])   # a scroll starts nothing: the guard stands
 
 

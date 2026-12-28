@@ -6,6 +6,7 @@
 import { S } from "/static/js/state.js";
 import { newClientId, receiptOf, sendMessage } from "/static/js/api.js";
 import { boxes } from "/static/js/boxes.js";
+import { keep as keepDraft } from "/static/js/drafts.js";
 import { glue } from "./join.js";
 import { plain } from "./phrases.js";
 import { NAME } from "./words.js";
@@ -135,18 +136,18 @@ export function createPass(dive) {
     kept = { name, text: a.text };
     dive.kept(kept, why);
   }
-  // words said by voice go into a field that is free, or after others said by voice; never after what the person has typed
+  // into the free field of a session that is there, drawn or not: its draft outlives a reload of the page
   function put(name, text) {
-    const has = S.drafts[name], voiced = has && S.dictated[name] === has && !(S.pending[name] || []).length;
-    if (!voiced && !dive.fieldFree(name)) return false;
-    S.drafts[name] = S.dictated[name] = voiced ? `${has} ${text}` : text;
+    if (!(S.snap?.sessions || []).some((s) => s.name === name && s.state !== "removed") || !dive.fieldFree(name)) return false;
+    keepDraft(name);
+    S.drafts[name] = S.dictated[name] = text;
     boxes.get(name)?.refresh();
     return true;
   }
   const leftover = (text, to, why, id = "") => { lost.push({ text, to, id, why, at: Date.now(), left: !dive.on }); };   // left — the voice was off: to be offered when it is on
   // one press passes on all that is there: the words of the second one do not take the place of the first
   function show(a, why, id = "") {
-    lost = lost.filter((x) => Date.now() - x.at < KEPT && x.why === why && x.to === a.asked);
+    lost = lost.filter((x) => x.left || (Date.now() - x.at < KEPT && x.why === why && x.to === a.asked));
     leftover(a.text, a.asked, why, id);
     if (dive.on) offer(lost);
   }
@@ -195,12 +196,13 @@ export function createPass(dive) {
       const by = new Map();
       for (const a of waiting()) { by.set(a.asked, [...(by.get(a.asked) || []), a.text]); a.off = true; dive.over(a, "lost"); }
       hush();
-      lost = lost.filter((x) => x.left);
+      lost = lost.filter((x) => x.left || Date.now() - x.at < KEPT);   // those still on the plate too
+      for (const x of lost) x.left = true;
       for (const [name, all] of by) if (!put(name, all.join(" "))) leftover(all.join(" "), name, t("web.dive.half_heard"));
       return lost.map((x) => x.text);
     },
     // the voice is on again: the words that had no place in a field are offered once more
-    again() { const all = lost.filter((x) => x.left); for (const x of all) x.left = false; if (all.length) offer(all); },
+    again() { const all = lost.filter((x) => x.left); for (const x of all) Object.assign(x, { left: false, at: Date.now() }); if (all.length) offer(all); },
     clear() { for (const a of waiting()) a.off = true; hush(); lost = []; },
     // for the plate, as words.js said() tells of the steps
     view() {

@@ -391,7 +391,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     for (const b of begun) if (b.to) b.told = true;   // their text may still come: when they began is remembered (came)
     if (!all.length || doubt) return draw();
     if (book.nothing(all.at(-1).ms) < DEAF) return miss(t("web.dive.not_heard"));
-    miss(t("web.dive.deaf"), null, async () => { seenIt(); await turn(false); turn(true); }, t("web.dive.do_again"));
+    miss(t("web.dive.deaf"), null, async () => { seenIt(); await turn(false, MUTE); turn(true); }, t("web.dive.do_again"));
   }
   function live(text) {
     heard += text; voiced += text; tail += text; settledAt = 0;
@@ -910,10 +910,12 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
       typed = Date.now();
     }
     hands = Date.now();
-    if (["pointerdown", "keydown"].includes(e.type)) unguard();   // a scroll starts nothing: what a press by voice still writes stays under the guard
+    if (e.type === "keydown") unguard();
     // the page is theirs: what is being done on it ends. A question goes on being answered, whatever they press or scroll
     if (runner.busy() || [...asked.values()].some((a) => a.acted || a.led)) stop();
   }
+  // a click of the person's own starts what is theirs; a scroll starts nothing: what a press by voice still writes stays guarded
+  function click(e) { if (e.isTrusted && !cloud.owns(e.target)) unguard(); }
   // Esc takes the hands off the page and drops the words being said; with nothing to stop it is the page's own (main.js
   // keeps it from stopping a session's turn or closing a card while the strip is on)
   function esc(e) {
@@ -923,6 +925,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     e.preventDefault(); e.stopImmediatePropagation();
     stop();
   }
+  const MUTE = "again";   // off with nothing to say of it, and the words on their way are kept: a new start, the page is leaving
   const HANDS = ["pointerdown", "wheel", "touchmove", "keydown"];
   // only while it can be seen: another tab, a minimised window — nothing is heard, back here it goes on
   // (the page is drawn though its tab is behind while the little window over the other programs shows it: unseen.js)
@@ -935,28 +938,30 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
 
   // another session is open: the plate names it, once the page has drawn it
   const moved = () => { for (const ms of [0, 300, 1200]) setTimeout(draw, ms); };
-  const leave = () => turn(false);   // the tab closes or loads anew: the microphone and the conversation go with it
+  const leave = () => turn(false, MUTE);   // the tab closes or loads anew: the microphone and the conversation go with it
 
   function up() {
     first = true;
     addEventListener("pagehide", leave);
     addEventListener("hashchange", moved);
     addEventListener("keydown", esc, true);
+    addEventListener("click", click, true);
     for (const k of HANDS) addEventListener(k, hand, { capture: true, passive: true });
     document.addEventListener("visibilitychange", seen);
     cloud.on();
   }
-  function down() {
-    unguard();
+  function down(own) {
+    if (own) unguard();   // the voice that goes off by itself is no hand on the page
     removeEventListener("pagehide", leave);
     removeEventListener("hashchange", moved);
     removeEventListener("keydown", esc, true);
+    removeEventListener("click", click, true);
     for (const k of HANDS) removeEventListener(k, hand, { capture: true });
     document.removeEventListener("visibilitychange", seen);
     document.documentElement.removeAttribute("data-hub-watched");
     cloud.off();
   }
-  function shut() { clearTimeout(leaving); if (on) turn(false); else cloud.off(); }
+  function shut() { clearTimeout(leaving); if (on) turn(false); else { passing.clear(); cloud.off(); } }
   // off: the word on the plate, the reason in the bubble
   const off = (v) => cloud.show({ text: v.word, sign: v.sign, mode: v.mode, note: v });
   // the microphone is off and the plate says why, with the way to turn it on again; it stands until its cross is pressed
@@ -981,11 +986,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     if (!on) {
       runner.stop(); runner.rest(); plate.clear(); clearTimeout(idle); clearTimeout(silent);
       forget(); const left = code ? passing.leave() : passing.clear() || []; spokenAt = memo = null; held = null; before = []; question = null; note = null; heard = ""; talking = false; doubt = ""; begun = []; draft = null; closed = no; seenIt(); hushed(); stood = null; apart(); clearTimeout(cold);
-      book.turned(false, code || "asked");
+      book.turned(false, code && code !== MUTE ? code : "asked");
       mic.stop();
       for (const p of attached) p.off?.();
-      down();
-      if (code) why(code, left);
+      down(!code);
+      if (code && code !== MUTE) why(code, left);
       return;
     }
     up();
