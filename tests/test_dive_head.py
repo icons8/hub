@@ -173,6 +173,7 @@ class Conversation(unittest.TestCase):
         self.models[0].go("say one")
         self.models[0].go("say two")
         self.assertTrue(until(lambda: self.models[0].ended))
+        t._grow = 10 ** 9   # the two phrases below are about what the second one is told, not about a third conversation
         t.ask(3, "and now", {})
         # what was said to the old one while this one was starting comes with its first phrase: "it" has something to mean
         self.assertEqual(self.models[1].got[1], "THE TALK went on while you were starting\nSAID: " + "x" * 400 + "\nYOU: say one\n"

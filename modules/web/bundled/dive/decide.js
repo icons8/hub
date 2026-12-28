@@ -3,7 +3,7 @@
 // phrase: the model decides. No DOM here.
 
 const BARE = new Set(["back", "send", "undo", "off", "ok", "note"]);
-const WORDS = { say: "text", open: "id", press: "title", find: "words", scroll: "to", pass: "id" };
+const WORDS = { say: "text", open: "id", press: "title", find: "words", scroll: "to", pass: "id", answer: "card" };
 const VERBS = [...BARE, ...Object.keys(WORDS)];
 const unquoted = (s) => s.replace(/^[\u00ab"\u201c](.*)[\u00bb"\u201d]$/s, "$1");
 
@@ -19,6 +19,12 @@ function one(raw) {
   if (kind === "pass") {
     const [id, ...own] = arg.split("|");
     return { do: "pass", id: id.trim().split(/\s+/)[0], words: unquoted(own.join("|").trim()) };
+  }
+  if (kind === "answer") {   // a question card: its options by their numbers, or the person's own words
+    const [card = "", ...how] = arg.split(/\s+/), said = how.join(" ").toLowerCase();
+    const picks = [...new Set(said.split(/[\s,]+/).filter(Boolean).map(Number))];
+    if (said === "own") return { do: "answer", card, own: true, picks: [] };
+    return { do: "answer", card, own: false, picks: picks.every((n) => Number.isInteger(n) && n > 0) ? picks : [] };   // no option named: the card is opened for their press
   }
   if (kind === "press") {
     const state = /\s*\((on|off)\)\s*$/i.exec(arg);   // the state a switch is wanted in

@@ -1,0 +1,81 @@
+"""A question card is answered by voice (spec d4704025, section 5): the model names the card and the option, the page gives it
+as the person's own word after a second and a half in which any sound stops it. On a hub that does not take such an answer
+yet the card is opened and the person presses."""
+import tests  # noqa: F401 — keep the machine's settings out
+import json
+import unittest
+
+from tests import test_dive_e2e as D
+from tests.fakes import cut
+
+js, NOTE, said = D.js, D.NOTE, D.said
+# no core runs here: what is given to a card is caught, `gives` answers
+CARDS = js("""(window.given = [], window.gives = null, window.fetched2 = window.fetch, window.fetch = (u, o) => { if (String(u) !== '/api/answer') return fetched2(u, o);
+  const b = JSON.parse(o.body); given.push([b.session, Object.values(b.answers), b.spoken]); return Promise.resolve(gives?.(b) || new Response(JSON.stringify({ ok: true, seq: 7 }), { status: 202 })); })""")
+VOICE = js("D.hub.snapshot().features.includes('message.voice') || D.hub.snapshot().features.push('message.voice')")   # a core that takes words said by voice for the owner's
+
+
+@cut.needs("listen")
+@unittest.skipUnless(D.E.READY, "Google Chrome and node are needed")
+class Reply(D.Dive):
+    def setUp(self):
+        super().setUp()
+        self.card("billing", "How shall the letter go?", ("Mail", "Site"))
+
+    def card(self, name, question, options, **more):
+        self.ev("turn.started", name, marker=None, prompt_head="x")
+        self.ev("permission.requested", name, request_id=f"r-{name}", tool="AskUserQuestion",
+                input={"questions": [{"question": question, "header": "Card", "options": [{"label": o, "description": ""} for o in options], **more}]})
+
+    def begin(self, name="billing", voice=True):
+        return [*self.at(name), {"until": "D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending?.length", "ms": 6000}, CARDS, *([VOICE] if voice else [])]
+
+    def says(self, text, line, *steps, **how):
+        got = self.page(*self.begin(**how), *said(text, line), *steps)
+        return [g["eval"] for g in got if isinstance(g.get("eval"), list)]
+
+    def test_an_option_or_their_own_words_go_as_their_answer(self):
+        for line, want in (("answer billing 2", "Site"), ("answer billing own", "By the courier, it is urgent")):
+            with self.subTest(line):
+                got = self.says("By the courier, it is urgent", line, {"sleep": 600}, {"eval": f"[given.length, {D.SIGN}]"}, {"until": "given.length", "ms": 6000}, {"sleep": 400},
+                                {"eval": f"[given, sent.length, {NOTE}]"}, *said("and", "ok"), {"eval": "[sees.did]"})
+                self.assertEqual(got, [[0, "stop"], [[["billing", [want], "voice"]], 0, f"Answered billing: \u201c{want}\u201d|"], [[f"answered the card of billing: {want}"]]])
+
+    def test_a_card_of_a_session_that_is_not_on_the_screen_is_opened_and_answered(self):
+        got = self.says("for billing take the site", "answer billing 2", {"until": "given.length", "ms": 8000}, {"eval": "[given, location.hash]"}, name="maps")
+        self.assertEqual(got, [[[["billing", ["Site"], "voice"]], "#/s/billing"]])
+
+    def test_a_sound_or_a_press_before_it_goes_gives_nothing(self):
+        for stop in (js("D.hear.speech(true)"), js("D.stop()"), {"mclick": ".dive-sign"}):
+            with self.subTest(str(stop)):
+                got = self.says("the second one", "answer billing 2", {"sleep": 500}, stop, {"sleep": 2300}, {"eval": "[given.length]"})
+                self.assertEqual(got[-1], [0])
+
+    def test_several_options_where_the_card_takes_them_and_none_that_it_has_not(self):
+        self.card("maps", "Which parts?", ("North", "South", "East"), multiSelect=True)
+        got = self.says("north and east", "answer maps 1,3", {"until": "given.length", "ms": 8000}, {"eval": "[given]"}, name="maps")
+        self.assertEqual(got, [[[["maps", ["North, East"], "voice"]]]])
+        got = self.says("the third", "answer billing 3", {"sleep": 2500}, *said("and", "ok"), {"eval": f"[given.length, sees.did, {NOTE}]"})
+        self.assertEqual(got, [[0, ["the card of billing is open, the person presses the answer: the card has no such option, or takes only one"], "Only your own press can do this|"]])
+
+    def test_a_hub_that_does_not_take_it_yet_opens_the_card_for_their_press(self):
+        got = self.says("for billing take the site", "answer billing 2", {"until": "location.hash === '#/s/billing'", "ms": 6000}, {"sleep": 2500}, *said("and", "ok"),
+                        {"eval": f"[given.length, sees.did, {NOTE}]"}, name="maps", voice=False)
+        self.assertEqual(got, [[0, ["the card of billing is open, the person presses the answer: this hub does not take an answer by voice yet"], "Opened billing. Only your own press can do this|"]])
+
+    def test_a_card_closed_meanwhile_or_refused_by_the_hub_is_told(self):
+        gone = js("D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending = []")
+        got = self.says("the second one", "answer billing 2", {"sleep": 400}, gone, {"sleep": 2500}, {"eval": "[given.length]"})
+        self.assertEqual(got[-1], [0])
+        refuse = js("gives = () => new Response(JSON.stringify({ error: 'closed' }), { status: 409 })")
+        got = self.says("the second one", "answer billing 2", refuse, {"until": "given.length", "ms": 6000}, {"sleep": 500}, {"eval": f"[{NOTE}, given.length]"})
+        self.assertEqual(got[-1], ["The answer did not go|", 1])
+
+
+def load_tests(loader, _standard, _pattern):
+    """Only its own tests: the class inherits those of the plate, and they run in their own module."""
+    return unittest.TestSuite(Reply(n) for n in Reply.__dict__ if n.startswith("test"))
+
+
+if __name__ == "__main__":
+    unittest.main()

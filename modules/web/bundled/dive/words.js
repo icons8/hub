@@ -14,14 +14,14 @@ export function outcome(t, results) {
   const done = results.filter((r) => r.result === DONE), left = results.filter((r) => r.result !== DONE);
   const unknown = left.find((r) => r.result === UNKNOWN);
   if (unknown) return cap(fact(t, unknown));
-  if (!done.length) return left[0]?.id === "send" ? cap(fact(t, left[0])) : t("web.dive.nothing");
+  if (!done.length) return ["send", "reply"].includes(left[0]?.id) ? cap(fact(t, left[0])) : t("web.dive.nothing");
   if (!left.length) return cap(fact(t, done[done.length - 1]));
   if (results.length > 2) return cap(t("web.dive.count", { n: done.length, all: results.length, what: fact(t, left[0]) }));
   return cap(t("web.dive.two", { done: fact(t, done[0]), left: fact(t, left[0]) }));
 }
 
 export function undone(t, r) {
-  const cannot = !r.cannot.length ? "" : r.cannot.includes("send") ? t("web.dive.undo_cannot") : r.undone.length ? "" : t("web.dive.nothing");
+  const cannot = !r.cannot.length ? "" : r.cannot.some((x) => ["send", "reply"].includes(x)) ? t("web.dive.undo_cannot") : r.undone.length ? "" : t("web.dive.nothing");
   const kept = r.kept.length ? t("web.dive.undo_kept") : "";
   return [r.undone.length ? t("web.dive.undo_done") : "", kept, cannot].filter(Boolean).join(". ");
 }

@@ -198,6 +198,19 @@ class Dive(E.PageInChrome):
         got = self.evals(*said("Build it", "pass maps | Please rebuild every tile of the map at once"), {"until": "sent.length", "ms": 5000}, *said("and", "ok"), {"eval": "[sent, sees.did]"})
         self.assertEqual(got, [[[["maps", "Build it", "sent"]], ["pass: the words after the bar were not the person's own, so the phrase went as it was said", "passed to maps"]]])
 
+    def test_an_earlier_phrase_the_model_has_mended_a_word_of_goes_as_it_was_said(self):
+        # "no, that is for billing": the model gave the phrase before with one word put better, and the phrase of now went instead
+        got = self.evals(js("phrase('Make the table shorter')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"),
+                         js("(D.hear.speech(false), D.hear.final('no, that is for billing'))"), js("line('undo\\npass billing | Make the tables shorter')"),
+                         {"until": "sent.length", "ms": 5000}, {"sleep": 300}, {"eval": "[sent]"})
+        self.assertEqual(got, [[[["billing", "Make the table shorter", "sent"]]]])
+
+    def test_words_that_wait_go_when_the_phrase_after_them_gets_no_answer(self):
+        # they hung with nothing on the plate until the next sound
+        got = self.evals(js("phrase('Take the new price list')"), js("D.hear.speech(true)"), js("line('pass billing', '', 1)"),
+                         js("(D.hear.speech(false), D.hear.final('and what is going on'))"), js("line('', 'limit')"), {"until": "sent.length", "ms": 5000}, {"eval": "[sent]"})
+        self.assertEqual(got, [[[["billing", "Take the new price list", "sent"]]]])
+
     def test_a_send_is_waited_for_and_told_of_to_the_model(self):
         got = self.page(*self.at("billing"), js("D.runner.start([D.acts.write('billing', 'check the refunds')])"), {"until": "document.getElementById('msg').value !== ''", "ms": 4000}, {"sleep": 300},
                         *said("send it and tell maps to wait", "send", "pass maps | tell maps to wait"), {"until": "sent.length", "ms": 5000}, *said("and", "ok"), {"eval": "[sent, sees.did]"})

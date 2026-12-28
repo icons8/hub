@@ -22,6 +22,7 @@ import { GUARD, release as unguard } from "./controls.js";
 import { parse, told } from "./decide.js";
 import { back, hubName, opening, pressing, reader, session, spoken } from "./intents.js";
 import { createPhrases, plain } from "./phrases.js";
+import { attachReply } from "./reply.js";
 import { createRunner } from "./plan.js";
 import { createScreen, shown as onScreen } from "./screen.js";
 import { attachSend } from "./send.js";
@@ -38,7 +39,7 @@ const FRESH = 60_000;        // ms the last thing done is still what "undo" is a
 const GIVES = 9;             // words: a longer phrase said while remarks are gathered is one more of them
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createDive(hub, { ears = createEars, parts = [attachSend], changed = () => {}, swap } = {}) {   // swap — ms a press on a new answer does nothing (cloud.js); a test presses at once
+export function createDive(hub, { ears = createEars, parts = [attachSend, attachReply], changed = () => {}, swap } = {}) {   // swap — ms a press on a new answer does nothing (cloud.js); a test presses at once
   const t = hub.t, own = createPhrases(t);
   let on = false, talking = false, worded = false, owed = false, round = 0, starts = 0, quiet = 0;   // owed — the text of the words said last has not come yet
   let no = 0, closed = 0;      // phrases; those up to the last stop are closed: whatever is answered about them is not done
@@ -225,7 +226,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     const stopped = a.no <= closed, acted = a.kinds.length > 0;
     finish(a, stopped ? "stopped" : "lost");
     if (!stopped && !acted) keep(saidOf(a), "", ["failed", "slow", "over"].includes(code) ? "" : reason(code));
-    if (held?.a === a && !speaking()) chain = chain.then(flush);
+    // words of an earlier phrase may wait for this one: with nothing more to come they go
+    if (held && !speaking() && !pending()) chain = chain.then(flush);
   }
   const reason = (code) => { const key = `web.dive.why_${code}`, line = t(key); return line === key ? t("web.dive.why_network") : line; };
   // the phrase as it was said, with the piece before it when that one broke off
@@ -243,6 +245,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     if (!speaking()) await flush();   // words on their way to a session leave before anything else is done; not while the person may still take them back
     if (x.do === "off") return turn(false);
     if (x.do === "send") return sendField();
+    if (x.do === "answer") return answering(a, x);
     const got = x.do === "open" ? opening(x.id) : x.do === "back" ? back() : x.do === "press" ? pressing(x.title, x.want)
       : x.do === "find" ? { steps: [acts.find(x.words)] } : { steps: [acts.scroll(x.to)] };
     const what = [x.do, x.id || x.title || x.words || x.to || ""].join(" ").trim();
@@ -252,6 +255,17 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     const ok = st.mode === "done", refused = st.results.find((r) => r.step.refused);
     did.push(ok ? `done: ${what}` : refused ? `${what}: only the person's own press can do this` : `not done: ${what}`);
     if (a.no > closed) fact(a, refused ? t("web.dive.press_only") : lineOf(st));
+  }
+  // an answer to a question card: given as the person's word where the hub takes it so, else the card is opened for their press
+  async function answering(a, x) {
+    const can = attached.map((p) => p.reply?.(x, saidOf(a))).find(Boolean), at = can?.name === onScreen() ? null : opening(x.card);
+    if (!can) { did.push(`answer ${x.card}: there is no such card`); return; }
+    for (const s of at?.steps || []) s.swift = true;
+    const steps = [...(at?.steps || []), ...(can.step ? [can.step] : [])];
+    const st = steps.length ? await ran(steps) : { mode: "done", results: [] };
+    const given = !!can.step && st.mode === "done";
+    did.push(given ? `answered the card of ${can.name}: ${can.step.text}` : can.step ? `the card of ${can.name} was not answered` : `the card of ${can.name} is open, the person presses the answer: ${can.why}`);
+    if (a.no > closed) fact(a, can.step ? lineOf(st) : [steps.length ? lineOf(st) : "", t("web.dive.press_only")].filter(Boolean).join(". "));
   }
   const lineOf = (st) => (st.why === "changed" ? t("web.dive.page_changed") : st.results.length ? outcome(t, st.results) : t("web.dive.stopped"));
   function ran(steps) {
@@ -271,7 +285,9 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
 
   // --- the person's words for a session: whole, as they were said
   async function passing(a, x) {
-    const named_ = session(x.id), own_ = !x.words || theirs(x.words), text = (own_ && x.words ? x.words : saidOf(a)).trim();
+    // the model's words that are not theirs word for word (it has mended one): the phrase of theirs it retells goes, as it was
+    // said; it retells none — the phrase of now
+    const named_ = session(x.id), own_ = !x.words || theirs(x.words), text = (own_ && x.words ? x.words : meant(x.words) || saidOf(a)).trim();
     const list = gathers() && named_ && planned([["collect", named_]], a.text);
     if (list) return run(list);
     if (!own_) did.push("pass: the words after the bar were not the person's own, so the phrase went as it was said");
@@ -282,6 +298,13 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     if (held && held.to === to) { held.text = `${held.text} ${text}`; held.a = a; } else { await flush(); held = { to, text, a }; }
     // the person goes on speaking: what they say next may add to these words or take them back
     if (!speaking() && !pending(a.no)) await flush();
+  }
+  // the phrase of the last ones most of these words are of, as it was said; "" — none
+  function meant(words) {
+    const all = plain(words).split(" ").filter(Boolean);
+    const share = (said) => { const has = new Set(plain(said).split(" ")); return all.filter((w) => has.has(w)).length / Math.max(all.length, 1); };
+    const best = [...spokenLog].reverse().map((said) => [share(said), said]).sort((x, y) => y[0] - x[0])[0];
+    return best && best[0] >= 0.6 ? best[1] : "";
   }
   // the words the model gives for a session are the person's: of what they said in the last phrases, not a retelling
   function theirs(words) {
@@ -467,7 +490,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
 export let dive = null;
 export default async function register(hub) {
   let key = null;
-  dive = createDive(hub, { parts: [attachSend, remarks], changed: () => key && setLiveKey(key) });
+  dive = createDive(hub, { parts: [attachSend, attachReply, remarks], changed: () => key && setLiveKey(key) });
   // a machine where it cannot start still has the button when the reason is the person's to mend (a sign-in, Codex itself)
   let can = { ok: false, why: "failed" };
   try { can = await (await fetch("/api/dive")).json(); } catch { return; }

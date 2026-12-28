@@ -16,6 +16,7 @@ export function mayWrite(path, body, open = S.cur?.name) {
   let b = {};
   try { b = JSON.parse(body || "{}") || {}; } catch { return false; }
   if (path === "/api/send") return b.spoken === "sent";   // the sending by voice (send.js) has its own rules, here and in the core
+  if (path === "/api/answer") return b.spoken === "voice";   // so has an answer to a card (reply.js); a card's own button pressed by voice does not say so
   return HARMLESS.has(path) || (path === "/api/setup/run" && b.step === "doctor") ||   // the check that "About" starts by itself
     (OPEN_ONES.has(path) && !!open && b.session === open) || (path === "/api/settings/set" && SETTINGS.has(b.key));
 }
