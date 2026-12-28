@@ -14,14 +14,18 @@ TIED = ("basis", "asker", "answers", "words_of", "decline")   # what says whose 
 LATE = 10   # seconds from the words to their going, from which the time of the row is not the time they went
 
 
+def _cards(st):
+    """The liaison's questions the owner has not answered."""
+    return {a.get("id") for a in ((st.get("sessions") or {}).get(liaison.NAME) or {}).get("asks") or ()}
+
+
 class _Tables:
     """The bus's tables as one snapshot reads them, each passed over once."""
 
     def __init__(self, st):
         bus = st.get("bus") or {}
         self.messages, self.requests, self.out = st.get("messages") or {}, bus.get("requests") or {}, bus.get("out") or {}
-        asks = ((st.get("sessions") or {}).get(liaison.NAME) or {}).get("asks") or []
-        self.cards = {a.get("id") for a in asks}   # the liaison's questions the owner has not answered
+        self.cards = _cards(st)
         self.heard, self.answered = {}, {}   # when each contact wrote, in order; when a thread last had its words
         for x in (bus.get("inbox") or {}).values():
             at, thread = x.get("ts") or 0, (x.get("contact"), x.get("thread"))
@@ -99,3 +103,24 @@ def view(st):
     # words straight to an own hub have no request: their row is named by the event that sent them (views._items)
     got.update({f"m{o['of']}": t.letter(o, o["contact"], o["ts"]) for o in t.out.values() if o.get("direct") and o.get("of")})
     return {mid: x for mid, x in got.items() if x}
+
+
+def _mark(st):
+    """What a letter's state changes with, cheap to take: the fold edits the bus's tables in place and counts no edits. The
+    fate of every outgoing message, the letter of every request; of the open ones also their card and their message."""
+    bus = st.get("bus") or {}
+    inbox, out, requests = (bus.get(k) or {} for k in ("inbox", "out", "requests"))
+    messages, cards = st.get("messages") or {}, _cards(st)
+    return ([(len(t), next(reversed(t), None)) for t in (inbox, out, requests)], [o.get("status") for o in out.values()],
+            [(r.get("outcome"), r.get("out")) for r in requests.values()],
+            [(m, (messages.get(m) or {}).get("state"), any(q["qid"] in cards for q in r.get("questions") or ()))
+             for m, r in requests.items() if r.get("outcome") is None])
+
+
+def kept(st, last):
+    """view(st), made anew only when the letters may have changed: a snapshot is made on every event of the hub, most of
+    them not the bus's. last — the caller's dictionary with the previous one."""
+    mark = _mark(st or {})
+    if last.get("mark") != mark:
+        last.update(view=view(st), mark=mark)
+    return last["view"]

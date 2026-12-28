@@ -431,8 +431,8 @@ class BusWeb:
         return 200, {"job": self.public(self.job, value=True)}
 
 
-def snapshot_keys(st):
+def snapshot_keys(st, last):
     """The snapshot's `bus` (the session list's «Hubs» group): None until the bus has contacts; `letters` — what became of
-    the sessions' words to other hubs (the threads in their feeds)."""
-    return {"bus": busflow.list_view(st), "letters": busletters.view(st)}
+    the sessions' words to other hubs (the threads in their feeds); last — the page server's, for busletters.kept."""
+    return {"bus": busflow.list_view(st), "letters": busletters.kept(st, last)}
 

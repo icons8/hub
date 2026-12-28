@@ -2,6 +2,7 @@
 the session's feed said "waiting for a reply" of words that still stood on the owner's card, or that were declined."""
 import tests  # noqa: F401 — do not see the machine's settings
 import unittest
+from unittest import mock
 
 from core import busletters, busstate, liaison
 from modules.web import busweb
@@ -15,6 +16,7 @@ WORDS = "The new tiles are ready. Please check the north part."
 class Stand(Letters):
     def setUp(self):
         super().setUp()
+        self.last = {}
         contacts = self.st["bus"]["contacts"]
         contacts[CONTACT] = {**contacts[base.CONTACT], "fp": base.FP.replace("a", "c")}
 
@@ -22,7 +24,10 @@ class Stand(Letters):
         return self.request(WORDS, to=CONTACT, **extra)
 
     def of(self, mid):
-        return busletters.view(self.st).get(mid)
+        """As the page server gets it: made anew only on a change (kept), and always what a whole look would say."""
+        whole = busletters.view(self.st)
+        self.assertEqual(busletters.kept(self.st, self.last), whole)
+        return whole.get(mid)
 
     def sealed(self, oid):
         self.ok("core.bus_out", src="core", out=oid, id=f"id-{oid}", kind="message", envelope="x", exp=10 ** 9)
@@ -160,10 +165,23 @@ class Fate(Stand, unittest.TestCase):
         out["o50"].update(status="expired")
         self.assertEqual(self.of("m50"), {"state": "lost"})
 
+    def test_the_tables_are_gone_over_only_when_a_letter_may_have_changed(self):
+        m = self.ask()
+        with mock.patch.object(busletters, "view", side_effect=busletters.view) as view:
+            for _ in range(3):   # other events of the hub: another session works
+                busletters.kept(self.st, self.last)
+                self.ok("turn.started", "api", src="hook", marker=None)
+                self.ok("turn.result", "api", src="host", text="Done.", subtype="success", is_error=False)
+            self.assertEqual(view.call_count, 1)
+            self.turn(m)
+            self.ok("bus.decline_requested", inbox=m, why="no", **base.L)
+            self.assertEqual(busletters.kept(self.st, self.last)[m], {"state": "failed"})
+            self.assertEqual(view.call_count, 2)
+
     def test_an_old_letter_and_a_hub_with_no_bus(self):
         self.assertIsNone(self.of("m999"))
         self.assertEqual(busletters.view({}), {})
-        self.assertEqual(busweb.snapshot_keys({}), {"bus": None, "letters": {}})
+        self.assertEqual(busweb.snapshot_keys({}, {}), {"bus": None, "letters": {}})
 
     def test_the_bus_turned_off(self):
         m = self.ask()

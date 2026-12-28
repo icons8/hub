@@ -2014,7 +2014,7 @@ class Web:
             return getattr(self, "_bus_keys", {"bus": None})
         for _ in range(3):   # read without the reader's lock (as admit.mode above): a fold in between changes the dicts
             try:
-                self._bus_keys = snapshot_keys(self.tail.reader.state)
+                self._bus_keys = snapshot_keys(self.tail.reader.state, self.__dict__.setdefault("_letters", {}))
                 break
             except RuntimeError:
                 continue
