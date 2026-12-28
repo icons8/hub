@@ -7,10 +7,11 @@ import threading
 import time
 
 ALSO = "e1.example.test"
-MARKS = [f"{w}-{s}" for w in ("down", "hang", "mute", "stall", "lose") for s in ("s1", "e1", "e1-f", "e1-w")]
+MARKS = [f"{w}-{s}" for w in ("down", "hang", "mute", "stall", "break", "lose") for s in ("s1", "e1", "e1-f", "e1-w")]
 OPENS = ("test60GoesOverWithTheWindowAlive", "test61BackFromTheBackground", "test62TheChosenOneIsDown",
          "test63TheChosenOneIsSilentInTls", "test64TheChosenOneAnswersNothing", "test65TheChosenOneStallsInTheMiddle",
-         "test66TheFirstOneIsDown", "test67OnlyFilesIsRefused", "test68AChangeGoesOnce", "test69WordsThroughBothServers",
+         "test65bTheChosenOneBreaksOff", "test66TheFirstOneIsDown", "test66bTheFirstOneIsChosenAndSilent",
+         "test67OnlyFilesIsRefused", "test67bOnlyFilesBreaksOff", "test68AChangeGoesOnce", "test69WordsThroughBothServers",
          "test69bWordsWhoseAnswerBroke")
 
 

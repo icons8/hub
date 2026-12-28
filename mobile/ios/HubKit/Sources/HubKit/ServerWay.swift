@@ -3,6 +3,8 @@ import Foundation
 /// The limits of the way through hub-connect's servers, all in one place. A slow hub loses nothing to them: none of them
 /// ends a request by itself, each only starts a second try or a question beside it.
 public enum ServerTimes {
+    /// a connection to open, the second one beside it included
+    public static let openMost: TimeInterval = 20
     /// a connection not open (TLS with the hub) this long: another is opened through the other server beside it
     public static let openFor: TimeInterval = 5
     /// hello asked and not answered this long: the same hello through the other server

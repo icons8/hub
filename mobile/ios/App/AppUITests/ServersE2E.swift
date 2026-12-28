@@ -2,7 +2,7 @@ import XCTest
 
 /// A hub on two hub-connect servers (hub spec d4690251 §2): the phone goes over to the chosen one by itself, and to the other
 /// one when a server does not answer. The stand (mobile/test/fakehub.py) tells them apart by the name asked for: its log
-/// marks the second one's requests with " e1", its marks break either (down-, hang-, mute-, stall-, lose-).
+/// marks the second one's requests with " e1", its marks break either (down-, hang-, mute-, stall-, break-, lose-).
 /// ios_servers.py runs them in this order: a step begins on the server the one before it ended on.
 extension HubE2E {
     private var dir: String { env["HUB_E2E_DIR"] ?? "/nowhere" }
@@ -80,14 +80,14 @@ extension HubE2E {
     }
 
     /// The chosen server does not take the phone, `how` it does: the hub opens through the other one, from nothing kept.
-    private func opensAnyway(_ how: String, _ text: String = "", in secs: TimeInterval) {
+    private func opensAnyway(_ how: String, _ text: String = "", in secs: TimeInterval, over: Bool = false) {
         anew()
         set(how, text)
         let n = log().count
         launch()
         openHub()
         drawn(secs)
-        seen("the stream through the other one", from: n, 20) { stream($0) && !eu($0) }
+        seen("the stream through the other one", from: n, 20) { stream($0) && eu($0) == over }
         XCTAssertFalse(app.buttons["Try again"].exists)
         app.terminate()
         unset(how)
@@ -99,8 +99,16 @@ extension HubE2E {
 
     /// A server where every long answer stops: the document is asked again whole, and nothing of a script is put together of two.
     func test65TheChosenOneStallsInTheMiddle() {
+        let n = log().count
         opensAnyway("stall-e1", "9000", in: 60)
-        XCTAssertGreaterThan(log().filter { document($0) && !eu($0) }.count, 0, "the document through the other one")
+        XCTAssertTrue(log().dropFirst(n).contains { document($0) && !eu($0) }, "the document through the other one")
+    }
+
+    /// The same with a server that closes the connection there: no half of the page is shown, no error in its place.
+    func test65bTheChosenOneBreaksOff() {
+        let n = log().count
+        opensAnyway("break-e1", "9000", in: 40)
+        XCTAssertTrue(log().dropFirst(n).contains { document($0) && !eu($0) }, "the document through the other one")
     }
 
     /// The first server down: a phone that has the list goes on through the second one.
@@ -116,10 +124,30 @@ extension HubE2E {
         unset("down-s1")
     }
 
+    /// The first server is the chosen one, the phone goes by it — and it falls silent, in each of the ways.
+    func test66bTheFirstOneIsChosenAndSilent() {
+        set("servers", #"["s1.example.test", "e1.example.test"]"#)
+        let n = log().count
+        launch()
+        openHub()
+        seen("the first one is the way", from: n, 30) { stream($0) && !eu($0) }
+        app.terminate()
+        for (how, text) in [("hang-s1", ""), ("mute-s1", ""), ("stall-s1", "9000")] { opensAnyway(how, text, in: 60, over: true) }
+        set("servers", #"["e1.example.test", "s1.example.test"]"#)
+        let m = log().count
+        launch()
+        openHub()
+        seen("over again", from: m, 30) { stream($0) && eu($0) }
+        app.terminate()
+    }
+
     /// The chosen server carries the page and not Files: Files goes by the other one, the page stays.
-    func test67OnlyFilesIsRefused() {
+    func test67OnlyFilesIsRefused() { filesThroughTheOther("down-e1-f") }
+    func test67bOnlyFilesBreaksOff() { filesThroughTheOther("break-e1-f", "200") }
+
+    private func filesThroughTheOther(_ how: String, _ bytes: String = "") {
         app.launchEnvironment["HUB_E2E_FILES_LINK"] = "1"
-        set("down-e1-f")
+        set(how, bytes)
         launch()
         openHub()
         drawn(60)
@@ -128,7 +156,8 @@ extension HubE2E {
         let n = log().count
         link.tap()
         XCTAssertTrue(app.navigationBars["Files"].waitForExistence(timeout: 20), "Files over the page")
-        seen("Files through the other one", from: n, 20) { $0.hasPrefix("200 GET /") && !eu($0) }
+        // (the page is there already and asks for no document of its own)
+        seen("Files through the other one", from: n, 20) { $0.hasPrefix("200 ") && document($0) && !eu($0) }
         XCTAssertTrue(text("Files", 5))
         shot("servers-files")
         app.buttons["files-close"].tap()
@@ -137,7 +166,7 @@ extension HubE2E {
         app.activate()
         seen("the page's stream where it was", from: after, 20) { stream($0) && eu($0) }
         app.terminate()
-        unset("down-e1-f")
+        unset(how)
     }
 
     /// The hub does a request and its answer is lost: a change goes once, whatever the servers do; a read is asked again.

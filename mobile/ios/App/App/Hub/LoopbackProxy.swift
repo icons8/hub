@@ -42,7 +42,7 @@ final class LoopbackProxy {
     protocol Events: AnyObject {
         /// `asked` — when (system uptime) the page's document was asked for.
         func failed(_ reason: String, asked: TimeInterval)
-        /// The page's document (or that of Files) broke off as its server fell silent: it is to be loaded anew, whole.
+        /// The page's document (or that of Files) broke off, its server silent or gone: it is to be loaded anew, whole.
         func cut(files: Bool, asked: TimeInterval)
         func revoked()
         /// One answer of the hub carried to the WebView whole (the window's loading bar counts them).
@@ -641,15 +641,22 @@ final class LoopbackProxy {
             do {
                 return try respond(answer, hubReader, req, port: port, kept: kept, stream: stream, lang: lang, to: s, keep: &keep)
             } catch {
-                guard cur?.moved == true, isOpen else { throw error }
-                // its server fell silent in the middle. The page got nothing of it yet (a kept file is taken whole first):
-                // asked again, through the other server. It got a part: two halves are never one answer — a document is
-                // loaded anew by its window, the rest is the page's to ask again, as at any break
-                if s.written == before, Resend.reads(req.method) {
+                // the page left, or the app is on its way to the background: nobody to answer
+                guard !(error is POSIXError), let u = cur, isOpen, !gone(since: began) else { throw error }
+                // the hub's side ended: never a "bad request" of the page, whose answer may have begun
+                let cut = ChannelFailure(reason: "channel", detail: "the answer broke off (\(error))")
+                let untouched = s.written == before && Resend.reads(req.method)
+                let document = ProxyAnswer.isDocument(dest: req.header("Sec-Fetch-Dest"), headers: answer.headers)
+                // its server fell silent in the middle, or closed the connection — then the other one is asked first.
+                // The page got nothing of it yet (a kept file is taken whole first): asked again, through the other server.
+                // It got a part: two halves are never one answer — a document is loaded anew by its window, the rest is the
+                // page's to ask again, as at any break
+                guard untouched || document, u.moved || client.broke(u, files: files) else { throw cut }
+                if untouched {
                     return try toHub(req, port: port, kept: kept, whole: whole, stream: stream, lang: lang, to: s, up: &up)
                 }
-                if ProxyAnswer.isDocument(dest: req.header("Sec-Fetch-Dest"), headers: answer.headers) { events?.cut(files: files, asked: asked) }
-                throw error
+                events?.cut(files: files, asked: asked)
+                throw cut
             }
         }
     }
@@ -714,6 +721,13 @@ final class LoopbackProxy {
                 return .failed((error as? ChannelFailure)?.reason ?? "channel", error)
             }
         }
+    }
+
+    /// A suspend() passed since the request began.
+    private func gone(since began: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return suspends != began
     }
 
     /// The WebView connection `fd`'s request is on its way on `u` (nil — no longer), for suspend() to end it. -> false:

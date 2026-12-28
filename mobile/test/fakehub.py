@@ -157,6 +157,7 @@ class Server:
         hang-e1    silence inside TLS while the mark is there
         mute-e1    TLS is done, a request is taken and written to the log, and never answered — hello too
         stall-e1   an answer's body stops after this many bytes (the mark's text) and the connection stays; hello passes
+        break-e1   an answer's body stops after this many bytes and the connection is closed; hello passes
         lose-e1    a request is carried out by the hub, its answer is cut before the first byte; hello passes
 
     <dir>/servers (a JSON list) is hello's `servers`; no file — no field."""
@@ -181,7 +182,10 @@ class Server:
 
     def stalls(self):
         """How many bytes of a body pass before it stops, or None."""
-        m = self.mark("stall")
+        return self.room("stall")
+
+    def room(self, what):
+        m = self.mark(what)
         try:
             return int(open(m).read().strip() or 0) if m else None
         except (OSError, ValueError):   # a test takes the mark away meanwhile
@@ -232,7 +236,7 @@ def passed(conn, up, server, d, line, way):
             pass
         log_request(d, line.decode(errors="replace") + " lost" + way, "-")
         return None
-    room = server.stalls() if server else None
+    room = server and (server.stalls() if server.mark("stall") else server.room("break"))
     return conn if room is None else Stalled(conn, server, room)
 
 

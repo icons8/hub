@@ -18,7 +18,7 @@ extension HubClient {
     }
 
     /// An open connection through exactly this server, nobody watching it.
-    private func dial(_ server: String, files: Bool, timeout: TimeInterval = 20) throws -> Upstream {
+    private func dial(_ server: String, files: Bool, timeout: TimeInterval = ServerTimes.openMost) throws -> Upstream {
         let e = epochNow
         let u = Upstream(host: channel.name(files: files, on: server), port: 443, dialPort: channel.dialPort, pin: channel.pin,
                          identity: identity(), server: server)
@@ -33,8 +33,11 @@ extension HubClient {
         let p = servers.plan(files: files)
         guard let other = p.other else { return watched(try dial(p.now, files: files), files: files) }
         let first = broken == p.now ? other : p.now, second = first == p.now ? other : p.now
+        let began = ProcessInfo.processInfo.systemUptime
+        // the second one has what is left of the time to open: with neither there, the failure is said no later than before
+        let left = { ServerTimes.openMost - (ProcessInfo.processInfo.systemUptime - began) }
         let got = try FirstOf.run(after: ServerTimes.openFor, first: { begin in begin(); return try self.dial(first, files: files) },
-                                  second: { try self.dial(second, files: files) }, late: { $0.close() },
+                                  second: { try self.dial(second, files: files, timeout: max(1, left())) }, late: { $0.close() },
                                   // the paired server's word: a changed key said by the other one alone unpairs nothing
                                   why: { a, b in first == self.channel.s ? a : b })
         if got.bySecond { out(first, files: files, gen: p.gen, stalled: false) }
@@ -50,7 +53,7 @@ extension HubClient {
 
     private func out(_ s: String, files: Bool, gen: Int, stalled: Bool, still: Bool = true) {
         guard servers.out(s, files: files, gen: gen, stalled: stalled, still: still) else { return }
-        NSLog("HubServers %@ out for %@ (%@)", Self.label(s), files ? "Files" : "the page", stalled ? "silent" : "not open")
+        NSLog("HubServers %@ out for %@ (%@)", Self.label(s), files ? "Files" : "the page", stalled ? "stopped" : "not open")
         switched(files)
     }
 
@@ -97,6 +100,16 @@ extension HubClient {
         Thread.detachNewThread { [self] in
             if ask(other, files: files) { out(s, files: files, gen: gen, stalled: true) }   // (its hello may pass: a long stream does not)
         }
+    }
+
+    /// A server closed its connection in the middle of an answer. -> true: the other one answered and is the way now, so the same
+    /// may be asked there. At most once a showing: a server that broke off does not take over again.
+    func broke(_ u: Upstream, files: Bool) -> Bool {
+        guard let s = u.server, let other = servers.relief(of: s, files: files) else { return false }
+        let gen = servers.plan(files: files).gen
+        guard ask(other, files: files), servers.plan(files: files).gen == gen else { return false }
+        out(s, files: files, gen: gen, stalled: true)
+        return true
     }
 
     /// The hub's hello; not answered in helloFor after it was sent — the same through the other server, the first answer is it.

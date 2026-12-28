@@ -503,7 +503,9 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
                 let heard = self?.heard(id, client, try? client.hello()) != nil
                 DispatchQueue.main.async {
                     guard let self, let e, e.asking == ask else { return }
-                    if heard { e.limit.heard() } else { self.askAgain(e, ask, until: until) }
+                    guard heard else { return self.askAgain(e, ask, until: until) }
+                    e.limit.heard()
+                    e.asking = nil   // over: the next showing asks its own hello, which may name another server
                 }
             }
         }
