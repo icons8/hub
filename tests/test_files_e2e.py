@@ -742,7 +742,9 @@ class FilesInChrome(unittest.TestCase):
                         {"eval": "[...document.querySelectorAll('#crumbs a')].find((a) => a.textContent === 'docs').click(), 1"},
                         is_(dir_title),
                         {"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/demo"}, is_(root_title),
-                        {"go": self.url("docs")}, {"eval": "location.hash = '#/demo/docs/report.md', 1"}, is_(file_title),
+                        # the folder is up before the next move: under load a hash set right after "go" met the move to the
+                        # folder still on its way, and Back then led past it
+                        {"go": self.url("docs")}, is_(dir_title), {"eval": "location.hash = '#/demo/docs/report.md', 1"}, is_(file_title),
                         {"eval": "history.back(), 1"}, is_(dir_title))
         self.assertTrue(all(g["until"] for g in got if "until" in g), got)
         self.assertEqual(got[2]["eval"], file_title)

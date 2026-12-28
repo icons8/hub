@@ -106,7 +106,8 @@ class CopyReply(PageInChrome):
         self.turn()
         for sel, quote in ((".feed .row.sent-file .reply-btn", "report.md"), (".feed .row.mine:not(:has(.own-text)) .reply-btn", "plan.pdf, notes.txt")):
             got = self.page(CLEAN, {"go": f"http://127.0.0.1:{self.port}/#/s/a", "look": None}, {"wait": "three charts"},
-                            {"eval": PREP}, {"until": f"window.__S && document.querySelector('{sel}')"}, {"eval": f"document.querySelector('{sel}')?.title"},
+                            # Clean gives the button its tooltip in a frame after the draw
+                            {"eval": PREP}, {"until": f"window.__S && document.querySelector('{sel}')?.title"}, {"eval": f"document.querySelector('{sel}')?.title"},
                             {"hover": sel}, {"mclick": sel}, {"until": "!!window.__S.replyTarget"}, {"eval": TARGET})
             self.assertEqual(got[-5]["eval"], EN["web.feed.reply"], (sel, got))
             self.assertEqual(got[-1]["eval"], {"session": "a", "quote": quote}, (sel, got))

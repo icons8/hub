@@ -4086,7 +4086,9 @@ class PageInChrome(test_web.WebTest):
         self.ev("session.exited", "atlas-roads", why="sleep")                         # one fell asleep
         self.ev("session.close_requested", "maps", retire=True)
         self.ev("session.exited", "maps", why="sleep")                                # and the specialist is in "Asleep or failed"
-        self.assertTrue(step({"sleep": 1500}))
+        # the list is drawn after the chat, in a task of its own: compared only once it shows who fell asleep
+        self.assertTrue(step({"until": "!!document.querySelector('#list li[data-f=\"atlas-roads\"] .srow.rest') && "
+                                       "!!document.querySelector('#list details.resting')", "ms": 8000}))
         self.assertTrue(step(click("#active-bar button[data-on=\"true\"]")))             # "Now"
         self.assertTrue(step(click("#active-bar button[data-on=\"false\"]")))            # "All"
         self.assertTrue(step({"eval": "(() => { const f = document.getElementById('filter'); f.value = 'atlas';"
@@ -5201,8 +5203,9 @@ class PageInChrome(test_web.WebTest):
         spy = ("(async () => { const st = await import('/static/js/state.js'); window.__calls = { full: 0, pane: 0 };"
                " st.onRender(() => { window.__calls.full++; }, () => { window.__calls.pane++; }); return 1; })()")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"until": "!!document.querySelector('.menu-btn')"},
-                        {"eval": spy}, {"eval": "(() => { const f = window.__calls.full; document.querySelector('.menu-btn').click();"
-                                                " return JSON.stringify({ full: window.__calls.full - f, pane: window.__calls.pane }); })()"})
+                        {"eval": spy}, {"until": "!!window.__calls"},   # the spy is in place: the step does not await its import
+                        {"eval": "(() => { const f = window.__calls.full; document.querySelector('.menu-btn').click();"
+                                 " return JSON.stringify({ full: window.__calls.full - f, pane: window.__calls.pane }); })()"})
         self.assertEqual(json.loads(got[-1]["eval"]), {"full": 0, "pane": 1})   # in the one task of the click: no snapshot between
 
     def test_cleanup_after_executors_does_not_list_directions(self):
@@ -11086,7 +11089,8 @@ class PageInChrome(test_web.WebTest):
                 f"- **see {root}/proj/refs/sheet-5.png and more**\n"  # portable: the test is skipped on Windows (POSIX paths)
                 f"- *{root}/proj/refs/sheet-6.png* in italics\n"
                 f"- **{root}/proj/refs/sheet-7.png {root}/proj/refs/sheet-8.png:** two in one\n"  # portable: the test is skipped on Windows (POSIX paths)
-                f"- **see _{root}/proj/refs/sheet-9.png_ and more** nested\n"  # portable: the test is skipped on Windows (POSIX paths)
+                # "*", not "_": the temporary folder's name is random and may hold a "_" that markdown pairs with ours
+                f"- **see *{root}/proj/refs/sheet-9.png* and more** nested\n"  # portable: the test is skipped on Windows (POSIX paths)
                 f"- ~~{root}/proj/refs/sheet-10.png~~ replaced")
         self.ev("session.said", "a", text=said)
         strongs = "[...document.querySelectorAll('.feed .md :is(strong, em, del)')].map((s) => s.textContent)"
@@ -16134,6 +16138,8 @@ class PageInChrome(test_web.WebTest):
         under = ("JSON.stringify([...document.querySelectorAll('#list details.resting li[data-m=\"alpha\"] + li.forks .srow .nm')]"
                  ".map(x => x.textContent.trim().split(/\\s+/).pop()).sort())")
         got = self.page({"go": f"http://127.0.0.1:{self.port}/#/"}, self.STEADY,
+                        # a still list may be a list not drawn yet: the group itself is waited for
+                        {"until": "!!document.querySelector('#list details.resting')"},
                         {"eval": "(document.querySelector('#list details.resting').open = true, 1)"},
                         {"until": "!!document.querySelector('#list details.resting li[data-m=\"alpha\"] .fork-toggle')"},
                         {"eval": "(document.querySelector('#list details.resting .fork-toggle').click(), 1)"},
@@ -24913,6 +24919,9 @@ class PageInChrome(test_web.WebTest):
             except OSError:
                 time.sleep(0.1)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        # a real restart ends the old process and its connections; here the old server's threads go on answering a
+        # connection the page keeps open, so from now on they are the new server too (else: 404 for some 15 s more)
+        old["on"] = False
         got = self.page({"wait": "line to check", "ms": 15000}, {"eval": keys},
                         {"eval": "document.querySelector('#banner').textContent"})
         self.assertFalse(got[1]["eval"])
@@ -29300,9 +29309,11 @@ class PageInChrome(test_web.WebTest):
         for look in ("clean", "classic"):
             for step, (big, small) in steps.items():
                 scale = init + "; localStorage.setItem('hub.textScale', '%s')" % step
+                # Clean sizes the check of the chip once it has put its own mark on it, in a frame after the draw
+                marked = " && !!document.querySelector('main > .head .bus-chip.ok .icon[data-clean-mask]')" if look == "clean" else ""
                 got = self.page({"go": "about:blank", "look": None}, {"size": [390, 844]},
                                 {"go": f"http://127.0.0.1:{self.port}/#/hub/maps", "init": scale, **({"look": None} if look == "clean" else {})},
-                                {"until": ready, "ms": 10000}, {"eval": size}, {"mclick": "main > .head .bus-more"},
+                                {"until": ready + marked, "ms": 10000}, {"eval": size}, {"mclick": "main > .head .bus-more"},
                                 {"until": "!!document.querySelector('.gpop')", "ms": 3000}, {"eval": sheet})
                 r, s = [x["eval"] for x in got if "eval" in x]
                 with self.subTest(look=look, step=step):
@@ -34933,11 +34944,14 @@ class CleanTheme(PageInChrome):
         # (before: the row vanished in one frame and the list jumped up by 44, then slid down with the name row: 139, 95, 143)
         st = {"eval": self.PULL}
         frames = {"eval": "JSON.stringify({ tops: window.__tops })"}
+        # the ease (220 ms) five times longer: a loaded machine gives so few frames that none falls inside the real one
+        longer = {"eval": "{ const a = Element.prototype.animate; Element.prototype.animate = function (k, o) {"
+                          " return a.call(this, k, { ...o, duration: o.duration * 5 }); }; } 1"}
         for how in ({"tap": ".find-cancel"}, {"key": "Escape"}, {"eval": "document.getElementById('filter').blur(); 1"}):
             with self.subTest(how=list(how)):
                 opened, shut, rest = self.pull_run(
                     "clean", self.AS_APP_SWITCH, self.pull(56), {"sleep": 400}, {"tap": "#filter"}, {"sleep": 400}, st,
-                    {"eval": self.TOPS + "; 1"}, how, {"sleep": 1700}, frames, st)[:3]
+                    longer, {"eval": self.TOPS + "; 1"}, how, {"sleep": 1700}, frames, st)[:3]
                 tops = [t for t, _ in shut["tops"]]
                 self.assertEqual(tops[-1], rest["list"], shut)
                 # no frame above where the list stood open, and it only goes down: no jump up, then down
@@ -36635,15 +36649,19 @@ class CleanTheme(PageInChrome):
         settle = {"until": "document.querySelector('.dock-inner')?.dataset.fit != null", "ms": 5000}
         # reloaded: "go" to the same address only moves the hash and keeps the document with the last run's plugin nodes
         row = {"eval": self.INPUT_ROW}
+        # fit.js refits in the frame after a change, and a loaded machine gives that frame late: the row is read two
+        # frames on
+        drawn = [{"eval": "window.__drawn = 0, requestAnimationFrame(() => requestAnimationFrame(() => { window.__drawn = 1; })), 1"},
+                 {"until": "window.__drawn", "ms": 8000}]
         steps = [{"size": [width, 800]}, self.go("#/s/a"), {"eval": "(location.reload(), 1)"}, {"sleep": 300},
-                 {"until": "!!document.querySelector('.stat-mod')", "ms": 8000}, settle, {"sleep": 300}, row]
+                 {"until": "!!document.querySelector('.stat-mod')", "ms": 8000}, settle, {"sleep": 300}, *drawn, row]
         if n or ghost:
-            steps += [{"eval": f"{self.PLUG}({n}, {json.dumps(ghost)})"}, {"sleep": 400}, row]
+            steps += [{"eval": f"{self.PLUG}({n}, {json.dumps(ghost)})"}, {"sleep": 400}, *drawn, row]
         if record:
             mic = "form.composer .bar > .btn.round.mic"
             steps += [{"eval": self.MIC_STUB}, {"mclick": mic}, {"until": "!!document.querySelector('form.composer.rec')", "ms": 5000},
-                      {"sleep": 600}, row, {"mclick": "form.composer .rec-cancel"},
-                      {"until": "!document.querySelector('form.composer.rec')", "ms": 5000}, {"sleep": 600}, row]
+                      {"sleep": 600}, *drawn, row, {"mclick": "form.composer .rec-cancel"},
+                      {"until": "!document.querySelector('form.composer.rec')", "ms": 5000}, {"sleep": 600}, *drawn, row]
         return steps
 
     def test_plugin_buttons_in_the_input_row_take_room_from_the_model_and_nothing_else_after_the_spacer_does(self):
