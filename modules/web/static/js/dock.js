@@ -2,7 +2,7 @@
 import { el, lookSig, placeNodes, SPIN } from "./dom.js";
 import { slotNodes } from "./ext.js";
 import { S, isRunner, renderPane, sessionName } from "./state.js";
-import { ownText, answered, askCard, permCard, specCard, toolCard, toolsCard } from "./cards.js";
+import { answered, askCard, permCard, specCard, toolCard, toolsCard } from "./cards.js";
 import { suggestBand } from "./toolsuggest.js";
 import { dictationIn } from "./dictate.js";
 import { needsOwner } from "./sidebar.js";
@@ -60,7 +60,7 @@ const cardCache = new Map();
 // the card goes away as before
 const frozen = new Map();   // card key -> node, until "Close" or "To the input field"
 function typed(card) {
-  return [...card.querySelectorAll("textarea, input[type=text]")].map((x) => ownText(x).trim())
+  return [...card.querySelectorAll("textarea, input[type=text]")].map((x) => x.value.trim())
     .concat([...card.querySelectorAll(".dictate-note[data-said]")].map((x) => x.dataset.said))   // dictated, not inserted
     .filter(Boolean).join("\n\n");
 }
@@ -95,10 +95,7 @@ function freeze(s, k, card) {
   // (the microphone hides itself afterwards, the text does not go into the frozen field — dictate.js)
   const dictation = (x) => x.matches(".dictate") || !!x.closest(".dictate-note");
   for (const x of card.querySelectorAll("input, textarea, button")) {
-    if (x.matches("textarea, input[type=text]")) {
-      x.readOnly = true;   // the text can still be selected and copied
-      if (x.dataset.held) { x.value = ownText(x); delete x.dataset.held; }
-    }
+    if (x.matches("textarea, input[type=text]")) x.readOnly = true;   // the text can still be selected and copied
     else if (!dictation(x)) x.disabled = true;
   }
   for (const b of card.querySelectorAll(".btns, .card-x, .other-row .btn")) if (!dictation(b)) b.hidden = true;
