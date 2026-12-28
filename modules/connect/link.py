@@ -16,6 +16,7 @@ exchange between processes — both read connect.json, and a revocation written 
   this process, which no request from the network can forge (core/remote.py, provider connect).
 """
 import base64
+import copy
 import hashlib
 import http.client
 import json
@@ -394,6 +395,7 @@ class Link:
         self.devices = set()
         self.stamp = None
         self.state = {"online": False, "since": None, "error": None}   # the main server's; the others' — in `servers`
+        self.state_lock = threading.RLock()
         self.where = {}                      # device → the shard its last connection through a server came by
         self.main = Held(self, None, self.dial)
 
@@ -406,13 +408,16 @@ class Link:
 
     def set_server(self, shard, online, error=None):
         """the state of a server next to the main one: {shard: {"online", "since", "error"}} in the status file"""
-        was = self.state.setdefault("servers", {}).get(shard) or {}
-        self.state["servers"][shard] = {"online": online, "error": error, "since": was.get("since")
-                                        if was.get("online") == online else int(self.clock())}
+        with self.state_lock:
+            was = self.state.setdefault("servers", {}).get(shard) or {}
+            self.state["servers"][shard] = {"online": online, "error": error, "since": was.get("since")
+                                            if was.get("online") == online else int(self.clock())}
         self.write_state()
 
     def drop_server(self, shard):
-        if (self.state.get("servers") or {}).pop(shard, None) is not None:
+        with self.state_lock:
+            had = (self.state.get("servers") or {}).pop(shard, None)
+        if had is not None:
             self.write_state()
 
     def set_direct(self, direct):
@@ -425,7 +430,9 @@ class Link:
         path = os.path.join(self.state_dir, f"connect-status-{self.role}.json")
         try:
             from core import catalog
-            catalog.write_private(path, dict(self.state, role=self.role, ts=int(self.clock())))
+            with self.state_lock:      # several control connections write it, each from its own thread
+                said = copy.deepcopy(self.state)
+                catalog.write_private(path, dict(said, role=self.role, ts=int(self.clock())))
         except OSError:
             pass
 
@@ -757,7 +764,10 @@ class Held:
             for t in msg.get("tickets") or []:
                 threading.Thread(target=self.link.open_stream, args=(d, t), daemon=True, name="connect-stream").start()
         elif msg.get("t") == "ready" and self.shard is None:
-            servers.learned(self.link.state_dir, msg)
+            try:
+                servers.learned(self.link.state_dir, msg)
+            except (OSError, ValueError, TimeoutError):   # connect.json held or not to be written: the phones' connection
+                pass                                      # stands all the same, the next `ready` names them again
         elif msg.get("t") == "bye":
             return msg.get("why") or "bye"
         return None

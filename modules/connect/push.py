@@ -85,7 +85,10 @@ def post(state_dir, body, dial=None):
     ok = False
     try:
         status, answer = d.post(key, f"/{d.shard}/v1/push", json.dumps(body, separators=(",", ":")).encode())
-        ok = 0 < status < 500
+        # Apple's or Google's refusal comes with its code: the server itself answered, the other one would get the same.
+        # "…_off" — no key on this server; an entrance's own 5xx has no code
+        code = answer.get("code") if isinstance(answer, dict) else None
+        ok = 0 < status < 500 or bool(code) and not str(code).endswith("_off")
         return status, answer
     finally:
         watch.pushed(state_dir, d.shard, ok)

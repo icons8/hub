@@ -84,11 +84,8 @@ def order(s):
 def learned(state_dir, msg):
     """the main server's `ready`: its place and its neighbours into connect.json. A server that names none any more (an
     operator's rollback, an older one) takes the list away, and with it a choice of a server that is gone"""
-    s = keys.read(state_dir)
-    found = {"place": _place(msg.get("place")), "also": neighbours(msg.get("also"), s.get("server"), s.get("shard"))}
-    if all((s.get(k) or None) == (v or None) for k, v in found.items()):
-        return
-    with keys.editing(state_dir) as s:
+    with keys.editing(state_dir) as s:       # read under the lock, a failed read raises: nothing is dropped for its sake
+        found = {"place": _place(msg.get("place")), "also": neighbours(msg.get("also"), s.get("server"), s.get("shard"))}
         for k, v in found.items():
             if v:
                 s[k] = v
@@ -107,15 +104,17 @@ def use(state_dir, what):
         if len(hit) != 1:
             return None
         s["use"] = hit[0]["shard"]
-        for k in ("temp", "down"):
+        for k in ("temp", "temp_at", "down"):
             s.pop(k, None)
         return hit[0]
 
 
 def place_name(e, lang=None):
-    """a server's name for a person: "US", "Europe"; an unknown place — its code, none — the shard"""
+    """a server's name for a person: "US", "Europe"; an unknown place — its code, none — the shard; no server — so said"""
     from core import i18n
     say = (lambda k: i18n.tr(lang, k)) if lang else i18n.t
+    if e is None:
+        return say("connect.cli.server_none")
     known = {"US": "connect.place.us", "EU": "connect.place.eu"}.get(e.get("place"))
     return say(known) if known else e.get("place") or e["shard"]
 

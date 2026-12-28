@@ -2,6 +2,9 @@
 # and a live one stand side by side as two projects. Nothing is published: Traefik passes this server's names through
 # untouched to the entrance (Envoy), which ends TLS and CONNECT for hubs and passes the phones on. README.md here.
 #
+# Traefik 3.7 or newer (HostSNI takes "*." since then). One that gets certificates of its own by the TLS challenge answers
+# every such check itself: it needs entryPoints.<name>.allowACMEByPass=true, or this server never gets its certificate.
+#
 # The environment: HOST (e1.connect.example.com), DOMAIN (connect.example.com), SHARD (e1), PLACE (EU), NAME (a word for
 # Traefik's routers, one per project), EMAIL (for Let's Encrypt), CONNECT_IMAGE, ENVOY_IMAGE, LEGO_IMAGE (each by digest),
 # PROXY_NETWORK (a network shared with Traefik and nobody else: a stranger there could send the entrance a PROXY header with
@@ -45,7 +48,7 @@ services:
   certificate:
     <<: *common
     image: ${LEGO_IMAGE:?}
-    depends_on: { setup: { condition: service_completed_successfully } }
+    depends_on: { envoy: { condition: service_started } }    # the check comes through the entrance
     entrypoint: ["/bin/sh", "/site/certificate.sh"]
     environment: { HOST: "${HOST:?}", EMAIL: "${EMAIL:?}", ACME_SERVER: "${ACME_SERVER:-}" }
     volumes: ["site:/site"]
@@ -56,8 +59,7 @@ services:
     image: ${ENVOY_IMAGE:?}
     depends_on:
       setup: { condition: service_completed_successfully }
-      connect: { condition: service_healthy }
-      certificate: { condition: service_started }
+      connect: { condition: service_started }
     command: ["-c", "/site/envoy.yaml", "--log-level", "warn", "--concurrency", "2"]
     volumes: ["site:/site:ro"]
     networks: [inside, proxy]

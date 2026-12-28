@@ -120,6 +120,22 @@ class TestList(Conf):
         self.assertIn("e1", said.call_args[0][0])
 
 
+    def test_a_list_that_cannot_be_kept_is_no_reason_to_drop_the_phones(self):
+        from modules.connect import link
+        self.put(use="e1")
+        held = link.Held(types.SimpleNamespace(state_dir=self.state), None, None)
+        ready = json.dumps({"t": "ready"}).encode()
+        with mock.patch.object(self.keys, "write", side_effect=OSError("no space")):
+            self.assertIsNone(held.heard(None, 1, ready))
+        with mock.patch.object(self.keys, "read", side_effect=OSError("too many open files")):
+            self.assertIsNone(held.heard(None, 1, ready))
+        self.assertEqual(self.read()["use"], "e1")                                   # the choice is where it was
+
+    def test_no_server_has_a_name_too(self):
+        self.assertEqual(self.servers.place_name(None), "none")
+        self.assertEqual(self.watch.answer(self.state, True), (None, False))
+
+
 class TestWatch(Conf):
     def setUp(self):
         super().setUp()
@@ -163,8 +179,10 @@ class TestWatch(Conf):
         self.on(s1=False, e1=False)
         self.after(3600)
         self.assertEqual(self.said, [])
-        self.on(s1=True, e1=False)                           # the network is back, that server is not
-        self.after(10)
+        self.on(s1=True, e1=False)                           # the network is back; the other server comes a little later
+        self.after(30)
+        self.assertEqual(self.said, [])
+        self.after(170)                                      # it does not come
         self.assertEqual(self.kinds(), [("owner.notify", "connect-down")])
 
     def test_switched_for_a_while_and_back(self):
@@ -172,7 +190,7 @@ class TestWatch(Conf):
         self.w.look()
         self.on(s1=True, e1=False)
         self.after(200)
-        now, taken = self.watch.answer(self.state, True)
+        now, taken = self.watch.answer(self.state, True, now=self.now)
         self.assertEqual((now["shard"], taken), ("s1", True))
         self.assertEqual(self.servers.chosen(self.read())["shard"], "e1")      # the choice is kept
         self.assertEqual(self.watch.answer(self.state, True)[1], False)        # a second press: nothing is open
@@ -220,6 +238,31 @@ class TestWatch(Conf):
         self.assertEqual(self.kinds()[-1], ("owner.notify_resolved", "connect-down"))
         self.assertEqual(self.watch.answer(self.state, True)[1], False)
 
+    def test_switched_for_the_pushes_it_does_not_bounce_back(self):
+        """the control connection never broke: the ten minutes count from the switch"""
+        self.put()
+        self.after(3600)
+        for _ in range(2):
+            self.watch.pushed(self.state, "s1", False)
+        self.after(5)
+        self.watch.answer(self.state, True, now=self.now)
+        self.after(590)
+        self.assertEqual(self.servers.current(self.read())["shard"], "e1")
+        self.after(20)
+        self.assertEqual(self.servers.current(self.read())["shard"], "s1")
+        self.assertNotIn("temp_at", self.read())
+
+    def test_pushes_that_failed_with_the_hubs_own_network_are_forgotten(self):
+        self.put()
+        self.w.look()
+        self.on(s1=False, e1=False)
+        self.watch.pushed(self.state, "s1", False)
+        self.watch.pushed(self.state, "s1", False)
+        self.after(10)
+        self.on(s1=True, e1=True)
+        self.after(600)
+        self.assertEqual(self.said, [])
+
     def test_a_choice_by_hand_ends_the_offer(self):
         self.put(use="e1")
         self.w.look()
@@ -257,7 +300,7 @@ class TestPushWay(Conf):
                 calls.append((self.url, path))
                 if "e1" in self.url:
                     raise OSError("no route")
-                return 503 if more.get("broken") else 200, {}
+                return more.get("answer") or (200, {})
         with mock.patch.object(link, "Dial", Dial), mock.patch.object(self.keys, "identity", lambda s: (None, b"")):
             try:
                 push.post(self.state, {})
@@ -273,8 +316,10 @@ class TestPushWay(Conf):
         self.assertEqual(self.sent(use="e1"), [(E1["url"], "/e1/v1/push")])
         self.assertEqual(self.watch.lost(self.state, "e1"), 2)
         self.assertEqual(self.sent(use="e1", temp="s1"), [(BASE, "/s1/v1/push")])
-        self.assertEqual(self.sent(broken=True), [(BASE, "/s1/v1/push")])
-        self.assertEqual(self.watch.lost(self.state, "s1"), 1)
+        for answer, lost in (((502, {"code": "apns_error"}), 0), ((503, {}), 1), ((503, {"code": "fcm_off"}), 2),
+                             ((410, {"code": "unregistered"}), 0)):      # Apple's word is not the server's silence
+            self.sent(answer=answer)
+            self.assertEqual(self.watch.lost(self.state, "s1"), lost, answer)
 
 
 @unittest.skipIf(x509 is None, "no cryptography library")

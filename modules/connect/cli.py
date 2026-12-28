@@ -151,7 +151,7 @@ def set_server(state_dir, url, again=False):
             if s["devices"] and s.get("shard") and not again:   # each of them knows only the old server's name
                 return 1, i18n.t("connect.cli.server_paired", url=url.rstrip("/"),
                                  devices=", ".join(models.label(d, dev) for dev, d in s["devices"].items()))
-            for k in ("shard", "shard_host", "place", "also", "use", "temp", "down"):
+            for k in ("shard", "shard_host", "place", "also", "use", "temp", "temp_at", "down"):
                 s.pop(k, None)                         # another server gives its own shard at the next `on`
         s["server"] = url.rstrip("/")
     return 0, i18n.t("connect.cli.server_set", url=url.rstrip("/"))

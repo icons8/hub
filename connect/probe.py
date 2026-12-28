@@ -158,8 +158,14 @@ class Probe:
             s.sendall(self.body)
             time.sleep(self.a.hold)
             s.sendall(b"!")
+            # not closed first: the entrance takes a hub's end for the tunnel's and drops what is still on its way to the
+            # phone (modules/connect/link.py, _close_gently) — the phone closes, the end comes back
+            while s.recv(65536):
+                pass
         except (OSError, ConnectionError):
             pass
+        finally:
+            s.close()
 
     def phone(self):
         name = f"{self.route}{'-f' if self.a.files else ''}.{self.a.names}"
