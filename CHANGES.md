@@ -6,15 +6,6 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-28
-- Clean: a direction gets an icon instead of an emoji. Press its tile in the list ("Icon" in the row's menu does the same):
-  a grid of 60 popular Forma Regular icons opens, with a search in the whole pack above it. The icon is kept by the hub,
-  so the list, the feed, the phone and another browser show the same one, without the network too. "Pick automatically"
-  takes it back: the tile is drawn as before, by the direction's emoji or with a compass; pressed with no icon picked, it takes
-  the emoji off. A pick does not change the emoji, Classic and Telegram go on showing it; an emoji for a direction is now set
-  in the palette of the Classic theme or with `hub session icon <name> <emoji>`. Nothing goes outside until you type in the
-  search; then the word is sent to Icons8 by the hub, not by the browser. The phone app shows the direction's tile in a chat's
-  head too, not the emoji. Specialists, executors and the Hub keep their picker of pictures and emoji.
-  Needs `hub restart` — thanks: @kalimullin (PR #298)
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
   stands on top; a plugin's author has nothing to change. A picture, a video or a sound from a question's "Files" opens over the
@@ -80,6 +71,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   only when the record names your message, your answer to a card or a spec you accepted (`m300`, `q41`, `d12`), checked by
   the core; otherwise the session is told that the core sees no word of yours behind it. Takes effect after `hub restart`
   — thanks: @ManyLattice (PR #294)
+- Clean: a direction gets an icon instead of an emoji. Press its tile in the list ("Icon" in the row's menu does the same):
+  a grid of 60 popular Forma Regular icons opens, with a search in the whole pack above it. The icon is kept by the hub,
+  so the list, the feed, the phone and another browser show the same one, without the network too. "Pick automatically"
+  takes it back: the tile is drawn as before, by the direction's emoji or with a compass; pressed with no icon picked, it takes
+  the emoji off. A pick does not change the emoji, Classic and Telegram go on showing it; an emoji for a direction is now set
+  in the palette of the Classic theme or with `hub session icon <name> <emoji>`. Nothing goes outside until you type in the
+  search; then the word is sent to Icons8 by the hub, not by the browser. The phone app shows the direction's tile in a chat's
+  head too, not the emoji. Specialists, executors and the Hub keep their picker of pictures and emoji.
+  Needs `hub restart` — thanks: @kalimullin (PR #298)
 
 ### For sessions
 - `hub decided` for what the owner decided: name their word in the text (`mN`, `qN` they answered, `dN` whose spec they
