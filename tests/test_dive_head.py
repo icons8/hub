@@ -225,6 +225,22 @@ class Conversation(unittest.TestCase):
         t.ask(2, "two", {})
         self.assertEqual(self.lines(), [(1, "say 1"), (2, "say 2")])   # the old one goes on
 
+    def test_a_phrase_said_before_the_conversation_has_begun_brings_no_news(self):
+        # the feeds had not been read whole yet: every row of them was news, and a second conversation was begun at once
+        gate = threading.Event()
+
+        def open_(prompt):
+            gate.wait(5)
+            self.models.append(Backend())
+            return self.models[-1]
+        self.hub.fresh = "in maps, 10:02 it: everything of the last day"
+        t = talk.Talk(open_, lambda: self.hub, self.events.append)
+        self.addCleanup(t.end)
+        t.ask(1, "what is going on", {})
+        gate.set()
+        self.assertTrue(until(lambda: self.lines() == [(1, "say 1")]), self.events)
+        self.assertEqual(self.models[0].got[1], "SCREEN\n\n\nSAID\nwhat is going on")
+
     def test_another_sign_in_begins_it_anew(self):
         who = ["a"]
         t = self.talk(stamp=lambda: who[0])
