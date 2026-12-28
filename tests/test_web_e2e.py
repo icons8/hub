@@ -39192,6 +39192,23 @@ class HeadNoteStays(PageInChrome):
         got = self.page({"until": f"{pill}.dataset.s === 'busy'", "ms": 15000}, {"eval": here})
         self.assertEqual(got[-1]["eval"], [True, True, True], got)
 
+    def test_another_look_of_clean_keeps_the_title_before_the_status(self):
+        # another look puts every node of the header in anew and the note stays: the note goes to the pill, it does not pull the pill
+        # out before the title
+        order = ("[...document.querySelectorAll('main > .head > :is(h2, .pill, .clean-bg, .chips)')]"
+                 ".map((n) => n.matches('h2') ? 'title' : n.classList[n.classList.length - 1]).join(' ')")
+        light = {"until": f"{order} === 'title pill clean-bg chips'", "ms": 10000}
+        # read in the first frame with the new nodes: the next snapshot would put them right by itself
+        dark = ("(window.__title = document.querySelector('main > .head h2'), localStorage.setItem('hub.theme', JSON.stringify({ id: 'core:clean-dark' })),"
+                " import('/static/js/themes.js').then((m) => { m.applySavedTheme(); const look = () => {"
+                " if (document.querySelector('main > .head h2') === window.__title) requestAnimationFrame(look); else window.__order = " + order + "; };"
+                " requestAnimationFrame(look); }), 1)")
+        got = self.named({"local": {"hub.theme": json.dumps({"id": "core:clean-light"})}}, {"go": "about:blank"},
+                         {"go": f"http://127.0.0.1:{self.port}/#/s/maps", "look": None}, ("light", light), {"eval": dark},
+                         {"until": "!!window.__order", "ms": 10000}, ("dark", {"eval": "window.__order"}))
+        self.assertEqual(got["light"]["until"], True, got)
+        self.assertEqual(got["dark"]["eval"], "title pill clean-bg chips", got)
+
     def test_the_header_note_goes_with_its_reason_the_theme_and_the_session(self):
         # the core's redraw leaves the theme's node in the header, so the theme has to take it away itself
         notes = "document.querySelectorAll('.clean-bg').length"

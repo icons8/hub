@@ -416,7 +416,8 @@ export default function register(hub, core = {}) {
     if (t.textContent !== label) t.textContent = label;
     if (chip.dataset.tip !== tip) { chip.dataset.tip = tip; chip.setAttribute("aria-label", tip.replace(/\n/g, ". ")); }
     const pill = head.querySelector(":scope > .pill, :scope > .head-name > .head-sub > .pill");
-    if (pill && chip.previousElementSibling !== pill) chip.isConnected ? chip.before(pill) : pill.after(chip);   // a new pill goes to the chip, the chip stays
+    // a new pill the core put right after the chip goes to it, the chip stays; anywhere else (the whole header put in anew) the chip goes to the pill
+    if (pill && chip.previousElementSibling !== pill) chip.nextElementSibling === pill ? chip.before(pill) : pill.after(chip);
   };
   // A tooltip on a header chip says something the chip does not: its text is cut by an ellipsis, or the tip is longer than the text (the
   // schedule's job list, a refusal's reason). A tip that repeats the whole visible text is dropped — it would only cover the chip.
