@@ -29,10 +29,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   picked option with your words: "Option — your words". On a card where a tap answers, a tap with words in the field only
   marks the option: "Answer" sends both, another press on the option takes it back. A line under the field says so before
   you send; a draft you no longer want, erase it yourself (a tap used to clear it). The cards the hub itself puts about
-  other hubs take a press on an option alone, and "Answer" there sends your words alone. Words beside an option count as your
-  own answer: what the option's description names is not taken as approved. Words that did not go with an answer (on a card
-  of the hub, with "Need more context", still being dictated) stay on the card, to be moved to the message field. Reload the
-  page — thanks: @summers-julia (PR #299)
+  other hubs take a press on an option alone, and "Answer" there sends your words alone (a card of a secret takes only its
+  buttons). Words beside an option count as your own answer: what the option's description names is not taken as approved.
+  Words that did not go with an answer (on a card of the hub, with "Need more context", still being dictated) stay on the
+  card, to be moved to the message field. Reload the page — thanks: @summers-julia (PR #299)
 
 ### For sessions
 - `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
