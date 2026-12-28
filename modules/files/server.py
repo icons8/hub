@@ -22,7 +22,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler
-from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
@@ -32,7 +32,7 @@ from core.coretext import T  # noqa: E402
 from core.reducer import NAME  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from hosts import worktree  # noqa: E402
-from modules.files import imgthumb, lost, paths  # noqa: E402
+from modules.files import imgthumb, lost, netpaths, paths  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -97,12 +97,11 @@ SPECS = "specs"   # the root of executors' specs (core/specmode.DIR): <state>/sp
 # frame-ancestors 'self'). sandbox without allow-same-origin: the document has an opaque origin, its
 # scripts read neither the "Files" API (POST requires X-Hub, and the server does not approve CORS), nor localStorage, nor the module's cookie
 RENDER_CSP = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms; frame-ancestors 'self'"
-# report links open in a new tab, not inside the "Files" window (08.10); anchors #... and javascript: stay in place. The tab has no
-# sandbox: a foreign site works as usual, and /render in it again comes under its own CSP sandbox; noopener so that an
-# opened site cannot replace the report in the "Files" window via window.opener
-RENDER_LINKS = (b'\n<script id="files-links">addEventListener("click", (e) => { const a = e.target.closest && '
-                b'e.target.closest("a[href]"); const h = a && a.getAttribute("href"); if (h && !/^(#|javascript:)/i.test(h)) '
-                b'{ a.target = "_blank"; a.rel = "noopener"; } }, true);</script>\n')
+# report links open in a new tab, not inside the "Files" window (08.10), file:///... ones in "Files" (static/render-links.js).
+# The tab has no sandbox: a foreign site works as usual, and /render in it again comes under its own CSP sandbox; noopener
+# so that an opened site cannot replace the report in the "Files" window via window.opener
+with open(os.path.join(STATIC, "render-links.js"), "rb") as _js:
+    RENDER_LINKS = b'\n<script id="files-links">\n' + _js.read() + b'</script>\n'
 MAX_RENDER = 64 * 1024 * 1024  # an html report is read into memory (a script is appended to it); everything else in chunks
 CHUNK = 256 * 1024  # a file is served in chunks: a gigabyte video is not read into memory whole
 # types missing from Python 3.12 mimetypes (or different there): iPhone photos, phone videos, markdown
@@ -613,7 +612,7 @@ class Files:
         """(root, inner path) -> real path or None: no way outside the root, into hidden files, or through links outside."""
         roots = self.roots(local)
         base = roots.get(self.root_name(root, local, roots))
-        if not base or os.path.isabs(rel or ""):
+        if not base or netpaths.leaves(rel or ""):
             return None
         real = os.path.realpath(os.path.join(base, rel or ""))
         if not inside(real, base):
@@ -1250,7 +1249,7 @@ class Files:
             def static(self, base, rel):
                 """A page file, as for the hub page: the browser keeps it and asks (no-cache), and if unchanged, 304 without
                 a body; text is gzipped. Otherwise every file open pulled everything anew (18.10: ~0.4 MB, 4 MB with mermaid)."""
-                real = os.path.realpath(os.path.join(base, rel))
+                real = os.path.realpath(os.path.join(base, "" if netpaths.leaves(rel) else rel))
                 kind = TYPES.get(os.path.splitext(real)[1])
                 if not kind or not real.startswith(os.path.realpath(base) + os.sep) or not os.path.isfile(real):
                     return self.send(404, {"error": say(self.lang, "files.no_file")})
@@ -1294,7 +1293,7 @@ class Files:
                 # a /render report in a sandbox has an opaque origin: the browser sends its css and images as cross-site
                 if access.cross_site(self) and not url.path.startswith("/render/"):
                     return self.send(403, {"error": say(self.lang, "files.cross_site")})
-                q = {k: v[0] for k, v in parse_qs(url.query).items()}
+                q = netpaths.query(url.query, lambda: files.roots(self.local()))   # no network path from an address
                 if url.path in ("/", "/index.html"):
                     return self.page()
                 if url.path == "/i18n.json":   # strings of the hub page scripts that "Files" takes (/web/js/i18n.js)
@@ -1324,7 +1323,7 @@ class Files:
                         kept = attach.inside(files.state_dir, q["alt"])
                         hit = files.locate(kept, self.local()) if kept else None
                     if not hit:
-                        return self.send(404, *lost.answer(STATIC, self.headers, self.lang(), web_port(), q.get("path", ""), q.get("embed") == "1"))
+                        return self.send(404, *lost.answer(STATIC, self.headers, self.lang(), web_port(), lost.asked(url.query), q.get("embed") == "1"))
                     # to a line; which session it was opened from: file comments go to it
                     extra = [f"line={q['line']}"] if q.get("line", "").isdigit() else []
                     if NAME.fullmatch(q.get("session", "")):

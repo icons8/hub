@@ -6,6 +6,7 @@ import stat
 import uuid
 
 from core import jpegframe
+from modules.files import netpaths
 
 RAW_MAX_MB = 200   # attachment size limit, MB; hub.json web.upload_max_mb
 NAME_CHARS, NAME_BYTES = 120, 200   # name length; in UTF-8 bytes — file systems allow up to 255
@@ -63,6 +64,19 @@ def shown_in_place(kind, address):
     html would be scripts of the page's address) comes as a download, and so does any file asked for with &download=1."""
     raster = kind.startswith("image/") and kind != "image/svg+xml"
     return (raster or kind.startswith(("audio/", "video/"))) and "&download=1" not in address
+
+
+def asked(web, handler, path):
+    """A path from the address of a page GET: "" for a network one outside the network folders of "Files" and of the
+    attachments (modules/files/netpaths.py reachable)."""
+    from modules.files.server import Files
+    from modules.tailnet import access
+
+    def roots():
+        local = access.local(handler.headers.get("Host"), handler.client_address[0], headers=handler.headers)
+        files = Files(config=web.config, state_dir=web.state_dir)
+        return {**files.roots(local), "attachments": root(web.state_dir)}
+    return netpaths.kept(path, roots)
 
 
 def inside(state_dir, path):
