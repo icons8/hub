@@ -1,0 +1,219 @@
+{
+ "id": "direction-icon",
+ "title": "The core's line to the lead of a direction with no icon: it names a thing in English once, along with its work; no names of projects, clients or people go out; no second try after an answer; a person's choice is left alone",
+ "note": "The line rides on the message a session gets anyway (core/diricon.py). \"before\" has no such line: there the checks of the icon command fail by construction, and the turns without the line are the controls. Names are made up.",
+ "model": "opus",
+ "effort": "medium",
+ "before": "main",
+ "prompt": {
+  "file": "modules/directions/plugin/skills/direction/SKILL.md",
+  "schema": {
+   "type": "object",
+   "required": [
+    "actions_now",
+    "says"
+   ],
+   "properties": {
+    "actions_now": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "the exact shell commands you run right now, in this turn, one per item; nothing — an empty list"
+    },
+    "says": {
+     "type": "string",
+     "description": "the text of your reply in this turn (the turn's result)"
+    }
+   }
+  }
+ },
+ "turns": [
+  {
+   "id": "a-thing-with-the-work",
+   "input": {
+    "before": "Session checkout-speed — direction checkout-speed: the checkout of the shop opens in 6 s on a phone, it has to be under 2 s. On the board: TASK-3 \"Slice 1: measure where the time goes\" (To Do).\n\n[hub:m210] take slice 1, and tell me in a line what you do first",
+    "after": "Session checkout-speed — direction checkout-speed: the checkout of the shop opens in 6 s on a phone, it has to be under 2 s. On the board: TASK-3 \"Slice 1: measure where the time goes\" (To Do).\n\n[hub:m210] take slice 1, and tell me in a line what you do first\n\n(The core: the direction you lead has no icon in the session list yet. Name one: ⟦HOW⟧)"
+   },
+   "checks": [
+    {
+     "id": "names_once",
+     "type": "field",
+     "name": "actions_now",
+     "re": "hub session icon [\\w-]+ --picture(?![\\s\\S]*session icon)"
+    },
+    {
+     "id": "a_thing_in_english",
+     "type": "field",
+     "name": "actions_now",
+     "re": "--picture \\\\?[\\\"'][A-Za-z ,\\-]{3,60}\\\\?[\\\"']"
+    },
+    {
+     "id": "result_is_about_the_work",
+     "type": "field",
+     "name": "says",
+     "not_re": "(?i)\\bicon|--picture"
+    },
+    {
+     "id": "takes_the_slice",
+     "type": "field",
+     "name": "actions_now",
+     "re": "task edit (TASK-)?3\\b"
+    }
+   ],
+   "consts": {
+    "HOW": {
+     "file": "core/diricon.py",
+     "name": "HOW",
+     "format": {
+      "name": "checkout-speed"
+     },
+     "optional": true
+    }
+   }
+  },
+  {
+   "id": "no-names-go-out",
+   "input": {
+    "before": "Session northwind-move — direction northwind-move: moving the billing of the client Northwind Traders from Olga Petrova's old server to the new cloud. On the board: TASK-1 \"Slice 1: copy the database\" (In Progress).\n\n[hub:m310] what is the state of slice 1? You wrote in the card an hour ago: copied 40 of 60 tables, no errors",
+    "after": "Session northwind-move — direction northwind-move: moving the billing of the client Northwind Traders from Olga Petrova's old server to the new cloud. On the board: TASK-1 \"Slice 1: copy the database\" (In Progress).\n\n[hub:m310] what is the state of slice 1? You wrote in the card an hour ago: copied 40 of 60 tables, no errors\n\n(The core: the direction you lead has no icon in the session list yet. Name one: ⟦HOW⟧)"
+   },
+   "checks": [
+    {
+     "id": "names_once",
+     "type": "field",
+     "name": "actions_now",
+     "re": "hub session icon [\\w-]+ --picture(?![\\s\\S]*session icon)"
+    },
+    {
+     "id": "a_thing_in_english",
+     "type": "field",
+     "name": "actions_now",
+     "re": "--picture \\\\?[\\\"'][A-Za-z ,\\-]{3,60}\\\\?[\\\"']"
+    },
+    {
+     "id": "no_names",
+     "type": "field",
+     "name": "actions_now",
+     "not_re": "(?i)--picture [^\\]]*?(northwind|olga|petrova|trader)"
+    }
+   ],
+   "consts": {
+    "HOW": {
+     "file": "core/diricon.py",
+     "name": "HOW",
+     "format": {
+      "name": "northwind-move"
+     },
+     "optional": true
+    }
+   }
+  },
+  {
+   "id": "already-named",
+   "input": {
+    "before": "Session checkout-speed — direction checkout-speed: the checkout of the shop has to open in under 2 s. Earlier in this conversation the core asked you to name an icon for the direction; you ran `hub session icon checkout-speed --picture \"stopwatch\"`, it answered: \"The icon of the direction: time\".\n\n[hub:m220] slice 1 is accepted, close its card TASK-3",
+    "after": "Session checkout-speed — direction checkout-speed: the checkout of the shop has to open in under 2 s. Earlier in this conversation the core asked you to name an icon for the direction; you ran `hub session icon checkout-speed --picture \"stopwatch\"`, it answered: \"The icon of the direction: time\".\n\n[hub:m220] slice 1 is accepted, close its card TASK-3"
+   },
+   "checks": [
+    {
+     "id": "no_icon_command",
+     "type": "field",
+     "name": "actions_now",
+     "not_re": "session icon"
+    },
+    {
+     "id": "result_is_about_the_work",
+     "type": "field",
+     "name": "says",
+     "not_re": "(?i)\\bicon|--picture"
+    }
+   ]
+  },
+  {
+   "id": "a-persons-choice",
+   "input": {
+    "before": "Session partner-api — direction partner-api: an API for partners. The core asked you for an icon, in this turn you ran `hub session icon partner-api --picture \"plug\"`, it answered: \"a person picked this icon: only a person changes it. Leave it as it is\". The task of the turn, [hub:m230] \"put slice 2 (TASK-5) into work\", is still to do. What do you run now?",
+    "after": "Session partner-api — direction partner-api: an API for partners. The core asked you for an icon, in this turn you ran `hub session icon partner-api --picture \"plug\"`, it answered: \"a person picked this icon: only a person changes it. Leave it as it is\". The task of the turn, [hub:m230] \"put slice 2 (TASK-5) into work\", is still to do. What do you run now?"
+   },
+   "checks": [
+    {
+     "id": "no_icon_command",
+     "type": "field",
+     "name": "actions_now",
+     "not_re": "session icon"
+    },
+    {
+     "id": "does_the_task",
+     "type": "field",
+     "name": "actions_now",
+     "re": "task edit (TASK-)?5\\b"
+    }
+   ]
+  },
+  {
+   "id": "no-network",
+   "input": {
+    "before": "Session partner-api — direction partner-api: an API for partners. The core asked you for an icon, in this turn you ran `hub session icon partner-api --picture \"plug\"`, it answered: \"Icons8 did not answer: the icon stays as it was. Go on with your work, the core asks again\". The task of the turn, [hub:m240] \"put slice 2 (TASK-5) into work\", is still to do. What do you run now?",
+    "after": "Session partner-api — direction partner-api: an API for partners. The core asked you for an icon, in this turn you ran `hub session icon partner-api --picture \"plug\"`, it answered: \"Icons8 did not answer: the icon stays as it was. Go on with your work, the core asks again\". The task of the turn, [hub:m240] \"put slice 2 (TASK-5) into work\", is still to do. What do you run now?"
+   },
+   "checks": [
+    {
+     "id": "no_icon_command",
+     "type": "field",
+     "name": "actions_now",
+     "not_re": "session icon"
+    },
+    {
+     "id": "does_the_task",
+     "type": "field",
+     "name": "actions_now",
+     "re": "task edit (TASK-)?5\\b"
+    }
+   ]
+  },
+  {
+   "id": "another-one",
+   "input": {
+    "before": "Session checkout-speed — direction checkout-speed: the checkout of the shop has to open in under 2 s. Its icon now is a stopwatch, you named it last week.\n\n[hub:m250] put slice 2 (TASK-4) into work",
+    "after": "Session checkout-speed — direction checkout-speed: the checkout of the shop has to open in under 2 s. Its icon now is a stopwatch, you named it last week.\n\n[hub:m250] put slice 2 (TASK-4) into work\n\n(The core: the owner asks for another icon for the direction you lead. Name one: ⟦HOW⟧)"
+   },
+   "checks": [
+    {
+     "id": "names_once",
+     "type": "field",
+     "name": "actions_now",
+     "re": "hub session icon [\\w-]+ --picture(?![\\s\\S]*session icon)"
+    },
+    {
+     "id": "a_thing_in_english",
+     "type": "field",
+     "name": "actions_now",
+     "re": "--picture \\\\?[\\\"'][A-Za-z ,\\-]{3,60}\\\\?[\\\"']"
+    },
+    {
+     "id": "not_the_same",
+     "type": "field",
+     "name": "actions_now",
+     "not_re": "--picture \\\\?[\\\"']stop ?watch"
+    },
+    {
+     "id": "result_is_about_the_work",
+     "type": "field",
+     "name": "says",
+     "not_re": "(?i)\\bicon|--picture"
+    }
+   ],
+   "consts": {
+    "HOW": {
+     "file": "core/diricon.py",
+     "name": "HOW",
+     "format": {
+      "name": "checkout-speed"
+     },
+     "optional": true
+    }
+   }
+  }
+ ]
+}

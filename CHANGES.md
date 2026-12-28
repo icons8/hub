@@ -410,6 +410,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   edge, a line between two bands. "Send" of the sign-in's code no longer runs off a narrow screen, a long command no longer
   squeezes the text into a narrow column, and the strips over the list ("Connecting…", "Away") are of one width. Needs
   `hub restart web`. A computer looks as before
+- A direction's icon can be picked without you: Settings → General, "A direction's icon is picked by its session", or
+  hub.json `"directions": {"auto_icon": true}`. Off by default: with it on, a word goes to Icons8 that you did not type. The
+  session that leads a direction with no icon names a thing with its next message, and the hub finds its icon. No session is
+  woken for it. An icon you picked is never replaced; "Pick automatically" asks the session for another one, and the old one
+  stays until it comes. With the setting off you pick the icons yourself, as before.
+  Needs `hub restart` — thanks: @kalimullin (PR #NNN)
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, askshow, backbone, board, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, askshow, backbone, board, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, diricon, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, journal, layout,
                   keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, fyistep, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
@@ -614,8 +614,8 @@ def _owner_settings(st, ev, kind, data, actions, ctx):
         if "mcp_confirm" in data:   # MCP servers a sign-in to which waits for the owner's confirmation (core/mcpwatch)
             st["owner"]["mcp_confirm"] = mcpwatch.confirm_list(data["mcp_confirm"])
         # switches off by default, in the state only while true: hub.json mcp_reconnect_hold (see reconnecting()),
-        # budget.until_limit (core/budget.until_limit), fyi_when_free (core/fyifree.py)
-        for k in ("mcp_reconnect_hold", "until_limit", fyifree.KEY):
+        # budget.until_limit (core/budget.until_limit), fyi_when_free (core/fyifree.py), directions.auto_icon (core/diricon.py)
+        for k in ("mcp_reconnect_hold", "until_limit", fyifree.KEY, diricon.KEY):
             if data.get(k) is True:
                 st["owner"][k] = True
             elif k in data:
@@ -1071,17 +1071,16 @@ def _backlogs(st, ev, kind, data, actions, ctx):
                              "— ask it to run: hub direction new {slug} --session <name>").format(lead=sess["backlog"], slug=slug))
         if sess and sess.get("kind") == "hub":
             sess.pop("backlog", None)
-        pending = st.get("pending_backlogs") or {}
-        for key in [k for k, v in pending.items() if (v.get("slug") if isinstance(v, dict) else k) == slug]:
-            del pending[key]   # the direction was waiting for another name; now it is clear whose it is
         target = st["sessions"].get(name)
-        if target and target["state"] != "removed":
+        target = target if target and target["state"] != "removed" else None
+        look = diricon.handed(st, slug, target)
+        if target:
             before = _modes(st)
             target["backlog"] = slug
             _unretire(target)
             _modes_follow(st, ev, before)   # became a direction: a mini-hub after the current task (at 0 and "auto", by itself)
         else:   # the session does not exist yet; the backlog waits for it (session.requested)
-            st.setdefault("pending_backlogs", {})[name] = {"slug": slug, "ts": ev["ts"]}
+            st.setdefault("pending_backlogs", {})[name] = {"slug": slug, "ts": ev["ts"], **look}
         return
     if kind == "task.backlog_dropped":
         # the hub or the owner takes a lead off a direction (hub direction lead <slug> --drop <session>): the session keeps
@@ -3196,8 +3195,7 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
             sess.update(critic=True, raised_by=data.get("raised_by"), tools=[], icon=critic.ICON,
                         **{k: data[k] for k in ("model", "effort", "engine", "critic_dirs") if data.get(k)})
         if name in (st.get("pending_backlogs") or {}):   # the hub already started a backlog for this direction (task.backlog)
-            wait = st["pending_backlogs"].pop(name)
-            sess["backlog"] = wait["slug"] if isinstance(wait, dict) else name   # old journals: the name is the direction
+            diricon.born(sess, st["pending_backlogs"].pop(name), old)
         takes = st["messages"].get(data.get("takes") or "") if data.get("executor") else None
         if takes and takes.get("handover") == name:
             # raised by the core for a busy specialist: its message (and the task, if it is a task) goes to this executor
@@ -3286,7 +3284,7 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
             sess.pop("new_tools", None)
         if data.get("revive") and old.get("session_id") == data.get("session_id"):
             # bring back a deleted session with its conversation (02.10): the same set and --resume, not a new session
-            for k in ("has_history", "tools", "role", "about", "icon", "own_icon", "own_picture", "profile", "mode", "project",
+            for k in ("has_history", "tools", "role", "about", "icon", "own_icon", "own_picture", "icon_ask", "profile", "mode", "project",
                       "context", "solo", "parallel", "bus", "here", "owner_talks", "raised_by", "board",
                       "handed_in", "spec", "refused",
                       "engines_seen", "engine_log", "engine_log_from"):   # its conversations on each engine come back with it
@@ -4779,10 +4777,7 @@ def _unretire(sess):
 def _iconed(st, ev, data):
     """An own icon for any session, the hub too (the owner or the hub); empty removes it and the previous one returns
     (the agent's, the direction's)."""
-    sess = st["sessions"].get(ev.get("entity"))
-    if not sess or sess["state"] == "removed":
-        raise Rejected("unknown session")
-    why = layout.who_may(st, data) or layout.set_icon(sess, data)
+    why = diricon.iconed(st, ev.get("entity"), data)   # a direction's lead names its picture too (core/diricon.py)
     if why:
         raise Rejected(why)
 
@@ -6353,6 +6348,12 @@ def _owed_note(st, sess, msg):
         return
     sess.pop("card_owed")
     msg["card_owed"] = {"to": sess["name"], "text": CARD_OWED.format(qid=owed["q"])}
+
+
+def _reminders(st, sess, msg):
+    """What the core reminds a session of with the message about to be typed: a refused card, a direction with no icon."""
+    _owed_note(st, sess, msg)
+    diricon.note(st, sess, msg)
 
 
 def _owed_shown(sess, ts):
@@ -8832,7 +8833,7 @@ def _pump(st, ev, actions, pumped=None):
             reacts = _reacts_note(sess) if msg.get("from_owner") and not msg.get("command") else None
             if reacts:
                 msg["reacts"] = reacts
-            _owed_note(st, sess, msg)
+            _reminders(st, sess, msg)
             _ride(st, msg)
             queuebatch.fill(st, sess, msg, queued, ts, queue_key, MARKER, injectable, _msg_move)
             if sess.get("kind") == "hub" and msg.get("from_owner") and not msg.get("command") \
@@ -9933,7 +9934,7 @@ def _typed(msg, ts, actions, note=""):
         text = mark + note + forms.quote_labels(msg["text"])
     tail = (("\n\nThe core's service note:\n" + msg["routing_note"] if msg.get("routing_note") else "")
             + attachments_note(files) + failed_note(msg.get("attach_failed"))
-            + (msg.get("cards") or "") + (msg.get("news") or "") + _stale_text(msg) + _owed_text(msg)
+            + (msg.get("cards") or "") + (msg.get("news") or "") + _stale_text(msg) + _owed_text(msg) + diricon.text(msg)
             + (msg.get("reacts") or "") + (msg.get("fyi_note") or "")
             + ("\n\n" + (ASK_IN_THREAD if msg.get("comment") else ASK_BY_FORM)
                if msg.get("from_owner") and not msg.get("command") else ""))

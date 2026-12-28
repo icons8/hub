@@ -2736,7 +2736,26 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   Icons8); `GET /api/icons/search?q=<word>` (API 1.53) sends the word to Icons8 and answers `{icons: [{id, name}]}`, 502 when
   Icons8 does not, 503 when too many are waiting for it. Their pictures all at once are
   `GET /api/icons/pictures?ids=<id>,<id>…` (API 1.53, up to 48): a line `{id, png}` for each as it comes, `png` in base64 or
-  `null`. A request for each picture instead would hold the browser's connections to the hub.
+  `null`. A request for each picture instead would hold the browser's connections to the hub. `own_picture.by`
+  (API 1.55) is `auto` for one named by a session; `owner`, or no `by`, for one a person picked.
+
+## A direction's icon without a person: `hub.json` → `directions`
+
+`"directions": {"auto_icon": true}` — off unless it is exactly `true`, read with the settings (no `hub restart`); on the
+page — Settings → General, "A direction's icon is picked by its session". Off by default, because a word then goes to
+Icons8 with nobody typing it (`core/diricon.py`, `modules/directions/icon.py`):
+
+- The session that leads a direction with no icon on its tile gets a line with its next message: name a thing the direction
+  is about. Nobody is woken and no message is made for it; the line comes with three messages at most.
+- It runs `hub session icon <name> --picture "<words>"` (or whoever starts a direction, `hub direction new … --icon
+  "<words>"`). The command asks Icons8 for the words (three at most, together), waits 10 seconds at most, keeps the PNG
+  in the hub and writes `session.iconed` with `picture` alone. No network or nothing found: the tile stays, the
+  direction is created all the same.
+- A picture a person picked, or an emoji the tile draws, is replaced by a person only; a lead names the icon of its own
+  direction only and does not touch the emoji. The icon goes with the direction: a lead it is given to gets it too,
+  but not when the earlier lead was taken off first (`hub direction lead … --drop`), and an emoji stays with its session.
+- `auto_icon` in `features` of the snapshot (API 1.55): `picture: null` then keeps the picture and asks the lead for another
+  one.
 
 ## Session processes after claude exits: `hub.json` → `tree`
 

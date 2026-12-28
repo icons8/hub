@@ -434,6 +434,14 @@ def put(type, entity=None, data=None, wait=None, quiet=False, say=True):
     return None
 
 
+def session_icon(name, icon, *words):
+    """hub session icon <name> <emoji>|--clear, or --picture "<words>": the icon of a direction's tile, found by a word."""
+    if icon == "--picture":
+        from modules.directions import icon as tile
+        sys.exit(tile.name(name, words[0], put, REJECTED, current, STATE, speaker("session.iconed", None)))
+    put("session.iconed", name, {"icon": None if icon == "--clear" else icon})
+
+
 def busy_note(seq):
     """After hub send / hub task new: the specialist is busy, so say where it went (owner decision 2026-10-05: to a busy one, through the hub)."""
     if not seq or seq in REJECTED:
@@ -2119,8 +2127,8 @@ def main(argv):
         put("session.role_set", rest[1], {"role": args[0] if args else None, "about": opts.get("--about"),
                                           "icon": opts.get("--icon"),
                                           **({"for": opts["--for"]} if opts.get("--for") else {})})
-    elif cmd == "session" and rest[:1] == ["icon"] and len(rest) == 3:
-        put("session.iconed", rest[1], {"icon": None if rest[2] == "--clear" else rest[2]})
+    elif cmd == "session" and rest[:1] == ["icon"] and len(rest) == (4 if "--picture" in rest[2:3] else 3):
+        session_icon(*rest[1:])
     elif cmd == "layout":
         layout_cmd(rest)
     elif cmd == "session" and rest[:1] == ["kit"]:
@@ -3265,7 +3273,8 @@ def main(argv):
                                deputies=current().get("deputies")))
     elif cmd == "direction":  # the "Directions" module: the backlog of a large task of a long-lived session (modules/directions)
         from modules.directions.direction import main as direction_main
-        from modules.directions import minibacklog
+        from modules.directions import icon, minibacklog
+        words, rest = value_of(rest, "--icon") if rest[:1] == ["new"] else (None, rest)
         if rest[:1] == ["new"] and len(rest) > 1 and ME and (current()["sessions"].get(ME) or {}).get("kind") != "hub":
             # a session that leads a direction does not take a second one: its first would lose the lead (the core refuses
             # the same, but by then the folder of the second one would be made, with no lead)
@@ -3327,11 +3336,10 @@ def main(argv):
             who = rest[2] if lead and len(rest) == 3 else \
                 rest[rest.index("--session") + 1] if "--session" in rest[2:-1] else None
             boss = not ME or (current()["sessions"].get(ME) or {}).get("kind") == "hub"
-            if ME or who:
+            if ME or who or words:   # an icon needs where to wait for the session
                 put("task.backlog", None, {"slug": slug, **({"session": who} if who else {})})
             target = who or (slug if boss else ME)
-            if boss and (current()["sessions"].get(target) or {}).get("state", "removed") == "removed":
-                print(i18n.t("cli.direction.no_lead_yet", name=target, slug=slug))
+            icon.led(target, slug, lead, words, put, REJECTED, current, STATE, speaker("session.iconed", None))
         if not code and rest[:1] == ["archive"] and len(rest) > 1:
             put("task.backlog_closed", None, {"slug": rest[1], **({"slugs": gone} if gone else {})})
         if not code and rest[:1] == ["lead"] and len(rest) == 4 and rest[2] == "--drop":   # the hub or the owner takes a lead off

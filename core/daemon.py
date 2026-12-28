@@ -22,7 +22,7 @@ import platforms
 from core import admit, appwatch, askexpired, board, boardfiles, budget, busd, busgate, busstate, catalog, codexshared, codexslot, configwatch, coretext, corewrite, criticroute, cutout, delegations, engines, executors, firstrun, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, resumejob, specmode, spool, \
     statemark, system, taskrec, workspace, zones
-from core import archivepass, fyifree, keptcopies, keptfiles, machines, netcut, ownclaude, questions, routes, runjobs, sessionrows, startsnap
+from core import archivepass, diricon, fyifree, keptcopies, keptfiles, machines, netcut, ownclaude, questions, routes, runjobs, sessionrows, startsnap
 from core.machines import LIVE
 # getattr: a process of v1.4.0 (the stats report, the watchdog) may import this file during the update's self-check with
 # its own core.machines in memory, without SLEEP (tests/test_old_page_server)
@@ -1538,7 +1538,8 @@ class Hub:
         words = self.config.get("no_card_after_words") is True
         if words or own.get("no_card_after_words"):
             want["no_card_after_words"] = words
-        fyi = fyifree.setting(self.config, own, want)   # hub.json fyi_when_free (off by default): core/fyifree.py
+        # hub.json fyi_when_free (core/fyifree.py) and directions.auto_icon (core/diricon.py), both off by default
+        fyi, icons = fyifree.setting(self.config, own, want), diricon.setting(self.config, own, want)
         # how long a closed card's number stays a link (core/questions.py): only when changed, the journal stays as it was
         days = questions.days_of(self.config.get("question_links_days"))
         if days or "question_days" in own:
@@ -1547,10 +1548,10 @@ class Hub:
                 own.get("executors") or {}, own.get("parallel"), budget.gate(self.state), own.get("mcp_confirm") or [],
                 own.get("drop_tools") or {}, owner.review_of(own.get("review")), bool(own.get("mcp_reconnect_hold")),
                 own.get("compact_min_for") or {}, bool(own.get("until_limit")), own.get("keep_work") is not False,
-                bool(own.get("no_card_after_words")), own.get("compact_main_min"), fyifree.on(self.state)) != \
+                bool(own.get("no_card_after_words")), own.get("compact_main_min"), fyifree.on(self.state), diricon.on(self.state)) != \
                 (days, tz, want["compact_wake"], want["compact_min"], caps, want["parallel"], want["budget_gate"],
                  want["mcp_confirm"], drops, owner.review_of(want.get("quiet_review")), hold, compact_for, until, keep,
-                 words, want.get("compact_main_min"), fyi):
+                 words, want.get("compact_main_min"), fyi, icons):
             self.record("owner.settings", data=want)
         env = getattr(self.host, "env", None)
         if isinstance(env, dict):   # applies from the next session start
