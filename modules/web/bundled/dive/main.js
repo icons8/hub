@@ -111,7 +111,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
   function keep(text, to, why = "", id = newClientId()) {
     const whom = to || onScreen() || hubName();
     say({ line: [why, `\u00ab${text}\u00bb`].filter(Boolean).join(": "), stay: true,
-      ...(whom ? { press: () => { note = null; unguard(); chain = chain.then(() => pass(text, whom, null, id, null)); draw(); }, label: t(whom === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: whom }) } : {}) });
+      ...(whom ? { press: () => { note = null; chain = chain.then(() => { unguard(); return pass(text, whom, null, id, null); }); draw(); }, label: t(whom === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: whom }) } : {}) });
   }
 
   // --- hearing
@@ -275,7 +275,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend], chang
     let ok = null, why = "";
     sending += 1; draw();
     try {
-      const r = await sendMessage({ session: to, text, client_id: id, ...(said ? { spoken: "sent", said } : { spoken: "draft" }) });
+      const r = await sendMessage({ session: to, text, client_id: id, ...(said ? { spoken: "sent", said } : { spoken: "draft", wake: !!S.snap?.sessions.find((s) => s.name === to)?.retired }) });
       ok = r.receipt === "accepted" ? true : r.receipt === "refused" ? false : null;
       why = r.error || "";
       for (let i = 0; ok === null && i < 8; i += 1) { await nap(700); const g = await receiptOf(to, id); ok = g.receipt === "accepted" ? true : g.receipt === "refused" ? false : null; }

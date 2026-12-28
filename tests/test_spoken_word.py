@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 from core import busgate, daemon, deputies, forms, hubmod, layout, liaison, modelrule, modstate, mpinstall, owner, pairword, reducer, spoken, tools, views
+from modules.voice import heard
 from modules.web import spokenweb, toolsweb
 from tests.test_minihub_bus import ASK, WEB, by
 from tests.test_spoken import Fold
@@ -411,6 +412,18 @@ class Page(unittest.TestCase):
         self.assertEqual(spokenweb.send(self.web(spoken=True, voice_word=True), "notes", body, {"client_id": "v-1"}),
                          (202, {"client_id": "v-1", "spoken": "voice"}))
         self.assertEqual(spokenweb.send(self.web(spoken=True, voice_word=True), "notes", body, {})[0], 400)
+
+    def test_the_wording_goes_only_to_a_core_that_keeps_it_apart(self):
+        heard.keep("r", 1, "no, give it to billing")
+        self.addCleanup(heard._runs.clear)
+        send = lambda how, web, **body: spokenweb.send(web, "notes", {"spoken": how, **body}, {"client_id": "v-1", "text": "Rebuild the south"})   # noqa: E731
+        said = {"said": {"run": "r", "no": [1]}}
+        got = send("sent", self.web(spoken=True, voice_word=True), **said)[1]
+        self.assertEqual((got["text"], got["retold"]), ("no, give it to billing", "Rebuild the south"))
+        self.assertEqual(send("sent", self.web(spoken=True), **said)[1]["text"], "Rebuild the south")   # there it is nobody's yes
+        code, got = send("sent", self.web(spoken=True, voice_word=True), said={"run": "gone", "no": [1]})
+        self.assertEqual((code, got["code"], got["receipt"]), (409, spoken.CODE, "refused"))
+        self.assertEqual(send("draft", self.web(spoken=True, voice_word=True), retold="x")[1]["retold"], "x")
 
     def test_the_mark_of_an_answer(self):
         self.assertEqual(spoken.marks({"spoken": "voice", "answers": {}}), {"spoken": "voice"})

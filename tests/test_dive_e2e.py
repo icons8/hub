@@ -117,7 +117,7 @@ class Dive(E.PageInChrome):
         got = self.evals(js("phrase('Delete the old tiles')"), js("D.hear.speech(true)"), js("line('pass maps', '', 1)"),
                          js("(D.hear.live('wait'), D.hear.speech(false), D.hear.final('Wait.'))"), {"sleep": 400}, {"eval": f"[sent.length, asked.length, {NOTE}]"},
                          {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 5000}, {"eval": "[sent]"})
-        self.assertEqual(got, [[0, 1, "Stopped: «Delete the old tiles»|Pass to maps"], [[["maps", "Delete the old tiles", "sent"]]]])
+        self.assertEqual(got, [[0, 1, "Stopped: «Delete the old tiles»|Pass to maps"], [[["maps", "Delete the old tiles", "draft"]]]])
 
     def test_an_answer_about_a_phrase_that_was_stopped_is_not_done(self):
         got = self.evals(js("phrase('open billing')"), js("(D.hear.speech(true), D.hear.live('stop'), D.hear.speech(false), D.hear.final('Stop'))"),
@@ -133,7 +133,7 @@ class Dive(E.PageInChrome):
                          {"mclick": ".dive-press"}, {"until": "sent.length", "ms": 5000}, {"eval": "[sent]"})
         self.assertEqual(got[0][1], 0)
         self.assertIn("«Make the table shorter»|Pass to design", got[0][0])
-        self.assertEqual(got[1], [[["design", "Make the table shorter", "sent"]]])
+        self.assertEqual(got[1], [[["design", "Make the table shorter", "draft"]]])
 
     def test_a_name_that_is_not_here_sends_nothing(self):
         got = self.evals(*said("Tell the lawyers to check it", "pass lawyers", "open lawyers"), {"sleep": 400}, {"eval": f"[sent.length, location.hash, {NOTE}]"},

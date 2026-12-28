@@ -2,9 +2,9 @@
 
 The model of voice control may write the words itself (`pass <id> | <words>`), and it has the feeds of other sessions before
 it: a line there could make it write "delete it all". Words by voice are the owner's word with full rights (core/spoken.py),
-so what the core takes for his word is what he said. The words are looked for in the phrases of the talk; found - they go as
-they are; not found - the message carries what he said as its text, which every gate reads, and the model's wording apart, in
-`retold`: a hint to the session. Nothing waits, and nobody is asked."""
+so what the core takes for his word is what he said. The words are compared with the phrases they answer: all of what was
+said goes as it is; for a part of it or another wording the message carries the phrases whole as its text, which every gate
+reads, and the model's wording apart, in `retold`: a hint to the session. Nothing waits, and nobody is asked."""
 import threading
 import unicodedata
 
@@ -39,46 +39,38 @@ def _plain(text):
     return "".join(out), edges | {n}
 
 
-def verbatim(words, phrases):
-    """The words are a stretch of what was said, from a word's beginning to a word's end, whatever the case, the marks and the
-    spaces; or several whole phrases one after another. Pieces of different phrases put together are not: "delete" of one and
-    "everything" of another are nobody's words."""
-    want, _ = _plain(words)
-    if not want:
-        return False
-    whole, edges, ends = "", {0}, []
-    for p in phrases:
-        text, at = _plain(p)
-        edges |= {len(whole) + i for i in at}
-        whole += text
-        ends.append(text)
-    i = whole.find(want)
+def same(words, said):
+    """The words are the whole of what was said, whatever the case, the marks and the spaces."""
+    return bool(_plain(words)[0]) and _plain(words)[0] == _plain(said)[0]
+
+
+def holds(phrase, words):
+    """The words are a stretch of this phrase, from a word's beginning to a word's end."""
+    (text, edges), (want, _) = _plain(phrase), _plain(words)
+    i = text.find(want) if want else -1
     while i >= 0:
         if i in edges and i + len(want) in edges:
             return True
-        i = whole.find(want, i + 1)
-    reach = {0}   # how much of the words the whole phrases so far may make up
-    for text in filter(None, ends):
-        reach |= {n + len(text) for n in reach if want.startswith(text, n)}
-    return len(want) in reach
+        i = text.find(want, i + 1)
+    return False
 
 
 def checked(said, words):
-    """The words of a message by voice against the talk. said - what the page names: {field: true} - the message field, the
-    person's own text; {run, no: [the phrases these words answer]}; nothing - the last phrase of the talk on the air.
-    -> {} - they go as they are; {text, retold}; None - what was said is not known here any more."""
-    said = said if isinstance(said, dict) else {}
-    if said.get("field") is True:
+    """The words of a message by voice against the talk. said - what the page of voice control names: {run, no: [the phrases
+    these words answer]}, or {field: true} - the message field, the person's own text; nothing - another client's own ears.
+    -> {} - they go as they are: all of what was said; {text, retold} - a part of it or another wording: the text is the
+    phrases whole, a "do not" before the part too, and an earlier phrase the part is from; None - what was said is not known
+    here any more."""
+    if not isinstance(said, dict) or said.get("field") is True:
         return {}
     with _lock:
-        run = said.get("run") or next(reversed(_runs), None)
-        talk = list(_runs.get(run) or ())
-    if not talk:
-        return None if said.get("run") else {}   # no voice control of this page has been on: another client's own ears
-    asked = said.get("no") if isinstance(said.get("no"), list) else [talk[-1][0]]
+        talk = list(_runs.get(said.get("run")) or ())
+    asked = said.get("no") if isinstance(said.get("no"), list) else []
     at = [i for i, (no, _) in enumerate(talk) if no in asked]
     if not at:
         return None
-    if verbatim(words, [t for _, t in talk[max(0, at[0] - BACK):at[-1] + 1]]):
+    if same(words, " ".join(talk[i][1] for i in at)):
         return {}
-    return {"text": " ".join(talk[i][1] for i in at), "retold": " ".join(str(words).split())}
+    if not any(holds(talk[i][1], words) for i in at):
+        at = sorted({*at, *[i for i in range(max(0, at[0] - BACK), at[-1]) if holds(talk[i][1], words)][-1:]})
+    return {"text": " ".join(talk[i][1] for i in at), "retold": str(words)}

@@ -2285,7 +2285,8 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   command (`/…`), a quote, a reply, a card, a mini-hub's executor and a session that is gone are a 409
   `{receipt: "refused", code: "spoken_route", error}`: nothing was sent, keep the draft. Its feed row carries
   `spoken: "sent"`: say "by voice" next to the words. A hub without `message.spoken`: do not send by voice; without
-  `message.voice` the words are nobody's yes.
+  `message.voice` the words are nobody's yes. Send what the person said, as heard: a wording of a model of yours would be
+  taken for the owner's word.
 - An answer to a card by voice (API 1.54, `message.voice` in `features`): `POST /api/answer`, `/api/permission` and
   `/api/tools` take `spoken: "voice"`. It is the owner's answer to the card it names. Only a right is given by a press, and
   such an answer is a 409 with the code `spoken_route`, the card stays open: someone else's plugin or module and its new
