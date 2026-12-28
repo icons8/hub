@@ -8,8 +8,8 @@ import { sendSig } from "/static/js/composer.js";
 import { unsent } from "/static/js/drafts.js";
 import * as mention from "/static/js/mention.js";
 
-const RING = 1500;      // ms the send can be taken back; any sound of speech does it
-const HEARD = 150;      // ms of sound past the ring that must be looked through before the request goes
+const WAIT = 1500;      // ms the send can be taken back; any sound of speech does it, and a press on the plate
+const HEARD = 150;      // ms of sound past that time that must be looked through before the request goes
 const LATE = 500;       // ms to wait for that sound: later or lost — not sent
 const TELL = 10_000;    // ms to learn whether it has arrived
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -46,11 +46,10 @@ export function attachSend(dive) {
     const id = again(d) ? sent.id : newClientId(), at = dive.beginnings();
     let result = false;
     return { id: "send", name: d.name, send: true, target: () => document.querySelector("#main form.composer .send"),
-      // the ring round the stop sign; the light and the pointer already stand on the button
+      // the plate shows the stop sign meanwhile; the light and the pointer already stand on the button
       async hold() {
-        for (let from = performance.now(), past = 0; past < RING; past = performance.now() - from) {
+        for (let from = performance.now(); performance.now() - from < WAIT;) {
           if (!dive.runner.busy()) return;
-          dive.cloud.root.style.setProperty("--dive-ring", `${Math.min(100, past / RING * 100)}%`);
           await nap(40);
         }
         const end = performance.now();

@@ -1,5 +1,5 @@
-// What the plate says: its sign and its line, or one word where there is no line, from the runner's state. Names of sessions
-// stand as in the list, never declined: a phrase carries them after a preposition or on their own.
+// What the plate says of the steps of the page that were done, and of those that were not. Names of sessions stand as in the
+// list, never declined: a phrase carries them after a preposition or on their own.
 const DONE = "done", UNKNOWN = "unknown";
 export const NAME = "\u0001";   // where a name goes, so that the line can show it as a button
 
@@ -25,38 +25,6 @@ export function undone(t, r) {
   const kept = r.kept.length ? t("web.dive.undo_kept") : "";
   return [r.undone.length ? t("web.dive.undo_done") : "", kept, cannot].filter(Boolean).join(". ");
 }
-
-// the runner's state → { mode, word, sign, line, more, act }: act — the hub is acting, any press on the plate is a stop
-export function said(t, st, { first = false, touch = false } = {}) {
-  const how = () => t(touch ? "web.dive.how_touch" : "web.dive.how");
-  if (st.mode === "acting" && st.step.asking) {
-    return { mode: "checking", word: t("web.dive.checking"), sign: "none", line: cap(t(`web.dive.${st.step.id}_asking`, args(st.step))), more: t("web.dive.too_late"), act: true };
-  }
-  if (st.mode === "acting") {
-    const line = cap(t(`web.dive.${st.step.id}_doing`, args(st.step)));
-    return { mode: st.step.send ? "sending" : "acting", word: t(st.step.send ? "web.dive.sending" : "web.dive.acting"),
-      sign: st.step.send ? "ring" : "stop", line, more: st.step.send ? t("web.dive.can_stop") : first ? how() : "", act: true };
-  }
-  if (st.mode === "frozen") return { mode: "waiting", word: t("web.dive.waiting"), sign: "stop", line: t("web.dive.go_on_later"), more: "", act: true };
-  if (st.mode === "stopped") {
-    const line = st.why === "changed" ? t("web.dive.page_changed") : outcome(t, st.results), own = st.why === "asked" || st.why === "send";
-    // stopped by the person: the word, then what was done and what was not; a plan that broke off by itself says only the latter
-    return { mode: "stopped", word: t("web.dive.stopped"), sign: "wave", stay: true, line: own ? t("web.dive.stopped") : line, more: own ? line : "" };
-  }
-  // a step may tell its own end (told): "Snapped, 2 in all"
-  if (st.mode === "done") return { mode: "answer", word: t("web.dive.answer"), sign: "wave", line: outcome(t, st.results), more: "", ...st.results.at(-1)?.step.told?.() };
-  return null;   // nothing of the runner to say
-}
-
-// "Which one: billing or mail?" — each name is a press, the word for "or" is of the page's language
-export function which(t, names, lang = globalThis.document?.documentElement.lang) {
-  const all = names.map((n) => NAME + n + NAME);
-  let list = all.join(", ");
-  try { list = new Intl.ListFormat(lang || "en", { type: "disjunction" }).format(all); } catch {}
-  return t("web.dive.which", { names: list });
-}
-// what was heard is shown only here: it was not understood
-export const unheard = (t, text) => ({ line: t("web.dive.unheard", { text }), more: t("web.dive.unheard_more"), how: "unheard" });
 
 // "text ·name· text" → ["text ", { name }, " text"]
 export const parts = (line) => line.split(NAME).map((x, i) => (i % 2 ? { name: x } : x)).filter((x) => x !== "");

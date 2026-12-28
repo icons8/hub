@@ -40,7 +40,8 @@ API = "1.6"   # 1.1 (released in v1.9.0): the slot codex_pool; the Module API mo
 #   same repository to the catalogs (core/marketplaces.renamed_of) and to the retired modules (modules/update/private.py);
 #   1.4 (released in v1.15.0): modules/private.json "connect" — the company's hub-connect server for its hubs' phones (modules/connect/keys.server_of);
 #   1.5: the slot listen — the ears of voice control (modules/web/diveweb.py); 1.6: its tell and drop, start takes the names
-#   and the instruction of the model, ask one ready request (the third argument; the fourth is None)
+#   and the instruction of the model, ask one ready request (the third argument; the fourth is None); its talk - one
+#   conversation of the model for a run (modules/voice/talk.py), the core asks nothing through ask any more
 FOLDER = "embed"
 PASSPORT = "embed.json"
 PROFILE = "profile.json"
@@ -98,7 +99,7 @@ NAMES = {
     "voice_cloud": {"chosen": "state", "choose": "state", "check": "state, lang=", "note_failure": "state, why, by=",
                     "row": "lang, state, fallback=", "summary": "state, fallback=", "main": "argv"},
     "listen": {"Failure": type, "status": "state", "start": "state, offer", "events": "run, after", "ask": "run, no, text, ctx",
-               "stop": "run", "tell": "run, event", "drop": "run, no"},
+               "stop": "run", "tell": "run, event", "drop": "run, no", "talk": "run, prompt"},
     "stats": {"main": "argv, state_dir=", "page_report": "state_dir, cfg, frm, to, hub=",
               "preview": "state_dir, cfg, now=, lang=, make=", "settings": "cfg", "show_log": "state_dir, n, lang="},
     "codex_pool": {"BadAnswer": type, "Pool": "state_dir, mods, config, clock, log=", "USAGE": str,
@@ -111,7 +112,7 @@ NAMES = {
 SHIMS = ("modules/accounts/accounts.py", "modules/gateway/gateway.py", "modules/conduit/conduit.py",
          "modules/stats/stats.py", "modules/voice/speak.py", "bin/hub-gateway", "bin/hub-conduit", "bin/hub-stats",
          "core/codexpool.py")   # the Codex pool's move (the slot codex_pool): an earlier hubd and page import it there
-OPTIONAL = {"listen": {"tell": "1.6", "drop": "1.6"}}   # slot -> {name: since "MAJOR.MINOR"}: the names an embed of an earlier minor number may lack
+OPTIONAL = {"listen": {"tell": "1.6", "drop": "1.6", "talk": "1.6"}}   # slot -> {name: since "MAJOR.MINOR"}: the names an embed of an earlier minor number may lack
 _seen = set()   # the embeds a slot was found in by this process: its packages look into them (_reach)
 
 

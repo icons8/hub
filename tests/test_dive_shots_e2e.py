@@ -110,18 +110,10 @@ class Shots(D.Dive):
                         {"until": f"{chips} === 2", "ms": 4000}, {"until": "!document.querySelector('#main .pchip.up, #main .pchip[data-up]')", "ms": 4000}, {"sleep": 700},
                         said("send"), {"until": f"{SMALL}.querySelector('.dive').dataset.mode === 'sending'", "ms": 5000}, {"eval": LITTLE},
                         {"until": f"{chips} === 0", "ms": 9000}, {"eval": f"[document.getElementById('msg').value, {LITTLE}]"})
-        self.assertEqual(got[-3]["eval"], "Sending to billing|Pictures: 1")
+        self.assertEqual(got[-3]["eval"], "|Pictures: 2")   # the plate has the sign of a stop; the small window says what goes: the remark's picture and the file added by hand
         self.assertEqual(got[-1]["eval"][0], "")
         (data,) = self.sent()
         self.assertEqual((data["to"], "The label is small [Image #1]" in data["text"], data["spoken"], len(data["attachments"])), ("billing", True, "sent", 2))
-
-    def test_a_remark_heard_ahead_leaves_no_request_behind(self):
-        """The live words had sent it to the model; taken as a remark, it is waited for no more: "send" is not refused."""
-        soon = self.SOON.replace("{ " + PART.split(" ({")[0], "{ parts: [R.attachSend, (d, h) => (window.P = R.attach(d, h))], " + PART.split(" ({")[0])
-        got = self.page(*self.at(), js(soon), {"until": "window.still && D.on", "ms": 3000}, js(f"{self.LIVE}('Remark: the label is small')"), {"until": "asked.length === 1", "ms": 3000},
-                        js("(D.hear.speech(false), D.hear.final('Remark: the label is small'))"), {"sleep": 500}, {"eval": "[gone.length, P.notes()]"})
-        self.assertTrue(got[-4]["until"])
-        self.assertEqual(got[-1]["eval"], [1, True])
 
     def test_what_is_said_after_a_remark_is_the_next_one_and_the_model_tells_whose_the_list_is(self):
         got = self.page(*self.at(), said("Remark: the label is small"), said("The gap is wide as well"),
@@ -130,7 +122,7 @@ class Shots(D.Dive):
                         {"eval": f"[document.getElementById('msg').value, D.draft?.name, D.draft?.text === document.getElementById('msg').value, ({LINE}).split('|')[0]]"},
                         # with no list there is nothing to hand over: the model's word for it does nothing
                         said("Give them to billing"), {"eval": "(window.line('pass hub'), 1)"}, {"sleep": 400}, {"eval": "[location.hash, asked.length]"})
-        self.assertEqual(got[-5]["eval"], ["1. The label is small\n2. The gap is wide as well", "design", True, "The text is in the field of design"])
+        self.assertEqual(got[-5]["eval"], ["1. The label is small\n2. The gap is wide as well", "design", True, "The remarks are in the field"])
         self.assertEqual(got[-1]["eval"], ["#/s/design", 2])
 
     def test_a_remark_in_the_words_of_a_question_is_not_lost(self):

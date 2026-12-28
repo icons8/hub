@@ -18,7 +18,7 @@ export function attach(dive, hub) {
   const { t, el } = hub;
   const d = (key, p) => t(`web.dive.shot_${key}`, p);
   const reader = createReader((k) => d(`say_${k}`)), book = createBook();
-  let track = null, asking = false, lost = false, failed = false, lastPicture = null, frames = [], back = 0, turning = 0, moving = 0, reloaded = false, awake = false;
+  let track = null, asking = false, lost = false, failed = false, lastPicture = null, frames = [], back = 0, moving = 0, reloaded = false, awake = false;
 
   const little = createLittle({ el, t, onStop: () => dive.stop(), onOff: () => dive.turn(!dive.on), onName: (name) => dive.pick(name),
     onSeen: () => dive.on && dive.seen(), onClose: () => release(true) });
@@ -252,12 +252,6 @@ export function attach(dive, hub) {
       back = setTimeout(() => little.say(calm(tale())), 8000);
     }
     little.say(view);
-    if (view.sign === "ring") ring();
-  }
-  // the time left to take the send back runs round the stop here too
-  function ring() {
-    clearInterval(turning);
-    turning = setInterval(() => { if (!little.ring(dive.cloud.root.style.getPropertyValue("--dive-ring"))) clearInterval(turning); }, 40);
   }
 
   recall();
