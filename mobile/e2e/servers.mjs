@@ -222,6 +222,47 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
       assert.equal(new Set(ids).size, 1, `one message: ${ids}`);
     },
 
+    /** Europe takes the owner's words and says nothing: they reach the hub as they were written, each once. */
+    async inOrder() {
+      chat("bay");
+      await inEurope();
+      const [port] = await opened();
+      await cdp(`127.0.0.1:${port}`, "(location.hash = '#/s/bay', 1)");
+      await until("the field", () => cdp(`127.0.0.1:${port}`, "!!document.getElementById('msg')"), 30000);
+      const words = [1, 2, 3, 4, 5].map((n) => `word ${n} of ${Date.now()}`);
+      mark(`mute-${e1}`);
+      for (const w of words) {
+        await cdp(`127.0.0.1:${port}`, `(() => { const t = document.getElementById('msg'); t.focus(); document.execCommand('insertText', false, '${w}');
+          t.closest('form').requestSubmit(); return 1; })()`);
+        await sleep(2500);
+      }
+      const spool = file(path.join("state", "spool"));   // (its names begin with the time)
+      const came = () => fs.readdirSync(spool).sort().map((f) => { try { return JSON.parse(fs.readFileSync(path.join(spool, f), "utf8")).data; } catch { return null; } })
+        .filter((d) => words.includes(d?.text));
+      await until("all of them at the hub", () => new Set(came().map((d) => d.text)).size === words.length, 90000);
+      const first = [...new Map(came().map((d) => [d.client_id, d.text])).values()];
+      assert.deepEqual(first, words);
+    },
+
+    /** Europe silent inside TLS, the app started from nothing: the hub as last seen does not wait for the plugins' styles. */
+    async lastSeen() {
+      await inEurope();
+      const [port] = await opened();   // its state and its files are on the phone
+      await sleep(3000);
+      await cdp(`127.0.0.1:${port}`, "1");
+      mark(`hang-${e1}`);
+      await relaunch();
+      const now = await until("the window", portOf, 30000);
+      const at = await until("the hub as last seen", () => cdp(`127.0.0.1:${now}`, "document.documentElement.dataset.hubState ? Math.round(performance.now()) : 0", 3000), 30000);
+      console.log(`HUBE2E servers: Europe silent, started anew: ${await cdp(`127.0.0.1:${now}`, "document.documentElement.dataset.hubState")} at ${at} ms of the page`);
+      const held = await cdp(`127.0.0.1:${now}`, `JSON.stringify([performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd | 0,
+        ...performance.getEntriesByType('resource').filter((r) => r.duration > 700).map((r) => [r.name.replace(location.origin, ''), r.startTime | 0, r.responseEnd | 0, r.responseStatus])])`);
+      console.log(`HUBE2E servers: what the page waited for: ${held}`);
+      // the page's own code may start once its styles are there; how long it then takes is the machine's
+      assert.ok(JSON.parse(held)[0] < 4500, `the page waited for the server: ${held}`);
+      await until("live by the US", () => cdp(`127.0.0.1:${now}`, "document.querySelector('#conn .dot')?.dataset.s").then((c) => c === "ok"), 40000);
+    },
+
     /** At home the hub is reached directly, whatever became of Europe. */
     async atHome() {
       await inEurope();
@@ -311,6 +352,8 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
   add("Files refused by Europe alone: Files by the US, the page by Europe", () => steps.filesAlone("down"));
   add("Files broken off by Europe: loaded whole by the US, the page by Europe", () => steps.filesAlone("break", "200"));
   add("the hub did it, the answer was lost: one message", steps.answerLost);
+  add("Europe takes the words and never answers: they come in the order written, each once", steps.inOrder);
+  add("Europe silent, the app started anew: the hub as last seen at once", steps.lastSeen);
   add("at home with Europe off: directly", steps.atHome);
   add("signed in by the US, by Europe the same: no password asked, the page kept", steps.signedIn);
   add("the hub went back to one server: by the US, the list forgotten", steps.rolledBack);
