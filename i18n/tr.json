@@ -6262,6 +6262,7 @@
  "web.dive.key": "Sesle kontrol",
  "web.dive.manifest_description": "Deneysel bir özellik; geliştirilirken varsayılan olarak kapalıdır. Tüm hub'ı elleriniz serbest, sesle yönetin: neler olduğunu, sizi kimin beklediğini ya da bir şeyin neden durduğunu sorun ve yanıtı dinleyin; neyin açılacağını, bulunacağını veya basılacağını söyleyin ya da herhangi bir oturumla konuşun, sözleriniz ona mesaj olarak gider. Sayfanın üzerindeki küçük bir panel dinlediğini gösterir; “dur” demek ya da bir dokunuş sayfayı size geri verir, panelin çarpısı mikrofonu kapatır. Ses, yalnızca mikrofon açıkken, Codex'teki ChatGPT girişinizle OpenAI'ye gönderilir. Özellik açıkken size yanıt veren modele (hub'ınızın çalıştığı Claude veya ChatGPT) oturumlarınızın son mesajları ve her cümleyle birlikte ekrandaki metin iletilir. Gizli Bilgiler bölümü ve hub'ın tanıdığı anahtarlar hariç tutulur; düz sözcüklerle yazılmış bir parola tanınmaz",
  "web.dive.manifest_why": "Birçok oturumla eller serbest çalışma; mikrofon yalnızca sizin basmanızla açılır",
+ "web.dive.not_heard": "Anlaşılamadı, lütfen tekrarlayın",
  "web.dive.not_sent": "Gönderilmedi: “{text}”",
  "web.dive.note_done": "not listede",
  "web.dive.note_not": "not kaydedilmedi",
