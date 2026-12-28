@@ -11,7 +11,7 @@ export function createBook({ log = () => {}, quiet, silent, clock = () => Date.n
   function close(e, how, rule = "") {
     if (!e || e.how) return;
     e.how = how; open = open.filter((x) => x !== e);
-    log({ k: "phrase", n: e.n, len: e.len, wait: e.wait, ms: Math.max(0, (e.at || clock()) - e.from), first: e.first, pieces: e.pieces, pause: e.pause, alike: e.alike, kind: e.kind, how, rule: rule || e.rule || "" });
+    log({ k: "phrase", n: e.n, len: e.len, wait: e.wait, ms: Math.max(0, (e.at || clock()) - e.from), first: e.first, pieces: e.pieces, pause: e.pause, alike: e.alike, kind: e.kind, act: e.act ? Math.max(0, e.act - e.from) : 0, how, rule: rule || e.rule || "" });
   }
   function look(e) {
     if (e.how) return;
@@ -27,7 +27,7 @@ export function createBook({ log = () => {}, quiet, silent, clock = () => Date.n
     // the text of a phrase has come → its entry; pieces — in how many parts it was said, pause — the longest
     // between them, alike — the live words were the same (null: there were none)
     text(text, rule = "", { pieces = 1, pause = 0, alike = null } = {}) {
-      const from = ended && clock() - ended < 30_000 ? ended : clock(), e = { n: ++n, len: text.length, wait: clock() - from, from, first: shown > from ? shown - from : 0, pieces, pause, alike, kind: "", came: clock(), text, rule, how: "" };
+      const from = ended && clock() - ended < 30_000 ? ended : clock(), e = { n: ++n, len: text.length, wait: clock() - from, from, first: shown > from ? shown - from : 0, pieces, pause, alike, kind: "", act: 0, came: clock(), text, rule, how: "" };
       ended = 0; sounds = 0; open.push(e);
       setTimeout(() => look(e), SOON);
       return e;

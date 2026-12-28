@@ -179,6 +179,19 @@ final class ServerWayTests: XCTestCase {
         XCTAssertEqual(looks(&s, 30), [], "the blank line came in two pieces")
     }
 
+    func testAStreamCutInsideAnEventIsTold() {
+        var s = Silence()
+        s.asked()
+        s.heard(Data("data: half".utf8))
+        XCTAssertFalse(s.inside, "no stream: its length tells")
+        s.streams = true
+        XCTAssertTrue(s.inside)
+        s.heard(Data(" of it\n\n".utf8))
+        XCTAssertFalse(s.inside, "closed between two events: the hub's own way")
+        s.asked()
+        XCTAssertFalse(s.inside, "nothing came yet")
+    }
+
     func testAnAnswerThatStoppedIsAskedAboutAndAFrozenAppIsNoSilence() {
         var s = Silence()
         s.asked()

@@ -15,7 +15,7 @@ UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms"
       {"until": "!!document.querySelector('.live-nav')", "ms": 8000},   # the plugin is up, its item in the ☰ menu
       {"eval": """import('/ext/dive/main.js').then((m) => { window.asked = []; window.told = []; window.gone = [];
         window.make = (more) => m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, ask: async (no, text, ctx) => { window.sees = ctx; asked.push([no, text]); return window.unheard || {}; }, tell: (id, text, ok) => told.push([id, text, ok]), drop: (no) => gone.push(no) }), ...more });
-        window.D = make({ steady: { hold: 0, think: 0 } });   /* the plate says everything at once: how long it holds a line is for test_dive_still_e2e */
+        window.D = make({ steady: { hold: 0, think: 0 }, direct: false });   /* the plate says everything at once (how long it holds a line: test_dive_still_e2e), and the phrases go to the model (words said to the open session: test_dive_pass_e2e) */
         window.phrase = (text) => { D.hear.speech(true); D.hear.live(text); D.hear.speech(false, 900, 4000); D.hear.final(text); };   /* long after the one before it */
         window.plan = async (...steps) => { const no = asked.at(-1)[0], last = { ignore: '-', clarify: '?' };
           for (const [tool, id, from] of steps) { if (last[tool]) return D.hear.answer({ no, text: last[tool] }); await D.hear.call({ no, id: 'x', tool, args: { to: 'hub', id, from } }); }
@@ -233,8 +233,8 @@ class Dive(E.PageInChrome):
                         *self.at(), js("phrase('whatever')"), js("D.hear.answer({ no: asked.at(-1)[0], text: '', why: 'limit' })"), {"eval": LINE},
                         js("D.runner.start([D.acts.open('billing')])"), js("phrase('undo')"), {"sleep": 700}, {"eval": "[location.hash, D.runner.busy()]"})
         said = [g["eval"] for g in got if "eval" in g]
-        self.assertIn(["stopped", "The ChatGPT limit is used up|"], said)
-        self.assertIn("The ChatGPT limit is used up|", said)
+        self.assertIn(["stopped", "The ChatGPT limit is used up|\u00abwhatever\u00bb"], said)
+        self.assertIn("The ChatGPT limit is used up|\u00abwhatever\u00bb", said)
         self.assertEqual(said[-1], ["#/s/design", False])
 
     def test_the_button_after_a_send_by_voice_makes_no_second_message(self):
@@ -311,7 +311,7 @@ class Dive(E.PageInChrome):
     # ears that tell how long the person has been silent: the live words are enough
     SOON = """import('/ext/dive/main.js').then((m) => { D.turn(false); window.asked = [];
       window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, quiet: () => still, ask: async (no, text) => { asked.push([no, text]); return {}; },
-        tell: (id, text, ok) => told.push([id, text, ok]), drop: (no) => gone.push(no) }) }); D.turn(true); window.still = 1000; })"""
+        tell: (id, text, ok) => told.push([id, text, ok]), drop: (no) => gone.push(no) }), steady: { hold: 0, think: 0 }, direct: false }); D.turn(true); window.still = 1000; })"""
     LIVE = "((text) => { D.hear.speech(true); D.hear.live(text); })"
 
     def test_a_plain_request_is_done_by_the_live_words_once(self):

@@ -49,6 +49,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   grow and shrink with its words and go to and fro while you spoke. It says only what goes on ("Listening", "Deciding", "Opening
   maps"); an answer, a question or why nothing was done stands in a bubble under it and stays there while you speak; its cross
   or Esc takes it away. A knock or a cough no longer changes anything on it
+- Voice control (off by default) with a session open: what you say goes to that session, as a message, with no "send". The plate
+  says whom you speak to ("Listening, for maps"), a second after you fall silent — "Passing to maps", with a ring of a second
+  and a half: a word, a press or Esc stops it, "To the hub" sends it there. Only a short request of the page ("open the
+  schedule", "go back", "who is waiting for me") is done by the page; "tell maps to …" goes to that one. No model is asked, so
+  it takes about three seconds instead of eight. Words that could not be sent stay in the session's field; what the model did
+  not make out is offered to the hub by a press. While the hub does not tell voices apart, anyone nearby can say something to
+  the open session
 - With `"bus": {"gate": "owner"}`, your "Send" on a letter to another hub holds for its whole day. If the letter had not gone
   yet and the liaison asked you thirty more cards meanwhile, the core forgot the press, refused the letter and you had to
   approve the same text again. Now the press waits for its letter, and so does an answer you typed in the card's field. As

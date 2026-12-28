@@ -214,6 +214,9 @@ public struct Silence {
         return t.suffix(2) == [10, 10] || t.suffix(4) == [0, 0, 0xff, 0xff]
     }
 
+    /// The last byte came in the middle of an event: a stream that ends here was cut, not closed by the hub between two.
+    public var inside: Bool { streams && begun && !between }
+
     public mutating func look(after t: TimeInterval) -> Word {
         waited += min(1, max(0, t))
         if let limit, waited >= limit { return .dead }

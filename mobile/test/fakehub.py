@@ -463,6 +463,8 @@ def one(conn, head, rest, port, ports, pairing, d, fixed, direct, server=None):
             for name, p in ports.items():
                 if "." in name:
                     l = re.sub(rb"https://" + re.escape(name.encode()) + rb"(:\d+)?", b"http://127.0.0.1:%d" % p, l)
+        if low.startswith((b"if-none-match:", b"if-modified-since:")) and lines[0].startswith(b"GET / ") and os.path.exists(os.path.join(d, "whole-page")):
+            continue   # <dir>/whole-page: the document whole, not "as you have it" — there is something of it to break
         if low.startswith(b"accept-encoding:") and lines[0].startswith(b"GET /api/stream") and os.path.exists(os.path.join(d, "late-snapshot")):
             continue   # the late snapshot's stream is plain: a comment line can open it ahead of the snapshot
         kept.append(l)

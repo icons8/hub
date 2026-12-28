@@ -639,7 +639,10 @@ final class LoopbackProxy {
             if let entry { return try answered(entry, answer, hubReader, req, to: s, keep: &keep) }
             if answer.header("Content-Type")?.hasPrefix("text/event-stream") == true { cur?.silence.streams = true }
             do {
-                return try respond(answer, hubReader, req, port: port, kept: kept, stream: stream, lang: lang, to: s, keep: &keep)
+                let goesOn = try respond(answer, hubReader, req, port: port, kept: kept, stream: stream, lang: lang, to: s, keep: &keep)
+                // a stream of no stated length ends without an error wherever it is cut
+                if let u = cur, u.silence.inside, isOpen, !gone(since: began) { _ = client.broke(u, files: files) }
+                return goesOn
             } catch {
                 // the page left, or the app is on its way to the background: nobody to answer
                 guard !(error is POSIXError), let u = cur, isOpen, !gone(since: began) else { throw error }
@@ -647,15 +650,16 @@ final class LoopbackProxy {
                 let cut = ChannelFailure(reason: "channel", detail: "the answer broke off (\(error))")
                 let untouched = s.written == before && Resend.reads(req.method)
                 let document = ProxyAnswer.isDocument(dest: req.header("Sec-Fetch-Dest"), headers: answer.headers)
-                // its server fell silent in the middle, or closed the connection — then the other one is asked first.
+                // its server fell silent in the middle, or closed the connection — then the other one is asked first, so that
+                // what is asked again goes there. (A stream closed between two events is the hub's own way, no fault.)
                 // The page got nothing of it yet (a kept file is taken whole first): asked again, through the other server.
                 // It got a part: two halves are never one answer — a document is loaded anew by its window, the rest is the
                 // page's to ask again, as at any break
-                guard untouched || document, u.moved || client.broke(u, files: files) else { throw cut }
+                guard u.moved || ((!u.silence.streams || u.silence.inside) && client.broke(u, files: files)) else { throw cut }
                 if untouched {
                     return try toHub(req, port: port, kept: kept, whole: whole, stream: stream, lang: lang, to: s, up: &up)
                 }
-                events?.cut(files: files, asked: asked)
+                if document { events?.cut(files: files, asked: asked) }
                 throw cut
             }
         }

@@ -18,7 +18,7 @@ REEL = """(() => { window.reel = []; window.part = ''; const at = performance.no
     reel.push([part, Math.round(r.x * 10) / 10, Math.round(r.y * 10) / 10, Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10, says('.dive-state') || says('.dive-first') + '|' + says('.dive-more'), Math.round(performance.now() - at)]); }
     requestAnimationFrame(look); })(); return 1; })()"""
 # the page as it is in life: the plate keeps its own times (the other tests have it say everything at once)
-LIVE = js("(D.turn(false), D = make(), D.turn(true))")
+LIVE = js("(D.turn(false), D = make({ direct: false }), D.turn(true))")
 
 
 def part(name):
