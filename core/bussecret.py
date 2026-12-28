@@ -9,7 +9,7 @@ The sender's side:
   deputy, no hub in away); the owner's press is his word.
 - «Give» on the card counts only from its own path on the page (POST /api/secrets/send, behind the Secrets' PIN when
   one is set: the fact `secret.send_answered`); the general answer of a card, Telegram and words take only «Do not
-  give». The owner closing it or a decline — the session hears it.
+  give», and an answer by voice too (core/spoken.py RIGHTS: each secret given is the owner's press). The owner closing it or a decline — the session hears it.
 - At sealing (the daemon, `letter`): the contact must have the same fingerprint the card named, the secret the same
   version and the same parts — else `contact_changed` / `secret_changed`; the values are read in one read of the vault.
 
@@ -21,7 +21,7 @@ nothing kept, the letter goes to no session.
 """
 import re
 
-from core import busgate, busstate, coretext, i18n
+from core import busgate, busstate, coretext, i18n, spoken
 from core.coretext import T
 
 KIND = "secret_send"      # the card's hubbus.kind (busstate.CORE_CARDS)
@@ -158,6 +158,7 @@ def _request_refusal(data, parts):
 def requested(st, ev, data, actions):
     """bus.secret_requested: the letter is put down held, with the card to the owner (a session's) or approved (the
     owner's press) and sealed by the daemon; a refusal goes back at once."""
+    spoken.press_only(data, "secret")
     who = _asker(st, data)
     if isinstance(who, str):
         return who
@@ -235,12 +236,19 @@ def _out_of(st, ask):
     return (oid, o) if o and o.get("status") == "held" and o.get("secret") else (oid, None)
 
 
+def _his_press(data, pick):
+    """Each secret given is a press of the owner's; not to give one goes by voice too."""
+    if pick != NO:
+        spoken.press_only(data, "secret")
+
+
 def answered(st, ev, ask, pick, actions):
     """The general answer of the card (busstate.card_answered has taken it off): «Do not give», the close button, a
     withdrawal — the session hears it; «Give» from here is refused, the card stays (its own path: send_answered)."""
     from core.reducer import Rejected
     oid, o = _out_of(st, ask)
     if ev["type"] == "permission.answered" and pick != NO and (ev.get("data") or {}).get("behavior") != "deny":
+        _his_press(ev["data"], pick)
         raise Rejected(PAGE_ONLY)
     if o is not None:
         o.pop("card", None)
@@ -255,6 +263,7 @@ def send_answered(st, ev, data, actions):
     if not (tools.from_owner(data) and data.get("channel") == "web"):
         raise Rejected(OWNER_ONLY)
     qid, pick = data.get("card"), data.get("pick")
+    _his_press(data, pick)
     holder, ask = next(((s, a) for s in (st.get("sessions") or {}).values() for a in s.get("asks") or []
                         if a.get("id") == qid and (a.get("hubbus") or {}).get("kind") == KIND), (None, None))
     if ask is None:

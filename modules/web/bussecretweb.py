@@ -8,12 +8,14 @@ the browser in either: the page names a secret, the core reads and seals it.
 - POST /api/secrets/give {name, contact, text}: the owner's own press on the Secrets tab ("Give to a hub…"), behind the
   tab's PIN as any action of the tab: the request bus.secret_requested with the press of the owner, the secret's version
   and what it holds as the vault names them.
+Both are the owner's press each time: with the mark of the voice (`spoken`, core/spoken.py RIGHTS) the answer is 409
+{code: "spoken_route"}, before the PIN is asked for; «Do not give» goes by voice too.
 The core decides both (the fold); the page gets its refusal in words."""
 import json
 
-from core import secretpin
+from core import secretpin, spoken
 from modules.secrets import vault
-from modules.web import secretcardweb, secretsweb
+from modules.web import secretcardweb, secretsweb, spokenweb
 
 
 def _answer(code, out):
@@ -23,10 +25,19 @@ def _answer(code, out):
 def _decided(web, kind, data):
     seq, why, _ = web.decide(kind, None, data)
     if why:
-        return _answer(409, {"error": web.said(why)})
+        said = spokenweb.why(web, why)
+        return _answer(409, said if isinstance(said, dict) else {"error": said})
     if seq is None:
         return _answer(202, {"ok": True, "queued": True})
     return _answer(200, {"ok": True, "seq": seq})
+
+
+def _by_voice(web, body, gives=True):
+    """Why an answer with the mark of the voice is not taken, or None."""
+    no = spokenweb.refused(web, body)
+    if no:
+        return _answer(no[0], no[1] if isinstance(no[1], dict) else {"error": no[1]})
+    return _answer(409, spokenweb.why(web, spoken.press())) if gives and spoken.by_hand(body, "secret") else None
 
 
 def send(web, handler, body):
@@ -34,14 +45,17 @@ def send(web, handler, body):
     card, pick = body.get("card"), body.get("pick")
     if not (isinstance(card, str) and card[:1] == "q" and card[1:].isdigit() and pick in ("give", "no")):
         return _answer(400, {"error": web.t("web.srv.no_action")})
-    refused = secretcardweb._pin(web, body) if pick == "give" else None
-    return refused or _decided(web, "secret.send_answered", {"card": card, "pick": pick,
+    refused = _by_voice(web, body, pick == "give") or (secretcardweb._pin(web, body) if pick == "give" else None)
+    return refused or _decided(web, "secret.send_answered", {"card": card, "pick": pick, **spoken.marks(body),
                                                              **({"plain": True} if body.get("plain") is True else {})})
 
 
 def give(web, handler, body):
     """The owner's own press on the tab: the secret's name, the contact, his words to that hub."""
     from core import bussecretcli
+    no = _by_voice(web, body)
+    if no:
+        return no
     if secretpin.state() != "unset" and not secretpin.opened(handler.headers, touch=True):
         return secretsweb.pin_refused(web)
     name, contact, text = body.get("name"), body.get("contact"), body.get("text")
@@ -59,4 +73,4 @@ def give(web, handler, body):
         return _answer(409, {"error": web.t(bad[0], **bad[1])})
     return _decided(web, "bus.secret_requested", {"press": True, "contact": contact, "text": text, "item": name,
                                                   "as": name, "rev": meta["rev"],
-                                                  "parts": bussecretcli.parts_of(meta)})
+                                                  "parts": bussecretcli.parts_of(meta), **spoken.marks(body)})

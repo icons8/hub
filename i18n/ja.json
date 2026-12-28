@@ -8349,6 +8349,7 @@
  "web.srv.setup_idle": "サインインはすでに終了しています — もう一度始めてください",
  "web.srv.spec_closed": "{id} の仕様書はすでに承認または取り下げ済みです",
  "web.srv.spoken_bad": "spoken の値がこのハブで認識できないか、その値を持つメッセージに client_id がありません",
+ "web.srv.spoken_lost": "ハブは話した内容をもう覚えていません。言葉を確認してください",
  "web.srv.spoken_old": "音声で送信するにはハブの再起動が必要です。今は「送信」を押してください",
  "web.srv.stop_executors_only": "すぐに停止できるのは実行役だけです。ほかのセッションは「その他」からスリープさせてください",
  "web.srv.stop_not_running": "実行役は動いていません。停止するものはありません",

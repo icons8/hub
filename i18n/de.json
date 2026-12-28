@@ -8477,6 +8477,7 @@
  "web.srv.setup_idle": "die Anmeldung ist bereits beendet – bitte neu starten",
  "web.srv.spec_closed": "Die Spezifikation {id} ist bereits angenommen oder verworfen",
  "web.srv.spoken_bad": "spoken hat einen Wert, den dieser Hub nicht kennt, oder eine Nachricht damit hat keine client_id",
+ "web.srv.spoken_lost": "Der Hub weiß nicht mehr, was gesagt wurde – bitte prüfen Sie den Text",
  "web.srv.spoken_old": "Für das Senden per Sprache braucht der Hub einen Neustart. Drücken Sie vorerst „Senden“",
  "web.srv.stop_executors_only": "Sofort stoppen lässt sich nur ein Executor; andere Sitzungen über „Mehr“ schlafen legen",
  "web.srv.stop_not_running": "Der Executor läuft nicht: Es gibt nichts zu stoppen",

@@ -8503,6 +8503,7 @@
  "web.srv.setup_idle": "o login já terminou — comece de novo",
  "web.srv.spec_closed": "A spec de {id} já foi aceita ou descartada",
  "web.srv.spoken_bad": "spoken tem um valor que este hub não conhece, ou uma mensagem com ele não tem client_id",
+ "web.srv.spoken_lost": "O hub não lembra mais o que foi dito; confira as palavras",
  "web.srv.spoken_old": "O hub precisa de um reinício para enviar por voz. Por enquanto, clique em «Enviar»",
  "web.srv.stop_executors_only": "Só um executor pode ser parado na hora; para adormecer outra sessão, use “Mais”",
  "web.srv.stop_not_running": "O executor não está rodando: não há o que parar",

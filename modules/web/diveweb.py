@@ -22,7 +22,7 @@ import sys
 from urllib.parse import parse_qs, urlsplit
 
 from core import cutout
-from modules.voice import decide, feeds, head_claude, talk
+from modules.voice import decide, feeds, head_claude, heard, talk
 
 PATHS = ("/api/dive/start", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log")
 CONTRACT = 3   # what the page and this server say to each other
@@ -135,6 +135,8 @@ def _ask(run, body):
     if not isinstance(text, str) or not 0 < len(text) <= TEXT_MAX or not isinstance(no, int) or isinstance(no, bool):
         return 400, {"error": "no and text"}
     head = _talks.get(run)
+    if head:
+        heard.keep(run, no, text)   # before its answer: what leaves for a session is compared with it (spokenweb.send)
     if not head or not head.ask(no, text, body.get("ctx")):   # the page has not asked for anything for a minute: it is taken for gone
         return 409, {"error": "over", "why": "over"}
     return 200, {"ok": True}

@@ -3,8 +3,11 @@
 {spoken: "voice" | "sent" | "draft", client_id} — "voice": said and sent by voice, the owner's word; "sent": the same of an
 earlier page, the core takes it so too; "draft": a person pressed Send. client_id is a must: one number is one message, and GET /api/send/receipt tells by it whether the message got there. A refusal of the core is
 409 {receipt: "refused", code: "spoken_route", error}: nothing was sent, the draft stays in the field.
+said - where the words by voice come from (modules/voice/heard.py): written by the model of voice control otherwise than the
+person said them, they go as `retold`, and the text of the message is what was said.
 """
 from core import forms, spoken
+from modules.voice import heard
 
 
 def _known(web):
@@ -48,4 +51,8 @@ def send(web, name, body, data):
     if how == spoken.SENT and not _known(web) or how == spoken.VOICE and spoken.FULL not in features(web):
         return 409, {"ok": False, "receipt": "refused", "error": web.t("web.srv.spoken_old"), "code": spoken.CODE,
                      "client_id": data["client_id"]}
-    return web.send_receipt(name, {**data, "spoken": how})
+    theirs = {} if how == spoken.DRAFT else heard.checked(body.get("said"), data.get("text"))
+    if theirs is None:
+        return 409, {"ok": False, "receipt": "refused", "error": web.t("web.srv.spoken_lost"), "code": spoken.CODE,
+                     "client_id": data["client_id"]}
+    return web.send_receipt(name, {**data, "spoken": how, **theirs})

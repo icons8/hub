@@ -8349,6 +8349,7 @@
  "web.srv.setup_idle": "로그인이 이미 끝났습니다 — 다시 시작하세요",
  "web.srv.spec_closed": "{id}의 스펙은 이미 승인되었거나 취소됨",
  "web.srv.spoken_bad": "spoken 값을 이 허브가 알지 못하거나, 해당 값이 있는 메시지에 client_id가 없습니다",
+ "web.srv.spoken_lost": "허브가 말한 내용을 더 이상 기억하지 못합니다. 내용을 확인해 주세요",
  "web.srv.spoken_old": "음성으로 보내려면 허브를 재시작해야 합니다. 지금은 「보내기」를 누르세요",
  "web.srv.stop_executors_only": "즉시 중지할 수 있는 것은 실행자뿐입니다. 다른 세션은 \"더 보기\"에서 잠재우세요",
  "web.srv.stop_not_running": "실행자가 실행 중이 아니어서 중지할 것이 없습니다",

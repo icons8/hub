@@ -8523,6 +8523,7 @@
  "web.srv.setup_idle": "la connexion est déjà terminée — relancez-la",
  "web.srv.spec_closed": "La spéc de {id} est déjà acceptée ou retirée",
  "web.srv.spoken_bad": "spoken a une valeur que ce hub ne connaît pas, ou un message qui l'utilise n'a pas de client_id",
+ "web.srv.spoken_lost": "Le hub ne se souvient plus de ce qui a été dit, vérifiez les mots",
  "web.srv.spoken_old": "Le hub doit être redémarré pour envoyer à la voix : en attendant, appuyez sur Envoyer",
  "web.srv.stop_executors_only": "Seul un exécutant peut être arrêté immédiatement ; pour mettre une autre session en veille, passez par « Plus »",
  "web.srv.stop_not_running": "L'exécutant ne tourne pas : rien à arrêter",

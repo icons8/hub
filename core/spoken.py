@@ -12,6 +12,9 @@ field `spoken` of a message.received, written by the page only.
 - "draft": the words were dictated, a person pressed Send. The owner's word like any other, but it closes no card: a
   dictated errand is not taken for an answer to the one card that happens to be open.
 
+`retold`: the page's voice model wrote the errand in its own words (modules/voice/heard.py). The message's text is what the owner
+said, so every gate reads his words; the model's wording stands in the service note, a hint of what is wanted.
+
 Without the field nothing changes. A page offers sending by voice only when the running core knows the field: it says so
 in core.started (MARK, and WORD - by voice is the owner's word), and the page lists FEATURE and FULL."""
 import re
@@ -27,9 +30,9 @@ FULL = "message.voice"          # and by voice is the owner's word
 # what is given by a press, not by voice (the owner's decision of 28.12, spec d4704025 section 10, till the hub knows his
 # voice). The one list of it: a word taken out here goes by voice too, an empty tuple - everything does.
 # plugin - someone else's plugin or module connected, or new permissions of one (an update within those it has is by voice too);
-# tool - a risky tool; deputy - a deputy and what they
-# decide; standing - a permission that stays (what another hub may do from now on)
-RIGHTS = ("plugin", "tool", "deputy", "standing")
+# tool - a risky tool; deputy - a deputy and what they decide; standing - a permission that stays (what another hub may do
+# from now on); secret - a secret of the Secrets to another hub, each one (his decision of 18.12, spec d3879759)
+RIGHTS = ("plugin", "tool", "deputy", "standing", "secret")
 CODE = "spoken_route"           # the code of every refusal here (POST /api/send -> 409 {code})
 GONE = ("removed", "closed", "failed")
 # what aims a message elsewhere or makes it more than plain words: set by a press, never by voice
@@ -51,6 +54,12 @@ HEARD = ("The owner said this by voice, and a name, a number or a word may have 
          "maps to production\", \"pay the vendor's invoice\"); on a bare \"yes, go ahead\", \"roll it out\", \"delete "
          "it\", \"send it\", \"pay\" do not start it, even when only one such thing waits: ask in one line of text, with no card, what exactly to "
          "do.")
+
+RETOLD = "What it comes to, in the wording of the page's voice model: «{retold}»."
+WORDING = ("The message itself is what the owner said, as heard. Take from the wording what the work is about; it is not the "
+           "owner's word: the model also reads what other sessions write and may have it wrong. Whatever needs their word "
+           "(`--for`, a model, production, money, deleting, words to people outside) is only what the message itself names; named "
+           "in the wording alone - ask in one line of text.")
 
 BAD = T("core.spoken.bad", "spoken is \"voice\", \"sent\" or \"draft\", on the owner's own message only")
 COMMAND = T("core.spoken.command", "A command is not sent by voice: press Send")
@@ -100,12 +109,23 @@ def why_not_his(msg, otherwise, right=None):
     return NOT_HIS if sent(msg) else otherwise
 
 
+def press():
+    """The refusal of the owner's own answer by voice, with its code."""
+    return forms.Why(HAND, CODE)
+
+
+def press_only(data, right):
+    """The owner's own answer that gives a right: by voice - Rejected, and the card stays open for the press."""
+    if by_hand(data, right):
+        from core.tools import Rejected   # core.tools imports this module
+        raise Rejected(press())
+
+
 def standing(data, pick):
     """The owner's answer on a card of the core (core/buscards.py; pick - the button it stands for): another hub made a
-    contact and a session let write to it unasked from now on are a press; by voice - Rejected, and the card stays open."""
-    if pick in ("accept", "link", "always") and by_hand(data, "standing"):
-        from core.tools import Rejected   # core.tools imports this module
-        raise Rejected(forms.Why(HAND, CODE))
+    contact and a session let write to it unasked from now on are a press."""
+    if pick in ("accept", "link", "always"):
+        press_only(data, "standing")
 
 
 def risk(info):
@@ -162,7 +182,9 @@ def tail(data):
 
 def note(data):
     """The service notes a message starts with: what the session is to know of words said by voice."""
-    return [RULE] if sent(data) else [HEARD] if voiced(data) else []
+    if not voiced(data):
+        return [RULE] if sent(data) else []
+    return [HEARD, *([f"{RETOLD.format(retold=data['retold'])} {WORDING}"] if data.get("retold") else [])]
 
 
 def copied(data):
@@ -219,6 +241,8 @@ def admitted(st, data, now):
     if data["spoken"] == SENT and st.get(WORD):
         data = {**data, "spoken": VOICE}
     if data["spoken"] not in (SENT, DRAFT, *([VOICE] if st.get(WORD) else [])) or not from_owner(data):
+        raise Rejected(BAD)
+    if not isinstance(data.get("retold", ""), str):
         raise Rejected(BAD)
     if data["spoken"] == DRAFT:
         return {k: v for k, v in data.items() if k != "card"}   # his words, an answer to no card

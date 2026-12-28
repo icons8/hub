@@ -8261,6 +8261,7 @@
  "web.srv.seq_number": "seq is an event number",
  "web.srv.session_idle": "The session is not doing anything right now",
  "web.srv.spoken_bad": "spoken has a value this hub does not know, or a message with it has no client_id",
+ "web.srv.spoken_lost": "The hub no longer remembers what was said, check the words",
  "web.srv.spoken_old": "The hub needs a restart before it can send by voice: press Send",
  "web.srv.stop_executors_only": "Only an executor can be stopped at once; put another session to sleep from “More”",
  "web.srv.stop_not_running": "The executor is not running: there is nothing to stop",

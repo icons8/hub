@@ -2289,7 +2289,8 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
 - An answer to a card by voice (API 1.54, `message.voice` in `features`): `POST /api/answer`, `/api/permission` and
   `/api/tools` take `spoken: "voice"`. It is the owner's answer to the card it names. Only a right is given by a press, and
   such an answer is a 409 with the code `spoken_route`, the card stays open: someone else's plugin or module and its new
-  permissions, a risky tool, a deputy, a permission that stays (another hub accepted, "from now on without asking").
+  permissions, a risky tool, a deputy, a permission that stays (another hub accepted, "from now on without asking"), a
+  secret to another hub (`POST /api/secrets/send` with `pick: "give"`, `/api/secrets/give`).
 - `news: true` on a feed row `out` (API 1.32) is a result that the core counts as new for the owner (the same one as `out_head`
   and `unread`: an answer to the owner, not an answer to the hub or a result sent to another session). The page counts
   "New N" from such rows and places the "Last read" line; a plugin that draws its own "new" mark should take them too, not

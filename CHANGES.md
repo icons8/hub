@@ -21,12 +21,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   The same with tasks, settings, a restart, a cancel, ordinary tools and the answers to cards. A model is known by its sound
   in your language too, and nobody asks for a level you did not name: the usual one stays. The line over such words says just
   "by voice". For production, money, deleting and letters to people say what exactly: on a bare "yes, go" the session asks
-  back in one line. Four things still need your press on a card: to connect somebody else's plugin or
-  module or give it new permissions, a risky tool, a deputy, a permission that stays. Works after `hub restart`
+  back in one line. Five things still need your press: to connect somebody else's plugin or module or give it new
+  permissions, a risky tool, a deputy, a permission that stays, a secret to another hub. When voice control puts your words in
+  a wording of its own, the session gets both, and only what you said yourself counts as your yes. Works after `hub restart`
 
 ### For sessions
 - `[hub:mN from user, by voice]` is the owner's word like a typed message: `--for mN` takes it, with `--card qN` too. A plugin
-  or a module, a risky tool, a deputy and a permission that stays are given by a press: put up a card
+  or a module, a risky tool, a deputy, a permission that stays and a secret to another hub are given by a press: put up a card
+- A note "in the wording of the page's voice model" under such a message is a hint of what is wanted, not the owner's word: `--for`
+  reads only the message itself
 - `--model M --effort E --for mN`: the message has to name the model only. A level the owner did not name is not set, the usual
   one stays, and the command says so
 

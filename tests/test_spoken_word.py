@@ -191,7 +191,7 @@ class Rights(Voice):
     def test_the_list_emptied_lifts_them_all(self):
         _, msg = self.send("hub", "connect the paint tool to notes")
         with mock.patch.object(spoken, "RIGHTS", ()):
-            for right in ("plugin", "tool", "deputy", "standing"):
+            for right in ("plugin", "tool", "deputy", "standing", "secret"):
                 self.assertEqual(self.word(msg["id"], right=right)["message"], msg["id"])
             spoken.standing({"spoken": "voice"}, "always")
 

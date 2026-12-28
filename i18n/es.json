@@ -8544,6 +8544,7 @@
  "web.srv.setup_idle": "el inicio de sesión ya terminó — vuelve a empezarlo",
  "web.srv.spec_closed": "La especificación de {id} ya está aceptada o descartada",
  "web.srv.spoken_bad": "spoken tiene un valor que este hub no conoce, o un mensaje con él no tiene client_id",
+ "web.srv.spoken_lost": "El hub ya no recuerda lo que se dijo; revise las palabras",
  "web.srv.spoken_old": "Para enviar por voz hay que reiniciar el hub. Por ahora, pulse «Enviar»",
  "web.srv.stop_executors_only": "Solo se puede detener al instante un ejecutor; para dormir otra sesión, usa «Más»",
  "web.srv.stop_not_running": "El ejecutor no está en marcha: no hay nada que detener",

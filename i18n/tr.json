@@ -8477,6 +8477,7 @@
  "web.srv.setup_idle": "giriş zaten sona erdi — yeniden başlatın",
  "web.srv.spec_closed": "{id} şartnamesi zaten onaylandı ya da kaldırıldı",
  "web.srv.spoken_bad": "spoken bu hub'ın tanımadığı bir değer içeriyor ya da bu değeri taşıyan mesajda client_id yok",
+ "web.srv.spoken_lost": "Hub söylenenleri artık hatırlamıyor, sözcükleri kontrol edin",
  "web.srv.spoken_old": "Sesle göndermek için hub'ın yeniden başlatılması gerekiyor. Şimdilik «Gönder»e basın",
  "web.srv.stop_executors_only": "Hemen durdurulabilen yalnızca yürütücüdür; diğer oturumları “Daha fazla” menüsünden uyutun",
  "web.srv.stop_not_running": "Yürütücü çalışmıyor: durdurulacak bir şey yok",

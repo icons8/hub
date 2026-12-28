@@ -8349,6 +8349,7 @@
  "web.srv.setup_idle": "登录已结束 — 请重新开始",
  "web.srv.spec_closed": "{id} 的规格已被接受或撤下",
  "web.srv.spoken_bad": "spoken 的值本 Hub 无法识别，或带该值的消息缺少 client_id",
+ "web.srv.spoken_lost": "Hub 已不记得刚才说的内容，请核对文字",
  "web.srv.spoken_old": "需要重启 Hub 才能语音发送，请先点击“发送”",
  "web.srv.stop_executors_only": "只有执行者可以立即停止；其他会话请在“更多”中设为休眠",
  "web.srv.stop_not_running": "执行者未在运行，无需停止",
