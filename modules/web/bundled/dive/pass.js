@@ -6,7 +6,7 @@
 import { S } from "/static/js/state.js";
 import { newClientId, receiptOf, sendMessage } from "/static/js/api.js";
 import { boxes } from "/static/js/boxes.js";
-import { keepSaid } from "/static/js/drafts.js";
+import { keep as keepDraft } from "/static/js/drafts.js";
 import { glue } from "./join.js";
 import { plain } from "./phrases.js";
 import { NAME } from "./words.js";
@@ -143,7 +143,8 @@ export function createPass(dive) {
   // into the free field of a session that is there, drawn or not: its draft outlives a reload of the page
   function put(name, text) {
     if (!(S.snap?.sessions || []).some((s) => s.name === name && s.state !== "removed") || !dive.fieldFree(name)) return false;
-    keepSaid(name, text);
+    keepDraft(name);
+    S.drafts[name] = S.dictated[name] = text;
     boxes.get(name)?.refresh();
     return true;
   }

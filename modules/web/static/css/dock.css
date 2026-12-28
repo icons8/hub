@@ -410,6 +410,7 @@ main.dragging .drop { display: grid; animation: fade-in var(--dur-hover) var(--e
 .banner.on { display: block; animation: fade-in var(--dur-fast) var(--ease-out); }
 .banner[role=button] { cursor: pointer; }
 .banner[role=button]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (max-width: 760px) { main > .banner.on[role=button] { display: flex; align-items: center; box-sizing: border-box; min-height: 44px; padding-inline: var(--space-4); } }   /* the whole line is a button: a finger's height */
 /* the page's last picture before it reloads in the phone app (js/quietreload.js): nothing under it can be scrolled */
 .reload-cover { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; background: var(--background); color: var(--muted-foreground); }
 html.reloading body > :not(.reload-cover) { visibility: hidden; }

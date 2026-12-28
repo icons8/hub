@@ -111,6 +111,10 @@ class Words(D.Dive):
         got = self.page(*self.at(), js(put), js("phrase('press paint blue')"), {"until": "window.blue === 1", "ms": 4000},
                         js(hand % ("WheelEvent", "wheel")), js("write()"), {"until": "answers?.length === 1", "ms": 1500}, {"mclick": "#main .feed"}, js("write()"), {"until": "answers.length === 2", "ms": 3000}, {"eval": "[...answers, D.on]"})
         self.assertEqual(got[-1]["eval"], [True, False, True])   # a scroll starts nothing: the guard stands
+        # the voice has gone off by itself: the guard stands its time, and the person's click lifts it all the same
+        got = self.page(*self.at(), js(put), js("phrase('press paint blue')"), {"until": "window.blue === 1", "ms": 4000}, js("D.turn(false, 'failed')"), js("write()"), {"until": "answers?.length === 1", "ms": 1500},
+                        {"mclick": "#main .feed"}, js("write()"), {"until": "answers.length === 2", "ms": 1500}, {"eval": "[...answers, D.on]"})
+        self.assertEqual(got[-1]["eval"], [True, False, False])
 
 
 for name in [k for k in dir(D.Dive) if k.startswith("test_")]:
