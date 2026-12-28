@@ -22,6 +22,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   sound. Nothing of its own to choose or set up. With no dictation set up the plate says so and opens that section. A phrase
   that could not be made out is told on the plate ("I didn't make that out, say it again"), and what waited to be sent stays
   until you say it again or press. Works after `hub restart web`; reload the page
+- Voice control listens to one stream now, not to phrases cut out of the sound: while the microphone is on its sound goes to
+  your hub all the time, and what you say is made out together with what you said just before it, by the recognition your
+  dictation has. Short phrases ("the file", "logs", "yes") come out in your language: heard alone they came back in another
+  one or empty. A sentence you pause in the middle of is one thought, and the text is there about a second and a half after
+  your last sound. A voice no words came of does not let a waiting answer or send go by itself. Works after
+  `hub restart web`; reload the page
 - Voice control keeps talking with you. A short phrase that names nobody ("and now?", "do you hear me?", "why?") gets an answer
   instead of silence. What you say to the voice itself ("why did you skip that?") is answered by it, and is
   no longer sent on to the session on the screen; "tell it that ..." still goes there. A sentence you paused in the middle of
