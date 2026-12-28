@@ -15,7 +15,8 @@ from core import redact
 NAME = "voice-trace.jsonl"
 KEEP = 7 * 24 * 3600
 SAID, ANSWERED, NAMED = 2000, 4000, 200
-NOTES = {"heard", "missed", "plate", "sent", "not sent", "answered", "not answered"}   # what the page tells of the talk
+NOTES = {"heard", "missed", "plate", "sent", "not sent", "answered", "not answered",   # what the page tells of the talk
+         "words"}   # ... and the stream of its sound: what a thought is so far, each time it is made out (modules/voice/stream.py)
 
 
 def wanted(cfg):

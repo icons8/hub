@@ -5,6 +5,14 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-29
+- Voice control listens to one stream now, not to phrases cut out of the sound: while the microphone is on its sound goes to
+  your hub all the time, and what you say is made out together with what you said just before it, by the recognition your
+  dictation has. Short phrases ("the file", "logs", "yes") come out in your language: heard alone they came back in another
+  one or empty. A sentence you pause in the middle of is one thought, and the text is there about a second and a half after
+  your last sound. A voice no words came of does not let a waiting answer or send go by itself. Works after
+  `hub restart web`; reload the page
+
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
   waits for you, how another session is getting on or why a release stands: it answers itself, from the recent messages of all
