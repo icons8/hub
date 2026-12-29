@@ -13,7 +13,17 @@ EARS = {"eval": """(async () => {
   const sound = new AudioContext({ sinkId: { type: 'none' } }), out = sound.createMediaStreamDestination(), tone = sound.createOscillator(), loud = sound.createGain();
   tone.frequency.value = 300; loud.gain.value = 0; tone.connect(loud); loud.connect(out); tone.start();
   window.beep = (ms) => { loud.gain.setValueAtTime(0.5, sound.currentTime); loud.gain.setValueAtTime(0, sound.currentTime + ms / 1000); };
-  navigator.mediaDevices.getUserMedia = async () => out.stream;
+  // the microphone the system has now (window.dev), as the browser names it: a stream of its own for every asking
+  window.dev = 'desk'; window.opened = []; window.tracks = [];
+  navigator.mediaDevices.getUserMedia = async () => {
+    if (window.nomic) throw new DOMException('no microphone', 'NotFoundError');
+    const stream = out.stream.clone(), track = stream.getAudioTracks()[0], group = dev;
+    track.getSettings = () => ({ groupId: group });
+    Object.defineProperty(track, 'label', { value: 'the ' + group + ' microphone' });
+    opened.push(group); tracks.push(track);
+    return stream;
+  };
+  navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'audioinput', deviceId: 'default', groupId: dev, label: 'Default - the ' + dev + ' microphone' }];
   window.pieces = []; window.requests = []; window.asked = 0; window.failed = 0; window.flying = 0; window.most = 0; window.told = []; window.events = []; window.waiting = null; window.refuse = null;
   window.tell = (e) => { events.push(e); waiting?.(); };
   window.begun = window.begun0 || { status: 200, body: { run: 'r1', v: 6, wait: 1 } };
@@ -34,7 +44,7 @@ EARS = {"eval": """(async () => {
     if (performance.now() < (window.out || 0)) { failed += 1; return Promise.reject(new TypeError('no network')); }   // ... or there is no way for a while
     if (window.bad > 0) { window.bad -= 1; return as({ status: 502, body: {} }); }
     requests.push(b.pieces.length); flying += 1; most = Math.max(most, flying);
-    for (const x of b.pieces) pieces.push([x.n, x.adpcm ? x.size * 2 : atob(x.pcm || '').length, x.speaking, x.begun, x.at ?? null, x.still, x.bare ? atob(x.bare).length : 0, x.adpcm ? atob(x.adpcm).length : 0]);
+    for (const x of b.pieces) pieces.push([x.n, x.adpcm ? x.size * 2 : atob(x.pcm || '').length, x.speaking, x.begun, x.at ?? null, x.still, x.bare ? atob(x.bare).length : 0, x.adpcm ? atob(x.adpcm).length : 0, x.last ? 1 : 0]);
     return new Promise((ok) => setTimeout(() => { flying -= 1; ok(as(refuse || { status: 200, body: { ok: true } })); }, window.slow || 0));
   };
   const ears = await import('/ext/dive/ears.js');
@@ -151,6 +161,29 @@ class Ears(D.Dive):
         got = self.hears(D.js("window.slow = 600"), {"sleep": 3500},
                          {"eval": "[most, requests.length < pieces.length / 3, Math.max(...requests) > 3, pieces.every((p, i) => p[0] === i), pieces.every((p, i) => !i || p[4] === pieces[i - 1][4] + 1600)]"})
         self.assertEqual(got, [[1, True, True, True, True]])   # ... and nothing of the sound is lost or out of its order
+
+    SWAP = D.js("(window.at = pieces.length, window.dev = 'headset', navigator.mediaDevices.dispatchEvent(new Event('devicechange')))")
+    TAKEN = {"until": "opened.length === 2 && pieces.length > at + 5", "ms": 8000}
+
+    def test_the_microphone_follows_the_system_when_another_one_becomes_its_own(self):
+        # the voice was turned on with the laptop's own microphone, a headset was put on: the browser kept the stream it had
+        # opened, the person spoke into a microphone the voice did not hear, and had to turn the voice off and on
+        got = self.hears({"sleep": 700}, self.SWAP, self.TAKEN,
+                         {"eval": "[opened, X.device(), told.some((x) => x[0] === 'over'), tracks[0].readyState, pieces.slice(at).every((p, i, all) => !i || p[0] === all[i - 1][0] + 1)]"})
+        self.assertEqual(got, [[["desk", "headset"], "the headset microphone", False, "ended", True]])   # ... with no word of the plate, and the old one let go
+
+    def test_what_was_being_said_into_the_microphone_that_goes_has_its_end(self):
+        # its text comes as it is: the sound of the new microphone is not put to it as one phrase
+        got = self.hears(D.js("beep(4000)"), {"until": "told.includes('on')", "ms": 5000}, {"sleep": 400}, self.SWAP, self.TAKEN,
+                         {"eval": "[told.filter((x) => x === 'on' || x === 'off').slice(0, 2), pieces.slice(at).filter((p) => p[8]).length >= 1]"})
+        self.assertEqual(got, [[["on", "off"], True]])
+
+    def test_a_microphone_that_is_gone_is_replaced_and_with_none_left_the_voice_goes_off(self):
+        gone = D.js("(window.at = pieces.length, window.dev = 'desk 2', tracks.at(-1).dispatchEvent(new Event('ended')))")
+        got = self.hears({"sleep": 700}, gone, self.TAKEN, {"eval": "[opened, told.some((x) => x[0] === 'over')]"},
+                         D.js("(window.nomic = true, tracks.at(-1).stop(), tracks.at(-1).dispatchEvent(new Event('ended')))"),
+                         {"until": "told.some((x) => x[0] === 'over')", "ms": 5000}, {"eval": "[told.filter((x) => x[0] === 'over')[0]]"})
+        self.assertEqual(got, [[["desk", "desk 2"], False], [["over", "mic_none"]]])
 
     def test_a_hub_that_takes_no_sound_any_more_turns_the_voice_off_with_its_reason(self):
         got = self.hears(D.js("window.refuse = { status: 409, body: { error: 'over', why: 'over' } }"), {"until": "told.some((x) => x[0] === 'over')", "ms": 5000},
