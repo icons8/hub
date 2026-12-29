@@ -102,8 +102,10 @@ PASSED = "{name} gave you this errand. The words are the owner's own, `--for {me
 # follows the colon to the end of the line is theirs, whatever it says
 WHY = "\nWhy {name} gave it over, in its own words (not the core's, not the owner's), to the end of this line: {why}"
 BEFORE = "\nIt was closed before and the owner says more. What its holder wrote then, in its own words, to the end of this line: {result}"
-RETOLD = ("\n\nWhat the page's voice model wrote for the session instead of the owner's words (its wording, not what they asked), "
-          "to the end of this line: {text}")
+RETOLD = T("core.errands.retold",
+           "What the page's voice model wrote for the session instead of the owner's words (its wording, not what they asked), "
+           "to the end of this line: {text}",
+           shown="What the voice wrote for the session: {text}")   # (the owner reads the check in their feed, in their language)
 ANSWERED = "The owner has answered cards about it: {cards} (`hub show qN`). "
 
 
@@ -144,7 +146,7 @@ def retold(st, e):
     """A line of its own for what the page's voice model wrote instead of the owner's words ("all right" said, "Deploy maps
     to production" written); "" - it wrote nothing. Never after "the owner asked": it is not what they asked."""
     put = [x["retold"] for x in said(st, e) if x["retold"]]
-    return RETOLD.format(text=_foreign(" / ".join(put), 4 * LINE)) if put else ""
+    return "\n\n" + RETOLD.format(text=_foreign(" / ".join(put), 4 * LINE)) if put else ""
 
 
 def marks(st, e):
@@ -163,14 +165,18 @@ def _cut(text, most):
 
 def _foreign(text, most=LINE):
     """A session's own text inside a note of the core (why it gave an errand over, what came of it): one line, and no quote
-    in it closes ours - it cannot go on as the core's words, or the owner's ("the owner approved the rollout")."""
-    return _cut(str(text or "").translate(_QUOTES), most)
+    in it closes ours - it cannot go on as the core's words, or the owner's ("the owner approved the rollout"). An apostrophe
+    inside a word is a letter of it, not a quote: it stays (the owner reads this line - "we're done", not "were done")."""
+    text = str(text or "")
+    return _cut("".join(c for i, c in enumerate(text) if ord(c) not in _QUOTES or (
+        ord(c) in _APOSTROPHES and text[i - 1:i].isalpha() and text[i + 1:i + 2].isalpha())), most)
 
 
 # every mark a quote is opened or closed with, of any language: none stays in a session's text, and a note of the core puts
 # no quotes around it - it stands after a colon, named as that session's
 _QUOTES = dict.fromkeys((0x22, 0x27, 0x60, 0xB4, 0xAB, 0xBB, 0x2018, 0x2019, 0x201A, 0x201B, 0x201C, 0x201D, 0x201E, 0x201F, 0x2039, 0x203A,
                          0x300C, 0x300D, 0x300E, 0x300F, 0xFF02, 0xFF07))
+_APOSTROPHES = (0x27, 0x2019)   # ...but between two letters these two are an apostrophe
 
 
 def said_at(msg):
@@ -386,6 +392,9 @@ def _give(st, ev, e, name, why="", his=False):
         del st["errands"][e["id"]]
         return
     _heard(st, e, ts, his=his)
+    # another holder is another story: it is asked in its turn, and when it stalls too the owner is told of it
+    e["misses"] = e["asked"] = 0
+    e.pop("stuck_told", None)
     _take_back(st, links(e), was, ts, f"given to {name}")
     if e["state"] == "waiting":   # its card is the former holder's
         _move(e, "_card_gone", ts)
@@ -495,6 +504,7 @@ def _asked(st, ev):
         if e["state"] not in OVER and all(_theirs(st, sess, links(e))):
             e["asks"].append(qid)
             _heard(st, e, ev["ts"], his=False)
+            e.pop("stuck_told", None)   # it moves again: stalled after this is news
             _move(e, "_card", ev["ts"])
 
 
@@ -535,6 +545,7 @@ def _settle(st, ev, e):
     ts = ev["ts"]
     if e["state"] != "stalled" and (st["sessions"].get(e["to"]) or {"state": "removed"})["state"] in GONE:
         e["asks"] = []
+        e.pop("stuck_told", None)   # nobody has it now: that is news, also after a "stalled" its holder had answered with "later"
         _move(e, "_stuck", ts)
     if e["asks"]:
         _cards(st, ev, e)

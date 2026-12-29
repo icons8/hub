@@ -2911,6 +2911,8 @@
  "core.errands.not_yours": "交办事项 {id} 在 {name} 手上：只有 {name} 能关闭它",
  "core.errands.over": "交办事项 {id} 已关闭",
  "core.errands.owner_only": "此操作由所有者在页面上完成",
+ "core.errands.retold": "页面语音模型代替所有者的原话写给会话的内容（是它的措辞，而非所有者的原意），直到本行末尾：{text}",
+ "core.errands.retold.shown": "语音写给会话的内容：{text}",
  "core.errands.told": "已经告知所有者",
  "core.errands.when": "何时再问：1 分钟到 7 天",
  "core.executors.cap_hub": "所有会话共有 {cap} 个执行者在工作（Hub 上限）— 等待有执行者交付并休眠",

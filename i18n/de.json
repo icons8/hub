@@ -2938,6 +2938,8 @@
  "core.errands.not_yours": "Auftrag {id} liegt bei {name}: Nur {name} schließt ihn",
  "core.errands.over": "Auftrag {id} ist bereits geschlossen",
  "core.errands.owner_only": "Das erledigt der Inhaber auf der Seite",
+ "core.errands.retold": "Was das Sprachmodell der Seite anstelle der Worte des Inhabers für die Sitzung geschrieben hat (seine Formulierung, nicht die Bitte selbst), bis zum Ende dieser Zeile: {text}",
+ "core.errands.retold.shown": "Was die Sprachsteuerung der Sitzung geschrieben hat: {text}",
  "core.errands.told": "Der Inhaber wurde bereits informiert",
  "core.errands.when": "Wann erneut fragen: 1 Minute bis 7 Tage",
  "core.executors.cap_hub": "Insgesamt {cap} arbeitende Executors von Sitzungen (Obergrenze des Hubs) — wartet, bis einer abgibt und einschläft",

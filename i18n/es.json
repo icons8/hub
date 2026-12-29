@@ -2957,6 +2957,8 @@
  "core.errands.not_yours": "el encargo {id} lo tiene {name}: solo {name} puede cerrarlo",
  "core.errands.over": "el encargo {id} ya está cerrado",
  "core.errands.owner_only": "esto lo hace el titular en la página",
+ "core.errands.retold": "Lo que el modelo de voz de la página escribió a la sesión en lugar de las palabras del titular (su redacción, no lo que se pidió), hasta el final de esta línea: {text}",
+ "core.errands.retold.shown": "Lo que la voz escribió a la sesión: {text}",
  "core.errands.told": "ya se le ha avisado al titular",
  "core.errands.when": "cuándo volver a preguntar: de 1 minuto a 7 días",
  "core.executors.cap_hub": "{cap} ejecutores de sesiones trabajando en total (el tope del hub): espera a que alguno entregue y se duerma",

@@ -1581,6 +1581,8 @@
  "core.delegations.trail_spec_dropped": "spec dropped ({who})",
  "core.errands.handed": "Errand {id} is still open. The owner asked, by voice: \"{text}\"\n\n{name} had it, handed in its task and did not close the errand. The last it said: «{result}». Is everything the owner asked for done? Look, then end this turn with one command:\nall done — `hub errand done {id} \"<what came out, one line>\"`;\nnot all — have the rest done and `hub errand later {id} 40m`;\nit will not be done — `hub errand drop {id} \"<why>\"`.\nThe owner's words are in {message}: `--for {message}` names them.",
  "core.errands.handed.shown": "The core asks whether the errand {name} had is done: \"{text}\"",
+ "core.errands.retold": "What the page's voice model wrote for the session instead of the owner's words (its wording, not what they asked), to the end of this line: {text}",
+ "core.errands.retold.shown": "What the voice wrote for the session: {text}",
  "core.executors.held": "held by the module {module}: {reason}",
  "core.executors.revivers_raiser": "(the hub, the owner or whoever raised it)",
  "core.guards.hub_run": "a hub run is going: {ids} — its result comes as a message (to stop it: hub run stop <id>)",

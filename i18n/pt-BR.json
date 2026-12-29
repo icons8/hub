@@ -2939,6 +2939,8 @@
  "core.errands.not_yours": "o pedido {id} está com {name}: só {name} pode fechá-lo",
  "core.errands.over": "o pedido {id} já está fechado",
  "core.errands.owner_only": "isso é feito pelo titular na página",
+ "core.errands.retold": "O que o modelo de voz da página escreveu para a sessão no lugar das palavras do titular (a redação dele, não o que foi pedido), até o fim desta linha: {text}",
+ "core.errands.retold.shown": "O que a voz escreveu para a sessão: {text}",
  "core.errands.told": "o titular já foi avisado",
  "core.errands.when": "quando perguntar de novo: de 1 minuto a 7 dias",
  "core.executors.cap_hub": "{cap} executores de sessões trabalhando no total (o teto do hub) — aguarda até alguém entregar e adormecer",

@@ -2938,6 +2938,8 @@
  "core.errands.not_yours": "{id} talimatı {name} oturumunda: yalnızca {name} kapatabilir",
  "core.errands.over": "{id} talimatı zaten kapalı",
  "core.errands.owner_only": "bunu sahip sayfada yapar",
+ "core.errands.retold": "Sayfanın ses modelinin, sahibin sözleri yerine oturuma yazdığı metin (istenen değil, modelin kendi ifadesi), bu satırın sonuna kadar: {text}",
+ "core.errands.retold.shown": "Sesin oturuma yazdığı: {text}",
  "core.errands.told": "sahibe bu zaten söylendi",
  "core.errands.when": "ne zaman yeniden sorulsun: 1 dakika ile 7 gün arası",
  "core.executors.cap_hub": "toplamda {cap} çalışan oturum yürütücüsü (hub'ın sınırı) — biri teslim edip uykuya geçene kadar bekler",

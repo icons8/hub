@@ -2946,6 +2946,8 @@
  "core.errands.not_yours": "la mission {id} est chez {name} : seul {name} peut la clore",
  "core.errands.over": "la mission {id} est déjà close",
  "core.errands.owner_only": "le propriétaire le fait sur la page",
+ "core.errands.retold": "Ce que le modèle vocal de la page a écrit à la session à la place des mots du propriétaire (sa formulation, pas la demande d'origine), jusqu'à la fin de cette ligne : {text}",
+ "core.errands.retold.shown": "Ce que la voix a écrit à la session : {text}",
  "core.errands.told": "le propriétaire en a déjà été informé",
  "core.errands.when": "quand redemander : de 1 minute à 7 jours",
  "core.executors.cap_hub": "{cap} exécutants de sessions actifs au total (plafond du hub) — attente qu'un exécutant rende sa tâche et passe en veille",

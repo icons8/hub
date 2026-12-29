@@ -2911,6 +2911,8 @@
  "core.errands.not_yours": "依頼 {id} は {name} の担当: 閉じられるのは {name} だけ",
  "core.errands.over": "依頼 {id} はすでに閉じている",
  "core.errands.owner_only": "これはオーナーがページで行う",
+ "core.errands.retold": "ページの音声モデルがオーナーの言葉の代わりにセッションへ書いた内容（依頼内容そのものではなく、モデルの言い回し）。この行の末尾まで：{text}",
+ "core.errands.retold.shown": "音声がセッションに書いた内容：{text}",
  "core.errands.told": "オーナーにはすでに伝えてある",
  "core.errands.when": "再確認のタイミング: 1分〜7日",
  "core.executors.cap_hub": "セッションの実行役が合計 {cap} 件稼働中（ハブの上限）— 誰かが提出してスリープするまで待機します",
