@@ -24,6 +24,7 @@ import { WAIT, createHold, waiting } from "./hold.js";
 import { tabSends } from "./waitview.js";
 import { GUARD, release as unguard } from "./guard.js";
 import { parse, told } from "./decide.js";
+import { own as pressed } from "./deeds.js";
 import { doing, hubName, opening, reader, session } from "./intents.js";
 import { again, createPhrases, holds, madeOf, plain } from "./phrases.js";
 import { attachPoints } from "./points.js";
@@ -657,7 +658,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
 
   // --- the person's own hand on the page: the hub lets go at once, and their press goes on as usual
   function hand(e) {
-    if (!e.isTrusted || cloud.owns(e.target)) return;   // (a key the voice itself has pressed is no hand)
+    if (pressed.has(e) || cloud.owns(e.target)) return;   // (a key the voice itself has pressed is no hand)
     if (e.type === "keydown") { if (MODIFIERS.has(e.key) || e.key === "Escape") return; unguard(); }
     for (const p of attached) p.hand?.(e.type);
     if (runner.busy()) stop();
@@ -671,7 +672,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // Tab lets go what waits on the plate, where it is not the key of the field the person is in (waitview.js)
   function keys(e) {
     const h = hold.head(), tab = !!h && tabSends(e, h.text);
-    if (e.isComposing || (e.key === "Escape" ? !e.isTrusted : !tab)) return;   // (an Esc the voice itself has pressed closes a menu, no more)
+    if (e.isComposing || (e.key === "Escape" ? pressed.has(e) : !tab)) return;   // (an Esc the voice itself has pressed closes a menu, no more)
     if (!tab && !busy() && !talking) { if (cloud.dismiss()) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
     e.preventDefault(); e.stopImmediatePropagation();
     if (!tab) halt(); else if (!e.repeat) hold.send(true);

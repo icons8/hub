@@ -8,6 +8,9 @@ import { layoutNow, putLayout } from "/static/js/groups.js";
 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const fire = (node, ...kinds) => { for (const k of kinds) node.dispatchEvent(new Event(k, { bubbles: true })); };
+// a key the voice itself presses: no hand of the person (main.js), which would stop what is being done
+export const own = new WeakSet();
+function key(at, name) { const e = new KeyboardEvent("keydown", { key: name, code: name, bubbles: true, cancelable: true }); own.add(e); return at.dispatchEvent(e); }
 // the page answers a deed at once or a moment later: a refused write is known by then
 const LONG = 2000;   // ms the hub's answer to a write is waited for
 async function settled() {
@@ -153,7 +156,7 @@ export function enter(say) {
   if (!wrote?.isConnected) return null;
   const n = wrote;
   return step("press", { id: "", title: "Enter", node: n }, undefined, () => ({ undo: () => "cannot",
-    async run() { guardedly(() => { if (n.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }))) n.form?.requestSubmit(); }, say); } }));
+    async run() { guardedly(() => { if (key(n, "Enter")) n.form?.requestSubmit(); }, say); } }));
 }
 
 // the menu a right press brings up: of a session's row, of a group's head
@@ -166,7 +169,7 @@ export function menuOf(node, title, plain = false) {   // plain - the name is no
       node.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.x + Math.min(r.width / 2, 120), clientY: r.y + r.height / 2 }));
       await nap(60);
     },
-    undo() { if (!open()) return "kept"; dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })); return open() ? "cannot" : "undone"; } };
+    undo() { if (!open()) return "kept"; key(window, "Escape"); return open() ? "cannot" : "undone"; } };
 }
 
 // what lies over the page or beside the session, by its own way out: a window, a picture, a menu, the side panel; null - nothing
@@ -179,7 +182,7 @@ export function shut(panel = true) {
   for (const way of panel ? WAYS : WAYS.slice(0, -1)) {
     const n = [...document.querySelectorAll(way)].find((x) => seen(x) && cross(x));
     if (n) return { id: "close", undo: () => "cannot", target: () => n, check: () => !seen(n) || !n.isConnected,
-      async run() { if (n.matches(".gpop")) dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })); else n.click(); await nap(200); } };
+      async run() { if (n.matches(".gpop")) key(window, "Escape"); else n.click(); await nap(200); } };
   }
   return null;
 }
