@@ -65,6 +65,9 @@ def square_png(side):
             + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
+ANSWER_WAIT = 60   # s for one answer: one that runs git takes ~1 s, over 5 s on a loaded Windows
+
+
 class WebTest(unittest.TestCase):
     def setUp(self):
         self.state = tempfile.mkdtemp(prefix="hubweb-")
@@ -86,7 +89,7 @@ class WebTest(unittest.TestCase):
         shutil.rmtree(self.state, ignore_errors=True)
 
     def req(self, method, path, body=None, headers=None, host=None):
-        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=ANSWER_WAIT)
         h = {"Host": host or f"127.0.0.1:{self.port}", "X-Hub": "1", "Content-Type": "application/json", **(headers or {})}
         c.request(method, path, json.dumps(body) if body is not None else None, h)
         r = c.getresponse()

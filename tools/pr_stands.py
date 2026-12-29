@@ -52,12 +52,17 @@ SAFE_USER = re.compile(r"[\w][\w.-]{0,63}")
 SAFE_TEST = re.compile(r"tests(\.\w+)*")
 RAN = re.compile(r"^Ran (\d+) tests?", re.M)
 FAILED = re.compile(r"^(?:FAIL|ERROR): \S+ \(([\w.]+)\)", re.M)   # as in tools/test.py: the full name in parentheses
+# a test tools/test.py stopped past its time limit: it prints no FAIL/ERROR for it, only this line
+HUNG = re.compile(r"^HUNG: (.+?)\r?$", re.M)
 # what fltmc prints to a token without the right (E_ACCESSDENIED; the words around it follow the language of Windows, the
 # code does not; its exit code is 1, as for any other failure): only this is "standard" — any other failure of the probe
 # says nothing about the token (fail closed). An elevated token lists the filters, exit code 0 (winstand, 03.11)
 DENIED = "0x80070005"
 LOGON_WAIT = 300   # after waking, the user's session (autologon) is up within a minute or two
 LOGON_POLL = 10
+STEADY = 5         # answers in a row before the machine counts as up: one that goes down after another run still answers once
+STEADY_POLL = 5
+WAKE_AGAIN = 120   # a machine still going down takes the wake for "already up": it is woken again
 START_WAIT = 600  # the task starts within seconds; no start in 10 min — no user logged on, or runas refused
 
 
@@ -128,11 +133,21 @@ def bundle(repo, sha, path):
     return ref
 
 
+def hung(out):
+    """{test: its HUNG line} of the tests tools/test.py stopped past the limit. The test is the first full name in the line (the
+    stopped test, the one it stopped after, or the first of a chunk whose set-up hung), else the line's own words."""
+    found = {}
+    for line in HUNG.findall(out):
+        m = re.search(r"\btests\.\w[\w.]*", line)
+        found.setdefault(m.group(0) if m else line.split(" — ")[0], f"HUNG: {line}"[:300])
+    return found
+
+
 def parse(out):
     """tools/test.py output → {ran, failed: [names], reasons: {name: the last line of its traceback}, verdict: OK | FAILED | None}."""
     ran = [int(m.group(1)) for m in RAN.finditer(out)]
-    failed = list(dict.fromkeys(n if n.startswith("tests.") else "tests." + n for n in FAILED.findall(out)))
-    reasons = {}
+    stopped, reasons = hung(out), {}
+    failed = list(dict.fromkeys([*(n if n.startswith("tests.") else "tests." + n for n in FAILED.findall(out)), *stopped]))
     lines = out.splitlines()
     for i, line in enumerate(lines):
         m = FAILED.match(line)
@@ -159,7 +174,7 @@ def parse(out):
             verdict = "FAILED"
             break
     # the runner's own total is the last "Ran N" (the chunks print theirs above it)
-    return {"ran": ran[-1] if ran else None, "failed": failed, "reasons": reasons, "verdict": verdict}
+    return {"ran": ran[-1] if ran else None, "failed": failed, "reasons": {**stopped, **reasons}, "verdict": verdict}
 
 
 def result(status, detail="", **more):
@@ -222,6 +237,44 @@ def take(path, say=print, pause=time.sleep, every=30):
         pause(every)
 
 
+def steady(remote, pause=time.sleep):
+    """Whether the machine answers STEADY times in a row. One miss starts the count anew (a hiccup of ssh is no sleeping
+    machine: taken for one, it would be put to sleep under whoever uses it), the second says it is down."""
+    row = missed = 0
+    while True:
+        if remote.alive():
+            row += 1
+        else:
+            row, missed = 0, missed + 1
+        if row == STEADY or missed == 2:
+            return row == STEADY
+        pause(STEADY_POLL)
+
+
+def wake_up(remote, wake, wait, poll, pause, clock):
+    """Wake the machine and wait until it answers steadily -> None, or what went wrong."""
+    end = again = None
+    before, woke = "", False   # what the wake before this one failed with; whether one has worked
+    while True:
+        if again is None or clock() >= again:
+            try:
+                r = subprocess.run(wake, shell=True, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
+                failed = tail(r.stderr or r.stdout) or f"code {r.returncode}" if r.returncode else ""
+            except (OSError, subprocess.SubprocessError) as e:
+                failed = str(e)
+            woke = woke or not failed
+            if failed and before and not woke:   # one failure may be the machine still going down: the next wake decides
+                return f"could not wake it: {failed}"
+            before = failed
+            again = clock() + WAKE_AGAIN
+            end = clock() + wait if end is None else end
+        if steady(remote, pause):
+            return None
+        if clock() > end:
+            return "woke it, but ssh did not answer"
+        pause(poll)
+
+
 def on_machine(remote, work, wake=None, sleep=None, lock=None, wake_wait=600, poll=10, say=print, pause=time.sleep,
                clock=time.monotonic):
     """work() on the other machine under its lock: a sleeping machine is woken with `wake` and put back to sleep with
@@ -229,22 +282,14 @@ def on_machine(remote, work, wake=None, sleep=None, lock=None, wake_wait=600, po
     held = take(lock, say=say, pause=pause) if lock else None
     woke = False
     try:
-        if not remote.alive():
+        if not steady(remote, pause):
             if not wake:
                 return result(ERROR, "the machine does not answer over ssh and there is no command to wake it")
             woke = True
             say("waking the machine…", flush=True)
-            try:
-                r = subprocess.run(wake, shell=True, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
-            except (OSError, subprocess.SubprocessError) as e:
-                return result(ERROR, f"could not wake it: {e}")
-            if r.returncode != 0:
-                return result(ERROR, "could not wake it: " + tail(r.stderr or r.stdout))
-            end = clock() + wake_wait
-            while not remote.alive():
-                if clock() > end:
-                    return result(ERROR, "woke it, but ssh did not answer")
-                pause(poll)
+            failed = wake_up(remote, wake, wake_wait, poll, pause, clock)
+            if failed:
+                return result(ERROR, failed)
         return work()
     finally:
         try:
