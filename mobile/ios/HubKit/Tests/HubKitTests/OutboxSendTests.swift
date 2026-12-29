@@ -55,6 +55,23 @@ final class OutboxSendTests: XCTestCase {
         XCTAssertEqual(sent.count, 2)
     }
 
+    /// The one written before "third" comes to the app while the pass is at "first": it goes before "third". The one written
+    /// after "third" goes by its own request.
+    func testOneWrittenEarlierThatCameDuringThePassKeepsItsPlace() {
+        func numbered(_ cid: String, _ order: Int) {
+            _ = outbox.admit(method: "POST", target: "/api/send", headers: [(Outbox.header, cid), (AppRoutes.orderHeader, "\(order)")],
+                             body: Data(#"{"session":"maps","text":"t","client_id":"\#(cid)"}"#.utf8))
+        }
+        numbered("first00001", 5_000_001)
+        numbered("third00003", 5_000_003)
+        answer = { body in
+            if String(decoding: body, as: UTF8.self).contains("first00001") { numbered("fourth0004", 5_000_004); numbered("second0002", 5_000_002) }
+            return 202
+        }
+        send.kick()
+        XCTAssertEqual(sent.map { $0.split(separator: " ")[2] }, ["first00001", "second0002", "third00003"])
+    }
+
     func testNoNetworkOrABusyHubEndsThePassAndTheNextAnswerGoesOn() {
         admit("bbbbbbbb01", "first"); clock += 1
         admit("bbbbbbbb02", "second")

@@ -52,6 +52,18 @@ class OutboxSendTest {
         assertEquals(2, sent.size)
     }
 
+    /** The one written before "third" comes to the app while the pass is at "first": it goes before "third". The one written
+     *  after "third" goes by its own request. */
+    @Test fun oneWrittenEarlierThatCameDuringThePassKeepsItsPlace() {
+        fun numbered(cid: String, order: Long) = outbox.admit("POST", "/api/send", listOf(Outbox.HEADER to cid, AppRoutes.ORDER to "$order"),
+            "{\"session\":\"maps\",\"text\":\"t\",\"client_id\":\"$cid\"}".toByteArray())
+        numbered("first00001", 5_000_001)
+        numbered("third00003", 5_000_003)
+        answer = { r -> if (r.header(Outbox.HEADER) == "first00001") { numbered("fourth0004", 5_000_004); numbered("second0002", 5_000_002) }; 202 }
+        send.kick()
+        assertEquals(listOf("first00001", "second0002", "third00003"), sent.map { it.split(" ")[2] })
+    }
+
     @Test fun noNetworkOrABusyHubEndsThePassAndTheNextAnswerGoesOn() {
         admit("bbbbbbbb01", "first"); clock++
         admit("bbbbbbbb02", "second")

@@ -1,5 +1,5 @@
 {
-  "about": "The outbox's states (spec d3626933 §2.4): one run of steps against a fresh outbox and a clock that starts at 1000 ms. admit: a request (method, target, header X-Hub-Client-Id, body) — want is the state written, null when not taken. settle: the hub's status for an entry (0 — no answer). due: the ids to send again now, in order; a waiting entry past 10 minutes turns stale wherever it is read (due, list: the page sees it with no answer of the hub); a settled one (answered, refused, paused, stale) goes a day after its outcome — a waiting one a day old turns stale and is kept a day more, for the page to read; state want null — the entry is gone. Checked by HubKit (OutboxTests.swift) and Android (OutboxTest.kt).",
+  "about": "The outbox's states (spec d3626933 §2.4): one run of steps against a fresh outbox and a clock that starts at 1000 ms. admit: a request (method, target, header X-Hub-Client-Id, order X-Hub-Order — the page's number of the send, in microseconds of its clock; none or not a number — the entry stands by its time, body) — want is the state written, null when not taken. settle: the hub's status for an entry (0 — no answer). due: the ids to send again now, in order; a waiting entry past 10 minutes turns stale wherever it is read (due, list: the page sees it with no answer of the hub); a settled one (answered, refused, paused, stale) goes a day after its outcome — a waiting one a day old turns stale and is kept a day more, for the page to read; state want null — the entry is gone. Checked by HubKit (OutboxTests.swift) and Android (OutboxTest.kt).",
   "steps": [
     {"do": "admit", "method": "POST", "target": "/api/send", "header": "aaaaaaaa01", "body": "{\"session\":\"maps\",\"text\":\"one\",\"client_id\":\"aaaaaaaa01\"}", "want": "waiting"},
     {"do": "admit", "method": "POST", "target": "/api/send", "header": "bbbbbbbb02", "body": "{\"session\":\"maps\",\"text\":\"two\",\"client_id\":\"cccccccc03\"}", "want": null},
@@ -49,6 +49,19 @@
     {"do": "state", "id": "outbox.hhhhhhhh09", "want": "stale"},
     {"do": "clock", "ms": 85800001},
     {"do": "list", "want": ["outbox.jjjjjjjj11"]},
-    {"do": "state", "id": "outbox.hhhhhhhh09", "want": null}
+    {"do": "state", "id": "outbox.hhhhhhhh09", "want": null},
+    {"do": "admit", "method": "POST", "target": "/api/send", "header": "kkkkkkkk12", "order": "173401100002", "body": "{\"session\":\"maps\",\"text\":\"eight\",\"client_id\":\"kkkkkkkk12\"}", "want": "waiting"},
+    {"do": "clock", "ms": 10},
+    {"do": "admit", "method": "POST", "target": "/api/send", "header": "llllllll13", "order": "173401100001", "body": "{\"session\":\"maps\",\"text\":\"seven\",\"client_id\":\"llllllll13\"}", "want": "waiting"},
+    {"do": "due", "want": ["outbox.llllllll13", "outbox.kkkkkkkk12"]},
+    {"do": "settle", "id": "outbox.llllllll13", "status": 503, "want": "waiting"},
+    {"do": "due", "want": ["outbox.llllllll13", "outbox.kkkkkkkk12"]},
+    {"do": "admit", "method": "POST", "target": "/api/send", "header": "mmmmmmmm14", "order": "not a number", "body": "{\"session\":\"maps\",\"text\":\"by its time\",\"client_id\":\"mmmmmmmm14\"}", "want": "waiting"},
+    {"do": "due", "want": ["outbox.mmmmmmmm14", "outbox.llllllll13", "outbox.kkkkkkkk12"]},
+    {"do": "settle", "id": "outbox.llllllll13", "status": 409, "want": "refused"},
+    {"do": "list", "want": ["outbox.jjjjjjjj11", "outbox.mmmmmmmm14", "outbox.llllllll13", "outbox.kkkkkkkk12"]},
+    {"do": "clock", "ms": 100},
+    {"do": "again", "id": "outbox.llllllll13", "want": "waiting"},
+    {"do": "list", "want": ["outbox.jjjjjjjj11", "outbox.mmmmmmmm14", "outbox.kkkkkkkk12", "outbox.llllllll13"]}
   ]
 }

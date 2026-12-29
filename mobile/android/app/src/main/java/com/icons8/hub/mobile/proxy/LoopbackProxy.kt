@@ -289,10 +289,16 @@ class LoopbackProxy(
                       out: java.io.OutputStream): Boolean {
         // the owner's words with their client_id in the header (spec d3626933 §2.4): on the disk before they go
         val kept = if (port == webPort) outbox?.admit(req.method, req.target, req.headers, req.body) else null
-        if (kept == null) return toHub(to, req, port, dest, lang, out, null)
+        val number = AppRoutes.order(req.header(AppRoutes.ORDER))
+        // those written before them may still be on their way here
+        try { inLine.hold(number, AppRoutes.order(req.header(AppRoutes.AFTER))) } finally { kept?.let { outbox!!.joins(it.id) } }
+        if (kept == null) {
+            inLine.stands(number)
+            return toHub(to, req, port, dest, lang, out, null)
+        }
         // the one before it had no answer: both go again, in their order
         val behind = { resend?.joined(); writeApp(AppRoutes.kept(kept), req, out) }
-        return inLine.after(Outbox.line(kept.target, kept.body), behind) {
+        return inLine.after(Outbox.line(kept.target, kept.body), kept.place, number, behind) {
             if (outbox!!.behind(kept)) behind() else toHub(to, req, port, dest, lang, out, kept)
         }
     }

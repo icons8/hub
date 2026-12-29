@@ -79,7 +79,13 @@ class OutboxSend(
     /** One pass: -> true when everything due went and the hub took it (tests). */
     fun pass(): Boolean {
         maybe = false
-        for (e in outbox.due()) {
+        val last = outbox.due().lastOrNull()
+        val tried = HashSet<String>()
+        while (last != null) {
+            // read anew each time: one written earlier may have come during the try before. Not past the last one of the
+            // start: those written since go by their own requests
+            val e = outbox.due().firstOrNull { it.id !in tried && !last.before(it) } ?: break
+            tried += e.id
             val (code, body) = try {
                 execute(request(e)).use { r -> r.code to answerOf(r) }
             } catch (x: IOException) {

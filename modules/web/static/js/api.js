@@ -13,12 +13,17 @@ import { forget } from "./unseen.js";
 import { on as appCache, live as cacheGone, saveSoon, fromKeeper } from "./appcache.js";
 import { keeping, streamUrl, learnLean, followKept } from "./appkept.js";
 import { markState } from "./appstate.js";
-import { on as appData, kept as keptByApp } from "./appdata.js";
+import { on as appData, kept as keptByApp, nextOrder } from "./appdata.js";
 import { inApp, noReload, reloadCovered, reloadLater } from "./quietreload.js";
 
 // the phone app with its own outbox (AgentsHubData/1): a request with a client_id says it in a header too, so the app's
-// proxy may keep the words until the hub answers (spec d3626933 §2.4); elsewhere nothing more is sent
-const withClientId = (headers, cid) => (appData && cid ? { ...headers, "X-Hub-Client-Id": cid } : headers);
+// proxy may keep the words until the hub answers (spec d3626933 §2.4); elsewhere nothing more is sent. X-Hub-Order — the
+// number of this send, a later one's is higher: with a hub that says nothing the browser holds requests back and lets
+// several go at once, on connections of their own — the app cannot tell from their coming which was written first.
+// X-Hub-After — the number of the send to the same session before this one, while it has no answer: the app lets it come first
+const withClientId = (headers, cid, after) => (!appData || !cid ? headers
+  : { ...headers, "X-Hub-Client-Id": cid, "X-Hub-Order": String(nextOrder()), ...(after ? { "X-Hub-After": after } : {}) });
+const unanswered = new Map();   // session -> the number of the latest send to it, on its way
 
 // the version of this page's own files (/static/v/<ver>/js/api.js): the phone app may start a page from its stored
 // document, an earlier copy — the snapshot's page_v says when it is behind (reloadIfUpdated)
@@ -468,9 +473,12 @@ export function newClientId() {
 // reload would cut the send off
 export async function sendMessage(body) {
   const cid = typeof body?.client_id === "string" && body.client_id ? body.client_id : newClientId();
+  const to = body?.session, headers = withClientId({ "Content-Type": "application/json", "X-Hub": "1" }, cid, unanswered.get(to));
+  const mine = headers["X-Hub-Order"];
+  if (mine) unanswered.set(to, mine);
   awaitingReceipt(1);
   try {
-    const r = await fetch("/api/send", { method: "POST", headers: withClientId({ "Content-Type": "application/json", "X-Hub": "1" }, cid),
+    const r = await fetch("/api/send", { method: "POST", headers,
       body: bare(JSON.stringify({ ...body, client_id: cid })) });
     if (r.status === 503 && keptByApp(r)) return { ok: true, receipt: "kept", client_id: cid, status: r.status };
     const data = await r.json().catch(() => ({}));
@@ -482,6 +490,7 @@ export async function sendMessage(body) {
   } catch {
     return { ok: false, receipt: "unknown", client_id: cid, status: 0, error: t("web.api.no_answer") };
   } finally {
+    if (mine && unanswered.get(to) === mine) unanswered.delete(to);
     awaitingReceipt(-1);
   }
 }

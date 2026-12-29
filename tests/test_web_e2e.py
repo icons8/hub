@@ -4991,6 +4991,37 @@ class PageInChrome(test_web.WebTest):
                 "  e.answer = await r.text(); e.state = r.ok ? 'answered' : 'refused'; }"
                 " localStorage.setItem('test.box', JSON.stringify(b)); return 1; })()")
 
+    def test_sends_to_the_phone_app_are_numbered_in_the_order_they_were_written(self):
+        # with a hub that says nothing the browser let two sends go at once, each on a connection of its own, and the later
+        # one came to the app first: they went to the session the other way round. The page numbers them (X-Hub-Order), in
+        # microseconds of its clock, as the app counts one with no number, and names the one before it while that has no answer
+        # (X-Hub-After: the app lets it come first); a browser with no app sends nothing more
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        self.core_decides()
+        box = "#msg"
+        seen = ("{ const prev = window.fetch, open = new Promise((r) => { window.__open = r; }); window.__sends = []; window.__ended = 0;"
+                "  window.fetch = async (url, init = {}) => { if (new URL(url, location.href).pathname !== '/api/send') return prev(url, init);"
+                "    window.__sends.push(['X-Hub-Order', 'X-Hub-After'].map((h) => init.headers?.[h] ?? null)); await open;"
+                "    const r = await prev(url, init); window.__ended++; return r; }; }")
+        say = lambda text, n: ({"eval": self.fn(self.TYPE, box, text)}, {"eval": self.fn(self.KEY, box, False)},   # noqa: E731
+                               {"until": f"window.__sends.length === {n}", "ms": 8000})
+        for app, want in ((self.APP_DATA + self.APP_OUTBOX, True), ("", False)):
+            with self.subTest(app=want):
+                got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": app + seen},
+                                {"until": "!!document.querySelector('#msg')", "ms": 15000}, *say("one", 1), *say("two", 2),
+                                {"eval": "window.__open()"}, {"until": "window.__ended === 2", "ms": 8000}, {"sleep": 500}, *say("three", 3),
+                                {"eval": "[window.__sends, Date.now()]"})
+                sends, now = got[-1]["eval"]
+                if want:
+                    (one, first), (two, after_one), (three, answered) = sends
+                    self.assertLess(int(one), int(two))
+                    self.assertLess(int(two), int(three))
+                    self.assertAlmostEqual(int(three) / 1000, now, delta=60_000)
+                    self.assertEqual([first, after_one, answered], [None, one, None])
+                else:
+                    self.assertEqual(sends, [[None, None]] * 3)
+
     def test_the_phone_app_keeps_a_send_with_no_hub_and_it_goes_once_the_hub_answers(self):
         # spec d3626933 §2.6: "Send" with no way to the hub — before, the words came back to the field ("it may have
         # arrived"); the app keeps them on the phone: the field is empty, the caption says they go once the hub answers,
