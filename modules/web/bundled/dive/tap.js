@@ -23,7 +23,8 @@ class Tap extends AudioWorkletProcessor {
       const v = sound[i];
       this.piece[this.had++] = v; this.sum += v * v; this.seen += 1; this.frames += 1;
       if (this.seen === this.look) {
-        this.port.postMessage({ level: Math.sqrt(this.sum / this.seen), upto: this.frames });
+        // when - the moment it was measured: the page may read the message late, and must not take that for the moment
+        this.port.postMessage({ level: Math.sqrt(this.sum / this.seen), upto: this.frames, when: Date.now() });
         this.sum = 0; this.seen = 0;
       }
       if (this.had === this.size) {   // first, upto - the samples of the stream it begins at and ends before

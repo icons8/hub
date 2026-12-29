@@ -82,6 +82,22 @@ class Ears(D.Dive):
                          {"until": "told.some((x) => x[0] === 'final')", "ms": 4000}, {"eval": "[told.filter((x) => x !== 'on' && x !== 'off')]"})
         self.assertEqual(got, [[[["missed", "the first part"], ["final", "stop"]]]])   # (the beginning of a long one comes with its "missed")
 
+    def test_a_voice_that_began_before_a_send_was_due_is_not_missed_while_the_page_is_busy(self):
+        # the countdown of a send waits until the sound past its end has been looked through (send.js, `until`). That moment
+        # was taken when the message about the sound was read, though it had waited for a busy page: the "stop" said in time
+        # was still in the queue behind it, and the send went. A voice begins 20 ms before the end; the page is busy from
+        # the end on: either the voice is heard by then, or the sound is not looked through that far - never neither
+        go = """(() => { window.R = []; const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+          const one = async (busy) => { told.length = 0; await nap(1300); beep(600); await nap(20);
+            const end = performance.now();
+            setTimeout(() => { const s = performance.now(); while (performance.now() - s < busy); }, 0);
+            while (X.until() < end + 150 && performance.now() < end + 500) await nap(20);
+            R.push(X.until() < end + 150 ? 'deaf' : told.includes('on') ? 'heard' : 'SENT');
+            await nap(1200); };
+          (async () => { for (let i = 0; i < 2; i += 1) for (const b of [200, 300, 400]) await one(b); window.DONE = 1; })(); return 1; })()"""
+        got = self.hears({"eval": go}, {"until": "!!window.DONE", "ms": 40000}, {"eval": "[R]"})
+        self.assertEqual((len(got[-1][0]), "SENT" in got[-1][0]), (6, False), got[-1][0])
+
     def test_a_hub_that_takes_no_sound_any_more_turns_the_voice_off_with_its_reason(self):
         got = self.hears(D.js("window.refuse = { status: 409, body: { error: 'over', why: 'over' } }"), {"until": "told.some((x) => x[0] === 'over')", "ms": 5000},
                          {"eval": "[told.filter((x) => x[0] === 'over')[0]]"})

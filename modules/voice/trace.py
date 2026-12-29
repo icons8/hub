@@ -29,6 +29,14 @@ def wanted(cfg):
     return isinstance(cfg.get("voice_control"), dict) and cfg["voice_control"].get("trace") is True
 
 
+def sweep(state_dir):
+    """A conversation begins with the trace off: what an earlier trace left is still dropped when it is a week old, lines
+    and sounds - a trace turned off leaves nothing lying past its time. -> None"""
+    logs = os.path.join(state_dir, "logs")
+    if os.path.exists(os.path.join(logs, NAME)) or os.path.isdir(os.path.join(logs, SOUNDS)):
+        Trace(state_dir, "", "")   # its beginning is the sweep; it writes nothing more
+
+
 class Trace:
     def __init__(self, state_dir, run, model):
         self.path, self.run, self.model = os.path.join(state_dir, "logs", NAME), run, model
