@@ -6480,6 +6480,8 @@
  "web.dialogs.train_text": "سيراجع {name} محادثات الوكلاء والمنفّذين خلال اليوم الأخير، ويحسّن تعليماتهم، ويختبر التغييرات على أمثلة. يتطلب إنشاء وكلاء ومشاريع ومحاور جديدة موافقتكم.",
  "web.dialogs.train_title": "تحسين تعليمات الوكلاء؟",
  "web.dive.answer": "أجيب",
+ "web.dive.answered": "أجابت {name}",
+ "web.dive.asks": "تسأل {name}",
  "web.dive.back_done": "تمت العودة",
  "web.dive.back_not": "لم تعد الصفحة للخلف",
  "web.dive.back_unknown": "لا أعرف إن كانت الصفحة قد عادت للخلف",

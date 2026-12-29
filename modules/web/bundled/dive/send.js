@@ -57,7 +57,7 @@ export function attachSend(dive) {
     // the same words again go under the same number: whatever became of the first request, the core keeps one message
     const id = again(d) ? sent.id : newClientId(), at = dive.spoke();
     let result = false;
-    return { id: "send", name: d.name, text: d.text, send: true, target: () => document.querySelector("#main form.composer .send"),
+    return { id: "send", name: d.name, text: d.text, send: true, message: id, target: () => document.querySelector("#main form.composer .send"),
       // the plate shows the stop sign meanwhile; the light and the pointer already stand on the button
       hold() { return countdown(dive, this); },
       guard() { return !this.deaf && dive.spoke() === at && mine(d); },

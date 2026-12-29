@@ -5508,6 +5508,8 @@
  "web.components.note_classic": "Каталог нарисован в виде Clean: выберите его в «Настройки → Вид», чтобы увидеть обе схемы",
  "web.components.title": "Компоненты",
  "web.dive.answer": "Отвечаю",
+ "web.dive.answered": "{name} ответила",
+ "web.dive.asks": "{name} спрашивает",
  "web.dive.back_done": "вернул обратно",
  "web.dive.back_not": "страница не вернулась назад",
  "web.dive.back_unknown": "не знаю, вернулась ли страница назад",

@@ -36,6 +36,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   talk instead of 150; on a computer it goes as it is. A connection that drops for a few seconds loses nothing of what you
   said: the sound waits and goes again. Where a piece of it is lost all the same, the plate asks you to say it again and
   does not act on a half of the phrase. Works after `hub restart web`; reload the page
+- Voice control follows the talk with the window. Words you pass to a session open that session, at your message, once all
+  of your phrase is done: the rest of it ("... and send this") is done on the screen you said it at. When the session
+  answers your words, it is opened again if another one is shown, and its feed stands where the answer begins; a question it
+  asks you is shown as its card. Nothing is taken from under your hands: while you type or speak, say your remarks about a
+  screen, or have gone elsewhere yourself since, the session is not opened - the plate says the first line of the answer
+  ("maps answered: ..."), and the name on it opens the session. Works after `hub restart web`; reload the page
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

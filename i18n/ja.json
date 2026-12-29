@@ -6180,6 +6180,8 @@
  "web.dialogs.train_text": "{name} が直近1日のエージェントと実行役の会話を見直し、指示を改善して、変更を事例で検証します。新しいエージェント、プロジェクト、ワークストリームにはあなたの承認が必要です。",
  "web.dialogs.train_title": "エージェントの指示を改善しますか？",
  "web.dive.answer": "回答",
+ "web.dive.answered": "{name}が回答しました",
+ "web.dive.asks": "{name}からの質問",
  "web.dive.back_done": "元に戻しました",
  "web.dive.back_not": "ページが戻りませんでした",
  "web.dive.back_unknown": "ページが戻ったかわかりません",

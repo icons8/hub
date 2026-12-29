@@ -5414,6 +5414,8 @@
  "web.components.note_classic": "The catalog is drawn in the Clean look: choose it in Settings → Look to see both schemes",
  "web.components.title": "Components",
  "web.dive.answer": "Answer",
+ "web.dive.answered": "{name} answered",
+ "web.dive.asks": "{name} asks",
  "web.dive.back_done": "went back",
  "web.dive.back_not": "the page did not go back",
  "web.dive.back_unknown": "I can't tell whether the page went back",

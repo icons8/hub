@@ -6264,6 +6264,8 @@
  "web.dialogs.train_text": "{name} va parcourir les conversations des agents et des exécutants du dernier jour, améliorer leurs instructions et vérifier les changements sur des cas de test. Les nouveaux agents, projets et axes ne sont créés qu’avec votre accord.",
  "web.dialogs.train_title": "Améliorer les instructions des agents ?",
  "web.dive.answer": "Réponse",
+ "web.dive.answered": "{name} a répondu",
+ "web.dive.asks": "{name} demande",
  "web.dive.back_done": "retour effectué",
  "web.dive.back_not": "la page n'est pas revenue en arrière",
  "web.dive.back_unknown": "je ne sais pas si la page est revenue en arrière",

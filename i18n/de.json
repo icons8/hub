@@ -6240,6 +6240,8 @@
  "web.dialogs.train_text": "{name} prüft die Gespräche von Agenten und Executors des letzten Tages, verbessert ihre Anweisungen und testet die Änderungen an Beispielen. Neue Agenten, Projekte und Arbeitsstränge brauchen Ihre Zustimmung.",
  "web.dialogs.train_title": "Agenten-Anweisungen verbessern?",
  "web.dive.answer": "Antworte",
+ "web.dive.answered": "{name} hat geantwortet",
+ "web.dive.asks": "{name} fragt",
  "web.dive.back_done": "zurückgekehrt",
  "web.dive.back_not": "die Seite ist nicht zurückgegangen",
  "web.dive.back_unknown": "unklar, ob die Seite zurückgegangen ist",

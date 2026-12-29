@@ -150,7 +150,8 @@ class Dive(E.PageInChrome):
     def test_work_goes_to_the_session_whole_as_it_was_said(self):
         text = "Make the table shorter, and why is it so slow, check that first"
         got = self.evals(*said(text, "pass billing"), {"until": "sent.length", "ms": 5000}, {"sleep": 200}, {"eval": f"[sent, location.hash, {NOTE}]"})
-        self.assertEqual(got, [[[["billing", text, "sent"]], "#/s/design", "Sent to billing|"]])
+        # ... and the session the words went to is on the screen now: the window follows the talk (follow.js)
+        self.assertEqual(got, [[[["billing", text, "sent"]], "#/s/billing", "Sent to billing|"]])
 
     def test_the_same_line_twice_in_an_answer_is_one_message(self):
         got = self.evals(*said("Build it", "pass maps", "pass maps"), {"until": "sent.length", "ms": 5000}, {"sleep": 400}, {"eval": "[sent]"})

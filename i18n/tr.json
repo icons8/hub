@@ -6240,6 +6240,8 @@
  "web.dialogs.train_text": "{name}, son bir günün ajan ve yürütücü konuşmalarını gözden geçirir, talimatlarını iyileştirir ve değişiklikleri test senaryolarıyla doğrular. Yeni ajanlar, projeler ve yönler yalnızca sizin onayınızla eklenir.",
  "web.dialogs.train_title": "Ajan talimatları iyileştirilsin mi?",
  "web.dive.answer": "Yanıtlıyorum",
+ "web.dive.answered": "{name} yanıtladı",
+ "web.dive.asks": "{name} soruyor",
  "web.dive.back_done": "geri döndüm",
  "web.dive.back_not": "sayfa geri dönmedi",
  "web.dive.back_unknown": "sayfanın geri dönüp dönmediğini bilmiyorum",

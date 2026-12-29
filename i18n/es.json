@@ -6281,6 +6281,8 @@
  "web.dialogs.train_text": "{name} revisará las conversaciones de agentes y ejecutores del último día, mejorará sus instrucciones y comprobará los cambios con casos de prueba. Los agentes, proyectos y líneas nuevos, solo con su sí.",
  "web.dialogs.train_title": "¿Mejorar las instrucciones de los agentes?",
  "web.dive.answer": "Respondo",
+ "web.dive.answered": "{name} respondió",
+ "web.dive.asks": "{name} pregunta",
  "web.dive.back_done": "he vuelto atrás",
  "web.dive.back_not": "la página no volvió atrás",
  "web.dive.back_unknown": "no sé si la página volvió atrás",

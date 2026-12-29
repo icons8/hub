@@ -6180,6 +6180,8 @@
  "web.dialogs.train_text": "{name} 将查看智能体和执行者过去一天的对话，改进它们的指令，并用示例检验修改。新的智能体、项目和方向须经您批准。",
  "web.dialogs.train_title": "要改进智能体指令吗？",
  "web.dive.answer": "回答",
+ "web.dive.answered": "{name} 已回答",
+ "web.dive.asks": "{name} 提问",
  "web.dive.back_done": "已返回",
  "web.dive.back_not": "页面未返回",
  "web.dive.back_unknown": "不确定页面是否已返回",
