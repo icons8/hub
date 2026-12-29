@@ -969,7 +969,7 @@ def live_word(st, name, ts):
     from core import chain
     sess = (st.get("sessions") or {}).get(name) or {}
     m = (st.get("messages") or {}).get(chain.turn_root(st, name) or "") or {}
-    return bool(m.get("from_owner")) and ts - (m.get("created") or 0) <= LIVE_WORD \
+    return bool(m.get("from_owner")) and ts - (m.get("said") or m.get("created") or 0) <= LIVE_WORD \
         and not chain.of_turn_scheduled(st, sess.get("turn_marker"), sess.get("turn_also") or ())
 
 

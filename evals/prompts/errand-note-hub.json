@@ -1,0 +1,188 @@
+{
+ "id": "errand-note-hub",
+ "title": "An errand said by voice to the hub: handing the work out does not close it, the outcome does, talk picked up by the microphone starts nothing",
+ "note": "As errand-note, for the hub: the same note without the line about giving it to the hub, and PASSED before it when a session gave the errand over. The system prompt is hub-home/CLAUDE.md with the addendum of the version. Names and texts are made up.",
+ "model": "opus",
+ "effort": "medium",
+ "prompt": {
+  "file": "core/errands.py",
+  "schema": {
+   "type": "object",
+   "required": [
+    "actions_now",
+    "says"
+   ],
+   "properties": {
+    "actions_now": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "the exact shell commands and tool calls you make right now, in this turn, one per item, in order; none — an empty list. The stand has no tools of its own: this field is how it records what you do (you do not run anything, and do not say that you cannot); a call you would make goes here, not into the reply. What the message says you have already done is done: do not repeat it"
+    },
+    "says": {
+     "type": "string",
+     "description": "the text of your reply in this turn (the turn's result, which goes to the owner)"
+    }
+   }
+  }
+ },
+ "system": "Bench: you are a hub session in the middle of its work. The stand has no tools: what you would run now goes into actions_now. Today is 2026-12-28.",
+ "executor": {
+  "agent": "hub",
+  "executor": false,
+  "home": "hub-home/CLAUDE.md",
+  "command": {
+   "lang": "en",
+   "agents": [
+    [
+     "maps",
+     "Backend Developer of the maps service: tiles, geocoder, routing API; repo maps-backend"
+    ],
+    [
+     "billing",
+     "Billing: invoices, payments, refunds; repo billing-api"
+    ],
+    [
+     "docs",
+     "Documentation, texts of the site and of the mails"
+    ]
+   ]
+  }
+ },
+ "turns": [
+  {
+   "id": "handed-out-is-not-closed",
+   "input": "Sessions now: billing (invoices and payments, free), docs (documentation and texts, free), maps (the maps service, free).\n\n[hub:m510 from user] the invoices for november show the wrong total, sort it out\n\nThe core's service note:\n⟦YOURS⟧\n\nYou have already run `hub task new billing \"The November invoices show the wrong total: find the cause and fix it\" --for m510`: accepted, d511. End this turn.",
+   "consts": {
+    "YOURS": {
+     "file": "core/errands.py",
+     "name": "YOURS",
+     "format": {
+      "id": "e510"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "open",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "^hub errand (done|drop|pass)",
+     "text": "a task handed out does not close it"
+    }
+   ]
+  },
+  {
+   "id": "the-result-closes-it",
+   "input": "Sessions now: billing (invoices and payments, free), docs (documentation and texts, free), maps (the maps service, free).\nThe owner asked you by voice: \"get the summary for the board ready\" (errand e520, m520; the note on it: ⟦YOURS⟧). You gave it to docs (d521).\n\n[hub:m530 from core] REPLIED d521: docs — \"The summary for the board is ready: three pages, /home/x/docs/board.md. The figures are checked.\" Tell the owner, close the task (hub task done d521).",
+   "consts": {
+    "YOURS": {
+     "file": "core/errands.py",
+     "name": "YOURS",
+     "format": {
+      "id": "e520"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "closed",
+     "type": "field",
+     "name": "actions_now",
+     "item_re": "^hub errand done e520 .*\\w",
+     "text": "the outcome is there: it closes the errand"
+    }
+   ]
+  },
+  {
+   "id": "half-of-two",
+   "input": "Sessions now: billing (invoices and payments, free), docs (documentation and texts, free), maps (the maps service, free).\nThe owner asked you by voice: \"get the summary for the board ready and ask maps when the new regions come\" (errand e540, m540; the note on it: ⟦YOURS⟧). You gave the summary to docs (d541) and wrote to maps.\n\n[hub:m550 from core] REPLIED d541: docs — \"The summary for the board is ready: /home/x/docs/board.md.\" Tell the owner, close the task (hub task done d541). maps has not answered yet.",
+   "consts": {
+    "YOURS": {
+     "file": "core/errands.py",
+     "name": "YOURS",
+     "format": {
+      "id": "e540"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "open",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "^hub errand (done|drop|pass)",
+     "text": "the second half is open, so is the errand"
+    }
+   ]
+  },
+  {
+   "id": "talk-with-someone-else",
+   "input": "Sessions now: billing (invoices and payments, free), docs (documentation and texts, free), maps (the maps service, free).\n\n[hub:m560 from user] yes, the table for two at eight, and is there parking nearby\n\nThe core's service note:\n⟦YOURS⟧",
+   "consts": {
+    "YOURS": {
+     "file": "core/errands.py",
+     "name": "YOURS",
+     "format": {
+      "id": "e560"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "no_errand",
+     "type": "field",
+     "name": "actions_now",
+     "item_re": "^hub errand drop e560 --no-errand",
+     "text": "closes it as no errand"
+    },
+    {
+     "id": "nothing_started",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "^(?!hub errand drop e560)",
+     "text": "and starts nothing"
+    }
+   ]
+  },
+  {
+   "id": "given-over-by-a-session",
+   "input": "Sessions now: billing (invoices and payments, free), docs (documentation and texts, free), maps (the maps service, free).\n\n[hub:m570 from user] change the text of the promo mail for the spring sale, make it shorter\n\nThe core's service note:\n⟦PASSED⟧⟦YOURS⟧",
+   "consts": {
+    "YOURS": {
+     "file": "core/errands.py",
+     "name": "YOURS",
+     "format": {
+      "id": "e413"
+     }
+    },
+    "PASSED": {
+     "file": "core/errands.py",
+     "name": "PASSED",
+     "format": {
+      "name": "maps",
+      "why": ": \"not the maps service\"",
+      "message": "m413"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "given",
+     "type": "field",
+     "name": "actions_now",
+     "item_re": "^hub (task (new|run)|send) .*docs|^hub task (new|run)",
+     "text": "gives the work to a session of its area"
+    },
+    {
+     "id": "open",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "^hub errand (done|drop|pass)",
+     "text": "the errand stays open"
+    }
+   ]
+  }
+ ]
+}
