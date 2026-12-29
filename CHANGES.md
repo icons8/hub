@@ -33,7 +33,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   one request at a time, with what waited meanwhile in the next one. It used to send a request for every tenth of a second,
   and on a way half a second slow they filled every connection of the page: what you said came to the hub half a minute late
   or not at all. In the phone app and in a phone's browser the sound is squeezed four times besides - about 40 MB an hour of
-  talk instead of 150; on a computer it goes as it is. Works after `hub restart web`; reload the page
+  talk instead of 150; on a computer it goes as it is. A connection that drops for a few seconds loses nothing of what you
+  said: the sound waits and goes again. Where a piece of it is lost all the same, the plate asks you to say it again and
+  does not act on a half of the phrase. Works after `hub restart web`; reload the page
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

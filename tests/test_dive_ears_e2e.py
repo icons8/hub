@@ -14,7 +14,7 @@ EARS = {"eval": """(async () => {
   tone.frequency.value = 300; loud.gain.value = 0; tone.connect(loud); loud.connect(out); tone.start();
   window.beep = (ms) => { loud.gain.setValueAtTime(0.5, sound.currentTime); loud.gain.setValueAtTime(0, sound.currentTime + ms / 1000); };
   navigator.mediaDevices.getUserMedia = async () => out.stream;
-  window.pieces = []; window.requests = []; window.asked = 0; window.flying = 0; window.most = 0; window.told = []; window.events = []; window.waiting = null; window.refuse = null;
+  window.pieces = []; window.requests = []; window.asked = 0; window.failed = 0; window.flying = 0; window.most = 0; window.told = []; window.events = []; window.waiting = null; window.refuse = null;
   window.tell = (e) => { events.push(e); waiting?.(); };
   window.begun = window.begun0 || { status: 200, body: { run: 'r1', v: 6, wait: 1 } };
   const real = window.fetch, as = (a) => Promise.resolve(new Response(JSON.stringify(a.body), { status: a.status }));
@@ -31,6 +31,7 @@ EARS = {"eval": """(async () => {
     // a way that fails: the request hangs till it is given up, does not get there, or the hub's server answers with an error
     if (window.hang === asked) return new Promise((ok, no) => o.signal?.addEventListener('abort', () => no(new DOMException('given up', 'AbortError'))));   // (no way to give it up - it hangs for ever)
     if (window.fail > 0) { window.fail -= 1; return Promise.reject(new TypeError('no network')); }
+    if (performance.now() < (window.out || 0)) { failed += 1; return Promise.reject(new TypeError('no network')); }   // ... or there is no way for a while
     if (window.bad > 0) { window.bad -= 1; return as({ status: 502, body: {} }); }
     requests.push(b.pieces.length); flying += 1; most = Math.max(most, flying);
     for (const x of b.pieces) pieces.push([x.n, x.adpcm ? x.size * 2 : atob(x.pcm || '').length, x.speaking, x.begun, x.at ?? null, x.still, x.bare ? atob(x.bare).length : 0, x.adpcm ? atob(x.adpcm).length : 0]);
@@ -127,6 +128,13 @@ class Ears(D.Dive):
             with self.subTest(how=how):
                 got = self.hears(D.js("window.slow = 500"), {"sleep": 1200}, D.js(how), {"sleep": 4000}, {"eval": self.WHOLE % 25}, {"eval": "[Math.max(...requests) > 3]"})
                 self.assertEqual(got, [[True, True], [True]])
+
+    def test_a_way_that_is_gone_for_some_seconds_loses_no_sound_and_is_not_tried_all_the_time(self):
+        # a request that failed went again with the very next piece, a tenth of a second later: its three tries were over in a
+        # third of a second, and a tunnel that fell for two seconds took the speech of them with it; a hub that did not answer
+        # was asked ten times a second. It is tried after a pause, for as long as its pieces wait
+        got = self.hears(D.js("window.out = performance.now() + 5000"), {"sleep": 8000}, {"eval": self.WHOLE % 60}, {"eval": "[failed > 2, failed < 12]"})
+        self.assertEqual(got, [[True, True], [True, True]])   # every piece is there, each once, in its order
 
     def test_the_sound_is_squeezed_in_the_phone_app_and_goes_as_it_is_on_a_computer(self):
         # four times less traffic where it is the phone's network; on a computer nothing of what was said is given up for it

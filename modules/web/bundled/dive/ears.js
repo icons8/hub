@@ -15,8 +15,7 @@ const RATE = 16000;    // samples a second the sound goes to the hub as
 const BATCH = 40;      // pieces in a request at most: four seconds of the sound
 const BACKLOG = 100;   // pieces that wait for the way at most: older ones are of no use to the talk
 const STUCK = 8000;    // ms a request of the sound may be on its way: at a second of delay one with forty pieces is still alive
-const TRIES = 3;       // times a piece is sent again when its request did not get there
-const AGAIN = 700;     // ms before that
+const AGAIN = 700;     // ms before a request that did not get there is sent again
 const LOST = 10_000;   // ms without the hub's server: the microphone goes off
 const MAKE_OUT = 30_000;   // ms the server may take over what was said, until it says its own (POST /api/dive/start: wait)
 const SPARE = 5000;        // ms over that its word is waited for
@@ -40,7 +39,7 @@ export function createEars(on) {
   function close(c) {
     if (!c || c.gone) return;
     c.gone = true;
-    clearInterval(c.timer); c.sound?.close().catch(() => {}); c.flying?.abort?.();
+    clearInterval(c.timer); clearTimeout(c.waking); c.sound?.close().catch(() => {}); c.flying?.abort?.();
     for (const track of [...(c.stream?.getTracks() || []), ...(c.plain?.getTracks() || [])]) track.stop();
     end(c.run);
     if (now === c) now = null;
@@ -74,25 +73,27 @@ export function createEars(on) {
   // (a phone through a tunnel) a request a piece filled every connection the page has - ten a second, each waiting half a
   // second - and the sound came to the hub half a minute late, or not at all.
   // A request that did not get there (the network changed, the tunnel dropped it, the hub's server answered with an error of
-  // its own) is sent again, the whole of it, a few times: the hub takes a piece once, by its number. One that hangs is given
-  // up after STUCK ms - with one request on its way at a time, a request that never answers would stop the sound for good
+  // its own) is sent again, the whole of it, after a pause: the hub takes a piece once, by its number. It is tried for as
+  // long as its pieces are of use - BACKLOG of them wait, ten seconds of the sound, and that long without the hub's server
+  // the voice goes off by itself. One that hangs is given up after STUCK ms: with one request on its way at a time, a
+  // request that never answers would stop the sound for good
   function carry(c) {
     if (c.flying || !c.queue.length || c.gone) return;
+    const rest = c.rest - performance.now();
+    if (rest > 0) {   // the way has just failed: not again before the pause is over, whatever piece comes meanwhile
+      c.waking ||= setTimeout(() => { c.waking = 0; carry(c); }, rest);
+      return;
+    }
     const pieces = c.queue.splice(0, BATCH), stop = new AbortController(), timer = setTimeout(() => stop.abort(), STUCK);
-    const back = () => {   // not there: once more, in its place before what has come since
-      const again = pieces.filter((x) => (x.tries = (x.tries || 0) + 1) <= TRIES);
-      c.queue.unshift(...again); trim(c);
-      return again.length > 0;
-    };
-    let wait = 0;
+    const back = () => { c.queue.unshift(...pieces); trim(c); c.rest = performance.now() + AGAIN; };   // in their place before what has come since
     c.flying = stop;
-    fetch("/api/dive/sound", { method: "POST", headers: HEAD, signal: stop.signal, body: JSON.stringify({ run: c.run, pieces: pieces.map(({ tries, ...x }) => x) }) }).then(async (r) => {
+    fetch("/api/dive/sound", { method: "POST", headers: HEAD, signal: stop.signal, body: JSON.stringify({ run: c.run, pieces }) }).then(async (r) => {
       if (r.ok || c.gone) return;
-      if (r.status >= 500) { if (back()) wait = AGAIN; return; }
+      if (r.status >= 500) return back();
       const why = (await r.json().catch(() => ({}))).why;
       if (OFF.has(why) && !c.gone) on.over(why);
-    }, () => { if (!c.gone && back()) wait = AGAIN; })
-      .finally(() => { clearTimeout(timer); c.flying = null; if (c.queue.length && !c.gone) setTimeout(() => carry(c), wait); });
+    }, () => { if (!c.gone) back(); })
+      .finally(() => { clearTimeout(timer); c.flying = null; carry(c); });
   }
 
   // The sound is taken in the browser's audio thread (tap.js) and comes here as messages: a tenth of a second of it at a
@@ -201,7 +202,7 @@ export function createEars(on) {
       if (!window.isSecureContext) return "https";   // a page over plain http has no microphone at all
       if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext || !window.AudioWorkletNode) return "browser";
       close(now);
-      const c = now = { stream: null, sound: null, n: 0, begun: 0, lost: 0, loud: null, bare: [], plain: null, queue: [], flying: null, squeezed: { pred: 0, index: 0 }, thin: phone(), idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
+      const c = now = { stream: null, sound: null, n: 0, begun: 0, lost: 0, loud: null, bare: [], plain: null, queue: [], flying: null, rest: 0, waking: 0, squeezed: { pred: 0, index: 0 }, thin: phone(), idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }   // as the hub's dictation asks for it
       catch (e) { return e?.name === "NotAllowedError" ? "mic_denied" : "mic_none"; }

@@ -308,6 +308,44 @@ class Thoughts(unittest.TestCase):
                 time.sleep(0.01)
             self.assertEqual(h.ends(1), [("missed", None)])
 
+    def test_a_thought_with_a_hole_in_its_sound_is_not_made_out(self):
+        # sound that never came had silence put in its place, and the rest was told as the whole of what was said: "send it to
+        # maps" of "send it to maps... no, do not". A hole was judged by its length, and only while a voice sounded after it
+        quiet = sound(*["-"] * 6)
+        ways = {"the voice goes on after it": (sound("send", "to", "maps"), sound("now", "please") + quiet, 1, 1),
+                "it is quiet after it": (sound("send", "to", "maps"), quiet, 1, 1),
+                "the voice began and ended inside it": (sound("-", "-"), quiet, 0, 1)}
+        for way, (before, after, had, has) in ways.items():
+            with self.subTest(way=way):
+                h = Heard(self)
+                h.feed(before, 0.01, begun=had)
+                h.stream.feed(*after[0], begun=has, hole=True)
+                h.feed(after[1:], 0.01, begun=has)
+                self.assertEqual(h.ends(1), [("missed", None)])
+                time.sleep(0.2)
+                self.assertEqual((h.ends(1), h.stream._from), ([("missed", None)], None))   # one end, and nothing of it is still asked
+
+    def test_a_hole_in_the_sound_takes_nothing_from_a_thought_that_had_ended_and_none_from_the_next(self):
+        h = Heard(self, takes=0.3)
+        h.feed(sound("yes", "-", "-", "-"), 0.01, begun=1)   # the voice has ended, and its text is on its way
+        h.stream.feed(*sound("-")[0], begun=1, hole=True)
+        self.assertEqual(h.ends(1), [("said", "yes")])
+        h.takes = 0.0
+        h.stream.feed(*sound("-")[0], begun=1, hole=True)    # nobody spoke: a hole in the silence is silence
+        h.feed(sound("tell", "maps", *["-"] * 6), 0.01, begun=2)
+        self.assertEqual(h.ends(2), [("said", "yes"), ("said", "tell maps")])
+
+    def test_a_part_of_a_long_thought_that_comes_after_a_hole_does_not_make_it_whole_again(self):
+        # the part on its way came through and the thought went on being made out - from its end, over the hole
+        h = Heard(self)
+        s = h.stream
+        with s._cond:   # (the stream's own thread waits meanwhile)
+            s._from, s._loud, s._seam, s._over = 0, 100, 50, False
+            s._torn(0, True)
+            s._take({"loud": 50, "part": True, "bare": True, "final": False}, "tell maps", False)
+            self.assertEqual((s._dead, s._head), (True, ["tell maps"]))
+            s._from = None
+
     def test_both_tries_of_a_voice_that_has_ended_share_one_time_and_nothing_comes_after_it(self):
         # the try with the earlier speech failed late, the try alone got a time of its own: the page said "not made out", and
         # the text came after that and was done

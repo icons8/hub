@@ -59,7 +59,8 @@ TEXT_MAX = 2000
 PCM_MAX = 200_000     # base64 characters of a piece of the sound: four seconds of it
 AHEAD = 20            # pieces (two seconds of them) that came before the one awaited: it is taken for lost
 PIECES = 64           # ... in one request at most
-HOLE_MOST = 4         # s of sound that never came and has silence put in its place; longer - what was being said is not made out
+HOLE_MOST = 4         # s of sound that never came and has silence put in its place (longer - the sound goes on from where it is)
+HOLE_SHORT = 0.25     # s of it that are only silence: a piece or two. Longer, what is being said is not made out
 LEAD_MOST = 6         # s of the speech heard before the person's first words: no more than is heard again at all (stream.CONTEXT)
 WAIT = 25             # s one question for events may stay open
 MAKE_OUT = 30         # s a phrase may take to be made out
@@ -398,9 +399,9 @@ def _bare(body):
 def _fed(run, flow):
     """The piece awaited goes into the stream. It says the sample it begins at: where a piece before it never came (lost on
     its way, here over a tunnel or a slow network), that much of the sound is missing, and silence stands in its place -
-    two halves of a word put together are another word. Not after the sound had stopped. Over a longer while with a voice
-    sounding (the page drops what waited too long for a slow way) nobody knows what was said: the thought is not made out -
-    its two ends put together would be a phrase that was never said."""
+    two halves of a word put together are another word. Not after the sound had stopped. Of more than a piece or two
+    nobody knows the words: a thought being said then - before the hole, after it, or all of it inside - is not made out.
+    Told with silence in the hole it would pass for the whole of what was said."""
     raw, speaking, still, begun, at, bare = flow.late.pop(flow.awaited)
     kept = _traces.get(run)
     if kept and bare:   # the owner looks into a talk that went wrong: what was sent, and what the microphone gave
@@ -411,9 +412,7 @@ def _fed(run, flow):
         raw = bytes(hole * 2) + raw
     if hole:
         _noted(run, "hole", n=flow.awaited, ms=round(hole * 1000 / stream.RATE))
-    flow.feed(raw, speaking, still, begun)
-    if hole > HOLE_MOST * stream.RATE and speaking:
-        flow.gap()
+    flow.feed(raw, speaking, still, begun, hole > HOLE_SHORT * stream.RATE)
     flow.awaited += 1
 
 

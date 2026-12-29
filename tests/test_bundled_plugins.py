@@ -267,9 +267,10 @@ class Bundled(unittest.TestCase):
         self.assertFalse(os.path.exists(path))
 
     @cut.needs("listen")
-    def test_a_long_hole_in_the_sound_while_a_voice_sounds_is_a_thought_not_made_out(self):
-        # the page drops what waited too long for a slow way, and the hub put nothing in so long a hole: the end of one phrase
-        # and the middle of another stood together, and the recognition heard a phrase that was never said
+    def test_a_hole_in_the_sound_of_a_thought_is_a_thought_not_made_out(self):
+        # the page drops what waited too long for a way that is slow or gone, and the hub put silence in the hole, or nothing:
+        # the end of one phrase and the middle of another stood together and were a phrase that was never said, and where it
+        # was quiet after the hole, the beginning was told as the whole - "send it to maps" of "send it to maps... no, do not"
         from modules.voice import talk
         from modules.voice import transcribe as voice
         from modules.web import diveweb
@@ -279,22 +280,36 @@ class Bundled(unittest.TestCase):
         loud, quiet = base64.b64encode(b"\x00\x20" * 1600).decode(), base64.b64encode(bytes(3200)).decode()
         send = lambda run, n, pcm, **more: self.h.req("POST", "/api/dive/sound", {"run": run, "pieces": [{"n": n, "pcm": pcm, **more}]})[0]  # noqa: E731
         ends = lambda run: [(e["k"], e.get("text")) for e in diveweb._airs[run].events if e["k"] in ("said", "missed")]  # noqa: E731
+        # (pieces of a voice before the hole, s of the hole, pieces of a voice after it, sounds the page has found before and after) -> its end
+        ways = {"five seconds never come, and they still speak": ((6, 5, 6, 1, 1), "missed"),
+                "three seconds, and they still speak": ((6, 3, 6, 1, 1), "missed"),
+                "six seconds, and it is quiet after them": ((6, 6, 0, 1, 1), "missed"),
+                "three seconds, and it is quiet after them": ((6, 3, 0, 1, 1), "missed"),
+                "all they said is in the hole": ((0, 3, 0, 0, 1), "missed"),
+                "a piece or two are silence, as they were": ((6, 0.25, 6, 1, 1), "said")}
         with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
                 mock.patch.object(voice, "transcribe", return_value="send it to maps"):
-            run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 6})[1])["run"]
-            at = 0
-            for n in range(12):   # they speak; five seconds of it never come; they still speak
-                at += 5 * 16000 if n == 6 else 0
-                self.assertEqual(send(run, n, loud, speaking=True, still=0, at=at), 200)
-                at += 1600
-            for n in range(12, 22):
-                send(run, n, quiet, speaking=False, still=(n - 11) * 100, at=at)
-                at += 1600
-            for _ in range(200):
-                if ends(run):
-                    break
-                time.sleep(0.02)
-            self.assertEqual(ends(run), [("missed", None)])
+            for way, ((before, hole, after, had, has), end) in ways.items():
+                with self.subTest(way=way):
+                    run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 6})[1])["run"]
+                    self.assertEqual(send(run, 0, quiet, speaking=False, still=9000, begun=0, at=0), 200)
+                    n, at = 1, 1600
+                    for _ in range(before):
+                        self.assertEqual(send(run, n, loud, speaking=True, still=0, begun=had, at=at), 200)
+                        n, at = n + 1, at + 1600
+                    at += int(hole * 16000)
+                    for _ in range(after):
+                        self.assertEqual(send(run, n, loud, speaking=True, still=0, begun=has, at=at), 200)
+                        n, at = n + 1, at + 1600
+                    for k in range(10):
+                        send(run, n, quiet, speaking=False, still=(k + 1) * 100, begun=has, at=at)
+                        n, at = n + 1, at + 1600
+                    for _ in range(200):
+                        if ends(run):
+                            break
+                        time.sleep(0.02)
+                    self.assertEqual([k for k, _ in ends(run)], [end])
+                    self.h.req("POST", "/api/dive/stop", {"run": run})
 
     @cut.needs("listen")
     def test_a_conversation_ends_when_voice_control_is_turned_off(self):
