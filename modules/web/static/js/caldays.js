@@ -65,7 +65,12 @@ function text(parts) {
 }
 const say = (locale, iso, o) => text(format(locale, o).formatToParts(utc(iso)));
 const year = (iso, today) => (iso.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" });
-export const weekday = (locale, iso) => say(locale, iso, { weekday: "short" });
+// tight — a phone's column: a language whose short name is a whole word (Arabic) gives its letter
+export function weekday(locale, iso, tight = false) {
+  const name = say(locale, iso, { weekday: "short" });
+  return tight && name.length > 4 ? say(locale, iso, { weekday: "narrow" }) : name;
+}
+export const weekdayFull = (locale, iso) => say(locale, iso, { weekday: "long" });
 export const dayShort = (locale, iso) => say(locale, iso, { day: "numeric", month: "short" });
 export const dayTitle = (locale, iso, today) =>
   say(locale, iso, { weekday: "long", day: "numeric", month: "long", ...year(iso, today) }).replace(/(\d+) (?=\p{L})/u, "$1\u00a0");

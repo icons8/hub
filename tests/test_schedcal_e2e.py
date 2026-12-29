@@ -165,6 +165,28 @@ class Calendar(PageInChrome):
         self.assertTrue(home.startswith("d:"), home)
 
 
+    def test_the_first_day_is_the_hubs_not_the_browsers(self):
+        # the switch wrote the browser's day into the address before the hub's zone was known: a browser half a day away opened
+        # the day before or after; entered again (Settings may have changed the zone), the runs are asked for anew
+        self.job("maps-1", at=self.noon)
+        far = "Pacific/Kiritimati" if time.gmtime().tm_hour >= 12 else "Pacific/Pago_Pago"   # +14 and -11: another date than UTC now
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        got = self.page({"tz": far}, {"go": "about:blank"}, {**self.url(), "init": self.COUNT}, {"until": "!!document.querySelector('main .sched-view')", "ms": 15000},
+                        {"eval": "document.querySelector('.sched-view [data-v=month]').click(); 1"}, self.ready(".cal-job, .cal-dots i"),
+                        {"eval": "[document.querySelector('.cal-cell.today .cal-date').dataset.focus, document.querySelectorAll('.cal-cell.today').length]"},
+                        {"eval": "document.querySelector('.sched-view [data-v=day]').click(); 1"}, {"until": "!!document.querySelector('main .cal-now')", "ms": 5000},
+                        {"eval": "window.__was = window.__asked.length; location.hash = '#/s/maps'; 1"}, {"until": "!document.querySelector('.sched-cal')", "ms": 5000},
+                        {"eval": "location.hash = '#/schedule?view=day'; 1"}, {"until": "window.__asked.length === window.__was + 1", "ms": 5000})
+        self.assertEqual(self.all_ok(got)[1], [f"d:{today}", 1])
+
+    def test_a_phone_opens_the_sessions_under_their_field(self):
+        # the switch took a row of its own under the field, and the list of the sessions opened below it
+        self.job("maps-1", at=self.noon)
+        got = self.page({"size": [390, 844]}, self.url(), {"until": "!!document.querySelector('main .sched-view')", "ms": 15000},
+                        {"mclick": ".sched-pick-in"}, {"until": "!document.querySelector('.sched-pick-list').hidden", "ms": 3000},
+                        {"eval": "(() => { const b = (s) => document.querySelector(s).getBoundingClientRect(); return Math.round(b('.sched-pick-list').top - b('.sched-pick-in').bottom); })()"})
+        self.assertLessEqual(self.all_ok(got)[-1], 8)
+
     def test_the_list_fits_a_narrow_phone_and_big_text(self):
         # a paused job's "Hand over to a session..." made the list wider than a 320 px phone; with big text "in 20 min" ran into the
         # job's name: the column of the time did not grow with the text

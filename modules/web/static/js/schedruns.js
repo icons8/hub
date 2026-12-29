@@ -30,7 +30,11 @@ function ask(p, of) {
     clearTimeout(slow);
     p.asking = p.slow = false;
     if (!Array.isArray(js?.jobs)) { p.failed = true; failedOnce(p, redraw); }
-    else { Object.assign(p, { data: js, of, failed: false, fails: 0 }); zone = js.tz || ""; }
+    else {
+      if (js.tz !== zone) for (const x of periods.values()) Object.assign(x, { data: null, of: null });   // days of another zone
+      Object.assign(p, { data: js, of, failed: false, fails: 0 });
+      zone = js.tz || "";
+    }
     redraw();
   });
 }

@@ -8,14 +8,20 @@ import { S, render, renderLive } from "./state.js";
 import { clock } from "./clock.js";
 import { dir, locale, t } from "./i18n.js";
 import { setOpen } from "./keepopen.js";
-import { focusOn, goTo, moved, onPhone, onWidth, settle, turnTo, viewNow, VIEWS, wanted } from "./schedaddr.js";
-import { dayIn, dayNo, dayShort, daysOf, dayTitle, firstDay, monthOf, shift, title, weekday, zoneOk } from "./caldays.js";
+import { focusOn, goTo, moved, onPhone, onWidth, settle, turnTo, viewNow, VIEWS, visit, wanted } from "./schedaddr.js";
+import { dayIn, dayNo, dayShort, daysOf, dayTitle, firstDay, monthOf, shift, title, weekday, weekdayFull, zoneOk } from "./caldays.js";
 import { runsFor, zoneNow } from "./schedruns.js";
 
 const LIMIT = { week: 8, month: 3 };   // names of one day; the rest is "N more"
 const zone = () => zoneOk(zoneNow());
 const today = () => dayIn(Date.now() / 1000, zoneNow());
-const shownDay = () => S.schedAt?.date || today();
+// what the person has open here: the line unfolded above the grid, "Already passed", the place of Tab in the grid.
+// till — the moment the day was opened: a run whose time came since stays where it is, above the line of now.
+const open = { fold: "", past: false, till: 0, grid: "" };
+// an address without a day is the day it was opened on: midnight does not turn the page under the person, and the hub's
+// zone, which comes with the first answer, says which day that is
+const shownDay = () => S.schedAt?.date || (viewNow() === "list" ? today() : dayIn(open.till || Date.now() / 1000, zoneNow()));
+const named = (d) => (d === today() ? null : d);   // today is not written into the address
 const hm = (ts) => clock(ts, locale, zone() && { timeZone: zone() });
 
 // ---- the switch, beside the session field
@@ -24,7 +30,7 @@ export function viewSwitch() {
   seg.setAttribute("role", "group");
   seg.setAttribute("aria-label", t("web.schedule.view"));
   for (const v of VIEWS) {
-    const b = button("", `v:${v}`, () => { if (v !== viewNow()) goTo({ view: v, date: v === "list" && shownDay() === today() ? null : shownDay() }); }, t(`web.schedule.view_${v}`));
+    const b = button("", `v:${v}`, () => { if (v !== viewNow()) goTo({ view: v, date: named(shownDay()) }); }, t(`web.schedule.view_${v}`));
     b.dataset.v = v;
     b.setAttribute("aria-pressed", String(v === viewNow()));
     seg.append(b);
@@ -55,9 +61,6 @@ function keep(key, sig, make) {
 const put = (n, name, value) => { if (value == null ? n.hasAttribute(name) : n.getAttribute(name) !== value) value == null ? n.removeAttribute(name) : n.setAttribute(name, value); };
 const say = (n, text) => { if (n.textContent !== text) n.textContent = text; };
 
-// what the person has open here: the line unfolded above the grid, "Already passed", the place of Tab in the grid.
-// till — the moment the day was opened: a run whose time came since stays where it is, above the line of now
-const open = { fold: "", past: false, till: 0, grid: "" };
 let tick = null;
 // the line of now, the passed ones and midnight move without a snapshot too
 function minute() {
@@ -67,14 +70,18 @@ function minute() {
 
 export function calendar({ jobs, overview, sig, row, name }) {
   used = new Set();
-  const now = Date.now() / 1000, day = shownDay(), v = viewNow(), change = moved(), was = document.activeElement;
+  const now = Date.now() / 1000, change = moved(), was = document.activeElement;
   if (change) {
-    Object.assign(open, { past: false, till: now, grid: "" }, change === "place" ? { fold: "" } : null);
+    Object.assign(open, { past: false, till: now, grid: "" }, change === "place" || change === "enter" ? { fold: "" } : null);
+  }
+  const day = shownDay(), v = viewNow();
+  if (change) {
     const run = /^run:.*:([\d.]+)$/.exec(wanted()?.focus || "");
     if (run && Number(run[1]) <= now && day === today()) open.past = true;   // the run asked for has passed: its fold is open
   }
   const feed = keep("feed", "", () => { const f = el("div", "feed"); f.append(el("div", "feed-inner sched-cal")); return f; });
-  const days = daysOf(v, day, firstDay(locale)), of = today() + "|" + jobs.filter((j) => j.state === "active").map((j) => [j.id, j.when, j.until, j.created].join("@")).join("|");
+  // asked for anew after the page was left: the time zone may have changed in Settings
+  const days = daysOf(v, day, firstDay(locale)), of = `${visit()}|${today()}|` + jobs.filter((j) => j.state === "active").map((j) => [j.id, j.when, j.until, j.created].join("@")).join("|");
   const got = runsFor(days[0], days.at(-1), of), byId = new Map(jobs.map((j) => [j.id, j]));
   const c = { v, day, days, now, today: today(), small: onPhone(), row, name, got, net: got.data ? "" : got.failed ? "failed" : "loading",
     all: (got.data?.jobs || []).map((r) => ({ ...r, j: byId.get(r.id) })).filter((r) => r.j && (r.j.state === "active" || r.j.state === "done")) };
@@ -113,7 +120,7 @@ function head(c) {
     const box = el("div", "cal-top"), h = el("div", "cal-head"), name = el("h3", "cal-title"), move = el("div", "cal-move");
     name.setAttribute("aria-live", "polite");
     move.append(button("btn quiet cal-step prev", "prev", () => turnTo({ date: shift(viewNow(), shownDay(), -1) })),
-      button("btn quiet", "today", () => turnTo({ date: today() }), t("web.schedule.today")),
+      button("btn quiet", "today", () => turnTo({ date: S.schedAt?.date ? null : today() }), t("web.schedule.today")),
       button("btn quiet cal-step next", "next", () => turnTo({ date: shift(viewNow(), shownDay(), 1) })));
     h.append(name, move);
     box.append(h, el("div", "cal-folds"));
@@ -123,7 +130,7 @@ function head(c) {
   say(top.querySelector(".cal-title"), c.title);
   for (const way of ["prev", "next"]) for (const a of ["title", "aria-label"]) put(top.querySelector("." + way), a, t(`web.schedule.${way}_${c.v}`));
   const folds = { daily: c.v !== "day" && !c.named && !c.small ? c.daily : [], often: c.often }, lines = [];
-  if (c.wait) lines.push(line("cal-fold warn", "decide", t("web.schedule.decide_n", { count: c.wait }), () => goTo({ view: "list", date: shownDay() === today() ? null : shownDay() }, { focus: ":first" })));
+  if (c.wait) lines.push(line("cal-fold warn", "decide", t("web.schedule.decide_n", { count: c.wait }), () => goTo({ view: "list", date: named(shownDay()) }, { focus: ":first" })));
   if (!c.net) for (const k of ["daily", "often"]) if (folds[k].length) {
     const b = line("cal-fold", `fold:${k}`, t(`web.schedule.${k}_n`, { count: folds[k].length }), () => { open.fold = open.fold === k ? "" : k; render(); });
     put(b, "aria-expanded", String(open.fold === k));
@@ -216,10 +223,15 @@ function grid(c) {
     return b;
   }), rows = [];
   put(box, "aria-label", c.title);
-  if (c.v === "month") rows.push(keep("names", c.days[0], () => {
+  if (c.v === "month") rows.push(keep("names", c.days[0] + c.small, () => {
     const r = el("div", "cal-row names");
     r.setAttribute("role", "row");
-    for (const d of c.days.slice(0, 7)) { const h = el("div", null, weekday(locale, d)); h.setAttribute("role", "columnheader"); r.append(h); }
+    for (const d of c.days.slice(0, 7)) {
+      const h = el("div", null, weekday(locale, d, c.small));
+      h.setAttribute("role", "columnheader");
+      h.setAttribute("aria-label", weekdayFull(locale, d));
+      r.append(h);
+    }
     return r;
   }));
   for (let i = 0; i < c.days.length; i += 7) {

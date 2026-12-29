@@ -228,7 +228,7 @@ function overview(all, mine) {
   const act = document.activeElement, ctl = act?.closest?.(".sched-overview");
   const fk = ctl ? act.dataset.focus : null, shut = !!ctl?.querySelector(".sched-pick-list")?.hidden;
   const sel = fk === "in" ? [act.selectionStart, act.selectionEnd, act.selectionDirection] : null;
-  const label = el("label", "search sched-pick");
+  const field = el("div", "sched-pick"), label = el("label", "search");   // the list hangs from the field: on a phone the switch stands under it
   const input = el("input", "sched-pick-in");
   input.dataset.focus = "in";
   input.type = "text";
@@ -286,7 +286,8 @@ function overview(all, mine) {
     if (mine) goTo({ session: null }); else back();
   });
   label.append(icon("search"), input, clear);
-  box.append(label, list);
+  field.append(label, list);
+  box.append(field);
   if (mine && known(mine)) {   // next to the field: the session itself
     const open = el("a", null, t("web.schedule.open_session"));
     open.href = "#/s/" + encodeURIComponent(mine);

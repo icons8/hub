@@ -43,7 +43,7 @@ summary.upd-head::-webkit-details-marker { display: none; }
 .job-note { font: var(--text-xs)/1.6 var(--font-mono); color: var(--muted-foreground); list-style: none; }
 /* overview and "who · when" (the schedule should give a good overview) */
 .sched-overview { margin-bottom: var(--space-4); position: relative; display: flex; align-items: center; gap: var(--space-4); }
-.sched-pick { flex: 1 1 0; min-width: 0; max-width: 320px; }
+.sched-pick { position: relative; flex: 1 1 0; min-width: 0; max-width: 320px; }
 .sched-overview > a { flex: none; white-space: nowrap; text-decoration: none; }
 .sched-pick .sched-pick-in { padding-inline-end: 36px; background: light-dark(var(--background), var(--muted)); box-shadow: 0 0 0 1px var(--border), var(--shadow-plate); }   /* the sidebar search plate, with the --border ring: the page background is the plate colour here */
 .sched-pick-x { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; display: grid;

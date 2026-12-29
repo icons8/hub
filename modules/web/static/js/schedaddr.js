@@ -51,9 +51,10 @@ export function turnTo(to) {
   dispatchEvent(new HashChangeEvent("hashchange", { oldURL: was, newURL: location.href }));
 }
 
-// what changed since the last draw: "" — nothing, "session" — whose jobs, "turn" — a step in the calendar, "place" — a view, a
-// day, or the page came here from another one
-let drawn = null, drawnAt = null, turned = false;
+// what changed since the last draw: "" — nothing, "session" — whose jobs, "turn" — a step in the calendar, "place" — a view or a
+// day, "enter" — the page came here from another one
+let drawn = null, drawnAt = null, turned = false, visits = 0;
+export const visit = () => visits;   // how many times the schedule was entered, its list included
 export function moved() {
   const now = S.schedAt, was = document.querySelector("main")?.dataset.for === ":schedule" ? drawn : null, turn = turned;
   turned = false;
@@ -63,7 +64,8 @@ export function moved() {
   const back = history.state?.sched;
   if (back && !want) want = { top: back.top, focus: back.focus };
   if (was && turn) return "turn";
-  return was && now && was.view === drawn.view && was.date === now.date ? "session" : "place";
+  if (!was) { visits++; return "enter"; }
+  return now && was.view === drawn.view && was.date === now.date ? "session" : "place";
 }
 
 const byFocus = (key) => (key ? [...document.querySelectorAll("main [data-focus]")].find((x) => x.dataset.focus === key && !x.hidden) : null);
@@ -73,7 +75,7 @@ export function settle(change, ready) {
   queueMicrotask(() => {
     const f = feed();
     if (!f || S.selected !== ":schedule") return;
-    if (change === "place" && want?.top == null) f.scrollTop = 0;
+    if ((change === "place" || change === "enter") && want?.top == null) f.scrollTop = 0;
     if (!want) return;
     if (want.top != null) f.scrollTop = want.top;
     const n = want.focus === ":first" ? f.querySelector(".job summary") : byFocus(want.focus);
