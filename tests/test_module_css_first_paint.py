@@ -12,6 +12,7 @@ import unittest
 from unittest import mock
 
 from core import modrun, modules
+from tests.fakes import mains
 from tests.test_web_e2e import PageInChrome
 
 FIRST = "window.__first = { column: null }; requestAnimationFrame(() => { window.__first.column = getComputedStyle(document.documentElement).getPropertyValue('--column').trim(); });"
@@ -83,7 +84,7 @@ class ModuleCssRecord(unittest.TestCase):
         self.h.seed()
         snap = json.loads(self.h.req("GET", "/api/snapshot")[1])
         self.assertIn({"name": "mod:todo", "main": "main.js", "base": "/mod/todo/web/", "css": ["style.css", "ok-2.css"]},
-                      snap["extensions"])
+                      mains.plain(snap["extensions"]))
 
     def test_no_field_is_the_page_as_before_and_the_tag_follows_the_sheets(self):
         module(self.h.state, None)
@@ -91,7 +92,7 @@ class ModuleCssRecord(unittest.TestCase):
         self.assertNotIn(b'data-plugin="mod:todo"', body)
         self.h.seed()
         snap = json.loads(self.h.req("GET", "/api/snapshot")[1])
-        self.assertIn({"name": "mod:todo", "main": "main.js", "base": "/mod/todo/web/"}, snap["extensions"])
+        self.assertIn({"name": "mod:todo", "main": "main.js", "base": "/mod/todo/web/"}, mains.plain(snap["extensions"]))
         before = etag(self.h.port)
         module(self.h.state, ["web/style.css"])
         self.assertNotEqual(etag(self.h.port), before)
@@ -298,7 +299,7 @@ class ModulePluginsEarly(PageInChrome):
         # registers; "broken" between them fails on import and costs only itself
         code = {
             "a": "await new Promise((r) => { const t = setInterval(() => { if (performance.getEntriesByType('resource')"
-                 ".some((x) => x.name.endsWith('/ext/b/main.js'))) { clearInterval(t); r(); } }, 20); });\n",
+                 ".some((x) => x.name.includes('/ext/b/main.js?v='))) { clearInterval(t); r(); } }, 20); });\n",
             "broken": "throw new Error('broken on import');\n",
             "b": "",
         }

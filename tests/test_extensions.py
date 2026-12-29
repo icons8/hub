@@ -6,10 +6,12 @@ import json
 import os
 import shutil
 import unittest
+from unittest import mock
 
 import platforms
 from core import reducer
 from tests import winsafe
+from tests.fakes import mains
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLE = os.path.join(ROOT, "examples", "extension-hello")
@@ -49,7 +51,7 @@ class Web(unittest.TestCase):
         h = self.helper
         h.seed()
         snap = json.loads(h.req("GET", "/api/snapshot")[1])
-        self.assertEqual(snap["extensions"], [{"name": "files", "main": "main.js", "css": ["files.css"]},   # bundled Files,
+        self.assertEqual(mains.plain(snap["extensions"]), [{"name": "files", "main": "main.js", "css": ["files.css"]},   # bundled Files,
                                               {"name": "flow", "main": "main.js", "css": ["flow.css"]},   # Flow, Tools
                                               {"name": "tools", "main": "main.js", "css": ["tools.css"]},   # and Usage
                                               {"name": "usage", "main": "main.js"},
@@ -72,6 +74,32 @@ class Web(unittest.TestCase):
                     "/ext/.%2Fhello/../../core/reducer.py", "/ext/.%2Fhello/..%2F..%2Fcore%2Freducer.py",
                     "/ext/.%2Fhello/web/..%2Fmain.py", "/ext/.%2Fhello/ext/.%2Fhello/web/main.js"):
             self.assertEqual(h.req("GET", bad)[0], 404, bad)
+
+    def test_a_changed_main_file_gets_a_new_address(self):
+        # Safari runs a file announced by modulepreload from its memory after a reload and does not ask the hub: only a new
+        # address brings the updated code, for a plugin's folder and for a core module's plugin alike (core/pluginver.py)
+        from core import modstate
+        tmp = os.path.join(os.environ["HUB_STATE_DIR"], "plug")
+        shutil.copytree(EXAMPLE, tmp)
+        with open(os.environ["HUB_CONFIG"], "w") as f:
+            json.dump({"dev": {"enabled": False}, "update": {"enabled": False},
+                       "extensions": {"hello": {"path": tmp, "web": "web/main.js"}}}, f)
+        want = {"key": "k", "cwd": tmp}
+
+        def mains_now():
+            snap = json.loads(self.helper.req("GET", "/api/snapshot")[1])
+            with mock.patch.object(modstate, "pages_in_order", lambda state: [("todo", want)]), \
+                    mock.patch.object(modstate, "web_of", lambda w: (os.path.join(tmp, "web"), "main.js", [])):
+                mod = modstate.view({}, "")["plugins"][0]["main"]
+            return next(e["main"] for e in snap["extensions"] if e["name"] == "hello"), mod
+        first = mains_now()
+        self.assertEqual(mains_now(), first)
+        with open(os.path.join(tmp, "web", "main.js"), "a") as f:
+            f.write("\n// v2\n")
+        second = mains_now()
+        self.assertFalse(set(first) & set(second))
+        code, js = self.helper.req("GET", "/ext/hello/" + second[0])
+        self.assertEqual((code, js.endswith(b"// v2\n")), (200, True))
 
     def test_hub_up_runs_extension_processes(self):
         import importlib.machinery

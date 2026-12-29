@@ -29,7 +29,7 @@ class PluginRetry(PageInChrome):
         def do_GET(h):
             path = unquote(h.path.split("?")[0]).replace("/./", "/").replace("//", "/")   # /ext/.%2Flate/main.js too
             if self.older and h.path.startswith("/ext/.%2F"):   # a page server from before that address
-                self.asked.append(("older", h.path))
+                self.asked.append(("older", h.path.split("?")[0]))
                 return h.send(404, b'{"error":"no file"}')
             if path.startswith("/ext/late/"):
                 name = path[len("/ext/late/"):]

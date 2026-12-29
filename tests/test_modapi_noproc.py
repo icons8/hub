@@ -11,6 +11,7 @@ import unittest
 
 from core import catalog, modcli, modpages, modrun, modstate, modules, version
 from platforms import current
+from tests.fakes import mains
 from tests.fakes.modstand import Stand
 
 
@@ -85,7 +86,7 @@ class Stands(unittest.TestCase):
         self.assertIsNotNone(modstate.web_file(s.state_dir, "fake", "style.css"))
         self.assertIsNone(modstate.web_file(s.state_dir, "fake", "../module.json"))
         view = modstate.view({}, s.state_dir)
-        self.assertEqual(view["plugins"], [{"name": "mod:fake", "main": "main.js", "base": "/mod/fake/web/"}])
+        self.assertEqual(mains.plain(view["plugins"]), [{"name": "mod:fake", "main": "main.js", "base": "/mod/fake/web/"}])
         self.assertEqual(view["mod_versions"], {"fake": "1.0.0"})
 
     def test_one_want_by_name_for_a_request_per_file(self):
