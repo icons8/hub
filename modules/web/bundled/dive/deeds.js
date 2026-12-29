@@ -18,12 +18,14 @@ async function settled() {
 const itemNode = (c) => [...document.querySelectorAll(".menu .menu-item")].find((n) => n.textContent.trim().startsWith(c.item.label));
 const danger = () => document.querySelector("#confirm-dlg[open] #confirm-ok.danger");
 
+// what the light stands on: a switch or a field is shown with its row, the words of it are there
+const row = (n) => (n.matches("input, select, textarea") && n.closest("label")) || n;
 // true - done, false - refused by the guard or by the hub, null - the hub has not answered yet
 const went = (s) => !!s.ran && !s.refused && (s.same || (failed() ? false : waits() ? null : true));
 // a step over a control that may be drawn anew meanwhile: `from` finds it again
 function step(id, c, from, more) {
   const s = { id, name: c.title, refused: "",
-    target: () => c.node, guard() { const now = c.node.isConnected ? c : again(c.id, from); if (now) Object.assign(c, now); return !!now; },
+    target: () => row(c.node), guard() { const now = c.node.isConnected ? c : again(c.id, from); if (now) Object.assign(c, now); return !!now; },
     check: () => went(s), ...more(() => s) };
   const { run, undo } = s, look = () => JSON.stringify(layoutNow());
   let was = "", now = "";

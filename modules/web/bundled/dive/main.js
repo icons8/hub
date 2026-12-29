@@ -49,6 +49,12 @@ const TALK = 40;            // phrases of the talk a message written by the mode
 const GIST = 70;             // characters of such a message the plate shows after the name of the session it went to
 const MORE = new Set(["pass", "send", "undo", "ok", "none", "more", "off"]);   // what a phrase said after "turn off" may do to what is still to leave
 const GIVES = 9;            // words: a longer phrase said while remarks are gathered is one more of them
+// a target past the edge comes to the middle, where the eye is; one that is seen whole stays where it is
+function shownWhole(n) {
+  const was = n.getBoundingClientRect();
+  n.scrollIntoView({ block: "nearest" });
+  if (Math.abs(n.getBoundingClientRect().top - was.top) > 1) n.scrollIntoView({ block: "center" });
+}
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function createDive(hub, { ears = createEars, parts = [attachSend, attachReply, attachPoints, attachWatch, attachErrands], changed = () => {}, swap, wait = WAIT } = {}) {   // swap — ms a press on a new answer does nothing (cloud.js); a test presses at once. wait - ms what leaves stands on the plate (hold.js)
@@ -91,7 +97,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   const runner = createRunner({
     async approach(step) {
       const target = step.target?.();
-      if (!step.swift) target?.scrollIntoView?.({ block: "nearest" });   // (a row of the list past its edge is not brought there for the pointer alone)
+      if (!step.swift && target) shownWhole(target);   // (a row of the list past its edge is not brought there for the pointer alone)
       if (cloud.aim(target, { hold: true })) await nap(LOOK);
     },
     changed(st) {
@@ -430,7 +436,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (!ok) for (const [h, was] of were) h.moved = was;
     a.moved ||= ok && ["open", "menu", "press", "fold", "back"].includes(x.do);
     const to = (refused || st.results.at(-1))?.step.shown?.();
-    if (to) { to.scrollIntoView?.({ block: "nearest" }); cloud.aim(to, refused ? { stay: POINT } : {}); }
+    if (to) { shownWhole(to); cloud.aim(to, refused ? { stay: POINT } : {}); }
     const same = ok && st.results.at(-1)?.step.same;
     did.push(same ? `${what}: it is so already, nothing was pressed` : ok ? `done: ${what}` : refused ? `${what}: only the person's own press can do this, it is shown to them` : `not done: ${what}`);
     if (a.no > closed) fact(a, refused ? t("web.dive.press_only") : same ? t("web.dive.nothing") : lineOf(st));
