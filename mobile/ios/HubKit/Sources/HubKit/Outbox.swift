@@ -12,18 +12,26 @@ import Foundation
 ///     stale     waiting past retryFor — not sent again by itself: the hub may have handed the words on by now (a
 ///               session gone), or forgotten the client_id; the person decides
 ///
-/// Kept sealed in the hub's DataStore (its own folder), one value an entry, in the order they were written. The same as
-/// Android's Outbox; the cases both check are mobile/test/outbox.json.
+/// Kept sealed in the hub's DataStore (its own folder), one value an entry, in the order they were written: by the number
+/// the page gave the send (X-Hub-Order) — several may come at once, on connections of their own. A page or an app of before
+/// gave none: then by the entry's time. The same as Android's Outbox; the cases both check are mobile/test/outbox.json.
 public final class Outbox {
     public struct Entry: Equatable {
         public let id: String
         public let at: Int64
+        public let order: Int64
         public let target: String
         public let type: String
         public let body: Data
         public let state: String
         public let status: Int
         public let answer: Data
+
+        /// Its place among the others: the page counts its numbers from its clock, in microseconds (appdata.js), so one with
+        /// no number (0) stands among them by its time.
+        public var place: Int64 { order > 0 ? order : at * 1000 }
+
+        func before(_ e: Entry) -> Bool { (place, id) < (e.place, e.id) }
     }
 
     public static let header = "X-Hub-Client-Id"
@@ -41,25 +49,38 @@ public final class Outbox {
     private let store: DataStore
     private let now: () -> Int64
     private let lock = NSRecursiveLock()
+    private var aside = Set<String>()   // written, and one before it may still be on its way here (InLine.hold): not due yet
 
     public init(store: DataStore, now: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }) {
         self.store = store
         self.now = now
     }
 
-    /// A request the outbox takes: written now (waiting), or nil when it is not one (it goes as any request).
+    /// A request the outbox takes: written now (waiting), or nil when it is not one (it goes as any request). One that names a
+    /// message before it (X-Hub-After) is not due until joins(): an outbox read anew, by the next window, has none aside.
     public func admit(method: String, target: String, headers: [(String, String)], body: Data?) -> Entry? {
         let path = target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? target
         guard method == "POST", Self.targets.contains(path), let body,
               let cid = headers.first(where: { $0.0.lowercased() == Self.header.lowercased() })?.1, Self.validClientId(cid),
               body.range(of: Data("\"client_id\":\"\(cid)\"".utf8)) != nil else { return nil }
         let type = headers.first { $0.0.lowercased() == "content-type" }?.1 ?? "application/json"
+        let number = { (name: String) in AppRoutes.order(headers.first { $0.0.lowercased() == name.lowercased() }?.1) }
         lock.lock()
         defer { lock.unlock() }
         let id = "\(Self.prefix).\(cid)"
         if let kept = get(id) { return kept }   // the same send again
-        let e = Entry(id: id, at: now(), target: target, type: type, body: body, state: Self.waiting, status: 0, answer: Data())
-        return write(e) ? e : nil
+        let e = Entry(id: id, at: now(), order: number(AppRoutes.orderHeader), target: target, type: type, body: body, state: Self.waiting,
+                      status: 0, answer: Data())
+        guard write(e) else { return nil }
+        if number(AppRoutes.afterHeader) > 0 { aside.insert(id) }
+        return e
+    }
+
+    /// The one before it came, or is waited for no longer.
+    public func joins(_ id: String) {
+        lock.lock()
+        aside.remove(id)
+        lock.unlock()
     }
 
     /// What the hub said to an entry's try (status 0: no answer); -> the entry as it is now, nil when it is gone OR its
@@ -79,8 +100,8 @@ public final class Outbox {
         }
         // at: a waiting one keeps the time of its first try (retryFor counts from it); a settled one — of its outcome (the
         // day it is kept for counts from it)
-        let next = Entry(id: e.id, at: state == Self.waiting ? e.at : now(), target: e.target, type: e.type, body: e.body, state: state, status: status,
-                         answer: state == Self.waiting ? e.answer : answer)
+        let next = Entry(id: e.id, at: state == Self.waiting ? e.at : now(), order: e.order, target: e.target, type: e.type, body: e.body,
+                         state: state, status: status, answer: state == Self.waiting ? e.answer : answer)
         return write(next) ? next : nil   // not on the disk: it stays there as it was
     }
 
@@ -88,7 +109,7 @@ public final class Outbox {
     public func due() -> [Entry] {
         lock.lock()
         defer { lock.unlock() }
-        return list().filter { $0.state == Self.waiting }
+        return list().filter { $0.state == Self.waiting && !aside.contains($0.id) }
     }
 
     /// Every entry, oldest first (one settled — answered, refused, paused, stale — a day after its outcome goes: the core
@@ -103,16 +124,19 @@ public final class Outbox {
             return !old
         }.map { e in
             guard e.state == Self.waiting, now() - e.at >= Self.retryFor else { return e }
-            let s = Entry(id: e.id, at: now(), target: e.target, type: e.type, body: e.body, state: Self.stale, status: e.status, answer: e.answer)
+            let stale = { [self] (at: Int64) in
+                Entry(id: e.id, at: at, order: e.order, target: e.target, type: e.type, body: e.body, state: Self.stale, status: e.status, answer: e.answer)
+            }
+            let s = stale(now())
             // its new time only once on the disk: a failing write does not move it in the order at every read
-            return write(s) ? s : Entry(id: e.id, at: e.at, target: e.target, type: e.type, body: e.body, state: Self.stale, status: e.status, answer: e.answer)
-        }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+            return write(s) ? s : stale(e.at)
+        }.sorted { $0.before($1) }
     }
 
     /// Whether an earlier message to the same session is still waiting for the hub: then this one waits behind it.
     public func behind(_ e: Entry) -> Bool {
         guard let to = Self.line(e.target, e.body) else { return false }
-        return due().contains { $0.id != e.id && ($0.at < e.at || $0.at == e.at && $0.id < e.id) && Self.line($0.target, $0.body) == to }
+        return due().contains { $0.id != e.id && $0.before(e) && Self.line($0.target, $0.body) == to }
     }
 
     /// The conversation a message belongs to: the ones of one keep the order they were written in. Nil — no message (a card's
@@ -128,14 +152,14 @@ public final class Outbox {
         return read(id, v)
     }
 
-    /// The person's "send again" (a refused, stale or paused one): waiting anew, its time from now.
+    /// The person's "send again" (a refused, stale or paused one): waiting anew, its time and its place from now.
     @discardableResult
     public func again(_ id: String) -> Entry? {
         lock.lock()
         defer { lock.unlock() }
         guard let e = get(id) else { return nil }
         if e.state == Self.waiting || e.state == Self.answered { return e }
-        let next = Entry(id: e.id, at: now(), target: e.target, type: e.type, body: e.body, state: Self.waiting, status: 0, answer: Data())
+        let next = Entry(id: e.id, at: now(), order: 0, target: e.target, type: e.type, body: e.body, state: Self.waiting, status: 0, answer: Data())
         return write(next) ? next : nil
     }
 
@@ -148,7 +172,7 @@ public final class Outbox {
 
     @discardableResult
     private func write(_ e: Entry) -> Bool {
-        let o: [String: Any] = ["at": e.at, "target": e.target, "type": e.type, "body": e.body.base64EncodedString(),
+        let o: [String: Any] = ["at": e.at, "order": e.order, "target": e.target, "type": e.type, "body": e.body.base64EncodedString(),
                                 "state": e.state, "status": e.status, "answer": e.answer.base64EncodedString()]
         guard let d = try? JSONSerialization.data(withJSONObject: o) else { return false }
         return (try? store.put(e.id, d)) != nil
@@ -160,6 +184,6 @@ public final class Outbox {
               let body = (o["body"] as? String).flatMap({ Data(base64Encoded: $0) }), let state = o["state"] as? String,
               let status = (o["status"] as? NSNumber)?.intValue,
               let answer = (o["answer"] as? String).flatMap({ Data(base64Encoded: $0) }) else { return nil }
-        return Entry(id: id, at: at, target: target, type: type, body: body, state: state, status: status, answer: answer)
+        return Entry(id: id, at: at, order: (o["order"] as? NSNumber)?.int64Value ?? 0, target: target, type: type, body: body, state: state, status: status, answer: answer)
     }
 }

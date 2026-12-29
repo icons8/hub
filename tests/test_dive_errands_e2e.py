@@ -29,6 +29,7 @@ ZONES = ("(() => { const own = (el, dx, dy) => { const r = el.getBoundingClientR
          " const zone = (el) => [[0, 0], [0, -20], [0, 20], [-20, 0], [20, 0]].every(([dx, dy]) => own(el, dx, dy));"
          " const li = document.querySelector('.dive-errands li'), drop = li.querySelector('.dive-drop'), shut = document.querySelector('.dive-note .dive-shut');"
          " return [zone(drop), zone(shut), zone(li.querySelector('.dive-name')), !own(drop, 0, -24) || !own(shut, 0, 24)]; })()")
+PRESS_LINE = {"eval": "(document.querySelector('.dive-tally').click(), 1)"}   # the line "Errands: ..." folds the list
 READY = {"until": f"{ZONES}.every(Boolean)", "ms": 6000}   # the card has come into its place in the narrow window
 PRESS = _Step("(document.querySelector('.dive-errands %s').click(), 1)")   # a press in the list (a row may stand under its edge: the list scrolls)
 # the list under the plate: its line, and of every row the words, the state, who does it, what came of it or the press
@@ -180,6 +181,28 @@ class Errands(C.Core):
                                         {"eval": "[!!document.querySelector('.dive-errands li:nth-child(3) .dive-next .dive-press')]"})
         self.assertEqual((got[-2][1][2][1:], got[-1]), (["Stalled", "maps", "the hub is not here"], [True]))
         self.assertEqual(self.fold()["errands"][south]["state"], "stalled")
+
+    def behind(self, close):
+        """A word of the plate came while they read the list (the model's answer; a news of an errand after it): it is told
+        when the list is closed, whichever way."""
+        _, got = self.three(*D.said("and now", "say Nothing new."), {"sleep": 1500}, {"eval": "[document.querySelectorAll('.dive-errands li').length]"},
+                            close, {"until": f"{D.NOTE}.includes('Nothing new')", "ms": 5000}, {"eval": f"[{D.NOTE}, !!document.querySelector('.dive-errands')]"})
+        self.assertEqual(got[-2:], [[3], ["Nothing new.|", False]])
+
+    def test_what_came_while_the_list_was_open_is_told_when_the_cross_closes_it(self):
+        # the cross took away the word that waited behind the list, unseen, and left the list standing
+        self.behind(D.js("D.cloud.dismiss()"))
+
+    def test_and_when_its_line_folds_it(self):
+        self.behind(PRESS_LINE)
+
+    def test_an_answer_that_came_while_the_list_was_open_is_told_after_a_name_folds_it(self):
+        # the list gave way to the session named, and the answer of another one, not yet seen, went with the news read before
+        (south, invoices, cover), _ = self.three()
+        self.turn("design", "Draw a cover", done="The cover is drawn.")
+        got = self.then({"sleep": 1500}, {"eval": "[document.querySelectorAll('.dive-errands li').length]"}, PRESS % "li:nth-child(2) .dive-name",
+                        {"until": f"{D.NOTE}.includes('design answered')", "ms": 6000}, {"eval": f"[{D.NOTE}]"})
+        self.assertEqual(got, [[3], ["design answered: The cover is drawn.|"]])
 
     def test_while_the_list_is_open_the_next_word_of_the_plate_waits_unless_it_wants_the_person_now(self):
         _, got = self.three(*D.said("and now", "say Nothing new."), {"sleep": 900}, {"eval": "[document.querySelectorAll('.dive-errands li').length, document.querySelector('.dive-first').textContent]"},

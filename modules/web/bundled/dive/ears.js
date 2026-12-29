@@ -6,6 +6,7 @@
 // the same way, a piece at a time (GET /api/dive/events). The loudness is looked at here only to tell that a voice sounds
 // now (gate.js): the plate shows it, and what is about to be sent waits.
 import { post } from "/static/js/api.js";
+import { V as RECORDER, pressed } from "/static/js/recorder.js";
 import { createGate } from "./gate.js";
 import { base64, pcm, squeeze } from "./tape.js";
 
@@ -40,6 +41,7 @@ export function createEars(on) {
     if (!c || c.gone) return;
     c.gone = true;
     clearInterval(c.timer); clearTimeout(c.waking); c.sound?.close().catch(() => {}); c.flying?.abort?.();
+    if (c.devices) navigator.mediaDevices.removeEventListener?.("devicechange", c.devices);
     for (const track of [...(c.stream?.getTracks() || []), ...(c.plain?.getTracks() || [])]) track.stop();
     end(c.run);
     if (now === c) now = null;
@@ -113,6 +115,7 @@ export function createEars(on) {
     mute.gain.value = 0;   // it plays nowhere; the way to the output only keeps the sound running
     c.gate = createGate((start) => { if (start) c.begun += 1; on.speech(start); });
     tap.port.onmessage = ({ data }) => {
+      if (!c.gone && c.run && !c.idle && byHand()) hand(c);
       if (c.gone || !c.run || c.idle) return;
       if (data.sound) return piece(c, data.sound, data.first, ms(data.upto));
       // the sound is looked through up to the moment this was measured, not the moment it is read: it may have waited for a
@@ -122,17 +125,72 @@ export function createEars(on) {
       if (c.gate.take(data.level, ms(data.upto))) { c.loud = ms(data.upto); sounded = until; }
     };
     from.connect(tap); tap.connect(mute); mute.connect(sound.destination);
+    c.from = from; c.tap = tap;
     c.timer = setInterval(() => {
       // a sound that does not run is not silence: nothing has been looked through, so nothing is sent (send.js). The hub is
       // told once that the voice is over, lest it wait for the end of what was being said
-      const off = sound.state !== "running" || !c.stream.getAudioTracks()[0]?.enabled;
+      const off = sound.state !== "running" || !c.stream.getAudioTracks()[0]?.enabled || c.taking || byHand();
       if (off && !c.idle && c.run) { c.idle = true; c.gate.end(); piece(c, new Float32Array(0)); }
       if (!off) c.idle = false;
     }, TICK);
-    // for the owner's trace: what the sound is made of here
-    const track = c.stream.getAudioTracks()[0], { deviceId, groupId, ...set } = track?.getSettings?.() || {};
-    api.trace({ k: "page", text: `${sound.sampleRate} Hz; ${track?.label || ""}; ${JSON.stringify(set)}; ${navigator.userAgent}` });
+    said(c);
     if (c.trace) bare(c, sound).catch(() => {});
+  }
+  // The person records by hand: the microphone of a field or of a card, the space held (recorder.js). That sound is the
+  // dictation's: the voice does not listen to it and gives none of it to its model - the same words went twice, as dictated
+  // and as said to the voice. Words they had begun before the press are the dictation's too: that sound has no text for the
+  // voice, and no "not made out" either. What was said and ended before it is the voice's, as it was. When the recording
+  // is over the voice listens again by itself (the timer)
+  const byHand = () => !!(RECORDER.rec || RECORDER.opening || pressed());
+  function hand(c) {
+    const begun = c.gate.speaking();
+    c.idle = true; c.gate.end(); piece(c, new Float32Array(0));
+    if (begun) { c.dropped.add(c.begun); on.final("", false); }   // (this sound alone: one that ended before it still has its text to come)
+  }
+  // for the owner's trace: what the sound is made of here
+  function said(c) {
+    const track = c.stream.getAudioTracks()[0], { deviceId, groupId, ...set } = track?.getSettings?.() || {};
+    api.trace({ k: "page", text: `${c.sound.sampleRate} Hz; ${track?.label || ""}; ${JSON.stringify(set)}; ${navigator.userAgent}` });
+  }
+
+  // The microphone follows the system. The person turned the voice on with the laptop's own microphone and put a headset
+  // on: the browser kept the stream it had opened, and they spoke into a microphone the voice did not hear - until they
+  // turned it off and on. When the system's microphone becomes another one, or the one in use is gone, the voice takes the
+  // microphone anew, by itself.
+  function watch(c) {
+    c.stream.getAudioTracks()[0].addEventListener("ended", () => take(c));   // the headset is gone
+    if (c.devices) return;
+    c.devices = async () => {
+      // the browser names the system's own microphone "default", with the group of the device behind it
+      const all = await navigator.mediaDevices.enumerateDevices?.().catch(() => []) || [];
+      const system = all.find((d) => d.kind === "audioinput" && d.deviceId === "default")?.groupId;
+      const mine = c.stream?.getAudioTracks()[0]?.getSettings?.().groupId;
+      if (!c.gone && system && mine && system !== mine) take(c);
+    };
+    navigator.mediaDevices.addEventListener?.("devicechange", c.devices);
+  }
+  async function take(c) {
+    if (c.gone || c.taking || !c.from) return;
+    c.taking = true;
+    // what was being said into the microphone that goes has its end here: its text comes as it is, and nothing the new
+    // one hears is put to it
+    if (c.run && !c.idle) { c.idle = true; c.gate.end(); piece(c, new Float32Array(0)); }
+    let next = null;
+    try { next = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch {}
+    if (c.gone) { for (const track of next?.getTracks() || []) track.stop(); return; }
+    const old = c.stream;
+    if (!next) {   // no microphone at all now; the one there was may still be alive
+      c.taking = false;
+      if (old.getAudioTracks()[0]?.readyState !== "live") on.over("mic_none");
+      return;
+    }
+    c.from.disconnect();
+    c.stream = next; c.from = c.sound.createMediaStreamSource(next); c.from.connect(c.tap);
+    for (const track of old.getTracks()) track.stop();   // (its "ended" is not told of a track stopped here)
+    watch(c);
+    said(c);
+    if (c.trace && c.plain) { for (const track of c.plain.getTracks()) track.stop(); c.plain = null; bare(c, c.sound).catch(() => {}); }
+    c.taking = false;
   }
 
   // Only where the owner keeps the talks: the microphone once more, with nothing done to its sound by the browser (no echo
@@ -169,7 +227,7 @@ export function createEars(on) {
         if (e.k === "part") on.part?.(e);
         else if (e.k === "line") on.line(e);
         // a sound has one end, and it is final: of one the page gave up for not made out, whatever comes later is dropped
-        else if (["said", "missed"].includes(e.k) && e.sound <= c.lost) continue;
+        else if (["said", "missed"].includes(e.k) && (e.sound <= c.lost || c.dropped.has(e.sound))) continue;
         else if (e.k === "said") on.final(String(e.text || ""), e.unsure === true);   // unsure — a voice sounded and no words came of it
         // text — what was made out of its beginning; why — "muffled": the sound had nothing of a voice's consonants in it
         else if (e.k === "missed") on.missed(false, String(e.text || ""), String(e.why || ""));
@@ -202,13 +260,13 @@ export function createEars(on) {
       if (!window.isSecureContext) return "https";   // a page over plain http has no microphone at all
       if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext || !window.AudioWorkletNode) return "browser";
       close(now);
-      const c = now = { stream: null, sound: null, n: 0, begun: 0, lost: 0, loud: null, bare: [], plain: null, queue: [], flying: null, rest: 0, waking: 0, squeezed: { pred: 0, index: 0 }, thin: phone(), idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
+      const c = now = { stream: null, sound: null, n: 0, begun: 0, lost: 0, dropped: new Set(), loud: null, bare: [], plain: null, queue: [], flying: null, rest: 0, waking: 0, squeezed: { pred: 0, index: 0 }, thin: phone(), idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }   // as the hub's dictation asks for it
       catch (e) { return e?.name === "NotAllowedError" ? "mic_denied" : "mic_none"; }
       if (c.gone) { for (const track of stream.getTracks()) track.stop(); return "off"; }
       c.stream = stream;
-      stream.getAudioTracks()[0].addEventListener("ended", () => { if (!c.gone) on.over("mic_none"); });   // the headset is gone
+      watch(c);
       try { return await connect(c); } catch { return c.gone ? "off" : "failed"; }
     },
     quiet: () => (now?.sound?.state === "running" ? performance.now() - sounded : 0),   // ms the person has been silent

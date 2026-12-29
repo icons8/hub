@@ -31,7 +31,7 @@ class OutboxTest {
             val what = "step $i: $st"
             when (st.getString("do")) {
                 "admit" -> {
-                    val headers = if (st.has("header")) listOf(Outbox.HEADER to st.getString("header")) else emptyList()
+                    val headers = listOf(Outbox.HEADER to "header", "x-hub-order" to "order").filter { st.has(it.second) }.map { it.first to st.getString(it.second) }
                     val e = outbox.admit(st.getString("method"), st.getString("target"), headers, st.getString("body").toByteArray())
                     if (st.isNull("want")) assertNull(what, e) else assertEquals(what, st.getString("want"), e?.state)
                 }
@@ -124,10 +124,41 @@ class OutboxTest {
         assertEquals(404, AppRoutes.answer(null, null, "GET", "/__app/outbox", null, true).status)
     }
 
-    private fun send(id: String, session: String, target: String = "/api/send"): Outbox.Entry {
+    private fun send(id: String, session: String, target: String = "/api/send", order: Long = 0): Outbox.Entry {
         clock++
         val cid = id.padEnd(32, '0')
-        return outbox.admit("POST", target, listOf(Outbox.HEADER to cid), """{"session":"$session","text":"t","client_id":"$cid"}""".toByteArray())!!
+        return outbox.admit("POST", target, listOf(Outbox.HEADER to cid, AppRoutes.ORDER to "$order"),
+            """{"session":"$session","text":"t","client_id":"$cid"}""".toByteArray())!!
+    }
+
+    @Test fun twoThatCameTheOtherWayRoundGoAsWritten() {
+        val second = send("a1", "maps", order = 5_000_002)
+        val first = send("a2", "maps", order = 5_000_001)
+        assertEquals(listOf(true, false), listOf(second, first).map { outbox.behind(it) })
+        assertEquals("read back from the disk", listOf(first.id, second.id), Outbox(DataStore(dir, key)) { clock }.due().map { it.id })
+    }
+
+    /** One whose earlier one is still on its way is on the disk, but not sent again before it; the window closed meanwhile —
+     *  the next one's outbox sends it. */
+    @Test fun oneThatWaitsForTheOneBeforeItIsKeptAndNotDue() {
+        val e = outbox.admit("POST", "/api/send", listOf(Outbox.HEADER to "b200000000", AppRoutes.ORDER to "5000002", AppRoutes.AFTER to "5000001"),
+            """{"session":"maps","text":"t","client_id":"b200000000"}""".toByteArray())!!
+        assertEquals("waiting", outbox.get(e.id)!!.state)
+        assertTrue(outbox.due().isEmpty())
+        assertEquals(listOf(e.id), Outbox(DataStore(dir, key)) { clock }.due().map { it.id })
+        outbox.joins(e.id)
+        assertEquals(listOf(e.id), outbox.due().map { it.id })
+    }
+
+    /** An app of before wrote no order:its entry stands by its time among the numbered ones. */
+    @Test fun anEntryOfAnAppOfBefore() {
+        val body = """{"session":"maps","text":"t","client_id":"b200000000"}"""
+        DataStore(dir, key).put("outbox.b200000000", JSONObject().put("at", clock + 1).put("target", "/api/send").put("type", "application/json")
+            .put("body", java.util.Base64.getEncoder().encodeToString(body.toByteArray())).put("state", "waiting").put("status", 0).put("answer", "").toString().toByteArray())
+        clock += 5
+        val later = send("a1", "maps", order = clock * 1000)
+        val earlier = send("a2", "maps", order = 1_000_000)
+        assertEquals(listOf(earlier.id, "outbox.b200000000", later.id), outbox.due().map { it.id })
     }
 
     @Test fun aMessageWaitsBehindAnEarlierOneOfItsSession() {

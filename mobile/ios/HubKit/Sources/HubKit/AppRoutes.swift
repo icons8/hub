@@ -36,8 +36,10 @@ public enum AppRoutes {
 
     /// The page's number of a change (appdata.js): the older of two writes of a name never lands over the newer.
     public static let orderHeader = "X-Hub-Order"
+    /// The number of the message written before this one to the same session, while it has no answer (api.js).
+    public static let afterHeader = "X-Hub-After"
 
-    /// A request's order (its X-Hub-Order), 0 when it has none or it is not a number.
+    /// A request's order (its X-Hub-Order or X-Hub-After), 0 when it has none or it is not a number.
     public static func order(_ header: String?) -> Int64 {
         guard let h = header?.trimmingCharacters(in: .whitespaces), let n = Int64(h), n > 0 else { return 0 }
         return n

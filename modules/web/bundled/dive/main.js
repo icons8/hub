@@ -125,7 +125,13 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   const tell = (key, args = {}) => say({ line: t(`web.dive.${key}`, { ...args, ...(args.name ? { name: named(args.name) } : {}) }) });
   // what stood under the plate has been read or taken away: the words that did not go come back, until their own cross
-  function read() { if (!on) return shut(); if (note) note = null; else if (!attached.some((p) => p.read?.())) unsent.shift(); runner.rest(); draw(); }
+  // (a list that stands open under the plate is what the cross closes: a word that waits behind it has not been seen yet)
+  function read() {
+    if (!on) return shut();
+    const list = attached.find((p) => p.holds?.());
+    if (list) list.read(); else if (note) note = null; else if (!attached.some((p) => p.read?.())) unsent.shift();
+    runner.rest(); draw();
+  }
   // the sessions a text names, each a press that opens it
   function link(text) {
     const at = (said, name) => { const low = said.toLowerCase(), n = name.toLowerCase(); for (let i = low.indexOf(n); i >= 0; i = low.indexOf(n, i + 1)) if (!/[\p{L}\p{N}_-]/u.test(low[i - 1] || "") && !/^(?:[\p{L}\p{N}_]|-[\p{L}\p{N}])/u.test(low.slice(i + n.length))) return i; return -1; };
@@ -689,7 +695,9 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     only: (who) => { for (const p of attached) if (p !== who) p.hush?.(); },
     told: (name, what) => { for (const p of attached) p.told?.(name, what); },
     awaited: (name) => attached.some((p) => p.awaits?.(name)),
-    clear: () => { if (note && !note.press && !note.grows && !note.asks) note = null; },   // a line that waits for nothing and has been told to its end
+    // a line that waits for nothing and has been told to its end gives way to a news; not one that stands behind an open list,
+    // unseen
+    clear: () => { if (note && !note.press && !note.grows && !note.asks && !attached.some((p) => p.holds?.())) note = null; },
     beginnings: () => starts, spoke: () => spoke, heardUntil: () => mic.until?.() ?? performance.now(),
     // sessions whose name is in the words, by the list's own names
     names: (text) => { const p = ` ${plain(text)} `; return (S.snap?.sessions || []).map((s) => s.name).filter((n) => p.includes(` ${plain(n)} `)); },

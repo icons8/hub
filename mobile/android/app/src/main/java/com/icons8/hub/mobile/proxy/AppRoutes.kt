@@ -26,8 +26,10 @@ object AppRoutes {
     const val MOST_NAMES = 200
     /** The page's number of a change (appdata.js): the older of two writes of a name never lands over the newer. */
     const val ORDER = "X-Hub-Order"
+    /** The number of the message written before this one to the same session, while it has no answer (api.js). */
+    const val AFTER = "X-Hub-After"
 
-    /** A request's order (its X-Hub-Order), 0 when it has none or it is not a number. */
+    /** A request's order (its X-Hub-Order or X-Hub-After), 0 when it has none or it is not a number. */
     fun order(header: String?): Long = header?.trim()?.toLongOrNull()?.takeIf { it > 0 } ?: 0L
 
     class Answer(val status: Int, val body: ByteArray = ByteArray(0), val headers: List<Pair<String, String>> = emptyList()) {

@@ -26,7 +26,7 @@ final class OutboxTests: XCTestCase {
             let what = "step \(i): \(st)"
             switch st["do"] as! String {
             case "admit":
-                let headers = (st["header"] as? String).map { [(Outbox.header, $0)] } ?? []
+                let headers = [(Outbox.header, "header"), ("x-hub-order", "order")].compactMap { h in (st[h.1] as? String).map { (h.0, $0) } }
                 let e = outbox.admit(method: st["method"] as! String, target: st["target"] as! String, headers: headers,
                                      body: Data((st["body"] as! String).utf8))
                 XCTAssertEqual(e?.state, st["want"] as? String, what)
@@ -126,11 +126,42 @@ final class OutboxTests: XCTestCase {
         XCTAssertEqual(AppRoutes.answer(nil, nil, method: "GET", target: "/__app/outbox", body: nil, marked: true).status, 404)
     }
 
-    private func send(_ id: String, _ session: String, _ target: String = "/api/send") -> Outbox.Entry {
+    private func send(_ id: String, _ session: String, _ target: String = "/api/send", order: Int64 = 0) -> Outbox.Entry {
         clock += 1
         let cid = id.padding(toLength: 32, withPad: "0", startingAt: 0)
-        return outbox.admit(method: "POST", target: target, headers: [(Outbox.header, cid)],
+        return outbox.admit(method: "POST", target: target, headers: [(Outbox.header, cid), (AppRoutes.orderHeader, "\(order)")],
                             body: Data(#"{"session":"\#(session)","text":"t","client_id":"\#(cid)"}"#.utf8))!
+    }
+
+    func testTwoThatCameTheOtherWayRoundGoAsWritten() {
+        let second = send("a1", "maps", order: 5_000_002), first = send("a2", "maps", order: 5_000_001)
+        XCTAssertEqual([second, first].map { outbox.behind($0) }, [true, false])
+        let read = Outbox(store: DataStore(dir: dir, key: key)) { [unowned self] in self.clock }
+        XCTAssertEqual(read.due().map(\.id), [first.id, second.id], "read back from the disk")
+    }
+
+    /// One whose earlier one is still on its way is on the disk, but not sent again before it; the app ended meanwhile — the
+    /// next start's outbox sends it.
+    func testOneThatWaitsForTheOneBeforeItIsKeptAndNotDue() throws {
+        let e = try XCTUnwrap(outbox.admit(method: "POST", target: "/api/send",
+            headers: [(Outbox.header, "b200000000"), (AppRoutes.orderHeader, "5000002"), (AppRoutes.afterHeader, "5000001")],
+            body: Data(#"{"session":"maps","text":"t","client_id":"b200000000"}"#.utf8)))
+        XCTAssertEqual(outbox.get(e.id)?.state, "waiting")
+        XCTAssertTrue(outbox.due().isEmpty)
+        XCTAssertEqual(Outbox(store: DataStore(dir: dir, key: key)) { [unowned self] in self.clock }.due().map(\.id), [e.id])
+        outbox.joins(e.id)
+        XCTAssertEqual(outbox.due().map(\.id), [e.id])
+    }
+
+    /// An app of before wrote no order:its entry stands by its time among the numbered ones.
+    func testAnEntryOfAnAppOfBefore() throws {
+        let body = Data(#"{"session":"maps","text":"t","client_id":"b200000000"}"#.utf8).base64EncodedString()
+        let old: [String: Any] = ["at": clock + 1, "target": "/api/send", "type": "application/json", "body": body,
+                                  "state": "waiting", "status": 0, "answer": ""]
+        try DataStore(dir: dir, key: key).put("outbox.b200000000", try JSONSerialization.data(withJSONObject: old))
+        clock += 5
+        let later = send("a1", "maps", order: clock * 1000), earlier = send("a2", "maps", order: 1_000_000)
+        XCTAssertEqual(outbox.due().map(\.id), [earlier.id, "outbox.b200000000", later.id])
     }
 
     func testAMessageWaitsBehindAnEarlierOneOfItsSession() {

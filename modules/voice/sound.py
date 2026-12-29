@@ -60,6 +60,11 @@ _SCRIPTS = {"ru": "\u0400-\u04ff", "uk": "\u0400-\u04ff", "ar": "\u0600-\u06ff",
             "zh": "\u4e00-\u9fff", "ko": "\uac00-\ud7af"}
 
 
+def scripted(language):
+    """The language is written in letters of its own, not in Latin ones: a text of it is told from another's by them."""
+    return bool(_SCRIPTS.get((language or "").split("-")[0].lower()))
+
+
 def native(text, language):
     """The text is written in the letters of this language (most of its letters are): a word the recognition made out, not
     a name or a word of another language that it makes up from a sound with nothing in it. A language written in Latin

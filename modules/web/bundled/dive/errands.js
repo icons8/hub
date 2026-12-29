@@ -31,10 +31,11 @@ export function attachErrands(dive) {
   const rows = () => (S.snap?.errands || []).filter((e) => !gone.has(e.id))
     .map((e) => (given.has(e.id) && e.state === "stalled" ? { ...e, state: "open", to: hubName(), by: hubName(), since: given.get(e.id) } : e));
 
-  // the core is told that this page has told of the change: "already" - another one has said so; "failed" - no answer
+  // the core is told that this page has told of the change: "already" - another one has said so; "failed" - no answer (the
+  // network, the server: it is said again); "refused" - the core will not take it, and saying it again every second is no use
   async function mark(id, rev, turn = round) {
     const r = await post("/api/errand", { id, do: "shown", rev });
-    return turn !== round || r.data?.already ? "already" : r.error ? "failed" : "ok";
+    return turn !== round || r.data?.already ? "already" : !r.error ? "ok" : !r.status || r.status >= 500 ? "failed" : "refused";
   }
   const refused = new Map();   // errand → why the hub did not take it: its row says so, the press stays
   // "Give to the hub": the row says so at once; refused, it is as it was, with the reason. → the reason, "" - taken
