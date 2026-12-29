@@ -223,7 +223,10 @@ def attempt(password, folder=None, now=None):
     rec = read(folder)
     if not rec:
         return "none", 0
-    with _tries_lock:   # in this process tries go one by one, each after the previous one's count is written
+    # tries go one by one, each after the previous one's count is written: in this process and in any other one —
+    # "Files" check the password too
+    import platforms
+    with _tries_lock, platforms.current.exclusive(_tries_path(folder) + ".lock", timeout=30):
         left = wait(folder, now)
         if left:
             return "locked", left

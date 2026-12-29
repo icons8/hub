@@ -55,6 +55,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A message voice control writes for a session carries, as your own words, only what you said right before asking for it:
   not the whole talk each time - what went to that session before, a question to the voice itself, "no, never mind". Reload
   the page
+- On a hub with a password, a file opened from a chat in the phone app now opens, instead of showing a line of raw text that
+  asked for the password you had already typed. Signing in on the page opens the app's "Files" too, until you sign out on
+  the phone, change the password or unpair it; where there is no sign-in, "Files" now show the password form itself. Needs
+  `hub restart web files`; the app needs no update — thanks: @summers-julia (PR #304)
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

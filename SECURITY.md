@@ -222,7 +222,9 @@ Be clear-eyed about these. If your threat needs one of them to hold, the hub is 
   token. What it does not see: the page, your messages and answers, cookies, the page's password, the text of pushes (it
   is sealed for the phone's own key). A server that wanted to be your hub fails the app's check of the hub's key from the
   QR code; it cannot be your phone either — the hub lets in only a certificate it signed at pairing, for a key that never
-  leaves the phone. A paired phone has your rights on the hub (the page's password, if set, still applies). Pairing
+  leaves the phone. A paired phone has your rights on the hub (the page's password, if set, still applies; the phone's
+  "Files" are a host of their own, so the hub opens them by the sign-in it saw from the same device on the page or in the
+  form of "Files", for as long as that sign-in lasts — a new password, "Sign out" on that phone or "Unpair" end it). Pairing
   needs a one-time code from the QR (ten minutes, five wrong tries close it for ten minutes), and every pairing is
   announced on the page and in Telegram with "Unpair". A lost phone: "Unpair" on the page, `/devices` in Telegram or
   `hub remote connect revoke <device>` — its open connections close within two seconds. Settings → Secrets adds and
