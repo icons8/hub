@@ -39,7 +39,7 @@ function sheets(doc) {
   tintAll(doc);
 }
 
-export function createLittle({ el, t, onStop, onOff, onName, onSeen, onClose }) {
+export function createLittle({ el, t, onStop, onGo, onKeep, onKeys, onOff, onName, onSeen, onClose }) {
   let win = null, cloud = null, face = null, video = null, still = null;
   const look = new MutationObserver(() => win && dress(win.document));
   DARK.addEventListener("change", () => win && tintAll(win.document));
@@ -49,7 +49,7 @@ export function createLittle({ el, t, onStop, onOff, onName, onSeen, onClose }) 
     const doc = win.document;
     sheets(doc); dress(doc);
     doc.title = t("web.dive.strip");
-    cloud = createCloud({ el, t, onStop, onClose: onOff, onName: (name) => { window.focus(); onName(name); }, doc });
+    cloud = createCloud({ el, t, onStop, onGo, onKeep, onClose: onOff, onName: (name) => { window.focus(); onName(name); }, doc });
     face = el("div", "dive-face"); face.hidden = true;
     video = el("video"); video.muted = true; video.playsInline = true;
     video.setAttribute("aria-label", t("web.dive.shot_view"));
@@ -58,8 +58,7 @@ export function createLittle({ el, t, onStop, onOff, onName, onSeen, onClose }) 
     face.append(video, still);
     doc.body.replaceChildren(cloud.root, face);
     doc.addEventListener("visibilitychange", onSeen);
-    // Esc in this window is a stop as on the page: the page does not hear it
-    doc.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); onStop(); } });
+    doc.addEventListener("keydown", onKeys, true);   // Esc and Tab mean here what they do on the page, which does not hear them
     look.observe(document.documentElement, { attributes: true });
   }
   function gone() {

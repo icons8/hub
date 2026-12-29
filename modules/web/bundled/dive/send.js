@@ -1,6 +1,6 @@
-// Sending by voice: the draft the voice put, to its own open session, by the separate phrase "send" and a second and a half
-// to take it back. Everything it needs is checked again when the time is over; the core checks where the words go
-// (core/spoken.py) and marks them as said aloud.
+// Sending by voice: what stands in the field of a session, by the separate phrase "send". It stands on the plate first
+// (hold.js), and everything it needs is checked again when it leaves; the core checks where the words go (core/spoken.py)
+// and marks them as said aloud.
 import { S } from "/static/js/state.js";
 import { newClientId, receiptOf, sendMessage } from "/static/js/api.js";
 import { boxes } from "/static/js/boxes.js";
@@ -8,23 +8,8 @@ import { sendSig } from "/static/js/composer.js";
 import { unsent } from "/static/js/drafts.js";
 import * as mention from "/static/js/mention.js";
 
-const WAIT = 1500;      // ms the send can be taken back; any sound of speech does it, and a press on the plate
-const HEARD = 150;      // ms of sound past that time that must be looked through before the request goes
-const LATE = 500;       // ms to wait for that sound: later or lost — not sent
 const TELL = 10_000;    // ms to learn whether it has arrived
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// the time a step that sends can be stopped: any sound of speech does it, and a press on the plate. step.deaf — what sounded at
-// its very end is not known
-export async function countdown(dive, step) {
-  for (let from = performance.now(); performance.now() - from < WAIT;) {
-    if (!dive.runner.busy()) return;
-    await nap(40);
-  }
-  const end = performance.now();
-  while (dive.heardUntil() < end + HEARD && performance.now() < end + LATE) await nap(20);
-  step.deaf = dive.heardUntil() < end + HEARD;
-}
 
 export function attachSend(dive) {
   let sent = null;   // the last request whose fate is not known: { name, text, id }
@@ -32,8 +17,9 @@ export function attachSend(dive) {
   // the draft's own pictures (remarks, shots.js), all of them and nothing else attached
   const same = (a = [], b = []) => a.length === b.length && a.every((f, i) => f === b[i]);
   const again = (d) => sent?.name === d.name && sent.text === d.text && same(sent.files, d.files);
-  const mine = (d) => S.cur?.name === d.name && S.drafts[d.name] === d.text && same(S.pending[d.name], d.files) && (d.files || []).every((f) => f.meta)
-    && S.replyTarget?.view !== d.name && S.cardAim?.view !== d.name;
+  // the field is as it was when they said "send" (the plate says whose it is: the session need not be on the screen any more)
+  const mine = (d) => S.drafts[d.name] === d.text && same(S.pending[d.name], d.files) && (d.files || []).every((f) => f.meta)
+    && S.replyTarget?.view !== d.name && S.cardAim?.view !== d.name && !mention.list(d.name).length;   // cards picked on the board go with the button's message
   function emptied(d) {
     if (S.drafts[d.name] !== d.text) return;
     delete S.dictated[d.name];
@@ -55,12 +41,10 @@ export function attachSend(dive) {
 
   function step(d) {
     // the same words again go under the same number: whatever became of the first request, the core keeps one message
-    const id = again(d) ? sent.id : newClientId(), at = dive.spoke();
+    const id = again(d) ? sent.id : newClientId();
     let result = false;
-    return { id: "send", name: d.name, text: d.text, send: true, message: id, target: () => document.querySelector("#main form.composer .send"),
-      // the plate shows the stop sign meanwhile; the light and the pointer already stand on the button
-      hold() { return countdown(dive, this); },
-      guard() { return !this.deaf && dive.spoke() === at && mine(d); },
+    return { id: "send", name: d.name, text: d.text, send: true, swift: true, message: id,
+      guard: () => mine(d),
       async run() {
         this.asking = true; dive.redraw();
         sent = { ...d, id }; result = null;
@@ -78,10 +62,14 @@ export function attachSend(dive) {
   }
 
   return {
-    ready: () => (S.snap?.features || []).includes("message.spoken"),
+    // why what stands in the field cannot be sent by voice: a word of the plate's, "" - it can
+    bar(d) {
+      if (!(S.snap?.features || []).includes("message.spoken")) return "send_press";
+      if (mention.list(d.name).length) return "send_press";
+      return mine(d) ? "" : "nothing_to_send";
+    },
+    mine,
     async send(d) {
-      if (!mine(d)) return dive.tell("nothing_to_send");
-      if (mention.list(d.name).length) return dive.tell("send_press");   // cards picked on the board go with the button's message
       if (again(d) && !sent.lost) {   // went a moment ago: only asked about
         const got = await fate(d, sent.id, 0);
         if (got === true) { emptied(d); sent = null; return dive.tell("sent", { name: d.name }); }
