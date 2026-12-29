@@ -445,7 +445,10 @@ def step_voice(job, run=subprocess.run):
     from core import fetch
     from modules.voice import install, local
     if job.arg == install.CLOUD:
-        return step_voice_cloud(job)
+        try:
+            return step_voice_cloud(job)
+        finally:   # it turned the voice on when the cloud row is the one chosen now (install.settle)
+            install.settle(job.state, install.cloud_on(job.state))
     had = local.installed(job.state) is not None
     if job.arg:
         job.set(model=job.arg)
@@ -463,6 +466,10 @@ def step_voice(job, run=subprocess.run):
         if off():
             raise Cancelled()
         job.progress(done, total)
+
+    def end(how, **kw):   # a voice that was off when this began, or was turned off meanwhile, is off again (install.settle)
+        install.settle(job.state, how == "done")
+        return job.finish(how, **kw)
     try:
         rec = install.install(job.state, i18n.current(), say=job.say, progress=progress, log=job.log, run=run,
                               cancelled=off, cfg=catalog.config_or_last(job.state) or {}, model=job.arg,
@@ -471,18 +478,18 @@ def step_voice(job, run=subprocess.run):
             raise Cancelled()
     except Cancelled:
         undo()
-        return job.finish("cancelled")
+        return end("cancelled")
     except (fetch.Failed, install.Refused, OSError, ValueError) as e:
         why = getattr(e, "why", None)
         if why == "cancelled":
             undo()
-            return job.finish("cancelled")
+            return end("cancelled")
         if why == "check" and had:   # the new model does not load: its file goes, the model in use stays
             install.prune(job.state)   # (a check stopped by a busy lock, a time-out or a kill — the files stay for «Again»)
-        return job.finish("failed", why=why or "unpack", text=str(e)[-800:], need=getattr(e, "need", None))
+        return end("failed", why=why or "unpack", text=str(e)[-800:], need=getattr(e, "need", None))
     if not rec:
-        return job.finish("failed", why="check", text="")
-    job.finish("done", version=rec["engine"], kind=rec["model"])
+        return end("failed", why="check", text="")
+    end("done", version=rec["engine"], kind=rec["model"])
 
 
 # the cloud row's refusal (modules/voice/chatgpt.CODES) -> the reason the page shows, as for a recording
@@ -516,6 +523,7 @@ def step_voice_cloud(job):
     if why:
         return job.finish("failed", why=why, text=i18n.t(CLOUD_WHY.get(why, "web.srv.voice_why_cloud_failed")))
     chatgpt.choose(job.state)
+    install.cloud_answered(job.state)   # it answers now: a refusal of before is no longer what the row says
     if install.off_marked(job.state):   # «Turn off» pressed during the check: the voice stays off
         install.remove(job.state)
         return job.finish("cancelled")

@@ -58,6 +58,13 @@ DYNAMIC |= {f"web.dive.{k}" for k in ("do_again", "do_here", "do_to_connect", "f
 # the steps before the voice listens (start.js); the reasons of a download are the ones «Settings → Modules → Voice» says
 DYNAMIC |= {f"web.dive.{k}" for k in ("get_none", "get_lang", "get_ffmpeg", "get", "mic_on")} | {"web.voicehelp.cancel", "web.voicehelp.again"}
 DYNAMIC |= {f"web.voicehelp.why_{k}" for k in ("net", "broken", "server", "damaged", "space", "start", "late", "ffmpeg", "other")}
+# the row "Voice" of Settings asks for its strings by their short names (voicehelp.js tv())
+DYNAMIC |= {f"web.voicehelp.{k}" for k in (
+    "checking", "choose", "chosen", "cloud_blocked", "cloud_failed", "cloud_limit", "cloud_lost", "cloud_stand_in", "downloading", "downloading_name",
+    "ffmpeg_paused", "gb", "get", "gives_cloud", "gives_hub", "install", "install_codex", "list", "list_all", "login", "m_chatgpt", "m_cohere", "m_fun",
+    "m_gigaam", "m_nemotron", "m_nemotron_base", "m_nemotron_uk", "m_parakeet", "m_qwen06", "m_qwen17", "m_qwen17_base", "m_whisper", "mb", "missing",
+    "model_now", "need_ffmpeg", "no_lang", "no_platform", "not_this_language", "on_disk", "on_disk_many", "own_command", "pick", "remove", "say_cancel",
+    "say_done", "say_load", "will_download")}
 DYNAMIC |= {f"web.dive.shot_{k}" for k in ("asking", "asking_more", "chosen", "failed", "how", "lost", "none", "noted", "off", "on", "pick", "refused",
                                  "reloaded", "say", "sending", "started", "system", "system_more", "taken", "without")}   # remarks with pictures (shots.js)
 DYNAMIC |= {f"web.dive.shot_say_{k}" for k in ("note", "before", "more", "shot", "not", "all")}
@@ -225,10 +232,38 @@ def drop_stale(root=None, langs=None):
     _write(path, sync)
 
 
+def _without(lines, keys, name):
+    """A catalog's lines without the keys -> (the lines left, the keys removed)."""
+    out, gone, inside = [], 0, None   # inside — the indent of a plural form being removed
+
+    def ends():   # what is removed was the last key of its object: the one before ends it
+        if out and out[-1].endswith(","):
+            out[-1] = out[-1][:-1]
+    for line in lines:
+        if inside is not None:
+            if re.match(rf"^{inside}\}},?$", line):   # its closing brace: the form is gone whole
+                inside = None if line.endswith(",") else ends()
+            continue
+        m = re.match(r'^(\s*)"([^"]+)": (.*?)(,?)$', line)
+        if not (m and m.group(2) in keys):
+            out.append(line)
+            continue
+        indent, key, value, comma = m.groups()
+        gone += 1
+        if value == "{":
+            inside = indent
+        elif not value.startswith('"'):
+            raise SystemExit(f"{name}: {key} is not a string or a plural form — remove it by hand")
+        elif not comma:
+            ends()
+    return out, gone
+
+
 def remove(keys, root=None):
     """Remove keys the code no longer asks for from every catalog and their stamps from sync.json, line by line: the rest
-    of each file stays as it is (a rewrite through json.dump would sort it anew — every other key moves). Only string
-    values on one line are taken (a plural form is a dict over several lines: refused, by hand). -> the lines removed."""
+    of each file stays as it is (a rewrite through json.dump would sort it anew — every other key moves). A string
+    value on one line, or a plural form — a dict of strings over several lines, to its closing brace. -> the keys removed
+    (one a catalog and one a stamp)."""
     root = root or CATALOGS
     keys = set(keys)
     gone = 0
@@ -236,17 +271,8 @@ def remove(keys, root=None):
         path = os.path.join(root, name)
         with open(path, encoding="utf-8") as f:
             lines = f.read().split("\n")
-        out = []
-        for line in lines:
-            m = re.match(r'^\s*"([^"]+)": (.*?)(,?)$', line)
-            if m and m.group(1) in keys:
-                if not m.group(2).startswith('"'):
-                    raise SystemExit(f"{name}: {m.group(1)} is not a one-line string — remove it by hand")
-                gone += 1
-                if not m.group(3) and out and out[-1].endswith(","):   # the last key of its object: the one before ends it
-                    out[-1] = out[-1][:-1]
-                continue
-            out.append(line)
+        out, n = _without(lines, keys, name)
+        gone += n
         if len(out) != len(lines):
             text = "\n".join(out)
             json.loads(text)   # still JSON, or nothing is written

@@ -6682,16 +6682,10 @@ class PageInChrome(test_web.WebTest):
         said = self.page({"go": url}, {"until": "document.body.innerText.includes('the card is theirs again')", "ms": 8000})
         self.assertTrue(said[1]["until"])   # the withdrawn message says why, in words (REASONS in dom.js)
 
-    def test_without_voice_the_modules_tab_tells_about_handy(self):
-        # owner request: for the voice module, tell users who do not have voice activated how to get it
-        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
-        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/settings"}, {"until": "!!document.querySelector('.setnav-item')", "ms": 8000}, {"click": "Modules"},
-                        {"wait": "Hub voice is not set up"}, {"wait": "press a hotkey"}, {"href": "Handy"})
-        self.assertEqual(got[-1]["url"], "https://github.com/danyiimp/handy-codex")
-
-    def test_the_voice_section_turns_the_built_in_model_on_and_off(self):
-        # spec d2109189: «Turn on voice» starts the setup step `voice` (here a fake run that only writes its status), the
-        # section shows the download, then «On» once the model is installed; «Turn off» removes it
+    def test_the_voice_row_turns_the_dictation_on_keeps_its_files_when_off_and_removes_them_by_a_press(self):
+        # the row's design of 2026-12-29: one switch. Turning it on starts the setup step `voice` (here a fake run that only
+        # writes its status), the line under the name counts the download in its place; turned off, the files stay (a press
+        # by mistake does not cost the download) and «Remove» inside frees them
         from unittest import mock
         from modules.setup import job as setup_job
         from modules.voice import install
@@ -6723,37 +6717,56 @@ class PageInChrome(test_web.WebTest):
                   mock.patch.object(self.web._setup, "run", run)):
             p.start()
             self.addCleanup(p.stop)
-        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the three states as pictures (the spec's check)
-        seen = {"eval": "(() => { const c = document.querySelector('.voice-local')?.closest('.module-card'); "   # a module is a row: open it
-                        "if (c) { c.open = true; c.scrollIntoView({block: 'center'}); } return 1; })()"}
-        sec = "((document.querySelector('.voice-local') || {}).innerText || '')"
-        press = ("(() => { const b = [...document.querySelectorAll('.voice-local button')].find((x) => "
-                 "x.textContent.startsWith(%s)); if (!b) return 0; b.click(); return 1; })()")
-        got = self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"until": f"{sec}.includes('Turn on voice')", "ms": 8000}, {"eval": sec},
-                        *([seen, {"shot": os.path.join(shots, "voice-off.png")}] if shots else []),
-                        {"eval": press % "'Turn on voice'"},
-                        {"until": f"{sec}.includes('Downloading the model: 100 of 298 MB')", "ms": 8000},
-                        *([seen, {"shot": os.path.join(shots, "voice-downloading.png")}] if shots else []))
-        self.assertIn(f"Turn on voice: GigaAM v3, {total} MB", got[3]["eval"])   # the model, the detector and the engine
-        self.assertIn("Parakeet Ultra", got[3]["eval"])   # the other row of the hub's language
-        self.assertTrue(got[-1 if not shots else -3]["until"])
+        shots = os.environ.get("HUB_TEST_SHOTS")   # a folder: the states as pictures (the design's check)
+        seen = {"eval": "(() => { const c = document.querySelector('.mod-voice'); if (c) { c.open = true; c.scrollIntoView({block: 'center'}); } return 1; })()"}
+        sec = "((document.querySelector('.mod-voice') || {}).innerText || '').replace(/\\u00a0/g, ' ')"
+        now = "((document.querySelector('.mod-voice .voice-now') || {}).innerText || '').replace(/\\u00a0/g, ' ')"
+        sw = "document.querySelector('.mod-voice [data-k=sw]')"
+        theme = os.environ.get("HUB_TEST_THEME")   # with the pictures: the theme they are taken in (clean | classic)
+        look = {"hub.theme": json.dumps({"id": f"core:{theme}"})} if theme else {}
+        looks = lambda name: [{"shot": os.path.join(shots, f"voice-{name}-{theme or 'theme'}-{tone}-{width}.png"), "theme": tone, "width": width, "height": 900}  # noqa: E731
+                              for tone in ("light", "dark") for width in (1300, 390)]
+        got = self.page({"local": {"hub.settingsTab": "modules", **look}}, {"go": f"http://127.0.0.1:{self.port}/#/settings/modules"},   # (the section by its address: a phone's width shows it, not the menu)
+                        {"until": f"{now}.includes('Turning it on')", "ms": 8000}, {"eval": f"[{now}, {sw}.checked]"},
+                        *([seen, *looks("never")] if shots else []),
+                        {"eval": f"({sw}.click(), 1)"},
+                        {"until": f"{now}.includes('Downloading 100 of 298 MB')", "ms": 8000},
+                        # the download counts in its place: the same nodes, the switch on and not available, «Cancel» next to the words
+                        {"eval": f"[{now}.includes('Cancel'), {sw}.checked, {sw}.getAttribute('aria-disabled'), !!document.querySelector('.mod-voice .voice-bar > i')]"},
+                        *([seen, *looks("downloading")] if shots else []))
+        said = [g["eval"] for g in got if isinstance(g.get("eval"), list)]
+        self.assertEqual(said[0], [f"Turning it on makes the hub download {total} MB", False])   # the model, the detector and the engine
+        self.assertEqual(said[1], [True, True, "true", True])
         self.assertEqual(started.count("voice"), 1)   # (the page may start its own claude step on a stand without one)
-        lay_out(self.state)   # the step finished: the files are in place
+        lay_out(self.state, model="parakeet-ultra", file="p.gguf", name="Parakeet Ultra")   # the step finished: the files are in place
         from core import catalog
         catalog.write_private(setup_job.status_path(self.state, "voice"), {"step": "voice", "state": "done"})
-        got = self.page({"until": f"{sec}.includes('On: GigaAM v3')", "ms": 8000},
-                        *([seen, {"shot": os.path.join(shots, "voice-on.png")}] if shots else []),
-                        {"eval": press % "'Turn off'"},
-                        {"until": f"{sec}.includes('Turn on voice')", "ms": 8000}, {"errors": 1500})
+        off = install.off_marked
+        got = self.page({"until": f"{sw}.checked && !{sw}.hasAttribute('aria-disabled') && !document.querySelector('.mod-voice .voice-now')", "ms": 8000},   # on, the model by default: nothing to say
+                        seen, {"eval": f"[{sec}.includes('Dictation instead of typing, sound stays on the hub'), {sec}.includes('Selected'), {sec}.includes('25 languages, also listens to voice commands')]"},
+                        *(looks("open") if shots else []),
+                        {"eval": f"({sw}.click(), 1)"}, {"until": f"{sec}.includes('Model on disk')", "ms": 8000},
+                        {"eval": f"[{sw}.checked, !!document.querySelector('.mod-voice [data-k=del]')]"},
+                        *([seen, *looks("off")] if shots else []))
+        said = [g["eval"] for g in got if isinstance(g.get("eval"), list)]
         self.assertTrue(got[0]["until"])
+        self.assertEqual(said, [[True, True, True], [False, True]])
+        self.assertTrue(os.path.exists(os.path.join(self.state, "runtime", "voice.json")) and off(self.state))   # off, and nothing was removed
+        # switched back on: no download, no step; off again, and «Remove» frees the files
+        got = self.page({"eval": f"({sw}.click(), 1)"}, {"until": f"{sw}.checked && !{sec}.includes('Model on disk')", "ms": 8000},
+                        {"eval": f"({sw}.click(), 1)"}, {"until": "!!document.querySelector('.mod-voice [data-k=del]')", "ms": 8000},
+                        {"eval": "(document.querySelector('.mod-voice [data-k=del]').click(), 1)"},
+                        {"until": f"{now}.includes('Turning it on')", "ms": 8000}, {"errors": 1500})
+        self.assertTrue(got[1]["until"])
+        self.assertEqual(started.count("voice"), 1)
         self.assertTrue(got[-2]["until"])
         self.assertFalse(os.path.exists(os.path.join(self.state, "runtime", "voice.json")))
         self.assertEqual(got[-1]["errors"], [])
 
-    def test_the_voice_section_switches_the_model_with_one_press(self):
-        # spec d2126783: with voice on, a press on another row starts the setup step with that model; the row shows the
-        # download and the section says the model in use keeps working; «Cancel» asks to stop the switch, not voice
+    def test_the_voice_row_installs_another_model_by_one_press_inside(self):
+        # spec d2126783, the row's design of 2026-12-29: the other models are folded inside, a row each. With voice on, «Install»
+        # starts the setup step with that model; the line under the name counts its download by its name; «Cancel» stops the
+        # switch, not the voice
         from unittest import mock
         from modules.setup import job as setup_job
         from tests.test_voice_local import lay_out
@@ -6782,23 +6795,26 @@ class PageInChrome(test_web.WebTest):
             p.start()
             self.addCleanup(p.stop)
         shots = os.environ.get("HUB_TEST_SHOTS")
-        sec = "((document.querySelector('.voice-local') || {}).innerText || '')"
-        row = ("(() => { const b = [...document.querySelectorAll('.voice-local button.voice-model')].find((x) => "
-               "x.textContent.includes('Whisper Small')); if (!b) return 0; b.scrollIntoView({block: 'center'}); b.click(); return 1; })()")
-        press = ("(() => { const b = [...document.querySelectorAll('.voice-local > button')].find((x) => "
-                 "x.textContent.startsWith(%s)); if (!b) return 0; b.click(); return 1; })()")
+        sec = "((document.querySelector('.mod-voice') || {}).innerText || '').replace(/\\u00a0/g, ' ')"
+        now = "((document.querySelector('.mod-voice .voice-now') || {}).innerText || '').replace(/\\u00a0/g, ' ')"
         got = self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"until": "!!document.querySelector('.voice-local')", "ms": 8000},
-                        {"eval": "(() => { for (let d = document.querySelector('.voice-local')?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; return 1; })()"},   # voice on: its setup and its row are folded
-                        {"until": f"{sec}.includes('in use')", "ms": 8000}, {"eval": row},
-                        {"until": f"{sec}.includes('Downloading the model: 112 of 270 MB')", "ms": 8000}, {"eval": sec},
+                        {"until": "!!document.querySelector('.mod-voice .voice-list')", "ms": 8000},
+                        {"eval": "(() => { const c = document.querySelector('.mod-voice'); c.open = true; c.scrollIntoView({block: 'center'}); return 1; })()"},   # the models are folded inside
+                        {"until": f"{sec}.includes('Selected')", "ms": 8000},
+                        # the model in use says «Selected», the others have their one press; nothing of the list before it is left
+                        {"eval": "[document.querySelector('.mod-voice [data-k=\"m:parakeet-ultra\"]').tagName, document.querySelector('#voice-b-whisper-small').textContent, "
+                                 "document.querySelector('#voice-b-whisper-small').getAttribute('aria-labelledby'), !!document.querySelector('.voice-model, .voice-local')]"},
+                        {"eval": "(document.querySelector('#voice-b-whisper-small').click(), 1)"},
+                        {"until": f"{now}.includes('Downloading Whisper Small, 112 of 270 MB')", "ms": 8000},
+                        {"eval": "[document.querySelector('.mod-voice [data-k=sw]').checked, document.querySelector('.mod-voice [data-k=\"m:whisper-small\"]').getAttribute('aria-disabled')]"},
                         *([{"shot": os.path.join(shots, "voice-switch.png")}] if shots else []),
-                        {"eval": press % "'Cancel'"}, {"until": f"{sec}.includes('Turn off')", "ms": 8000},
+                        {"eval": "(document.querySelector('.mod-voice .voice-now [data-k=now]').click(), 1)"},
+                        {"until": "!document.querySelector('.mod-voice .voice-now') && !document.querySelector('.mod-voice [aria-disabled]')", "ms": 8000},
                         {"errors": 1500})
         self.assertTrue(got[4]["until"])
-        self.assertEqual(got[5]["eval"], 1)
+        self.assertEqual(got[5]["eval"], ["SPAN", "Install", "voice-b-whisper-small voice-m-whisper-small", False])
         self.assertEqual([x for x in started if x[0] == "voice"], [("voice", "whisper-small")])   # (a stand may start claude)
-        self.assertIn("voice works on Parakeet Ultra", got[7]["eval"])
+        self.assertEqual(got[8]["eval"], [True, "true"])   # the voice stays on while the other model comes; its buttons wait
         self.assertTrue(got[-2]["until"])
         self.assertEqual(cancels, ["voice"])
         self.assertTrue(os.path.exists(os.path.join(self.state, "runtime", "voice.json")))   # the model in use stays
@@ -6838,36 +6854,34 @@ class PageInChrome(test_web.WebTest):
             p.start()
             self.addCleanup(p.stop)
         shots = os.environ.get("HUB_TEST_SHOTS")
-        sec = "((document.querySelector('.voice-local') || {}).innerText || '')"
-        row = ("(() => { const b = [...document.querySelectorAll('.voice-local button.voice-model')].find((x) => "
-               "x.textContent.includes('ChatGPT')); if (!b) return 0; b.scrollIntoView({block: 'center'}); b.click(); return 1; })()")
+        sec = "((document.querySelector('.mod-voice') || {}).innerText || '')"
+        unfold = {"eval": "(() => { const c = document.querySelector('.mod-voice'); c.open = true; c.scrollIntoView({block: 'center'}); return 1; })()"}
         got = self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                        {"until": "!!document.querySelector('.voice-local')", "ms": 8000},
-                        {"eval": "(() => { for (let d = document.querySelector('.voice-local')?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; return 1; })()"},
-                        {"until": f"{sec}.includes('press to sign in')", "ms": 8000}, {"eval": sec},
+                        {"until": "!!document.querySelector('#voice-b-chatgpt')", "ms": 8000}, unfold,
+                        {"until": f"{sec}.includes('Sign in')", "ms": 8000}, {"eval": sec},
                         *([{"shot": os.path.join(shots, "voice-cloud-row.png")}] if shots else []),
-                        {"eval": row}, {"until": f"{sec}.includes('AB12-CD34')", "ms": 8000},
+                        {"eval": "(document.querySelector('#voice-b-chatgpt').click(), 1)"}, {"until": f"{sec}.includes('AB12-CD34')", "ms": 8000},
+                        {"eval": "[document.querySelector('#voice-b-chatgpt').textContent]"},
                         *([{"shot": os.path.join(shots, "voice-cloud-code.png")}] if shots else []))
         self.assertTrue(got[4]["until"])
-        self.assertIn("kept there as a file", got[5]["eval"])   # the row says where the sound goes, before any press
-        self.assertIn("GigaAM v3 recognizes", got[5]["eval"])
-        self.assertTrue(got[-1 if not shots else -2]["until"])
+        self.assertIn("Sound goes to OpenAI and may be kept there for 30 days", got[5]["eval"])   # the row says where the sound goes, before any press
+        self.assertEqual(got[-1 if not shots else -2]["eval"], ["Cancel"])   # the press that forgets the sign-in stands where «Sign in» stood
         self.assertEqual(len(logins), 1)
-        # the tab is drawn anew while the person is entering the code (a new modules list, a language change): the section
+        # the tab is drawn anew while the person is entering the code (a new modules list, a language change): the row
         # is a new node, and the old one's wait for the sign-in is gone with it — the new one has to take it over
-        mark = "document.querySelector('.voice-local')"
+        mark = "document.querySelector('.mod-voice')"
         got = self.page({"eval": f"window.__old = {mark}; window.dispatchEvent(new Event('hub-modules')); 1"},
                         {"until": f"!!{mark} && {mark} !== window.__old", "ms": 8000},
-                        {"eval": "(() => { for (let d = document.querySelector('.voice-local')?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; return 1; })()"},
-                        {"until": f"{sec}.includes('AB12-CD34')", "ms": 8000})
+                        {"until": f"{mark}.open && {sec}.includes('AB12-CD34')", "ms": 8000})
         self.assertTrue(got[1]["until"])
         self.assertTrue(got[-1]["until"])
         sign(codexcli.home_of(self.state))   # the person entered the code: the hub's folder is signed in
-        got = self.page({"until": f"{sec}.includes('recognized in the OpenAI cloud')", "ms": 12000}, {"eval": sec},
+        got = self.page({"until": f"{sec}.includes('sound goes to OpenAI')", "ms": 12000}, {"eval": f"[{sec}]"},
+                        {"eval": "[document.querySelector('.mod-voice [data-k=\"m:chatgpt\"]').textContent, !!document.querySelector('.mod-voice .cx-code')]"},
                         *([{"shot": os.path.join(shots, "voice-cloud-on.png")}] if shots else []), {"errors": 1500})
-        self.assertTrue(got[0]["until"])
+        self.assertTrue(got[0]["until"], (got[1]["eval"], started))
         self.assertEqual([x for x in started if x[0] == "voice"], [("voice", "chatgpt")])
-        self.assertIn("if it refuses, GigaAM v3 recognizes", got[1]["eval"])
+        self.assertEqual(got[2]["eval"], ["Selected", False])
         self.assertEqual(got[-1]["errors"], [])
 
     def test_a_busy_modules_answer_keeps_the_list(self):
@@ -6884,10 +6898,10 @@ class PageInChrome(test_web.WebTest):
                 raise ReaderBusy()   # the journal lock was not obtained: 503
             return real(reader)
         busy.append(False)
-        text = "document.querySelector('main').innerText.includes('Hub voice is not set up')"
+        text = "document.querySelector('main').innerText.includes('Dictation instead of typing')"   # (a row of the list: the voice's)
         with mock.patch.object(self.web, "mod_state", mod_state):
             self.page({"local": {"hub.settingsTab": "modules"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings"},
-                      {"wait": "Hub voice is not set up"})
+                      {"wait": "Dictation instead of typing"})
             busy[0] = True
             got = self.page({"eval": "window.dispatchEvent(new Event('hub-modules')); 1"}, {"sleep": 1500},
                             {"eval": text})

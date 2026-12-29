@@ -161,6 +161,15 @@ def cloud_on(state):
     return chatgpt.chosen(state)
 
 
+def cloud_answered(state):
+    """The cloud row has recognized a recording, or passed its check: its last refusal is history - the row of Settings
+    says a refusal only while it is the latest outcome."""
+    try:
+        os.remove(os.path.join(local.runtime(state), CLOUD_FILES[1]))
+    except OSError:
+        pass
+
+
 def drop_cloud(state):
     """The cloud row is no longer chosen: a local row was (its model checked)."""
     try:
@@ -215,7 +224,7 @@ def _present(path, pin):
 def row_view(r):
     """A row as the page and `hub setup voice` show it."""
     return {k: r.get(k) for k in ("id", "role", "name", "size", "error", "wait30", "langs", "english", "license",
-                                  "file_license", "memory", "author", "lang", "cloud", "note", "act")}
+                                  "file_license", "memory", "author", "lang", "cloud", "note", "act", "file")}
 
 
 def offer(lang, plat=None, cfg=None, state=None):
@@ -577,6 +586,32 @@ def off_marked(state):
     return os.path.exists(_off_mark(state))
 
 
+def _back_mark(state):
+    return os.path.join(state, "setup", "voice.back")
+
+
+def mark_back(state, always=False):
+    """A step of the voice is to leave the voice off when it ends (settle): it began from a voice turned off with its
+    files kept - a model installed from there turns the voice on only when it comes whole; always - «Turn off» was
+    pressed while the step ran: off however it ends."""
+    os.makedirs(os.path.dirname(_back_mark(state)), exist_ok=True)
+    with open(_back_mark(state), "w", encoding="utf-8") as f:
+        f.write("always" if always else "")
+
+
+def settle(state, done):
+    """A step of the voice has ended (done - it turned the voice on): the mark of mark_back goes, and the voice is off
+    again where that mark asked for it."""
+    try:
+        with open(_back_mark(state), encoding="utf-8") as f:
+            always = f.read().strip() == "always"
+        os.remove(_back_mark(state))
+    except OSError:
+        return
+    if always or not done:
+        mark_off(state)
+
+
 def remove(state):
     """Voice off: the record first (from that moment nothing uses the files), then the files, the engine's downloads
     included. -> True when anything was there. What voice control's own record names stays while voice control is on
@@ -631,12 +666,24 @@ def status(state, lang, plat=None, cfg=None):
     """For the page and `hub setup`: {on, model, name, lang, engine, hears, models…} when installed — hears: the model
     knows the hub's language of now (the hub's language may have changed since) — else {on: false, offer…}. The cloud
     row chosen: model chatgpt and cloud — its words for the page (modules/voice/chatgpt.summary)."""
+    out = _status(state, lang, offer(lang, plat, cfg, state))
+    for m in out.get("models") or []:   # the model's file is on the hub: choosing it downloads nothing
+        m["here"] = bool(m.get("file")) and os.path.isfile(os.path.join(local.runtime(state), "voice-models", m["file"]))
+    out["disk"] = on_disk(state)
+    out["keeps"] = True   # this server turns the voice off with its files kept ({on: false, keep: true}); one of before removed them
+    if out["on"] and off_marked(state):   # turned off with its files kept: what would be switched back on, and `off`
+        out.update(on=False, off=True)
+    return out
+
+
+def _status(state, lang, out):
     rec = local.installed(state)
-    out = offer(lang, plat, cfg, state)
     if cloud_on(state) and not out.get("why"):
         from modules.voice import chatgpt
+        got = chatgpt.last(state) if hasattr(chatgpt, "last") else None   # the last refusal by its code, for the page's own words
         return {**out, "on": True, "model": CLOUD, "name": "ChatGPT", "lang": base(lang), "hears": True,
-                "cloud": chatgpt.summary(state, rec.get("name") if rec else None)}
+                "cloud": {**chatgpt.summary(state, rec.get("name") if rec else None),
+                          **({"why": got.get("why"), "by": got.get("by")} if isinstance(got, dict) else {})}}
     raw = None if rec else local.read_record(state)
     missing = raw is not None   # a record whose files are gone: recordings are routed to it (transcribe.enabled)
     if missing:
@@ -648,3 +695,22 @@ def status(state, lang, plat=None, cfg=None):
     return {**out, "on": True, "model": rec.get("model"),
             "name": rec.get("name"), "lang": rec.get("lang"), "engine": rec.get("engine"), "hears": hears,
             **({"missing": True} if missing else {})}
+
+
+def on_disk(state):
+    """{count, size}: the models «Remove» would free - those of the dictation, without the one voice control's own
+    record keeps (modules/voice/control.py) and without the detector."""
+    from modules.voice import control
+    keep, _ = _kept([r for r in (control.record(state),) if r])
+    detectors = {str((_catalog().get("vad") or {}).get("file"))}
+    for rec in (local.read_record(state), local.read_record(state, control.RECORD)):
+        named = rec.get("files") if rec and isinstance(rec.get("files"), dict) else {}
+        detectors.add(os.path.basename(str((named.get("vad") or {}).get("path") or "")))
+    count = size = 0
+    for folder, name in _entries(os.path.join(local.runtime(state), "voice-models")):
+        if name.endswith(".gguf") and name not in keep and name not in detectors:
+            try:
+                count, size = count + 1, size + os.path.getsize(os.path.join(folder, name))
+            except OSError:   # gone between the listing and this look: a switch's prune in another process
+                pass
+    return {"count": count, "size": size}
