@@ -200,6 +200,15 @@ class Hands(D.Dive):
                          js("(phrase('close the card'), D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending[0].request_id = 'r-new', line('act dismiss billing'))"), {"sleep": 200}, *said("and", "ok"), {"eval": "[...sees.did].slice(-1)"}, name="billing")
         self.assertEqual(got, [[0], ["act dismiss billing: the card has changed since they spoke: read them the new one"]])
 
+    def test_their_message_is_taken_out_of_the_queue_and_a_strangers_is_not(self):
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")
+        self.ev("message.received", None, to="maps", text="Count the north too", channel="web", owner=True)
+        self.ev("message.received", None, to="maps", text="And the west", channel="telegram", member={"name": "Ann"})
+        there = {"until": "document.querySelectorAll('.strip-row[data-k=queue]').length > 0", "ms": 8000}
+        got = self.waits(there, js("(phrase('take it back'), line('act unqueue maps'))"), {"sleep": 300}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 6000},
+                         {"eval": "[wrote[0][0], wrote[0][1].session, D.hub.snapshot().messages[wrote[0][1].id]?.state]"})
+        self.assertEqual(got, [["maps: Remove: Count the north too", "Remove", 0], ["/api/queue/cancel", "maps", "queued"]])
+
     def test_what_cannot_be_asked_says_why_and_its_buttons_are_not_named(self):
         self.ev("turn.started", "maps", marker=None, prompt_head="x")
         busy = {"until": "D.hub.snapshot().sessions.find((s) => s.name === 'maps').state === 'busy'", "ms": 6000}
