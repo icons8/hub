@@ -51,7 +51,7 @@ const VERB = /(?:^|[/_.:-])(?:remove|delete|del|drop|erase|clear|purge|wipe|forg
 
 // the core's own paths that are open (layout - "undo" puts the arrangement back whole, deeds.js; plugins/toggle - a plugin is let in when
 // it is installed, with its rights read: on and off is the person's everyday; a module of another hand is let in by its switch; feed/post - a plugin's own channel on this hub: its settings are kept there too)
-const OPEN = new Set(["seen", "hold", "paths", "dismiss", "layout", "react", "errand", "backlog", "upload", "upload/raw", "voice", "voice/raw", "voice/failed", "send/receipt", "owner/back", "inject", "fyi/send",
+const OPEN = new Set(["seen", "hold", "paths", "dismiss", "layout", "react", "errand", "backlog", "upload", "upload/raw", "voice", "voice/draft", "voice/raw", "voice/failed", "send/receipt", "owner/back", "inject", "fyi/send",
   "dive", "dive/start", "dive/sound", "dive/ask", "dive/tool", "dive/drop", "dive/stop", "dive/log", "dive/trace", "dive/read", "bus/job", "mcp/dismiss", "mcp/link", "tools/link", "accounts/probe", "setup/cancel",
   "session/icon", "session/model", "session/effort", "session/parallel", "session/solo", "session/spec", "session/resume", "session/kit", "schedule/retarget", "settings/title", "modules/toggle", "settings/set",
   "plugins/toggle", "update/check", "feed/post", "app/hello", "module-model", "stats"].map((x) => `/api/${x}`));

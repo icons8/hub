@@ -154,6 +154,34 @@ class First(PageInChrome):
         self.assertTrue(got[0]["until"])
         self.assertEqual(got[1]["eval"], "Which files are the largest?")
 
+    def test_a_document_and_its_words_wait_in_the_field_and_go_to_a_helper(self):
+        got = self.open(self.until("document.querySelectorAll('.first-task').length === 3"), {"mclick": "#msg"}, {"typed": "By Friday"}, {"mclick": ".first-task:nth-child(3)"},
+                        {"eval": "(() => { const d = new DataTransfer(), i = document.getElementById('file-input'); d.items.add(new File(['11 months'], 'agreement.txt', { type: 'text/plain' }));"
+                                 " i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })(), 1"},
+                        self.until("!!document.querySelector('.pchip') && !document.querySelector('.pchip').textContent.includes('uploading')"), {"eval": "document.querySelector('#msg').value"},
+                        {"eval": "!!document.querySelector('.first-start')"}, {"sleep": 200}, {"key": "Enter"})
+        self.assertTrue(got[9]["until"])
+        self.assertTrue(got[10]["eval"].startswith("By Friday\nRead this document and list the main points"), got[10]["eval"])
+        self.assertTrue(got[11]["eval"], "nothing is sent until the person sends it")
+        ((_, asked),) = self.core("session.requested")
+        self.assertEqual((asked["entity"], asked["data"]["attachments"][0]["name"], asked["data"]["task"]), ("document", "agreement.txt", got[10]["eval"]))
+        got = self.page(self.until("!!document.querySelector('.first-who[data-key=\"first-who:document\"]')"), {"eval": "document.querySelector('#msg').value"}, self.text(FEED))
+        self.assertTrue(got[0]["until"])
+        self.assertEqual(got[1]["eval"], "")
+        self.assertIn("agreement.txt", got[2]["eval"])
+
+    def test_a_browser_on_another_computer_names_the_machine_and_takes_the_code(self):
+        self.setup.at, self.setup.local, given = "login", False, []
+        self.setup.give = lambda step, text: given.append((step, text)) or (202, {"ok": True})
+        self.setup.status = lambda real=self.setup.status, **kw: {**real(), "local": False}
+        got = self.open(self.until("document.querySelector('.first-sign')?.dataset.kind === 'choose'"), self.text(".first-start"),
+                        {"mclick": ".first-sign .btn"}, self.until("document.querySelector('.first-sign').dataset.kind === 'remote'"), {"sleep": 400},
+                        {"mclick": ".first-sign input"}, {"typed": "abc#def"}, {"sleep": 2500}, {"key": "Enter"}, {"sleep": 500})
+        import socket
+        self.assertIn(f"on the computer {socket.gethostname().split('.')[0]}", got[5]["eval"])
+        self.assertTrue(got[7]["until"])
+        self.assertEqual(given, [("login", "abc#def")])
+
     def test_a_second_press_right_after_the_feed_changed_reaches_nobody(self):
         self.open(self.until("document.querySelectorAll('.first-task').length === 3"),
                   {"eval": """new MutationObserver((_, o) => {

@@ -33,7 +33,7 @@ CORE_PATHS = frozenset("/api/" + p for p in (
     "session/parallel", "session/reload", "session/remove", "session/resume", "session/role", "session/solo", "session/spec", "session/stop", "session/train", "settings/set", "spec",
     "setup", "setup/cancel", "setup/host", "setup/input", "setup/run",
     "settings/title", "snapshot", "stats", "stream", "subagent", "themes", "themes/art", "themes/file", "timeline",
-    "tools", "tools/add", "tools/grant", "tools/link", "tools/revoke", "tools/suggest", "update/check", "update/fix", "update/install", "update/local-edits", "update/rollback", "upload", "upload/raw", "usage", "voice", "voice/failed", "voice/local", "voice/raw"))
+    "tools", "tools/add", "tools/grant", "tools/link", "tools/revoke", "tools/suggest", "update/check", "update/fix", "update/install", "update/local-edits", "update/rollback", "upload", "upload/raw", "usage", "voice", "voice/draft", "voice/failed", "voice/local", "voice/raw"))
 # the page compares these by string prefix: /api/flowers, /api/schedule/x are also its own
 CORE_PREFIXES = ("/api/flow", "/api/plugins/updates", "/api/plugins/search", "/api/schedule/", "/api/mod/", "/api/secrets/", "/api/icons/")
 # Core snapshot keys (core/views.py, Web.with_clock) — including those that are not always present; `_gone`, `_delta`
@@ -42,7 +42,7 @@ CORE_PREFIXES = ("/api/flow", "/api/plugins/updates", "/api/plugins/search", "/a
 CORE_KEYS = frozenset((
     "seq", "sessions", "first_run", "errands", "catalog", "delegations", "owner", "messages", "schedule", "schedule_ended", "browsers", "queue", "parallel", "critic",
     "budget", "queue_paused", "mcp_waits", "mcp_logins", "reactions", "layout", "limits", "account", "updates", "update_check", "min_claude",
-    "update_testing", "private_modules", "search_fields", "timelines", "epoch", "timeline_rev", "feeds", "mods", "mod_versions", "core_written", "clock", "voice", "jira",
+    "update_testing", "private_modules", "search_fields", "timelines", "epoch", "timeline_rev", "feeds", "mods", "mod_versions", "core_written", "clock", "voice", "voice_draft", "jira",
     "files_port", "reader", "hub_title", "hub_name", "directions", "direction_tasks", "roles_view", "version", "page_v", "features", "upload", "context_limit",
     "extensions", "plugins", "calm_list", "plugin_api", "accounts", "codex", "engines", "settings", "commands", "code", "_gone", "_delta", "_n", "alerts",
     "alerts_rev", "bus", "letters", "context_limit_for", "app_code", "app_move", "questions", "resume"))

@@ -14,6 +14,7 @@ import { boxes } from "./boxes.js";
 import { resolve, run as runCommand, suggest } from "./commands.js";
 import { t } from "./i18n.js";
 import { composerLayout } from "./composer-layout.js";
+import { mirror } from "./voicemirror.js";
 import { claim, keptOnPhone, sent, settled, typed } from "./outgoing.js";
 import { dropEntry, entryOf, held as heldByApp, keptOutcome } from "./appsend.js";
 import { busLinkIn, pasteIntoHubs } from "./hubs.js";
@@ -361,7 +362,9 @@ export function buildComposer(props) {
     sync(bar, barParts());
     layout();
     grow();
+    mirror(ta, key).paint();   // the words of a dictation over the field (voicemirror.js): after its height and text
   }
+  ta.addEventListener("hub-draft-off", () => grow(true));
 
   // the words of a recording ended with "Done": into the draft after what is typed, not sent. The draft is the one source: the
   // field may have been rebuilt meanwhile (a session switch and back)

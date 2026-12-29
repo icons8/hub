@@ -113,7 +113,7 @@ def _begun(b, want, at):
 
 
 class Stream:
-    def __init__(self, hear, tell, clock=time.monotonic, lead=None, gone=lambda: False, most=MOST, dull=None):
+    def __init__(self, hear, tell, clock=time.monotonic, lead=None, gone=lambda: False, most=MOST, dull=None, tempo=None):
         """hear(pcm, cancel, until) -> the text of that sound, "" - no words in it; it raises when it cannot be made out
         (by the moment `until` of the clock at the latest), and TooMany when the recognition asks for fewer requests.
         tell(event): {k: "words", text} - what the thought is so far, {k: "said", text}, {k: "missed", text?}. lead - (pcm,
@@ -122,7 +122,11 @@ class Stream:
         thought is answered: less than the page waits for it. dull(pcm, text, short, bare) - whether the text made of this
         sound was said: "" - it was; "muffled" (or True) - the sound has nothing of a voice's consonants in it (a muffled
         microphone) and the text is not to be trusted: told as not made out, with why; "none" - words nobody said, made of a
-        short sound heard with nothing before it: a sound with no words."""
+        short sound heard with nothing before it: a sound with no words. tempo - {longest, seam, pace,
+        early}: other than LONGEST, SEAM, PACE and EARLY, for whoever waits for no end of a thought (the draft of a dictation:
+        modules/voice/draft.py)."""
+        tempo = {"longest": LONGEST, "seam": SEAM, "pace": PACE, "early": EARLY, **(tempo or {})}
+        self._longest, self._seam_in, self._pace, self._early = (tempo[k] for k in ("longest", "seam", "pace", "early"))
         self._hear, self._tell, self._clock, self._gone, self._most, self._dull = hear, tell, clock, gone, most, dull
         self._lead = (level(lead[0]), lead[1]) if lead else None
         self._cond = threading.Condition()
@@ -196,7 +200,7 @@ class Stream:
 
     def _ended(self):
         """The voice is silent: what was said can be made out to its end."""
-        return self._over or (self._n - self._loud) / RATE >= EARLY
+        return self._over or (self._n - self._loud) / RATE >= self._early
 
     def _forget(self):
         """The sound older than what is kept goes, never that of the thought being said - unless it could not be made out
@@ -252,8 +256,8 @@ class Stream:
 
     def _long(self, covered):
         """The thought is longer than what is made out as one: the place its next part ends at is found."""
-        if self._seam is None and not covered and self._loud - self._from >= LONGEST * RATE:
-            self._seam = self._quietest(self._from + int((LONGEST - SEAM) * RATE), self._from + int(LONGEST * RATE))
+        if self._seam is None and not covered and self._loud - self._from >= self._longest * RATE:
+            self._seam = self._quietest(self._from + int((self._longest - self._seam_in) * RATE), self._from + int(self._longest * RATE))
         return self._seam is not None
 
     def _part(self, now):
@@ -324,7 +328,7 @@ class Stream:
         before, earlier, ahead = (b"", "", "") if self._head else self._first() if apart else self._earlier()
         now, cancel = self._clock(), threading.Event()
         self._flying = (loud, cancel, part)
-        self._next = now + PACE * (loud - self._from) / RATE
+        self._next = now + self._pace * (loud - self._from) / RATE
         return {"loud": loud, "sound": before + level(pcm), "earlier": earlier, "ahead": ahead, "begins": self._got[1] if self._got and not part else "", "bare": not before, "apart": apart or not before,
                 "part": part, "final": self._over, "cancel": cancel, "thought": self._from,
                 "until": self._until if self._over else now + self._most}   # both tries of a voice that has ended share its time

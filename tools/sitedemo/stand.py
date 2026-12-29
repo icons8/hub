@@ -47,6 +47,21 @@ def folders(root):
     return state, config
 
 
+def keys_in_files():
+    """A stand is a throwaway hub: on macOS its vault's key is a file in its own settings folder, as on Linux, never an
+    item of the person's Keychain (with the stand's empty HOME macOS finds no Keychain at all and may ask the person about
+    it). Replaced in this process, which is the stand's alone: platforms.posix.secret_key calls /usr/bin/security by its
+    full path, so nothing outside the process could stand in for it (tests/__init__.py does the same for the tests)."""
+    import platforms
+    if sys.platform != "darwin":
+        return
+    key, drop, path = (platforms.current.secret_key, platforms.current.drop_secret_key, platforms.current.secret_key_file)
+    platforms.current.secret_key = lambda account, folder, create=False, platform=None, run=None, value=None: \
+        key(account, folder, create, "linux", run, value)
+    platforms.current.drop_secret_key = lambda account, folder, platform=None, run=None: drop(account, folder, "linux", run)
+    platforms.current.secret_key_file = lambda folder, platform=None: path(folder, "linux")
+
+
 def settings(config, hub, work):
     """hub.json of the stand: the hub's title and the page as a fresh install shows it (no plugins of the machine); the
     agents' folders are the roots of "Files"."""
@@ -110,6 +125,7 @@ def files_server(state):
 class Stand:
     def __init__(self, root, label, hub):
         sys.path.insert(0, ROOT)
+        keys_in_files()
         from core.daemon import Hub
         from modules.web.server import Web
         from tools.sitedemo import scenes

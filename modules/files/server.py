@@ -32,7 +32,7 @@ from core.coretext import T  # noqa: E402
 from core.reducer import NAME  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from hosts import worktree  # noqa: E402
-from modules.files import corestate, imgthumb, lost, netpaths, paths, signin as filesignin  # noqa: E402
+from modules.files import corestate, imgthumb, lost, mediacsp, netpaths, paths, signin as filesignin  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1296,8 +1296,8 @@ class Files:
                         if not real:
                             return self.send(415, {"error": say(self.lang, "files.heic_no_sips")})
                     # "Download" is attachment; without it, inline but with a name: "Save as" will not offer "raw".
-                    # In a sandbox, except pdf: Chrome's viewer does not open in it. A foreign site cannot read the file (CORP)
-                    csp = RAW_CSP + ("" if kind == "application/pdf" else "; sandbox")
+                    # In a sandbox, except pdf (Chrome's viewer does not open in it), a video and a sound (mediacsp). A foreign site cannot read the file (CORP)
+                    csp = RAW_CSP if kind == "application/pdf" else mediacsp.policy(RAW_CSP, kind)
                     return self.send_file(real, {"Content-Type": kind, "Content-Security-Policy": csp,
                                                  "Cross-Origin-Resource-Policy": "same-site",
                                                  "X-Content-Type-Options": "nosniff", "Content-Disposition":
@@ -1317,7 +1317,7 @@ class Files:
                     # preview (cards.js fileEl); a foreign site still may not
                     from modules.connect import web as connectweb
                     frame = " ".join([*access.page_origins(files.state_dir, web_port()), *connectweb.app_origins(self)])
-                    head = {"Content-Security-Policy": RENDER_CSP + (" " + frame if frame else ""),
+                    head = {"Content-Security-Policy": mediacsp.framed(RENDER_CSP, RAW_CSP, kind) + (" " + frame if frame else ""),
                             "X-Content-Type-Options": "nosniff",
                             "Referrer-Policy": "no-referrer"}   # sites the report links to do not see its address
                     if not kind.startswith("text/html"):  # css, images, video of the report in chunks, video with seeking

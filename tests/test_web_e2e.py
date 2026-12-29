@@ -31884,14 +31884,18 @@ class PageInChrome(test_web.WebTest):
         rename = "[...document.querySelectorAll('.bus-htools .btn')].find((b) => b.textContent === 'Rename')"
         field = "main .head input.bus-rename"
         sent = "window.__calls.filter((c) => c[0] === '/api/bus/act' && c[1].op === 'rename').map((c) => c[1].alias)"
+        # the name the field gives way to, taken at that moment: the core behind the stub has renamed nothing, so its next
+        # snapshot puts the former name back
+        shown = ("new MutationObserver((_, o) => { const h = document.querySelector('main .head h2'); "
+                 "if (h) { window.__name = h.textContent; o.disconnect(); } }).observe(document.querySelector('main .head'), {childList: true}); ")
         for how in ("mclick", "tap"):
             with self.subTest(how=how):
                 got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/hub/hub-0", "init": self.RENAME_STUB},
                                 {"until": "!!document.querySelector('.bus-htools .btn')", "ms": 10000},
-                                {"eval": "(" + rename + ").click(); document.activeElement === document.querySelector('%s')" % field},
+                                {"eval": "(" + rename + ").click(); " + shown + "document.activeElement === document.querySelector('%s')" % field},
                                 self.type_into(field, "Typed and left"), {how: "main .head .bus-hchips"},
                                 {"until": "!document.querySelector('%s')" % field, "ms": 5000}, {"sleep": 300},
-                                {"eval": sent}, {"eval": "document.querySelector('main .head h2').textContent"},
+                                {"eval": sent}, {"eval": "window.__name"},
                                 # Esc: no call
                                 {"eval": "(" + rename + ").click(); true"}, self.type_into(field, "Not this"),
                                 self.key(field, "Escape"), {"sleep": 400}, {"eval": sent},

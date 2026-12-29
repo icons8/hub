@@ -4,13 +4,15 @@
 // itself after a long silence or at the time limit (autostop.js). What to do with the
 // recording and where to show an error is decided by the target, the field being spoken into:
 //   { key, field, kind: "message" | "dictate", empty(), deliver(rec, send), say(text), lock?(), begin?(), settle?(),
-//     spaceStops?, spaceStarts? }
+//     spaceStops?, spaceStarts?, drafts? }
 // key is the field key (draft, error), field is the field node, empty() means the field is empty (Space in it records),
 // deliver({data, mime, blob, session: key}, send) — the recording is ready (send — what lock() gave when it stopped: the
 // message addressed then, voice.js), lock() — address the voice message now (composer.js), say(text) — tell the owner ("" clears it), begin() —
 // the press is accepted (dictation remembers the caret), settle() — the recording ended (without it: focus the field,
 // caret at the end), spaceStops: false — while a click-started recording runs, Space in this field is just a space (the
 // field stays visible); spaceStarts: false — Space in this field does not start recording (search: the button only).
+// drafts: true — the field can show the words while the person speaks (voicemirror.js); whoever takes the recording in
+// deliver ends that draft (voicedraft.js draftEnd) once its exact text is where it belongs.
 // Dictation by Space works only while the caret is in its field: outside fields Space is again for the voice message
 // (the latest message field).
 import { $, OWN } from "./dom.js";
@@ -19,6 +21,7 @@ import { calm, calmGone, post } from "./api.js";
 import { refreshBoxes } from "./boxes.js";
 import { t } from "./i18n.js";
 import { AUTOSTOP, levelDb, newWatch, step } from "./autostop.js";
+import { draftDrop, draftEnd, draftStart, draftStop } from "./voicedraft.js";
 
 // target is the target of the current (or latest) recording
 // insert: "Done" was pressed — the words go into the field instead of being sent; took: how long the recording being recognized
@@ -210,6 +213,7 @@ export function cancel() {
   if (V.busy && !V.rec) {   // recognizing: the answer, when it comes, is dropped; the field is free at once
     V.job++;
     V.busy = false;
+    draftDrop();
     return redraw();
   }
   if (V.opening) leave(V.asking ? STUCK : LEFT);
@@ -331,12 +335,13 @@ async function start(target) {
   V.rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   V.rec.onstop = async () => {
     watchStop();
+    const draft = draftStop();   // the words seen stay until the exact text; undefined — there is no draft
     close(V.stream);
     const mime = V.rec.mimeType || chunks[0]?.type || "audio/webm";
     V.rec = null;
     const insert = V.insert;
     V.insert = false;
-    if (V.cancelled || !chunks.length) return redraw();
+    if (V.cancelled || !chunks.length) { draftEnd(draft); return redraw(); }
     const took = V.took = Date.now() - V.since;   // before the strip of "recognizing" is drawn: it is not redrawn for the same mode
     const mine = ++V.job;   // "Cancel" while the recording is being read (before it is sent for recognition) makes this stale too
     V.busy = true;
@@ -353,6 +358,7 @@ async function start(target) {
     if (blob.size < NO_AUDIO_BYTES && await headerOnly(blob)) {
       if (mine !== V.job) return send?.drop();
       V.busy = false;
+      draftEnd(draft);
       send?.drop();
       target.say(t("web.srv.no_audio"));
       V.target = null;
@@ -360,10 +366,11 @@ async function start(target) {
     }
     const data = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.readAsDataURL(blob); });
     if (mine !== V.job) return send?.drop();
-    target.deliver({ data, mime, blob, session: target.key, insert, took }, send);
+    target.deliver({ data, mime, blob, session: target.key, insert, took, draft }, send);
   };
   V.rec.start();
   watchStart(V.stream);
+  if (target.drafts) draftStart(V.stream, target.key);
   redraw();
 }
 
@@ -422,7 +429,8 @@ export async function recognize(rec) {
   V.took = rec.took || 0;   // the strip shows this recording's length, also when it is an earlier one sent again
   V.busy = true;
   redraw();
-  const res = await post("/api/voice", { data: rec.data, mime: rec.mime, session: rec.session });  // the addressee goes into the failure response
+  const res = await post("/api/voice", { data: rec.data, mime: rec.mime, session: rec.session, draft: rec.draft });  // the addressee goes into the failure response; draft — the hub ends it first
+  if (job !== V.job || res.error) draftEnd(rec.draft);   // no exact text: the field is as it was, the recording is kept for a retry
   if (job !== V.job) return { discarded: true };
   V.busy = false;
   return res;

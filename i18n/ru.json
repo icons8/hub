@@ -8243,6 +8243,8 @@
  "web.settings.upload_max_mb": "Вложение со страницы и из приложения до, МБ",
  "web.settings.upload_max_mb_hint": "файл ложится на диск хаба (attachments) целиком; больше — хаб откажет",
  "web.settings.video_enabled": "Видео",
+ "web.settings.voice_live": "Показывать слова во время диктовки",
+ "web.settings.voice_live_hint": "Пока вы говорите, слова появляются в поле серым, потом их заменяет точный текст",
  "web.settings.voice_reply_enabled": "Голосовой ответ",
  "web.settings.voice_reply_voice": "Голос",
  "web.settings.watch_enabled": "Сторож",
