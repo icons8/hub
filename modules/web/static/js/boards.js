@@ -42,22 +42,6 @@ export function boardChoices(slug) {
     .map(([board, label, title]) => ({ label, title, on: on === board, pick: () => setOpen(slug, board), board }));
 }
 
-// "Feed | Board" in the direction session header
-export function boardSwitch(slug) {
-  const seg = el("div", "seg board-switch fold-seg");   // board-switch tells it from "Brief | Detailed" in any language (clean/clean.js)
-  seg.setAttribute("role", "group");
-  seg.setAttribute("aria-label", t("web.boards.switch"));
-  for (const c of boardChoices(slug)) {
-    const b = el("button", null, c.label);
-    b.type = "button";
-    b.title = c.title;
-    b.setAttribute("aria-pressed", String(c.on));
-    b.addEventListener("click", c.pick);
-    seg.append(b);
-  }
-  return seg;
-}
-
 // the board in the feed's place. Data is fetched at most once per 10 s per direction; the open card and scroll are kept
 const cache = {};   // slug -> {at, data, open: id of the open card}
 const REFRESH = 10000;

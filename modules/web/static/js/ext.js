@@ -911,6 +911,7 @@ function searchBox(name, opts) {
 }
 
 // "Settings" tabs from plugins: id, title, node (the same between snapshots)
+export const viewIds = () => [...views.keys()], settingsTabIds = () => [...settings.keys()];   // routes.js: the screens to walk
 export const hasView = (id) => views.has(id);   // the plugin's view exists — without drawing it
 export const hasSettingsTab = (id) => settings.has(id);   // the plugin's tab exists — without drawing it
 export function settingsTabs() {

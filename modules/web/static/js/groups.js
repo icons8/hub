@@ -1,6 +1,7 @@
 // Free-form session groups and a custom icon for each (docs/spec-session-groups.md). The layout lives in the core
 // (layout.set): one for all browsers and devices; here are the edits applied over the snapshot until the snapshot shows
 // them, plus the menu, the palette and drag-and-drop.
+import { on } from "./parts.js";
 import { el, avatarNode, icon, kit } from "./dom.js";
 import { S, render, sessionLabel } from "./state.js";
 import { banner, post } from "./api.js";
@@ -194,10 +195,9 @@ export function iconButton(node, name) {
   node.title = t("web.groups.change_icon");   // the name stays the emoji (a theme's picture names it in its label), the title is the hint
   node.tabIndex = 0;
   node.setAttribute("role", "button");
-  const open = (e) => { e.stopPropagation(); e.preventDefault(); openPalette(node.getBoundingClientRect(), name); };
-  node.addEventListener("click", open);
-  node.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") open(e); });
-  return node;
+  const open = (n, e) => { e.stopPropagation(); e.preventDefault(); openPalette(n.getBoundingClientRect(), name); };
+  on(node, "click", "icon", open);
+  return on(node, "keydown", "icon", (n, e) => { if (e.key === "Enter" || e.key === " ") open(n, e); });
 }
 
 // ---- renaming in place ----

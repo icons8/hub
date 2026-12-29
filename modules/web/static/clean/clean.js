@@ -35,6 +35,7 @@ import { mountWave } from "./wave.js";
 import { mountRest } from "./rest.js";
 import { mountEdge } from "./edge.js";
 import { mountTabs } from "./tabs.js";
+import { mountWake } from "./wake.js";
 import { mountThemeColor } from "./themecolor.js";
 import { fontWait } from "./fontwait.js";
 import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pausedPill, pausedPrev, sessionIndex } from "./rows.js";
@@ -1012,23 +1013,7 @@ export default function register(hub, core = {}) {
   };
   loadTags(() => { if (on()) sweep(); });   // faces.json: the heads of the specialists by their role (faces.js)
 
-  // The feed changes often — no more than once a frame. The core's stopwatch rewrites its text every second (main.js): a batch
-  // of only such text gets only what reads that text — the " · " mark and the row tooltip, — not the whole sweep (it read the
-  // scroll of the list and laid the page out every second while nothing happened). The sweep's own edits do not wake it again
-  const TICKS = ".elapsed, .step-run, [data-next], .ago";
-  const tick = (m) => !!(m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest(TICKS);
-  let queued = false, whole = false;
-  const watch = new MutationObserver((list) => {
-    if (!list.every(tick)) whole = true;
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      if (whole) { whole = false; sweep(); } else if (on()) { separators(); rowTitles(); }
-      watch.takeRecords();
-    });
-  });
-  watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+  mountWake(sweep, () => { if (on()) { separators(); rowTitles(); } });   // wake.js: when the page has changed
   // Three blocks the theme builds out of the core's rows are made in the same microtask as the core's redraw, not in the frame sweep above:
   // the core redraws the strip and the board body on every snapshot, and for the one frame before the sweep the rows stood as
   // the core made them (the strip rows wrapped, 116 px instead of 32; the board without its summary line, 44 px) — the field and

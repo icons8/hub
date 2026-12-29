@@ -14,6 +14,7 @@
 // put in anew on every snapshot and the theme marked it again. Another look puts them in anew. A linked hub's row is a
 // link (its menu is read from the row at the press, groups.js).
 import { lookSig, unticked } from "./dom.js";
+import { still } from "./parts.js";
 
 const KEEP = "li[data-s], li[data-m], li[data-f], li[data-q], li[data-sub], li[data-hub], li[data-more], li.g-empty, .sgroup-h, .sgroup-hw, .fork-toggle, .g-tools, .rest-all";
 let look = "";   // the look of the merge in progress (dom.js lookSig)
@@ -130,21 +131,6 @@ function settle(old, n) {
   else to = own(n, built);
   if (built) to.__built = built;
   return to;
-}
-
-// which of the remaining nodes not to move: the longest chain increasing by previous position (pos is the previous
-// position, or -1 for a new node). Only the rest are moved: a row that went down is moved alone, not all the rows it overtook
-function still(pos) {
-  const tails = [], prev = new Array(pos.length).fill(-1), keep = new Set();
-  pos.forEach((p, i) => {
-    if (p < 0) return;
-    let lo = 0, hi = tails.length;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (pos[tails[mid]] < p) lo = mid + 1; else hi = mid; }
-    if (lo) prev[i] = tails[lo - 1];
-    tails[lo] = i;
-  });
-  for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = prev[i]) keep.add(i);
-  return keep;
 }
 
 function merge(parent, want) {
