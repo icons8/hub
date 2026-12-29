@@ -4,6 +4,7 @@
 //   {kind, text, why?, saved?: the line that says the task is not lost, acts?: [{id, label, href?}]}
 import { S } from "./state.js";
 import { el } from "./dom.js";
+import { clockOptions } from "./clock.js";
 import { locale, t } from "./i18n.js";
 import { setupNow } from "./setup.js";
 import { firstPlug } from "./firstplug.js";
@@ -56,7 +57,7 @@ const service = (engine) => (engine === "codex" ? "ChatGPT" : "Claude");
 // when a limit is over: the time, with the day when it is another one
 export function when(ts) {
   const d = new Date(ts * 1000), today = d.toDateString() === new Date().toDateString();
-  return d.toLocaleString(locale, { hour: "numeric", minute: "2-digit", ...(today ? {} : { day: "numeric", month: "long" }) });
+  return new Intl.DateTimeFormat(locale, clockOptions(locale, today ? {} : { day: "numeric", month: "long" })).format(d);
 }
 
 // s — a row of the snapshot (its `trouble`: core/trouble.py). A 403 is said both of a plan without access and of a network the
