@@ -656,8 +656,8 @@ class Web:
 
     def working(self):
         """Whether a session of this hub answered within WORKING (the snapshot's out_head_ts)."""
-        since = time.time() - self.WORKING
-        return any((s.get("out_head_ts") or 0) > since for s in self.tail.snapshot.get("sessions") or [])
+        since, rows = time.time() - self.WORKING, self.tail.snapshot.get("sessions") or []
+        return not any((s.get("trouble") or {}).get("kind") in ("plan", "auth") for s in rows) and any((s.get("out_head_ts") or 0) > since for s in rows)
 
     def setup_act(self, what, body):
         """POST /api/setup/run {step} | /api/setup/input {step, text} | /api/setup/cancel {step}."""

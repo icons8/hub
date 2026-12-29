@@ -340,7 +340,7 @@ class Setup:
         st = self.auth()
         if st and st.get("loggedIn"):
             return {"id": "login", "state": "ok", "via": "own",
-                    "account": {k: st[k] for k in ("email", "authMethod", "orgName") if k in st}, "job": j}
+                    "account": {k: st[k] for k in ("email", "authMethod", "orgName", "subscriptionType") if k in st}, "job": j}
         if running:
             return {"id": "login", "state": "running", "job": j}
         if working:

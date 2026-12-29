@@ -5,7 +5,7 @@ import os
 import unittest
 from unittest import mock
 
-from core import asiderows, i18n, reducer, views
+from core import asiderows, firstrun, i18n, reducer, views
 from tests.test_views import events
 
 OWNER = {"channel": "web", "owner": True}
@@ -110,7 +110,7 @@ class Rows(unittest.TestCase):
         self.assertFalse(asiderows.searched({"kind": "in", "text": "x", "aside": "invite"}, views.shown_line))
         self.assertTrue(asiderows.searched({"kind": "in", "text": "x", "aside": "invite"}, views.shown_line, True))   # hub show --grep
         self.assertTrue(asiderows.searched({"kind": "in", "text": "x"}, views.shown_line))
-        self.assertTrue(str(reducer.INVITE).startswith(asiderows.INVITE))
+        self.assertTrue(str(firstrun.INVITE).startswith(asiderows.INVITE))
         self.assertEqual((asiderows.ASKED, asiderows.DONE), (reducer.HANDOFF_MARK, reducer.DONE_MARK))
 
     def test_words_to_the_owner_in_the_handover_turn_stay(self):

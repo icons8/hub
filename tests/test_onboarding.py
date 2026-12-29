@@ -1,6 +1,5 @@
-"""Introduction on the first message (owner decision 2026-10-02: on the first greeting the hub onboards the user and
-tells about all features so they can ask it questions): the core marks the owner's very first message to the hub,
-and the hub gives a tour from hub-home/ONBOARDING.md by that mark."""
+"""What the hub answers a new person from (hub-home/ONBOARDING.md): only what they ask, their first message is a task.
+The mark an earlier core put on the first message ("introduce the owner") still folds in its journal."""
 import tests  # noqa: F401 — hide the machine's settings
 import os
 import re
@@ -43,11 +42,11 @@ class Onboarding(unittest.TestCase):
         self.ev("message.received", None, text="Hello", **OWNER)
         self.assertNotIn("the first message", self.msgs()[0]["origin"])
 
-    def test_the_tour_exists_and_the_role_knows_it(self):
+    def test_the_answers_exist_and_the_role_knows_them(self):
         with open(os.path.join(ROOT, "hub-home", "ONBOARDING.md")) as f:
-            tour = f.read()
-        for part in ("Telegram", "Hub Developer", "Flow", "schedule", "EXTENDING.md"):
-            self.assertIn(part, tour)
+            answers = f.read()
+        for part in ("do not introduce yourself", "hub remote connect status", "hub tools discover", "README.md"):
+            self.assertIn(part, answers)
         with open(os.path.join(ROOT, "hub-home", "CLAUDE.md")) as f:
             self.assertIn("ONBOARDING.md", f.read())
 
@@ -64,13 +63,6 @@ class Onboarding(unittest.TestCase):
                 text = f.read()
             for sub in re.findall(r"hub-telegram\s+([a-z]+)", text):
                 self.assertIn(sub, real, f"{name}: hub-telegram has no subcommand «{sub}»")
-        with open(os.path.join(ROOT, "hub-home", "ONBOARDING.md"), encoding="utf-8") as f:
-            tour = f.read()
-        self.assertIn("hub-telegram token", tour)
-        self.assertIn("hub-telegram pair", tour)
-        self.assertRegex(tour, r"(?i)token never goes into this chat")
-        self.assertRegex(tour, r"/revoke")   # if it was sent anyway, the token is exposed: reissue it, do not reuse it
-        self.assertNotRegex(tour, r"(?i)send me the token|paste the token here")
         for lang in ("en", "ru"):   # the module card hint on the page — the same path, without "token in telegram.json"
             how = i18n.tr(lang, "web.modinfo.telegram_how_file")
             self.assertIn("hub-telegram token", how)
