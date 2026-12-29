@@ -6325,6 +6325,7 @@
  "web.dive.reply_done": "{name} adlı oturuma yanıt verildi: \"{text}\"",
  "web.dive.reply_not": "yanıt gönderilemedi",
  "web.dive.reply_unknown": "yanıtın {name} adlı oturuma ulaşıp ulaşmadığı bilinmiyor",
+ "web.dive.say_errands": "işlerimi göster|işleri göster|iş listesi|iş listesini göster|işlerimi aç",
  "web.dive.say_off": "dinlemeyi bırak|sesi kapat",
  "web.dive.say_send": "gönder|gönder onu|mesajı gönder|notları gönder",
  "web.dive.say_stop": "dur|bekle|bir dakika",

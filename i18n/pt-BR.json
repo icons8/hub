@@ -6338,6 +6338,7 @@
  "web.dive.reply_done": "respondeu a {name}: “{text}”",
  "web.dive.reply_not": "a resposta não foi enviada",
  "web.dive.reply_unknown": "não sei se a resposta chegou a {name}",
+ "web.dive.say_errands": "incumbências|minhas incumbências|mostrar minhas incumbências|mostrar as incumbências|a lista de incumbências|mostrar a lista de incumbências|abrir minhas incumbências|afazeres|meus afazeres|mostrar meus afazeres|mostrar os afazeres|a lista de afazeres|mostrar a lista de afazeres|abrir meus afazeres",
  "web.dive.say_off": "pare de ouvir|desligar voz|desliga o microfone",
  "web.dive.say_send": "enviar|envia|envie|envia a mensagem|envia os comentários",
  "web.dive.say_stop": "parar|para|pare|espera|espere",

@@ -29,6 +29,7 @@ ZONES = ("(() => { const own = (el, dx, dy) => { const r = el.getBoundingClientR
          " const zone = (el) => [[0, 0], [0, -20], [0, 20], [-20, 0], [20, 0]].every(([dx, dy]) => own(el, dx, dy));"
          " const li = document.querySelector('.dive-errands li'), drop = li.querySelector('.dive-drop'), shut = document.querySelector('.dive-note .dive-shut');"
          " return [zone(drop), zone(shut), zone(li.querySelector('.dive-name')), !own(drop, 0, -24) || !own(shut, 0, 24)]; })()")
+READY = {"until": f"{ZONES}.every(Boolean)", "ms": 6000}   # the card has come into its place in the narrow window
 PRESS = _Step("(document.querySelector('.dive-errands %s').click(), 1)")   # a press in the list (a row may stand under its edge: the list scrolls)
 # the list under the plate: its line, and of every row the words, the state, who does it, what came of it or the press
 ROWS = ("[document.querySelector('.dive-tally').textContent, [...document.querySelectorAll('.dive-errands li')].map((li) => [li.querySelector('.dive-asked').textContent, "
@@ -141,7 +142,8 @@ class Errands(C.Core):
         self.stall(south)
         self.turn("billing", "Count the invoices", done="214 invoices, two did not match the bank, the letter to the bank is in the drafts", closes=invoices)
         got = self.then({"until": "(D.hub.snapshot().errands || []).some((e) => e.state === 'stalled') && (D.hub.snapshot().errands || []).some((e) => e.state === 'done')", "ms": 8000},
-                        *D.said("show my errands", "open errands"), {"until": "document.querySelectorAll('.dive-errands li').length === 3", "ms": 8000}, *after)
+                        {"until": f"{HASH} === '#/s/billing'", "ms": 8000},   # the window has shown billing's answer: nothing more is to come
+                        D.js("phrase('Show my errands.')"), {"until": "document.querySelectorAll('.dive-errands li').length === 3", "ms": 8000}, *after)
         return (south, invoices, cover), got
 
     def test_the_list_of_errands_opens_under_the_plate_and_every_press_in_it_does_its_thing(self):
@@ -172,12 +174,12 @@ class Errands(C.Core):
 
     def test_on_a_phone_every_press_of_the_list_takes_a_finger_and_no_two_of_them_meet(self):
         """Remove, the card's cross and a session's name: 44 px under a finger each."""
-        _, got = self.three({"size": [390, 800]}, {"sleep": 400}, {"eval": ZONES}, {"eval": "[innerWidth < 400]"})
+        _, got = self.three({"size": [390, 800]}, READY, {"eval": ZONES}, {"eval": "[innerWidth < 400]"})
         self.assertEqual(got[-2:], [[True, True, True, True], [True]])
 
     def test_the_same_in_clean(self):
         self.look = {"look": None}
-        _, got = self.three({"size": [390, 800]}, {"sleep": 400}, {"eval": ZONES}, {"eval": "[innerWidth < 400, document.documentElement.classList.contains('th-clean')]"})
+        _, got = self.three({"size": [390, 800]}, READY, {"eval": ZONES}, {"eval": "[innerWidth < 400, document.documentElement.classList.contains('th-clean')]"})
         self.assertEqual(got[-2:], [[True, True, True, True], [True, True]])
 
     def test_shots_of_the_list_of_errands(self):

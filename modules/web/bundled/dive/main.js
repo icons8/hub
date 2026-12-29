@@ -232,6 +232,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (kind === "stop" && (busy() || Date.now() - stoppedAt < JUST)) { if (busy()) stop(); return draw(); }
     if (kind === "off") return turn(false);
     if (kind === "send" && field()) { settle(); return sendField(); }
+    // "show my errands": their list comes up under the plate (errands.js); with none to list the model says so
+    if (kind === "errands" && attached.some((part) => part.place?.("errands"))) { did.push("the person asked for the list of their errands: it is open under the plate"); return settle(); }
     if (kind === "undo" && (held || Date.now() - doneAt < FRESH)) { runner.thaw(); return undo(); }
     const p = { no: no + 1, text, at: Date.now() };
     for (const part of attached) {
@@ -376,8 +378,6 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     }
     if (!speaking()) await flush();   // what waits to leave goes before anything else is done; not while the person may still take it back
     if (x.do === "off") return turn(false);
-    // a place of a part's own (errands.js: the list of errands)
-    if (x.do === "open" && attached.some((p) => p.place?.(x.id))) { did.push(`done: open ${x.id}`); return; }
     const got = x.do === "open" ? opening(x.id) : x.do === "back" ? back() : x.do === "press" ? pressing(x.title, x.want)
       : x.do === "find" ? { steps: [acts.find(x.words)] } : { steps: [acts.scroll(x.to)] };
     const what = [x.do, x.id || x.title || x.words || x.to || ""].join(" ").trim();
@@ -677,7 +677,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
 
   const dive = { t, hub, acts, tell, say, run, stop, undo, turn, pick, seen, named, fieldFree, runner, cloud, screen, redraw: draw,
-    engaged: () => busy() || speaking() || gathers(),   // the person speaks, something of theirs is being done, or they say their remarks about this screen
+    // the person speaks, something of theirs is being done, they say their remarks about this screen, or read a list they opened
+    engaged: () => busy() || speaking() || gathers() || attached.some((p) => p.holds?.()),
     happened: (line) => { did.push(line); },   // what the model is told with the next phrase
     // the news of the parts, one at a time: `who` has a new one, the others' give way; a session's answer has been shown or
     // told of (follow.js) - whoever has the same news keeps it to itself (errands.js); its answer is still waited for

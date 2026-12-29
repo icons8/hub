@@ -109,7 +109,7 @@ export function attachErrands(dive) {
   // in silence: not over the person's words, and not while something of theirs is being done
   function look() {
     for (const id of [...given.keys()]) if ((S.snap?.errands || []).find((e) => e.id === id)?.state !== "stalled") given.delete(id);
-    if (!dive.engaged()) kept.look();
+    if (open || !dive.engaged()) kept.look();   // (an open list is the person's own: its news waits under it)
     if (open || entry) dive.redraw();   // the rows are those of now
   }
 

@@ -6325,6 +6325,7 @@
  "web.dive.reply_done": "{name} geantwortet: „{text}“",
  "web.dive.reply_not": "die Antwort wurde nicht gesendet",
  "web.dive.reply_unknown": "ich weiß nicht, ob die Antwort bei {name} angekommen ist",
+ "web.dive.say_errands": "Aufträge|meine Aufträge|zeig meine Aufträge|zeig die Aufträge|die Liste der Aufträge|zeig die Liste der Aufträge|öffne meine Aufträge|Besorgungen|meine Besorgungen|zeig meine Besorgungen|zeig die Besorgungen|die Liste der Besorgungen|zeig die Liste der Besorgungen|öffne meine Besorgungen",
  "web.dive.say_off": "hör auf zuzuhören|Mikro aus",
  "web.dive.say_send": "senden|schick es ab|Nachricht senden|Anmerkungen senden",
  "web.dive.say_stop": "stopp|warte|halt",

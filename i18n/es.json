@@ -6366,6 +6366,7 @@
  "web.dive.reply_done": "respondí a {name}: «{text}»",
  "web.dive.reply_not": "la respuesta no se envió",
  "web.dive.reply_unknown": "no sé si la respuesta llegó a {name}",
+ "web.dive.say_errands": "encargos|mis encargos|muestra mis encargos|muestra los encargos|la lista de encargos|muestra la lista de encargos|abre mis encargos|recados|mis recados|muestra mis recados|muestra los recados|la lista de recados|muestra la lista de recados|abre mis recados",
  "web.dive.say_off": "deja de escuchar|apaga el micrófono",
  "web.dive.say_send": "envía|envíalo|envía el mensaje|envía los comentarios",
  "web.dive.say_stop": "para|espera|un momento",

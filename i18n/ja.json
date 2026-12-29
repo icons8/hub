@@ -6265,6 +6265,7 @@
  "web.dive.reply_done": "{name} に回答しました:「{text}」",
  "web.dive.reply_not": "回答を送信できませんでした",
  "web.dive.reply_unknown": "{name} に回答が届いたかわかりません",
+ "web.dive.say_errands": "依頼|私の依頼|依頼を見せて|依頼を表示|依頼リスト|依頼リストを表示|依頼を開いて|用事|私の用事|用事を見せて|用事を表示|用事リスト|用事リストを表示|用事を開いて",
  "web.dive.say_off": "聞くのをやめて|音声オフ|マイクオフ",
  "web.dive.say_send": "送信|送って|メッセージを送信|コメントを送信",
  "web.dive.say_stop": "ストップ|止めて|待って|ちょっと待って",

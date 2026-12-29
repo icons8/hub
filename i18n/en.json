@@ -5499,6 +5499,7 @@
  "web.dive.reply_done": "answered {name}: “{text}”",
  "web.dive.reply_not": "the answer did not go",
  "web.dive.reply_unknown": "I don't know whether the answer reached {name}",
+ "web.dive.say_errands": "errands|my errands|show my errands|show the errands|the list of errands|show the list of errands|open my errands",
  "web.dive.say_off": "stop listening|voice off",
  "web.dive.say_send": "send|send it|send the message|send the remarks",
  "web.dive.say_stop": "stop|wait|hold on",

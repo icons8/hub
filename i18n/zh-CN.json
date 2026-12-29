@@ -6265,6 +6265,7 @@
  "web.dive.reply_done": "已回复 {name}：“{text}”",
  "web.dive.reply_not": "回复未发出",
  "web.dive.reply_unknown": "不确定回复是否已送达 {name}",
+ "web.dive.say_errands": "委托事项|我的委托事项|显示我的委托事项|显示委托事项|委托事项列表|显示委托事项列表|打开我的委托事项|事项|我的事项|显示我的事项|显示事项|事项列表|显示事项列表|打开我的事项",
  "web.dive.say_off": "别听了|关闭语音|关闭麦克风",
  "web.dive.say_send": "发送|发出去|发送消息|发送意见",
  "web.dive.say_stop": "停|等等|等一下",
