@@ -52,6 +52,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   the microphone the system has now - no need to turn the voice off and on. Reload the page
 - With voice control on, what you dictate by hand is not heard twice: while you hold the microphone of a field or of a
   card, or the space key, the voice does not listen, and listens again by itself when you let go. Reload the page
+- A message voice control writes for a session carries, as your own words, only what you said right before asking for it:
+  not the whole talk each time - what went to that session before, a question to the voice itself, "no, never mind". Reload
+  the page
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

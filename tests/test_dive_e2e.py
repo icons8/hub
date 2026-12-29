@@ -383,8 +383,9 @@ class Dive(E.PageInChrome):
                          *said("the south looks blurred", "say It is cut at the usual size."), *said("let maps double it", "pass maps | Rebuild the tiles of the south in double size."),
                          {"until": "sent.length === 2", "ms": 5000}, *said("and tell billing all of it", "pass billing | Roll the refunds out; the tiles of the south are being doubled."),
                          {"until": "sent.length === 3", "ms": 5000}, {"sleep": 300}, {"eval": "[sent.map((x) => x[0]), saidNo]"})
-        # the errand for maps: without the phrase that went to billing; the next one for billing: with it, without what went to maps
-        self.assertEqual(got, [[["billing", "maps", "billing"], [[1], [2, 3], [1, 4]]]])
+        # the errand for maps: without the phrase that went to billing; the next one for billing: without what went to maps, and
+        # without what billing has had already - a phrase is the person's word behind one message, not behind every one after it
+        self.assertEqual(got, [[["billing", "maps", "billing"], [[1], [2, 3], [4]]]])
 
     def test_one_answer_that_hands_the_talk_to_two_sessions_names_its_phrases_in_both(self):
         # "let maps and billing double it": the first message took the phrases, the phrase of now too, and the second named none
