@@ -123,9 +123,14 @@ class Catalogs(unittest.TestCase):
             self.assertIn(want, got)
         self.assertNotIn("de: a.ok", got)
         self.assertEqual(tool.status("ru", root=root), [("a.bye", "Goodbye"), ("a.ok", "OK")])
-        # stale keys of an optional language are dropped: it shows English until they are translated
+        # stale keys of an optional language are dropped: it shows English until they are translated; the rest keep their
+        # places (a rewrite that sorts moves every line of a catalog a merge left out of order)
+        cats["de"] = {"a.ok": "OK", **cats["de"]}
+        write(root, "de", cats["de"])
+        tool.stamp("de", keys=["a.ok"], root=root)
         tool.drop_stale(root=root, langs=("de",))
-        self.assertNotIn("a.bye", json.load(open(os.path.join(root, "de.json"), encoding="utf-8")))
+        with open(os.path.join(root, "de.json"), encoding="utf-8") as f:
+            self.assertEqual(list(json.load(f)), ["a.ok", "a.hello"])
         self.assertNotIn("de:", "\n".join(tool.problems(root, langs=("en", "ru", "de"))))
 
     def test_a_release_needs_every_ready_language_whole(self):
