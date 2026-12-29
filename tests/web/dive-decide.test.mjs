@@ -22,6 +22,7 @@ test("what a hand does on the page", () => {
   assert.deepEqual(acts("fold Team (unfolded)\nunfold \u00abMore\u00bb"), [{ do: "fold", title: "Team", open: false }, { do: "fold", title: "More", open: true }]);
   assert.deepEqual(acts("choose Time zone | Europe/Paris\nchoose Time zone\ntype Search | a | b\ntype Search |\ntype Search"), [{ do: "choose", list: "Time zone", option: "Europe/Paris" },
     { do: "type", field: "Search", text: "a | b" }, { do: "type", field: "Search", text: "" }]);
+  assert.deepEqual(acts("act interrupt maps\nact dismiss q12.\nact away"), [{ do: "act", what: "interrupt", whom: "maps" }, { do: "act", what: "dismiss", whom: "q12" }, { do: "act", what: "away", whom: "" }]);
   assert.deepEqual(acts("menu maps\nmenu group Team"), [{ do: "menu", id: "maps" }, { do: "menu", id: "group Team" }]);
   assert.deepEqual(acts("scroll down a little\nscroll list up\nscroll panel end.\nscroll to the last answer\nscroll to the question\nscroll to Old tiles"), [{ do: "scroll", pane: "page", to: "down", little: true },
     { do: "scroll", pane: "list", to: "up", little: false }, { do: "scroll", pane: "panel", to: "end", little: false }, { do: "scroll", at: "answer" }, { do: "scroll", at: "question" }, { do: "scroll", at: "Old tiles" }]);

@@ -13,10 +13,10 @@ const words = (mark) => (b) => (b.spoken === mark ? "" : "words");
 const PATHS = {
   // gone for good
   "/api/session/remove": any("delete"), "/api/session/fire": any("delete"), "/api/schedule/remove": any("delete"), "/api/plugins/remove": any("delete"),
-  "/api/modules/forget": any("delete"), "/api/modules/reset": any("delete"), "/api/queue/cancel": any("delete"), "/api/question/dismiss": any("delete"),
-  "/api/session/compact": any("delete"),   // the conversation itself becomes a summary
+  "/api/modules/forget": any("delete"), "/api/modules/reset": any("delete"), "/api/queue/cancel": any("ask"), "/api/question/dismiss": any("ask"),
+  "/api/session/compact": any("ask"),
   // work stops
-  "/api/interrupt": any("stop"), "/api/session/stop": any("stop"), "/api/session/close": any("stop"), "/api/session/reload": any("stop"),
+  "/api/interrupt": any("ask"), "/api/session/close": any("ask"), "/api/session/stop": any("stop"), "/api/session/reload": any("stop"),
   "/api/restart": any("restart"), "/api/accounts/use": any("restart"),   // (every session starts anew under another account)
   // somebody or something gets rights
   "/api/tools": any("right"), "/api/tools/grant": any("right"), "/api/tools/revoke": any("right"), "/api/session/role": any("right"),   // (an agent is made no agent again only by dismissing it)
@@ -56,6 +56,7 @@ const OPEN = new Set(["seen", "hold", "paths", "dismiss", "layout", "react", "er
   "plugins/toggle", "update/check", "feed/post", "app/hello", "module-model", "stats"].map((x) => `/api/${x}`));
 
 // body - as it is sent; what is no text (a file) is judged by the path alone
+// "ask" - by the line "act" alone, which gives it five seconds on the plate to be kept back (asks.js): not by a press of its button
 // → why the voice does not do it: "delete" | "stop" | "restart" | "right" | "install" | "secret" | "signin" | "words" | "verb"; "" - it may
 export function danger(path, body = "") {
   let b;

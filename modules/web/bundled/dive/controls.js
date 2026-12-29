@@ -2,6 +2,7 @@
 // choices, headings that fold, the items of the menus (closed ones too), the heads of the list's groups, the fields. No list
 // of allowed ones: what the voice may not do is decided by what it does (guard.js, rights.js). A new button of the page or of
 // a plugin is covered from its first day.
+import { t } from "/static/js/i18n.js";
 import { menus } from "/static/js/menu.js";
 
 const PRESS = 'button, a[href], summary, select, input[type="checkbox"], input[type="radio"], [role="button"], [role="tab"], [role="switch"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="radio"], [role="option"]';
@@ -9,6 +10,9 @@ const FIELD = 'textarea, [contenteditable=""], [contenteditable="true"], input:n
 // not here whatever it does: the voice's own plate, a session's row (it is opened by its name), what its menu has (deeds.js menuOf)
 const NOT = '.dive, [aria-hidden="true"], [inert], #list .avatar, #list .gmore';
 const ROW = "#list li > .srow:not(.more-done)";
+// what the line "act" does (asks.js) has no other way: its buttons are not named
+const ASKED = () => new Set(["web.main.stop", "web.main.stop_turn", "web.main.sleep", "web.dialogs.sleep_ok", "web.away.go"].map((k) => low(t(k))));
+export const askedBy = (c, names = ASKED()) => names.has(low(c.names[0])) && (!!c.item || !!c.node.closest(".head, .dock, .gpop, .menu, #list, dialog"));
 // the person's own press: a card's answers (they have a line of their own, reply.js), the field's send, what is marked as
 // dangerous, a message that waits in the queue, the secrets
 const THEIRS = '.ask-card, form.composer .send, .danger, .strip-row[data-k="queue"], .sec-dlg, [data-secret]';
@@ -112,12 +116,12 @@ export function controls() {
     const names = namesOf(node);
     if (names.length) got.push({ names, node });
   }
-  return [...numbered(got.filter((c) => !folds(c))), ...numbered(got.filter(folds), "fold "), ...closed().flatMap((m) => item(m, false))];
+  return [...numbered(got.filter((c) => !folds(c))), ...numbered(got.filter(folds), "fold "), ...closed().flatMap((m) => item(m, false))].filter((c) => !askedBy(c));
 }
 // what the page has and the voice does not press: shown to the person, for their own press
 export function theirs() {
   const got = [...(over() || document).querySelectorAll(PRESS)].filter((n) => n.closest(THEIRS) && !n.closest(NOT) && shows(n)).map((node) => ({ names: namesOf(node), node }));
-  return [...numbered(got.filter((c) => c.names.length), "own "), ...closed().flatMap((m) => item(m, true))];
+  return [...numbered(got.filter((c) => c.names.length), "own "), ...closed().flatMap((m) => item(m, true))].filter((c) => !askedBy(c) && !c.node.matches(".card-x"));
 }
 // the lists to choose from: [{ id, title, node, options: [words] }]
 export function choices() {

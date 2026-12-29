@@ -159,6 +159,38 @@ class Hands(D.Dive):
                         *self.after("look for zz", "type Find a session | zz", wait=600), {"eval": "[sent.length, document.getElementById('filter').value]"}, {"until": "sent.length", "ms": 9000}, {"sleep": 1500}, {"eval": "[sent]"})
         self.assertEqual(got, [[0, "false", True, True], [0, "zz"], [[["maps", "maps, begin with the east", "sent"]]]])
 
+    ASK = "[document.querySelector('.dive-goes')?.textContent, document.querySelector('.dive-go > span')?.textContent, wrote.length]"
+    LONG = js("window.leaves = 1500")   # ms it stands on the plate in this test: time to look at it and to keep it back
+
+    def waits(self, *steps, name="maps"):
+        go = f"http://127.0.0.1:{self.port}/#/s/{name}"
+        return [g["eval"] for g in self.page({"go": "about:blank"}, {"go": go}, *D.UP[:2], self.LONG, *D.UP[2:], D.WIRE, KEEP, {"sleep": 500}, *steps) if isinstance(g.get("eval"), list)]
+
+    def test_what_stops_something_stands_on_the_plate_first_with_a_press_that_says_what_it_does(self):
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")
+        busy = {"until": "D.hub.snapshot().sessions.find((s) => s.name === 'maps').state === 'busy'", "ms": 6000}
+        got = self.waits(busy, js("(phrase('stop it'), line('act interrupt maps'))"), {"sleep": 300}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 5000}, {"sleep": 400}, {"eval": f"[wrote, {NOTE}]"},
+                         js("(wrote.length = 0, phrase('compact it'), line('act compact'))"), {"sleep": 300}, {"eval": self.ASK}, {"mclick": ".dive-cancel"}, {"sleep": 2200}, {"eval": "[wrote.length]"}, *said("and", "ok"), {"eval": "[sees.did]"})
+        self.assertEqual(got[0], ["maps: Stop turn", "Stop turn", 0])
+        self.assertEqual(got[1], [[["/api/interrupt", {"session": "maps"}]], "Pressed \u201cStop turn\u201d|"])
+        self.assertEqual(got[2:4], [["maps: compact the conversation", "Compact the conversation", 0], [0]])
+        self.assertIn("act compact maps was taken back before it was done", got[4][0])
+
+    def test_no_said_to_it_keeps_it_back_and_a_card_and_the_way_out_go_by_the_same_line(self):
+        self.ev("turn.started", "billing", marker=None, prompt_head="x")
+        self.ev("permission.requested", "billing", request_id="r-b", tool="AskUserQuestion", input={"questions": [{"question": "How?", "header": "Card", "options": [{"label": "Mail", "description": ""}]}]})
+        card = {"until": "D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending?.length", "ms": 6000}
+        got = self.waits(card, js("(phrase('put maps to sleep'), line('act sleep maps'))"), {"sleep": 300}, {"eval": self.ASK}, js("phrase('no')"), {"sleep": 2200}, {"eval": "[wrote.length]"},
+                         js("(phrase('close the card'), line('act dismiss billing'))"), {"until": "wrote.length", "ms": 6000}, {"eval": "[wrote]"},
+                         js("(wrote.length = 0, phrase('I am away for three hours'), line('act away 3'))"), {"sleep": 300}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 6000}, {"eval": "[wrote]"})
+        self.assertEqual(got, [["maps: Put to sleep", "Put to sleep", 0], [0], [[["/api/question/dismiss", {"session": "billing", "request_id": "r-b"}]]], ["Go away, 3 hours", "Go away", 0], [[["/api/away", {"hours": 3}]]]])
+
+    def test_what_cannot_be_asked_says_why_and_its_buttons_are_not_named(self):
+        self.ev("turn.started", "maps", marker=None, prompt_head="x")
+        busy = {"until": "D.hub.snapshot().sessions.find((s) => s.name === 'maps').state === 'busy'", "ms": 6000}
+        got = self.waits(busy, {"sleep": 500}, {"eval": "[D.screen.rows().flat(3).join(' ').match(/.{60}(Stop turn|Put to sleep).{30}/)?.[0] || '']"}, *said("stop design", "act interrupt design", "act unqueue maps", "act explode maps"), {"sleep": 400}, *said("and", "ok"), {"eval": "[wrote.length, ...sees.did]"})
+        self.assertEqual(got, [[""], [0, "act interrupt design: no turn of it is running", "act unqueue maps: no message of theirs waits in its queue", "act explode maps: there is no such thing to ask"]])
+
     def test_the_pointer_comes_to_what_is_done_and_is_not_drawn_to_what_is_not_seen(self):
         row = "document.querySelector('#list li[data-s=maps] > .srow')"
         got = self.does("design", js(f"window.box = {BOX}({row})"), js("(phrase('open maps'), window.t0 = performance.now(), addEventListener('hashchange', () => { window.took = performance.now() - t0; }, { once: true }), line('open maps'))"), {"until": "!!window.took", "ms": 4000},

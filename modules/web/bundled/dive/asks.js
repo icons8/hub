@@ -1,0 +1,41 @@
+// What the voice asks of the core for a session with a line of its own (decide.js "act"): what stops something or puts it away
+// but takes nothing from the person - a message wakes a session that sleeps, a turn that was stopped goes on by a word. It
+// stands on the plate first, as words do (hold.js), and "Cancel" or "no" keeps it back. The page's own buttons for these are
+// not named to the model: this line is the only way. What is gone for good is not here (rights.js).
+import { S, isRunner } from "/static/js/state.js";
+import { post } from "/static/js/api.js";
+import { t } from "/static/js/i18n.js";
+import { find } from "./reply.js";
+
+const cap = (s) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
+const row = (name) => (S.snap?.sessions || []).find((s) => s.name === name);
+// a message of the person's own that waits in the queue of a session: the last one
+function queued(name) {
+  const own = (S.snap?.timelines?.[name] || []).filter((i) => i.kind === "in" && i.id && (!i.sender || i.sender === ":owner"));
+  return own.findLast((i) => { const m = S.snap?.messages?.[i.id]; return m?.state === "queued" && m.removable !== false; });
+}
+const turn = (name, session, path, label) => ({ name, text: label, go: () => post(path, { session }), over: () => !row(session) });
+const DO = {
+  interrupt: (name) => (["busy", "dialog"].includes(row(name).state) ? turn(name, name, "/api/interrupt", t("web.main.stop_turn")) : { why: "no turn of it is running" }),
+  // an executor with its task is stopped by the person's own press
+  sleep: (name) => (isRunner(row(name)) ? { why: "an executor is stopped only by the person's own press" } : turn(name, name, "/api/session/close", t("web.main.sleep"))),
+  compact: (name) => ({ ...turn(name, name, "/api/session/compact", t("web.cmd.compact_hint")), label: cap(t("web.cmd.compact_hint")) }),
+  unqueue(name) {
+    const it = queued(name);
+    return it ? { ...turn(name, name, "", `${t("web.strip.remove")}: ${it.text}`), label: t("web.strip.remove"), go: () => post("/api/queue/cancel", { session: name, id: it.id }), over: () => S.snap?.messages?.[it.id]?.state !== "queued" }
+      : { why: "no message of theirs waits in its queue" };
+  },
+};
+// what - interrupt | sleep | compact | unqueue, dismiss (a card), away; whom - the session (a card for dismiss, hours for away).
+// → { name, text, label?, go() - the request, over() - there is nothing left to do it to } or { why } - it cannot be, for the model
+export function asked(what, whom) {
+  if (what === "away") {   // without the deputies: to hand them the questions is the person's press
+    const hours = whom ? Number(whom.replace(",", ".")) : null;
+    return whom && !(hours > 0) ? { why: "the hours are a number" } : { name: "", text: [t("web.away.go"), whom && `${whom} ${t("web.away.unit_hours")}`].filter(Boolean).join(", "), label: t("web.away.go"), go: () => post("/api/away", hours ? { hours } : {}), over: () => false };
+  }
+  if (what === "dismiss") {
+    const card = find(whom);
+    return card ? { name: card.name, text: t("web.cards.close_label"), label: t("web.cards.box_close"), go: () => post("/api/question/dismiss", { session: card.name, request_id: card.rid }), over: () => find(whom)?.rid !== card.rid } : { why: "there is no such card" };
+  }
+  return !DO[what] ? { why: "there is no such thing to ask" } : !row(whom) ? { why: "there is no such session" } : DO[what](whom);
+}

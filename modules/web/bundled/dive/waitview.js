@@ -31,6 +31,7 @@ export function createWait({ el, t, doc = document, onRead = () => {} }) {
     return b;
   };
   acts.append(button("dive-go", "web.dive.wait_send", "Tab", "Tab"), button("dive-cancel", "web.dive.wait_cancel", "Escape", "Esc"));
+  const go = acts.querySelector(".dive-go > span");
   let id = 0, mark = "", words = "", listens = false;
   const tab = () => root.toggleAttribute("data-tab", free(doc, words));
   const later = () => setTimeout(tab);   // the focus is still on its way
@@ -100,11 +101,13 @@ export function createWait({ el, t, doc = document, onRead = () => {} }) {
       const all = [...(w.told ? [told] : []), goes, ...(w.asks ? [lost] : []), acts];
       for (const n of [told, lost]) if (!all.includes(n)) n.remove();
       all.forEach((n, i) => { if (root.children[i] !== n) root.insertBefore(n, root.children[i] || null); });
+      const name = w.go || t("web.dive.wait_send");   // the press says what it does
+      if (go.textContent !== name) go.textContent = name;
       words = w.text; id = w.id;
       acts.inert = !!w.gone;
       time(w); tab();
     },
     // what is read aloud of it, once: whose words go where, and that they go; then only that the last ones were not made out
-    spoken: (w) => (w.asks ? t("web.dive.wait_lost") : [w.told, parts(w.line).map((p) => p.name || p).join(""), t("web.dive.wait_said")].filter(Boolean).join(". ")),
+    spoken: (w) => (w.asks ? t("web.dive.wait_lost") : [w.told, parts(w.line).map((p) => p.name || p).join(""), w.go ? "" : t("web.dive.wait_said")].filter(Boolean).join(". ")),
   };
 }

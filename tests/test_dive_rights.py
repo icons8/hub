@@ -3,6 +3,7 @@ every path and every setting of the core stands here as refused or open. A new o
 import tests  # noqa: F401 - keep the machine's settings out
 import json
 import os
+import pathlib
 import subprocess
 import unittest
 
@@ -15,8 +16,9 @@ RIGHTS = os.path.join(ROOT, "modules", "web", "bundled", "dive", "rights.js")
 NODE = (chrome.node() or (None,))[0]
 
 REFUSED = {
-    "delete": "session/remove session/fire session/compact schedule/remove plugins/remove modules/forget modules/reset queue/cancel question/dismiss",
-    "stop": "interrupt session/stop session/close session/reload",
+    "delete": "session/remove session/fire schedule/remove plugins/remove modules/forget modules/reset",
+    "ask": "interrupt session/close session/compact queue/cancel question/dismiss",
+    "stop": "session/stop session/reload",
     "restart": "restart accounts/use",
     "right": "session/role tools tools/grant tools/revoke tools/suggest permission modules/model spec bus/act bus/start push/register instances connect connect/direct connect/install connect/off connect/pair "
              "connect/revoke connect/switch connect/use settings/set modules/toggle",
@@ -44,7 +46,7 @@ executors.max_live executors.parallel""".split())
 @unittest.skipUnless(NODE, "node is needed")
 class Rights(unittest.TestCase):
     def danger(self, *asked):
-        code = f"const {{ danger }} = await import({json.dumps('file://' + RIGHTS)}); console.log(JSON.stringify({json.dumps(asked)}.map(([p, b]) => danger(p, b === undefined ? undefined : typeof b === 'string' ? b : JSON.stringify(b)))));"
+        code = f"const {{ danger }} = await import({json.dumps(pathlib.Path(RIGHTS).as_uri())}); console.log(JSON.stringify({json.dumps(asked)}.map(([p, b]) => danger(p, b === undefined ? undefined : typeof b === 'string' ? b : JSON.stringify(b)))));"
         r = subprocess.run([NODE, "--input-type=module", "-e", code], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)

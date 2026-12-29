@@ -3,7 +3,7 @@
 // phrase: the model decides. No DOM here.
 
 const BARE = new Set(["back", "close", "enter", "send", "undo", "off", "ok", "note", "look"]);
-const WORDS = { say: "text", open: "id", press: "title", switch: "title", fold: "title", unfold: "title", choose: "list", type: "field", menu: "id", find: "words", scroll: "to", pass: "id", add: "errand", answer: "card", read: "path" };
+const WORDS = { say: "text", open: "id", press: "title", switch: "title", fold: "title", unfold: "title", choose: "list", type: "field", menu: "id", act: "what", find: "words", scroll: "to", pass: "id", add: "errand", answer: "card", read: "path" };
 const VERBS = [...BARE, ...Object.keys(WORDS)];
 const HANDS = /^(?:(list|panel)\s+)?(down|up|top|end)(?:\s+(?:a\s+)?(little|bit))?[.!]*$/i;
 const unquoted = (s) => s.replace(/^[\u00ab"\u201c](.*)[\u00bb"\u201d]$/s, "$1");
@@ -19,6 +19,7 @@ const ON_PAGE = {
   fold: (arg) => ({ do: "fold", title: bare(arg), open: false }), unfold: (arg) => ({ do: "fold", title: bare(arg), open: true }),
   choose: (arg) => { const [list, option] = two(arg) || []; return option ? { do: "choose", list, option } : null; },
   type: (arg) => { const got = two(arg); return got && { do: "type", field: got[0], text: got[1] }; },
+  act: (arg) => { const [what, ...whom] = arg.replace(/[.!]+$/, "").split(/\s+/); return { do: "act", what: what.toLowerCase(), whom: whom.join(" ") }; },
   menu: (arg) => ({ do: "menu", id: unquoted(arg) }),
   scroll(arg) {
     const way = HANDS.exec(arg), to = /^(?:list\s+|panel\s+)?to\s+(.+)$/i.exec(arg)?.[1];
