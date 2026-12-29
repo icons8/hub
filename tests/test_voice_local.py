@@ -781,7 +781,7 @@ class Choices(unittest.TestCase):
         with mock.patch.object(install, "has_ffmpeg", lambda cfg: False), \
                 mock.patch("modules.setup.ffmpeg.pinned", lambda *a, **k: None):   # none to download either
             self.assertEqual(install.offer("ru", "linux-x64", cfg={}), {"why": "ffmpeg"})
-        self.assertEqual(install.offer("ru", "linux-x64")["name"], "GigaAM v3")   # without cfg: not asked
+        self.assertEqual(install.offer("ru", "linux-x64")["name"], "Parakeet Ultra")   # without cfg: not asked
 
 
 class Pins(unittest.TestCase):
@@ -807,7 +807,12 @@ class Pins(unittest.TestCase):
                     self.assertRegex(r["sha256"], r"^[0-9a-f]{64}$")
                     self.assertEqual(r["lang"], install.base(lang))
                 self.assertNotIn("why", install.offer(lang, "linux-x64"))
-        self.assertEqual(install.model_pin("ru")["model"]["id"], "gigaam-v3-e2e-rnnt")
+        # one model by default for every language it knows (the owner's word, 2026-12-29), Russian among them; the model
+        # Russian had before is still among its rows - who chose it keeps it, and can choose it
+        for lang in ("ru", "en", "uk", "de", "fr", "es", "pt-BR"):
+            self.assertEqual(install.model_pin(lang)["model"]["id"], "parakeet-ultra", lang)
+        self.assertEqual([r["id"] for r in install.choices("ru")], ["parakeet-ultra", "gigaam-v3-e2e-rnnt"])
+        self.assertEqual(install.model_pin("ru", "gigaam-v3-e2e-rnnt")["model"]["name"], "GigaAM v3")
         self.assertEqual(install.offer("ru", "windows-arm64"), {"why": "platform"})
 
     def test_a_model_that_does_not_tell_languages_is_given_the_hub_s(self):

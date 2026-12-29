@@ -970,7 +970,7 @@ class Web:
                 return 400, self.t("web.srv.module_bad_name")
             return self.put_decided("module." + path.rsplit("/", 1)[1], name, {"module": name})
         if path == "/api/plugins/toggle":  # Settings -> Plugins: disable / enable without removing
-            return self.plugin_toggle(body.get("name"), bool(body.get("enabled")))
+            return diveweb.divemodel.toggled(self, body.get("name"), bool(body.get("enabled")))   # (voice control off: its model goes)
         if path == "/api/plugins/review":  # "Review and install": a clone at the commit and a task for Hub Developer
             from modules.market.market import repo_of
             return self.plugin_review(repo_of(body.get("repo")) or str(body.get("repo") or ""))

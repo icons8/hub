@@ -455,11 +455,11 @@
  "pick": {
   "ru": [
    [
-    "gigaam-v3-e2e-rnnt",
+    "parakeet-ultra",
     "recommended"
    ],
    [
-    "parakeet-ultra",
+    "gigaam-v3-e2e-rnnt",
     "more"
    ]
   ],

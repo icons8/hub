@@ -50,12 +50,18 @@ DYNAMIC |= {f"web.dive.{s}_{e}" for s in ("open", "view", "back", "find", "scrol
 DYNAMIC |= {f"web.dive.say_{k}" for k in ("stop", "off", "send", "undo", "no", "errands")} | {"web.dive.send_asking", "web.dive.reply_asking"}   # phrases.js
 DYNAMIC |= {f"web.dive.{k}" for k in ("press_only", "nothing_to_send", "sent", "send_press", "send_not_line",
                                       "send_unknown_line", "to_schedule", "to_settings", "to_sessions")}   # main.js tell(), intents.js
-DYNAMIC |= {f"web.dive.why_{w}" for w in ("no_ears", "no_voice", "no_codex", "no_login", "no_wall", "limit", "failed", "network", "mic_denied", "mic_none", "https", "browser",
+DYNAMIC |= {f"web.dive.why_{w}" for w in ("no_ears", "no_codex", "no_login", "no_wall", "limit", "failed", "network", "mic_none", "https", "browser",
                                           "other_tab", "quiet", "old", "disabled")}
-DYNAMIC |= {f"web.dive.{k}" for k in ("do_again", "do_here", "do_to_connect", "fix_browser", "fix_mic_denied", "fix_mic_none")}   # why.js
+DYNAMIC |= {f"web.dive.{k}" for k in ("do_again", "do_here", "do_to_connect", "fix_browser", "fix_mic_none",
+                                      "mic_page", "mic_app", "mic_home", "mic_window", "mic_phone", "mic_system")}   # why.js
+# the steps before the voice listens (start.js); the reasons of a download are the ones «Settings → Modules → Voice» says
+DYNAMIC |= {f"web.dive.{k}" for k in ("get_none", "get_lang", "get_ffmpeg", "get", "mic_on")} | {"web.voicehelp.cancel", "web.voicehelp.again"}
+DYNAMIC |= {f"web.voicehelp.why_{k}" for k in ("net", "broken", "server", "damaged", "space", "start", "late", "ffmpeg", "other")}
 DYNAMIC |= {f"web.dive.shot_{k}" for k in ("asking", "asking_more", "chosen", "failed", "how", "lost", "none", "noted", "off", "on", "pick", "refused",
                                  "reloaded", "say", "sending", "started", "system", "system_more", "taken", "without")}   # remarks with pictures (shots.js)
 DYNAMIC |= {f"web.dive.shot_say_{k}" for k in ("note", "before", "more", "shot", "not", "all")}
+DYNAMIC |= {f"web.schedule.{k}" for k in ("view_list", "view_day", "view_week", "view_month", "prev_day", "next_day", "prev_week", "next_week", "prev_month", "next_month",
+                                         "daily_n", "often_n", "day_empty", "day_only_often", "day_rest_empty", "day_past_empty")}   # schedcal.js
 # complete in all ready languages: the agent's CLAUDE.md template — the agent maintains the file in the language it is written in
 EVERYWHERE = ("agent_file.",)
 

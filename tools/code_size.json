@@ -786,7 +786,6 @@
   "modules/update/update.py::Updater._target": [17, 30],
   "modules/update/update.py::main": [37, 81],
   "modules/voice/install.py::choices": [21, 23],
-  "modules/voice/install.py::install": [32, 89],
   "modules/voice/local.py::installed": [18, 27],
   "modules/voice/transcribe.py::_recognize": [18, 24],
   "modules/voice/transcribe.py::_run": [18, 30],
@@ -961,7 +960,7 @@
   "tools/translate.py::review": [24, 35],
   "tools/translate.py::translate": [42, 71],
   "tools/voice_catalog.py::candidates": [16, 16],
-  "tools/voice_catalog.py::choose": [31, 36]
+  "tools/voice_catalog.py::choose": [17, 19]
  },
  "files": {
   "bin/hub": [2908, 85],

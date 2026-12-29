@@ -18,7 +18,22 @@ attaches to each session's next message only what it has not seen yet; the page 
   again in other words does not come up as "Not sent" later. With the built-in
   Parakeet model too: it cut the sound at your pauses and heard a short word apart from what you said before it, so
   "the file" or "logs" came back in English; for voice control it now hears the talk as one, and your dictation is
-  heard as before. Works after `hub restart web`; reload the page
+  heard as before. And voice control hears with that one model on every hub, on your computer, whatever your dictation
+  is set to - a recognition command, ChatGPT or another model have no say in it, and a hub with no dictation at all has
+  voice control too. There is nothing to set up: the first time you turn the voice on, the plate offers to download
+  Parakeet Ultra (about 750 MB with the recognition engine, more where the machine has no ffmpeg) and your press
+  starts it: the plate says how many megabytes have come, lets you cancel, tells a failure in words, and when the
+  model is there asks for the microphone by one more press. Its cross closes the plate, the download goes on. On a
+  hub whose dictation was never set up the same download turns the dictation on too; a hub whose dictation already
+  has this model downloads nothing. A microphone the browser does not give is told with the place to allow it in.
+  The model is kept next to your dictation's: switching the dictation to another model or turning it off does not
+  remove it while voice control is on, and one model for both is one file.
+  In a language Parakeet Ultra does not know (Turkish, Arabic, Hindi,
+  Japanese, Korean, Chinese), and on a machine it has no build for, voice control hears with your dictation, as
+  before. Works after `hub restart web`; reload the page
+- Dictation: Parakeet Ultra is the recommended model for Russian too, as for the other languages it knows - the one
+  "Turn on voice" downloads. GigaAM v3 stays in the list, and a hub that has chosen it, ChatGPT or a recognition
+  command keeps its choice. Works after `hub restart web`
 - A session's thread with another hub says whether its words have gone. While a letter is with the liaison or on your "Send?"
   card, the thread says "not sent yet"; it used to say "waiting for a reply" with a time, as if the letter had left. One you
   declined says "not sent", one the other hub did not take says "not delivered", and the time is when the letter went. What
@@ -102,6 +117,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   for what is gone for good or opens your hub to others: deleting, stopping an executor, rights, installing, secrets,
   sign-ins, a restart - the hub opens the place and shows you the button. Every deed is seen: the hub's pointer
   flies to the row, the switch or the option it touches, and lights it. Works after `hub restart web`; reload the page
+- The schedule has a calendar. Beside the "Session" field of "Schedule" there is a switch: List, Day, Week, Month (on a phone:
+  List, Day, Month). The list is as it was and opens first. The week and the month show by name the jobs that make one day
+  different from another; the daily ones and those that run many times a day are one line each above the grid, a press unfolds
+  them. Press a job and its day opens with that job unfolded; "back" returns you to where you were. The days are those of your
+  hub's time zone. The past days show the one-off jobs that ran within the last week. Works after `hub restart web`; reload the page
+- The schedule's list fits a narrow phone: a paused job's "Hand over to a session…" made it wider than the screen. With a big
+  "Text size" the time of a job no longer runs into its name. Reload the page
 - Words come into the message field while you dictate: grey as you speak, and the exact text takes their place when you
   stop. In the message field, in your own answer on a card and in a voice message. They are never sent and never kept as
   your draft; what you typed can be edited meanwhile, and a cancelled recording leaves the field as it was. Off by default:

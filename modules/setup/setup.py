@@ -34,7 +34,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 HERE = os.path.dirname(os.path.abspath(__file__))
 JOB = os.path.join(HERE, "job.py")
 REQUIRED = ("claude", "login")
-APP_STEPS = ("claude", "claude_upgrade", "codex", "login", "chrome", "doctor", "voice", "ffmpeg")   # an app hub: no GitHub, no team's modules (§4a.3)
+APP_STEPS = ("claude", "claude_upgrade", "codex", "login", "chrome", "doctor", "voice", "ffmpeg", "voice_control")   # an app hub: no GitHub, no team's modules (§4a.3)
 CODEX_REQUIRED = ("codex", "codex_login")   # Codex (experimental): a hub entirely on Codex
 VERSION_TTL = 60
 LOGIN_TTL_OK = 300   # s: a sign-in that is there is asked about again this rarely (a program start each time)
@@ -42,7 +42,8 @@ LOGIN_TTL = 20       # s: no sign-in yet — sooner (the person may have signed 
 DOCTOR_FRESH = 600   # s: the page runs `hub doctor` itself when the last one is older
 PROGRESS_FRESH = 60  # s: the layer's download writes its progress twice a second; an older file is a process that died
 JOB_KEYS = ("step", "state", "started", "ts", "text", "why", "progress", "version", "path", "url", "local_url", "code_sent",
-            "account", "code", "verify", "login", "signed", "access", "invite", "kind", "rows", "modules", "model", "lang")
+            "account", "code", "verify", "login", "signed", "access", "invite", "kind", "rows", "modules", "model", "lang",
+            "phase", "need")
 CODE = re.compile(r"[\x21-\x7e]{1,2000}")   # a pasted authorization code: printable ASCII, one line
 
 

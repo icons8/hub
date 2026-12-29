@@ -2,7 +2,7 @@
 """One step of «Setup» (installer spec §6.1, §8, §9) in its own process, so a page restart does not cut it off:
 
     job.py <state folder> <step>      step: claude | claude_upgrade | codex | login | chrome | github | access | doctor |
-                                            voice
+                                            voice | ffmpeg | voice_control
 
 The step's state is `<state>/setup/<step>.json` (0600, written whole): running | done | failed | cancelled, the last
 words for a person, the progress and what the step found (a link, a device code, a version). The page reads it through
@@ -23,7 +23,8 @@ if REPO not in sys.path:
 import platforms  # noqa: E402
 from core import catalog, i18n, redact  # noqa: E402
 
-STEPS = ("claude", "claude_upgrade", "codex", "login", "chrome", "github", "access", "doctor", "voice", "ffmpeg")
+STEPS = ("claude", "claude_upgrade", "codex", "login", "chrome", "github", "access", "doctor", "voice", "ffmpeg",
+         "voice_control")
 LOGIN_LIFE = 600     # s: a Claude sign-in waits this long for the person (the link and its local port live with it)
 GITHUB_LIFE = 900    # s: GitHub's device code lives 15 minutes
 INVITE_LIFE = 900    # s: after the sign-in, access is looked for this long (the invitation accepted on github.com)
@@ -464,7 +465,8 @@ def step_voice(job, run=subprocess.run):
         job.progress(done, total)
     try:
         rec = install.install(job.state, i18n.current(), say=job.say, progress=progress, log=job.log, run=run,
-                              cancelled=off, cfg=catalog.config_or_last(job.state) or {}, model=job.arg)
+                              cancelled=off, cfg=catalog.config_or_last(job.state) or {}, model=job.arg,
+                              stage=lambda name: job.set(phase=name))
         if install.off_marked(job.state) or (off() and not had):   # pressed after the last check: the voice stays off
             raise Cancelled()
     except Cancelled:
@@ -477,7 +479,7 @@ def step_voice(job, run=subprocess.run):
             return job.finish("cancelled")
         if why == "check" and had:   # the new model does not load: its file goes, the model in use stays
             install.prune(job.state)   # (a check stopped by a busy lock, a time-out or a kill — the files stay for «Again»)
-        return job.finish("failed", why=why or "unpack", text=str(e)[-800:])
+        return job.finish("failed", why=why or "unpack", text=str(e)[-800:], need=getattr(e, "need", None))
     if not rec:
         return job.finish("failed", why="check", text="")
     job.finish("done", version=rec["engine"], kind=rec["model"])
@@ -518,6 +520,12 @@ def step_voice_cloud(job):
         install.remove(job.state)
         return job.finish("cancelled")
     job.finish("done", kind=install.CLOUD)
+
+
+def step_voice_control(job):
+    """The model voice control hears with, when the hub has none yet (modules/voice/control.py)."""
+    from modules.voice import control
+    return control.step(job)
 
 
 def step_github(job, gh=None, access=None, ensure=None, life=GITHUB_LIFE, sleep=time.sleep):
@@ -618,7 +626,8 @@ def step_doctor(job, run=subprocess.run):
 
 RUN = {"claude": step_claude, "claude_upgrade": step_claude_upgrade, "codex": step_codex, "login": step_login,
        "chrome": step_chrome, "ffmpeg": step_ffmpeg,
-       "github": step_github, "access": step_access, "doctor": step_doctor, "voice": step_voice}
+       "github": step_github, "access": step_access, "doctor": step_doctor, "voice": step_voice,
+       "voice_control": step_voice_control}
 
 
 def main(argv):

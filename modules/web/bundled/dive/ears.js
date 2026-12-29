@@ -21,7 +21,7 @@ const AGAIN = 700;     // ms before a request that did not get there is sent aga
 const LOST = 10_000;   // ms without the hub's server: the microphone goes off
 const MAKE_OUT = 30_000;   // ms the server may take over what was said, until it says its own (POST /api/dive/start: wait)
 const SPARE = 5000;        // ms over that its word is waited for
-const OFF = new Set(["no_voice", "over", "disabled"]);   // why the sound was not taken, when the voice cannot go on
+const OFF = new Set(["no_voice", "model", "over", "disabled"]);   // why the sound was not taken, when the voice cannot go on
 const HEAD = { "Content-Type": "application/json", "X-Hub": "1" };
 
 // on: { speech(start) — a voice sounds, or has fallen silent; final(text, unsure) — what was said, "" — a sound with no words
@@ -252,8 +252,10 @@ export function createEars(on) {
       const c = now = { stream: null, sound: null, n: 0, begun: 0, lost: 0, dropped: new Set(), loud: null, bare: [], plain: null, queue: [], flying: null, rest: 0, waking: 0, squeezed: { pred: 0, index: 0 }, thin: phone(), idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }   // as the hub's dictation asks for it
-      catch (e) { return e?.name === "NotAllowedError" ? "mic_denied" : "mic_none"; }
+      // (the system gives the browser itself no microphone - Chrome says so in the error's words: another place to allow it in)
+      catch (e) { return e?.name !== "NotAllowedError" ? "mic_none" : /system/i.test(e?.message || "") ? "mic_system" : "mic_denied"; }
       if (c.gone) { for (const track of stream.getTracks()) track.stop(); return "off"; }
+      on.granted?.();   // the microphone is open: what comes next is the hub's answer
       c.stream = stream;
       watch(c);
       try { return await connect(c); } catch { return c.gone ? "off" : "failed"; }

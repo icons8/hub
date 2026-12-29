@@ -8,6 +8,10 @@ import { nameOf } from "./who.js";
 import { locale, t } from "./i18n.js";
 import { keepOpen } from "./keepopen.js";
 import { withEnded } from "./schedended.js";
+import { dayIn } from "./caldays.js";
+import { calendar, calendarLeft, viewSwitch } from "./schedcal.js";
+import { focusOn, goTo, moved, remember, scheduleHash, settle, viewNow } from "./schedaddr.js";
+export { scheduleAt } from "./schedaddr.js";
 
 // who set the job: the core gives the owner and the core as codes (core/views.py schedule_view)
 const OWNER = ":owner", CORE = ":core";
@@ -23,8 +27,9 @@ const CLOCK = {
   down: [t("web.schedule.clock_down"), "failed"],
 };
 
-const hm = (ts) => clock(ts, locale);
-const dhm = (ts) => clock(ts, locale, { day: "numeric", month: "short" });
+// zone — the calendar's rows stand under the days of the owner's zone; without one the time is the browser's
+const hm = (ts, zone) => clock(ts, locale, zone && { timeZone: zone });
+const dhm = (ts, zone) => clock(ts, locale, { day: "numeric", month: "short", ...(zone && { timeZone: zone }) });
 function dayName(ts) {
   const d = new Date(ts * 1000), today = new Date();
   const diff = Math.round((new Date(d.toDateString()) - new Date(today.toDateString())) / 86400000);
@@ -73,12 +78,9 @@ function retarget(j) {
 
 // one task is one item (the same tasks are not shown as separate items — show how the schedule is configured and when
 // the other runs will happen): a group's jobs are lines of "how it is configured", the runs are a list
-function runsText(times) {
-  const shown = times.slice(0, 5).map((ts) => {
-    const d = new Date(ts * 1000), today = new Date();
-    return d.toDateString() === today.toDateString() ? hm(ts)
-      : dhm(ts);
-  });
+function runsText(times, zone) {
+  const today = dayIn(Date.now() / 1000, zone);
+  const shown = times.slice(0, 5).map((ts) => (dayIn(ts, zone) === today ? hm(ts, zone) : dhm(ts, zone)));
   return shown.length ? t("web.schedule.runs_next", { list: `${shown.join(", ")}${times.length > 5 ? "…" : ""}` }) : "";
 }
 
@@ -107,17 +109,26 @@ function titleOf(j) {
 // one task is one row: time, title and cadence; the text, the command, the next runs and "Remove" are inside;
 // `key` keeps the row open across snapshots: a group's is its own name, not its next job (an earlier run would close it);
 // another row's has its state: a paused row opens by default, and that opening must not follow the job once it is
-// handed over or removed
-function jobRow(j, js = [j], key = `${j.state}:${j.id}`) {
-  const li = el("li", "job");
+// handed over or removed.
+// at — the run a row of the calendar shows (schedcal.js): {ts, zone, past, rel: "in" | a date | "", next: the runs after it}
+function jobRow(j, js = [j], key = `${j.state}:${j.id}`, at = null) {
+  const li = el("li", at?.past ? "job past" : "job");
   li.dataset.s = j.state;
   const o = jobOf(j);
   const live = ["active", "paused", "expired"].includes(j.state);
   const d = el("details", "fold");
   keepOpen(d, "sched:" + key, j.state === "paused" || j.state === "expired");   // a decision is waiting — open
   const sum = el("summary");
+  sum.dataset.focus = key;
   const when = el("div", "when");
-  if (j.state === "active" && j.next) {
+  if (at) {
+    if (at.ts) when.append(el("span", "t", hm(at.ts, at.zone)));
+    if (at.rel) {
+      const rel = el("span", "rel", at.rel === "in" ? inTime(at.ts) : at.rel);
+      if (at.rel === "in") rel.dataset.next = at.ts;
+      when.append(rel);
+    }
+  } else if (j.state === "active" && j.next) {
     when.append(el("span", "t", hm(j.next)));
     const rel = el("span", "rel", inTime(j.next));
     rel.dataset.next = j.next;
@@ -143,7 +154,9 @@ function jobRow(j, js = [j], key = `${j.state}:${j.id}`) {
   else if (!live) body.append(el("p", "why muted", j.label));
   if (!S.scheduleFor && o) {
     const who = el("a", "who", t("web.schedule.schedule_of", { name: nameOf(o) }));
-    who.href = "#/schedule/" + encodeURIComponent(o);
+    who.href = scheduleHash({ session: o });
+    who.dataset.focus = "who:" + key;
+    who.addEventListener("click", remember);
     body.append(who);
   }
   // who set it — only when it is not the session itself
@@ -160,8 +173,8 @@ function jobRow(j, js = [j], key = `${j.state}:${j.id}`) {
     body.append(list);
   }
   // the next runs — only for a job that fires more often than daily (otherwise the cadence says the same)
-  const ups = [...new Set(js.flatMap((x) => x.upcoming || []))].sort((a, b) => a - b);
-  if (ups.length > 1 && ups[1] - ups[0] < 82800) body.append(el("p", "runs", runsText(ups.slice(1))));
+  const ups = at ? [at.ts, ...at.next] : [...new Set(js.flatMap((x) => x.upcoming || []))].sort((a, b) => a - b);
+  if (ups.length > 1 && ups[1] - ups[0] < 82800) body.append(el("p", "runs", runsText(ups.slice(1), at?.zone)));
   if (js.length === 1 && live) {
     if (j.state === "paused") body.append(retarget(j));
     body.append(removeBtn(j));
@@ -201,19 +214,21 @@ export function nameGroups(groups, ids) {
 
 // the session filter: one field with search (like the sidebar's), no numbers; a chosen session stays in the field,
 // one press on the cross shows all sessions again (hierarchy: all → session)
+let pickN = 0;   // a choice that leaves the address as it is: the calendar keeps the field's node until this changes
 let pickQ = null, pickFor = "";   // text typed into the field (null — not edited), and the session it was typed on
+const picks = (all) => [...new Set(all.filter((j) => j.state === "active").map(jobOf).filter(Boolean))]
+  .sort((a, b) => nameOf(a).localeCompare(nameOf(b), locale));
+const known = (name) => (S.snap.sessions || []).some((x) => x.name === name);
 function overview(all, mine) {
-  const box = el("div", "sched-overview");
-  const names = [...new Set(all.filter((j) => j.state === "active").map(jobOf).filter(Boolean))]
-    .sort((a, b) => nameOf(a).localeCompare(nameOf(b), locale));
-  if (!names.length && !mine) return box;
+  const box = el("div", "sched-overview"), names = picks(all);
+  if (!names.length && !mine) { box.append(viewSwitch()); return box; }
   if (pickFor !== (mine || "")) { pickQ = null; pickFor = mine || ""; }   // another screen: the typing is not carried over
   // a snapshot redraws the control: focus keeps its place in it (the field with its caret, the cross, a session walked
   // to with the arrows, the link), and a list closed by Escape stays closed
   const act = document.activeElement, ctl = act?.closest?.(".sched-overview");
   const fk = ctl ? act.dataset.focus : null, shut = !!ctl?.querySelector(".sched-pick-list")?.hidden;
   const sel = fk === "in" ? [act.selectionStart, act.selectionEnd, act.selectionDirection] : null;
-  const label = el("label", "search sched-pick");
+  const field = el("div", "sched-pick"), label = el("label", "search");   // the list hangs from the field: on a phone the switch stands under it
   const input = el("input", "sched-pick-in");
   input.dataset.focus = "in";
   input.type = "text";
@@ -225,7 +240,7 @@ function overview(all, mine) {
   list.hidden = true;
   // focus leaves the control first (it may be on the picked button): the redraw must not put it back into the list;
   // the session already chosen leaves the hash as it is, so nothing would redraw the half-typed text: draw at once
-  const pick = (name) => { pickQ = null; document.activeElement?.blur(); if (name === mine) render(); else location.hash = "#/schedule/" + encodeURIComponent(name); };
+  const pick = (name) => { pickQ = null; document.activeElement?.blur(); if (name === mine) { pickN++; render(); } else goTo({ session: name }); };
   const fill = () => {
     const q = (mine && pickQ === null ? "" : input.value).trim().toLowerCase();
     const hits = names.filter((n) => !q || nameOf(n).toLowerCase().includes(q));
@@ -268,16 +283,19 @@ function overview(all, mine) {
   clear.hidden = !input.value;
   clear.addEventListener("click", () => {
     pickQ = null; input.value = ""; clear.hidden = true;
-    if (mine) location.hash = "#/schedule"; else back();
+    if (mine) goTo({ session: null }); else back();
   });
   label.append(icon("search"), input, clear);
-  box.append(label, list);
-  if (mine && (S.snap.sessions || []).some((x) => x.name === mine)) {   // next to the field: the session itself
+  field.append(label, list);
+  box.append(field);
+  if (mine && known(mine)) {   // next to the field: the session itself
     const open = el("a", null, t("web.schedule.open_session"));
     open.href = "#/s/" + encodeURIComponent(mine);
     open.dataset.focus = "open";
+    open.addEventListener("click", remember);
     box.append(open);
   }
+  box.append(viewSwitch());
   if (fk) setTimeout(() => {
     if (!shut) fill();   // the sessions exist before one of them takes focus
     const to = [...box.querySelectorAll("[data-focus]")].find((x) => x.dataset.focus === fk && !x.hidden);
@@ -349,6 +367,16 @@ export function scheduleView() {
   const title = el("h2", "sched-title", t("web.schedule.title"));   // the chosen session is in the "Session" field, not here
   h.append(back, title);
   if (clock) h.append(clockPill(...clock));
+  if (viewNow() !== "list") {
+    const live = raw.filter((j) => !waitKey(j) && (!mine || jobOf(j) === mine));
+    // the feed is the same node from draw to draw: the page puts the children in, a wrapper would take it out of the page
+    return { childNodes: [h, calendar({ jobs: live, name: titleOf, row: (j, key, at) => jobRow(j, [j], key, at), overview: () => overview(all, mine),
+      sig: JSON.stringify([picks(all).map((n) => [n, nameOf(n)]), mine, mine && nameOf(mine), known(mine), pickN]) })] };
+  }
+  calendarLeft();
+  const was = document.activeElement?.closest?.("main .feed .jobs, main .feed .ended") ? document.activeElement.dataset.focus : "";
+  if (was) queueMicrotask(() => { if (document.activeElement === document.body) focusOn(was); });   // the rows are made anew: the focus keeps its place
+  settle(moved(), true);
   const f = el("div", "feed"), inner = el("div", "feed-inner");
   const active = jobs.filter((j) => j.state === "active"), paused = jobs.filter((j) => j.state === "paused");
   const expired = jobs.filter((j) => j.state === "expired");   // the term ran out: renew or remove — a decision
