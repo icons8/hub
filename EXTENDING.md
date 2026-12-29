@@ -1450,7 +1450,9 @@ read-only or disabled, and the text is yours (without `onText` it goes to `onErr
 button it is also the tooltip): the microphone was refused, nothing was recognised; `retry()` and `download()` are there
 when the recording was not transcribed and is kept for a retry; `retry()` does nothing while another recording runs. An
 exception in a callback does not break the recording: it goes to Plugins, like other callbacks. Not a field: `null` and
-an entry in Plugins.
+an entry in Plugins. Where the owner has the
+words shown while they speak (Settings → Modules → Voice), a `textarea` shows them grey over its text; its `value` and its
+`input` events are the same as without them: the text comes into the field once, exact, after the stop.
 
 **Hub words in the banner (1.30)**: `hub.banner(text)` shows a line in the page banner, where the page writes its own errors:
 it fades after 10 s, and a click closes it. This lets a plugin or a module's view show the hub's refusal of its request (a

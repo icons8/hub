@@ -221,6 +221,20 @@ html:not(.from-cache) .feed-loading ~ .card:not(:focus-within) { opacity: 0; poi
 /* the action icon stays at the right edge when a long hint fills the row and the icon wraps to its own line: the spacer sits on the first line then */
 .bar > .btn.round { margin-inline-start: auto; }
 .composer.rec .prompt, .composer.rec .bar > .hint, .composer.rec .bar > .btn.quiet, .composer.rec .bar > .dictate { display: none; }
+/* the words of a dictation while the person speaks (voicemirror.js): a mirror over the field, whose own text is transparent then. A voice
+   message hides its empty field while it records: with words to show it is there, over the strip, as in Clean */
+.composer.rec:has(.vd-mirror) > .prompt { display: grid; pointer-events: none; }
+html:not(.th-clean) .composer.rec:has(.vd-mirror):has(> .attach) .bar:not(.reply-bar) { margin-top: 0; }
+.vd-host { position: relative; }
+.vd-mirror { position: absolute; box-sizing: border-box; margin: 0; border-style: solid; border-color: transparent; overflow: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; }
+.vd-typed { color: var(--c-t1, var(--foreground)); }
+.vd-draft { color: var(--c-t2, var(--muted-foreground)); }
+.vd-sel { background: Highlight; color: HighlightText; }
+.vd-caret { display: inline-block; width: 1px; height: 1.15em; margin-inline-end: -1px; vertical-align: -0.2em; background: var(--c-t1, var(--foreground)); }
+html .vd-host > textarea.vd-field.vd-field, html .vd-host > textarea.vd-field.vd-field::placeholder { color: transparent !important; }   /* a theme colours both with a heavier selector */
+.vd-field { caret-color: var(--c-t1, var(--foreground)); }
+.vd-field.vd-beyond { caret-color: transparent; }   /* the caret and the selection past the draft are drawn by the mirror */
+.vd-field.vd-beyond::selection { background: transparent; }
 /* the paperclip stays while recording, in its usual corner: a screenshot can be added to the voice message (it goes out with it).
    The stop button stays at the right end of the timer row in every state: when the strip would be the card's first row,
    it moves down a row and leaves the corner to the paperclip, so a finger on "stop" never lands on the paperclip */

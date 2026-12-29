@@ -36,7 +36,7 @@ from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.files import netpaths  # noqa: E402 — a path inside its folder
 from modules.web import apphello, errandweb, modelentry, pagecache, plainget, preload, refusallog, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
-from modules.web import diveweb, linkweb, signin  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
+from modules.web import diveweb, draftweb, linkweb, signin  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
 from modules.web import iconsearch, stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
 
@@ -855,7 +855,7 @@ class Web:
         # Settings -> Hubs (busweb.py): a contact's quick actions, "Link with a hub" (a job with steps), the job's outcome;
         # a plugin by a GitHub link (linkweb.py): look, install and give
         route = {"/api/bus/act": self.bus.act, "/api/bus/start": self.bus.start, "/api/bus/job": self.bus.job_view,
-                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b)), **dict.fromkeys(diveweb.PATHS, lambda b: diveweb.act(self, path, b)), "/api/errand": lambda b: errandweb.act(self, b)}.get(path)
+                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b)), **dict.fromkeys(diveweb.PATHS, lambda b: diveweb.act(self, path, b)), **dict.fromkeys(draftweb.PATHS, lambda b: draftweb.act(self, b)), "/api/errand": lambda b: errandweb.act(self, b)}.get(path)
         if route:
             return route(body)
         if path == "/api/push/register":  # phone client: the device token for notifications (modules/web/push.py)
@@ -992,7 +992,7 @@ class Web:
         if path in ("/api/plugins/install", "/api/plugins/remove", "/api/plugins/update"):  # the owner from the page
             return self.plugin_market(path.rsplit("/", 1)[1], str(body.get("repo") or body.get("name") or ""), accept)
         if path == "/api/voice":  # the Voice module: a microphone recording -> text in the input field (the owner edits and sends it)
-            return self.transcribe(body)
+            return draftweb.exact(self, body)
         if path == "/api/feed/post":  # the owner writes to a plugin channel from the page (API 1.2)
             from core.reducer import POST_MAX
             data = {"plugin": str(body.get("plugin") or ""), "text": str(body.get("text") or "")}
@@ -1952,7 +1952,7 @@ class Web:
             snap = {**snap, "core_written": {n: {**r, "on": corewrite.on_now(cfg, n)}
                                              for n, r in snap["core_written"].items()}}
         voice_on = voice.enabled(cfg, state=self.state_dir)   # it can read the built-in model's record and the cloud choice
-        out = {**snap, "clock": read_status(self.state_dir), "voice": voice_on, "jira": jira.settings(cfg),
+        out = {**snap, "clock": read_status(self.state_dir), "voice": voice_on, **draftweb.field(self, cfg, voice_on), "jira": jira.settings(cfg),
                 # a second hub has its own "Files" port; reader — the page still reads the journal (core/tail.py)
                 "files_port": files_port(self.state_dir), "reader": self.tail.health(),
                 # the hub's name is in settings; another hub of this machine without one goes by its instance name

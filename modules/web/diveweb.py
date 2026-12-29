@@ -37,8 +37,6 @@ Nothing here writes to the journal, sends a message or answers a card: the page 
 recording of a phrase is kept nowhere: it lives for the time it is being made out.
 
 ChatGPT as the model holds its conversation in a process of the build's embed (the slot "listen": hold, talk, stop)."""
-import base64
-import binascii
 import io
 import json
 import os
@@ -51,12 +49,11 @@ from urllib.parse import parse_qs, urlsplit
 from core import cutout, spoken
 from modules.voice import decide, feeds, head_claude, heard, people, sound, stream, talk, trace
 from modules.voice import transcribe as voice
-from modules.web import diveread, spokenweb
+from modules.web import diveread, micweb, spokenweb
 
 PATHS = ("/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace", "/api/dive/read")
 CONTRACT = 6   # what the page and this server say to each other
 TEXT_MAX = 2000
-PCM_MAX = 200_000     # base64 characters of a piece of the sound: four seconds of it
 AHEAD = 20            # pieces (two seconds of them) that came before the one awaited: it is taken for lost
 PIECES = 64           # ... in one request at most
 HOLE_MOST = 4         # s of sound that never came and has silence put in its place (longer - the sound goes on from where it is)
@@ -360,53 +357,29 @@ def _pieces(pieces):
     got = []
     for x in pieces:
         n, piece = (x.get("n"), _piece(x)) if isinstance(x, dict) else (None, None)
-        if piece is None or _count(n) != n or isinstance(n, bool):
+        if piece is None or micweb.count(n) != n or isinstance(n, bool):
             return None
         got.append((n, piece, x.get("last") is True))
     return got
-
-
-def _count(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
 
 
 def _piece(body):
     """-> (the sound, a voice sounds, ms since its last loud moment, the sounds the page has found so far, the sample it
     begins at, the same moment untouched), or None - no sound in it. The sound comes squeezed (adpcm and size, its samples:
     modules/voice/sound.py spread), or as it is (pcm)."""
-    raw = _sound_of(body)
+    raw = micweb.sound_of(body)
     if raw is None:
         return None
     at = body.get("at")   # the sample of the stream it begins at; a page that does not say goes without
     # (a page that does not count its sounds: a sound is each time the voice begins)
-    return (raw[:len(raw) // 2 * 2], body.get("speaking") is True, _count(body.get("still")), _count(body["begun"]) if "begun" in body else None,
-            at if _count(at) == at and not isinstance(at, bool) else None, _bare(body))
-
-
-def _sound_of(body):
-    packed, size = "adpcm" in body, body.get("size")
-    text = body.get("adpcm" if packed else "pcm")
-    if not isinstance(text, str) or len(text) > PCM_MAX:
-        return None
-    try:
-        raw = base64.b64decode(text, validate=True)
-    except (binascii.Error, ValueError):
-        return None
-    if not packed:
-        return raw
-    return sound.spread(raw, size) if _count(size) == size and not isinstance(size, bool) else None
+    return (raw[:len(raw) // 2 * 2], body.get("speaking") is True, micweb.count(body.get("still")), micweb.count(body["begun"]) if "begun" in body else None,
+            at if micweb.count(at) == at and not isinstance(at, bool) else None, _bare(body))
 
 
 def _bare(body):
     """The same moment of the microphone with nothing done to it by the browser, for the owner's trace alone (a page sends it
     only where the trace is kept): b"" - none."""
-    bare = body.get("bare")
-    if not isinstance(bare, str) or len(bare) > PCM_MAX:
-        return b""
-    try:
-        return base64.b64decode(bare, validate=True)
-    except (binascii.Error, ValueError):
-        return b""
+    return micweb.decoded(body.get("bare")) or b""
 
 
 def _fed(run, flow):

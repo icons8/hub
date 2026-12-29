@@ -7901,6 +7901,8 @@
  "web.settings.upload_max_mb": "Attachments from the page and the app up to, MB",
  "web.settings.upload_max_mb_hint": "the whole file goes onto the hub's disk (attachments); larger ones the hub refuses",
  "web.settings.video_enabled": "Video",
+ "web.settings.voice_live": "Show words while dictating",
+ "web.settings.voice_live_hint": "Words appear in the message field in grey as you speak, then the exact text replaces them",
  "web.settings.voice_reply_enabled": "Voice reply",
  "web.settings.voice_reply_voice": "Voice",
  "web.settings.watch_enabled": "Session watch",

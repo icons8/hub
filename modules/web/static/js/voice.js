@@ -13,6 +13,8 @@ import * as R from "./recorder.js";
 import { dictateButton } from "./dictate.js";
 import { fill, hold, release, settled } from "./outgoing.js";
 import { hold as holdLock, orphan } from "./drafts.js";
+import { draftEnd } from "./voicedraft.js";
+import { mirror } from "./voicemirror.js";
 
 // the modules import each other in a circle (api.js → voice.js → recorder.js → api.js): R.* only at call time, not at load
 export const recording = () => R.recording();
@@ -83,7 +85,8 @@ const onScreen = (n) => n.getClientRects().length > 0 && getComputedStyle(n).vis
 // reply target, the board cards, the files then in the field (composer.js lock); a field without it sends with sendText
 export function actionButton(s, ta, sendText, fillText, lock = null) {
   const me = {
-    key: s.name, field: ta, kind: "message", session: s.name, sendText, ta,
+    key: s.name, field: ta, kind: "message", session: s.name, sendText, ta, drafts: true,
+    begin: () => mirror(ta, s.name).mark(null),
     empty: () => { const f = R.curField(); return (!f || !f.value.trim()) && !(S.pending[s.name] || []).length; },
     lock: () => lock?.() || null,
     deliver: (rec, send) => transcribeRecording(rec, send || sendText, fillText),
@@ -324,6 +327,7 @@ export async function transcribeRecording(rec, sendText, fillText) {
   delete failed[rec.session];
   S.errors[rec.session] = "";
   R.redraw();
+  draftEnd(rec.draft);   // its words are put into the field or sent in this same step
   if (rec.insert && fillText) { drop(); fillText(res.data.text); letGo(rec); return R.redraw(); }
   const text = `🎤 ${t("web.voice.head")}: ${res.data.text}`;
   fill(cid, text);

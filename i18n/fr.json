@@ -8196,6 +8196,8 @@
  "web.settings.upload_max_mb": "Pièces jointes depuis la page et l'app jusqu'à, Mo",
  "web.settings.upload_max_mb_hint": "le fichier entier va sur le disque du hub (attachments) ; au-delà, le hub refuse",
  "web.settings.video_enabled": "Vidéo",
+ "web.settings.voice_live": "Afficher les mots pendant la dictée",
+ "web.settings.voice_live_hint": "Les mots s'affichent en gris dans le champ du message pendant que vous parlez, puis le texte exact les remplace",
  "web.settings.voice_reply_enabled": "Réponse vocale",
  "web.settings.voice_reply_voice": "Voix",
  "web.settings.watch_enabled": "Surveillance des sessions",

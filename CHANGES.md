@@ -87,6 +87,13 @@ attaches to each session's next message only what it has not seen yet; the page 
 - An agent that needs one job of the schedule reads that job alone, not the whole list: `hub schedule show <id>` prints it
   in full, a removed or ended one too for a week. On a hub with many jobs the list is a hundred thousand characters. Works
   after the update by itself — thanks: @GreatMedivack
+- Words come into the message field while you dictate: grey as you speak, and the exact text takes their place when you
+  stop. In the message field, in your own answer on a card and in a voice message. They are never sent and never kept as
+  your draft; what you typed can be edited meanwhile, and a cancelled recording leaves the field as it was. Off by default:
+  Settings → Modules → Voice → "Show words while dictating", there with the built-in Parakeet Ultra or GigaAM v3. While you
+  record, the model is held in memory (about 1.3 GB for Parakeet Ultra) and takes about one processor core; on a machine too
+  slow for it the words stop and the exact text comes as ever. Works after `hub restart web`; reload the page — thanks:
+  @kalimullin (issue #305)
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open

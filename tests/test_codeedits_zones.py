@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDERS = ("core", "hosts", "bin", "platforms", ":(glob)modules/files/*.py", ":(glob)modules/web/*.py")   # hooks/: a zone whole
 
 PLAIN = {
-    "modules/web/diveweb.py", "modules/web/spokenweb.py",   # voice control: the way to its ears; the mark of words said aloud
+    "modules/web/diveweb.py", "modules/web/draftweb.py", "modules/web/micweb.py", "modules/web/spokenweb.py",   # voice control: the way to its ears; the mark of words said aloud
     "modules/web/diveread.py",   # ... and a file read for its model: only what "Files" would open
     "bin/hub", "bin/hub-browser", "bin/hub-telegram", "bin/hub-up", "bin/hub-watch", "bin/hubd", "bin/hubsched",
     "core/__init__.py", "core/agentbase.py", "core/askexpired.py", "core/backbone.py", "core/board.py", "core/boardfiles.py", "core/budget.py",

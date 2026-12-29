@@ -8154,6 +8154,8 @@
  "web.settings.upload_max_mb": "Sayfadan ve uygulamadan ek boyutu en fazla, MB",
  "web.settings.upload_max_mb_hint": "dosyanın tamamı hub'ın diskine gider (attachments); daha büyüklerini hub reddeder",
  "web.settings.video_enabled": "Video",
+ "web.settings.voice_live": "Dikte sırasında kelimeleri göster",
+ "web.settings.voice_live_hint": "Siz konuştukça kelimeler mesaj alanında gri olarak görünür, ardından yerlerini kesin metin alır",
  "web.settings.voice_reply_enabled": "Sesli yanıt",
  "web.settings.voice_reply_voice": "Ses",
  "web.settings.watch_enabled": "Oturum izleme",

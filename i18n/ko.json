@@ -8036,6 +8036,8 @@
  "web.settings.upload_max_mb": "페이지, 앱 첨부 파일 최대 크기, MB",
  "web.settings.upload_max_mb_hint": "파일 전체가 허브 디스크(attachments)에 저장됩니다. 이보다 큰 파일은 허브가 거부합니다",
  "web.settings.video_enabled": "동영상",
+ "web.settings.voice_live": "받아쓰는 동안 단어 표시",
+ "web.settings.voice_live_hint": "말하는 동안 메시지 입력란에 단어가 회색으로 표시되고, 이후 정확한 텍스트로 바뀝니다",
  "web.settings.voice_reply_enabled": "음성 답변",
  "web.settings.voice_reply_voice": "음성",
  "web.settings.watch_enabled": "세션 감시",

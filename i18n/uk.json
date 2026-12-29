@@ -8390,6 +8390,8 @@
  "web.settings.upload_max_mb": "Вкладення зі сторінки та застосунку до, МБ",
  "web.settings.upload_max_mb_hint": "файл повністю зберігається на диску хаба (attachments); більші хаб не приймає",
  "web.settings.video_enabled": "Відео",
+ "web.settings.voice_live": "Показувати слова під час диктування",
+ "web.settings.voice_live_hint": "Поки ви говорите, слова з’являються в полі повідомлення сірим, а потім їх замінює точний текст",
  "web.settings.voice_reply_enabled": "Голосова відповідь",
  "web.settings.voice_reply_voice": "Голос",
  "web.settings.watch_enabled": "Нагляд за сесіями",

@@ -2,7 +2,7 @@
 """The draft of a recording by the built-in model: the ears of modules/voice/draft.py, and the process behind them.
 
 The process lives only while the recording goes and holds the model that gives the exact text (modules/voice/local.py, the
-same detector and the same cut into pieces), loaded once:
+same detector), loaded once:
 
     localdraft.py --state <state folder>
     stdin:  {"id": n, "bytes": b}\\n and b bytes of 16 kHz 16-bit mono sound; {"cancel": n}\\n — its text is not needed
@@ -31,8 +31,10 @@ if __name__ == "__main__":
 import platforms  # noqa: E402 — the path above
 from modules.voice import local, stream  # noqa: E402
 
-MODELS = ("gigaam-v3-e2e-rnnt",)   # the models whose passes are quick and whose text is steady enough for a draft
-SLOW, PASSES = 1.5, 3   # s: the median of so many last passes over it — no draft on this machine
+MODELS = ("gigaam-v3-e2e-rnnt", "parakeet-ultra")   # the models whose passes are quick enough for a draft, each measured
+THREADS = 2             # of the engine: on a busy machine a pass takes as long with two as with four, and half the processor
+SLOW, PASSES = 2.5, 3   # s: the median of so many last passes over it — no draft on this machine (12 s of sound take 0.8, on a machine four
+                        # times as busy as it has cores 1.7: an earlier mark of 1.5 stopped the words in the middle of a dictation)
 LOOK = 0.05             # s between looks at a cancel while an answer is awaited
 
 
@@ -185,12 +187,12 @@ class Process:
         if self.session is None:
             tc = local.engine(rec)
             self.rec, self.vad = rec, tc.Model(rec["vad_file"], backend="cpu").vad_session()
-            self.session = tc.Model(rec["model_file"], backend="cpu").session(n_threads=local.threads())
+            self.session = tc.Model(rec["model_file"], backend="cpu").session(n_threads=min(THREADS, local.threads()))
 
     def text(self, no, pcm):
         x = local.floats(pcm)
         said = []
-        for piece in local.speech(self.vad, x):
+        for piece in local.speech(self.vad, x, self.rec.get("model") in local.WHOLE):   # (as voice control has it: a short piece heard alone is taken for another language)
             if self.dropped == no:
                 raise stream.Cancelled
             said.append(local.said(self.session, self.rec, x, [piece]))

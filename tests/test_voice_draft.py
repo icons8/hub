@@ -245,17 +245,17 @@ class Draft(unittest.TestCase):
 
     def test_a_slow_machine_ends_it_after_three_passes(self):
         ears = self.ears()
-        for took, off in ((9.0, ""), (0.1, ""), (0.1, ""), (2.0, ""), (2.0, "slow")):   # one slow pass is not a slow machine
+        for took, off in ((9.0, ""), (0.1, ""), (0.1, ""), (3.0, ""), (3.0, "slow")):   # one slow pass is not a slow machine
             ears._took({"text": "", "took": took})
             self.assertEqual(ears.off, off)
         self.assertIsNotNone(ears._p.returncode)
 
     def test_a_cancelled_pass_counts_as_slow_only_when_it_was(self):
         ears = self.ears()
-        for took in (0.1, 0.2, 0.3, 2.0, 2.0, 2.0):
+        for took in (0.1, 0.2, 0.3, 3.0, 3.0, 3.0):
             self.assertEqual(ears.off, "")
             ears._took({"none": "cancelled", "took": took})
-        self.assertEqual((ears.off, ears.passes), ("slow", [2.0] * 3))
+        self.assertEqual((ears.off, ears.passes), ("slow", [3.0] * 3))
 
     # --- the recording
     def begin(self):
@@ -263,33 +263,35 @@ class Draft(unittest.TestCase):
         self.addCleanup(d.stop)
         return d
 
-    def say(self, d, seconds, speaking=True, still=0):
+    def say(self, d, seconds):
         for _ in range(seconds):
-            d.feed(SECOND if speaking else bytes(32000), speaking, still)
+            d.feed(SECOND, 0)
 
     def test_the_words_come_while_the_voice_goes_on_and_stay_after_the_stop(self):
         d = self.begin()
         self.say(d, 2)
-        self.assertTrue(waiting.until(lambda: d.text() == "w1 w2"), d.text())
-        self.say(d, 1)
-        self.assertTrue(waiting.until(lambda: d.text() == "w1 w2 w3"), d.text())
-        self.assertEqual(d.stop(), "w1 w2 w3")
+        # a word is shown when two passes have given it (draft.Steady): the last one waits for the sound after it
+        self.assertTrue(waiting.until(lambda: self.say(d, 1) or d.text().startswith("w1 w2")), d.text())
+        seen = d.text()
+        self.assertTrue(waiting.until(lambda: self.say(d, 1) or len(d.text()) > len(seen)), d.text())
+        self.assertTrue(d.text().startswith(seen))
+        self.assertTrue(d.stop().startswith(seen))
         self.assertEqual(d.off(), "stopped")
 
     def test_a_draft_that_died_keeps_its_words_and_takes_the_sound_quietly(self):
         d = self.begin()
-        self.say(d, 2)
-        self.assertTrue(waiting.until(d.text))
+        self.assertTrue(waiting.until(lambda: self.say(d, 1) or d.text()))
+        seen = d.text()
         self.mark("die")
-        self.say(d, 1)
-        self.assertTrue(waiting.until(d.off))
+        self.assertTrue(waiting.until(lambda: self.say(d, 1) or d.off()))
         self.say(d, 2)
-        self.assertEqual((d.off(), d.stop()), ("died", "w1 w2"))
+        self.assertEqual(d.off(), "died")
+        self.assertTrue(d.stop().startswith(seen))
 
     def test_a_thought_that_was_not_made_out_keeps_the_words_seen(self):
         d = self.begin()
         for event in ({"k": "words", "text": "one two"}, {"k": "said", "text": "", "joined": True}, {"k": "said", "text": "One two."},
-                      {"k": "words", "text": "three"}, {"k": "missed"}, {"k": "missed", "text": "four"}, {"k": "said", "text": "", "unsure": True}):
+                      {"k": "words", "text": "three four"}, {"k": "words", "text": "three four five"}, {"k": "missed", "text": "three"}, {"k": "said", "text": "", "unsure": True}):
             d._told(event)
         self.assertEqual(d.text(), "One two. three four")
 
@@ -297,7 +299,7 @@ class Draft(unittest.TestCase):
         d = self.begin()
         d._fed -= draft.SILENT + 1
         self.assertTrue(waiting.until(d.off))
-        self.assertIsNotNone(d._ears._p.returncode)
+        self.assertTrue(waiting.until(lambda: d._ears._p.returncode is not None))   # (off is said a moment before the process is over)
 
     # --- who gives a draft
     def test_only_the_recognizer_of_the_exact_text_gives_a_draft(self):
@@ -323,8 +325,7 @@ class Draft(unittest.TestCase):
         with mock.patch.object(transcribe, "cloud_argv", lambda state=None: ["cloud"]), \
                 mock.patch.dict(draft.SOURCES, cloud=lambda cfg, state: Ears):
             d = draft.opener({}, self.state)()
-        self.say(d, 2)
-        self.assertTrue(waiting.until(lambda: d.text() == "from afar"))
+        self.assertTrue(waiting.until(lambda: self.say(d, 1) or d.text().startswith("from afar")))
         d.stop()
 
 
