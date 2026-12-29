@@ -181,7 +181,8 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     const brief = s.brief ? `localStorage.setItem('hub.brief', ${JSON.stringify(JSON.stringify(s.brief))})` : "localStorage.removeItem('hub.brief')";
     const look = s.look === null ? "" : ["hub.theme", "files.theme"].map((k) =>
       `if (!localStorage.getItem('${k}')) localStorage.setItem('${k}', '{"id":"core:classic"}')`).join("; ");
-    await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { ${feed}; ${brief}; ${look}; ${s.init || ""} } catch {}` });
+    // Chrome keeps the first 250 loads of a document and the page has more modules than that: what a test looks for comes later
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `performance.setResourceTimingBufferSize(5000); try { ${feed}; ${brief}; ${look}; ${s.init || ""} } catch {}` });
     await send("Page.navigate", { url: s.go });
     out.push({ go: s.go });
   } else if (s.key) {
