@@ -1,120 +1,81 @@
-// Everything on the page a person can press, by the words on it: tabs, buttons, switches, lists of choices, the items of the
-// menus (closed ones too). No list of allowed buttons: what a press may not do is decided by what it does. While a press by
-// voice is under way, the page's writes to the hub go through only if they are on the short list of the reversible ones
-// below; any other — an answer to a card, deleting, stopping a session, an install, a right, a secret, a message — is not
-// sent, and the person is told that the press is theirs. A new button of the page or of a plugin is covered from its first day.
+// Everything on the page a person can press, choose, fold or write in, by the words on it: buttons, tabs, switches, lists of
+// choices, headings that fold, the items of the menus (closed ones too), the heads of the list's groups, the fields. No list
+// of allowed ones: what the voice may not do is decided by what it does (guard.js, rights.js). A new button of the page or of
+// a plugin is covered from its first day.
 import { menus } from "/static/js/menu.js";
-import { S } from "/static/js/state.js";
 
-export const GUARD = 2500;   // ms after a press in which what it started may still write
-// the writes a press by voice may cause: what the page tells about itself, and what is taken back by the same control
-const HARMLESS = new Set(["/api/seen", "/api/hold", "/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/tool", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace", "/api/dive/read", "/api/send/receipt", "/api/paths"]);   // the last one only asks which of the paths in a message exist
-const OPEN_ONES = new Set(["/api/session/model", "/api/session/effort"]);   // of the session on the screen
-const SETTINGS = new Set(["language", "timezone", "sidebar.roles"]);
+const PRESS = 'button, a[href], summary, select, input[type="checkbox"], input[type="radio"], [role="button"], [role="tab"], [role="switch"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="radio"], [role="option"]';
+const FIELD = 'textarea, [contenteditable=""], [contenteditable="true"], input:not([type]), ' + ["text", "search", "number", "url", "email", "tel", "date", "time", "datetime-local"].map((x) => `input[type="${x}"]`).join(", ");
+// not here whatever it does: the voice's own plate, a session's row (it is opened by its name), what its menu has (deeds.js menuOf)
+const NOT = '.dive, [aria-hidden="true"], [inert], #list .avatar, #list .gmore';
+const ROW = "#list li > .srow:not(.more-done)";
+// the person's own press: a card's answers (they have a line of their own, reply.js), the field's send, what is marked as
+// dangerous, a message that waits in the queue, the secrets
+const THEIRS = '.ask-card, form.composer .send, .danger, .strip-row[data-k="queue"], .sec-dlg, [data-secret]';
+// a field that is not written in: the message goes by its own lines (pass, send), a secret is not said aloud
+const CLOSED = 'form.composer textarea, .ask-card *, [data-secret], [data-secret] *, [autocomplete="one-time-code"], [autocomplete*="password"]';
+export const secrets = () => /^#\/settings\/secrets\b/.test(location.hash) || !!document.querySelector('.sec-dlg[open], [data-settings-tab="secrets"][aria-selected="true"]');
 
-export function mayWrite(path, body, open = S.cur?.name) {
-  let b = {};
-  try { b = JSON.parse(body || "{}") || {}; } catch { return false; }
-  if (path === "/api/send") return b.spoken === "sent";   // the sending by voice (send.js) has its own rules, here and in the core
-  if (path === "/api/answer") return b.spoken === "voice";   // so has an answer to a card (reply.js); a card's own button pressed by voice does not say so
-  return HARMLESS.has(path) || (path === "/api/setup/run" && b.step === "doctor") ||   // the check that "About" starts by itself
-    (OPEN_ONES.has(path) && !!open && b.session === open) || (path === "/api/settings/set" && SETTINGS.has(b.key));
-}
-
-// --- the guard: one at a time, over every way a page sends something
-let until = 0, blocked = false, real = null, inside = false;
-const guarded = () => inside || performance.now() < until;
-// a press, and whatever it puts off by a timer ("Remove" goes out six seconds later): the timer's own work is under the guard too
-function under(run) {
-  const was = inside, later = window.setTimeout;
-  inside = true;
-  window.setTimeout = (fn, ms, ...rest) => later(typeof fn === "function" ? () => under(() => fn(...rest)) : fn, ms);
-  try { return run(); } finally { inside = was; window.setTimeout = later; }
-}
-function guard() {
-  until = performance.now() + GUARD; blocked = false;
-  if (real) return;
-  real = { fetch: window.fetch, open: XMLHttpRequest.prototype.open, beacon: navigator.sendBeacon, win: window.open };
-  const refuse = () => { blocked = true; };
-  window.fetch = function (input, init = {}) {
-    const method = String(init?.method || input?.method || "GET").toUpperCase(), url = new URL(input?.url || input, location.href);
-    if (!guarded() || ["GET", "HEAD"].includes(method) || (url.origin === location.origin && typeof init?.body === "string" && mayWrite(url.pathname, init.body))) return real.fetch.apply(window, arguments);
-    refuse();
-    return Promise.resolve(new Response(JSON.stringify({ error: guard.words }), { status: 403, headers: { "Content-Type": "application/json" } }));
-  };
-  XMLHttpRequest.prototype.open = function (method) {
-    if (guarded() && !["GET", "HEAD"].includes(String(method).toUpperCase())) { refuse(); throw new DOMException("not by voice", "NotAllowedError"); }
-    return real.open.apply(this, arguments);
-  };
-  navigator.sendBeacon = function (url) { if (guarded()) { refuse(); return false; } return real.beacon.apply(navigator, arguments); };
-  window.open = function () { if (guarded()) { refuse(); return null; } return real.win.apply(window, arguments); };
-}
-// a change made by voice in some other way than a press: what it writes goes by the same list
-export function guardedly(run, words = "") { guard.words = words; guard(); return under(run); }
-export const refusedNow = () => blocked;   // the write that the last such change has caused was not let through
-export const release = () => { until = 0; };   // the person's own hand: what it starts is theirs
-
-// --- what there is to press
-const PRESS = 'button, a[href], summary, select, input[type="checkbox"], input[type="radio"], [role="tab"], [role="switch"], [role="menuitem"], [role="radio"]';
-// not by voice whatever it does: the voice's own plate, the list's rows (they are sessions), a card's answers, the field's
-// send, a form's own button, a dialog's "yes" and the secrets
-const NEVER = '.dive, .strip-row[data-k="queue"], #list, .ask-card, form.composer .send, #confirm-ok, .danger, .sec-dlg, [data-secret], [aria-hidden="true"], [inert]';
-const THEIRS = ".ask-card, form.composer .send, #confirm-ok, .danger, .sec-dlg, [data-secret]";
 const short = (s) => (s || "").replace(/\s+/g, " ").trim();
-// the caption proper: the first words of the control, without the hint and the counter that stand after them
-function first(node) {
+const low = (s) => s.toLowerCase();
+// the first words in a node; past - parts of it that are passed by
+export function first(node, past = "option, .sr, kbd") {
   const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (/\p{L}/u.test(n.data) && !n.parentElement.closest("option, .sr")) return short(n.data);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) if (/\p{L}/u.test(n.data) && !n.parentElement.closest(past)) return short(n.data);
   return "";
 }
+// the caption proper, without the hint and the counter that stand after it
 const head = (s) => short(short(s).split(/[,:;(\u2014\u2013]/)[0]);
+// a control with a picture alone is known by its label, its hint, or by the picture itself
+const picture = (node) => (node.querySelector("svg use")?.getAttribute("href") || "").split("#i-")[1]?.replaceAll("-", " ") || "";
 function namesOf(node) {
-  const label = node.matches("input, select") ? node.closest("label") : null;
-  const all = [first(label || node), node.matches("select") ? "" : head(node.getAttribute("aria-label")), head(node.title)];
-  if (node.matches("input, select") && node.getAttribute("aria-label")) all.unshift(short(node.getAttribute("aria-label")));
-  return [...new Set(all.filter((x) => x && x.length <= 60))];
+  const input = node.matches("input, select, textarea, [contenteditable]"), label = input ? node.closest("label") : null, aria = node.getAttribute("aria-label");
+  const by = node.getAttribute("aria-labelledby"), near = by && document.getElementById(by.split(" ")[0]);
+  const all = [input ? short(aria) : "", node.matches("select, textarea, [contenteditable]") && !label ? "" : first(label || node), near ? first(near) : "", head(aria), short(aria), head(node.title), head(node.placeholder)];
+  // a row that begins with a number or a time ("in 3 min") is known by all it says
+  if (node.matches("summary") && /\d/.test(all[1])) all.unshift(short(node.innerText).slice(0, 80));
+  const got = [...new Set(all.filter((x) => x && x.length <= 80))];
+  return got.length || input ? got : [picture(node)].filter(Boolean);
 }
-const link = (a) => { const u = new URL(a.href, location.href); return !a.download && !a.target && u.origin === location.origin && u.pathname === location.pathname; };
+const shows = (node) => node.getClientRects().length > 0 && (node.checkVisibility?.({ visibilityProperty: true }) ?? true);
 function usable(node) {
-  if (node.disabled || node.getAttribute("aria-disabled") === "true" || node.closest(NEVER) || node.matches(".live-nav")) return false;
-  if (node.matches("a") && !link(node)) return false;
-  if (node.type === "submit" && node.form && node.form.method !== "dialog") return false;
-  return node.getClientRects().length > 0 || !!node.closest("#nav-extra") || (node.matches("input") && !!node.closest("label")?.getClientRects().length);
+  if (node.disabled || node.getAttribute("aria-disabled") === "true" || node.closest(NOT) || node.matches(`${ROW}, .live-nav`)) return false;
+  return shows(node) || !!node.closest("#nav-extra") || (node.matches("input") && shows(node.closest("label") || node));
 }
-// on, off, or null — it has no such state: a button to press
+
+// on, off (unfolded, folded), or null - it has no such state: a button to press
 const MARKS = ["aria-checked", "aria-pressed", "aria-selected", "aria-expanded"];
-const markOf = (node) => MARKS.find((a) => node.hasAttribute(a));
 export function stateOf(c) {
   if (c.item) return c.item.checked === undefined ? null : !!c.item.checked;
-  const n = c.node, mark = markOf(n);
-  return n.matches("input") ? n.checked : n.matches("summary") ? n.parentElement.open : mark ? n.getAttribute(mark) === "true" : null;
+  const n = c.node, mark = MARKS.find((a) => n.hasAttribute(a) && !(a === "aria-expanded" && (n.hasAttribute("aria-haspopup") || n.id === "navmenu")));
+  return n.matches('input[type="checkbox"], input[type="radio"]') ? n.checked : n.matches("summary") ? n.parentElement.open : mark ? n.getAttribute(mark) === "true" : null;
 }
-const inView = (node) => { const r = node.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+export const aside = (c) => !!c.node.closest("#nav-extra") && !shows(c.node);   // an item of the closed \u2630 menu
+export const folds = (c) => !c.item && (c.node.matches("summary") || (c.node.hasAttribute("aria-expanded") && !c.node.hasAttribute("aria-haspopup") && !c.node.matches("select, input, #navmenu")));
 
-// → [{ id, names, title, node, … }]; of several with one name (a "Copy" under every message) — the last one in sight
-export function controls(root = document) {
-  const by = new Map(), put = (names, more) => {
-    if (!names.length) return;
-    const key = names[0].toLowerCase(), was = by.get(key);
-    if (was && !(more.node && inView(more.node))) return;
-    by.set(key, { names, title: names[0], ...more });
-  };
-  const top = [...root.querySelectorAll("dialog[open]")].at(-1) || root;   // under an open dialog nothing is within reach
-  for (const node of top.querySelectorAll(PRESS)) {
-    if (!usable(node)) continue;
-    const names = namesOf(node);
-    if (!node.matches("select")) { put(names, { node }); continue; }
-    for (const o of node.options.length <= 40 ? node.options : []) if (short(o.textContent)) put(names.slice(0, 1).map((n) => `${n} ${short(o.textContent)}`).concat(names.length ? [] : [short(o.textContent)]), { node, option: o.value });
+export const inView = (node) => { const r = node.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth; };
+export const over = () => [...document.querySelectorAll("dialog[open]")].at(-1) || null;   // under an open window nothing is within reach
+
+// what a control with a caption others have too belongs to: the first words of the row or the block it stands in
+function belongs(node, name) {
+  for (let up = node.parentElement, i = 0; up && i < 7 && !up.matches("main, body, #list, dialog"); up = up.parentElement, i += 1) {
+    const text = first(up, 'option, .sr, a, select, label:has(input), button:not([aria-expanded]):not(.srow)');
+    if (text && low(text) !== low(name)) return text.slice(0, 60);
   }
-  if (top === root) for (const btn of root.querySelectorAll('.menu-btn[data-key][aria-expanded="false"]')) {
-    if (!btn.getClientRects().length || btn.closest(NEVER)) continue;
-    for (const it of menus.get(btn.dataset.key) || []) {
-      if (!it.label || !it.onClick || it.disabled) continue;
-      put([short(it.label)], { node: btn, item: it });
-      for (const s of it.sub?.items || []) if (s.label && s.onClick && !s.disabled) put([`${short(it.label)} ${short(s.label)}`], { node: btn, item: s });
-    }
+  return "";
+}
+// a cross closes what it stands in: which, its caption does not say
+const crossed = (n) => /#i-close$/.test(n.querySelector("svg use")?.getAttribute("href") || "") || /^[\u00d7\u2715]$/.test(n.textContent.trim());
+// several with one caption: under the messages ("Copy") - the last one in sight; anywhere else each is told by what it belongs to
+function apart(all) {
+  const by = new Map(), out = [];
+  for (const c of all) { const k = low(c.names[0]); by.set(k, [...(by.get(k) || []), c]); }
+  for (const same of by.values()) {
+    const loose = same.filter((c) => c.node.closest(".feed .row")), rest = same.filter((c) => !loose.includes(c));
+    if (loose.length) out.push({ ...(loose.findLast((c) => inView(c.node)) || loose.at(-1)), one: loose.length === 1, loose: true });
+    for (const c of rest) out.push({ ...c, of: same.length > 1 || c.node.matches(".fork-toggle") || crossed(c.node) ? belongs(c.node, c.names[0]) : "", one: true });
   }
-  return [...by].map(([key, c]) => ({ id: numberOf(key), ...c }));
+  return out;
 }
 // a caption keeps its number while the page lives: an answer of the model about it may come after the page has been redrawn
 const numbers = new Map();
@@ -122,64 +83,53 @@ function numberOf(key) {
   if (!numbers.has(key)) numbers.set(key, `c${numbers.size + 1}`);
   return numbers.get(key);
 }
-// a control the person asks for that is never pressed by voice: shown to them, for their own press
-export const theirs = () => [...document.querySelectorAll(PRESS)].filter((n) => n.closest(THEIRS) && !n.closest(".dive") && n.getClientRects().length)
-  .map((node, i) => ({ id: `t${i + 1}`, names: namesOf(node), node })).filter((c) => c.names.length);
-
-// the press as a step of the runner; want — true or false for a switch, null — a plain press. `refused` — what it does is not
-// for the voice
-// the only control of this caption; one of several ("Copy" under every message) is not known again once it is gone
-export function alone(id) {
-  const c = controls().find((x) => x.id === id);
-  const all = c && [...document.querySelectorAll(PRESS)].filter((n) => usable(n) && namesOf(n)[0]?.toLowerCase() === c.title.toLowerCase());
-  return c && (c.item || all.length === 1) ? { node: c.node, item: c.item } : null;
+function numbered(all, kind = "") {
+  const seen = new Set();
+  return apart(all).map((c) => ({ ...c, title: c.of ? `${c.names[0]} / ${c.of}` : c.names[0] })).filter((c) => !seen.has(low(c.title)) && seen.add(low(c.title)))
+    .map((c) => ({ id: numberOf(kind + low(c.title)), ...c }));
 }
-// again() finds the same control when the page has drawn it anew meanwhile
-export function press(c, want, words, again = () => null) {
-  const from = location.hash;
-  let was, before, other;
-  function read() {
-    was = stateOf(c); before = c.node.matches("select") ? c.node.value : null;
-    // one of a choice (tabs, "Brief | Detailed"): the one chosen before it, to go back to
-    const mark = !c.item && ["aria-pressed", "aria-selected", "aria-checked"].find((a) => c.node.hasAttribute(a));
-    other = (mark && [...c.node.parentElement.children].find((n) => n !== c.node && n.matches(PRESS) && n.getAttribute(mark) === "true")) || null;
+// the items of a menu, open or closed: its own and those of their lists
+export const itemsOf = (key) => (menus.get(key) || []).filter((it) => it.label && it.onClick && !it.disabled)
+  .flatMap((it) => [[short(it.label), it], ...(it.sub?.items || []).filter((s) => s.label && s.onClick && !s.disabled).map((s) => [`${short(it.label)} ${short(s.label)}`, s])]);
+
+// the closed menus on the screen: [{ node - its button, key, title }]
+export function closed() {
+  if (over()) return [];
+  const all = [...document.querySelectorAll('.menu-btn[data-key][aria-expanded="false"]')].filter((n) => shows(n) && !n.closest(`${NOT}, .ask-card`));
+  return all.map((node) => ({ node, key: node.dataset.key, title: namesOf(node)[0] || "" }));
+}
+const item = (menu, danger) => itemsOf(menu.key).filter(([, it]) => !!it.danger === danger).map(([name, it]) => ({ id: numberOf(`${menu.key} ${low(name)}`), title: name, names: [name], node: menu.node, item: it, one: true }));
+
+// -> [{ id, title, names, node, item?, of?, one }]; node - what is pressed; item - an item of a closed menu, whose button node is.
+// What folds is apart from what is pressed: a row that unfolds and its switch have one caption
+export function controls() {
+  const got = [];
+  for (const node of (over() || document).querySelectorAll(PRESS)) {
+    if (!usable(node) || node.matches("select") || node.closest(THEIRS)) continue;
+    const names = namesOf(node);
+    if (names.length) got.push({ names, node });
   }
-  function here() {
-    if (c.node.isConnected) return true;
-    const now = again();
-    if (!now) return false;
-    Object.assign(c, now); read();
-    return true;
-  }
-  read();
-  let ran = false, at = from;
-  const act = () => {
-    guard.words = words;
-    guard();
-    under(() => {
-      if (c.item) c.item.onClick();
-      else if (c.option !== undefined) { c.node.value = c.option; c.node.dispatchEvent(new Event("change", { bubbles: true })); }
-      else c.node.click();
-    });
-  };
-  const step = { id: "press", name: c.title, target: () => (c.node.getClientRects().length ? c.node : null), guard: here,
-    async run() {
-      if (typeof want !== "boolean" || was === null || want !== was) act();
-      ran = true;
-      for (let i = 0; i < 15 && !blocked; i++) await new Promise((r) => setTimeout(r, 20));
-      at = location.hash;
-      // it asks the person first: that answer is theirs
-      step.refused = blocked || !!document.querySelector("#confirm-dlg[open]");
-    },
-    check: () => ran && !step.refused,
-    undo() {
-      if (location.hash !== at) return "kept";   // gone somewhere else since: that is the person's own move
-      if (at !== from) { location.hash = from || "#/"; return "undone"; }
-      guard();
-      if (before !== null) { c.node.value = before; c.node.dispatchEvent(new Event("change", { bubbles: true })); return "undone"; }
-      const back = other?.isConnected ? other : c.node.isConnected && !c.item && was !== null && stateOf(c) !== was ? c.node : null;
-      if (back) under(() => back.click());
-      return back ? "undone" : "cannot";
-    } };
-  return step;
+  return [...numbered(got.filter((c) => !folds(c))), ...numbered(got.filter(folds), "fold "), ...closed().flatMap((m) => item(m, false))];
+}
+// what the page has and the voice does not press: shown to the person, for their own press
+export function theirs() {
+  const got = [...(over() || document).querySelectorAll(PRESS)].filter((n) => n.closest(THEIRS) && !n.closest(NOT) && shows(n)).map((node) => ({ names: namesOf(node), node }));
+  return [...numbered(got.filter((c) => c.names.length), "own "), ...closed().flatMap((m) => item(m, true))];
+}
+// the lists to choose from: [{ id, title, node, options: [words] }]
+export function choices() {
+  const all = [...(over() || document).querySelectorAll("select")].filter((n) => usable(n) && !n.closest(THEIRS)).map((node) => ({ names: namesOf(node), node })).filter((c) => c.names.length);
+  return numbered(all, "list ").map((c) => ({ ...c, options: [...c.node.options].filter((o) => !o.disabled).map((o) => short(o.textContent)) }));
+}
+// the fields: [{ id, title, node }]
+export function fields() {
+  if (secrets()) return [];
+  const all = [...(over() || document).querySelectorAll(FIELD)].filter((n) => usable(n) && !n.readOnly && !n.matches(CLOSED)).map((node) => ({ names: namesOf(node), node })).filter((c) => c.names.length);
+  return numbered(all, "field ");
+}
+export const valueOf = (node) => (node.matches("input, textarea") ? node.value : node.textContent);
+// the same control when the page has drawn it anew; one of several under the messages is not known again once it is gone
+export function again(id, from = controls) {
+  const c = from().find((x) => x.id === id);
+  return c?.one ? c : null;
 }

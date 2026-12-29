@@ -37,7 +37,10 @@ export function attachReply(dive) {
     const at = dive.spoke(), body = { session: card.name, request_id: card.rid, answers, spoken: "voice", client_id: newClientId(), ...(said ? { said } : {}) };
     let result = false;
     return { id: "reply", name: card.name, text, said: text.length > SHOWN ? `${text.slice(0, SHOWN)}\u2026` : text, send: true,
-      target: () => document.querySelector(`[data-key="${CSS.escape(`card:${card.name}:req:${card.rid}`)}"]`) || document.querySelector("#main form.composer"),
+      target() {   // the option that is chosen; words of their own - the card
+        const at = document.querySelector(`[data-key="${CSS.escape(`card:${card.name}:req:${card.rid}`)}"]`), chosen = Object.values(answers).flatMap((x) => [x, ...x.split(", ")]);
+        return [...(at?.querySelectorAll("label.opt input") || [])].find((n) => chosen.includes(n.value))?.closest("label") || at || document.querySelector("#main form.composer");
+      },
       hold() { return countdown(dive, this); },
       guard() { return open(card) && !this.deaf && dive.spoke() === at; },   // words said since take it away; a sound alone does not
       async run() {

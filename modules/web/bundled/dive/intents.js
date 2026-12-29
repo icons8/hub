@@ -4,8 +4,10 @@ import { acts } from "/static/js/pageacts.js";
 import { S, sessionName } from "/static/js/state.js";
 import { t } from "/static/js/i18n.js";
 import { sectionNames } from "/static/js/settings.js";
-import { alone, controls, press } from "./controls.js";
+import { choices, closed, controls, fields, aside, folds, inView, stateOf, theirs } from "./controls.js";
+import { choose, enter, menuOf, point, press, shut, type } from "./deeds.js";
 import { plain } from "./phrases.js";
+import { travel } from "./travel.js";
 
 export const live = () => (S.snap?.sessions || []).filter((s) => !["closed", "failed", "removed"].includes(s.state));
 export const has = (name) => live().some((s) => s.name === name);
@@ -40,9 +42,48 @@ export function opening(id) {
   const name = session(id);
   return name ? { steps: [acts.open(name)], about: name } : null;
 }
-export function back() { const step = acts.close() || acts.back(); return step ? { steps: [step] } : null; }
-// a button by its words, as the screen in words gave them; want — the state a switch is wanted in
-export function pressing(words, want = null) {
-  const said = plain(words), all = said ? controls() : [], c = all.find((x) => plain(x.title) === said) || all.find((x) => plain(x.title).startsWith(said));
-  return c ? { steps: [press(c, want, t("web.dive.press_only"), () => alone(c.id))] } : null;
+export function back() { const step = shut() || acts.close() || acts.back(); return step ? { steps: [step] } : null; }
+const closing = () => { const step = shut() || acts.close(); return step ? { steps: [step] } : null; };
+
+// the one of these a caption names: whole, by another of its names, by its beginning, by a part of it. Several fit alike -
+// the one in sight, else none is guessed: { many }
+function named(all, words) {
+  const said = plain(words);
+  if (!said) return null;
+  for (const fits of [(c) => plain(c.title) === said, (c) => (c.names || []).some((n) => plain(n) === said), (c) => plain(c.title).startsWith(said), (c) => plain(c.title).includes(said)]) {
+    const got = all.filter(fits), near = got.length > 1 ? got.filter((c) => inView(c.node)) : got;
+    if (got.length) return near.length === 1 ? { c: near[0] } : { many: got.map((c) => c.title) };
+  }
+  return null;
 }
+const steps = (got, make) => (got?.c ? { steps: [make(got.c)] } : got);
+const say = () => t("web.dive.press_only");
+// a button by its words, as the screen in words gave them; want - the state a switch is wanted in
+export function pressing(words, want = null) {
+  const all = controls().filter((c) => want === null || stateOf(c) !== null);
+  // what is seen before the items of the closed menus, those before the sections of the \u2630 menu; what folds is pressed when nothing else is so called
+  const got = [(c) => !c.item && !folds(c) && !aside(c), (c) => c.item, aside, () => true].reduce((was, fits) => was || named(all.filter(fits), words), null);
+  return got ? steps(got, (c) => press(c, want, say())) : steps(named(theirs(), words), point);
+}
+const folding = (words, open) => steps(named(controls().filter(folds), words), (c) => press(c, open, say()));
+function choosing(list, option) {
+  const got = named(choices(), list);
+  if (!got) { const menu = named(closed(), list); return menu?.c && steps(named(controls().filter((c) => c.item && c.node === menu.c.node), option), (c) => press(c, null, say())); }   // a menu is a list to choose from too
+  if (!got.c) return got;
+  const said = plain(option), at = [(o) => o === said, (o) => o.startsWith(said), (o) => o.includes(said)].map((fits) => got.c.options.findIndex((o) => fits(plain(o)))).find((i) => i >= 0);
+  return at === undefined || !said ? null : { steps: [choose(got.c, at, say())] };
+}
+const typing = (field, text) => steps(named(fields(), field), (c) => type(c, text, say()));
+// the menu of a session's row, or of a group's head, by the list
+const seen = (n) => n && n.getClientRects().length > 0;
+function menu(id) {
+  const group = /^group\s+(.+)$/i.exec(id)?.[1], name = group ? "" : session(id), row = name && [...document.querySelectorAll("#list li > .srow")].find((n) => [n.parentElement.dataset.s, n.parentElement.dataset.m].includes(name));
+  const head = row || [...document.querySelectorAll("#list .sgroup-hw")].find((n) => plain(n.querySelector(".gt")?.textContent || "") === plain(group || id));
+  return seen(head) ? { steps: [menuOf(head, name || group || id)] } : null;
+}
+// what a line of the model (decide.js) comes to: { steps }, { many: [captions] } - several fit it, null - there is no such thing here
+const DO = {
+  open: (x) => opening(x.id), enter: () => { const s = enter(say()); return s && { steps: [s] }; }, back, close: closing, press: (x) => pressing(x.title, x.want), fold: (x) => folding(x.title, x.open), choose: (x) => choosing(x.list, x.option),
+  type: (x) => typing(x.field, x.text), menu: (x) => menu(x.id), find: (x) => ({ steps: [acts.find(x.words)] }), scroll: (x) => { const s = travel(x); return s && { steps: [s] }; },
+};
+export const doing = (x) => (DO[x.do] ? DO[x.do](x) : null);

@@ -1,5 +1,5 @@
 // What the hub can do on its own page for the person, step by step, and take back: open a session or a section, search the
-// list, scroll the feed, go back, put words into a session's field. Every act is a step of the runner in
+// list, go back, put words into a session's field. Every act is a step of the runner in
 // modules/web/bundled/dive/plan.js: run it, ask the page whether it is done, undo it unless the person has changed it since.
 // Nothing here sends, answers a card, deletes or saves: those acts do not exist, so no caller can ask for them.
 import { $ } from "./dom.js";
@@ -9,8 +9,8 @@ import { go, goCard } from "./dialogs.js";
 
 const session = (name) => (S.snap?.sessions || []).find((s) => s.name === name);
 const seen = (n) => (n && n.getClientRects().length ? n : null);
-const feedOf = () => document.querySelector("#main .feed:not(.boards-body)");
-const rowOf = (name) => seen(document.querySelector(`#list li[data-s="${CSS.escape(name)}"] > .srow`));
+const rowOf = (name) => seen(document.querySelector(`#list li:is([data-s="${CSS.escape(name)}"], [data-m="${CSS.escape(name)}"]) > .srow`));
+const tabOf = (hash) => seen(document.querySelector(`[data-settings-tab="${CSS.escape(hash.split("/")[2] || "")}"]`)) || (hash.startsWith("#/x/") ? seen(document.querySelector(`#nav-extra [data-view="${CSS.escape(hash.slice(4))}"]`)) : null) || seen($("navmenu"));
 // the page draws a new address a few frames later (a view transition): a step ends when what it asked for is there
 async function until(ok, ms = 3000) {
   const end = performance.now() + ms;
@@ -54,9 +54,10 @@ export const acts = {
   open: (name) => move("open", () => go(name), () => shown(name),
     { name, target: () => rowOf(name), guard: () => !!session(name) }),
   // a session at its question card
-  card: (name, id) => move("open", () => goCard(name, id), () => shown(name), { name, target: () => rowOf(name), guard: () => !!session(name) }),
+  card: (name, id) => move("open", () => goCard(name, id), () => shown(name), { name, target: () => rowOf(name), guard: () => !!session(name),
+    shown: () => [...document.querySelectorAll("#main .ask-card")].filter(seen).at(-1) }),
   // a section by its address: "#/schedule", "#/settings/general", "#/x/flow"
-  view: (hash, title, go = () => { location.hash = hash; }) => move("view", go, () => location.hash.startsWith(hash), { name: title }),
+  view: (hash, title, go = () => { location.hash = hash; }) => move("view", go, () => location.hash.startsWith(hash), { name: title, target: () => tabOf(hash) }),
   // where the person was before this place, by the page's own trail; from any section of Settings — the place they were opened at
   back() {
     const to = before();
@@ -81,19 +82,6 @@ export const acts = {
       run() { was = $("filter").value; put(text); },
       check: () => $("filter").value === text,
       undo() { if ($("filter").value !== text) return "kept"; put(was); return "undone"; } };
-  },
-  // to: "top" | "end" | "up" | "down" (most of a screen)
-  scroll(to) {
-    let from = null, at = null;
-    return { id: "scroll", to, guard: () => !!feedOf(),
-      run() {
-        const f = feedOf(), page = f.clientHeight * 0.8;
-        from = f.scrollTop;
-        f.scrollTop = { top: 0, end: f.scrollHeight, up: from - page, down: from + page }[to];
-        at = f.scrollTop;
-      },
-      check: () => at !== null,
-      undo() { const f = feedOf(); if (!f || Math.abs(f.scrollTop - at) > 2) return "kept"; f.scrollTop = from; return "undone"; } };
   },
   // the person's words into the open session's field, whole or not at all; a field with something in it is not touched
   write(name, text) {

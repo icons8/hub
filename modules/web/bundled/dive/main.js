@@ -20,10 +20,11 @@ import { createCloud, reads } from "./cloud.js";
 import { createEars } from "./ears.js";
 import { attachErrands } from "./errands.js";
 import { attachWatch } from "./follow.js";
-import { GUARD, release as unguard } from "./controls.js";
+import { GUARD, release as unguard } from "./guard.js";
 import { parse, told } from "./decide.js";
-import { back, hubName, opening, pressing, reader, session } from "./intents.js";
+import { doing, hubName, opening, reader, session } from "./intents.js";
 import { createPhrases, madeOf, plain } from "./phrases.js";
+import { attachPoints } from "./points.js";
 import { attachReply } from "./reply.js";
 import { createRunner } from "./plan.js";
 import { createScreen, shown as onScreen } from "./screen.js";
@@ -33,7 +34,10 @@ import { NAME, outcome, undone } from "./words.js";
 import { trouble } from "./why.js";
 
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
-const LOOK = 150;            // ms the light stands on the target before the step, so that the eye finds it
+const LOOK = 120;            // ms the light stands on the target before the step, so that the eye finds it: the pointer lands over what is done already
+const POINT = 6000;          // ms the light stands on what is the person's own press
+const LATER = 2500;          // ms a control may take to come after what the same answer has opened
+const LOOKS = 3;             // times a phrase is given to the model anew with the screen as its lines have made it
 const SILENT = 37_000;       // ms the text of a sound is waited for when the ears do not say how long they take (they tell of every sound, in time of their own)
 const ANSWER = 32_000;       // ms the model may be silent about a phrase (the server ends a stuck one sooner)
 const JUST = 5000;           // ms after a stop: a "stop" said once more is not a new phrase
@@ -44,7 +48,7 @@ const GIST = 70;             // characters of such a message the plate shows aft
 const GIVES = 9;             // words: a longer phrase said while remarks are gathered is one more of them
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createDive(hub, { ears = createEars, parts = [attachSend, attachReply, attachWatch, attachErrands], changed = () => {}, swap } = {}) {   // swap — ms a press on a new answer does nothing (cloud.js); a test presses at once
+export function createDive(hub, { ears = createEars, parts = [attachSend, attachReply, attachPoints, attachWatch, attachErrands], changed = () => {}, swap } = {}) {   // swap — ms a press on a new answer does nothing (cloud.js); a test presses at once
   const t = hub.t, own = createPhrases(t);
   // spoke — speeches that had words in them
   let on = false, talking = false, round = 0, starts = 0, spoke = 0, quiet = 0;
@@ -81,8 +85,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   const runner = createRunner({
     async approach(step) {
       const target = step.target?.();
-      if (!target || step.swift) await cloud.aim(null);   // a place that opens is seen by itself
-      else { target.scrollIntoView?.({ block: "nearest" }); await cloud.aim(target); await nap(LOOK); }
+      if (!step.swift) target?.scrollIntoView?.({ block: "nearest" });   // (a row of the list past its edge is not brought there for the pointer alone)
+      if (cloud.aim(target, { hold: true })) await nap(LOOK);
       await step.hold?.();
     },
     changed(st) {
@@ -362,7 +366,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
 
   // --- doing a line
   async function perform(a, x) {
-    if (a.no <= closed || a.left) return;   // (left - a file is being read for this phrase: it is asked anew)
+    if (a.no <= closed || a.left) return;   // (left - the phrase is asked anew: with a file, or with the screen as it is now)
     if (x.do === "pass") return passing(a, x);
     if (x.do === "more") {
       // asked once more as a whole phrase, it waits for its end again: the words stand under the plate, nothing is silent
@@ -388,15 +392,37 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     }
     if (!speaking()) await flush();   // what waits to leave goes before anything else is done; not while the person may still take it back
     if (x.do === "off") return turn(false);
-    const got = x.do === "open" ? opening(x.id) : x.do === "back" ? back() : x.do === "press" ? pressing(x.title, x.want)
-      : x.do === "find" ? { steps: [acts.find(x.words)] } : { steps: [acts.scroll(x.to)] };
-    const what = [x.do, x.id || x.title || x.words || x.to || ""].join(" ").trim();
-    if (!got) { did.push(`${what}: there is no such thing here`); return; }
-    for (const s of got.steps) if (["open", "view", "back", "close", "scroll"].includes(s.id)) s.swift = true;
-    const st = await ran(got.steps);
-    const ok = st.mode === "done", refused = st.results.find((r) => r.step.refused);
-    did.push(ok ? `done: ${what}` : refused ? `${what}: only the person's own press can do this` : `not done: ${what}`);
-    if (a.no > closed) fact(a, refused ? t("web.dive.press_only") : lineOf(st));
+    if (x.do === "look") { await screen.calm(); return anew(a); }
+    const what = [x.do === "fold" && x.open ? "unfold" : x.do === "press" && x.want !== null ? "switch" : x.do, x.id || x.title || x.words || x.list || x.field || x.at || x.to || ""].join(" ").trim();
+    let got = doing(x);
+    // what the lines before have opened may still be drawn
+    for (const end = Date.now() + LATER; !got && a.moved && Date.now() < end; got = doing(x)) await nap(100);
+    if (!got?.steps) {   // the model reads what there is and says it better, once; then the plate says that nothing was done
+      did.push(got?.many ? `${what}: several fit it: ${got.many.slice(0, 12).join("; ")}. Name one of them` : `${what}: there is no such thing here`);
+      if (!a.missed) return anew(a, { missed: true });
+      return fact(a, t("web.dive.nothing"));
+    }
+    for (const s of got.steps) if (["open", "view", "back", "close"].includes(s.id)) s.swift = true;
+    const st = await ran(got.steps), ok = st.mode === "done", refused = st.results.find((r) => r.step.refused);
+    a.moved ||= ok && ["open", "menu", "press", "fold", "back"].includes(x.do);
+    const to = (refused || st.results.at(-1))?.step.shown?.();
+    if (to) { to.scrollIntoView?.({ block: "nearest" }); cloud.aim(to, refused ? { stay: POINT } : {}); }
+    const same = ok && st.results.at(-1)?.step.same;
+    did.push(same ? `${what}: it is so already, nothing was pressed` : ok ? `done: ${what}` : refused ? `${what}: only the person's own press can do this, it is shown to them` : `not done: ${what}`);
+    if (a.no > closed) fact(a, refused ? t("web.dive.press_only") : same ? t("web.dive.nothing") : lineOf(st));
+  }
+  // the phrase goes to the model once more, with the screen as it is now: what this answer has done stays done, what stands
+  // after this line is not. why - what is kept with it
+  function anew(a, why = {}) {
+    if ((a.looks || 0) >= LOOKS) return;
+    a.left = true;
+    again(a, { looks: (a.looks || 0) + 1, ...why });
+  }
+  function again(a, more, file = "") {
+    if (talked.includes(a.no)) talked.splice(talked.indexOf(a.no), 1);   // the phrase of the talk is the one asked now, once
+    const { looks, missed, moved, reads, read_ } = a, next = Object.assign(ask(saidOf(a), a.cards, file), { looks, missed, moved, reads, read_ }, more);
+    // what they said after this phrase was not made out: asked anew it is a new phrase, and nothing leaves by it by itself
+    if (a.no <= unsure) unsure = next.no;
   }
   // an answer to a question card: given as the person's word where the hub takes it so, else the card is opened for their press
   async function answering(a, x) {
@@ -453,11 +479,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (a.no <= closed) return;
     did.push(got?.ok ? `read ${got.place || got.name}: its text is given to you below${got.cut ? ", its beginning only" : ""}`
       : `read ${x.path}: ${{ binary: "it is not a text", folder: "it is a folder", keys: "it is a file of keys: such files are not read to you" }[got?.why] || "there is no such file that Files opens"}`);
-    if (talked.includes(a.no)) talked.splice(talked.indexOf(a.no), 1);   // the phrase of the talk is the one asked now, once
-    const again = ask(saidOf(a), a.cards, got?.ok ? got.file : "");
-    again.read_ = !!got?.ok; again.reads = tried + 1;
-    // what they said after this phrase was not made out: asked anew it is a new phrase, and nothing leaves by it by itself
-    if (a.no <= unsure) unsure = again.no;
+    again(a, { read_: !!got?.ok, reads: tried + 1 }, got?.ok ? got.file : "");
   }
 
   // --- the person's words for a session: whole, as they were said
@@ -717,7 +739,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
 export let dive = null;
 export default async function register(hub) {
   let key = null;
-  dive = createDive(hub, { parts: [attachSend, attachReply, remarks, attachWatch, attachErrands], changed: () => key && setLiveKey(key) });
+  dive = createDive(hub, { parts: [attachSend, attachReply, remarks, attachPoints, attachWatch, attachErrands], changed: () => key && setLiveKey(key) });
   // a machine where it cannot start still has the button when the reason is the person's to mend (a sign-in, Codex itself)
   let can = { ok: false, why: "failed" };
   try { can = await (await fetch("/api/dive")).json(); } catch { return; }
