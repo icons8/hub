@@ -113,7 +113,7 @@ class Talk:
             self._begin()
         return self._now
 
-    def _body(self, c, said, ctx):
+    def _body(self, c, said, ctx, file=None):
         """The phrase with what has changed since the one before, for this conversation."""
         shown = decide.screen(ctx.get("screen"))
         same, c["screen"] = shown == c["screen"], shown
@@ -123,16 +123,17 @@ class Talk:
             c["told"] = self._serial
         # a phrase said before the conversation has begun brings no news: the hub in words is still to be read, whole
         news = c["feeds"].news() if c["conv"] is not None else ""
-        return decide.request(said, news, None if same else shown, decide.did(ctx.get("did")), missed)
+        return decide.request(said, news, None if same else shown, decide.did(ctx.get("did")), missed, file)
 
-    def ask(self, no, said, ctx):
-        """False - the conversation is over."""
+    def ask(self, no, said, ctx, file=None):
+        """False - the conversation is over. file - a file the model asked to read, from the server's own hands (the page
+        cannot put one in): it goes with this phrase."""
         ctx = ctx if isinstance(ctx, dict) else {}
         with self._lock:
             if self.over:
                 return False
             c = self._current()
-            body = self._body(c, said, ctx)
+            body = self._body(c, said, ctx, file)
             c["pending"][no] = (time.monotonic(), said)
             c["sent"] += len(body)
             self._times[no] = [len(body), 0]

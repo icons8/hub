@@ -133,6 +133,7 @@ class Stream:
         self._head = []          # the texts of its parts made out already, when it is longer than what is made out as one
         self._seam = None        # the sample its next part ends at
         self._dead = False       # it could not be made out for so long that nothing more of it is asked
+        self._holed = False      # a piece of its sound never came: it stays not made out, whatever comes of its parts
         self._alone = None       # the loud sample that is made out by itself: with the earlier speech its place was not certain, or nothing new came of it
         self._got = None         # (the sample it is made out up to, its text, heard by itself): the newest text of the thought
         self._failed = None      # the loud sample the newest try that failed covered
@@ -146,9 +147,10 @@ class Stream:
         threading.Thread(target=self._run, daemon=True).start()
 
     # --- the page's side
-    def feed(self, pcm, speaking, still=0, begun=None):
+    def feed(self, pcm, speaking, still=0, begun=None, hole=False):
         """The next piece of the sound. speaking - a voice sounds (the page's gate); still - ms since its last loud moment;
-        begun - the sounds the page has found so far (None - a sound is each time the voice begins): each is answered once."""
+        begun - the sounds the page has found so far (None - a sound is each time the voice begins): each is answered once.
+        hole - sound before this piece never came: a thought said then is not made out."""
         with self._cond:
             if self._closed:
                 return
@@ -158,6 +160,8 @@ class Stream:
             new = max(0, begun - self._begun) if begun is not None else int(bool(speaking) and not self._speaking)
             self._begun += new
             self._begin(new, start)
+            if hole:
+                self._torn(new, speaking)
             if speaking or new:
                 self._loud = max(self._loud, self._n - int(still * RATE / 1000))
             if self._from is not None:
@@ -175,10 +179,18 @@ class Stream:
         for no in range(self._begun - new + 1, self._begun + 1):
             if self._from is None:
                 self._from, self._got, self._failed = max(self._base, start - int(BEFORE * RATE)), None, None
-                self._head, self._seam, self._dead, self._alone = [], None, False, None
+                self._head, self._seam, self._dead, self._alone, self._holed = [], None, False, None, False
                 self._loud = max(self._loud, self._from)
             else:   # the voice went on before the text of the sound before it came: the same thought, and that sound has had its answer
                 self._tell({"k": "said", "text": "", "joined": True, "sound": no - 1})
+
+    def _torn(self, new, speaking):
+        """Sound before the piece just taken never came. The voice sounded into the hole, or sounds after it, or the page found
+        a voice inside it: nobody knows the words of the hole. With silence in their place the rest would be told as the
+        whole of what was said ("send it to maps" of "send it to maps... no, do not"), and the two halves put together are a
+        phrase that was never said. The thought is not made out. One that had ended before the hole is whole."""
+        if self._from is not None and (not self._over or new or speaking):
+            self._dead = self._holed = True
 
     def _ended(self):
         """The voice is silent: what was said can be made out to its end."""
@@ -357,7 +369,7 @@ class Stream:
             return
         if q["part"]:   # the text of the part is kept, and what follows is made out from its end, by itself
             self._head.append(got)
-            self._from, self._seam, self._got, self._failed, self._dead = loud, None, None, None, False
+            self._from, self._seam, self._got, self._failed, self._dead = loud, None, None, None, self._holed   # (a hole in it stays one)
             return
         news = self._got is None or self._got[1] != got
         self._got, self._failed = (loud, got, q["bare"]), None
@@ -382,6 +394,7 @@ class Stream:
         else:
             self._said(" ".join(x for x in (head, last) if x), end, pcm, last)
         self._from, self._got, self._failed, self._over, self._alone, self._head, self._seam, self._dead = None, None, None, False, None, [], None, False
+        self._holed = False
 
     def _said(self, text, end, pcm, last):
         # unsure - a voice sounded and no words came of it, heard with the earlier speech and alone: a cough, or a word that

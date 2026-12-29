@@ -22,7 +22,8 @@ KEEP = 7 * 24 * 3600
 SAID, ANSWERED, NAMED = 2000, 4000, 200
 NOTES = {"heard", "missed", "plate", "sent", "not sent", "answered", "not answered",   # what the page tells of the talk
          "page",    # ... and of itself: the sound it has (samples a second, the microphone, what the browser does to it), the browser
-         "words"}   # ... and the stream of its sound: what a thought is so far, each time it is made out (modules/voice/stream.py)
+         "words",   # ... and the stream of its sound: what a thought is so far, each time it is made out (modules/voice/stream.py)
+         "read"}    # a file the model read (modules/web/diveread.py): its name and how much of it, never its text
 SOUNDS = "voice-sound"   # the folder beside the trace: the sound of every request to the recognition, as it went
 RATE = 16000
 WINDOW = 4   # s of the talk's sound in one file, and in one line about how it sounds

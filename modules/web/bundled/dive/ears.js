@@ -7,16 +7,23 @@
 // now (gate.js): the plate shows it, and what is about to be sent waits.
 import { post } from "/static/js/api.js";
 import { createGate } from "./gate.js";
-import { base64, pcm } from "./tape.js";
+import { base64, pcm, squeeze } from "./tape.js";
 
-const CONTRACT = 5;    // what the page and its server say to each other (modules/web/diveweb.py): of another number they do not talk
+const CONTRACT = 6;    // what the page and its server say to each other (modules/web/diveweb.py): of another number they do not talk
 const TICK = 200;      // ms between looks at whether the sound runs at all
 const RATE = 16000;    // samples a second the sound goes to the hub as
+const BATCH = 40;      // pieces in a request at most: four seconds of the sound
+const BACKLOG = 100;   // pieces that wait for the way at most: older ones are of no use to the talk
+const STUCK = 8000;    // ms a request of the sound may be on its way: at a second of delay one with forty pieces is still alive
+const AGAIN = 700;     // ms before a request that did not get there is sent again
 const LOST = 10_000;   // ms without the hub's server: the microphone goes off
 const MAKE_OUT = 30_000;   // ms the server may take over what was said, until it says its own (POST /api/dive/start: wait)
 const SPARE = 5000;        // ms over that its word is waited for
 const OFF = new Set(["no_voice", "over", "disabled"]);   // why the sound was not taken, when the voice cannot go on
 const HEAD = { "Content-Type": "application/json", "X-Hub": "1" };
+// the page is in the phone app, or in the browser of a phone or a tablet: its network is the phone's
+const phone = () => document.documentElement.classList.contains("in-app") || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+  || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 
 // on: { speech(start) — a voice sounds, or has fallen silent; final(text, unsure) — what was said, "" — a sound with no words
 // (unsure — a voice sounded, and no words came of it);
@@ -32,7 +39,7 @@ export function createEars(on) {
   function close(c) {
     if (!c || c.gone) return;
     c.gone = true;
-    clearInterval(c.timer); c.sound?.close().catch(() => {});
+    clearInterval(c.timer); clearTimeout(c.waking); c.sound?.close().catch(() => {}); c.flying?.abort?.();
     for (const track of [...(c.stream?.getTracks() || []), ...(c.plain?.getTracks() || [])]) track.stop();
     end(c.run);
     if (now === c) now = null;
@@ -44,19 +51,49 @@ export function createEars(on) {
   // sample of the stream it begins at (of the 16 kHz it goes as): the hub sees a piece that never came, and puts silence
   // where it was. upto — the ms of the sound's own clock it ends at: how long the voice has been still is counted by it
   function piece(c, samples, first = null, upto = 0) {
-    const body = { run: c.run, n: c.n++, pcm: base64(pcm(samples, c.sound.sampleRate)), speaking: c.gate.speaking(), begun: c.begun,
+    const sound = pcm(samples, c.sound.sampleRate);
+    // squeezed four times where the traffic is dear (the phone app, a phone's browser); on a computer it goes as it is: a
+    // little of the sound is lost in the squeezing, and there every bit of what was said counts for more than the traffic
+    const body = { n: c.n++, ...(c.thin ? { adpcm: base64(squeeze(sound, c.squeezed)), size: sound.length >> 1 } : { pcm: base64(sound) }), speaking: c.gate.speaking(), begun: c.begun,
       still: c.loud === null ? 0 : Math.max(0, Math.round(upto - c.loud)),
       ...(first === null ? { last: true } : { at: Math.round(first * RATE / c.sound.sampleRate) }) };   // last — ... and the hub does not wait for a piece lost before it
     // the owner keeps the talks: the same moment of the microphone with nothing done to it goes along (bare)
     if (first !== null && c.bare.length) body.bare = base64(pcm(c.bare.shift(), c.sound.sampleRate));
-    // a piece that did not get there is lost, and the stream goes on without it - but the one that says the sound has
-    // stopped is the last for a while: lost, the hub would wait for the end of what was being said. It is sent again
-    const send = (again) => fetch("/api/dive/sound", { method: "POST", headers: HEAD, body: JSON.stringify(body) }).then(async (r) => {
+    c.queue.push(body);
+    trim(c);
+    carry(c);
+  }
+  // what waits for the way longer than BACKLOG pieces is too late to be of use: the oldest go, and the hub, which sees by the
+  // samples that they never came, takes what was being said then for not made out. The piece that says the sound has stopped
+  // is never one of them: without it the hub would wait for the end of a voice that has ended
+  function trim(c) {
+    for (let at = 0; c.queue.length > BACKLOG && (at = c.queue.findIndex((x) => !x.last)) >= 0;) c.queue.splice(at, 1);
+  }
+  // The pieces go one request at a time: those that came while it was on its way go together in the next. On a slow way
+  // (a phone through a tunnel) a request a piece filled every connection the page has - ten a second, each waiting half a
+  // second - and the sound came to the hub half a minute late, or not at all.
+  // A request that did not get there (the network changed, the tunnel dropped it, the hub's server answered with an error of
+  // its own) is sent again, the whole of it, after a pause: the hub takes a piece once, by its number. It is tried for as
+  // long as its pieces are of use - BACKLOG of them wait, ten seconds of the sound, and that long without the hub's server
+  // the voice goes off by itself. One that hangs is given up after STUCK ms: with one request on its way at a time, a
+  // request that never answers would stop the sound for good
+  function carry(c) {
+    if (c.flying || !c.queue.length || c.gone) return;
+    const rest = c.rest - performance.now();
+    if (rest > 0) {   // the way has just failed: not again before the pause is over, whatever piece comes meanwhile
+      c.waking ||= setTimeout(() => { c.waking = 0; carry(c); }, rest);
+      return;
+    }
+    const pieces = c.queue.splice(0, BATCH), stop = new AbortController(), timer = setTimeout(() => stop.abort(), STUCK);
+    const back = () => { c.queue.unshift(...pieces); trim(c); c.rest = performance.now() + AGAIN; };   // in their place before what has come since
+    c.flying = stop;
+    fetch("/api/dive/sound", { method: "POST", headers: HEAD, signal: stop.signal, body: JSON.stringify({ run: c.run, pieces }) }).then(async (r) => {
       if (r.ok || c.gone) return;
+      if (r.status >= 500) return back();
       const why = (await r.json().catch(() => ({}))).why;
       if (OFF.has(why) && !c.gone) on.over(why);
-    }, () => { if (again > 0 && !c.gone) setTimeout(() => send(again - 1), 700); });
-    send(first === null ? 3 : 0);
+    }, () => { if (!c.gone) back(); })
+      .finally(() => { clearTimeout(timer); c.flying = null; carry(c); });
   }
 
   // The sound is taken in the browser's audio thread (tap.js) and comes here as messages: a tenth of a second of it at a
@@ -165,7 +202,7 @@ export function createEars(on) {
       if (!window.isSecureContext) return "https";   // a page over plain http has no microphone at all
       if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext || !window.AudioWorkletNode) return "browser";
       close(now);
-      const c = now = { stream: null, sound: null, n: 0, begun: 0, lost: 0, loud: null, bare: [], plain: null, idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
+      const c = now = { stream: null, sound: null, n: 0, begun: 0, lost: 0, loud: null, bare: [], plain: null, queue: [], flying: null, rest: 0, waking: 0, squeezed: { pred: 0, index: 0 }, thin: phone(), idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }   // as the hub's dictation asks for it
       catch (e) { return e?.name === "NotAllowedError" ? "mic_denied" : "mic_none"; }
@@ -187,7 +224,10 @@ export function createEars(on) {
     trace(row) {
       if (now?.trace && now.run) fetch("/api/dive/trace", { method: "POST", keepalive: true, headers: HEAD, body: JSON.stringify({ run: now.run, ...row }) }).catch(() => {});
     },
-    ask: (no, text, ctx) => post("/api/dive/ask", { run: now?.run || "", no, text, ctx }),
+    // file - the mark of a file the hub read for this very phrase (read): it goes to the model with it
+    ask: (no, text, ctx, file = "") => post("/api/dive/ask", { run: now?.run || "", no, text, ctx, ...(file ? { file } : {}) }),
+    // a file the model asked to read: the hub reads it for the model, the page is told where it is (modules/web/diveread.py)
+    read: (path, cwd) => post("/api/dive/read", { run: now?.run || "", path, cwd }),
     // nobody waits for the answer about a phrase any more
     drop: (no) => { if (now?.run) post("/api/dive/drop", { run: now.run, no }); },
     // the strip cannot be seen: nothing is heard

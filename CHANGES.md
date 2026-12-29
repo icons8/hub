@@ -25,6 +25,23 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A message is not lost when the page closes right after you press "Send" on a bad network. It could be nowhere: not in the
   session and not in the field, most often in the phone app. Now it either reaches the session or is back in the field the
   next time you open the hub. Reload the page
+- Voice control reads a file for you: "open that file and tell me what is in it" about a file a session named or the screen
+  shows. It reads only what "Files" itself would open, never a file of keys (`.env`, `*.pem`, `id_rsa`, `credentials`), up to
+  20 thousand characters, with the keys the hub recognizes masked; the text goes to the model that answers you, as the feeds
+  of your sessions do. Works after `hub restart web`; reload the page
+- Voice control over a slow connection (a phone through hub-connect, a tunnel): the sound of the microphone goes to your hub
+  one request at a time, with what waited meanwhile in the next one. It used to send a request for every tenth of a second,
+  and on a way half a second slow they filled every connection of the page: what you said came to the hub half a minute late
+  or not at all. In the phone app and in a phone's browser the sound is squeezed four times besides - about 40 MB an hour of
+  talk instead of 150; on a computer it goes as it is. A connection that drops for a few seconds loses nothing of what you
+  said: the sound waits and goes again. Where a piece of it is lost all the same, the plate asks you to say it again and
+  does not act on a half of the phrase. Works after `hub restart web`; reload the page
+- Voice control follows the talk with the window. Words you pass to a session open that session, at your message, once all
+  of your phrase is done: the rest of it ("... and send this") is done on the screen you said it at. When the session
+  answers your words, it is opened again if another one is shown, and its feed stands where the answer begins; a question it
+  asks you is shown as its card. Nothing is taken from under your hands: while you type or speak, say your remarks about a
+  screen, or have gone elsewhere yourself since, the session is not opened - the plate says the first line of the answer
+  ("maps answered: ..."), and the name on it opens the session. Works after `hub restart web`; reload the page
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

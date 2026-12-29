@@ -3,7 +3,7 @@
 // phrase: the model decides. No DOM here.
 
 const BARE = new Set(["back", "send", "undo", "off", "ok", "note"]);
-const WORDS = { say: "text", open: "id", press: "title", find: "words", scroll: "to", pass: "id", answer: "card" };
+const WORDS = { say: "text", open: "id", press: "title", find: "words", scroll: "to", pass: "id", answer: "card", read: "path" };
 const VERBS = [...BARE, ...Object.keys(WORDS)];
 const unquoted = (s) => s.replace(/^[\u00ab"\u201c](.*)[\u00bb"\u201d]$/s, "$1");
 
@@ -19,6 +19,10 @@ function one(raw) {
   if (kind === "pass") {
     const [id, ...own] = arg.split("|");
     return { do: "pass", id: id.trim().split(/\s+/)[0], words: unquoted(own.join("|").trim()) };
+  }
+  if (kind === "read") {   // a file, or the file of a session named before it: "read billing | README.md"
+    const at = arg.indexOf("|"), path = unquoted(arg.slice(at + 1).trim());
+    return at < 0 ? { do: "read", path } : path ? { do: "read", id: arg.slice(0, at).trim().split(/\s+/)[0], path } : null;
   }
   if (kind === "answer") {   // a question card: for each of its questions the options by their numbers, or the person's own words
     const [card = "", ...how] = arg.split(/\s+/);

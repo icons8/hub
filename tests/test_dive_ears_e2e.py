@@ -14,9 +14,9 @@ EARS = {"eval": """(async () => {
   tone.frequency.value = 300; loud.gain.value = 0; tone.connect(loud); loud.connect(out); tone.start();
   window.beep = (ms) => { loud.gain.setValueAtTime(0.5, sound.currentTime); loud.gain.setValueAtTime(0, sound.currentTime + ms / 1000); };
   navigator.mediaDevices.getUserMedia = async () => out.stream;
-  window.pieces = []; window.told = []; window.events = []; window.waiting = null; window.refuse = null;
+  window.pieces = []; window.requests = []; window.asked = 0; window.failed = 0; window.flying = 0; window.most = 0; window.told = []; window.events = []; window.waiting = null; window.refuse = null;
   window.tell = (e) => { events.push(e); waiting?.(); };
-  window.begun = window.begun0 || { status: 200, body: { run: 'r1', v: 5, wait: 1 } };
+  window.begun = window.begun0 || { status: 200, body: { run: 'r1', v: 6, wait: 1 } };
   const real = window.fetch, as = (a) => Promise.resolve(new Response(JSON.stringify(a.body), { status: a.status }));
   window.fetch = (u, o) => {
     u = String(u);
@@ -27,9 +27,15 @@ EARS = {"eval": """(async () => {
     }
     if (u === '/api/dive/stop' || u === '/api/dive/log') return as({ status: 200, body: {} });
     if (u !== '/api/dive/sound') return real(u, o);
-    const b = JSON.parse(o.body);
-    pieces.push([b.n, atob(b.pcm).length, b.speaking, b.begun, b.at ?? null, b.still, b.bare ? atob(b.bare).length : 0]);
-    return as(refuse || { status: 200, body: { ok: true } });
+    const b = JSON.parse(o.body); asked += 1;
+    // a way that fails: the request hangs till it is given up, does not get there, or the hub's server answers with an error
+    if (window.hang === asked) return new Promise((ok, no) => o.signal?.addEventListener('abort', () => no(new DOMException('given up', 'AbortError'))));   // (no way to give it up - it hangs for ever)
+    if (window.fail > 0) { window.fail -= 1; return Promise.reject(new TypeError('no network')); }
+    if (performance.now() < (window.out || 0)) { failed += 1; return Promise.reject(new TypeError('no network')); }   // ... or there is no way for a while
+    if (window.bad > 0) { window.bad -= 1; return as({ status: 502, body: {} }); }
+    requests.push(b.pieces.length); flying += 1; most = Math.max(most, flying);
+    for (const x of b.pieces) pieces.push([x.n, x.adpcm ? x.size * 2 : atob(x.pcm || '').length, x.speaking, x.begun, x.at ?? null, x.still, x.bare ? atob(x.bare).length : 0, x.adpcm ? atob(x.adpcm).length : 0]);
+    return new Promise((ok) => setTimeout(() => { flying -= 1; ok(as(refuse || { status: 200, body: { ok: true } })); }, window.slow || 0));
   };
   const ears = await import('/ext/dive/ears.js');
   window.X = ears.createEars({ speech: (on) => told.push(on ? 'on' : 'off'), final: (text) => told.push(['final', text]), missed: (all, text) => told.push(text ? ['missed', text] : 'missed'),
@@ -102,10 +108,49 @@ class Ears(D.Dive):
         # the hub heard something else than was said, and nothing told whether the microphone or the browser's doing (the echo
         # and the noise taken out, the loudness set) had made it so. With the trace on, the same moments go along untouched
         got = self.hears({"sleep": 1500}, {"eval": "[pieces.slice(4).every((p) => p[6] === 3200), told.filter((x) => x[0] === 'over')]"},
-                         begun="{ status: 200, body: { run: 'r1', v: 5, wait: 1, trace: true } }")
+                         begun="{ status: 200, body: { run: 'r1', v: 6, wait: 1, trace: true } }")
         self.assertEqual(got, [[True, []]])
         got = self.hears({"sleep": 1200}, {"eval": "[pieces.length > 2, pieces.some((p) => p[6])]"})   # by default nothing of it leaves the page
         self.assertEqual(got, [[True, False]])
+
+    WHOLE = "(() => { const n = pieces.map((p) => p[0]); return [n.length > %d, n.every((v, i) => v === i)]; })()"
+
+    def test_a_request_that_hangs_is_given_up_and_the_sound_goes_on_with_nothing_of_it_lost(self):
+        # one request is on its way at a time, and it had no time of its own: the network changed, the fourth request never
+        # answered - and no sound reached the hub any more. It is given up, sent again, and the queue goes on
+        got = self.hears(D.js("window.hang = asked + 2"), {"sleep": 11500}, {"eval": self.WHOLE % 60}, {"eval": "[asked > hang]"})
+        self.assertEqual(got, [[True, True], [True]])   # every piece is there, each once, in its order; and one request did hang
+
+    def test_a_request_that_did_not_get_there_is_sent_again_whole(self):
+        # the pieces of a request that failed were lost with it - up to four seconds of speech on a slow way, and the hub put
+        # silence there: "do not send it to maps" could come without its "not"
+        for how in ("window.fail = 1", "window.bad = 1"):
+            with self.subTest(how=how):
+                got = self.hears(D.js("window.slow = 500"), {"sleep": 1200}, D.js(how), {"sleep": 4000}, {"eval": self.WHOLE % 25}, {"eval": "[Math.max(...requests) > 3]"})
+                self.assertEqual(got, [[True, True], [True]])
+
+    def test_a_way_that_is_gone_for_some_seconds_loses_no_sound_and_is_not_tried_all_the_time(self):
+        # a request that failed went again with the very next piece, a tenth of a second later: its three tries were over in a
+        # third of a second, and a tunnel that fell for two seconds took the speech of them with it; a hub that did not answer
+        # was asked ten times a second. It is tried after a pause, for as long as its pieces wait
+        got = self.hears(D.js("window.out = performance.now() + 5000"), {"sleep": 8000}, {"eval": self.WHOLE % 60}, {"eval": "[failed > 2, failed < 12]"})
+        self.assertEqual(got, [[True, True], [True, True]])   # every piece is there, each once, in its order
+
+    def test_the_sound_is_squeezed_in_the_phone_app_and_goes_as_it_is_on_a_computer(self):
+        # four times less traffic where it is the phone's network; on a computer nothing of what was said is given up for it
+        got = self.hears({"sleep": 1200}, {"eval": "[pieces.length > 2, pieces.every((p) => p[1] === 3200 && p[7] === 0)]"})
+        self.assertEqual(got, [[True, True]])
+        got = self.page(*self.at(), D.js("document.documentElement.classList.add('in-app')"), EARS, {"until": "!!window.started", "ms": 8000}, {"sleep": 1500},
+                        {"eval": "[pieces.length > 2, pieces.every((p) => p[1] === 3200 && p[7] === 803)]"})   # 1600 samples in 800 bytes and 3 of their state
+        self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[True, True]])
+
+    def test_on_a_slow_way_the_pieces_go_together_one_request_at_a_time(self):
+        # a phone through a tunnel: a request a piece, ten a second, each half a second on its way - they filled every
+        # connection of the page and the sound came to the hub half a minute late. One request is on its way at a time, and
+        # what came meanwhile goes in the next
+        got = self.hears(D.js("window.slow = 600"), {"sleep": 3500},
+                         {"eval": "[most, requests.length < pieces.length / 3, Math.max(...requests) > 3, pieces.every((p, i) => p[0] === i), pieces.every((p, i) => !i || p[4] === pieces[i - 1][4] + 1600)]"})
+        self.assertEqual(got, [[1, True, True, True, True]])   # ... and nothing of the sound is lost or out of its order
 
     def test_a_hub_that_takes_no_sound_any_more_turns_the_voice_off_with_its_reason(self):
         got = self.hears(D.js("window.refuse = { status: 409, body: { error: 'over', why: 'over' } }"), {"until": "told.some((x) => x[0] === 'over')", "ms": 5000},
@@ -116,7 +161,7 @@ class Ears(D.Dive):
         # it wants a WebRTC offer first and names no reason: the plate said that the voice did not connect
         got = self.hears({"eval": "[started[0]]"}, begun="{ status: 400, body: { error: 'sdp' } }")
         self.assertEqual(got, [["old"]])
-        got = self.hears({"eval": "[started[0]]"}, begun="{ status: 200, body: { run: 'r1', v: 4 } }")   # the hearing by phrases
+        got = self.hears({"eval": "[started[0]]"}, begun="{ status: 200, body: { run: 'r1', v: 5 } }")   # the hearing by phrases
         self.assertEqual(got, [["old"]])
 
 

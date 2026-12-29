@@ -8,8 +8,9 @@ listens to the microphone but the page. While the plugin is off, as it is by def
 - POST /api/dive/start {v, said} -> {run, v, wait}, 409 {why: code} when it cannot. v - CONTRACT: a page of another release
   is told "old" and starts nothing. wait - s a phrase may take to be made out here: the page waits for its text that long and
   a little more, never less. The model's conversation begins here, with the hub in words (modules/voice/feeds.py);
-- POST /api/dive/sound {run, n, pcm, speaking, still} - the next piece of the microphone's sound, all the time it is on (base64
-  of PCM, 16 kHz, 16 bits, one channel; n - its number, in order; speaking - a voice sounds now, still - ms since its last loud
+- POST /api/dive/sound {run, pieces: [{n, adpcm, size, speaking, still}]} - the next pieces of the microphone's sound, all the
+  time it is on (adpcm - base64 of the sound squeezed four times, size - its samples; or pcm - base64 of PCM, 16 kHz, 16 bits,
+  one channel; n - its number, in order; speaking - a voice sounds now, still - ms since its last loud
   moment). Nothing is cut out and made out alone: the sound is one stream (modules/voice/stream.py), and what is said comes
   back as events - {k: "words", text} as a thought grows, {k: "said", text} when it has ended ("" - a sound with no words),
   {k: "missed"} when it could not be made out (text - the beginning of a long one that was made out: not done, not lost).
@@ -26,6 +27,9 @@ listens to the microphone but the page. While the plugin is off, as it is by def
 - POST /api/dive/log {k, n, len, wait, ms, how, first, seen, kind} - a line for the hub's log (stderr, logs/hub-up.log): what
   became of a phrase, in ms from the last sound of it. Numbers and the codes of HOW and KINDS only: what was said, a name or
   a sound has no way into it.
+- POST /api/dive/read {run, path, cwd?} - the model asked to read a file a feed names or the screen shows -> {ok, name, chars,
+  cut, open} or {ok: false, why}: only what "Files" would open (modules/web/diveread.py). Its text is not told to the page:
+  it goes to the model with the next phrase, as data;
 - POST /api/dive/trace {run, k, text?, to?, why?} - a line of the owner's trace of the talk (modules/voice/trace.py): what was
   heard, what the plate said, what went where. Kept only where the owner has turned the trace on (hub.json voice_control.trace;
   the answer of start says so, and only then the page sends them); else dropped.
@@ -47,14 +51,16 @@ from urllib.parse import parse_qs, urlsplit
 from core import cutout, spoken
 from modules.voice import decide, feeds, head_claude, heard, sound, stream, talk, trace
 from modules.voice import transcribe as voice
-from modules.web import spokenweb
+from modules.web import diveread, spokenweb
 
-PATHS = ("/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace")
-CONTRACT = 5   # what the page and this server say to each other
+PATHS = ("/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace", "/api/dive/read")
+CONTRACT = 6   # what the page and this server say to each other
 TEXT_MAX = 2000
 PCM_MAX = 200_000     # base64 characters of a piece of the sound: four seconds of it
 AHEAD = 20            # pieces (two seconds of them) that came before the one awaited: it is taken for lost
-HOLE_MOST = 4         # s of sound that never came and has silence put in its place; longer - nothing was said to the hub then
+PIECES = 64           # ... in one request at most
+HOLE_MOST = 4         # s of sound that never came and has silence put in its place (longer - the sound goes on from where it is)
+HOLE_SHORT = 0.25     # s of it that are only silence: a piece or two. Longer, what is being said is not made out
 LEAD_MOST = 6         # s of the speech heard before the person's first words: no more than is heard again at all (stream.CONTEXT)
 WAIT = 25             # s one question for events may stay open
 MAKE_OUT = 30         # s a phrase may take to be made out
@@ -62,7 +68,7 @@ MAKE_OUT = 30         # s a phrase may take to be made out
 # how a phrase ended, as the plate showed it (modules/web/bundled/dive/main.js)
 HOW = {"answer", "done", "passed", "kept", "stopped", "nothing", "not_mine", "more", "lost", "exact", "remarks", "off"}
 # what the model's lines were (modules/web/bundled/dive/decide.js), the first three of them
-KINDS = {"say", "open", "back", "press", "find", "scroll", "pass", "send", "undo", "off", "ok", "none", "more", "note"}
+KINDS = {"say", "open", "back", "press", "find", "scroll", "pass", "send", "undo", "off", "ok", "none", "more", "note", "read"}
 OFF = {"asked", "quiet", "network", "failed", "limit", "no_login", "mic_none", "mic_denied", "other_tab", "old", "browser", "https", "no_codex", "no_wall", "no_ears", "no_voice", "disabled"}
 
 
@@ -117,6 +123,7 @@ _talks = {}   # the run on the air -> the conversation of its model (modules/voi
 _airs = {}    # ... -> what its page is told
 _traces = {}  # ... -> the owner's trace of it, where they have turned it on (modules/voice/trace.py)
 _streams = {} # ... -> its sound as one stream, and the text of it (modules/voice/stream.py)
+_files = {}   # ... -> a file the model asked to read, until the phrase it goes with: {name, text, cut}
 
 
 def _quiet(run=None, why="other_tab"):
@@ -124,6 +131,7 @@ def _quiet(run=None, why="other_tab"):
     for r in [r for r in list(_talks) if run in (None, r)]:
         _talks.pop(r).end()
         _traces.pop(r, None)
+        _files.pop(r, None)
         flow = _streams.pop(r, None)
         if flow:
             flow.end()
@@ -311,24 +319,38 @@ def _told(run, event):
 
 
 def _sound(run, body):
-    """The next piece of the microphone's sound, in the order of the numbers the page gives them."""
-    flow, n = _streams.get(run), body.get("n")
+    """The next pieces of the microphone's sound, in the order of the numbers the page gives them. A page sends them a
+    request at a time: those that came while it was on its way are in the next one together (`pieces`)."""
+    flow, pieces = _streams.get(run), body.get("pieces") if isinstance(body.get("pieces"), list) else [body]
     if not flow or run not in _talks:
         return 409, {"error": "over", "why": "over"}
-    piece = _piece(body)
-    if piece is None or _count(n) != n or isinstance(n, bool):
+    got = _pieces(pieces)
+    if got is None:
         return 400, {"error": "pcm"}
     _talks[run].touch()
     with flow.order:
-        if n >= flow.awaited:   # (one that comes after its place was stepped over is dropped)
-            flow.late[n] = piece
-        # the piece awaited is lost: the sound goes on without it. So it does at once when this piece is the last for a while
-        # (the sound has stopped): no later one will come to step over the gap, nor over any gap before it
-        last = body.get("last") is True
-        while flow.late and (flow.awaited in flow.late or last or len(flow.late) > AHEAD):
-            flow.awaited = flow.awaited if flow.awaited in flow.late else min(flow.late)
-            _fed(run, flow)
+        for n, piece, last in got:
+            if n >= flow.awaited:   # (one that comes after its place was stepped over is dropped)
+                flow.late[n] = piece
+            # the piece awaited is lost: the sound goes on without it. So it does at once when this piece is the last for a
+            # while (the sound has stopped): no later one will come to step over the gap, nor over any gap before it
+            while flow.late and (flow.awaited in flow.late or last or len(flow.late) > AHEAD):
+                flow.awaited = flow.awaited if flow.awaited in flow.late else min(flow.late)
+                _fed(run, flow)
     return 200, {"ok": True}
+
+
+def _pieces(pieces):
+    """-> [(its number, the piece, it is the last for a while)], or None - one of them is no piece of sound."""
+    if not pieces or len(pieces) > PIECES:
+        return None
+    got = []
+    for x in pieces:
+        n, piece = (x.get("n"), _piece(x)) if isinstance(x, dict) else (None, None)
+        if piece is None or _count(n) != n or isinstance(n, bool):
+            return None
+        got.append((n, piece, x.get("last") is True))
+    return got
 
 
 def _count(v):
@@ -336,19 +358,30 @@ def _count(v):
 
 
 def _piece(body):
-    """-> (the sound, a voice sounds, ms since its last loud moment, the sounds the page has found so far), or None - no sound
-    in it."""
-    pcm = body.get("pcm")
-    if not isinstance(pcm, str) or len(pcm) > PCM_MAX:
-        return None
-    try:
-        raw = base64.b64decode(pcm, validate=True)
-    except (binascii.Error, ValueError):
+    """-> (the sound, a voice sounds, ms since its last loud moment, the sounds the page has found so far, the sample it
+    begins at, the same moment untouched), or None - no sound in it. The sound comes squeezed (adpcm and size, its samples:
+    modules/voice/sound.py spread), or as it is (pcm)."""
+    raw = _sound_of(body)
+    if raw is None:
         return None
     at = body.get("at")   # the sample of the stream it begins at; a page that does not say goes without
     # (a page that does not count its sounds: a sound is each time the voice begins)
     return (raw[:len(raw) // 2 * 2], body.get("speaking") is True, _count(body.get("still")), _count(body["begun"]) if "begun" in body else None,
             at if _count(at) == at and not isinstance(at, bool) else None, _bare(body))
+
+
+def _sound_of(body):
+    packed, size = "adpcm" in body, body.get("size")
+    text = body.get("adpcm" if packed else "pcm")
+    if not isinstance(text, str) or len(text) > PCM_MAX:
+        return None
+    try:
+        raw = base64.b64decode(text, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    if not packed:
+        return raw
+    return sound.spread(raw, size) if _count(size) == size and not isinstance(size, bool) else None
 
 
 def _bare(body):
@@ -366,8 +399,9 @@ def _bare(body):
 def _fed(run, flow):
     """The piece awaited goes into the stream. It says the sample it begins at: where a piece before it never came (lost on
     its way, here over a tunnel or a slow network), that much of the sound is missing, and silence stands in its place -
-    two halves of a word put together are another word. Not after the sound had stopped, and not over a long while: there
-    nothing was said to the hub."""
+    two halves of a word put together are another word. Not after the sound had stopped. Of more than a piece or two
+    nobody knows the words: a thought being said then - before the hole, after it, or all of it inside - is not made out.
+    Told with silence in the hole it would pass for the whole of what was said."""
     raw, speaking, still, begun, at, bare = flow.late.pop(flow.awaited)
     kept = _traces.get(run)
     if kept and bare:   # the owner looks into a talk that went wrong: what was sent, and what the microphone gave
@@ -378,7 +412,7 @@ def _fed(run, flow):
         raw = bytes(hole * 2) + raw
     if hole:
         _noted(run, "hole", n=flow.awaited, ms=round(hole * 1000 / stream.RATE))
-    flow.feed(raw, speaking, still, begun)
+    flow.feed(raw, speaking, still, begun, hole > HOLE_SHORT * stream.RATE)
     flow.awaited += 1
 
 
@@ -395,9 +429,30 @@ def _ask(run, body):
     head = _talks.get(run)
     if head:
         heard.keep(run, no, text)   # before its answer: what leaves for a session is compared with it (spokenweb.send)
-    if not head or not head.ask(no, text, body.get("ctx")):   # the page has not asked for anything for a minute: it is taken for gone
+    # a file the model asked to read goes with the phrase it was asked about, said to it once more: the page names the file
+    # by the mark it was given for it. Any other phrase - one said meanwhile, one after a "stop" - goes without it
+    mine = run in _files and isinstance(body.get("file"), str) and body["file"] == _files[run]["mark"]
+    if not head or not head.ask(no, text, body.get("ctx"), **({"file": _files.pop(run)} if mine else {})):   # the page has not asked for anything for a minute: it is taken for gone
         return 409, {"error": "over", "why": "over"}
     return 200, {"ok": True}
+
+
+def _read(web, run, body):
+    """The model asked to read a file a feed names or the screen shows: found and read as "Files" would open it
+    (modules/web/diveread.py), kept for the next phrase. The page is told where it is and how much, never its text."""
+    if run not in _talks:
+        return 409, {"error": "over", "why": "over"}
+    cwd = body.get("cwd")   # the folder of the session on the screen, or a list: that one first, then those of the others
+    got = diveread.read(web, body.get("path"), cwd if isinstance(cwd, (str, list)) else "")
+    kept = _traces.get(run)
+    if kept:
+        kept.note({"k": "read", "to": str(body.get("path"))[:200], "text": f"{len(got['text'])} characters" if got["ok"] else f"not read: {got['why']}"})
+    if not got["ok"]:
+        return 200, got
+    mark = os.urandom(6).hex()
+    # the model is told whose file it is and where, not its name alone: of two "README.md" it would not know which it got
+    _files[run] = {"mark": mark, "name": got["place"], "text": got["text"], "cut": got["cut"]}
+    return 200, {"ok": True, "name": got["name"], "place": got["place"], "chars": len(got["text"]), "cut": got["cut"], "open": got["open"], "file": mark}
 
 
 def line(body):
@@ -444,6 +499,8 @@ def act(web, path, body):
         return _start(web, body)
     if path == "/api/dive/sound":
         return _sound(run, body)
+    if path == "/api/dive/read":
+        return _read(web, run, body)
     if path == "/api/dive/drop":
         head = _talks.get(run)
         if head:
