@@ -3647,6 +3647,7 @@
  "core.msg.run_queued": "L'exécutant {name} de {by} est en file d'attente, n° {n} : {wait}. Tâche : {task}. Pour le lancer maintenant — hub task go {name} (au-delà du seuil de budget — avec --for <mN|qN> de l'accord du propriétaire) ; pour annuler — hub task cancel {name} ; toute la file — hub task queue.",
  "core.msg.runs_dropped": "Demandes d'exécutants abandonnées ({names}) : {why}.",
  "core.msg.signed_in_again": "Le compte connecté a refusé ton dernier tour avant que quoi que ce soit ne soit fait ; un autre compte est connecté maintenant. Voici le message de ce tour, traite-le maintenant :\n\n{text}",
+ "core.msg.signed_in_go_on": "Le compte a refusé ton dernier tour en plein milieu ; la voie est de nouveau libre. Regarde où tu t'es arrêté et reprends le travail à partir de là, sans refaire ce qui est déjà fait.",
  "core.msg.spec_off": "Spécifications désactivées pour {name}.",
  "core.msg.spec_off_open": "Spécifications désactivées pour {name}. Spécifications ouvertes : {list} — elles attendent « Accepter » ou « Retirer ».",
  "core.msg.spec_on": "Spécifications activées : pour une grosse tâche, {name} lance d'abord l'exécutant avec une spécification (hub task run … --spec). Pour les désactiver : /spec off.",

@@ -45,7 +45,7 @@ export function signTrouble(band, items = []) {
       const j = job("login");
       if (j?.state === "running") return null;   // the way back in is open: its own words
       if (j?.state === "failed" && j.why === "code") return { kind: "expired", saved: saved(), text: t("web.trouble.expired"), acts: ways("new_code", "chatgpt") };
-      return (S.snap?.sessions || []).map((s) => sessionTrouble(s, items)).find((x) => x?.kind === "plan" || x?.kind === "auth") || null;
+      return (S.snap?.sessions || []).filter((s) => s.trouble?.engine === "claude").map((s) => sessionTrouble(s, items)).find((x) => x?.kind === "plan" || x?.kind === "auth") || null;
     }
     default: return null;
   }

@@ -123,6 +123,66 @@ class ANewHub(Refused):
         self.assertIn(TASK, go["text"])
         self.assertEqual([f["path"] for f in go["attachments"]], ["/d/list.txt"])
 
+    def test_refused_after_another_sign_in_the_words_are_not_wrapped_twice(self):
+        self.refused(PLAN)
+        self.ev(trouble.SIGNED_IN, None, **OWNER)
+        self.turn(PLAN, is_error=True, turns=0)
+        self.ev(trouble.SIGNED_IN, None, **OWNER)
+        go = self.again()[-1]
+        self.assertEqual((go["text"].count("do it now"), go["text"].count(TASK), len(go["attachments"])), (1, 1, 1))
+
+    def test_a_newer_task_the_network_cut_is_the_one_given_again(self):
+        self.refused(PLAN)
+        self.ev("message.received", None, to="disk", text="another matter", **OWNER)
+        self.turn("API Error: Can't reach the API server (ENOTFOUND)", is_error=True, turns=0)
+        (due, key, n), = [t for t in reducer.pending_timers(self.st) if t[1].startswith(reducer.NET_TIMER)]
+        self.ev("timer.fired", key, attempt=n)
+        self.turn(ROUTE, is_error=True, turns=0)
+        self.ev(trouble.SIGNED_IN, None, **OWNER)
+        self.assertEqual(self.again(), [])
+        self.assertTrue([m for m in self.st["messages"].values() if m["text"].endswith("do it now:\n\nanother matter")])
+
+    def test_a_turn_refused_in_the_middle_goes_on_and_repeats_nothing(self):
+        self.ev("message.received", None, to="disk", text=TASK, **OWNER)
+        self.ev("turn.started", "disk", marker=f"m{self.seq}")
+        self.ev("turn.tool", "disk", tool="Bash", id="t1", input={"command": "git push"})
+        self.ev("turn.result", "disk", text=REVOKED, is_error=True, turns=3)
+        self.ev("turn.stopped", "disk")
+        self.ev(trouble.SIGNED_IN, None, **OWNER)
+        self.assertEqual(self.again(), [])
+        self.assertTrue([m for m in self.st["messages"].values() if m["text"].startswith("The account refused your last turn in the middle")])
+
+    def test_a_refusal_of_the_sessions_own_is_tried_once_by_the_others_turns(self):
+        self.ev("session.requested", "maps", cwd="/m", session_id="s-m", **OWNER)
+        self.ev("session.started", "maps")
+        self.refused("Invalid API key")
+        for i in range(3):
+            self.ev("message.received", None, to="maps", text=f"hello {i}", **OWNER)
+            self.turn("hi", "maps", turns=1)
+            if self.st["sessions"]["disk"].get("dirty") or any(m["state"] in ("queued", "typing") for m in self.again()):
+                self.st["sessions"]["disk"]["dirty"] = False
+                self.turn("Invalid API key", is_error=True, turns=0)
+        self.assertEqual(len(self.again()), 1)
+        self.ev(trouble.SIGNED_IN, None, **OWNER)   # a sign-in of the person's tries it anew
+        self.assertEqual(len(self.again()), 2)
+
+    def test_a_pools_cut_is_the_pools_to_go_on_with(self):
+        self.refused(REVOKED)
+        self.st["sessions"]["disk"]["limit_cut"] = {"ts": 1, "account": "one"}
+        self.ev(trouble.SIGNED_IN, None, **OWNER)
+        self.assertEqual(self.again(), [])
+
+    def test_a_turn_on_the_engine_it_leaves_says_nothing_of_the_new_one(self):
+        self.refused(PLAN)
+        self.st["sessions"]["disk"]["trouble"]["engine"] = "codex"
+        self.ev("session.requested", "maps", cwd="/m", session_id="s-m", **OWNER)
+        self.ev("session.started", "maps")
+        self.st["sessions"]["maps"].update(engine="codex", engine_switch={"from": "claude", "to": "codex"})
+        self.ev("message.received", None, to="maps", text="hello", **OWNER)
+        self.ev("turn.started", "maps", marker=f"m{self.seq}")
+        self.ev("turn.result", "maps", text="hi", turns=1)
+        self.assertIn("trouble", self.row())
+
     def test_every_message_of_the_turn_is_given_again(self):
         self.ev("message.received", None, to="disk", text="first", **OWNER)
         one = f"m{self.seq}"
@@ -216,6 +276,8 @@ class ANewHub(Refused):
             return [(x["text"], x.get("error"), "raw" in x) for x in r.timelines["disk"]]
         self.assertEqual(feed(PLAN), [("Claude did not let this account in", True, False)])
         self.assertEqual(feed("something odd"), [("something odd", True, False)])
+        big = "API Error: 400 image exceeds the maximum size"   # its own words tell more than "Claude API error"
+        self.assertEqual(feed(big), [(big, True, False)])
         self.st.pop("first_run")
         self.assertEqual(feed(PLAN), [(PLAN, True, False)])
 

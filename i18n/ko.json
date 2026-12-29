@@ -3607,6 +3607,7 @@
  "core.msg.run_queued": "{by}의 실행자 {name} 대기 중, {n}번째: {wait}. 작업: {task}. 지금 띄우려면 hub task go {name}(예산 기준 초과 시 소유자 허락의 --for <mN|qN> 포함), 취소는 hub task cancel {name}, 전체 대기열은 hub task queue.",
  "core.msg.runs_dropped": "실행자 요청 취소됨({names}): {why}.",
  "core.msg.signed_in_again": "로그인되어 있던 계정이 지난 턴을 시작도 하기 전에 거부했어. 지금은 다른 계정으로 로그인되어 있어. 그 턴의 메시지를 지금 처리해:\n\n{text}",
+ "core.msg.signed_in_go_on": "지난 턴 도중에 계정이 요청을 거부했어. 이제 다시 진행할 수 있어. 멈춘 지점을 확인하고, 이미 한 일은 반복하지 말고 거기서부터 작업을 이어가.",
  "core.msg.spec_off": "{name}의 스펙이 꺼졌습니다.",
  "core.msg.spec_off_open": "{name}의 스펙이 꺼졌습니다. 열린 스펙: {list} — \"수락\" 또는 \"취소\"를 기다리고 있습니다.",
  "core.msg.spec_on": "스펙이 켜졌습니다: {name}은(는) 큰 작업의 실행자를 먼저 스펙과 함께 띄웁니다 (hub task run … --spec). 끄려면 — /spec off.",

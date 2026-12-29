@@ -3637,6 +3637,7 @@
  "core.msg.run_queued": "{by} tarafından istenen {name} yürütücüsü kuyrukta, sıra {n}: {wait}. Görev: {task}. Hemen başlatmak için — hub task go {name} (bütçe eşiğinin üstünde — sahibin sözünün --for <mN|qN> değeriyle); iptal için — hub task cancel {name}; tüm kuyruk — hub task queue.",
  "core.msg.runs_dropped": "Yürütücü istekleri düşürüldü ({names}): {why}.",
  "core.msg.signed_in_again": "Giriş yapılmış hesap son turunu, hiçbir kısmı yapılmadan reddetti; şimdi başka bir hesapla giriş yapıldı. O turun üzerinde çalıştığı mesaj bu, şimdi yap:\n\n{text}",
+ "core.msg.signed_in_go_on": "Hesap son turunu yarıda reddetti; yol yeniden açık. Nerede kaldığına bak ve yapılanları tekrarlamadan işe oradan devam et.",
  "core.msg.spec_off": "{name} için şartnameler kapalı.",
  "core.msg.spec_off_open": "{name} için şartnameler kapalı. Açık şartnameler: {list} — \"Kabul et\" ya da \"Kaldır\" bekliyorlar.",
  "core.msg.spec_on": "Şartnameler açık: {name}, büyük bir görevin yürütücüsünü önce şartnameyle başlatır (hub task run … --spec). Kapatmak için — /spec off.",

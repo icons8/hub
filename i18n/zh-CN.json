@@ -3607,6 +3607,7 @@
  "core.msg.run_queued": "来自 {by} 的执行者 {name} 正在排队，第 {n} 位：{wait}。任务：{task}。立即启动——hub task go {name}（超出预算阈值时——需加上所有者授权的 --for <mN|qN>）；取消——hub task cancel {name}；查看整个队列——hub task queue。",
  "core.msg.runs_dropped": "执行者请求已撤销（{names}）：{why}。",
  "core.msg.signed_in_again": "之前登录的账号在你上一轮次开始执行前就拒绝了它；现在已登录另一个账号。那一轮次处理的消息，现在来完成：\n\n{text}",
+ "core.msg.signed_in_go_on": "你上一轮次进行到一半时被账号拒绝了；现在已恢复正常。看看你停在了哪里，从那里继续工作，已完成的部分不要重复。",
  "core.msg.spec_off": "{name} 的规格已关闭。",
  "core.msg.spec_off_open": "{name} 的规格已关闭。未处理的规格：{list}——等待“接受”或“撤下”。",
  "core.msg.spec_on": "规格已开启：{name} 为大型任务创建执行者时会先写规格（hub task run … --spec）。关闭：/spec off。",

@@ -3637,6 +3637,7 @@
  "core.msg.run_queued": "Executor {name} von {by} steht in der Warteschlange, Nr. {n}: {wait}. Aufgabe: {task}. Jetzt starten — hub task go {name} (über der Budgetschwelle — mit --for <mN|qN> aus den Worten des Inhabers); abbrechen — hub task cancel {name}; die ganze Warteschlange — hub task queue.",
  "core.msg.runs_dropped": "Executor-Anfragen wurden verworfen ({names}): {why}.",
  "core.msg.signed_in_again": "Das angemeldete Konto hat deinen letzten Durchlauf abgelehnt, bevor etwas davon erledigt war; jetzt ist ein anderes angemeldet. Die Nachricht dieses Durchlaufs, erledige sie jetzt:\n\n{text}",
+ "core.msg.signed_in_go_on": "Das Konto hat deinen letzten Durchlauf mittendrin abgelehnt; jetzt geht es wieder. Sieh nach, wo du aufgehört hast, und mach dort weiter, ohne Erledigtes zu wiederholen.",
  "core.msg.spec_off": "Specs sind für {name} aus.",
  "core.msg.spec_off_open": "Specs sind für {name} aus. Offene Specs: {list} – sie warten auf „Annehmen“ oder „Verwerfen“.",
  "core.msg.spec_on": "Specs sind an: {name} startet den Executor einer großen Aufgabe zuerst mit einer Spec (hub task run … --spec). Ausschalten – /spec off.",

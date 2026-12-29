@@ -3607,6 +3607,7 @@
  "core.msg.run_queued": "{by} からの実行役 {name} はキュー待ち（{n} 番目）: {wait}。タスク: {task}。今すぐ起動: hub task go {name}（予算しきい値を超える場合は、オーナーの指示の --for <mN|qN> を付けて）。キャンセル: hub task cancel {name}。キュー全体: hub task queue。",
  "core.msg.runs_dropped": "実行役のリクエストは取り消されました（{names}）: {why}。",
  "core.msg.signed_in_again": "サインインしていたアカウントが、前回のターンを何も実行しないうちに拒否した。今は別のアカウントでサインインしている。そのターンで扱っていたメッセージを今実行して:\n\n{text}",
+ "core.msg.signed_in_go_on": "前回のターンは途中でアカウントに拒否されたが、もう再開できる。止まったところを確認して、済んだ作業は繰り返さずにそこから続けて。",
  "core.msg.spec_off": "{name} の仕様書をオフにしました。",
  "core.msg.spec_off_open": "{name} の仕様書をオフにしました。未処理の仕様書: {list} — 「承認」か「取り下げ」を待っています。",
  "core.msg.spec_on": "仕様書をオンにしました: {name} は大きなタスクの実行役をまず仕様書付きで起動します(hub task run … --spec)。オフにするには /spec off。",

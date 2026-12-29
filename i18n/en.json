@@ -1649,6 +1649,7 @@
  "core.msg.profile_fold": "Core: your CLAUDE.md is {kb} KB, over the {cap} KB cap (hub settings: agents.profile_max_kb; one agent: agents.profile_max_kb_for). Fold it below the cap in this turn: merge repeats, fold closed rollouts and chronicle down to the fact; do not touch prohibitions, gates and the owner's corrections. The core moves nothing out of it until its pinning is confirmed (`hub profile pin`). End the turn with one line: its size now.",
  "core.msg.removed_open_head": "Executor {name} was removed with its task not done: task {id} is {state}.",
  "core.msg.signed_in_again": "The account that was signed in refused your last turn before any of it was done; another one is signed in now. The message that turn was on, do it now:\n\n{text}",
+ "core.msg.signed_in_go_on": "The account refused your last turn in the middle of it; the way is open again. Look at where you stopped and continue the work from there, without repeating what is done.",
  "core.msg.spec_off": "Specs are off for {name}.",
  "core.msg.spec_off_open": "Specs are off for {name}. Open specs: {list} — they wait for \"Accept\" or \"Drop\".",
  "core.msg.spec_on": "Specs are on: {name} raises the executor of a large task with a spec first (hub task run … --spec). Turn them off — /spec off.",

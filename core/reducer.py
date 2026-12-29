@@ -2784,7 +2784,7 @@ def _model_set(st, ev, data, actions, name, kind, ts, sess, current):
         if level is not None:
             _effort_to(sess, str(level))
         _engine_follows(st, sess)
-        _engine_switched(st, ev, sess, was)
+        trouble.moved(st, ev, _engine_switched(st, ev, sess, was))
         _respawn(sess)
         _engine_back(st, sess, ev["ts"])   # asleep on an engine turned off, moved to one the hub has: comes up
         return
@@ -5901,7 +5901,7 @@ def _remember_choice(st, sess, cmd, arg, ev=None):
         _engine_follows(st, sess)
         if _engine(st, sess) != was:   # a model of the other engine moves it as the menu does: the row, the note and
             if ev is not None:         # a process there (the running one would stay on the engine it left)
-                _engine_switched(st, ev, sess, was)
+                trouble.moved(st, ev, _engine_switched(st, ev, sess, was))
             _respawn(sess)
     # all effort values are known: Claude Code would not accept a typo, so the earlier choice stays
 
