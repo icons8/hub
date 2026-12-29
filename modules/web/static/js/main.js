@@ -46,7 +46,7 @@ import { bindModuleViews } from "./modview.js";
 import { mcpBar, renderMcp } from "./mcpwait.js";
 import { kitView } from "./kit.js";
 import { minBar, renderMin } from "./minbar.js";
-import { askFirst, firstDrawn, renderSetup, saidIn, setupBar, takenBack, troubleCard, withFirst } from "./first.js";
+import { askFirst, firstDrawn, renderSetup, saidIn, setupBar, takenBack, troubleCard, withFirst } from "./first.js"; import { cardCame } from "./firstcard.js";
 import "./quotesel.js";   // the panel by a selection in the feed: reply, reaction, copy
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
@@ -708,8 +708,8 @@ const lastNew = (f) => [...f.querySelectorAll(".row.newdiv ~ [data-news]")].pop(
 const lineTop = (f, dv) => Math.max(0, dv.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop - f.clientHeight / 2);
 // an open question card (at the end of the feed) goes into the window instead of the "New" line: the end of the feed, or
 // the card's top at the top of the window when the card does not fit
-function askTop(f) {
-  const c = [...f.querySelectorAll(".feed-inner > .card:not(.frozen)")].find((n) => n.getClientRects().length);
+function askTop(f, card) {
+  const c = card || [...f.querySelectorAll(".feed-inner > .card:not(.frozen)")].find((n) => n.getClientRects().length);
   if (!c) return null;
   const at = c.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop - 16;   // 16 — --space-4
   return at >= f.scrollHeight - f.clientHeight ? { top: f.scrollHeight, end: true } : { top: at, end: false };
@@ -1513,13 +1513,13 @@ function renderMain0() {
     const mk = newMark[s.name], go = endHold(f, mk, !!same), fol = go ? go > 0 : stick, dv = mk?.reveal || mk?.hold ? f.querySelector(".row.newdiv") : null;   // the "Last read" line appeared in the feed
     // "Open a session at the end of the feed" (Appearance): the line is not gone to — the feed opens as without news (the place after a reload,
     // otherwise the end); an open question card goes first, but not before the place after a reload
-    const ask = dv && mk.reveal && !placed && !(back && room < 0) ? askTop(f) : null;
+    const came = cardCame(s, f, back || away[s.name] || jumpedUp), ask = came || dv && mk.reveal && !placed && !(back && room < 0) ? askTop(f, came) : null;
     const wait = !!back && room < 0, plain = !ask && !!dv && mk.reveal && (S.feedAtEnd || placed || wait);
     if (plain && !wait) mk.reveal = false;
     const top = placed ? room : ask ? ask.top : dv && !plain ? lineTop(f, dv) : S.anchor != null ? f.scrollHeight - S.anchor : resume != null ? f.scrollHeight - f.clientHeight - resume : back ? (back.live ? f.scrollTop : f.scrollHeight) : fol && !card ? f.scrollHeight : same ? null : prevTop;
     if (top != null) {
       setScroll(f, top);
-      if (ask) { mk.reveal = false; away[s.name] = !ask.end; }
+      if (ask) { if (mk) mk.reveal = false; away[s.name] = !ask.end; }
       else if (dv && !plain) { mk.reveal = false; mk.hold = true; away[s.name] = f.scrollHeight - f.scrollTop - f.clientHeight > NEAR; }
     } else if (card || pin) {
       const n = card ? (f.contains(card.node) ? card.node : null) : [...f.querySelectorAll(`[data-key]${OWN}`)].find((x) => x.dataset.key === pin.key);

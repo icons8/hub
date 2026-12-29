@@ -155,6 +155,19 @@ class ANewHub(Refused):
             notes = [m["text"] for m in self.st["messages"].values() if m["session"] == "hub" and m["text"].startswith("STOPPED") and f": {name} " in m["text"]]
             self.assertEqual(len(notes), told, (text, notes))
 
+    def test_the_hub_hears_of_it_once_the_core_goes_on_no_more(self):
+        self.ev("session.requested", "hub", kind="hub", cwd="/h", session_id="s-h", **OWNER)
+        self.ev("session.started", "hub")
+        self.ev("session.requested", "maps", cwd="/d", session_id="s-maps", task=TASK, deliver=True, in_feed=True, words=True, **OWNER)
+        mid = f"m{self.seq}"
+        self.ev("session.started", "maps")
+        told = lambda: [m["text"] for m in self.st["messages"].values() if m["session"] == "hub" and m["text"].startswith("STOPPED")]   # noqa: E731
+        for n in range(reducer.NET_TRIES + 2):
+            self.ev("turn.started", "maps", marker=mid if not n else None, prompt_head="x")
+            self.ev("turn.result", "maps", text="API Error: Can't reach the API server (ENOTFOUND)", is_error=True, turns=0)
+            self.ev("turn.stopped", "maps")
+            self.assertEqual(len(told()), int(n >= reducer.NET_TRIES), n)
+
     def test_a_turn_refused_in_the_middle_goes_on_and_repeats_nothing(self):
         self.ev("message.received", None, to="disk", text=TASK, **OWNER)
         self.ev("turn.started", "disk", marker=f"m{self.seq}")

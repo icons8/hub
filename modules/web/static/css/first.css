@@ -46,10 +46,11 @@
 .first-sign .su-code input { flex: 1 1 200px; min-width: 0; max-width: 100%; box-sizing: border-box; height: 44px; font: inherit; }
 .first-note { margin: 0; color: var(--muted-foreground); }
 
-.first-ghost { position: fixed; z-index: 3; overflow: hidden; pointer-events: none; font: var(--text-base)/1.5 var(--font); }
+.first-ghost { position: fixed; z-index: 3; overflow: hidden; pointer-events: none; }
 
 /* whoever waits, reads, works */
 .first-who { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: start; margin-block: 4px 12px; }
+.first-who + .first-who { margin-block-start: -12px; }   /* two of them: no margin of their own between */
 .first-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding-top: var(--space-150); min-width: 0; }
 .first-body > b { font-weight: 500; }
 .first-body > p { margin: 0; }
@@ -67,16 +68,27 @@
 .first-drop { position: absolute; inset-block-start: 10px; inset-inline-end: 16px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--text-xs); color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .first-drop::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: 44px; translate: -50% -50%; }
 
-@media (max-height: 700px) and (min-width: 761px) {   /* a low window of a laptop: the screen is seen whole */
+@media (max-height: 735px) and (min-width: 761px) {   /* a low window of a laptop: the screen is seen whole */
   .first-tasks { margin-top: 22px; gap: var(--space-250); }
   .first-start .first-sign { margin-top: 18px; gap: 8px; }
 }
-@media (max-height: 640px) and (min-width: 761px) {
+@media (max-height: 760px) and (min-width: 761px) {   /* Classic: larger words, so sooner */
+  :root:not(.th-clean) .first-tasks { margin-top: 20px; gap: 8px; }
+  :root:not(.th-clean) .first-task { min-height: 60px; }
+  :root:not(.th-clean) .first-task .first-faces { --first-face: 60px; }
+  :root:not(.th-clean) .first-start .first-sign { margin-top: 18px; gap: 8px; }
+  :root:not(.th-clean)[data-first="start"] main .feed-inner { padding-block: var(--space-4) var(--space-2); }
+}
+@media (max-height: 690px) and (min-width: 761px) {
+  :root[data-first="start"] main .feed-inner { padding-block: var(--space-4) var(--space-2); }
   .first-start h1 { font-size: calc(32px * var(--c-rel, 1)); }
   .first-sub { margin-top: 8px; }
   .first-tasks { margin-top: 18px; gap: 8px; }
   .first-task { min-height: 60px; }
   .first-task .first-faces { --first-face: 60px; }
+  :root:not(.th-clean) .first-tasks { margin-top: 16px; }
+  :root:not(.th-clean) .first-task { min-height: 54px; }
+  :root:not(.th-clean) .first-task .first-faces { --first-face: 54px; }
 }
 @media (max-width: 760px) {
   .first-faces { --first-face: 56px; }

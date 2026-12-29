@@ -14,6 +14,7 @@ import { boxes } from "./boxes.js";
 import { secretField } from "./secretcard.js";
 import { cardAnswer } from "./bussecret.js";
 import { byNumber, dealOption } from "./resumecard.js";
+import { sentLine } from "./firstwords.js";
 import { IMAGE, VIDEO, sentFileLink } from "./sentfile.js";
 
 function reasonInput() {
@@ -67,7 +68,7 @@ function deliver(f, key, path, body, said, reopen, retry = true, cid0 = null) {
   const line = el("p", "sent-line");
   line.setAttribute("role", "status");
   f.append(line);
-  const note = (k) => { line.textContent = t(k, { answer: said }); };
+  const note = (k) => { line.textContent = sentLine(k, said); };
   note("web.cards.sending");
   const cid = cid0 || newClientId();
   // dock.js reads these: whether the core recorded exactly this answer (the session's answered[] in the snapshot)

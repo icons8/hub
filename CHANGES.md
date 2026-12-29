@@ -154,7 +154,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   days, the first line is "Continue where you left off": only after your press the hub reads the recent conversations of
   the service you are signed in to and asks which unfinished matter to continue. Short excerpts, with passwords and keys
   masked, go to that service alone and are kept nowhere; only the lines of the card stay. A chosen matter gets a session in its own folder.
-  Until a second row comes, the list and the header show no buttons that arrange rows; a question of an executor comes
+  Until a second row of yours comes, the list and the header show no buttons that arrange rows; a question of an executor comes
   into the hub's chat, an executor that handed in stays in its place, and a network that is out, an install that failed, an
   account that was not let in or a spent limit is said in plain words with what to do. After another sign-in the task the
   account refused goes again by itself, with its files. A task given before the sign-in is no longer lost when you choose

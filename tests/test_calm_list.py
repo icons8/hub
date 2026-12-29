@@ -72,6 +72,17 @@ class List(unittest.TestCase):
         self.st["sessions"]["disk"]["state"] = "removed"   # and it does not come back with one row fewer
         self.assertNotIn("calm_list", self.snap())
 
+    def test_the_matters_the_person_continues_are_one_choice_of_theirs(self):
+        self.st["resume"] = {"run": 1, "state": "answered", "deals": [{"state": "wait", "name": n} for n in ("maps", "shop-site")]}
+        for n, name in enumerate(("maps", "shop-site")):
+            self.ev("session.requested", name, cwd="/m", session_id=f"s-{name}", resume_deal={"run": 1, "n": n}, **OWNER)
+            self.ev("session.started", name)
+        self.assertTrue(self.snap().get("calm_list"))
+        self.mine("disk")
+        self.assertTrue(self.snap().get("calm_list"), "their first own row")
+        self.mine("downloads")
+        self.assertNotIn("calm_list", self.snap())
+
     def test_a_session_taken_back_before_it_started_is_no_row(self):
         self.ev("session.requested", "disk", cwd="/m", session_id="s-d", **OWNER)
         self.st["sessions"]["disk"]["state"] = "removed"

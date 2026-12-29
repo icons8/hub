@@ -110,7 +110,7 @@ export const saidIn = (items) => (firstOn() ? items.some((it) => !calm(it) && it
 let screen = null, screenSig = "";
 export function askFirst(s) {
   if (!firstOn() || s.kind !== "hub") return null;
-  if (firstPlug.resumeRows().length) return Object.assign(el("div"), { hidden: true });   // they stand in the feed: neither the screen nor "no messages yet"
+  if (firstPlug.resumeRows(true).length) return Object.assign(el("div"), { hidden: true });   // they stand in the feed: neither the screen nor "no messages yet"
   const resume = firstPlug.resumeTask(), names = resume ? ["resume", "disk", "document"] : ["disk", "downloads", "document"];
   const sig = JSON.stringify([document.documentElement.className, far(), machine(), resume?.outerHTML || "", going]);
   if (sig !== screenSig || !screen) {
@@ -149,7 +149,8 @@ function helperRow(s, hub, waits) {
   const came = s.state === "busy" || s.state === "dialog";
   if (waitsSign(s)) return { ...o, state: "wait", waits };
   // beside one the service refused: the core says it waits, before the page has asked again how the sign-in stands
-  if (s.signin && S.snap.sessions.some((x) => refused(x) && x.engine === s.engine)) return { ...o, state: "wait", note: t("web.first.wait_too") };
+  const beside = s.signin && S.snap.sessions.find((x) => refused(x) && x.engine === s.engine), why = beside && firstPlug.sessionTrouble(beside);
+  if (beside) return { ...o, state: "wait", note: why?.kind === "net" ? why.text : t("web.first.wait_too") };
   const recap = came && s.recap && s.recap.ts >= s.since ? s.recap.text : "";
   return { ...o, state: "work", line: recap || (kind ? words[kind]()[2] : firstPlug.workLine(s) || t(came ? "web.main.working" : "web.main.starting")), since: came ? s.since : 0 };
 }
@@ -163,7 +164,7 @@ export function withFirst(s, nodes, items) {
   if (!newHub() || s.kind !== "hub") return nodes;
   if (!saidIn(items)) {   // under the screen only what the person has to know: the hub's process that does not come up
     const keys = new Set(items.filter((it) => !calm(it)).map(keyOf));
-    return [...nodes.filter((n) => !firstOn() || keys.has(n.dataset?.key)), ...firstPlug.resumeRows()];
+    return [...nodes.filter((n) => !firstOn() || keys.has(n.dataset?.key)), ...firstPlug.resumeRows(true)];
   }   // the snapshot is a moment ahead of the feed: the screen still stands
   const sessions = S.snap.sessions || [], out = [...nodes], used = new Set();
   const at = (test) => { const keys = new Set(items.filter(test).map(keyOf)); return out.findLastIndex((n) => keys.has(n.dataset?.key)); };
@@ -221,11 +222,21 @@ export const takenBack = (it) => newHub() && it.kind === "in" && !it.sender && m
 // words that wait for the sign-in are in the feed, not in the strip over the field
 export const inFeedNow = (it) => heldWords(it);
 
+// the core says something else of the sign-in (it is there, it is lost): the page's own look at it is old, it asks at once
+let sign = "";
+function askAgain() {
+  if (!firstOn()) return;
+  const now = `${!!S.snap.first_run.signed}${S.snap.sessions.filter((s) => s.signin).length}`;
+  if (sign && now !== sign) setupActs.load();
+  sign = now;
+}
+
 // after a redraw: the marks on the person's waiting words, the root's state for the styles, the motion
 export function firstDrawn(s) {
   const root = document.documentElement, f = document.querySelector("main .feed-inner");
   const on = s?.kind === "hub" && !!f?.querySelector(".first-start");
   if (on) root.dataset.first = "start"; else delete root.dataset.first;
+  askAgain();
   setupActs.band(true);   // the band says what the sign-in here does not, and all of it on another screen
   if (!f || !newHub() || s?.kind !== "hub") return;
   for (const it of drawn) {

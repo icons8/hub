@@ -158,6 +158,20 @@ class ANewHub(Hub):
             self.assertIn("Waits for the sign-in", got[-2]["eval"][1])
             self.assertNotIn("broke off", got[-1]["eval"], "the core's note to the hub")
 
+    def test_beside_one_the_network_holds_nobody_waits_for_a_sign_in(self):
+        self.web._setup.auth = lambda: {"loggedIn": True, "authMethod": "claude.ai", "subscriptionType": "max"}
+        for name in ("disk", "downloads"):
+            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w", task=f"look at {name}", deliver=True, in_feed=True, words=True, **OWNER)
+            if name == "disk":
+                said = f"m{self.j.seq}"
+                self.ev("session.started", "disk", session_id="s-disk")
+                self.ev("turn.started", "disk", marker=said, prompt_head="x")
+                self.ev("turn.result", "disk", text="API Error: 403 Request not allowed", is_error=True, turns=0)
+                self.ev("turn.stopped", "disk")
+        row = "document.querySelector('.first-who[data-key=\"first-who:downloads\"]')"
+        got = self.page(*self.at("hub"), {"until": f"!!{row}", "ms": 5000}, {"eval": f"{row}.innerText"})
+        self.assertIn("does not answer from this network", got[-1]["eval"])
+
     def test_an_executors_question_stands_in_the_hubs_chat(self):
         self.crew()
         self.ev("message.received", None, to="hub", text="sort out Downloads", **OWNER)
