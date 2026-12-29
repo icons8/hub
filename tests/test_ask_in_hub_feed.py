@@ -109,6 +109,12 @@ class InTheHubsChat(Stand):
         self.asks("disk", "r2")
         self.assertEqual(self.in_hub(), [("r1", "downloads"), ("r2", "disk")])
 
+    def test_its_request_for_a_secret_is_there_too(self):
+        self.said()
+        self.raised()
+        self.ev("secret.asked", "downloads", item="maps-key", why="the tiles", channel="session", owner=False, sender="downloads")
+        self.assertEqual([who for _, who in self.in_hub()], ["downloads"])
+
     def test_a_helper_of_the_first_screen_asks_there_too(self):
         # raised by the page itself, no executor: its record names the hub whose chat it lives in
         self.ev("session.requested", "disk", cwd="/d", session_id="s-d", **OWNER)

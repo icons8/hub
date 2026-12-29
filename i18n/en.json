@@ -8648,6 +8648,7 @@
  "web.tools.why_named": "You wrote “{quote}”",
  "web.tools.why_named_bare": "You named {name}",
  "web.tools.yesterday": "yesterday",
+ "web.trouble.auth": "The {service} sign-in does not work any more. Sign in again.",
  "web.trouble.expired": "The sign-in code ran out or did not pass. Get a new one.",
  "web.trouble.failed": "Claude did not install.",
  "web.trouble.failed_disk": "Claude did not install: not enough disk space, {size} GB is needed.",

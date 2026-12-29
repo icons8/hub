@@ -4,7 +4,7 @@ session again. Before: the person read "API Error: 403 ..." and had to write the
 import tests  # noqa: F401 — hide the machine's settings
 import unittest
 
-from core import reducer, trouble, views
+from core import executors, reducer, trouble, views
 
 OWNER = {"channel": "web", "owner": True}
 CORE = {"channel": "core", "owner": False}
@@ -61,6 +61,8 @@ class ANewHub(Refused):
         self.assertEqual(self.row()["trouble"], {"kind": "plan", "engine": "claude", "maybe": True})
         self.refused(REVOKED)
         self.assertEqual(self.row()["trouble"], {"kind": "auth", "engine": "claude"})
+        self.st["sessions"]["disk"]["limit_cut"] = {"ts": 1, "account": "one"}   # with a pool the refused sign-in is a cut too
+        self.assertEqual(self.row()["trouble"]["kind"], "auth")
 
     def test_other_errors_are_not_the_accounts(self):
         for text in ("API Error: 500 Internal server error", "API Error: Repeated 529 Overloaded errors",
@@ -104,6 +106,90 @@ class ANewHub(Refused):
         self.ev(trouble.SIGNED_IN, None, **OWNER)
         self.assertEqual(self.again(), [])
 
+    def turn(self, text, name="disk", **extra):
+        """The core's own message or the last one typed gets its turn."""
+        mid = [m["id"] for m in self.st["messages"].values() if m["session"] == name and m["state"] in ("queued", "typing")][-1]
+        self.ev("turn.started", name, marker=mid)
+        self.ev("turn.result", name, text=text, **extra)
+        self.ev("turn.stopped", name)
+
+    def test_refused_again_on_the_cores_own_go_on_keeps_the_persons_words(self):
+        self.refused(ROUTE)
+        (due, key, n), = [t for t in reducer.pending_timers(self.st) if t[1].startswith(reducer.NET_TIMER)]
+        self.ev("timer.fired", key, attempt=n)
+        self.turn(ROUTE, is_error=True, turns=0)
+        self.ev(trouble.SIGNED_IN, None, **OWNER)
+        (go,) = [m for m in self.st["messages"].values() if m["state"] in ("queued", "typing") and m["session"] == "disk"]
+        self.assertIn(TASK, go["text"])
+        self.assertEqual([f["path"] for f in go["attachments"]], ["/d/list.txt"])
+
+    def test_every_message_of_the_turn_is_given_again(self):
+        self.ev("message.received", None, to="disk", text="first", **OWNER)
+        one = f"m{self.seq}"
+        self.ev("message.received", None, to="disk", text="second", **OWNER)
+        self.ev("turn.started", "disk", marker=one, also=[f"m{self.seq}"])
+        self.ev("turn.result", "disk", text=PLAN, is_error=True, turns=0)
+        self.ev("turn.stopped", "disk")
+        self.ev(trouble.SIGNED_IN, None, **OWNER)
+        (go,) = [m for m in self.st["messages"].values() if m["state"] in ("queued", "typing")]
+        self.assertTrue(go["text"].endswith("first\n\nsecond"), go["text"])
+
+    def test_a_command_answered_on_this_machine_opens_nothing(self):
+        self.refused(PLAN)
+        self.ev("turn.result", "disk", text="$0.10", turns=0)
+        self.assertEqual(self.row()["trouble"]["kind"], "plan")
+
+    def test_a_turn_of_another_session_that_went_through_opens_the_way(self):
+        # the plan was paid for, or signed in from a terminal: no sign-in step tells of it
+        self.ev("session.requested", "maps", cwd="/m", session_id="s-m", **OWNER)
+        self.ev("session.started", "maps")
+        self.refused(PLAN)
+        self.ev("message.received", None, to="maps", text="hello", **OWNER)
+        self.turn("hi", "maps", turns=1)
+        self.assertNotIn("trouble", self.row())
+        self.assertEqual(len(self.again()), 1)
+
+    def test_a_turn_begun_before_the_refusal_says_nothing_of_it(self):
+        self.ev("session.requested", "maps", cwd="/m", session_id="s-m", **OWNER)
+        self.ev("session.started", "maps")
+        self.ev("message.received", None, to="maps", text="hello", **OWNER)
+        self.ev("turn.started", "maps", marker=f"m{self.seq}")
+        self.refused(PLAN)
+        self.ev("turn.result", "maps", text="hi", turns=1)
+        self.assertEqual(self.row()["trouble"]["kind"], "plan")
+
+    def test_a_session_asleep_is_not_woken_and_asks_for_no_sign_in_any_more(self):
+        self.refused(PLAN)
+        self.st["sessions"]["disk"]["state"] = "asleep"
+        self.ev(trouble.SIGNED_IN, None, **OWNER)
+        self.assertEqual((self.again(), "trouble" in self.row()), ([], False))
+
+    def test_an_executor_that_was_refused_does_not_fall_asleep(self):
+        self.refused(PLAN)
+        self.assertTrue(executors._asks(self.st, self.st["sessions"]["disk"], 1e9))
+
+    def test_a_model_suspended_for_a_while_is_no_lost_sign_in(self):
+        self.refused("Failed to authenticate. API Error: 403 permission_error: the model is suspended for this organization until 2026-12-29T18:00:00Z")
+        self.assertNotIn("trouble", self.row())
+
+    def test_chatgpt_as_the_main_engine_beside_claude_takes_the_hub_and_its_message(self):
+        self.ev("session.requested", "hub", cwd="/h", session_id="s-hub", kind="hub", **OWNER)
+        self.ev("session.started", "hub")
+        self.ev("engines.set", None, main="claude", allowed=["claude", "codex"], **CORE)
+        self.ev("message.received", None, to="hub", text=TASK, **OWNER)
+        self.turn(PLAN, "hub", is_error=True, turns=0)
+        self.ev("engines.set", None, main="codex", allowed=["claude", "codex"], **CORE)
+        self.assertNotIn("trouble", self.st["sessions"]["hub"])
+        self.assertEqual([m["session"] for m in self.again()], ["hub"])
+
+    def test_chatgpt_signed_in_again(self):
+        self.ev("engines.set", None, main="codex", allowed=["codex"], **CORE)
+        self.st["sessions"]["disk"]["engine"] = "codex"
+        self.refused("401 Unauthorized", engine="codex", auth_lost=True)
+        self.assertEqual(self.row()["trouble"], {"kind": "auth", "engine": "codex"})
+        self.ev("codex.login", None, email="a@example.invalid", plan="plus", channel="cli", owner=True)
+        self.assertEqual(len(self.again()), 1)
+
     def test_chatgpt_instead_takes_the_session_and_its_message(self):
         self.refused(PLAN)
         self.ev("engines.set", None, main="codex", allowed=["codex"], **CORE)
@@ -119,23 +205,31 @@ class ANewHub(Refused):
         self.refused("API Error: Can't reach the API server (ENOTFOUND)")
         self.assertEqual(self.row()["trouble"], {"kind": "net", "engine": "claude"})
 
-    def test_the_feed_names_it(self):
-        r = views.Reader()
-        r.state = self.st
-        row = lambda text: views._items(self.st, {"seq": 9, "ts": 9, "type": "turn.result", "entity": "disk", "data": {"text": text, "is_error": True}})[0][1]["text"]   # noqa: E731
-        self.assertEqual(row(PLAN), "Claude did not let this account in")
-        self.assertEqual(row("something odd"), "something odd")
+    def test_the_feed_names_it_once(self):
+        # the host writes the failure as a reply too: one row, and not the raw line
+        def feed(text):
+            r = views.Reader()
+            r.state = self.st
+            r._place({"type": "session.said", "data": {}}, [("disk", {"seq": 8, "ts": 9, "kind": "out", "text": text})])
+            event = {"seq": 9, "ts": 9, "type": "turn.result", "entity": "disk", "data": {"text": text, "is_error": True}}
+            r._place(event, views._items(self.st, event))
+            return [(x["text"], x.get("error"), "raw" in x) for x in r.timelines["disk"]]
+        self.assertEqual(feed(PLAN), [("Claude did not let this account in", True, False)])
+        self.assertEqual(feed("something odd"), [("something odd", True, False)])
         self.st.pop("first_run")
-        self.assertEqual(row(PLAN), PLAN)
+        self.assertEqual(feed(PLAN), [(PLAN, True, False)])
 
     def test_the_page_asks_to_sign_in_again_only_when_the_account_is_at_fault(self):
         rows = lambda **x: [{"trouble": {"engine": "claude", **x}}, {}]   # noqa: E731
-        paid, free = (lambda: {"subscriptionType": "max"}), (lambda: {"loggedIn": True})
-        self.assertTrue(trouble.refused(rows(kind="plan"), paid))
-        self.assertTrue(trouble.refused(rows(kind="auth"), paid))
-        self.assertTrue(trouble.refused(rows(kind="plan", maybe=True), free))
-        self.assertFalse(trouble.refused(rows(kind="plan", maybe=True), paid))
-        self.assertFalse(trouble.refused(rows(kind="limit"), free))
+        paid, free = (lambda: {"authMethod": "claude.ai", "subscriptionType": "max"}), (lambda: {"authMethod": "claude.ai"})
+        key = lambda: {"authMethod": "api_key"}   # noqa: E731 - no plan to name: a 403 is the network's
+        self.assertFalse(trouble.refused(rows(kind="plan", maybe=True), "claude", key))
+        self.assertFalse(trouble.refused(rows(kind="plan"), "codex", free))
+        self.assertTrue(trouble.refused(rows(kind="plan"), "claude", paid))
+        self.assertTrue(trouble.refused(rows(kind="auth"), "claude", paid))
+        self.assertTrue(trouble.refused(rows(kind="plan", maybe=True), "claude", free))
+        self.assertFalse(trouble.refused(rows(kind="plan", maybe=True), "claude", paid))
+        self.assertFalse(trouble.refused(rows(kind="limit"), "claude", free))
 
     def test_an_answer_clears_it(self):
         self.refused(PLAN)

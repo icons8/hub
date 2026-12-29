@@ -657,7 +657,7 @@ class Web:
     def working(self):
         """Whether a session of this hub answered within WORKING (the snapshot's out_head_ts); None — the sign-in is refused now."""
         since, rows = time.time() - self.WORKING, self.tail.snapshot.get("sessions") or []
-        return None if trouble.refused(rows, lambda: self.setup().auth()) else any((s.get("out_head_ts") or 0) > since for s in rows)
+        return None if trouble.refused(rows, self.hub_engines(self.config())[0], lambda: self.setup().auth()) else any((s.get("out_head_ts") or 0) > since for s in rows)
 
     def setup_act(self, what, body):
         """POST /api/setup/run {step} | /api/setup/input {step, text} | /api/setup/cancel {step}."""

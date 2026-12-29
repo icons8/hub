@@ -8892,6 +8892,7 @@
  "web.tools.why_named": "Вы написали «{quote}»",
  "web.tools.why_named_bare": "Вы назвали {name}",
  "web.tools.yesterday": "вчера",
+ "web.trouble.auth": "Вход в {service} больше не действует. Войдите ещё раз.",
  "web.trouble.expired": "Код для входа истёк или не подошёл. Получите новый.",
  "web.trouble.failed": "Claude не установился.",
  "web.trouble.failed_disk": "Claude не установился: не хватает места на диске, нужно {size} ГБ.",

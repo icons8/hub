@@ -21,7 +21,7 @@ Values the card shows (sites, the switch, the secret's fields) are names the ses
 `hub secret list` does; the page's process decides again under the vault's lock when the owner saves."""
 import re
 
-from core import i18n, owner, questions
+from core import askshow, i18n, owner, questions
 from core.coretext import T
 from core.tools import Rejected
 
@@ -119,7 +119,7 @@ def asked(st, ev, data, ctx):
     did, _ = delegations.open_task(st, name)
     sess.setdefault("asks", []).append({
         "id": f"q{ev['seq']}", "request_id": f"secret:{name}:{ev['seq']}", "tool": "AskUserQuestion",
-        "input": card["input"], "interactive": True, "since": ev["ts"], **({"delegation": did} if did else {}),
+        "input": card["input"], "interactive": True, "since": ev["ts"], **({"delegation": did} if did else {}), **askshow.field(st, sess, did),
         "hubbus": {"kind": KIND, "labels": card["labels"], "session": name, "of": name, "item": req["item"]}})
     questions.asked(st, ev, sess, sess["asks"][-1])
 
