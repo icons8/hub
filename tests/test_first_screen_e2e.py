@@ -137,8 +137,8 @@ class First(PageInChrome):
         self.core("session.requested")
         self.page(self.until("!!document.querySelector('.first-drop')"), {"sleep": 600}, {"mclick": ".first-drop"})
         self.core("in_feed.dropped")
-        got = self.page(self.until("!!document.querySelector('.first-start')"), {"eval": "document.querySelector('#msg').value"})
-        self.assertTrue(got[0]["until"])
+        got = self.page(self.until("!!document.querySelector('.first-start') && !!document.querySelector('#msg').value"), {"eval": "document.querySelector('#msg').value"})
+        self.assertTrue(got[0]["until"], "the screen, and the words in the field a moment later")
         self.assertEqual(got[1]["eval"], "Suggest how to sort out Downloads. Don't change anything")
 
     def test_own_words_wait_in_the_feed_with_the_hub_itself(self):
@@ -150,8 +150,8 @@ class First(PageInChrome):
         self.assertIn("Which files are the largest?", got[1]["eval"])
         self.assertNotIn("largest", got[2]["eval"], "it stands in the feed, not in the queue over the field")
         self.core("message.cancel")
-        got = self.page(self.until("!!document.querySelector('.first-start')"), {"eval": "document.querySelector('#msg').value"})
-        self.assertTrue(got[0]["until"])
+        got = self.page(self.until("!!document.querySelector('.first-start') && !!document.querySelector('#msg').value"), {"eval": "document.querySelector('#msg').value"})
+        self.assertTrue(got[0]["until"], "the screen, and the words in the field a moment later")
         self.assertEqual(got[1]["eval"], "Which files are the largest?")
 
     def test_a_document_and_its_words_wait_in_the_field_and_go_to_a_helper(self):

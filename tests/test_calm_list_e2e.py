@@ -106,10 +106,14 @@ class ANewHub(Hub):
     def test_an_executor_that_handed_in_stays_in_its_group(self):
         self.crew()
         self.executors(7)
-        got = self.page(*self.at("hub"), {"eval": "[...document.querySelectorAll('#list > section .srow')].filter((n) => n.checkVisibility()).map((r) => r.querySelector('.nm').textContent.replace(/[^a-z0-9-]/g, '')).filter((n) => n.startsWith('job'))"},
-                        {"eval": "document.querySelector('#list > details.resting .gcount')?.textContent"})
-        self.assertEqual((sorted(got[-2]["eval"]), got[-1]["eval"]), (["job-2", "job-3", "job-4", "job-5", "job-6"], "2"))
-
+        shown = ("[[...document.querySelectorAll('#list > section .srow')].filter((n) => n.checkVisibility()).map((r) => r.querySelector('.nm').textContent.replace(/[^a-z0-9-]/g, ''))"
+                 ".filter((n) => n.startsWith('job')).sort().join(' '), document.querySelector('#list > details.resting .gcount')?.textContent].join(': ')")
+        want = "job-2 job-3 job-4 job-5 job-6: 2"
+        # the page may open while the server still reads the journal: the list is looked at once all of it is there
+        got = self.page(*self.at("hub"), {"until": f"{shown} === {json.dumps(want)}", "ms": 8000}, {"eval": shown},
+                        {"eval": "fetch('/api/snapshot', { headers: { 'X-Hub': '1' } }).then((r) => r.json()).then((s) => { window.rows = s.sessions.map((x) => [x.name, x.status, x.retired, x.since]); }), 1"},
+                        {"until": "window.rows"})
+        self.assertEqual(got[-3]["eval"], want, got[-1])
 
     def answered(self):
         """The first run is over: the hub answered the owner."""
