@@ -110,7 +110,7 @@ export const saidIn = (items) => (firstOn() ? items.some((it) => !calm(it) && it
 let screen = null, screenSig = "";
 export function askFirst(s) {
   if (!firstOn() || s.kind !== "hub") return null;
-  if (firstPlug.resumeRows().length) return Object.assign(el("div"), { hidden: true });   // they stand in the feed: neither the screen nor "no messages yet"
+  if (firstPlug.resumeRows(true).length) return Object.assign(el("div"), { hidden: true });   // they stand in the feed: neither the screen nor "no messages yet"
   const resume = firstPlug.resumeTask(), names = resume ? ["resume", "disk", "document"] : ["disk", "downloads", "document"];
   const sig = JSON.stringify([document.documentElement.className, far(), machine(), resume?.outerHTML || "", going]);
   if (sig !== screenSig || !screen) {
@@ -164,7 +164,7 @@ export function withFirst(s, nodes, items) {
   if (!newHub() || s.kind !== "hub") return nodes;
   if (!saidIn(items)) {   // under the screen only what the person has to know: the hub's process that does not come up
     const keys = new Set(items.filter((it) => !calm(it)).map(keyOf));
-    return [...nodes.filter((n) => !firstOn() || keys.has(n.dataset?.key)), ...firstPlug.resumeRows()];
+    return [...nodes.filter((n) => !firstOn() || keys.has(n.dataset?.key)), ...firstPlug.resumeRows(true)];
   }   // the snapshot is a moment ahead of the feed: the screen still stands
   const sessions = S.snap.sessions || [], out = [...nodes], used = new Set();
   const at = (test) => { const keys = new Set(items.filter(test).map(keyOf)); return out.findLastIndex((n) => keys.has(n.dataset?.key)); };

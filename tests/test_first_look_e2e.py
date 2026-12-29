@@ -103,16 +103,29 @@ class Card(R.Continue):
     def test_the_card_is_seen_whole_on_a_phone(self):
         self.open(self.until("document.querySelectorAll('.first-task').length === 3"), {"mclick": ".first-task"}, size=PHONE["size"])
         run, _ = self.asked("resume.requested")
-        got = self.page(PHONE, self.until("!!document.querySelector('.first-who[data-st=read]')"), {"sleep": 400})
-        self.ev("resume.read", None, run=run, how="found", deals=self.LONG, channel="core")
-        later = threading.Timer(1.5, lambda: self.ev("session.recap", "hub", text="x", by="watch"))   # one more snapshot
-        later.start()
-        got = self.page(PHONE, self.until("!!document.querySelector('.ask-card')"), {"sleep": 700}, {"eval": PLACE}, {"sleep": 1800}, {"eval": PLACE}, *self.shot("phone-card"))
-        later.join()
+        # both come while the window is a phone's: between two calls of the page it is wide again
+        soon = [threading.Timer(1, lambda: self.ev("resume.read", None, run=run, how="found", deals=self.LONG, channel="core")),
+                threading.Timer(3, lambda: self.ev("session.recap", "hub", text="x", by="watch"))]   # one more snapshot
+        for x in soon:
+            x.start()
+        got = self.page(PHONE, self.until("!!document.querySelector('.ask-card')"), {"sleep": 700}, {"eval": PLACE}, {"sleep": 2000}, {"eval": PLACE}, *self.shot("phone-card"))
+        for x in soon:
+            x.join()
         at = got[3]["eval"]
         self.assertGreater(at["max"], 0, "the case itself: the card does not fit under the person's words")
         self.assertTrue(0 <= at["top"] <= 24 and at["over"] <= 0, at)
         self.assertEqual(got[5]["eval"], at, "it stays there")
+
+    def test_the_first_screen_does_not_come_back_before_the_cards_row(self):
+        """The snapshot has the card a moment before the feed has the person's words (one time in ten): the first screen
+        stood over the card then, and the feed went back to its top."""
+        self.read(deals=self.LONG)
+        got = self.open(self.until("!!document.querySelector('.ask-card')"), {"sleep": 700},
+                        {"eval": "import(performance.getEntriesByType('resource').map((r) => r.name).find((n) => n.endsWith('/js/state.js'))).then(({ S, render }) => {"
+                                 " S.snap = { ...S.snap, timelines: { ...S.snap.timelines, hub: [] } }; render();"
+                                 " window.__bare = [document.querySelectorAll('.first-start').length, document.querySelectorAll('.row.mine').length, document.querySelectorAll('.ask-card').length]; }), 1"},
+                        self.until("!!window.__bare"), {"eval": "window.__bare"})
+        self.assertEqual(got[-1]["eval"], [0, 1, 1], "[the first screen, the person's words, the card]")
 
     def test_another_open_card_above_does_not_take_its_place(self):
         self.ev("session.requested", "maps", session_id="s-maps", cwd="/w", executor=True, raised_by="hub", channel="core", owner=False)
@@ -120,17 +133,20 @@ class Card(R.Continue):
         self.ev("permission.requested", "hub", request_id="r1", tool="AskUserQuestion", interactive=True, input={"questions": [
             {"question": "Which map goes first?", "options": [{"label": w} for w in ("The city", "The region", "The country")]}]})
         self.open(self.until("!!document.querySelector('.ask-card')"), {"sleep": 500}, size=PHONE["size"])
-        self.read(deals=self.LONG)
+        soon = threading.Timer(1, lambda: self.read(deals=self.LONG))
+        soon.start()
         got = self.page(PHONE, self.until("!!document.querySelector('.ask-card.by-number')"), {"sleep": 900}, {"eval": PLACE.replace(".ask-card", ".ask-card.by-number")}, *self.shot("phone-two-cards"))
+        soon.join()
         self.assertTrue(0 <= got[3]["eval"]["top"] <= 24 or got[3]["eval"]["at"] == got[3]["eval"]["max"], got[3]["eval"])
 
     def test_a_card_does_not_move_the_feed_under_a_person_who_scrolled(self):
         self.ev("message.received", None, to="hub", text="one\n\n" * 60, channel="web", owner=True)
         self.open(self.until("!!document.querySelector('main .row')"), {"sleep": 500}, {"wheel": -700}, {"sleep": 400}, size=PHONE["size"])
-        was = self.page(PHONE, {"eval": "document.querySelector('main .feed').scrollTop"})[1]["eval"]
-        self.read(deals=self.LONG)
-        got = self.page(PHONE, self.until("!!document.querySelector('.ask-card')"), {"sleep": 700}, {"eval": "document.querySelector('main .feed').scrollTop"})
-        self.assertEqual(got[3]["eval"], was)
+        soon = threading.Timer(1, lambda: self.read(deals=self.LONG))
+        soon.start()
+        got = self.page(PHONE, {"sleep": 300}, {"eval": "document.querySelector('main .feed').scrollTop"}, self.until("!!document.querySelector('.ask-card')"), {"sleep": 700}, {"eval": "document.querySelector('main .feed').scrollTop"})
+        soon.join()
+        self.assertEqual(got[5]["eval"], got[2]["eval"])
 
     def test_an_answer_says_what_was_chosen_and_the_rest_in_its_hint(self):
         self.read()
