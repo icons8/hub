@@ -165,10 +165,11 @@ class Hold(R.Reply):
         got = self.evals(*self.ASKS, ON, *said("and turn off after that", "off"), js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), {"sleep": 300}, {"eval": "[D.on, sent.length]"}, name="maps")
         self.assertEqual(got, [[False, 0]])
         # what will not go without a press does not keep the microphone on, and what was kept back is not lost: both lie in the field
+        clear = "(document.getElementById('msg').value = '', document.getElementById('msg').dispatchEvent(new Event('input', { bubbles: true })))"   # (what was laid there is kept over a reload)
         for how, act in (("not made out", js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())")), ("Cancel", {"mclick": ".dive-cancel"})):
             with self.subTest(how):
-                got = self.evals(js("document.getElementById('msg').value = ''"), *said("design, count the north, and turn off", "pass design | count the north", "off"), ON, {"sleep": 400}, act, {"until": "!D.on", "ms": 2000},
-                                 {"sleep": 200}, {"eval": "[D.on, sent.length, document.getElementById('msg').value]"}, js("(document.getElementById('msg').value = '', document.getElementById('msg').dispatchEvent(new Event('input', { bubbles: true })))"))
+                got = self.evals(js(clear), *said("design, count the north, and turn off", "pass design | count the north", "off"), ON, {"sleep": 400}, act, {"until": "!D.on", "ms": 2000},
+                                 {"sleep": 200}, {"eval": "[D.on, sent.length, document.getElementById('msg').value]"}, js(clear))
                 self.assertEqual(got, [[False, 0, "count the north"]])
 
     # --- an answer to a card, and the field
