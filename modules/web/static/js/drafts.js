@@ -79,10 +79,13 @@ function box(key, ttl, other = () => {}, delay = DELAY, restored = other) {
       if (back) restored(all());
     });
   }
-  const flush = () => {
+  // -> whether the storage took it all; again - what did not fit is left for the next call, right after this one
+  const flush = (again = false) => {
     clearTimeout(timer); timer = 0;
-    if (!Object.keys(changed).length) return;
+    let ok = true;
+    if (!Object.keys(changed).length) return ok;
     try { write(prune(all(), Date.now(), ttl)); } catch {
+      ok = false;
       // no storage or it is full — the new text is not kept this time, but a removal still goes: what is stored minus
       // the removed entries is shorter than what is there, and a sent draft must not come back after a reload
       try {
@@ -90,14 +93,15 @@ function box(key, ttl, other = () => {}, delay = DELAY, restored = other) {
         if (gone.length) { const left = read(key, ttl); for (const k of gone) delete left[k]; write(left); }
       } catch { /* no storage at all */ }
     }
-    for (const k of Object.keys(changed)) delete changed[k];
+    for (const k of Object.keys(changed)) if (!again || ok || !changed[k]) delete changed[k];
+    return ok;
   };
   addEventListener("pagehide", () => { flush(); leaving = true; });
   addEventListener("pageshow", () => { leaving = false; });   // back from the browser's page cache
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
   addEventListener("storage", (e) => { if (e.key === key || e.key === null) other(all()); });
   return {
-    all,
+    all, flush,
     put(name, v) {
       if (leaving) return;
       changed[name] = v ? { ...v, at: Date.now() } : null;
@@ -246,6 +250,14 @@ function adoptIds(all) {
   for (const [k, v] of Object.entries(all)) if (id(v) && !unsent.has(k)) { kept.add(k); Map.prototype.set.call(unsent, k, id(v)); }
 }
 adoptIds(ids.all());
+// the draft of `k` with its unsent id written at once, not after the pause (words given back to a field are nowhere else):
+// -> whether the storage took them (again: if not, the caller makes room and calls once more)
+export function keepNow(k, again = false) {
+  if (texts[k]) drafts.put(k, entry(k, texts[k].slice(0, TEXT_MAX)));
+  if (unsent.has(k)) ids.put(k, unsent.get(k));
+  const text = drafts.flush(again);
+  return ids.flush(again) && text;
+}
 
 // A message on its way to the core (composer.js): client_id -> {key, session, text, sig}. Written at once when the send
 // starts and removed when it has an outcome; a page that goes away mid-send (a reload, the browser unloading a background
@@ -271,4 +283,12 @@ export function hold(name) {
 export function orphan(name, at, old) {
   if (!navigator.locks) return Promise.resolve(Date.now() - at >= old);
   return navigator.locks.request(name, { ifAvailable: true }, (l) => !!l).catch(() => false);
+}
+// An orphan held while this page deals with it: -> what lets it go, or null — it is someone's. Without Web Locks its own
+// `at` is the hold: whoever takes it stamps it anew
+export function take(name, at, old) {
+  if (!navigator.locks) return Promise.resolve(Date.now() - at >= old ? () => {} : null);
+  return new Promise((ok) => {
+    navigator.locks.request(name, { ifAvailable: true }, (l) => (l ? new Promise((free) => ok(free)) : ok(null))).catch(() => ok(null));
+  });
 }

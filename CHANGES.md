@@ -22,6 +22,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   server; a server chosen in Settings is taken as soon as the app is on the screen again, also when the phone finds its
   network a moment later; a long report made by a module is not cut off after ten seconds of silence. On Android the app no
   longer closes by itself when a hub's window goes while a message waits for an answer. Comes with the next build of the app
+- A message is not lost when the page closes right after you press "Send" on a bad network. It could be nowhere: not in the
+  session and not in the field, most often in the phone app. Now it either reaches the session or is back in the field the
+  next time you open the hub. Reload the page
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
