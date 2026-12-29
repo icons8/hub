@@ -543,6 +543,9 @@ class Waits(Folding, unittest.TestCase):
                 self.recorded.append((type, entity, dict(data)))
                 test.ev(type, entity, **data)
 
+            def codex_signed(self):   # asked only for a new hub's session that never ran (core/firstrun.py launch)
+                raise AssertionError("the sign-in was asked of a session that ran")
+
         h = Hub()
         h.host = host
         h.delayed, h.recorded = [], []
