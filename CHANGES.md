@@ -82,6 +82,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   different from another; the daily ones and those that run many times a day are one line each above the grid, a press unfolds
   them. Press a job and its day opens with that job unfolded; "back" returns you to where you were. The days are those of your
   hub's time zone. The past days show the one-off jobs that ran within the last week. Works after `hub restart web`; reload the page
+- The schedule's list fits a narrow phone: a paused job's "Hand over to a session…" made it wider than the screen. With a big
+  "Text size" the time of a job no longer runs into its name. Reload the page
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open

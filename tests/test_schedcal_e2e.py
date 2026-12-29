@@ -165,6 +165,21 @@ class Calendar(PageInChrome):
         self.assertTrue(home.startswith("d:"), home)
 
 
+    def test_the_list_fits_a_narrow_phone_and_big_text(self):
+        # a paused job's "Hand over to a session..." made the list wider than a 320 px phone; with big text "in 20 min" ran into the
+        # job's name: the column of the time did not grow with the text
+        self.job("maps-1", at=time.time() + 1230)
+        self.job("maps-2", session="docs", at=time.time() + 1230, prompt="Look at the map")
+        self.ev("schedule.set", "gone-1", session="nobody", every="1d", prompt="Watch the tiles", channel="cli", owner=True)
+        self.j.append("schedule.due", "gone-1", {"slot": time.time() + 30, "channel": "core"}, ts=time.time() + 30)
+        fits = ("[!!document.querySelector('main .retarget'), document.querySelector('main .feed').scrollWidth <= document.querySelector('main .feed').clientWidth,"
+                " [...document.querySelectorAll('main .job')].every((j) => { const a = j.querySelector('.rel'), b = j.querySelector('.prompt');"
+                "  if (!a) return true; const r = document.createRange(); r.selectNodeContents(a); return r.getBoundingClientRect().right <= b.getBoundingClientRect().left; })]")
+        for width, scale in ((320, "1.0667"), (390, "1.3333"), (1300, "1.3333")):
+            got = self.page({"size": [width, 800]}, {"go": "about:blank"}, {"local": {"hub.textScale": scale}}, self.url(), self.ready(".retarget"), {"eval": fits})
+            self.assertEqual(self.all_ok(got), [[True, True, True]], (width, scale))
+
+
 class RightToLeft(Calendar):
     lang = "ar"
 
