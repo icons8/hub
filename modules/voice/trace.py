@@ -82,6 +82,8 @@ class Trace:
         self.sounds, self._asked = os.path.join(state_dir, "logs", SOUNDS), 0
         self._air, self._windows = {"sent": bytearray(), "bare": bytearray()}, 0
         self._jobs, self._busy, self._lock = [], False, threading.Lock()
+        self._fresh()
+        self._stale()
 
     def _aside(self, job):
         """A sound is written out and its bands are counted beside the talk, one after another: nothing of the talk waits for
@@ -109,8 +111,6 @@ class Trace:
         """Everything told so far is written."""
         with self._lock:
             return not self._busy
-        self._fresh()
-        self._stale()
 
     def _stale(self):
         """... and the sounds as old."""
