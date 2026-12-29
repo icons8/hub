@@ -159,6 +159,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   account that was not let in or a spent limit is said in plain words with what to do. After another sign-in the task the
   account refused goes again by itself, with its files. A task given before the sign-in is no longer lost when you choose
   ChatGPT. All of this is for hubs installed from this version on: yours looks and works as before
+- "Hub check" in "About the hub" and `hub doctor` no longer keep a warning about "feed rows" for good after the hub's language
+  changed or an update. It was never a fault: a few older lines that came from other sessions may be missing from a feed.
+  It is a plain line now, without a warning, and it goes away by itself. There is nothing to do
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open

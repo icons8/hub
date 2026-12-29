@@ -858,8 +858,6 @@
  "cli.doctor.codex_old_own": "إصدار Codex CLI {have} في {exe} أقدم مما يحتاجه المركز ({need}) — الأمر {cmd} setup codex --force يثبّت الإصدار المعتمد للمركز",
  "cli.doctor.codex_silent": "لم يُجب codex app-server: {error}",
  "cli.doctor.codex_tmux": "لا يعمل Codex إلا على المضيف المعتاد: مع HUB_HOST=tmux تبقى جلساته نائمة — أزِل HUB_HOST=tmux أو أوقف Codex (hub engines deny codex)",
- "cli.doctor.feed_reset_lang": "لغة أخرى",
- "cli.doctor.feed_reset_parse": "تنسيق صفوف آخر",
  "cli.doctor.feed_resets": "بدأت الصفوف المحفوظة لخلاصات الجلسات الأخرى من جديد {n} مرة ({why})، ولم ينتج {broken} حدثًا أي صف؛ آخرها عند الحدث {seq} — بعد التدوير التالي للسجل ستُقرأ الصفوف الأقدم من تلك الخلاصات بدونها",
  "cli.doctor.hubd_down": "لا يعمل — يشغّله hub-up",
  "cli.doctor.hubd_up": "يعمل",

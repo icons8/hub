@@ -11,7 +11,7 @@ the routes start anew (loaded):
 - rows - [[seq, feed, row], ...] by seq; the feed is the session's name when the row was made;
 - feeds - {feed: {"b": the floor of the last rotation, "cut": the newest row evicted, "n", "bytes"}};
 - from - the seq the rows are complete from; a reset (another language, another parse) moves it on, resets counts them
-  for `hub doctor`, broken - events whose rows failed;
+  for `hub doctor`, broken - events whose rows failed; both since the last rotation: it empties them;
 - lang, parse - of the rows.
 
 The rotation (carry) gives each live feed two floors: lo - below it the reader drops every row, from it it keeps all
@@ -229,7 +229,7 @@ def _after(fr, kept, lo, chosen):
     while a kept row is older (its row counts under the name it led to)."""
     name_of = _final(fr)
     first = min((seq for seq, _, _ in kept), default=None)
-    after = {**fr, "rows": kept, "bytes": 0, "feeds": {f: {"b": lo[f]} for f in lo},
+    after = {**fr, "rows": kept, "bytes": 0, "resets": {}, "broken": [], "feeds": {f: {"b": lo[f]} for f in lo},
              "renamed": [s for s in fr.get("renamed", ()) if s in chosen],
              "renames": [r for r in fr.get("renames", ()) if first is not None and r[0] > first]}
     for seq, who, row in kept:
@@ -299,19 +299,33 @@ def doctor(state_dir):
     """`hub doctor`: the rows of the routes as hubd saved them - a reset since then shows after its next save."""
     from core import journal
     try:
-        return doctor_rows(journal.read_state_file(state_dir).get("routes"))
+        fr = journal.read_state_file(state_dir).get("routes")
+        if not doctor_rows(fr):   # the usual case: the journal is not read
+            return []
+        return doctor_rows(fr, _rotated_at(os.path.join(state_dir, "journal.jsonl")))
     except (OSError, ValueError, AttributeError):
         return []
 
 
-def doctor_rows(fr):
-    """`hub doctor` (fr - the state file's routes): a line when the kept rows were reset or failed to be made."""
+def _rotated_at(path):
+    """The number of the last rotation's "rotate" snapshot in the journal path; 0 - the journal began without one."""
+    from core import journal
+    with open(path, "rb") as f:
+        got = journal._carry(f)
+        if not got:
+            return 0
+        f.seek(got[1])
+        return int(journal._SEQ.match(f.read(64))[1])
+
+
+def doctor_rows(fr, since=0):
+    """`hub doctor` (fr - the state file's routes): a line when the kept rows were reset or failed to be made at event
+    since or later - since the last rotation: the counts of an older core went through rotations and never left. Not a
+    warning: a few old rows of a feed are all it costs, and there is nothing to do about it."""
     from core import i18n
-    if not isinstance(fr, dict) or not (fr.get("resets") or fr.get("broken")):
+    if not isinstance(fr, dict):
         return []
-    resets = fr.get("resets") or {}
-    lasts = [r[1] for r in resets.values()] + (fr.get("broken") or [])[-1:]
-    return [("warn", i18n.t("cli.doctor.what_feeds"), i18n.t(
-        "cli.doctor.feed_resets", n=sum(r[0] for r in resets.values()),
-        why=" / ".join(i18n.t(f"cli.doctor.feed_reset_{w}") for w in sorted(resets)) or "—",
-        broken=len(fr.get("broken") or []), seq=max(lasts)))]
+    at = [r[1] for r in (fr.get("resets") or {}).values()] + list(fr.get("broken") or [])
+    if not any(seq >= since for seq in at):
+        return []
+    return [("ok", i18n.t("cli.doctor.what_feeds"), i18n.t("cli.doctor.feed_resets"))]

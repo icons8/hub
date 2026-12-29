@@ -830,8 +830,6 @@
  "cli.doctor.codex_old_own": "{exe} konumundaki Codex CLI {have}, hub'ın gerektirdiğinden ({need}) eski — {cmd} setup codex --force hub'ın sabitlenmiş sürümünü kurar",
  "cli.doctor.codex_silent": "codex app-server yanıt vermedi: {error}",
  "cli.doctor.codex_tmux": "Codex yalnızca normal host'ta çalışır: HUB_HOST=tmux ile oturumları uykuda kalır — HUB_HOST=tmux ayarını kaldırın veya Codex'i kapatın (hub engines deny codex)",
- "cli.doctor.feed_reset_lang": "başka bir dil",
- "cli.doctor.feed_reset_parse": "başka bir satır biçimi",
  "cli.doctor.feed_resets": "diğer oturumların akışları için tutulan satırlar {n} kez sıfırlandı ({why}), {broken} olaydan satır çıkmadı; sonuncusu {seq}. olayda — bir sonraki günlük döndürmesinden sonra bu akışların eski satırları onlarsız okunacak",
  "cli.doctor.hubd_down": "çalışmıyor — hub-up başlatır",
  "cli.doctor.hubd_up": "çalışıyor",

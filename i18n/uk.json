@@ -844,8 +844,6 @@
  "cli.doctor.codex_old_own": "Codex CLI {have} у {exe} старіший, ніж потрібно хабу ({need}) — {cmd} setup codex --force встановить закріплену версію хаба",
  "cli.doctor.codex_silent": "codex app-server не відповів: {error}",
  "cli.doctor.codex_tmux": "Codex працює лише на звичайному хості: з HUB_HOST=tmux його сесії сплять — приберіть HUB_HOST=tmux або вимкніть Codex (hub engines deny codex)",
- "cli.doctor.feed_reset_lang": "інша мова",
- "cli.doctor.feed_reset_parse": "інший формат рядків",
  "cli.doctor.feed_resets": "рядки, збережені для стрічок інших сесій, починалися заново {n} раз(и) ({why}), {broken} подій не дали жодного; востаннє — на події {seq}. Після наступної ротації журналу старіші рядки цих стрічок читатимуться без них",
  "cli.doctor.hubd_down": "не працює — його запускає hub-up",
  "cli.doctor.hubd_up": "працює",

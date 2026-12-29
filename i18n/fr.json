@@ -832,8 +832,6 @@
  "cli.doctor.codex_old_own": "Codex CLI {have} dans {exe} est plus ancien que requis par le hub ({need}) — {cmd} setup codex --force installe la version fixée par le hub",
  "cli.doctor.codex_silent": "codex app-server n'a pas répondu : {error}",
  "cli.doctor.codex_tmux": "Codex ne fonctionne que sur l'hôte habituel : avec HUB_HOST=tmux, ses sessions restent en veille — supprimez HUB_HOST=tmux ou désactivez Codex (hub engines deny codex)",
- "cli.doctor.feed_reset_lang": "autre langue",
- "cli.doctor.feed_reset_parse": "autre format de ligne",
  "cli.doctor.feed_resets": "les lignes conservées pour les fils des autres sessions ont été reprises de zéro {n} fois ({why}), {broken} événements n'en ont donné aucune ; la dernière fois à l'événement {seq} — après la prochaine rotation du journal, les lignes plus anciennes de ces fils seront lues sans elles",
  "cli.doctor.hubd_down": "arrêté — hub-up le démarre",
  "cli.doctor.hubd_up": "en marche",
