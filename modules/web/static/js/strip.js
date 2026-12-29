@@ -382,7 +382,7 @@ function rows(s) {
   // words passed to the mini-hub (core/views.py: relayed) wait in its strip, not here: it is not this session's queue
   const live = (S.snap.timelines[s.name] || []).filter((it) => !it.relayed && !isAside(it));
   const now = Date.now() / 1000;
-  const lost = live.filter((it) => it.kind === "in" && !it.sender && memberOf(it) === null && stateOf(it).state === "failed" && now - it.ts < FAILED_FOR && !hiddenIds().has(it.id));
+  const lost = live.filter((it) => it.kind === "in" && !it.sender && memberOf(it) === null && stateOf(it).state === "failed" && !S.takenBack?.(it) && now - it.ts < FAILED_FOR && !hiddenIds().has(it.id));
   const failed = lost[lost.length - 1];
   if (failed) {
     const err = resendFailed.has(failed.id), more = lost.length > 1 ? t("web.strip.failed_more", { count: lost.length - 1 }) : "";
@@ -403,7 +403,7 @@ function rows(s) {
   }
   const unread = unreadRow(s, live);
   if (unread) out.push(unread);
-  const waits = (state) => live.filter((it) => it.kind === "in" && stateOf(it).state === state && !cancels.get(it.id)?.done);
+  const waits = (state) => live.filter((it) => it.kind === "in" && stateOf(it).state === state && !cancels.get(it.id)?.done && !S.inFeed?.(it));
   const queued = waits("queued"), aside = waits("aside");
   for (const id of opened) if (stateOf({ id }).state !== "aside") opened.delete(id);   // delivered or withdrawn — forget it
   // "Send now" pressed: the button is back once none of what it gave away still waits aside (a new "FYI" came meanwhile)

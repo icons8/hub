@@ -24,7 +24,7 @@ FEATURE = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 # Paths the page answers (modules/web/server.py): a module does not get them or anything under them. The list is kept
 # complete by a test (tests/test_modapi_claims.CoreList): every /api/… path in the page code must be here.
 CORE_PATHS = frozenset("/api/" + p for p in (
-    "about", "errand", "accounts/probe", "app/hello", "app/restore", "app/undo", "accounts/use", "connect", "connect/direct", "connect/install",
+    "about", "errand", "first/drop", "first/sign", "first/task", "accounts/probe", "app/hello", "app/restore", "app/undo", "accounts/use", "connect", "connect/direct", "connect/install",
     "connect/off", "dive", "dive/ask", "dive/drop", "dive/events", "dive/log", "dive/model", "dive/read", "dive/sound", "dive/start", "dive/stop", "dive/tool", "dive/trace", "connect/pair", "connect/revoke", "connect/switch", "connect/use", "answer", "codex/add", "engines", "codex/login", "codex/logout", "away", "backlog", "bus/act", "bus/job", "bus/start", "dismiss", "feed", "feed/post", "file", "fyi/send", "health", "history", "history/files", "history/search", "hold", "inject", "instances",
     "interrupt", "keyboards", "layout", "library", "marketplaces", "marketplaces/icon", "mcp/callback", "mcp/dismiss", "mcp/link", "mcp/login", "mod", "module-model", "modules", "modules/toggle", "modules/enable", "modules/model", "modules/reset", "modules/forget", "owner/back", "page-key", "signin", "signout", "paths", "permission", "plugins/fix",
     "plugins/icon", "plugins/install", "plugins/remove", "plugins/review", "plugins/toggle", "plugins/update",

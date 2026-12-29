@@ -134,6 +134,43 @@ class FirstRun(Case):
             self.assertEqual(self.st["sessions"]["hub"]["engine"], "codex")
 
 
+class Faces(Case):
+    def raised(self, name):
+        self.ev("task.run_requested", name, task="Sort out", work="normal", channel="session", sender="hub")
+        self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w", executor=True, raised_by="hub", channel="core")
+        return self.st["sessions"][name].get("own_icon")
+
+    def test_an_executor_of_a_new_hub_has_a_face_of_its_own_and_clean_draws_it(self):
+        self.start()
+        self.hub()
+        got = [self.raised(n) for n in ("downloads", "maps", "notes", "maps-2")]
+        self.assertEqual(got[0], firstrun.KNOWN["downloads"])
+        self.assertEqual(len(set(got)), 4)
+        with open(os.path.join(ROOT, "modules", "web", "static", "clean", "faces.js"), encoding="utf-8") as f:
+            text = f.read()
+        heads = text[text.index("export const FACES"):text.index("export const TILES")]
+        for e in (*firstrun.FACES, *firstrun.KNOWN.values()):
+            self.assertIn(f'"{e}": "', heads)
+
+    def test_on_any_other_hub_it_is_its_raisers(self):
+        self.start(first_run=0)
+        self.hub()
+        self.assertIsNone(self.raised("downloads"))
+
+
+class Quiet(Case):
+    def test_whoever_waits_for_the_sign_in_is_not_starting(self):
+        self.start()
+        self.hub()
+        self.disk()
+        row = lambda: next(s for s in self.r.snapshot()["sessions"] if s["name"] == "disk")   # noqa: E731
+        self.assertEqual(row()["state"], "starting")
+        self.ev("core.login_missing", None, missing=True)
+        self.assertEqual((row()["state"], row()["status"], row()["signin"]), ("idle", "idle", True))
+        self.ev("core.login_missing", None, missing=False)
+        self.assertEqual((row()["state"], row().get("signin")), ("starting", None))
+
+
 class InFeed(Case):
     def setUp(self):
         super().setUp()
@@ -192,6 +229,10 @@ class InFeed(Case):
         self.assertEqual(self.st["sessions"]["disk"]["state"], "removed")
         self.assertEqual((self.queued("disk"), self.st["delegations"]), ([], {}))
         self.assertTrue(self.shown()["on"])
+        self.assertEqual(self.rows(), [])
+        held = self.ev("message.received", to="hub", text="Never mind", **OWNER)
+        self.ev("message.cancel", f"m{held}", **OWNER)
+        self.assertEqual(self.rows(), [])
         again = self.disk()   # the same name is free again
         self.assertEqual(self.queued("disk"), [f"m{again}"])
 
