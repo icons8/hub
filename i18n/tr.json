@@ -2929,6 +2929,8 @@
  "core.errands.check": "{id} talimatı hâlâ açık. Sahip sesli olarak şunu istedi: \"{text}\"\n\nİstenen her şey yapıldı mı? Bak, sonra bu turu tek bir komutla bitir:\nhepsi tamam — `hub errand done {id} \"<ne çıktı, tek satır>\"`;\nhenüz değil — ilerlet ve `hub errand later {id} 40m` (40m, 3h: ne zaman yeniden sorulsun);\nyapılmayacak — `hub errand drop {id} \"<neden>\"`.\nSahip için yeni bir şey yoksa tek satırla «—» yanıtla.",
  "core.errands.check.shown": "Çekirdek talimatın yapılıp yapılmadığını soruyor: \"{text}\"",
  "core.errands.given": "Sahip {id} talimatını (\"{text}\") {name} oturumuna verdi: bu konudaki işini bırak, açık kartın varsa geri çek (hub question withdraw) ve {name} oturumuna nelerin yapıldığını anlat.",
+ "core.errands.handed": "Rica {id} hâlâ açık. Sahip sesli olarak şunu istedi: \"{text}\"\n\nRica {name} oturumundaydı; görevini teslim etti ama ricayı kapatmadı. Son söylediği: «{result}». Sahibin istediği her şey yapıldı mı? Bir bak, sonra bu turu tek bir komutla bitir:\nhepsi tamam — `hub errand done {id} \"<ne çıktı, tek satır>\"`;\nhepsi değil — kalanını yaptır ve `hub errand later {id} 40m`;\nyapılmayacak — `hub errand drop {id} \"<neden>\"`.\nSahibin sözleri {message} içinde: `--for {message}` onları belirtir.",
+ "core.errands.handed.shown": "Çekirdek, {name} oturumundaki ricanın yapılıp yapılmadığını soruyor: \"{text}\"",
  "core.errands.hub_keeps": "hub'ın talimatı verebileceği kimse yok: işi dağıt, talimat sende kalır",
  "core.errands.moved": "Talimat şu an {name} oturumunda",
  "core.errands.needs_line": "ne çıktığını ya da neden olmadığını tek satırda söyleyin",

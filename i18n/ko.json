@@ -2902,6 +2902,8 @@
  "core.errands.check": "요청 {id}이(가) 아직 열려 있어. 소유자가 음성으로 요청했어: \"{text}\"\n\n요청한 게 전부 끝났어? 확인하고 명령 하나로 이 턴을 끝내:\n다 끝남 — `hub errand done {id} \"<결과, 한 줄>\"`;\n아직 — 계속 진행하고 `hub errand later {id} 40m` (40m, 3h: 다시 물을 시점);\n안 될 일 — `hub errand drop {id} \"<이유>\"`.\n소유자에게 알릴 새 소식이 없으면 «—» 한 줄로 답해.",
  "core.errands.check.shown": "코어가 요청이 끝났는지 묻습니다: \"{text}\"",
  "core.errands.given": "소유자가 요청 {id} \"{text}\"을(를) {name}에게 넘겼어. 이 작업을 멈추고, 관련 카드가 열려 있으면 회수해(hub question withdraw). 그리고 이미 한 일을 {name}에게 알려 줘.",
+ "core.errands.handed": "심부름 {id}이(가) 아직 열려 있어. 소유자가 음성으로 요청한 내용: \"{text}\"\n\n{name}이(가) 맡았는데, 작업을 제출하고 심부름은 닫지 않았어. 마지막으로 한 말: «{result}». 소유자가 요청한 게 전부 끝났어? 확인하고 이 턴을 명령 하나로 마무리해:\n전부 끝남 — `hub errand done {id} \"<결과, 한 줄>\"`;\n일부만 끝남 — 나머지를 처리하게 하고 `hub errand later {id} 40m`;\n안 될 일 — `hub errand drop {id} \"<이유>\"`.\n소유자의 말은 {message}에 있어: `--for {message}`로 지정해.",
+ "core.errands.handed.shown": "코어가 {name}이(가) 맡았던 심부름이 끝났는지 묻습니다: \"{text}\"",
  "core.errands.hub_keeps": "허브에는 요청을 넘길 대상이 없어. 작업은 나눠 주되, 요청은 네가 맡아",
  "core.errands.moved": "이 요청은 지금 {name}에게 있습니다",
  "core.errands.needs_line": "결과나 안 된 이유를 한 줄로 적어 주세요",

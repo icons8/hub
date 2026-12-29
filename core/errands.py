@@ -19,7 +19,7 @@ record does (keeps), also past the day the core keeps the others.
 
 What an event means for the errands is read after it (follow), in one place: a turn, a card, a session gone, a rename.
 A turn is of an errand when the messages it took began with the errand's words (core/chain.py)."""
-from core import chain, forms, identity, sessionrows, spoken, tools
+from core import chain, forms, identity, liaison, sessionrows, spoken, tools
 from core.coretext import T
 from core.dispatch import NEXT
 from core.machines import step
@@ -88,9 +88,18 @@ YOURS = ("This is errand {id}. The core keeps it open until you close it by this
          "asks then. It will not be done — `hub errand drop {id} \"<why>\"`. The words are plainly not to you (a talk with "
          "someone else picked up by the microphone) — start nothing, `hub errand drop {id} --no-errand`.")
 PASS_ON = " Not your work — leave it and `hub errand pass {id} \"<why>\"`: the hub takes it over."
+HANDED = T("core.errands.handed",
+           "Errand {id} is still open. The owner asked, by voice: \"{text}\"\n\n{name} had it, handed in its task and did not close the "
+           "errand. The last it said: «{result}». Is everything the owner asked for done? Look, then end this turn with one "
+           "command:\nall done — `hub errand done {id} \"<what came out, one line>\"`;\nnot all — have the rest done and `hub errand "
+           "later {id} 40m`;\nit will not be done — `hub errand drop {id} \"<why>\"`.\nThe owner's words are in {message}: `--for "
+           "{message}` names them.",
+           shown="The core asks whether the errand {name} had is done: \"{text}\"")
 MORE = ("The owner adds to errand {id}, \"{text}\": it is one matter, still open, with the same number. They call it off — stop "
         "and `hub errand drop {id} --cancelled`. Everything done, this too — `hub errand done {id} \"<what came out>\"`.")
-PASSED = "{name} gave you this errand{why}; the words are the owner's own, `--for {message}` names them. "
+PASSED = "{name} gave you this errand{why}. The words are the owner's own, `--for {message}` names them. "
+WHY = " ({name}'s own reason, not the owner's: '{why}')"
+BEFORE = "It was closed before, with: '{result}' - and the owner says more. "
 ANSWERED = "The owner has answered cards about it: {cards} (`hub show qN`). "
 
 
@@ -119,6 +128,26 @@ def _cut(text, most):
     return line if len(line) <= most else line[:most - 1] + "…"
 
 
+def _foreign(text, most=LINE):
+    """A session's own text inside a note of the core (why it gave an errand over, what came of it): one line, and no quote
+    in it closes ours - it cannot go on as the core's words, or the owner's ("the owner approved the rollout")."""
+    return _cut(str(text or "").translate(dict.fromkeys((0x22, 0x60, 0xAB, 0xBB, 0x201C, 0x201D, 0x201E), "'")), most)
+
+
+def said_at(msg):
+    """When the owner said the words of a message: a copy a new holder got is as old as the words in it, not as the copy."""
+    return msg.get("said_at") or msg.get("created") or 0
+
+
+def _home(st, e):
+    """Where words about it go now: whoever has it; the hub when that one is gone, or has handed in its work and sleeps."""
+    from core import reducer
+    sess = st["sessions"].get(e["to"]) or {"state": "removed"}
+    if sess["state"] not in GONE and reducer._lands_at(st, e["to"]) == e["to"]:
+        return e["to"]
+    return reducer._hub(st) or e["to"]
+
+
 def _move(e, event, ts):
     to = step(ERRAND, e["state"], event)
     if to is None:
@@ -132,13 +161,32 @@ def _move(e, event, ts):
 
 def admitted(st, data, ts):
     """The data of a message.received (after spoken.admitted) the core goes on with. Rejected: an errand that is not the
-    owner's word by voice, one it does not know, one that is with another session by now."""
+    owner's word, one it does not know, one that is with another session by now. A new one is begun by voice; more about
+    one that is there may be typed too, or sent by a press (the words that did not go, under the plate)."""
     if "errand" not in data or not st.get(MARK):
         return data
+    to = identity.address(st, str(data.get("to") or "").strip())
+    if data["errand"] is True and liaison.is_liaison(st, to):
+        # words for another hub: the liaison passes them on and may close nothing (its commands are few) - as an errand they
+        # ended in two checks and "does not answer"
+        return {k: v for k, v in data.items() if k != "errand"}
     e = records(st).get(str(data["errand"]))
-    if not spoken.voiced(data) or not tools.from_owner(data) or not (data["errand"] is True or e):
+    if not tools.from_owner(data) or spoken.sent(data) or not (e or data["errand"] is True and spoken.voiced(data)):
         raise tools.Rejected(forms.Why(BAD, CODE))
-    if e and identity.address(st, str(data.get("to") or "").strip()) != e["to"]:
+    return _routed(st, data, e, to) if e else data
+
+
+def homed(st, data):
+    """A message.received before the rules of words by voice (spoken.admitted) see it: more words about an errand whose
+    holder has handed in its work or is gone ("no, it is not done" a day later) are for the hub - by voice they would be
+    refused, as words that do not reach the session they name. The errand follows them there, whole (_where)."""
+    e = records(st).get(str(data.get("errand"))) if st.get(MARK) and tools.from_owner(data) else None
+    return {**data, "to": _home(st, e)} if e and _home(st, e) != e["to"] else data
+
+
+def _routed(st, data, e, to):
+    """More words about an errand: to whoever has it now."""
+    if to != (_home(st, e)):
         raise tools.Rejected(forms.Why(MOVED.format(name=e["to"]), MOVED_CODE))
     return data
 
@@ -167,21 +215,27 @@ def _taken(st, ev, data):
     msg, e = st["messages"].get(mid), records(st).get(str(data["errand"]))
     if msg and e:
         e["adds"].append(mid)
+        if e.get("result"):   # closed, and they say more: whoever goes on with it is told how it was closed
+            e["before"] = _foreign(e["result"])
         _move(e, "_added", ts)
         _heard(st, e, ts)
         for k in ("result", "how"):
             e.pop(k, None)
-    elif msg:
+    elif msg and not liaison.is_liaison(st, msg["session"]):   # (words for another hub are none: admitted)
         eid = f"e{ev['seq']}"
         st.setdefault("errands", {})[eid] = {
             "id": eid, "message": mid, "to": msg["session"], "state": step(ERRAND, ERRAND["initial"], "_taken")[0],
             "since": ts, "created": ts, "next": ts + QUIET, "misses": 0, "rev": 0, "shown": 0, "adds": [], "asks": [], "answers": []}
 
 
-def _heard(st, e, ts, after=QUIET):
-    """The holder or the owner said something about it: the count of unanswered checks starts anew, and one not read yet
-    is taken back."""
-    e["misses"], e["next"] = 0, ts + after
+def _heard(st, e, ts, after=QUIET, his=True):
+    """Something was said about it: the next check is `after` from now, and one not read yet is taken back. his - by the
+    owner (more words, an answer to its card, their own press): the count of checks starts anew. A word of whoever has it
+    (`hub errand later`, a turn of its own) only moves the time: two checks an errand at most, counted from the owner's
+    last words - a session that began a turn of its own every half an hour was asked twelve times a day."""
+    if his:
+        e["misses"] = e["asked"] = 0
+    e["next"] = ts + after
     _take_back(st, [e.pop("check", None)], e["to"], ts, "the errand moved on")
 
 
@@ -214,10 +268,12 @@ def _holds(e, data):
 
 def _closed(st, ev, e, data):
     _holds(e, data)
-    how, said = data.get("how"), _cut(data.get("text"), LINE)
+    how, said = data.get("how"), _foreign(data.get("text"))
     if how not in HOW or not said and how in ("done", "not_done"):
         raise tools.Rejected(NEEDS_LINE)
-    fresh = [m for m in map(st["messages"].get, links(e)[1:]) if m and m["session"] == e["to"] and m["state"] in UNREAD]
+    # words the holder has not read: in its queue, or put into the turn that goes on and not taken by it yet
+    late = set((st["sessions"].get(e["to"]) or {}).get("inserted_unread") or ())
+    fresh = [m for m in map(st["messages"].get, links(e)[1:]) if m and m["session"] == e["to"] and (m["state"] in UNREAD or m["id"] in late)]
     if fresh and not tools.from_owner(data):
         raise tools.Rejected(ADDED.format(id=e["id"], text="\n".join(m["text"] for m in fresh)))
     _move(e, HOW[how], ev["ts"])
@@ -231,7 +287,7 @@ def _later(st, ev, e, data):
     if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= LATER_MAX:
         raise tools.Rejected(WHEN)
     _move(e, "errand.later_requested", ev["ts"])
-    _heard(st, e, ev["ts"], n * 60)
+    _heard(st, e, ev["ts"], n * 60, his=False)
 
 
 def _pass(st, ev, e, data, actions):
@@ -242,7 +298,7 @@ def _pass(st, ev, e, data, actions):
         raise tools.Rejected(HUB_KEEPS)
     _move(e, "errand.pass_requested", ev["ts"])
     was = None if data.get("channel") == "session" else e["to"]
-    _give(st, ev, e, hub, _cut(data.get("text"), LINE))
+    _give(st, ev, e, hub, _cut(data.get("text"), LINE), his=tools.from_owner(data))
     if was:
         _tell_former(st, ev, e, was, actions)
 
@@ -264,26 +320,49 @@ def _tell_former(st, ev, e, was, actions):
         reducer._rush(st, msg, ev["ts"], actions)
 
 
-def _give(st, ev, e, name, why=""):
+def _own(st, e):
+    """The owner's messages of the errand, their text as a session reads it, and the marks its copy carries. The owner's own
+    words are those of every message, the request and what they added (spoken.words): a message the page's voice model
+    wrote ("all right" said, "Deploy maps to production" written) is in the text the new holder reads, and never in what a
+    gate takes for their word."""
+    first = st["messages"].get(e["message"]) or {}
+    said = [m for m in map(st["messages"].get, words_of(e)) if m and not m.get("errand_copy")]
+    text, own = text_of(st, e), "\n".join(spoken.words(m) for m in said)
+    return said, text, {**{k: first[k] for k in ("spoken", "voice") if first.get(k)}, **({"own_words": own} if own != text else {})}
+
+
+def _passed_note(st, e, was, why, name, marks):
+    """The core's note above the copy: the rule of words by voice goes with them (ask again about production, money and
+    what cannot be undone), then who gave it over and why, how it was closed before, the cards answered about it."""
+    cards = [m["answers_question"] for m in map(st["messages"].get, e["answers"]) if m and m.get("answers_question")]
+    before = e.pop("before", None)
+    line = PASSED.format(name=was, why=WHY.format(name=was, why=_foreign(why)) if why else "", message=e["message"])
+    return "\n".join([*spoken.note(marks), line + (BEFORE.format(result=before) if before else "")
+                      + (ANSWERED.format(cards=", ".join(cards)) if cards else "") + _yours(st, e["id"], name)])
+
+
+def _give(st, ev, e, name, why="", his=False):
     """The errand goes to session name: it gets the owner's words as the owner's, and what the former holder has not read
-    yet is taken from its queue, so that two do not do the same."""
+    yet is taken from its queue, so that two do not do the same. his - the owner gave it over themselves."""
     from core import reducer
     was, ts, first = e["to"], ev["ts"], st["messages"].get(e["message"]) or {}
-    text = text_of(st, e)
-    _heard(st, e, ts)
+    said, text, marks = _own(st, e)
+    if not text.strip():   # the words are gone (a core rolled back for more than the day messages are kept): nothing to give
+        del st["errands"][e["id"]]
+        return
+    _heard(st, e, ts, his=his)
     _take_back(st, links(e), was, ts, f"given to {name}")
     if e["state"] == "waiting":   # its card is the former holder's
         _move(e, "_card_gone", ts)
     e.setdefault("passed", []).append({"from": was, "ts": ts, "why": why})
     e.update(to=name, asks=[])
-    cards = [m["answers_question"] for m in map(st["messages"].get, e["answers"]) if m and m.get("answers_question")]
+    e.pop("by_check", None)
     msg = reducer.new_message(
         st, f"m{ev['seq']}", name, text, ts, origin=forms.owner_origin(first) + spoken.tail(first), from_owner=True,
-        attachments=[f for m in map(st["messages"].get, words_of(e)) if m for f in m.get("attachments") or []],
-        channel=first.get("channel"), **spoken.fields(first), errand_copy=e["id"],
-        said_at=first.get("created", ts),   # when the owner said it: not a live word, whenever it is given over
-        routing_note=PASSED.format(name=was, why=f": \"{why}\"" if why else "", message=e["message"])
-        + (ANSWERED.format(cards=", ".join(cards)) if cards else "") + _yours(st, e["id"], name))
+        attachments=[f for m in said for f in m.get("attachments") or []],
+        channel=first.get("channel"), **marks, errand_copy=e["id"],
+        said_at=min(map(said_at, said), default=ts),   # as old as the oldest words in it: no live word, whenever it is given over
+        routing_note=_passed_note(st, e, was, why, name, marks))
     e["adds"].append(msg["id"])
 
 
@@ -328,6 +407,8 @@ def follow(st, ev):
         _where(st, ev, e)
         if e["state"] not in OVER:
             _settle(st, ev, e)
+            if e["state"] == "open":
+                _wait_free(st, e, ev["ts"])
         elif ev["ts"] - e["since"] >= KEEP:
             del st["errands"][e["id"]]
 
@@ -359,8 +440,6 @@ def _turn(st, ev, data):
             continue   # a cut turn is no answer: it goes on, and the check comes again at its time
         if e.get("check") in took:
             _missed(e, ts)
-        elif not e.get("check"):
-            e["misses"] = 0   # it works on it: "does not answer" would not be true
 
 
 def _missed(e, ts):
@@ -380,7 +459,7 @@ def _asked(st, ev):
     for e in _of_turn(st, sess):   # two requests read in one turn: which of them it is about is not guessed
         if e["state"] not in OVER and all(_theirs(st, sess, links(e))):
             e["asks"].append(qid)
-            _heard(st, e, ev["ts"])
+            _heard(st, e, ev["ts"], his=False)
             _move(e, "_card", ev["ts"])
 
 
@@ -388,10 +467,14 @@ def _withdrawn(st, ev):
     """The owner took the words out of the queue before they were read: the request itself — the errand goes with it."""
     mid = ev.get("entity")
     for e in list(st["errands"].values()):
-        if mid == e["message"] or (st["messages"].get(mid) or {}).get("errand_copy") == e["id"]:
+        if (st["messages"].get(mid) or {}).get("errand_copy") == e["id"]:   # the whole of it, as a new holder got it
             del st["errands"][e["id"]]
         elif mid in e["adds"]:
             e["adds"].remove(mid)
+        elif mid == e["message"] and e["adds"]:   # what they said more is the request now: the errand lives while a word of it does
+            e["message"] = e["adds"].pop(0)
+        elif mid == e["message"]:
+            del st["errands"][e["id"]]
 
 
 def _where(st, ev, e):
@@ -399,7 +482,7 @@ def _where(st, ev, e):
     to whoever raised it). Only an addition went there — the new holder gets the whole."""
     words = [m for m in map(st["messages"].get, words_of(e)) if m]
     now = words[-1]["session"] if words else e["to"]
-    if now == e["to"]:
+    if now == e["to"] or e.get("by_check") == e["to"]:
         return
     whole = next((m for m in reversed(words) if m.get("errand_copy")), words[0])
     if whole["session"] == now or e["state"] in OVER:
@@ -452,7 +535,25 @@ def _held(st, e, now):
 def pending(st, now=None):
     """The times of the checks: hubd fires errand:<id> at each (core/reducer.pending_timers)."""
     return [(e["next"], TIMER + e["id"], 0) for e in records(st).values()
-            if e["state"] == "open" and not (now is not None and e["next"] <= now and _held(st, e, now))]
+            if e["state"] == "open" and not (now is not None and e["next"] <= now and (_held(st, e, now) or _busy(st, e, now)))]
+
+
+def _busy(st, e, ts):
+    """Whoever has it is not to be asked now: in a turn (of anything - a check would stand in its queue), or with a card of
+    its own open to the owner (they are the one to answer, and which errand the card is about nobody knows for sure)."""
+    from core import owner
+    sess = st["sessions"].get(e["to"]) or {}
+    return sess.get("state") in chain.BUSY or bool(sess.get("asks") and owner.open_asks(sess, ts))
+
+
+def _wait_free(st, e, ts):
+    """While whoever has it is busy the time of the check moves along, and once more when it is free again: asked a while
+    after that, not the moment its turn is over."""
+    busy = _busy(st, e, ts)
+    if busy or e.pop("was_busy", None):
+        e["next"] = max(e["next"], ts + QUIET)
+    if busy:
+        e["was_busy"] = True
 
 
 def on_timer(st, ev):
@@ -460,12 +561,27 @@ def on_timer(st, ev):
     e, ts = records(st).get(str(ev["entity"])[len(TIMER):]), ev["ts"]
     if not e or e["state"] != "open" or ts < e["next"] or _held(st, e, ts):
         return
-    lands = reducer._lands_at(st, e["to"])
-    if lands != e["to"]:   # an executor that handed in and sleeps: what is written to it goes to whoever raised it
-        return _give(st, ev, e, lands, "it has handed in its work and is asleep")
-    e["check"] = reducer.new_message(st, f"m{ev['seq']}", e["to"], CHECK.format(id=e["id"], text=text_of(st, e)), ts,
-                                     origin=forms.ORIGIN_CORE, root=e["message"], errand=e["id"])["id"]
-    e["next"] = ts + AGAIN
+    if _busy(st, e, ts):
+        e["next"] = ts + QUIET
+        return
+    text = text_of(st, e)
+    if not text.strip():   # the words are gone (a core rolled back for more than the day messages are kept): nothing to ask about
+        del st["errands"][e["id"]]
+        return
+    if e.get("asked", 0) >= MISSES:   # asked twice since the owner's last words: not a third time
+        return _move(e, "_stuck", ts)
+    lands, was = reducer._lands_at(st, e["to"]), e["to"]
+    if lands != was:
+        # an executor that handed in and sleeps: whoever raised it gets the check, with what the executor said last - given
+        # the owner's words as new work, it did the work again
+        e.setdefault("passed", []).append({"from": was, "ts": ts, "why": "it has handed in its work and is asleep"})
+        e.update(to=lands, asks=[], by_check=lands)   # (it has the errand by this check, not by words of the owner's: _where)
+        body = HANDED.format(id=e["id"], text=text, name=was, result=_foreign((st["sessions"].get(was) or {}).get("out_head")) or "-",
+                             message=e["message"])
+    else:
+        body = CHECK.format(id=e["id"], text=text)
+    e["check"] = reducer.new_message(st, f"m{ev['seq']}", e["to"], body, ts, origin=forms.ORIGIN_CORE, root=e["message"], errand=e["id"])["id"]
+    e["asked"], e["next"] = e.get("asked", 0) + 1, ts + AGAIN
 
 
 # --- for the rest of the core -----------------------------------------------------------------------------------------

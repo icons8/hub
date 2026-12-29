@@ -2902,6 +2902,8 @@
  "core.errands.check": "交办事项 {id} 仍未关闭。所有者用语音要求：“{text}”\n\n要求的事都做完了吗？检查一下，然后用一条命令结束本轮次：\n全部完成 — `hub errand done {id} \"<结果如何，一行>\"`；\n还没完成 — 继续推进并执行 `hub errand later {id} 40m`（40m、3h：何时再问）；\n不会完成 — `hub errand drop {id} \"<原因>\"`。\n对所有者没有新消息 — 只回复一行“—”。",
  "core.errands.check.shown": "核心询问交办事项是否已完成：“{text}”",
  "core.errands.given": "所有者已将交办事项 {id}“{text}”交给 {name}：停止你在这件事上的工作，如有相关卡片未关闭就撤回（hub question withdraw），并告诉 {name} 已完成了哪些。",
+ "core.errands.handed": "委托 {id} 仍未关闭。所有者用语音提出：“{text}”\n\n它由 {name} 负责，{name} 交付了任务，但没有关闭这项委托。它最后说的是：“{result}”。所有者要的是否都做完了？查看一下，然后用一条命令结束本轮次：\n全部完成 — `hub errand done {id} \"<结果，一行>\"`；\n没做完 — 让人把剩下的做完，并执行 `hub errand later {id} 40m`；\n做不了 — `hub errand drop {id} \"<原因>\"`。\n所有者的原话在 {message} 中：用 `--for {message}` 指明它们。",
+ "core.errands.handed.shown": "核心询问 {name} 负责的委托是否已完成：“{text}”",
  "core.errands.hub_keeps": "Hub 没有可以转交交办事项的对象：把工作分派出去，交办事项仍由你负责",
  "core.errands.moved": "该交办事项现由 {name} 负责",
  "core.errands.needs_line": "用一行说明结果如何，或为何没做成",
