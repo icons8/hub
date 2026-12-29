@@ -40,7 +40,7 @@ class MenusStay(E.PageInChrome):
         super().setUp()
         cfg = os.path.join(self.state, "hub-lang.json")
         with open(cfg, "w", encoding="utf-8") as f:
-            json.dump({"language": "en"}, f)
+            json.dump({"language": "en", "critic": {"enabled": True}}, f)
         env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
         env.start()
         self.addCleanup(env.stop)
@@ -134,6 +134,17 @@ class MenusStay(E.PageInChrome):
                 self.assertTrue(got[4]["eval"][1], got)
                 self.assertEqual(got[7]["eval"][:2], [True, True], got)
                 self.assertTrue(got[-1]["until"], got)   # Esc closes it and gives the focus to its button
+
+    def test_the_critics_menu_in_settings_opens_after_a_change_of_the_look(self):
+        # its block is not drawn anew when only the menu changed: a menu made new for another look was dropped, the button was dead
+        button, items = ".critic-pick .menu-btn", "document.querySelectorAll('.critic-pick .menu .menu-item').length > 2"
+        opens = [{"mclick": button}, {"until": items, "ms": 4000}, {"key": "Escape"}, {"until": "!document.querySelector('.critic-pick .menu')", "ms": 4000}]
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/settings/accounts"}, {"until": f"!!document.querySelector('{button}')", "ms": 10000}, {"sleep": 500}, *opens,
+                        {"eval": "(document.documentElement.classList.add('th-probe'), 1)"}, *opens,
+                        # and after the tab was away from the page
+                        {"eval": "(location.hash = '#/settings/theme', 1)"}, {"until": f"!document.querySelector('{button}')", "ms": 4000},
+                        {"eval": "(location.hash = '#/settings/accounts', 1)"}, {"until": f"!!document.querySelector('{button}')", "ms": 4000}, {"sleep": 500}, *opens)
+        self.assertEqual([x["until"] for x in got if "until" in x], ["true"] * 9 if got[1]["until"] == "true" else [True] * 9, got)
 
     def test_a_changed_item_is_drawn_anew_alone(self):
         rows = "[...document.querySelectorAll('.stat-par .menu .menu-item')]"

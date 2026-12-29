@@ -177,6 +177,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   in a `--background-*`, `--border-*`, `--icon-*` or `--duration-*` name is caught too — thanks: @kalimullin (PR #309)
 - An open chat no longer stays empty after the hub's language changed: on a quiet hub the page kept asking for it and drew
   nothing until something else happened in the hub. Works after `hub restart`
+- Menus no longer flicker while sessions work: in "More" of a chat, in the model and executors menus under the field and in the model menu
+  of the critic, the item under a still mouse keeps its highlight, and a long press on an item is no longer lost.
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open

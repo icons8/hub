@@ -102,7 +102,12 @@ export function refreshCritic(box) {
   const now = sig(), menu = menuSig(), same = box.dataset.sig === now;
   if (same && box.__menu === menu) return;
   box.__menu = menu;
-  if (same && box.querySelector(".critic-pick")) { picker(S.snap.critic, box.querySelector(".critic-note")); return; }
+  const was = same && box.querySelector(".critic-pick");
+  if (was) {
+    const m = picker(S.snap.critic, box.querySelector(".critic-note"));
+    if (m !== was) was.replaceWith(m);   // another look, or the tab was away from the page: the menu is a new one
+    return;
+  }
   box.dataset.sig = now;
   box.replaceChildren();
   draw(box);
