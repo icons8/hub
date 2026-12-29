@@ -35,7 +35,7 @@ export function attachWatch(dive) {
     const top = last ? last.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop - GAP : 0;
     f.scrollTop = last && f.scrollHeight - top > f.clientHeight ? top : f.scrollHeight;
   }
-  function tell({ name, text, card, moved, request = "" }) {
+  function tell({ name, text, card, moved, request = "", messages = [] }) {
     const line = [dive.t(card ? "web.dive.asks" : "web.dive.answered", { name: dive.named(name) }), text].filter(Boolean).join(": ");
     dive.clear();   // what stood under the plate and waited for nothing gives way: a session has answered (not a word that asks them to say it again)
     // one news at a time: the newest stands at once, with no press on the one before it; and what a session said earlier
@@ -43,7 +43,8 @@ export function attachWatch(dive) {
     for (let i = news.length - 1; i >= 0; i -= 1) if (!moved || news[i].name === name) news.splice(i, 1);
     // the answer that is open on the screen needs no word of the plate: the same line would stand over it and cover the feed.
     // The plate tells only of what was not shown - the person was busy, or had gone elsewhere
-    if (!moved) news.push({ note: { line, more: "", stay: true }, seen: false, name, request });
+    if (!moved) { dive.only?.(self); news.push({ note: { line, more: "", stay: true }, seen: false, name, request }); }
+    dive.told?.(name, { messages, card });   // the news of the errand these words began is this very answer (errands.js)
     dive.happened(`${name} ${card ? "asks the person a question, a card" : "has answered what the person passed to it"}: ${moved
       ? "it is on the screen now" : "the plate says so, the session was not opened - the person is busy with something else; \"show\" opens it"}`);
     dive.redraw();
@@ -72,7 +73,11 @@ export function attachWatch(dive) {
     if (news.length !== stood) dive.redraw();
     if (watch.idle() && !news.some((n) => n.request)) rest();
   }
-  return {
+  const self = {
+    awaits: (name) => watch.waiting().includes(name),   // its answer is still to be shown or told of
+    // another part has a newer news: the one that was read here gives way; one that has not stood on the plate yet (it came
+    // while a list was open) is still to be told
+    hush() { for (let i = news.length - 1; i >= 0; i -= 1) if (news[i].seen) news.splice(i, 1); },
     // words have gone to this session, under the page's number `id` of their message
     passed(name, id = "") {
       watch.passed(name, id);
@@ -98,4 +103,5 @@ export function attachWatch(dive) {
     read: () => !!news.shift(),
     off() { rest(); watch.clear(); news.length = 0; landing += 1; round += 1; },
   };
+  return self;
 }

@@ -8,5 +8,5 @@
   "needs": ["listen"],
   "default_off": true,
   "web": "main.js",
-  "css": ["dive.css", "shots.css"]
+  "css": ["dive.css", "shots.css", "errands.css"]
 }

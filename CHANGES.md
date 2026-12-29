@@ -55,10 +55,29 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A message voice control writes for a session carries, as your own words, only what you said right before asking for it:
   not the whole talk each time - what went to that session before, a question to the voice itself, "no, never mind". Reload
   the page
+- Voice control knows the people of your address book (`hub contacts`). Say a name as it comes: the recognition may write
+  it in other letters, and the voice takes the person it sounds like, without asking back, and writes the name right in the
+  message; it asks only when two people fit. It is given the names, the other names you call them by, whose hub is theirs
+  and how else they are reached - no addresses, numbers or notes. Works after `hub restart web`
+- Voice control remembers what you asked for. What you tell a session or the hub by voice is an errand: the hub keeps it open
+  until whoever has it says it is done, and asks them itself when they are silent about it. The plate tells you, once, when
+  an errand is done, will not be done, waits for your answer or has stalled (then a press gives it to the hub); when you turn
+  the voice on, it says in one line what has changed meanwhile. Ask "is the summary ready?" or "what about my errands" and
+  it answers at once, asking nobody. "Add the costs too", "no need any more", "no, it is not done" go to whoever has that
+  errand, under the same number. "Show my errands", or a press on the line "Errands: 3, done 1", opens their list under
+  the plate: what you asked for, how it stands, who does it and since when, what came of it. "Remove" only takes an errand
+  off the list, the work goes on. Works after `hub restart`; reload the page
 - On a hub with a password, a file opened from a chat in the phone app now opens, instead of showing a line of raw text that
   asked for the password you had already typed. Signing in on the page opens the app's "Files" too, until you sign out on
   the phone, change the password or unpair it; where there is no sign-in, "Files" now show the password form itself. Needs
   `hub restart web files`; the app needs no update — thanks: @summers-julia (PR #304)
+
+### For sessions
+- A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
+  until you close it by that number, in the turn where everything asked for is really done: `hub errand done e4512 "<what
+  came out, one line>"`. Waiting for something - `hub errand later e4512 40m`; it will not be done - `hub errand drop e4512
+  "<why>"`; not your work - `hub errand pass e4512 "<why>"`, the hub takes it over; the words were plainly not to you -
+  `hub errand drop e4512 --no-errand`. An answer, a promise or a task handed out closes nothing: the core asks you again
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

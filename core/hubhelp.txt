@@ -547,6 +547,20 @@ hub migrate --rollback [<copy>]
 --rollback  restore the journal from a copy (default: the latest)
 @ terminal
 
+hub errand done <eN> "<what came out, one line>"
+hub errand drop <eN> "<why>" [--no-errand | --cancelled]
+hub errand later <eN> <40m|3h|2d>
+hub errand pass <eN> "<why it is not yours>"
+hub errand list
+: an errand the owner gave by voice: close it, say when to ask again
+  What the owner told you by voice comes with a number eN and stays open until you close it by it; an answer or a task
+  handed out does not close it. pass gives it to the hub with the owner's words. list — your open ones (the hub — all).
+--no-errand  the words were not to you: nothing was started
+--cancelled  the owner called it off
+@ self — the session that holds it now; owner — any
+$ hub errand done e4512 "the summary is ready, three points wait for you"
+! asked again and again — end the turn with done, later or drop, not only with an answer
+
 = State
 hub status [--json] [--all]
 : sessions, their questions and latest messages, from the journal
