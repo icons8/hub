@@ -55,6 +55,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A message voice control writes for a session carries, as your own words, only what you said right before asking for it:
   not the whole talk each time - what went to that session before, a question to the voice itself, "no, never mind". Reload
   the page
+- A press is no longer lost while one chat fades into another. For that moment nothing on the page took a press: a click
+  on the next row of the list did nothing, and a right click opened the browser's own menu; on a slow or busy machine the
+  moment was long enough to hit. The list, its menus and the header take presses now. Reload the page
+  — thanks: @eniwito (PR #302)
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
