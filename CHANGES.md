@@ -162,6 +162,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 - "Hub check" in "About the hub" and `hub doctor` no longer keep a warning about "feed rows" for good after the hub's language
   changed or an update. It was never a fault: a few older lines that came from other sessions may be missing from a feed.
   It is a plain line now, without a warning, and it goes away by itself. There is nothing to do
+- Safari no longer keeps running the old code of a plugin after an update. When a plugin was updated, or the hub with its
+  own "Files", "Flow", "Tools" and "Usage", a reload of the page in Safari could start the plugin's old main file next to
+  its new other files. Now a reload brings the new code. There is nothing to do — thanks: @ManyLattice (PR #211)
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open

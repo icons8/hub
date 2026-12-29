@@ -2151,7 +2151,8 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   error?}]}` (`error` — why that account was not measured, in the page language); 404 — not in the pool; 409 `{error}` — the
   sign-in module refused or cannot measure, another reading is running, or there is nothing to measure.
 - A client learns about page plugin sections the same way the page does: the snapshot's `extensions` and their
-  `/ext/<name>/<main>` (for a core module's plugin, `base` + `main`, API 1.21).
+  `/ext/<name>/<main>` (for a core module's plugin, `base` + `main`, API 1.21). `main` ends in `?v=<tag>`, which changes with
+  the file: ask for it as it is. A plugin's other files do not import `main.js`: without the query it is a second copy.
 - Core modules (API 1.21): while at least one is loaded, the snapshot has `mods`, their state `{module: {key: {value, rev}}}`,
   `mod_versions` is `{module: version}`, and `modules` is in `features`; without modules these keys are absent ("Core modules:
   own state and a page plugin").

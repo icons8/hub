@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, asiderows, board, busletters, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spoken, spool, tools, trouble, views  # noqa: E402
+from core import archivefile, asiderows, board, busletters, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, pluginver, shown, spoken, spool, tools, trouble, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -1945,7 +1945,7 @@ class Web:
                            "bus_max_bytes": attach.bus_max_bytes(cfg)},   # a file for another hub (spec bus-files)
                 # the threshold after which an idle conversation is compacted (core/parking): the page shows progress toward it
                 **parking.context_limits(cfg, snap.get("sessions") or ()),
-                "extensions": [{"name": e["name"], "main": e["main"], **({"css": e["css"]} if e["css"] else {})}
+                "extensions": [{"name": e["name"], "main": pluginver.stamped(e["dir"], e["main"]), **({"css": e["css"]} if e["css"] else {})}
                                for e in self.extensions() if e["main"]] + plugins,
                 "plugins": self.plugins(lang), "plugin_api": PLUGIN_API, **self.accounts(), **self.codex_view(cfg),
                 "settings": self.settings_view(cfg, lang),

@@ -17,7 +17,7 @@ from core import spoken, version
 from modules.market import market
 from modules.web import server, spokenweb
 from tests import test_web
-from tests.fakes import cut
+from tests.fakes import cut, mains
 
 
 class Bundled(unittest.TestCase):
@@ -42,7 +42,8 @@ class Bundled(unittest.TestCase):
         self.env.stop()
 
     def snap(self):
-        return json.loads(self.h.req("GET", "/api/snapshot")[1])
+        snap = json.loads(self.h.req("GET", "/api/snapshot")[1])
+        return {**snap, "extensions": mains.plain(snap["extensions"])}
 
     def test_flow_ships_as_a_valid_plugin_of_api_1_1(self):
         with open(os.path.join(server.BUNDLED, "flow", "hub-plugin.json")) as f:

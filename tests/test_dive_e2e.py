@@ -62,6 +62,8 @@ class Dive(E.PageInChrome):
         env = mock.patch.dict(os.environ, {"HUB_CONFIG": cfg})
         env.start()
         self.addCleanup(env.stop)
+        # the steps import the plugin's main file by hand and need the very module the page runs: one address
+        self.enterContext(mock.patch("core.pluginver.stamped", lambda folder, main: main))
         for n in ("maps", "billing", "design"):
             self.ev("session.requested", n, session_id="s-" + n, cwd="/home/x/" + n, channel="cli", owner=True)
             self.ev("session.started", n, session_id="s-" + n)
