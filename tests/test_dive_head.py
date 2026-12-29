@@ -408,6 +408,12 @@ class Feeds(unittest.TestCase):
         self.assertIn("now: the errand e40 | with maps | open since ", got)
         self.assertNotIn("e20", got)
         self.assertEqual(self.feeds.news(n + 6), "")
+        # an old one that is still open stands before the many closed since
+        many = [{"id": f"e{50 + i}", "to": "maps", "by": "maps", "state": "done", "since": n - i, "created": n - i, "text": "x"} for i in range(60)]
+        old = {"id": "e7", "to": "billing", "by": "billing", "state": "open", "since": n - 80000, "created": n - 80000, "text": "send the invoices"}
+        head = feeds.Feeds(lambda: {"sessions": self.sessions, "errands": [*many, old]}, lambda fn: fn(self.reader)).whole(n).split("THEIR FEEDS")[0]
+        rows = [r for r in head.splitlines() if r[:1] == "e" and " | with " in r]
+        self.assertEqual((rows[0].split(" | ")[0], len(rows)), ("e7", 41))
         # a hub that keeps no errands: not a word of them
         self.assertNotIn("ERRANDS", feeds.Feeds(lambda: {"sessions": self.sessions}, lambda fn: fn(self.reader)).whole(n))
 

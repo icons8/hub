@@ -2,6 +2,7 @@
 the real server and the real fold: what the person tells a session by voice is kept by the core as an errand, and what they
 say more about it goes to whoever has it, under its number."""
 import tests  # noqa: F401 — keep the machine's settings out
+import time
 import unittest
 
 from tests import test_dive_core_e2e as C
@@ -57,7 +58,11 @@ class Errands(C.Core):
 
     def told(self, eid):
         """The change of the errand the owner has been told of, of those there were."""
-        e = self.fold()["errands"][eid]
+        for _ in range(40):   # the core is told once the word has stood on the plate: a moment after it
+            e = self.fold()["errands"][eid]
+            if e["shown"] == e["rev"]:
+                break
+            time.sleep(0.1)
         return e["shown"], e["rev"]
 
     def test_an_answer_the_window_shows_and_its_errand_done_are_one_news(self):

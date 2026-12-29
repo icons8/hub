@@ -143,15 +143,17 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // nothing said is lost: the words stand under the plate, one press sends them to the session they were for. why — only
   // when it tells what to do about it (the core has refused them, the session is gone). The press is the person's own: the
   // words go as by the field's button, also when the core does not take them by voice
-  function keep(text, to, why = "", id = newClientId()) {
-    unsent.push({ text, to: reader(to || onScreen() || hubName()), why, id });
+  // errand - the one the words add to: the press under them sends them to whoever has it then, under its number
+  function keep(text, to, why = "", id = newClientId(), errand = "") {
+    unsent.push({ text, to: reader(to || onScreen() || hubName()), why, id, errand });
     draw();
   }
   function leftover() {
     const u = unsent[0];
     if (!u) return null;
+    if (u.errand) u.to = (S.snap?.errands || []).find((e) => e.id === u.errand)?.to || u.to;   // it may have been given over meanwhile
     return { line: [u.why, t("web.dive.not_sent", { text: u.text })].filter(Boolean).join(". "), more: "", stay: true,
-      ...(u.to ? { press: () => { unsent.splice(unsent.indexOf(u), 1); chain = chain.then(() => { unguard(); return pass(u.text, u.to, null, u.id, null); }); draw(); }, label: t(u.to === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: u.to }) } : {}) };
+      ...(u.to ? { press: () => { unsent.splice(unsent.indexOf(u), 1); chain = chain.then(() => { unguard(); return pass(u.text, u.to, null, u.id, null, "", u.errand); }); draw(); }, label: t(u.to === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: u.to }) } : {}) };
   }
 
   // --- hearing
@@ -457,11 +459,12 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const to = more ? more.to : named_ ? reader(named_) : "";   // an executor's lead reads what is said to it (the core sends such words nowhere else)
     const said = written ? { run: a.run, no: talked.filter((n) => n <= a.no && free(n, to, a)).slice(-TALK) } : from(a);
     const gist = written ? (text.length > GIST ? `${text.slice(0, GIST).replace(/\s+\S*$/, "")}\u2026` : text) : "";
-    const list = gathers() && named_ && planned([["collect", named_]], a.text);
+    const list = gathers() && named_ && !x.errand && planned([["collect", named_]], a.text);   // (words about an errand go as they are: the remarks stay)
     if (list) return run(list);
     if (!named_) { did.push(x.errand ? `add ${x.errand}: there is no such errand, the words were not sent` : `pass ${x.id}: there is no such session, the words were not sent`); return keep(text, ""); }
-    if ((a.went ||= new Set()).has(`${to}\n${text}`)) return;   // the same line twice in one answer is one message
-    a.went.add(`${to}\n${text}`);
+    const line = `${to}\n${more?.id || ""}\n${text}`;   // (an errand each: "cancel both" is two messages to one session)
+    if ((a.went ||= new Set()).has(line)) return;   // the same line twice in one answer is one message
+    a.went.add(line);
     for (const n of said.no) fate.set(n, { to, by: a.no });   // these phrases are this session's now; the same answer may hand them to one more ("let maps and billing do it")
     if (held?.kind === "pass" && held.to === to && held.errand === more?.id) {
       held.text = `${held.text} ${text}`; held.a = a; held.gist ||= gist;
@@ -495,7 +498,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     let ok = null, why = "";
     sending += 1; draw();
     try {
-      const r = await sendMessage({ session: to, text, client_id: id, ...(said ? { spoken: "sent", said, ...kept } : { spoken: "draft" }) });
+      // by their press the words are a draft they sent themselves: more about an errand still goes under its number
+      const r = await sendMessage({ session: to, text, client_id: id, ...(said ? { spoken: "sent", said, ...kept } : { spoken: "draft", ...(errand ? { errand } : {}) }) });
       ok = r.receipt === "accepted" ? true : r.receipt === "refused" ? false : null;
       why = r.error || "";
       for (let i = 0; ok === null && i < 8; i += 1) { await nap(700); const g = await receiptOf(to, id); ok = g.receipt === "accepted" ? true : g.receipt === "refused" ? false : null; }
@@ -510,7 +514,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     }
     did.push(`not passed to ${to}${why ? `: ${why}` : ""}`);
     mic.trace?.({ k: "not sent", to, text, why });
-    keep(text, to, why, id);   // the same words again go under the same number: one message
+    keep(text, to, why, id, errand);   // the same words again go under the same number: one message
   }
   // what is written in the field of the open session, by hand or by voice, goes by the send's own rules (send.js)
   const field = () => { const name = onScreen(), text = S.drafts[name]; return name && plain(text || "") ? { name, text, files: [...(S.pending[name] || [])] } : null; };
@@ -677,7 +681,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     // the news of the parts, one at a time: `who` has a new one, the others' give way; a session's answer has been shown or
     // told of (follow.js) - whoever has the same news keeps it to itself (errands.js); its answer is still waited for
     only: (who) => { for (const p of attached) if (p !== who) p.hush?.(); },
-    told: (name) => { for (const p of attached) p.told?.(name); },
+    told: (name, what) => { for (const p of attached) p.told?.(name, what); },
     awaited: (name) => attached.some((p) => p.awaits?.(name)),
     clear: () => { if (note && !note.press && !note.grows && !note.asks) note = null; },   // a line that waits for nothing and has been told to its end
     beginnings: () => starts, spoke: () => spoke, heardUntil: () => mic.until?.() ?? performance.now(),

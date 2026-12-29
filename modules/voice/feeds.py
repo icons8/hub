@@ -19,8 +19,9 @@ DEEP, FEW = 14, 6         # the last rows of a feed: of a session with something
 SAID, HIS, NOTE = 1600, 1200, 220   # characters of a session's words, of the person's to it, of anybody else's
 LINE, CARD, ABOUT = 200, 400, 110   # of a session's own line, of a question, of what it is for
 STATE = {"waiting": "waits for the person", "working": "works now", "idle": "its turn is over", "asleep": "asleep", "failed": "failed"}
-ERRANDS = "THE PERSON'S ERRANDS: what they told a session or the hub by voice, the newest first. Each is open until whoever has it closes it"
-ERRANDS_MOST = 40
+ERRANDS = "THE PERSON'S ERRANDS: what they told a session or the hub by voice; those not over yet first. Each is open until whoever has it closes it"
+ERRANDS_MOST = 40         # of those that are over
+OVER = ("done", "dropped")
 ERRAND = {"open": "open", "waiting": "waits for the person's answer", "done": "done", "dropped": "not done",
           "stalled": "stalled: whoever has it does not answer"}
 HOW = {"cancelled": "called off by the person", "no_errand": "taken for no errand"}
@@ -142,8 +143,11 @@ class Feeds:
         return out + ([f" | {how} {self._clock(at, now)}: ", _raw(last, LINE)] if last else [])
 
     def _errands(self):
-        """What the person told a session or the hub by voice, as the core keeps it (core/errands.py view): the newest first."""
-        return [e for e in (self._snap() or {}).get("errands") or [] if isinstance(e, dict) and e.get("id")]
+        """What the person told a session or the hub by voice, as the core keeps it (core/errands.py view): those not over yet,
+        every one of them, then the newest of those that are - an old open one was not seen behind forty closed that day."""
+        kept = [e for e in (self._snap() or {}).get("errands") or [] if isinstance(e, dict) and e.get("id")]
+        over = [e for e in kept if e.get("state") in OVER]
+        return [e for e in kept if e.get("state") not in OVER] + over[:ERRANDS_MOST]
 
     def _errand(self, e, now):
         """An errand in a line: its number, who has it, how it stands and since when, the person's words, what came of it."""
@@ -210,7 +214,7 @@ class Feeds:
         kept = self._errands()
         self._kept = {e["id"]: self._stands(e) for e in kept}
         if kept:
-            head += [[""], [ERRANDS], *(self._errand(e, now) for e in kept[:ERRANDS_MOST])]
+            head += [[""], [ERRANDS], *(self._errand(e, now) for e in kept)]
         text = decide.lines(head, self.most // 2)
         took = self._share(fresh, rows, self.most - len(text))
         feeds = "".join(f"\n\n== {n} ==\n" + "\n".join(got) for n, got in took.items() if got)
@@ -247,7 +251,7 @@ class Feeds:
             del self._marks[n]
             out.append([f"now: {n} is closed"])
         kept = self._errands()
-        for e in kept[:ERRANDS_MOST]:   # a new errand, or one that stands otherwise now
+        for e in kept:   # a new errand, or one that stands otherwise now
             if self._kept.get(e["id"]) != self._stands(e):
                 out.append(["now: the errand ", *self._errand(e, now)])
         self._kept = {e["id"]: self._stands(e) for e in kept}

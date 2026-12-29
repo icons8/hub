@@ -19,10 +19,10 @@ export function attachErrands(dive) {
   const rows = () => S.snap?.errands || [];
   const of = (name) => (S.snap?.sessions || []).find((s) => s.name === name);
 
-  // this page is the one that tells of the change, unless another one has said so first
+  // the core is told that this page has told of the change: "already" - another one has said so; "failed" - no answer
   async function mark(id, rev, turn = round) {
     const r = await post("/api/errand", { id, do: "shown", rev });
-    return turn === round && !r.error && !r.data?.already;
+    return turn !== round || r.data?.already ? "already" : r.error ? "failed" : "ok";
   }
   function one(e) {
     const name = dive.named(e.to), words = short(e.text), came = e.state === "waiting" ? "" : short(e.result);
@@ -30,24 +30,37 @@ export function attachErrands(dive) {
     const hub = e.to === hubName();
     // one that has stalled: the hub takes it over; the hub itself stalled - it is opened
     const press = e.state !== "stalled" ? {} : hub ? { press: () => go(e.to), label: dive.t("web.dive.errand_open_hub") }
-      : { press: () => { post("/api/errand", { id: e.id, do: "hub" }); self.read(); dive.redraw(); }, label: dive.t("web.dive.errand_to_hub") };
+      : { press: () => give(e.id, line), label: dive.t("web.dive.errand_to_hub") };
     dive.happened(`the errand ${e.id} (${words}) with ${e.to}: ${e.state}${came ? `, ${came}` : ""} - the plate has told the person`);
     return { line, more: "", stay: true, ...press };
+  }
+  // "Give to the hub": the line goes when the core has taken it; refused, it stays with its press and says why
+  async function give(id, line) {
+    const mine = news, r = await post("/api/errand", { id, do: "hub" });
+    if (news !== mine || !mine) return;
+    if (r.error) mine.note = { ...mine.note, line: `${line}. ${r.error}` }; else news = null;
+    dive.redraw();
   }
   function many(n, away) {
     const parts = Object.keys(COUNT).filter((k) => n[k]).map((k) => dive.t(COUNT[k], { n: n[k] }));
     dive.happened(`errands that changed ${away ? "while the voice was off" : "just now"}: ${Object.entries(n).map(([k, v]) => `${k} ${v}`).join(", ")} - the plate has told the person`);
     return { line: `${dive.t(away ? "web.dive.errand_away" : "web.dive.errands")}: ${parts.join(", ")}`, more: "", stay: true };
   }
-  function tell(x) {
+  function tell(x, keys) {
+    if (news && !news.seen) return kept.lost(keys);   // the one before it has not stood on the plate yet: this one comes at the next look
     dive.clear();
     dive.only?.(self);   // one news at a time, the newest
-    news = { note: x.one ? one(x.one) : many(x.many, x.away), seen: false };
+    news = { note: x.one ? one(x.one) : many(x.many, x.away), seen: false, keys, waits: x.one?.state === "waiting" ? x.one.id : "" };
     dive.redraw();
   }
   const kept = createKept({ rows, mark, tell, awaited: (name) => !!dive.awaited?.(name), working: (name) => of(name)?.status === "working" });
   // in silence: not over the person's words, and not while something of theirs is being done
-  const look = () => { if (!dive.engaged()) kept.look(); };
+  function look() {
+    // "maps waits for you" is news while it waits: the card answered, the line goes by itself
+    if (news?.waits && rows().find((e) => e.id === news.waits)?.state !== "waiting") { news = null; dive.redraw(); }
+    if (!dive.engaged()) kept.look();
+  }
+  const drop = () => { if (news && !news.seen) kept.lost(news.keys); news = null; };
 
   const self = {
     on() {
@@ -55,16 +68,20 @@ export function attachErrands(dive) {
       kept.look(true);
       timer ||= setInterval(look, EVERY);
     },
-    told: (name) => kept.told(name),   // the window has shown this session's answer, or the plate has told of it (follow.js)
-    hush() { news = null; },           // another news has come
+    // the window has shown this session's answer to these messages, or the plate has told of it (follow.js)
+    told: (name, what) => kept.told(name, what),
+    hush() { if (news?.seen) news = null; },   // another news has come over the one that was read here
     news(free) {
       if (!news) return null;
-      if (free) { news.seen = true; return news.note; }
+      if (free) {
+        if (!news.seen) { news.seen = true; kept.shown(news.keys); }   // it stands on the plate now: the core is told so
+        return news.note;
+      }
       if (news.seen) news = null;
       return null;
     },
-    read() { const had = !!news; news = null; return had; },
-    off() { clearInterval(timer); timer = 0; news = null; round += 1; kept.clear(); },
+    read() { const had = !!news; drop(); return had; },
+    off() { clearInterval(timer); timer = 0; drop(); round += 1; kept.clear(); },
   };
   return self;
 }
