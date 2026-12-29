@@ -29,7 +29,7 @@ html .cal-move .cal-step { position: relative; width: 36px; padding: 0; justify-
 .cal-fold { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 28px; padding: 0; border: 0; background: none; cursor: pointer;
   font: 400 var(--text-sm)/1.4 var(--font); color: var(--muted-foreground); text-align: start; }
 .cal-fold:hover { color: var(--foreground); }
-.cal-fold[aria-expanded]::after { content: ""; flex: none; width: 6px; height: 6px; margin: -3px 2px 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.cal-fold[aria-expanded]::after { content: ""; flex: none; width: 6px; height: 6px; margin: -3px var(--space-050) 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .cal-fold[aria-expanded="true"]::after { margin-top: 3px; transform: rotate(225deg); }
 .cal-fold.warn { color: light-dark(color-mix(in srgb, var(--warning) 60%, black), var(--warning)); }   /* as .brow .why: --warning alone is 4.4 on white in Clean */
 .job:has(+ .cal-now) { border-bottom: 0; }
