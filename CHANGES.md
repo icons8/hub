@@ -20,8 +20,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The phone app when the server it goes through falls silent: messages you write one after another to a session arrive in
   the order you wrote them; the hub as you last saw it is on the screen within a few seconds, not after the wait for the
   server; a server chosen in Settings is taken as soon as the app is on the screen again, also when the phone finds its
-  network a moment later; a long report made by a module is not cut off after ten seconds of silence. Comes with the next
-  build of the app
+  network a moment later; a long report made by a module is not cut off after ten seconds of silence. On Android the app no
+  longer closes by itself when a hub's window goes while a message waits for an answer. Comes with the next build of the app
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
