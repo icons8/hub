@@ -946,7 +946,7 @@ function feed(s, live) {
   // a bubble after another row has the gap of a new message above it (feed.js: "turn"), as the core's row that takes its place
   inner.append(...nodes.map(standIn), ...outs.map((it, i) => { const n = feedItem(it); if (nodes.length || i) n.classList.add("turn"); return n; }));
   if (stale) inner.append(stale);
-  inner.append(...troubleCard(s, signedAs()));
+  inner.append(...troubleCard(s, signedAs(), inner.lastElementChild));
   if (["busy", "starting"].includes(s.state)) {
     const w = el("div", "row working"), sp = el("span", "g spin", SPIN[0]), txt = el("span", "b");
     sp.setAttribute("aria-hidden", "true");

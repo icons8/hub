@@ -111,6 +111,58 @@ class ANewHub(Hub):
         self.assertEqual((sorted(got[-2]["eval"]), got[-1]["eval"]), (["job-2", "job-3", "job-4", "job-5", "job-6"], "2"))
 
 
+    def answered(self):
+        """The first run is over: the hub answered the owner."""
+        self.ev("message.received", None, to="hub", text="sort out Downloads", **OWNER)
+        self.ev("turn.started", "hub", marker=f"m{self.j.seq}", prompt_head="sort out Downloads")
+        self.ev("turn.result", "hub", text="downloads takes it")
+        self.ev("turn.stopped", "hub")
+
+    CARD = "(() => { const c = document.querySelector('main .trouble-card'); return c && [c.dataset.kind, c.querySelector('p').textContent, [...c.querySelectorAll('button')].map((b) => b.textContent)]; })()"
+
+    def test_a_refused_account_and_a_limit_are_said_in_words(self):
+        self.crew("disk")
+        self.answered()
+        self.ev("turn.started", "disk", marker=None, prompt_head="x")
+        self.ev("turn.result", "disk", text="Claude Code can't use your Claude subscription, usually because your plan has ended", is_error=True, turns=0)
+        self.ev("turn.stopped", "disk")
+        got = self.page(*self.at("disk"), {"until": "!!document.querySelector('.trouble-card')", "ms": 5000}, {"eval": self.CARD},
+                        {"eval": "document.querySelector('main .feed').innerText"}, *self.shot("plan"))
+        kind, text, acts = next(s["eval"] for s in got if isinstance(s.get("eval"), list))
+        self.assertEqual((kind, acts), ("plan", ["Another Claude account", "Sign in to ChatGPT"]))
+        self.assertTrue(text.startswith("Claude did not let this account in. Its plan may not include access"), text)
+        feed = next(s["eval"] for s in got if isinstance(s.get("eval"), str))
+        self.assertNotIn("subscription", feed)
+        self.assertEqual(feed.count("did not let this account in"), 1, "said once")
+
+    def test_an_executors_question_stands_in_the_hubs_chat(self):
+        self.crew()
+        self.ev("message.received", None, to="hub", text="sort out Downloads", **OWNER)
+        mid = f"m{self.j.seq}"
+        self.ev("turn.started", "hub", marker=mid, prompt_head="sort out Downloads")
+        self.ev("session.requested", "downloads", session_id="s-dl", cwd="/w", executor=True, raised_by="hub", channel="core", owner=False)
+        self.ev("delegation.created", None, session="downloads", for_session="hub", context="look through Downloads", channel="session", owner=False, sender="hub")
+        task = f"m{self.j.seq}"
+        self.ev("session.started", "downloads", session_id="s-dl")
+        self.ev("turn.result", "hub", text="downloads takes it. The answer comes here")
+        self.ev("turn.stopped", "hub")
+        self.ev("turn.started", "downloads", marker=task, prompt_head="look")
+        self.ev("permission.requested", "downloads", request_id="r1", tool="AskUserQuestion", interactive=True, input={"questions": [
+            {"question": "Installers older than six months take up 41 GB. How do I put them in the plan?",
+             "options": [{"label": "Show the list first"}, {"label": "In one line, without a list"}, {"label": "Leave them out of the plan"}]}]})
+        got = self.page(*self.at("hub"), {"until": "!!document.querySelector('main .ask-card')", "ms": 5000},
+                        {"eval": "[document.querySelectorAll('main .ask-card').length, document.querySelector('main .ask-card h3').textContent]"}, *self.shot("ask"),
+                        {"mclick": "main .ask-card .opt"})
+        self.assertEqual(next(s["eval"] for s in got if "eval" in s), [1, "downloads is waiting for your answer"])
+        (data,) = [e["data"] for e in self.spooled_until(lambda es: any(e["type"] == "permission.answered" for e in es)) if e["type"] == "permission.answered"]
+        self.assertEqual((data["request_id"], list(data["answers"].values())), ("r1", ["Show the list first"]))
+
+    def shot(self, name):
+        """A picture for a person to look at, when a folder is named (HUB_TEST_SHOTS)."""
+        folder = os.environ.get("HUB_TEST_SHOTS")
+        return [{"shot": os.path.join(folder, f"{name}.png")}] if folder else []
+
+
 class AnEarlierHub(Hub):
     born = False
 

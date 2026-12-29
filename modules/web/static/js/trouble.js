@@ -65,9 +65,11 @@ export function sessionTrouble(s, account = null) {
 }
 
 // After the first run: the same words under the chat of the session they are about, the ways to sign in are in Settings, "Accounts"
-export function troubleCard(s, account) {
+// last: the feed's last row; the short line of the same failure gives way to the card, and is back in its place after it
+export function troubleCard(s, account, last) {
   const x = S.snap.first_run && !S.snap.first_run.on ? sessionTrouble(s, account) : null;
   if (!x) return [];
+  if (last?.matches(".row.out.err")) last.hidden = true;
   const box = el("section", "trouble-card");
   box.dataset.kind = x.kind;
   box.setAttribute("role", "status");
