@@ -175,6 +175,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - For those who change the page: a new color written by value in `modules/web` turns `tests/test_page_colors.py` red and
   names the tokens to read; the colors the page has today are recorded in `tools/page_colors.json` and may only go. A typo
   in a `--background-*`, `--border-*`, `--icon-*` or `--duration-*` name is caught too — thanks: @kalimullin (PR #309)
+- An open chat no longer stays empty after the hub's language changed: on a quiet hub the page kept asking for it and drew
+  nothing until something else happened in the hub. Works after `hub restart`
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
