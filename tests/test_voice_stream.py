@@ -7,6 +7,7 @@ the text told must be what was said, once."""
 import tests  # noqa: F401 — keep the machine's settings out
 import array
 import itertools
+import math
 import threading
 import time
 import unittest
@@ -381,6 +382,37 @@ class Thoughts(unittest.TestCase):
                 time.sleep(0.01)
         lead, said = heard[0]
         self.assertTrue(15000 < lead < 17000 and 13000 < said < 17000, heard[0])   # both about half the height
+
+    def test_a_muffled_sound_is_not_made_out_whatever_the_recognition_makes_of_it(self):
+        # a microphone behind a closed lid gave a sound with nothing over a thousand hertz, and the recognition made a name out
+        # of it that nobody had said: the model was asked about it and answered. Such a sound is told as not made out, with why
+        from modules.voice import sound as heard
+        low = array.array("h", [int(6000 * math.sin(2 * math.pi * 200 * i / stream.RATE)) for i in range(PIECE)]).tobytes()
+        clear = array.array("h", [int(4000 * math.sin(2 * math.pi * 200 * i / stream.RATE) + 2500 * math.sin(2 * math.pi * 2500 * i / stream.RATE)) for i in range(PIECE)]).tobytes()
+        told = []
+        s = stream.Stream(lambda pcm, cancel, until: "a name nobody said", told.append, dull=heard.muffled)
+        self.addCleanup(s.end)
+        for count, tone in enumerate((low, clear, low), 1):
+            for n in range(10):
+                s.feed(tone if n < 4 else bytes(PIECE * 2), n < 4, 0 if n < 4 else (n - 3) * 250)
+                time.sleep(0.01)
+            for _ in range(300):   # its answer has come
+                if len([e for e in told if e["k"] != "words"]) >= count:
+                    break
+                time.sleep(0.01)
+        got = [(e["k"], e.get("text"), e.get("why")) for e in told if e["k"] != "words"]
+        self.assertEqual(got, [("missed", None, "muffled"), ("said", "a name nobody said", None), ("missed", None, "muffled")])
+        # a thump (short, no words made of it) is a sound with no words, not a muffled microphone
+        told.clear()
+        s._hear = lambda pcm, cancel, until: ""
+        for n in range(8):
+            s.feed(low if n < 1 else bytes(PIECE * 2), n < 1, 0 if n < 1 else n * 250)
+            time.sleep(0.01)
+        for _ in range(300):
+            if told:
+                break
+            time.sleep(0.01)
+        self.assertEqual([(e["k"], e.get("why")) for e in told if e["k"] != "words"], [("said", None)])
 
     def test_the_first_words_are_heard_after_a_lead_in_the_persons_language_and_its_text_is_not_theirs(self):
         lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")

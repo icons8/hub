@@ -7,9 +7,7 @@ One file in the hub's logs (this machine's own: no export and no report takes th
 of keys goes over every text; lines older than a week are dropped when a conversation begins. Beside it, in a folder as
 private and kept as long, the sound of every request to the recognition as it went (`request`): what was heard wrongly is
 looked into by listening to what was sent."""
-import cmath
 import json
-import math
 import os
 import threading
 import time
@@ -17,6 +15,7 @@ import wave
 
 import platforms
 from core import redact
+from modules.voice.sound import bands
 
 NAME = "voice-trace.jsonl"
 KEEP = 7 * 24 * 3600
@@ -26,42 +25,7 @@ NOTES = {"heard", "missed", "plate", "sent", "not sent", "answered", "not answer
          "words"}   # ... and the stream of its sound: what a thought is so far, each time it is made out (modules/voice/stream.py)
 SOUNDS = "voice-sound"   # the folder beside the trace: the sound of every request to the recognition, as it went
 RATE = 16000
-# Hz: a voice has its vowels in the first two and its consonants above them; a sound with nothing over a thousand is muffled,
-# and no recognition makes words out of it
-BANDS = ((60, 300), (300, 1000), (1000, 2000), (2000, 4000), (4000, 7500))
 WINDOW = 4   # s of the talk's sound in one file, and in one line about how it sounds
-
-
-def _spectrum(frame):
-    """The power of each frequency of a frame (its length a power of two), by the fast Fourier transform."""
-    n = len(frame)
-    x = [complex(frame[int(f"{i:0{n.bit_length() - 1}b}"[::-1], 2)]) for i in range(n)]
-    size = 2
-    while size <= n:
-        turn = [cmath.exp(-2j * cmath.pi * k / size) for k in range(size // 2)]
-        for at in range(0, n, size):
-            for k in range(size // 2):
-                a, b = x[at + k], x[at + k + size // 2] * turn[k]
-                x[at + k], x[at + k + size // 2] = a + b, a - b
-        size *= 2
-    return [abs(v) ** 2 for v in x[:n // 2]]
-
-
-def bands(pcm, rate=RATE, frame=1024, most=24):
-    """How loud a sound (PCM, 16 bits) is in each of BANDS: dB, where a sine of the full height is -3; -120 - nothing there.
-    Up to `most` frames of it, spread over its whole length. None - shorter than a frame."""
-    view = memoryview(bytes(pcm[:len(pcm) // 2 * 2])).cast("h")
-    count = len(view) // frame
-    if not count:
-        return None
-    hann = [0.5 - 0.5 * math.cos(2 * math.pi * i / frame) for i in range(frame)]
-    weight, power = sum(w * w for w in hann), [0.0] * len(BANDS)
-    picked = [i * count // min(count, most) for i in range(min(count, most))]
-    for f in picked:
-        got = _spectrum([view[f * frame + i] / 32768 * hann[i] for i in range(frame)])
-        for b, (lo, hi) in enumerate(BANDS):
-            power[b] += 2 * sum(got[lo * frame // rate:hi * frame // rate + 1]) / (frame * weight)
-    return [round(10 * math.log10(max(p / len(picked), 1e-12)), 1) for p in power]
 
 
 def wanted(cfg):

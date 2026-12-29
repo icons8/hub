@@ -35,6 +35,7 @@ KEPT = 90.0        # s of sound kept at all
 LIMITED = 8.0      # s the requests are apart at most, when the recognition says there are too many
 LEVEL = 0.5        # of the full height: every speech of a request is brought to this loudness - the earlier ones and the new one
 RAISED = 16        # times at most: what is quieter than that is no speech to raise
+SPOKEN = 1.0       # s of a voice with no words made of it: that long it was speech, not a thump
 MOST = 30.0        # s after the end of the voice in which its thought is answered, unless the caller says
 
 # a word; in the scripts written without spaces between words, a character
@@ -112,14 +113,15 @@ def _begun(b, want, at):
 
 
 class Stream:
-    def __init__(self, hear, tell, clock=time.monotonic, lead=None, gone=lambda: False, most=MOST):
+    def __init__(self, hear, tell, clock=time.monotonic, lead=None, gone=lambda: False, most=MOST, dull=None):
         """hear(pcm, cancel, until) -> the text of that sound, "" - no words in it; it raises when it cannot be made out
         (by the moment `until` of the clock at the latest), and TooMany when the recognition asks for fewer requests.
         tell(event): {k: "words", text} - what the thought is so far, {k: "said", text}, {k: "missed", text?}. lead - (pcm,
         text): a few seconds of speech in the person's language heard before their first words, which have no speech of
         their own before them. gone() - nobody is there to hear it any more. most - s after the end of a voice in which its
-        thought is answered: less than the page waits for it."""
-        self._hear, self._tell, self._clock, self._gone, self._most = hear, tell, clock, gone, most
+        thought is answered: less than the page waits for it. dull(pcm) - the sound has nothing of a voice's consonants in it
+        (a muffled microphone): whatever the recognition makes of it was not said, and it is told as not made out, with why."""
+        self._hear, self._tell, self._clock, self._gone, self._most, self._dull = hear, tell, clock, gone, most, dull
         self._lead = (level(lead[0]), lead[1]) if lead else None
         self._cond = threading.Condition()
         self._sound, self._base, self._n = bytearray(), 0, 0   # the sound kept; the number of its first sample; samples so far
@@ -367,19 +369,29 @@ class Stream:
         had theirs when the voice went on)."""
         last, upto = do[1] if do[0] == "say" else None, round(self._loud / RATE, 2)   # upto - the second of the stream it ends at
         text = " ".join(x for x in [*self._head, last or ""] if x)
-        if last is None:
+        pcm = self._cut(self._from, self._loud + int(AFTER * RATE)) if last is not None else b""
+        if last is not None and self._muffled(pcm, last):
+            # whatever the recognition made of such a sound was not said: a name, a word of another language
+            self._tell({"k": "missed", "upto": upto, "sound": self._begun, "why": "muffled"})
+        elif last is None:
             # ... and what was made out of its beginning: nobody knows how it ended, so it is not done - and not lost
             self._tell({"k": "missed", "upto": upto, "sound": self._begun, **({"text": text} if text else {})})
         else:
             # unsure - a voice sounded and no words came of it, heard with the earlier speech and alone: a cough, or a word that
             # was lost. Whoever waits for a "no" must not take it for a silence
             self._tell({"k": "said", "text": text, "upto": upto, "sound": self._begun, **({} if text else {"unsure": True})})
-        pcm = self._cut(self._from, self._loud + int(AFTER * RATE)) if last else b""
-        if pcm and len(pcm) <= CONTEXT * RATE * 2:   # a longer one is not heard again with what is said next
-            self._done.append((level(pcm), last))
-            while sum(len(p) for p, _ in self._done) > CONTEXT * RATE * 2:
-                self._done.pop(0)
+            if last and len(pcm) <= CONTEXT * RATE * 2:   # a longer one is not heard again with what is said next
+                self._done.append((level(pcm), last))
+                while sum(len(p) for p, _ in self._done) > CONTEXT * RATE * 2:
+                    self._done.pop(0)
         self._from, self._got, self._failed, self._over, self._alone, self._head, self._seam, self._dead = None, None, None, False, None, [], None, False
+
+    def _muffled(self, pcm, text):
+        """The sound of the thought has nothing of a voice's consonants. With no words made of it, only a sound as long as
+        speech is told so: a thump is muffled too, and is nothing to tell of."""
+        if not self._dull or not (text or len(pcm) >= (BEFORE + AFTER + SPOKEN) * RATE * 2):
+            return False
+        return bool(self._dull(pcm))
 
 
 class Cancelled(Exception):

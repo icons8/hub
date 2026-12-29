@@ -13,6 +13,8 @@ listens to the microphone but the page. While the plugin is off, as it is by def
   moment). Nothing is cut out and made out alone: the sound is one stream (modules/voice/stream.py), and what is said comes
   back as events - {k: "words", text} as a thought grows, {k: "said", text} when it has ended ("" - a sound with no words),
   {k: "missed"} when it could not be made out (text - the beginning of a long one that was made out: not done, not lost).
+  why: "muffled" - the sound had nothing of a voice's consonants in it (a microphone behind a closed lid): what the
+  recognition made of it is not told.
   Every sound ends in one `said` or one `missed`, and they name it (sound - its number by the page's count); last - the
   sound has stopped, no piece follows for a while;
 - GET /api/dive/events?run=&after=N - past event N (waits up to 25 s): those, and what the model answers, {k: "part", no, text} a
@@ -43,7 +45,7 @@ import wave
 from urllib.parse import parse_qs, urlsplit
 
 from core import cutout, spoken
-from modules.voice import decide, feeds, head_claude, heard, stream, talk, trace
+from modules.voice import decide, feeds, head_claude, heard, sound, stream, talk, trace
 from modules.voice import transcribe as voice
 from modules.web import spokenweb
 
@@ -221,7 +223,7 @@ def _start(web, body):
     # the page that went without a word (the browser fell, the network is gone) ends the conversation by its silence
     # (talk.py), and the stream with it: no sound is kept or made out for nobody
     flow = _streams[run] = stream.Stream(lambda pcm, cancel, until: _make_out(web, run, pcm, cancel, until), lambda event: _told(run, event),
-                                         lead=_lead(web), gone=lambda: head.over, most=MAKE_OUT)
+                                         lead=_lead(web), gone=lambda: head.over, most=MAKE_OUT, dull=sound.muffled)
     flow.order, flow.late, flow.awaited = threading.Lock(), {}, 0   # the pieces of the sound in the order of their numbers
     flow.heard = None   # the sample of the stream the next piece is to begin at; None - the sound has not begun, or had stopped
     return 200, {"run": run, "v": CONTRACT, "wait": MAKE_OUT, **({"trace": True} if kept else {})}

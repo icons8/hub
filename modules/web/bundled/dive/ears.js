@@ -134,7 +134,8 @@ export function createEars(on) {
         // a sound has one end, and it is final: of one the page gave up for not made out, whatever comes later is dropped
         else if (["said", "missed"].includes(e.k) && e.sound <= c.lost) continue;
         else if (e.k === "said") on.final(String(e.text || ""), e.unsure === true);   // unsure — a voice sounded and no words came of it
-        else if (e.k === "missed") on.missed(false, String(e.text || ""));   // text — what was made out of its beginning
+        // text — what was made out of its beginning; why — "muffled": the sound had nothing of a voice's consonants in it
+        else if (e.k === "missed") on.missed(false, String(e.text || ""), String(e.why || ""));
         else if (e.k === "words") on.words?.(e);
       }
       if (c.gone) return;
@@ -178,6 +179,7 @@ export function createEars(on) {
     until: () => until,   // the sound up to this moment has been looked through
     run: () => now?.run || "",
     patience: () => (now?.wait || MAKE_OUT) + SPARE,   // ms in which the hub tells what a sound was, or that it was not made out
+    device: () => now?.stream?.getAudioTracks()[0]?.label || "",   // the microphone by the name the browser gives it
     // the page has waited that long and said "not made out" itself: the sounds so far have had their end
     lose() { if (now) now.lost = now.begun; },
     // a line of the owner's trace of the talk (modules/voice/trace.py): what was heard, what the plate said, what went where.
