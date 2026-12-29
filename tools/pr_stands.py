@@ -146,8 +146,8 @@ def hung(out):
 def parse(out):
     """tools/test.py output → {ran, failed: [names], reasons: {name: the last line of its traceback}, verdict: OK | FAILED | None}."""
     ran = [int(m.group(1)) for m in RAN.finditer(out)]
-    reasons = hung(out)
-    failed = list(dict.fromkeys([*(n if n.startswith("tests.") else "tests." + n for n in FAILED.findall(out)), *reasons]))
+    stopped, reasons = hung(out), {}
+    failed = list(dict.fromkeys([*(n if n.startswith("tests.") else "tests." + n for n in FAILED.findall(out)), *stopped]))
     lines = out.splitlines()
     for i, line in enumerate(lines):
         m = FAILED.match(line)
@@ -174,7 +174,7 @@ def parse(out):
             verdict = "FAILED"
             break
     # the runner's own total is the last "Ran N" (the chunks print theirs above it)
-    return {"ran": ran[-1] if ran else None, "failed": failed, "reasons": reasons, "verdict": verdict}
+    return {"ran": ran[-1] if ran else None, "failed": failed, "reasons": {**stopped, **reasons}, "verdict": verdict}
 
 
 def result(status, detail="", **more):
@@ -238,18 +238,23 @@ def take(path, say=print, pause=time.sleep, every=30):
 
 
 def steady(remote, pause=time.sleep):
-    """Whether the machine answers STEADY times in a row."""
-    for n in range(STEADY):
-        if n:
-            pause(STEADY_POLL)
-        if not remote.alive():
-            return False
-    return True
+    """Whether the machine answers STEADY times in a row. One miss starts the count anew (a hiccup of ssh is no sleeping
+    machine: taken for one, it would be put to sleep under whoever uses it), the second says it is down."""
+    row = missed = 0
+    while True:
+        if remote.alive():
+            row += 1
+        else:
+            row, missed = 0, missed + 1
+        if row == STEADY or missed == 2:
+            return row == STEADY
+        pause(STEADY_POLL)
 
 
 def wake_up(remote, wake, wait, poll, pause, clock):
     """Wake the machine and wait until it answers steadily -> None, or what went wrong."""
     end = again = None
+    before = ""   # what the wake before this one failed with
     while True:
         if again is None or clock() >= again:
             try:
@@ -257,8 +262,9 @@ def wake_up(remote, wake, wait, poll, pause, clock):
                 failed = tail(r.stderr or r.stdout) or f"code {r.returncode}" if r.returncode else ""
             except (OSError, subprocess.SubprocessError) as e:
                 failed = str(e)
-            if failed and end is None:   # a later one only repeats it
+            if failed and before:   # one failure may be the machine still going down: the next wake decides
                 return f"could not wake it: {failed}"
+            before = failed
             again = clock() + WAKE_AGAIN
             end = clock() + wait if end is None else end
         if steady(remote, pause):

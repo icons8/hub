@@ -200,6 +200,9 @@ class Windows(unittest.TestCase):
                 res = self.windows(Box(log=said.format(who)))
                 self.assertEqual((res["status"], res["ran"], res["failed"]), (pr_stands.RED, 16254, [name]))
                 self.assertRegex(pr_stands.table({"windows": res}), rf"(?m)^  {re.escape(name)} — HUNG: .*over 300 s")
+        # it failed and its tear-down hung: the assertion says more than the stop
+        res = self.windows(Box(log=RED + said.format("after test_b (tests.test_setup.ClaudeLogin.test_b) (a tear-down)")))
+        self.assertTrue(res["reasons"]["tests.test_setup.ClaudeLogin.test_b"].startswith("AssertionError"), res["reasons"])
         # next to an ordinary red both are named
         self.assertEqual(len(self.windows(Box(log=said.format("test_cut (tests.test_a.A.test_cut)") + RED))["failed"]), 3)
 
@@ -345,6 +348,21 @@ class Machine(unittest.TestCase):
         self.assertEqual(res, "worked")
         self.assertTrue(os.path.exists(self.down))
 
+    def test_one_missed_answer_of_a_machine_that_is_up_does_not_put_it_to_sleep(self):
+        answers = iter([True, True, False])
+        res = self.machine(Box(up=lambda: next(answers, True)), lambda: "worked", wake=self.touch(self.up), sleep=self.touch(self.down))
+        self.assertEqual((res, os.path.exists(self.up), os.path.exists(self.down)), ("worked", False, False))
+
+    def test_a_wake_that_fails_while_the_machine_goes_down_is_tried_again(self):
+        # the first wake finds it stopping and fails, the second works
+        exe, up = sys.executable.replace("\\", "/"), self.up
+        script = os.path.join(self.tmp, "wake.py").replace("\\", "/")
+        with open(script, "w") as f:
+            f.write("import os, sys\nfirst = sys.argv[1] + '.first'\nbusy = not os.path.exists(first)\n"
+                    "open(first if busy else sys.argv[1], 'w').close()\nsys.exit(busy)\n")
+        res = self.machine(Box(up=lambda: os.path.exists(up)), lambda: "worked", wake=f'"{exe}" "{script}" "{up}"')
+        self.assertEqual(res, "worked")
+
     def test_a_machine_going_down_after_another_run_is_woken_not_worked_on(self):
         # it answered once and went dark: the run began on it and failed. Up for good only after the second wake: the first
         # comes while it is still going down, and "start" finds it running
@@ -410,6 +428,8 @@ class Main(unittest.TestCase):
         self.repo = os.path.join(self.tmp, "repo")
         self.sha = make_repo(self.repo)
         self.out = os.path.join(self.tmp, "out")
+        self.addCleanup(setattr, pr_stands, "STEADY_POLL", pr_stands.STEADY_POLL)
+        pr_stands.STEADY_POLL = 0   # main() runs on the real clock
 
     def main(self, *argv, box=None, environ=None):
         said = []
