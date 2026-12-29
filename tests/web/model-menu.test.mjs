@@ -40,14 +40,25 @@ class Element extends EventTarget {
   classList = { add: (c) => this.className += " " + c, contains: (c) => this.has(c), toggle() {},
     *[Symbol.iterator]() { if (theme === cleanTheme) yield "th-clean"; } };
   has(c) { return this.className.split(" ").includes(c); }
-  append(...nodes) { this.children.push(...nodes.filter(x => typeof x === "object")); }
-  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  append(...nodes) { for (const x of nodes) if (typeof x === "object") this.insertBefore(x, null); }
+  insertBefore(x, at) {
+    x.remove();
+    this.children.splice(at ? this.children.indexOf(at) : this.children.length, 0, x);
+    x.parentNode = this;
+  }
+  remove() { const all = this.parentNode?.children; if (all) all.splice(all.indexOf(this), 1); this.parentNode = null; }
+  replaceChildren(...nodes) { for (const x of [...this.children]) x.remove(); this.append(...nodes); }
+  get childNodes() { return this.children; }
+  get firstChild() { return this.children[0] || null; }
+  get nextSibling() { const all = this.parentNode?.children || []; return all[all.indexOf(this) + 1] || null; }
+  matches(sel) { return this.has(sel.slice(1)); }
   setAttribute(k, v) { this.attrs[k] = v; }
+  removeAttribute(k) { delete this.attrs[k]; }
   getAttribute(k) { return this.attrs[k]; }
   querySelector(sel) { return this.children.find(b => b.has(sel.slice(1))); }
   // placeBuilt compares the freshly built markup, before any focus, scrolling or inline sizing.
   get outerHTML() { return JSON.stringify([this.className, this.attrs, this.textContent, this.children.map(b => b.outerHTML)]); }
-  get isConnected() { return [button(), menu(), list(), pane(), scroller(), ...models(), ...levels()].includes(this); }
+  get isConnected() { return [wrap(), button(), menu(), list(), pane(), scroller(), ...models(), ...levels()].includes(this); }
   getClientRects() { return this.isConnected ? [{}] : []; }
   get scrollHeight() { return (this.has("menu-levels") ? 0 : 8) + sum(this.children); }
   get scrollTop() { return this.isConnected ? this.offset : 0; }
@@ -241,7 +252,7 @@ bothThemes("a snapshot keeps the preview, both scroll positions and the keyboard
     scroller().scrollTop = 90;
     const original = menu();
     renderPane(); await tick();
-    assert.ok(menu() !== original);
+    assert.ok(menu() === original, "a snapshot draws nothing anew in an open menu");
     assert.equal(pane().getAttribute("aria-label"), "Effort for A");
     assert.equal(scroller().scrollTop, 90);
     hover(1);

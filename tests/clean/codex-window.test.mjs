@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const element = tag => ({
-  tagName: tag.toUpperCase(), dataset: {}, children: [], attrs: {}, classList: { add() {} },
-  focus() {}, addEventListener(k, fn) { this["on" + k] = fn; }, setAttribute(k, v) { this.attrs[k] = v; },
+  tagName: tag.toUpperCase(), dataset: {}, children: [], attrs: {}, classList: Object.assign([], { add() {} }),
+  focus() {}, addEventListener(k, fn) { this["on" + k] = fn; }, setAttribute(k, v) { this.attrs[k] = v; if (k === "title") this.title = v; },
   append(...nodes) { this.children.push(...nodes); }, replaceChildren(...nodes) { this.children = nodes; },
   querySelector(sel) { return this.children.find(x => x.className?.split(" ").includes(sel.slice(1))); },
 });

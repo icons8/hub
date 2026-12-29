@@ -448,34 +448,34 @@ export default function register(hub, core = {}) {
       s.classList.add(s.matches(".board-switch") ? "clean-board" : "clean-view");
     }
     const menu = head.querySelector(".menu-wrap:not(.clean-tabs) > .menu");
-    if (!menu || menu.querySelector(".clean-fold-i")) return;
+    if (!menu) return;
     // on a phone "More" is a sheet from the bottom with a title: whose session it is
     const title = head.querySelector("h2")?.textContent.trim() || "";
     if (menu.dataset.cleanTitle !== title) menu.dataset.cleanTitle = title;
     // "Stop the executor" on a phone is an item of the sheet, not a button in the header row: the same way, a click on the
     // core's hidden button; a disabled one ("Stopping…") is a disabled item. It stands after the core's fold separator
     // (the switches' items above it are the core's)
-    const stopExec = head.querySelector(":scope > .btn.stop-exec");
-    if (stopExec && getComputedStyle(stopExec).display === "none") {
+    // The core keeps the menu's nodes across its redraws, and this one among them (__stays, dom.js placeNodes): put in once
+    const find = () => document.querySelector("main > .head")?.querySelector(":scope > .btn.stop-exec");
+    const stopExec = find(), folded = !!stopExec && getComputedStyle(stopExec).display === "none";
+    const had = menu.querySelector(".clean-fold-i"), says = folded ? `${stopExec.textContent.trim()}|${stopExec.disabled}` : "";
+    if (had?.__says === says) return;
+    had?.__line?.remove();
+    had?.remove();
+    if (folded) {
       const it = hub.el("button", "menu-item clean-fold-i", stopExec.textContent.trim());
-      it.type = "button";
-      it.tabIndex = -1;
+      Object.assign(it, { type: "button", tabIndex: -1, title: stopExec.title, __stays: true, __says: says });
       it.setAttribute("role", "menuitem");
-      it.title = stopExec.title;
       if (stopExec.disabled) it.setAttribute("aria-disabled", "true");
-      else it.addEventListener("click", () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); stopExec.click(); });
+      else it.addEventListener("click", () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); find()?.click(); });
       const sep = menu.querySelector(":scope > .menu-sep.head-fold-view");
-      if (sep) sep.after(it); else menu.append(hub.el("div", "menu-sep"), it);
-    } else {
-      // nothing to add: a hidden mark, so the next sweep does not look again until the core redraws the menu
-      const mark = hub.el("span", "clean-fold-i");
-      mark.hidden = true;
-      menu.append(mark);
+      if (sep) sep.after(it);
+      else menu.append(it.__line = Object.assign(hub.el("div", "menu-sep"), { __stays: true }), it);
     }
   };
   // Thread ⋯ menu: the core's «Put to sleep» item becomes «Finish and sleep», and its confirmation dialog says the same.
   // Same item, same dialog, same close action as the native «Finish»: the session hands its work over and goes to sleep.
-  // The core rebuilds the menu on every snapshot, so the rename is an idempotent pass over whatever the menu holds now
+  // The core puts an item in anew when it changes, so the rename is an idempotent pass over whatever the menu holds now
   // the core fills one #confirm-dlg for every question: rename it only while it holds the sleep question
   const finishDialog = () => {
     if (!on()) return;   // the item kept its listener after a switch to another theme: the core's dialog stays as it is

@@ -723,11 +723,10 @@ function sessionRow(s, forks = [], under = null, queued = []) {
   b.addEventListener("click", () => { endSearch(); go(s.name); });
   li.append(b);
   if (s.engine_off) {
-    const m = moreMenu("engoff:" + s.name, offActions(s), t("web.engines.off_mark", { engine: engineLabel(s.engine_off) }));
-    m.classList.add("eng-off");
-    m.querySelector(".menu-btn").className = "menu-btn eng-off-btn";
+    const m = moreMenu("engoff:" + s.name, offActions(s), t("web.engines.off_mark", { engine: engineLabel(s.engine_off) }),
+      { cls: "eng-off", button: { cls: "menu-btn eng-off-btn" } });
     li.classList.add("has-eng-off");
-    li.append(m);
+    li.append(stand(m));   // the one on the page stays in its row (reconcile.js)
   }
   if (forks.length || queued.length) {
     const t = forkToggle(s, forks, queued);

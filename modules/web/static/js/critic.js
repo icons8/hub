@@ -15,8 +15,9 @@ import { modelTitle, pairItem } from "./modelpicker.js";
 import { engineLabel } from "./engines.js";
 import { menuState, moreMenu } from "./menu.js";
 
-const sig = () => JSON.stringify([S.snap?.critic, S.snap?.commands?.groups, S.snap?.commands?.models,
-  S.snap?.commands?.model_efforts, S.snap?.commands?.titles, S.snap?.commands?.descriptions, menuState()]);
+// what the block shows, and what its menu does: the menu brings itself up to date where it stands (menu.js)
+const sig = () => JSON.stringify([S.snap?.critic, S.snap?.commands?.titles]);
+const menuSig = () => JSON.stringify([S.snap?.commands, menuState()]);
 
 // the models by engine, as the model menu lists them: [[engine label or null, [ids]]]
 function models(own) {
@@ -38,12 +39,9 @@ function picker(c, note) {
       // a level picked is written whatever c.effort says: that is the one in effect, fitted to the model, not the saved one
       pick: (m, l) => save(note, [...(m !== c.model ? [["critic.use.model", m]] : []), ...(l ? [["critic.use.effort", l]] : [])]) })));
   }
-  const m = moreMenu("critic-model", items, `${modelTitle(c.model)} ${c.effort}`, { focusChecked: true });
-  m.classList.add("critic-pick");
-  const b = m.querySelector(".menu-btn");
-  b.setAttribute("translate", "no");
-  b.setAttribute("aria-label", `${t("web.settings.critic_use_model")}: ${modelTitle(c.model)} ${c.effort}`);
-  return m;
+  const label = `${modelTitle(c.model)} ${c.effort}`;
+  return moreMenu("critic-model", items, label, { focusChecked: true, cls: "critic-pick",
+    button: { attrs: { translate: "no", "aria-label": `${t("web.settings.critic_use_model")}: ${label}` } } });
 }
 
 // the pick's settings one after the other (the model, then its level): each is one setting, as any other
@@ -94,14 +92,17 @@ function draw(box) {
 export function criticSection() {
   const box = el("div", "critic-set");
   box.dataset.sig = sig();
+  box.__menu = menuSig();
   draw(box);
   return box;
 }
 
 // a snapshot: drawn anew only when what it shows changed (a select keeps the keyboard and an open list)
 export function refreshCritic(box) {
-  const now = sig();
-  if (box.dataset.sig === now) return;
+  const now = sig(), menu = menuSig(), same = box.dataset.sig === now;
+  if (same && box.__menu === menu) return;
+  box.__menu = menu;
+  if (same && box.querySelector(".critic-pick")) { picker(S.snap.critic, box.querySelector(".critic-note")); return; }
   box.dataset.sig = now;
   box.replaceChildren();
   draw(box);

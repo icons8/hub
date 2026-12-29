@@ -314,10 +314,8 @@ function head(s) {
   const boards = (S.snap.directions || []).includes(s.name) ? boardChoices(s.name)
     .map((c) => ({ label: c.board && openTasks ? `${c.label} ${openTasks}` : c.label, title: c.title, checked: c.on, cls: "head-fold head-fold-board", onClick: c.pick })) : [];
   const fold = [...(boards.length ? [...boards, { sep: true, cls: "head-fold head-fold-board" }] : []), ...viewItems(!!menu.length)];
-  const moreWrap = moreMenu("head:" + s.name, [...fold, ...menu]);
-  if (!menu.length) moreWrap.classList.add("head-fold-only");
-  h.append(moreWrap);
-  if (s.stops?.alarm) h.lastChild.querySelector(".menu-btn")?.classList.add("alert");   // seen without opening the menu
+  h.append(stand(moreMenu("head:" + s.name, [...fold, ...menu], undefined, { cls: menu.length ? "" : "head-fold-only",
+    button: { cls: "btn quiet menu-btn" + (s.stops?.alarm ? " alert" : "") } })));   // alert: seen without opening the menu
   // the right panel (the session.aside slot) is closed — an open button; an open one is closed by its ×
   if (sideNow.title && sideNow.name === s.name && !sideNow.open) {
     const b = el("button", "btn quiet side-toggle");
@@ -366,8 +364,8 @@ function head(s) {
 // under the mouse loses :hover and its fill runs the transition again (it blinked), a field loses focus. So the header of
 // the same session stays and takes the new content, and a node of it stays as it is when the markup it was put in with
 // (__built, not the live one: a theme marks nodes) is the same as the new one's. The handlers of the header's nodes read the
-// session's name and constants, so the old node does the same as the new one would; an open "More" menu is the exception (its
-// items carry the snapshot's data) and is replaced. A plugin's node is not moved (head() left a marker for it, reconcile.js
+// session's name and constants, so the old node does the same as the new one would; the "More" menu brings
+// itself up to date where it stands (menu.js). It and a plugin's node are not moved (head() left a marker for each, reconcile.js
 // stand). Otherwise the new header is put in whole. -> the header that ends up in the page (the old one or the new one, not
 // yet inserted)
 function placeHead(old, fresh, same) {

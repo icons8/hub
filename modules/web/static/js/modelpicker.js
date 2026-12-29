@@ -7,7 +7,6 @@ import { S, isRunner, renderPane } from "./state.js";
 import { moreMenu } from "./menu.js";
 import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
-import { el } from "./dom.js";
 import { engineLabel, shortEngine, twoEngines } from "./engines.js";
 import { windowInfo } from "./codexwindow.js";
 
@@ -155,25 +154,20 @@ export function modelControl(s) {
   // the level: the session's own (the chosen one until it has restarted), else the one it was started with; none known
   // (before the first start) — the model alone
   const cap = (x) => (eng ? `${x} (${eng})` : x), level = s.effort || s.info?.effort || "";
-  const m = moreMenu("model:" + s.name, items, cap(label), { up: true, focusChecked: true });
-  m.classList.add("stat-mod");
-  const b = m.querySelector(".menu-btn");
-  b.className = "linkbtn menu-btn stat-model";
-  b.replaceChildren(el("span", "mod-long", cap(label)), el("span", "mod-short", cap(shortTitle(now))),
-    ...(level ? [" ", el("span", "mod-level", level)] : []));
-  b.disabled = changing.has("model" + s.name);
-  b.title = t("web.dock.model_change");
+  const parts = [["mod-long", cap(label)], ["mod-short", cap(shortTitle(now))], ...(level ? [" ", ["mod-level", level]] : [])];
+  const attrs = { title: t("web.dock.model_change"),
+    "aria-label": t("web.dock.model_aria", { model: [cap(label), level].filter(Boolean).join(" ") }) };
   if (engineOf(s, own) === "codex") {
     const limit = S.snap?.context_limit_for?.[s.name] || S.snap?.context_limit;
     const info = windowInfo(S.snap, now, limit, fallback);
     if (warning) {
-      b.append(el("span", null, " ⚠"));
-      b.setAttribute("aria-description", warning);
+      parts.push([null, " ⚠"]);
+      attrs["aria-description"] = warning;
     }
-    b.title = [b.title, warning, info?.text, info?.warning].filter(Boolean).join("\n");
+    attrs.title = [attrs.title, warning, info?.text, info?.warning].filter(Boolean).join("\n");
   }
-  b.setAttribute("aria-label", t("web.dock.model_aria", { model: [cap(label), level].filter(Boolean).join(" ") }));
-  return m;
+  return moreMenu("model:" + s.name, items, cap(label), { up: true, focusChecked: true, cls: "stat-mod",
+    button: { cls: "linkbtn menu-btn stat-model", parts, disabled: changing.has("model" + s.name), attrs } });
 }
 
 // reasoning level: its own (s.effort) — until the session has restarted with it, the chosen one is captioned; without

@@ -308,13 +308,13 @@ export function refreshTodosAndStatus(dockEl, s) {
 
 // tasks and the status line are built anew on every snapshot, mostly the same: the page is changed only when the built
 // markup differs from the last one put in (not from the live one: a theme marks its nodes; another look puts them in
-// anew). The same markup has the same handlers — they take only the session name and what the markup shows (an open
-// menu is a different markup)
+// anew). The same markup has the same handlers — they take only the session name and what the markup shows. A menu
+// brings itself up to date (menu.js) and is not taken out of the row
 function placeBuilt(host, nodes) {
-  const html = lookSig() + "\0" + nodes.map((n) => n.outerHTML).join("");
-  if (host.__built === html) return;
+  const html = lookSig() + "\0" + nodes.map((n) => (n.matches?.(".menu-wrap") ? "menu" : n.outerHTML)).join("");
+  if (host.__built === html && nodes.every((n) => !n.matches?.(".menu-wrap") || n.parentNode === host)) return;
   host.__built = html;
-  host.replaceChildren(...nodes);
+  placeNodes(host, nodes);
 }
 
 // the own number of workers of a specialist or a direction, a status bar chip configured by clicking: "workers: 3" /
@@ -339,15 +339,12 @@ function parallelChip(s) {
   for (const k of [...new Set([...PAR_CHOICES, ...(own > 0 ? [own] : [])])].sort((a, b) => a - b))
     items.push({ label: t("web.dock.par_n", { count: k }), checked: own === k, onClick: () => set(k) });
   items.push({ label: t("web.dock.par_other"), onClick: () => askNumber(s, n, set) });
-  const m = moreMenu("par:" + s.name, items, solo ? t("web.dock.par_solo_word") : t("web.dock.par_button", { value: count }), { up: true });
-  m.classList.add("stat-par");
-  const b = m.querySelector(".menu-btn");
-  b.className = "linkbtn menu-btn";
-  if (own !== null) b.dataset.own = "1";
-  if (!solo) b.replaceChildren(el("span", "par-long", t("web.dock.par_long")), el("span", "par-short", t("web.dock.par_short")), count);   // narrow — "wrk. 3"
-  b.title = s.solo_auto ? t("web.dock.par_title_auto", { why: s.solo_auto }) : own === null ? t("web.dock.par_title_default", { name: sessionName(s.name), n: hubN })
+  const label = solo ? t("web.dock.par_solo_word") : t("web.dock.par_button", { value: count });
+  const title = s.solo_auto ? t("web.dock.par_title_auto", { why: s.solo_auto }) : own === null ? t("web.dock.par_title_default", { name: sessionName(s.name), n: hubN })
     : t("web.dock.par_title_own", { name: sessionName(s.name) });
-  return m;
+  return moreMenu("par:" + s.name, items, label, { up: true, cls: "stat-par", button: { cls: "linkbtn menu-btn",
+    parts: solo ? [label] : [["par-long", t("web.dock.par_long")], ["par-short", t("web.dock.par_short")], count],   // narrow — "wrk. 3"
+    attrs: { title, "data-own": own !== null ? "1" : null } } });
 }
 
 // an own number that is not in the menu (e.g. "7 for this session" — also by click): the same confirmation dialog with a field

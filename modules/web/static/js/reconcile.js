@@ -156,6 +156,7 @@ function merge(parent, want) {
     byKey.get(k).push(o);
   }
   for (const n of want) {
+    if (n.standFor?.parentNode === parent) { out.push(n.standFor); continue; }   // a menu in its row (menu.js)
     const k = wantKey.get(n), old = k == null ? null : byKey.get(k)?.shift();
     out.push(old ? settle(old, n) : own(n));
   }
