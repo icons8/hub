@@ -179,6 +179,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   nothing until something else happened in the hub. Works after `hub restart`
 - Menus no longer flicker while sessions work: in "More" of a chat, in the model and executors menus under the field and in the model menu
   of the critic, the item under a still mouse keeps its highlight, and a long press on an item is no longer lost.
+- The header of a chat holds still while sessions work: when the state of the session, the time of its next job or "Stop" change,
+  the words change in place, the buttons and chips under the mouse keep their highlight, and a press that lasts across
+  a change is not lost. What has not changed is no longer drawn again. The other parts of the page follow one by one.
+- For those who change the page: a part of the page is drawn through `js/parts.js`, a new screen gets its line in
+  `js/routes.js`, and `tests/test_page_steady.py` walks every screen and names an element that is put in anew under a still
+  mouse. What moves today is recorded in `tools/page_steady.json` and may only go.
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
