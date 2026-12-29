@@ -1,0 +1,445 @@
+"""The ChatGPT sign-in shared with the Codex of this computer (core/codexshared.py): taken on a press, by a link; what
+cannot be shared goes by a code; a sign-out, an uninstall, an export and another account leave the person's file as it is;
+the person signs out or changes the account, and the hub asks to sign in. Codex is a fake (tests/fakes/codex_signin.py)
+and so is every sign-in; the real programs - tests/test_codex_shared_real.py."""
+import tests  # noqa: F401 — do not see the machine's settings (~/.config/hub-core), see tests/__init__.py
+import glob
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+import platforms
+from core import codexcli, codexshared, i18n, instance, perms, reducer, uninstall
+from tests import winsafe
+from tests.fakes import codex_signin
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FAKE = os.path.join(ROOT, "tests", "fakes", "codex_signin.py")
+
+
+
+
+@unittest.skipIf(os.name == "nt", "the fake wrapper is sh")
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubcxshared-"))
+        self.addCleanup(platforms.current.rmtree, self.tmp)
+        self.state, self.own = os.path.join(self.tmp, "state"), os.path.join(self.tmp, "home", ".codex")
+        os.makedirs(self.state)
+        os.makedirs(self.own)
+        self.file, self.hub = os.path.join(self.own, "auth.json"), os.path.join(self.state, "codex-home", "auth.json")
+        self.bin, self.log = os.path.join(self.tmp, "codex"), os.path.join(self.tmp, "calls.jsonl")
+        with open(self.bin, "w") as f:
+            f.write(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE}" "$@"\n')
+        os.chmod(self.bin, 0o755)
+        env = mock.patch.dict(os.environ, {"HOME": os.path.join(self.tmp, "home"), "HUB_CODEX_BIN": self.bin,
+                                           "FAKE_CODEX_CALLS": self.log, "HUB_CODEX_LOGIN_WAIT": "5"})
+        env.start()
+        self.addCleanup(env.stop)
+        for name in ("CODEX_HOME", "FAKE_NO_CODE"):
+            os.environ.pop(name, None)
+
+    def person(self, email="a@example.com", **kw):
+        """The person has signed in to Codex on this computer."""
+        doc = codex_signin.sign_in(email, **kw)
+        with open(self.file + ".new", "w") as f:
+            json.dump(doc, f)
+        os.replace(self.file + ".new", self.file)
+        return doc
+
+    def read(self, path):
+        with open(path) as f:
+            return json.load(f)
+
+    def methods(self):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log) as f:
+            return [json.loads(line)["method"] for line in f]
+
+    def login(self, **kw):
+        self.codes = []
+        return codexcli.login_flow(self.state, lambda url, code: self.codes.append(code), wait=5, **kw)
+
+    def shared(self, **kw):
+        doc = self.person(**kw)
+        self.assertEqual(self.login()[0], True)
+        self.assertTrue(os.path.islink(self.hub))
+        return doc
+
+    def facts(self, kind="codex.login"):
+        got = []
+        for p in sorted(glob.glob(os.path.join(self.state, "spool", "*.json"))):
+            item = self.read(p)
+            if item["type"] == kind:
+                got.append(item["data"])
+        return got
+
+
+class Taken(Base):
+    def test_a_press_is_enough(self):
+        doc = self.person()
+        with open(os.path.join(self.own, "config.toml"), "w") as f:
+            f.write('model = "personal"\n')
+        before = sorted(os.listdir(self.own))
+        self.assertEqual(self.login(), (True, "a@example.com", "pro", None))
+        self.assertEqual(self.codes, [])
+        self.assertNotIn("account/login/start", self.methods())
+        self.assertEqual(os.readlink(self.hub), self.file)   # one sign-in: a copy would die at the first refresh
+        self.assertEqual(self.read(self.hub), doc)
+        self.assertEqual(sorted(os.listdir(self.own)), before)
+        with open(os.path.join(self.state, "codex-home", "config.toml")) as f:
+            self.assertNotIn("personal", f.read())
+        self.assertEqual([n for n in os.listdir(os.path.dirname(self.hub)) if n.startswith(codexshared.ROOM)], [])
+
+    def test_the_page_is_answered_without_a_code(self):
+        self.person()
+        got = codexcli.start_login(self.state)
+        self.assertEqual(got, {"result": {"ok": True, "why": None}})
+        end = time.time() + 10
+        while not self.facts() and time.time() < end:
+            time.sleep(0.05)
+        (data,) = self.facts()
+        self.assertEqual((data["email"], data["plan"], data["owner"], data["channel"]), ("a@example.com", "pro", True, "web"))
+        self.assertTrue(os.path.islink(self.hub))
+
+    def test_from_a_terminal(self):
+        self.person()
+        env = {k: v for k, v in os.environ.items() if k not in ("HUB_SESSION", "HUB_EXTENSION", "HUB_MODULE")}
+        env.update(HUB_STATE_DIR=self.state, HUB_CLI_WAIT="0")
+
+        def hub(*args):
+            return subprocess.run([sys.executable, os.path.join(ROOT, "bin", "hub"), "codex", *args], capture_output=True, text=True,
+                                  env=env, timeout=60)
+        r = hub("login")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(i18n.tr("en", "cli.codex.shared"), r.stdout)
+        self.assertIn(i18n.tr("en", "cli.codex.shared"), hub("status").stdout)
+        r = hub("login", "--other")
+        self.assertIn("ABCD-1234", r.stdout)
+        self.assertIn("new@example.com", r.stdout)
+
+    def test_the_persons_own_codex_folder(self):
+        elsewhere = os.path.join(self.tmp, "elsewhere")
+        os.makedirs(elsewhere)
+        self.person()
+        os.replace(self.file, os.path.join(elsewhere, "auth.json"))
+        with mock.patch.dict(os.environ, {"CODEX_HOME": elsewhere}):
+            self.assertTrue(self.login()[0])
+        self.assertEqual(os.readlink(self.hub), os.path.join(elsewhere, "auth.json"))
+
+    def test_a_hub_with_its_own_sign_in_stays_with_it(self):
+        self.person()
+        os.makedirs(os.path.dirname(self.hub))
+        own = codex_signin.sign_in("own@example.com")
+        with open(self.hub, "w") as f:
+            json.dump(own, f)
+        ok, email, _, _ = self.login()
+        self.assertEqual((ok, email), (False, "own@example.com"))   # "already signed in", as before
+        self.assertFalse(os.path.islink(self.hub))
+        self.assertEqual(self.read(self.hub), own)
+
+    def test_an_account_of_the_pool_signs_in_by_a_code(self):
+        self.person()
+        home = os.path.join(self.state, "moddata", "accounts", "codex", "codex-2")
+        self.assertEqual(self.login(home=home)[1], "new@example.com")
+        self.assertEqual(self.login(home=codexcli.home_of(self.state))[1], "new@example.com")   # the hub's row of it
+        self.assertFalse(os.path.islink(self.hub))
+
+
+class ByACode(Base):
+    """What cannot be shared: the code comes at once, nothing is said of it, the person's folder is as it was."""
+
+    def goes_by_a_code(self, what):
+        before = open(self.file).read() if os.path.exists(self.file) else None
+        got = self.login()
+        self.assertEqual((got[:2], self.codes), ((True, "new@example.com"), ["ABCD-1234"]), what)
+        self.assertFalse(os.path.islink(self.hub), what)
+        self.assertEqual(open(self.file).read() if os.path.exists(self.file) else None, before, what)
+        os.unlink(self.hub)
+
+    def test_no_sign_in_there(self):
+        self.goes_by_a_code("no file: signed out, or the sign-in is in the system's keychain")
+        for what, doc in {"an API key": {"auth_mode": "apikey", "OPENAI_API_KEY": "sk-not-a-key", "tokens": None},
+                          "an old file with a key": {"OPENAI_API_KEY": "sk-not-a-key", "tokens": codex_signin.sign_in("a@x")["tokens"]},
+                          "several accounts": codex_signin.sign_in("a@example.com", other_sessions=[codex_signin.sign_in("b@example.com")]),
+                          "no refresh token": codex_signin.sign_in("a@example.com", refresh=""),
+                          "not an object": ["x"], "a dead one": codex_signin.sign_in("a@example.com", refresh="dead")}.items():
+            with open(self.file, "w") as f:
+                json.dump(doc, f)
+            self.goes_by_a_code(what)
+        with open(self.file, "w") as f:
+            f.write('{"tokens": {')
+        self.goes_by_a_code("a broken file")
+
+    def test_a_link_that_cannot_be_made(self):   # Windows: most users have no right to
+        self.person()
+        with mock.patch("os.symlink", side_effect=OSError(1314, "A required privilege is not held by the client")):
+            self.goes_by_a_code("no right to make a link")
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads everything")
+    def test_a_file_that_cannot_be_read_or_written(self):
+        self.person()
+        for mode in (0o000, 0o400):
+            os.chmod(self.file, mode)
+            self.assertIsNone(codexshared.take(self.state), oct(mode))
+        os.chmod(self.file, 0o600)
+
+    def test_a_personal_folder_that_leads_into_the_hub(self):
+        os.makedirs(os.path.dirname(self.hub))
+        winsafe.symlink(self, self.hub, self.file)
+        self.assertIsNone(codexshared.personal(self.state))
+
+
+class LeftAlone(Base):
+    def test_a_sign_out_takes_the_link_alone(self):
+        doc = self.shared()
+        done = len(self.methods())
+        codexcli.logout_home(self.state)
+        self.assertFalse(os.path.lexists(self.hub))
+        self.assertEqual(self.read(self.file), doc)
+        self.assertEqual(self.methods()[done:], [])   # account/logout would revoke the person's token
+        self.assertEqual(codexshared.note(self.state), {})
+
+    def test_a_dead_sign_in_is_dropped_as_a_link(self):
+        doc = self.shared()
+        codexcli.drop_sign_in(self.state)
+        self.assertFalse(os.path.lexists(self.hub))
+        self.assertEqual(self.read(self.file), doc)
+
+    def test_an_uninstall(self):
+        doc = self.shared()
+        self.assertEqual(uninstall.codex_homes(self.state), [])
+        platforms.current.rmtree(self.state)
+        self.assertFalse(os.path.exists(self.state))
+        self.assertEqual(self.read(self.file), doc)
+
+    def test_the_modes_of_the_persons_file(self):
+        self.shared()
+        os.chmod(self.file, 0o644)
+        perms.tighten(self.state)
+        self.assertEqual(os.stat(self.file).st_mode & 0o777, 0o644)
+
+    def test_an_export_has_neither_the_link_nor_the_file(self):
+        from core import hubexport
+        self.shared()
+        self.assertIn("codex-home", hubexport.SIGN_INS)
+        self.assertEqual(os.path.dirname(codexshared._note_file(self.state)), os.path.dirname(self.hub))
+
+    def test_another_account_by_a_code(self):
+        doc = self.shared()
+        got = self.login(other=True)
+        self.assertEqual((got[:2], self.codes), ((True, "new@example.com"), ["ABCD-1234"]))
+        self.assertFalse(os.path.islink(self.hub))
+        self.assertEqual(self.read(self.hub)["tokens"]["refresh_token"], "rt-9")
+        self.assertEqual(self.read(self.file), doc)   # not written through the link
+        self.assertNotIn("account/logout", self.methods())
+        self.assertEqual(codexshared.view(self.state), {})
+
+    def test_a_code_nobody_entered_leaves_the_sign_in(self):
+        doc = self.shared()
+        os.environ["FAKE_NO_CODE"] = "1"
+        os.environ["HUB_CODEX_LOGIN_WAIT"] = "0.5"
+        got = codexcli.login_flow(self.state, lambda url, code: None, wait=0.5, other=True)
+        self.assertFalse(got[0])
+        self.assertTrue(os.path.islink(self.hub))
+        self.assertEqual(self.read(self.hub), doc)
+
+    def test_a_lost_one_goes_by_a_code_on_the_next_press(self):
+        self.shared()
+        dead = self.person(refresh="dead")
+        self.assertEqual((self.login()[:2], self.codes), ((True, "new@example.com"), ["ABCD-1234"]))
+        self.assertEqual(self.read(self.file), dead)
+
+    def test_two_hubs_on_one_sign_in_are_no_copy(self):
+        self.shared()
+        other = os.path.join(self.tmp, "other")
+        os.makedirs(os.path.join(other, "codex-home"))
+        winsafe.symlink(self, self.file, os.path.join(other, "codex-home", "auth.json"))
+        rows = [{"name": "cx", "state": other, "gone": False}]
+        with mock.patch.object(instance, "entries", lambda folder=None: rows):
+            self.assertIsNone(instance.codex_copy_of(self.state, default_state=os.path.join(self.tmp, "main")))
+            os.unlink(os.path.join(other, "codex-home", "auth.json"))
+            with open(os.path.join(other, "codex-home", "auth.json"), "w") as f:
+                json.dump(self.read(self.file), f)   # a copied folder: still said
+            self.assertEqual(instance.codex_copy_of(self.state, default_state=os.path.join(self.tmp, "main")), "hub-cx")
+
+    def test_a_critic_is_given_nothing_of_the_persons_folder(self):
+        from hosts import codex_critic
+        self.shared()
+        said = json.dumps(codex_critic.thread({"cwd": self.tmp, "model": "m"}, [], self.state, [self.bin]))
+        self.assertNotIn(self.own, said)
+
+
+class NoPress(Base):
+    def setup_of(self, st=None):
+        from modules.setup.setup import Setup
+        if st is not None:
+            with open(os.path.join(self.state, "state.json"), "w") as f:
+                json.dump({"seq": 1, "state": st}, f)
+        got = []
+        with mock.patch("core.codexcli.start_login", lambda state, **kw: got.append(kw)):
+            Setup(self.state, lambda: {}).codex_sign_in()
+        return got[0]["other"]
+
+    def test_the_hubs_own_start_takes_it_once(self):
+        # hub-up's steps begin the sign-in by themselves: after the person chose ChatGPT, and at every later start
+        self.assertFalse(self.setup_of())
+        self.assertFalse(self.setup_of({"codex": {"on": True}}))
+        self.assertTrue(self.setup_of({"codex": {"on": True, "login": None, "since": 5}}))   # signed out: only a press
+
+    def test_a_press_goes_ahead_of_a_code_the_hub_waits_for(self):
+        os.environ["FAKE_NO_CODE"] = "1"
+        self.assertEqual(codexcli.start_login(self.state, other=True)["code"], "ABCD-1234")
+        self.addCleanup(codexcli.stop_login, self.state)
+        self.assertEqual(codexcli.start_login(self.state)["code"], "ABCD-1234")   # nothing to share: the same code goes on
+        self.person()
+        self.assertEqual(codexcli.start_login(self.state), {"result": {"ok": True, "why": None}})
+        self.assertTrue(os.path.islink(self.hub))
+
+
+class Watched(Base):
+    def setUp(self):
+        super().setUp()
+        self.now, self.said = [100.0], []
+        self.doc = self.shared()
+        self.watch = codexshared.Watch(self.state, lambda: self.now[0])
+        self.assertFalse(self.tick())
+
+    def tick(self, after=0, st=None):
+        self.now[0] += after
+        return self.watch.tick(st or {}, lambda kind, entity, data: self.said.append((kind, data)))
+
+    def asks(self, key):
+        self.assertFalse(self.tick())
+        self.assertFalse(self.tick(codexshared.HOLD - 1))   # not at the first look: a write in place is empty for a moment
+        self.assertTrue(self.tick(2))
+        self.assertEqual(self.said, [("codex.auth_lost", {"why": i18n.t(key), "channel": "core"})])
+        self.assertFalse(os.path.lexists(self.hub))
+        self.assertEqual(codexshared.view(self.state), {"lost": {"why": i18n.t(key)}})
+        self.assertFalse(self.tick(60))   # said once
+        self.assertEqual(len(self.said), 1)
+
+    def test_signed_out_of_codex(self):
+        os.unlink(self.file)
+        self.asks(codexshared.GONE)
+
+    def test_another_account(self):
+        doc = self.person("b@example.com", account="acc-2")
+        self.asks(codexshared.CHANGED)
+        self.assertEqual(self.read(self.file), doc)
+        self.assertEqual(self.login()[:2], (True, "b@example.com"))   # a press takes the new one
+        self.assertEqual(codexshared.view(self.state), {"shared": True})
+
+    def test_another_person_of_the_same_account(self):
+        self.person("b@example.com")
+        self.asks(codexshared.CHANGED)
+
+    def test_a_second_account_beside_it(self):
+        self.person(other_sessions=[codex_signin.sign_in("b@example.com")])
+        self.asks(codexshared.CHANGED)
+
+    def test_a_refresh_is_nothing(self):
+        self.person(refresh="rt-2")
+        for _ in range(4):
+            self.assertFalse(self.tick(10))
+        self.assertEqual(self.said, [])
+
+    def test_a_file_being_written(self):
+        with open(self.file, "w"):
+            pass
+        self.assertFalse(self.tick())
+        self.person(refresh="rt-2")
+        self.assertFalse(self.tick(codexshared.HOLD + 1))
+        self.assertEqual(self.said, [])
+
+    def test_a_link_made_by_hand_is_not_watched(self):
+        os.unlink(codexshared._note_file(self.state))
+        os.unlink(self.file)
+        self.assertFalse(self.tick(60))
+        self.assertTrue(os.path.islink(self.hub))
+
+    def test_a_sign_in_made_meanwhile_stays(self):
+        self.person("b@example.com")
+        self.tick()
+
+        def record(kind, entity, data):
+            self.login()   # the person pressed while the fact was written
+            self.said.append(kind)
+        self.now[0] += codexshared.HOLD + 1
+        self.assertTrue(self.watch.tick({}, record))
+        self.assertTrue(os.path.islink(self.hub))
+        self.assertEqual(codexshared.view(self.state), {"shared": True})
+
+    def test_with_a_pool_it_is_the_hubs_row(self):
+        os.unlink(self.file)
+        st = {"codex": {"pool": {"on": True, "profiles": [{"name": "codex-2", "home": "/x"}, {"name": "codex-1", "home": "/h", "hub": True}]}}}
+        self.tick(0, st)
+        self.tick(codexshared.HOLD + 1, st)
+        self.assertEqual(self.said[0][1]["account"], "codex-1")
+
+
+class InTheHub(Base):
+    def test_the_sessions_wait_until_the_person_signs_in(self):
+        from core.daemon import Hub
+        from hosts.codex import CodexHost
+        conf = os.path.join(self.tmp, "hub.json")
+        with open(conf, "w") as f:
+            json.dump({"host": "codex"}, f)
+        self.shared()
+        now = [1_000_000.0]
+        with mock.patch.dict(os.environ, {"HUB_CONFIG": conf}):
+            host = CodexHost(self.state, codex=(sys.executable, os.path.join(ROOT, "tests", "fakes", "fake_codex.py")), all_sessions=True,
+                             default_model="gpt-test")
+            self.addCleanup(host.kill_server)
+            hub = Hub(self.state, host, registry_dir=os.path.join(self.tmp, "reg"), clock=lambda: now[0])
+            self.addCleanup(hub.release) if hasattr(hub, "release") else None
+            hub.record("codex.login", None, {"email": "a@example.com", "plan": "pro", "channel": "cli", "owner": True})
+            self.assertTrue(hub.codex_signed())
+            os.unlink(self.file)
+            self.assertFalse(hub.codex_signed())   # a link to nowhere: no launch goes out on it
+            for _ in range(3):
+                codexshared.tick(hub)
+                now[0] += codexshared.HOLD
+            self.assertEqual(hub.state["codex"]["lost"]["why"], i18n.t(codexshared.GONE))
+            self.assertFalse(os.path.lexists(self.hub))
+            self.person("b@example.com")
+            self.assertFalse(hub.codex_signed())   # not by itself: the person presses
+
+    def test_the_tick_of_the_hub_looks(self):
+        with open(os.path.join(ROOT, "core", "daemon.py"), encoding="utf-8") as f:
+            self.assertIn("lambda: codexshared.tick(self), self.codex_tick", f.read())
+
+    def fold(self, **data):
+        st, seq = reducer.empty(), 0
+        for kind, entity, d in (("codex.host", None, {"on": True, "whole": True, "channel": "core", "owner": False}),
+                                ("session.requested", "maps", {"cwd": "/m", "session_id": "s-m", "channel": "cli", "owner": True}),
+                                ("session.started", "maps", {}),
+                                ("codex.login", None, {"email": "a@example.com", "plan": "pro", "channel": "cli", "owner": True, **data})):
+            seq += 1
+            st, _, why = reducer.reduce(st, {"seq": seq, "ts": 1_791_160_000 + seq, "type": kind, "entity": entity, "data": d})
+            self.assertIsNone(why)
+        return st["sessions"]["maps"]
+
+    def test_the_running_sessions_go_over_to_another_sign_in(self):
+        sess = self.fold(renew=True)
+        self.assertTrue(sess.get("respawn_now") or sess["state"] == "starting", sess)
+        self.assertFalse(self.fold().get("respawn_now"))   # a fact of a sign-in by a code alone: as it was
+
+    def test_the_fact_says_it_only_of_a_shared_one(self):
+        had = codexshared.note(self.state)
+        self.assertEqual(codexshared.fact(self.state, had), {})
+        self.shared()
+        self.assertEqual(codexshared.fact(self.state, had), {"renew": True})
+        had = codexshared.note(self.state)
+        self.login(other=True)
+        self.assertEqual(codexshared.fact(self.state, had), {"renew": True})
+
+
+if __name__ == "__main__":
+    unittest.main()

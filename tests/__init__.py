@@ -257,7 +257,7 @@ for _name, _path in _dirs.items():
     if _name == "HOME" or _name in os.environ:
         os.makedirs(_path, exist_ok=True)
         os.environ[_name] = _path
-for _name in ("XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):
+for _name in ("XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "CODEX_HOME"):   # (core/codexshared.py looks there)
     os.environ.pop(_name, None)
 try:
     if _found and _chrome.find() != _found:

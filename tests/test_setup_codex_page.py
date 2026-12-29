@@ -26,7 +26,7 @@ class CodexSetupPage(PageInChrome):
                     {"id": "doctor", "state": "ok", "rows": [["ok", "hubd", "ok"]], "ts": 1, "stale": False, "job": None}]
                     if full else [{"id": "codex", "state": "ok", "version": "0.162.1"}, login]}
 
-        def start_login(state_dir, wait=15.0):
+        def start_login(state_dir, wait=15.0, **kw):
             started.append(state_dir)
             phase[0] = "running"
             return {"url": URL, "code": "ABCD-1234"}

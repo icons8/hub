@@ -765,6 +765,8 @@ def codex_copy_of(state, registry=None, default_state=None):
     for name_, folder in hubs:
         if not isinstance(folder, str) or not folder or _same(folder, state):
             continue
+        if _same(*(os.path.join(s, "codex-home", "auth.json") for s in (state, folder))):
+            continue   # one file for both (core/codexshared.py), not a copy
         theirs = _codex_refresh(folder)
         if theirs is not None and hmac.compare_digest(theirs, mine):
             return command_name(name_)

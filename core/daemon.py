@@ -19,7 +19,7 @@ import time
 import uuid
 
 import platforms
-from core import admit, appwatch, askexpired, board, boardfiles, budget, busd, busgate, busstate, catalog, codexslot, configwatch, coretext, corewrite, criticroute, cutout, delegations, engines, executors, firstrun, forms, i18n, journal, limitresume, lock, mcplogin, \
+from core import admit, appwatch, askexpired, board, boardfiles, budget, busd, busgate, busstate, catalog, codexshared, codexslot, configwatch, coretext, corewrite, criticroute, cutout, delegations, engines, executors, firstrun, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, resumejob, specmode, spool, \
     statemark, system, taskrec, workspace, zones
 from core import archivepass, fyifree, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs, sessionrows, startsnap
@@ -2073,7 +2073,7 @@ class Hub:
                      self.watch_config,   # after the settings re-read: the check sees the fresh hub.json
                      self.watch_app,
                      self.run_delayed, self.rotate_if_big, self.retry_state, self.compact_idle, self.park_idle, self.switch_accounts,
-                     self.gateway_tick, self.claude_tick, self.login_tick, self.engines_mark, self.codex_tick, self.ensure_jobs, lambda: resumejob.tick(self), self.check_folders,
+                     self.gateway_tick, self.claude_tick, self.login_tick, self.engines_mark, lambda: codexshared.tick(self), self.codex_tick, self.ensure_jobs, lambda: resumejob.tick(self), self.check_folders,
                      self.count_checked, self.bus_tick,
                      self.profile_pending,   # an eviction that waited for the agent and its executors to be free
                      self.publish_folders,   # several hubs on one machine: the folders of the live sessions

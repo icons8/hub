@@ -1,6 +1,7 @@
 """Codex host (experimental second engine): `hub codex login|status|logout` — the hub's
 Codex sign-in into its CODEX_HOME (<state folder>/codex-home), not into the owner's personal ~/.codex: the hub has its
-own token chain (a copy of someone else's auth.json breaks when one of the copies refreshes the one-time refresh token).
+own token chain (a copy of someone else's auth.json breaks when one of the copies refreshes the one-time refresh token) -
+or shares the person's one, by a link and never by a copy (core/codexshared.py: tried first when the person signs in).
 
 The sign-in is by a device code through `codex app-server` (account/login/start type chatgptDeviceCode): the protocol
 gives the link and the code as fields, no output to parse; the end is the notification account/login/completed. Signed
@@ -22,7 +23,7 @@ import time
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from core import codexslot, i18n, spool  # noqa: E402
+from core import codexshared, codexslot, i18n, spool  # noqa: E402
 from core.modelrule import MODEL_ID  # noqa: E402 — goes into codex/<id> and thread/start
 
 LOGIN_WAIT = 900   # a device code lives ~15 min
@@ -189,7 +190,8 @@ def dead_token(error):
 
 
 def drop_sign_in(state_dir, home=None):
-    """Delete the sign-in file of that Codex folder (only it: the folder's config, threads and indexes stay)."""
+    """Delete the sign-in file of that Codex folder (only it: the folder's config, threads and indexes stay; of a shared
+    sign-in only the link: the person's file is not the hub's to delete)."""
     try:
         os.remove(os.path.join(home or home_of(state_dir), "auth.json"))
     except FileNotFoundError:
@@ -229,7 +231,21 @@ def windows_line(res):
     return "; ".join(parts) + (" — " + i18n.t("cli.codex.limit_reached") if fact["status"] == "rejected" else "")
 
 
-def login_flow(state_dir, show, wait=None, home=None, logout="hub codex logout", again=False):
+def login_flow(state_dir, show, wait=None, home=None, logout="hub codex logout", again=False, other=False):
+    """A sign-in: the hub's folder without one takes the person's own from the Codex of this computer when it is there
+    (core/codexshared.take; other - not this one), or else by a code. As _code_flow."""
+    got = codexshared.take(state_dir) if home is None and not other else None
+    if got:
+        return True, *got, None
+    if codexshared.linked(state_dir, home):   # the code's sign-in would be written through the link
+        return codexshared.by_code(state_dir, home, lambda room: _code_flow(state_dir, show, wait, room, logout))
+    got = _code_flow(state_dir, show, wait, home, logout, again)
+    if got[0]:
+        codexshared.forget(state_dir, home)
+    return got
+
+
+def _code_flow(state_dir, show, wait=None, home=None, logout="hub codex logout", again=False):
     """A sign-in by a device code: show(link, code) shows it to a person; -> (ok, email, plan, why). home — another
     Codex folder than the hub's (the evals' sign-in, an account of the Codex pool), logout — its sign-out command for the
     "already signed in" refusal; again — sign out first on the same app-server (a lost sign-in still reads as signed in
@@ -292,12 +308,57 @@ def _pool():
         return None
 
 
+def _account_line(email, plan):
+    return email + (", " + i18n.t("cli.codex.plan", plan=plan) if plan else "")
+
+
+def _status(state_dir):
+    rpc = Rpc(state_dir)
+    try:
+        got = account(rpc)
+        if not got:
+            print(i18n.t("cli.codex.status_out"))
+            return 1
+        print(i18n.t("cli.codex.status_in", email=_account_line(*got)))
+        if codexshared.linked(state_dir):
+            print(i18n.t("cli.codex.shared"))
+        try:
+            print(i18n.t("cli.codex.limits", line=windows_line(rpc.call("account/rateLimits/read", {}))))
+        except RuntimeError as e:
+            print(i18n.t("cli.codex.limits_unread", error=e))
+        return 0
+    finally:
+        rpc.close()
+        pool = _pool()
+        if pool:
+            try:
+                pool.status(state_dir)
+            except Exception as e:  # noqa: BLE001 — the sign-in's answer above stands
+                print(i18n.t("cli.codex.failed", what="status", error=f"{type(e).__name__}: {e}"), file=sys.stderr)
+
+
+def _login(state_dir, put, other=False):
+    def show(url, code):
+        print(i18n.t("cli.codex.open_code", url=url, code=code), flush=True)
+    had = codexshared.note(state_dir)
+    ok, email, plan, why = login_flow(state_dir, show, other=other)
+    if not ok:
+        print(i18n.t("cli.codex.not_in", why=why))
+        return 1
+    print(i18n.t("cli.codex.signed_as", email=_account_line(email, plan)))
+    if codexshared.linked(state_dir):
+        print(i18n.t("cli.codex.shared"))
+    put("codex.login", None, {"email": email, "plan": plan, **codexshared.fact(state_dir, had)})
+    return 0
+
+
 def main(rest, state_dir, me=None, put=None):
     what = rest[0] if rest else "status"
-    pool = _pool() if what in ("add", "use", "remove") or what in ("login", "logout") and rest[1:] else None
+    other = what == "login" and rest[1:] == ["--other"]   # not the sign-in of this computer's Codex (core/codexshared.py)
+    pool = _pool() if what in ("add", "use", "remove") or what in ("login", "logout") and rest[1:] and not other else None
     if pool:
         return pool.cli(what, rest[1:], state_dir, me, put)   # the Codex account pool (an embed's, core/codexslot.py)
-    if what not in ("login", "status", "logout") or rest[1:]:
+    if what not in ("login", "status", "logout") or rest[1:] and not other:
         print(usage(), file=sys.stderr)
         return 2
     if what in ("login", "logout") and me:
@@ -305,39 +366,11 @@ def main(rest, state_dir, me=None, put=None):
         return 1
     try:
         if what == "status":
-            rpc = Rpc(state_dir)
-            try:
-                got = account(rpc)
-                if not got:
-                    print(i18n.t("cli.codex.status_out"))
-                    return 1
-                print(i18n.t("cli.codex.status_in", email=got[0]) + (", " + i18n.t("cli.codex.plan", plan=got[1]) if got[1] else ""))
-                try:
-                    print(i18n.t("cli.codex.limits", line=windows_line(rpc.call("account/rateLimits/read", {}))))
-                except RuntimeError as e:
-                    print(i18n.t("cli.codex.limits_unread", error=e))
-                return 0
-            finally:
-                rpc.close()
-                pool = _pool()
-                if pool:
-                    try:
-                        pool.status(state_dir)
-                    except Exception as e:  # noqa: BLE001 — the sign-in's answer above stands
-                        print(i18n.t("cli.codex.failed", what="status", error=f"{type(e).__name__}: {e}"), file=sys.stderr)
-        if what == "logout":
-            logout_home(state_dir)
-            put("codex.logout", None, {})
-            return 0
-
-        def show(url, code):
-            print(i18n.t("cli.codex.open_code", url=url, code=code), flush=True)
-        ok, email, plan, why = login_flow(state_dir, show)
-        if not ok:
-            print(i18n.t("cli.codex.not_in", why=why))
-            return 1
-        print(i18n.t("cli.codex.signed_as", email=email) + (", " + i18n.t("cli.codex.plan", plan=plan) if plan else ""))
-        put("codex.login", None, {"email": email, "plan": plan})
+            return _status(state_dir)
+        if what == "login":
+            return _login(state_dir, put, other)
+        logout_home(state_dir)
+        put("codex.logout", None, {})
         return 0
     except (OSError, RuntimeError) as e:
         print(i18n.t("cli.codex.failed", what=what, error=e), file=sys.stderr)
@@ -385,7 +418,9 @@ def account_fact(name, row, data):
 def logout_home(state_dir, home=None):
     """account/logout in a Codex folder (the hub's by default): one app-server conversation. A dead token (the
     app-server refuses the sign-out itself) still ends signed out: the folder's sign-in file is deleted. The network or
-    the server out of reach is an error and the file stays."""
+    the server out of reach is an error and the file stays. A shared sign-in only leaves the hub, nobody signs it out."""
+    if codexshared.leave(state_dir, home):
+        return
     rpc = open_rpc(state_dir, home)
     try:
         rpc.call("account/logout", {})
@@ -491,25 +526,36 @@ def page_status(state_dir):
     return out or None
 
 
-def start_login(state_dir, wait=15.0, account=None, home=None, hub=False, again=False):
+def _going(state_dir, other):
+    """A sign-in from the page is going on: its link is waited for, no second one begins. One by a code alone (other: the
+    hub began it itself, modules/setup/auto.py) gives way to a press that needs none (core/codexshared.py)."""
+    import platforms
+    st = page_status(state_dir) or {}
+    pid = st.get("pid") or {}
+    if "result" in st or not (pid.get("pid") and platforms.current.alive(pid["pid"])):
+        return False
+    return other or not pid.get("other") or not codexshared.there(state_dir) or not stop_login(state_dir)
+
+
+def start_login(state_dir, wait=15.0, account=None, home=None, hub=False, again=False, other=False):
     """The page: "Sign in" starts a background sign-in; wait for the link and the code up to wait s. Already going — its
     link (of whichever account: one sign-in at a time). account/home — a row of the Codex account pool (hub — the hub
-    folder's row); again — sign out in its folder first (a lost sign-in still reads as signed in from its old file)."""
+    folder's row); again — sign out in its folder first (a lost sign-in still reads as signed in from its old file);
+    other — not with the sign-in of this computer's Codex (login_flow). A sign-in without a code answers with its result."""
     import platforms
     d = login_dir(state_dir)
-    st = page_status(state_dir) or {}
-    pid = (st.get("pid") or {}).get("pid")
-    if not (pid and platforms.current.alive(pid) and "result" not in st):   # a sign-in is already going — wait for its link
+    if not _going(state_dir, other or home or account):
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d, exist_ok=True)
-        more = [*(["--account", account] if account else []), *(["--home", home] if home else []),
-                *(["--hub"] if hub else []), *(["--again"] if again else [])]
+        given = {"--account": account, "--home": home, "--hub": hub, "--again": again, "--other": other}
+        more = [x for flag, v in given.items() if v for x in ([flag] if v is True else [flag, v])]
         with open(os.path.join(d, "stderr.log"), "a") as err:
             child = platforms.current.popen_detached([sys.executable, os.path.abspath(__file__), "wait", state_dir,
                                                       *more],
                                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err)
         # its own file, at once: a second click (a second tab) does not start a second sign-in on top; only the sign-in writes info.json
-        _write(state_dir, "pid", {"pid": child.pid, "ts": time.time(), "born": platforms.current.process_start(child.pid)})
+        _write(state_dir, "pid", {"pid": child.pid, "ts": time.time(), "born": platforms.current.process_start(child.pid),
+                                   **({"other": True} if other else {})})
     end = time.time() + wait
     while time.time() < end:
         st = page_status(state_dir) or {}
@@ -544,17 +590,20 @@ def _write(state_dir, name, data):
     os.replace(path + ".tmp", path)
 
 
-def _wait(state_dir, account=None, home=None, hub=False, again=False):
+def _wait(state_dir, account=None, home=None, hub=False, again=False, other=False):
     def show(url, code):
         _write(state_dir, "info", {"url": url, "code": code, "pid": os.getpid(), "ts": time.time(),
                                    **({"account": account} if account else {})})
+    had = codexshared.note(state_dir)
+    if account and home is None:
+        home = home_of(state_dir)   # the hub's row of the pool: its own sign-in, by a code
     try:
-        ok, email, plan, why = login_flow(state_dir, show, home=home, again=again)
+        ok, email, plan, why = login_flow(state_dir, show, home=home, again=again, other=other)
     except (OSError, RuntimeError) as e:
         ok, email, plan, why = False, None, None, str(e)
     _write(state_dir, "result", {"ok": ok, "why": why, **({"account": account} if account else {})})
     if ok:   # from the page — the owner's word (the web channel)
-        kind, data = account_fact(account, {"hub": True} if hub else {}, {"email": email, "plan": plan})
+        kind, data = account_fact(account, {"hub": True} if hub else {}, {"email": email, "plan": plan, **codexshared.fact(state_dir, had)})
         spool.put(os.path.join(state_dir, "spool"), kind, None, {**data, "channel": "web", "owner": True})
 
 
