@@ -672,7 +672,7 @@ def _sent(r, path, events, end, first, lead=()):
         if origin and origin["type"] == "message.received" and mid == f"m{origin['seq']}":
             # a message that came in: its row as views._items makes it — the words, the channel, the author
             d = origin.get("data") or {}
-            row.pop("on_behalf", None)   # words that came in are their author's own, not the core's note in his name
+            row.pop("aside", None), row.pop("on_behalf", None)   # words that came in are their author's own, not the core's note in his name
             row.update(text=spoken.text(d) if isinstance(d.get("text"), str) else row["text"],
                        channel=d.get("channel") or origin.get("src"), sender=views._sender_of(d),
                        **spoken.row(d), **views._member_of(d), attachments=msg.get("attachments") or reducer.clean_attachments(d.get("attachments")))

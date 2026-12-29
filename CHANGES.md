@@ -2,7 +2,16 @@
 
 Newest first. Every hub shows this list: the "Updates" page and the message after an update take their items from here.
 An item from someone else's PR ends with thanks: "— thanks: @login".
-The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
+The "
+- The first minutes of a new hub. The hub speaks the language of the page you first open it with: "working", the times in
+  "Schedule" and other captions of the core were in English until your first message; a message in another language still
+  changes it, and a language chosen in Settings stays. The core's order to greet you is no longer the first line of the
+  chat. When a session is done and goes to sleep, its result stays the last thing you read: the hand-over between it and
+  the hub (Done, Open, Handed over) is not shown, neither in "Brief" nor in "Detailed"; `hub show` still prints it. The
+  request for a review on Product Hunt comes after the hub has answered a message of yours, not after its greeting. Works
+  after `hub restart web`, reload the page
+
+### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-29

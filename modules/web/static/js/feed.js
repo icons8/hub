@@ -16,7 +16,7 @@ import { castOf, castClock } from "./cast.js";
 import { busRow, joinBus } from "./busthread.js";
 import { picked } from "./cards.js";
 import { again, byTurns } from "./keptturns.js";
-import { lent } from "./lent.js"; import { switchLine } from "./connectswitch.js";
+import { withoutAsides } from "./asides.js"; import { lent } from "./lent.js"; import { switchLine } from "./connectswitch.js";
 import { cutAt } from "./cutat.js";
 import { row as rowOf } from "./ahead.js";
 
@@ -1299,7 +1299,7 @@ function unidle(list, running) {
 }
 
 export function items(list, compact = S.compact, running = false) {
-  list = joinBus(list);
+  list = withoutAsides(joinBus(list), compact);
   markResolved(list, compact);
   for (const x of list) if (x.kind === "ask" && x.request_id) remember(x);   // what an answer row chose from
   // turn by turn: one that has not changed keeps its rows (keptturns.js)
