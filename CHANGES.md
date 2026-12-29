@@ -18,8 +18,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   that hub writes before your letter goes no longer stands under it as the answer. Works after `hub restart web`, reload the
   page — thanks: @Serjiios
 - The phone app when the server it goes through falls silent: messages you write one after another to a session arrive in
-  the order you wrote them; the hub as you last saw it is on the screen within a few seconds, not after the wait for the
-  server; a server chosen in Settings is taken as soon as the app is on the screen again, also when the phone finds its
+  the order you wrote them, also when several had to wait and all left at the same moment (for this reload the page too);
+  the hub as you last saw it is on the screen within a few seconds, not after the wait for the server; a server chosen in Settings is taken as soon as the app is on the screen again, also when the phone finds its
   network a moment later; a long report made by a module is not cut off after ten seconds of silence. On Android the app no
   longer closes by itself when a hub's window goes while a message waits for an answer. Comes with the next build of the app
 - A message is not lost when the page closes right after you press "Send" on a bad network. It could be nowhere: not in the
