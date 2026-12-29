@@ -80,9 +80,9 @@ class Text(unittest.TestCase):
             self.assertEqual(c.verdict(), "checked")
 
 
-def check_landed(t, where, path):
-    """The landed file carries the system's own mark (macOS com.apple.quarantine; Windows the Zone.Identifier stream
-    of the Internet zone; Linux a runnable name ends with .blocked) and has no right to run."""
+def check_mark(t, path):
+    """The system's own mark of a file from the network: macOS com.apple.quarantine, Windows the Zone.Identifier stream
+    of the Internet zone; Linux has none."""
     import subprocess
     os_name = platforms.current.APP_OS
     if os_name == "mac":
@@ -92,7 +92,15 @@ def check_landed(t, where, path):
     elif os_name == "windows":
         with open(path + ":Zone.Identifier", encoding="ascii") as f:
             t.assertIn("ZoneId=3", f.read())
-    else:
+
+
+def check_landed(t, where, path):
+    """The landed file carries the system's mark (check_mark; on Linux a runnable name ends with .blocked instead) and
+    has no right to run."""
+    import subprocess
+    os_name = platforms.current.APP_OS
+    check_mark(t, path)
+    if os_name not in ("mac", "windows"):
         t.assertTrue(path.endswith("run.sh.blocked"), path)
     if os_name != "windows":
         t.assertEqual(oct(os.stat(path).st_mode & 0o777), "0o600")
@@ -230,6 +238,7 @@ class Files(unittest.TestCase):
         got, kind = bf.open_parts(self.state, fp, rec, os.path.join(where, ".incoming"))
         self.assertEqual(got, "ready")
         path = os.path.join(where, bf.landed_name("run.sh", kind))
+        bf.mark_downloaded(os.path.join(where, ".incoming"))   # as the daemon lands it: marked, then renamed
         os.replace(os.path.join(where, ".incoming"), path)
         check_landed(self, where, path)
 

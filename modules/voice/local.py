@@ -2,7 +2,7 @@
 """The built-in voice: speech → text on this machine with a model the hub downloaded itself (spec d2109189: voice in
 the base install). One process per recording, like the recognition command (transcribe.py runs it the same way):
 
-    local.py <wav 16 kHz mono> [--state <state folder>]     → {"text": …}  or  {"error": code} with exit code 3
+    local.py <wav 16 kHz mono> [--state <state folder>] [--whole]  → {"text": …}  or  {"error": code} with exit code 3
     local.py --check [--state <state folder>] [--record <file>]  → {"ok": true} when the engine and the model load
                                                                    and recognize 1 s of silence in the record's language
 
@@ -11,7 +11,11 @@ version, and the model with the speech detector (Silero), all pinned by sha256 a
 setup step `voice` (modules/voice/install.py). `<state>/runtime/voice.json` names them; no record, a file gone or of
 another size — model_missing. The speech detector marks speech; pieces closer than GAP seconds are joined while a
 piece stays under MAX - 2*EDGE, a longer stretch is cut into equal parts, EDGE seconds are added at both ends; the model
-is loaded only when there is speech (silence and noise give an empty text without it). A model that does not tell
+is loaded only when there is speech (silence and noise give an empty text without it). --whole — the recording is one
+talk heard as one (voice control: the speech before the new words stands in it for the model to hear them after, and a
+short word heard by itself is taken for another language): all its speech is one piece, whatever the pauses, when it
+fits one; a longer one is cut as ever. Only for the models of WHOLE, each measured: one that knows a single language
+has nothing to mistake a short word for, and lost words of a talk heard so. A model that does not tell
 languages itself gets the record's `language` (spec d2126783 §6.4). One recognition at a time per hub:
 `<state>/runtime/voice.lock`, held by the OS on an open file (a process that dies frees it at once); waiting for it
 longer than LOCK_WAIT — engine_busy. The record is read under the lock: a switch of the model (install.prune) removes
@@ -28,6 +32,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 RECORD = "voice.json"
 LOCK = "voice.lock"
 GAP, MAX, EDGE, RATE = 0.45, 25.0, 0.2, 16000
+WHOLE = ("parakeet-ultra",)   # the models that hear a talk as one piece (--whole)
 LOCK_WAIT = 120
 FAILED = 3   # the exit code with {"error": code}
 CODES = ("model_missing", "engine_busy", "engine_failed")
@@ -90,6 +95,16 @@ def quietest(x, at, rate=RATE, reach=0.5, frame=0.02):
     return where
 
 
+def as_one(spans, cap=MAX, edge=EDGE, rate=RATE):
+    """--whole: the speech spans of a talk heard as one → from the first speech to the last as one span, whatever the
+    pauses in it, when that fits one piece; a longer talk — its spans as they are, cut as a dictation is. What the
+    detector does not take for speech stays out at both ends, as ever."""
+    spans = [(a, b) for a, b in spans if b > a]
+    if spans and spans[-1][1] - spans[0][0] <= int((cap - 2 * edge) * rate):
+        return [(spans[0][0], spans[-1][1])]
+    return spans
+
+
 def pieces(spans, total, gap=GAP, cap=MAX, edge=EDGE, rate=RATE, x=None):
     """Speech spans [(start, end)] in samples → pieces to recognize: spans closer than gap joined while the piece stays
     within cap - 2*edge, a longer one cut into equal parts that meet without overlap (with the samples x — each seam
@@ -137,11 +152,11 @@ def engine(rec):
     return transcribe_cpp
 
 
-def recognize(rec, wav):
+def recognize(rec, wav, whole=False):
     tc = engine(rec)
     x = samples(wav)
     spans = [(s.start_sample, s.end_sample) for s in tc.Model(rec["vad_file"], backend="cpu").vad_session().run(x).segments]
-    cut = pieces(spans, len(x), x=x)
+    cut = pieces(as_one(spans) if whole and rec.get("model") in WHOLE else spans, len(x), x=x)
     if not cut:
         return ""
     session = tc.Model(rec["model_file"], backend="cpu").session(n_threads=threads())
@@ -165,21 +180,27 @@ def _out(obj, code=0):
     return code
 
 
-def main(argv):
-    args = list(argv)
+def _flags(argv):
+    """The command line → (what is left of it, {flag: its value}, --whole is there)."""
+    args = [a for a in argv if a != "--whole"]
     opts = {}
     for flag in ("--state", "--record"):
         if flag in args:
             i = args.index(flag)
             opts[flag] = args[i + 1] if i + 1 < len(args) else None
             del args[i:i + 2]
+    return args, opts, "--whole" in argv
+
+
+def main(argv):
+    args, opts, whole = _flags(argv)
     state = opts.get("--state")
     if not state:
         sys.path.insert(0, REPO)
         from core import runtime as rt
         state = rt.state_dir()
     if len(args) != 1:
-        print("usage: local.py <wav> [--state <dir>] | --check", file=sys.stderr)
+        print("usage: local.py <wav> [--state <dir>] [--whole] | --check", file=sys.stderr)
         return 2
     if not state or not os.path.isdir(runtime(state)):
         return _out({"error": "model_missing"}, FAILED)
@@ -194,7 +215,7 @@ def main(argv):
                 if args == ["--check"]:
                     check(rec)
                     return _out({"ok": True})
-                text = recognize(rec, args[0])
+                text = recognize(rec, args[0], whole)
             except Exception as e:  # noqa: BLE001 — a model that does not load, the wrapper's errors, a bad WAV
                 print(f"voice{' check' if args == ['--check'] else ''}: {type(e).__name__}: {e}"[:400], file=sys.stderr)
                 return _out({"error": "engine_failed"}, FAILED)

@@ -17,6 +17,7 @@ from unittest import mock
 
 from tests.test_hubbus import need_lib, need_ssh
 from tests import test_hubbus_s1 as base
+from tests.test_busfiles import check_mark
 from tests.test_hubbus_direct import own, session_put
 from core import busd, buscli, busfiles, busfilesfold, busstate, liaison
 
@@ -122,6 +123,8 @@ class Files(unittest.TestCase):
             self.assertEqual(f.read(), PNG)
         self.assertEqual(os.path.basename(os.path.dirname(rows[0]["path"])), f"bus-{bid}-1")
         self.assertEqual(oct(os.stat(rows[0]["path"]).st_mode & 0o777), "0o600")
+        for r in rows:
+            check_mark(self, r["path"])                                         # the daemon marked what it landed
         self.assertNotIn("files_hold", b.bus["inbox"][bid])                     # released: all of them came
         (m,) = [m for m in b.messages_to(liaison.NAME) if bid in m["text"]]
         self.assertIn("before.png", m["text"])

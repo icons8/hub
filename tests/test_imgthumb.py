@@ -30,6 +30,18 @@ def png(path, w, h, alpha=False, noise=True):
     return path
 
 
+def ffmpeg_reads_png():
+    """What the test with a real ffmpeg asks of it: a PNG decoder (a build without zlib has none) and the JPEG encoder
+    of the copy."""
+    if not imgthumb.has_ffmpeg("ffmpeg"):
+        return False
+
+    def names(flag):
+        out = subprocess.run(["ffmpeg", "-hide_banner", flag], capture_output=True, text=True, timeout=30).stdout
+        return {words[1] for words in map(str.split, out.splitlines()) if len(words) > 1}
+    return "png" in names("-decoders") and "mjpeg" in names("-encoders")
+
+
 class Thumb(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="imgthumb-")
@@ -113,7 +125,7 @@ class Thumb(unittest.TestCase):
             f.write(b"\xff\xd8\xff\xc0\x00\x11\x08" + struct.pack(">HH", 20, 900) + b"\x03" + b"\0" * 9)
         self.assertEqual(imgthumb.header(jpg), ("jpeg_pipe", 900, 20, False))
 
-    @unittest.skipUnless(imgthumb.has_ffmpeg("ffmpeg"), "needs ffmpeg")
+    @unittest.skipUnless(ffmpeg_reads_png(), "needs an ffmpeg that reads PNG")
     def test_a_real_ffmpeg_makes_a_smaller_copy(self):
         pic = png(os.path.join(self.dir, "shot.png"), 960, 300)
         with mock.patch.object(imgthumb.Scaler, "pick", classmethod(lambda cls, ff: cls(ff))):   # as where there is no sips

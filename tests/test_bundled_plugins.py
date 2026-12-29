@@ -154,6 +154,7 @@ class Bundled(unittest.TestCase):
             raw, cfg = made.call_args.args
             self.assertEqual((raw[:4], len(raw) > 3 * 8000, made.call_args.kwargs["suffix"], made.call_args.kwargs["state"]), (b"RIFF", True, ".wav", self.h.web.state_dir))
             self.assertEqual(cfg, self.h.web.config())   # the recognition is the one the dictation has: nothing of its own is chosen
+            self.assertIs(made.call_args.kwargs["whole"], True)   # heard as one talk: a built-in model does not cut it at the pauses
             made.side_effect = voice.VoiceError("recognition rc=1")
             self.assertEqual([sound(run, 4, True)[0], sound(run, 5, False)[0]], [200, 200])
             self.assertEqual([e["k"] for e in said(run, 2)], ["said", "missed"])   # it could not be made out: the page is told so
