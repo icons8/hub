@@ -264,9 +264,9 @@ $ hub question route q41 Masha --note "the folder has tiles.json already"
 ! there is no hub question list: the open cards — hub status (--json); one card, its state and who answered it — hub show qN
 
 hub question back <qN>
-: the owner's words in your chat closed your card, but they are about something else — the same card is open again
-  Before you do what the words ask. Their words are then an ordinary message, no answer to qN. Not for a pressed button
-  or an option; possible while you read these words, later — until the owner writes to you again.
+: the owner's words closed your card but are not about it — open it again
+  The same card, before you do what the words ask; they are then an ordinary message, no answer to qN. Not for a pressed
+  button or an option. While you read these words; later — until the owner writes to you again.
 @ self
 $ hub question back q41
 
