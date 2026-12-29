@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, askshow, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, gitaccess, guards, hubrun, identity, journal, layout,
                   keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
@@ -3627,7 +3627,7 @@ def _session_questions(st, ev, data, actions, name, kind, ts, sess, todo):
                                             # the economy card: removed when the budget gate is switched off
                                             **({"budget_card": True} if budget.card_of(st, sess) else {}),
                                             # what its helpers handed it: the owner sees the work on the card itself
-                                            **_card_results(st, name, data)})
+                                            **_card_results(st, name, data), **askshow.field(st, sess, did)})
         questions.asked(st, ev, sess, sess["asks"][-1])   # its number in a text is its title with a link
         if liaison.is_liaison(st, name):   # its form on one incoming item: that item waits for the owner (no 30-min mark)
             busgate.liaison_asked(st, sess, data.get("request_id"), ts)   # + its texts, for the gate on its sends
