@@ -137,18 +137,35 @@ def _resume(info, mark, owner, foreign):
         tree, record, common = os.path.join(path, data["tree"]), data["record"], data["common"]
     except (ValueError, KeyError, TypeError):   # cut off as it was written: git had not begun
         return _unmark(mark)
-    if _held(tree, record, owner, foreign):   # someone came to it since
+    if os.path.lexists(os.path.join(tree, ".git")) and not _links(tree, record):
+        why = None   # another tree at its place by now: refusal's
+    elif _held(tree, record, owner, foreign):   # someone came to it since
         why = NESTED.format(path=path, file=data["tree"].replace(os.sep, "/"))
-    elif not os.path.isdir(record):   # git drops its record of a tree it could not erase whole: what is left of it is
-        why = None                    # an ordinary folder of the copy from here, and moves with everything in it
-        if os.path.isfile(os.path.join(tree, ".git")):
-            os.remove(os.path.join(tree, ".git"))   # a link to nothing
-    elif not _names_it(record, tree):   # the record of another tree by now: refusal's
+    elif not os.path.isdir(record):
+        why = _cut(tree, record)
+    elif not _names_it(record, tree):   # the record of another tree by now
         why = None
     else:
         with _turn(info, common, owner):
             why = _write_back(tree, record, common)
     return why or _unmark(mark)
+
+
+def _links(tree, record):
+    """Whether the tree's .git file names this record (which may be gone)."""
+    try:
+        with open(os.path.join(tree, ".git"), encoding="utf-8") as f:
+            word, _, folder = f.readline().strip().partition(" ")
+    except (OSError, UnicodeDecodeError):
+        return False
+    return word == "gitdir:" and _same(os.path.join(tree, folder), record)
+
+
+def _cut(tree, record):
+    """git drops its record of a tree it could not erase whole: what is left of it is an ordinary folder of the copy
+    from here, and moves to the kept files with everything in it."""
+    if _links(tree, record):
+        os.remove(os.path.join(tree, ".git"))   # a link to nothing
 
 
 def _write_back(tree, record, common):
@@ -286,13 +303,18 @@ def outer(info):
     return worktree._only_in_head(path)
 
 
-def remove(info, trees, owner=None):
-    """The checked trees go -> None, or (False — None: ask again later, the reason) at the first that did not."""
+def remove(info, trees, rebuilt, owner=None, foreign=None):
+    """The checked trees go -> None, or (False — None: ask again later, the reason) at the first that did not. Each is
+    checked again right before: git itself looks neither at ignored files nor at a HEAD no branch holds."""
     for tree in trees:
         record = worktree._copy_gitdir(tree)
         common = _common(record)
         with _turn(info, common, owner):
-            why = _remove(info["path"], tree, record, common)
+            try:
+                why = refusal(info["path"], tree, rebuilt, owner, foreign)
+            except (OSError, subprocess.SubprocessError) as e:
+                why = _silent(e)
+            why = _answer(why) if why else _remove(info["path"], tree, record, common)
         if why:
             return why
     return None
@@ -310,20 +332,14 @@ def _remove(path, tree, record, common):
         code, _, err = worktree._git(common, "worktree", "remove", tree, english=True, timeout=worktree.COPY_TIMEOUT)
     except subprocess.TimeoutExpired:
         code, err = 1, "timed out"
-    if os.path.lexists(tree):
-        # git drops its record of a tree it could not erase whole: that one was begun too
-        begun = code == 0 or err == "timed out" or "too long" in err.lower() or not os.path.isdir(record) \
-            or not os.path.lexists(os.path.join(tree, ".git"))
-        if not begun:   # refused: whatever is there now is someone's
-            if not _missing(tree):
-                _unmark(mark)   # nothing erased: a file missing later is a person's deletion
-            return False, "git worktree remove: " + err
-        # git began and did not finish: the tree was found clean a moment ago, the rest goes as in worktree.remove
-        if platforms.current.rmtree(tree):
-            return None, worktree.NOT_WIPED.format(path=tree, error=err or "the folder is still there")
-        worktree._git(common, "worktree", "remove", tree)   # no folder any more: only the record goes
-    _unmark(mark)
-    return None
+    if err == "timed out" and os.path.lexists(tree) and os.path.isdir(record):
+        # killed in its own check or in the erase: the next look brings back what went and judges the tree anew
+        return None, worktree.NOT_WIPED.format(path=tree, error=err)
+    refused = code != 0 and os.path.isdir(record)   # git drops the record once it has begun, erased whole or not
+    if not refused:
+        _cut(tree, record)
+    _unmark(mark)   # after a refusal too: a file missing later is a person's deletion
+    return (False, "git worktree remove: " + err) if refused else None
 
 
 def left(path, rels, trees):

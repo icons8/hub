@@ -137,7 +137,7 @@ def _without_trees(info, found, root, owner, foreign):
         return [], (False, NOT_MOVED.format(path=path, error=odd))
     moves = nestedtrees.stays(path, found, trees)
     if not moves or root:
-        stays = nestedtrees.remove(info, trees, owner)
+        stays = nestedtrees.remove(info, trees, _rebuilt, owner, foreign)
         if stays:
             return [], stays
         moves = nestedtrees.left(path, found, trees)   # again: a file may have appeared beside a tree

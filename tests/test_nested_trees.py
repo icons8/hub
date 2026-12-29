@@ -366,18 +366,27 @@ class Trees(unittest.TestCase):
         self.assertIn("no space left", why)
         self.goes()
 
-    def test_what_appeared_after_the_check_is_not_erased(self):
+    def test_a_deletion_after_the_check_is_not_undone(self):
         real = worktree._git
 
         def late(cwd, *args, **kw):
             if args[:2] == ("worktree", "remove") and args[2] == self.mine:
-                write(os.path.join(self.mine, "plan.md"))
                 os.remove(os.path.join(self.mine, ".gitignore"))
             return real(cwd, *args, **kw)
         with mock.patch.object(worktree, "_git", late):
             self.stays("git worktree remove")
-        self.assertTrue(os.path.isfile(os.path.join(self.mine, "plan.md")))
         self.stays("uncommitted")
+        self.assertFalse(os.path.exists(os.path.join(self.mine, ".gitignore")))
+
+    def test_another_tree_at_the_place_of_a_half_erased_one_is_judged_by_itself(self):
+        self.without_record()
+        platforms.current.rmtree(self.mine)
+        self.lay(self.embed, ".private", "-b", "other")
+        write(os.path.join(self.mine, "plan.md"))
+        ok, why = self.remove()
+        self.assertFalse(ok)
+        self.assertIn("uncommitted", why)
+        self.assertTrue(os.path.isfile(os.path.join(self.mine, ".git")))
 
     def test_a_deletion_after_git_refused_is_a_persons(self):
         real = worktree._git
@@ -393,11 +402,9 @@ class Trees(unittest.TestCase):
         shut = os.path.join(self.mine, "node_modules")
         write(os.path.join(shut, "i.js"))
         os.chmod(shut, 0o500)
-        self.addCleanup(lambda: os.path.isdir(shut) and os.chmod(shut, 0o700))
-        ok, why = self.remove()
-        self.assertIsNone(ok, why)
-        os.chmod(shut, 0o700)
-        self.goes()
+        self.addCleanup(lambda: [os.chmod(d, 0o700) for d, _, _ in os.walk(self.state)])
+        files = os.path.join(keptfiles.field(self.goes())["kept_files"], keptfiles.FILES)
+        self.assertTrue(os.path.isdir(os.path.join(files, ".private", "node_modules")))   # what is left moved
 
     def test_a_working_copy_of_a_session_inside_keeps_the_copy(self):
         side = os.path.join(self.path, ".claude", "worktrees", "side")
@@ -405,16 +412,40 @@ class Trees(unittest.TestCase):
         self.stays(".claude/worktrees/side")
         self.assertTrue(os.path.isfile(os.path.join(side, "a.txt")))
 
-    def test_git_killed_by_its_time_is_finished_without_it(self):
+    def test_git_killed_by_its_time_is_asked_again_and_nothing_is_erased_without_it(self):
         real = worktree._git
 
         def slow(cwd, *args, **kw):
-            if args[:2] == ("worktree", "remove") and args[2] == self.mine and os.path.exists(self.mine):
+            if args[:2] == ("worktree", "remove") and args[2] == self.mine:
                 os.remove(os.path.join(self.mine, "a.txt"))
+                write(os.path.join(self.mine, "plan.md"))   # by a program still at work there
                 raise subprocess.TimeoutExpired("git", 1)
             return real(cwd, *args, **kw)
         with mock.patch.object(worktree, "_git", slow):
-            self.goes()
+            self.assertIsNone(self.remove()[0])
+        self.stays("uncommitted")
+        os.remove(os.path.join(self.mine, "plan.md"))
+        self.goes()
+
+    def test_what_git_does_not_look_at_is_checked_right_before(self):
+        real = nestedtrees.outer   # the last of the checks made before any tree goes
+
+        def ignored(info):
+            write(os.path.join(self.acme, ".env"), "A=1\n")
+            return real(info)
+
+        def commit(info):
+            git(self.acme, "checkout", "-q", "--detach")
+            self.commit(self.acme)
+            return real(info)
+        for late, said in ((ignored, "ignored file"), (commit, "embed/acme")):
+            with self.subTest(said), mock.patch.object(nestedtrees, "outer", late):
+                ok, why = self.remove()
+                self.assertFalse(ok)
+                self.assertIn(said, why)
+                self.assertTrue(os.path.isfile(os.path.join(self.acme, "a.txt")))
+            if os.path.isfile(os.path.join(self.acme, ".env")):
+                os.remove(os.path.join(self.acme, ".env"))
 
     def test_a_tree_git_does_not_take_keeps_the_copy(self):
         real = worktree._git
