@@ -161,6 +161,7 @@ class Phone(unittest.TestCase):
         code, head, body = self.ask(self.files, raw, headers=bare)
         self.assertEqual((code, body), (200, b"# Report\n"))
         self.assertTrue(head["content-disposition"].startswith("attachment"), head)
+        self.assertEqual(head["cross-origin-resource-policy"], "same-site")   # a page of another origin is not given it
         for path in ("/", "/render/demo/report.md", "/api/read?root=demo&path=report.md", "/api/roots", "/open?path=/raw",
                      "/raw/?root=demo&path=report.md"):
             self.assertEqual(self.ask(self.files, path, headers=bare)[0], 401, path)

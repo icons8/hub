@@ -73,7 +73,8 @@ def note(state_dir, h, header=None, typed=False):
 def _as_cookie(h):
     """Whether the sign-in's cookie (SameSite=Lax) would go with this request. The note stands for that cookie and opens
     no more: what an HTML report ("Files", /render) loads or frames is cross-site. The app's web view names the site of
-    every request; one that names none is the app's own download of a file, and gets only that."""
+    every request; one that names none is the app's own download of a file, and gets only that (/raw answers with
+    Cross-Origin-Resource-Policy: a browser gives it to no page of another origin)."""
     site = h.headers.get("Sec-Fetch-Site")
     if site in ("same-origin", "same-site", "none"):
         return True
