@@ -244,7 +244,7 @@ class Old(PageInChrome):
         self.ev("core.started", pid=1, i18n=1)
         self.ev("session.requested", "hub", session_id="s-hub", cwd="/w", kind="hub", channel="core")
         self.ev("core.started", pid=2, i18n=1, first_run=1)
-        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "!document.querySelector('.setupbar').hidden", "ms": 8000},
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/"}, {"until": "!document.querySelector('.setupbar').hidden && !document.querySelector('main .feed').innerText.includes('Loading')", "ms": 8000},
                         {"eval": "!!document.querySelector('.first-start, .first-who')"}, {"eval": "document.querySelector('main .feed').innerText"})
         self.assertTrue(got[2]["until"])
         self.assertFalse(got[3]["eval"])
