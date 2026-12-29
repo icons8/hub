@@ -11,8 +11,8 @@ const FIELD = 'textarea, [contenteditable=""], [contenteditable="true"], input:n
 const NOT = '.dive, [aria-hidden="true"], [inert], #list .avatar, #list .gmore';
 const ROW = "#list li > .srow:not(.more-done)";
 // what the line "act" does (asks.js) has no other way: its buttons are not named
-const ASKED = () => new Set(["web.main.stop", "web.main.stop_turn", "web.main.sleep", "web.dialogs.sleep_ok", "web.away.go"].map((k) => low(t(k))));
-export const askedBy = (c, names = ASKED()) => names.has(low(c.names[0])) && (!!c.item || !!c.node.closest(".head, .dock, .gpop, .menu, #list, dialog"));
+const ASKED = () => new Set(["web.main.stop", "web.main.stop_turn", "web.main.sleep", "web.dialogs.sleep_ok", "web.strip.remove"].map((k) => low(t(k))));
+export const askedBy = (c, names = ASKED()) => names.has(low(c.names[0])) && (!!c.item || !!c.node.closest(".head, .dock, .gpop, .menu, #list, dialog, .strip-row"));
 // the person's own press: a card's answers (they have a line of their own, reply.js), the field's send, what is marked as
 // dangerous, a message that waits in the queue, the secrets
 const THEIRS = '.ask-card, form.composer .send, .danger, .strip-row[data-k="queue"], .sec-dlg, [data-secret]';

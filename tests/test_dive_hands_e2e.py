@@ -185,6 +185,21 @@ class Hands(D.Dive):
                          js("(wrote.length = 0, phrase('I am away for three hours'), line('act away 3'))"), {"sleep": 300}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 6000}, {"eval": "[wrote]"})
         self.assertEqual(got, [["maps: Put to sleep", "Put to sleep", 0], [0], [[["/api/question/dismiss", {"session": "billing", "request_id": "r-b"}]]], ["Go away, 3 hours", "Go away", 0], [[["/api/away", {"hours": 3}]]]])
 
+    def test_what_waits_is_one_however_often_it_is_said_and_undo_after_it_takes_back_nothing_older(self):
+        got = self.waits(*said("no Flow", "open set-plugins"), {"sleep": 1500}, js("(phrase('off with it'), line('switch flow | off'))"), {"until": "wrote.length", "ms": 4000}, {"sleep": 500},
+                         js("(wrote.length = 0, phrase('compact maps'), line('act compact maps'))"), {"sleep": 300}, js("(phrase('well, compact it'), line('act compact maps'))"), {"until": "wrote.length", "ms": 6000}, {"sleep": 2200}, {"eval": "[wrote]"},
+                         *said("undo that", "undo"), {"sleep": 700}, {"eval": f"[wrote.length, {NOTE}]"})
+        self.assertEqual(got, [[[["/api/session/compact", {"session": "maps"}]]], [1, "Nothing has changed|"]])
+
+    def test_a_card_is_not_closed_under_their_hand_nor_another_that_came_in_its_place(self):
+        ask = {"tool": "AskUserQuestion", "input": {"questions": [{"question": "How?", "header": "Card", "options": [{"label": "Mail", "description": ""}]}]}}
+        self.ev("turn.started", "billing", marker=None, prompt_head="x")
+        self.ev("permission.requested", "billing", request_id="r-b", **ask)
+        card = {"until": "D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending?.length && document.querySelector('.ask-card')", "ms": 6000}
+        got = self.waits(card, js("(phrase('close the card'), line('act dismiss billing'))"), {"sleep": 300}, {"mclick": ".ask-card legend"}, {"sleep": 2400}, {"eval": "[wrote.filter((w) => /dismiss/.test(w[0])).length]"},
+                         js("(phrase('close the card'), D.hub.snapshot().sessions.find((s) => s.name === 'billing').pending[0].request_id = 'r-new', line('act dismiss billing'))"), {"sleep": 200}, *said("and", "ok"), {"eval": "[...sees.did].slice(-1)"}, name="billing")
+        self.assertEqual(got, [[0], ["act dismiss billing: the card has changed since they spoke: read them the new one"]])
+
     def test_what_cannot_be_asked_says_why_and_its_buttons_are_not_named(self):
         self.ev("turn.started", "maps", marker=None, prompt_head="x")
         busy = {"until": "D.hub.snapshot().sessions.find((s) => s.name === 'maps').state === 'busy'", "ms": 6000}

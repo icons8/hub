@@ -14,7 +14,7 @@ import { boxes } from "/static/js/boxes.js";
 import { go } from "/static/js/dialogs.js";
 import { S } from "/static/js/state.js";
 import { setLiveKey } from "/static/js/livekey.js";
-import { newClientId, receiptOf, sendMessage } from "/static/js/api.js";
+import { newClientId, post, receiptOf, sendMessage } from "/static/js/api.js";
 import { going } from "/static/js/drafts.js";
 import { createCloud, reads } from "./cloud.js";
 import { createEars } from "./ears.js";
@@ -92,6 +92,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   const free = (n, a) => { const w = fate.get(n); return !w || w.by === a.no; };
   const worded = new Map();    // phrase → its text, of the phrases of the talk
   let offSoon = 0;             // they asked to be turned off, and something of theirs is still to leave: the phrase they asked it by
+  let lastAsk = null;          // what was asked of the core last (asks.js): { what, at }
   let silent = 0, sending = 0, stoppedAt = 0, doneAt = 0, draft = null;
   const named = (name) => NAME + name + NAME;
   const waits = new Map();     // plan number → who waits for its end
@@ -473,15 +474,17 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   // something of the core's for a session: it stands on the plate and goes as words do
   function asking(a, x) {
-    const whom = ["dismiss", "away"].includes(x.what) ? x.whom : session(x.whom) || (x.whom ? "" : onScreen()), what = `act ${x.what} ${x.whom || whom}`.trim(), got = asked(x.what, whom);
+    const whom = ["dismiss", "away"].includes(x.what) ? x.whom : session(x.whom) || (x.whom ? "" : onScreen()), what = `act ${x.what} ${x.whom || whom}`.trim(), got = asked(x.what, whom, a.cards);
     if ((a.went ||= new Set()).has(what)) return;
     a.went.add(what);
     if (got.why) { did.push(`${what}: ${got.why}`); if (a.no > closed && !a.kinds.includes("say")) fact(a, t("web.dive.nothing")); return; }
-    hold.add({ kind: "ask", no: a.no, a, what, asks: a.no <= unsure, ...got });
+    hold.add({ kind: "ask", no: a.no, a, what, asks: a.no <= unsure, ...got }, hold.items.find((h) => h.what === what));   // (said once more, it is one)
   }
   async function askNow(h) {
     unguard();   // it has stood on the plate for their "no"
     const r = await h.go(), ok = !r?.error;
+    if (ok) lastAsk = { what: h.what, at: Date.now() };
+    if (r?.data?.queued) { did.push(`${h.what}: the hub has it and has not decided yet`); return came(h.a, r.data.text || t("web.dive.press_unknown", { name: h.label || h.text })); }
     did.push(ok ? `done: ${h.what}` : `not done: ${h.what}: ${r.error}`);
     came(h.a, ok ? outcome(t, [{ id: "press", result: "done", step: { id: "press", name: h.label || h.text } }]) : [t("web.dive.press_not", { name: h.label || h.text }), r.error].join(". "));
   }
@@ -661,10 +664,20 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const press = () => { note = null; chain = chain.then(() => { unguard(); return pass(h.text, h.to, null, undefined, null, "", h.errand); }); draw(); };
     say({ line: t("web.dive.not_sent", { text: h.text }), press, label: t(h.to === hubName() ? "web.dive.to_hub" : "web.dive.to_name", { name: h.to }) });
   }
+  // of these only going away has a way back
+  function unask(line) {
+    const { what } = lastAsk;
+    lastAsk = null;
+    if (!what.startsWith("act away")) { did.push(`undo: ${what} cannot be taken back`); return line(t("web.dive.nothing")); }
+    unguard();
+    post("/api/owner/back", {}).then((r) => { did.push(r.error ? `undo: not done: ${r.error}` : "undone: they are back"); line(r.error || t("web.dive.undo_done")); });
+  }
   function undo(a = null) {
     const line = (text) => (a && a.no > closed ? fact(a, text) : say({ line: text }));
     if (hold.items.length) { const all = hold.clear(); return all.forEach((h) => back_(h, a, all.length > 1)); }   // by the model: "no, don't" is about all that waits
     if (runner.busy()) runner.stop();
+    // what the core has done by their word is newer than the last change of the page: that one is not what they mean
+    if (lastAsk && lastAsk.at > doneAt && Date.now() - lastAsk.at < FRESH) return unask(line);
     const r = runner.undo();
     if (r) { did.push("undone"); line(undone(t, r)); return r; }
     if (passed && Date.now() - passed.at < FRESH) { did.push(`undo: the words for ${passed.to} have gone and cannot be taken back`); return line(t("web.dive.undo_cannot")); }
@@ -680,7 +693,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (runner.busy()) stop();
     // a press in the card itself: they answer it by hand
     const h = hold.head();
-    if (h?.kind === "answer" && ["pointerdown", "keydown"].includes(e.type) && h.step.card()?.contains(e.target)) keepBack();
+    const card = h?.kind === "answer" ? h.step.card() : h?.rid ? document.querySelector(`[data-ask="${CSS.escape(h.rid)}"]`) : null;
+    if (["pointerdown", "keydown"].includes(e.type) && card?.contains(e.target)) keepBack();
   }
   // a click of the person's own starts what is theirs; a scroll starts nothing: what a press by voice still writes stays guarded
   function click(e) { if (e.isTrusted && !cloud.owns(e.target)) unguard(); }
