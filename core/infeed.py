@@ -7,7 +7,7 @@ session.requested from the owner with in_feed: true, task, deliver (hub_event). 
 own words, a row of theirs in the hub's feed; else `said`, what they answered (a card's row says it already), and task
 is the brief. The words are a message of the hub's chat that no session has to take (delivered at once), and a task on
 them (delegations.created): one record of the work, its question and its reply, the same as `hub task new --for`."""
-from core import delegations, tools
+from core import delegations, firstrun, tools
 
 FIELD = "in_feed"
 ROW = "in_feed"     # asiderows' kind of a record with no row of its own (a card's answer says it)
@@ -71,7 +71,7 @@ def reply(d, row):
     """The reply's row (core/views._task_reply): of such a task an ordinary message with its face, no quote of the words."""
     if not d.get(FIELD):
         return row
-    return {**{k: v for k, v in row.items() if k not in ("quote", "again", "task")}, FIELD: True}
+    return {**{k: v for k, v in row.items() if k not in ("quote", "task")}, "again": True, FIELD: True}
 
 
 def row(st, event):
@@ -85,6 +85,26 @@ def row(st, event):
                               "attachments": msg["attachments"], "channel": data.get("channel"), "sender": None,
                               "from": {"kind": "owner"}, FIELD: msg[FIELD],
                               **({} if data.get("words") is True else {"aside": ROW})})]
+
+
+def produced(reader, event, items):
+    """The rows an event makes (core/views._items), once the row it takes back is gone."""
+    taken_back(reader, event)
+    return items(reader.state, event)
+
+
+def taken_back(reader, event):
+    """The person took their words back before anybody read them ("Remove" before the sign-in): their row leaves the feed
+    for good, the archive's too (core/views.Reader). Only in the first run: later a removed message stays, marked."""
+    kind, who = event["type"], event.get("entity")
+    if kind not in ("in_feed.dropped", "message.cancel") or not firstrun.on(reader.state):
+        return
+    for name, line in reader.timelines.items():
+        gone = [it for it in line if it.get("kind") == "in" and (it.get(FIELD) == who if kind == "in_feed.dropped" else it.get("id") == who)]
+        for it in gone:
+            line.remove(it)
+        if gone:
+            reader.touch(name)
 
 
 def dropped(st, ev, data, session_event, actions):

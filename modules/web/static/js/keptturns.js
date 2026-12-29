@@ -133,7 +133,7 @@ export function byTurns(list, begins, running, make) {
 // A kept row is on the page and must not leave it for the feed being built: a mark goes there in its place, and the merge
 // (feedmerge.js) reads the row from the mark
 export const standIn = (n) => {
-  if (!liveFeed() || n.parentNode !== liveFeed()) return n;
+  if (!n || !liveFeed() || n.parentNode !== liveFeed()) return n;
   const m = document.createComment("");
   m.kept = n;
   return m;

@@ -1,15 +1,12 @@
 // What stands between a person and the answer, in plain words: no network, a program that did not install, a sign-in code that ran
-// out, an account the service does not let in, a spent limit. Only the words and the choices: who draws them wires the buttons
-// (the sign-in block of the first screen, js/first*.js; after it — troubleCard here, under the chat it is about).
-// saved: the line that says the task is not lost.
-//   {kind, text, why?, saved?, acts: [{id, label}], field?: {label, send}}
+// out, an account the service does not let in, a spent limit. Only the words and which ways out there are: the first run's rows
+// and its sign-in block draw them (js/first.js, firstsign.js, through firstplug.js), elsewhere troubleCard under the chat.
+//   {kind, text, why?, acts?: ["retry" | "new_code" | "claude_other" | "claude" | "chatgpt" | "manual"]}
 import { S } from "./state.js";
 import { el } from "./dom.js";
 import { locale, t } from "./i18n.js";
-
-const ACTS = { retry: "web.trouble.retry", new_code: "web.trouble.new_code", claude: "web.trouble.claude", chatgpt: "web.trouble.chatgpt",
-  other: "web.trouble.other", open: "web.trouble.open", manual: "web.setup.manual" };
-const say = (kind, text, ids, more = {}) => ({ kind, text, acts: ids.map((id) => ({ id, label: t(ACTS[id]) })), ...more });
+import { appBand, setupNow } from "./setup.js";
+import { firstPlug } from "./firstplug.js";
 
 // a failed install tried again: each failure is counted once by the start of its step, a reload of the page forgets nothing
 const TRIES = "hub.install.failed";
@@ -21,27 +18,28 @@ function failures(started) {
 }
 
 function notInstalled(band, job, gpt) {
-  const space = job?.why === "disk", need = Number(job?.need) || 0;
   // the installer's own page once two more tries did not help: a person who has just come does not start with it
-  const ids = ["retry", ...(failures(job?.started) > 2 ? ["manual"] : []), gpt ? "claude" : "chatgpt"];
-  const size = need ? (need / 1e9).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "";
-  if (space && size && !gpt) return say("failed", t("web.trouble.failed_disk", { size }), ids, { saved: t("web.trouble.saved") });
-  return say("failed", t(gpt ? "web.trouble.failed_gpt" : "web.trouble.failed"), ids, { why: band.why || "", saved: t("web.trouble.saved") });
+  const acts = ["retry", ...(failures(job?.started) > 2 ? ["manual"] : []), gpt ? "claude" : "chatgpt"], need = Number(job?.need) || 0;
+  if (job?.why === "disk" && need && !gpt) return { kind: "failed", acts,
+    text: t("web.trouble.failed_disk", { size: (need / 1e9).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) };
+  return { kind: "failed", acts, text: t(gpt ? "web.trouble.failed_gpt" : "web.trouble.failed"), why: band.why || "" };
 }
 
-// band — what setup.js appBand() says of the setup (one place decides what holds the hub), items — the setup's own list
-export function signTrouble(band, items = []) {
-  const job = (id) => items.find((i) => i.id === id)?.job;
+// st — GET /api/setup; what holds the hub is decided in one place (setup.js appBand)
+export function signTrouble(st, snap = S.snap) {
+  const band = appBand(st, snap || {}), job = (id) => (st?.items || []).find((i) => i.id === id)?.job;
   switch (band?.kind) {
-    case "claude_net": return say("net", t("web.trouble.net"), [], { saved: t("web.trouble.saved") });
-    case "codex_net": return say("net", t("web.trouble.net_gpt"), [], { saved: t("web.trouble.saved") });
+    case "claude_net": return { kind: "net", text: t("web.trouble.net") };
+    case "codex_net": return { kind: "net", text: t("web.trouble.net_gpt") };
     case "claude_failed": return notInstalled(band, job("claude"), false);
     case "codex_failed": return notInstalled(band, job("codex"), true);
-    case "codex_login": return band.level === "fail" ? say("expired", t("web.trouble.expired"), ["new_code", "claude"], { saved: t("web.trouble.saved") }) : null;
-    case "login":
-      if (job("login")?.state === "failed" && job("login").why === "code") return say("expired", t("web.trouble.expired"), ["new_code", "chatgpt"], { saved: t("web.trouble.saved") });
-      return band.code ? say("remote", t("web.trouble.remote"), ["open", "chatgpt"],
-        { field: { label: t("web.trouble.remote_field"), send: t("web.trouble.send") } }) : null;
+    case "codex_login": return band.level === "fail" ? { kind: "expired", text: t("web.trouble.expired"), acts: ["new_code", "claude"] } : null;
+    case "login": {
+      const j = job("login");
+      if (j?.state === "running") return null;   // the way back in is open: its own words
+      if (j?.state === "failed" && j.why === "code") return { kind: "expired", text: t("web.trouble.expired"), acts: ["retry", "chatgpt"] };
+      return (snap?.sessions || []).map((s) => sessionTrouble(s, st)).find((x) => x?.kind === "plan") || null;
+    }
     default: return null;
   }
 }
@@ -54,35 +52,29 @@ export function when(ts) {
   return d.toLocaleString(locale, { hour: "2-digit", minute: "2-digit", ...(today ? {} : { day: "numeric", month: "long" }) });
 }
 
-// s — a row of the snapshot (its `trouble`: core/trouble.py); account — the setup's sign-in, {subscriptionType}: a 403 is said both
-// of a plan without access and of a network the service refuses, so with a paid plan it is not called the plan
-export function sessionTrouble(s, account = null) {
-  const x = s?.trouble;
-  if (x?.kind === "limit") return x.until ? say("limit", t("web.trouble.limit", { service: service(x.engine), time: when(x.until) }), [])
-    : say("limit", t("web.trouble.limit_unknown", { service: service(x.engine) }), []);
-  if (x?.kind !== "plan" || x.maybe && PAID.test(account?.subscriptionType || "")) return null;
-  return say("plan", t("web.trouble.plan", { service: service(x.engine) }), x.engine === "codex" ? ["claude"] : ["other", "chatgpt"], { saved: t("web.trouble.saved") });
+// s — a row of the snapshot (its `trouble`: core/trouble.py). A 403 is said both of a plan without access and of a network the
+// service refuses: with a paid plan of the sign-in it is the network
+export function sessionTrouble(s, st = setupNow()) {
+  const x = s?.trouble, of = { service: service(x?.engine) };
+  if (x?.kind === "limit") return { kind: "limit", text: x.until ? t("web.trouble.limit", { ...of, time: when(x.until) }) : t("web.trouble.limit_unknown", of) };
+  if (x?.kind === "net") return { kind: "net", text: t("web.trouble.no_link", of) };
+  if (x?.kind !== "plan") return null;
+  const plan = (st?.items || []).find((i) => i.id === "login")?.account?.subscriptionType;
+  if (x.maybe && PAID.test(plan || "")) return { kind: "net", text: t("web.trouble.no_route", of) };
+  return { kind: "plan", text: t("web.trouble.plan", of), acts: x.engine === "codex" ? ["claude"] : ["claude_other", "chatgpt"] };
 }
 
-// After the first run: the same words under the chat of the session they are about, the ways to sign in are in Settings, "Accounts"
+// The same words under the chat of the session itself, on a new hub; the ways to sign in are in the band over the page then.
 // last: the feed's last row; the short line of the same failure gives way to the card, and is back in its place after it
-export function troubleCard(s, account, last) {
-  const x = S.snap.first_run && !S.snap.first_run.on ? sessionTrouble(s, account) : null;
+export function troubleCard(s, last) {
+  const x = S.snap.first_run ? sessionTrouble(s) : null;
   if (!x) return [];
   if (last?.matches(".row.out.err")) last.hidden = true;
-  const box = el("section", "trouble-card");
+  const box = el("section", "trouble-card", x.text);
   box.dataset.kind = x.kind;
   box.setAttribute("role", "status");
-  box.append(el("p", null, x.text));
-  if (x.acts.length) {
-    const row = el("div", "btns");
-    for (const [i, a] of x.acts.entries()) {
-      const b = el("button", "btn" + (i ? "" : " primary"), a.label);
-      b.type = "button";
-      b.addEventListener("click", () => { location.hash = "#/settings/accounts"; });
-      row.append(b);
-    }
-    box.append(row);
-  }
   return [box];
 }
+
+firstPlug.signTrouble = signTrouble;
+firstPlug.sessionTrouble = sessionTrouble;

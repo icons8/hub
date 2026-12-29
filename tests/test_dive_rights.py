@@ -27,7 +27,7 @@ REFUSED = {
     "signin": "engines codex/login codex/logout codex/add signin signout mcp/login mcp/callback",
     "words": "send answer session/train",
 }
-OPEN = ("seen hold paths dismiss layout react errand backlog upload upload/raw voice voice/raw voice/failed send/receipt owner/back away inject fyi/send dive dive/start dive/sound dive/ask dive/tool dive/drop dive/stop dive/log "
+OPEN = ("first/task first/drop first/sign seen hold paths dismiss layout react errand backlog upload upload/raw voice voice/raw voice/failed send/receipt owner/back away inject fyi/send dive dive/start dive/sound dive/ask dive/tool dive/drop dive/stop dive/log "
         "dive/trace dive/read bus/job mcp/dismiss mcp/link tools/link accounts/probe setup setup/cancel session/icon session/model session/effort session/parallel session/solo session/spec session/resume session/kit "
         "schedule/retarget settings/title plugins/toggle update/check feed/post app/hello module-model stats").split()
 # only read by the page: nothing is written there

@@ -399,7 +399,7 @@ class Reader:
             self.touch(new)
         if why is None:
             self._flow(event, before)
-            produced = _items(self.state, event)
+            produced = infeed.produced(self, event, _items)
             if event["type"] == "session.stop_requested" and name in self.state["sessions"]:
                 produced.append((name, self._stopped_row(event, name)))
             said = _owner_command(event)
@@ -668,7 +668,7 @@ class Reader:
                              + commands.get(s["name"], []),
                              # state, label; parked — idle without a process; retired — handed in and sleeping: messages do not wake it
                              # (owner decision 2026-10-04)
-                             **_shown(s),
+                             **firstrun.shown(st, s, _shown(s)),
                              # the conversation is being compacted (the core's /compact or Claude Code's own): since when —
                              # the page says so instead of idle/working (a compaction of a long conversation takes up to a
                              # minute and more); absent otherwise (a client of an older core simply has no such key)

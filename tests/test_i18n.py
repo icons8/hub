@@ -192,6 +192,7 @@ class Catalogs(unittest.TestCase):
 
     def test_a_short_page_text_does_not_end_with_a_full_stop(self):
         # labels, hints, statuses and short messages of the page (one or two short sentences, up to 140 characters) go
+        # (web.first.*: what the hub and its helpers say themselves in the feed of the first run, as a message)
         # without the closing full stop; long texts, push and Telegram texts and the texts for sessions keep theirs
         stops = sorted(
             k for k, v in i18n.catalog("en").items()

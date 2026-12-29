@@ -46,8 +46,8 @@ import { bindModuleViews } from "./modview.js";
 import { mcpBar, renderMcp } from "./mcpwait.js";
 import { kitView } from "./kit.js";
 import { minBar, renderMin } from "./minbar.js";
-import { setupBar, renderSetup, signedAs } from "./setup.js";
 import { troubleCard } from "./trouble.js";
+import { askFirst, firstDrawn, renderSetup, setupBar, takenBack, withFirst } from "./first.js";
 import "./quotesel.js";   // the panel by a selection in the feed: reply, reaction, copy
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
@@ -627,7 +627,7 @@ function feedList(name) {
   // words passed to the mini-hub (it.relayed) are not this session's message: where and when they were written
   const at = (it) => (it.kind === "in" && !it.relayed && (msgOf(it.id) || {}).delivered_at) || it.ts;
   const live = S.snap.timelines[name] || [];
-  return olderOf(name, live).concat(live).filter((it) => !notDelivered(it)).map((it, i) => [it, i])
+  return olderOf(name, live).concat(live).filter((it) => !notDelivered(it) && !takenBack(it)).map((it, i) => [it, i])
     .sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([it]) => it);
 }
 
@@ -940,13 +940,13 @@ function feed(s, live) {
   } else if (!items.length && !loaded(s.name)) {
     // a phone in Clean: plates in the shape of the chat; the line stays where the page has no such look (js/skeleton.js)
     inner.append(feedSkeleton(s.name) || el("p", "hint feed-loading", t("web.main.feed_loading")));
-  } else if (!items.length && !outs.length && !o?.seek) inner.append(el("p", "hint", s.kind === "hub"
+  } else if (!items.length && !outs.length && !o?.seek) inner.append(standIn(askFirst(s)) || el("p", "hint", s.kind === "hub"
     ? t("web.main.feed_empty_hub")
     : t("web.main.feed_empty")));
   // a bubble after another row has the gap of a new message above it (feed.js: "turn"), as the core's row that takes its place
-  inner.append(...nodes.map(standIn), ...outs.map((it, i) => { const n = feedItem(it); if (nodes.length || i) n.classList.add("turn"); return n; }));
+  inner.append(...withFirst(s, nodes, items).map(standIn), ...outs.map((it, i) => { const n = feedItem(it); if (nodes.length || i) n.classList.add("turn"); return n; }));
   if (stale) inner.append(stale);
-  inner.append(...troubleCard(s, signedAs(), inner.lastElementChild));
+  inner.append(...troubleCard(s, inner.lastElementChild));
   if (["busy", "starting"].includes(s.state)) {
     const w = el("div", "row working"), sp = el("span", "g spin", SPIN[0]), txt = el("span", "b");
     sp.setAttribute("aria-hidden", "true");
@@ -1544,12 +1544,12 @@ function renderMain0() {
   }
 }
 
-onRender(() => { renderMain(); renderList(); busNews(); landCard(); syncSwipeBack(); }, () => renderMain(), {
+onRender(() => { renderMain(); firstDrawn(S.cur); renderList(); busNews(); landCard(); syncSwipeBack(); }, () => { renderMain(); firstDrawn(S.cur); }, {
   ahead: (done) => {
     const live = S.cur && $("main").dataset.for === S.cur.name && document.querySelector("main > .feed:not(.boards-body) > .feed-inner");
     if (live) ahead(feedItem, (build, first) => lending(live, build, !first), done); else done();
   },
-  chat: () => { renderMain(); landCard(); },
+  chat: () => { renderMain(); firstDrawn(S.cur); landCard(); },
   rest: () => { renderList(); busNews(); syncSwipeBack(); },
 });
 // a card link in the text (markdown.js:linkCards) at the address the page is already at: no hashchange, land on it anew;
