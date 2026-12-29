@@ -18,10 +18,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   that hub writes before your letter goes no longer stands under it as the answer. Works after `hub restart web`, reload the
   page — thanks: @Serjiios
 - The phone app when the server it goes through falls silent: messages you write one after another to a session arrive in
-  the order you wrote them; the hub as you last saw it is on the screen within a few seconds, not after the wait for the
-  server; a server chosen in Settings is taken as soon as the app is on the screen again, also when the phone finds its
-  network a moment later; a long report made by a module is not cut off after ten seconds of silence. On Android the app no
-  longer closes by itself when a hub's window goes while a message waits for an answer. Comes with the next build of the app
+  the order you wrote them, also when several had to wait and all left at the same moment (for this reload the page too);
+  the hub as you last saw it is on the screen within a few seconds, not after the wait for the server; a server chosen in
+  Settings is taken as soon as the app is on the screen again, also when the phone finds its network a moment later; a long
+  report made by a module is not cut off after ten seconds of silence. On Android the app no longer closes by itself when a
+  hub's window goes while a message waits for an answer. Comes with the next build of the app
 - A message is not lost when the page closes right after you press "Send" on a bad network. It could be nowhere: not in the
   session and not in the field, most often in the phone app. Now it either reaches the session or is back in the field the
   next time you open the hub. Reload the page
@@ -42,6 +43,15 @@ attaches to each session's next message only what it has not seen yet; the page 
   asks you is shown as its card. Nothing is taken from under your hands: while you type or speak, say your remarks about a
   screen, or have gone elsewhere yourself since, the session is not opened - the plate says the first line of the answer
   ("maps answered: ..."), and the name on it opens the session. Works after `hub restart web`; reload the page
+- Voice control hears you through a muffled microphone (a laptop's own, behind a lid or far away): a phrase the recognition
+  made out is taken, where it used to answer "I didn't make that out, say it again" for the sound of the microphone alone.
+  And a cough or a sigh is no longer a name nobody said: a short sound is heard after a few words in your language, not by
+  itself, and what comes of it in another language's letters is dropped in silence. With the built-in recognition, GigaAM
+  and Parakeet keep up with the talk; with Whisper Small the answers come noticeably later. Works after `hub restart web`
+- Voice control follows the microphone of your system: put a headset on, or take it off, and it goes on listening through
+  the microphone the system has now - no need to turn the voice off and on. Reload the page
+- With voice control on, what you dictate by hand is not heard twice: while you hold the microphone of a field or of a
+  card, or the space key, the voice does not listen, and listens again by itself when you let go. Reload the page
 - Voice control remembers what you asked for. What you tell a session or the hub by voice is an errand: the hub keeps it open
   until whoever has it says it is done, and asks them itself when they are silent about it. The plate tells you, once, when
   an errand is done, will not be done, waits for your answer or has stalled (then a press gives it to the hub); when you turn

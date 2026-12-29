@@ -81,6 +81,21 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
   /** One more chat in the stand's hub, with its field. */
   const chat = (name) => execFileSync("python3", [path.join(core, "mobile", "test", "perf_seed.py"), path.join(stand().tmp, "state"), "--add", name], { cwd: core });
 
+  /** That chat with its own field: the field of the chat before stays for a moment, and takes what is typed at once. */
+  async function field(port, name) {
+    await cdp(`127.0.0.1:${port}`, `(location.hash = '#/s/${name}', 1)`);
+    await until("the field", () => cdp(`127.0.0.1:${port}`, `!!document.querySelector('label[for="msg"]')?.textContent.includes('${name}')`), 30000);
+  }
+
+  /** These words as they first came to the hub, in that order: its spool's names begin with the time (a file being written
+   *  still has a dot before it). */
+  function came(words) {
+    const spool = file(path.join("state", "spool"));
+    const all = fs.readdirSync(spool).filter((f) => !f.startsWith(".")).sort()
+      .map((f) => { try { return JSON.parse(fs.readFileSync(path.join(spool, f), "utf8")).data; } catch { return null; } });
+    return [...new Map(all.filter((d) => words.includes(d?.text)).map((d) => [d.client_id, d.text])).values()];
+  }
+
   /** Each of these words is in one place: at the hub under one number, or — the page was gone before its request left — back
    *  in the field, said so (composer.js recoverSends); given back and typed on, it goes with the next one, in one message. */
   async function inPlace(port, words) {
@@ -102,8 +117,7 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
       chat("reef");
       const [port] = await opened();
       assert.equal(kept().includes(route), false, "a hub of one server: nothing is remembered");
-      await cdp(`127.0.0.1:${port}`, "(location.hash = '#/s/reef', 1)");
-      await until("the field", () => cdp(`127.0.0.1:${port}`, "!!document.getElementById('msg')"), 30000);
+      await field(port, "reef");
       await cdp(`127.0.0.1:${port}`, "(() => { const t = document.getElementById('msg'); t.focus(); t.select(); document.execCommand('insertText', false, 'half a word'); return 1; })()");
       const born = await cdp(`127.0.0.1:${port}`, "performance.timeOrigin");
       const same = async (how) => {
@@ -218,8 +232,7 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
       chat("lake");
       await inEurope();
       const [port] = await opened();
-      await cdp(`127.0.0.1:${port}`, "(location.hash = '#/s/lake', 1)");
-      await until("the field", () => cdp(`127.0.0.1:${port}`, "!!document.getElementById('msg')"), 30000);
+      await field(port, "lake");
       const words = `words with an answer lost ${Date.now()}`;
       const was = log().length;
       mark(`lose-${e1}`);
@@ -241,8 +254,7 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
       chat("bay");
       await inEurope();
       const [port] = await opened();
-      await cdp(`127.0.0.1:${port}`, "(location.hash = '#/s/bay', 1)");
-      await until("the field", () => cdp(`127.0.0.1:${port}`, "!!document.getElementById('msg')"), 30000);
+      await field(port, "bay");
       const words = [1, 2, 3, 4, 5].map((n) => `word ${n} of ${Date.now()}`);
       mark(`mute-${e1}`);
       for (const w of words) {
@@ -250,12 +262,27 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
           t.closest('form').requestSubmit(); return 1; })()`);
         await sleep(2500);
       }
-      const spool = file(path.join("state", "spool"));   // (its names begin with the time)
-      const came = () => fs.readdirSync(spool).sort().map((f) => { try { return JSON.parse(fs.readFileSync(path.join(spool, f), "utf8")).data; } catch { return null; } })
-        .filter((d) => words.includes(d?.text));
-      await until("all of them at the hub", () => new Set(came().map((d) => d.text)).size === words.length, 90000);
-      const first = [...new Map(came().map((d) => [d.client_id, d.text])).values()];
-      assert.deepEqual(first, words);
+      await until("all of them at the hub", () => new Set(came(words)).size === words.length, 90000);
+      assert.deepEqual(came(words), words);
+    },
+
+    /** The browser's connections all taken, words written meanwhile and let go at once: the later may come to the app first
+     *  (before, about every second round), and they reach the hub as they were written. */
+    async letGoAtOnce() {
+      chat("cove");
+      const [port] = await opened();
+      await field(port, "cove");
+      for (let round = 1; round <= 10; round++) {
+        const words = [1, 2, 3, 4, 5].map((n) => `at once ${n} of ${round}`);
+        await cdp(`127.0.0.1:${port}`, `(() => { const stop = new AbortController(), words = ${JSON.stringify(words)};
+          for (let i = 0; i < 5; i++) fetch('/api/stream?taken=' + i + '-${round}', { signal: stop.signal }).catch(() => 0);
+          const say = () => { if (!words.length) return setTimeout(() => stop.abort(), 700);
+            const t = document.getElementById('msg'); t.focus(); document.execCommand('insertText', false, words.shift());
+            t.closest('form').requestSubmit(); setTimeout(say, 60); };
+          setTimeout(say, 700); return 1; })()`);
+        await until(`all of round ${round} at the hub`, () => new Set(came(words)).size === words.length, 60000);
+        assert.deepEqual(came(words), words, `round ${round}`);
+      }
     },
 
     /** Europe silent inside TLS, the app started from nothing: the hub as last seen does not wait for the plugins' styles. */
@@ -353,8 +380,7 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
       const pid = () => adb("shell", "pidof", "com.icons8.hub.mobile").trim(), was = pid(), words = [];
       for (const [what, ms] of [["mute", 300], ["mute", 1500], ["mute", 4000], ["hang", 300], ["hang", 1500], ["hang", 4000]]) {
         const [port] = await opened();
-        await cdp(`127.0.0.1:${port}`, "(location.hash = '#/s/cove', 1)");
-        await until("the field", () => cdp(`127.0.0.1:${port}`, "!!document.getElementById('msg')"), 30000);
+        await field(port, "cove");
         await inPlace(port, words);   // the one before: this page asks the hub what became of it
         for (const s of [e1, s1]) mark(`${what}-${s}`);
         words.push(`${what} ${ms} of ${Date.now()}`);
@@ -391,6 +417,7 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
   add("Files broken off by Europe: loaded whole by the US, the page by Europe", () => steps.filesAlone("break", "200"));
   add("the hub did it, the answer was lost: one message", steps.answerLost);
   add("Europe takes the words and never answers: they come in the order written, each once", steps.inOrder);
+  add("words let go at once by the browser: they come in the order written, each once", steps.letGoAtOnce);
   add("the window closed while words wait: the app lives on, the words go once", steps.closedWaiting);
   add("Europe silent, the app started anew: the hub as last seen at once", steps.lastSeen);
   add("at home with Europe off: directly", steps.atHome);

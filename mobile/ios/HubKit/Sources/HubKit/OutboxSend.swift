@@ -126,7 +126,12 @@ public final class OutboxSend {
         lock.lock()
         maybe = false
         lock.unlock()
-        for e in outbox.due() {
+        let last = outbox.due().last
+        var tried = Set<String>()
+        // read anew each time: one written earlier may have come during the try before. Not past the last one of the start:
+        // those written since go by their own requests
+        while let last, let e = outbox.due().first(where: { !tried.contains($0.id) && !last.before($0) }) {
+            tried.insert(e.id)
             let cid = String(e.id.dropFirst(Outbox.prefix.count + 1))
             let got: (Int, Data)
             do {

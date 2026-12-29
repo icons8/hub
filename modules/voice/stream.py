@@ -119,8 +119,10 @@ class Stream:
         tell(event): {k: "words", text} - what the thought is so far, {k: "said", text}, {k: "missed", text?}. lead - (pcm,
         text): a few seconds of speech in the person's language heard before their first words, which have no speech of
         their own before them. gone() - nobody is there to hear it any more. most - s after the end of a voice in which its
-        thought is answered: less than the page waits for it. dull(pcm, text, short) - the sound has nothing of a voice's consonants in it
-        (a muffled microphone): whatever the recognition makes of it was not said, and it is told as not made out, with why."""
+        thought is answered: less than the page waits for it. dull(pcm, text, short, bare) - whether the text made of this
+        sound was said: "" - it was; "muffled" (or True) - the sound has nothing of a voice's consonants in it (a muffled
+        microphone) and the text is not to be trusted: told as not made out, with why; "none" - words nobody said, made of a
+        short sound heard with nothing before it: a sound with no words."""
         self._hear, self._tell, self._clock, self._gone, self._most, self._dull = hear, tell, clock, gone, most, dull
         self._lead = (level(lead[0]), lead[1]) if lead else None
         self._cond = threading.Condition()
@@ -135,7 +137,7 @@ class Stream:
         self._dead = False       # it could not be made out for so long that nothing more of it is asked
         self._holed = False      # a piece of its sound never came: it stays not made out, whatever comes of its parts
         self._alone = None       # the loud sample that is made out by itself: with the earlier speech its place was not certain, or nothing new came of it
-        self._got = None         # (the sample it is made out up to, its text, heard by itself): the newest text of the thought
+        self._got = None         # (the sample it is made out up to, its text, heard apart from the earlier thoughts, with nothing before it at all): the newest text of the thought
         self._failed = None      # the loud sample the newest try that failed covered
         self._done = []          # earlier thoughts, the newest last: (pcm, text)
         self._flying = None      # the request on its way: (the loud sample it covers, its cancel, it is a part)
@@ -271,12 +273,17 @@ class Stream:
 
     def _closing(self):
         """The voice has ended and its sound is made out to the end: what the thought ends in."""
-        if self._got[1] or self._got[2] or self._head:
+        if self._got[1] or self._got[2] or self._head or (self._lead and not self._done):   # (after the lead alone already)
             return ("say", self._got[1])
-        # a voice sounded, and with the earlier speech nothing new came of it: a short word is lost so at times ("yes", "no").
-        # It is made out once more by itself before it is taken for a sound with no words
+        # a voice sounded, and with the earlier thoughts nothing new came of it: a short word is lost so at times ("yes", "no").
+        # It is made out once more apart from them before it is taken for a sound with no words
         self._alone = self._loud
         return ("hear", self._loud, self._cut(self._from, self._loud + int(AFTER * RATE)), False)
+
+    def _first(self):
+        """The lead alone before the sound, as the first words of a talk are heard: (its sound, its text, ""); nothing
+        where there is no lead."""
+        return (self._lead[0] + bytes(int(GAP * RATE) * 2), self._lead[1], "") if self._lead else (b"", "", "")
 
     def _earlier(self):
         """The earlier speech heard again: (its sound, the text of what stands last in it, the text of what stands before
@@ -310,11 +317,15 @@ class Stream:
     def _asking(self, loud, pcm, part):
         """The request that is about to go, and the marks of it. By itself: a part after the first of a long thought, and
         the very sound that was not certain with the earlier speech - not what is said after it."""
-        before, earlier, ahead = (b"", "", "") if self._head or self._alone == loud else self._earlier()
+        # apart - not with the earlier thoughts: a part after the first of a long thought (by itself), and the very sound that
+        # was not certain with them, or of which nothing new came - that one after the lead alone, where there is a lead. By
+        # itself such a sound comes back as words nobody said: a name out of a cough, a quiet "yes" in another language
+        apart = bool(self._head) or self._alone == loud
+        before, earlier, ahead = (b"", "", "") if self._head else self._first() if apart else self._earlier()
         now, cancel = self._clock(), threading.Event()
         self._flying = (loud, cancel, part)
         self._next = now + PACE * (loud - self._from) / RATE
-        return {"loud": loud, "sound": before + level(pcm), "earlier": earlier, "ahead": ahead, "begins": self._got[1] if self._got and not part else "", "bare": not before,
+        return {"loud": loud, "sound": before + level(pcm), "earlier": earlier, "ahead": ahead, "begins": self._got[1] if self._got and not part else "", "bare": not before, "apart": apart or not before,
                 "part": part, "final": self._over, "cancel": cancel, "thought": self._from,
                 "until": self._until if self._over else now + self._most}   # both tries of a voice that has ended share its time
 
@@ -346,6 +357,8 @@ class Stream:
         by itself instead)."""
         try:
             new = beyond(q["earlier"], self._hear(q["sound"], q["cancel"], q["until"]) or "", q["begins"], q["ahead"], bool(self._lead))
+            if new is None and q["apart"]:   # after the lead alone its place is not found either: no words are made of it
+                return "", False, 0.0, False
             return new, False, 0.0, new is None
         except Cancelled:
             return None, False, self._apart, False
@@ -354,8 +367,8 @@ class Stream:
             # once, and its text does not come when the recognition is free again
             return None, q["final"], min(LIMITED, max(1.0, self._apart * 2)), False
         except Exception:
-            # with the earlier speech it failed (the sound is longer so): once more by itself
-            return None, q["bare"], self._apart, not q["bare"]
+            # with the earlier speech it failed (the sound is longer so): once more apart from it
+            return None, q["apart"], self._apart, not q["apart"]
 
     def _take(self, q, got, failed):
         """What a request has brought for the thought being said."""
@@ -372,7 +385,7 @@ class Stream:
             self._from, self._seam, self._got, self._failed, self._dead = loud, None, None, None, self._holed   # (a hole in it stays one)
             return
         news = self._got is None or self._got[1] != got
-        self._got, self._failed = (loud, got, q["bare"]), None
+        self._got, self._failed = (loud, got, q["apart"], q["bare"]), None
         if news and not (self._over and loud >= self._loud):   # the whole of it is told as `said`
             self._tell({"k": "words", "text": " ".join([*self._head, got]).strip(), "upto": round(loud / RATE, 2)})
 
@@ -384,7 +397,10 @@ class Stream:
         head = " ".join(x for x in self._head if x)
         end = {"upto": round(self._loud / RATE, 2), "sound": self._begun}   # upto - the second of the stream it ends at
         # (a last part with no words after parts that were made out: the thought is those parts, as it was)
-        if last is not None and (last or not head) and self._muffled(pcm, last):
+        doubt = self._judged(pcm, last) if last is not None and (last or not head) else ""
+        if doubt == "none":   # words nobody said, made of a short sound with nothing before it: a sound with no words
+            last = ""
+        if doubt == "muffled":
             # whatever the recognition made of such a sound was not said: a name, a word of another language. The parts of a
             # long thought made out before it are told with it, as with any end that was not made out: not done, not lost
             self._tell({"k": "missed", **end, "why": "muffled", **({"text": head} if head else {})})
@@ -405,14 +421,17 @@ class Stream:
             while sum(len(p) for p, _ in self._done) > CONTEXT * RATE * 2:
                 self._done.pop(0)
 
-    def _muffled(self, pcm, text):
-        """The sound of the thought has nothing of a voice's consonants. With no words made of it, only a sound as long as
-        speech is told so: a thump is muffled too, and is nothing to tell of. short - under a second of voice: a short word
-        may be all low sounds by itself, and whoever judges is told so."""
+    def _judged(self, pcm, text):
+        """What whoever judges the sound says of the text made of it: "" - it was said; "muffled" - the sound has nothing of a
+        voice's consonants and the text is not to be trusted: not made out; "none" - no words at all. With no words made of
+        it, only a sound as long as speech is judged: a thump is muffled too, and is nothing to tell of. The judge is told
+        whether the sound is short (under a second of voice: a short word may be all low sounds by itself) and whether it
+        was heard with nothing before it."""
         long = len(pcm) >= (BEFORE + AFTER + SPOKEN) * RATE * 2
         if not self._dull or not (text or long):
-            return False
-        return bool(self._dull(pcm, text, not long))
+            return ""
+        doubt = self._dull(pcm, text, not long, bool(self._got and self._got[3]))
+        return "muffled" if doubt is True else doubt or ""
 
 
 class Cancelled(Exception):
