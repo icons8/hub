@@ -1,6 +1,6 @@
 // «Settings → Accounts», under Codex's row (it was a section of its own, "Codex", before the two engines met there). The
-// hub's Codex sign-in by a device code (into the hub's Codex folder, not the personal ~/.codex): "Sign in" gives a link
-// and a code to enter on a phone or in a browser; email and plan, whether the sign-in was lost, the account limits (the
+// hub's Codex sign-in: "Sign in" takes the one of this computer's Codex when there is one (core/codexshared.py: cx.shared),
+// or gives a link and a code to enter on a phone or in a browser (into the hub's Codex folder); email and plan, whether the sign-in was lost, the account limits (the
 // core: account.limits). The Codex account pool (core/codexslot.py): a row per account — its sign-in, limits, busy or
 // lost, the active one; "Add a Codex account" and a row's "Sign in" give the same link and code.
 import { el } from "./dom.js";
@@ -195,6 +195,13 @@ export function codexBlock(lim, prog) {
       value: cx.lost ? t("web.codex.row_lost") : who || t("web.engines.signed_out"), actions: acts, cls: "eng-signin" });
     r.dataset.state = cx.lost ? "lost" : cx.login ? "ok" : "todo";
     rows.push(r);
+    if (cx.shared && ready) rows.push(row({ label: t("web.codex.shared"), hint: t("web.codex.shared_hint"), cls: "cx-shared", actions: [
+      rowButton(t("web.codex.other"), async (e) => {   // by a code: the sign-in of this computer's Codex stays until it is done
+        const b = e.currentTarget;
+        b.disabled = true;
+        await signIn(wrap, note, "/api/codex/login", { other: true });
+        b.disabled = false;
+      }, "quiet")] }));
   }
   wrap.append(group(null, rows));
   if (pool && pool.exhausted && pool.exhausted > now) wrap.append(el("p", "ac-stop", t("web.codex.pool_exhausted", { when: when(pool.exhausted) })));
@@ -207,6 +214,7 @@ export function codexBlock(lim, prog) {
   if (page && page.code && !page.result) wrap.append(codeBox(page.url, page.code, page.account));
   else if (page && page.result && !page.result.ok) note.textContent = t("web.codex.failed", { why: page.result.why || "" });
   wrap.append(note);
-  wrap.append(el("p", "sp-h eng-how", t(pool ? "web.codex.how_pool" : "web.codex.how")));
+  if (pool || !cx.shared || cx.lost)
+    wrap.append(el("p", "sp-h eng-how", t(pool ? "web.codex.how_pool" : cx.login && !cx.lost ? "web.codex.how" : "web.codex.how_in")));
   return wrap;
 }

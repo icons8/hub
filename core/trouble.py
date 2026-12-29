@@ -19,7 +19,7 @@ real account of the free plan.
 On any other hub nothing here acts: its rows and state stay as they were."""
 import re
 
-from core import forms, limitresume, taskcarry
+from core import codexshared, forms, limitresume, taskcarry
 from core.coretext import T
 
 SIGNED_IN = "claude.signed_in"
@@ -136,6 +136,8 @@ def refused(rows, engine, account):
 
 def after(st, ev, done):
     """A fact of the engines has been folded (done): ChatGPT signed in."""
+    if ev["type"] in codexshared.FACTS:
+        codexshared.moved(st, ev.get("data") or {})
     if ev["type"] == "codex.login":
         signed_in(st, ev, "codex")
     return done

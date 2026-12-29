@@ -585,6 +585,23 @@ class Contract(unittest.TestCase):
         self.assertEqual(embed.check("conduit", Conduit, api="1.0"), [])
         self.assertEqual(embed.check("conduit", Conduit, api="1.1"), ["conduit: no main"])
 
+    def test_a_voice_of_an_embed_before_the_last_refusal(self):
+        """voice_cloud's `last` came with 1.6: an embed of 1.5 fits without it, and the page's voice row is drawn."""
+        import sys
+        import types
+        from unittest import mock
+        from modules.voice import install
+        old = types.ModuleType("modules.voice.chatgpt")
+        for name, want in embed.NAMES["voice_cloud"].items():
+            if name != "last":
+                args = ", ".join(x if not x.endswith("=") else x + "None" for x in want.split(", ") if x)
+                exec(f"def {name}({args}): return {{'here': 'x'}}", old.__dict__)
+        self.assertEqual(embed.check("voice_cloud", old, api="1.5"), [])
+        self.assertEqual(embed.check("voice_cloud", old, api="1.6"), ["voice_cloud: no last"])
+        with mock.patch.dict(sys.modules, {"modules.voice.chatgpt": old}), mock.patch("modules.voice.chatgpt", old, create=True), \
+                mock.patch.object(install, "cloud_on", lambda state: True):
+            self.assertEqual(install._status("/nowhere", "en", {})["cloud"], {"here": "x"})
+
     def test_the_code_in_this_tree_fits_the_table(self):
         import importlib
         for slot, spec in embed.SLOTS.items():

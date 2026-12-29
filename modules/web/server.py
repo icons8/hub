@@ -685,16 +685,16 @@ class Web:
         host = body.get("host")
         if not getattr(self.setup(), "app", False) or host not in ("claude", "codex"):
             return 400, self.t("web.srv.setup_bad")
-        from core import engines
+        from core import codexshared, engines
         with catalog.edit_settings(catalog.config_path(self.state_dir)) as cfg:
             # the hub's one engine: "engines" (core/engines reads it first) and "host" in step, as hub engines writes
             if engines.enabled(cfg, env={}) == (host, (host,)):
                 return 200, {"ok": True, "host": host, "same": True}
             cfg["engines"] = {"default": host, "allowed": [host]}
+            cfg.pop("host", None)
             if host == "codex":
                 cfg["host"] = "codex"
-            else:
-                cfg.pop("host", None)
+                codexshared.ask(self.state_dir)
         with self.setup().lock:
             self.setup().cache.clear()
         if host == "codex" and job.hub_installs_codex(self.setup().item_codex()):
@@ -848,7 +848,7 @@ class Web:
             from core import codexcli
             name = body.get("account")
             if name is None:
-                got = codexcli.start_login(self.state_dir)
+                got = codexcli.start_login(self.state_dir, other=body.get("other") is True)   # core/codexshared.py
             else:   # a row of the Codex account pool (core/codexslot.py): its folder, signed out first
                 row = codexcli.pool_rows(self.state_dir, self.tail.reader.state).get(str(name))
                 if row is None:
@@ -884,10 +884,10 @@ class Web:
                 return 400, self.t("web.srv.codex_off")
             from core import codexcli
             try:
-                codexcli.logout_home(self.state_dir)
+                more = codexcli.logout_home(self.state_dir)
             except (OSError, RuntimeError) as e:
                 return 502, str(e)
-            self.put("codex.logout", None, {})
+            self.put("codex.logout", None, more)
             return 202, {"ok": True}
         if path == "/api/accounts/use":  # Settings -> Accounts, clients: switch to an account now
             # {account|name, force?} -> 200 {ok, active} | 404 not in the pool | 409 paused or busy ({error, code, until, forceable, why}); without force
@@ -2353,10 +2353,11 @@ class Web:
         """Codex (experimental): a hub with the Codex host — «Settings → Accounts» under Codex's row: the sign-in (email, plan, lost or
         not), a sign-in from the page if one is going on (the link, the code, the account), and the rows of the Codex
         account pool (core/codexslot.py): name, sign-in, whether its folder has one, the limits, busy, lost, active;
-        cut: true — the tree has no pool's code (the open flavor): no "Add". A hub without the Codex host — nothing."""
+        cut: true — the tree has no pool's code (the open flavor): no "Add"; shared: true — the sign-in is the one of this
+        computer's Codex (core/codexshared.py). A hub without the Codex host — nothing."""
         if not catalog.codex_host(cfg):
             return {}
-        from core import codexcli, codexslot
+        from core import codexcli, codexshared, codexslot
         known = self.tail.reader.state.get("codex") or {}
         page = codexcli.page_status(self.state_dir) or {}
         acc = known.get("account") or {}
@@ -2367,7 +2368,7 @@ class Web:
                                    "result": page.get("result")} if page else None,
                           "pool": {"on": bool((known.get("pool") or {}).get("on")), "rows": rows,
                                    "exhausted": (acc.get("exhausted") or {}).get("until"),
-                                   **({} if codexslot.present() else {"cut": True})}}}
+                                   **({} if codexslot.present() else {"cut": True})}, **codexshared.view(self.state_dir)}}
 
     def pooled(self, cfg=None):
         """The hub has a Claude account pool: the built-in one is in the tree or a login module handles session sign-in

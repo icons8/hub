@@ -159,6 +159,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   account that was not let in or a spent limit is said in plain words with what to do. After another sign-in the task the
   account refused goes again by itself, with its files. A task given before the sign-in is no longer lost when you choose
   ChatGPT. All of this is for hubs installed from this version on: yours looks and works as before
+- ChatGPT without a second sign-in: if you are signed in to Codex on this computer, "Sign in to ChatGPT" on a new hub and
+  "Sign in" in Settings → Accounts work at once, with no code and no page to open. It is one sign-in for both, linked and
+  not copied, so neither signs the other out; settings, conversations and MCP servers of your Codex stay out of the hub, as
+  before. Settings → Accounts says so under Codex, "Another account" there signs in with a code to a different one, and
+  "Sign out" disconnects only the hub. Sign out of Codex itself or change its account, and the hub asks you to sign in.
+  No such sign-in on the computer (an API key, the system keychain, most Windows users): the code, as before. A hub that is
+  signed in already is not changed. In a terminal: `hub codex login`, `hub codex login --other`. Works after `hub restart`
 - "Hub check" in "About the hub" and `hub doctor` no longer keep a warning about "feed rows" for good after the hub's language
   changed or an update. It was never a fault: a few older lines that came from other sessions may be missing from a feed.
   It is a plain line now, without a warning, and it goes away by itself. There is nothing to do

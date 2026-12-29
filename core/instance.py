@@ -667,6 +667,13 @@ def _private_dir(path):
     platforms.current.makedirs_private(path)
 
 
+def _codex_chosen(state):
+    """hub.json's "host" of a hub made with "Engine: Codex": the person's word for its first start to sign it in."""
+    from core import codexshared
+    codexshared.ask(state)
+    return "codex"
+
+
 def settings(cfg, data, state, main_cfg=None):
     """The instance's part of a new hub.json (the installer wrote the rest as for any hub): its title, tailnet on its
     own ports, its agents' browsers on its own ports with their own profiles in its state folder (local ones only — a
@@ -703,7 +710,7 @@ def settings(cfg, data, state, main_cfg=None):
     engine = data.get("engine") if data.get("engine") in ENGINES else "claude"
     cfg["engines"] = {"default": engine, "allowed": [engine]}
     if engine == "codex":
-        cfg["host"] = "codex"
+        cfg["host"] = _codex_chosen(state)
     if data.get("claude") == "own":
         cfg["claude_config_dir"] = os.path.join(state, "claude")
     return cfg
@@ -765,6 +772,8 @@ def codex_copy_of(state, registry=None, default_state=None):
     for name_, folder in hubs:
         if not isinstance(folder, str) or not folder or _same(folder, state):
             continue
+        if _same(*(os.path.join(s, "codex-home", "auth.json") for s in (state, folder))):
+            continue   # one file for both (core/codexshared.py), not a copy
         theirs = _codex_refresh(folder)
         if theirs is not None and hmac.compare_digest(theirs, mine):
             return command_name(name_)

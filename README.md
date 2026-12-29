@@ -219,9 +219,15 @@ moves there: a new conversation that opens with the core's note (recent talk, op
 show`). Moved back, it continues its earlier conversation. Executors run on their raiser's engine unless their model
 names the other one.
 
-The hub keeps Codex in its own folder: its sign-in (a code you enter from any device, `hub codex login`), settings and
-conversations are not your personal `~/.codex`, and your rules, MCP servers and memory from there do not reach a hub
-session. Cards, tasks, executors, the schedule, restarts, MCP servers, skills, a repository's hooks and bans, the bus and
+Already signed in to Codex with ChatGPT on this computer? Then "Sign in" (on the band, in Settings → Accounts, or `hub
+codex login`) needs no code: the hub uses that same sign-in through a link to its file, not a copy. "Sign out" in the hub
+removes only the link, your Codex stays signed in; sign out of Codex itself, or change its account, and the hub asks you to
+sign in again. With no such sign-in (Codex keeps it in the system keychain, uses an API key or holds several accounts, or
+Windows does not let your user make a link to a file) you get a code to enter from any device. "Another account" always
+does that, and so does `hub codex login --other`.
+
+Everything else of Codex the hub keeps in its own folder: settings and conversations are not your personal `~/.codex`, and
+your rules, MCP servers and memory from there do not reach a hub session. Cards, tasks, executors, the schedule, restarts, MCP servers, skills, a repository's hooks and bans, the bus and
 "Usage" (spend in tokens) work the same. What differs:
 
 - Models are named `codex/<id>`, an effort the model lacks is lowered to the strongest it has, `/compact` takes no

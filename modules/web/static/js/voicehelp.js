@@ -195,6 +195,7 @@ async function sign(card, m) {
   } else {
     const r = await post("/api/codex/login", { for: "voice" });
     if (r.data && r.data.code) signing = { url: r.data.url, code: r.data.code };
+    else if (r.data && r.data.ok) signing = { url: "", code: "", done: true };   // signed in without a code (core/codexshared.py)
     else refused = (typeof r.error === "string" && r.error) || tv("why_other");
   }
   const at = card || document.querySelector(".mod-voice");
@@ -204,7 +205,7 @@ function cloudReady(card) {
   const m = (local?.models || []).find((x) => x.cloud);
   if (!signing || !m) return false;
   if (m.act) {   // still waiting for Codex or the sign-in
-    if (m.act === "login" && !signing.code) sign(card, m);
+    if (m.act === "login" && !signing.code && !signing.done) sign(card, m);
     else watch(card, 2000);
     return false;
   }
