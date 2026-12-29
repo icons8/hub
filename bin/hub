@@ -3275,9 +3275,9 @@ def main(argv):
         from core import buscli
         sys.exit(buscli.main(rest, put, current, STATE, me=ME, outsider=OUTSIDER, rejected=REJECT_WHY,
                              note=lambda kind, data: put(kind, None, data, quiet=True)))
-    elif cmd == "chats":   # people writing to the owner: the liaison passes on, an answer goes after his card (core/chats.py)
-        from core import chatscli
-        sys.exit(chatscli.main(rest, put, current, REJECT_WHY))
+    elif cmd in ("chats", "errand"):   # people writing to the owner (core/chats.py); an errand of the voice (core/errands.py)
+        from core import chatscli, errandcli
+        sys.exit({"chats": chatscli, "errand": errandcli}[cmd].main(rest, put, current, REJECT_WHY))
     elif cmd == "contacts":  # the owner's addressees: whom sessions write to on their behalf (modules/contacts)
         from core import busd, i18n, liaison
         if ME == liaison.NAME:   # the liaison reads other hubs' words: the book is not for it (spec hubbus §5.5.1, p. 7)
