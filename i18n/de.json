@@ -4136,6 +4136,8 @@
  "core.resume.gone": "Eine weitere Sache schlage ich nicht vor: Ihr Ordner {folder} existiert nicht mehr. Schreiben Sie mir, falls Sie ihn verschoben haben.",
  "core.resume.header": "Was fortsetzen",
  "core.resume.none": "In den letzten 14 Tagen habe ich nichts Unerledigtes gefunden. Sie können hiermit beginnen:",
+ "core.resume.not_started": "Das konnte ich nicht starten: {do}. Schreiben Sie mir, dann kümmere ich mich darum.",
+ "core.resume.other_service": "Ich arbeite jetzt über einen anderen Dienst, daher habe ich nichts gestartet.",
  "core.resume.past": "„Dort weitermachen, wo Sie aufgehört haben“ gibt es nur beim ersten Start: Hier wurde bereits jemandem geantwortet",
  "core.resume.question": "Was sollen wir fortsetzen?",
  "core.resume.question_more": "Sie können mehreres auswählen.",

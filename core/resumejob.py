@@ -46,7 +46,9 @@ class Job:
         st = self.hub.state
         if not firstrun.new(st) and not st.get("resume"):
             return
-        self.reading(st)
+        if resume.card_stale(st, self.hub.clock()):
+            self.hub.record("resume.expired", None, {"run": resume.record(st)["run"], "channel": "core"})
+        self.reading(self.hub.state)
         self.offer(self.hub.state)
         self.deals(self.hub.state)
 
@@ -101,7 +103,7 @@ class Job:
             return
         cfg, own, account = dict(getattr(self.hub, "config", None) or {}), self.own(), account_of(st)
         lang = i18n.human(cfg, st)
-        self.job = self._start("resume-read", lambda job: job.update(result=self.work(rec["service"], own, account, cfg, lang)),
+        self.job = self._start("resume-read", lambda job: job.update(result={**self.work(rec["service"], own, account, cfg, lang), "lang": lang}),
                                run=rec["run"])
 
     def _read(self, run, **data):
@@ -137,7 +139,7 @@ class Job:
             st = self.hub.state
             d = resume.record(st)["deals"][n]
             if not os.path.isdir(d["folder"]):   # it stood there when the card was made
-                self.hub.record("resume.lost", None, {"run": run, "n": n, "channel": "core"})
+                self._lost(run, n, "gone")
                 continue
             # the same fact as the page's own `session new`: the person pressed it. in_feed: its answer goes into the hub's
             # feed in its own words (core/infeed.py)
@@ -145,6 +147,11 @@ class Job:
                 "cwd": d["folder"], "session_id": str(uuid.uuid4()), "icon": d["icon"], "about": d["do"],
                 "task": resume.brief(st, n), "said": resume.said(st, n), "deliver": True, "in_feed": True, "channel": "web", "owner": True,
                 "resume_deal": {"run": run, "n": n}})
+            if resume.record(self.hub.state)["deals"][n]["state"] == "wait":   # refused: said, and the next one of the folder goes
+                self._lost(run, n, "refused")
+
+    def _lost(self, run, n, why):
+        self.hub.record("resume.lost", None, {"run": run, "n": n, "why": why, "channel": "core"})
 
 
 def tick(hub):

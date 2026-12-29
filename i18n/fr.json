@@ -4149,6 +4149,8 @@
  "core.resume.gone": "Je n'ai pas proposé une autre chose : son dossier {folder} n'existe plus. Dites-moi si vous l'avez déplacé.",
  "core.resume.header": "Que reprendre",
  "core.resume.none": "Rien d'inachevé ces 14 derniers jours. Vous pouvez commencer par ceci :",
+ "core.resume.not_started": "Je n'ai pas pu commencer ceci : {do}. Écrivez-moi et je m'en occuperai.",
+ "core.resume.other_service": "Je passe désormais par un autre service, je n'ai donc rien commencé.",
  "core.resume.past": "« Reprendre là où vous en étiez » sert au premier lancement : quelqu'un a déjà reçu une réponse ici",
  "core.resume.question": "Que voulez-vous reprendre ?",
  "core.resume.question_more": "Plusieurs choix possibles.",

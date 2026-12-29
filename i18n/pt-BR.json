@@ -4140,6 +4140,8 @@
  "core.resume.gone": "Deixei de fora mais um trabalho: a pasta {folder} não existe mais. Avise se ela foi movida.",
  "core.resume.header": "O que continuar",
  "core.resume.none": "Não encontrei nada inacabado nos últimos 14 dias. Você pode começar com isto:",
+ "core.resume.not_started": "Não consegui começar isto: {do}. Escreva para mim e eu cuido disso.",
+ "core.resume.other_service": "Agora trabalho por outro serviço, por isso não iniciei nada.",
  "core.resume.past": "«Continuar de onde parou» é para a primeira execução: alguém já recebeu resposta aqui",
  "core.resume.question": "O que vamos continuar?",
  "core.resume.question_more": "Você pode escolher vários.",

@@ -1697,6 +1697,8 @@
  "core.resume.gone": "I left out one more thing: its folder {folder} is gone. Tell me if it moved.",
  "core.resume.header": "What to continue",
  "core.resume.none": "I found nothing unfinished in the last 14 days. You can start with this:",
+ "core.resume.not_started": "I could not start this: {do}. Write to me and I will take it up.",
+ "core.resume.other_service": "I work through another service now, so I started nothing.",
  "core.resume.past": "«Continue where you left off» is for the first run: somebody has been answered here already",
  "core.resume.question": "What should we continue?",
  "core.resume.question_more": "You can choose several.",

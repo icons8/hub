@@ -4102,6 +4102,8 @@
  "core.resume.gone": "还有一件事没有列出：它的文件夹 {folder} 已不存在。如果您移动了它，请告诉我。",
  "core.resume.header": "继续什么",
  "core.resume.none": "最近 14 天内没有找到未完成的事。您可以从这里开始：",
+ "core.resume.not_started": "未能开始：{do}。请给我留言，我会接手处理。",
+ "core.resume.other_service": "我现在改用另一项服务运行，所以什么都没有开始。",
  "core.resume.past": "「从上次中断处继续」仅用于首次运行：这里已经回复过别人了",
  "core.resume.question": "要继续哪些？",
  "core.resume.question_more": "可以多选。",

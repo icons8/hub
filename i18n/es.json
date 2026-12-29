@@ -4162,6 +4162,8 @@
  "core.resume.gone": "No le propongo un asunto más: su carpeta {folder} ya no existe. Avíseme si la movió.",
  "core.resume.header": "Qué continuar",
  "core.resume.none": "No encontré nada sin terminar en los últimos 14 días. Puede empezar con esto:",
+ "core.resume.not_started": "No he podido empezar esto: {do}. Escríbame y me encargo.",
+ "core.resume.other_service": "Ahora trabajo a través de otro servicio, así que no he empezado nada.",
  "core.resume.past": "«Continuar donde lo dejó» es para el primer arranque: aquí ya se ha respondido a alguien",
  "core.resume.question": "¿Qué continuamos?",
  "core.resume.question_more": "Puede elegir varias cosas.",

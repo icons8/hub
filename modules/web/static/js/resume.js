@@ -56,7 +56,7 @@ function reading(r) {
     who({ key: `resume-read:${r.run}`, faces: READERS.map((i) => face(i)), state: "read", line: READING[r.service], since: r.since, note: t("web.resume.reading_note") })];
 }
 // nothing found, not read, or the hub works through the other service now: what to begin with instead
-const INSTEAD = { none: ["disk", "downloads"], failed: ["resume", "disk", "downloads"], changed: ["resume", "disk", "downloads"] };
+const INSTEAD = { none: ["disk", "downloads"], failed: ["resume", "disk", "downloads"], changed: ["resume", "disk", "downloads"], expired: ["resume", "disk", "downloads"] };
 function instead(r) {
   if (!firstOn() || !INSTEAD[r.state]) return [];
   const make = () => { const n = el("div", "resume-tasks"); n.append(firstTasks(INSTEAD[r.state])); return n; };

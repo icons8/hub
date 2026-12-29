@@ -4136,6 +4136,8 @@
  "core.resume.gone": "Bir iş daha önermedim: klasörü {folder} artık yok. Taşıdıysanız bana yazın.",
  "core.resume.header": "Neye devam edilsin",
  "core.resume.none": "Son 14 günde yarım kalan bir şey bulamadım. Şununla başlayabilirsiniz:",
+ "core.resume.not_started": "Şunu başlatamadım: {do}. Bana yazın, ilgileneyim.",
+ "core.resume.other_service": "Artık başka bir servis üzerinden çalışıyorum, bu yüzden hiçbir şey başlatmadım.",
  "core.resume.past": "«Kaldığın yerden devam et» yalnızca ilk çalıştırma içindir: burada zaten birine yanıt verildi",
  "core.resume.question": "Neye devam edelim?",
  "core.resume.question_more": "Birden fazlasını seçebilirsiniz.",

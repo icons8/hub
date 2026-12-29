@@ -162,7 +162,7 @@ def codex_model(state_dir):
 def _ask(service, prompt, text, state_dir, account, cfg):
     from core import catalog, modelcall
     if service == CLAUDE:
-        model = cfg.get("model") or None
+        model = next(iter(catalog.model_flags(cfg)[1:]), None)   # one Claude Code does not take is none, as for the sessions
         return modelcall.call(prompt, text, model, SCHEMA, TOKENS, TIMEOUT, account=account,
                               flags=catalog.effort_flags(cfg, model=model))
     return modelcall.call_codex(prompt, text, codex_model(state_dir), SCHEMA, TOKENS, TIMEOUT, state_dir=state_dir, by="resume")

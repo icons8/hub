@@ -137,6 +137,11 @@ class Claude(Case):
         self.assertNotIn("--model", self.cmd)
         self.assertIn("medium", self.cmd)
 
+    def test_a_model_a_session_would_not_take_is_not_asked_for_either(self):
+        for model in ("codex/gpt-6-sol", "no-such"):
+            self.run_it({"model": model})
+            self.assertNotIn("--model", self.cmd)
+
     def test_the_programs_own_error_goes_nowhere(self):
         said = io.StringIO()
         with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said), self.assertRaises(pick.Failed) as e:

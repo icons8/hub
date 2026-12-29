@@ -1483,7 +1483,7 @@ def _items(st, ev):
         hub = data.get("channel") == "session" and bool(data.get("why"))
         return [(name, {**base, "kind": "answer", "request_id": data.get("request_id"),
                         "behavior": data.get("behavior"), "answers": data.get("answers"),
-                        "channel": "hub" if hub else data.get("channel") or ev.get("src")})]
+                        "channel": "hub" if hub else data.get("channel") or ev.get("src")}), *resume.rows(st, ev, base)]
     if kind.startswith("tools."):
         tool = tools.resolve(st, st["sessions"].get(name), data.get("tool"))   # the short name — as the core understood it
         req = next((r for r in reversed(st["sessions"].get(name, {}).get("requests", [])) if r["tool"] == tool), None)

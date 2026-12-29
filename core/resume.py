@@ -10,16 +10,18 @@ picked, the person's own words go to every chosen matter as they are; with nothi
 nothing is started. A chosen matter becomes a session in its own folder; two of one folder go one after the other
 (resumejob raises them, so a restart loses none and starts none twice).
 
-st["resume"] = {offer, state, service, run, asked, folders?, gone?, deals?, words?}
+st["resume"] = {offer, state, service, run, asked, lang?, gone?, deals?, words?}
 offer   - the service whose conversations can be read now, None - no row
-state   - reading | card | none | failed | changed | closed | asked | taken; none of them - only an offer so far
-deals   - [{do, was, folder, label, at, icon, name?, state: shown | wait | on | over | lost, session?, after?}]
+state   - reading | card | none | failed | changed | expired | closed | asked | taken; none of them - only an offer so far
+deals   - [{do, was, folder, label, at, icon, name?, state: shown | wait | on | lost, session?, after?: [n], ended?}]
+lang    - the language the matters are written in (hubd's: nobody has written a word to a new hub, the fold knows none)
 changed - the hub went over to the other service after the press or after the card: nothing went out, nothing started,
-          the row stands again with the new name"""
+          the row stands again with the new name
+expired - the card stood for a day with no answer (owner.ASK_TTL): the row stands again"""
 import re
 import unicodedata
 
-from core import firstrun, forms, i18n, questions
+from core import critic, firstrun, forms, i18n, liaison, questions
 from core.coretext import T
 from core.dispatch import NEXT
 
@@ -48,6 +50,18 @@ def service(st):
     from core import reducer
     hub = st["sessions"].get(reducer._hub(st) or "")
     return reducer.engine_of(st, hub) if hub else reducer.hub_engines(st)[0]
+
+
+def card_stale(st, now):
+    """The card is on no screen any more: a day old, or gone from the hub's list by anything but an answer."""
+    from core import owner, reducer
+    rec, hub = record(st), st["sessions"].get(reducer._hub(st) or "")
+    return rec.get("state") == "card" and hub is not None and not any(
+        a.get("request_id") == f"{CARD}{rec['run']}" for a in owner.open_asks(hub, now))
+
+
+def language(st):
+    return record(st).get("lang") or i18n.state_lang(st) or i18n.SOURCE
 
 
 def ready(st):
@@ -93,11 +107,21 @@ def _was_read(st, ev, rec, data):
 
 
 def _lost(st, ev, rec, data):
-    """The folder went between the card and the session's turn to start in it."""
+    """No session of this matter: its folder went between the card and its turn, or the core refused the session (why)."""
     d = _deal(rec, data)
     if d is None or d["state"] != "wait":
         raise _stray("no such matter")
     d["state"] = "lost"
+
+
+def _expired(st, ev, rec, data):
+    from core import reducer
+    if rec.get("state") != "card":
+        raise _stray("no card")
+    hub = st["sessions"].get(reducer._hub(st) or "") or {}
+    hub["asks"] = [a for a in hub.get("asks") or [] if a.get("request_id") != f"{CARD}{rec['run']}"]
+    rec["state"] = "expired"
+    rec.pop("deals", None)
 
 
 def _stray(why):
@@ -111,14 +135,15 @@ def _deal(rec, data):
     return deals[n] if data.get("run") == rec.get("run") and isinstance(n, int) and 0 <= n < len(deals) else None
 
 
-# offered, read and lost are hubd's (admit.CORE_ONLY)
-FOLD = {"resume.offered": _offered, "resume.requested": _requested, "resume.read": _was_read, "resume.lost": _lost}
+# all but the press are hubd's (admit.CORE_ONLY)
+FOLD = {"resume.offered": _offered, "resume.requested": _requested, "resume.read": _was_read, "resume.lost": _lost,
+        "resume.expired": _expired}
 
 
 def apply(st, ev, kind, data, actions, ctx):
     if kind.startswith("resume.") and kind in FOLD:
         rec = st.setdefault("resume", {})
-        if kind in ("resume.read", "resume.lost") and data.get("run") != rec.get("run"):
+        if kind in ("resume.read", "resume.lost", "resume.expired") and data.get("run") != rec.get("run"):
             raise _stray("another reading")
         return FOLD[kind](st, ev, rec, data)
     return NEXT
@@ -129,6 +154,8 @@ def _read(st, ev, rec, data):
     if how == "cancelled":   # the hub restarted under it: as if it was never pressed
         st["resume"] = {"offer": rec.get("offer")}
         return
+    if data.get("lang"):
+        rec["lang"] = str(data["lang"])[:20]
     rec["gone"] = [str(x) for x in data.get("gone") or []][:3]
     deals = [d for d in data.get("deals") or [] if isinstance(d, dict)][:len(ICONS)]
     if how == "found" and deals and rec["service"] != service(st):
@@ -143,7 +170,7 @@ def _read(st, ev, rec, data):
 def _card(st, ev, rec):
     from core import owner, reducer
     hub = st["sessions"][reducer._hub(st)]
-    lang = i18n.state_lang(st) or i18n.SOURCE
+    lang = language(st)
     day = lambda at: owner._local(at, st["owner"].get("tz") or "UTC").strftime("%d.%m")   # noqa: E731
     # deal: what the page draws the option from (js/resume.js), the description is the same in plain text (Telegram)
     lead = i18n.tr(lang, "core.resume.question")
@@ -158,10 +185,6 @@ def _card(st, ev, rec):
 
 
 # --- the answer ----------------------------------------------------------------------------------------------------
-
-def is_card(rid):
-    return isinstance(rid, str) and rid.startswith(CARD)
-
 
 def _said(ev):
     """(the answer's text, the options pressed) of the card's end; closed or declined - ("", [])."""
@@ -179,13 +202,13 @@ def answered(st, ev, ask, pick, actions):
     rec = record(st)
     if rec.get("state") != "card" or ask["hubbus"].get("run") != rec.get("run"):
         return
-    if rec["service"] != service(st):
+    said, picked = _said(ev)
+    chosen = sorted(i for i in picked if i < len(rec["deals"]))
+    if chosen and rec["service"] != service(st):
         rec["state"] = "changed"   # what was read went to that service: the new one is asked for anew
         rec.pop("deals", None)
         return
     firstrun.end(st, ev["ts"], "resume")
-    said, picked = _said(ev)
-    chosen = sorted(i for i in picked if i < len(rec["deals"]))
     if not said:
         rec["state"] = "closed"
         return
@@ -215,7 +238,7 @@ def _take(st, rec, chosen):
         taken.add(d["name"])
         before = [j for j in chosen[:n] if _together(rec["deals"][j]["folder"], d["folder"])]
         if before:
-            d["after"] = before[-1]
+            d["after"] = before
 
 
 def _together(a, b):
@@ -227,6 +250,8 @@ def free_name(st, folder, taken=()):
     """A session name out of the folder's: maps, or maps-2 when it is taken."""
     base = unicodedata.normalize("NFKD", re.split(r"[\\/]", folder.rstrip("\\/"))[-1]).encode("ascii", "ignore").decode().lower()
     base = re.sub(r"[^a-z0-9._-]+", "-", base).strip("-._")[:32] or "work"
+    if critic.is_critic(base) or base == liaison.NAME:   # the core's own names: it would refuse the session
+        base = f"work-{base}"
     name, n = base, 1
     while name in st["sessions"] or f"was:{name}" in st["aliases"] or name in taken:
         n += 1
@@ -299,7 +324,7 @@ def follow(st, ev):
 
 def over(st, deal):
     """The matter's session is through with it, so the next one may have the folder: it answered and works on nothing."""
-    if deal["state"] in ("over", "lost"):
+    if deal["state"] == "lost":
         return True
     sess = st["sessions"].get(deal.get("session") or "")
     if deal["state"] != "on":
@@ -313,7 +338,7 @@ def over(st, deal):
 def due(st):
     """[n] - the matters whose turn has come: chosen, no session yet, nobody before them in the same folder."""
     deals = record(st).get("deals") or []
-    return [n for n, d in enumerate(deals) if d["state"] == "wait" and ("after" not in d or over(st, deals[d["after"]]))]
+    return [n for n, d in enumerate(deals) if d["state"] == "wait" and all(over(st, deals[k]) for k in d.get("after") or [])]
 
 
 def said(st, n):
@@ -326,7 +351,7 @@ def brief(st, n):
     """What else the matter's session is told, in their language. Not the way to the conversation: what was allowed was the
     choice, and a session would read it whole and keep it."""
     from core import owner
-    d, lang = record(st)["deals"][n], i18n.state_lang(st) or i18n.SOURCE
+    d, lang = record(st)["deals"][n], language(st)
     day = owner._local(d["at"], st["owner"].get("tz") or "UTC").strftime("%d.%m.%Y")
     return i18n.tr(lang, "core.resume.brief", do=d["do"], was=d["was"], date=day)
 
@@ -345,23 +370,30 @@ def view(st):
                        **({"run": rec["run"]} if rec.get("run") else {}), **({"deals": deals} if deals else {})}}
 
 
+ROWS = ("resume.read", "resume.lost", "question.dismissed", "permission.answered")
+
+
 def rows(st, ev, base):
     """The rows of the hub's feed for resume.read and for the card's closing: the press as the person's words (only now:
     a reading a restart cut leaves nothing behind), then what the hub says."""
     from core import reducer
     kind, data, rec, hub = ev["type"], ev.get("data") or {}, record(st), reducer._hub(st)
-    if hub is None or kind not in ("resume.read", "resume.lost", "question.dismissed"):
+    if hub is None or kind not in ROWS:
         return []
     say = lambda text: (hub, {**base, "kind": "out", "text": text})   # noqa: E731
-    if kind == "question.dismissed":
-        return [say(i18n.t("core.resume.closed"))] if is_card(data.get("request_id")) and rec.get("state") == "closed" else []
+    if kind in ("question.dismissed", "permission.answered"):
+        text = {"closed": "core.resume.closed", "changed": "core.resume.other_service"}.get(rec.get("state"))
+        return [say(i18n.t(text))] if text and data.get("request_id") == f"{CARD}{rec.get('run')}" else []
     if data.get("how") == "cancelled" or data.get("run") != rec.get("run"):
         return []
     from core.resumepick import short_folder
     if kind == "resume.lost":
-        return [say(i18n.t("core.resume.gone", folder=short_folder(rec["deals"][data["n"]]["folder"])))]
+        d = rec["deals"][data["n"]]
+        return [say(i18n.t("core.resume.not_started", do=d["do"]) if data.get("why") == "refused" else
+                    i18n.t("core.resume.gone", folder=short_folder(d["folder"])))]
     lost = [say(i18n.t("core.resume.gone", folder=short_folder(f))) for f in rec.get("gone") or []]
-    said = {"none": lost or [say(i18n.t("core.resume.none"))], "failed": [say(i18n.t("core.resume.failed"))], "card": lost}
+    said = {"none": lost or [say(i18n.t("core.resume.none"))], "failed": [say(i18n.t("core.resume.failed"))], "card": lost,
+            "changed": [say(i18n.t("core.resume.other_service"))]}
     return [(hub, {**base, "ts": rec["asked"], "kind": "in", "id": f"m{rec['run']}", "text": i18n.t("core.resume.asked"),
                    "attachments": [], "channel": "web", "sender": None, "from": forms.origin_from("owner")}),
             *said.get(rec.get("state"), [])]

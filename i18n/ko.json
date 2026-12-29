@@ -4102,6 +4102,8 @@
  "core.resume.gone": "한 가지 작업은 제외했습니다. 해당 폴더 {folder}가 없어졌어요. 옮기셨다면 알려 주세요.",
  "core.resume.header": "이어서 할 작업",
  "core.resume.none": "최근 14일 동안 끝나지 않은 작업이 없습니다. 이것부터 시작해 보세요:",
+ "core.resume.not_started": "다음 작업을 시작하지 못했습니다: {do}. 메시지를 보내 주시면 처리하겠습니다.",
+ "core.resume.other_service": "이제 다른 서비스를 통해 작동하므로 아무것도 시작하지 않았습니다.",
  "core.resume.past": "«중단한 곳부터 계속»은 첫 실행에서만 쓸 수 있습니다. 여기서는 이미 답변한 적이 있습니다",
  "core.resume.question": "무엇을 이어서 할까요?",
  "core.resume.question_more": "여러 개를 선택할 수 있습니다.",

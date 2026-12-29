@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 import platforms
-from core import firstrun, forms, reducer, resume, resumejob, resumepick, resumescan, views
+from core import firstrun, forms, i18n, reducer, resume, resumejob, resumepick, resumescan, views
 from core.daemon import Hub
 from tests.fakes import talks
 from tests.test_hubbus_s1 import FakeHost
@@ -121,6 +121,15 @@ class Read(Fold):
         self.assertEqual((self.rows, self.view()["state"]), ([], "offer"))
         self.assertIsNone(self.ev("resume.requested", None, service="claude", **OWNER))
 
+    def test_the_card_and_the_brief_are_in_the_language_of_the_page_nobody_has_written_in(self):
+        self.press()
+        self.ev("resume.read", None, run=self.rec["run"], how="found", deals=[matter("/x/maps")], lang="de", **CORE)
+        q = self.asks()[-1]["input"]["questions"][0]
+        self.assertEqual(q["question"], i18n.tr("de", "core.resume.question") + " " + i18n.tr("de", "core.resume.question_more"))
+        self.assertNotIn("What should", q["question"])
+        self.answer(self.asks()[-1], 0)
+        self.assertIn(i18n.tr("de", "core.resume.brief")[:20], resume.brief(self.st, 0))
+
     def test_a_failure_is_told_and_can_be_tried_again(self):
         self.press()
         self.ev("resume.read", None, run=self.rec["run"], how="failed", **CORE)
@@ -199,6 +208,27 @@ class Card(Fold):
         self.ev("resume.offered", None, service="codex", **CORE)
         self.assertEqual((self.view()["state"], self.view()["offer"], firstrun.on(self.st)), ("changed", "codex", True))
 
+    def test_it_is_told_and_words_without_a_pick_still_reach_the_hub(self):
+        ask = self.card()
+        self.st["sessions"]["hub"]["engine"] = "codex"
+        self.answer(ask, 0)
+        self.assertEqual(self.rows[-1]["text"], "I work through another service now, so I started nothing.")
+        self.setUp()
+        ask = self.card()
+        self.st["sessions"]["hub"]["engine"] = "codex"
+        self.answer(ask, words="none of these, call me")
+        self.assertIn("none of these, call me", self.to_hub()[0]["text"])
+
+    def test_a_card_of_yesterday_gives_the_row_back(self):
+        ask = self.card()
+        now = 100 + self.seq
+        self.assertFalse(resume.card_stale(self.st, now + 3600))
+        self.assertTrue(resume.card_stale(self.st, now + 25 * 3600))
+        self.assertIsNone(self.ev("resume.expired", None, run=self.rec["run"], **CORE))
+        self.assertEqual((self.asks(), self.view()["state"], self.view()["offer"]), ([], "expired", "claude"))
+        self.assertIsNone(self.ev("resume.requested", None, service="claude", **OWNER))
+        self.assertTrue(self.answer(ask, 0))   # an answer from a page left open: there is no such card
+
     def test_nobody_answers_it_for_the_person(self):
         ask = self.card()
         self.assertTrue(self.answer(ask, 0, channel="session", sender="hub"))
@@ -226,7 +256,7 @@ class Sessions(Fold):
         self.answer(self.card(matter("/x/maps"), matter("/x/maps", "Add the search"), matter("/x/maps/docs", "Finish the page")), 0, 1, 2)
         self.assertEqual([d["name"] for d in self.rec["deals"]], ["maps", "maps-2", "docs"])
         self.assertEqual(resume.due(self.st), [0])
-        self.assertEqual(self.view()["deals"][1], {"icon": resume.ICONS[1], "name": "maps-2", "label": "maps", "state": "wait", "after": 0})
+        self.assertEqual(self.view()["deals"][1], {"icon": resume.ICONS[1], "name": "maps-2", "label": "maps", "state": "wait", "after": [0]})
         self.up(0)
         self.assertEqual(resume.due(self.st), [])
         self.ev("session.started", "maps")
@@ -238,6 +268,16 @@ class Sessions(Fold):
         self.up(1)
         self.assertEqual(resume.due(self.st), [])
         self.st["sessions"]["maps-2"]["state"] = "asleep"   # the person put it to sleep before it answered
+        self.assertEqual(resume.due(self.st), [2])
+
+    def test_a_folder_over_two_others_waits_for_both(self):
+        self.answer(self.card(matter("/x/site/a", "One"), matter("/x/site/b", "Two"), matter("/x/site", "Three")), 0, 1, 2)
+        self.assertEqual(resume.due(self.st), [0, 1])
+        self.up(0)
+        self.up(1)
+        self.st["sessions"]["b"]["state"] = "asleep"
+        self.assertEqual(resume.due(self.st), [])
+        self.st["sessions"]["a"]["state"] = "asleep"
         self.assertEqual(resume.due(self.st), [2])
 
     def test_a_question_of_the_first_holds_the_second(self):
@@ -262,7 +302,7 @@ class Sessions(Fold):
 
     def test_a_name_out_of_any_folder(self):
         for folder, want in (("/x/My Shop!", "my-shop"), ("C:\\work\\Site", "site"), ("/x/" + "a" * 60, "a" * 32), ("/x/" + chr(0x3c7) * 3, "work"),
-                             ("/x/hub", "hub-2")):
+                             ("/x/hub", "hub-2"), ("/x/critic-notes", "work-critic-notes"), ("/x/liaison", "work-liaison")):
             self.assertEqual(resume.free_name(self.st, folder), want)
             self.assertTrue(reducer.NAME.fullmatch(want))
 
@@ -423,6 +463,19 @@ class Daemon(unittest.TestCase):
         self.h.state.pop("first_run")
         self.h.resume.tick()
         self.assertIsNone(self.h.resume.look)
+
+    def test_a_session_the_core_refuses_is_told_and_does_not_hold_the_next(self):
+        self.talk("maps")
+        self.talk("maps")
+        self.answer = lambda text: {"deals": [{"conversation": n, "folder": "~/maps", "do": f"Thing {n}", "was": "not begun", "unfinished": "sure"} for n in (1, 2)]}
+        self.press()
+        self.tick(lambda: self.rec["state"] == "card")
+        ask = self.h.state["sessions"]["hub"]["asks"][0]
+        q = ask["input"]["questions"][0]["question"]
+        self.h.record("permission.answered", "hub", {"request_id": ask["request_id"], "behavior": "allow", "answers": {q: "x"}, "picked": {q: [0, 1]}, **OWNER})
+        self.h.state["resume"]["deals"][0]["name"] = "critic-x"   # a name the core keeps to itself
+        self.tick(lambda: self.rec["deals"][1]["state"] == "on")
+        self.assertEqual(self.rec["deals"][0]["state"], "lost")
 
     def test_a_restart_while_it_reads(self):
         self.talk("maps")

@@ -10,7 +10,7 @@ folder of the conversation, and are not looked at. Codex - ~/.codex/sessions/YYY
 .jsonl, a cold one compressed (.zst); a hub on Codex keeps its own sessions in a CODEX_HOME of its own.
 
 Not taken: the conversations of hubs (by their ids, by folders inside a hub's state, by the core's label on the first
-message), subagents, headless runs (`claude -p`, `codex exec`: a program's words, not a person's), working copies, and
+message), subagents, headless runs (`claude -p`, the Agent SDK, `codex exec`: a program's words, not a person's), working copies, and
 whatever has no words of a person. A link is never followed: neither a folder nor a file."""
 import datetime
 import json
@@ -19,7 +19,7 @@ import re
 import stat
 import time
 
-from core import redact
+from core import catalog, redact
 
 CLAUDE, CODEX = "claude", "codex"
 DAYS = 14
@@ -57,7 +57,10 @@ def _own_folder(env, name, usual, state_dir):
 
 
 def claude_root(state_dir, env=None):
-    return os.path.join(_own_folder(os.environ if env is None else env, "CLAUDE_CONFIG_DIR", ".claude", state_dir), "projects")
+    env = os.environ if env is None else env
+    if catalog.OWNER_CLAUDE_DIR in env:   # hub.json claude_config_dir put the hub's own in the variable (catalog.pin_claude_dir)
+        env = {**env, "CLAUDE_CONFIG_DIR": env[catalog.OWNER_CLAUDE_DIR]}
+    return os.path.join(_own_folder(env, "CLAUDE_CONFIG_DIR", ".claude", state_dir), "projects")
 
 
 def codex_root(state_dir, env=None):
@@ -118,10 +121,14 @@ def _dated(entry):
 
 def _claude_files(root, hubs):
     from hosts import worktree
-    own = [worktree.slug(h) for h in hubs]
+    within = lambda name, s: name == s or name.startswith(s + "-")   # noqa: E731
+    own = [(worktree.slug(h), [worktree.slug(e.path) for e in _entries(os.path.dirname(h))]) for h in map(os.path.realpath, hubs)]
+
+    def hubs_own(name):
+        """In a hub's state folder by its slug, where "/" and "-" look alike: ~/hub-website beside a hub in ~/hub is not."""
+        return any(within(name, s) and not any(x != s and within(x, s) and within(name, x) for x in beside) for s, beside in own)
     for folder in _entries(root):
-        if not _folder(folder) or any(folder.name == s or folder.name.startswith(s + "-") for s in own) \
-                or "--claude-worktrees-" in folder.name:
+        if not _folder(folder) or hubs_own(folder.name) or "--claude-worktrees-" in folder.name:
             continue
         for f in _entries(folder.path):
             m = _CLAUDE_ID.fullmatch(f.name)
@@ -280,7 +287,7 @@ def _codex_line(rec):
 
 def _claude_of_program(rec):
     """The conversation is a program's or a hub's: a headless run, a helper's."""
-    return rec.get("entrypoint") == "sdk-cli" or bool(rec.get("agentId"))
+    return str(rec.get("entrypoint")).startswith("sdk-") or bool(rec.get("agentId"))
 
 
 def _codex_of_program(meta):

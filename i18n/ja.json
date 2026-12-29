@@ -4102,6 +4102,8 @@
  "core.resume.gone": "もう1件は候補から外しました。フォルダー {folder} が見つかりません。移動した場合はお知らせください。",
  "core.resume.header": "何を続けますか",
  "core.resume.none": "過去14日間に未完了の作業は見つかりませんでした。こちらから始められます：",
+ "core.resume.not_started": "次の作業を開始できませんでした: {do}。メッセージをいただければ対応します。",
+ "core.resume.other_service": "現在は別のサービス経由で動作しているため、何も開始していません。",
  "core.resume.past": "「中断したところから続ける」は初回起動用です。ここではすでに誰かに返答しています",
  "core.resume.question": "何を続けますか？",
  "core.resume.question_more": "複数選択できます。",

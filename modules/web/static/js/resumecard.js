@@ -16,12 +16,13 @@ export function dealOption(lab, txt, deal) {
   lab.prepend(f);
 }
 
-export function byNumber(form, ok, q) {
+export function byNumber(form, ok, q, files) {
   const said = form.querySelector("legend");
   if (q.lead && q.question.startsWith(q.lead)) said.replaceChildren(el("b", null, q.lead), document.createTextNode(q.question.slice(q.lead.length)));
   form.classList.add("by-number");
   form.querySelector(".card-head h3").textContent = t("web.resume.card_head");
-  const see = () => { ok.disabled = !form.querySelector(".opt input:checked") && ![...form.querySelectorAll("textarea.other")].some((x) => x.value.trim()); };
+  const see = () => { ok.disabled = !form.querySelector(".opt input:checked") && ![...form.querySelectorAll("textarea.other")].some((x) => x.value.trim()) && !files(); };
+  form.__see = see;   // a file came or went (cards.js)
   see();
   for (const kind of ["change", "input"]) form.addEventListener(kind, see);
 }

@@ -181,6 +181,7 @@ class NotTheirs(Disk):
 
     def test_a_headless_run_a_subagent_a_working_copy(self):
         talks.claude(self.home, self.folder("maps"), NOW - DAY, [("user", "x")], entrypoint="sdk-cli")
+        talks.claude(self.home, self.folder("maps"), NOW - DAY, [("user", "x")], entrypoint="sdk-py")
         talks.claude(self.home, self.folder("maps"), NOW - DAY, [("user", "x")], isSidechain=True)
         talks.claude(self.home, self.folder("maps"), NOW - DAY, [("user", "x")], agentId="a1")
         talks.claude(self.home, self.folder("maps/.claude/worktrees/fix"), NOW - DAY, [("user", "x")])
@@ -227,6 +228,20 @@ class NotTheirs(Disk):
         os.mkfifo(path)
         with self.assertRaises(OSError):   # (without O_NONBLOCK the open itself waits for a writer for good)
             scan._open(path)
+
+    def test_a_folder_that_only_begins_like_a_hubs_is_the_persons(self):
+        hub = self.folder("hub")
+        self.both("hub-website")
+        talks.claude(self.home, self.folder("hub/hub-home"), NOW - DAY, [("user", "x")])
+        with mock.patch("core.instance.siblings", return_value=[{"state": hub}]):
+            self.assertEqual([r["slug"][-11:] for r in scan.listed("claude", self.state, NOW, self.env)], ["hub-website"])
+            for service in talks.WRITE:
+                self.assertEqual(self.folders(service), ["hub-website"])
+
+    def test_the_persons_claude_folder_under_a_hub_with_one_of_its_own(self):
+        self.both("maps")
+        self.env.update(CLAUDE_CONFIG_DIR=os.path.join(self.home, ".claude-hub"), HUB_OWNER_CLAUDE_CONFIG_DIR="")
+        self.assertEqual(self.folders("claude"), ["maps"])
 
     def test_the_hubs_own_folder_of_a_program_is_not_the_persons(self):
         self.both("maps")

@@ -111,6 +111,14 @@ class Continue(PageInChrome):
         self.assertEqual((got[5]["eval"], got[9]["eval"]), (True, False))
         self.assertNotIn("picked", self.asked("permission.answered")[1])
 
+    def test_a_file_alone_is_an_answer(self):
+        self.read()
+        got = self.open(self.until("!!document.querySelector('.ask-card')"), {"sleep": 600},
+                        {"eval": "(() => { const d = new DataTransfer(); d.items.add(new File(['x'], 'notes.txt', {type: 'text/plain'})); "
+                                 "document.querySelector('.ask-card fieldset').dispatchEvent(new DragEvent('drop', {dataTransfer: d, bubbles: true})); return 1; })()"},
+                        self.until("!document.querySelector('.ask-card .btn.primary').disabled"))
+        self.assertTrue(got[-1]["until"])
+
     def test_the_second_matter_of_one_folder_says_whom_it_waits_for(self):
         self.read(deals=SAME)
         ask = f"{resume.CARD}{self.run_}"

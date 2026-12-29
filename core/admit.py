@@ -30,7 +30,7 @@ CORE_ONLY = frozenset({
     "critic.answered", "critic.failed", "critic.routed", "config.changed_outside", "config.seen", "codex.auth_lost", "codex.host", "codex.limit_reset", "dialog.closed", "engines.pinned", "engines.set",
     "dialog.opened", "executor.unmerged", "gateway.changed", "host.done", "host.error", "hub.restart_started", "mod.prompt",
     "module.claims", "module.provider", "module.ready", "news.loaded", "owner.invited", "owner.settings", "permission.requested",
-    "resume.lost", "resume.offered", "resume.read", "rules.reviewed", "session.background", "session.compacting", "session.engine_off", "session.exited", "session.folder", "session.folder_forwarded",
+    "resume.expired", "resume.lost", "resume.offered", "resume.read", "rules.reviewed", "session.background", "session.compacting", "session.engine_off", "session.exited", "session.folder", "session.folder_forwarded",
     "session.folder_forwarding", "session.fork_failed",
     "session.identified", "session.info", "session.kit", "session.limit_reset", "session.mcp", "session.mcp_login",
     "session.mcp_reconnected", "session.mcp_set", "session.model_refused", "session.parked",
