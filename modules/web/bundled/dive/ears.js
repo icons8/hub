@@ -6,6 +6,7 @@
 // the same way, a piece at a time (GET /api/dive/events). The loudness is looked at here only to tell that a voice sounds
 // now (gate.js): the plate shows it, and what is about to be sent waits.
 import { post } from "/static/js/api.js";
+import { V as RECORDER, pressed } from "/static/js/recorder.js";
 import { createGate } from "./gate.js";
 import { base64, pcm, squeeze } from "./tape.js";
 
@@ -114,6 +115,7 @@ export function createEars(on) {
     mute.gain.value = 0;   // it plays nowhere; the way to the output only keeps the sound running
     c.gate = createGate((start) => { if (start) c.begun += 1; on.speech(start); });
     tap.port.onmessage = ({ data }) => {
+      if (!c.gone && c.run && !c.idle && byHand()) hand(c);
       if (c.gone || !c.run || c.idle) return;
       if (data.sound) return piece(c, data.sound, data.first, ms(data.upto));
       // the sound is looked through up to the moment this was measured, not the moment it is read: it may have waited for a
@@ -127,12 +129,23 @@ export function createEars(on) {
     c.timer = setInterval(() => {
       // a sound that does not run is not silence: nothing has been looked through, so nothing is sent (send.js). The hub is
       // told once that the voice is over, lest it wait for the end of what was being said
-      const off = sound.state !== "running" || !c.stream.getAudioTracks()[0]?.enabled || c.taking;
+      const off = sound.state !== "running" || !c.stream.getAudioTracks()[0]?.enabled || c.taking || byHand();
       if (off && !c.idle && c.run) { c.idle = true; c.gate.end(); piece(c, new Float32Array(0)); }
       if (!off) c.idle = false;
     }, TICK);
     said(c);
     if (c.trace) bare(c, sound).catch(() => {});
+  }
+  // The person records by hand: the microphone of a field or of a card, the space held (recorder.js). That sound is the
+  // dictation's: the voice does not listen to it and gives none of it to its model - the same words went twice, as dictated
+  // and as said to the voice. Words they had begun before the press are the dictation's too: that sound has no text for the
+  // voice, and no "not made out" either. What was said and ended before it is the voice's, as it was. When the recording
+  // is over the voice listens again by itself (the timer)
+  const byHand = () => !!(RECORDER.rec || RECORDER.opening || pressed());
+  function hand(c) {
+    const begun = c.gate.speaking();
+    c.idle = true; c.gate.end(); piece(c, new Float32Array(0));
+    if (begun) { c.dropped.add(c.begun); on.final("", false); }   // (this sound alone: one that ended before it still has its text to come)
   }
   // for the owner's trace: what the sound is made of here
   function said(c) {
@@ -214,7 +227,7 @@ export function createEars(on) {
         if (e.k === "part") on.part?.(e);
         else if (e.k === "line") on.line(e);
         // a sound has one end, and it is final: of one the page gave up for not made out, whatever comes later is dropped
-        else if (["said", "missed"].includes(e.k) && e.sound <= c.lost) continue;
+        else if (["said", "missed"].includes(e.k) && (e.sound <= c.lost || c.dropped.has(e.sound))) continue;
         else if (e.k === "said") on.final(String(e.text || ""), e.unsure === true);   // unsure — a voice sounded and no words came of it
         // text — what was made out of its beginning; why — "muffled": the sound had nothing of a voice's consonants in it
         else if (e.k === "missed") on.missed(false, String(e.text || ""), String(e.why || ""));
@@ -247,7 +260,7 @@ export function createEars(on) {
       if (!window.isSecureContext) return "https";   // a page over plain http has no microphone at all
       if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext || !window.AudioWorkletNode) return "browser";
       close(now);
-      const c = now = { stream: null, sound: null, n: 0, begun: 0, lost: 0, loud: null, bare: [], plain: null, queue: [], flying: null, rest: 0, waking: 0, squeezed: { pred: 0, index: 0 }, thin: phone(), idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
+      const c = now = { stream: null, sound: null, n: 0, begun: 0, lost: 0, dropped: new Set(), loud: null, bare: [], plain: null, queue: [], flying: null, rest: 0, waking: 0, squeezed: { pred: 0, index: 0 }, thin: phone(), idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }   // as the hub's dictation asks for it
       catch (e) { return e?.name === "NotAllowedError" ? "mic_denied" : "mic_none"; }

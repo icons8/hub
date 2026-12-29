@@ -49,6 +49,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   itself, and what comes of it in another language's letters is dropped in silence. Works after `hub restart web`
 - Voice control follows the microphone of your system: put a headset on, or take it off, and it goes on listening through
   the microphone the system has now - no need to turn the voice off and on. Reload the page
+- With voice control on, what you dictate by hand is not heard twice: while you hold the microphone of a field or of a
+  card, or the space key, the voice does not listen, and listens again by itself when you let go. Reload the page
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

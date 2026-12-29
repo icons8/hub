@@ -162,6 +162,25 @@ class Ears(D.Dive):
                          {"eval": "[most, requests.length < pieces.length / 3, Math.max(...requests) > 3, pieces.every((p, i) => p[0] === i), pieces.every((p, i) => !i || p[4] === pieces[i - 1][4] + 1600)]"})
         self.assertEqual(got, [[1, True, True, True, True]])   # ... and nothing of the sound is lost or out of its order
 
+    HAND = "import('/static/js/recorder.js').then((m) => { window.REC = m.V; REC.opening = %s; return 1; })"   # the microphone of a field is pressed, or let go
+
+    def test_while_the_person_records_by_hand_the_voice_does_not_listen(self):
+        # the voice was on and they held the microphone of the field to dictate: the same words went twice, as dictated and
+        # as said to the voice
+        got = self.hears({"eval": self.HAND % "true"}, {"sleep": 500}, D.js("(window.at = pieces.length, told.length = 0, beep(1200))"), {"sleep": 1800},
+                         {"eval": "[told, pieces.length - at]"}, {"eval": self.HAND % "false"}, {"sleep": 500}, D.js("beep(1200)"),
+                         {"until": "told.includes('on')", "ms": 5000}, {"eval": "[told.includes('on'), pieces.length > at + 3]"})
+        self.assertEqual(got[-2:], [[[], 0], [True, True]])   # nothing heard and nothing sent meanwhile; it listens again by itself
+
+    def test_words_begun_before_the_press_are_the_dictations_and_the_voice_makes_nothing_of_them(self):
+        # neither a phrase for the model nor "not made out": the sound has its end, with no words, and what the hub makes of
+        # it later is dropped. What was said and ended before the press is the voice's own, as it was
+        got = self.hears(D.js("beep(900)"), {"until": "told.includes('off')", "ms": 5000}, D.js("beep(4000)"), {"until": "told.filter((x) => x === 'on').length === 2", "ms": 5000},
+                         {"sleep": 300}, {"eval": self.HAND % "true"}, {"until": "told.some((x) => x[0] === 'final')", "ms": 5000},
+                         D.js("(tell({ k: 'said', text: 'open maps', sound: 1 }), tell({ k: 'said', text: 'the words of the dictation', sound: 2 }))"), {"sleep": 500},
+                         {"eval": "[told.filter((x) => x !== 'on' && x !== 'off')]"})
+        self.assertEqual(got[-1], [[["final", ""], ["final", "open maps"]]])
+
     SWAP = D.js("(window.at = pieces.length, window.dev = 'headset', navigator.mediaDevices.dispatchEvent(new Event('devicechange')))")
     TAKEN = {"until": "opened.length === 2 && pieces.length > at + 5", "ms": 8000}
 
