@@ -19,10 +19,11 @@ export function attachErrands(dive) {
   const rows = () => S.snap?.errands || [];
   const of = (name) => (S.snap?.sessions || []).find((s) => s.name === name);
 
-  // the core is told that this page has told of the change: "already" - another one has said so; "failed" - no answer
+  // the core is told that this page has told of the change: "already" - another one has said so; "failed" - no answer (the
+  // network, the server: it is said again); "refused" - the core will not take it, and saying it again every second is no use
   async function mark(id, rev, turn = round) {
     const r = await post("/api/errand", { id, do: "shown", rev });
-    return turn !== round || r.data?.already ? "already" : r.error ? "failed" : "ok";
+    return turn !== round || r.data?.already ? "already" : !r.error ? "ok" : !r.status || r.status >= 500 ? "failed" : "refused";
   }
   function one(e) {
     const name = dive.named(e.to), words = short(e.text), came = e.state === "waiting" ? "" : short(e.result);

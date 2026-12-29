@@ -99,6 +99,16 @@ class More(T.Errands):
         self.assertEqual(got, [["maps does not answer: Rebuild the south. the hub is not here|Give to the hub"]])
         self.assertEqual(self.fold()["errands"][eid]["state"], "stalled")
 
+    def test_a_refusal_of_the_core_to_mark_a_news_as_told_is_not_asked_about_every_second(self):
+        (eid,) = self.errands("Rebuild the south")
+        self.turn("maps", "Rebuild the south", done="Started.")
+        refuse = D.js("window.marks = 0, window.real = window.fetch, window.fetch = (u, o) => String(u) === '/api/errand' && JSON.parse(o.body).do === 'shown'"
+                      " ? (marks += 1, Promise.resolve(new Response(JSON.stringify({ error: 'no' }), { status: 409 }))) : real(u, o)")
+        self.then(refuse)
+        self.ev("errand.closed_requested", eid, how="done", text="the south is rebuilt", **T.BY("maps"))
+        got = self.then(self.plate("has done it"), {"sleep": 3500}, {"eval": "[marks]"})
+        self.assertEqual(got, [[1]])
+
     def test_the_word_that_an_errand_waits_for_the_person_goes_when_its_card_is_answered(self):
         (eid,) = self.errands("Rebuild the south")   # (the page was loaded anew since: the window waits for no answer of maps)
         heard.keep("r-1", 1, "and now")
