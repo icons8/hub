@@ -245,6 +245,14 @@ class Pass(Case):
         self.ev("turn.started", "hub", marker=copy["id"])
         self.assertFalse(owner.live_word(self.st, "hub", self.now))   # said ten hours ago
         self.assertFalse(reducer._hub_on_his_word(self.st, self.st["sessions"]["hub"], self.now))
+        # `said` of a message is something else: the owner's words the hub passed on, a text (coretext.said). The time an
+        # errand's words were said has a field of its own - read as that time, such a text failed every check of a live word
+        self.assertEqual((copy.get("said"), copy["said_at"] < self.now - 9 * HOUR), (None, True))
+        copy["said"] = "connect what you need"
+        self.assertFalse(owner.live_word(self.st, "hub", self.now))
+        self.assertFalse(reducer._hub_on_his_word(self.st, self.st["sessions"]["hub"], self.now))
+        # ... while for `--for` the words of an open errand are a word for whoever has it, whenever they were said
+        self.assertEqual(tools.owner_word(self.st, {"sender": "hub", "channel": "session", "for": copy["id"]}, self.now)["message"], copy["id"])
 
     def test_the_owners_button_stops_the_former_holder(self):
         eid, mid = self.say("notes")

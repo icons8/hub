@@ -6490,7 +6490,7 @@ def _hub_on_his_word(st, sess, ts):
     change an area while away. The messages this turn took decide, not the chain's root: an insertion mid-turn does
     not take it away."""
     return sess.get("kind") == "hub" and any(
-        spoken.his(m) and _he_writes(m.get("channel")) and ts - (m.get("said") or m.get("created") or 0) <= owner.LIVE_WORD
+        spoken.his(m) and _he_writes(m.get("channel")) and ts - (m.get("said_at") or m.get("created") or 0) <= owner.LIVE_WORD
         for m in map(st["messages"].get, _took(sess)) if m)
 
 

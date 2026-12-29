@@ -520,7 +520,7 @@ def owner_word(st, data, ts, own=False, lead=None, cards=False, lift=False, trai
     why = None if not trusted or not ref else (
         (FOR_NO_ANSWER if cards and re.fullmatch(r"q\d+", ref) else FOR_NO_MESSAGE) if not msg else
         bad if (bad := None if dep else spoken.why_not_his(msg, FOR_NOT_OWNER, right)) else
-        FOR_OLD.format(hours=int((ts - msg.get("said", msg["created"])) // 3600)) if ts - msg.get("said", msg["created"]) > OWNER_WORD_TTL and not errand else
+        FOR_OLD.format(hours=int((ts - msg.get("said_at", msg["created"])) // 3600)) if ts - msg.get("said_at", msg["created"]) > OWNER_WORD_TTL and not errand else
         FOR_ELSEWHERE.format(to=msg["session"]) if not (errand or msg["session"] in (sender["name"], lead) or hub and (card or dep or lift)
                                                         or spec and msg.get("spec_card") == spec)
         else None)

@@ -281,7 +281,7 @@ def _give(st, ev, e, name, why=""):
         st, f"m{ev['seq']}", name, text, ts, origin=forms.owner_origin(first) + spoken.tail(first), from_owner=True,
         attachments=[f for m in map(st["messages"].get, words_of(e)) if m for f in m.get("attachments") or []],
         channel=first.get("channel"), **spoken.fields(first), errand_copy=e["id"],
-        said=first.get("created", ts),   # when the owner said it: not a live word, whenever it is given over
+        said_at=first.get("created", ts),   # when the owner said it: not a live word, whenever it is given over
         routing_note=PASSED.format(name=was, why=f": \"{why}\"" if why else "", message=e["message"])
         + (ANSWERED.format(cards=", ".join(cards)) if cards else "") + _yours(st, e["id"], name))
     e["adds"].append(msg["id"])
