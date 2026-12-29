@@ -6,7 +6,6 @@ import tests  # noqa: F401 — do not see the machine's settings
 import os
 import subprocess
 import tempfile
-import time
 import unittest
 from unittest import mock
 
@@ -323,7 +322,6 @@ class Trees(unittest.TestCase):
 
     def without_record(self):
         """git erased a file of .private, dropped its record of the tree and the hub died."""
-        time.sleep(0.05)   # the tree's files are older than the mark
         record = worktree._copy_gitdir(self.mine)
         self.cut_off("a.txt")
         platforms.current.rmtree(record)
@@ -336,25 +334,20 @@ class Trees(unittest.TestCase):
         os.mkdir(odd)
         with open(os.path.join(odd, b"a.csv"), "w") as f:
             f.write("1")
-        self.assertFalse(self.remove()[0])
+        self.stays("tiles-")
         self.assertTrue(os.path.isfile(os.path.join(odd, b"a.csv")))
 
-    def test_the_only_tree_whose_record_went_first_is_erased_by_the_next(self):
-        git(self.embed, "worktree", "remove", self.acme)
-        self.without_record()
-        self.assertFalse(keptfiles.field(self.goes()))
+    def test_an_empty_folder_beside_a_file_moves_with_it(self):
+        write(os.path.join(self.path, "work", "run.cfg"))
+        os.makedirs(os.path.join(self.path, "work", "out"))
+        files = os.path.join(keptfiles.field(self.goes())["kept_files"], keptfiles.FILES)
+        self.assertTrue(os.path.isdir(os.path.join(files, "work", "out")))
 
-    def test_a_tree_whose_record_went_first_is_erased_by_the_next(self):
+    def test_what_is_left_of_a_tree_whose_record_went_moves_with_the_ignored_files(self):
         self.without_record()
-        self.assertFalse(keptfiles.field(self.goes()))
-
-    def test_a_file_written_since_in_a_tree_whose_record_went_keeps_the_copy(self):
-        self.without_record()
-        time.sleep(0.05)
-        write(os.path.join(self.mine, "plan.md"))
-        ok, why = self.remove()
-        self.assertFalse(ok, why)
-        self.assertTrue(os.path.isfile(os.path.join(self.mine, "plan.md")))
+        write(os.path.join(self.mine, "plan.md"))   # by whoever: nothing in it is erased
+        files = os.path.join(keptfiles.field(self.goes())["kept_files"], keptfiles.FILES)
+        self.assertEqual(sorted(os.listdir(os.path.join(files, ".private"))), [".gitignore", "plan.md"])
 
     def test_a_half_erased_tree_someone_wrote_in_since_stays(self):
         self.cut_off("a.txt")
@@ -477,6 +470,12 @@ class SeveralHubs(Trees):
         with mock.patch.object(worktree, "COPY_TIMEOUT", 5), \
                 worktree.repo_lock(os.path.join(self.repo, ".git"), 5):
             self.goes()
+
+    def test_another_hubs_session_in_what_is_left_of_a_tree_keeps_it(self):
+        self.without_record()
+        ok, why = self.remove(foreign=lambda path: "hub-b" if path == self.mine else None)
+        self.assertFalse(ok, why)
+        self.assertTrue(os.path.isfile(os.path.join(self.mine, ".git")))
 
     def test_another_hubs_session_in_a_tree_keeps_the_copy(self):
         self.stays(".private", foreign=lambda path: "hub-b" if path == self.mine else None)

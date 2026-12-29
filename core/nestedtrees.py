@@ -20,8 +20,8 @@ The order (keptfiles._remove_moving): every nested tree is checked, then the cop
 for (outer), and only then the trees go, the ignored files move and the copy goes: a copy that stays keeps its trees. A
 hub stopped between the steps leaves a copy without some of its trees (their branches are in their repositories), and
 the next look goes on from there. One stopped inside a removal leaves a tree half erased: STARTED in git's record of
-the copy names it, and the next look writes back what git erased before it judges the tree anew, or finishes the erase
-when git has already dropped its record of the tree (resume)."""
+the copy names it, and the next look writes back what git erased before it judges the tree anew; when git has already
+dropped its record of the tree, what is left of it moves to the kept files as any ignored folder (resume)."""
 import json
 import os
 import subprocess
@@ -114,9 +114,10 @@ def _missing(tree):
 
 
 def resume(info, owner=None, foreign=None):
-    """A tree of the copy whose removal was cut off (STARTED) is made whole again, to be judged anew, or its erase is
-    finished when git's record of it is gone. -> None, or (False — None: ask again later, the reason) when that did not
-    work: the mark stays, or the missing files would pass for a person's deletions."""
+    """A tree of the copy whose removal was cut off (STARTED) is made whole again, to be judged anew; one git has no
+    record of any more becomes an ordinary folder, which moves to the kept files. -> None, or (False — None: ask again
+    later, the reason) when that did not work: the mark stays, or the missing files would pass for a person's
+    deletions."""
     path = info.get("path")
     mark = _mark(path) if path else None
     if not mark or not os.path.lexists(mark) or worktree._foreign(path, owner, foreign)[0]:
@@ -136,10 +137,14 @@ def _resume(info, mark, owner, foreign):
         tree, record, common = os.path.join(path, data["tree"]), data["record"], data["common"]
     except (ValueError, KeyError, TypeError):   # cut off as it was written: git had not begun
         return _unmark(mark)
-    if not os.path.isdir(record) or not _names_it(record, tree):
-        why = _finish(tree, mark)
-    elif _held(tree, record, owner, foreign):   # someone came to it since
+    if _held(tree, record, owner, foreign):   # someone came to it since
         why = NESTED.format(path=path, file=data["tree"].replace(os.sep, "/"))
+    elif not os.path.isdir(record):   # git drops its record of a tree it could not erase whole: what is left of it is
+        why = None                    # an ordinary folder of the copy from here, and moves with everything in it
+        if os.path.isfile(os.path.join(tree, ".git")):
+            os.remove(os.path.join(tree, ".git"))   # a link to nothing
+    elif not _names_it(record, tree):   # the record of another tree by now: refusal's
+        why = None
     else:
         with _turn(info, common, owner):
             why = _write_back(tree, record, common)
@@ -157,27 +162,6 @@ def _write_back(tree, record, common):
             f.write(f"gitdir: {record.replace(os.sep, '/')}\n")
     _, _, err = worktree._git(tree, "checkout-index", "-a", "-q", timeout=worktree.COPY_TIMEOUT, group=True)
     return worktree.DROP_GIT.format(error=err[:200] or "git checkout-index") if _missing(tree) else None
-
-
-def _finish(tree, mark):
-    """git dropped its record of a tree it could not erase whole: what is left of it was found clean before the mark and
-    goes now, unless something in it is newer than the mark — then it is an ordinary folder of the copy again."""
-    if not os.path.lexists(tree) or _newer(tree, os.stat(mark).st_mtime_ns) or not platforms.current.rmtree(tree):
-        return None
-    os.utime(mark)   # rmtree changes the mode of what it could not delete: not a person's change
-    return worktree.NOT_WIPED.format(path=tree, error="the folder is still there")
-
-
-def _newer(tree, since):
-    """Whether a file of the tree was made or changed since (ns), or a folder in it cannot be read."""
-    unread = []
-    for d, dirs, names in os.walk(platforms.current.long_path(tree), onerror=unread.append):
-        for x in names + [x for x in dirs if x not in own_dirs(d, dirs)]:
-            st = os.lstat(os.path.join(d, x))
-            if max(st.st_mtime_ns, st.st_ctime_ns) >= since:
-                return True
-        dirs[:] = own_dirs(d, dirs)
-    return bool(unread)
 
 
 def _same(a, b):
@@ -336,7 +320,6 @@ def _remove(path, tree, record, common):
             return False, "git worktree remove: " + err
         # git began and did not finish: the tree was found clean a moment ago, the rest goes as in worktree.remove
         if platforms.current.rmtree(tree):
-            os.utime(mark)   # as in _finish: the next look finishes it
             return None, worktree.NOT_WIPED.format(path=tree, error=err or "the folder is still there")
         worktree._git(common, "worktree", "remove", tree)   # no folder any more: only the record goes
     _unmark(mark)
@@ -353,7 +336,8 @@ def left(path, rels, trees):
         if not os.path.lexists(full):
             gone = any(t == full or t.startswith(full + os.sep) for t in trees)
         else:
-            gone = rel.endswith("/") and worktree.erase_empty(full)   # git lists an empty ignored folder too
+            # git lists an empty ignored folder too; checked whole first: an empty folder beside a file stays
+            gone = rel.endswith("/") and worktree.only_folders(full) and worktree.erase_empty(full)
         if not gone:
             out.append(rel)
     return out

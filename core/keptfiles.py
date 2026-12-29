@@ -132,6 +132,9 @@ def _without_trees(info, found, root, owner, foreign):
     trees, stays = nestedtrees.check(info, found, _rebuilt, owner, foreign)
     if stays:
         return [], stays
+    odd = next((rel for rel in found if trees and not os.path.lexists(_here(path, rel))), None)
+    if odd:   # a name that is not UTF-8: it would not move, and the copy would stay without its trees
+        return [], (False, NOT_MOVED.format(path=path, error=odd))
     moves = nestedtrees.stays(path, found, trees)
     if not moves or root:
         stays = nestedtrees.remove(info, trees, owner)
