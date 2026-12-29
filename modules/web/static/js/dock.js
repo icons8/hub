@@ -10,6 +10,7 @@ import { numberDlg, STOPPABLE } from "./dialogs.js";
 import { effortLabel, modelControl, modelLabel } from "./modelpicker.js";
 import { fileLink, plainText } from "./markdown.js";
 import { limitsLine } from "./limits.js";
+import { unanswered } from "./calmlist.js";
 import { madeOnce } from "./lent.js";
 import { refreshStrip } from "./strip.js";
 import { isFolded, shownAsk } from "./askfold.js";
@@ -264,6 +265,7 @@ export function refreshTodosAndStatus(dockEl, s) {
     return el("div", cls, `${mark} ${t.status === "in_progress" && t.activeForm ? t.activeForm : t.content}`);
   }));
   const status = dockEl.querySelector(".status");
+  if (unanswered()) return void placeBuilt(status, []);
   const info = s.info || {}, u = s.usage;
   const live = !["closed", "failed"].includes(s.state);
   // left: the model and effort (buttons for a live session, text for a closed one), the folder (the name; the path on

@@ -339,8 +339,8 @@ class Setup:
             return {"id": "login", "state": "ok", "via": "working", "job": j}
         st = self.auth()
         if st and st.get("loggedIn"):
-            return {"id": "login", "state": "ok", "via": "own",
-                    "account": {k: st[k] for k in ("email", "authMethod", "orgName") if k in st}, "job": j}
+            return {"id": "login", "state": self._own_login(j, working), "via": "own",
+                    "account": {k: st[k] for k in ("email", "authMethod", "orgName", "subscriptionType") if k in st}, "job": j}
         if running:
             return {"id": "login", "state": "running", "job": j}
         if working:
@@ -348,6 +348,12 @@ class Setup:
         if st is None:   # an older Claude Code or a crash: unknown — not red, sessions show their own sign-in trouble
             return {"id": "login", "state": "unknown", "job": j}
         return {"id": "login", "state": "failed" if (j or {}).get("state") == "failed" else "todo", "job": j}
+
+    @staticmethod
+    def _own_login(j, working):
+        """Signed in; working None - the service refuses that account (core/trouble.py): another sign-in is what is needed."""
+        state = "ok" if working is not None else (j or {}).get("state")
+        return state if state in ("ok", "running", "failed") else "todo"
 
     def item_ffmpeg(self, cfg=None):
         """ffmpeg a voice that is on needs and does not have (not on the checklist: modules/setup/auto.py starts its step
