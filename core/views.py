@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, cardentry, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
-from core import asiderows, calmlist, errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest
+from core import asiderows, calmlist, errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest, trouble
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -621,7 +621,7 @@ class Reader:
                              "reply_head": s.get("reply_head"), "reply_ts": s.get("reply_ts"),
                              # the turn was cut by an account limit and the core has not continued it yet: {ts, resets} (resets
                              # - when the window resets, null if the core does not know it), otherwise null
-                             "limit_cut": limitresume.view(s.get("limit_cut")),
+                             "limit_cut": limitresume.view(s.get("limit_cut")), **trouble.view(st, s),
                              # a new process that has not read its input yet because its MCP servers are coming up (up to
                              # MCP_TIMEOUT): {servers, since, until}, otherwise null - the state itself is a plain "idle"
                              "mcp_wait": parking.mcp_wait(s, clock),

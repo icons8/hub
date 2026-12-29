@@ -20,7 +20,7 @@ from core.guards import checker
 from core.machines import (CLOSING, COMMAND_CONFIRM_SECONDS, CONFIRM_SECONDS, DELEGATION, ENDED, FACTS, GAVE_UP,
                            HUB_MAX_DELAY, LIVE, MAX_ATTEMPTS, MAX_RESTARTS, MESSAGE, OWNER, SESSION, SLEEP, decide,
                            refusal, step)
-from core import cutturn, taskcarry
+from core import cutturn, startwaits, taskcarry, trouble
 from core.tools import Rejected
 
 ABS_PATH = re.compile(r"^(?:[/\\]|[A-Za-z]:[/\\])")
@@ -1260,6 +1260,14 @@ def _delegations(st, ev, kind, data, actions, ctx):
 
 
 @APPLY.on("turn.result")
+def _account_refused(st, ev, kind, data, actions, ctx):
+    """Before _turn_result takes the task off the session."""
+    if kind == "turn.result":
+        trouble.on_result(st, st["sessions"].get(ev.get("entity")), data)
+    return NEXT
+
+
+@APPLY.on("turn.result")
 def _turn_result(st, ev, kind, data, actions, ctx):
     """A turn's result: the reply to the owner and the raiser, the task, the session's marks."""
     if kind == "turn.result":
@@ -1803,10 +1811,9 @@ def _tools_browser_secrets(st, ev, kind, data, actions, ctx):
     return NEXT
 
 
-@APPLY.on("session.background", "session.background_output", "owner.notify", "owner.notify_resolved",
-          "core.claude_missing", "core.login_missing")
+@APPLY.on("session.background", "session.background_output", "owner.notify", "owner.notify_resolved")
 def _background_and_notices(st, ev, kind, data, actions, ctx):
-    """A session's background work; the owner's notices; Claude Code or its sign-in missing."""
+    """A session's background work; the owner's notices."""
     if kind == "session.background":
         # the host saw a background command or agent start: the session is free but waits for them (as in CC, 30.09)
         sess = st["sessions"].get(ev.get("entity"))
@@ -1883,23 +1890,14 @@ def _background_and_notices(st, ev, kind, data, actions, ctx):
     if kind == "owner.notify_resolved":   # the notice's cause is gone: a module, a schedule, the hub or the owner clears it
         owner.resolved(st, ev, data)
         return
-    if kind == "core.claude_missing":   # hubd: no Claude Code program — spawns wait for it (daemon.wait_claude); null — it is there
-        path = data.get("path")
-        if path is None:
-            st.pop("claude_missing", None)
-        elif isinstance(path, str) and path:
-            st["claude_missing"] = {"path": path[:500], "since": (st.get("claude_missing") or {}).get("since", ev["ts"])}
-        else:
-            raise Rejected(T("core.reducer.claude_missing_path", "path is a string or null"))
-        return
-    if kind == "core.login_missing":   # hubd: Claude Code has no sign-in — spawns wait for it (daemon.wait_login); false — it has
-        if not isinstance(data.get("missing"), bool):
-            raise Rejected(T("core.reducer.login_missing_flag", "missing is true or false"))
-        if data["missing"]:
-            st["login_missing"] = {"since": (st.get("login_missing") or {}).get("since", ev["ts"])}
-        else:
-            st.pop("login_missing", None)
-        return
+    return NEXT
+
+
+@APPLY.on("core.claude_missing", "core.login_missing", trouble.SIGNED_IN)
+def _start_waits(st, ev, kind, data, actions, ctx):
+    """Claude Code or its sign-in missing; a sign-in that went through."""
+    if kind in ("core.claude_missing", "core.login_missing", trouble.SIGNED_IN):
+        return startwaits.fold(st, ev, kind, data)
     return NEXT
 
 
@@ -3407,6 +3405,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
         parking.mcp_up(sess, reading=True)
         sess.pop("limit_cut", None)  # a new turn began: do not continue one cut by the limit
         sess.pop("net_cut", None)    # nor one cut by the network
+        trouble.on_turn(sess)
         # the chain and task of a `hub task run` request apply only to a task set together with the launch; if there
         # was none (a refusal, an executor for a busy specialist), they do not stick to someone else's task later
         sess.pop("task_root", None)
@@ -7365,15 +7364,20 @@ def _engines_set(st, ev, data):
         gone = sess.get("engine") in had and sess.get("engine") not in allowed
         if _system(st, sess) and (gone or data["main"] != was and sess.get("engine") == was and (
                 sess.get("liaison") or not engines.model_engine(sess.get("model"), tuple(allowed)))):
-            moved_from = _engine(st, sess)
-            sess["engine"] = data["main"]
-            if not sess.get("liaison") and sess.get("model"):   # the old engine's model: the new one runs its own
-                sess.pop("model")
-            _engine_switched(st, ev, sess, moved_from)
-            _respawn(sess)
+            _system_moves(st, ev, sess, data["main"])
         elif gone:
             _respawn(sess)   # its turn ends, the relaunch is held: asleep (_engine_off)
         _engine_back(st, sess, ev["ts"])
+    trouble.signed_in(st, ev, engines=True)
+
+
+def _system_moves(st, ev, sess, main):
+    moved_from = _engine(st, sess)
+    sess["engine"] = main
+    if not sess.get("liaison") and sess.get("model"):   # the old engine's model: the new one runs its own
+        sess.pop("model")
+    _engine_switched(st, ev, sess, moved_from)
+    _respawn(sess)
 
 
 def _engine_back(st, sess, ts):
