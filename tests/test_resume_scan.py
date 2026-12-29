@@ -242,6 +242,10 @@ class NotTheirs(Disk):
         self.both("maps")
         self.env.update(CLAUDE_CONFIG_DIR=os.path.join(self.home, ".claude-hub"), HUB_OWNER_CLAUDE_CONFIG_DIR="")
         self.assertEqual(self.folders("claude"), ["maps"])
+        work = os.path.join(self.home, ".claude-work")   # or the setting names the person's own folder
+        os.rename(os.path.join(self.home, ".claude"), work)
+        self.env["CLAUDE_CONFIG_DIR"] = work
+        self.assertEqual(self.folders("claude"), ["maps"])
 
     def test_the_hubs_own_folder_of_a_program_is_not_the_persons(self):
         self.both("maps")

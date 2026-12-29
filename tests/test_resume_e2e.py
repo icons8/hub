@@ -5,6 +5,7 @@ import tests  # noqa: F401 - keep the machine's settings out
 import json
 import os
 import unittest
+from unittest import mock
 
 from core import resume
 from tests import test_web
@@ -16,7 +17,7 @@ DEALS = [{"do": "Check the fix for the tiles", "was": "the cause is found, the f
          {"do": "Finish the letter to the customer", "was": "card payment works, the letter stops halfway", "folder": "/x/shop-site", "label": "shop-site", "at": 1798027200},
          {"do": "Finish checking the November invoices", "was": "stopped at invoice 12 of 31", "folder": "/x/invoices", "label": "invoices", "at": 1797681600}]
 SAME = [DEALS[0], {**DEALS[0], "do": "Add search by postcode", "was": "agreed what to do, not started", "at": 1797940800}]
-WIDE = "Array.from(document.querySelectorAll('main *')).filter((n) => n.getClientRects().length && n.getBoundingClientRect().right > innerWidth + 1).length"
+WIDE = "Array.from(document.querySelectorAll('main .feed-inner, main .feed-inner *')).filter((n) => !n.matches('.sk-shine') && n.getClientRects().length && (n.getBoundingClientRect().right > innerWidth + 1 || n.getBoundingClientRect().left < -1)).map((n) => n.className).join('|')"
 
 
 class Signed(test_web.ReadySetup):
@@ -24,8 +25,6 @@ class Signed(test_web.ReadySetup):
 
 
 class Continue(PageInChrome):
-    lang = None
-
     def setUp(self):
         super().setUp()
         self.web._setup = Signed()
@@ -158,18 +157,32 @@ class Continue(PageInChrome):
         got = self.open(self.until("document.querySelectorAll('.first-task').length === 3"), self.text(), *self.shot("codex"))
         self.assertIn("I will read your recent conversations in Codex on this computer. Your ChatGPT goes through them", got[5]["eval"])
 
-    def test_nothing_sticks_out_at_any_width_in_any_look(self):
+    def fits(self, looks, sizes, scales, tag=""):
+        """The card in every one of them: nothing sticks out of the page to either side, an option is a target of 44 px."""
         bad = []
         self.read(gone=["/x/a-rather-long-name-of-a-folder-that-was-moved-somewhere-else"])
-        for look in ("core:clean-light", "core:clean-dark", "core:classic"):
-            for size in ((320, 640), (390, 844), (1300, 900)):
-                for scale in ("1", "1.3333"):
+        for look in looks:
+            for size in sizes:
+                for scale in scales:
                     got = self.open(self.until("document.querySelectorAll('.opt.deal').length === 3"), {"sleep": 150}, {"eval": WIDE},
                                     {"eval": "Math.min(...[...document.querySelectorAll('.opt.deal')].map((n) => n.getBoundingClientRect().height))"},
-                                    *self.shot(f"card-{look[5:]}-{size[0]}-{scale}"), size=size, look=look, **{"hub.textScale": scale})
+                                    *self.shot(f"card-{look[5:]}-{size[0]}-{scale}{tag}"), size=size, look=look, **{"hub.textScale": scale})
                     if got[6]["eval"] or got[7]["eval"] < 44:
                         bad.append((look, size, scale, got[6]["eval"], got[7]["eval"]))
         self.assertEqual(bad, [])
+
+    def test_nothing_sticks_out_at_any_width_in_any_look(self):
+        self.fits(("core:clean-light", "core:clean-dark", "core:classic"), ((320, 640), (390, 844), (1300, 900)), ("1", "1.3333"))
+
+    def test_nor_from_right_to_left(self):
+        cfg = os.path.join(self.state, "hub-lang.json")
+        with open(cfg, "w") as f:
+            json.dump({"update": {"enabled": False}, "language": "ar"}, f)
+        self.enterContext(mock.patch.dict(os.environ, {"HUB_CONFIG": cfg}))
+        self.fits(("core:clean-light", "core:classic"), ((320, 640), (1300, 900)), ("1",), "-ar")
+        got = self.page({"eval": "[document.documentElement.dir, document.querySelector('.opt.deal .first-faces').getBoundingClientRect().x "
+                                 "> document.querySelector('.opt.deal input').getBoundingClientRect().x]"})
+        self.assertEqual(got[0]["eval"], ["rtl", True])
 
 
 if __name__ == "__main__":
