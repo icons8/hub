@@ -52,7 +52,7 @@ CONTRACT = 5   # what the page and this server say to each other
 TEXT_MAX = 2000
 PCM_MAX = 200_000     # base64 characters of a piece of the sound: four seconds of it
 AHEAD = 8             # pieces that came before the one awaited: it is taken for lost
-LEAD_MOST = 10        # s of the speech heard before the person's first words
+LEAD_MOST = 6         # s of the speech heard before the person's first words: no more than is heard again at all (stream.CONTEXT)
 WAIT = 25             # s one question for events may stay open
 MAKE_OUT = 30         # s a phrase may take to be made out
 
@@ -290,16 +290,15 @@ def _sound(run, body):
         return 400, {"error": "pcm"}
     _talks[run].touch()
     with flow.order:
-        flow.late[n] = piece
+        if n >= flow.awaited:   # (one that comes after its place was stepped over is dropped)
+            flow.late[n] = piece
         # the piece awaited is lost: the sound goes on without it. So it does at once when this piece is the last for a while
-        # (the sound has stopped): no later one will come to step over the gap
-        if (len(flow.late) > AHEAD or body.get("last") is True) and flow.awaited not in flow.late:
-            flow.awaited = min(flow.late)
-        while flow.awaited in flow.late:
+        # (the sound has stopped): no later one will come to step over the gap, nor over any gap before it
+        last = body.get("last") is True
+        while flow.late and (flow.awaited in flow.late or last or len(flow.late) > AHEAD):
+            flow.awaited = flow.awaited if flow.awaited in flow.late else min(flow.late)
             flow.feed(*flow.late.pop(flow.awaited))
             flow.awaited += 1
-        for old in [k for k in flow.late if k < flow.awaited]:
-            del flow.late[old]
     return 200, {"ok": True}
 
 

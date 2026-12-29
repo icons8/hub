@@ -151,16 +151,19 @@ class Bundled(unittest.TestCase):
             self.assertEqual((sound(run, 6, True, pcm="no base64!")[0], sound(run, "six", True)[0], sound(run, -1, True)[0]), (400, 400, 400))
             # the dictation is turned off in the middle of the talk: the voice stayed on and said "not made out" to everything.
             # Nothing hears any more, and the talk is over with that reason
-            # piece 6 never came, and 7 says the sound has stopped: no later piece will step over the gap, so this one does
-            self.assertEqual((sound(run, 7, False, last=True)[0], diveweb._streams[run].awaited), (200, 8))
+            # pieces 6 and 8 never came, and 9 says the sound has stopped: no later piece will step over the gaps, so this one
+            # does, over both
+            self.assertEqual((sound(run, 7, False)[0], diveweb._streams[run].awaited), (200, 6))
+            self.assertEqual((sound(run, 9, False, last=True)[0], diveweb._streams[run].awaited, diveweb._streams[run].late), (200, 10, {}))
+            self.assertEqual((sound(run, 8, False)[0], diveweb._streams[run].late), (200, {}))   # late for its place: dropped
             air, calls = diveweb._airs[run], made.call_count
             dictation.return_value = False
-            self.assertEqual([sound(run, 8, True)[0], sound(run, 9, False)[0]], [200, 200])
+            self.assertEqual([sound(run, 10, True)[0], sound(run, 11, False)[0]], [200, 200])
             for _ in range(150):
                 if air.over:
                     break
                 time.sleep(0.02)
-            self.assertEqual((air.over, run in diveweb._talks, made.call_count, sound(run, 10, True)[1].get("why")), ("no_voice", False, calls, "over"))
+            self.assertEqual((air.over, run in diveweb._talks, made.call_count, sound(run, 12, True)[1].get("why")), ("no_voice", False, calls, "over"))
 
     @cut.needs("listen")
     def test_the_page_tells_of_the_talk_only_where_the_owner_keeps_its_trace(self):
