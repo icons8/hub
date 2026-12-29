@@ -6787,7 +6787,7 @@
  "web.first.copied": "Der Code ist kopiert. Fügen Sie ihn auf der geöffneten Seite ein.",
  "web.first.copy_open": "Code kopieren und Anmeldung öffnen",
  "web.first.drop": "Entfernen",
- "web.first.gpt_loading": "Lade herunter, was ChatGPT braucht: {done} von {total} MB. Danach zeige ich einen Code für die Anmeldung.",
+ "web.first.gpt_loading": "Lade herunter, was ChatGPT braucht: {done} von {total} MB. Danach folgt die Anmeldung.",
  "web.first.gpt_soon": "Lade herunter, was ChatGPT braucht. Danach folgt die Anmeldung.",
  "web.first.head": "Womit soll ich anfangen?",
  "web.first.loading": "Claude wird heruntergeladen: {done} von {total} MB",

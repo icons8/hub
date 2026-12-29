@@ -7075,7 +7075,7 @@
  "web.first.copied": "تم نسخ الرمز. الصقه في الصفحة التي فُتحت.",
  "web.first.copy_open": "نسخ الرمز وفتح تسجيل الدخول",
  "web.first.drop": "إزالة",
- "web.first.gpt_loading": "جارٍ تنزيل ما يحتاجه ChatGPT: {done} من {total} م.ب. بعدها سأعرض رمزًا لتسجيل الدخول.",
+ "web.first.gpt_loading": "جارٍ تنزيل ما يحتاجه ChatGPT: {done} من {total} ميغابايت. يليه تسجيل الدخول.",
  "web.first.gpt_soon": "جارٍ تنزيل ما يحتاجه ChatGPT. ثم يأتي تسجيل الدخول.",
  "web.first.head": "بماذا أبدأ؟",
  "web.first.loading": "جارٍ تنزيل Claude: {done} من {total} م.ب",

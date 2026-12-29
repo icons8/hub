@@ -4,12 +4,17 @@ said with «Sign in» - in Classic and in Clean."""
 import tests  # noqa: F401 — do not see the machine's settings
 import json
 import os
+import sys
+import tempfile
+import threading
 import unittest
 from unittest import mock
 
+import platforms
 from core import codexshared, i18n
 from tests import test_web, winsafe
 from tests.fakes import codex_signin
+from tests.test_first_screen_e2e import First
 from tests.test_web_e2e import TwoEngines
 
 
@@ -126,9 +131,64 @@ class SharedSignIn(TwoEngines):
                 self.shots(f"lost-{name}")
 
 
+class FirstScreen(First):
+    """The first screen of a new hub: "Sign in to ChatGPT" is the only press, the hub signs in by itself (the page, the
+    hub's own start and the sign-in are real; codex is the fake, its download and the restart are not made)."""
+
+    def setUp(self):
+        super().setUp()
+        self.home = os.path.realpath(tempfile.mkdtemp(prefix="hubcxperson-"))   # not in the hub's folder: that is never a person's
+        self.addCleanup(platforms.current.rmtree, self.home)
+        self.file = os.path.join(self.home, ".codex", "auth.json")
+        os.makedirs(os.path.dirname(self.file))
+        with open(self.file, "w") as f:
+            json.dump(codex_signin.sign_in("someone@example.test"), f)
+        program, conf = os.path.join(self.state, "codex"), os.path.join(self.state, "hub.json")
+        fake = os.path.abspath(codex_signin.__file__)
+        with open(program, "w") as f:
+            f.write(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n')
+        os.chmod(program, 0o755)
+        with open(conf, "w") as f:
+            json.dump({"language": "ru"}, f)
+        env = mock.patch.dict(os.environ, {"HOME": self.home, "HUB_CODEX_BIN": program, "HUB_CONFIG": conf})
+        env.start()
+        self.addCleanup(env.stop)
+
+    @unittest.skipIf(os.name == "nt", "the fake wrapper is sh")
+    def test_one_press_and_no_code(self):
+        from modules.setup.setup import Setup
+        shots = os.environ.get("HUB_TEST_SHOTS")
+
+        def shot(name):
+            return [{"sleep": 700}, {"shot": os.path.join(shots, f"first-{name}.png")}] if shots else []
+        self.setup.item_codex = lambda: {"id": "codex", "state": "ok", "version": "0.177.3", "found": True, "own": True}
+        self.setup.lock, self.setup.cache = threading.Lock(), {}
+        chatgpt = json.dumps(ru("web.first.sign_chatgpt"))
+        press = f"[...document.querySelectorAll('.first-sign button')].find((b) => b.textContent === {chatgpt})"
+        for look in ("core:classic", "core:clean"):
+            for size in ((390, 844), (1300, 900)):
+                got = self.open(self.until(f"!!{press}"), *shot(f"choose-{look[5:]}-{size[0]}"), size=size, look=look)
+                self.assertTrue(got[4]["until"])
+        self.assertFalse(os.path.lexists(os.path.join(self.state, "codex-home", "auth.json")))   # nothing before the press
+        got = self.page({"eval": f"({press}.click(), 1)"}, {"sleep": 500})
+        self.core("hub.restart_requested")
+        self.assertTrue(codexshared.note(self.state).get("asked"))
+        self.setup.at = "codex"
+        self.page(self.until("document.querySelector('.first-sign')?.dataset.kind === 'gpt'"), *shot("downloading"))
+        Setup(self.state, lambda: {}).codex_sign_in()   # what the hub's start does once the program is there
+        (fact,) = [e for e in self.spooled_until(lambda ev: any(e["type"] == "codex.login" for e in ev), 15) if e["type"] == "codex.login"]
+        self.assertEqual(fact["data"]["email"], "someone@example.test")
+        self.assertTrue(os.path.islink(os.path.join(self.state, "codex-home", "auth.json")))
+        self.signed()
+        got = self.page(self.until("!document.querySelector('.first-sign .btn')"), {"eval": "document.body.innerText.includes('ABCD-1234')"},
+                        *shot("signed"))
+        self.assertTrue(got[0]["until"])
+        self.assertFalse(got[1]["eval"])
+
+
 def load_tests(loader, standard, pattern):
-    """Only our own: TwoEngines' run in test_web_e2e."""
-    return unittest.TestSuite(SharedSignIn(n) for n in SharedSignIn.__dict__ if n.startswith("test_"))
+    """Only our own: TwoEngines' run in test_web_e2e, First's in test_first_screen_e2e."""
+    return unittest.TestSuite(c(n) for c in (SharedSignIn, FirstScreen) for n in c.__dict__ if n.startswith("test_"))
 
 
 if __name__ == "__main__":

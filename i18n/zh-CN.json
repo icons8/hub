@@ -6715,7 +6715,7 @@
  "web.first.copied": "代码已复制。请粘贴到刚打开的页面中。",
  "web.first.copy_open": "复制代码并打开登录",
  "web.first.drop": "移除",
- "web.first.gpt_loading": "正在下载 ChatGPT 所需组件：{done} / {total} MB。完成后我会显示登录代码。",
+ "web.first.gpt_loading": "正在下载 ChatGPT 所需组件：{done} / {total} MB。完成后将进行登录。",
  "web.first.gpt_soon": "正在下载 ChatGPT 所需的程序，随后进行登录。",
  "web.first.head": "先做什么？",
  "web.first.loading": "正在下载 Claude：{done} / {total} MB",

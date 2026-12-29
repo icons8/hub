@@ -6831,7 +6831,7 @@
  "web.first.copied": "Código copiado. Péguelo en la página que se ha abierto.",
  "web.first.copy_open": "Copiar el código y abrir el inicio de sesión",
  "web.first.drop": "Quitar",
- "web.first.gpt_loading": "Descargando lo que necesita ChatGPT: {done} de {total} MB. Luego mostraré un código para iniciar sesión.",
+ "web.first.gpt_loading": "Descargando lo necesario para ChatGPT: {done} de {total} MB. Después viene el inicio de sesión.",
  "web.first.gpt_soon": "Descargando lo necesario para ChatGPT. Después viene el inicio de sesión.",
  "web.first.head": "¿Qué hago primero?",
  "web.first.loading": "Descargando Claude: {done} de {total} MB",

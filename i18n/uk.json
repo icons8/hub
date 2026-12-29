@@ -6931,7 +6931,7 @@
  "web.first.copied": "Код скопійовано. Вставте його на сторінці, що відкрилася.",
  "web.first.copy_open": "Скопіювати код і відкрити вхід",
  "web.first.drop": "Прибрати",
- "web.first.gpt_loading": "Завантажую потрібне для ChatGPT: {done} з {total} МБ. Потім покажу код для входу.",
+ "web.first.gpt_loading": "Завантажую потрібне для ChatGPT: {done} з {total} МБ. Далі буде вхід.",
  "web.first.gpt_soon": "Завантажую потрібне для ChatGPT. Далі буде вхід.",
  "web.first.head": "Що зробити спочатку?",
  "web.first.loading": "Claude завантажується: {done} з {total} МБ",

@@ -6813,7 +6813,7 @@
  "web.first.copied": "Le code est copié. Collez-le sur la page qui s'est ouverte.",
  "web.first.copy_open": "Copier le code et ouvrir la connexion",
  "web.first.drop": "Retirer",
- "web.first.gpt_loading": "Téléchargement de ce dont ChatGPT a besoin : {done} sur {total} Mo. Ensuite, j'affiche un code de connexion.",
+ "web.first.gpt_loading": "Téléchargement des fichiers nécessaires à ChatGPT : {done} sur {total} Mo. Ensuite, la connexion.",
  "web.first.gpt_soon": "Téléchargement de ce dont ChatGPT a besoin. La connexion vient ensuite.",
  "web.first.head": "Par quoi commencer ?",
  "web.first.loading": "Téléchargement de Claude : {done} sur {total} Mo",

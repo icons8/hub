@@ -6787,7 +6787,7 @@
  "web.first.copied": "कोड कॉपी हो गया। इसे खुले हुए पेज पर पेस्ट करें।",
  "web.first.copy_open": "कोड कॉपी करें और साइन-इन खोलें",
  "web.first.drop": "हटाएँ",
- "web.first.gpt_loading": "ChatGPT के लिए ज़रूरी फ़ाइलें डाउनलोड हो रही हैं: {total} में से {done} MB। फिर मैं साइन-इन का कोड दिखाऊँगा।",
+ "web.first.gpt_loading": "ChatGPT के लिए ज़रूरी फ़ाइलें डाउनलोड हो रही हैं: {total} में से {done} MB। इसके बाद साइन-इन होगा।",
  "web.first.gpt_soon": "ChatGPT के लिए ज़रूरी चीज़ें डाउनलोड हो रही हैं। इसके बाद साइन-इन होगा।",
  "web.first.head": "पहले क्या करूँ?",
  "web.first.loading": "Claude डाउनलोड हो रहा है: {total} में से {done} MB",

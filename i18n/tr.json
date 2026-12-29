@@ -6787,7 +6787,7 @@
  "web.first.copied": "Kod kopyalandı. Açılan sayfaya yapıştırın.",
  "web.first.copy_open": "Kodu kopyala ve girişi aç",
  "web.first.drop": "Kaldır",
- "web.first.gpt_loading": "ChatGPT için gerekenler indiriliyor: {done} / {total} MB. Ardından giriş için bir kod göstereceğim.",
+ "web.first.gpt_loading": "ChatGPT için gerekenler indiriliyor: {done} / {total} MB. Ardından giriş yapılacak.",
  "web.first.gpt_soon": "ChatGPT için gerekenler indiriliyor. Ardından giriş gelecek.",
  "web.first.head": "Önce ne yapayım?",
  "web.first.loading": "Claude indiriliyor: {done} / {total} MB",

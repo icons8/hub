@@ -5663,7 +5663,7 @@
  "web.first.copied": "The code is copied. Paste it on the page that opened.",
  "web.first.copy_open": "Copy the code and open the sign-in",
  "web.first.drop": "Remove",
- "web.first.gpt_loading": "Downloading what ChatGPT needs: {done} of {total} MB. Then I show a code for the sign-in.",
+ "web.first.gpt_loading": "Downloading what ChatGPT needs: {done} of {total} MB. The sign-in comes next.",
  "web.first.gpt_soon": "Downloading what ChatGPT needs. The sign-in comes next.",
  "web.first.head": "What should I do first?",
  "web.first.loading": "Claude is downloading: {done} of {total} MB",

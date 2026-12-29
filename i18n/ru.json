@@ -5757,7 +5757,7 @@
  "web.first.copied": "Код скопирован. Вставьте его на открывшейся странице.",
  "web.first.copy_open": "Скопировать код и открыть вход",
  "web.first.drop": "Убрать",
- "web.first.gpt_loading": "Скачиваю программу для ChatGPT: {done} из {total} МБ. Потом покажу код для входа.",
+ "web.first.gpt_loading": "Скачиваю программу для ChatGPT: {done} из {total} МБ. Дальше будет вход.",
  "web.first.gpt_soon": "Скачиваю программу для ChatGPT. Дальше будет вход.",
  "web.first.head": "Что сделать первым?",
  "web.first.loading": "Claude скачивается: {done} из {total} МБ",

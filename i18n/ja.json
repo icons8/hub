@@ -6715,7 +6715,7 @@
  "web.first.copied": "コードをコピーしました。開いたページに貼り付けてください。",
  "web.first.copy_open": "コードをコピーしてサインインを開く",
  "web.first.drop": "削除",
- "web.first.gpt_loading": "ChatGPT に必要なものをダウンロード中: {done} / {total} MB。その後、サインイン用のコードを表示します。",
+ "web.first.gpt_loading": "ChatGPT に必要なものをダウンロード中: {done} / {total} MB。次にサインインします。",
  "web.first.gpt_soon": "ChatGPT に必要なものをダウンロードしています。次にサインインします。",
  "web.first.head": "まず何をしましょうか？",
  "web.first.loading": "Claude をダウンロード中: {done} / {total} MB",

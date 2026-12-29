@@ -6804,7 +6804,7 @@
  "web.first.copied": "O código foi copiado. Cole-o na página que se abriu.",
  "web.first.copy_open": "Copiar o código e abrir o login",
  "web.first.drop": "Remover",
- "web.first.gpt_loading": "Baixando o necessário para o ChatGPT: {done} de {total} MB. Depois mostro um código para o login.",
+ "web.first.gpt_loading": "Baixando o necessário para o ChatGPT: {done} de {total} MB. Em seguida, vem o login.",
  "web.first.gpt_soon": "Baixando o necessário para o ChatGPT. Em seguida vem o login.",
  "web.first.head": "O que faço primeiro?",
  "web.first.loading": "Baixando o Claude: {done} de {total} MB",
