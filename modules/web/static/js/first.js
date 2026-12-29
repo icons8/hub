@@ -13,7 +13,7 @@ import { pickFiles } from "./attachments.js";
 import { boxes } from "./boxes.js";
 import { renderSetup, setupActs, setupBar, setupNow } from "./setup.js";
 import { face, faceOf, updateWho, whoRow } from "./firstface.js";
-import { signBlock, signNeeded } from "./firstsign.js";
+import { signBlock, signNeeded, troubleActs } from "./firstsign.js";
 import { firstPlug } from "./firstplug.js";
 import { landed, lift, guard } from "./firstmove.js";
 
@@ -112,15 +112,21 @@ const rows = new Map();   // key -> the node of a "who" row
 const open = (name) => (S.snap.delegations || []).find((d) => d.session === name && ["working", "waiting-owner"].includes(d.state));
 const asks = (s, hub) => (s.pending || []).length > 0 && (sessionOf(hub)?.shown || []).some((a) => a.session === s.name);
 
+let halted = { sig: "", node: null };   // one node while the words are the same: a press is not lost to a snapshot
+function stopped(s, x) {
+  const sig = JSON.stringify([s.name, x]);
+  if (halted.sig !== sig) halted = { sig, node: troubleActs(x.acts, s.engine === "codex") };
+  return halted.node;
+}
 // it waits for the sign-in: the core says so (signin), or has not looked yet; signed in already - it is on its way up
 const waitsSign = (s) => (s.signin || s.state === "starting") && signNeeded() !== false;
 function helperRow(s, hub, waits) {
   const kind = kindOf(s), trouble = firstPlug.sessionTrouble(s), o = { key: `first-who:${s.name}`, faces: [faceOf(s.name)], name: s.name };
-  if (trouble) return { ...o, state: "wait", note: trouble.text };
+  if (trouble) return { ...o, state: "wait", note: trouble.text, body: trouble.acts?.length ? stopped(s, trouble) : null };
   const came = s.state === "busy" || s.state === "dialog";
   if (waitsSign(s)) return { ...o, state: "wait", waits };
   const recap = came && s.recap && s.recap.ts >= s.since ? s.recap.text : "";
-  return { ...o, state: "work", line: recap || (kind ? words[kind]()[2] : t(came ? "web.main.working" : "web.main.starting")), since: came ? s.since : 0 };
+  return { ...o, state: "work", line: recap || (kind ? words[kind]()[2] : firstPlug.workLine(s) || t(came ? "web.main.working" : "web.main.starting")), since: came ? s.since : 0 };
 }
 // the hub's own words before the sign-in: it waits itself
 const heldWords = (it) => firstOn() && it.kind === "in" && !it.sender && !it.in_feed && msgState(it) === "queued" && signNeeded() === true;
