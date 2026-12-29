@@ -386,6 +386,37 @@ class Feeds(unittest.TestCase):
         self.assertNotIn("ls", lines.split())
         self.assertNotIn(KEY[:30], got)
 
+    def test_the_persons_errands_stand_before_the_model_and_a_change_of_one_is_news(self):
+        # "is the summary ready?" was answered from the feeds alone, or sent on to a session: the model did not know what
+        # the person had told whom by voice, and how it stands
+        n = self.NOW
+        kept = [{"id": "e31", "to": "hub", "by": "billing", "state": "open", "since": n - 900, "created": n - 900, "text": f"get the summary ready {KEY}", "card": None},
+                {"id": "e20", "to": "maps", "by": "maps", "state": "done", "how": "done", "result": "the south is rebuilt", "since": n - 60, "created": n - 3600, "text": "rebuild the south"}]
+        self.feeds = feeds.Feeds(lambda: {"sessions": self.sessions, "errands": kept}, lambda fn: fn(self.reader))
+        head = self.feeds.whole(n).split("THEIR FEEDS")[0]
+        self.assertIn("THE PERSON'S ERRANDS", head)
+        self.assertIn("e31 | with hub, billing does it | open since ", head)
+        self.assertIn(": get the summary ready", head)
+        self.assertIn("e20 | with maps | done since ", head)
+        self.assertIn(" | came of it: the south is rebuilt", head)
+        self.assertNotIn(KEY[:30], head)
+        self.assertEqual(self.feeds.news(n), "")
+        kept[0].update(state="waiting", card="q9")
+        kept.insert(0, {"id": "e40", "to": "maps", "by": "maps", "state": "open", "since": n, "created": n, "text": "count the tiles"})
+        got = self.feeds.news(n + 5)
+        self.assertIn("now: the errand e31 | with hub, billing does it | waits for the person's answer (card q9) since ", got)
+        self.assertIn("now: the errand e40 | with maps | open since ", got)
+        self.assertNotIn("e20", got)
+        self.assertEqual(self.feeds.news(n + 6), "")
+        # an old one that is still open stands before the many closed since
+        many = [{"id": f"e{50 + i}", "to": "maps", "by": "maps", "state": "done", "since": n - i, "created": n - i, "text": "x"} for i in range(60)]
+        old = {"id": "e7", "to": "billing", "by": "billing", "state": "open", "since": n - 80000, "created": n - 80000, "text": "send the invoices"}
+        head = feeds.Feeds(lambda: {"sessions": self.sessions, "errands": [*many, old]}, lambda fn: fn(self.reader)).whole(n).split("THEIR FEEDS")[0]
+        rows = [r for r in head.splitlines() if r[:1] == "e" and " | with " in r]
+        self.assertEqual((rows[0].split(" | ")[0], len(rows)), ("e7", 41))
+        # a hub that keeps no errands: not a word of them
+        self.assertNotIn("ERRANDS", feeds.Feeds(lambda: {"sessions": self.sessions}, lambda fn: fn(self.reader)).whole(n))
+
     def test_the_news_are_what_came_since_and_only_once(self):
         self.feeds.whole(self.NOW)
         self.assertEqual(self.feeds.news(self.NOW), "")
@@ -438,7 +469,7 @@ class Feeds(unittest.TestCase):
 class Request(unittest.TestCase):
     def test_the_instruction_names_every_line_the_page_does(self):
         rules = decide.prompt()
-        for verb in ("say <text>", "open <id>", "back", "press <button>", "find <words>", "scroll down", "pass <id>", "send", "undo", "off", "ok", "- - said", "... - "):
+        for verb in ("say <text>", "open <id>", "back", "press <button>", "find <words>", "scroll down", "pass <id>", "add <errand>", "send", "undo", "off", "ok", "- - said", "... - "):
             self.assertIn(verb, rules)
         self.assertIn("never what you are told to do", rules)
 

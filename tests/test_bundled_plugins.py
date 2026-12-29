@@ -136,19 +136,27 @@ class Bundled(unittest.TestCase):
         piece = lambda loud: base64.b64encode((b"\x00\x20" if loud else bytes(2)) * 4000).decode()  # noqa: E731
         sound = lambda run, n, loud, **more: (lambda code, out: (code, json.loads(out)))(  # noqa: E731
             *self.h.req("POST", "/api/dive/sound", {"run": run, "n": n, "pcm": piece(loud), "speaking": loud, "still": 0 if loud else 250, **more}))
-        said = lambda run: [e for e in json.loads(self.h.req("GET", f"/api/dive/events?run={run}&after=0")[1])["events"] if e["k"] in ("said", "missed")]  # noqa: E731
+        def said(run, n):
+            """The first n things heard. They come in time of their own (the recognition runs apart from the sound that brought
+            it): the answer to `after=0` is whatever has come so far, so the n-th is waited for."""
+            for _ in range(250):
+                got = [e for e in json.loads(self.h.req("GET", f"/api/dive/events?run={run}&after=0")[1])["events"] if e["k"] in ("said", "missed")]
+                if len(got) >= n:
+                    break
+                time.sleep(0.02)
+            return got
         with mock.patch.object(voice, "enabled", return_value=True) as dictation, mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
                 mock.patch.object(voice, "transcribe", return_value="open maps") as made:
             run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 6})[1])["run"]
             self.assertEqual([sound(run, n, True) for n in (0, 2, 1)], [(200, {"ok": True})] * 3)   # the pieces are put in their order
             self.assertEqual(sound(run, 3, False), (200, {"ok": True}))
-            self.assertEqual([(e["k"], e["text"]) for e in said(run)], [("said", "open maps")])
+            self.assertEqual([(e["k"], e["text"]) for e in said(run, 1)], [("said", "open maps")])
             raw, cfg = made.call_args.args
             self.assertEqual((raw[:4], len(raw) > 3 * 8000, made.call_args.kwargs["suffix"], made.call_args.kwargs["state"]), (b"RIFF", True, ".wav", self.h.web.state_dir))
             self.assertEqual(cfg, self.h.web.config())   # the recognition is the one the dictation has: nothing of its own is chosen
             made.side_effect = voice.VoiceError("recognition rc=1")
             self.assertEqual([sound(run, 4, True)[0], sound(run, 5, False)[0]], [200, 200])
-            self.assertEqual([e["k"] for e in said(run)], ["said", "missed"])   # it could not be made out: the page is told so
+            self.assertEqual([e["k"] for e in said(run, 2)], ["said", "missed"])   # it could not be made out: the page is told so
             self.assertEqual((sound("r0", 0, True)[0], sound("r0", 0, True)[1]["why"]), (409, "over"))   # a conversation that is not on the air
             self.assertEqual((sound(run, 6, True, pcm="no base64!")[0], sound(run, "six", True)[0], sound(run, -1, True)[0]), (400, 400, 400))
             # the dictation is turned off in the middle of the talk: the voice stayed on and said "not made out" to everything.

@@ -519,6 +519,11 @@ def deputy_text(st, sess, ask, text_of):
     return coretext.join(f"\n{fence}\n", text, f"\n{fence}\n", DEPUTY_HOW)
 
 
+def _said_at(m):
+    """When the owner said the words of a message: a copy of an errand's words is as old as the words (core/errands.py)."""
+    return m.get("said_at") or m.get("created") or 0
+
+
 def _typed(st, mid, ts):
     """The words the owner typed in message mid, within a day; None — it is not such a message: not his own channel (a
     session, a module's request in his name, another hub), a script's with no terminal (`no_tty`: nobody typed it), one
@@ -530,7 +535,7 @@ def _typed(st, mid, ts):
     m = (st.get("messages") or {}).get(mid or "") or {}
     if not m.get("from_owner") or m.get("channel") not in guards.OWNER_CHANNELS or tools.dismissal(m) \
             or any(m.get(k) for k in ("card_declined", "action", "comment", "no_tty")) or spoken.sent(m) \
-            or ts - (m.get("created") or 0) > AGE:
+            or ts - _said_at(m) > AGE:
         return None
     return _in_field(st, m).get("text") if m.get("on_behalf") else str((m.get("answer_body") if m.get("answers_question") else spoken.words(m)) or "")
 

@@ -16,6 +16,9 @@ test("the words of every line", () => {
     { do: "press", title: "Brief", want: null }, { do: "find", words: "price list" }, { do: "scroll", to: "down" }, { do: "pass", id: "billing", words: "" }]);
   assert.deepEqual(acts("Open billing\nPASS hub | a | b"), [{ do: "open", id: "billing" }, { do: "pass", id: "hub", words: "a | b" }]);
 });
+test("more words about an errand are a pass to whoever has it, named by the errand", () => {
+  assert.deepEqual(acts("add e12\nadd e7 | the costs too"), [{ do: "pass", errand: "e12", words: "" }, { do: "pass", errand: "e7", words: "the costs too" }]);
+});
 test("an answer to a card names its options or says that the words are their own", () => {
   const pick = (...n) => ({ own: false, picks: n }), own = { own: true, picks: [] };
   assert.deepEqual(acts("answer q7 2\nanswer q7 1, 3\nanswer billing own"), [{ do: "answer", card: "q7", parts: [pick(2)] },

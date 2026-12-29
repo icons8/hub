@@ -113,7 +113,7 @@ def constants(text):
     English, as the session gets it; one with plural forms ({"one", "other"}) is the dict — with_consts takes the form
     by the turn's `count`."""
     space = {"__builtins__": SAFE,
-             "T": lambda key, text, **fixed: text.format(**fixed) if fixed and isinstance(text, str) else text}
+             "T": lambda key, text, shown=None, **fixed: text.format(**fixed) if fixed and isinstance(text, str) else text}
     for node in ast.parse(text).body:
         if isinstance(node, ast.Assign) and all(isinstance(t, ast.Name) for t in node.targets):
             try:
