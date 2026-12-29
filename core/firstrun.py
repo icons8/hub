@@ -28,7 +28,7 @@ def started(st, data):
     st[RULES] = st["started_seq"]
     if MARK not in st and not (st["sessions"] or st["messages"] or st["delegations"]) and not met(st):
         st[MARK] = {"since": st["started"]}
-    elif on(st) and any(s.get("last_out") for s in st["sessions"].values()):
+    elif on(st) and any(s.get("owner_reply") for s in st["sessions"].values()):
         end(st, st["started"], "earlier core")   # answered while an earlier core ran
 
 
@@ -73,10 +73,10 @@ def on_engine(st, main, allowed):
 def on_result(st, sess, ev):
     """turn.result, after the fold has put it where it goes: an answer to the person ends the first run. Not words said
     on the way, not a failure (a limit, a sign-in refused): neither is an answer."""
+    from core import infeed
     ownturns.over(sess)
-    if not on(st) or not sess or (ev.get("data") or {}).get("is_error"):
-        return
-    if sess.get("owner_reply") == ev["seq"]:
+    said = infeed.landed(st, ev["seq"])
+    if sess and not (ev.get("data") or {}).get("is_error") and (said or sess.get("owner_reply") == ev["seq"]):
         end(st, ev["ts"], "answer")
 
 
@@ -114,6 +114,19 @@ def never_ran(st, sess):
     the hub meanwhile is no crash of it, and no conversation ties it to an engine. The liaison and a critic are the core's."""
     return rules(st) and not sess.get("ever_started") and not sess.get("has_history") and not sess.get("spawned") \
         and not sess.get("liaison") and not sess.get("critic")
+
+
+def launch(st, action, codex_signed):
+    """A held launch on an engine the hub has turned off, of a session that never ran and is on another one now
+    (on_engine): a launch anew on that one once it has a sign-in (codex_signed; Claude Code is asked at the launch itself);
+    till then the old action, for the choice taken back or the restart onto the new engine. None - not such a session."""
+    from core import engines, reducer
+    sess = st["sessions"].get(action["session"]) or {}
+    if not never_ran(st, sess) or sess.get("engine") in (None, action.get("engine")):
+        return None
+    if sess["engine"] == engines.CODEX and not codex_signed():
+        return action
+    return reducer.spawn_action(reducer.copy_state(sess), st=st)
 
 
 def crash(st, sess, data):

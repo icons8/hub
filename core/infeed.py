@@ -21,13 +21,10 @@ def asked(data):
 def task(st, ev, data, name, hub, ctx):
     """Its task: the person's words in the hub's chat and the task on them. -> False: not such a session, or no hub to
     show it in: the task is a plain message to the session."""
-    if not asked(data):
+    if not asked(data) or not hub or hub == name:
         return False
-    if not tools.from_owner(data):
-        raise tools.Rejected("in_feed — only the owner's page raises a session into the hub's feed")
-    sess = st["sessions"].get(name) or {}
-    if not hub or hub == name or not sess:
-        return False
+    sess = st["sessions"][name]
+    _own(st, sess, data)
     sess[FIELD] = hub
     brief, words = str(data["task"]).strip(), data.get("words") is True
     who = {k: data[k] for k in ("channel", "owner") if k in data}
@@ -38,6 +35,17 @@ def task(st, ev, data, name, hub, ctx):
     delegations.created(st, ev, {**who, "session": name, "for": msg["id"], "context": None if words else brief}, ctx)
     st["delegations"][f"d{ev['seq']}"][FIELD] = True
     return True
+
+
+def _own(st, sess, data):
+    """Only the owner's page raises such a session, and one request is one: sent again after a lost answer, it is refused."""
+    if not tools.from_owner(data):
+        raise tools.Rejected("in_feed — only the owner's page raises a session into the hub's feed")
+    cid = data.get("client_id")
+    if cid and any(s.get("first_cid") == cid for s in st["sessions"].values()):
+        raise tools.Rejected("in_feed — this very request has its session already")
+    if cid:
+        sess["first_cid"] = cid
 
 
 def quiet(d, text):
@@ -52,14 +60,35 @@ def timeout(st, ev, ctx):
         d["deadline"] = ev["ts"] + delegations.TIMEOUT_SECONDS
         return
     delegations.timeout(st, ev, ctx)
+    if landed(st, ev["seq"]):   # a reply held for its background command came out now
+        firstrun.end(st, ev["ts"], "answer")
 
 
-def label(st, hub):
-    """For the label of the person's words to the hub: the replies in its feed since its last turn, which it has not read."""
-    since = (st["sessions"].get(hub) or {}).get("turn_seq") or 0
-    got = [d for d in st["delegations"].values() if d.get(FIELD) and (d.get("replied_seq") or 0) > since]
-    return "".join(f"; above in this chat {d['session']} (its own session, hub show {d['session']}) answered them: "
-                   f"\"{delegations.short_text(str(d.get('reply') or ''), TOLD)}\"" for d in got)
+def landed(st, seq):
+    """The replies this event put into the hub's feed: the person has them, and no session has to close such a task, so
+    nobody is asked about an open one (delegations.quiet). -> is there one."""
+    got = [d for d in st["delegations"].values() if d.get(FIELD) and d.get("replied_seq") == seq]
+    for d in got:
+        d["open_fact"] = True
+    return bool(got)
+
+
+def label(st, ev, hub):
+    """For the label of the person's words to the hub: the replies in its feed that no message of theirs has told it yet
+    (one taken back or failed told nothing). On one line and without brackets: the label is read up to "] ", and a reply
+    may carry the words of a file."""
+    out, mid = [], f"m{ev['seq']}"
+    for d in st["delegations"].values():
+        if not d.get(FIELD) or not d.get("replied_seq"):
+            continue
+        told = d.get("hub_told") or {}
+        if told.get("seq") == d["replied_seq"] and (st["messages"].get(told["message"]) or {}).get("state") != "failed":
+            continue
+        d["hub_told"] = {"seq": d["replied_seq"], "message": mid}
+        line = " ".join(str(d.get("reply") or "").split()).replace("[", "(").replace("]", ")").replace('"', "'")
+        out.append(f"; above in this chat {d['session']} (its own session, hub show {d['session']}) answered them: "
+                   f"\"{line[:TOLD]}{'…' if len(line) > TOLD else ''}\"")
+    return "".join(out)
 
 
 def view(sess):

@@ -918,11 +918,9 @@ class Hub:
         if engine not in engines.ENGINES:
             return False
         if engine not in reducer.hub_engines(self.state)[1]:
-            if firstrun.never_ran(self.state, sess := self.state["sessions"].get(action["session"]) or {}) \
-                    and sess.get("engine") != engine:
-                # a new hub whose engine was changed before any sign-in: this launch waits for the restart onto the new
-                # one (a launch anew), or goes on if the choice is taken back meanwhile
-                self.delayed.append((self.clock() + LOGIN_STEP, action))
+            anew = firstrun.launch(self.state, action, lambda: codex_signed_in(self.state_dir, reducer.codex_active_home(self.state)))
+            if anew:   # a new hub whose engine was changed before any sign-in: its launch still waits
+                self.delayed.append((self.clock() + LOGIN_STEP, anew))
                 return True
             self.record("session.engine_off", action.get("session"), {"engine": engine, "channel": "core",
                                                                       "owner": False})

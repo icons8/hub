@@ -5688,7 +5688,7 @@ def _received(st, ev, data, actions=None, queued=None):
             raise Rejected(CARD_NOT_OPEN.format(card=data["card"], name=name, word=word["id"]))
     name, origin, about_fields = taskabout.route(st, data, name, origin)
     if tools.from_owner(data) and name and name == _hub(st):   # what was answered in its feed since its last turn, and
-        origin += infeed.label(st, name) + firstrun.introduction(st, data, first_word)   # an earlier core's order
+        origin += infeed.label(st, ev, name) + firstrun.introduction(st, data, first_word)   # an earlier core's order
     typed = _command(st, data, name, ev)
     if fyi and typed:
         raise Rejected(FYI_PLAIN)

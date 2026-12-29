@@ -12,6 +12,7 @@ import { firstPlug } from "./firstplug.js";
 const MB = (n) => Math.floor(Number(n) / 1e6);
 let note = { code: "", said: "" };   // the code that was copied (or not): said until another code comes
 let pressed = null;                  // {opened}: this page's own press, before the hub's answer carries it
+let fault = "";                      // a press here that was refused, said until the next one
 let sent = "";                       // the engine asked for here: its button waits
 
 const band = () => { const st = setupNow(); return st ? appBand(st, S.snap || {}) : null; };
@@ -28,8 +29,10 @@ function choose(opened = false) {
 async function engine(host) {
   if (host === "claude") choose();
   sent = host;
+  fault = "";
   const r = await post("/api/setup/host", { host });
   if (r.error) sent = "";
+  if (r.error && r.status) fault = r.error;   // no answer at all: the hub restarts onto the engine and may cut it
   setupActs.load();
 }
 
@@ -79,7 +82,7 @@ const MANUAL = "https://code.claude.com/docs/en/setup";
 function ways(acts, kind = "") {
   const codex = kind.startsWith("codex");
   const on = { retry: () => setupActs.run(codex ? "codex" : kind === "login" ? "login" : "claude"),
-    new_code: () => (codex ? post("/api/codex/login", {}).then(() => setupActs.load()) : setupActs.open("login")),
+    new_code: () => (codex ? post("/api/codex/login", {}).then((r) => { fault = r.error || ""; setupActs.load(); }) : setupActs.open("login")),
     claude: () => (codex ? engine("claude") : setupActs.open("login")), other: () => { choose(true); setupActs.open("login"); }, chatgpt: () => engine("codex") };
   return (acts || []).filter((a) => a.id !== "chatgpt" || appOn()).map((a, i) => ({ label: a.label, main: !i, ...(a.id === "manual" ? { href: a.href || MANUAL } : { on: on[a.id] }) }));
 }
@@ -144,18 +147,21 @@ export function signBlock(before) {
 }
 function paint() {
   const m = model(under);
+  if (m) m.wrong = fault || setupActs.error();
   if (!m) { painted = ""; delete node.dataset.kind; node.replaceChildren(); return; }
   if (sent && !m.acts.some((a) => a.wait)) sent = "";
-  const sig = JSON.stringify([m.kind, m.text, m.why, m.saved, m.code, m.said, under, !!m.load, m.acts.map((a) => [a.label, a.href, a.wait, a.main])]);
+  const sig = JSON.stringify([m.kind, m.text, m.why, m.wrong, m.saved, m.code, m.said, under, !!m.load, m.acts.map((a) => [a.label, a.href, a.wait, a.main])]);
   if (sig !== painted) {
     const field = node.querySelector("input"), typed = field?.value, had = node.contains(document.activeElement), inField = document.activeElement === field;
     const acts = el("div", "first-acts"), form = m.form ? codeForm() : null, load = m.load ? loadBar(m.load) : null;
     acts.append(...m.acts.map(button));
     const said = m.said ? el("p", "first-note", m.said) : null;
     said?.setAttribute("role", "status");
+    const wrong = m.wrong && m.wrong !== m.why ? el("p", "first-note", m.wrong) : null;
+    wrong?.setAttribute("role", "alert");
     node.replaceChildren(...[m.kind === "choose" ? null : load, m.text ? el("p", null, m.text) : null, m.why ? el("p", "first-note", m.why) : null,
       m.saved ? el("p", "first-note", m.saved) : null, m.code ? el("code", "su-device-code", m.code) : null, said,
-      m.acts.length ? acts : null, m.kind === "choose" ? load : null, form].filter(Boolean));
+      m.acts.length ? acts : null, m.kind === "choose" ? load : null, form, wrong].filter(Boolean));
     if (form && typed) form.firstChild.value = typed;
     painted = sig;
     if (node.dataset.kind && node.dataset.kind !== m.kind) dispatchEvent(new CustomEvent("hub-first-moved"));   // its buttons are others now

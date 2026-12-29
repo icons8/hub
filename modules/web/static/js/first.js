@@ -5,7 +5,7 @@
 // The rows of helpers (a session with in_feed) stand in the feed of any hub that began so, also after its first run; a hub
 // that did not has none of this: every function here gives nothing then.
 import { el } from "./dom.js";
-import { banner, post } from "./api.js";
+import { banner, newClientId, post } from "./api.js";
 import { S, isRunner, msgOf, msgState, render, sessionOf } from "./state.js";
 import { t } from "./i18n.js";
 import { keyOf } from "./feed.js";
@@ -33,15 +33,23 @@ const words = {   // the row's words, what the helper is told, its line of work
 const kindOf = (s) => Object.keys(ICONS).find((k) => ICONS[k] === s.icon && s.name.replace(/-\d+$/, "") === k);
 
 // ---- the first screen
-let going = "";   // the task pressed and not in the snapshot yet
-async function start(key, node, files) {
+let going = "";   // the task pressed: its row does not take a second press until its helper is in the snapshot
+async function start(key, node) {
   if (going) return;
   going = key;
   lift(node.closest(".first-start"));
-  const r = await post("/api/first/task", { key, text: words[key]()[1], ...(files ? { attachments: files } : {}) });
+  const cid = newClientId(), body = { key, text: words[key]()[1], client_id: cid };
+  let r = await post("/api/first/task", body);
+  if (r.status === 0) r = await post("/api/first/task", body);   // no answer: the same request again is the same task
+  const come = !r.error && await seen(r.data?.session);
   going = "";
-  if (r.error) banner(r.error);
+  if (!come) banner(r.error || r.data?.text || t("web.api.no_answer"));
   render();
+}
+// its session is in the snapshot: the core has taken the task (an answer "queued" says only that it was asked)
+async function seen(name, ms = 20000) {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((ok) => setTimeout(ok, 100))) if (name && sessionOf(name)?.in_feed) return true;
+  return false;
 }
 export function taskRow(faces, title, sub, press) {
   const b = el("button", "first-task"), w = el("span", "first-words"), f = el("span", "first-faces");
@@ -67,12 +75,13 @@ export function firstTasks(names) {
 function pickDocument() {
   const s = S.cur;
   if (!s) return;
-  const input = document.getElementById("file-input");
-  const chosen = () => { if (input.files.length) offer(s.name, words.document()[1]); };
-  input.addEventListener("change", chosen, { once: true, capture: true });
-  addEventListener("focus", () => setTimeout(() => input.removeEventListener("change", chosen, true), 1000), { once: true });   // closed with nothing chosen
   pickFiles(s.name);
+  document.getElementById("file-input").dataset.words = "1";   // of this choice alone: every other one clears it (attachments.js)
 }
+document.getElementById("file-input")?.addEventListener("change", (e) => {
+  if (e.target.dataset.words && e.target.files.length) offer(e.target.dataset.for, words.document()[1]);
+  delete e.target.dataset.words;
+}, true);
 function offer(name, text) {
   const now = (S.drafts[name] || "").trim();
   if (now !== text) S.drafts[name] = now ? `${now}\n${text}` : text;
@@ -84,10 +93,13 @@ export async function takesSend(body) {
   if (!firstOn() || !(body.attachments || []).length || sessionOf(body.session)?.kind !== "hub" || body.quote || body.card
       || !String(body.text || "").includes(words.document()[1])) return null;
   lift(document.querySelector(".first-start"));
-  const r = await post("/api/first/task", { key: "document", text: body.text, attachments: body.attachments });
-  return r.error ? { ok: false, receipt: "refused", client_id: body.client_id, error: r.error }
-    : { ok: true, receipt: "accepted", client_id: body.client_id, data: r.data || {} };
+  const r = await post("/api/first/task", { key: "document", text: body.text, attachments: body.attachments, client_id: body.client_id });
+  if (!r.error && await seen(r.data?.session)) return { ok: true, receipt: "accepted", client_id: body.client_id, data: r.data };
+  // no answer, or none from the core: it may have arrived, the same words sent again are the same task (client_id)
+  return { ok: false, receipt: r.error && r.status >= 400 && r.status < 500 ? "refused" : "unknown", client_id: body.client_id, error: r.error || t("web.api.no_answer") };
 }
+// anything said in the feed: the core's service rows (a process that came back after a restart) are no conversation
+export const saidIn = (items) => (firstOn() ? items.some((it) => it.kind !== "sys" && !it.aside) : items.length > 0);
 let screen = null, screenSig = "";
 export function askFirst(s) {
   if (!firstOn() || s.kind !== "hub") return null;
@@ -140,7 +152,7 @@ let drawn = [];   // the entries of the feed as they were drawn last
 export function withFirst(s, nodes, items) {
   drawn = items;
   if (!newHub() || s.kind !== "hub") return nodes;
-  if (!items.length) return [...nodes, ...firstPlug.resumeRows()];   // the snapshot is a moment ahead of the feed: the screen still stands
+  if (!saidIn(items)) return firstOn() ? firstPlug.resumeRows() : [...nodes, ...firstPlug.resumeRows()];   // the snapshot is a moment ahead of the feed: the screen still stands
   const sessions = S.snap.sessions || [], out = [...nodes], used = new Set();
   const at = (test) => { const keys = new Set(items.filter(test).map(keyOf)); return out.findLastIndex((n) => keys.has(n.dataset?.key)); };
   const list = [];
@@ -179,15 +191,16 @@ export function withFirst(s, nodes, items) {
 const waiting = (it) => (heldWords(it) ? "hub" : it.kind === "in" && it.in_feed && !!sessionOf(it.in_feed) && waitsSign(sessionOf(it.in_feed))
   && !!open(it.in_feed) ? it.in_feed : "");
 async function remove(it, who) {
-  const r = await (who === "hub" ? post("/api/queue/cancel", { session: S.cur.name, id: it.id }) : post("/api/first/drop", { session: who }));
-  if (r.error) { banner(r.error); return; }
-  const name = S.cur.name, now = (S.drafts[name] || "").trim(), files = (it.attachments || []).filter((f) => f.path);
+  const name = S.cur.name;   // another chat may be opened while the core decides
+  const r = await post("/api/first/drop", who === "hub" ? { id: it.id } : { session: who });
+  if (r.error) { banner(r.error); render(); return; }
+  const now = (S.drafts[name] || "").trim(), files = (it.attachments || []).filter((f) => f.path);
   S.drafts[name] = [it.text === "(attachments)" ? "" : it.text, now].filter(Boolean).join("\n");
   S.pending[name] = [...files.map((f, i) => ({ key: `back-${it.id}-${i}`, name: f.name, size: f.size || 0, meta: f, label: f.label || null, preview: null, text: null })), ...(S.pending[name] || [])];
   const box = boxes.get(name);
   if (box?.ta) { box.ta.value = S.drafts[name]; box.refresh?.(); }
   render();
-  box?.ta?.focus();
+  if (S.cur?.name === name) box?.ta?.focus();
 }
 // taken back: no row of it (its message stays in the core as one that never went)
 export const takenBack = (it) => newHub() && it.kind === "in" && !it.sender && msgState(it) === "failed" && msgOf(it.id)?.reason === "removed by owner";
@@ -199,6 +212,7 @@ export function firstDrawn(s) {
   const root = document.documentElement, f = document.querySelector("main .feed-inner");
   const on = s?.kind === "hub" && !!f?.querySelector(".first-start");
   if (on) root.dataset.first = "start"; else delete root.dataset.first;
+  setupActs.band(true);   // the band says what the sign-in here does not, and all of it on another screen
   if (!f || !newHub() || s?.kind !== "hub") return;
   for (const it of drawn) {
     if (it.kind !== "in" || it.sender) continue;

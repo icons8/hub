@@ -400,11 +400,14 @@ function act(a) {
 
 // what the first run of a new hub (js/firstsign.js) takes from here instead of the band: the status, the steps, the link
 export const setupNow = () => st;
-export const setupActs = { run, open: runOpening, give, load, here: browserIsHere, link: () => loginUrl(item("login")?.job || {}) };
+export const setupActs = { run, open: runOpening, give, load, here: browserIsHere, link: () => loginUrl(item("login")?.job || {}),
+  band: paintBand, error: () => ["login", "claude", "codex"].map((k) => mine[k]?.error).find(Boolean) || "" };
 
-function paintBand() {
-  dispatchEvent(new Event("hub-setup"));
-  const band = st && !S.snap?.first_run?.on ? appBand(st, S.snap || {}) : null;   // the first run says it in the feed
+function paintBand(quiet) {
+  if (quiet !== true) dispatchEvent(new Event("hub-setup"));
+  const all = st ? appBand(st, S.snap || {}) : null;
+  // the sign-in of the first run stands in the feed (js/firstsign.js); anything else, and a screen without it, is the band's
+  const band = all && S.snap?.first_run?.on && /^(claude|login|codex)/.test(all.kind) && document.querySelector("main .first-sign") ? null : all;
   setupBar.hidden = !band;
   if (!band) { bandPainted = ""; tickLink(false); return; }
   if (setupBar.parentElement) setupBar.parentElement.hidden = false;

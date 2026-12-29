@@ -182,6 +182,28 @@ class First(PageInChrome):
         self.assertTrue(got[7]["until"])
         self.assertEqual(given, [("login", "abc#def")])
 
+    def test_a_restart_before_the_first_word_leaves_the_screen_and_the_sign_in(self):
+        self.ev("core.started", pid=2, i18n=1, first_run=1, hub_batch=1)
+        self.ev("session.exited", "hub", why="reconcile", channel="core")
+        got = self.open(self.until("document.querySelectorAll('.first-task').length === 3 && !!document.querySelector('.first-sign .btn')"), {"sleep": 500},
+                        {"eval": "document.querySelector('.setupbar').hidden"}, {"eval": "document.querySelectorAll('main .feed .row.sys').length"},
+                        {"eval": "location.hash = '#/settings'; 1"}, self.until("!document.querySelector('.setupbar').hidden", 5000))
+        self.assertTrue(got[4]["until"])
+        self.assertEqual((got[6]["eval"], got[7]["eval"]), (True, 0))
+        self.assertTrue(got[9]["until"], "on another screen the band says it")
+
+    def test_a_refused_press_is_said_beside_the_buttons(self):
+        self.setup.local, self.setup.at = False, "login"
+        self.setup.status = lambda real=self.setup.status, **kw: {**real(), "local": False}
+        got = self.open(self.until("!!document.querySelector('.first-sign .btn')"), {"mclick": ".first-sign .btn"}, self.until("!!document.querySelector('.first-sign input')"), {"sleep": 400},
+                        {"mclick": ".first-sign input"}, {"typed": "abc"}, {"key": "Enter"}, self.until("!!document.querySelector('.first-sign [role=alert]')"))
+        self.assertTrue(got[-1]["until"])
+
+    def test_the_task_does_not_take_a_second_press_until_its_helper_is_here(self):
+        self.open(self.until("document.querySelectorAll('.first-task').length === 3"), {"mclick": ".first-task"}, {"sleep": 700},
+                  {"eval": "document.querySelectorAll('.first-task:disabled').length"}, {"eval": "document.querySelector('.first-task').click(), 1"}, {"sleep": 500})
+        self.assertEqual(len([e for e in self.spooled() if e["type"] == "session.requested"]), 1)
+
     def test_a_second_press_right_after_the_feed_changed_reaches_nobody(self):
         self.open(self.until("document.querySelectorAll('.first-task').length === 3"),
                   {"eval": """new MutationObserver((_, o) => {

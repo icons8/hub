@@ -46,7 +46,7 @@ import { bindModuleViews } from "./modview.js";
 import { mcpBar, renderMcp } from "./mcpwait.js";
 import { kitView } from "./kit.js";
 import { minBar, renderMin } from "./minbar.js";
-import { askFirst, firstDrawn, renderSetup, setupBar, takenBack, troubleCard, withFirst } from "./first.js";
+import { askFirst, firstDrawn, renderSetup, saidIn, setupBar, takenBack, troubleCard, withFirst } from "./first.js";
 import "./quotesel.js";   // the panel by a selection in the feed: reply, reaction, copy
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
@@ -939,7 +939,7 @@ function feed(s, live) {
   } else if (!items.length && !loaded(s.name)) {
     // a phone in Clean: plates in the shape of the chat; the line stays where the page has no such look (js/skeleton.js)
     inner.append(feedSkeleton(s.name) || el("p", "hint feed-loading", t("web.main.feed_loading")));
-  } else if (!items.length && !outs.length && !o?.seek) inner.append(standIn(askFirst(s)) || el("p", "hint", s.kind === "hub"
+  } else if (!saidIn(items) && !outs.length && !o?.seek) inner.append(standIn(askFirst(s)) || el("p", "hint", s.kind === "hub"
     ? t("web.main.feed_empty_hub")
     : t("web.main.feed_empty")));
   // a bubble after another row has the gap of a new message above it (feed.js: "turn"), as the core's row that takes its place

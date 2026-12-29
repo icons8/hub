@@ -1,20 +1,22 @@
 """The first screen of a new hub (core/firstrun.py, js/first.js). Every action is the owner's; the core decides.
 
-- POST /api/first/task {key: disk | downloads | document, text, attachments?} — a ready task: the core raises its helper
+- POST /api/first/task {key: disk | downloads | document, text, attachments?, client_id?} — a ready task: the core raises its helper
   at once, by the name and the face of READY, with the person's words as the task; the words and the reply stand in the
-  hub's feed (core/infeed.py). -> 202 {ok, seq, session}. The name is taken — disk-2.
-- POST /api/first/drop {session} — "Remove" before the sign-in: the words, the task and the helper go. 409 — it has
-  started already.
+  hub's feed (core/infeed.py). -> 202 {ok, seq, session}. The name is taken — disk-2;
+  the same client_id again is the same task.
+- POST /api/first/drop {session} — "Remove" before the sign-in: the words, the task and the helper go; {id: mN} — the
+  person's own words to the hub. 409 — it is on its way already.
 - POST /api/first/sign {opened?: true} — the person chose to sign in to Claude while it downloads (or opened its page):
   kept beside the steps of the setup (<state>/setup/pick.json), so a reload of the page and a phone say the same."""
 import json
 import os
+import re
 
 from core import firstrun, reducer, workspace
 
 PATHS = ("/api/first/task", "/api/first/drop", "/api/first/sign")
 READY = firstrun.KNOWN   # the ready tasks and their faces
-MAX_TEXT = 4000
+MAX_TEXT = 20000   # as /api/send
 PICK = "pick.json"
 
 
@@ -29,26 +31,50 @@ def free_name(st, name):
 
 
 def task(web, body):
-    key, text = body.get("key"), body.get("text")
-    files = body.get("attachments") or []
-    if key not in READY or not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT \
-            or not isinstance(files, list) or not all(isinstance(f, dict) and web.own_file(f.get("path")) for f in files):
+    key, text, files, cid = body.get("key"), body.get("text"), body.get("attachments") or [], body.get("client_id")
+    if not isinstance(text, str) or not 0 < len(text.strip()) <= MAX_TEXT:
+        return 400, web.t("web.srv.message_size", max=MAX_TEXT)
+    if key not in READY or not ours(web, files) or cid is not None and not (isinstance(cid, str) and 0 < len(cid) <= 80):
         return 400, web.t("web.srv.no_action")
     st = web.tail.reader.state
     if not firstrun.new(st):
         return 409, web.t("web.srv.no_action")
+    had = cid and taken(st, cid)
+    if had:   # sent again after a lost answer: one task
+        return 202, {"ok": True, "session": had}
     name = free_name(st, key)
     import uuid
     seq, why, _ = web.decide("session.requested", name, {
         "cwd": workspace.path(web.state_dir, name), "session_id": str(uuid.uuid4()), "icon": READY[key], "task": text.strip(),
-        "deliver": True, "in_feed": True, "words": True, "attachments": files})
+        "deliver": True, "in_feed": True, "words": True, "attachments": files, **({"client_id": cid} if cid else {})})
+    return outcome(web, seq, why, name, cid)
+
+
+def ours(web, files):
+    return isinstance(files, list) and all(isinstance(f, dict) and web.own_file(f.get("path")) for f in files)
+
+
+def outcome(web, seq, why, name, cid):
+    """What the core said of it: the task, the one this very request has raised already, or the refusal."""
     if why:
-        return 409, web.said(why)
-    return web.queued() if seq is None else (202, {"ok": True, "seq": seq, "session": name})
+        had = cid and taken(web.tail.reader.state, cid)
+        return (202, {"ok": True, "session": had}) if had else (409, web.said(why))
+    if seq is None:
+        return 202, {**web.queued()[1], "session": name}
+    return 202, {"ok": True, "seq": seq, "session": name}
+
+
+def taken(st, cid):
+    """The session a request with this id has raised already."""
+    return next((n for n, s in st["sessions"].items() if s.get("first_cid") == cid), None)
 
 
 def drop(web, body):
-    name = str(body.get("session") or "")
+    """The helper's task (session), or the person's own words to the hub (id): the core decides, a message already on its
+    way is not taken back."""
+    name, mid = str(body.get("session") or ""), body.get("id")
+    if isinstance(mid, str) and re.fullmatch(r"m\w+", mid):
+        return web.put_decided("message.cancel", mid, {})
     if not reducer.NAME.fullmatch(name):
         return 400, web.t("web.srv.no_action")
     return web.put_decided("in_feed.dropped", name, {})
