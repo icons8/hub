@@ -122,6 +122,12 @@ def turned_off(state=None):
     return install.off_marked(_state(state))
 
 
+def set_up(cfg, state=None):
+    """Something here can recognize a recording: a recognition command, the cloud row chosen, or the built-in model
+    installed - turned off or not."""
+    return bool(command(cfg)) or bool(local_argv(state)) or bool(cloud_argv(state))
+
+
 def enabled(cfg, state=None):
     """Voice is set up: a recognition command, the cloud row is chosen, or the built-in model is installed - and it is
     not turned off."""
@@ -130,15 +136,16 @@ def enabled(cfg, state=None):
     return (bool(local_argv(state)) or bool(cloud_argv(state))) and not turned_off(state)
 
 
-def recognizers(cfg, state=None, whole=False):
+def recognizers(cfg, state=None, whole=False, off_too=False):
     """Who recognizes a recording here, in their order: [(who, argv with {wav})], who - cmd | cloud | local; [] - voice is
-    not set up, or turned off with its files kept (turned_off). The command alone; without it the cloud row when chosen,
-    then the local model — told with `whole` not to cut the audio at its pauses (local.py --whole). The first gives the
-    exact text, the next takes over when it refuses."""
+    not set up, or turned off with its files kept (turned_off; off_too - those of a voice turned off as well: voice
+    control, where it hears with what the dictation has, is a switch of its own). The command alone; without it the
+    cloud row when chosen, then the local model — told with `whole` not to cut the audio at its pauses (local.py
+    --whole). The first gives the exact text, the next takes over when it refuses."""
     cmd = command(cfg)
     if cmd:
         return [("cmd", platforms.current.split_command(cmd))]   # Windows: backslash paths stay intact
-    if turned_off(state):
+    if turned_off(state) and not off_too:
         return []
     local = local_argv(state)
     if local and whole:

@@ -549,17 +549,36 @@ def _off_mark(state):
     return os.path.join(state, "setup", "voice.off")
 
 
-def mark_off(state):
-    """«Turn off» was pressed: a step that has not started yet (its .cancel would be dropped by its own start) or runs
-    sees it and ends cancelled. «Turn on» clears it before the step starts."""
+def mark_off(state, keep=False):
+    """The voice is turned off. A plain one («Turn off and remove» of the command and of a page of before): a step that
+    has not started yet (its .cancel would be dropped by its own start) or runs sees it, ends cancelled and removes
+    everything (remove_asked). keep - the switch of the row: off for all that ask (transcribe.enabled), and what was
+    downloaded stays; no step removes anything by it, and it holds through the download of another model - that one
+    turns the voice on only when it has come whole (settle)."""
     os.makedirs(os.path.dirname(_off_mark(state)), exist_ok=True)
-    with open(_off_mark(state), "w", encoding="utf-8"):
-        pass
+    with open(_off_mark(state), "w", encoding="utf-8") as f:
+        f.write("keep" if keep else "")
 
 
-def clear_off(state):
-    """«Turn on» or a press on a model: neither an earlier «Turn off» nor an earlier «Cancel» holds the new step."""
-    for path in (_off_mark(state), _stop_mark(state)):
+def kept_off(state):
+    """Off by the switch, with its files kept."""
+    try:
+        with open(_off_mark(state), encoding="utf-8") as f:
+            return f.read().strip() == "keep"
+    except OSError:
+        return False
+
+
+def remove_asked(state):
+    """«Turn off and remove»: a step that runs stops and removes everything."""
+    return off_marked(state) and not kept_off(state)
+
+
+def clear_off(state, whole=False):
+    """«Turn on» or a press on a model: neither an earlier «Turn off and remove» nor an earlier «Cancel» holds the new
+    step. An off that keeps the files is not ended by a step's start - only by `whole`: the switch turned on again, or
+    the step that turned the voice on (settle)."""
+    for path in (*(() if kept_off(state) and not whole else (_off_mark(state),)), _stop_mark(state)):
         try:
             os.remove(path)
         except OSError:
@@ -586,30 +605,11 @@ def off_marked(state):
     return os.path.exists(_off_mark(state))
 
 
-def _back_mark(state):
-    return os.path.join(state, "setup", "voice.back")
-
-
-def mark_back(state, always=False):
-    """A step of the voice is to leave the voice off when it ends (settle): it began from a voice turned off with its
-    files kept - a model installed from there turns the voice on only when it comes whole; always - «Turn off» was
-    pressed while the step ran: off however it ends."""
-    os.makedirs(os.path.dirname(_back_mark(state)), exist_ok=True)
-    with open(_back_mark(state), "w", encoding="utf-8") as f:
-        f.write("always" if always else "")
-
-
 def settle(state, done):
-    """A step of the voice has ended (done - it turned the voice on): the mark of mark_back goes, and the voice is off
-    again where that mark asked for it."""
-    try:
-        with open(_back_mark(state), encoding="utf-8") as f:
-            always = f.read().strip() == "always"
-        os.remove(_back_mark(state))
-    except OSError:
-        return
-    if always or not done:
-        mark_off(state)
+    """A step of the voice has ended. done - it turned the voice on: an off kept through its download (a model
+    installed from a voice that was off) is over. Cancelled or failed - the voice is as it was, off included."""
+    if done:
+        clear_off(state, whole=True)
 
 
 def remove(state):

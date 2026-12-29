@@ -672,7 +672,7 @@ def voice_cli(state, args):
     st = install.status(state, i18n.current(), cfg=cfg)
     want = args[1] if len(args) == 2 else None
     if args == ["on"] and st.get("off"):   # turned off on the page with its files kept: back on, nothing to download
-        install.clear_off(state)
+        install.clear_off(state, whole=True)
         st = install.status(state, i18n.current(), cfg=cfg)
     if args and st.get("why") and not st.get("on"):   # no ffmpeg, no engine build, no model for the language: say so
         print(voice_line(state))

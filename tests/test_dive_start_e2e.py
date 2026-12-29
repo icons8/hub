@@ -103,7 +103,7 @@ class Start(D.Dive):
         self.assertEqual(got, [["mute", "Allow the microphone next to the page's address", "Turn on the microphone", True, True, "Close"], [True]])
 
     def test_nothing_hears_in_the_middle_of_a_talk_and_the_plate_offers_the_model(self):
-        # the model's files went, or the dictation was turned off where it is the one that hears: the steps, not "the connection is lost"
+        # the model's files went, or what the dictation has was removed where it is the one that hears: the steps, not "the connection is lost"
         got = self.evals(D.js("D.turn(true)"), D.mode("listening"), D.js("states = [{ state: 'offer', size: 764e6 }]"), D.js("D.turn(false, 'model')"),
                          word("Download"), {"eval": f"[{LINE}, D.on, document.querySelector('.dive').hasAttribute('data-aim')]"})
         self.assertEqual(got, [["The hub will download a speech model, 764 MB", False, False]])   # (the voice's arrow went with the talk: nothing lies over the step)

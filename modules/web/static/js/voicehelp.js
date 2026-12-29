@@ -37,6 +37,11 @@ const chosen = () => (local?.on || local?.off ? local.model : base());
 const nameOf = (id) => (id === CLOUD ? "ChatGPT" : (local?.models || []).find((m) => m.id === id)?.name || id || "");
 const job = () => local?.job || {};
 const busy = () => job().state === "running" && job().step !== "ffmpeg";
+// nothing can be turned on here, and nothing is: no engine for this machine, no model for the language. A voice that
+// is on (or off with its files kept) keeps its switch whatever the hub's language has become since
+const never = () => !local.on && !local.off && ["platform", "lang"].includes(local.why);
+// the row without a switch and without a list: a recognition command of the person's own, or nothing to choose
+const plain = () => !!local && !!(local.cmd || never() || (local.why === "ffmpeg" && !local.on));
 
 function link(text, href) {
   const a = el("a", null, text);
@@ -99,11 +104,11 @@ function refusal() {   // the cloud row's last refusal, and the model on the hub
 // the one line under the name: what is not as usual now, the most important first; null - nothing to say
 function now(card) {
   const j = job();
-  if (refused) return { text: refused };
-  if (local.why === "platform") return { text: tv("no_platform") };
-  if (local.why === "lang") return { text: tv("no_lang") };
-  if (local.why === "ffmpeg" && !local.on) return { text: tv("need_ffmpeg") };
+  // a download first: its numbers and «Cancel» are not hidden by what the hub refused meanwhile
   if (busy()) return { text: loading(), bar: share(), act: button(tv("cancel"), "now", () => { tell(tv("say_cancel")); act(card, { cancel: true }); }) };
+  if (refused) return { text: refused };
+  if (never()) return { text: tv(local.why === "platform" ? "no_platform" : "no_lang") };
+  if (local.why === "ffmpeg" && !local.on) return { text: tv("need_ffmpeg") };
   if (j.state === "failed" && j.step === "ffmpeg" && local.on) return { text: tv("ffmpeg_paused"), act: button(tv("again"), "now", () => act(card, { ffmpeg: true })) };
   // a download that failed: of a voice that is not on - until it is tried again; of another model while the voice works
   // on - only the one this page has just watched fail (an old failure does not stand in the row for ever)
@@ -280,6 +285,7 @@ function watch(card, wait = POLL) {
     const was = busy(), on = local?.on;
     await load();
     if (!local) return;
+    if (was) refused = "";   // a press the hub refused over a download that went on: the row showed that download instead
     if (was && !busy()) tell(local.on && !on ? tv("say_done") : said);
     if (was && job().state === "failed") failedAt = job().ts;
     if (cloudReady(card)) return;
@@ -318,7 +324,7 @@ function guard() {
 // person's own, no model for this machine or this language), a plain one with its right edge in the column of the others
 export function voiceCard(m = {}) {
   guard();
-  const flat = !!local && (local.cmd || ["platform", "lang"].includes(local.why) || (local.why === "ffmpeg" && !local.on));
+  const flat = plain();
   const card = el(flat ? "div" : "details", flat ? "mod-item module-card mod-voice" : "sp-fold mod mod-item module-card mod-voice");
   const top = el(flat ? "div" : "summary", `sp-row mod-row${flat ? " mod-flat" : " sp-link"}`);
   card.append(top);
@@ -331,8 +337,7 @@ export function voiceCard(m = {}) {
   }
   load().then(() => {
     if (!card.isConnected || !local) return;
-    const nowFlat = local.cmd || ["platform", "lang"].includes(local.why) || (local.why === "ffmpeg" && !local.on);
-    if (!!nowFlat !== flat) return window.dispatchEvent(new Event("hub-modules"));   // another kind of row: the list draws it
+    if (plain() !== flat) return window.dispatchEvent(new Event("hub-modules"));   // another kind of row: the list draws it
     draw(card);
   });
   return card;

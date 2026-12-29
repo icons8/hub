@@ -439,25 +439,24 @@ class Cancelled(Exception):
 def step_voice(job, run=subprocess.run):
     """The built-in voice (modules/voice/install.py): the model `job.arg` of the hub language's rows (none — the
     recommended one), the engine when it is not in place, pinned by sha256, checked before the record names it. «Turn
-    off» (install.mark_off) stops it between blocks or at the end and removes everything: off is off, whenever it was
-    pressed. «Cancel» (.cancel) of a switch keeps the model in use and removes what came for the new one; of a first
-    turn-on — removes what came, as «Turn off»."""
+    off and remove» (install.mark_off) stops it between blocks or at the end and removes everything: off is off,
+    whenever it was pressed. «Cancel» (.cancel) of a switch keeps the model in use and removes what came for the new
+    one; of a first turn-on — removes what came. The row's switch (an off that keeps the files) stops it as «Cancel»
+    does, and a voice that was off so is on again only when the step came whole (install.settle)."""
     from core import fetch
     from modules.voice import install, local
     if job.arg == install.CLOUD:
-        try:
-            return step_voice_cloud(job)
-        finally:   # it turned the voice on when the cloud row is the one chosen now (install.settle)
-            install.settle(job.state, install.cloud_on(job.state))
+        done = step_voice_cloud(job) is True
+        return install.settle(job.state, done and not install.stop_marked(job.state))
     had = local.installed(job.state) is not None
     if job.arg:
         job.set(model=job.arg)
 
-    def off():   # .cancel, or «Turn off» / «Cancel» pressed before this process started (install.mark_off, mark_stop)
-        return job.cancelled() or install.off_marked(job.state) or install.stop_marked(job.state)
+    def off():   # .cancel, or «Turn off and remove» / «Cancel» pressed before this process started (mark_off, mark_stop)
+        return job.cancelled() or install.remove_asked(job.state) or install.stop_marked(job.state)
 
     def undo():
-        if install.off_marked(job.state) or not had:
+        if install.remove_asked(job.state) or not had:
             install.remove(job.state)
         else:
             install.prune(job.state)
@@ -467,14 +466,16 @@ def step_voice(job, run=subprocess.run):
             raise Cancelled()
         job.progress(done, total)
 
-    def end(how, **kw):   # a voice that was off when this began, or was turned off meanwhile, is off again (install.settle)
-        install.settle(job.state, how == "done")
+    def end(how, **kw):
+        # a voice turned off with its files kept is on again only by a step that came whole and was not stopped: the
+        # switch pressed while it ran (its mark of «Cancel») leaves the voice off (install.settle)
+        install.settle(job.state, how == "done" and not install.stop_marked(job.state))
         return job.finish(how, **kw)
     try:
         rec = install.install(job.state, i18n.current(), say=job.say, progress=progress, log=job.log, run=run,
                               cancelled=off, cfg=catalog.config_or_last(job.state) or {}, model=job.arg,
                               stage=lambda name: job.set(phase=name))
-        if install.off_marked(job.state) or (off() and not had):   # pressed after the last check: the voice stays off
+        if install.remove_asked(job.state) or (off() and not had):   # pressed after the last check: the voice stays off
             raise Cancelled()
     except Cancelled:
         undo()
@@ -518,16 +519,17 @@ def step_voice_cloud(job):
     os.environ.update(transcribe.cloud_proxy(catalog.config_or_last(job.state)))   # this process is the step's own
     job.say(i18n.t("cli.setup.voice_checking"))
     why = chatgpt.check(job.state, install.base(i18n.current()))
-    if job.cancelled() or install.off_marked(job.state) or install.stop_marked(job.state):
+    if job.cancelled() or install.remove_asked(job.state) or install.stop_marked(job.state):
         return job.finish("cancelled")
     if why:
         return job.finish("failed", why=why, text=i18n.t(CLOUD_WHY.get(why, "web.srv.voice_why_cloud_failed")))
     chatgpt.choose(job.state)
     install.cloud_answered(job.state)   # it answers now: a refusal of before is no longer what the row says
-    if install.off_marked(job.state):   # «Turn off» pressed during the check: the voice stays off
+    if install.remove_asked(job.state):   # «Turn off and remove» pressed during the check: the voice stays off
         install.remove(job.state)
         return job.finish("cancelled")
     job.finish("done", kind=install.CLOUD)
+    return True   # the cloud row is the one chosen now
 
 
 def step_voice_control(job):

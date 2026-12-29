@@ -29,8 +29,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   The model is kept next to your dictation's: switching the dictation to another model or turning it off does not
   remove it while voice control is on, and one model for both is one file.
   In a language Parakeet Ultra does not know (Turkish, Arabic, Hindi,
-  Japanese, Korean, Chinese), and on a machine it has no build for, voice control hears with your dictation, as
-  before. Works after `hub restart web`; reload the page
+  Japanese, Korean, Chinese), and on a machine it has no build for, voice control hears with your dictation's
+  model, as before - also while the dictation itself is switched off. Works after `hub restart web`; reload the page
 - Dictation: Parakeet Ultra is the recommended model for Russian too, as for the other languages it knows - the one
   "Turn on voice" downloads. GigaAM v3 stays in the list, and a hub that has chosen it, ChatGPT or a recognition
   command keeps its choice. Works after `hub restart web`

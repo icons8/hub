@@ -114,25 +114,66 @@ class Row(unittest.TestCase):
         # review: the mark of off went with the press, so a cancelled or failed install left the voice on with the old model
         tvl.lay_out(self.state, model="parakeet-ultra", file="parakeet-ultra-Q8_0.gguf", name="Parakeet Ultra")
         self.ask(on=False, keep=True)
-        self.ask(on=True, model="gigaam-v3-e2e-rnnt")
+        install.mark_stop(self.state)   # a «Cancel» of before
+        off = self.ask(on=True, model="gigaam-v3-e2e-rnnt")
         self.assertEqual(self.web.steps.ran, [("voice", "gigaam-v3-e2e-rnnt")])
+        # the step runs (tests/test_voice_local.py: how each end of it leaves the voice): off all the while, with what it had
+        self.assertEqual((off["on"], off["off"], voice.enabled({}, self.state), install.stop_marked(self.state)), (False, True, False, False))
         install.settle(self.state, False)   # the step ended cancelled or failed (modules/setup/job.step_voice)
         self.assertEqual((voice.enabled({}, self.state), self.ask()["off"], local.installed(self.state)["model"]), (False, True, "parakeet-ultra"))
-        self.ask(on=True, model="gigaam-v3-e2e-rnnt")
         install.settle(self.state, True)   # it came whole
-        self.assertTrue(voice.enabled({}, self.state))
-        install.settle(self.state, False)   # (a step that was not begun from off settles nothing)
-        self.assertTrue(voice.enabled({}, self.state))
+        self.assertEqual((voice.enabled({}, self.state), self.ask().get("off")), (True, None))
 
-    def test_turned_off_while_a_switch_runs_stops_the_switch_and_keeps_the_model_in_use(self):
-        # review: the mark of off tells a running step to remove everything - the model in use went with a press that
-        # promised to keep it
-        tvl.lay_out(self.state, model="parakeet-ultra", file="parakeet-ultra-Q8_0.gguf", name="Parakeet Ultra")
-        self.web.steps.jobs["voice"] = {"step": "voice", "state": "running", "model": "gigaam-v3-e2e-rnnt"}
+    def test_a_step_that_cannot_start_leaves_a_voice_that_was_off_off(self):
+        # review: the press cleared the mark of off before the step was refused - the voice came on with nothing done
+        tvl.lay_out(self.state)
         self.ask(on=False, keep=True)
-        self.assertEqual((install.off_marked(self.state), install.stop_marked(self.state), self.web.steps.cancelled), (False, True, ["voice"]))
-        install.settle(self.state, True)   # the step ends, even one that ended whole: the voice is off, as asked
-        self.assertEqual((voice.enabled({}, self.state), local.installed(self.state)["model"]), (False, "parakeet-ultra"))
+        self.web.steps.run = lambda step, lang=None, arg=None: (409, {"error": "busy"})
+        self.assertEqual(voiceweb.act(self.web, {"on": True, "model": "parakeet-ultra"})[0], 409)
+        self.assertEqual((voice.enabled({}, self.state), self.ask()["off"]), (False, True))
+
+    def test_turned_off_while_a_step_is_on_its_way_stops_it_and_keeps_the_model_in_use(self):
+        # review: the mark of off tells a running step to remove everything - the model in use went with a press that
+        # promised to keep it; and a step spawned a moment ago, whose file is not written yet, was not stopped at all
+        tvl.lay_out(self.state, model="parakeet-ultra", file="parakeet-ultra-Q8_0.gguf", name="Parakeet Ultra")
+        for jobs in ({"voice": {"step": "voice", "state": "running", "model": "gigaam-v3-e2e-rnnt"}}, {}):
+            self.web.steps.jobs, self.web.steps.cancelled = jobs, []
+            install.clear_off(self.state, whole=True)
+            self.ask(on=False, keep=True)
+            self.assertEqual((install.kept_off(self.state), install.remove_asked(self.state), install.stop_marked(self.state),
+                              self.web.steps.cancelled), (True, False, True, ["voice"]), jobs)
+            self.assertEqual((voice.enabled({}, self.state), local.installed(self.state)["model"]), (False, "parakeet-ultra"))
+
+    def test_the_cloud_row_turns_a_voice_that_was_off_on_only_when_its_check_passed(self):
+        # review: the row chosen before was read as "this step turned the voice on", also when its check had failed
+        from modules.setup import job
+
+        class Job:
+            state, arg = self.state, install.CLOUD
+        install.mark_off(self.state, keep=True)
+        with mock.patch.object(job, "step_voice_cloud", lambda j: None):   # failed or cancelled
+            job.step_voice(Job())
+        self.assertTrue(install.kept_off(self.state))
+        with mock.patch.object(job, "step_voice_cloud", lambda j: True):
+            job.step_voice(Job())
+        self.assertFalse(install.off_marked(self.state))
+
+    def test_voice_control_hears_with_the_dictation_s_model_also_when_the_dictation_is_turned_off(self):
+        # review: in a language its own model does not know, voice control hears with what the dictation has; the
+        # dictation turned off with its files kept, the plate offered to download that model again - and the download
+        # turned the dictation back on
+        from modules.web import divemodel
+        tvl.lay_out(self.state)
+        self.ask(on=False, keep=True)
+        heard = []
+
+        def transcribe(wav, cfg, **kw):
+            heard.append([who for who, _ in kw["by"]])
+            return "text"
+        with mock.patch.object(control, "here", lambda lang: False), mock.patch.object(voice, "transcribe", transcribe):
+            self.assertEqual((divemodel.hears(self.web), divemodel.status(self.web)), (True, {"state": "ready"}))
+            self.assertEqual((divemodel.make_out(self.web, b"wav", None, None), heard), ("text", [["local"]]))
+        self.assertEqual((voice.recognizers({}, self.state), voice.enabled({}, self.state)), ([], False))   # the fields' microphone stays off
 
     def test_remove_frees_what_a_download_that_never_turned_the_voice_on_left(self):
         # review: a first download whose check did not pass leaves its files for a retry; the row offered «Remove» and the press did nothing
@@ -147,10 +188,14 @@ class Row(unittest.TestCase):
         # review: `hub setup voice on` read "off" as "not installed" and downloaded the recommended model over the kept one
         from modules.setup import setup
         tvl.lay_out(self.state)
-        install.mark_off(self.state)
+        install.mark_off(self.state, keep=True)
         with mock.patch("subprocess.run") as ran, mock.patch("builtins.print"), mock.patch("core.i18n.current", lambda: "ru"):
             self.assertEqual(setup.voice_cli(self.state, ["on"]), 0)
-        self.assertEqual((ran.call_count, voice.enabled({}, self.state), local.installed(self.state)["model"]), (0, True, "gigaam-v3-e2e-rnnt"))
+            self.assertEqual((ran.call_count, voice.enabled({}, self.state), local.installed(self.state)["model"]), (0, True, "gigaam-v3-e2e-rnnt"))
+            # another model named from off: its step runs, and one that did not come whole leaves the voice off
+            install.mark_off(self.state, keep=True)
+            self.assertEqual(setup.voice_cli(self.state, ["on", "parakeet-ultra"]), 1)
+        self.assertEqual((ran.call_count, voice.enabled({}, self.state), install.kept_off(self.state)), (1, False, True))
 
     def test_a_refusal_of_the_cloud_is_what_the_row_says_only_until_it_answers_again(self):
         rt = local.runtime(self.state)

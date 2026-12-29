@@ -5,8 +5,8 @@ POST, one action a request:
 - {on: true, model?} - turn the voice on. With nothing named and a model (or the cloud row) already chosen and in
   place, it is only switched back on: no download, no check. Else the setup step `voice` with that model of the hub
   language's rows (none - the recommended one; its own process: the download outlives a page restart); with voice on
-  it is a switch - the model in use works until the new one passes its check. A step already running - 409 with its
-  model;
+  it is a switch - the model in use works until the new one passes its check; with a voice that is off and keeps its
+  files - it stays off until the model has come whole. A step already running - 409 with its model;
 - {on: false, keep: true} - turn the voice off and keep what was downloaded (a press by mistake does not cost the
   download): a mark (install.mark_off) that everything asking "is the voice on" reads (transcribe.enabled);
 - {on: false} - as a page of before asks it: off, and the files removed;
@@ -29,14 +29,12 @@ def _on(web, model):
     running = web.setup().job("voice") or {}
     if running.get("state") == "running":
         return 409, {"error": web.t("web.voicehelp.busy"), "model": running.get("model")}
-    was_off = install.off_marked(state)
-    install.clear_off(state)
-    if model is None and was_off and voice.enabled(web.config(), state=state):   # what was chosen is in place: back on
+    if model is None and install.kept_off(state) and voice.set_up(web.config(), state=state):
+        install.clear_off(state, whole=True)   # what was chosen is in place: back on, nothing to download
         return None, False
-    if was_off and voice.enabled(web.config(), state=state):
-        # another model installed from a voice that was off: it turns the voice on when it has come whole - cancelled or
-        # failed, the voice is off again with what it had (the step's end, install.settle)
-        install.mark_back(state)
+    # a voice turned off with its files kept stays off through the download (the mark holds, install.clear_off): the
+    # step turns it on when the model has come whole - cancelled or failed, it is off as it was, with what it had
+    install.clear_off(state)
     code, _ = web.setup().run("voice", web.lang_now(), arg=model)
     if code >= 300:
         return code, web.t("web.srv.setup_bad")
@@ -45,18 +43,18 @@ def _on(web, model):
 
 def _off(web, keep):
     state = web.state_dir
-    running = (web.setup().job("voice") or {}).get("state") == "running"
-    if keep and running:
-        # a switch of the model is on its way (started in another tab, by `hub setup voice`): it is stopped as its own
-        # «Cancel» stops it - the model in use stays - and its end turns the voice off (install.settle). The mark of off
-        # itself would tell the step to remove everything
-        install.mark_back(state, always=True)
+    if keep:
+        # a step on its way (a switch of the model started in another tab or by `hub setup voice`; one spawned a moment
+        # ago that has not written its file yet) is stopped as its own «Cancel» stops it - the model in use stays - and
+        # no end of it turns the voice on (install.settle reads the mark of «Cancel»)
         install.mark_stop(state)
+        install.mark_off(state, keep=True)
         web.setup().cancel("voice")
         return
+    running = (web.setup().job("voice") or {}).get("state") == "running"
     install.mark_off(state)   # also a step spawned a moment ago that has not written its file yet
     web.setup().cancel("voice")
-    if not keep and not running:   # a running step stops and removes what came by itself (modules/setup/job.step_voice)
+    if not running:   # a running step stops and removes what came by itself (modules/setup/job.step_voice)
         install.remove(state)
 
 

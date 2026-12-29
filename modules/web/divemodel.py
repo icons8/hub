@@ -48,11 +48,12 @@ def own(web, said=None):
 
 def hears(web, said=None):
     """Something makes the speech out now: voice control's model where it is the one (the dictation's own copy of it is
-    taken as it is), else the hub's dictation. Every recording goes to a model through ffmpeg: without it nothing hears.
-    said - the language of a talk that goes on."""
+    taken as it is), else what the hub's dictation has - also when the dictation itself is turned off with its files
+    kept: that switch is the microphone of the fields, not this plate. Every recording goes to a model through ffmpeg:
+    without it nothing hears. said - the language of a talk that goes on."""
     from modules.voice import transcribe
     if not own(web, said):
-        return transcribe.enabled(web.config(), state=web.state_dir)
+        return transcribe.set_up(web.config(), state=web.state_dir)
     return (control.ready(web.state_dir) or control.adopt(web.state_dir)) and install.has_ffmpeg(web.config())
 
 
@@ -167,4 +168,6 @@ def make_out(web, wav, cancel, until, said=None):
         return control.hear(wav, web.config(), web.state_dir, cancel=cancel, deadline=until)
     # whole: the speech before the new words is in the sound to be heard with them - a built-in model that cut the
     # sound at its pauses heard a short word alone, and gave "File" for it
-    return transcribe.transcribe(wav, web.config(), suffix=".wav", state=web.state_dir, cancel=cancel, deadline=until, whole=True)
+    cfg = web.config()
+    return transcribe.transcribe(wav, cfg, suffix=".wav", state=web.state_dir, cancel=cancel, deadline=until, whole=True,
+                                 by=transcribe.recognizers(cfg, web.state_dir, whole=True, off_too=True))
