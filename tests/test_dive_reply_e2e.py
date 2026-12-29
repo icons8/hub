@@ -155,7 +155,7 @@ class Reply(D.Dive):
             {"question": "Anything else?", "header": "More", "options": [{"label": "No", "description": ""}]}]})
         text = "the south, double, and keep the old tiles"
         got = self.says(text, "answer maps 2 ; 2 ; own", {"until": "given.length", "ms": 8000}, {"sleep": 400}, {"eval": f"[given, {NOTE}]"},
-                        {"eval": "[sees.screen.filter((r) => r.join('').includes('question ')).length]"}, name="maps")
+                        {"eval": "[sees.screen.filter((r) => /question \\d of 3/.test(r.join(''))).length]"}, name="maps")
         self.assertEqual(got, [[[["maps", ["South", "Double", text], "voice", [1]]], f"Answered maps: \u201cSouth; Double; {text}\u201d|"], [3]])
         # an answer to one of the three opens the card and tells the model why nothing went
         got = self.says("the south", "answer maps 2", {"sleep": 2500}, *said("and", "ok"), {"eval": "[given.length, sees.did]"}, name="maps")

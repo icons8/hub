@@ -124,7 +124,7 @@ export function createCloud({ el, t, onStop, onGo = () => {}, onKeep = () => {},
     draw(next);
     told(next.note || null);
     const w = told_?.wait, about = w ? `${w.id}:${w.asks}` : "";
-    if (w && about === read_) { if (!next.act) aim(null); return; }   // read aloud once: words put to it are not read again
+    if (w && about === read_) { if (!next.act) finger.rest(); return; }   // read aloud once: words put to it are not read again
     read_ = about;
     const said = w ? wait.spoken(w) : told_ ? [told_.line, told_.more].filter(Boolean).join(". ") : "";
     const now = parts(said).map((p) => p.name || p).join("");

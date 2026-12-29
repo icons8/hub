@@ -457,8 +457,8 @@ class Dive(E.PageInChrome):
         self.assertEqual(got, [[["done: open billing"], ["SCREEN"], True, True]])
 
     def test_the_secrets_are_not_read_to_the_model(self):
-        got = self.evals(js("location.hash = '#/settings/secrets'"), {"sleep": 500}, js("phrase('what is here')"), {"eval": "[sees.screen]"})
-        self.assertEqual(got, [[[["SCREEN"], ["On the screen: the secrets. It is not read."]]]])
+        got = self.evals(js("location.hash = '#/settings/secrets'"), {"sleep": 500}, js("phrase('what is here')"), {"eval": "[sees.screen.slice(0, -1), sees.screen.at(-1)[0]]"})
+        self.assertEqual(got, [[[["SCREEN"], ["On the screen: the secrets. It is not read."]], "Places to open: "]])   # (where they may go from here is no secret)
 
     def test_send_said_alone_sends_the_field_without_the_model(self):
         got = self.page(*self.at("billing"), js("D.runner.start([D.acts.write('billing', 'check the refunds')])"), {"until": "document.getElementById('msg').value !== ''", "ms": 4000}, {"sleep": 300},

@@ -418,6 +418,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     for (const end = Date.now() + LATER; !got && a.moved && Date.now() < end; got = doing(x)) { await nap(100); if (a.no <= closed) return; }   // (stopped meanwhile)
     if (!got?.steps) {   // the model reads what there is and says it better, once; then the plate says that nothing was done
       did.push(got?.many ? `${what}: several fit it: ${got.many.slice(0, 12).join("; ")}. Name one of them` : `${what}: there is no such thing here`);
+      if (a.kinds.some((k) => ["pass", "send", "answer"].includes(k))) return;   // words of this phrase are on their way: it is not said to the model once more
       if (!a.missed && anew(a, { missed: true })) return;
       return fact(a, t("web.dive.nothing"));
     }
@@ -444,7 +445,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   function askedAnew(a, more, file = "") {
     if (talked.includes(a.no)) talked.splice(talked.indexOf(a.no), 1);   // the phrase of the talk is the one asked now, once
-    const { looks, missed, moved, reads, read_ } = a, next = Object.assign(ask(saidOf(a), a.cards, file), { looks, missed, moved, reads, read_ }, more);
+    const { looks, missed, moved, reads, read_, went } = a, next = Object.assign(ask(saidOf(a), a.cards, file), { looks, missed, moved, reads, read_, went }, more);
     // what they said after this phrase was not made out: asked anew it is a new phrase, and nothing leaves by it by itself
     if (a.no <= unsure) unsure = next.no;
   }
@@ -664,7 +665,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // Tab lets go what waits on the plate, where it is not the key of the field the person is in (waitview.js)
   function keys(e) {
     const h = hold.head(), tab = !!h && tabSends(e, h.text);
-    if (e.isComposing || !e.isTrusted || (e.key !== "Escape" && !tab)) return;
+    if (e.isComposing || (e.key === "Escape" ? !e.isTrusted : !tab)) return;   // (an Esc the voice itself has pressed closes a menu, no more)
     if (!tab && !busy() && !talking) { if (cloud.dismiss()) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
     e.preventDefault(); e.stopImmediatePropagation();
     if (!tab) halt(); else if (!e.repeat) hold.send(true);
