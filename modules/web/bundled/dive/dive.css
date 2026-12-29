@@ -110,3 +110,35 @@ html.dive-on #main:not(:has(> .head)) > .ext-view:not(.full) { border-top-width:
   html.dive-on .kit-head .kit-period { margin-top: 66px; }
   html.dive-on .side > :nth-child(2) { margin-top: var(--dive-free); }   /* the panel over the whole phone: under its header */
 }
+
+/* Words that are about to leave (waitview.js, .dive-wait inside .dive-line): the model's answer, to whom and what, the two presses.
+   The code sets: --left (what is left of the time, 1 → 0) and --ms (ms to the end);
+   data-paused - it stands; data-asks - no time runs, a press is waited for; data-tab - Tab sends now.
+   No cross of its own here: it would not say whether it cancels or hides; the plate's cross turns the voice off */
+.dive-note:has(.dive-wait) { max-height: min(60dvh, calc(100dvh - var(--dive-top) - var(--dive-h) - var(--dive-gap) - 16px)); }
+.dive-note:has(.dive-wait) .dive-shut { display: none; }
+.dive-wait { display: flex; flex-direction: column; min-height: 0; font-size: var(--dive-note-text); line-height: 1.4375; }
+:where(.dive-wait) > * { flex: none; margin: 0; overflow-wrap: anywhere; }
+.dive-told { max-height: 4lh; overflow-y: auto; margin-bottom: var(--space-3); }
+.dive-told, .dive-goes { margin-inline-end: -8px; padding-inline-end: 8px; }   /* the scroll bar stands off the words */
+.dive-goes { flex: 0 1 auto; min-height: 1lh; overflow-y: auto; }      /* the only part that scrolls */
+.dive-lost { margin-top: 6px; font-size: calc(14px * var(--ui-scale, 1)); color: var(--muted-foreground); }
+.dive-acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) 32px; margin-top: var(--space-2); }
+.dive-acts > .dive-press { position: relative; display: inline-flex; align-items: baseline; gap: 6px; }
+.dive-acts > .dive-press::after { content: ""; position: absolute; inset: -8px -8px -12px; }   /* 44 px under the finger, and 16 px between the two */
+.dive .dive-cancel { color: var(--muted-foreground); text-decoration: none; }
+.dive-cancel > span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }   /* the word alone, not its key */
+/* the line under "Send" is the time: it fills from the start of the word, and full it goes. Orange is the hub acting */
+.dive .dive-go { font-weight: 500; text-decoration: none; }
+.dive-go > span { --rail: color-mix(in oklab, var(--foreground) 22%, transparent); --full: calc((1 - var(--left, 1)) * 100%); padding-bottom: 3px;
+  background: linear-gradient(var(--dive-act), var(--dive-act)) 0 100% / var(--full) 2px no-repeat, linear-gradient(var(--rail), var(--rail)) 0 100% / 100% 2px no-repeat; }
+[dir="rtl"] .dive-go > span { background-position: 100% 100%, 0 100%; }
+.dive-wait:not([data-paused], [data-asks]) .dive-go > span { animation: dive-go calc(var(--ms, 5000) * 1ms) linear forwards; }
+.dive-wait[data-asks] .dive-go > span { --full: 0%; }
+@keyframes dive-go { from { background-size: var(--full) 2px, 100% 2px; } to { background-size: 100% 2px, 100% 2px; } }
+/* less motion: a second a step (the page cuts every animation to nothing there: base.css) */
+@media (prefers-reduced-motion: reduce) { .dive .dive-wait:not([data-paused], [data-asks]) .dive-go > span { animation: dive-go calc(var(--ms, 5000) * 1ms) steps(max(1, round(up, var(--ms, 5000) / 1000, 1))) forwards; animation-duration: calc(var(--ms, 5000) * 1ms) !important; } }
+/* the keys, as "Settings" shows its Esc; a phone has none. Tab that would not send now keeps its place, unseen */
+.dive-acts kbd { display: none; font: inherit; font-size: var(--text-xs); line-height: 1.4; font-weight: 400; color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+@media (hover: hover) and (pointer: fine) { .dive-acts kbd { display: inline-block; } }
+.dive-wait:not([data-tab]) .dive-go kbd { visibility: hidden; }

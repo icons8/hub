@@ -3,6 +3,7 @@
 // said to somebody else). Only when the phrase is the form and nothing else; anything longer is the model's to read. The words of the page's
 // language are in the catalogs (web.dive.say_*, forms split by "|"), the English ones work everywhere.
 const EN = { stop: "stop|wait|hold on", off: "stop listening|voice off", send: "send|send it|send the message|send the remarks", undo: "undo|take it back",
+  no: "cancel|cancel it|no|no no|don't|do not|don't send|do not send|don't send it|do not send it|no don't send it|never mind",
   errands: "errands|my errands|show my errands|show the errands|the list of errands|show the list of errands|open my errands" };
 
 export const plain = (text) => text.toLowerCase().replaceAll("\u0451", "\u0435").replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
@@ -11,7 +12,7 @@ export function createPhrases(t) {
   const forms = {};
   for (const [k, en] of Object.entries(EN)) forms[k] = new Set([...en.split("|"), ...t(`web.dive.say_${k}`).split("|")].map(plain).filter(Boolean));
   return {
-    // "stop" | "off" | "send" | "undo" | "errands" | ""
+    // "stop" | "off" | "send" | "undo" | "no" (only while words wait on the plate to leave: main.js) | "errands" | ""
     exact: (text) => Object.keys(forms).find((k) => forms[k].has(plain(text))) || "",
   };
 }
@@ -41,6 +42,14 @@ export function madeOf(message, phrases, asked) {
     got.unshift(p.no);
   }
   return got;
+}
+
+// how much of `part` is said in `whole`, 0...1: the same thing said again comes in other words and in another order. Of a few
+// words only the very words count
+export function covers(whole, part) {
+  const want = [...new Set(wordsOf(part))], have = wordsOf(whole);
+  if (want.length < 3) return plain(part) && ` ${plain(whole)} `.includes(` ${plain(part)} `) ? 1 : 0;
+  return want.filter((w) => have.some((m) => alike(w, m))).length / want.length;
 }
 
 // the person's own words from where the model says they begin: found once, else null. The model may have read the live words, and

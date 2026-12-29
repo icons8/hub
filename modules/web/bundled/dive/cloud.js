@@ -5,6 +5,7 @@
 // clicks pass through it everywhere but the plate and the answer; while a modal window is open the root lives inside it:
 // everything outside a modal window takes no presses.
 import { icon } from "/static/js/dom.js";
+import { createWait } from "./waitview.js";
 import { parts } from "./words.js";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -29,7 +30,7 @@ const mute = () => drawing("dive-mic", "0 0 20 20", [["rect", { x: 7, y: 2, widt
 // ms a word of so many characters stands under the plate to be read
 export const reads = (size) => Math.min(60_000, Math.max(6000, size * 120));
 
-export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {}, doc = null, swap = SWAP }) {
+export function createCloud({ el, t, onStop, onGo = () => {}, onKeep = () => {}, onHold = () => {}, onClose,onName, onRead = () => {}, doc = null, swap = SWAP }) {
   const root = el("div", "dive"), cloud = el("div", "dive-cloud");
   const note = el("div", "dive-note"), line = el("div", "dive-line"), shut = el("button", "dive-shut"), voice = el("span", "sr");
   const pointer = arrow(), light = el("div", "dive-light");
@@ -42,13 +43,14 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
   for (const b of [close, shut]) b.append(icon("close"));
   for (const [b, name] of [[close, t("web.dive.close")], [shut, t("web.cards.box_close")]]) { b.title = name; b.setAttribute("aria-label", name); }
   note.inert = true;
+  const wait = createWait({ el, t, doc: doc || document, onRead: (yes) => onHold(yes) });   // what is about to leave stands here instead of a line
   line.append(first, more);
   // the small window shows one thing: the plate and the answer are one there
   if (doc) { cloud.append(sign, line, close); root.append(light, pointer, cloud, voice); } else {
     note.append(line, shut); cloud.append(sign, close); root.append(light, pointer, cloud, note, voice);
   }
 
-  let view = null, pressed = false, fades = {}, over = false, last = "", born = 0, frame = 0, told_ = null;
+  let view = null, pressed = false, fades = {}, over = false, last = "", born = 0, frame = 0, told_ = null, read_ = "";
   const acting = () => !!view?.act;
 
   // what a press means is decided when it begins: the finger went down on a stop, the action ended under it — still a stop
@@ -64,6 +66,8 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     if (e.detail === 0 && acting() && on(".dive-sign")) return onStop();   // the keyboard: no pointerdown came before
     const name = on(".dive-name")?.dataset.name;
     if (name) return onName(name);
+    if (on(".dive-cancel")) return onKeep();
+    if (on(".dive-go")) return onGo();
     if (on(".dive-press")) { if (!e.detail || performance.now() - born >= swap) told_?.press?.(); return; }
   });
   for (const n of [cloud, note]) {
@@ -108,23 +112,28 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     sign.toggleAttribute("aria-hidden", !next.act);
   }
   // next: { sign, mode, act — a press on the plate stops what is being done, voice — the person speaks, note — what stands
-  // under the plate: { line, more?, press?, label?, stay?, grows?, brief? — a short word of the hub's own }, null — nothing }
+  // under the plate: { line, wait? — it is about to leave (waitview.js), more?, press?, label?, stay?, grows?, brief? — a short word of the hub's own }, null — nothing }
   function show(next) {
     // the small window is given a line: there it is all the plate says
-    if (doc) next = { ...next, note: next.line || next.word || next.more ? { line: next.line || next.word || "", more: next.more || "", press: next.press, label: next.label, stay: true } : null };
+    if (doc) next = { ...next, note: next.line || next.word || next.more ? { line: next.line || next.word || "", more: next.more || "", press: next.press, label: next.label, stay: true, wait: next.wait } : null };
     view = next;
     root.dataset.mode = next.mode;
     root.dataset.sign = next.sign;
     cloud.toggleAttribute("data-act", !!next.act);
     draw(next);
     told(next.note || null);
-    const said = told_ ? [told_.line, told_.more].filter(Boolean).join(". ") : "";
+    const w = told_?.wait, about = w ? `${w.id}:${w.asks}` : "";
+    if (w && about === read_) { if (!next.act) aim(null); return; }   // read aloud once: words put to it are not read again
+    read_ = about;
+    const said = w ? wait.spoken(w) : told_ ? [told_.line, told_.more].filter(Boolean).join(". ") : "";
     const now = parts(said).map((p) => p.name || p).join("");
     if (voice.textContent !== now && !told_?.grows) voice.textContent = now;   // an answer still coming is read when it is whole
     if (!next.act) aim(null);
   }
   function told(n) {
-    const now = n ? [n.line, n.more, !!n.press, n.label, !!n.grows, !!n.brief, !!n.tally, !!n.list].join("\n") : "";   // an answer that has ended is another one: its time to be read begins
+    wait.show(n?.wait || null);
+    if (n?.wait && n.wait.id === told_?.wait?.id) { told_ = n; return; }   // the same one: only its marks and its text have changed, its nodes stand
+    const now = n ? [n.line, n.wait?.id, n.more, !!n.press, n.label, !!n.grows, !!n.brief, !!n.tally, !!n.list].join("\n") : "";   // an answer that has ended is another one: its time to be read begins
     if (now && now === last) return;
     const grown = !!n && !!told_ && !!told_.grows && n.line.startsWith(told_.line);   // the same answer, further on: no new fade, no dead press
     last = now; clearTimeout(fades.note);
@@ -140,6 +149,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     if (!tally) put(first, n.line);
     put(more, n.press ? "" : n.more || "");
     for (const old of line.querySelectorAll(":scope > .dive-list")) if (old !== n.list) old.remove();
+    if (n.wait) { put(first, ""); line.append(wait.root); return; }
     if (n.tally) {   // the line is a press itself, and opens what stands under it (errands.js: the list of errands)
       const b = tally || el("button", "dive-tally dive-press", n.line);
       b.type = "button"; b.textContent = n.line; b.setAttribute("aria-expanded", String(!!n.list));
@@ -206,7 +216,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     },
     off() {
       watch.disconnect(); for (const f of Object.values(fades)) clearTimeout(f); cancelAnimationFrame(frame); aim(null);
-      root.remove(); view = told_ = null; fades = {}; last = ""; over = false; frame = loud = heard = 0; note.inert = true; note.removeAttribute("data-on");
+      wait.show(null); root.remove(); read_ = ""; view = told_ = null; fades = {}; last = ""; over = false; frame = loud = heard = 0; note.inert = true; note.removeAttribute("data-on");
     },
   };
 }
