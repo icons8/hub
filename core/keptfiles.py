@@ -10,19 +10,19 @@ back by itself goes with the copy as before: build junk and environments an inst
 own ignored files (.env from .worktreeinclude: the same bytes in the main checkout), its CLAUDE.local.md. A folder
 ignored whole (.build/) moves whole, and such junk in it is erased once the copy is gone (_prune). The copy
 stays where it is (the reason says why) when it has changes or untracked files (as before), its ignored files have no
-folder on their disk, cannot be moved, or hold a working copy of a repository (moving it would cut that copy from its
-repo, erasing it loses its work). A removal git refuses after the move puts the files back, never over a file made
-there meanwhile; one that cut the copy and left a shell leaves them in the folder. Nothing clears the folder by itself:
-the lead or the owner deletes it when the files are no longer needed (the low-disk notice lists <state>/kept among the
-biggest folders of the state); `hub uninstall --purge` takes it with the state, as the sessions' own folders. A repo's
-hub-kept is in neither: only the fact and the line name it."""
+folder on their disk, cannot be moved, or hold a working copy of a repository with anything to lose (moving it would
+cut that copy from its repo; one with nothing to lose goes first, core/nestedtrees). A removal git refuses after the
+move puts the files back, never over a file made there meanwhile; one that cut the copy and left a shell leaves them in
+the folder. Nothing clears the folder by itself: the lead or the owner deletes it when the files are no longer needed
+(the low-disk notice lists <state>/kept among the biggest folders of the state); `hub uninstall --purge` takes it with
+the state, as the sessions' own folders. A repo's hub-kept is in neither: only the fact and the line name it."""
 import json
 import os
 import subprocess
 import time
 
 import platforms
-from core import coretext, forms, minihub
+from core import coretext, forms, minihub, nestedtrees
 from core.coretext import T
 from hosts import worktree
 
@@ -47,8 +47,6 @@ OTHER_DISK = T("core.keptfiles.other_disk", "{path} holds files git ignores ({na
                "the repo's .git is on its disk to move them to — keeping the copy")
 NOT_MOVED = T("core.keptfiles.not_moved", "the files git ignores in {path} could not be moved aside ({error}) — "
               "keeping the copy")
-NESTED = T("core.keptfiles.nested", "{path} holds a working copy of a repository among the files git ignores ({file}) "
-           "— keeping the copy")
 FAILED = T("core.keptfiles.failed", "the removal of {path} failed ({error}) — keeping the copy")
 KEPT_NOTE = T("core.msg.worktree_kept", "The working copy of the removed session {name} is kept: {why}.")
 MOVED_NOTE = T("core.msg.worktree_moved", "The files git ignores in the working copy of the removed session {name} are "
@@ -104,8 +102,20 @@ def _remove_moving(info, state_dir, name, owner, foreign):
     if not found:
         return _remove(info, owner, foreign)
     path = info["path"]
-    root = _root(state_dir, path)
-    if not root:
+    trees = nestedtrees.linked(path, found)   # working copies of other repositories: checked all, and the copy, first
+    stays = nestedtrees.check(info, trees, _rebuilt, owner, foreign)
+    if stays:
+        return stays
+    root, moves = _root(state_dir, path), nestedtrees.stays(path, found, trees)
+    if moves and not root:
+        return False, OTHER_DISK.format(path=path, names=_names(moves))
+    stays = nestedtrees.remove(trees, owner)
+    if stays:
+        return stays
+    found = nestedtrees.left(path, found, trees)
+    if not found:
+        return _remove(info, owner, foreign)
+    if not root:   # a file made in a folder that held only the trees
         return False, OTHER_DISK.format(path=path, names=_names(found))
     dest = _folder(root, name)
     _write_info(dest, name, info, found, False)
@@ -167,10 +177,7 @@ def _to_move(repo, path, out):
             continue   # compiled bytecode: remove deletes it (_bytecode_junk)
         if what != "!!":   # a change or an untracked file: the copy stays as it is, decided here once
             return False, worktree.KEPT_DIRTY.format(path=path)
-        why = _comes_back(repo, path, rel)
-        if why:
-            return False, why
-        if why is None:
+        if not _comes_back(repo, path, rel):
             found.append(rel)
     return found
 
@@ -181,10 +188,10 @@ def _prune(dest):
     were. -> whether anything a person may need is left; False — dest is gone. What cannot be erased stays."""
     files, erased = platforms.current.long_path(os.path.join(dest, FILES)), False
     for d, dirs, names in os.walk(files):
-        if _is_repo(dirs, names):
+        if nestedtrees.is_repo(dirs, names):
             dirs[:] = []   # stays whole: node_modules in it may be a branch or a source
             continue
-        dirs[:] = _own_dirs(d, dirs)
+        dirs[:] = nestedtrees.own_dirs(d, dirs)
         for x in [x for x in dirs if _is_cache(os.path.join(d, x))]:
             dirs.remove(x)
             try:
@@ -202,16 +209,6 @@ def _prune(dest):
     return not worktree.erase_empty(dest)
 
 
-def _is_repo(dirs, names):
-    """A folder with these in it is a repository, a bare one too."""
-    return ".git" in dirs or ".git" in names or {"objects", "refs"} <= set(dirs) and "HEAD" in names
-
-
-def _own_dirs(d, dirs):
-    """The folders of d that are its own: os.walk enters a junction, and what it leads to is another's."""
-    return [x for x in dirs if not os.path.islink(os.path.join(d, x)) and not os.path.isjunction(os.path.join(d, x))]
-
-
 def _is_cache(path):
     """A folder inside a moved one that an install or a build makes again: by its name (INSIDE), an Xcode one by what
     Xcode lays in it too. One with a repository in it (a package installed for editing) is not, unless CLONES."""
@@ -225,34 +222,23 @@ def _is_cache(path):
         return name in CLONES
     unread = []
     for d, dirs, names in os.walk(path, onerror=unread.append):
-        if _is_repo(dirs, names):
+        if nestedtrees.is_repo(dirs, names):
             return False
-        dirs[:] = _own_dirs(d, dirs)
+        dirs[:] = nestedtrees.own_dirs(d, dirs)
     return not unread   # a clone may be in what cannot be read
 
 
-def _comes_back(repo, path, rel):
-    """False — an ignored path that comes back by itself (the copy may lose it); None — it does not, to be moved; a
-    reason — it holds a working copy of a repository: the copy stays."""
+def _rebuilt(rel):
+    """An ignored path that an install or a build makes again, by its name."""
     parts = rel.rstrip("/").split("/")
-    if REBUILT & set(parts) or any(p.endswith(".egg-info") for p in parts):
-        return False
-    if rel.endswith("/"):   # a folder whole: a clone of its own in it moves with it, a linked working copy cannot
-        link = _linked_repo(os.path.join(path, rel.rstrip("/")))
-        return NESTED.format(path=path, file=os.path.relpath(link, path).replace(os.sep, "/")) if link else None
-    if worktree._same_as_repo(repo, path, rel) or worktree._own_local_md(repo, path, rel):
-        return False
-    return None
+    return bool(REBUILT & set(parts)) or any(p.endswith(".egg-info") for p in parts)
 
 
-def _linked_repo(top):
-    """The first folder under top that is a working copy of another repository (its .git is a file), or None. A clone
-    of its own (.git a folder) moves with everything in it. Build junk inside is entered too: the folder moves whole."""
-    for d, dirs, names in os.walk(top):
-        if ".git" in names:
-            return d
-        dirs[:] = [x for x in dirs if x != ".git"]
-    return None
+def _comes_back(repo, path, rel):
+    """Whether an ignored path of the copy comes back by itself (the copy may lose it); if not, it is to be moved: a
+    folder whole, a clone of its own in it with it (a linked working copy in it is nestedtrees')."""
+    return _rebuilt(rel) or not rel.endswith("/") and (worktree._same_as_repo(repo, path, rel)
+                                                       or worktree._own_local_md(repo, path, rel))
 
 
 def _same_disk(path, other):
