@@ -69,6 +69,15 @@ class Read(unittest.TestCase):
         self.assertEqual(read("""t("see #294"); go("/x#abc"); $("#add-row"); /* "#fff" */ "var(--primary)"; state = "red" """), [])
         self.assertEqual(read("""t("The state: red card"); `<a href="#add">`; s = "mask: linear-gradient(#000, red)" """), [])
 
+    def test_a_quote_inside_a_regular_expression_opens_no_string(self):
+        # read as a string, it swapped the code and the strings after it, and a color there went unseen
+        for before in ("x.replace(/`/g, '')", "const R = /[\"/]/g", "f = s => { return /it's/.test(s) }", "f = s => /\"/.test(s)", "a = [\n  /\"/,\n]"):
+            self.assertEqual([c for _, c, _ in page_colors.string_places(before + '; b.style.color = "#e33";')], ["#e33"], before)
+        self.assertEqual(page_colors.string_places('w = a / 2; b.style.color = "#e33"; h = c / 2'), [("color", "#e33", 1)])
+
+    def test_the_id_of_an_element_is_no_color(self):
+        self.assertEqual(page_colors.string_places('$("#add"); document.querySelector("#fed"); row.closest("#cafe .x")'), [])
+
     def test_a_color_keeps_its_line_and_property(self):
         self.assertEqual(page_colors.css_places("/* a\nnote */\na {\n  color: #111;\n  background: url(\n) #222 }"),
                          [("color", "#111", 4), ("background", "#222", 6)])

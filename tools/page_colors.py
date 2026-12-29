@@ -54,7 +54,10 @@ DECLARATION = re.compile(r"(?<![\w-])(--[\w-]+|-?[a-z][a-z-]*)\s*:\s*([^;{}]+)(?
 MASK = re.compile(r"(?:-webkit-)?mask(?:-|$)", re.I)
 # a word is a color only where a color can stand: `animation: gold 1s` and `font-family: Tan` have none
 PAINT = re.compile(r"--|(?:.*-)?color$|background|border|outline|box-shadow|text-shadow|filter$|fill$|stroke$|text-decoration|column-rule", re.I)
-STRING = re.compile(r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|//[^\n]*|/\*.*?\*/|<!--.*?-->", re.S)
+STRING = re.compile(r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|//[^\n]*|/\*.*?\*/|<!--.*?-->"
+                    # a regular expression: a quote inside it opens no string
+                    r"|(?:(?<=[(,=:\[!&|?{;])|(?<==>)|(?<=\breturn))\s*/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/", re.S)
+SELECTOR = re.compile(r"(?:\$|\b(?:querySelector(?:All)?|closest|matches))\(\s*$")   # `$("#add")` finds an element
 NUMBER = re.compile(r"#\d{3,8}")   # "see #294" is a number; "#000" alone in its string is a color
 # in a script: `color: ` or `fill="` inside the string before the color; `.style.color = `, `setAttribute("fill", ` and
 # `setProperty("--x", ` in the code before the string
@@ -108,10 +111,12 @@ def string_places(text):
     out = []
     for s in STRING.finditer(text):
         if s.group(0)[0] not in "\"'`":
-            continue   # a comment
-        body = s.group(0)[1:-1]
+            continue   # a comment, a regular expression
+        body, before = s.group(0)[1:-1], text[max(0, s.start() - 80):s.start()]
+        if SELECTOR.search(before):
+            continue
         for m in COLOR_OR_WORD.finditer(body):
-            prop, found = _property_of(text[max(0, s.start() - 80):s.start()], body, m.start()), m.group(0)
+            prop, found = _property_of(before, body, m.start()), m.group(0)
             apart = COLOR.fullmatch(found) and (found == body.strip() or (
                 not NUMBER.fullmatch(found) and (not m.start() or body[m.start() - 1] in " :(,")))
             if (PAINT.match(prop) or apart) and not MASK.match(prop) and not _made_of_another(found):

@@ -240,6 +240,9 @@
   "#000": 1,
   "#fff": 1
  },
+ "modules/web/static/js/sidebar.js": {
+  "rgba(0, 0, 0, 0)": 1
+ },
  "modules/web/static/js/starcard.js": {
   "#ff5e50": 1
  },
