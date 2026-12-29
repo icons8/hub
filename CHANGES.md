@@ -69,6 +69,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   errand, under the same number. "Show my errands", or a press on the line "Errands: 3, done 1", opens their list under
   the plate: what you asked for, how it stands, who does it and since when, what came of it. "Remove" only takes an errand
   off the list, the work goes on. Works after `hub restart`; reload the page
+- A press is no longer lost while one chat fades into another. For that moment nothing on the page took a press: a click
+  on the next row of the list did nothing, and a right click opened the browser's own menu; on a slow or busy machine the
+  moment was long enough to hit. The list, its menus and the header take presses now. Reload the page
+  — thanks: @eniwito (PR #302)
 - On a hub with a password, a file opened from a chat in the phone app now opens, instead of showing a line of raw text that
   asked for the password you had already typed. Signing in on the page opens the app's "Files" too, until you sign out on
   the phone, change the password or unpair it; where there is no sign-in, "Files" now show the password form itself. Needs
