@@ -551,6 +551,20 @@ def _settle(st, ev, e):
         _cards(st, ev, e)
 
 
+def card_back(st, msg, qid, ts):
+    """The words msg closed card qid but were about something else, and it is open again (core/cardback.py): they are no
+    answer to it, and an errand that waited for it waits again."""
+    for e in records(st).values():
+        if msg["id"] not in e["answers"]:
+            continue
+        e["answers"].remove(msg["id"])
+        if msg.get("root") == e["message"]:
+            msg.pop("root")
+        if e["state"] not in OVER:
+            e["asks"].append(qid)
+            _move(e, "_card", ts)
+
+
 def _cards(st, ev, e):
     from core import owner
     ts, mid = ev["ts"], f"m{ev['seq']}" if ev["type"] == "question.withdrawn" else None   # its notice names no card

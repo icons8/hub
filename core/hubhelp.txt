@@ -246,8 +246,12 @@ hub deny <name> [reason]
 @ owner, hub
 
 hub question withdraw <qN> ["why"]
+hub question back <qN>
 hub question route <qN> <person> [--note "…"] [--own] | --owner
-: withdraw a question to the owner (a duplicate, stale) — or send it to a deputy
+: withdraw a question to the owner (a duplicate, stale), put it back or send it to a deputy
+  back — the owner's words in your chat closed your card, but they are not about it: the same card is open again. Before
+  you do what the words ask; they are then an ordinary message, no answer to qN. Not for a pressed button or an option.
+  While you read these words; later — until the owner writes to you again. Only your own card.
   route — the owner is away with the deputies (hub away --deputies): the card to the deputy of its area. Every
   question of the card lies in that deputy's area and none in what they do not decide; never the owner's own decisions
   (money, prod, publishing, people, the irreversible, access) or the deputy's own request — except to a deputy who
@@ -260,15 +264,9 @@ hub question route <qN> <person> [--note "…"] [--own] | --owner
 --owner  (route) back to the owner
 @ self, hub — own card; hub — any
 $ hub question withdraw q41 "already decided in m90"
+$ hub question back q41
 $ hub question route q41 Masha --note "the folder has tiles.json already"
 ! there is no hub question list: the open cards — hub status (--json); one card, its state and who answered it — hub show qN
-
-hub question back <qN>
-: the owner's words closed your card but are not about it — open it again
-  The same card, before you do what the words ask; they are then an ordinary message, no answer to qN. Not for a pressed
-  button or an option. While you read these words; later — until the owner writes to you again.
-@ self
-$ hub question back q41
 
 hub question show <qN>
 : (hub) show a session's question in its own chat as the same card

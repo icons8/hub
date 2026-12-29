@@ -11,7 +11,7 @@ Only the session's own card, closed by plain words: not by a button, an option t
 named or quoted, the hub's `--card`, a deputy; never a card of the core (the bus, a secret) or of the liaison, whose
 cards are the bus's gate. While the session reads the words, or later, until the owner writes to it or presses
 something again. What the closed card was lies on the message with the words (WAS) and goes with it."""
-from core import budget, chain, coretext, delegations, deputyroute, liaison, owner, questions
+from core import budget, chain, coretext, delegations, deputyroute, errands, liaison, owner, questions
 from core.coretext import T
 from core.machines import DELEGATION, decide
 from core.tools import Rejected
@@ -70,6 +70,7 @@ def reopen(st, ev, data):
     if not owner.open_asks({"asks": [ask]}, ev["ts"]) or ask.get("budget_card") and not budget.gate(st):
         raise Rejected(OVER.format(id=qid))
     _put_back(st, sess, msg)
+    errands.card_back(st, msg, qid, ev["ts"])
     _hub_told(st, ev, sess, ask, msg)
     _task_waits(st, ev, sess, ask, msg)
 

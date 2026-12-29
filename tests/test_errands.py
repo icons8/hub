@@ -348,6 +348,26 @@ class Cards(Case):
             self.assertGreater(self.e(eid)["next"], self.now)
             self.done(eid, "notes")
 
+    def test_a_card_put_back_is_waited_for_again(self):
+        # words about something else closed it (core/cardback.py): they are no answer the errand goes on with
+        eid, mid = self.say("notes")
+        self.ev("turn.started", "notes", marker=mid)
+        q = self.ask("notes")
+        self.ev("turn.result", "notes", text="asked")
+        self.ev("turn.stopped", "notes")
+        self.assertIsNone(self.ev("message.received", None, src="web", to="notes", text="and what is done so far?", **WEB))
+        aside = f"m{self.seq}"
+        self.assertEqual((self.e(eid)["state"], self.e(eid)["answers"]), ("open", [aside]))
+        self.ev("turn.started", "notes", marker=aside)
+        self.assertIsNone(self.ev("question.reopened", "notes", id=q, **by("notes")))
+        self.assertEqual((self.e(eid)["state"], self.e(eid)["asks"], self.e(eid)["answers"]), ("waiting", [q], []))
+        self.assertNotIn("root", self.st["messages"][aside])
+        self.ev("turn.result", "notes", text="this and that")
+        self.ev("turn.stopped", "notes")
+        self.assertEqual(self.due(self.now + 5 * HOUR), [])
+        self.ev("permission.answered", "notes", request_id="r1", behavior="allow", answers={"Which?": "A"}, **WEB)
+        self.assertEqual((self.e(eid)["state"], self.e(eid)["answers"]), ("open", [f"m{self.seq}"]))
+
     def test_two_errands_and_two_cards(self):
         one, two = self.say("notes", "one"), self.say("notes", "two")
         for (eid, mid), rid in ((one, "r1"), (two, "r2")):
