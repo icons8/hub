@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const messages = JSON.parse(readFileSync(new URL("../../i18n/en.json", import.meta.url)));
-Object.assign(globalThis, { addEventListener() {}, document: { documentElement: { classList: [] } }, localStorage: { getItem: () => null },
+Object.assign(globalThis, { addEventListener() {}, document: { documentElement: { classList: [] }, getElementById: () => null }, localStorage: { getItem: () => null },
   fetch: async () => ({ ok: true, json: async () => ({ lang: "en", fallback: {}, messages }) }) });
 const { idsOf } = await import("../../modules/web/static/js/menurows.js");
 const act = (label, more = {}) => ({ label, onClick() {}, ...more });
