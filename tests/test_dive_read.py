@@ -4,13 +4,14 @@ project folders, into hidden files or to a key in the text; the text is data for
 import tests  # noqa: F401 — keep the machine's settings out
 import json
 import os
-import shutil
 import tempfile
 import types
 import unittest
 
+import platforms
 from modules.voice import decide
 from modules.web import diveread
+from tests import winsafe
 
 KEY = "sk-ant-api03-" + "x" * 40   # not a key: only its look
 
@@ -18,7 +19,7 @@ KEY = "sk-ant-api03-" + "x" * 40   # not a key: only its look
 class Read(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        self.addCleanup(platforms.current.rmtree, self.dir)
         self.project, self.state = os.path.join(self.dir, "maps"), os.path.join(self.dir, "state")
         os.makedirs(os.path.join(self.project, "docs"))
         os.makedirs(self.state)
@@ -45,10 +46,11 @@ class Read(unittest.TestCase):
         with open(outside, "w") as f:
             f.write("not of a project\n")
         self.write(".env", "TOKEN=1\n")
-        os.symlink(outside, os.path.join(self.project, "docs", "link.txt"))
+        link = os.path.join(self.project, "docs", "link.txt")   # (where this machine makes no links, the way by a link is not there to try)
+        linked = [link] if winsafe.try_symlink(outside, link) else []
         with open(os.path.join(self.state, "hub.json"), "w") as f:
             json.dump({}, f)
-        for path in (outside, os.path.join(self.project, "docs", "link.txt"), os.path.join(self.state, "hub.json"),
+        for path in (outside, *linked, os.path.join(self.state, "hub.json"),
                      os.path.join(self.project, "docs", "none.md"), "../outside.txt", "", 7, "x" * 2000):
             with self.subTest(path=str(path)[:40]):
                 self.assertEqual(diveread.read(self.web, path, self.project), {"ok": False, "why": "none"})
