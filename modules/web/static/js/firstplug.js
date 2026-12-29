@@ -3,7 +3,8 @@
 export const firstPlug = {
   resumeTask: () => null,       // the ready row "Continue where you left off" of the first screen
   resumeRows: () => [],         // its rows in the hub's feed, nodes with a data-key, after everything else
-  workLine: () => "",           // (session of the snapshot) -> its line of work until it says what it does
-  signTrouble: () => null,      // (GET /api/setup) -> {text, why?, acts: ["retry" | "new_code" | "claude_other" | …]}: a sign-in that failed
-  sessionTrouble: () => null,   // (session of the snapshot) -> {text, acts?}: a limit, an account that was not let in
+  workLine: () => "",           // (session of the snapshot) -> its line of work until it says its own
+  // js/trouble.js: {kind, text, why?, saved?, acts: [{id, label}]} or null
+  signTrouble: () => null,      // (the band of appBand, the items of GET /api/setup): a sign-in or an install that failed
+  sessionTrouble: () => null,   // (session of the snapshot): a limit, an account that was not let in
 };

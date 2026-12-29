@@ -90,10 +90,10 @@ class Continue(PageInChrome):
 
     def test_two_picked_with_words_go_by_their_numbers(self):
         self.read()
-        got = self.open(self.until("!!document.querySelector('.ask-card')"), {"mclick": ".opt.deal:nth-of-type(1)"},
+        got = self.open(self.until("!!document.querySelector('.ask-card')"), {"sleep": 600}, {"mclick": ".opt.deal:nth-of-type(1)"},
                         {"eval": "document.querySelector('.ask-card .btn.primary').disabled"}, {"mclick": ".opt.deal:nth-of-type(3)"},
                         {"mclick": "textarea.other"}, {"typed": "only look, change nothing"}, *self.shot("picked"), {"mclick": ".ask-card .btn.primary"})
-        self.assertFalse(got[6]["eval"])
+        self.assertFalse(got[7]["eval"])
         _, data = self.asked("permission.answered")
         [q] = data["answers"]
         self.assertEqual(data["picked"], {q: [0, 2]})
@@ -105,10 +105,10 @@ class Continue(PageInChrome):
 
     def test_nothing_picked_and_nothing_written_is_no_answer(self):
         self.read()
-        got = self.open(self.until("!!document.querySelector('.ask-card')"), {"eval": "document.querySelector('.ask-card .btn.primary').disabled"},
+        got = self.open(self.until("!!document.querySelector('.ask-card')"), {"eval": "document.querySelector('.ask-card .btn.primary').disabled"}, {"sleep": 600},
                         {"mclick": "textarea.other"}, {"typed": "what is the second one about?"}, {"eval": "document.querySelector('.ask-card .btn.primary').disabled"},
                         {"mclick": ".ask-card .btn.primary"})
-        self.assertEqual((got[5]["eval"], got[7]["eval"]), (True, False))
+        self.assertEqual((got[5]["eval"], got[9]["eval"]), (True, False))
         self.assertNotIn("picked", self.asked("permission.answered")[1])
 
     def test_the_second_matter_of_one_folder_says_whom_it_waits_for(self):

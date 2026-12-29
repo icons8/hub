@@ -541,7 +541,9 @@ APPLY.on(prefix="resume.")(resume.apply)   # "Continue where you left off" of th
 @APPLY.on("in_feed.dropped")
 def _in_feed_dropped(st, ev, kind, data, actions, ctx):
     """The person takes back a task whose session has not come up yet (core/infeed.py)."""
-    return infeed.dropped(st, ev, data, _session_event, actions)
+    if kind == "in_feed.dropped":
+        return infeed.dropped(st, ev, data, _session_event, actions)
+    return NEXT
 
 
 @APPLY.on("timer.fired", "session.interrupt_requested", "host.error", prefix="critic.")

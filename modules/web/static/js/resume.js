@@ -10,6 +10,7 @@ import { item as feedItem } from "./feed.js";
 import { firstOn, firstTasks, taskRow } from "./first.js";
 import { face, updateWho, whoRow } from "./firstface.js";
 import { lift } from "./firstmove.js";
+import { loaded } from "./timeline.js";
 import { firstPlug } from "./firstplug.js";
 
 const READERS = ["🏗", "✉"];   // the first two of core/resume.ICONS: they read, then take the first two matters
@@ -67,7 +68,7 @@ const waits = (r) => (r.deals || []).map((d, n) => d.state === "wait" && who({ k
   ...("after" in d ? { state: "queue", note: t("web.resume.same_wait", { folder: d.label }) } : { state: "work", line: t("web.resume.first_check") }) })).filter(Boolean);
 
 export function resumeRows() {
-  const r = now(), keys = !r.run ? [] : [...(r.state === "reading" ? reading(r) : instead(r)), ...waits(r)];
+  const r = now(), keys = !r.run || !S.cur || !loaded(S.cur.name) ? [] : [...(r.state === "reading" ? reading(r) : instead(r)), ...waits(r)];
   for (const k of rows.keys()) if (!keys.includes(k)) rows.delete(k);
   return keys.map((k) => rows.get(k));
 }

@@ -44,13 +44,9 @@ function model(before) {
   const back = (main) => ({ label: t("web.first.sign_claude"), main, on: () => engine("claude"), wait: sent === "claude" });
   // a hub from git signs in to Claude only: it chooses its engine in the settings
   const gpt = (main) => (appOn() ? [{ label: t("web.first.sign_chatgpt"), main, on: () => engine("codex"), wait: sent === "codex" }] : []);
-  const wrong = firstPlug.signTrouble(st);
-  if (wrong && !(wrong.acts || []).includes("send_code")) {
-    const acts = { retry: { label: t("web.first.retry"), main: true, on: () => setupActs.run(b.kind.startsWith("codex") ? "codex" : b.kind.startsWith("login") ? "login" : "claude") },
-      new_code: { label: t("web.first.new_code"), main: true, on: () => post("/api/codex/login", {}).then(() => setupActs.load()) },
-      claude_other: { ...claude(true), label: t("web.first.other_account") }, chatgpt: gpt()[0], claude: b.kind.startsWith("codex") ? back() : claude() };
-    return { kind: `trouble-${b.kind}`, text: wrong.text, why: wrong.why, saved: !before, acts: (wrong.acts || []).map((k) => acts[k]).filter(Boolean) };
-  }
+  const wrong = firstPlug.signTrouble(b, st.items || []);
+  if (wrong && wrong.kind !== "remote")   // a code from another computer is asked for below
+    return { kind: `trouble-${wrong.kind}`, text: wrong.text, why: wrong.why, saved: before ? "" : wrong.saved, acts: ways(wrong.acts, b.kind) };
   const p = Array.isArray(b.progress) && b.progress[1] ? b.progress : null;
   if (b.kind === "claude" && b.level === "hold" && !(b.acts || []).some((a) => a.run)) {
     const load = p && ["claude", MB(p[0]), MB(p[1])];
@@ -77,6 +73,21 @@ function model(before) {
   // anything else the setup says (an older program of the person's, a step to press): its own words and buttons
   const own = (a) => ({ label: a.label, main: !!a.primary, href: a.href, on: () => (a.run ? (a.open ? setupActs.open(a.run) : setupActs.run(a.run)) : a.post ? engine(a.post[1].host || "codex") : null) });
   return { kind: b.kind, text: b.text, why: b.why, acts: (b.acts || []).map(own) };
+}
+// the buttons of js/trouble.js by their ids; the first one is the main
+const MANUAL = "https://code.claude.com/docs/en/setup";
+function ways(acts, kind = "") {
+  const codex = kind.startsWith("codex");
+  const on = { retry: () => setupActs.run(codex ? "codex" : kind === "login" ? "login" : "claude"),
+    new_code: () => (codex ? post("/api/codex/login", {}).then(() => setupActs.load()) : setupActs.open("login")),
+    claude: () => (codex ? engine("claude") : setupActs.open("login")), other: () => { choose(true); setupActs.open("login"); }, chatgpt: () => engine("codex") };
+  return (acts || []).filter((a) => a.id !== "chatgpt" || appOn()).map((a, i) => ({ label: a.label, main: !i, ...(a.id === "manual" ? { href: MANUAL } : { on: on[a.id] }) }));
+}
+// under the words of a session that stopped (a refused account): the ways out
+export function troubleActs(acts, codex) {
+  const box = el("div", "first-acts first-sign");
+  box.append(...ways(acts, codex ? "codex" : "login").map(button));
+  return box;
 }
 function copy(code) {   // the link beside it opens the page whatever comes of the copy; the code stays on the screen
   const say = (key) => { note = { code, said: t(key) }; paint(); };
@@ -143,7 +154,7 @@ function paint() {
     const said = m.said ? el("p", "first-note", m.said) : null;
     said?.setAttribute("role", "status");
     node.replaceChildren(...[m.kind === "choose" ? null : load, m.text ? el("p", null, m.text) : null, m.why ? el("p", "first-note", m.why) : null,
-      m.saved ? el("p", "first-note", t("web.first.saved")) : null, m.code ? el("code", "su-device-code", m.code) : null, said,
+      m.saved ? el("p", "first-note", m.saved) : null, m.code ? el("code", "su-device-code", m.code) : null, said,
       m.acts.length ? acts : null, m.kind === "choose" ? load : null, form].filter(Boolean));
     if (form && typed) form.firstChild.value = typed;
     painted = sig;
