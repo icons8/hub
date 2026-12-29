@@ -280,13 +280,24 @@ def _recognise(web, pcm, cancel, until):
 
 
 def _dull():
-    """-> dull(pcm, text, short) for the stream: the sound is muffled (modules/voice/sound.py), and what was made of it is not
-    to be trusted. Muffled is what a microphone is, not what a word is: a short word may be all low sounds by itself ("uh-huh",
-    "no"), so one that came out in the hub's own language is taken as said."""
+    """-> dull(pcm, text, short, bare) for the stream: whether the text made of a sound was said (modules/voice/stream.py).
+    Words in the letters of the hub's language were: a muffled microphone (modules/voice/sound.py) that the recognition
+    still makes out is heard - a whole right phrase was thrown away for the sound of the microphone, and the person was
+    asked to say it again. What the recognition makes up of a sound with no speech in it is another language's: a name, "Na.",
+    "Yo." - out of a muffled sound it is not made out, out of a short one heard with nothing before it (a cough) it is no
+    words at all. A language written in Latin letters cannot be told so: there a long muffled sound that gave a word or
+    two is not made out, as before."""
     from core import i18n
     from modules.voice import install
     language = install.base(i18n.current()) or "en"
-    return lambda pcm, text, short: sound.muffled(pcm) and not (short and sound.native(text, language))
+
+    def judge(pcm, text, short, bare=False):
+        if not sound.scripted(language):
+            return "muffled" if sound.muffled(pcm) and not short and len(text.split()) < 3 else ""
+        if sound.native(text, language):
+            return ""
+        return "muffled" if sound.muffled(pcm) else "none" if text and short and bare else ""
+    return judge
 
 
 def _lead(web):

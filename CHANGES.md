@@ -43,6 +43,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   asks you is shown as its card. Nothing is taken from under your hands: while you type or speak, say your remarks about a
   screen, or have gone elsewhere yourself since, the session is not opened - the plate says the first line of the answer
   ("maps answered: ..."), and the name on it opens the session. Works after `hub restart web`; reload the page
+- Voice control hears you through a muffled microphone (a laptop's own, behind a lid or far away): a phrase the recognition
+  made out is taken, where it used to answer "I didn't make that out, say it again" for the sound of the microphone alone.
+  And a cough or a sigh is no longer a name nobody said: a short sound is heard after a few words in your language, not by
+  itself, and what comes of it in another language's letters is dropped in silence. Works after `hub restart web`
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
