@@ -561,7 +561,8 @@ def _critic_event(st, ev, kind, data, actions, ctx):
 @APPLY.on("turn.tool", "turn.tool_result", "turn.result", "session.said")
 def _turn_touch(st, ev, kind, data, actions, ctx):
     """What a step of a turn says before its own handler: a server it touched, the turn's last timeline row."""
-    mcpwatch.touched(st, ev, data)   # did the session touch a server that failed to come up (after the fix: "retry")
+    if kind in ("turn.tool", "turn.tool_result", "turn.result", "session.said"):
+        mcpwatch.touched(st, ev, data)   # did the session touch a server that failed to come up (after the fix: "retry")
     if kind == "session.said" and shown_text(data.get("text", "")).strip() and not data.get("parent") \
             and ev.get("entity") in st["sessions"]:   # a helper agent's text is a step, not a feed row (journal.agent_steps)
         st["sessions"][ev["entity"]]["turn_said"] = ev["seq"]   # the turn's last timeline row: where its thumb leads (_settle)
@@ -1744,9 +1745,11 @@ def _mcp_and_catalog(st, ev, kind, data, actions, ctx):
     return NEXT
 
 
-# "Secrets": the last hand-outs for the tab and the owner's secret cards (core/secretfold.py, core/secretcard.py); every
-# secret.* fact, a new one too, is that module's (secretfold.KINDS)
-APPLY.on(prefix="secret.")(lambda st, ev, kind, data, actions, ctx: secretfold.apply(st, ev, kind, data, ctx, actions))
+@APPLY.on(prefix="secret.")
+def _secrets(st, ev, kind, data, actions, ctx):
+    """"Secrets": the last hand-outs for the tab and the owner's secret cards (core/secretfold.py, core/secretcard.py)."""
+    if kind.startswith("secret."):   # every one of them (secretfold.KINDS): a new secret.* fact is that module's
+        return secretfold.apply(st, ev, kind, data, ctx, actions)
 
 
 @APPLY.on("browser.reset", "browser.status", prefix="tools.")

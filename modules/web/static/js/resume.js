@@ -13,6 +13,8 @@ import { lift } from "./firstmove.js";
 import { firstPlug } from "./firstplug.js";
 
 const READERS = ["🏗", "✉"];   // the first two of core/resume.ICONS: they read, then take the first two matters
+const GO_ON = { claude: t("web.resume.go_on_claude"), codex: t("web.resume.go_on_codex") };
+const READING = { claude: t("web.resume.reading_claude"), codex: t("web.resume.reading_codex") };
 const now = () => S.snap?.resume || {};
 let sent = "";   // the service of a press the snapshot does not show yet
 
@@ -30,7 +32,7 @@ async function press(row) {
 export function resumeTask() {
   const service = now().offer;
   if (!service) return null;
-  const row = taskRow(READERS.map((i) => face(i)), t("web.resume.go_on"), t(`web.resume.go_on_${service}`), press);
+  const row = taskRow(READERS.map((i) => face(i)), t("web.resume.go_on"), GO_ON[service], press);
   row.classList.add("main");
   row.disabled = sent === service;
   return row;
@@ -50,7 +52,7 @@ function keep(key, sig, make) {
 function reading(r) {
   const said = { kind: "in", id: `m${r.run}`, seq: r.run, ts: r.since, text: t("web.resume.go_on"), attachments: [], channel: "web", sender: null, from: { kind: "owner" } };
   return [keep(`resume-said:${r.run}`, "", () => feedItem(said)),
-    who({ key: `resume-read:${r.run}`, faces: READERS.map((i) => face(i)), state: "read", line: t(`web.resume.reading_${r.service}`), since: r.since, note: t("web.resume.reading_note") })];
+    who({ key: `resume-read:${r.run}`, faces: READERS.map((i) => face(i)), state: "read", line: READING[r.service], since: r.since, note: t("web.resume.reading_note") })];
 }
 // nothing found, not read, or the hub works through the other service now: what to begin with instead
 const INSTEAD = { none: ["disk", "downloads"], failed: ["resume", "disk", "downloads"], changed: ["resume", "disk", "downloads"] };

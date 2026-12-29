@@ -21,7 +21,7 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
-from core import codexmodel, modelcall, resumepick, resumescan  # noqa: E402
+from core import codexmodel, modelcall, realclaude, resumepick, resumescan  # noqa: E402
 from stories import STORIES  # noqa: E402
 _spec = importlib.util.spec_from_file_location("talks", os.path.join(sys.path[0], "tests", "fakes", "talks.py"))
 talks = importlib.util.module_from_spec(_spec)   # by its file: the package `tests` turns the live model off
@@ -53,7 +53,7 @@ def codex_ask(prompt, text, model, schema, tokens, timeout, state_dir=None, by=N
 @contextlib.contextmanager
 def programs():
     """`claude` of the caller (in a hub's session - its wrapper, which knows the sign-in), and Codex as above."""
-    with mock.patch("core.realclaude.find", return_value=os.environ.get("EVAL_CLAUDE") or shutil.which("claude")), \
+    with mock.patch.object(realclaude, "find", return_value=os.environ.get("EVAL_CLAUDE") or shutil.which("claude")), \
             mock.patch("modules.watch.watch.model_env", lambda **kw: dict(os.environ)), \
             mock.patch.object(modelcall, "call_codex", codex_ask):
         yield

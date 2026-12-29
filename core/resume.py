@@ -116,12 +116,12 @@ FOLD = {"resume.offered": _offered, "resume.requested": _requested, "resume.read
 
 
 def apply(st, ev, kind, data, actions, ctx):
-    if kind not in FOLD:
-        return NEXT
-    rec = st.setdefault("resume", {})
-    if kind in ("resume.read", "resume.lost") and data.get("run") != rec.get("run"):
-        raise _stray("another reading")
-    FOLD[kind](st, ev, rec, data)
+    if kind.startswith("resume.") and kind in FOLD:
+        rec = st.setdefault("resume", {})
+        if kind in ("resume.read", "resume.lost") and data.get("run") != rec.get("run"):
+            raise _stray("another reading")
+        return FOLD[kind](st, ev, rec, data)
+    return NEXT
 
 
 def _read(st, ev, rec, data):
