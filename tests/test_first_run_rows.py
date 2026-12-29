@@ -88,12 +88,27 @@ class Rows(unittest.TestCase):
     def test_work_finished_in_the_handover_turn_stays_with_its_words(self):
         turn = self.turn("HANDOFF-DONE\nDone: export")
         turn.insert(2, {"type": "session.said", "entity": "maps", "data": {"text": "The export is fixed, the file is report.csv"}})
-        r = self.close(*turn)
+        r = self.close(*turn, before=self.READY)
         self.assertEqual([i["kind"] for i in self.rows(r, "maps", True)], ["in", "out"])
         self.assertIn("The export is fixed, the file is report.csv", [i.get("text") for i in self.rows(r, "maps", False)])
 
+    READY = [{"type": "turn.result", "entity": "maps", "data": {"text": "The page is ready"}}]
+
+    def test_a_remark_before_a_step_and_a_result_in_parts_are_aside(self):
+        turn = self.turn("HANDOFF-DONE\nDone: export\nBackground: none")
+        turn[1:1] = [{"type": "session.said", "entity": "maps", "data": {"text": "Checking the schedule"}}]
+        turn[3:4] = [{"type": "session.said", "entity": "maps", "data": {"text": x}} for x in ("HANDOFF-DONE\nDone: export", "Background: none")]
+        r = self.close(*turn, before=self.READY)
+        self.assertEqual([i["kind"] for i in self.rows(r, "maps", True)], ["in", "out", "tool", "out", "out"])
+
+    def test_the_only_answer_of_a_session_is_shown_and_counted(self):
+        r = self.close(*self.turn("HANDOFF-DONE\nDone: the import"))
+        self.assertIn("Done: the import", [i.get("text") for i in self.rows(r, "maps", False)])
+        self.assertTrue(r.state["sessions"]["maps"].get("last_out"))
+
     def test_a_search_does_not_find_them_and_the_texts_are_the_reducers(self):
         self.assertFalse(asiderows.searched({"kind": "in", "text": "x", "aside": "invite"}, views.shown_line))
+        self.assertTrue(asiderows.searched({"kind": "in", "text": "x", "aside": "invite"}, views.shown_line, True))   # hub show --grep
         self.assertTrue(asiderows.searched({"kind": "in", "text": "x"}, views.shown_line))
         self.assertTrue(str(reducer.INVITE).startswith(asiderows.INVITE))
         self.assertEqual((asiderows.ASKED, asiderows.DONE), (reducer.HANDOFF_MARK, reducer.DONE_MARK))

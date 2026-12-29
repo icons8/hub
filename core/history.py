@@ -907,7 +907,7 @@ def search(state_dir, names, q, before, cursor=None, lang=None, budget=SEARCH_BU
                 if not isinstance(it, dict):
                     continue
                 mark = (who, _key(it)) if terminal else _key(it)
-                if it.get("seq", 0) >= before or mark in seen or not asiderows.searched(it, views.shown_line):
+                if it.get("seq", 0) >= before or mark in seen or not asiderows.searched(it, views.shown_line, terminal):
                     continue
                 text = views.found(it, needle)
                 if text is None:

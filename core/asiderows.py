@@ -24,16 +24,16 @@ def mark(msg):
     return {}
 
 
-def searched(it, shown):
-    """A row a search on the page may find: shown there (views.shown_line) and not aside."""
-    return shown(it) and not it.get("aside")
+def searched(it, shown, terminal=False):
+    """A row a search may find: shown on the page (views.shown_line) and not aside; `hub show --grep` finds an aside one."""
+    return shown(it) and (terminal or not it.get("aside"))
 
 
 def handover(st, sess, seq, data):
     """The result of a session that handed its work over and went to sleep (the fold has put it there already), and not
-    the answer to a task: then it is the only place of that answer."""
+    the answer to a task nor the session's first result (last_out): then it is the only place of that answer."""
     return bool(sess) and str((data or {}).get("text") or "").lstrip().startswith(DONE) \
-        and sess.get("state") in machines.SLEEP and not any(d.get("replied_seq") == seq for d in st["delegations"].values())
+        and sess.get("state") in machines.SLEEP and 0 < (sess.get("last_out") or 0) < seq and not any(d.get("replied_seq") == seq for d in st["delegations"].values())
 
 
 def handed_over(reader, name, event):
@@ -49,14 +49,20 @@ def handed_over(reader, name, event):
 
 
 def _rows(line, start, said):
-    """The turn's rows from its end: the result's own text (said) and the steps, up to its message or to other words of the
-    turn (work the session finished first: those are for the owner)."""
+    """The turn's rows from its end, up to its message: the result's own text (said; Codex writes each part of it as a row),
+    the steps, a remark before a step. Words right above the result are kept with all before them: work the session
+    finished first is for the owner."""
+    step = False
     for row in reversed(line):
         if row["seq"] < start or row["kind"] == "in":
             return
-        if row["kind"] == "out":
-            if not said or row.get("error") or not said.endswith(str(row.get("text") or "").strip()):
-                return
-            said = ""   # once
-        if row["kind"] in ("out", "tool"):
-            yield row
+        if row["kind"] not in ("out", "tool"):
+            continue
+        text = str(row.get("text") or "").strip()
+        if row["kind"] == "tool":
+            step = True
+        elif text and said.endswith(text):
+            said = said[:-len(text)].rstrip()
+        elif row.get("error") or not step:
+            return
+        yield row
