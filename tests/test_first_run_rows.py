@@ -5,7 +5,7 @@ import os
 import unittest
 from unittest import mock
 
-from core import i18n, views
+from core import asiderows, i18n, reducer, views
 from tests.test_views import events
 
 OWNER = {"channel": "web", "owner": True}
@@ -78,6 +78,25 @@ class Rows(unittest.TestCase):
         self.assertFalse([i for i in self.rows(r, "maps", True) if i.get("news")])
         (told,) = self.rows(r, "hub", True)
         self.assertEqual(told["aside"], "handover")
+
+    def test_the_handover_is_no_new_result_of_the_session(self):
+        r = self.close(*self.turn("HANDOFF-DONE\nDone: the page"),
+                       before=[{"type": "turn.result", "entity": "maps", "data": {"text": "The page is ready"}}])
+        (row,) = [s for s in r.snapshot()["sessions"] if s["name"] == "maps"]
+        self.assertEqual(row["out_head"], "The page is ready")
+
+    def test_work_finished_in_the_handover_turn_stays_with_its_words(self):
+        turn = self.turn("HANDOFF-DONE\nDone: export")
+        turn.insert(2, {"type": "session.said", "entity": "maps", "data": {"text": "The export is fixed, the file is report.csv"}})
+        r = self.close(*turn)
+        self.assertEqual([i["kind"] for i in self.rows(r, "maps", True)], ["in", "out"])
+        self.assertIn("The export is fixed, the file is report.csv", [i.get("text") for i in self.rows(r, "maps", False)])
+
+    def test_a_search_does_not_find_them_and_the_texts_are_the_reducers(self):
+        self.assertFalse(asiderows.searched({"kind": "in", "text": "x", "aside": "invite"}, views.shown_line))
+        self.assertTrue(asiderows.searched({"kind": "in", "text": "x"}, views.shown_line))
+        self.assertTrue(str(reducer.INVITE).startswith(asiderows.INVITE))
+        self.assertEqual((asiderows.ASKED, asiderows.DONE), (reducer.HANDOFF_MARK, reducer.DONE_MARK))
 
     def test_words_to_the_owner_in_the_handover_turn_stay(self):
         r = self.close({"type": "message.received", "data": {"text": "what is the file?", "to": "maps", **OWNER}},

@@ -13,7 +13,7 @@ only sends him after a card the session may withdraw. The mark is of that one tu
 (/usage) has no turn.started, only its text and its result, and those are the owner's.
 """
 
-from core import delegations, forms
+from core import asiderows, delegations, forms
 
 OWN_TURNS = {"turn_service": lambda m: delegations._service(m) and not m.get("fyi_now"),
              "turn_away": lambda m: forms.is_core(m) and m.get("away_card") is not None}
@@ -68,8 +68,9 @@ def own_work(st, sess):
 def settle(st, sess, seq, data, his):
     """turn.result with an answer, the core's verdict once: is the result the session's own work, not one for the owner
     (not his turn, not an answer to his task — `his`)? The result of a quiet away turn (a model's answer, not a
-    command's output) is marked quiet_out besides: Telegram reads the mark, as owner_reply."""
-    service = own_work(st, sess) and not his
+    command's output) is marked quiet_out besides: Telegram reads the mark, as owner_reply. A handover before sleep is
+    the session's own work too: the page does not show it (asiderows), so it is no "new" and no line in the list."""
+    service = (own_work(st, sess) or asiderows.handover(st, sess, seq, data)) and not his
     if service and _away(st, sess) and data.get("turns") != 0:
         sess["quiet_out"] = seq
     return service

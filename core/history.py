@@ -43,7 +43,7 @@ import threading
 import time
 
 import platforms
-from core import archivefile, forms, i18n, journal, reducer, spoken, tools, views
+from core import archivefile, asiderows, forms, i18n, journal, reducer, spoken, tools, views
 
 CACHE = ".items.json"
 INDEX = ".index.json"
@@ -907,7 +907,7 @@ def search(state_dir, names, q, before, cursor=None, lang=None, budget=SEARCH_BU
                 if not isinstance(it, dict):
                     continue
                 mark = (who, _key(it)) if terminal else _key(it)
-                if it.get("seq", 0) >= before or mark in seen or not views.shown_line(it):
+                if it.get("seq", 0) >= before or mark in seen or not asiderows.searched(it, views.shown_line):
                     continue
                 text = views.found(it, needle)
                 if text is None:
