@@ -63,15 +63,13 @@ public final class InLine {
         let end = Date().addingTimeInterval(most)
         while lines[line]?.first?.id != me, lock.wait(until: end) {}
         let mine = lines[line]?.first?.id == me
-        if !mine { leave(line, me) }
         lock.unlock()
-        guard mine else { return try late() }
-        defer {
+        defer {   // (a late one stands until it is done as well: the next does not overtake it)
             lock.lock()
             leave(line, me)
             lock.unlock()
         }
-        return try work()
+        return mine ? try work() : try late()
     }
 
     /// (under the lock)

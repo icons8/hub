@@ -86,6 +86,26 @@ final class InLineTests: XCTestCase {
         XCTAssertEqual(line.after("maps", place: 0, late: { 0 }) { 7 }, 7)
     }
 
+    /// Its turn did not come and it does its work late: the next one, let go meanwhile, does not overtake it.
+    func testALateOneIsNotOvertakenByTheNext() {
+        let short = InLine(most: 0.8), held = DispatchSemaphore(value: 0), first = DispatchGroup(), rest = DispatchGroup()
+        begin("maps", "one", held, first, by: short)
+        rest.enter()
+        Thread.detachNewThread { [self] in
+            short.after("maps", place: 2, late: {
+                held.signal()   // the first one ends just now
+                Thread.sleep(forTimeInterval: 0.2)
+                say("2 late")
+            }) { say("2") }
+            rest.leave()
+        }
+        Thread.sleep(forTimeInterval: 0.5)
+        begin("maps", "3", nil, rest, by: short, place: 3)
+        XCTAssertEqual(rest.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(first.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(done, ["one", "2 late", "3"])
+    }
+
     func testOneThatNeverEndsDoesNotHoldTheRestForGood() {
         let short = InLine(most: 0.4), held = DispatchSemaphore(value: 0), first = DispatchGroup(), rest = DispatchGroup()
         begin("maps", "one", held, first, by: short)

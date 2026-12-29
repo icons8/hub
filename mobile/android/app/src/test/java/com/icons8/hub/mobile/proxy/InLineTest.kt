@@ -87,6 +87,24 @@ class InLineTest {
         assertTrue(done.contains("one"))
     }
 
+    /** Its turn did not come and it does its work late: the next one, let go meanwhile, does not overtake it. */
+    @Test fun aLateOneIsNotOvertakenByTheNext() {
+        val short = InLine(800)
+        val held = CountDownLatch(1)
+        val first = begin("maps", "one", held, short)
+        val second = thread(isDaemon = true) {
+            short.after("maps", 2, 0, {
+                held.countDown()   // the first one ends just now
+                Thread.sleep(200)
+                done.add("2 late")
+            }) { done.add("2") }
+        }
+        Thread.sleep(500)
+        val third = begin("maps", "3", CountDownLatch(0), short, place = 3)
+        listOf(first, second, third).forEach { it.join(5000) }
+        assertEquals(listOf("one", "2 late", "3"), done.toList())
+    }
+
     @Test fun oneThatNeverEndsDoesNotHoldTheRestForGood() {
         val short = InLine(300)
         val held = CountDownLatch(1)

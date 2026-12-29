@@ -620,13 +620,11 @@ final class LoopbackProxy {
         inLine.hold(number, before: before)
         guard let entry else {
             if number > 0 {   // words the disk did not take keep their place as well; their turn does not come - they go all the same
-                let line = req.body.flatMap { Outbox.line(req.target, $0) }
-                let sent: Bool? = try inLine.after(line, place: number, number: number, late: { nil }) {
+                func go() throws -> Bool {
                     if gone(since: began) { return false }   // the app left meanwhile: a request of now would be cut half way
                     return try toHub(req, port: port, kept: kept, whole: whole, stream: stream, lang: lang, to: s, up: &up, entry: nil)
                 }
-                if let sent { return sent }
-                if gone(since: began) { return false }
+                return try inLine.after(req.body.flatMap { Outbox.line(req.target, $0) }, place: number, number: number, late: go, go)
             }
             var begun: HubClient.Begun?
             if !files, ProxyAnswer.hasCopy(method: req.method, target: req.target, tag: req.header("If-None-Match")) {
