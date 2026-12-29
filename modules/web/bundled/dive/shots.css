@@ -18,3 +18,16 @@ html.dive-small body::before, html.dive-small body::after { content: none; }
 .dive-face[hidden], .dive-face > [hidden] { display: none; }
 .dive-face > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; }   /* the video stays under the picture: what is not drawn stops */
 .dive-face[data-pale] > canvas { opacity: .4; }
+
+/* the small window, 360 × 72: whom and how it begins, and the two presses. No keys: the focus is in another program */
+.dive-small .dive-wait { font-size: calc(14px * var(--ui-scale) / var(--ui-base)); line-height: calc(19px * var(--ui-scale) / var(--ui-base)); }
+.dive-small :is(.dive-told, .dive-acts kbd) { display: none; }
+.dive-small .dive-goes { margin-inline-end: 0; padding-inline-end: 0; min-height: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dive-small .dive-acts { flex-wrap: nowrap; gap: 20px; margin-top: 2px; }
+.dive-small .dive-acts > .dive-press::after { inset: 0 -6px -6px; }
+/* what was not made out stands in the place of the words: whom, and what to know before the press */
+.dive-small .dive-wait[data-asks] { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: baseline; }
+.dive-small .dive-wait[data-asks] .dive-text { display: none; }
+.dive-small .dive-wait[data-asks] .dive-goes { max-width: 40vw; }
+.dive-small .dive-lost { margin: 0; font-size: inherit; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dive-small .dive-wait[data-asks] .dive-acts { grid-column: 1 / -1; }

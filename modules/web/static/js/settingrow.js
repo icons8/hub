@@ -121,6 +121,7 @@ export function settingRow(r, shown = r.label) {
       if (r.kind === "num") { input.min = r.min; input.max = r.max; }
       if (r.kind === "title") input.maxLength = 40;
       const group = r.key === "compact_idle.main_min_tokens";
+      if (group) input.dataset.optional = "";   // empty means the default: it may be cleared by voice too
       input.addEventListener("change", () => save(r.kind === "num" && !(group && input.value === "") ? Number(input.value) : input.value));
       if (group || r.key === "compact_idle.min_tokens") {
         const warning = el("small", "set-window-warning");

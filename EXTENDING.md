@@ -895,7 +895,7 @@ that call unchanged. Follow-ups and calls without a readable, compatible local t
 
 ### Codex accounts: a Codex pool module (Module API 2.10, experiment)
 
-On a hub with the Codex host (hub.json `"host": "codex"`, or `HUB_CODEX=1`), several Codex accounts can serve the Codex
+On a hub with Codex on (`hub engines allow codex`), several Codex accounts can serve the Codex
 sessions, as the Claude account pool serves Claude Code sessions. An account is a `CODEX_HOME` folder: account 1 is the
 hub's own `<hub folder>/codex-home`, every other one is a folder inside the module's data folder `<hub folder>/moddata/
 <module>/` (a real folder, the hub user's, `0700`). The core prepares such a folder itself (settings, links to the hub

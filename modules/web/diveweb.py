@@ -65,7 +65,7 @@ MAKE_OUT = 30         # s a phrase may take to be made out
 # how a phrase ended, as the plate showed it (modules/web/bundled/dive/main.js)
 HOW = {"answer", "done", "passed", "kept", "stopped", "nothing", "not_mine", "more", "lost", "exact", "remarks", "off"}
 # what the model's lines were (modules/web/bundled/dive/decide.js), the first three of them
-KINDS = {"say", "open", "back", "press", "find", "scroll", "pass", "send", "undo", "off", "ok", "none", "more", "note", "read"}
+KINDS = {"say", "open", "back", "close", "press", "fold", "choose", "type", "enter", "menu", "act", "look", "find", "scroll", "pass", "send", "undo", "off", "ok", "none", "more", "note", "read"}
 OFF = {"asked", "quiet", "network", "failed", "limit", "no_login", "mic_none", "mic_denied", "other_tab", "old", "browser", "https", "no_codex", "no_wall", "no_ears", "no_voice", "disabled"}
 
 

@@ -18,7 +18,7 @@ UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms"
       {"eval": """import('/ext/dive/main.js').then((m) => { window.asked = []; window.gone = []; window.logged = [];
         window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, log: (x) => logged.push(x), patience: () => window.patience ?? 35000, device: () => 'Desk Microphone', trace: (x) => (window.traced ||= []).push(x),
           read: async (path, cwd) => { (window.reads ||= []).push([path, cwd]); return { data: window.file || { ok: false, why: 'none' } }; },
-          ask: async (no, text, ctx, file) => { window.sees = ctx; asked.push([no, text]); (window.files ||= []).push(file || ''); return window.unheard || {}; }, drop: (no) => gone.push(no) }), swap: 0 });
+          ask: async (no, text, ctx, file) => { window.sees = ctx; asked.push([no, text]); (window.files ||= []).push(file || ''); return window.unheard || {}; }, drop: (no) => gone.push(no) }), wait: window.leaves ?? 200, swap: 0 });   // leaves - ms what is about to leave stands on the plate: not the five seconds in every test (tests/test_dive_hold_e2e.py)
         window.phrase = (text) => { D.hear.speech(true); D.hear.speech(false); D.hear.final(text); };
         window.part = (text, no) => D.hear.part({ no: no || asked.at(-1)[0], text });
         window.line = (text, why, no) => D.hear.line({ no: no || asked.at(-1)[0], text, why });
@@ -30,7 +30,10 @@ WIRE = {"eval": """(window.sent = [], window.answers = null, window.fetched = wi
   const b = JSON.parse(o.body); sent.push([b.session, b.text, b.spoken]); const a = window.answers?.(b) || { ok: true, receipt: 'accepted', client_id: b.client_id }; return Promise.resolve(new Response(JSON.stringify(a), { status: a.ok ? 200 : 409 })); }, 1)"""}
 SIGN = "document.querySelector('.dive-sign').dataset.sign"
 # what stands under the plate: its text and the small line or the press after it; "" — nothing
-NOTE = "(document.querySelector('.dive-note').hasAttribute('data-on') ? document.querySelector('.dive-first').textContent + '|' + document.querySelector('.dive-more').textContent : '')"
+# ... of what is about to leave (waitview.js) - to whom and what goes, and that the last words were not made out
+NOTE = ("(!document.querySelector('.dive-note').hasAttribute('data-on') ? '' : document.querySelector('.dive-goes')"
+        " ? document.querySelector('.dive-goes').textContent + '|' + (document.querySelector('.dive-lost')?.textContent || '')"
+        " : document.querySelector('.dive-first').textContent + '|' + document.querySelector('.dive-more').textContent)")
 LINE = NOTE
 MODE = "document.querySelector('.dive').dataset.mode"
 
@@ -106,8 +109,8 @@ class Dive(E.PageInChrome):
         got = self.evals(js("phrase('tell design to wait')"), js("D.hear.speech(true)"), js("line('pass design', '', 1)"), js("(D.hear.speech(false), D.hear.missed())"), {"sleep": 1500},
                          {"eval": f"[sent.length, {NOTE}]"}, {"key": "Escape"}, {"sleep": 300}, {"eval": f"[{NOTE}]"},
                          *said("and", "ok"), {"eval": "[sees.did]"})
-        self.assertEqual(got, [[0, "I didn't make that out, say it again|"], ["Not sent: “tell design to wait”|Send to design"],
-                               [["the words for design were not sent: what the person said after them was not made out", "a phrase of the person was not made out and is lost: they are asked to say it again"]]])
+        self.assertEqual(got, [[0, "design: tell design to wait|I didn't make out the last words"], ["Not sent: “tell design to wait”|Send to design"],
+                               [["a phrase of the person was not made out and is lost", "the words for design were taken back before they left"]]])
 
     def test_the_beginning_of_a_long_speech_whose_end_was_not_made_out_stands_under_the_plate_and_nothing_is_done_by_it(self):
         # the whole dictation was lost with its end. Nobody knows how it ended, so the model is not asked and nothing goes: what
@@ -134,7 +137,7 @@ class Dive(E.PageInChrome):
         # the page let go after 12 s while the server may take 30: the text came after that, when the words before it had left
         got = self.evals(js("window.patience = 2500"), js("phrase('tell design to wait')"), js("D.hear.speech(true)"), js("line('pass design', '', 1)"), js("D.hear.speech(false)"),
                          {"sleep": 3000}, {"eval": f"[sent.length, {NOTE}]"}, {"sleep": 2500}, {"eval": f"[sent.length, {NOTE}]"})
-        self.assertEqual(got, [[0, ""], [0, "I didn't make that out, say it again|"]])
+        self.assertEqual(got, [[0, "design: tell design to wait|"], [0, "design: tell design to wait|I didn't make out the last words"]])
 
     def test_a_name_in_the_answer_opens_its_session(self):
         got = self.page(*self.at(), *said("what about billing", "say billing waits for the price list."), {"mclick": ".dive-name"},
@@ -218,7 +221,7 @@ class Dive(E.PageInChrome):
                          *said("tell maps to build the south", "pass maps"), {"until": "sent.length", "ms": 5000}, {"sleep": 400},
                          js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), {"sleep": 300}, {"eval": "[traced.map((x) => [x.k, x.text ?? '', x.to ?? ''])]"})
         self.assertEqual(got, [[[["heard", "so what is going on", ""], ["plate", "All is quiet.", ""], ["heard", "", ""], ["heard", "tell maps to build the south", ""],
-                                 ["sent", "tell maps to build the south", "maps"], ["plate", "Sent to maps", ""], ["missed", "", ""], ["plate", "I didn't make that out, say it again", ""]]]])
+                                 ["plate", "maps: tell maps to build the south", ""], ["sent", "tell maps to build the south", "maps"], ["plate", "Sent to maps", ""], ["missed", "", ""], ["plate", "I didn't make that out, say it again", ""]]]])
 
     def test_a_file_the_model_asks_for_is_read_by_the_hub_and_the_phrase_is_said_to_it_once_more(self):
         # "open that file and tell me what is in it": the voice answered that it does not read files
@@ -273,7 +276,7 @@ class Dive(E.PageInChrome):
 
     def test_a_refusal_of_the_core_is_told_and_the_words_stay(self):
         got = self.evals(js("window.answers = () => ({ ok: false, error: 'maps is not here any more' })"), *said("Build it", "pass maps"),
-                         {"until": f"{NOTE} !== ''", "ms": 5000}, {"eval": f"[{NOTE}]"})
+                         {"until": f"{NOTE}.includes('Not sent')", "ms": 5000}, {"eval": f"[{NOTE}]"})
         self.assertEqual(got, [["maps is not here any more. Not sent: “Build it”|Send to maps"]])
 
     def test_words_that_did_not_go_stay_through_the_answers_that_come_after(self):
@@ -454,8 +457,8 @@ class Dive(E.PageInChrome):
         self.assertEqual(got, [[["done: open billing"], ["SCREEN"], True, True]])
 
     def test_the_secrets_are_not_read_to_the_model(self):
-        got = self.evals(js("location.hash = '#/settings/secrets'"), {"sleep": 500}, js("phrase('what is here')"), {"eval": "[sees.screen]"})
-        self.assertEqual(got, [[[["SCREEN"], ["On the screen: the secrets. It is not read."]]]])
+        got = self.evals(js("location.hash = '#/settings/secrets'"), {"sleep": 500}, js("phrase('what is here')"), {"eval": "[sees.screen.slice(0, -1), sees.screen.at(-1)[0]]"})
+        self.assertEqual(got, [[[["SCREEN"], ["On the screen: the secrets. It is not read."]], "Places to open: "]])   # (where they may go from here is no secret)
 
     def test_send_said_alone_sends_the_field_without_the_model(self):
         got = self.page(*self.at("billing"), js("D.runner.start([D.acts.write('billing', 'check the refunds')])"), {"until": "document.getElementById('msg').value !== ''", "ms": 4000}, {"sleep": 300},
