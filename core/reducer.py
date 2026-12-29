@@ -1271,7 +1271,7 @@ def _delegations(st, ev, kind, data, actions, ctx):
 def _account_refused(st, ev, kind, data, actions, ctx):
     """Before _turn_result takes the task off the session."""
     if kind == "turn.result":
-        trouble.on_result(st, st["sessions"].get(ev.get("entity")), data)
+        trouble.on_result(st, st["sessions"].get(ev.get("entity")), ev)
     return NEXT
 
 
@@ -2188,7 +2188,7 @@ def _accounts_and_engines(st, ev, kind, data, actions, ctx):
         return
     if kind in ("codex.host", "codex.login", "codex.logout", "codex.auth_lost", "codex.limit_reset", "codex.spent") \
             + CODEX_ACCOUNT_KINDS:
-        return _codex(st, ev, data, ctx)   # the hub's Codex sign-in and limit
+        return trouble.after(st, ev, _codex(st, ev, data, ctx))   # the hub's Codex sign-in and limit
     if kind == "account.token":   # a pool account's token fingerprint (daemon): a change means a new generation
         return _account_token(st, ev, data)
     if kind == "account.no_token":   # the active command account's command gave no token / a token came (daemon)
@@ -2784,7 +2784,7 @@ def _model_set(st, ev, data, actions, name, kind, ts, sess, current):
         if level is not None:
             _effort_to(sess, str(level))
         _engine_follows(st, sess)
-        _engine_switched(st, ev, sess, was)
+        trouble.moved(st, ev, _engine_switched(st, ev, sess, was))
         _respawn(sess)
         _engine_back(st, sess, ev["ts"])   # asleep on an engine turned off, moved to one the hub has: comes up
         return
@@ -5901,7 +5901,7 @@ def _remember_choice(st, sess, cmd, arg, ev=None):
         _engine_follows(st, sess)
         if _engine(st, sess) != was:   # a model of the other engine moves it as the menu does: the row, the note and
             if ev is not None:         # a process there (the running one would stay on the engine it left)
-                _engine_switched(st, ev, sess, was)
+                trouble.moved(st, ev, _engine_switched(st, ev, sess, was))
             _respawn(sess)
     # all effort values are known: Claude Code would not accept a typo, so the earlier choice stays
 
@@ -7343,7 +7343,7 @@ def _engines_set(st, ev, data):
         elif gone:
             _respawn(sess)   # its turn ends, the relaunch is held: asleep (_engine_off)
         _engine_back(st, sess, ev["ts"])
-    trouble.signed_in(st, ev, engines=True)
+    trouble.signed_in(st, ev)
 
 
 def _system_moves(st, ev, sess, main):

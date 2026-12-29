@@ -23,7 +23,9 @@ function wasOpened(name) {
   return opened.has(name);
 }
 // no row in the list (a search shows it all the same). What needs the person is never hidden
-export const tucked = (s) => !!s.tucked && !wasOpened(s.name) && !s.attention && !["waiting", "failed"].includes(s.status);
+// and an executor of theirs stands under them: without their row it would have none
+export const tucked = (s) => !!s.tucked && !wasOpened(s.name) && !s.attention && !["waiting", "failed"].includes(s.status)
+  && !S.snap.sessions.some((x) => x.raised_by === s.name);
 
 // An executor that handed its work in falls asleep, and the list took it to "Asleep or failed", under a red "Remove all": the
 // work done well looked like a failure. On such a hub the last of them stay where they worked

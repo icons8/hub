@@ -75,6 +75,21 @@ class Trouble(F.First):
         self.assertEqual(acts, ["Another Claude account", "Sign in to ChatGPT"])
         self.assertNotIn("subscription", text)
 
+    def test_the_hubs_own_turn_that_was_refused_has_the_ways_to_sign_in(self):
+        # words of the person's own went to the hub; the first run is not over, so the band over the page is silent
+        self.setup.step = {"claude": {"state": "ok", "job": None}, "login": {"state": "todo", "account": {}, "job": None}}
+        self.ev("core.login_missing", None, missing=False)
+        self.ev("session.started", "hub", session_id="s-hub")
+        self.ev("message.received", None, to="hub", text="sort out Downloads", **F.OWNER)
+        self.ev("turn.started", "hub", marker=f"m{self.j.seq}", prompt_head="sort out Downloads")
+        self.ev("session.said", "hub", text=PLAN)
+        self.ev("turn.result", "hub", text=PLAN, is_error=True, turns=0)
+        self.ev("turn.stopped", "hub")
+        text, acts = self.said("Claude did not let this account in.")
+        self.assertEqual(acts, ["Another Claude account", "Sign in to ChatGPT"])
+        feed = self.open(self.until("!!document.querySelector('.first-who')"), self.text(F.FEED))[-1]["eval"]
+        self.assertEqual((feed.count("did not let this account in"), "subscription" in feed), (1, False), feed)
+
     def test_a_limit_says_until_when(self):
         self.setup.at = "ready"
         self.j.append("account.limits", None, {"status": "rejected", "type": "five_hour", "windows": {"five_hour": {"used": 1, "resets": int(time.time()) + 3600}}})

@@ -7,7 +7,7 @@ from core.tools import Rejected
 
 def fold(st, ev, kind, data):
     if kind == trouble.SIGNED_IN:
-        return trouble.signed_in(st, ev)
+        return trouble.signed_in(st, ev, "claude")
     if kind == "core.claude_missing":   # hubd: no Claude Code program — spawns wait for it (daemon.wait_claude); null — it is there
         path = data.get("path")
         if path is None:

@@ -81,7 +81,7 @@ function ways(acts, kind = "") {
   const on = { retry: () => setupActs.run(codex ? "codex" : kind === "login" ? "login" : "claude"),
     new_code: () => (codex ? post("/api/codex/login", {}).then(() => setupActs.load()) : setupActs.open("login")),
     claude: () => (codex ? engine("claude") : setupActs.open("login")), other: () => { choose(true); setupActs.open("login"); }, chatgpt: () => engine("codex") };
-  return (acts || []).filter((a) => a.id !== "chatgpt" || appOn()).map((a, i) => ({ label: a.label, main: !i, ...(a.id === "manual" ? { href: MANUAL } : { on: on[a.id] }) }));
+  return (acts || []).filter((a) => a.id !== "chatgpt" || appOn()).map((a, i) => ({ label: a.label, main: !i, ...(a.id === "manual" ? { href: a.href || MANUAL } : { on: on[a.id] }) }));
 }
 // under the words of a session that stopped (a refused account): the ways out
 export function troubleActs(acts, codex) {

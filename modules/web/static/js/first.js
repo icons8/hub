@@ -152,7 +152,9 @@ export function withFirst(s, nodes, items) {
     if (!crew && !(mine && (open(x.name) || x.trouble)) && !late || asks(x, s.name)) continue;
     list.push({ said: late ? null : said, i: mine ? at((it) => it.in_feed === x.name || it.from === x.name || it.session === x.name) : -1, make: (w) => helperRow(x, s.name, w) });
   }
-  const held = items.filter(heldWords);
+  // the hub's own turn was refused: it says so itself, with the ways to sign in
+  const held = items.filter(heldWords), stuck = refused(s) && !held.length;
+  if (stuck) list.push({ i: -1, make: () => ({ ...helperRow(s, s.name), key: "first-who:hub", name: t("web.who.hub") }) });
   if (held.length) list.push({ i: at((it) => it === held.at(-1)), make: (w) => ({ key: "first-who:hub", faces: [faceOf(s.name)], name: t("web.who.hub"), state: "wait", waits: w }) });
   list.sort((a, b) => (a.i < 0 ? 1e9 : a.i) - (b.i < 0 ? 1e9 : b.i));
   let first = true, shift = 0;

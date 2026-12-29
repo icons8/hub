@@ -466,11 +466,11 @@ class Reader:
             if mod:   # a row from a module with core.write (by or interference in handling) — the page draws a badge
                 item["mod"] = mod
             line = self.timelines.setdefault(who, [])
-            said = line[-1] if item.get("error") and line else None
-            if said and said.get("kind") == "out" and not said.get("error") and said.get("text") == item.get("text"):
+            said, raw = line[-1] if item.get("error") and line else None, item.pop("raw", None) or item.get("text")
+            if said and said.get("kind") == "out" and not said.get("error") and said.get("text") == raw:
                 # a failure result ("You've hit your session limit…") is also written by the host as a reply: it is not the session's answer but the same
                 # error — mark the reply in place, do not repeat it as a second row (10-07)
-                said["error"] = True
+                said.update(error=True, text=item["text"])
                 self.touch(who, said)
                 continue
             self.keys += 1
@@ -1456,7 +1456,7 @@ def _items(st, ev):
             items.append((name, {**base, "kind": "sys", "text": i18n.t("core.views.handoff_asleep")}))
         if data.get("is_error"):
             items.append((name, {**base, "kind": "out", "error": True,
-                                 "text": trouble.words(st, data)}))
+                                 **trouble.row(st, data)}))
         for d in st.get("delegations", {}).values():
             if d.get("replied_seq") == ev["seq"] and d["for"]:
                 items.append(_task_reply(st, d, base, name, data.get("text", "")))

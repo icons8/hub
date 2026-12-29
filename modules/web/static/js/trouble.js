@@ -1,7 +1,7 @@
 // What stands between a person and the answer, in plain words: no network, a program that did not install, a sign-in code that ran
 // out, an account the service does not let in, a spent limit. Only the words and which ways out there are: the first run's rows
 // and its sign-in block draw them (js/first.js, firstsign.js, through firstplug.js), elsewhere troubleCard under the chat.
-//   {kind, text, why?, saved?: the line that says the task is not lost, acts?: [{id, label}]}
+//   {kind, text, why?, saved?: the line that says the task is not lost, acts?: [{id, label, href?}]}
 import { S } from "./state.js";
 import { el } from "./dom.js";
 import { locale, t } from "./i18n.js";
@@ -10,6 +10,7 @@ import { firstPlug } from "./firstplug.js";
 
 const ACTS = { retry: "web.trouble.retry", new_code: "web.trouble.new_code", other: "web.trouble.other", manual: "web.setup.manual",
   claude: "web.first.sign_claude", chatgpt: "web.first.sign_chatgpt" };
+const CODEX = "https://github.com/openai/codex/releases";   // where its program is taken by hand
 const ways = (...ids) => ids.map((id) => ({ id, label: t(ACTS[id]) }));
 const saved = () => t("web.trouble.saved");
 
@@ -25,6 +26,7 @@ function failures(started) {
 function notInstalled(band, job, gpt) {
   // the installer's own page once two more tries did not help: a person who has just come does not start with it
   const acts = ways("retry", ...(failures(job?.started) > 2 ? ["manual"] : []), gpt ? "claude" : "chatgpt"), need = Number(job?.need) || 0;
+  if (gpt) for (const a of acts) if (a.id === "manual") a.href = CODEX;
   if (job?.why === "disk" && need && !gpt) return { kind: "failed", acts, saved: saved(),
     text: t("web.trouble.failed_disk", { size: (need / 1e9).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) };
   return { kind: "failed", acts, saved: saved(), text: t(gpt ? "web.trouble.failed_gpt" : "web.trouble.failed"), why: band.why || "" };
@@ -38,12 +40,12 @@ export function signTrouble(band, items = []) {
     case "codex_net": return { kind: "net", saved: saved(), text: t("web.trouble.net_gpt") };
     case "claude_failed": return notInstalled(band, job("claude"), false);
     case "codex_failed": return notInstalled(band, job("codex"), true);
-    case "codex_login": return band.level === "fail" ? { kind: "expired", saved: saved(), text: t("web.trouble.expired"), acts: ways("new_code", "claude") } : null;
+    case "codex_login": return band.level === "fail" ? { kind: "expired", saved: saved(), text: t("web.trouble.expired"), why: band.why || "", acts: ways("new_code", "claude") } : null;
     case "login": {
       const j = job("login");
       if (j?.state === "running") return null;   // the way back in is open: its own words
       if (j?.state === "failed" && j.why === "code") return { kind: "expired", saved: saved(), text: t("web.trouble.expired"), acts: ways("new_code", "chatgpt") };
-      return (S.snap?.sessions || []).map((s) => sessionTrouble(s, items)).find((x) => x?.kind === "plan") || null;
+      return (S.snap?.sessions || []).filter((s) => s.trouble?.engine === "claude").map((s) => sessionTrouble(s, items)).find((x) => x?.kind === "plan" || x?.kind === "auth") || null;
     }
     default: return null;
   }
@@ -58,23 +60,24 @@ export function when(ts) {
 }
 
 // s — a row of the snapshot (its `trouble`: core/trouble.py). A 403 is said both of a plan without access and of a network the
-// service refuses: with a paid plan of the sign-in it is the network
+// service refuses: it is the plan only for a claude.ai sign-in that names no paid one (as core/trouble.unpaid)
+const unpaid = (a) => a?.authMethod === "claude.ai" && !PAID.test(a.subscriptionType || "");
 export function sessionTrouble(s, items = setupNow()?.items) {
   const x = s?.trouble, of = { service: service(x?.engine) };
   if (x?.kind === "limit") return { kind: "limit", text: x.until ? t("web.trouble.limit", { ...of, time: when(x.until) }) : t("web.trouble.limit_unknown", of) };
   if (x?.kind === "net") return { kind: "net", text: t("web.trouble.no_link", of) };
+  if (x?.kind === "auth") return { kind: "auth", text: t("web.trouble.auth", of), saved: saved(), acts: x.engine === "codex" ? ways("new_code") : ways("claude", "chatgpt") };
   if (x?.kind !== "plan") return null;
-  const plan = (items || []).find((i) => i.id === "login")?.account?.subscriptionType;
-  if (x.maybe && PAID.test(plan || "")) return { kind: "net", text: t("web.trouble.no_route", of) };
+  if (x.maybe && !unpaid((items || []).find((i) => i.id === "login")?.account)) return { kind: "net", text: t("web.trouble.no_route", of) };
   return { kind: "plan", text: t("web.trouble.plan", of), saved: saved(), acts: x.engine === "codex" ? ways("claude") : ways("other", "chatgpt") };
 }
 
 // The same words under the chat of the session itself, on a new hub; the ways to sign in are in the band over the page then.
-// last: the feed's last row; the short line of the same failure gives way to the card, and is back in its place after it
+// last: the feed's last row. The short line of the same failure right above gives way to these words (css/trouble.css)
 export function troubleCard(s, last) {
   const x = S.snap.first_run ? sessionTrouble(s) : null;
   if (!x) return [];
-  if (last?.matches(".row.out.err")) last.hidden = true;
+  if ((last?.kept || last)?.dataset?.key === "first-who:hub") return [];   // the hub's own row says it, with the ways out (first.js)
   const box = el("section", "trouble-card", x.text);
   box.dataset.kind = x.kind;
   box.setAttribute("role", "status");
