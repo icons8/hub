@@ -237,7 +237,7 @@ def login_flow(state_dir, show, wait=None, home=None, logout="hub codex logout",
     got = codexshared.take(state_dir) if home is None and not other else None
     if got:
         return True, *got, None
-    if codexshared.open_to_a_link(state_dir, home):   # the code's sign-in would be written through it
+    if codexshared.linked(state_dir, home):   # Codex would write the code's sign-in through it
         return codexshared.by_code(state_dir, home, lambda room: _code_flow(state_dir, show, wait, room, logout))
     return _code_flow(state_dir, show, wait, home, logout, again)
 
@@ -269,6 +269,9 @@ def _code_flow(state_dir, show, wait=None, home=None, logout="hub codex logout",
             had = account(rpc)
         if had:
             return False, had[0], had[1], i18n.t("cli.codex.already_in", email=had[0], logout=logout)
+        if codexshared.open_to_a_link(state_dir, home):   # the hub's folder: a link may come while the code is waited for
+            rpc.close()
+            return codexshared.by_code(state_dir, home, lambda room: _code_flow(state_dir, show, wait, room, logout))
         start = rpc.call("account/login/start", {"type": "chatgptDeviceCode"})
         show(start.get("verificationUrl"), start.get("userCode"))
         done = rpc.wait_note("account/login/completed", wait or float(os.environ.get("HUB_CODEX_LOGIN_WAIT", LOGIN_WAIT)))
@@ -420,8 +423,9 @@ def logout_home(state_dir, home=None):
         return {"renew": True}
     rpc = open_rpc(state_dir, home)
     try:
-        if not codexshared.leave(state_dir, home):   # (one that came meanwhile, from another terminal)
-            rpc.call("account/logout", {})
+        if codexshared.leave(state_dir, home):   # one that came meanwhile, from another terminal
+            return {"renew": True}
+        rpc.call("account/logout", {})
     except RuntimeError as e:
         if not dead_token(e):
             raise

@@ -37,6 +37,7 @@ from core import jwt
 AUTH = "auth.json"
 NOTE = "shared.json"    # beside it: that folder is this computer's, no export and no import of a hub touches it
 ROOM = "sign-in-"       # a folder of one sign-in, in the hub's Codex folder
+FACTS = ("codex.login", "codex.logout", "codex.auth_lost")   # of the hub's own Codex folder; `renew` in one - `moved`
 HOLD = 5   # s: what the watch saw has to stay so. Codex before 0.167 writes the file in place, for a moment it is empty
 GONE, CHANGED = "core.codex.shared_gone", "core.codex.shared_changed"   # catalog keys: why the hub asks to sign in
 
@@ -71,9 +72,8 @@ def _document(path):
         return None
 
 
-def _signed(path):
+def _signed(doc):
     """The one ChatGPT sign-in of a Codex file as its tokens; None - there is no such, or not just one."""
-    doc = _document(path)
     try:
         tokens = doc.get("tokens")
         mode = doc.get("auth_mode") or ("apikey" if doc.get("OPENAI_API_KEY") else "chatgpt")   # as Codex tells it
@@ -84,9 +84,9 @@ def _signed(path):
     return tokens if whole else None
 
 
-def who(path):
-    """Whose sign-in the file holds, as a hash: the account and the person in it. It stays through a refresh."""
-    tokens = _signed(path)
+def who(doc):
+    """Whose sign-in a Codex file holds, as a hash: the account and the person in it. It stays through a refresh."""
+    tokens = _signed(doc)
     if not tokens:
         return None
     claims = (jwt.parse(tokens["id_token"]) or ({}, {}))[1]
@@ -137,7 +137,10 @@ def _room(state_dir):
 def same(state_dir, home=None):
     """The sign-in of that folder may be used: its own, or a shared one of the person it was taken from."""
     whose = note(state_dir).get("who") if linked(state_dir, home) else None
-    return not whose or who(_hub_file(state_dir, home)) == whose
+    if not whose:
+        return True
+    doc = _document(_hub_file(state_dir, home))
+    return doc is None or who(doc) == whose   # not whole: it is being written, the watch tells what it comes to
 
 
 def open_to_a_link(state_dir, home=None):
@@ -149,8 +152,9 @@ def open_to_a_link(state_dir, home=None):
 
 def ask(state_dir):
     """The person chose ChatGPT for this hub: its own start (modules/setup/auto.py) may take their sign-in, once."""
-    os.makedirs(os.path.dirname(_note_file(state_dir)), exist_ok=True)
-    _put_note(state_dir, {**note(state_dir), "asked": True})
+    with contextlib.suppress(OSError):   # then by a code
+        os.makedirs(os.path.dirname(_note_file(state_dir)), exist_ok=True)
+        _put_note(state_dir, {**note(state_dir), "asked": True})
 
 
 def asked(state_dir):
@@ -165,7 +169,7 @@ def asked(state_dir):
 def there(state_dir):
     """The hash of whoever is signed in to Codex on this computer, when their sign-in can be shared; None - it cannot."""
     path = personal(state_dir)
-    whose = who(path) if path else None
+    whose = who(_document(path)) if path else None
     writable = whose and os.access(path, os.W_OK) and os.access(os.path.dirname(os.path.realpath(path)), os.W_OK)
     return whose if writable else None   # Codex writes a refreshed sign-in there
 
@@ -201,9 +205,9 @@ def take(state_dir):
 def _renewed(rpc, path):
     """The hub is on this sign-in already and the person signs in again: it did not let them in. A renewal tells for sure
     whether it is alive; without one the press would give the same sign-in back, over and over."""
-    was = _signed(path)
+    was = _signed(_document(path))
     rpc.call("account/read", {"refreshToken": True})
-    return _signed(path) not in (None, was)
+    return _signed(_document(path)) not in (None, was)
 
 
 def by_code(state_dir, home, sign_in):
@@ -295,11 +299,14 @@ class Watch:
             stamp = (st.st_ino, st.st_mtime_ns, st.st_size)
         except OSError:
             stamp = None
-        if stamp and (stamp == self.seen or who(path) == whose):
+        if stamp and stamp == self.seen:
+            return None
+        doc = _document(path)
+        if doc is not None and who(doc) == whose:
             self.seen, self.since = stamp, None
             return None
         self.since = self.clock() if self.since is None else self.since
-        if self.clock() - self.since < HOLD and not _document(path):
+        if doc is None and self.clock() - self.since < HOLD:
             return None   # not there or not whole: it may be a write
         return CHANGED if stamp else GONE
 
@@ -314,6 +321,8 @@ class Watch:
     def owed(self, cx):
         """The codex.auth_lost fact to say now, or None. Said again after a session's turn that ended well on the previous
         sign-in, which clears it: the hub has none all the same."""
+        if not cx.get("host"):
+            return None   # no session of the hub is on Codex: nobody to tell, and the core takes such a loss back
         pool = cx.get("pool") or {}
         rows = pool.get("profiles") or [] if pool.get("on") else []
         row = next((p["name"] for p in rows if p.get("hub")), None)   # with a pool it is one of its accounts
@@ -323,25 +332,25 @@ class Watch:
         self.left = bool(why) and not os.path.lexists(_hub_file(self.state_dir))
         return {"why": why, "renew": True, "channel": "core", **({"account": row} if row else {})} if self.left else None
 
-    def tick(self, st, record):
-        """-> True: the hub was told that its shared sign-in is over."""
+    def tick(self, st):
+        """The codex.auth_lost fact to say now, or None."""
         from core import i18n
         key = self.look()
         if key:
             self.drop(i18n.tr(i18n.state_lang(st), key))
-        said = self.owed(st.get("codex") or {})
-        if said:
-            record("codex.auth_lost", None, said)
-        return bool(said)
+        return self.owed(st.get("codex") or {})
 
 
 def tick(hub):
     """hubd's part of the watch (core/daemon.Hub.tick). A disk that does not let it write is not the end of hubd."""
     if not hasattr(hub, "codex_shared"):
         hub.codex_shared, hub.codex_shared_said = Watch(hub.state_dir, hub.clock), None
+    said = None
     try:
-        hub.codex_shared.tick(hub.state, hub.record)
+        said = hub.codex_shared.tick(hub.state)
     except OSError as e:
         if str(e) != hub.codex_shared_said:
             hub.codex_shared_said = str(e)
             print(f"hubd: the sign-in shared with Codex: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+    if said:   # outside: a journal that cannot be written ends hubd, as with any fact
+        hub.record("codex.auth_lost", None, said)

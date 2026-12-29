@@ -667,6 +667,13 @@ def _private_dir(path):
     platforms.current.makedirs_private(path)
 
 
+def _codex_chosen(state):
+    """hub.json's "host" of a hub made with "Engine: Codex": the person's word for its first start to sign it in."""
+    from core import codexshared
+    codexshared.ask(state)
+    return "codex"
+
+
 def settings(cfg, data, state, main_cfg=None):
     """The instance's part of a new hub.json (the installer wrote the rest as for any hub): its title, tailnet on its
     own ports, its agents' browsers on its own ports with their own profiles in its state folder (local ones only — a
@@ -703,7 +710,7 @@ def settings(cfg, data, state, main_cfg=None):
     engine = data.get("engine") if data.get("engine") in ENGINES else "claude"
     cfg["engines"] = {"default": engine, "allowed": [engine]}
     if engine == "codex":
-        cfg["host"] = "codex"
+        cfg["host"] = _codex_chosen(state)
     if data.get("claude") == "own":
         cfg["claude_config_dir"] = os.path.join(state, "claude")
     return cfg
@@ -716,9 +723,6 @@ def write_settings(state, path, main_config=None):
         raise ValueError(f"no {FILE} in {state}")
     with open(path, encoding="utf-8") as f:
         cfg = json.load(f)
-    if data.get("engine") == "codex":   # chosen for this hub ("Engine: Codex"): its first start signs it in
-        from core import codexshared
-        codexshared.ask(state)
     main_cfg = _settings(main_config or os.path.join(_default_config(), "hub.json"))
     _write_private(path, settings(cfg, data, state, main_cfg), indent=2)   # as the installers write hub.json
 

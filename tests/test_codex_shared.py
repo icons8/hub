@@ -288,6 +288,16 @@ class LeftAlone(Base):
         self.assertEqual(self.read(self.file), doc)
         self.assertEqual(self.read(self.hub)["tokens"]["refresh_token"], "rt-9")
 
+    def test_the_same_with_a_dead_sign_in_of_its_own(self):
+        self.links()
+        doc = self.person()
+        os.makedirs(os.path.dirname(self.hub))
+        with open(self.hub, "w") as f:
+            json.dump(codex_signin.sign_in("own@example.com", refresh="dead"), f)
+        got = codexcli.login_flow(self.state, lambda url, code: codexshared.take(self.state), wait=5, other=True)
+        self.assertEqual(got[:2], (True, "new@example.com"))
+        self.assertEqual(self.read(self.file), doc)
+
     def test_a_lost_one_goes_by_a_code_on_the_next_press(self):
         self.shared()
         dead = self.person(refresh="dead")
@@ -345,13 +355,8 @@ class NoPress(Base):
     def test_the_choice_of_chatgpt_is_that_word(self):
         with open(os.path.join(ROOT, "modules", "web", "server.py"), encoding="utf-8") as f:
             self.assertIn("codexshared.ask(self.state_dir)", f.read())
-        path = os.path.join(self.tmp, "hub.json")
         for engine, want in (("claude", False), ("codex", True)):
-            with open(path, "w") as f:
-                f.write("{}")
-            with mock.patch.object(instance, "load", lambda state: {"name": "cx", "engine": engine, "ports": {}}), \
-                    mock.patch.object(instance, "settings", lambda *a: {}):
-                instance.write_settings(self.state, path, path)
+            self.assertEqual(instance.settings({}, {"name": "cx", "engine": engine, "ports": {"web": 1, "files": 2}}, self.state)["engines"]["default"], engine)
             self.assertEqual(codexshared.asked(self.state), want)
 
     def test_a_hub_with_its_own_claude_folder_takes_nothing_of_the_persons(self):
@@ -380,7 +385,10 @@ class Watched(Base):
 
     def tick(self, after=0, st=None):
         self.now[0] += after
-        return self.watch.tick(st or {}, lambda kind, entity, data: self.said.append((kind, data)))
+        cx = {"host": {"on": True}, **((st or {}).get("codex") or {})}
+        said = self.watch.tick({"codex": cx})
+        self.said += [said] if said else []
+        return bool(said)
 
     def asks(self, key):
         if key == codexshared.GONE:   # not at the first look: a write in place is empty for a moment
@@ -388,7 +396,7 @@ class Watched(Base):
             self.assertFalse(self.tick(codexshared.HOLD - 1))
         self.assertFalse(codexshared.same(self.state) and os.path.exists(self.hub))   # no launch goes out on it meanwhile
         self.assertTrue(self.tick(2))
-        self.assertEqual(self.said, [("codex.auth_lost", {"why": i18n.t(key), "renew": True, "channel": "core"})])
+        self.assertEqual(self.said, [{"why": i18n.t(key), "renew": True, "channel": "core"}])
         self.assertFalse(os.path.lexists(self.hub))
         self.assertEqual(codexshared.view(self.state), {"lost": {"why": i18n.t(key)}})
         self.assertFalse(self.tick(60, {"codex": {"lost": {"why": "x"}}}))   # said once
@@ -446,9 +454,30 @@ class Watched(Base):
         self.assertTrue(os.path.islink(self.hub))
         self.assertEqual(codexshared.view(self.state), {"shared": True})
 
+    def test_a_hub_without_codex_is_told_nothing(self):   # its core takes a loss back at once: two facts a tick, for ever
+        os.unlink(self.file)
+        for _ in range(3):
+            self.assertFalse(self.tick(codexshared.HOLD, {"codex": {"host": None}}))
+        self.assertFalse(os.path.lexists(self.hub))
+        self.assertTrue(self.tick())   # Codex is turned on: now it matters
+
+    def test_one_look_decides(self):
+        """Half of a write at the first read, the whole file at a second one: not somebody else's."""
+        self.person(refresh="rt-2")
+        real, reads = codexshared._document, []
+
+        def torn(path):
+            reads.append(path)
+            return None if path.endswith("auth.json") and reads.count(path) == 1 else real(path)
+        with mock.patch.object(codexshared, "_document", torn):
+            self.assertIsNone(self.watch.look())
+        with open(self.file, "w"):
+            pass
+        self.assertTrue(codexshared.same(self.state))   # being written: a launch is not turned away
+
     def test_a_disk_that_does_not_let_it_write(self):
         class HubStub:
-            state_dir, state, said = self.state, {}, []
+            state_dir, state, said = self.state, {"codex": {"host": {"on": True}}}, []
 
             def clock(stub):
                 return self.now[0]
@@ -471,7 +500,7 @@ class Watched(Base):
         st = {"codex": {"account": {}, "pool": {"on": True, "profiles": [{"name": "codex-2", "home": "/x"}, {"name": "codex-1", "home": "/h", "hub": True}]}}}
         self.tick(0, st)
         self.tick(codexshared.HOLD + 1, st)
-        self.assertEqual(self.said[0][1]["account"], "codex-1")
+        self.assertEqual(self.said[0]["account"], "codex-1")
         st["codex"]["account"]["lost"] = {"codex-1": {"why": "x"}}
         self.assertFalse(self.tick(1, st))
 
@@ -492,6 +521,7 @@ class InTheHub(Base):
             hub = Hub(self.state, host, registry_dir=os.path.join(self.tmp, "reg"), clock=lambda: now[0])
             self.addCleanup(hub.release) if hasattr(hub, "release") else None
             hub.record("codex.login", None, {"email": "a@example.com", "plan": "pro", "channel": "cli", "owner": True})
+            hub.codex_mark()
             self.assertTrue(hub.codex_signed())
             os.unlink(self.file)
             self.assertFalse(hub.codex_signed())   # a link to nowhere: no launch goes out on it
@@ -534,6 +564,8 @@ class InTheHub(Base):
         for kind, data in (("codex.login", login), ("codex.logout", self.OWNER), ("codex.auth_lost", lost)):
             self.assertTrue(self.anew(self.fold(kind, renew=True, **data)), kind)
             self.assertFalse(self.anew(self.fold(kind, **data)), kind)   # not a shared one: as it was
+        other = {**login, "account": "codex-2", "renew": True}   # an account folder of the pool, not the hub's
+        self.assertFalse(self.anew(self.fold("codex.account_login", **other)))
 
     def test_another_account_of_the_pool_is_not_touched(self):
         def on(name):

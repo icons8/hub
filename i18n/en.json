@@ -8104,7 +8104,7 @@
  "web.setup.copy_failed": "Could not copy: select the code",
  "web.setup.cx_g_codex_broken": "Codex CLI is there but does not answer \"codex --version\". Reinstall it",
  "web.setup.cx_g_codex_todo": "The hub's sessions run on Codex CLI. Install it on this computer: this item turns green by itself",
- "web.setup.cx_g_login_todo": "Press the button: the hub signs in as Codex on this computer is signed in, or shows a code to enter on any device",
+ "web.setup.cx_g_login_todo": "Press the button: the hub uses the sign-in of Codex on this computer, or shows a code to enter on any device",
  "web.setup.doctor": "Hub check",
  "web.setup.doctor_again": "Check again",
  "web.setup.doctor_bad": "Issues: {n} of {all}",
