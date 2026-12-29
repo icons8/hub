@@ -5744,9 +5744,7 @@ def _received(st, ev, data, actions=None, queued=None):
         ownerlang.note(st, spoken.words(data))   # the owner's language goes to sessions at launch (09.10: after a compact they wrote English)
     if word and msg["session"] == name:
         _relayed_answer(st, msg, word, ev, data.get("card"))
-    if data.get("now"):
-        _rush(st, msg, ev["ts"], actions)
-    elif data.get("channel") == "session" and minihub.boss(st, st["sessions"].get(name)) == data.get("sender") \
+    if not data.get("now") and data.get("channel") == "session" and minihub.boss(st, st["sessions"].get(name)) == data.get("sender") \
             and st["sessions"][name].get("bus") == data.get("sender"):
         # a mini-hub to its working executor: a correction between its steps, not after the turn (the same session)
         _rush(st, msg, ev["ts"], actions)
@@ -5807,6 +5805,8 @@ def _received(st, ev, data, actions=None, queued=None):
             st["sessions"][name].setdefault("owner_talks", ev["ts"])
         busgate.word_taken(st, msg)   # the hub his words are for, as it is now
         _all_seen(st, name, ev["seq"])   # and he has seen everything it sent earlier
+    if data.get("now"):   # last: typed with what the words answer and the core's note on it (cardback.close)
+        _rush(st, msg, ev["ts"], actions)
 
 
 def _all_seen(st, name, seq):

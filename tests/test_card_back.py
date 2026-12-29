@@ -248,13 +248,55 @@ class Back(Fleet):
             self.assertIsNone(self.back())   # open already
             self.end()
 
+    def told(self):
+        return [m["text"] for m in self.st["messages"].values() if m["session"] == "hub" and self.q1 in m["text"]]
+
     def test_the_owner_left_meanwhile_the_hub_gets_the_card(self):
         self.reads()
         self.ev("owner.away", None, **OWNER)
         self.back()
         self.end()
-        told = [m["text"] for m in self.st["messages"].values() if m["session"] == "hub" and self.q1 in m["text"]]
-        self.assertEqual(len(told), 1)
+        self.assertEqual(len(self.told()), 1)
+
+    def test_and_once_more_after_an_earlier_absence(self):
+        self.ev("owner.away", None, **OWNER)
+        self.ev("owner.back", None, **OWNER)
+        self.assertEqual(len(self.told()), 1)
+        self.reads()
+        self.ev("owner.away", None, **OWNER)
+        self.back()
+        self.assertEqual(len(self.told()), 2)
+
+    def test_urgent_words_reach_the_turn_with_the_note(self):
+        self.begin()
+        mid = self.says(now=True)   # typed into the turn that runs
+        (typed,) = [a["text"] for a in self.acts if a.get("do") == "type" and a.get("message") == mid]
+        self.assertIn(f"Answer to question {self.q1}", typed)
+        self.assertIn(cardback.HINT.format(id=self.q1), typed)
+        self.assertIsNone(self.back())
+        self.assertEqual((self.asks(), self.msg(mid)["text"]), ([self.q1], ASIDE))
+
+    def test_a_message_deleted_from_the_queue_is_no_later_word(self):
+        self.reads()
+        gone = self.says("oops")
+        self.assertIsNone(self.ev("message.cancel", gone, **OWNER))
+        self.end()
+        self.turn(None)
+        self.assertIsNone(self.back())
+
+    def test_a_card_whose_day_is_over_is_asked_again(self):
+        since = self.st["sessions"]["maps"]["asks"][0]["since"]
+        self.ts = since + owner.ASK_TTL - 60
+        mid = self.reads()
+        self.ts += 120
+        self.assertEqual(self.back(), cardback.OVER.format(id=self.q1))
+        self.assertEqual(self.msg(mid)["answers_question"], self.q1)   # nothing changed
+
+    def test_the_economy_card_does_not_outlive_its_mode(self):
+        self.st["sessions"]["maps"]["asks"][0]["budget_card"] = True
+        self.reads()
+        self.ev("owner.settings", None, timezone="UTC", budget_gate=False)
+        self.assertEqual(self.back(), cardback.OVER.format(id=self.q1))
 
     def test_the_feed_shows_the_words_as_an_ordinary_line(self):
         mid = self.reads()

@@ -11,7 +11,7 @@ Only the session's own card, closed by plain words: not by a button, an option t
 named or quoted, the hub's `--card`, a deputy; never a card of the core (the bus, a secret) or of the liaison, whose
 cards are the bus's gate. While the session reads the words, or later, until the owner writes to it or presses
 something again. What the closed card was lies on the message with the words (WAS) and goes with it."""
-from core import chain, coretext, delegations, deputyroute, liaison, owner, questions
+from core import budget, chain, coretext, delegations, deputyroute, liaison, owner, questions
 from core.coretext import T
 from core.machines import DELEGATION, decide
 from core.tools import Rejected
@@ -26,6 +26,7 @@ WHO = T("core.cardback.who", "only the session that asked puts its card back, fr
 NOT_WORDS = T("core.cardback.not_words",
               "{id} is not a card of yours that the owner's words in your chat closed: a button, an option or a card they "
               "named is their answer, and it stays")
+OVER = T("core.cardback.over", "{id} is over: its time has run out, or there is nothing left to decide on it; still needed - ask again")
 LATER = T("core.cardback.later", "the owner has written or answered to you since: {id} stays closed; still needed - ask again")
 
 
@@ -65,9 +66,12 @@ def reopen(st, ev, data):
     if any(a["id"] == qid for a in sess.get("asks") or []):
         return
     msg = _words(st, sess, qid)
-    ask = _put_back(st, sess, msg)
-    if st["owner"]["state"] == "away":   # gone since these words: at the turn's end the hub gets it, as any card left for them
-        sess.setdefault("turn_asks", []).append(qid)
+    ask = msg[WAS]["ask"]
+    if not owner.open_asks({"asks": [ask]}, ev["ts"]) or ask.get("budget_card") and not budget.gate(st):
+        raise Rejected(OVER.format(id=qid))
+    _put_back(st, sess, msg)
+    if st["owner"]["state"] == "away" and _reducer()._hub_sees(st, sess, ask):   # they left since: the hub gets it, as the open ones
+        _reducer()._away_card(st, ev, sess, ask)
     _task_waits(st, ev, sess, ask, msg)
 
 
@@ -89,13 +93,15 @@ def _reading(sess, msg):
 
 
 def _answers_anew(m):
-    """The owner's later word to the session: written, pressed or passed on by the hub; a command is not one."""
-    return bool(m.get("from_owner") or m.get("re")) and not (m.get("command") or m.get("action"))
+    """The owner's later word to the session: written, pressed or passed on by the hub; a command is not one, nor one that
+    never reached it (deleted from the queue)."""
+    return bool(m.get("from_owner") or m.get("re")) and m["state"] != "failed" and not (m.get("command") or m.get("action"))
 
 
 def _put_back(st, sess, msg):
     was = msg.pop(WAS)
     ask, asks = was["ask"], sess.setdefault("asks", [])
+    ask.pop("to_hub", None)   # what the hub was told in an earlier absence
     asks.insert(min(was["at"], len(asks)), ask)
     if was.get("n"):
         st["owner"]["reminders"][_key(sess, ask)] = was["n"]
@@ -111,7 +117,6 @@ def _put_back(st, sess, msg):
     if (sess.get("card_owed") or {}).get("q") == ask["id"]:
         sess.pop("card_owed")
     questions.reopened(st, ask["id"])
-    return ask
 
 
 def _task_waits(st, ev, sess, ask, msg):
