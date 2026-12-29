@@ -35,6 +35,8 @@ PRESS = _Step("(document.querySelector('.dive-errands %s').click(), 1)")   # a p
 # the list under the plate: its line, and of every row the words, the state, who does it, what came of it or the press
 ROWS = ("[document.querySelector('.dive-tally').textContent, [...document.querySelectorAll('.dive-errands li')].map((li) => [li.querySelector('.dive-asked').textContent, "
         "li.querySelector('.dive-state').textContent, li.querySelector('.dive-name').textContent, (li.querySelector('.dive-result') || li.querySelector('.dive-next'))?.textContent || ''])]")
+# what stands under the plate, and since when: [[its text, ms]] of every change
+TIMES = D.js(f"(window.stood = [], setInterval(() => {{ const now = {D.NOTE}; if (now !== (stood.at(-1) || [''])[0]) stood.push([now, Math.round(performance.now())]); }}, 50))")
 BY = lambda name: {"channel": "session", "owner": False, "sender": name}  # noqa: E731 — a command of that session
 
 
@@ -204,6 +206,19 @@ class Errands(C.Core):
 
     def test_and_when_its_line_folds_it(self):
         self.behind(PRESS_LINE)
+
+    def test_two_words_that_waited_behind_the_list_are_read_one_after_the_other(self):
+        """The answer of the voice and the news of an errand both waited for the list to close: the answer came onto the plate
+        and the news stood over it within a second. The first has the time any word of the plate has, then the second comes."""
+        (south, invoices, cover), _ = self.three()
+        self.ev("errand.closed_requested", cover, how="done", text="three variants", **BY("design"))
+        got = self.then(TIMES, {"until": "(D.hub.snapshot().errands || []).filter((e) => e.state === 'done').length === 2", "ms": 8000},
+                        *D.said("and now", "say Nothing new."), {"sleep": 1500}, D.js("(window.shut = stood.length, D.cloud.dismiss())"),
+                        {"until": "stood.slice(shut).filter(([x]) => x).length > 1", "ms": 15000}, {"eval": "[JSON.stringify(stood.slice(shut).filter(([x]) => x))]"})
+        (answer, at), (news, then) = json.loads(got[-1][0])[:2]   # what stood under the plate once the list was closed
+        # (the errand that has stalled may wait there too, untold: then the news is one line of both)
+        self.assertEqual((answer, "done" in news, news.startswith(("design has done it", "Errands: "))), ("Nothing new.|", True, True))
+        self.assertGreater(then - at, 5000)   # ms the answer stood before the news came over it
 
     def test_an_answer_that_came_while_the_list_was_open_is_told_after_a_name_folds_it(self):
         # the list gave way to the session named, and the answer of another one, not yet seen, went with the news read before

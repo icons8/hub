@@ -16,7 +16,7 @@ import { S } from "/static/js/state.js";
 import { setLiveKey } from "/static/js/livekey.js";
 import { newClientId, receiptOf, sendMessage } from "/static/js/api.js";
 import { going } from "/static/js/drafts.js";
-import { createCloud } from "./cloud.js";
+import { createCloud, reads } from "./cloud.js";
 import { createEars } from "./ears.js";
 import { attachErrands } from "./errands.js";
 import { attachWatch } from "./follow.js";
@@ -54,7 +54,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   let unheard = false;         // such a sound took a send away: the line about that send says so too
   let dull = 0;                // sounds in a row that had nothing of a voice in them: the microphone hears the person muffled
   let ending = 0, unended = null;   // the wait for the end of a phrase the model took for broken off, and the phrase that waits
-  let plate = "";              // what the plate said last, for the owner's trace of the talk
+  let plate = "", plateAt = 0;  // what the plate said last, for the owner's trace of the talk, and since when it stands
   const asks = new Map();      // phrase number → { no, text, acc — the answer so far, acts, at — lines done, facts, kinds, done }
   let chain = Promise.resolve();   // the lines of the answers, done one after another
   let note = null, shownNo = 0;    // what stands under the plate; the phrase it answers
@@ -111,7 +111,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const held = !going_ && !note?.asks && attached.find((p) => p.holds?.());
     const told_ = going_ || (held ? held.news(true) : null) || note || attached.map((p) => p.news?.(!going_ && !note)).find(Boolean) || leftover();
     const shown = told_ && !told_.grows ? [told_.line, told_.more, told_.label && `[${told_.label}]`].filter(Boolean).join(" | ") : "";
-    if (shown !== plate) { plate = shown; if (shown) mic.trace?.({ k: "plate", text: shown.replaceAll(NAME, "") }); }
+    if (shown !== plate) { plate = shown; plateAt = performance.now(); if (shown) mic.trace?.({ k: "plate", text: shown.replaceAll(NAME, "") }); }
     // the sign: it acts; it hears them (also while an earlier phrase is still with the model); it thinks; it listens
     const view = { mode: acting ? (st.step?.send ? "sending" : "acting") : thinking ? "thinking" : told_ ? "answer" : "listening",
       sign: acting ? "stop" : voice ? "wave" : thinking ? "dots" : "wave", act: acting, voice, note: told_ };
@@ -703,6 +703,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     // a line that waits for nothing and has been told to its end gives way to a news; not one that stands behind an open list,
     // unseen
     clear: () => { if (note && !note.press && !note.grows && !note.asks && !attached.some((p) => p.holds?.())) note = null; },
+    // the word that stands under the plate has not had the time any word has to be read (cloud.js)
+    reading: () => !!plate && performance.now() - plateAt < reads(plate.length),
     beginnings: () => starts, spoke: () => spoke, heardUntil: () => mic.until?.() ?? performance.now(),
     // sessions whose name is in the words, by the list's own names
     names: (text) => { const p = ` ${plain(text)} `; return (S.snap?.sessions || []).map((s) => s.name).filter((n) => p.includes(` ${plain(n)} `)); },

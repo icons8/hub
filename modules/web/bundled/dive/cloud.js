@@ -26,6 +26,9 @@ const mute = () => drawing("dive-mic", "0 0 20 20", [["rect", { x: 7, y: 2, widt
   ["path", { d: "M4 9.5a6 6 0 0 0 12 0M10 15.5V18M3 3l14 14" }]]);
 
 // doc — another window's document (the small window over other programs): the plate alone, as large as that window
+// ms a word of so many characters stands under the plate to be read
+export const reads = (size) => Math.min(60_000, Math.max(6000, size * 120));
+
 export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {}, doc = null, swap = SWAP }) {
   const root = el("div", "dive"), cloud = el("div", "dive-cloud");
   const note = el("div", "dive-note"), line = el("div", "dive-line"), shut = el("button", "dive-shut"), voice = el("span", "sr");
@@ -149,7 +152,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     }
     if (grown) first.scrollTop = first.scrollHeight;
     const size = n.line.length + (n.more || "").length;
-    if (!n.stay && !n.grows) fades.note = setTimeout(away, Math.min(60_000, Math.max(6000, size * 120)));
+    if (!n.stay && !n.grows) fades.note = setTimeout(away, reads(size));
   }
 
   // the light on the target and the pointer over it; null — both gone. Resolves when the pointer has come
