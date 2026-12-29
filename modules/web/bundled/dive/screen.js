@@ -61,7 +61,7 @@ function session(name) {
 function where() {
   const section = /^#\/settings\/([\w-]+)/.exec(location.hash)?.[1];
   if (section) return `set-${section}`;
-  return { "#/settings": "to-settings", "#/schedule": "to-schedule", "#/sessions": "to-sessions" }[location.hash] || "";
+  return { "#/settings": "to-settings", "#/schedule": "to-schedule", "#/sessions": "to-sessions" }[location.hash.split("?")[0]] || "";
 }
 function screen(gathers) {
   if (secrets()) return [["SCREEN"], ["On the screen: the secrets. It is not read."]];

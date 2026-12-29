@@ -77,6 +77,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   asked for the password you had already typed. Signing in on the page opens the app's "Files" too, until you sign out on
   the phone, change the password or unpair it; where there is no sign-in, "Files" now show the password form itself. Needs
   `hub restart web files`; the app needs no update — thanks: @summers-julia (PR #304)
+- The schedule has a calendar. Beside the "Session" field of "Schedule" there is a switch: List, Day, Week, Month (on a phone:
+  List, Day, Month). The list is as it was and opens first. The week and the month show by name the jobs that make one day
+  different from another; the daily ones and those that run many times a day are one line each above the grid, a press unfolds
+  them. Press a job and its day opens with that job unfolded; "back" returns you to where you were. The days are those of your
+  hub's time zone. The past days show the one-off jobs that ran within the last week. Works after `hub restart web`; reload the page
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
