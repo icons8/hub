@@ -254,7 +254,7 @@ def steady(remote, pause=time.sleep):
 def wake_up(remote, wake, wait, poll, pause, clock):
     """Wake the machine and wait until it answers steadily -> None, or what went wrong."""
     end = again = None
-    before = ""   # what the wake before this one failed with
+    before, woke = "", False   # what the wake before this one failed with; whether one has worked
     while True:
         if again is None or clock() >= again:
             try:
@@ -262,7 +262,8 @@ def wake_up(remote, wake, wait, poll, pause, clock):
                 failed = tail(r.stderr or r.stdout) or f"code {r.returncode}" if r.returncode else ""
             except (OSError, subprocess.SubprocessError) as e:
                 failed = str(e)
-            if failed and before:   # one failure may be the machine still going down: the next wake decides
+            woke = woke or not failed
+            if failed and before and not woke:   # one failure may be the machine still going down: the next wake decides
                 return f"could not wake it: {failed}"
             before = failed
             again = clock() + WAKE_AGAIN

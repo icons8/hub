@@ -363,6 +363,14 @@ class Machine(unittest.TestCase):
         res = self.machine(Box(up=lambda: os.path.exists(up)), lambda: "worked", wake=f'"{exe}" "{script}" "{up}"')
         self.assertEqual(res, "worked")
 
+    def test_a_slow_start_is_waited_for_though_the_wake_says_it_is_up_already(self):
+        # the first wake works, the later ones fail ("already running") while Windows is still starting
+        exe, script = sys.executable.replace("\\", "/"), os.path.join(self.tmp, "wake.py").replace("\\", "/")
+        with open(script, "w") as f:
+            f.write("import os, sys\nran = os.path.exists(sys.argv[1])\nopen(sys.argv[1], 'w').close()\nsys.exit(ran)\n")
+        res = self.machine(Box(up=lambda: self.clock.now > 400), lambda: "worked", wake=f'"{exe}" "{script}" "{self.up}"')
+        self.assertEqual(res, "worked")
+
     def test_a_machine_going_down_after_another_run_is_woken_not_worked_on(self):
         # it answered once and went dark: the run began on it and failed. Up for good only after the second wake: the first
         # comes while it is still going down, and "start" finds it running
