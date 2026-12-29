@@ -96,27 +96,18 @@ def tell(st, ev, sess, data, ctx, first=True):
 
 
 def _remove_moving(info, state_dir, name, owner, foreign):
-    found = _ignored(info, owner, foreign)
+    stays = nestedtrees.resume(info, owner, foreign)   # first: git lists what is there after it
+    found = stays or _ignored(info, owner, foreign)
     if isinstance(found, tuple):
         return found
+    path, root = info.get("path"), None
+    if found:
+        root = _root(state_dir, path)
+        found, stays = _without_trees(info, found, root, owner, foreign)
+        if stays:
+            return stays
     if not found:
         return _remove(info, owner, foreign)
-    path = info["path"]
-    # working copies of other repositories: all of them checked, and the copy, before any goes
-    trees, stays = nestedtrees.check(info, found, _rebuilt, owner, foreign)
-    if stays:
-        return stays
-    root, moves = _root(state_dir, path), nestedtrees.stays(path, found, trees)
-    if moves and not root:
-        return False, OTHER_DISK.format(path=path, names=_names(moves))
-    stays = nestedtrees.remove(info, trees, owner)
-    if stays:
-        return stays
-    found = nestedtrees.left(path, found, trees)
-    if not found:
-        return _remove(info, owner, foreign)
-    if not root:   # a file made in a folder that held only the trees
-        return False, OTHER_DISK.format(path=path, names=_names(found))
     dest = _folder(root, name)
     _write_info(dest, name, info, found, False)
     moved, error = _move(path, dest, found)
@@ -132,6 +123,24 @@ def _remove_moving(info, state_dir, name, owner, foreign):
         _write_info(dest, name, info, moved, True)
         return ok, why + _said(dest, moved)
     return ok, why + _settle(path, dest, name, info, moved)
+
+
+def _without_trees(info, found, root, owner, foreign):
+    """The working copies of other repositories among the ignored paths go, all of them and the copy checked before any
+    (core/nestedtrees) -> (the paths still to move, None) or ([], the answer: the copy stays)."""
+    path = info["path"]
+    trees, stays = nestedtrees.check(info, found, _rebuilt, owner, foreign)
+    if stays:
+        return [], stays
+    moves = nestedtrees.stays(path, found, trees)
+    if not moves or root:
+        stays = nestedtrees.remove(info, trees, owner)
+        if stays:
+            return [], stays
+        moves = nestedtrees.left(path, found, trees)   # again: a file may have appeared beside a tree
+    if moves and not root:
+        return [], (False, OTHER_DISK.format(path=path, names=_names(moves)))
+    return moves, None
 
 
 def _settle(path, dest, name, info, moved):

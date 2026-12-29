@@ -6,6 +6,7 @@ import tests  # noqa: F401 — do not see the machine's settings
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -300,9 +301,60 @@ class Trees(unittest.TestCase):
         self.assertFalse(keptfiles.field(self.goes()))   # what is left of it is no data of the session
 
     def test_a_removal_stopped_before_the_trees_record_went_is_finished_by_the_next(self):
+        git(self.embed, "worktree", "remove", self.acme)   # .private alone: git lists nothing ignored on the next look
         self.cut_off(".git", "a.txt", ".gitignore")
         os.rmdir(self.mine)
+        real = worktree._git
+        with mock.patch.object(worktree, "_git", lambda cwd, *a, **kw: (1, "", "busy")
+                               if a[:2] == ("worktree", "remove") else real(cwd, *a, **kw)):
+            self.assertIsNone(self.remove()[0])   # the record did not go: asked again
+        self.assertTrue(os.path.isdir(self.path))
         self.goes()
+
+    def test_a_half_erased_tree_someone_locked_is_not_written_to(self):
+        self.cut_off("a.txt")
+        git(self.private, "worktree", "lock", self.mine)
+        ok, why = self.remove()
+        self.assertFalse(ok)
+        self.assertIn(".private", why)
+        self.assertFalse(os.path.exists(os.path.join(self.mine, "a.txt")))
+        git(self.private, "worktree", "unlock", self.mine)
+        self.goes()
+
+    def without_record(self):
+        """git erased a file of .private, dropped its record of the tree and the hub died."""
+        time.sleep(0.05)   # the tree's files are older than the mark
+        record = worktree._copy_gitdir(self.mine)
+        self.cut_off("a.txt")
+        platforms.current.rmtree(record)
+
+    @unittest.skipUnless(platforms.current.APP_OS == "linux", "a name that is not UTF-8: Linux only")
+    def test_a_folder_with_a_name_that_is_not_utf8_beside_a_tree_is_kept(self):
+        with open(os.path.join(self.repo, ".git", "info", "exclude"), "a") as f:
+            f.write("tiles-*/\n")
+        odd = os.path.join(os.fsencode(self.path), b"tiles-\xff")
+        os.mkdir(odd)
+        with open(os.path.join(odd, b"a.csv"), "w") as f:
+            f.write("1")
+        self.assertFalse(self.remove()[0])
+        self.assertTrue(os.path.isfile(os.path.join(odd, b"a.csv")))
+
+    def test_the_only_tree_whose_record_went_first_is_erased_by_the_next(self):
+        git(self.embed, "worktree", "remove", self.acme)
+        self.without_record()
+        self.assertFalse(keptfiles.field(self.goes()))
+
+    def test_a_tree_whose_record_went_first_is_erased_by_the_next(self):
+        self.without_record()
+        self.assertFalse(keptfiles.field(self.goes()))
+
+    def test_a_file_written_since_in_a_tree_whose_record_went_keeps_the_copy(self):
+        self.without_record()
+        time.sleep(0.05)
+        write(os.path.join(self.mine, "plan.md"))
+        ok, why = self.remove()
+        self.assertFalse(ok, why)
+        self.assertTrue(os.path.isfile(os.path.join(self.mine, "plan.md")))
 
     def test_a_half_erased_tree_someone_wrote_in_since_stays(self):
         self.cut_off("a.txt")

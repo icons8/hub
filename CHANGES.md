@@ -181,10 +181,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   of the critic, the item under a still mouse keeps its highlight, and a long press on an item is no longer lost.
 - The working copy of a removed executor goes again when the repo lays repositories of its own in every copy (a private
   folder, an embed: `git worktree` of a nested repository that git ignores). The hub kept each such copy for good, with a
-  line to its main session about each; they took gigabytes. Now a nested one with nothing to lose - no change, no new or ignored file
-  of its own, its commit in a branch - goes by `git worktree remove`, and the copy after it; its branch stays. With
-  anything to lose the copy is kept whole, as before. The copies already kept go by themselves within a day. Works after
-  `hub restart`
+  line to its main session about each; they took gigabytes. Now a nested one with nothing to lose - no change, no new or
+  ignored file of its own, its commit in a branch - goes by `git worktree remove`, and the copy after it; its branch
+  stays. With anything to lose the copy is kept whole, as before. The copies already kept go by themselves within a day.
+  Works after `hub restart`
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
