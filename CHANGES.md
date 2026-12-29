@@ -4,9 +4,6 @@ Newest first. Every hub shows this list: the "Updates" page and the message afte
 An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
-- The hub no longer introduces itself on a person's first message: it is a task or a question, do it. `ONBOARDING.md` holds
-  only answers to what they ask about the hub. A session the page raised for the person's words answers in the hub's chat;
-  the hub is told what was answered in the label of their next message
 
 ## 2026-12-29
 - Voice control listens to one stream now, not to phrases cut out of the sound: while the microphone is on its sound goes to
@@ -162,6 +159,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   `hub errand drop e4512 --no-errand`. An answer, a promise or a task handed out closes nothing: the core asks you again
 - One job of the schedule in full - `hub schedule show <id>` (`--json` for scripts), not `hub schedule list --full`: the same
   text for that job alone; ended and removed ones are there for a week; an unknown id is refused with the closest ones
+- The hub no longer introduces itself on a person's first message: it is a task or a question, do it. `ONBOARDING.md` holds
+  only answers to what they ask about the hub. A session the page raised for the person's words answers in the hub's chat;
+  the hub is told what was answered in the label of their next message
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
