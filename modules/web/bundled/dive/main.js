@@ -23,7 +23,7 @@ import { attachWatch } from "./follow.js";
 import { GUARD, release as unguard } from "./controls.js";
 import { parse, told } from "./decide.js";
 import { back, hubName, opening, pressing, reader, session } from "./intents.js";
-import { createPhrases, plain } from "./phrases.js";
+import { createPhrases, madeOf, plain } from "./phrases.js";
 import { attachReply } from "./reply.js";
 import { createRunner } from "./plan.js";
 import { createScreen, shown as onScreen } from "./screen.js";
@@ -71,7 +71,9 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // taken back ({ by }: only the answer that took it back may give it to another) or stopped ({}: no message is made of it).
   // The core takes the phrases a message names for the person's word in it, so one that was for somebody else, or for nobody, is not named
   const fate = new Map();
-  const free = (n, to, a) => { const w = fate.get(n); return !w || w.to === to || w.by === a.no; };
+  // (one that went already is not said again behind another message, to the same session either: it has had its message)
+  const free = (n, a) => { const w = fate.get(n); return !w || w.by === a.no; };
+  const worded = new Map();    // phrase → its text, of the phrases of the talk
   let silent = 0, sending = 0, stoppedAt = 0, doneAt = 0, draft = null;
   const named = (name) => NAME + name + NAME;
   const waits = new Map();     // plan number → who waits for its end
@@ -264,7 +266,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
       from: Date.now(), voice: quiet, wait: quiet ? Math.max(0, Date.now() - quiet) : 0, first: 0,
       cards };
     asks.set(a.no, a);
-    talked.push(a.no);
+    talked.push(a.no); worded.set(a.no, text);
     runner.thaw();
     draw();
     setTimeout(() => lost(a, "slow"), ANSWER);
@@ -468,7 +470,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const more = x.errand ? (S.snap?.errands || []).find((e) => e.id === x.errand) : null;
     const named_ = x.errand ? more?.to : session(x.id), text = (x.words || saidOf(a)).trim(), written = !!x.words && !plain(saidOf(a)).includes(plain(x.words));
     const to = more ? more.to : named_ ? reader(named_) : "";   // an executor's lead reads what is said to it (the core sends such words nowhere else)
-    const said = written ? { run: a.run, no: talked.filter((n) => n <= a.no && free(n, to, a)).slice(-TALK) } : from(a);
+    // ... those it is made of (phrases.js madeOf), not the whole talk: a question to the voice itself, "no, never mind" and
+    // what went before are no words behind this message
+    const talk = talked.filter((n) => n <= a.no).map((n) => ({ no: n, text: n === a.no ? saidOf(a) : worded.get(n) || "", gone: !free(n, a) }));
+    const said = written ? { run: a.run, no: madeOf(text, talk, a.no).slice(-TALK) } : from(a);
     const gist = written ? (text.length > GIST ? `${text.slice(0, GIST).replace(/\s+\S*$/, "")}\u2026` : text) : "";
     const list = gathers() && named_ && !x.errand && planned([["collect", named_]], a.text);   // (words about an errand go as they are: the remarks stay)
     if (list) return run(list);

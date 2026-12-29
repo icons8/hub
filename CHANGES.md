@@ -52,6 +52,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   the microphone the system has now - no need to turn the voice off and on. Reload the page
 - With voice control on, what you dictate by hand is not heard twice: while you hold the microphone of a field or of a
   card, or the space key, the voice does not listen, and listens again by itself when you let go. Reload the page
+- A message voice control writes for a session carries, as your own words, only what you said right before asking for it:
+  not the whole talk each time - what went to that session before, a question to the voice itself, "no, never mind". Reload
+  the page
 - Voice control remembers what you asked for. What you tell a session or the hub by voice is an errand: the hub keeps it open
   until whoever has it says it is done, and asks them itself when they are silent about it. The plate tells you, once, when
   an errand is done, will not be done, waits for your answer or has stalled (then a press gives it to the hub); when you turn

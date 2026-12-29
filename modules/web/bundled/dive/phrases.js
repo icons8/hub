@@ -16,6 +16,33 @@ export function createPhrases(t) {
   };
 }
 
+// The phrases of a talk a message the model wrote is made of: the one that asked for it, and those said right before it,
+// back to the first that has no word of the message in it or went with a message already - what was talked over is said in
+// a row. The talk has other phrases in it - a question to the voice itself, "no, never mind", a cough the recognition made
+// a word of, what was sent an hour ago - and they went to the session as the owner's own words behind the message, every
+// time. A word alone does not tell ("need", "why" are in any talk): the row does. Two words are one when
+// they begin alike up to their last two letters (an ending changes with the place of a word in a sentence); where a script
+// has no spaces, a pair of characters is a word.
+const CJK = /[\u3040-\u30ff\u3400-\u9fff]/;
+const wordsOf = (text) => plain(text).split(" ").flatMap((w) => (CJK.test(w) ? [...w].slice(0, -1).map((c, i) => c + w[i + 1]) : w.length >= 4 ? [w] : []));
+function alike(a, b) {
+  if (CJK.test(a) || CJK.test(b)) return a === b;
+  let same = 0;
+  while (same < a.length && a[same] === b[same]) same += 1;
+  return same >= Math.max(4, Math.min(a.length, b.length) - 2);
+}
+// phrases - the talk, in its order: [{ no, text, gone - it went with a message already }]; asked - the number of the phrase
+// the model answers. → their numbers, in their order
+export function madeOf(message, phrases, asked) {
+  const mine = wordsOf(message), upto = phrases.findIndex((p) => p.no === asked), got = [asked];
+  for (let i = upto - 1; i >= 0; i -= 1) {
+    const p = phrases[i];
+    if (p.gone || !wordsOf(p.text).some((w) => mine.some((m) => alike(w, m)))) break;
+    got.unshift(p.no);
+  }
+  return got;
+}
+
 // the person's own words from where the model says they begin: found once, else null. The model may have read the live words, and
 // the finished text has other capitals and commas: then by the words themselves
 export function tail(text, anchor) {

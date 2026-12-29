@@ -81,6 +81,21 @@ class Core(D.Dive):
                 self.assertEqual((msg["text"], spoken.words(msg)), (words, said))
                 self.assertIn(f"> {said}", msg["routing_note"])
 
+    def test_only_the_phrases_a_written_message_is_made_of_go_with_it_as_the_persons_words(self):
+        """Every message the model wrote brought the whole talk along as the owner's own words: what had gone to that session
+        an hour before, a question to the voice itself, "no, never mind". Only what was talked over right before the asking
+        is behind the message."""
+        self.core(NOW)
+        talk = ("Tell maps to count the tiles", "What prompt are you given at the start", "No no, never mind", "Are the northern tiles old",
+                "All right, let maps rebuild them")
+        for no, words in enumerate(talk, 1):
+            heard.keep("r-1", no, words)
+        written = "Rebuild the tiles of the north: they are a year old."
+        self.said(*D.said(talk[0], "pass maps"), *self.note_with("maps"), *D.said(talk[1], "say To be the voice of the hub."), *D.said(talk[2], "say All right."),
+                  *D.said(talk[3], "say They are a year old."), *D.said(talk[4], f"pass maps | {written}"), *self.note_with("Rebuild"), phrase=talk[0])
+        msg = [m for m in self.fold()["messages"].values() if m["session"] == "maps"][-1]
+        self.assertEqual((msg["text"], spoken.words(msg)), (written, f"{talk[3]}\n{talk[4]}"))
+
     def test_one_phrase_that_is_an_errand_for_two_sessions_reaches_both(self):
         """"Let maps and billing double it": the message for the first session took the phrase, the one for the second named
         no phrase at all, and the server, with no words of the person's to hold it against, did not take it."""
