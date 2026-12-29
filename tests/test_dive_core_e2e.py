@@ -31,7 +31,8 @@ class Core(D.Dive):
         return [g["eval"] for g in self.page(*at, *steps) if isinstance(g.get("eval"), list)]
 
     def note_with(self, text):
-        return [{"until": f"{D.NOTE}.includes({json.dumps(text)})", "ms": 8000}, {"eval": f"[{D.NOTE}]"}]
+        # (what is about to leave stands there first, with the same name in it)
+        return [{"until": f"!document.querySelector('.dive-wait') && {D.NOTE}.includes({json.dumps(text)})", "ms": 8000}, {"eval": f"[{D.NOTE}]"}]
 
     def fold(self):
         return reducer.fold(reducer.empty(), journal.read(self.j.path))

@@ -1,5 +1,5 @@
 """A question card is answered by voice (spec d4704025, section 5): the model names the card and the option, the page gives it
-as the person's own word after a second and a half in which any sound stops it. On a hub that does not take such an answer
+as the person's own word, after the time it stands on the plate (tests/test_dive_hold_e2e.py; here a second and a half). On a hub that does not take such an answer
 yet the card is opened and the person presses."""
 import tests  # noqa: F401 — keep the machine's settings out
 import json
@@ -21,6 +21,9 @@ class Reply(D.Dive):
     def setUp(self):
         super().setUp()
         self.card("billing", "How shall the letter go?", ("Mail", "Site"))
+
+    def at(self, name="design"):
+        return json.loads(json.dumps(super().at(name)).replace("window.leaves ?? 200", "1500"))
 
     def card(self, name, question, options, **more):
         self.ev("turn.started", name, marker=None, prompt_head="x")
@@ -58,7 +61,7 @@ class Reply(D.Dive):
         for stop in (js("(D.hear.speech(true), D.hear.speech(false), D.hear.final('no'))"), js("D.stop()"), {"mclick": ".dive-sign"}):
             with self.subTest(str(stop)):
                 got = self.says("the second one", "answer billing 2", {"sleep": 500}, {"eval": f"[{NOTE}]"}, stop, {"sleep": 2300}, {"eval": "[given.length]"})
-                self.assertEqual(got, [["billing: Site|"], [0]])   # to whom and what goes, in the words that go
+                self.assertEqual(got, [["Answer to billing: Site|"], [0]])   # to whom and what goes, in the words that go
 
     def test_a_sound_with_no_words_in_it_only_holds_the_answer(self):
         # a cough took it away for good, and it did not go on by itself
@@ -67,23 +70,22 @@ class Reply(D.Dive):
         self.assertEqual(got, [[0], [[["billing", ["Site"], "voice"]]]])
 
     def test_a_sound_that_was_not_made_out_stops_the_answer_and_the_plate_says_so(self):
-        # "the first", then "no, the second" that the recognition failed on: it was told as a cough, and the first went
-        heard = "I didn't make that out, say it again|"
-        for how, note, steps in (("while the answer counts down", "The answer did not go. " + heard, [js("phrase('the first')"), js("line('answer billing 1')"), {"sleep": 400}, js("(D.hear.speech(true), D.hear.speech(false))"), {"sleep": 1000}, js("D.hear.missed()")]),
-                                 ("before the model answered", heard, [js("phrase('the first')"), js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), js("line('answer billing 1', '', 1)")])):
+        # "the first", then "no, the second" that the recognition failed on: it was told as a cough, and the first went. It
+        # stands on the plate till a press or their word: nobody knows what they said
+        for how, steps in (("while the answer counts down", [js("phrase('the first')"), js("line('answer billing 1')"), {"sleep": 400}, js("(D.hear.speech(true), D.hear.speech(false))"), {"sleep": 1000}, js("D.hear.missed()")]),
+                           ("before the model answered", [js("phrase('the first')"), js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), js("line('answer billing 1', '', 1)")])):
             with self.subTest(how):
                 got = self.page(*self.begin(), *steps, {"sleep": 2500}, {"eval": f"[given.length, {NOTE}]"}, *said("the second", "answer billing 2"), {"until": "given.length", "ms": 9000}, {"eval": "[given]"})
-                self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[0, note], [[["billing", ["Site"], "voice"]]]])
+                self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[0, "Answer to billing: Mail|I didn't make out the last words"], [[["billing", ["Site"], "voice"]]]])
 
-    def test_a_voice_no_words_came_of_stops_the_answer_that_waits_and_is_a_cough_when_nothing_waits(self):
-        # "the first", then a "no" the recognition lost: it gave no words for a voice that had sounded, that was taken for a
-        # cough, and the first went. With nothing waiting such a sound says nothing on the plate
+    def test_a_voice_no_words_came_of_is_a_cough_the_answer_goes_and_the_plate_says_nothing_of_it(self):
+        # it was taken for a "no" the recognition had lost: a cough a second after the request dropped it, with a "say it
+        # again" (a sound with no words takes nothing away)
         got = self.page(*self.begin(), js("phrase('the first')"), js("line('answer billing 1')"), {"sleep": 400}, js("(D.hear.speech(true), D.hear.speech(false))"),
-                        {"sleep": 800}, js("D.hear.final('', true)"), {"sleep": 2500}, {"eval": f"[given.length, {NOTE}]"},
-                        *said("the second", "answer billing 2"), {"until": "given.length", "ms": 9000}, {"sleep": 2000}, {"eval": "[given]"},
+                        {"sleep": 1500}, {"eval": f"[given.length, {NOTE}]"}, js("D.hear.final('', true)"), {"until": "given.length", "ms": 4000}, {"sleep": 2000}, {"eval": "[given]"},
                         js("(D.hear.speech(true), D.hear.speech(false), D.hear.final('', true))"), {"sleep": 600}, {"eval": f"[{NOTE}.includes('make that out'), given.length]"})
         self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)],
-                         [[0, "The answer did not go. I didn't make that out, say it again|"], [[["billing", ["Site"], "voice"]]], [False, 1]])
+                         [[0, "Answer to billing: Mail|"], [[["billing", ["Mail"], "voice"]]], [False, 1]])
 
     def test_what_they_say_next_corrects_the_answer_before_it_goes(self):
         # "the first... no, the second": the first one went, because the answer did not wait for the end of their speech
@@ -153,7 +155,7 @@ class Reply(D.Dive):
             {"question": "Anything else?", "header": "More", "options": [{"label": "No", "description": ""}]}]})
         text = "the south, double, and keep the old tiles"
         got = self.says(text, "answer maps 2 ; 2 ; own", {"until": "given.length", "ms": 8000}, {"sleep": 400}, {"eval": f"[given, {NOTE}]"},
-                        {"eval": "[sees.screen.filter((r) => r.join('').includes('question ')).length]"}, name="maps")
+                        {"eval": "[sees.screen.filter((r) => /question \\d of 3/.test(r.join(''))).length]"}, name="maps")
         self.assertEqual(got, [[[["maps", ["South", "Double", text], "voice", [1]]], f"Answered maps: \u201cSouth; Double; {text}\u201d|"], [3]])
         # an answer to one of the three opens the card and tells the model why nothing went
         got = self.says("the south", "answer maps 2", {"sleep": 2500}, *said("and", "ok"), {"eval": "[given.length, sees.did]"}, name="maps")
