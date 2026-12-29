@@ -4,7 +4,7 @@ import { first, over } from "./controls.js";
 import { plain } from "./phrases.js";
 
 const LITTLE = 0.3, MOST = 0.8;   // of what is seen at once
-const GAP = 16;                   // px left over a place
+const OVER = 0.2;                 // of what is seen is left over a place: the voice's own plate stands there
 const seen = (n) => n && n.getClientRects().length > 0;
 const scrolls = (n) => n.scrollHeight > n.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(n).overflowY);
 // what scrolls in a part of the page: the largest of it, itself or inside
@@ -61,5 +61,5 @@ export function travel(x) {
   const node = KNOWN[x.at] ? KNOWN[x.at]() : place(x.at), box = node && holder(node);
   if (!node) return null;
   // (a page that has nothing to scroll shows the place where it stands)
-  return step(() => box || document.scrollingElement, (f) => f.scrollTop + node.getBoundingClientRect().top - f.getBoundingClientRect().top - GAP, () => node);
+  return step(() => box || document.scrollingElement, (f) => f.scrollTop + node.getBoundingClientRect().top - (f === document.scrollingElement ? 0 : f.getBoundingClientRect().top) - f.clientHeight * OVER, () => node);
 }

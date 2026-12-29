@@ -5,7 +5,7 @@ export const NAME = "\u0001";   // where a name goes, so that the line can show 
 
 const cap = (s) => (s.startsWith(NAME) ? s : s.charAt(0).toLocaleUpperCase() + s.slice(1));
 // a section's title, a button's or a field's caption is not a session's name: there is nothing to press
-const args = (step) => ({ name: step.name && !["view", "press", "type", "choose", "fold", "unfold"].includes(step.id) ? NAME + step.name + NAME : step.name || "", text: step.said ?? step.text ?? "" });   // said — the short of a long answer, for the line about it
+const args = (step) => ({ name: step.name && !step.plain && !["view", "press", "type", "choose", "fold", "unfold"].includes(step.id) ? NAME + step.name + NAME : step.name || "", text: step.said ?? step.text ?? "" });   // said — the short of a long answer, for the line about it
 
 const AS = { fold: "press", unfold: "press" };   // what did not fold was not pressed
 // a finished step, or one that did not happen, as a part of a sentence

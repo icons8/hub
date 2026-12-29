@@ -392,14 +392,14 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     }
     if (!speaking()) await flush();   // what waits to leave goes before anything else is done; not while the person may still take it back
     if (x.do === "off") return turn(false);
-    if (x.do === "look") { await screen.calm(); return anew(a); }
+    if (x.do === "look") { await screen.calm(); if (a.no > closed && !anew(a)) fact(a, t("web.dive.nothing")); return; }
     const what = [x.do === "fold" && x.open ? "unfold" : x.do === "press" && x.want !== null ? "switch" : x.do, x.id || x.title || x.words || x.list || x.field || x.at || x.to || ""].join(" ").trim();
     let got = doing(x);
     // what the lines before have opened may still be drawn
-    for (const end = Date.now() + LATER; !got && a.moved && Date.now() < end; got = doing(x)) await nap(100);
+    for (const end = Date.now() + LATER; !got && a.moved && Date.now() < end; got = doing(x)) { await nap(100); if (a.no <= closed) return; }   // (stopped meanwhile)
     if (!got?.steps) {   // the model reads what there is and says it better, once; then the plate says that nothing was done
       did.push(got?.many ? `${what}: several fit it: ${got.many.slice(0, 12).join("; ")}. Name one of them` : `${what}: there is no such thing here`);
-      if (!a.missed) return anew(a, { missed: true });
+      if (!a.missed && anew(a, { missed: true })) return;
       return fact(a, t("web.dive.nothing"));
     }
     for (const s of got.steps) if (["open", "view", "back", "close"].includes(s.id)) s.swift = true;
@@ -412,11 +412,12 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (a.no > closed) fact(a, refused ? t("web.dive.press_only") : same ? t("web.dive.nothing") : lineOf(st));
   }
   // the phrase goes to the model once more, with the screen as it is now: what this answer has done stays done, what stands
-  // after this line is not. why - what is kept with it
+  // after this line is not. why - what is kept with it. false - it has been given often enough
   function anew(a, why = {}) {
-    if ((a.looks || 0) >= LOOKS) return;
+    if ((a.looks || 0) >= LOOKS) return false;
     a.left = true;
     again(a, { looks: (a.looks || 0) + 1, ...why });
+    return true;
   }
   function again(a, more, file = "") {
     if (talked.includes(a.no)) talked.splice(talked.indexOf(a.no), 1);   // the phrase of the talk is the one asked now, once
@@ -604,7 +605,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
 
   // --- the person's own hand on the page: the hub lets go at once, and their press goes on as usual
   function hand(e) {
-    if (cloud.owns(e.target)) return;
+    if (!e.isTrusted || cloud.owns(e.target)) return;   // (a key the voice itself has pressed is no hand)
     if (e.type === "keydown") { if (MODIFIERS.has(e.key) || e.key === "Escape") return; unguard(); }
     for (const p of attached) p.hand?.(e.type);
     if (runner.busy()) stop();
@@ -613,7 +614,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   function click(e) { if (e.isTrusted && !cloud.owns(e.target)) unguard(); }
   // Esc takes the hands off the page and drops what is being done; with nothing to stop it takes the answer away
   function esc(e) {
-    if (e.key !== "Escape") return;
+    if (e.key !== "Escape" || !e.isTrusted) return;
     if (!busy() && !talking) { if (cloud.dismiss()) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
     e.preventDefault(); e.stopImmediatePropagation();
     stop();

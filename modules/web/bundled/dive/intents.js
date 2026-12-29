@@ -42,15 +42,17 @@ export function opening(id) {
   const name = session(id);
   return name ? { steps: [acts.open(name)], about: name } : null;
 }
-export function back() { const step = shut() || acts.close() || acts.back(); return step ? { steps: [step] } : null; }
+export function back() { const step = shut(false) || acts.close() || acts.back(); return step ? { steps: [step] } : null; }
 const closing = () => { const step = shut() || acts.close(); return step ? { steps: [step] } : null; };
 
 // the one of these a caption names: whole, by another of its names, by its beginning, by a part of it. Several fit alike -
 // the one in sight, else none is guessed: { many }
-function named(all, words) {
+const WHOLE = [(said) => (c) => plain(c.title) === said, (said) => (c) => (c.names || []).some((n) => plain(n) === said)];
+const PART = [(said) => (c) => plain(c.title).startsWith(said), (said) => (c) => plain(c.title).includes(said)];
+function named(all, words, ways = [...WHOLE, ...PART]) {
   const said = plain(words);
   if (!said) return null;
-  for (const fits of [(c) => plain(c.title) === said, (c) => (c.names || []).some((n) => plain(n) === said), (c) => plain(c.title).startsWith(said), (c) => plain(c.title).includes(said)]) {
+  for (const fits of ways.map((way) => way(said))) {
     const got = all.filter(fits), near = got.length > 1 ? got.filter((c) => inView(c.node)) : got;
     if (got.length) return near.length === 1 ? { c: near[0] } : { many: got.map((c) => c.title) };
   }
@@ -60,10 +62,16 @@ const steps = (got, make) => (got?.c ? { steps: [make(got.c)] } : got);
 const say = () => t("web.dive.press_only");
 // a button by its words, as the screen in words gave them; want - the state a switch is wanted in
 export function pressing(words, want = null) {
-  const all = controls().filter((c) => want === null || stateOf(c) !== null);
-  // what is seen before the items of the closed menus, those before the sections of the \u2630 menu; what folds is pressed when nothing else is so called
-  const got = [(c) => !c.item && !folds(c) && !aside(c), (c) => c.item, aside, () => true].reduce((was, fits) => was || named(all.filter(fits), words), null);
-  return got ? steps(got, (c) => press(c, want, say())) : steps(named(theirs(), words), point);
+  const all = controls().filter((c) => want === null || stateOf(c) !== null), own = theirs();
+  // what is seen before the items of the closed menus, those before the sections of the \u2630 menu; what folds is pressed when nothing
+  // else is so called. The words whole, wherever they stand, before a part of them
+  const tiers = [(c) => !c.item && !folds(c) && !aside(c), (c) => c.item, aside, () => true].map((fits) => all.filter(fits));
+  for (const ways of [WHOLE, PART]) {
+    for (const some of tiers) { const got = named(some, words, ways); if (got) return steps(got, (c) => press(c, want, say())); }
+    const got = named(own, words, ways);
+    if (got) return steps(got, point);
+  }
+  return null;
 }
 const folding = (words, open) => steps(named(controls().filter(folds), words), (c) => press(c, open, say()));
 function choosing(list, option) {
@@ -79,7 +87,7 @@ const seen = (n) => n && n.getClientRects().length > 0;
 function menu(id) {
   const group = /^group\s+(.+)$/i.exec(id)?.[1], name = group ? "" : session(id), row = name && [...document.querySelectorAll("#list li > .srow")].find((n) => [n.parentElement.dataset.s, n.parentElement.dataset.m].includes(name));
   const head = row || [...document.querySelectorAll("#list .sgroup-hw")].find((n) => plain(n.querySelector(".gt")?.textContent || "") === plain(group || id));
-  return seen(head) ? { steps: [menuOf(head, name || group || id)] } : null;
+  return seen(head) ? { steps: [menuOf(head, name || group || id, !row)] } : null;
 }
 // what a line of the model (decide.js) comes to: { steps }, { many: [captions] } - several fit it, null - there is no such thing here
 const DO = {

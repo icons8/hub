@@ -19,7 +19,8 @@ const PATHS = {
   "/api/interrupt": any("stop"), "/api/session/stop": any("stop"), "/api/session/close": any("stop"), "/api/session/reload": any("stop"),
   "/api/restart": any("restart"), "/api/accounts/use": any("restart"),   // (every session starts anew under another account)
   // somebody or something gets rights
-  "/api/tools": any("right"), "/api/tools/grant": any("right"), "/api/tools/revoke": any("right"), "/api/tools/add": any("install"), "/api/permission": any("right"),
+  "/api/tools": any("right"), "/api/tools/grant": any("right"), "/api/tools/revoke": any("right"), "/api/session/role": any("right"),   // (an agent is made no agent again only by dismissing it)
+  "/api/tools/add": any("install"), "/api/permission": any("right"),
   "/api/tools/suggest": (b) => (b.action === "dismiss" ? "" : "right"), "/api/modules/model": any("right"),
   "/api/spec": (b) => (b.action === "peek" ? "" : "right"), "/api/away": (b) => (b.deputies ? "right" : ""),
   "/api/bus/act": (b) => (["people", "view", "preview", "history", "rename", "name"].includes(b.op) ? "" : "right"), "/api/bus/start": any("right"),
@@ -47,10 +48,11 @@ const MODULES = new Set(["tailnet", "gateway", "stats", "secrets"]);
 // a path the core does not know is a module's or a plugin's own: refused by the word in it, or in what it is told to do
 const VERB = /(?:^|[/_.:-])(?:remove|delete|del|drop|erase|clear|purge|wipe|forget|reset|uninstall|install|revoke|grant|allow|approve|permit|stop|kill|interrupt|restart|reboot|shutdown|deploy|publish|release|merge|pay|payment|buy|order|charge|refund|send|post|mail|invite|token|secrets?|password|login|logout|signin|signout)(?=$|[/_.:-])/i;
 
-// the core's own paths that are open (feed/post - a plugin's own channel on this hub: its settings are kept there too)
+// the core's own paths that are open (layout - "undo" puts the arrangement back whole, deeds.js; plugins/toggle - a plugin is let in when
+// it is installed, with its rights read: on and off is the person's everyday; a module of another hand is let in by its switch; feed/post - a plugin's own channel on this hub: its settings are kept there too)
 const OPEN = new Set(["seen", "hold", "paths", "dismiss", "layout", "react", "errand", "backlog", "upload", "upload/raw", "voice", "voice/raw", "voice/failed", "send/receipt", "owner/back", "inject", "fyi/send",
   "dive", "dive/start", "dive/sound", "dive/ask", "dive/tool", "dive/drop", "dive/stop", "dive/log", "dive/trace", "dive/read", "bus/job", "mcp/dismiss", "mcp/link", "tools/link", "accounts/probe", "setup/cancel",
-  "session/icon", "session/role", "session/model", "session/effort", "session/parallel", "session/solo", "session/spec", "session/resume", "session/kit", "schedule/retarget", "settings/title", "modules/toggle", "settings/set",
+  "session/icon", "session/model", "session/effort", "session/parallel", "session/solo", "session/spec", "session/resume", "session/kit", "schedule/retarget", "settings/title", "modules/toggle", "settings/set",
   "plugins/toggle", "update/check", "feed/post", "app/hello", "module-model", "stats"].map((x) => `/api/${x}`));
 
 // body - as it is sent; what is no text (a file) is judged by the path alone

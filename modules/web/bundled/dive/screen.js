@@ -78,6 +78,13 @@ function menuSaid({ key, title: name }) {
   const items = (menus.get(key) || []).filter((it) => it.label && it.onClick && !it.disabled && !it.danger), subs = new Set(items.flatMap((it) => (it.sub?.items || []).map((x) => x.label).filter(Boolean)));
   return items.length ? `${name}: ${items.map((it) => it.label + (it.checked === undefined ? "" : it.checked ? " (on)" : " (off)")).join(", ")}${subs.size ? `; after such a name may stand one of: ${[...subs].join(", ")}` : ""}` : "";
 }
+// the fields with what stands in them: each value a part of its own, whole - it is cut after the mask of keys
+const WRITTEN = 80;
+function written() {
+  const all = fields().sort((a, b) => inView(b.node) - inView(a.node)).slice(0, 40), rows = [];
+  for (let i = 0; i < all.length; i += 12) rows.push(["Fields to write in: ", ...all.slice(i, i + 12).flatMap((c) => [raw(c.title, 80), " = \u00ab", raw(valueOf(c.node), WRITTEN), "\u00bb, "])]);
+  return rows;
+}
 // what there is to press, by its kind: everything, what is seen now before what is further down. A line for each kind, in
 // pieces the server cuts on their own (lines() of modules/voice/decide.py); past CAPTIONS the rest is left out, and said so
 function captions() {
@@ -86,7 +93,6 @@ function captions() {
   const rows = [["Buttons: ", gathered(seenFirst(all.filter((c) => !inList(c) && !folds(c) && !aside(c))))],
     ["What folds and unfolds: ", gathered(seenFirst(all.filter((c) => !inList(c) && folds(c))))],
     ["Lists to choose from: ", seenFirst(choices()).map((c) => `${c.title} = ${c.node.selectedOptions[0]?.textContent.trim() || ""}${c.options.length > OPTIONS ? " (a long list)" : ` [${c.options.join(" | ")}]`}`)],
-    ["Fields to write in: ", seenFirst(fields()).map((c) => `${c.title} = \u00ab${valueOf(c.node).slice(0, 80)}\u00bb`)],
     ["Menus, their items are pressed as buttons. ", [...closed().map(menuSaid), `\u2630: ${all.filter(aside).map((c) => c.title).join(", ")}`].filter((x) => x && !x.endsWith(": "))],
     ["Only by the person's own press; press such a one and the page shows it to them: ", gathered(theirs().filter((c) => !c.item && (!c.node.closest(".ask-card, form.composer") || c.node.matches(".card-x"))))],
     ["In the list of sessions: ", gathered(seenFirst(all.filter(inList)))]].filter(([, list]) => list.length);
@@ -112,7 +118,7 @@ function screen(gathers) {
     window_ && ["A window over the page: ", title(window_), ". ", words(window_, 500)],
     ...(name ? session(name) : [[`On the screen: ${where() || "a page"} "`, title(null), "\". ", window_ ? "" : words(document.getElementById("main"), PLAIN)]]),
     heads.length > 1 && ["Headings to scroll to: ", raw(heads.join(", "), 1500)],
-    ...captions(),
+    ...written(), ...captions(),
     !window_ && document.querySelector("#list .srow")?.getClientRects().length && [MENUS()],
     ["Places to open: ", raw(places().map(([id, name_]) => `${id} (${name_})`).join(", "), 1500)]].filter(Boolean);
 }

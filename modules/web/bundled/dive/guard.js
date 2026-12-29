@@ -3,6 +3,7 @@
 import { danger } from "./rights.js";
 
 export const GUARD = 2500;   // ms after a deed in which what it started is still the voice's
+let flying = 0, lost = false;   // writes of the last deed that have no answer yet; one of them was refused by the hub
 let until = 0, blocked = "", real = null, inside = false, words = "";
 const guarded = () => inside || performance.now() < until;
 
@@ -20,16 +21,25 @@ function why(method, address, body) {
   const url = new URL(address, location.href);
   return url.origin !== location.origin ? "outside" : String(method).toUpperCase() === "DELETE" ? "delete" : danger(url.pathname, body);
 }
+// what the hub answers to a write of the deed: a value it does not take is no deed done
+const OWN = /^\/api\/(?:seen|hold|paths|dive)\b/;   // what the page writes by itself all the time
+function watched(answer, method, address) {
+  if (!guarded() || reads(method) || OWN.test(new URL(address, location.href).pathname)) return answer;
+  flying += 1;
+  const over = (bad) => { flying -= 1; lost ||= bad; };
+  answer.then((r) => over(!r.ok), () => over(true));
+  return answer;
+}
 const refuse = (kind) => { blocked ||= kind; };
 function guard() {
-  until = performance.now() + GUARD; blocked = "";
+  until = performance.now() + GUARD; blocked = ""; lost = false;
   if (real) return;
   real = { fetch: window.fetch, open: XMLHttpRequest.prototype.open, send: XMLHttpRequest.prototype.send, beacon: navigator.sendBeacon, win: window.open };
   const asked = new WeakMap();
   window.fetch = function (input, init = {}) {
     // a request built beforehand carries its body where it cannot be looked at
     const kind = why(init?.method || input?.method, input?.url || input, init?.body === undefined && input?.url ? null : init?.body);
-    if (!kind) return real.fetch.apply(window, arguments);
+    if (!kind) return watched(real.fetch.apply(window, arguments), init?.method || input?.method, input?.url || input);
     refuse(kind);
     return Promise.resolve(new Response(JSON.stringify({ error: words }), { status: 403, headers: { "Content-Type": "application/json" } }));
   };
@@ -58,4 +68,6 @@ export function guardedly(run, say = "") {
   try { return under(run); } finally { removeEventListener("click", kept); removeEventListener("submit", kept); }
 }
 export const refusedNow = () => blocked;   // why the write that the last deed has caused was not let through, "" - it was
+export const waits = () => flying > 0;
+export const failed = () => lost;
 export const release = () => { until = 0; };   // the person's own hand: what it starts is theirs

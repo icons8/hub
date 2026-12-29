@@ -20,6 +20,7 @@ BOX = "((n) => { const r = n.getBoundingClientRect(); return [Math.round(r.x), M
 @cut.needs("listen")
 @unittest.skipUnless(D.E.READY, "Google Chrome and node are needed")
 class Hands(D.Dive):
+
     def at(self, name="design"):
         go = name if name.startswith("#") else f"#/s/{name}"
         return [{"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/{go}"}, *D.UP, D.WIRE, KEEP, {"sleep": 500}]
@@ -91,6 +92,48 @@ class Hands(D.Dive):
         got = self.does("design", js("(phrase('large pictures please'), window.n1 = asked.length, line('open set-theme\\nlook\\nsay never said'))"), {"until": "asked.length > n1", "ms": 6000},
                         {"eval": "[asked.at(-1)[1], sees.did, sees.screen.flat(3).join(' ').includes('Large pictures'), location.hash]"}, js("line('switch Large pictures | on')"), {"sleep": 800}, {"eval": f"[{NOTE}.includes('never'), asked.length - n1]"})
         self.assertEqual(got, [["large pictures please", ["done: open set-theme"], True, "#/settings/theme"], [False, 1]])
+
+    def test_the_keys_the_voice_presses_itself_are_not_the_persons_hand(self):
+        # Enter in a field, and Esc that closes a menu, were taken for the person's: the rest of the answer was dropped as after a "stop"
+        got = self.does("design", *self.after("the menu", "menu maps"), *self.after("close it and open billing", "close", "open billing"), {"eval": "[!!document.querySelector('.gpop'), location.hash]"},
+                        js("(window.entered = 0, document.getElementById('filter').addEventListener('keydown', (e) => { entered += e.key === 'Enter'; e.preventDefault(); e.stopPropagation(); }))"),
+                        *self.after("look for it and open maps", "type Find a session | zz", "enter", "type Find a session |", "open maps"), {"until": "location.hash === '#/s/maps'", "ms": 6000}, {"eval": "[entered, location.hash, document.getElementById('filter').value]"})
+        self.assertEqual(got, [[False, "#/s/billing"], [1, "#/s/maps", ""]])
+
+    def test_stop_said_while_the_page_is_looked_at_drops_the_phrase(self):
+        got = self.does("design", js("(phrase('large pictures'), window.n1 = asked.length, line('open set-theme\\nlook'))"), {"until": "location.hash === '#/settings/theme'", "ms": 4000}, js("D.stop()"), {"sleep": 2500}, {"eval": "[asked.length - n1]"},
+                        js("(phrase('the moon'), line('open set-about\\npress Moon'))"), {"until": "location.hash === '#/settings/about'", "ms": 4000}, js("(window.n2 = asked.length, D.stop())"), {"sleep": 3500}, {"eval": "[asked.length - n2]"})
+        self.assertEqual(got, [[0], [0]])
+
+    def test_words_in_a_field_of_numbers_save_nothing(self):
+        # the browser makes them "", and the setting was saved as 0
+        got = self.does("#/settings/general", {"eval": "(window.num = [...document.querySelectorAll('input[type=number]')].find((n) => n.closest('label')?.textContent.includes('Parallelism')), [num.value !== ''])"}, js("window.num0 = num.value"),
+                        *self.after("ten", "type Parallelism | ten of them"), {"eval": f"[wrote.length, num.value === num0, {NOTE}]"}, *self.after("nothing", "type Parallelism |"), {"eval": "[wrote.length, num.value === num0]"})
+        self.assertEqual([got[0], got[1][:2], got[2]], [[True], [0, True], [0, True]])
+
+    def test_a_value_the_hub_does_not_take_is_not_said_to_be_done(self):
+        refuse = js("window.fetch = ((f) => (u, o) => (o?.method === 'POST' && String(u).includes('settings/set') ? new Promise((r) => setTimeout(() => r(new Response('{\"error\": \"no\"}', { status: 400 })), 700)) : f(u, o)))(window.fetch)")
+        got = self.does("#/settings/general", refuse, *self.after("two hundred", "type Parallelism | 200", wait=1600), {"eval": f"[{NOTE}.includes('is not filled in') || {NOTE}.includes('Nothing has changed')]"})
+        self.assertEqual(got, [[True]])
+
+    def test_the_button_that_is_named_is_shown_not_another_that_has_its_word(self):
+        # Send of the message field is the person's own; a button with "send" in its caption was pressed instead
+        got = self.does("design", js("(window.hit = 0, document.querySelector('#main .head').append(Object.assign(document.createElement('button'), { textContent: 'Send a copy', onclick: () => { hit += 1; } })), window.cap = document.querySelector('form.composer .send').getAttribute('aria-label') || document.querySelector('form.composer .send').title)"),
+                        {"eval": "[!!cap]"}, js("(phrase('send'), line('press ' + cap))"), {"sleep": 900}, {"eval": f"[hit, JSON.stringify({AIM}) === JSON.stringify({BOX}(document.querySelector('form.composer .send'))), {NOTE}]"},
+                        *self.after("the copy", "press Send a copy"), {"eval": "[hit]"})
+        self.assertEqual(got, [[True], [0, True, "Only your own press can do this|"], [1]])
+
+    def test_two_that_nothing_tells_apart_are_numbered_and_the_one_in_sight_is_first(self):
+        put = js("""(window.hits = [], document.querySelector('#main').insertAdjacentHTML('beforeend', '<div id="two" style="position:fixed;inset:80px 80px auto;height:200px;overflow:auto;z-index:9;background:#fff"><button>Keep it</button><div style="height:900px"></div><button>Keep it</button></div>'),
+          [...document.querySelectorAll('#two button')].forEach((b, i) => { b.onclick = () => hits.push(i); }), document.getElementById('two').scrollTop = 9999)""")
+        got = self.does("design", put, {"eval": "[D.screen.rows().flat(3).join(' ').match(/Keep it( 2)?/g)]"}, *self.after("keep", "press Keep it 2"), {"eval": "[hits.length]"})
+        self.assertEqual(got, [[["Keep it", "Keep it 2"]], [1]])
+
+    def test_a_group_dissolved_by_voice_comes_back_whole_and_its_name_is_no_session(self):
+        got = self.does("design", js("window.g = [...document.querySelectorAll('#list .sgroup-hw')].find((n) => n.getClientRects().length).querySelector('.gt').textContent"), js("(phrase('its menu'), line('menu group ' + g))"), {"sleep": 700},
+                        {"eval": f"[!!document.querySelector('.gpop'), document.querySelectorAll('.dive-name').length, {NOTE}.includes(g)]"}, *self.after("ungroup", "press Ungroup"),
+                        {"eval": "[wrote.length, wrote[0][0], wrote[0][1].layout.groups.some((x) => x.title === g)]"}, js("(D.runner.state(), 1)"))
+        self.assertEqual(got, [[True, 0, True], [1, "/api/layout", False]])
 
     def test_the_pointer_comes_to_what_is_done_and_is_not_drawn_to_what_is_not_seen(self):
         row = "document.querySelector('#list li[data-s=maps] > .srow')"
