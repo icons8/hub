@@ -45,9 +45,38 @@ def here(lang):
 
 
 def record(state):
-    """Voice control's record while voice control is on, else None: what it names is kept then (install.records)."""
+    """Voice control's record while voice control is on, else None: what it names is kept then (install.records).
+    Settings that cannot be read (the owner is mending hub.json) say nothing of it being off: the record is kept -
+    a default taken for "off" there would delete a model in use."""
     from core import catalog
-    return local.read_record(state, RECORD) if on(catalog.config_or_last(state)) else None
+    try:
+        cfg = catalog.load_config(state)
+    except (OSError, ValueError):
+        return local.read_record(state, RECORD)
+    return local.read_record(state, RECORD) if on(cfg) else None
+
+
+def _stop(state):
+    return os.path.join(state, "setup", STEP + ".stop")
+
+
+def mark_stop(state):
+    """«Cancel» of the download: it also holds a step whose process has not written its file yet (its own start drops
+    a .cancel left for it) - as install.mark_stop does for the dictation's step."""
+    os.makedirs(os.path.dirname(_stop(state)), exist_ok=True)
+    with open(_stop(state), "w", encoding="utf-8"):
+        pass
+
+
+def clear_stop(state):
+    try:
+        os.remove(_stop(state))
+    except OSError:
+        pass
+
+
+def stop_marked(state):
+    return os.path.exists(_stop(state))
 
 
 def ready(state):
@@ -92,18 +121,25 @@ def step(job, run=subprocess.run):
     need - the bytes of free space it takes when there are too few (why space)."""
     from core import catalog, fetch, i18n
 
+    def off():   # .cancel, or «Cancel» pressed before this process started (mark_stop)
+        return job.cancelled() or stop_marked(job.state)
+
     def progress(done, total):
-        if job.cancelled():
+        if off():
             raise _Cancelled()
         job.progress(done, total)
+    if off():   # before the first byte: nothing came, nothing to take back
+        clear_stop(job.state)
+        return job.finish("cancelled")
     try:
         rec = install.install(job.state, i18n.current(), say=job.say, progress=progress, log=job.log, run=run,
-                              cancelled=job.cancelled, cfg=catalog.config_or_last(job.state) or {}, model=MODEL,
+                              cancelled=off, cfg=catalog.config_or_last(job.state) or {}, model=MODEL,
                               record=RECORD, stage=lambda name: job.set(phase=name))
     except (_Cancelled, fetch.Failed, install.Refused, OSError, ValueError) as e:
         why = "cancelled" if isinstance(e, _Cancelled) else getattr(e, "why", None) or "unpack"
         if why == "cancelled":
             install.clear(job.state)
+            clear_stop(job.state)
             return job.finish("cancelled")
         return job.finish("failed", why=why, text=str(e)[-800:], need=getattr(e, "need", None))
     if not rec:   # voice control was turned off meanwhile: nothing keeps the files

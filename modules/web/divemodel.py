@@ -33,20 +33,25 @@ WHY = ("network", "broken", "http", "checksum", "space", "check", "check_later",
 _asked = {}   # the state folder -> when its download was asked for
 
 
-def _lang():
+def lang(web):
+    """The hub's language as «Settings → Modules → Voice» takes it for its models (the request's: the hub's own, else
+    the browser's): the two must not choose their model by different languages. A talk keeps the one it began with
+    (diveweb): its sound is made out in threads that have no request."""
     from core import i18n
-    return i18n.current()
+    asks = getattr(web, "lang_now", None)
+    return asks() if callable(asks) else i18n.current()
 
 
-def own(web):
-    return control.here(_lang())
+def own(web, said=None):
+    return control.here(said or lang(web))
 
 
-def hears(web):
+def hears(web, said=None):
     """Something makes the speech out now: voice control's model where it is the one (the dictation's own copy of it is
-    taken as it is), else the hub's dictation. Every recording goes to a model through ffmpeg: without it nothing hears."""
+    taken as it is), else the hub's dictation. Every recording goes to a model through ffmpeg: without it nothing hears.
+    said - the language of a talk that goes on."""
     from modules.voice import transcribe
-    if not own(web):
+    if not own(web, said):
         return transcribe.enabled(web.config(), state=web.state_dir)
     return (control.ready(web.state_dir) or control.adopt(web.state_dir)) and install.has_ffmpeg(web.config())
 
@@ -65,7 +70,7 @@ def _step(web):
     or turned off: that stays as they left it."""
     if own(web) and not _never(web):
         return control.STEP, control.MODEL
-    pin = install.model_pin(_lang())
+    pin = install.model_pin(lang(web))
     return "voice", pin["model"]["id"] if pin else None
 
 
@@ -73,9 +78,10 @@ def _shown(web, job, step):
     """A running step as the page is told of it."""
     from modules.setup import job as jobs
     got = job.get("progress")
+    stopping = os.path.exists(os.path.join(jobs.folder(web.state_dir), step + ".cancel")) or \
+        (step == control.STEP and control.stop_marked(web.state_dir))
     return {"state": "running", **({"done": got[0], "total": got[1]} if isinstance(got, list) and len(got) == 2 else {}),
-            **({"phase": "check"} if job.get("phase") == "check" else {}),
-            **({"stopping": True} if os.path.exists(os.path.join(jobs.folder(web.state_dir), step + ".cancel")) else {})}
+            **({"phase": "check"} if job.get("phase") == "check" else {}), **({"stopping": True} if stopping else {})}
 
 
 def _going(web, step, model):
@@ -88,11 +94,11 @@ def _going(web, step, model):
     if step != "voice":
         other = web.setup().job("voice") or {}
         if other.get("state") == "running":
-            pin = install.model_pin(_lang())
+            pin = install.model_pin(lang(web))
             same = (other.get("model") or (pin and pin["model"]["id"])) == model
             return (_shown(web, other, "voice"), "voice") if same else ({"state": "running", "other": True}, None)
     if (mine.get("started") or 0) < asked and time.time() - asked < SOON:   # its process has not written a word yet
-        return {"state": "running"}, step
+        return _shown(web, {}, step), step
     return None, None
 
 
@@ -108,35 +114,41 @@ def status(web, handler=None):
         need = job.get("need")
         return {"state": "failed", "why": job["why"] if job.get("why") in WHY else "other",
                 **({"need": need} if type(need) is int else {})}
-    offer = install.offer(_lang(), cfg=web.config(), state=web.state_dir)
+    offer = install.offer(lang(web), cfg=web.config(), state=web.state_dir)
     if offer.get("why"):
         return {"state": "cannot", "why": offer["why"]}
     return {"state": "offer", "size": offer["get"]}
 
 
 def _get(web, step):
-    if step == "voice":   # a start of its own: an earlier «Turn off» or «Cancel» left no mark that would stop it
-        install.clear_off(web.state_dir)
-    code, said = web.setup().run(step, _lang())
+    # a start of its own: an earlier «Turn off» or «Cancel» left no mark that would stop it
+    install.clear_off(web.state_dir) if step == "voice" else control.clear_stop(web.state_dir)
+    began = time.time()   # before the step's process is: what it writes is never older than this
+    code, said = web.setup().run(step, lang(web))
     if code < 300 and not said.get("already"):
-        _asked[web.state_dir] = time.time()
+        _asked[web.state_dir] = began
 
 
-def _cancel(web, step, model, wait=3.0):
-    """«Cancel» of the download the plate shows. One asked for a moment ago has no process to tell yet: it is waited
-    for, a little - a cancel that came to nobody would leave the plate saying "Canceling" for good."""
-    end = time.monotonic() + wait
+def _cancel(web, step, model):
+    """«Cancel» of the download the plate shows: the step's .cancel, and the mark that holds a step whose process has
+    not written a word yet (its own start drops a .cancel left for it) - the plate says "Canceling" until that step
+    has answered."""
     going, running = _going(web, step, model)
-    while going and not going.get("other") and time.monotonic() < end and \
-            (web.setup().job(running) or {}).get("state") != "running":
-        time.sleep(0.1)
-        going, running = _going(web, step, model)
     if not going or going.get("other"):
         return
-    if running == "voice":   # also for a step that has not written its file yet (install.mark_stop)
-        install.mark_stop(web.state_dir)
+    install.mark_stop(web.state_dir) if running == "voice" else control.mark_stop(web.state_dir)
     web.setup().cancel(running)
-    _asked.pop(web.state_dir, None)   # what it leaves is no failure to tell: the plate is back at its offer
+
+
+def toggled(web, name, enabled):
+    """«Settings → Plugins» turned a plugin on or off: the page's server does it through here. Voice control turned
+    off: the files only its record named go (nothing keeps them any more, and with a dictation that has no model of
+    its own nothing else would ever take them) - in a thread: a recording may hold the lock for a while."""
+    import threading
+    out = web.plugin_toggle(name, enabled)
+    if name == control.PLUGIN and not enabled and out[0] < 300:
+        threading.Thread(target=install.clear, args=(web.state_dir,), daemon=True, name="voice-clear").start()
+    return out
 
 
 def act(web, body):
@@ -148,10 +160,10 @@ def act(web, body):
     return 200, status(web)
 
 
-def make_out(web, wav, cancel, until):
-    """The WAV of a talk -> its text (modules/voice/transcribe.py: its errors)."""
+def make_out(web, wav, cancel, until, said=None):
+    """The WAV of a talk -> its text (modules/voice/transcribe.py: its errors). said - the language the talk began in."""
     from modules.voice import transcribe
-    if own(web):
+    if own(web, said):
         return control.hear(wav, web.config(), web.state_dir, cancel=cancel, deadline=until)
     # whole: the speech before the new words is in the sound to be heard with them - a built-in model that cut the
     # sound at its pauses heard a short word alone, and gave "File" for it

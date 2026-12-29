@@ -32,42 +32,45 @@ export function words(t, st, { stopping = false, lost = false, lang = "en" } = {
 // press; refused(code) says another reason the voice cannot start for (why.js); lang - the page's language
 export function createStart({ t, show, listen, refused, lang = () => "en", ask = (path, body) => fetch(path, body ? { method: "POST", headers: HEAD, body: JSON.stringify(body) } : {}).then((r) => r.json()) }) {
   let st = null, open = false, timer = 0, stopping = false, stopAt = 0, heard = 0, over = [], going = false;
+  let mute = false;   // the hub did not answer the open plate's first look: said so, and asked again
   const LABEL = { get: "web.dive.get", cancel: "web.voicehelp.cancel", again: "web.voicehelp.again", mic: "web.dive.mic_on" };
   const PRESS = { get, again: get, cancel, mic: () => { shut(); listen(); } };
 
   function draw() {
-    if (!open || !st) return;
-    const w = words(t, st, { stopping, lost: going && performance.now() - heard > LOST, lang: lang() });
+    if (!open || (!st && !mute)) return;
+    const w = words(t, st, { stopping, lost: mute || (going && performance.now() - heard > LOST), lang: lang() });
     // the words that had not gone when the talk broke off stand over the step, as they do over any reason it ended for
     show({ step: w.step, line: [w.line, ...over].join(". "), aloud: w.aloud, ...(w.press ? { label: t(LABEL[w.press]), press: PRESS[w.press] } : {}) });
   }
   function took(next) {
-    heard = performance.now();
-    const was = st;
+    heard = performance.now(); mute = false;
+    // what the download left: the model is here - the hub is asked once more whether the voice can start now, and only then
+    // the plate says so (until then the step stands as it was, and is looked at again); with the plate closed nothing comes
+    // up, and the next press asks for the microphone at once
+    if (st?.state === "running" && next.state === "ready" && open) return recheck(next);
     st = next;
     going = st.state === "running";
     // the cancel has been heard when the download is over; one that reached nobody is not waited for for ever
     if (!going || (!st.stopping && performance.now() - stopAt > DEAF)) stopping = false;
-    // what the download left: the model is here - the hub is asked once more whether the voice can start now, and only then
-    // the plate says so; with the plate closed nothing comes up, and the next press asks for the microphone at once
-    if (was?.state === "running" && st.state === "ready" && open) return recheck();
     draw();
     plan();
   }
-  async function recheck() {
+  async function recheck(next) {
     let can = null;
-    try { can = await ask("/api/dive"); } catch { return plan(); }
-    if (!open) return;
-    if (can.ok) { draw(); return; }
-    if (can.why === "model") return took(can.model);
+    try { can = await ask("/api/dive"); } catch { draw(); return plan(); }   // not answered: the next look asks again
+    if (!open) { st = next; going = false; return; }
+    if (can.ok) { st = next; going = stopping = false; draw(); return plan(); }
+    if (can.why === "model") { st = null; return took(can.model); }
+    st = next; going = false;
     shut(); refused(can.why || "failed");
   }
+  // the next look: while a download goes on, and while the open plate has nothing to say yet (the hub did not answer)
   function plan() {
     clearTimeout(timer);
-    if (going) timer = setTimeout(look, open ? EVERY : AWAY);
+    if (going || (open && (!st || mute))) timer = setTimeout(look, open ? EVERY : AWAY);
   }
   async function look() {
-    try { took(await ask("/api/dive/model")); } catch { draw(); plan(); }
+    try { took(await ask("/api/dive/model")); } catch { mute = !st || mute; draw(); plan(); }
   }
   function get() {
     st = { state: "running" }; going = true; stopping = false; heard = performance.now();   // drawn at once, before the hub answers

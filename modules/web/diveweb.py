@@ -128,6 +128,7 @@ _airs = {}    # ... -> what its page is told
 _traces = {}  # ... -> the owner's trace of it, where they have turned it on (modules/voice/trace.py)
 _streams = {} # ... -> its sound as one stream, and the text of it (modules/voice/stream.py)
 _files = {}   # ... -> a file the model asked to read, until the phrase it goes with: {name, text, cut}
+_langs = {}   # ... -> the hub's language it began in: what hears is chosen by it to the talk's end (divemodel.lang)
 
 
 def _quiet(run=None, why="other_tab"):
@@ -136,6 +137,7 @@ def _quiet(run=None, why="other_tab"):
         _talks.pop(r).end()
         _traces.pop(r, None)
         _files.pop(r, None)
+        _langs.pop(r, None)
         flow = _streams.pop(r, None)
         if flow:
             flow.end()
@@ -239,6 +241,7 @@ def _start(web, body):
                                          lead=_lead(web), gone=lambda: head.over, most=MAKE_OUT, dull=_dull())
     flow.order, flow.late, flow.awaited = threading.Lock(), {}, 0   # the pieces of the sound in the order of their numbers
     flow.heard = None   # the sample of the stream the next piece is to begin at; None - the sound has not begun, or had stopped
+    _langs[run] = divemodel.lang(web)
     return 200, {"run": run, "v": CONTRACT, "wait": MAKE_OUT, **({"trace": True} if kept else {})}
 
 
@@ -247,12 +250,12 @@ def _make_out(web, run, pcm, cancel, until):
     "" - no words in it. What hears is gone in the middle of the talk (the model's files, or the dictation turned off where
     it is the one that hears): nothing hears any more, and the talk is over with that reason - not a voice
     that stays on and makes nothing out."""
-    if not divemodel.hears(web):
+    if not divemodel.hears(web, _langs.get(run)):
         _quiet(run, "model")
         raise stream.Cancelled()
     kept = _traces.get(run)   # the owner keeps the talks: the sound of the request as it went, and the whole of its answer
     try:
-        text = _recognise(web, pcm, cancel, until)
+        text = _recognise(web, pcm, cancel, until, _langs.get(run))
     except stream.Cancelled:
         raise
     except Exception as e:
@@ -264,12 +267,12 @@ def _make_out(web, run, pcm, cancel, until):
     return text
 
 
-def _recognise(web, pcm, cancel, until):
+def _recognise(web, pcm, cancel, until, said=None):
     out = io.BytesIO()
     with wave.open(out, "wb") as f:
         f.setnchannels(1), f.setsampwidth(2), f.setframerate(stream.RATE), f.writeframes(pcm)
     try:
-        return divemodel.make_out(web, out.getvalue(), cancel, until)
+        return divemodel.make_out(web, out.getvalue(), cancel, until, said)
     except voice.Empty:
         return ""
     except voice.Stopped as e:

@@ -232,6 +232,18 @@ class Bundled(unittest.TestCase):
             install.clear_off(state)
             with mock.patch.object(voice, "enabled", return_value=True):   # a command, the cloud row, another model
                 self.assertEqual((get(), asked[2:]), ("running", ["voice_control"]))
+        # voice control is turned off: the files only its record named go - with a dictation that has no model nothing else would take them
+        with mock.patch.object(install, "clear") as cleared:
+            self.assertEqual(self.h.req("POST", "/api/plugins/toggle", {"name": "flow", "enabled": False})[0], 200)
+            self.assertEqual(self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})[0], 200)
+            time.sleep(0.2)
+            self.assertEqual(cleared.call_count, 0)   # another plugin, or turned on: nothing goes
+            self.assertEqual(self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": False})[0], 200)
+            for _ in range(100):
+                if cleared.call_count:
+                    break
+                time.sleep(0.02)
+            self.assertEqual(cleared.call_args.args, (state,))
 
     @cut.needs("listen")
     def test_in_a_language_its_model_does_not_know_voice_control_hears_with_the_hubs_dictation(self):

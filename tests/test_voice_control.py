@@ -169,11 +169,36 @@ class Control(unittest.TestCase):
         self.assertEqual(self.step()["state"], "done")   # the next try is whole
 
     def test_cancel_takes_back_what_came_for_it_and_nothing_of_the_dictations(self):
-        self.assertEqual((self.step(cancel=True)["state"], control.ready(self.state)), ("cancelled", False))
-        self.assertFalse(os.path.isdir(os.path.join(local.runtime(self.state), "voice-models")))   # with no dictation: all of it
-        install.install(self.state, "ru")
-        self.assertEqual(self.step(cancel=True)["state"], "cancelled")
+        from core import fetch
+        came = fetch.download   # (the made-up download of setUp)
+
+        def then_cancelled(url, dest, *a, **kw):   # «Cancel» is pressed while the files come
+            open(os.path.join(job.folder(self.state), control.STEP + ".cancel"), "w").close()
+            return came(url, dest, *a, **kw)
+        with mock.patch("core.fetch.download", then_cancelled):
+            self.assertEqual((self.step()["state"], control.ready(self.state), len(self.fetched) > 0), ("cancelled", False, True))
+            self.assertFalse(os.path.isdir(os.path.join(local.runtime(self.state), "voice-models")))   # with no dictation: all of it
+            install.install(self.state, "ru")
+            self.assertEqual(self.step()["state"], "cancelled")
         self.assertEqual((local.installed(self.state)["model"], self.models()), (GIGAAM, ["m.gguf", "v.gguf"]))
+
+    def test_a_cancel_pressed_before_the_step_began_holds_it(self):
+        # review: the step's own start drops a .cancel left for it; a cancel that came before its process did was lost,
+        # and the whole model was downloaded after the person had cancelled it
+        control.mark_stop(self.state)
+        st = self.step()
+        self.assertEqual((st["state"], self.fetched, control.stop_marked(self.state)), ("cancelled", [], False))
+        self.assertEqual(self.step()["state"], "done")   # the next press downloads
+
+    def test_settings_that_cannot_be_read_do_not_turn_voice_control_off(self):
+        # review: a hub.json with a syntax error read as the defaults - "voice control is off" - and the model it had
+        # just downloaded went with the next prune
+        install.install(self.state, "ru")
+        self.own()
+        self.on = False
+        with mock.patch("core.catalog.load_config", side_effect=ValueError("hub.json: line 3")):
+            self.assertEqual((install.prune(self.state), control.record(self.state)["model"]), ([], PARAKEET))
+        self.assertIsNone(control.record(self.state))   # read again, they say it is off
 
     def test_a_time_out_inside_a_download_is_its_own_error(self):
         # review: the lock's own wait is a TimeoutError too - one raised by the download under it was taken for that wait
