@@ -42,6 +42,19 @@ attaches to each session's next message only what it has not seen yet; the page 
   asks you is shown as its card. Nothing is taken from under your hands: while you type or speak, say your remarks about a
   screen, or have gone elsewhere yourself since, the session is not opened - the plate says the first line of the answer
   ("maps answered: ..."), and the name on it opens the session. Works after `hub restart web`; reload the page
+- Voice control remembers what you asked for. What you tell a session or the hub by voice is an errand: the hub keeps it open
+  until whoever has it says it is done, and asks them itself when they are silent about it. The plate tells you, once, when
+  an errand is done, will not be done, waits for your answer or has stalled (then a press gives it to the hub); when you turn
+  the voice on, it says in one line what has changed meanwhile. Ask "is the summary ready?" or "what about my errands" and
+  it answers at once, asking nobody. "Add the costs too", "no need any more", "no, it is not done" go to whoever has that
+  errand, under the same number. Works after `hub restart`; reload the page
+
+### For sessions
+- A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
+  until you close it by that number, in the turn where everything asked for is really done: `hub errand done e4512 "<what
+  came out, one line>"`. Waiting for something - `hub errand later e4512 40m`; it will not be done - `hub errand drop e4512
+  "<why>"`; not your work - `hub errand pass e4512 "<why>"`, the hub takes it over; the words were plainly not to you -
+  `hub errand drop e4512 --no-errand`. An answer, a promise or a task handed out closes nothing: the core asks you again
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

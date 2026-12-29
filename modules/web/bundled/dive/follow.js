@@ -43,7 +43,8 @@ export function attachWatch(dive) {
     for (let i = news.length - 1; i >= 0; i -= 1) if (!moved || news[i].name === name) news.splice(i, 1);
     // the answer that is open on the screen needs no word of the plate: the same line would stand over it and cover the feed.
     // The plate tells only of what was not shown - the person was busy, or had gone elsewhere
-    if (!moved) news.push({ note: { line, more: "", stay: true }, seen: false, name, request });
+    if (!moved) { dive.only?.(self); news.push({ note: { line, more: "", stay: true }, seen: false, name, request }); }
+    dive.told?.(name);   // the news of its errand is this very answer (errands.js)
     dive.happened(`${name} ${card ? "asks the person a question, a card" : "has answered what the person passed to it"}: ${moved
       ? "it is on the screen now" : "the plate says so, the session was not opened - the person is busy with something else; \"show\" opens it"}`);
     dive.redraw();
@@ -72,7 +73,9 @@ export function attachWatch(dive) {
     if (news.length !== stood) dive.redraw();
     if (watch.idle() && !news.some((n) => n.request)) rest();
   }
-  return {
+  const self = {
+    awaits: (name) => watch.waiting().includes(name),   // its answer is still to be shown or told of
+    hush() { news.length = 0; },                        // another part has a newer news
     // words have gone to this session, under the page's number `id` of their message
     passed(name, id = "") {
       watch.passed(name, id);
@@ -98,4 +101,5 @@ export function attachWatch(dive) {
     read: () => !!news.shift(),
     off() { rest(); watch.clear(); news.length = 0; landing += 1; round += 1; },
   };
+  return self;
 }
