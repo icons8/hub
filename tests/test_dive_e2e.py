@@ -314,6 +314,15 @@ class Dive(E.PageInChrome):
                          {"key": "Escape"}, {"sleep": 300}, {"eval": f"[sent.length, {NOTE}]"})
         self.assertEqual(got, [[0, "Not sent: \u201cbuild it\u201d|Send to maps"]])
 
+    def test_the_file_of_a_session_they_name_is_looked_for_in_its_folder_first(self):
+        # "the readme of billing" while another session is on the screen: the model read "README.md", the page looked in the
+        # folder of the session shown first, and the file of that one was read - "not the one I asked for"
+        got = self.evals(js(self.FILE), *said("what is in the readme of billing", "read billing | README.md"), {"until": "asked.length === 2", "ms": 4000},
+                         {"eval": "[reads.map(([path, cwd]) => [path, cwd.slice(0, 2)])]"})
+        self.assertEqual(got, [[[["README.md", ["/home/x/billing", "/home/x/design"]]]]])   # then that of the session on the screen
+        got = self.evals(js(self.FILE), *said("what is in the readme", "read README.md"), {"until": "asked.length === 2", "ms": 4000}, {"eval": "[reads[0][1][0]]"})
+        self.assertEqual(got, [["/home/x/design"]])
+
     def test_what_stands_after_a_read_that_is_refused_is_still_done(self):
         # a read that reads nothing (the file has been given, or it was not found twice) asks no phrase anew - and what stood
         # after it in the answer was dropped all the same: the words for a session went nowhere, without a word about it

@@ -426,10 +426,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
       return;
     }
     a.left = true;   // what stands after it in this answer is not done: the phrase is asked anew, and its answer says the rest
-    // a name without its folder is looked for in the folder of the session on the screen, then in those of the others, the
-    // newest first: the one that named the file is among them
-    const all = (S.snap?.sessions || []).filter((s) => s.cwd), here = all.find((s) => s.name === onScreen());
-    const cwd = [...new Set([here, ...all.filter((s) => s !== here).sort((m, n) => (n.since || 0) - (m.since || 0))].filter(Boolean).map((s) => s.cwd))];
+    // a name without its folder is looked for in the folder of the session the model named ("the readme of billing" while
+    // maps is on the screen), then in that of the session on the screen, then in those of the others, the newest first
+    const all = (S.snap?.sessions || []).filter((s) => s.cwd), first = [x.id && session(x.id), onScreen()].map((name) => all.find((s) => s.name === name));
+    const cwd = [...new Set([...first, ...all.filter((s) => !first.includes(s)).sort((m, n) => (n.since || 0) - (m.since || 0))].filter(Boolean).map((s) => s.cwd))];
     const got = (await mic.read?.(x.path, cwd).catch(() => null))?.data;
     if (a.no <= closed) return;
     did.push(got?.ok ? `read ${got.place || got.name}: its text is given to you below${got.cut ? ", its beginning only" : ""}`
