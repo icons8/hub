@@ -62,7 +62,6 @@ os.environ["HUB_CONFIG"] = os.path.join(tempfile.gettempdir(), "hub-core-tests-c
 with open(os.environ["HUB_CONFIG"], "w") as _f:
     _f.write('{"update": {"enabled": false}}')
 os.environ["HUB_NO_SYSTEM_AGENTS"] = "1"
-os.environ["HUB_NO_INVITE"] = "1"   # a hub session in a test is no new hub to greet its owner (core/system.invite_off)
 # there is no official marketplace catalog (core/marketplaces.OFFICIAL): the tests' hub-up does not download it from GitHub
 os.environ["HUB_NO_OFFICIAL_MARKETPLACE"] = "1"
 # the language of the core's human-facing texts (core/i18n.py current) is English: tests check them in English; the Russian

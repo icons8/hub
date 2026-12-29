@@ -9,7 +9,7 @@ import re
 import time
 import unicodedata
 import uuid
-from core import appwatch, budget, cardentry, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
+from core import appwatch, budget, cardentry, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, firstrun, flow, forms, hubrun, i18n, infeed, journal, minihub, modprompt, reducer, schedule, tools
 from core import asiderows, errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, resume, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
@@ -637,7 +637,7 @@ class Reader:
                              # agent-dev: the stops audit of the agents runs and is marked (core/system.stops_view)
                              **({"stops": system.stops_view(st, clock)} if s["name"] == st.get("trainer") else {}),
                              # an executor (spec "tasks, specialists, executors"): who spawned it, the backlog (direction)
-                             "raised_by": s.get("raised_by"), "backlog": s.get("backlog"),
+                             "raised_by": s.get("raised_by"), "backlog": s.get("backlog"), **infeed.view(s),
                              # a critic (core/critic.py): under the session that asked, like an executor
                              **({"critic": True} if s.get("critic") else {}),
                              # stopped at once (session.stop_requested): {ts, by — "owner" or the session that stopped
@@ -744,7 +744,7 @@ class Reader:
                           # the key is present only when there is one
                           **({"links": dict(st["badge_links"])} if st.get("badge_links") else {})},
             # session list layout (docs/spec-session-groups.md): None — untouched, {rev} — "Reset" after edits
-            "layout": st.get("layout"), **errands.view(st), **resume.view(st),   # errands: the voice's (core/errands.py), only when there are any; resume: core/resume.py
+            "layout": st.get("layout"), **firstrun.view(st), **errands.view(st), **resume.view(st),   # errands: the voice's (core/errands.py), only when there are any
             "limits": st.get("limits") or {}, "account": st.get("account") or {}, "updates": [{k: v for k, v in u.items() if k != "notes"} for u in list(st.get("updates") or [])[-20:]], "update_check": st.get("update_check"), "min_claude": _min_claude(),
             "update_testing": st.get("update_testing"),
             "private_modules": st.get("private_modules"),   # private modules: installed or why not ("About the hub")
@@ -1201,7 +1201,7 @@ def _task_reply(st, d, base, name, text):
             reply["task"] = words[:30] + ("…" if len(words) > 30 else "")
     else:
         reply["quote"] = (d.get("words") or "")[:160]
-    return owner_msg.get("session") or "hub", reply
+    return owner_msg.get("session") or "hub", infeed.reply(d, reply)
 
 
 def _first_reply(st, d, seq):
@@ -1540,7 +1540,7 @@ def _items(st, ev):
     if kind == "session.started" and data.get("source") == "resume":
         sys_text, code = i18n.t("core.views.sys.resumed"), "resumed"
     if sys_text and name in st["sessions"]:
-        return [(name, {**base, "kind": "sys", "text": sys_text, **({"code": code} if code else {})})]
+        return [*infeed.row(st, ev), (name, {**base, "kind": "sys", "text": sys_text, **({"code": code} if code else {})})]
     return []
 
 

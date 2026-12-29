@@ -19,7 +19,7 @@ import time
 import uuid
 
 import platforms
-from core import admit, appwatch, askexpired, board, boardfiles, budget, busd, busgate, busstate, catalog, codexslot, configwatch, coretext, corewrite, criticroute, cutout, delegations, engines, executors, forms, i18n, journal, limitresume, lock, mcplogin, \
+from core import admit, appwatch, askexpired, board, boardfiles, budget, busd, busgate, busstate, catalog, codexslot, configwatch, coretext, corewrite, criticroute, cutout, delegations, engines, executors, firstrun, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, resumejob, specmode, spool, \
     statemark, system, taskrec, workspace, zones
 from core import archivepass, fyifree, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs, sessionrows, startsnap
@@ -918,6 +918,12 @@ class Hub:
         if engine not in engines.ENGINES:
             return False
         if engine not in reducer.hub_engines(self.state)[1]:
+            if firstrun.never_ran(self.state, sess := self.state["sessions"].get(action["session"]) or {}) \
+                    and sess.get("engine") != engine:
+                # a new hub whose engine was changed before any sign-in: this launch waits for the restart onto the new
+                # one (a launch anew), or goes on if the choice is taken back meanwhile
+                self.delayed.append((self.clock() + LOGIN_STEP, action))
+                return True
             self.record("session.engine_off", action.get("session"), {"engine": engine, "channel": "core",
                                                                       "owner": False})
             return True
@@ -1602,20 +1608,6 @@ class Hub:
                 self.record(type, entity, ev)
         self.ensure_jobs()
 
-    def invite_owner(self):
-        """A new hub greets its owner first (owner 2026-11-09: a new hub wrote nothing until its owner did): once the
-        hub session has come up, the owner has come (owner.came: their page opened) and nobody has written, the fact
-        owner.invited; the fold gives the hub session the one message to introduce itself by ONBOARDING.md. The language
-        is the hub's (hub.json, the owner's words), else the one their page said: the machine's own may be another
-        (owner 2026-11-19: a Russian browser on an English system was greeted in English). The fold writes it once for
-        the journal."""
-        if system.invite_off() or not self.settings_known or not (self.config.get("hub") or {}).get("enabled") \
-                or getattr(self, "invite_tried", False) or not system.invite_due(self.state):
-            return
-        self.invite_tried = True   # the fold writes it once; had it taken no effect, once a start is enough
-        lang = i18n.human(self.config, self.state, default=(self.state["owner"].get("came") or {}).get("lang"))
-        self.record("owner.invited", None, {"lang": lang, "channel": "core"})
-
     def ensure_jobs(self):
         """System schedule jobs (core/system.py) — present and not expiring: the check is cheap, every tick."""
         if system.off() or not self.settings_known:
@@ -2081,7 +2073,7 @@ class Hub:
                      self.watch_config,   # after the settings re-read: the check sees the fresh hub.json
                      self.watch_app,
                      self.run_delayed, self.rotate_if_big, self.retry_state, self.compact_idle, self.park_idle, self.switch_accounts,
-                     self.gateway_tick, self.claude_tick, self.login_tick, self.engines_mark, self.codex_tick, self.ensure_jobs, self.invite_owner, lambda: resumejob.tick(self), self.check_folders,
+                     self.gateway_tick, self.claude_tick, self.login_tick, self.engines_mark, self.codex_tick, self.ensure_jobs, lambda: resumejob.tick(self), self.check_folders,
                      self.count_checked, self.bus_tick,
                      self.profile_pending,   # an eviction that waited for the agent and its executors to be free
                      self.publish_folders,   # several hubs on one machine: the folders of the live sessions
@@ -2310,9 +2302,9 @@ class Hub:
         failure is told once (core/schedran.py); spoken: words sent by voice, voice_word: they are the owner's (core/spoken.py); errands_on: errands of the voice
         control (core/errands.py); resume_on: "Continue" of the first run (core/resume.py); bus_files_once: a letter of
         another hub held for its files goes to its reader once (core/busfilesfold.file_fact); hub_batch: the hub's queue
-        goes in batches (core/queuebatch.py)."""
+        goes in batches (core/queuebatch.py); first_run: a hub with nothing in it is new (core/firstrun.py)."""
         rel = self.app_release()
-        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "voice_word": 1, "errands_on": 1, "resume_on": 1, "bus_files_once": 1, "hub_batch": 1,
+        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "voice_word": 1, firstrun.MARK: 1, "errands_on": 1, "resume_on": 1, "bus_files_once": 1, "hub_batch": 1,
                 "host": getattr(self.host, "kind", "stream"), "tool_suggest": int((getattr(self, "config", None) or {}).get("tool_suggest") is not False), **busgate.started(getattr(self, "config", None)),   # bus_gate: hub.json bus.gate
                 **({"release": rel[0]} if rel else {}), **({"release_base": rel[1]} if rel and rel[1] != rel[0] else {})}
 
