@@ -40,7 +40,7 @@ class Phone(unittest.TestCase):
         self.addCleanup(current.rmtree, self.cfg)
         self.root = tempfile.mkdtemp(prefix="connect-files-root-")
         self.addCleanup(current.rmtree, self.root)
-        with open(os.path.join(self.root, "report.md"), "w", encoding="utf-8") as f:
+        with open(os.path.join(self.root, "report.md"), "w", encoding="utf-8", newline="") as f:
             f.write("# Report\n")
         env = mock.patch.dict(os.environ, {"HUB_CONFIG_DIR": self.cfg, "HUB_CONFIG": os.path.join(self.cfg, "hub.json")})
         env.start()

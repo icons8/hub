@@ -94,7 +94,7 @@ class Web(unittest.TestCase):
             return next(e["main"] for e in snap["extensions"] if e["name"] == "hello"), mod
         first = mains_now()
         self.assertEqual(mains_now(), first)
-        with open(os.path.join(tmp, "web", "main.js"), "a") as f:
+        with open(os.path.join(tmp, "web", "main.js"), "a", newline="") as f:
             f.write("\n// v2\n")
         second = mains_now()
         self.assertFalse(set(first) & set(second))

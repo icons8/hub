@@ -198,6 +198,8 @@ class NotTheirs(Disk):
     def test_a_subagents_file_deeper_in_the_folder_is_not_looked_at(self):
         path = talks.claude(self.home, self.folder("maps"), NOW - DAY, [("user", "Fix the tiles")])
         deep = os.path.join(path[:-6], "subagents")
+        if os.name == "nt":   # past the 260 characters a plain path may have there
+            path, deep = ("\\\\?\\" + p for p in (path, deep))
         os.makedirs(deep)
         shutil.copy(path, os.path.join(deep, "11111111-1111-4111-8111-111111111111.jsonl"))
         self.assertEqual(len(self.read("claude")), 1)

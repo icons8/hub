@@ -110,6 +110,7 @@ class TestList(Conf):
         self.assertEqual(s["server"], "https://other.example.test")
         self.assertEqual([k for k in ("shard", "shard_host", "also", "use", "place") if k in s], [])
 
+    @unittest.skipIf(x509 is None, "no cryptography library")
     def test_cli_commands_take_their_words(self):
         from modules.connect import cli
         with mock.patch("builtins.print") as said:
