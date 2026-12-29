@@ -15,6 +15,15 @@ from unittest import mock
 from modules.voice import stream
 
 PIECE = 4000   # samples: a quarter of a second
+LEVEL = stream.level   # the stream's own; the sounds of these tests are numbers that stand for words, not loudness
+
+
+def setUpModule():
+    stream.level = bytes
+
+
+def tearDownModule():
+    stream.level = LEVEL
 WORDS = ["", "open", "the", "last", "file", "logs", "no", "second", "tell", "maps", "to", "wait", "yes", "stop", "please", "now", "go", "do", "not", "send"]
 
 
@@ -349,6 +358,29 @@ class Thoughts(unittest.TestCase):
             time.sleep(0.01)
         self.assertTrue(h.stream._closed)
         self.assertEqual((len(h.stream._sound), h.ends(0)), (0, []))
+
+    def test_every_speech_of_a_request_is_brought_to_one_loudness(self):
+        # the lead was recorded at full height and the person spoke a tenth as loud: the recognition gave the lead alone,
+        # every time, and their words after it were no speech to it - also with a microphone that heard them well
+        loud, quiet = array.array("h", [30000, -30000] * 8000).tobytes(), array.array("h", [900, -900] * 2000).tobytes()
+        heard = []
+
+        def hear(pcm, cancel, until):
+            a = array.array("h", pcm)
+            heard.append((max(a[:16000]), max(a[-6000:-2000])))   # the lead, and the words after it
+            return "tell maps to wait yes"
+        with mock.patch.object(stream, "level", LEVEL):
+            s = stream.Stream(hear, lambda e: None, lead=(loud, "tell maps to wait"))
+            self.addCleanup(s.end)
+            for n in range(12):
+                s.feed(quiet if n < 6 else bytes(8000), n < 6, 0 if n < 6 else (n - 5) * 250)
+                time.sleep(0.01)
+            for _ in range(200):
+                if heard:
+                    break
+                time.sleep(0.01)
+        lead, said = heard[0]
+        self.assertTrue(15000 < lead < 17000 and 13000 < said < 17000, heard[0])   # both about half the height
 
     def test_the_first_words_are_heard_after_a_lead_in_the_persons_language_and_its_text_is_not_theirs(self):
         lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")

@@ -217,7 +217,7 @@ class Bundled(unittest.TestCase):
         with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
                 mock.patch.object(voice, "transcribe", return_value="open maps and wait"):
             run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 5})[1])["run"]
-            flow = diveweb._streams[run]
+            flow, kept = diveweb._streams[run], diveweb._traces[run]
             self.assertEqual(send(run, 0, loud, speaking=True, still=0, at=0), 200)
             # piece 1 (a quarter of a second) is lost; the sound stops after piece 3, which lets the hub step over the gap
             self.assertEqual([send(run, 2, loud, speaking=True, still=0, at=8000), send(run, 3, quiet, speaking=False, still=250, at=12000)], [200, 200])
@@ -231,11 +231,15 @@ class Bundled(unittest.TestCase):
             self.assertEqual((send(run, 5, quiet, speaking=False, still=9000, at=400_000), flow._n), (200, 20000))
             tone = base64.b64encode(array.array("h", [int(16384 * math.sin(2 * math.pi * 3000 * i / 16000)) for i in range(4000)]).tobytes()).decode()
             self.assertEqual({send(run, n, quiet, speaking=False, still=9000, at=404_000 + (n - 6) * 4000, bare=tone) for n in range(6, 22)}, {200})
+        for _ in range(250):   # the sounds are written out beside the talk
+            if kept.settled():
+                break
+            time.sleep(0.02)
         with open(os.path.join(self.h.web.state_dir, "logs", trace.NAME)) as f:
             rows = [json.loads(x) for x in f]
         hole, asked = [r for r in rows if r["k"] == "hole"], [r for r in rows if r["k"] == "request"]
         self.assertEqual([(r["n"], r["ms"]) for r in hole], [(2, 250)])
-        self.assertEqual((asked[-1]["text"], asked[-1]["peak"]), ("open maps and wait", 0.25))   # the whole answer, and how loud it was
+        self.assertEqual((asked[-1]["text"], asked[-1]["peak"]), ("open maps and wait", 0.5))   # the whole answer; the sound as it went - at the loudness every speech of a request has
         path = os.path.join(self.h.web.state_dir, "logs", trace.SOUNDS, asked[-1]["wav"])
         with wave.open(path) as w:
             self.assertEqual((w.getframerate(), w.getsampwidth(), w.getnchannels(), round(w.getnframes() / w.getframerate(), 2)), (16000, 2, 1, asked[-1]["s"]))
