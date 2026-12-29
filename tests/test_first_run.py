@@ -195,6 +195,20 @@ class Quiet(Case):
         self.assertEqual((row()["state"], row().get("signin")), ("starting", None))
 
 
+class Refused(Case):
+    def test_nothing_is_starting_under_a_refusal_or_a_limit(self):
+        self.start()
+        self.hub()
+        self.disk()
+        state = lambda: next(s for s in self.r.snapshot()["sessions"] if s["name"] == "hub")["state"]   # noqa: E731
+        self.assertEqual(state(), "starting")
+        self.st["sessions"]["disk"]["trouble"] = {"kind": "plan", "engine": "claude", "ts": 1}
+        self.assertEqual(state(), "idle")
+        self.st["sessions"]["disk"].pop("trouble")
+        self.st["sessions"]["disk"]["limit_cut"] = {"ts": 1, "engine": "claude", "resets": 9999999999}
+        self.assertEqual(state(), "idle")
+
+
 class Launch(Case):
     def test_a_launch_held_on_the_engine_turned_off_goes_on_the_new_one_once_that_is_signed_in(self):
         self.start()

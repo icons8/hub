@@ -96,12 +96,16 @@ def face(st, raiser, name):
 
 
 def shown(st, sess, row):
-    """The state fields of a snapshot row: in the first run a session that waits for the program or the sign-in is quiet, not
-    "starting" - nothing is under way with it. signin: true says why."""
-    if row["state"] != "starting" or not on(st) or not never_ran(st, sess) \
-            or not (st.get("login_missing") or st.get("claude_missing")):
+    """The state fields of a snapshot row: in the first run a session that waits for the program or the sign-in (signin:
+    true), or beside one the service refused, is quiet, not "starting" - the person would read it as "it begins now"."""
+    from core import sessionrows, trouble
+    if row["state"] != "starting" or not on(st):
         return row
-    return {**row, "state": "idle", "label": i18n.t("core.views.state.signin"), "signin": True}
+    if never_ran(st, sess) and (st.get("login_missing") or st.get("claude_missing")):
+        return {**row, "state": "idle", "label": i18n.t("core.views.state.signin"), "signin": True}
+    if any(trouble.view(st, s) for _, s in sessionrows.listed(st)):   # a refused account, a spent limit: nothing is about to begin
+        return {**row, "state": "idle", "label": i18n.t("core.views.state.idle")}
+    return row
 
 
 def view(st):
