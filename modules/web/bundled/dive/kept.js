@@ -23,7 +23,9 @@ export function createKept({ rows, awaited, working, mark, tell, now = () => Dat
     return working(e.to) || now() - held.get(e.id) < GRACE;
   }
   async function say(due, away) {
-    const mine = (await Promise.all(due.map(async (e) => (await take(e)) && e))).filter(Boolean);
+    const told = (await Promise.all(due.map(async (e) => (await take(e)) && e))).filter(Boolean);
+    // the core's answer took a moment: an errand that stands otherwise by now (given to the hub meanwhile) is not told of as it was
+    const mine = told.filter((e) => rows().some((x) => x.id === e.id && x.rev === e.rev && x.state === e.state));
     if (mine.length === 1 && !away) return tell({ one: mine[0] });
     const many = {};
     for (const e of mine) many[e.state] = (many[e.state] || 0) + 1;

@@ -2,15 +2,31 @@
 the real server and the real fold: what the person tells a session by voice is kept by the core as an errand, and what they
 say more about it goes to whoever has it, under its number."""
 import tests  # noqa: F401 — keep the machine's settings out
+import time
 import unittest
 
+from modules.voice import heard
 from tests import test_dive_core_e2e as C
 from tests import test_dive_e2e as D
 from tests import test_web_e2e as E
 from tests.fakes import cut
 
 KEEPS = {**C.NOW, "errands_on": 1}   # a core that keeps errands
+
+
+class _Step:
+    """A step of the page made of a text with a place for a selector."""
+
+    def __init__(self, text):
+        self.text = text
+
+    def __mod__(self, what):
+        return {"eval": self.text % what}
 HASH = "decodeURIComponent(location.hash)"
+PRESS = _Step("(document.querySelector('.dive-errands %s').click(), 1)")   # a press in the list (a row may stand under its edge: the list scrolls)
+# the list under the plate: its line, and of every row the words, the state, who does it, what came of it or the press
+ROWS = ("[document.querySelector('.dive-tally').textContent, [...document.querySelectorAll('.dive-errands li')].map((li) => [li.querySelector('.dive-asked').textContent, "
+        "li.querySelector('.dive-state').textContent, li.querySelector('.dive-name').textContent, (li.querySelector('.dive-result') || li.querySelector('.dive-next'))?.textContent || ''])]")
 BY = lambda name: {"channel": "session", "owner": False, "sender": name}  # noqa: E731 — a command of that session
 
 
@@ -83,6 +99,73 @@ class Errands(C.Core):
         self.ev("errand.closed_requested", eid, how="not_done", text="no access to the tiles", **BY("maps"))
         got = self.then({"sleep": 1500}, D.js("D.turn(true)"), {"until": f"{D.NOTE}.includes('away')", "ms": 8000}, {"eval": f"[{D.NOTE}]"})
         self.assertEqual((got, self.told(eid)), ([["While you were away: not done 1|"]], (1, 1)))
+
+    def stall(self, eid, name="maps"):
+        """Two checks of the core, and no word about the errand from whoever has it: it has stalled."""
+        at = time.time()
+        for wait in (700, 8000):
+            at += wait
+            self.j.append("timer.fired", f"errand:{eid}", {"attempt": 0}, ts=at)
+            check = self.fold()["errands"][eid]["check"]
+            self.j.append("turn.started", name, {"marker": check}, ts=at + 5)
+            self.j.append("turn.result", name, {"is_error": False, "text": "ok"}, ts=at + 10)
+
+    def three(self, *after):
+        """Three errands: one that stalls with maps, one billing has done, one design has open; the page with the list open."""
+        self.core(KEEPS)
+        self.ev("session.requested", "hub", session_id="s-hub", cwd="/home/x/hub", channel="cli", owner=True, kind="hub")
+        self.ev("session.started", "hub", session_id="s-hub")
+        said = ("Rebuild the south in double size and check every tile against the old one", "Count the invoices of November", "Draw a cover for the winter set")
+        for no, words in enumerate(said[1:], 2):
+            heard.keep("r-1", no, words)
+        self.said(*(x for words, to in zip(said, ("maps", "billing", "design")) for x in (*D.said(words, f"pass {to}"), *self.note_with(to))), phrase=said[0])
+        south, invoices, cover = (e[0] for e in self.kept())
+        self.turn("maps", "Rebuild the south", done="Started.")
+        self.stall(south)
+        self.turn("billing", "Count the invoices", done="214 invoices, two did not match the bank, the letter to the bank is in the drafts", closes=invoices)
+        got = self.then({"until": "(D.hub.snapshot().errands || []).some((e) => e.state === 'stalled') && (D.hub.snapshot().errands || []).some((e) => e.state === 'done')", "ms": 8000},
+                        *D.said("show my errands", "open errands"), {"until": "document.querySelectorAll('.dive-errands li').length === 3", "ms": 8000}, *after)
+        return (south, invoices, cover), got
+
+    def test_the_list_of_errands_opens_under_the_plate_and_every_press_in_it_does_its_thing(self):
+        """"Show my errands": every errand the core keeps, the newest first, under the line that counts them. "Remove" takes one
+        off at once, the press of one that has stalled gives it to the hub, a name opens the session and folds the list to
+        its line, the card's cross closes it."""
+        (south, invoices, cover), got = self.three(
+            {"eval": ROWS}, PRESS % "li:nth-child(3) .dive-next .dive-press", {"until": f"{ROWS}[1][2][1] === 'Open'", "ms": 8000}, {"eval": ROWS},
+            PRESS % "li:nth-child(1) .dive-drop", {"until": "document.querySelectorAll('.dive-errands li').length === 2", "ms": 8000}, {"eval": ROWS},
+            PRESS % "li:nth-child(1) .dive-name", {"until": f"{HASH} === '#/s/billing'", "ms": 8000},
+            {"eval": f"[document.querySelector('.dive-tally').textContent, document.querySelector('.dive-tally').getAttribute('aria-expanded'), !!document.querySelector('.dive-errands'), {HASH}]"},
+            D.js("D.cloud.dismiss()"), {"sleep": 400}, {"eval": f"[{D.NOTE}]"})
+        self.assertEqual(got[0], ["Errands: 2, done 1", [
+            ["Draw a cover for the winter set", "Open", "design", ""],
+            ["Count the invoices of November", "Done", "billing", "214 invoices, two did not match the bank, the letter to the bank is in the drafts"],
+            ["Rebuild the south in double size and check every tile against the old one", "Stalled", "maps", "Give to the hub"]]])
+        self.assertEqual(got[1][1][2][1:], ["Open", "hub", ""])   # given to the hub: the row stays in its place and says so
+        self.assertEqual((got[2][0], [r[0] for r in got[2][1]]), ("Errands: 1, done 1", ["Count the invoices of November", "Rebuild the south in double size and check every tile against the old one"]))
+        self.assertEqual(got[3], ["Errands: 1, done 1", "false", False, "#/s/billing"])   # the list has given way to the session; its line stays
+        self.assertEqual(got[4], [""])
+        st = self.fold()["errands"]
+        self.assertEqual((cover in st, st[south]["to"], st[south]["state"]), (False, "hub", "open"))
+
+    def test_while_the_list_is_open_the_next_word_of_the_plate_waits_unless_it_wants_the_person_now(self):
+        _, got = self.three(*D.said("and now", "say Nothing new."), {"sleep": 900}, {"eval": "[document.querySelectorAll('.dive-errands li').length, document.querySelector('.dive-first').textContent]"},
+                            D.js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), {"until": f"{D.NOTE}.includes('say it again')", "ms": 5000}, {"eval": f"[{D.NOTE}]"})
+        self.assertEqual(got, [[3, "Errands: 2, done 1"], ["I didn't make that out, say it again|"]])
+
+    def test_shots_of_the_list_of_errands(self):
+        """HUB_TEST_SHOTS=<folder>: the list open under the plate, with an errand that has stalled and its press."""
+        if not D.SHOTS:
+            self.skipTest("HUB_TEST_SHOTS is not set")
+        import json
+        import os
+        lang = os.environ.get("HUB_TEST_SHOTS_LANGUAGE", "en")   # the captions of another language are longer
+        with open(os.environ["HUB_CONFIG"]) as f:
+            cfg = json.load(f)
+        with open(os.environ["HUB_CONFIG"], "w") as f:
+            json.dump({**cfg, "language": lang}, f)
+        self.three({"sleep": 600}, *({"shot": os.path.join(D.SHOTS, f"dive-errands-list-{lang}-{look}-{width}.png"), "theme": look, "width": width, "height": 800}
+                                     for look in ("light", "dark") for width in (1300, 390)))
 
     def test_shots_of_the_plate_when_an_errand_is_done(self):
         """HUB_TEST_SHOTS=<folder>: the plate that tells of an errand done."""

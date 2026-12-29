@@ -104,7 +104,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     // while a send or an answer can still be stopped, the plate says to whom and what goes, in the very words that go
     const going_ = runner.busy() && st.step?.send ? { line: `${named(st.step.name)}: ${st.step.text || ""}`, more: "", stay: true } : null;
     // a session has answered what was passed to it (follow.js): said when nothing else stands there
-    const told_ = going_ || note || attached.map((p) => p.news?.(!going_ && !note)).find(Boolean) || leftover();
+    // a list the person has opened under the plate (errands.js) stays until they close it: the plate's next word waits for
+    // that, but for one that wants them now - what is about to be sent, a word that asks them to say it again
+    const held = !going_ && !note?.asks && attached.find((p) => p.holds?.());
+    const told_ = going_ || (held ? held.news(true) : null) || note || attached.map((p) => p.news?.(!going_ && !note)).find(Boolean) || leftover();
     const shown = told_ && !told_.grows ? [told_.line, told_.more, told_.label && `[${told_.label}]`].filter(Boolean).join(" | ") : "";
     if (shown !== plate) { plate = shown; if (shown) mic.trace?.({ k: "plate", text: shown.replaceAll(NAME, "") }); }
     // the sign: it acts; it hears them (also while an earlier phrase is still with the model); it thinks; it listens
@@ -373,6 +376,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     }
     if (!speaking()) await flush();   // what waits to leave goes before anything else is done; not while the person may still take it back
     if (x.do === "off") return turn(false);
+    // a place of a part's own (errands.js: the list of errands)
+    if (x.do === "open" && attached.some((p) => p.place?.(x.id))) { did.push(`done: open ${x.id}`); return; }
     const got = x.do === "open" ? opening(x.id) : x.do === "back" ? back() : x.do === "press" ? pressing(x.title, x.want)
       : x.do === "find" ? { steps: [acts.find(x.words)] } : { steps: [acts.scroll(x.to)] };
     const what = [x.do, x.id || x.title || x.words || x.to || ""].join(" ").trim();

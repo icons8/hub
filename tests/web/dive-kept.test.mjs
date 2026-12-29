@@ -65,6 +65,15 @@ test("several at once are one line with their count; what the person called off 
   assert.deepEqual(h.marked.sort(), ["e1:1", "e2:1", "e3:1", "e4:1"]);
 });
 
+test("an errand that stands otherwise by the time the core has answered is not told of as it was", async () => {
+  // "maps does not answer" came up under the plate a moment after the person had given that errand to the hub in the list
+  const h = hub(row("e1", "stalled"));
+  const told = h.kept.look();
+  h.rows[0] = row("e1", "open", { to: "hub" });   // given to the hub meanwhile
+  await told;
+  assert.deepEqual([h.told, h.marked], [[], ["e1:1"]]);
+});
+
 test("the voice was off: what has changed meanwhile is one line when it is turned on, a single change too", async () => {
   const h = hub(row("e1", "done"), row("e2", "waiting"));
   h.awaited.add("maps");   // nothing is waited with when it has just been turned on

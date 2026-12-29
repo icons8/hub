@@ -47,7 +47,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   an errand is done, will not be done, waits for your answer or has stalled (then a press gives it to the hub); when you turn
   the voice on, it says in one line what has changed meanwhile. Ask "is the summary ready?" or "what about my errands" and
   it answers at once, asking nobody. "Add the costs too", "no need any more", "no, it is not done" go to whoever has that
-  errand, under the same number. Works after `hub restart`; reload the page
+  errand, under the same number. "Show my errands", or a press on the line "Errands: 3, done 1", opens their list under
+  the plate: what you asked for, how it stands, who does it and since when, what came of it. "Remove" only takes an errand
+  off the list, the work goes on. Works after `hub restart`; reload the page
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
