@@ -34,7 +34,7 @@ from modules.scheduler.clock import read_status  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
-from modules.files import netpaths  # noqa: E402 — a path inside its folder
+from modules.files import mediacsp, netpaths  # noqa: E402 — the policy of a served file; a path inside its folder
 from modules.web import apphello, errandweb, modelentry, pagecache, plainget, preload, refusallog, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import diveweb, linkweb, signin  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
 from modules.web import iconsearch, stream_delta, stream_lean  # noqa: E402
@@ -3390,7 +3390,7 @@ class Web:
                 header, on a 304 too — the width of the copy, 0 for the original (/api/file); None: no header."""
                 st = tag_of[0] if tag_of else os.stat(path)   # a copy of a file (thumbnail): the tag is of its source's stat
                 tag = f'"{st.st_ino:x}-{st.st_mtime_ns:x}-{st.st_size:x}' + (   # a file swapped in by rename is another inode
-                    (f"-{tag_of[2]}" if len(tag_of) > 2 and tag_of[2] else "") + f'-w{tag_of[1]}"' if tag_of else '"')
+                    (f"-{tag_of[2]}" if len(tag_of) > 2 and tag_of[2] else "") + f'-w{tag_of[1]}"' if tag_of else mediacsp.tag_end(ctype))
                 if tag_of:   # a copy made again (a week later, a newer sips) may differ in bytes: the same picture, not the same bytes
                     tag = "W/" + tag
                 if not self.headers.get("Range") and tag.removeprefix("W/") in \
@@ -3402,7 +3402,7 @@ class Web:
                     if thumb is not None:
                         self.send_header("X-Hub-Thumb", str(thumb))
                     return self.end_headers()
-                return self.send_file(path, ctype, cache, extra={**FILE_HEADERS, **(extra or {}), "ETag": tag,
+                return self.send_file(path, ctype, cache, extra={**mediacsp.headers(FILE_HEADERS, ctype), **(extra or {}), "ETag": tag,
                                                                 **({"X-Hub-Thumb": str(thumb)} if thumb is not None else {})}, tag=tag)
 
             def t(self, key, **params):
