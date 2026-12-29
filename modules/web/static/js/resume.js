@@ -50,9 +50,13 @@ function keep(key, sig, make) {
   return key;
 }
 
-function reading(r) {
+// the person's words: the page's own row until the core's is in the feed
+function words(r) {
   const said = { kind: "in", id: `m${r.run}`, seq: r.run, ts: r.since, text: t("web.resume.go_on"), attachments: [], channel: "web", sender: null, from: { kind: "owner" } };
-  return [keep(`resume-said:${r.run}`, "", () => feedItem(said)),
+  return keep(`resume-said:${r.run}`, "", () => feedItem(said));
+}
+function reading(r) {
+  return [words(r),
     who({ key: `resume-read:${r.run}`, faces: READERS.map((i) => face(i)), state: "read", line: READING[r.service], since: r.since, note: t("web.resume.reading_note") })];
 }
 // nothing found, not read, or the hub works through the other service now: what to begin with instead
@@ -67,8 +71,9 @@ function instead(r) {
 const waits = (r) => (r.deals || []).map((d, n) => d.state === "wait" && who({ key: `resume-deal:${r.run}:${n}`, faces: [face(d.icon)], name: d.name,
   ...("after" in d ? { state: "queue", note: t("web.resume.same_wait", { folder: d.label }) } : { state: "work", line: t("web.resume.first_check") }) })).filter(Boolean);
 
-export function resumeRows() {
-  const r = now(), keys = !r.run || !S.cur || !loaded(S.cur.name) ? [] : [...(r.state === "reading" ? reading(r) : instead(r)), ...waits(r)];
+// bare: nothing is in the feed of the core yet. The snapshot may say "the card is here" a moment before the feed has the row
+export function resumeRows(bare) {
+  const r = now(), keys = !r.run || !S.cur || !loaded(S.cur.name) ? [] : [...(r.state === "reading" ? reading(r) : [...(bare ? [words(r)] : []), ...instead(r)]), ...waits(r)];
   for (const k of rows.keys()) if (!keys.includes(k)) rows.delete(k);
   return keys.map((k) => rows.get(k));
 }

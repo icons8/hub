@@ -112,7 +112,15 @@ def shown(st, sess, row):
 
 def view(st):
     """{"first_run": {on, since}} of the snapshot, {} for any other hub."""
-    return {MARK: {"on": on(st), "since": st[MARK]["since"]}} if new(st) else {}
+    return {MARK: {"on": on(st), "since": st[MARK]["since"], **({"signed": True} if on(st) and signed(st) else {})}} if new(st) else {}
+
+
+def signed(st):
+    """A session has come up and nothing says the sign-in is lost since. The page looks at the sign-in by itself, every
+    two seconds, and may be behind: it does not ask to sign in on such a word of the core."""
+    live = [s for s in st["sessions"].values() if s.get("state") != "removed"]
+    return any(s.get("ever_started") for s in live) and not (st.get("login_missing") or st.get("claude_missing")) \
+        and not any((s.get("trouble") or {}).get("kind") in ("plan", "auth") for s in live)
 
 
 def never_ran(st, sess):

@@ -46,7 +46,7 @@ test("the text of an own bubble and of an answer to a card is a text block the s
   const sel = fs.readFileSync(path.join(root, "js", "quotesel.js"), "utf8");
   assert.match(sel, /querySelectorAll\("\.md, \.summary, \.own-text"\)/);
   assert.match(kind("in"), /if \(words\) b\.append\(el\("span", "own-text", words\)\)/);
-  assert.match(kind("answer"), /b\.append\(el\("span", "own-text", t\("web\.feed\.answer"/);
+  assert.match(kind("answer"), /b\.append\(answerLine\(el\("span", "own-text"\)/);
 });
 
 test("the jump from a quote finds own words and answers to cards (quotefind.js), not only sessions' replies", () => {

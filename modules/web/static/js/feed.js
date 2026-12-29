@@ -17,7 +17,7 @@ import { busRow, joinBus } from "./busthread.js";
 import { picked } from "./cards.js";
 import { again, byTurns } from "./keptturns.js";
 import { withoutAsides } from "./asides.js"; import { lent } from "./lent.js"; import { switchLine } from "./connectswitch.js";
-import { cutAt } from "./cutat.js";
+import { cutAt } from "./cutat.js"; import { answerLine } from "./firstwords.js";
 import { row as rowOf } from "./ahead.js";
 
 // a session reply with file paths — links into "Files"; relative ones resolve from this session's folder; task numbers link to Jira
@@ -1092,8 +1092,7 @@ const KINDS = {
   // the owner's answer to a card: "Reply" quotes what he chose, like on his own message
   answer: (it) => quotable(row("sys answer", "↳", (b) => {
     const what = answerWhat(it), rest = notChosen(it), where = { channel: CHANNELS[it.channel] || it.channel, time: time(it.ts) };
-    if (rest.length) b.append(el("span", "own-text", t("web.feed.answer_rest", { what, rest: rest.join(", "), ...where })));
-    else b.append(el("span", "own-text", t("web.feed.answer", { what, ...where })));
+    b.append(answerLine(el("span", "own-text"), { what, rest: rest.join(", "), ...where }));
     if (S.cur) b.append(replyBtn(t("web.feed.reply"), { session: S.cur.name, quote: what }));
   }), S.cur && quoteTo()),
   terminal: (it) => {

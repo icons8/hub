@@ -10,7 +10,7 @@ from tests import test_web
 from tests.test_web_e2e import PageInChrome
 
 SHOTS = os.environ.get("HUB_TEST_SHOTS")
-TASK = "Show what takes up space on this computer. Don't change anything"
+TASK = "Show what takes up space on this computer and what to start with. Answer from what you can see, don't change anything"
 OWNER = {"channel": "web", "owner": True}
 URL = "https://claude.com/cai/oauth/authorize?code=true&state=s"
 FEED = "main .feed-inner"
@@ -139,7 +139,7 @@ class First(PageInChrome):
         self.core("in_feed.dropped")
         got = self.page(self.until("!!document.querySelector('.first-start') && !!document.querySelector('#msg').value"), {"eval": "document.querySelector('#msg').value"})
         self.assertTrue(got[0]["until"], "the screen, and the words in the field a moment later")
-        self.assertEqual(got[1]["eval"], "Suggest how to sort out Downloads. Don't change anything")
+        self.assertEqual(got[1]["eval"], "Suggest how to sort out Downloads. Just answer, don't change anything")
 
     def test_own_words_wait_in_the_feed_with_the_hub_itself(self):
         self.open(self.until("!!document.querySelector('.first-start')"), {"mclick": "#msg"}, {"typed": "Which files are the largest?"}, {"key": "Enter"})

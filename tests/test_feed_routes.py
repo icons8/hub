@@ -172,8 +172,7 @@ class Reset(Base):
         self.assertEqual(self.shown(after, "p"), ["w4", "/tmp/after-reset.png", "w5"])
         self.assertIn("/tmp/before-reset.png", self.shown(before, "p"))
         (row,) = routes.doctor_rows(fr)
-        self.assertEqual(row[0], "warn")
-        self.assertIn("another row format", row[2])
+        self.assertEqual(row, ("ok", i18n.t("cli.doctor.what_feeds"), i18n.t("cli.doctor.feed_resets")))
 
     def as_on_main(self):
         """The rotation as a core without feed routes reads it (as main): the "rotate-start" snapshot without them."""
@@ -199,7 +198,7 @@ class Reset(Base):
         journal.load_state(self.dir, feeds=feeds)
         self.assertEqual(len(routes.doctor_rows(feeds[routes.KEY])), 1)
         rows = modcli.checks(self.dir, [sys.executable, "-c", "pass"])   # the command itself reads the saved routes
-        self.assertEqual([r[0] for r in rows if r[1] == i18n.t("cli.doctor.what_feeds")], ["warn"])
+        self.assertEqual([r[0] for r in rows if r[1] == i18n.t("cli.doctor.what_feeds")], ["ok"])
 
     def test_a_row_that_fails_to_be_made_costs_only_its_event(self):
         hub = self.hub()
@@ -210,8 +209,9 @@ class Reset(Base):
             if ev["type"] == "owner.file":
                 raise ValueError("a broken row")
             return real(st, ev)
-        with mock.patch.object(views, "_items", items):
+        with mock.patch.object(views, "_items", items), mock.patch("builtins.print") as said:
             self.file(hub, "p", "/tmp/x.png")
+        self.assertIn("a broken row", said.call_args[0][0])   # the log keeps the fault: hub doctor tells no details
         self.say(hub, "p", "w1")
         self.assertIsNone(hub.state.get("_rejected"))
         fr = hub.feeds[routes.KEY]
@@ -351,6 +351,49 @@ class Doctor(Base):
     def test_hub_doctor_has_no_feed_line_without_resets(self):
         self.assertEqual(routes.doctor_rows(routes.fresh(1)), [])
         self.assertEqual(routes.doctor_rows(None), [])
+
+    def in_language(self, hub, lang, text):
+        """The hub's language changes: the next event resets the kept rows."""
+        with mock.patch.object(routes, "_lang", lambda: lang):
+            self.say(hub, "p", text)
+            hub.save_state()
+
+    def rotate(self, hub, lang):
+        """The rotation as hubd does it on the fly, and the state file it saves after."""
+        with mock.patch.object(routes, "_lang", lambda: lang):
+            hub.journal_settings = lambda: {}
+            hub.too_big = lambda size: True
+            hub.rotate_if_big()
+        self.assertTrue(journal.archives(self.dir))
+        return hub.feeds[routes.KEY]
+
+    def test_hub_doctor_tells_a_reset_until_the_next_rotation_and_a_new_one_again(self):
+        hub = self.hub()
+        self.start(hub, "p")
+        self.say(hub, "p", "w1")
+        self.in_language(hub, "de", "w2")
+        self.assertEqual(len(routes.doctor(self.dir)), 1)
+        hub.feeds[routes.KEY]["broken"] = [hub.state["seq"]]
+        fr = self.rotate(hub, "de")
+        self.assertEqual((fr["resets"], fr["broken"]), ({}, []))   # the state file is cleaned too
+        self.assertEqual(routes.doctor(self.dir), [])
+        self.in_language(hub, "fr", "w3")
+        self.assertEqual(len(routes.doctor(self.dir)), 1)
+
+    def test_the_counts_an_older_core_left_through_a_rotation_are_not_told(self):
+        hub = self.hub()
+        self.start(hub, "p")
+        self.in_language(hub, "de", "w1")
+        old = json.loads(json.dumps(hub.feeds[routes.KEY]))
+        self.assertTrue(old["resets"])
+        fr = self.rotate(hub, "de")
+        fr.update(resets=old["resets"], broken=[old["resets"]["lang"][1]])   # as an older core carried them on
+        hub.save_state()
+        self.assertEqual(routes.doctor(self.dir), [])
+        fr["broken"].append(hub.state["seq"] + 1)
+        self.say(hub, "p", "w2")   # an event of this journal whose rows failed
+        hub.save_state()
+        self.assertEqual(len(routes.doctor(self.dir)), 1)
 
 
 if __name__ == "__main__":

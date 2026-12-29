@@ -41,7 +41,7 @@ import { AGO, PAUSE, byRecent, detailOf, liveLine, pauseTitle, pausedByLimit, pa
 import { WORDS as USAGE_WORDS, emailSteps, usageModel } from "./usage.js";
 import { countsDown, pctNum, pctText } from "../js/limitpct.js";
 import * as dirIcons from "./dir-icons.js";
-import { characterOf, faceByName, glyphOf, hubCharacter, isEmoji, loadTags, tileOf } from "./faces.js";
+import { characterOf, faceByName, glyphOf, hubCharacter, isEmoji, loadTags, newByline, tileOf } from "./faces.js";
 
 const on = () => document.documentElement.classList.contains("th-clean");
 
@@ -1042,7 +1042,7 @@ export default function register(hub, core = {}) {
     if (strip) queuePlate();
     if (board) boardRecap();
     if (tools) groupTools();
-    headNote();   // the chip by the status follows the header in the same task: a new header gets it before the paint
+    if (newByline(hub.snapshot?.())) { tagBylines(document); avatars(); } headNote();   // the chip by the status follows the header in the same task: a new header gets it before the paint
     rest.early();   // a dock just put in is at rest before the first frame, not a frame later (rest.js)
     if (strip || board || tools) early.takeRecords();   // its own edits: the sweep still comes for the core's changes, as before
   });

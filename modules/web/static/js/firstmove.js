@@ -21,7 +21,9 @@ function ghost(gone, landedFaces) {
   hole.className = "first-ghost";
   hole.inert = true;
   hole.setAttribute("aria-hidden", "true");
+  const { font } = getComputedStyle(document.querySelector("main .feed-inner"));   // it stood in the feed: the feed's size of words
   hole.style.cssText = `left:${f.left}px;top:${f.top}px;width:${f.width}px;height:${f.height}px`;
+  hole.style.font = font;
   copy.style.cssText = `position:absolute;box-sizing:border-box;margin:0;left:${r.left - f.left}px;top:${r.top - f.top}px;width:${r.width}px`;
   copy.removeAttribute("data-key");
   for (const n of copy.querySelectorAll("[data-face]")) if (landedFaces.has(n.dataset.face)) n.style.visibility = "hidden";
