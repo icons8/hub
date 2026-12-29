@@ -1,0 +1,130 @@
+"""What the first run of a new hub looks like while it moves, in Chrome (js/first.js, firstmove.js, firstcard.js): no band about
+a sign-in that is there, the card seen whole on a phone, the screen that fades in its own size, a low window, a reply with its
+face from the first frame. HUB_TEST_SHOTS=<folder> - the snapshots."""
+import tests  # noqa: F401 - keep the machine's settings out
+import json
+import threading
+import unittest
+
+from tests import test_first_screen_e2e as F
+from tests import test_resume_e2e as R
+
+RECTS = "[...%s.querySelectorAll('h1, .first-sub, .first-do, .first-sign p, .first-sign .btn')].map((n) => { const r = n.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); })"
+# every frame from now on: what `js` gives, kept in window.__seen without repeats
+FRAMES = "(() => { window.__seen = []; const see = () => { const v = JSON.stringify(%s); if (window.__seen.at(-1) !== v) window.__seen.push(v); requestAnimationFrame(see); }; see(); return 1; })()"
+SEEN = {"eval": "window.__seen.map((x) => JSON.parse(x))"}
+
+
+class Sign(F.First):
+    def helper(self):
+        self.open(self.until("document.querySelectorAll('.first-task').length === 3"), {"mclick": ".first-task"})
+        ((ev, _),) = self.core("session.requested")
+        return f"m{ev}"
+
+    def test_no_band_about_a_sign_in_that_is_there(self):
+        self.setup.at = "login"
+        marker = self.helper()
+        asked, real = [], self.setup.status
+        self.setup.status = lambda **kw: asked.append(1) or real(**kw)   # its own answer is old: it still says "sign in"
+        self.page(self.until("!!document.querySelector('.first-who .first-sign')"), {"eval": FRAMES % "[document.querySelector('.setupbar').hidden, !!document.querySelector('main .first-sign')]"})
+        before = len(asked)
+        self.ev("core.login_missing", None, missing=False)
+        self.turn("disk", "", marker)
+        got = self.page(self.until("document.querySelector('.first-who')?.dataset.st === 'work' && !document.querySelector('main .first-sign')"), {"sleep": 700}, SEEN)
+        self.assertTrue(got[0]["until"])
+        self.assertEqual([x for x in got[2]["eval"] if not x[0]], [], "[the band is hidden, the sign-in is in the feed]")
+        self.assertGreater(len(asked), before, "asked again at once, not in the page's round")
+
+    def test_a_sign_in_that_is_lost_is_said(self):
+        self.setup.at = "login"
+        marker = self.helper()
+        self.ev("core.login_missing", None, missing=False)
+        self.turn("disk", "", marker)
+        self.ev("turn.result", "disk", text="Failed to authenticate. API Error: 401 Invalid authentication credentials", is_error=True)
+        self.ev("turn.stopped", "disk")
+        got = self.page({"eval": "location.hash = '#/settings'; 1"}, self.until("!document.querySelector('.setupbar').hidden"))
+        self.assertTrue(got[1]["until"])
+
+    def test_the_screen_fades_in_its_own_size(self):
+        got = self.open(self.until("document.querySelectorAll('.first-task').length === 3 && !!document.querySelector('.first-load')"), {"sleep": 600},
+                        {"eval": "window.__was = " + RECTS % "document.querySelector('.first-start')"},
+                        {"eval": "new MutationObserver(() => { const g = document.querySelector('.first-ghost'); if (g && !window.__now) window.__now = "
+                                 + RECTS % "g" + "; }).observe(document.body, { childList: true }), 1"}, {"mclick": ".first-task"})
+        self.core("session.requested")
+        got = self.page(self.until("!!window.__now"), {"eval": "[window.__was, window.__now]"})
+        self.assertTrue(got[0]["until"])
+        self.assertEqual(*got[1]["eval"])
+
+    def test_a_low_window_shows_the_whole_screen(self):
+        fits = "(() => { const n = document.querySelector('main .feed-inner'), b = document.querySelector('.first-load').getBoundingClientRect(), f = n.getBoundingClientRect(); return [n.scrollHeight - n.clientHeight, b.bottom <= f.bottom]; })()"
+        for look in ("core:clean", "core:classic"):
+            for height in (648, 690, 700):
+                with self.subTest(look=look, height=height):
+                    got = self.open(self.until("!!document.querySelector('.first-load')"), {"sleep": 500}, {"eval": fits},
+                                    *self.shot(f"low-{look[5:]}-{height}"), size=(1040, height), look=look)
+                    self.assertEqual(got[6]["eval"], [0, True])
+
+    def test_a_reply_has_its_face_from_the_first_frame(self):
+        self.setup.at = "ready"
+        marker = self.helper()
+        self.ev("core.login_missing", None, missing=False)
+        self.turn("disk", "", marker)
+        self.page(self.until("document.querySelector('.first-who')?.dataset.st === 'work'"), {"eval": FRAMES %
+                  "[...document.querySelectorAll('main .byline')].map((b) => { const n = b.querySelector('.av'); return n.dataset.cleanAv || n.style.backgroundImage; })"})
+        self.answer("disk", "Photos take 124 GB")
+        got = self.page(self.until("!!document.querySelector('main .byline')"), {"sleep": 700}, SEEN)
+        self.assertEqual(got[2]["eval"], [[], ["/static/clean/a/clay-powder-headlamp.png"]], "never a frame with the emoji alone")
+
+
+PHONE = {"size": [390, 844]}   # every call of the page: the size holds within one
+PLACE = """(() => { const c = document.querySelector('.ask-card').getBoundingClientRect(), f = document.querySelector('main .feed'), v = f.getBoundingClientRect(), b = [...document.querySelectorAll('.ask-card .btns .btn')].at(-1).getBoundingClientRect();
+  const s = document.querySelector('.dock .strip-host')?.getBoundingClientRect(), low = Math.min(v.bottom, s?.height ? s.top : v.bottom);
+  return { top: Math.round(c.top - v.top), over: Math.round(b.bottom - low), at: Math.round(f.scrollTop), max: f.scrollHeight - f.clientHeight }; })()"""
+
+
+class Card(R.Continue):
+    LONG = [{**d, "was": d["was"] + ", and nobody has looked at it since"} for d in R.DEALS]
+
+    def test_the_card_is_seen_whole_on_a_phone(self):
+        self.open(self.until("document.querySelectorAll('.first-task').length === 3"), {"mclick": ".first-task"}, size=PHONE["size"])
+        run, _ = self.asked("resume.requested")
+        got = self.page(PHONE, self.until("!!document.querySelector('.first-who[data-st=read]')"), {"sleep": 400})
+        self.ev("resume.read", None, run=run, how="found", deals=self.LONG, channel="core")
+        later = threading.Timer(1.5, lambda: self.ev("session.recap", "hub", text="x", by="watch"))   # one more snapshot
+        later.start()
+        got = self.page(PHONE, self.until("!!document.querySelector('.ask-card')"), {"sleep": 700}, {"eval": PLACE}, {"sleep": 1800}, {"eval": PLACE}, *self.shot("phone-card"))
+        later.join()
+        at = got[3]["eval"]
+        self.assertGreater(at["max"], 0, "the case itself: the card does not fit under the person's words")
+        self.assertTrue(0 <= at["top"] <= 24 and at["over"] <= 0, at)
+        self.assertEqual(got[5]["eval"], at, "it stays there")
+
+    def test_a_card_does_not_move_the_feed_under_a_person_who_scrolled(self):
+        self.ev("message.received", None, to="hub", text="one\n\n" * 60, channel="web", owner=True)
+        self.open(self.until("!!document.querySelector('main .row')"), {"sleep": 500}, {"wheel": -700}, {"sleep": 400}, size=PHONE["size"])
+        was = self.page(PHONE, {"eval": "document.querySelector('main .feed').scrollTop"})[1]["eval"]
+        self.read(deals=self.LONG)
+        got = self.page(PHONE, self.until("!!document.querySelector('.ask-card')"), {"sleep": 700}, {"eval": "document.querySelector('main .feed').scrollTop"})
+        self.assertEqual(got[3]["eval"], was)
+
+    def test_an_answer_says_what_was_chosen_and_the_rest_in_its_hint(self):
+        self.read()
+        self.open(self.until("!!document.querySelector('.ask-card')"), {"sleep": 600}, {"mclick": ".opt.deal:nth-of-type(1)"}, {"mclick": ".opt.deal:nth-of-type(2)"},
+                  {"eval": FRAMES % "document.querySelector('.sent-line')?.textContent || ''"}, {"mclick": ".ask-card .btn.primary"}, {"sleep": 1500})
+        self.asked("permission.answered")
+        got = self.page(self.until("document.querySelectorAll('.first-who').length === 2"), {"sleep": 500}, SEEN, *self.shot("two"),
+                        {"eval": "(() => { const n = document.querySelector('.row.answer .own-text'); return [n.textContent, n.title]; })()"},
+                        {"eval": "(() => { const [a, b] = [...document.querySelectorAll('.first-who')].map((n) => n.getBoundingClientRect()); return b.top - a.top; })()"})
+        self.assertEqual([x for x in got[2]["eval"] if x], ["Sending the answer\u2026"])
+        said, hint = got[-2]["eval"]
+        self.assertEqual(said, "Answer: Check the fix for the tiles, Finish the letter to the customer")
+        self.assertRegex(hint, r"^Answer: .* \(page, .*\)$")
+        self.assertEqual(round(got[-1]["eval"]), 88)
+
+
+def load_tests(loader, standard, pattern):
+    return unittest.TestSuite(c(n) for c in (Sign, Card) for n in c.__dict__ if n.startswith("test_"))
+
+
+if __name__ == "__main__":
+    unittest.main()

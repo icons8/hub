@@ -5,7 +5,8 @@ So on such a hub (st["first_run"], core/firstrun.py):
 
 - Hub Developer and Agent Developer have no row until the owner's words gave them work (`tucked` in the snapshot). They are
   there: a search, a link and a question of theirs show them (static/js/calmlist.js).
-- until there is a second row of the owner's own, the page shows no buttons that arrange rows (`calm_list`).
+- until there is a second row of the owner's own, the page shows no buttons that arrange rows (`calm_list`). The matters
+  of "Continue where you left off" (core/resume.py) are one answer of theirs: none of them counts.
 
 Every other hub has neither field: its list stays as it was."""
 from core import liaison
@@ -34,7 +35,7 @@ def view(st):
         return {}
     made = 0
     for name, s in st["sessions"].items():
-        if s.get("kind") != "hub" and not _system(st, name) and (s["state"] != "removed" or s.get("ever_started")):
+        if s.get("kind") != "hub" and not s.get("deal") and not _system(st, name) and (s["state"] != "removed" or s.get("ever_started")):
             made += 1
             if made > 1:
                 return {}

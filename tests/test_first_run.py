@@ -183,6 +183,24 @@ class Faces(Case):
 
 
 class Quiet(Case):
+    def test_the_snapshot_says_the_sign_in_is_there_until_it_is_lost(self):
+        self.start()
+        self.hub()
+        self.ev("core.login_missing", None, missing=True)
+        self.disk()
+        self.assertNotIn("signed", self.shown())
+        self.ev("core.login_missing", None, missing=False)
+        self.assertNotIn("signed", self.shown(), "nobody has come up yet")
+        self.ev("session.started", "disk", session_id="s-disk", source="startup")
+        self.assertIs(self.shown()["signed"], True)
+        self.ev("core.login_missing", None, missing=True)
+        self.assertNotIn("signed", self.shown())
+        self.ev("core.login_missing", None, missing=False)
+        self.ev("turn.started", "disk", marker=None, prompt_head="x")
+        self.ev("turn.result", "disk", text="Failed to authenticate. API Error: 401 Invalid authentication credentials", is_error=True)
+        self.ev("turn.stopped", "disk")
+        self.assertNotIn("signed", self.shown(), "the service refused the account")
+
     def test_whoever_waits_for_the_sign_in_is_not_starting(self):
         self.start()
         self.hub()

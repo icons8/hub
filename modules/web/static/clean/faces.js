@@ -170,3 +170,13 @@ export function characterOf(s, byName) {
   }
   return faceByRole(x) || faceByName(x.name);
 }
+
+// a byline that has just come into the feed of a new hub (the snapshot's first_run): its character is put on before the first
+// frame, or the emoji of the icon shows for a moment where a face stood before the reply. Any other hub: with the frame's sweep
+const met = new WeakSet();
+export function newByline(snap) {
+  if (!snap?.first_run) return false;
+  let any = false;
+  for (const av of document.querySelectorAll("main .byline .av")) if (!met.has(av)) { met.add(av); any = true; }
+  return any;
+}

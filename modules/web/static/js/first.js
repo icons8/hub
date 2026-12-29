@@ -221,11 +221,21 @@ export const takenBack = (it) => newHub() && it.kind === "in" && !it.sender && m
 // words that wait for the sign-in are in the feed, not in the strip over the field
 export const inFeedNow = (it) => heldWords(it);
 
+// the core says something else of the sign-in (it is there, it is lost): the page's own look at it is old, it asks at once
+let sign = "";
+function askAgain() {
+  if (!firstOn()) return;
+  const now = `${!!S.snap.first_run.signed}${S.snap.sessions.filter((s) => s.signin).length}`;
+  if (sign && now !== sign) setupActs.load();
+  sign = now;
+}
+
 // after a redraw: the marks on the person's waiting words, the root's state for the styles, the motion
 export function firstDrawn(s) {
   const root = document.documentElement, f = document.querySelector("main .feed-inner");
   const on = s?.kind === "hub" && !!f?.querySelector(".first-start");
   if (on) root.dataset.first = "start"; else delete root.dataset.first;
+  askAgain();
   setupActs.band(true);   // the band says what the sign-in here does not, and all of it on another screen
   if (!f || !newHub() || s?.kind !== "hub") return;
   for (const it of drawn) {

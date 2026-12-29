@@ -407,7 +407,8 @@ function paintBand(quiet) {
   if (quiet !== true) dispatchEvent(new Event("hub-setup"));
   const all = st ? appBand(st, S.snap || {}) : null;
   // the sign-in of the first run stands in the feed (js/firstsign.js); anything else, and a screen without it, is the band's
-  const band = all && S.snap?.first_run?.on && /^(claude|login|codex)/.test(all.kind) && document.querySelector("main .first-sign") ? null : all;
+  const band = all && S.snap?.first_run?.on && /^(claude|login|codex)/.test(all.kind)
+    && (S.snap.first_run.signed || document.querySelector("main .first-sign")) ? null : all;   // signed: the core knows of it sooner
   setupBar.hidden = !band;
   if (!band) { bandPainted = ""; tickLink(false); return; }
   if (setupBar.parentElement) setupBar.parentElement.hidden = false;

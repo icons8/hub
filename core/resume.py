@@ -296,7 +296,7 @@ def _came_up(st, deals, name, data):
     if d and d["state"] == "wait" and name in st["sessions"]:
         d.update(state="on", session=name)
         # it works in the folder itself, where the unfinished edits lie: an executor's copy would not have them
-        st["sessions"][name]["solo"] = True
+        st["sessions"][name].update(solo=True, deal=True)
 
 
 def _renamed(st, deals, name, data):
