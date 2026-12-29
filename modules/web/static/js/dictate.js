@@ -135,7 +135,7 @@ export function dictateButton(field, opts = {}, fail = (what, err) => console.wa
     const own = document.activeElement === field ? caretOf(field) : null;
     let seen = draftWords(me.key) ? view.range() : null;
     draftEnd(draft);
-    const away = seen && own && String(own) !== String(seen), long = field.value.length;
+    const away = seen && own && String(own) !== String(seen), long = away ? field.value.length : 0;   // (a contenteditable shows no words and has no value)
     if (away) seen = [seen[1], seen[1]];   // what was selected at the start is not any more: it is not replaced
     const [prev, next] = restore(field, seen || own || caret);
     R.typeText(field, (prev && !/\s/.test(prev) ? " " : "") + said + (next && /[\p{L}\p{N}]/u.test(next) ? " " : ""));
