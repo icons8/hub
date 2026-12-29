@@ -18,14 +18,14 @@ import sys
 import threading
 import time
 
-from core import i18n, journal, reducer, tailfold
+from core import i18n, journal, reducer, startsnap, tailfold
 
 TICK = 1.0          # s between two looks at the journal
 CHUNK = 1 << 20     # bytes of the journal read at once
 BATCH = 1 << 20     # bytes of the journal folded between two views
 STEP = 0.005        # s of folding after which the thread sleeps as long: the requests' turn
 FIRST_WAIT = 5.0    # s a request waits for the first view after the start; then the language of the settings and the browser
-RETRY_MAX = 60.0    # s between tries when the journal cannot be read
+RETRY = 5.0         # s after a read that failed: an action waits longer than that (now), so a later try answers it
 # the start of an event line as the journal writes it: which event it is, without parsing it (a snapshot is tens of MB)
 HEAD = re.compile(rb'\{"seq":\s*(\d+),\s*"ts":\s*[\d.eE+-]+,\s*(?:"src":\s*"[^"]*",\s*)?"type":\s*"([^"]+)"')
 HEAD_BYTES = 300
@@ -96,6 +96,7 @@ class CoreState:
         self._turn = threading.Condition()   # _asked: requests for a read from now on; _done: the last one served
         self._asked = self._done = 0
         self._thread, self._gave_way, self._over = None, 0.0, False
+        self._own = None   # how a periodic snapshot by this very code begins, None - not known: every snapshot is taken
 
     # --- for the requests --------------------------------------------------------------------------------------------
     def look(self):
@@ -120,6 +121,8 @@ class CoreState:
 
     # --- the thread ----------------------------------------------------------------------------------------------------
     def start(self):
+        code = startsnap.mark().get("code")
+        self._own = code and b'"why":"periodic","code":"%s"' % code.encode()
         self._thread = threading.Thread(target=self._follow, name="files-journal", daemon=True)
         self._thread.start()
 
@@ -129,7 +132,6 @@ class CoreState:
             self._turn.notify_all()
 
     def _follow(self):
-        pause = TICK
         while not self._over:
             with self._turn:
                 asked = self._asked
@@ -138,10 +140,9 @@ class CoreState:
             except Exception as e:  # noqa: BLE001 — a thread that died would leave the view as it is for good
                 print(f"files: the journal was not read — {type(e).__name__}: {e}", file=sys.stderr, flush=True)
                 self._first.set()
-                time.sleep(pause)
-                pause = min(pause * 2, RETRY_MAX)
+                with self._turn:
+                    self._turn.wait_for(lambda: self._over, RETRY)
                 continue
-            pause = TICK
             with self._turn:
                 self._done = asked
                 self._turn.notify_all()
@@ -292,8 +293,10 @@ class CoreState:
             if at - self._offset >= BATCH and kind:
                 return events, end, parsed(line) if kind == "core.rejected" else {"seq": n, "type": kind}
             end = at + len(line)
-            if kind == "core.snapshot" and n == seq + 1 and b'"why":"periodic"' in line[:HEAD_BYTES]:
-                ev = {"seq": n, "type": FOLDED}   # the core's copy of the state folded here: not parsed, tens of MB
+            if kind == "core.snapshot" and n == seq + 1 and self._own and self._own in line[:HEAD_BYTES]:
+                # the core's copy of the state folded here by the same code: not parsed, tens of MB. After an update of one
+                # of the two processes the folds may differ, and the core's state is taken
+                ev = {"seq": n, "type": FOLDED}
             else:
                 ev = parsed(line)
             if ev:

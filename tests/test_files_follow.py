@@ -14,7 +14,7 @@ import unittest
 from unittest import mock
 
 import platforms
-from core import journal, reducer, spool, tailfold
+from core import journal, reducer, spool, startsnap, tailfold
 from modules.files import corestate
 from modules.files import server as files_server
 from modules.files.server import Files
@@ -69,6 +69,11 @@ class Follow(unittest.TestCase):
         self.addCleanup(patch.stop)
         self.addCleanup(go.set)
         return go, began
+
+    def periodic(self, **mark):
+        """The core's snapshot in the course of its work, as Hub.snapshot writes it; mark - its code (startsnap.mark)."""
+        return self.j.append("core.snapshot", None,
+                             {"why": "periodic", **mark, "state": reducer.replay(journal.read(self.path))})
 
     def until(self, what, limit=20):
         end = time.monotonic() + limit
@@ -159,28 +164,39 @@ class Follow(unittest.TestCase):
 
     def test_the_cores_own_periodic_snapshot_is_not_parsed(self):
         """Tens of MB in one line that say what is folded here already: parsing it stops every request."""
+        self.follow()
         core = self.files.core
-        core.read()
-        self.j.append("core.snapshot", None, {"why": "periodic", "state": reducer.replay(journal.read(self.path))})
-        self.session("tiles", self.dir)
-        with mock.patch.object(corestate, "from_snapshot", side_effect=AssertionError("parsed")):
-            core.read()
-        self.assertEqual(sorted(core.view["sessions"]), ["maps", "tiles"])
+        core.now(20)
+        with mock.patch.object(corestate, "from_snapshot", side_effect=corestate.from_snapshot) as taken:
+            self.periodic(**startsnap.mark())
+            self.session("tiles", self.dir)
+            self.assertEqual(sorted(core.now(20)["sessions"]), ["maps", "tiles"])
+            self.assertEqual(taken.call_count, 0)
+            # by the core before an update or after it, whose fold may differ, or by one that does not say: its state is taken
+            for n, mark in enumerate(({"code": "0" * 16}, {}), 1):
+                self.periodic(**mark)
+                self.assertIsNotNone(core.now(20))
+                self.assertEqual(taken.call_count, n, mark)
         self.j.append("core.snapshot", None, {"why": "stop", "state": reducer.replay(journal.read(self.path))})
         with mock.patch.object(corestate, "from_snapshot", side_effect=corestate.from_snapshot) as taken:
-            core.read()   # another core may have written it: its state is taken
+            self.assertIsNotNone(core.now(20))   # another core may have written it
         self.assertEqual(taken.call_count, 1)
 
+    def test_the_mark_of_the_code_is_taken_before_the_code_is_loaded(self):
+        """An update into the folder while the process starts: the mark would be of the new code, the fold of the old."""
+        with open(os.path.join(os.path.dirname(os.path.dirname(tests.__file__)), "bin", "hub-files"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertLess(text.index("startsnap.loading()"), text.index("from modules.files.server import"))
+
     def test_a_periodic_snapshot_at_the_end_of_the_journal_starts_nothing_anew(self):
+        self.follow()
         core = self.files.core
-        core.read()
-        ev = self.j.append("core.snapshot", None, {"why": "periodic", "state": reducer.replay(journal.read(self.path))})
+        core.now(20)
         with mock.patch.object(core, "_begin", side_effect=AssertionError("anew")):
-            core.read()
-            self.assertEqual(core.view["seq"], ev["seq"])
+            ev = self.periodic(**startsnap.mark())
+            self.assertEqual(core.now(20)["seq"], ev["seq"])
             self.session("tiles", self.dir)
-            core.read()
-        self.assertEqual(sorted(core.view["sessions"]), ["maps", "tiles"])
+            self.assertEqual(sorted(core.now(20)["sessions"]), ["maps", "tiles"])
 
     def test_the_journal_is_not_held_open_while_it_is_folded(self):
         """On Windows hubd could not start the journal anew meanwhile."""
@@ -235,7 +251,7 @@ class Follow(unittest.TestCase):
     def test_a_failed_read_is_tried_again(self):
         self.follow()
         self.ask("GET", "/")
-        with mock.patch.object(corestate, "TICK", 0.02), mock.patch("sys.stderr"):
+        with mock.patch.object(corestate, "RETRY", 0.02), mock.patch("sys.stderr"):
             real = tailfold.step
             with mock.patch.object(tailfold, "step", side_effect=[MemoryError()]):
                 self.session("tiles", self.dir)
@@ -243,6 +259,70 @@ class Follow(unittest.TestCase):
                 self.assertEqual(self.ask("GET", "/")[0], 200)   # by the earlier view
             self.assertIs(tailfold.step, real)
             self.until(lambda: "tiles" in self.files.core.view["sessions"])
+
+    def test_the_pause_after_a_failure_is_the_same_each_time_and_a_request_does_not_cut_it(self):
+        """It grew to a minute, longer than an action waits for the reading."""
+        core, real, pauses = self.files.core, self.files.core._turn.wait_for, []
+        core._asked = 1   # an action asked before the first try
+
+        def wait_for(done, timeout=None):
+            if threading.current_thread() is not core._thread:
+                return real(done, timeout)
+            core._asked += 1   # and one more in the pause
+            pauses.append((timeout, done()))
+            core._over = len(pauses) == 8
+        with mock.patch.object(core, "read", side_effect=OSError("busy")), mock.patch("sys.stderr"), \
+                mock.patch.object(core._turn, "wait_for", wait_for):
+            self.follow()
+            core._thread.join(20)
+        self.assertEqual(pauses, [(corestate.RETRY, False)] * 8)
+        self.assertLess(corestate.RETRY * 2, files_server.ACT_WAIT)
+
+    def test_an_action_during_a_failure_is_answered_by_a_later_try(self):
+        core, real, tries = self.files.core, self.files.core.read, []
+
+        def read():
+            tries.append(core._asked)
+            if len(tries) < 3 or not core._asked:
+                raise OSError("busy")
+            real()
+        with mock.patch.object(corestate, "RETRY", 0.02), mock.patch("sys.stderr"), mock.patch.object(core, "read", read):
+            self.follow()
+            self.until(lambda: tries)
+            view = core.now(20)
+        self.assertIsNotNone(view)
+        self.assertEqual(sorted(view["sessions"]), ["maps"])
+
+    def test_the_language_is_not_asked_while_the_thread_files_are_locked(self):
+        """Without the reading thread the language reads the journal, and whoever reads it waits for the lock of the thread
+        files to put a reply there: the two requests waited for each other for good."""
+        status, _ = self.files.comment({"session": "maps", "root": "maps", "path": "plan.md", "quote": "Plan",
+                                        "text": "why?"}, lang="en")
+        self.assertEqual(status, 202)
+        ((path, ev),) = spool.take(os.path.join(self.dir, "spool"))
+        os.unlink(path)
+        body = {"root": "maps", "path": "plan.md", "thread": "none", "text": "and?"}
+        for n, act in enumerate(("/api/comment", "/api/comment/resolve")):
+            with self.subTest(act=act):
+                read = []
+
+                def lang(*a, **kw):
+                    """Another request reads a reply out of the journal meanwhile."""
+                    if not read:
+                        sent = self.j.append(ev["type"], None, ev["data"])
+                        self.j.append("turn.started", "maps", {"marker": f"m{sent['seq']}", "prompt_head": "x"})
+                        self.j.append("turn.result", "maps", {"text": f"because {n}"})
+                        other = threading.Thread(target=self.files.core.read, daemon=True)
+                        other.start()
+                        other.join(5)
+                        read.append(not other.is_alive())
+                    return "en"
+                with mock.patch.object(self.files, "lang", lang):
+                    self.assertEqual(self.ask("POST", act, body)[0], 400)
+                self.assertEqual(read, [True])
+                self.files.core.read()   # the other one has finished by now, on the old code too
+        (kept,) = self.files.threads("maps", "plan.md", lang="en")[1]
+        self.assertEqual([m["text"] for m in kept["messages"]], ["why?", "because 0", "because 1"])
 
     def test_the_journals_first_number_is_read_without_its_first_line(self):
         """After a rotation that line is the whole state."""
