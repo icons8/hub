@@ -465,7 +465,8 @@ def step_voice(job, run=subprocess.run):
         job.progress(done, total)
     try:
         rec = install.install(job.state, i18n.current(), say=job.say, progress=progress, log=job.log, run=run,
-                              cancelled=off, cfg=catalog.config_or_last(job.state) or {}, model=job.arg)
+                              cancelled=off, cfg=catalog.config_or_last(job.state) or {}, model=job.arg,
+                              stage=lambda name: job.set(phase=name))
         if install.off_marked(job.state) or (off() and not had):   # pressed after the last check: the voice stays off
             raise Cancelled()
     except Cancelled:
@@ -478,7 +479,7 @@ def step_voice(job, run=subprocess.run):
             return job.finish("cancelled")
         if why == "check" and had:   # the new model does not load: its file goes, the model in use stays
             install.prune(job.state)   # (a check stopped by a busy lock, a time-out or a kill — the files stay for «Again»)
-        return job.finish("failed", why=why or "unpack", text=str(e)[-800:])
+        return job.finish("failed", why=why or "unpack", text=str(e)[-800:], need=getattr(e, "need", None))
     if not rec:
         return job.finish("failed", why="check", text="")
     job.finish("done", version=rec["engine"], kind=rec["model"])

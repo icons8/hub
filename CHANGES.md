@@ -15,12 +15,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   "the file" or "logs" came back in English; for voice control it now hears the talk as one, and your dictation is
   heard as before. And voice control hears with that one model on every hub, on your computer, whatever your dictation
   is set to - a recognition command, ChatGPT or another model have no say in it, and a hub with no dictation at all has
-  voice control too. There is nothing to set up: the first time you turn the voice on, the hub downloads Parakeet Ultra
-  (740 MB, with the recognition engine and ffmpeg where the machine has none) and checks it; a hub whose dictation
-  already has this model downloads nothing. The model is kept next to your dictation's: switching the dictation to
-  another model or turning it off does not remove it while voice control is on, and one model for both is one file.
-  In a language Parakeet Ultra does not know (Turkish, Arabic, Hindi, Japanese, Korean, Chinese) voice control hears
-  with your dictation, as before. Works after `hub restart web`; reload the page
+  voice control too. There is nothing to set up: the first time you turn the voice on, the plate offers to download
+  Parakeet Ultra (about 750 MB with the recognition engine, more where the machine has no ffmpeg) and your press
+  starts it; a hub whose dictation already has this model downloads nothing. The model is kept next to your
+  dictation's: switching the dictation to another model or turning it off does not remove it while voice control is
+  on, and one model for both is one file. In a language Parakeet Ultra does not know (Turkish, Arabic, Hindi,
+  Japanese, Korean, Chinese), and on a machine it has no build for, voice control hears with your dictation, as
+  before. Works after `hub restart web`; reload the page
 - Dictation: Parakeet Ultra is the recommended model for Russian too, as for the other languages it knows - the one
   "Turn on voice" downloads. GigaAM v3 stays in the list, and a hub that has chosen it, ChatGPT or a recognition
   command keeps its choice. Works after `hub restart web`

@@ -4,12 +4,13 @@ modules/web/divemodel.py), whatever the dictation hears with; in a language that
 has (modules/voice/transcribe.py) - and to the model that runs the hub by the
 person's words (modules/voice/talk.py). The page finds by itself when somebody speaks and records the phrase; nothing
 listens to the microphone but the page. While the plugin is off, as it is by default, nothing starts or goes on: why
-"disabled"; in such a language with no recognition set up in Settings - why "no_voice".
+"disabled".
 
 - GET /api/dive - can it start on this machine: {ok, v, head} or {ok: false, why: code}; head - which model it is now;
 - POST /api/dive/start {v, said} -> {run, v, wait}, 409 {why: code} when it cannot. v - CONTRACT: a page of another release
-  is told "old" and starts nothing. why "model" - the model that hears is not on this machine yet: its download has begun
-  (GET /api/dive/model says how it goes, modules/web/divemodel.py), and the talk starts when it is there. wait - s a phrase may take to be made out here: the page waits for its text that long and
+  is told "old" and starts nothing. why "model" - nothing hears on this machine yet: the plate offers to download the
+  model and shows how it goes (GET and POST /api/dive/model, modules/web/divemodel.py; GET /api/dive says the same under
+  `model`, after every reason a download would not mend). wait - s a phrase may take to be made out here: the page waits for its text that long and
   a little more, never less. The model's conversation begins here, with the hub in words (modules/voice/feeds.py);
 - POST /api/dive/sound {run, pieces: [{n, adpcm, size, speaking, still}]} - the next pieces of the microphone's sound, all the
   time it is on (adpcm - base64 of the sound squeezed four times, size - its samples; or pcm - base64 of PCM, 16 kHz, 16 bits,
@@ -56,7 +57,7 @@ from modules.voice import decide, feeds, head_claude, heard, people, sound, stre
 from modules.voice import transcribe as voice
 from modules.web import divemodel, diveread, spokenweb
 
-PATHS = ("/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace", "/api/dive/read")
+PATHS = ("/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace", "/api/dive/read", "/api/dive/model")
 CONTRACT = 6   # what the page and this server say to each other
 TEXT_MAX = 2000
 PCM_MAX = 200_000     # base64 characters of a piece of the sound: four seconds of it
@@ -72,7 +73,7 @@ MAKE_OUT = 30         # s a phrase may take to be made out
 HOW = {"answer", "done", "passed", "kept", "stopped", "nothing", "not_mine", "more", "lost", "exact", "remarks", "off"}
 # what the model's lines were (modules/web/bundled/dive/decide.js), the first three of them
 KINDS = {"say", "open", "back", "press", "find", "scroll", "pass", "send", "undo", "off", "ok", "none", "more", "note", "read"}
-OFF = {"asked", "quiet", "network", "failed", "limit", "no_login", "mic_none", "mic_denied", "other_tab", "old", "browser", "https", "no_codex", "no_wall", "no_ears", "no_voice", "disabled"}
+OFF = {"asked", "quiet", "network", "failed", "limit", "no_login", "mic_none", "mic_denied", "other_tab", "old", "browser", "https", "no_codex", "no_wall", "no_ears", "no_voice", "model", "disabled"}
 
 
 def carried(slot):
@@ -151,14 +152,14 @@ def status(web, handler=None):
         return {"ok": False, "why": "no_ears"}
     if _off(web):
         return {"ok": False, "why": "disabled"}
-    # voice control's own model hears (it comes with the first talk); in a language it does not know - the hub's dictation
-    if not divemodel.own(web) and not voice.enabled(web.config(), state=web.state_dir):
-        return {"ok": False, "why": "no_voice"}
     who = _who(web)
     if who not in head_claude.MODELS:   # ChatGPT holds the conversation in the embed's process: can it start here
         can = _ears().status(web.state_dir)
         if not can.get("ok"):
             return can
+    # last, after all that a download would not mend: nothing hears here yet - the plate offers the model (divemodel)
+    if not divemodel.hears(web):
+        return {"ok": False, "why": "model", "model": divemodel.status(web)}
     return {"ok": True, "v": CONTRACT, "head": who}
 
 
@@ -216,9 +217,6 @@ def _start(web, body):
     can = status(web)
     if not can.get("ok"):
         return 409, {"error": can["why"], "why": can["why"]}
-    coming = divemodel.missing(web) if divemodel.own(web) else None   # the model that hears is not here yet: it is on its way
-    if coming:
-        return 409, {"error": coming, "why": coming}
     who = can["head"]
     _quiet()
     run = os.urandom(8).hex()
@@ -250,7 +248,7 @@ def _make_out(web, run, pcm, cancel, until):
     it is the one that hears): nothing hears any more, and the talk is over with that reason - not a voice
     that stays on and makes nothing out."""
     if not divemodel.hears(web):
-        _quiet(run, "model" if divemodel.own(web) else "no_voice")
+        _quiet(run, "model")
         raise stream.Cancelled()
     kept = _traces.get(run)   # the owner keeps the talks: the sound of the request as it went, and the whole of its answer
     try:
@@ -515,6 +513,8 @@ def act(web, path, body):
         return 409, {"error": "disabled", "why": "disabled"}
     if path == "/api/dive/start":
         return _start(web, body)
+    if path == "/api/dive/model":
+        return divemodel.act(web, body)
     if path == "/api/dive/sound":
         return _sound(run, body)
     if path == "/api/dive/read":

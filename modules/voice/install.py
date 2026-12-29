@@ -45,11 +45,12 @@ REMOVE_WAIT = 30   # s: «Turn off» waits this long for a recording before it l
 
 
 class Refused(Exception):
-    """Voice cannot be turned on here or the download did not work out; `why` — a short code for the page."""
+    """Voice cannot be turned on here or the download did not work out; `why` — a short code for the page; `need` —
+    the bytes of free disk space it takes (why space), for the page to say in its own words."""
 
-    def __init__(self, text, why):
+    def __init__(self, text, why, need=None):
         super().__init__(text)
-        self.why = why
+        self.why, self.need = why, need
 
 
 def _pin(got):
@@ -218,8 +219,9 @@ def row_view(r):
 
 
 def offer(lang, plat=None, cfg=None, state=None):
-    """What «Turn on voice» would download here: {name, lang, size, models} — size: the recommended model, with the
-    engine and the detector when they are not in place yet (state) — or {why: lang | platform | ffmpeg}."""
+    """What «Turn on voice» would download here: {name, lang, size, get, models} — size: the recommended model, with the
+    engine and the detector when they are not in place yet (state); get — the bytes that would really come: the same
+    without the model when its file is on disk already — or {why: lang | platform | ffmpeg}."""
     e, m = engine_pin(plat), model_pin(lang)
     if not m:
         return {"why": "lang"}
@@ -233,8 +235,9 @@ def offer(lang, plat=None, cfg=None, state=None):
     extra += ff["size"] if ff else 0
     if not (state and _present(os.path.join(local.runtime(state), "voice-models", m["vad"]["file"]), m["vad"])):
         extra += m["vad"]["size"]
+    here = state and _present(os.path.join(local.runtime(state), "voice-models", m["model"]["file"]), m["model"])
     return {"name": m["model"]["name"], "lang": m["model"]["lang"], "size": m["model"]["size"] + extra, "extra": extra,
-            "models": [row_view(r) for r in rows(lang, state)]}
+            "get": extra + (0 if here else m["model"]["size"]), "models": [row_view(r) for r in rows(lang, state)]}
 
 
 def _member(name, top):
@@ -282,7 +285,7 @@ def library_name(plat):
 
 
 def install(state, lang, say=None, progress=None, log=None, run=subprocess.run, plat=None, cancelled=None, cfg=None,
-            model=None, record=local.RECORD):
+            model=None, record=local.RECORD, stage=None):
     """Download, check and name in runtime/voice.json the model `model` of the hub language's rows (None — the
     recommended one); -> the record (local.installed). Refused (lang, model, platform, ffmpeg, space, unpack, check,
     cancelled — `cancelled()` said so before the record was written) or fetch.Failed (the network, a checksum). cfg —
@@ -290,7 +293,8 @@ def install(state, lang, say=None, progress=None, log=None, run=subprocess.run, 
     pinned for this platform nothing is downloaded. The record keeps naming the model in use
     until the new one passes its check; the files no record names go after (prune). record — the record that names
     the model: the dictation's, or voice control's own (modules/voice/control.py), which changes nothing of what the
-    dictation hears with. One download at a time (ALONE): the other waits and finds the files it shares in place."""
+    dictation hears with. One download at a time (ALONE): the other waits and finds the files it shares in place.
+    stage(name) — told "check" when the files are there and the check begins."""
     from core import i18n
     say = say or (lambda text: None)
     e, m = engine_pin(plat), model_pin(lang, model)
@@ -306,6 +310,7 @@ def install(state, lang, say=None, progress=None, log=None, run=subprocess.run, 
     os.makedirs(rt, exist_ok=True)
     with _alone(rt, cancelled):
         rec = _fetched(state, e, m, ff, say, progress, log, run)
+        (stage or (lambda name: None))("check")   # all is downloaded: the page says the check, not a number that stands
         _named(state, rec, record, say, run, cancelled)
         if record == local.RECORD:
             drop_cloud(state)   # a local row chosen: the cloud row is no longer
@@ -318,14 +323,15 @@ def _alone(rt, cancelled=None):
     """One download at a time: the dictation's model and voice control's come to the same folder, the engine and the
     detector to the same files. The one that waits hears its «Cancel» while it does."""
     import platforms
-    while True:
-        try:
-            with platforms.current.exclusive(os.path.join(rt, ALONE), timeout=1):
-                yield
-                return
-        except TimeoutError:
-            if cancelled and cancelled():
-                raise Refused("cancelled", "cancelled") from None
+    with contextlib.ExitStack() as held:
+        while True:
+            try:
+                held.enter_context(platforms.current.exclusive(os.path.join(rt, ALONE), timeout=1))
+                break
+            except TimeoutError:
+                if cancelled and cancelled():
+                    raise Refused("cancelled", "cancelled") from None
+        yield   # (outside the try: a time-out of the download itself is its own, not a lock still held)
 
 
 def _wanted(state, e, m, ff=None):
@@ -344,14 +350,29 @@ def _wanted(state, e, m, ff=None):
     need += 3 * (e["lib"]["size"] + e["wrapper"]["size"]) if engine else 0   # the archive and what it unpacks to
     need += 4 * ff["size"] if ff else 0   # ffmpeg's archives and what they unpack to (a static Mac build: about 4×)
     if need and shutil.disk_usage(rt).free < need * 1.1:
-        raise Refused(i18n.t("cli.setup.voice_no_space", gb=f"{need * 1.1 / 1e9:.1f}"), "space")
+        raise Refused(i18n.t("cli.setup.voice_no_space", gb=f"{need * 1.1 / 1e9:.1f}"), "space", need=int(need * 1.1))
     return engine, files, pending
+
+
+def _download(pin, dest, progress, log, say):
+    """One file by its pin. A download that broke off without a byte having come is no connection (fetch.Failed
+    network), not a download that broke off: the page says the two differently."""
+    from core import fetch, i18n
+    part = dest + ".part"
+    had = os.path.getsize(part) if os.path.isfile(part) else 0
+    try:
+        fetch.download(pin["url"], dest, pin["sha256"], pin["size"], os.path.basename(dest),
+                       i18n.t("cli.setup.voice_again"), progress=progress, log=log, say=say)
+    except fetch.Failed as e:
+        if e.why == "broken" and (os.path.getsize(part) if os.path.isfile(part) else 0) <= had:
+            raise fetch.Failed("network", str(e)) from None
+        raise
 
 
 def _fetched(state, e, m, ff, say, progress, log, run):
     """The files of the pins e (the engine), m (the model and the detector) and ff (ffmpeg, or None) downloaded, those
     not in place yet, and the engine unpacked -> the record that names them."""
-    from core import fetch, i18n
+    from core import i18n
     rt = local.runtime(state)
     engine, files, pending = _wanted(state, e, m, ff)
     total = sum(pin["size"] for _, pin, _ in pending)
@@ -367,9 +388,7 @@ def _fetched(state, e, m, ff, say, progress, log, run):
     say(i18n.t("cli.setup.voice_downloading", name=m["model"]["name"], mb=f"{(total - done) / 1e6:.0f}"))
     for _, pin, dest in pending:
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        fetch.download(pin["url"], dest, pin["sha256"], pin["size"], os.path.basename(dest),
-                       i18n.t("cli.setup.voice_again"),
-                       progress=(lambda d, t, off=done: progress and progress(off + d, total)), log=log, say=say)
+        _download(pin, dest, (lambda d, t, off=done: progress and progress(off + d, total)), log, say)
         done += pin["size"]
     final = os.path.join(rt, "voice", e["version"])
     if engine:
@@ -563,7 +582,6 @@ def remove(state):
     included. -> True when anything was there. What voice control's own record names stays while voice control is on
     (records). While another download goes on (voice control's: ALONE is held) the folders are left to it — its end
     prunes what no record names."""
-    import platforms
     rt = local.runtime(state)
     had = False
     for path in (os.path.join(rt, local.RECORD), os.path.join(rt, local.RECORD + ".check"),
@@ -571,11 +589,18 @@ def remove(state):
         if os.path.exists(path):
             os.remove(path)
             had = True
+    return clear(state) or had
+
+
+def clear(state):
+    """The files no record names go, all of them when no record is left (a download given up before its record was
+    written). -> True when anything was there; nothing while another download goes on (ALONE)."""
+    import platforms
     try:
-        with platforms.current.exclusive(os.path.join(rt, ALONE), timeout=0.2):
-            return _cleared(state) or had
+        with platforms.current.exclusive(os.path.join(local.runtime(state), ALONE), timeout=0.2):
+            return _cleared(state)
     except (TimeoutError, OSError):   # (no runtime folder: nothing was ever downloaded)
-        return had
+        return False
 
 
 def _cleared(state):

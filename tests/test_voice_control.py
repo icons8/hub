@@ -123,9 +123,11 @@ class Control(unittest.TestCase):
         self.own()   # the download ends: what no record names goes with it
         self.assertEqual(self.models(), ["p.gguf", "v.gguf"])
 
-    def step(self, ffmpeg=True):
+    def step(self, ffmpeg=True, cancel=False):
         """The setup step, as its process runs it -> what it left for the page."""
         j = job.Job(self.state, control.STEP)
+        if cancel:
+            open(os.path.join(j.dir, control.STEP + ".cancel"), "w").close()
         with mock.patch.object(install, "has_ffmpeg", lambda cfg: ffmpeg), mock.patch("core.i18n.current", lambda: "ru"):
             job.RUN[control.STEP](j)
         return j.st
@@ -133,27 +135,69 @@ class Control(unittest.TestCase):
     def test_the_setup_step_downloads_it(self):
         st = self.step()
         self.assertEqual((st["state"], st["kind"], control.ready(self.state)), ("done", PARAKEET, True))
+        self.assertEqual(st["phase"], "check")   # the page was told when the download ended and the check began
         self.assertIsNone(local.read_record(self.state))   # the dictation is as it was: off
         from modules.setup import setup
         self.assertIn(control.STEP, job.STEPS)
         self.assertIn(control.STEP, setup.APP_STEPS)   # a hub from a package has it too
+        self.assertTrue({"phase", "need"} <= set(setup.JOB_KEYS))   # ... and the page is given both
 
     def test_the_setup_step_says_why_it_did_not(self):
         from core import fetch
 
-        def no_network(*a, **kw):
-            raise fetch.Failed("network", "no connection")
+        def breaks(came):
+            def download(url, dest, *a, **kw):
+                if came:
+                    with open(dest + ".part", "ab") as f:
+                        f.write(b"x" * came)
+                raise fetch.Failed("broken", "the download kept breaking off")
+            return download
         with mock.patch("shutil.disk_usage", lambda path: mock.Mock(free=1)):
             st = self.step()
-        self.assertEqual((st["state"], st["why"]), ("failed", "space"))
+        self.assertEqual((st["state"], st["why"], type(st["need"]), st["need"] > 0), ("failed", "space", int, True))   # the bytes it takes, apart from the text
         with mock.patch.object(install, "engine_pin", lambda plat=None: None):
             self.assertEqual(self.step()["why"], "platform")
-        with mock.patch("core.fetch.download", no_network):
+        # not a byte came: the hub has no connection. Some came and it broke off: another thing to tell the person
+        with mock.patch("core.fetch.download", breaks(0)):
             self.assertEqual(self.step()["why"], "network")
+        with mock.patch("core.fetch.download", breaks(3)):
+            self.assertEqual(self.step()["why"], "broken")
         with mock.patch("modules.setup.ffmpeg.pinned", lambda *a, **k: None):   # no ffmpeg here, and none to download
             self.assertEqual(self.step(ffmpeg=False)["why"], "ffmpeg")
         self.assertFalse(control.ready(self.state))
+        install.clear(self.state)   # (the made-up halves)
         self.assertEqual(self.step()["state"], "done")   # the next try is whole
+
+    def test_cancel_takes_back_what_came_for_it_and_nothing_of_the_dictations(self):
+        self.assertEqual((self.step(cancel=True)["state"], control.ready(self.state)), ("cancelled", False))
+        self.assertFalse(os.path.isdir(os.path.join(local.runtime(self.state), "voice-models")))   # with no dictation: all of it
+        install.install(self.state, "ru")
+        self.assertEqual(self.step(cancel=True)["state"], "cancelled")
+        self.assertEqual((local.installed(self.state)["model"], self.models()), (GIGAAM, ["m.gguf", "v.gguf"]))
+
+    def test_a_time_out_inside_a_download_is_its_own_error(self):
+        # review: the lock's own wait is a TimeoutError too - one raised by the download under it was taken for that wait
+        def slow(*a, **kw):
+            raise TimeoutError("the disk did not answer")
+        with mock.patch("core.fetch.download", slow), self.assertRaises(TimeoutError):
+            self.own()
+
+    def test_a_machine_the_engine_has_no_build_for_hears_with_the_dictation(self):
+        self.assertTrue(control.here("ru"))
+        with mock.patch.object(install, "engine_pin", lambda plat=None: None):
+            self.assertFalse(control.here("ru"))
+        self.assertFalse(control.here("ja"))
+
+    def test_what_would_come_is_counted_without_what_is_here(self):
+        mock.patch.stopall()   # the real pins
+        whole = install.offer("ru", "linux-x64", state=self.state)
+        self.assertEqual((whole["name"], whole["get"]), ("Parakeet Ultra", whole["size"]))
+        models = os.path.join(local.runtime(self.state), "voice-models")
+        os.makedirs(models)
+        with open(os.path.join(models, "parakeet-ultra-Q8_0.gguf"), "wb") as f:
+            f.truncate(740363168)   # the model's file, by its size
+        here = install.offer("ru", "linux-x64", state=self.state)
+        self.assertEqual((here["size"], here["get"]), (whole["size"], whole["size"] - 740363168))
 
 
 class Heard(unittest.TestCase):

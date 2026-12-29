@@ -37,6 +37,13 @@ def knows(lang):
     return install.model_pin(lang, MODEL) is not None
 
 
+def here(lang):
+    """Voice control hears with its own model on this hub: the model knows the hub's language, and the engine has a
+    build for this machine. Where it does not, voice control hears with what the dictation has - a recognition
+    command or the cloud row work on any machine."""
+    return knows(lang) and install.engine_pin() is not None
+
+
 def record(state):
     """Voice control's record while voice control is on, else None: what it names is kept then (install.records)."""
     from core import catalog
@@ -73,15 +80,32 @@ def hear(audio, cfg, state, cancel=None, deadline=None):
                                  by=[("local", argv(state))])
 
 
+class _Cancelled(Exception):
+    """«Cancel» during the download."""
+
+
 def step(job, run=subprocess.run):
     """The setup step STEP: the model, with the engine, the detector and ffmpeg where the machine has none, downloaded
-    and named in voice control's record. It has no «Cancel»: a plate closed while it runs changes nothing of it."""
+    and named in voice control's record. A plate closed while it runs changes nothing of it; «Cancel» (the step's
+    .cancel) stops it between blocks or after the check, and what came for it goes - not ffmpeg, and nothing the
+    dictation's record names. What the page reads of it besides the progress: phase "check" once all is downloaded,
+    need - the bytes of free space it takes when there are too few (why space)."""
     from core import catalog, fetch, i18n
+
+    def progress(done, total):
+        if job.cancelled():
+            raise _Cancelled()
+        job.progress(done, total)
     try:
-        rec = install.install(job.state, i18n.current(), say=job.say, progress=job.progress, log=job.log, run=run,
-                              cfg=catalog.config_or_last(job.state) or {}, model=MODEL, record=RECORD)
-    except (fetch.Failed, install.Refused, OSError, ValueError) as e:
-        return job.finish("failed", why=getattr(e, "why", None) or "unpack", text=str(e)[-800:])
+        rec = install.install(job.state, i18n.current(), say=job.say, progress=progress, log=job.log, run=run,
+                              cancelled=job.cancelled, cfg=catalog.config_or_last(job.state) or {}, model=MODEL,
+                              record=RECORD, stage=lambda name: job.set(phase=name))
+    except (_Cancelled, fetch.Failed, install.Refused, OSError, ValueError) as e:
+        why = "cancelled" if isinstance(e, _Cancelled) else getattr(e, "why", None) or "unpack"
+        if why == "cancelled":
+            install.clear(job.state)
+            return job.finish("cancelled")
+        return job.finish("failed", why=why, text=str(e)[-800:], need=getattr(e, "need", None))
     if not rec:   # voice control was turned off meanwhile: nothing keeps the files
         return job.finish("failed", why="check", text="")
     job.finish("done", version=rec["engine"], kind=rec["model"])
