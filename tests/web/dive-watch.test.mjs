@@ -208,7 +208,7 @@ test("it asks the person instead of answering: its card is shown, and its answer
   Object.assign(h.s("billing"), { status: "waiting" });
   h.looks(2);
   assert.deepEqual(h.did, ["open billing q12"]);
-  assert.deepEqual(h.told, [{ name: "billing", text: "Which account?", card: true, moved: true }]);
+  assert.deepEqual(h.told, [{ name: "billing", text: "Which account?", card: true, moved: true, request: "r2" }]);   // (the card's number: the plate's word of it lasts while it is open)
   h.s("billing").pending = [];
   h.results("billing", "Paid from the first");
   h.looks();
