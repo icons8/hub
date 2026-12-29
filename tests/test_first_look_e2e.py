@@ -2,9 +2,12 @@
 a sign-in that is there, the card seen whole on a phone, the screen that fades in its own size, a low window, a reply with its
 face from the first frame. HUB_TEST_SHOTS=<folder> - the snapshots."""
 import tests  # noqa: F401 - keep the machine's settings out
+import itertools
 import json
+import os
 import threading
 import unittest
+from unittest import mock
 
 from tests import test_first_screen_e2e as F
 from tests import test_resume_e2e as R
@@ -65,12 +68,16 @@ class Sign(F.First):
 
     def test_a_low_window_shows_the_whole_screen(self):
         fits = "(() => { const n = document.querySelector('main .feed-inner'), b = document.querySelector('.first-load').getBoundingClientRect(), f = n.getBoundingClientRect(); return [n.scrollHeight - n.clientHeight, b.bottom <= f.bottom]; })()"
-        for look in ("core:clean", "core:classic"):
-            for height in (648, 690, 700):
-                with self.subTest(look=look, height=height):
-                    got = self.open(self.until("!!document.querySelector('.first-load')"), {"sleep": 500}, {"eval": fits},
-                                    *self.shot(f"low-{look[5:]}-{height}"), size=(1040, height), look=look)
-                    self.assertEqual(got[6]["eval"], [0, True])
+        cfg = os.path.join(self.state, "hub-lang.json")
+        self.enterContext(mock.patch.dict(os.environ, {"HUB_CONFIG": cfg}))
+        for look, lang in itertools.product(("core:clean", "core:classic"), ("en", "ru", "de")):
+            with open(cfg, "w", encoding="utf-8") as f:
+                json.dump({"update": {"enabled": False}, "language": lang}, f)
+            heights = (648, 690, 691, 701, 735, 736, 761)
+            steps = [x for h in heights for x in ({"size": [1040, h]}, {"sleep": 200}, {"eval": fits})]
+            got = self.open(self.until("!!document.querySelector('.first-load')"), {"sleep": 500}, *steps, size=(1040, 900), look=look)
+            with self.subTest(look=look, lang=lang):
+                self.assertEqual({h: x["eval"] for h, x in zip(heights, [g for g in got if "eval" in g])}, {h: [0, True] for h in heights})
 
     def test_a_reply_has_its_face_from_the_first_frame(self):
         self.setup.at = "ready"
