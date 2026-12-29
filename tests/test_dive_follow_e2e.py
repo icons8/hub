@@ -19,7 +19,7 @@ ANSWER = ("(() => { const f = document.querySelector('main .feed'), r = [...f.qu
 LONG = "The south is rebuilt.\n\n" + "\n\n".join(f"Tile {i}: drawn anew, checked against the old one, in place." for i in range(60))
 # words that lie in the fields of two sessions
 DRAFTS = {"eval": "import('/static/js/state.js').then((m) => { window.fields = m.S.drafts; fields.maps = 'drop the old tiles'; fields.design = 'the picture is fine'; return 1; })"}
-GONE = {"until": "D.runner.state().mode === 'done' && !D.engaged()", "ms": 9000}   # what was to be sent has had its time to be taken back, and its fate is known
+GONE = {"until": "fields.design === '' && !D.engaged()", "ms": 12000}   # the words of the field have gone: the core took them, and the field is empty
 # the first message that leaves is a second and a half on its way
 SLOW = D.js("window.quick = window.fetch, window.fetch = (u, o) => String(u).startsWith('/api/send') && o?.method === 'POST' && !window.once"
             " ? (window.once = 1, new Promise((r) => setTimeout(r, 1500)).then(() => quick(u, o))) : quick(u, o)")
@@ -129,7 +129,7 @@ class Follow(C.Core):
         The rest of a phrase is done where it was said; the window goes after it."""
         self.core(C.NOW)
         said = "tell maps to wait and send this"
-        self.said(DRAFTS, *D.said(said, "pass maps | Wait with the south.", "send"), {"sleep": 800}, GONE, phrase=said)
+        self.said(DRAFTS, *D.said(said, "pass maps | Wait with the south.", "send"), GONE, phrase=said)
         self.assertEqual((self.sent("Wait with the south"), self.sent("the picture is fine"), self.sent("drop the old tiles")), (["maps"], ["design"], []))
         self.assertEqual(self.then({"sleep": 900}, {"eval": f"[{HASH}]"}), [["#/s/design"]])   # the last words went to the session on the screen
 
@@ -138,7 +138,7 @@ class Follow(C.Core):
         phrase, and its "send" took the old draft that lay in the field of maps."""
         self.core(C.NOW)
         got = self.said(DRAFTS, SLOW, *D.said("Rebuild the south", "pass maps"), {"sleep": 500}, D.js("D.hear.speech(true)"), {"sleep": 2200}, {"eval": f"[{HASH}]"},
-                        D.js("(D.hear.speech(false), D.hear.final('send'))"), {"sleep": 800}, GONE, {"sleep": 900}, {"eval": f"[{HASH}]"}, phrase="Rebuild the south")
+                        D.js("(D.hear.speech(false), D.hear.final('send'))"), GONE, {"sleep": 900}, {"eval": f"[{HASH}]"}, phrase="Rebuild the south")
         self.assertEqual((got[0], got[-1]), (["#/s/design"], ["#/s/design"]))
         self.assertEqual((self.sent("Rebuild the south"), self.sent("the picture is fine"), self.sent("drop the old tiles")), (["maps"], ["design"], []))
 
@@ -166,6 +166,29 @@ class Follow(C.Core):
         self.turn("maps", "Rebuild the south", done="The south is rebuilt.")
         got = self.then({"sleep": 1500}, {"eval": f"[{D.NOTE}]"}, D.js("D.cloud.dismiss()"), self.plate("maps answered"), {"eval": f"[{D.NOTE}]"})
         self.assertEqual(got, [["I didn't make that out, say it again|"], ["maps answered: The south is rebuilt.|"]])   # ... and the news stands after it
+
+    def test_a_new_word_of_the_plate_does_not_wait_for_the_cross_of_the_one_before(self):
+        """Two sessions answered while the person was elsewhere: the second answer stood behind the first until its cross was
+        pressed. The newest stands at once."""
+        self.core(C.NOW)
+        said = "let maps and billing double the south"
+        self.said(*D.said(said, "pass maps | Rebuild the tiles of the south in double size.", "pass billing | Count what the south costs in double size."),
+                  {"until": f"{HASH} === '#/s/billing'", "ms": 5000}, D.js("location.hash = '#/s/design'"), {"until": f"{HASH} === '#/s/design'", "ms": 5000}, phrase=said)
+        self.turn("maps", "Rebuild the tiles", done="The tiles are doubled.")
+        self.then(self.plate("maps answered"))
+        self.turn("billing", "Count what the south costs", done="It costs twice as much.")
+        self.assertEqual(self.then(self.plate("billing answered"), {"eval": f"[{D.NOTE}, {HASH}]"}), [["billing answered: It costs twice as much.|", "#/s/design"]])
+
+    def test_the_word_of_a_question_goes_by_itself_once_the_question_is_answered(self):
+        """"maps asks: ..." stood under the plate after the card had been answered, until its cross."""
+        self.passed()
+        self.turn("maps", "Rebuild the south", said="Looking at the south.")
+        self.then({"until": f"{HASH} === '#/s/maps'", "ms": 5000}, D.js("location.hash = '#/s/billing'"), {"until": f"{HASH} === '#/s/billing'", "ms": 5000})
+        self.ev("permission.requested", "maps", request_id="r-maps", tool="AskUserQuestion",
+                input={"questions": [{"question": "Which half of the south first?", "header": "Card", "options": [{"label": "East", "description": ""}, {"label": "West", "description": ""}]}]})
+        self.then(self.plate("maps asks"))
+        self.ev("permission.answered", "maps", request_id="r-maps", answers={"Which half of the south first?": "East"}, channel="web", owner=True)
+        self.assertEqual(self.then({"until": f"!{D.NOTE}.includes('asks')", "ms": 5000}, {"eval": f"[{D.NOTE}]"}), [[""]])
 
     def test_while_remarks_about_the_screen_are_being_said_an_answer_does_not_take_the_screen_away(self):
         self.core(C.NOW)
