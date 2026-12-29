@@ -3,7 +3,7 @@
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { createHold, waiting } from "../../modules/web/bundled/dive/hold.js";
-import { covers } from "../../modules/web/bundled/dive/phrases.js";
+import { again, holds } from "../../modules/web/bundled/dive/phrases.js";
 
 function bench(t, over = {}) {
   mock.timers.enable({ apis: ["setInterval"] });
@@ -82,25 +82,30 @@ test("another answer to the same card takes the place of the one that waits", as
   await pass(4000); assert.deepEqual(w.sent, []);
   await pass(1500); assert.deepEqual(w.sent, ["b"]);
 });
-test("whoever waits for all of it to leave goes on when it has, or when the person speaks", async (t) => {
-  const { hold, pass } = bench(t);
-  let on = 0;
-  await hold.empty();
-  hold.add({ name: "a" }); hold.empty().then(() => { on += 1; });
-  await pass(4000); assert.equal(on, 0);
-  await pass(2000); assert.equal(on, 1);
-  hold.add({ name: "b" }); hold.empty().then(() => { on += 1; }); hold.words(); await pass(50); assert.equal(on, 2);
+test("words put to it after a sound that was not made out wait for a press too", async (t) => {
+  const { w, hold, pass } = bench(t), a = { name: "a" };
+  hold.add(a); hold.grown(a, true); await pass(20_000); assert.deepEqual(w.sent, []);
+  hold.grown(a); await pass(5400); assert.deepEqual(w.sent, ["a"]);
 });
 test("the model is told what waits, that it has not been sent, and what its lines do to it", () => {
   const [pass, answer, field] = waiting([{ kind: "pass", to: "maps", text: "count the north" }, { kind: "answer", card: "q7", name: "billing", text: "Site", asks: true }, { kind: "send", name: "design", text: "wait" }]);
-  assert.match(pass, /^NOT SENT YET.*for maps: "count the north".*"undo" keeps it back.*"pass maps" puts more words to their end/);
-  assert.match(answer, /q7 of billing: "Site".*waits for their word: "send" lets it go.*"answer q7" again takes its place/);
-  assert.match(field, /the field of design: "wait"/);
+  assert.match(pass, /^NOT SENT YET, the words for maps.*"undo" keeps it back; "pass maps" adds to its end.*"count the north"$/);
+  assert.match(answer, /q7 of billing: it waits for their word, "send" lets it go.*"answer q7" takes its place.*"Site"$/);
+  assert.match(field, /the field of design.*"wait"$/);
+  // the server keeps 300 characters of a line: what to do is told whole, of the words their beginning
+  const [long] = waiting([{ kind: "pass", to: "the-session-of-the-northern-maps", errand: "e1234", text: "count the stations ".repeat(90) }]);
+  assert.ok(long.length <= 300 && long.includes("then the whole anew") && long.endsWith("\u2026\""), long);
 });
 test("the same thing said again in other words is told from another one", () => {
   const first = "Let the northern stations be counted by default for the map";
-  assert.ok(covers("Count the northern stations for the map by default", first) >= 0.6);
-  assert.ok(covers("Send the letter about the northern refunds to the bank", first) < 0.6);
-  assert.equal(covers("yes, build it now", "Build it"), 1);   // of a few words the very words
-  assert.equal(covers("build the south", "Build it"), 0);
+  assert.equal(again("Count the northern stations for the map as a rule", first), true);
+  assert.equal(again("Send the letter about the northern refunds to the bank", first), false);
+  assert.equal(again("yes, build it now", "Build it"), true);   // of a few words the very words
+  assert.equal(again("build the south", "Build it"), false);
+  // alike but for a name or a number: two requests
+  assert.equal(again("and send the letter about the refunds to Peter", "Send the letter about the refunds to Anna"), false);
+  assert.equal(again("rebuild the southern tiles of table 2", "rebuild the southern tiles of table 1"), false);
+  // nothing of the one before is lost when this one takes its place
+  assert.equal(holds("Listen, count all the stations of the north", "count the stations of the north"), true);
+  for (const other of ["count the stations of the south", "count the stations of the north 2"]) assert.equal(holds("Listen, count all the stations of the north", other), false);
 });

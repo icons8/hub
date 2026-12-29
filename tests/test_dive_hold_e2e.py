@@ -75,7 +75,7 @@ class Hold(R.Reply):
 
     def test_words_put_to_it_go_in_the_same_message_and_the_time_begins_anew(self):
         node = "(window.was = document.querySelector('.dive-go'), document.querySelector('.dive-line').getAnimations().forEach((x) => x.finish()))"
-        got = self.evals(*self.ASKS, ON, {"sleep": 3500}, js(node), js("phrase('and of the south')"), {"sleep": 2500}, {"eval": f"[sent.length, {NOTE}, {SIGN}, sees.did.at(-1).startsWith('NOT SENT YET')]"},
+        got = self.evals(*self.ASKS, ON, {"sleep": 3500}, js(node), js("phrase('and of the south')"), {"sleep": 2500}, {"eval": f"[sent.length, {NOTE}, {SIGN}, sees.did[0].startsWith('NOT SENT YET')]"},
                          js("line('pass maps')"), {"sleep": 3000}, {"eval": f"[sent.length, {NOTE}, was.isConnected, document.querySelector('.dive-line').getAnimations().length]"},
                          {"until": "sent.length", "ms": 3500}, {"sleep": 500}, {"eval": "[sent]"})
         both = "count the stations of the north and of the south"
@@ -87,7 +87,7 @@ class Hold(R.Reply):
         again = "Listen, count all of the stations of the north for me"
         got = self.evals(js("phrase('maps, count the stations of the north')"), js("D.hear.speech(true)"), js("line('pass maps | count the stations of the north', '', 1)"), {"sleep": 500}, {"eval": f"[{NOTE}]"},
                          js("(D.hear.speech(false), D.hear.final('why did you not pass it?'))"), {"eval": "[sees.did.length, sees.did[0].includes('count the stations of the north')]"},
-                         js(f"line('say It waits.\\npass maps | {again}')"), {"sleep": 300}, {"eval": f"[{NOTE}, document.querySelector('.dive-told')?.textContent]"}, {"key": "Tab"}, {"until": "sent.length", "ms": 2000}, {"eval": "[sent]"})
+                         js(f"line('say It waits.\\npass maps | {again}')"), {"sleep": 400}, {"eval": f"[{NOTE}, document.querySelector('.dive-told')?.textContent]"}, {"key": "Tab"}, {"until": "sent.length", "ms": 2000}, {"eval": "[sent]"})
         self.assertEqual(got, [[MAPS], [1, True], [f"maps: {again}|", "It waits."], [[["maps", again, "sent"]]]])
 
     def test_words_that_did_not_go_and_were_said_again_do_not_come_up_after_they_went(self):
@@ -100,6 +100,26 @@ class Hold(R.Reply):
                          {"until": "sent.length", "ms": 2000}, {"sleep": 500}, {"key": "Escape"}, {"sleep": 400}, {"eval": f"[{NOTE}.startsWith('Not sent')]"}, name="maps")
         self.assertEqual(got, [[True]])
 
+    def test_a_request_alike_but_for_a_name_is_another_one_and_nothing_of_the_first_is_lost(self):
+        anna, peter = "send the letter about the refunds to Anna", "send the letter about the refunds to Peter"
+        got = self.evals(*said(f"maps, {anna}", f"pass maps | {anna}"), ON, *said(f"and {peter}", f"pass maps | {peter}"), {"sleep": 400}, {"eval": f"[{NOTE}]"})
+        self.assertEqual(got, [[f"maps: {anna} {peter}|"]])
+        # ... nor does one that went to another session take away what did not reach the first
+        got = self.evals(js("window.answers = (b) => (b.session === 'maps' ? { ok: false, error: 'maps is busy' } : null)"), *said("maps, restart the server and check the logs", "pass maps | restart the server and check the logs"),
+                         ON, {"sleep": 400}, {"key": "Tab"}, {"until": f"{NOTE}.includes('Not sent')", "ms": 3000}, *said("billing, restart the server and check the logs", "pass billing | restart the server and check the logs"),
+                         ON, {"sleep": 400}, {"key": "Tab"}, {"until": "sent.length === 2", "ms": 3000}, {"sleep": 400}, {"key": "Escape"}, {"sleep": 400}, {"eval": f"[{NOTE}]"}, name="billing")
+        self.assertEqual(got, [["maps is busy. Not sent: \u201crestart the server and check the logs\u201d|Send to maps"]])
+
+    def test_words_put_to_it_and_then_a_sound_that_was_not_made_out_wait_for_a_press(self):
+        # "and the south" - and a "no, don't" that nobody made out before the model has answered: it went by itself
+        got = self.evals(*self.ASKS, ON, js("phrase('and of the south')"), js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), js("line('pass maps')"), {"sleep": 6500}, {"eval": f"[sent.length, {WAIT}.hasAttribute('data-asks')]"})
+        self.assertEqual(got, [[0, True]])
+
+    def test_no_said_of_two_that_wait_keeps_both(self):
+        got = self.evals(*said("maps count the north, billing the south", "pass maps | count the north", "pass billing | count the south"), ON, *said("no, neither of them yet", "undo"), {"sleep": 400}, {"eval": f"[{NOTE}]"},
+                         {"key": "Escape"}, {"sleep": 300}, {"eval": f"[{NOTE}, sent.length]"})
+        self.assertEqual(got, [["Not sent: \u201ccount the north\u201d|Send to maps"], ["Not sent: \u201ccount the south\u201d|Send to billing", 0]])
+
     def test_a_sound_that_was_not_made_out_leaves_it_to_a_press(self):
         got = self.evals(*self.ASKS, ON, {"sleep": 400}, js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), {"sleep": 6000}, {"eval": f"[sent.length, {NOTE}, {SIGN}, {WAIT}.hasAttribute('data-asks')]"},
                          {"mclick": ".dive-go"}, {"until": "sent.length", "ms": 2000}, {"eval": "[sent.length]"})
@@ -110,10 +130,10 @@ class Hold(R.Reply):
         long = " ".join(f"count the stations of line {i} and write which of them are not on the map yet." for i in range(40))
         touch = "document.querySelector('.dive-goes').dispatchEvent(new TouchEvent('%s', { bubbles: true }))"
         got = self.evals(*said("maps, all of it", f"pass maps | {long}"), ON, {"sleep": 3000}, js("document.querySelector('.dive-goes').scrollTop = 60"), {"sleep": 300},
-                         {"eval": f"[{WAIT}.hasAttribute('data-paused'), {SIGN}, {LEFT}]"}, {"sleep": 3500}, {"eval": f"[sent.length, {WAIT}.hasAttribute('data-paused')]"},
+                         {"eval": f"[{WAIT}.hasAttribute('data-paused'), {SIGN}, {LEFT}, document.querySelector('.dive-goes').scrollTop]"}, {"sleep": 3500}, {"eval": f"[sent.length, {WAIT}.hasAttribute('data-paused')]"},
                          js(touch % "touchstart"), {"sleep": 6000}, {"eval": f"[sent.length, {WAIT}.hasAttribute('data-paused')]"}, js(touch % "touchend"), {"sleep": 3500}, {"eval": "[sent.length]"},
                          {"until": "sent.length", "ms": 3500}, {"eval": "[sent.length, sent[0][1].length]"})
-        self.assertEqual(got, [[True, "wave", 1], [0, False], [0, True], [0], [1, len(long)]])
+        self.assertEqual(got, [[True, "wave", 1, 60], [0, False], [0, True], [0], [1, len(long)]])
         # the text scrolls, the two presses do not
         got = self.evals(*said("maps, all of it", f"pass maps | {long}"), ON, {"sleep": 400}, {"eval": "[document.querySelector('.dive-goes').scrollHeight > document.querySelector('.dive-goes').clientHeight, document.querySelector('.dive-go').getBoundingClientRect().bottom < document.querySelector('.dive-note').getBoundingClientRect().bottom, document.querySelector('.dive-note').offsetHeight <= innerHeight * 0.6 + 1]"})
         self.assertEqual(got, [[True, True, True]])
@@ -137,6 +157,12 @@ class Hold(R.Reply):
         self.assertEqual(got, [[True, 0], [1]])
         got = self.evals(*said("design, count the north", "pass design | count the north"), ON, {"mclick": ".dive-off"}, {"sleep": 5600}, {"eval": "[sent.length, document.getElementById('msg').value]"})
         self.assertEqual(got, [[0, "count the north"]])
+        # what will not go without a press does not keep the microphone on, and what was kept back is not lost: both lie in the field
+        for how, act in (("not made out", js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())")), ("Cancel", {"mclick": ".dive-cancel"})):
+            with self.subTest(how):
+                got = self.evals(js("document.getElementById('msg').value = ''"), *said("design, count the north, and turn off", "pass design | count the north", "off"), ON, {"sleep": 400}, act, {"until": "!D.on", "ms": 2000},
+                                 {"sleep": 200}, {"eval": "[D.on, sent.length, document.getElementById('msg').value]"}, js("(document.getElementById('msg').value = '', document.getElementById('msg').dispatchEvent(new Event('input', { bubbles: true })))"))
+                self.assertEqual(got, [[False, 0, "count the north"]])
 
     # --- an answer to a card, and the field
     def test_an_answer_to_a_card_waits_the_same_and_takes_the_same_keys(self):

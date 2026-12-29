@@ -96,7 +96,10 @@ export function createWait({ el, t, doc = document, onRead = () => {} }) {
       if (w.id !== id) let_go();
       write(w);
       if (told.textContent !== w.told) told.textContent = w.told;
-      root.replaceChildren(...(w.told ? [told] : []), goes, ...(w.asks ? [lost] : []), acts);
+      // (a node put in its place anew loses the focus and where its text was scrolled to)
+      const all = [...(w.told ? [told] : []), goes, ...(w.asks ? [lost] : []), acts];
+      for (const n of [told, lost]) if (!all.includes(n)) n.remove();
+      all.forEach((n, i) => { if (root.children[i] !== n) root.insertBefore(n, root.children[i] || null); });
       words = w.text; id = w.id;
       acts.inert = !!w.gone;
       time(w); tab();

@@ -19,7 +19,7 @@ export function attachSend(dive) {
   const again = (d) => sent?.name === d.name && sent.text === d.text && same(sent.files, d.files);
   // the field is as it was when they said "send" (the plate says whose it is: the session need not be on the screen any more)
   const mine = (d) => S.drafts[d.name] === d.text && same(S.pending[d.name], d.files) && (d.files || []).every((f) => f.meta)
-    && S.replyTarget?.view !== d.name && S.cardAim?.view !== d.name;
+    && S.replyTarget?.view !== d.name && S.cardAim?.view !== d.name && !mention.list(d.name).length;   // cards picked on the board go with the button's message
   function emptied(d) {
     if (S.drafts[d.name] !== d.text) return;
     delete S.dictated[d.name];
@@ -65,8 +65,8 @@ export function attachSend(dive) {
     // why what stands in the field cannot be sent by voice: a word of the plate's, "" - it can
     bar(d) {
       if (!(S.snap?.features || []).includes("message.spoken")) return "send_press";
-      if (!mine(d)) return "nothing_to_send";
-      return mention.list(d.name).length ? "send_press" : "";   // cards picked on the board go with the button's message
+      if (mention.list(d.name).length) return "send_press";
+      return mine(d) ? "" : "nothing_to_send";
     },
     mine,
     async send(d) {

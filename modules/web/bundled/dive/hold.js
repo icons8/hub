@@ -17,14 +17,13 @@ const EVERY = 50;
 // has been looked through; over(item) - it has nowhere to go any more (the card is closed): it is dropped, dropped(item) told
 // grace - ms a press does nothing after a new item has come up: it was meant for the one before it
 export function createHold({ go, ready, heard, changed, over = () => false, dropped = () => {}, wait = WAIT, grace = 300, now = () => performance.now() }) {
-  let items = [], leaving = null, timer = 0, at = 0, last = 0, free = [], reads = false;
+  let items = [], leaving = null, timer = 0, at = 0, last = 0, reads = false;
   const head = () => (leaving ? null : items[0] || null);
 
   function start() { last = now(); timer ||= setInterval(look, EVERY); }
   function rest() {
     if (items.length || leaving) return;
     clearInterval(timer); timer = 0;
-    for (const ok of free.splice(0)) ok();
   }
   // mark: a new number each time the time stops, goes on or begins anew - the plate draws the rest of it by that
   function set(it, runs) {
@@ -69,11 +68,11 @@ export function createHold({ go, ready, heard, changed, over = () => false, drop
       if (i < 0) items.push(it); else items[i] = it;
       start(); look(); changed();
     },
-    // more words were put to it: another text, its time anew
-    grown(it) { it.asks = false; anew(it); it.since = null; look(); changed(); },
+    // more words were put to it: another text, its time anew. asks - what they said after them was not made out
+    grown(it, asks = false) { it.asks = asks; anew(it); it.since = null; look(); changed(); },
     look,   // now, not at the next look: a sound has begun
     // the person has said words: whatever is to come of them, the time begins anew after that
-    words() { for (const it of items) still(it); for (const ok of free.splice(0)) ok(); },
+    words() { for (const it of items) still(it); },
     // a sound was not made out: each waits for their word or press
     ask() { for (const it of items) { it.asks = true; still(it); } changed(); },
     // the person scrolls its text or holds it under a finger: the time stands, and begins anew once they let go
@@ -94,17 +93,19 @@ export function createHold({ go, ready, heard, changed, over = () => false, drop
     // kept back: the one on the plate. → it
     take() { const it = head(); if (it) { drop(it); look(); } return it; },
     clear() { const all = items; items = []; rest(); return all; },
-    // resolves when all has left, or the person speaks
-    empty: () => (items.length || leaving ? new Promise((ok) => free.push(ok)) : Promise.resolve()),
     all: wait,
   };
 }
 
-// the same for the model: what stands on the plate when a phrase is said, and what its lines do to it
+// the same for the model: what stands on the plate when a phrase is said, and what its lines do to it. The server keeps 300
+// characters of a line (modules/voice/decide.py did): what to do comes first, of the words their beginning
+const LINE = 300;
 export function waiting(items) {
   return items.map((it) => {
-    const what = it.kind === "pass" ? `${it.errand ? `the words about the errand ${it.errand}` : "the words"} for ${it.to}` : it.kind === "answer" ? `the answer to the card ${it.card} of ${it.name}` : `what stands in the field of ${it.name}`;
-    const more = it.kind === "pass" ? ` ${it.errand ? `"add ${it.errand}"` : `"pass ${it.to}"`} puts more words to their end (to say it otherwise: "undo", then the whole of it).` : it.kind === "answer" ? ` "answer ${it.card}" again takes its place.` : "";
-    return `NOT SENT YET, the person sees it and may still change it: ${what}: "${it.text}". ${it.asks ? "It waits for their word: \"send\" lets it go" : "It leaves by itself after this phrase, \"send\" lets it go at once"}; "undo" keeps it back.${more}`;
+    const what = it.kind === "pass" ? `${it.errand ? `the words about ${it.errand}` : "the words"} for ${it.to}` : it.kind === "answer" ? `the answer to ${it.card} of ${it.name}` : `the text in the field of ${it.name}`;
+    const more = it.kind === "pass" ? `; "${it.errand ? `add ${it.errand}` : `pass ${it.to}`}" adds to its end - to change it, "undo" and then the whole anew` : it.kind === "answer" ? `; "answer ${it.card}" takes its place` : "";
+    const head = `NOT SENT YET, ${what}: ${it.asks ? 'it waits for their word, "send" lets it go' : 'it leaves by itself after this phrase, "send" lets it go now'}, "undo" keeps it back${more}. It says: `;
+    const room = Math.max(20, LINE - head.length - 4), text = it.text.replace(/\s+/g, " ");
+    return `${head}"${text.length > room ? `${text.slice(0, room)}\u2026` : text}"`;
   });
 }

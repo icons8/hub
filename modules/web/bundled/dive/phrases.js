@@ -44,12 +44,19 @@ export function madeOf(message, phrases, asked) {
   return got;
 }
 
-// how much of `part` is said in `whole`, 0...1: the same thing said again comes in other words and in another order. Of a few
-// words only the very words count
-export function covers(whole, part) {
+// the same thing said again: other words, another order, and yet most of `part` is in `whole`. What tells one request from
+// another like it - a number, a name (a capital inside a sentence) - must be there, and of a few words the very words
+const LIKE = 0.6;
+export function again(whole, part) {
   const want = [...new Set(wordsOf(part))], have = wordsOf(whole);
-  if (want.length < 3) return plain(part) && ` ${plain(whole)} `.includes(` ${plain(part)} `) ? 1 : 0;
-  return want.filter((w) => have.some((m) => alike(w, m))).length / want.length;
+  if (want.length < 3) return !!plain(part) && ` ${plain(whole)} `.includes(` ${plain(part)} `);
+  const names = [...part.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].filter((m) => /\p{N}/u.test(m[0]) || (/^\p{Lu}/u.test(m[0]) && !/(^|[.!?\u2026:])\W*$/u.test(part.slice(0, m.index)))).map((m) => m[0]).join(" ");
+  return holds(whole, names) && want.filter((w) => have.some((m) => alike(w, m))).length / want.length >= LIKE;
+}
+// every word of `part` is in `whole`, the short ones and the numbers too: nothing of it is lost when `whole` takes its place
+export function holds(whole, part) {
+  const have = plain(whole).split(" ");
+  return plain(part).split(" ").filter(Boolean).every((w) => have.some((m) => m === w || (w.length >= 4 && m.length >= 4 && alike(w, m))));
 }
 
 // the person's own words from where the model says they begin: found once, else null. The model may have read the live words, and
