@@ -50,6 +50,8 @@ def _off(web, keep):
         install.mark_stop(state)
         install.mark_off(state, keep=True)
         web.setup().cancel("voice")
+        if not install.kept_off(state):   # a step that was ending whole at that very moment took the mark with it
+            install.mark_off(state, keep=True)
         return
     running = (web.setup().job("voice") or {}).get("state") == "running"
     install.mark_off(state)   # also a step spawned a moment ago that has not written its file yet

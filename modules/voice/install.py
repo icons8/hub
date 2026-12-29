@@ -161,6 +161,11 @@ def cloud_on(state):
     return chatgpt.chosen(state)
 
 
+def in_use(state):
+    """The voice hears with something now: a model installed, or the cloud row chosen with no model on disk."""
+    return local.installed(state) is not None or cloud_on(state)
+
+
 def cloud_answered(state):
     """The cloud row has recognized a recording, or passed its check: its last refusal is history - the row of Settings
     says a refusal only while it is the latest outcome."""
@@ -555,8 +560,17 @@ def mark_off(state, keep=False):
     everything (remove_asked). keep - the switch of the row: off for all that ask (transcribe.enabled), and what was
     downloaded stays; no step removes anything by it, and it holds through the download of another model - that one
     turns the voice on only when it has come whole (settle)."""
-    os.makedirs(os.path.dirname(_off_mark(state)), exist_ok=True)
-    with open(_off_mark(state), "w", encoding="utf-8") as f:
+    path = _off_mark(state)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if keep:
+        # in one move: a step that reads the mark while it is written must not see a plain one and remove everything
+        try:
+            with open(path + ".new", "w", encoding="utf-8") as f:
+                f.write("keep")
+            return os.replace(path + ".new", path)
+        except OSError:   # Windows, the mark open in a step at this moment: written in place
+            pass
+    with open(path, "w", encoding="utf-8") as f:
         f.write("keep" if keep else "")
 
 

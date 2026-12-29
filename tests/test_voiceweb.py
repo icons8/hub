@@ -144,6 +144,17 @@ class Row(unittest.TestCase):
                               self.web.steps.cancelled), (True, False, True, ["voice"]), jobs)
             self.assertEqual((voice.enabled({}, self.state), local.installed(self.state)["model"]), (False, "parakeet-ultra"))
 
+    def test_a_step_ending_whole_at_the_moment_of_the_press_does_not_take_the_off_with_it(self):
+        # the critic: the step had read "not stopped" a moment before the press and cleared the marks a moment after
+        tvl.lay_out(self.state)
+
+        def cancel(step):   # the step's end lands between the press's mark and its answer
+            install.settle(self.state, True)
+            return 200, {"ok": True}
+        self.web.steps.cancel = cancel
+        off = self.ask(on=False, keep=True)
+        self.assertEqual((off["on"], off["off"], voice.enabled({}, self.state)), (False, True, False))
+
     def test_the_cloud_row_turns_a_voice_that_was_off_on_only_when_its_check_passed(self):
         # review: the row chosen before was read as "this step turned the voice on", also when its check had failed
         from modules.setup import job

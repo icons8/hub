@@ -455,11 +455,11 @@ def step_voice(job, run=subprocess.run):
     one; of a first turn-on — removes what came. The row's switch (an off that keeps the files) stops it as «Cancel»
     does, and a voice that was off so is on again only when the step came whole (install.settle)."""
     from core import fetch
-    from modules.voice import install, local
+    from modules.voice import install
     if job.arg == install.CLOUD:
         done = step_voice_cloud(job) is True
         return install.settle(job.state, done and not install.stop_marked(job.state))
-    had = local.installed(job.state) is not None
+    had = install.in_use(job.state)   # what the voice hears with now: a cancelled switch keeps it
     if job.arg:
         job.set(model=job.arg)
 
