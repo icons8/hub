@@ -51,9 +51,9 @@ class Ears(D.Dive):
         # the hearing before sent a phrase when the loudness said it had ended: alone, a short one came back in another language
         got = self.hears({"sleep": 1200}, {"eval": "[started[0], pieces.length > 2, pieces.every((p) => p[2] === false && p[3] === 0)]"},   # silence is sent too
                          D.js("beep(500)"), {"until": "told.includes('off')", "ms": 6000}, {"sleep": 600},
-                         {"eval": "[pieces.map((p) => p[0]).every((n, i) => n === i), pieces.every((p) => p[1] > 6000 && p[1] < 12000), pieces.some((p) => p[2] && p[3] === 1), "
+                         {"eval": "[pieces.map((p) => p[0]).every((n, i) => n === i), pieces.every((p) => p[1] === 3200), pieces.some((p) => p[2] && p[3] === 1), "
                                   "pieces.at(-1)[2], pieces.at(-1)[3], told.filter((x) => x === 'on' || x === 'off')]"})
-        # numbered in order, a quarter of a second each (16 kHz, 16 bits); the voice is a mark on the pieces, the first sound of the page
+        # numbered in order, a tenth of a second each (16 kHz, 16 bits); the voice is a mark on the pieces, the first sound of the page
         self.assertEqual(got, [["", True, True], [True, True, True, False, 1, ["on", "off"]]])
 
     def test_a_busy_page_loses_no_sound_and_tells_the_voice_by_the_sounds_own_clock(self):
@@ -61,12 +61,12 @@ class Ears(D.Dive):
         # sessions the speech came to the hub torn, and its beginning and end were marked where the timer happened to run
         busy = D.js("setInterval(() => { const t = performance.now(); while (performance.now() - t < 300); }, 400)")
         got = self.hears(busy, {"sleep": 1000}, D.js("beep(500)"), {"until": "told.includes('off')", "ms": 15000}, {"sleep": 1200},
-                         {"eval": "[pieces.every((p) => p[1] === 8000), pieces.every((p, i) => !i || p[4] === pieces[i - 1][4] + 4000), "
+                         {"eval": "[pieces.every((p) => p[1] === 3200), pieces.every((p, i) => !i || p[4] === pieces[i - 1][4] + 1600), "
                                   "pieces.filter((p) => p[2]).length, Math.max(...pieces.filter((p) => p[2]).map((p) => p[5])), told.filter((x) => x === 'on' || x === 'off')]"})
         whole, in_a_row, voiced, still, told = got[0]
-        self.assertEqual((whole, in_a_row, told), (True, True, ["on", "off"]))   # every quarter of a second whole, each where the one before ended
+        self.assertEqual((whole, in_a_row, told), (True, True, ["on", "off"]))   # every piece whole, each where the one before ended
         # half a second of voice and the 700 ms the gate waits after it: the pieces marked as voice are those, by the sound itself
-        self.assertTrue(3 <= voiced <= 7 and still <= 800, (voiced, still))
+        self.assertTrue(8 <= voiced <= 16 and still <= 800, (voiced, still))
 
     def test_what_was_said_comes_from_the_hub_as_it_grows_and_every_sound_ends_in_its_text_or_is_missed(self):
         got = self.hears(D.js("beep(400)"), {"until": "told.includes('on')", "ms": 4000}, D.js("tell({ k: 'words', text: 'open' })"), D.js("tell({ k: 'said', text: 'open maps' })"),
@@ -101,7 +101,7 @@ class Ears(D.Dive):
     def test_where_the_owner_keeps_the_talks_the_microphone_goes_along_with_nothing_done_to_it(self):
         # the hub heard something else than was said, and nothing told whether the microphone or the browser's doing (the echo
         # and the noise taken out, the loudness set) had made it so. With the trace on, the same moments go along untouched
-        got = self.hears({"sleep": 1500}, {"eval": "[pieces.slice(2).every((p) => p[6] === 8000), told.filter((x) => x[0] === 'over')]"},
+        got = self.hears({"sleep": 1500}, {"eval": "[pieces.slice(4).every((p) => p[6] === 3200), told.filter((x) => x[0] === 'over')]"},
                          begun="{ status: 200, body: { run: 'r1', v: 5, wait: 1, trace: true } }")
         self.assertEqual(got, [[True, []]])
         got = self.hears({"sleep": 1200}, {"eval": "[pieces.length > 2, pieces.some((p) => p[6])]"})   # by default nothing of it leaves the page

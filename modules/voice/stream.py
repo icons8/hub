@@ -25,7 +25,7 @@ import time
 RATE = 16000       # samples a second: PCM, 16 bits, one channel
 BEFORE = 0.7       # s of sound before the voice was noticed: its first syllable is quieter than the gate
 AFTER = 0.4        # s after its last sound
-EARLY = 0.25       # s of silence: what was said is made out to its end at once, not when the request before it comes back
+EARLY = 0.15       # s of silence: what was said is made out to its end at once, not when the request before it comes back
 CONTEXT = 6.0      # s of earlier speech heard again with the new; a thought longer than that is not heard again at all: a "stop" after a long dictation is not made out together with it
 LONGEST = 45.0     # s of a thought made out as one: a longer one is made out in parts
 SEAM = 10.0        # s before that in which the part ends: at the quietest moment of them, not in the middle of a word
