@@ -24,7 +24,7 @@ const PATHS = {
   "/api/tools/suggest": (b) => (b.action === "dismiss" ? "" : "right"), "/api/modules/model": any("right"),
   "/api/spec": (b) => (b.action === "peek" ? "" : "right"), "/api/away": (b) => (b.deputies ? "right" : ""),
   "/api/bus/act": (b) => (["people", "view", "preview", "history", "rename", "name"].includes(b.op) ? "" : "right"), "/api/bus/start": any("right"),
-  "/api/push/register": any("right"), "/api/page-key": any("secret"), "/api/instances": any("right"),
+  "/api/push/register": any("right"), "/api/resume": any("right"), "/api/page-key": any("secret"), "/api/instances": any("right"),
   // code comes in, or another version of it
   "/api/plugins/install": (b) => (b.preview === true ? "" : "install"), "/api/plugins/update": any("install"), "/api/plugins/fix": any("install"),
   "/api/plugins/review": any("install"), "/api/modules/enable": (b) => (b.enabled === false ? "" : "install"),   // a module from outside runs once it is on

@@ -20,7 +20,7 @@ REFUSED = {
     "ask": "interrupt session/close session/compact queue/cancel question/dismiss",
     "stop": "session/stop session/reload",
     "restart": "restart accounts/use",
-    "right": "session/role tools tools/grant tools/revoke tools/suggest permission modules/model spec bus/act bus/start push/register instances connect connect/direct connect/install connect/off connect/pair "
+    "right": "resume session/role tools tools/grant tools/revoke tools/suggest permission modules/model spec bus/act bus/start push/register instances connect connect/direct connect/install connect/off connect/pair "
              "connect/revoke connect/switch connect/use settings/set modules/toggle",
     "install": "tools/add plugins/install plugins/update plugins/fix plugins/review modules/enable setup/run setup/host voice/local dive/model update/install update/rollback update/fix update/local-edits app/restore app/undo",
     "secret": "secrets secrets/fill setup/input page-key",
