@@ -54,7 +54,7 @@ final class InLineTests: XCTestCase {
         let t0 = Date()
         line.hold(3, before: 1, moment: 5)   // it came already
         line.hold(0, before: 0, moment: 5)   // a page of before names none
-        line.stands(4)   // (one the outbox did not take stands in no line)
+        line.after(nil, place: 4, number: 4, late: {}) {}   // (one that belongs to no line)
         line.hold(5, before: 4, moment: 5)
         XCTAssertLessThan(Date().timeIntervalSince(t0), 1)
         line.hold(7, before: 6, moment: 0.05)   // it never comes: a moment, and the next goes

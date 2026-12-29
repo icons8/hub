@@ -611,10 +611,23 @@ final class LoopbackProxy {
         let files = port == filesPort
         // the owner's words with their client_id in the header (spec d3626933 §2.4): on the disk before they go
         let number = AppRoutes.order(req.header(AppRoutes.orderHeader)), before = AppRoutes.order(req.header(AppRoutes.afterHeader))
-        guard let entry = files ? nil : outbox?.admit(method: req.method, target: req.target,
-                                                      headers: req.headers.map { ($0.name, $0.value) }, body: req.body) else {
-            inLine.hold(number, before: before)
-            inLine.stands(number)
+        let entry = files ? nil : outbox?.admit(method: req.method, target: req.target,
+                                                headers: req.headers.map { ($0.name, $0.value) }, body: req.body)
+        lock.lock()
+        let began = suspends
+        lock.unlock()
+        // those written before them may still be on their way here
+        inLine.hold(number, before: before)
+        guard let entry else {
+            if number > 0 {   // words the disk did not take keep their place as well; their turn does not come - they go all the same
+                let line = req.body.flatMap { Outbox.line(req.target, $0) }
+                let sent: Bool? = try inLine.after(line, place: number, number: number, late: { nil }) {
+                    if gone(since: began) { return false }   // the app left meanwhile: a request of now would be cut half way
+                    return try toHub(req, port: port, kept: kept, whole: whole, stream: stream, lang: lang, to: s, up: &up, entry: nil)
+                }
+                if let sent { return sent }
+                if gone(since: began) { return false }
+            }
             var begun: HubClient.Begun?
             if !files, ProxyAnswer.hasCopy(method: req.method, target: req.target, tag: req.header("If-None-Match")) {
                 begun = soon(req)
@@ -622,11 +635,6 @@ final class LoopbackProxy {
             }
             return try toHub(req, port: port, kept: kept, whole: whole, stream: stream, lang: lang, to: s, up: &up, entry: nil, begun: begun)
         }
-        lock.lock()
-        let began = suspends
-        lock.unlock()
-        // those written before them may still be on their way here
-        inLine.hold(number, before: before)
         outbox!.joins(entry.id)
         // the one before it had no answer: both go again, in their order
         let behind = { [self] () throws -> Bool in

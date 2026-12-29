@@ -32,7 +32,7 @@ class InLine(private val most: Long = MOST) {
     }
 
     /** The message `number` is waited for no longer: it stands in its line, or it stands in none. */
-    fun stands(number: Long) = lock.withLock { note(number, true) }
+    private fun stands(number: Long) = lock.withLock { note(number, true) }
 
     private fun note(number: Long, stands: Boolean) {
         if (number <= 0) return
@@ -45,7 +45,10 @@ class InLine(private val most: Long = MOST) {
      *  that wait the lowest goes first (Outbox.Entry.place), of equal ones the one that came first. Interrupted while it waits (the
      *  window closed) it throws. */
     fun <T> after(line: String?, place: Long, number: Long, late: () -> T, work: () -> T): T {
-        if (line == null) return work()
+        if (line == null) {
+            stands(number)
+            return work()
+        }
         val me = Spot(place)
         lock.withLock {
             val spots = lines.getOrPut(line) { ArrayList() }

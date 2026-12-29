@@ -32,7 +32,7 @@ public final class InLine {
     }
 
     /// The message `number` is waited for no longer: it stands in its line, or it stands in none.
-    public func stands(_ number: Int64) {
+    private func stands(_ number: Int64) {
         lock.lock()
         note(number, stands: true)
         lock.unlock()
@@ -49,7 +49,10 @@ public final class InLine {
     /// `work` in its turn, or `late` when its turn did not come in time; nil — in no line, at once. `place` — of those that
     /// wait the lowest goes first (Outbox.Entry.place), of equal ones the one that came first.
     public func after<T>(_ line: String?, place: Int64, number: Int64 = 0, late: () throws -> T, _ work: () throws -> T) rethrows -> T {
-        guard let line else { return try work() }
+        guard let line else {
+            stands(number)
+            return try work()
+        }
         let me = UUID()
         lock.lock()
         var spots = lines[line] ?? [], i = spots.count

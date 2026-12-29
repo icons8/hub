@@ -293,8 +293,9 @@ class LoopbackProxy(
         // those written before them may still be on their way here
         try { inLine.hold(number, AppRoutes.order(req.header(AppRoutes.AFTER))) } finally { kept?.let { outbox!!.joins(it.id) } }
         if (kept == null) {
-            inLine.stands(number)
-            return toHub(to, req, port, dest, lang, out, null)
+            val go = { toHub(to, req, port, dest, lang, out, null) }
+            // words the disk did not take keep their place as well; their turn does not come - they go all the same
+            return if (number > 0) inLine.after(req.body?.let { Outbox.line(req.target, it) }, number, number, go, go) else go()
         }
         // the one before it had no answer: both go again, in their order
         val behind = { resend?.joined(); writeApp(AppRoutes.kept(kept), req, out) }

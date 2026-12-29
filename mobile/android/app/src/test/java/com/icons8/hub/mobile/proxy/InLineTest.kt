@@ -53,7 +53,7 @@ class InLineTest {
         val t0 = System.nanoTime()
         line.hold(3, 1, 5000)   // it came already
         line.hold(0, 0, 5000)   // a page of before names none
-        line.stands(4)          // (one the outbox did not take stands in no line)
+        line.after(null, 4, 4, {}) {}   // (one that belongs to no line)
         line.hold(5, 4, 5000)
         assertTrue(System.nanoTime() - t0 < 1_000_000_000)
         line.hold(7, 6, 50)     // it never comes: a moment, and the next goes
