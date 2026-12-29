@@ -6276,6 +6276,7 @@
  "web.dive.key": "Controle por voz",
  "web.dive.manifest_description": "Um recurso experimental, desativado por padrão enquanto está sendo aprimorado. Comande o hub inteiro por voz, sem usar as mãos: pergunte o que está acontecendo, quem está esperando por você ou por que algo está parado e leia a resposta, diga o que abrir, encontrar ou clicar, ou fale com qualquer sessão, e suas palavras vão para ela como mensagem. Uma pequena placa sobre a página mostra que ele está ouvindo; “pare” ou um clique devolve a página, e o X dela desliga o microfone. O áudio de cada frase vai para onde o ditado do seu hub o envia (Configurações → Módulos → Voz), só enquanto o microfone estiver ligado. Enquanto ele estiver ligado, o modelo que responde a você, Claude ou ChatGPT, aquele em que seu hub roda, recebe as mensagens recentes das suas sessões e, a cada frase, o texto da tela. A seção Secrets e as chaves que o hub reconhece ficam de fora; uma senha escrita por extenso não é reconhecida",
  "web.dive.manifest_why": "Trabalhe com muitas sessões sem as mãos; o microfone só liga quando você clica",
+ "web.dive.mic_muffled": "O microfone está abafado, não dá para entender as palavras",
  "web.dive.not_heard": "Não consegui entender, repita, por favor",
  "web.dive.not_sent": "Não enviado: “{text}”",
  "web.dive.note_done": "a observação está na lista",
