@@ -267,12 +267,22 @@ class Back(Fleet):
         self.back()
         self.assertEqual(len(self.told()), 2)
 
+    def test_one_absence_tells_the_hub_once(self):
+        self.ev("owner.away", None, **OWNER)
+        self.assertEqual(len(self.told()), 1)
+        self.reads(channel="cli")   # words from the terminal do not end the absence
+        self.assertEqual(self.st["owner"]["state"], "away")
+        self.back()
+        self.end()
+        self.assertEqual((self.asks(), len(self.told())), ([self.q1], 1))
+
     def test_urgent_words_reach_the_turn_with_the_note(self):
         self.begin()
         mid = self.says(now=True)   # typed into the turn that runs
         (typed,) = [a["text"] for a in self.acts if a.get("do") == "type" and a.get("message") == mid]
         self.assertIn(f"Answer to question {self.q1}", typed)
         self.assertIn(cardback.HINT.format(id=self.q1), typed)
+        self.says("and the docs?")   # waits for the end of the turn
         self.assertIsNone(self.back())
         self.assertEqual((self.asks(), self.msg(mid)["text"]), ([self.q1], ASIDE))
 

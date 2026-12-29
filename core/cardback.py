@@ -70,9 +70,17 @@ def reopen(st, ev, data):
     if not owner.open_asks({"asks": [ask]}, ev["ts"]) or ask.get("budget_card") and not budget.gate(st):
         raise Rejected(OVER.format(id=qid))
     _put_back(st, sess, msg)
-    if st["owner"]["state"] == "away" and _reducer()._hub_sees(st, sess, ask):   # they left since: the hub gets it, as the open ones
-        _reducer()._away_card(st, ev, sess, ask)
+    _hub_told(st, ev, sess, ask, msg)
     _task_waits(st, ev, sess, ask, msg)
+
+
+def _hub_told(st, ev, sess, ask, msg):
+    """The owner is away: the hub gets the card as it gets the open ones, once in an absence."""
+    if st["owner"]["state"] != "away" or not _reducer()._hub_sees(st, sess, ask):
+        return
+    if msg["created"] < (st["owner"].get("away_since") or 0):
+        ask.pop("to_hub", None)   # what the hub was told in an earlier absence
+    _reducer()._away_card(st, ev, sess, ask)
 
 
 def _words(st, sess, qid):
@@ -89,7 +97,8 @@ def _words(st, sess, qid):
 
 def _reading(sess, msg):
     """The session's turn that took these words is still running."""
-    return sess["state"] in chain.BUSY and msg["id"] in (*_reducer()._took(sess), sess.get("turn_marker"))
+    return sess["state"] in chain.BUSY and msg["id"] in (
+        *_reducer()._took(sess), sess.get("turn_marker"), *(sess.get("inserted_unread") or ()))   # urgent words: typed into it
 
 
 def _answers_anew(m):
@@ -101,7 +110,6 @@ def _answers_anew(m):
 def _put_back(st, sess, msg):
     was = msg.pop(WAS)
     ask, asks = was["ask"], sess.setdefault("asks", [])
-    ask.pop("to_hub", None)   # what the hub was told in an earlier absence
     asks.insert(min(was["at"], len(asks)), ask)
     if was.get("n"):
         st["owner"]["reminders"][_key(sess, ask)] = was["n"]
