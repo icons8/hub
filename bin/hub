@@ -2509,6 +2509,8 @@ def main(argv):
         # withdraw a question to the owner qN: one's own (session) or any (hub); 07.10, a duplicate of one question from two sessions
         qid, why = rest[1], (rest[2] if len(rest) == 3 else "")
         put("question.withdrawn", asker_or_exit(qid), {"id": qid, "why": why})
+    elif cmd == "question" and rest[:1] == ["back"] and len(rest) == 2:   # the owner's words closed it, not about it (core/cardback.py)
+        put("question.reopened", ME, {"id": rest[1]})
     elif cmd == "question" and rest[:1] == ["route"] and len(rest) >= 3:
         # a card to a deputy of this away, or back to the owner (core/deputyroute.py, spec d2679763 A7)
         from core import deputycli

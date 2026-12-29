@@ -55,6 +55,15 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A message voice control writes for a session carries, as your own words, only what you said right before asking for it:
   not the whole talk each time - what went to that session before, a question to the voice itself, "no, never mind". Reload
   the page
+- A session's question is not lost when you write to that session about something else. Words you write while its only card is
+  open still answer the card; if they turn out to be about another matter ("tell me point by point what is done"), the
+  session puts the same card back: its number, options and place under "Waiting for you", and in Telegram once more. Your
+  message stays an ordinary line of the chat, and nobody takes it for your yes. Works after `hub restart` — thanks: @Serjiios
+
+### For sessions
+- The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
+  again, then do what they ask. Do not put up a new card with the same question. Your own card only; not for a button, an
+  option or a card they named
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

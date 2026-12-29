@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardback, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
                   keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
@@ -1013,6 +1013,14 @@ def _cards(st, ev, kind, data, actions, ctx):
                         origin=forms.ORIGIN_HUB if is_hub else forms.ORIGIN_OWNER,
                         **({} if is_hub else {"on_behalf": "owner"}))
         return
+    return NEXT
+
+
+@APPLY.on("question.reopened")
+def _card_back(st, ev, kind, data, actions, ctx):
+    """A card the owner's words closed, though they were about something else: open again (core/cardback.py)."""
+    if kind == "question.reopened":
+        return cardback.reopen(st, ev, data)
     return NEXT
 
 
@@ -5781,17 +5789,8 @@ def _received(st, ev, data, actions=None, queued=None):
             # with two or more open, the words answer none (answer with a card option or by quoting it)
             if len(asks) == 1 or any(a["id"] == data.get("card") for a in asks):
                 ask = next((a for a in asks if a["id"] == data.get("card")), asks[-1])   # the copied one, if any
-                deputyroute.owner_answered(st, ev, sess, ask)   # a deputy's answer on it is no ground any more
-                sess["asks"].remove(ask)
-                st["owner"]["reminders"].pop(f"q:{name}:{ask['request_id']}", None)
-                msg["answers_question"] = ask["id"]
-                _worded(st, msg, ask, {"": msg["text"]})
-                # the raw answer: the feed shows it on one line, without the "answer to question ..." prefix
-                msg["answer_body"] = msg["text"]
-                if ask.get("delegation"):
-                    msg["for_delegation"] = ask["delegation"]
-                q = owner.question_text(ask)
-                coretext.prepend(msg, ANSWER_HEAD.format(id=ask["id"], question=q[:120]) + " ")
+                # about something else after all: the session puts the card back (`hub question back`)
+                cardback.close(st, ev, sess, ask, msg, named=ask["id"] == data.get("card"))
         if not any((msg.get("answers_question"), data.get("redirected"), typed, msg.get("action"), fyi, msg.get("spoken"))):
             # words that answer no card by the rule above (a reply to a line, a quote, files, two cards open) are still
             # theirs on its open card: the turn on them puts up no new card either. An option of any open card is a

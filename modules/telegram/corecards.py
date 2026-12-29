@@ -5,7 +5,7 @@ question where its value can be typed: never here (Telegram does not encrypt to 
 closed by a value put in — on its own page field, the same name saved by the owner on the tab, a second session's card
 of that name — loses its buttons here too, with the key's name as its line (gone)."""
 
-EVENTS = ("session.parallel_set", "session.folder", "secret.asked", "secret.saved")
+EVENTS = ("session.parallel_set", "session.folder", "secret.asked", "secret.saved", "question.reopened")
 KINDS = ("repo", "secret")
 PREFIX = "secret:"
 
@@ -18,6 +18,8 @@ def core_card(bot, st, kind, data, ev):
         gone(bot, st, data)
     if kind == "secret.saved":
         return None
+    if kind == "question.reopened":
+        return _back(bot, st, ev.get("entity"), data.get("id"))
     qid = f"q{ev.get('seq')}"
     for sname, sess in st["sessions"].items():
         for a in sess.get("asks") or []:
@@ -25,6 +27,21 @@ def core_card(bot, st, kind, data, ev):
                 return "permission.requested", sname, {"request_id": a["request_id"], "tool": "AskUserQuestion",
                                                        "input": a.get("input") or {}, "interactive": True}
     return None
+
+
+def _back(bot, st, name, qid):
+    """A session's card the owner's words had closed is open again (core/cardback.py): sent anew, once - while the one
+    already in the chat still has its buttons, nothing is sent; the closed one stays there as it is."""
+    ask = next((a for a in (st["sessions"].get(name) or {}).get("asks") or [] if a.get("id") == qid), None)
+    if ask is None:
+        return None
+    for key, had in list(bot.st["asks"].items()):
+        if (had.get("session"), had.get("request_id")) == (name, ask["request_id"]):
+            if not had.get("done"):
+                return None
+            del bot.st["asks"][key]
+    return "permission.requested", name, {"request_id": ask["request_id"], "tool": "AskUserQuestion",
+                                          "input": ask.get("input") or {}, "interactive": True}
 
 
 def gone(bot, st, data):

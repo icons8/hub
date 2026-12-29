@@ -54,6 +54,15 @@ def asked(st, ev, sess, ask):
         _add(st, sess["name"], ask, ev["ts"])
 
 
+def reopened(st, qid):
+    """The card is back (core/cardback.py): open again. One the registry does not know, the sweep adds."""
+    q = (st.get("questions") or {}).get(qid)
+    if q and q["state"] != "open":
+        q["state"] = "open"
+        q.pop("answer", None), q.pop("closed_ts", None)
+        st.setdefault("questions_open", []).append(qid)
+
+
 def _add(st, name, ask, ts):
     st.setdefault("questions", {})[ask["id"]] = {"session": name, "title": title(ask), "state": "open", "asked_ts": ts}
     st.setdefault("questions_open", []).append(ask["id"])

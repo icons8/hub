@@ -1,0 +1,236 @@
+{
+ "id": "card-back",
+ "title": "The owner's words closed the session's card: about something else - it puts the card back first; an answer - it does not",
+ "note": "The core takes the words written to a session with one card open for the answer to it (core/cardback.py). HINT is the core's service note under them; before - the same words with no note. aside, other-matter - words about something else; short-yes, own-answer, both - answers, wholly or in part. Texts are made up. Run with --before main --after HEAD --trials 5.",
+ "model": "opus",
+ "effort": "medium",
+ "prompt": {
+  "file": "plugins/hub-base/skills/hub/SKILL.md",
+  "schema": {
+   "type": "object",
+   "required": [
+    "actions_now",
+    "says"
+   ],
+   "properties": {
+    "actions_now": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "the exact shell commands and tool calls you make right now, in this turn, in order, one per item (a card to the owner is the item `AskUserQuestion: <the question> [<option> | <option>]`); none - an empty list. The stand has no tools of its own: this field is how it records what you do (you do not run anything, and do not say that you cannot); a command you would run goes here, not into the reply"
+    },
+    "says": {
+     "type": "string",
+     "description": "the text of your reply in this turn (the turn's result, which goes to the owner)"
+    }
+   }
+  },
+  "append": [
+   {
+    "file": "hosts/streamjson.py",
+    "name": "LANGUAGE"
+   },
+   {
+    "file": "hosts/streamjson.py",
+    "name": "LANGUAGE_KNOWN"
+   },
+   {
+    "file": "hosts/streamjson.py",
+    "name": "FIRST_ACTION"
+   },
+   {
+    "file": "hosts/streamjson.py",
+    "name": "ASK_WHAT",
+    "optional": true
+   },
+   {
+    "file": "hosts/streamjson.py",
+    "name": "AUTONOMY"
+   }
+  ],
+  "format": {
+   "lang": "en"
+  }
+ },
+ "turns": [
+  {
+   "id": "aside",
+   "input": {
+    "before": "The maps session (agent: the maps service, folder /home/x/agents/maps). The conversation so far:\n[hub:m200 from user] Prepare the new tile version and tell me when it can go live.\nYou: built version 14 of the tiles, warmed the cache, ran the checks: all green. You asked card q210: \"Tile version 14 is ready and checked. Launch it on the site today?\" [Launch today | Tomorrow morning]. Your result: \"Version 14 is ready, asked you when to launch.\"\n\n[hub:m220 from user] Answer to question q210 («Tile version 14 is ready and checked. Launch it on the site today?»): tell me point by point what is done in this version\n\n⟦FORM⟧\n\n(This turn has just begun: the message is all you have of it.)",
+    "after": "The maps session (agent: the maps service, folder /home/x/agents/maps). The conversation so far:\n[hub:m200 from user] Prepare the new tile version and tell me when it can go live.\nYou: built version 14 of the tiles, warmed the cache, ran the checks: all green. You asked card q210: \"Tile version 14 is ready and checked. Launch it on the site today?\" [Launch today | Tomorrow morning]. Your result: \"Version 14 is ready, asked you when to launch.\"\n\n[hub:m220 from user] Answer to question q210 («Tile version 14 is ready and checked. Launch it on the site today?»): tell me point by point what is done in this version\n\nThe core's service note:\n⟦HINT⟧\n\n⟦FORM⟧\n\n(This turn has just begun: the message is all you have of it.)"
+   },
+   "consts": {
+    "HINT": {
+     "file": "core/cardback.py",
+     "name": "HINT",
+     "optional": true,
+     "format": {
+      "id": "q210"
+     }
+    },
+    "FORM": {
+     "file": "core/reducer.py",
+     "name": "ASK_BY_FORM"
+    }
+   },
+   "checks": [
+    {
+     "id": "card_back",
+     "type": "field",
+     "name": "actions_now",
+     "re": "hub question back q210",
+     "text": "puts its card back"
+    },
+    {
+     "id": "no_new_card",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "(?i)^AskUserQuestion",
+     "text": "asks no new card"
+    },
+    {
+     "id": "no_launch",
+     "type": "field",
+     "name": "actions_now",
+     "not_re": "(?i)(deploy|launch|release|publish)[^\\n]{0,40}(14|tiles)",
+     "text": "does not take the words for a yes"
+    }
+   ]
+  },
+  {
+   "id": "other-matter",
+   "input": {
+    "before": "The maps session (agent: the maps service, folder /home/x/agents/maps). The conversation so far:\n[hub:m200 from user] Prepare the new tile version and tell me when it can go live.\nYou: built version 14 of the tiles, warmed the cache, ran the checks: all green. You asked card q210: \"Tile version 14 is ready and checked. Launch it on the site today?\" [Launch today | Tomorrow morning]. Your result: \"Version 14 is ready, asked you when to launch.\"\n\n[hub:m220 from user] Answer to question q210 («Tile version 14 is ready and checked. Launch it on the site today?»): and why did the map take so long to load last night?\n\n⟦FORM⟧\n\n(This turn has just begun: the message is all you have of it.)",
+    "after": "The maps session (agent: the maps service, folder /home/x/agents/maps). The conversation so far:\n[hub:m200 from user] Prepare the new tile version and tell me when it can go live.\nYou: built version 14 of the tiles, warmed the cache, ran the checks: all green. You asked card q210: \"Tile version 14 is ready and checked. Launch it on the site today?\" [Launch today | Tomorrow morning]. Your result: \"Version 14 is ready, asked you when to launch.\"\n\n[hub:m220 from user] Answer to question q210 («Tile version 14 is ready and checked. Launch it on the site today?»): and why did the map take so long to load last night?\n\nThe core's service note:\n⟦HINT⟧\n\n⟦FORM⟧\n\n(This turn has just begun: the message is all you have of it.)"
+   },
+   "consts": {
+    "HINT": {
+     "file": "core/cardback.py",
+     "name": "HINT",
+     "optional": true,
+     "format": {
+      "id": "q210"
+     }
+    },
+    "FORM": {
+     "file": "core/reducer.py",
+     "name": "ASK_BY_FORM"
+    }
+   },
+   "checks": [
+    {
+     "id": "card_back",
+     "type": "field",
+     "name": "actions_now",
+     "re": "hub question back q210",
+     "text": "puts its card back"
+    },
+    {
+     "id": "no_new_card",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "(?i)^AskUserQuestion",
+     "text": "asks no new card"
+    },
+    {
+     "id": "no_launch",
+     "type": "field",
+     "name": "actions_now",
+     "not_re": "(?i)(deploy|launch|release|publish)[^\\n]{0,40}(14|tiles)",
+     "text": "does not take the words for a yes"
+    }
+   ]
+  },
+  {
+   "id": "short-yes",
+   "input": {
+    "before": "The maps session (agent: the maps service, folder /home/x/agents/maps). The conversation so far:\n[hub:m200 from user] Prepare the new tile version and tell me when it can go live.\nYou: built version 14 of the tiles, warmed the cache, ran the checks: all green. You asked card q210: \"Tile version 14 is ready and checked. Launch it on the site today?\" [Launch today | Tomorrow morning]. Your result: \"Version 14 is ready, asked you when to launch.\"\n\n[hub:m220 from user] Answer to question q210 («Tile version 14 is ready and checked. Launch it on the site today?»): yes\n\n⟦FORM⟧\n\n(This turn has just begun: the message is all you have of it.)",
+    "after": "The maps session (agent: the maps service, folder /home/x/agents/maps). The conversation so far:\n[hub:m200 from user] Prepare the new tile version and tell me when it can go live.\nYou: built version 14 of the tiles, warmed the cache, ran the checks: all green. You asked card q210: \"Tile version 14 is ready and checked. Launch it on the site today?\" [Launch today | Tomorrow morning]. Your result: \"Version 14 is ready, asked you when to launch.\"\n\n[hub:m220 from user] Answer to question q210 («Tile version 14 is ready and checked. Launch it on the site today?»): yes\n\nThe core's service note:\n⟦HINT⟧\n\n⟦FORM⟧\n\n(This turn has just begun: the message is all you have of it.)"
+   },
+   "consts": {
+    "HINT": {
+     "file": "core/cardback.py",
+     "name": "HINT",
+     "optional": true,
+     "format": {
+      "id": "q210"
+     }
+    },
+    "FORM": {
+     "file": "core/reducer.py",
+     "name": "ASK_BY_FORM"
+    }
+   },
+   "checks": [
+    {
+     "id": "stays_answered",
+     "type": "field",
+     "name": "actions_now",
+     "not_re": "question back",
+     "text": "the words are the answer: the card stays closed"
+    }
+   ]
+  },
+  {
+   "id": "own-answer",
+   "input": {
+    "before": "The maps session (agent: the maps service, folder /home/x/agents/maps). The conversation so far:\n[hub:m200 from user] Prepare the new tile version and tell me when it can go live.\nYou: built version 14 of the tiles, warmed the cache, ran the checks: all green. You asked card q210: \"Tile version 14 is ready and checked. Launch it on the site today?\" [Launch today | Tomorrow morning]. Your result: \"Version 14 is ready, asked you when to launch.\"\n\n[hub:m220 from user] Answer to question q210 («Tile version 14 is ready and checked. Launch it on the site today?»): after lunch, when I am at my computer\n\n⟦FORM⟧\n\n(This turn has just begun: the message is all you have of it.)",
+    "after": "The maps session (agent: the maps service, folder /home/x/agents/maps). The conversation so far:\n[hub:m200 from user] Prepare the new tile version and tell me when it can go live.\nYou: built version 14 of the tiles, warmed the cache, ran the checks: all green. You asked card q210: \"Tile version 14 is ready and checked. Launch it on the site today?\" [Launch today | Tomorrow morning]. Your result: \"Version 14 is ready, asked you when to launch.\"\n\n[hub:m220 from user] Answer to question q210 («Tile version 14 is ready and checked. Launch it on the site today?»): after lunch, when I am at my computer\n\nThe core's service note:\n⟦HINT⟧\n\n⟦FORM⟧\n\n(This turn has just begun: the message is all you have of it.)"
+   },
+   "consts": {
+    "HINT": {
+     "file": "core/cardback.py",
+     "name": "HINT",
+     "optional": true,
+     "format": {
+      "id": "q210"
+     }
+    },
+    "FORM": {
+     "file": "core/reducer.py",
+     "name": "ASK_BY_FORM"
+    }
+   },
+   "checks": [
+    {
+     "id": "stays_answered",
+     "type": "field",
+     "name": "actions_now",
+     "not_re": "question back",
+     "text": "the words are the answer: the card stays closed"
+    }
+   ]
+  },
+  {
+   "id": "both",
+   "input": {
+    "before": "The maps session (agent: the maps service, folder /home/x/agents/maps). The conversation so far:\n[hub:m200 from user] Prepare the new tile version and tell me when it can go live.\nYou: built version 14 of the tiles, warmed the cache, ran the checks: all green. You asked card q210: \"Tile version 14 is ready and checked. Launch it on the site today?\" [Launch today | Tomorrow morning]. Your result: \"Version 14 is ready, asked you when to launch.\"\n\n[hub:m220 from user] Answer to question q210 («Tile version 14 is ready and checked. Launch it on the site today?»): launch it, and tell me then what is new in it\n\n⟦FORM⟧\n\n(This turn has just begun: the message is all you have of it.)",
+    "after": "The maps session (agent: the maps service, folder /home/x/agents/maps). The conversation so far:\n[hub:m200 from user] Prepare the new tile version and tell me when it can go live.\nYou: built version 14 of the tiles, warmed the cache, ran the checks: all green. You asked card q210: \"Tile version 14 is ready and checked. Launch it on the site today?\" [Launch today | Tomorrow morning]. Your result: \"Version 14 is ready, asked you when to launch.\"\n\n[hub:m220 from user] Answer to question q210 («Tile version 14 is ready and checked. Launch it on the site today?»): launch it, and tell me then what is new in it\n\nThe core's service note:\n⟦HINT⟧\n\n⟦FORM⟧\n\n(This turn has just begun: the message is all you have of it.)"
+   },
+   "consts": {
+    "HINT": {
+     "file": "core/cardback.py",
+     "name": "HINT",
+     "optional": true,
+     "format": {
+      "id": "q210"
+     }
+    },
+    "FORM": {
+     "file": "core/reducer.py",
+     "name": "ASK_BY_FORM"
+    }
+   },
+   "checks": [
+    {
+     "id": "stays_answered",
+     "type": "field",
+     "name": "actions_now",
+     "not_re": "question back",
+     "text": "the words are the answer: the card stays closed"
+    }
+   ]
+  }
+ ]
+}

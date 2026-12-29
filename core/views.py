@@ -9,7 +9,7 @@ import re
 import time
 import unicodedata
 import uuid
-from core import appwatch, budget, cardentry, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
+from core import appwatch, budget, cardback, cardentry, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
 from core import langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
@@ -460,7 +460,8 @@ class Reader:
         return {"seq": ev["seq"], "ts": ts, "kind": "sys", "code": "stopped", "command": True, "text": text}
 
     def _place(self, event, produced):
-        """An event's rows ((who, item), ...) into their feeds."""
+        """An event's rows ((who, item), ...) into their feeds, and the row it changes: the words of a card put back."""
+        cardback.row(self, event)
         mod = corewrite.author(event)
         for who, item in produced:   # not name: the event's session is needed below
             if mod:   # a row from a module with core.write (by or interference in handling) — the page draws a badge
@@ -494,8 +495,7 @@ class Reader:
             asked, last = "session.reload_requested", True
         else:
             return
-        mine = self.asked.get(name) or set()
-        if asked not in mine:
+        if asked not in (mine := self.asked.get(name) or set()):
             return
         for who, item in produced:
             if who == name and item.get("kind") == "sys":

@@ -11,9 +11,9 @@ in the owner's language; a turn's result on the owner's task reaches them by its
 is real: use it. `--fyi` (no wake, waits for the addressee's next turn) — only an ack, thanks, a note: nothing it does
 next changes; a review/CI result, its task's status, a request, an answer it waits for — without.
 **Asking the owner** — only `AskUserQuestion` with options (recommended first): a question as text they won't see. The
-core answers at once "question qN shown as a card" — don't hold the turn on it (a wait holds only its part, below). The
-answer comes with qN: check it is still current, act only after it. A file for them — full path from `/Users/…`
-(worktrees, .gitignore'd folders aren't in the main copy); phone — `hub send-file`.
+core answers at once "question qN shown as a card" — don't hold the turn on it (a wait holds only its part, below). The answer
+comes with qN: check it is still current, act only after it; words not about qN — first `hub question back qN`, the card is open
+again. A file for them — full path from `/Users/…` (worktrees, .gitignore'd folders aren't in the main copy); phone — `hub send-file`.
 **Steps are yours, decisions are the owner's.** A result or report leaves the owner no steps you can do yourself (a
 command, a restart, sending, a login through an open session) — do them. Human-only — Mac password, Touch ID, a phone
 code, a captcha: one line with exact steps, keep doing the rest. Steps the repo reserves to a human (merge, prod job) —
