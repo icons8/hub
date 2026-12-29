@@ -507,6 +507,84 @@ class TextFromStdin(Base):
                 self.assertEqual(got.strip(), self.RAW.strip(), (args, tail, r.stdout + r.stderr))
 
 
+class SendFlags(Base):
+    """29.12: `hub send X --about dN --for mN - <<'E'` answered "accepted" and delivered the line "--for mN -": the text
+    was lost, four times in a day. A flag left in the words is the text, and `-` or --file next to it is never read."""
+
+    RAW = "two lines: `echo HACK` $0,17\n  --for is a word here"
+
+    def setUp(self):
+        super().setUp()
+        self.path = os.path.join(self.state, "text.txt")
+        with open(self.path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(self.RAW + "\n")
+
+    def sent(self, *args, stdin=None):
+        r = self.hub(*args, me="a", stdin=stdin)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        (ev,) = self.spooled()
+        return ev["data"]
+
+    def test_about_and_for_together_carry_the_whole_text_in_any_order(self):
+        for args, stdin, text in (
+                (("b", "--about", "d1", "--for", "m2", "-"), self.RAW, self.RAW),
+                (("b", "--for", "m2", "--about", "d1", "--file", self.path), None, self.RAW),
+                (("b", "-", "--for", "m2", "--about", "d1"), self.RAW, self.RAW),
+                (("--for", "m2", "b", "--about", "d1", "dark theme too"), None, "dark theme too"),
+                (("b", "--file", "-", "--about", "d1", "--for", "m2"), self.RAW, self.RAW)):
+            d = self.sent("send", *args, stdin=stdin)
+            self.assertEqual({k: d.get(k) for k in ("to", "text", "about", "for", "card", "now")},
+                             {"to": "b", "text": text, "about": "d1", "for": "m2", "card": None, "now": None}, args)
+        d = self.sent("send", "b", "--card", "q3", "--about", "d1", "--now", "--for", "m2", "-", stdin=self.RAW)
+        self.assertEqual({k: d.get(k) for k in ("to", "text", "about", "for", "card", "now")},
+                         {"to": "b", "text": self.RAW, "about": "d1", "for": "m2", "card": "q3", "now": True})
+
+    def test_a_card_without_the_owners_word_is_refused_and_both_calls_are_named(self):
+        for args, stdin in ((("b", "--card", "q3", "-"), self.RAW), (("b", "--about", "d1", "--card", "q3", "-"), self.RAW),
+                            (("b", "--card", "q3", "yes"), None)):
+            r = self.hub("send", *args, me="a", stdin=stdin)
+            self.refused(r)
+            self.assertIn("--for mN --card qN", r.stdout + r.stderr, args)
+            self.assertIn("--about dN", r.stdout + r.stderr, args)
+
+    def test_a_flag_in_the_place_of_a_value_is_refused(self):
+        for args in (("b", "--about", "--for", "m2", "-"), ("b", "--for", "--about", "d1", "-"),
+                     ("b", "--for", "m2", "--card", "--about", "-")):
+            self.refused(self.hub("send", *args, me="a", stdin=self.RAW))
+
+    def test_a_wrong_or_repeated_flag_is_refused_not_cut_out_of_the_words(self):
+        # words typed without quotes: `--for flag` must not become the owner's message "flag" and drop out of the text
+        for args in (("b", "--about", "d1", "drop", "the", "--for", "flag"), ("b", "--about", "soon", "-"),
+                     ("b", "--for", "m2", "--card", "yes", "-"), ("b", "--about", "d1", "--about", "d2", "-")):
+            self.refused(self.hub("send", *args, me="a", stdin=self.RAW))
+
+    def test_a_card_is_refused_next_to_another_hub_too(self):
+        r = self.hub("send", "liaison", "--to", "bee", "--card", "q3", "-", me="a", stdin=self.RAW)
+        self.refused(r)
+        self.assertIn("--for mN --card qN", r.stdout + r.stderr)
+
+    def test_a_flag_of_another_hub_without_to_is_refused_not_sent_as_the_text(self):
+        for args, stdin in ((("--thread", "t1", "--file", self.path), None), (("--thread", "t1", "-"), self.RAW),
+                            (("--attach", self.path, "-"), self.RAW), (("--secret", "key", "-"), self.RAW),
+                            (("--fyi", "-", "--thread", "t1"), self.RAW), (("--attach", self.path, "see it"), None)):
+            r = self.hub("send", "b", *args, me="a", stdin=stdin)
+            self.refused(r)
+            self.assertIn("--to <contact>", r.stdout + r.stderr, args)
+
+    def test_a_wake_reads_stdin_when_the_dash_stands_before_about(self):
+        did = f"d{self.j.append('delegation.created', None, {'session': 'b', 'for_session': 'a', 'context': 'x', 'channel': 'session', 'owner': False, 'sender': 'a'})['seq']}"
+        for args in (("-", "--about", did), ("--about", did, "-")):
+            d = self.sent("session", "wake", "b", *args, stdin=self.RAW)
+            self.assertEqual((d["text"], d.get("about"), d.get("wake")), (self.RAW, did, True), args)
+        self.refused(self.hub("session", "wake", "b", "-", "--about", me="a", stdin=self.RAW))
+
+    def test_a_text_that_starts_with_two_dashes_arrives_as_before(self):
+        for args, stdin, text in ((("--verbose breaks the build",), None, "--verbose breaks the build"),
+                                  (("--thread is the flag I mean",), None, "--thread is the flag I mean"),
+                                  (("-",), "--card q3 is how it starts", "--card q3 is how it starts")):
+            self.assertEqual(self.sent("send", "b", *args, stdin=stdin)["text"], text, args)
+
+
 class Wait(Base):
     """`hub wait` checks are found by what the job is and whose it is, not by the start of its name: after a session
     is renamed, the start of the name is the old one."""

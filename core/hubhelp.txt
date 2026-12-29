@@ -200,7 +200,7 @@ hub send liaison --to <contact> [--thread T] [--attach PATH… | --secret NAME[:
   A busy one gets it in its queue, after the turn. The text goes in quotes as one word; with $ or backticks in it — see --file.
 --now  urgent: a busy one gets it mid-turn now, skipping the queue (hub, owner)
 --fyi  for info: does not wake it, arrives with its next turn; only what does not change its next step
---about dN|mN  an addition to a task — reaches whoever is doing it
+--about dN|mN  an addition to a task — reaches whoever is doing it; may go with --for
 --for mN  (hub) the owner's words mN — to the session; its result goes to the owner where he wrote from
 --card qN  (with --for) his words are the answer to its card qN
 --to <contact>  a contact of another hub. A hub bound to a person usually gets your text at once, word for word, with no card (`hub contacts find <who>` says how it goes) — to show the owner first, ask by a card, then send; else the liaison passes it on. The text is only the words for that hub; notes for the liaison — a separate message without --to
