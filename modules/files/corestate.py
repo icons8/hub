@@ -25,7 +25,7 @@ CHUNK = 1 << 20     # bytes of the journal read at once
 BATCH = 1 << 20     # bytes of the journal folded between two views
 STEP = 0.005        # s of folding after which the thread sleeps as long: the requests' turn
 FIRST_WAIT = 5.0    # s a request waits for the first view after the start; then the language of the settings and the browser
-RETRY_MAX = 60.0    # s between tries when the journal cannot be read
+RETRY = 5.0         # s after a read that failed: an action waits longer than that (now), so a later try answers it
 # the start of an event line as the journal writes it: which event it is, without parsing it (a snapshot is tens of MB)
 HEAD = re.compile(rb'\{"seq":\s*(\d+),\s*"ts":\s*[\d.eE+-]+,\s*(?:"src":\s*"[^"]*",\s*)?"type":\s*"([^"]+)"')
 HEAD_BYTES = 300
@@ -132,7 +132,6 @@ class CoreState:
             self._turn.notify_all()
 
     def _follow(self):
-        pause = TICK
         while not self._over:
             with self._turn:
                 asked = self._asked
@@ -141,14 +140,13 @@ class CoreState:
             except Exception as e:  # noqa: BLE001 — a thread that died would leave the view as it is for good
                 print(f"files: the journal was not read — {type(e).__name__}: {e}", file=sys.stderr, flush=True)
                 self._first.set()
-                wait, pause = pause, min(pause * 2, RETRY_MAX)
-            else:
-                wait = pause = TICK
                 with self._turn:
-                    self._done = asked
-                    self._turn.notify_all()
-            with self._turn:   # a request wakes it after a failure too
-                self._turn.wait_for(lambda: self._over or self._asked > asked, wait)
+                    self._turn.wait_for(lambda: self._over, RETRY)
+                continue
+            with self._turn:
+                self._done = asked
+                self._turn.notify_all()
+                self._turn.wait_for(lambda: self._over or self._asked > asked, TICK)
 
     def _give_way(self):
         if self._thread is not threading.current_thread():

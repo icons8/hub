@@ -251,7 +251,7 @@ class Follow(unittest.TestCase):
     def test_a_failed_read_is_tried_again(self):
         self.follow()
         self.ask("GET", "/")
-        with mock.patch.object(corestate, "TICK", 0.02), mock.patch("sys.stderr"):
+        with mock.patch.object(corestate, "RETRY", 0.02), mock.patch("sys.stderr"):
             real = tailfold.step
             with mock.patch.object(tailfold, "step", side_effect=[MemoryError()]):
                 self.session("tiles", self.dir)
@@ -260,20 +260,36 @@ class Follow(unittest.TestCase):
             self.assertIs(tailfold.step, real)
             self.until(lambda: "tiles" in self.files.core.view["sessions"])
 
-    def test_a_request_wakes_the_reading_after_a_failure(self):
-        """The pause between the tries grows to a minute: a comment did not get its answer, though the journal was fine."""
-        failed = threading.Event()
+    def test_the_pause_after_a_failure_is_the_same_each_time_and_a_request_does_not_cut_it(self):
+        """It grew to a minute, longer than an action waits for the reading."""
+        core, real, pauses = self.files.core, self.files.core._turn.wait_for, []
+        core._asked = 1   # an action asked before the first try
 
-        def fails():
-            failed.set()
-            raise OSError("busy")
-        with mock.patch.object(corestate, "TICK", 3600), mock.patch.object(corestate, "RETRY_MAX", 3600), \
-                mock.patch("sys.stderr"):
-            with mock.patch.object(self.files.core, "read", side_effect=fails):
-                self.follow()
-                self.assertTrue(failed.wait(20))
-                self.until(lambda: self.files.core._first.is_set())
-            view = self.files.core.now(20)
+        def wait_for(done, timeout=None):
+            if threading.current_thread() is not core._thread:
+                return real(done, timeout)
+            core._asked += 1   # and one more in the pause
+            pauses.append((timeout, done()))
+            core._over = len(pauses) == 8
+        with mock.patch.object(core, "read", side_effect=OSError("busy")), mock.patch("sys.stderr"), \
+                mock.patch.object(core._turn, "wait_for", wait_for):
+            self.follow()
+            core._thread.join(20)
+        self.assertEqual(pauses, [(corestate.RETRY, False)] * 8)
+        self.assertLess(corestate.RETRY * 2, files_server.ACT_WAIT)
+
+    def test_an_action_during_a_failure_is_answered_by_a_later_try(self):
+        core, real, tries = self.files.core, self.files.core.read, []
+
+        def read():
+            tries.append(core._asked)
+            if len(tries) < 3 or not core._asked:
+                raise OSError("busy")
+            real()
+        with mock.patch.object(corestate, "RETRY", 0.02), mock.patch("sys.stderr"), mock.patch.object(core, "read", read):
+            self.follow()
+            self.until(lambda: tries)
+            view = core.now(20)
         self.assertIsNotNone(view)
         self.assertEqual(sorted(view["sessions"]), ["maps"])
 
