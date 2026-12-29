@@ -60,6 +60,8 @@ DYNAMIC |= {f"web.voicehelp.why_{k}" for k in ("net", "broken", "server", "damag
 DYNAMIC |= {f"web.dive.shot_{k}" for k in ("asking", "asking_more", "chosen", "failed", "how", "lost", "none", "noted", "off", "on", "pick", "refused",
                                  "reloaded", "say", "sending", "started", "system", "system_more", "taken", "without")}   # remarks with pictures (shots.js)
 DYNAMIC |= {f"web.dive.shot_say_{k}" for k in ("note", "before", "more", "shot", "not", "all")}
+DYNAMIC |= {f"web.schedule.{k}" for k in ("view_list", "view_day", "view_week", "view_month", "prev_day", "next_day", "prev_week", "next_week", "prev_month", "next_month",
+                                         "daily_n", "often_n", "day_empty", "day_only_often", "day_rest_empty", "day_past_empty")}   # schedcal.js
 # complete in all ready languages: the agent's CLAUDE.md template — the agent maintains the file in the language it is written in
 EVERYWHERE = ("agent_file.",)
 

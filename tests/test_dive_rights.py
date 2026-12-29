@@ -31,7 +31,7 @@ OPEN = ("seen hold paths dismiss layout react errand backlog upload upload/raw v
         "dive/trace dive/read bus/job mcp/dismiss mcp/link tools/link accounts/probe setup setup/cancel session/icon session/model session/effort session/parallel session/solo session/spec session/resume session/kit "
         "schedule/retarget settings/title plugins/toggle update/check feed/post app/hello module-model stats").split()
 # only read by the page: nothing is written there
-READ = "about dive/events feed file health history history/files history/search keyboards library marketplaces marketplaces/icon mod modules plugins/icon profile schedule snapshot stream subagent themes themes/art themes/file timeline usage".split()
+READ = "about dive/events feed file health history history/files history/search keyboards library marketplaces marketplaces/icon mod modules plugins/icon profile schedule schedule/runs snapshot stream subagent themes themes/art themes/file timeline usage".split()
 # settings the voice does not change, and the rest, which it does
 SETTINGS_REFUSED = {"permissions.auto_allow", "setting_sources", "connectors", "admit.mode", "claude_source", "codex_source", "update.branch", "budget.owner_gate", "budget.until_limit",
                     "executors.remove_after_hours", "secrets.enabled", "tailnet.enabled", "gateway.enabled", "stats.enabled"}

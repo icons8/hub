@@ -117,6 +117,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   for what is gone for good or opens your hub to others: deleting, stopping an executor, rights, installing, secrets,
   sign-ins, a restart - the hub opens the place and shows you the button. Every deed is seen: the hub's pointer
   flies to the row, the switch or the option it touches, and lights it. Works after `hub restart web`; reload the page
+- The schedule has a calendar. Beside the "Session" field of "Schedule" there is a switch: List, Day, Week, Month (on a phone:
+  List, Day, Month). The list is as it was and opens first. The week and the month show by name the jobs that make one day
+  different from another; the daily ones and those that run many times a day are one line each above the grid, a press unfolds
+  them. Press a job and its day opens with that job unfolded; "back" returns you to where you were. The days are those of your
+  hub's time zone. The past days show the one-off jobs that ran within the last week. Works after `hub restart web`; reload the page
+- The schedule's list fits a narrow phone: a paused job's "Hand over to a session…" made it wider than the screen. With a big
+  "Text size" the time of a job no longer runs into its name. Reload the page
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open

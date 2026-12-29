@@ -64,7 +64,7 @@ function session(name) {
 function where() {
   const section = /^#\/settings\/([\w-]+)/.exec(location.hash)?.[1];
   if (section) return `set-${section}`;
-  return { "#/settings": "to-settings", "#/schedule": "to-schedule", "#/sessions": "to-sessions" }[location.hash] || "";
+  return { "#/settings": "to-settings", "#/schedule": "to-schedule", "#/sessions": "to-sessions" }[location.hash.split("?")[0]] || "";
 }
 const mark = (c, on = stateOf(c)) => (on === null ? "" : folds(c) ? (on ? " (unfolded)" : " (folded)") : on ? " (on)" : " (off)");
 // many of one caption that differ by what they belong to are said once: "Executors / ... (folded), instead of the dots one of: maps; billing"

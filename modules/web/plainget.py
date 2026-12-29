@@ -11,7 +11,7 @@ tells it, how many descriptors it holds: what a watchdog of the machine looks at
 import json
 import os
 
-from modules.web import divemodel, diveweb, iconsearch, library
+from modules.web import divemodel, diveweb, iconsearch, library, scheduleweb
 
 
 def descriptors():
@@ -104,6 +104,6 @@ def bundled(folder):
 PLAIN = {"/api/health": health, "/api/dive": diveweb.status, "/api/dive/model": divemodel.status, "/api/signin": signin, "/api/connect": connect, "/api/instances": instances,
          "/api/secrets": secrets, "/api/schedule/ended": schedule_ended}
 # the section "Files" and a chat's "Files" panel (modules/web/library.py): its query, 404 while the library is off
-ROUTES = {"/api/library": library.get, "/api/dive/events": diveweb.events,
+ROUTES = {"/api/library": library.get, "/api/schedule/runs": scheduleweb.runs, "/api/dive/events": diveweb.events,
           "/api/icons/search": iconsearch.search_route, "/api/icons/picture": iconsearch.picture_route,
           "/api/icons/pictures": iconsearch.pictures_route}

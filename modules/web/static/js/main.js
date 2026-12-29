@@ -12,7 +12,7 @@ import { askTrain, goCard, interrupt, lifeItems, STOPPABLE, stopExecutor, stoppe
 import { avatar, awayTitle, bindSearch, renderList, shortName } from "./sidebar.js";
 import { findKey } from "./pullfind.js";
 import { bindAttachments } from "./attachments.js";
-import { scheduleView, inTime, jobOf } from "./schedule.js";
+import { scheduleView, inTime, jobOf, scheduleAt } from "./schedule.js";
 import { settingsView, settingsListScreen, settingsBackTo, narrowScreen, settingsEsc, settingsWidthChanged, rememberBeforeSettings } from "./settings.js";
 import { hubView, busNews } from "./hubs.js";
 import { fadeIn, keepsSnapshots } from "./panefade.js";
@@ -55,9 +55,9 @@ import { initSwipeBack, syncSwipeBack, goBack, comeIn } from "./swipeback.js";  
 const readHash = () => {
   S.card = null;
   themeFromLink();
-  // schedule: everything is #/schedule, one session's is #/schedule/<session> (the URL says where you are)
-  const sch = location.hash.match(/^#\/schedule(?:\/(.+))?$/);
-  if (sch) { S.scheduleFor = sch[1] ? decodeURIComponent(sch[1]) : null; return ":schedule"; }   // a session name never contains ":"
+  // schedule: everything is #/schedule, one session's is #/schedule/<session>, the calendar's view and day follow (schedaddr.js)
+  const sch = scheduleAt(location.hash);
+  if (sch) { S.schedAt = sch; S.scheduleFor = sch.session; return ":schedule"; }
   const kit = location.hash.match(/^#\/kit\/(.+)$/);   // "Skills and MCP" of a session (kit.js)
   if (kit) { S.kitFor = decodeURIComponent(kit[1]); return ":kit"; }
   if (location.hash === "#/flow") return ":x:flow";   // Flow is a preinstalled plugin (bundled/flow), the old address
