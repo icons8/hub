@@ -223,7 +223,7 @@ def _start(web, body):
     # the page that went without a word (the browser fell, the network is gone) ends the conversation by its silence
     # (talk.py), and the stream with it: no sound is kept or made out for nobody
     flow = _streams[run] = stream.Stream(lambda pcm, cancel, until: _make_out(web, run, pcm, cancel, until), lambda event: _told(run, event),
-                                         lead=_lead(web), gone=lambda: head.over, most=MAKE_OUT, dull=sound.muffled)
+                                         lead=_lead(web), gone=lambda: head.over, most=MAKE_OUT, dull=_dull())
     flow.order, flow.late, flow.awaited = threading.Lock(), {}, 0   # the pieces of the sound in the order of their numbers
     flow.heard = None   # the sample of the stream the next piece is to begin at; None - the sound has not begun, or had stopped
     return 200, {"run": run, "v": CONTRACT, "wait": MAKE_OUT, **({"trace": True} if kept else {})}
@@ -269,6 +269,16 @@ def _recognise(web, pcm, cancel, until):
         if many:
             raise stream.TooMany() from None
         raise
+
+
+def _dull():
+    """-> dull(pcm, text, short) for the stream: the sound is muffled (modules/voice/sound.py), and what was made of it is not
+    to be trusted. Muffled is what a microphone is, not what a word is: a short word may be all low sounds by itself ("uh-huh",
+    "no"), so one that came out in the hub's own language is taken as said."""
+    from core import i18n
+    from modules.voice import install
+    language = install.base(i18n.current()) or "en"
+    return lambda pcm, text, short: sound.muffled(pcm) and not (short and sound.native(text, language))
 
 
 def _lead(web):
