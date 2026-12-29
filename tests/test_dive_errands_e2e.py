@@ -2,6 +2,7 @@
 the real server and the real fold: what the person tells a session by voice is kept by the core as an errand, and what they
 say more about it goes to whoever has it, under its number."""
 import tests  # noqa: F401 — keep the machine's settings out
+import json
 import time
 import unittest
 
@@ -23,6 +24,11 @@ class _Step:
     def __mod__(self, what):
         return {"eval": self.text % what}
 HASH = "decodeURIComponent(location.hash)"
+# under a finger: the middle of a press and 20 px from it to every side are its own, and the cross's corner is not "Remove"
+ZONES = ("(() => { const own = (el, dx, dy) => { const r = el.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2 + dx, r.y + r.height / 2 + dy); return at === el || el.contains(at); };"
+         " const zone = (el) => [[0, 0], [0, -20], [0, 20], [-20, 0], [20, 0]].every(([dx, dy]) => own(el, dx, dy));"
+         " const li = document.querySelector('.dive-errands li'), drop = li.querySelector('.dive-drop'), shut = document.querySelector('.dive-note .dive-shut');"
+         " return [zone(drop), zone(shut), zone(li.querySelector('.dive-name')), !own(drop, 0, -24) || !own(shut, 0, 24)]; })()")
 PRESS = _Step("(document.querySelector('.dive-errands %s').click(), 1)")   # a press in the list (a row may stand under its edge: the list scrolls)
 # the list under the plate: its line, and of every row the words, the state, who does it, what came of it or the press
 ROWS = ("[document.querySelector('.dive-tally').textContent, [...document.querySelectorAll('.dive-errands li')].map((li) => [li.querySelector('.dive-asked').textContent, "
@@ -33,6 +39,17 @@ BY = lambda name: {"channel": "session", "owner": False, "sender": name}  # noqa
 @cut.needs("listen")
 @unittest.skipUnless(E.READY, "Google Chrome and node are needed")
 class Errands(C.Core):
+    look = {}   # {"look": None} - the page in Clean, the core's default look; the other tests of the page run in Classic
+
+    def said(self, *steps, phrase):
+        if not self.look:
+            return super().said(*steps, phrase=phrase)
+        heard.keep("r-1", 1, phrase)
+        self.addCleanup(heard._runs.clear)
+        up = json.loads(json.dumps(D.UP).replace("hear() {}", "run: () => 'r-1', hear() {}"))
+        at = [{"go": "about:blank", **self.look}, {"go": f"http://127.0.0.1:{self.port}/#/s/design", **self.look}, *up]
+        return [g["eval"] for g in self.page(*at, *steps) if isinstance(g.get("eval"), list)]
+
     def kept(self):
         """[(the errand, who has it, its state, the words said about it)] as the core holds them."""
         st = self.fold()
@@ -153,18 +170,29 @@ class Errands(C.Core):
                             D.js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), {"until": f"{D.NOTE}.includes('say it again')", "ms": 5000}, {"eval": f"[{D.NOTE}]"})
         self.assertEqual(got, [[3, "Errands: 2, done 1"], ["I didn't make that out, say it again|"]])
 
+    def test_on_a_phone_every_press_of_the_list_takes_a_finger_and_no_two_of_them_meet(self):
+        """Remove, the card's cross and a session's name: 44 px under a finger each."""
+        _, got = self.three({"size": [390, 800]}, {"sleep": 400}, {"eval": ZONES}, {"eval": "[innerWidth < 400]"})
+        self.assertEqual(got[-2:], [[True, True, True, True], [True]])
+
+    def test_the_same_in_clean(self):
+        self.look = {"look": None}
+        _, got = self.three({"size": [390, 800]}, {"sleep": 400}, {"eval": ZONES}, {"eval": "[innerWidth < 400, document.documentElement.classList.contains('th-clean')]"})
+        self.assertEqual(got[-2:], [[True, True, True, True], [True, True]])
+
     def test_shots_of_the_list_of_errands(self):
         """HUB_TEST_SHOTS=<folder>: the list open under the plate, with an errand that has stalled and its press."""
         if not D.SHOTS:
             self.skipTest("HUB_TEST_SHOTS is not set")
-        import json
         import os
         lang = os.environ.get("HUB_TEST_SHOTS_LANGUAGE", "en")   # the captions of another language are longer
+        theme = os.environ.get("HUB_TEST_SHOTS_LOOK", "classic")
+        self.look = {"look": None} if theme == "clean" else {}
         with open(os.environ["HUB_CONFIG"]) as f:
             cfg = json.load(f)
         with open(os.environ["HUB_CONFIG"], "w") as f:
             json.dump({**cfg, "language": lang}, f)
-        self.three({"sleep": 600}, *({"shot": os.path.join(D.SHOTS, f"dive-errands-list-{lang}-{look}-{width}.png"), "theme": look, "width": width, "height": 800}
+        self.three({"sleep": 600}, *({"shot": os.path.join(D.SHOTS, f"dive-errands-list-{theme}-{lang}-{look}-{width}.png"), "theme": look, "width": width, "height": 800}
                                      for look in ("light", "dark") for width in (1300, 390)))
 
     def test_shots_of_the_plate_when_an_errand_is_done(self):
