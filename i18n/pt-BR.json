@@ -2930,6 +2930,8 @@
  "core.errands.check": "O pedido {id} ainda está aberto. O titular pediu, por voz: \"{text}\"\n\nTudo o que foi pedido está feito? Verifique e termine este turno com um comando:\ntudo feito — `hub errand done {id} \"<o que saiu, uma linha>\"`;\nainda não — avance e `hub errand later {id} 40m` (40m, 3h: quando perguntar de novo);\nnão será feito — `hub errand drop {id} \"<por quê>\"`.\nNada de novo para o titular — responda com uma linha «—».",
  "core.errands.check.shown": "O núcleo pergunta se o pedido foi feito: \"{text}\"",
  "core.errands.given": "O titular passou o pedido {id}, \"{text}\", para {name}: pare de trabalhar nele, retire seu cartão sobre ele se houver um aberto (hub question withdraw) e conte a {name} o que já foi feito.",
+ "core.errands.handed": "O pedido {id} continua aberto. O titular pediu, por voz: \"{text}\"\n\n{name} estava com ele, entregou a tarefa e não fechou o pedido. A última coisa que disse: «{result}». Tudo o que o titular pediu foi feito? Verifique e termine este turno com um comando:\ntudo feito — `hub errand done {id} \"<o que saiu, uma linha>\"`;\nnem tudo — mande fazer o resto e `hub errand later {id} 40m`;\nnão vai ser feito — `hub errand drop {id} \"<por quê>\"`.\nAs palavras do titular estão em {message}: `--for {message}` as indica.",
+ "core.errands.handed.shown": "O núcleo pergunta se o pedido que estava com {name} foi feito: \"{text}\"",
  "core.errands.hub_keeps": "o hub não tem a quem passar um pedido: distribua o trabalho, o pedido continua seu",
  "core.errands.moved": "O pedido agora está com {name}",
  "core.errands.needs_line": "diga em uma linha o que saiu ou por que não",

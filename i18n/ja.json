@@ -2902,6 +2902,8 @@
  "core.errands.check": "依頼 {id} はまだ未完了。オーナーの音声での依頼: 「{text}」\n\n頼まれたことはすべて終わった？ 確認して、次のコマンド1つでこのターンを終えること:\nすべて完了 — `hub errand done {id} \"<結果を1行で>\"`;\nまだ — 作業を進めて `hub errand later {id} 40m` (40m、3h: 再確認のタイミング);\n対応しない — `hub errand drop {id} \"<理由>\"`。\nオーナーに伝える新しいことがなければ、1行「—」で答えること。",
  "core.errands.check.shown": "コアが依頼の完了を確認しています: 「{text}」",
  "core.errands.given": "オーナーが依頼 {id}「{text}」を {name} に渡した: この作業を止め、関連するカードが開いていれば取り下げ (hub question withdraw)、完了済みの内容を {name} に伝えること。",
+ "core.errands.handed": "用件 {id} がまだ完了していない。オーナーが音声でこう頼んだ:「{text}」\n\n{name} が担当し、タスクを提出したが、用件を閉じなかった。最後の報告:「{result}」。オーナーが頼んだことはすべて終わっている？確認して、次のコマンドのどれか一つでこのターンを終えて:\nすべて完了 — `hub errand done {id} \"<結果を一行で>\"`\n一部未完了 — 残りを片付けさせて `hub errand later {id} 40m`\n完了できない — `hub errand drop {id} \"<理由>\"`\nオーナーの言葉は {message} にある: `--for {message}` で指定する。",
+ "core.errands.handed.shown": "{name} が担当していた用件が完了したか、コアが確認しています:「{text}」",
  "core.errands.hub_keeps": "ハブには依頼を渡せる相手がいない: 作業は割り振り、依頼は自分で持つこと",
  "core.errands.moved": "この依頼は現在 {name} が担当しています",
  "core.errands.needs_line": "結果か、できなかった理由を1行で書くこと",

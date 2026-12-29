@@ -31,21 +31,37 @@ export function attachErrands(dive) {
   const rows = () => (S.snap?.errands || []).filter((e) => !gone.has(e.id))
     .map((e) => (given.has(e.id) && e.state === "stalled" ? { ...e, state: "open", to: hubName(), by: hubName(), since: given.get(e.id) } : e));
 
-  // this page is the one that tells of the change, unless another one has said so first
+  // the core is told that this page has told of the change: "already" - another one has said so; "failed" - no answer
   async function mark(id, rev, turn = round) {
     const r = await post("/api/errand", { id, do: "shown", rev });
-    return turn === round && !r.error && !r.data?.already;
+    return turn !== round || r.data?.already ? "already" : r.error ? "failed" : "ok";
   }
-  const give = (id) => { given.set(id, Date.now() / 1000); post("/api/errand", { id, do: "hub" }); };
+  const refused = new Map();   // errand → why the hub did not take it: its row says so, the press stays
+  // "Give to the hub": the row says so at once; refused, it is as it was, with the reason. → the reason, "" - taken
+  async function give(id) {
+    given.set(id, Date.now() / 1000); refused.delete(id);
+    const r = await post("/api/errand", { id, do: "hub" });
+    if (r.error) { given.delete(id); refused.set(id, r.error); }
+    dive.redraw();
+    return r.error || "";
+  }
   function one(e) {
     const name = dive.named(e.to), words = short(e.text), came = e.state === "waiting" ? "" : short(e.result);
     const line = [`${dive.t(LINE[e.state], { name })}: ${words}`, came].filter(Boolean).join(". ");
     const hub = e.to === hubName();
     // one that has stalled: the hub takes it over; the hub itself stalled - it is opened
     const press = e.state !== "stalled" ? {} : hub ? { press: () => go(e.to), label: dive.t("web.dive.errand_open_hub") }
-      : { press: () => { give(e.id); self.read(); dive.redraw(); }, label: dive.t("web.dive.errand_to_hub") };
+      : { press: () => handed(e.id, line), label: dive.t("web.dive.errand_to_hub") };
     dive.happened(`the errand ${e.id} (${words}) with ${e.to}: ${e.state}${came ? `, ${came}` : ""} - the plate has told the person`);
     return { line, more: "", stay: true, ...press };
+  }
+  // the press under the plate's word of one that has stalled: the line goes when the core has taken it; refused, it stays
+  // with its press and says why
+  async function handed(id, line) {
+    const mine = news, why = await give(id);
+    if (news !== mine || !mine) return;
+    if (why) mine.note = { ...mine.note, line: `${line}. ${why}` }; else news = null;
+    dive.redraw();
   }
   // several at once, or what changed while the voice was off: one line, and its press opens the list
   function many(n, away) {
@@ -53,13 +69,15 @@ export function attachErrands(dive) {
     dive.happened(`errands that changed ${away ? "while the voice was off" : "just now"}: ${Object.entries(n).map(([k, v]) => `${k} ${v}`).join(", ")} - the plate has told the person`);
     return { line: `${dive.t(away ? "web.dive.errand_away" : "web.dive.errands")}: ${parts.join(", ")}`, more: "", stay: true, brief: true, tally: true, press: () => toggle(true) };
   }
-  function tell(x) {
+  function tell(x, keys) {
     if (x.one && given.has(x.one.id)) return;   // the person has just given it to the hub themselves
+    if (news && !news.seen) return kept.lost(keys);   // the one before it has not stood on the plate yet: this one comes at the next look
     dive.clear();
     dive.only?.(self);   // one news at a time, the newest
-    news = { note: x.one ? one(x.one) : many(x.many, x.away), seen: false };
+    news = { note: x.one ? one(x.one) : many(x.many, x.away), seen: false, keys, waits: x.one?.state === "waiting" ? x.one.id : "" };
     dive.redraw();
   }
+  const drop = () => { if (news && !news.seen) kept.lost(news.keys); news = null; };
   const kept = createKept({ rows: () => S.snap?.errands || [], mark, tell, awaited: (name) => !!dive.awaited?.(name), working: (name) => of(name)?.status === "working" });
 
   // --- the list
@@ -70,10 +88,10 @@ export function attachErrands(dive) {
     return `${dive.t("web.dive.errands")}: ${parts.join(", ")}`;
   }
   function fill(all) {
-    const now = JSON.stringify(all.map((e) => [e.id, e.state, e.to, e.by, e.since, e.result, e.how, e.text]));
+    const now = JSON.stringify(all.map((e) => [e.id, e.state, e.to, e.by, e.since, e.result, e.how, e.text, refused.get(e.id)]));
     if (now === drawn) return;
     drawn = now;
-    ul.replaceChildren(...all.map((e) => row(e, dive.t, hubName())));
+    ul.replaceChildren(...all.map((e) => row(e, dive.t, hubName(), refused.get(e.id))));
   }
   // the list, or its line alone; null - there is nothing to list
   function standing() {
@@ -83,7 +101,7 @@ export function attachErrands(dive) {
     return { line: tally(all), more: "", stay: true, tally: true, press: () => toggle(!open), ...(open ? { list: ul } : { brief: true }) };
   }
   function toggle(to) {
-    open = to; entry = !to; news = null; drawn = "";
+    open = to; entry = !to; drop(); drawn = "";
     dive.only?.(self);
     dive.redraw();
   }
@@ -109,6 +127,8 @@ export function attachErrands(dive) {
   // in silence: not over the person's words, and not while something of theirs is being done
   function look() {
     for (const id of [...given.keys()]) if ((S.snap?.errands || []).find((e) => e.id === id)?.state !== "stalled") given.delete(id);
+    // "maps waits for you" is news while it waits: the card answered, the line goes by itself
+    if (news?.waits && (S.snap?.errands || []).find((e) => e.id === news.waits)?.state !== "waiting") { news = null; dive.redraw(); }
     if (open || !dive.engaged()) kept.look();   // (an open list is the person's own: its news waits under it)
     if (open || entry) dive.redraw();   // the rows are those of now
   }
@@ -119,8 +139,9 @@ export function attachErrands(dive) {
       kept.look(true);
       timer ||= setInterval(look, EVERY);
     },
-    told: (name) => kept.told(name),   // the window has shown this session's answer, or the plate has told of it (follow.js)
-    hush() { news = null; entry = false; },   // another news has come (an open list stays: that news waits for it)
+    // the window has shown this session's answer to these messages, or the plate has told of it (follow.js)
+    told: (name, what) => kept.told(name, what),
+    hush() { if (news?.seen) news = null; entry = false; },   // another news has come over the one read here (an open list stays: that news waits for it)
     holds: () => open && rows().length > 0,
     // "show my errands": the model opens the list by its name among the places
     place(id) { if (id !== "errands" || !rows().length) return false; toggle(true); return true; },
@@ -128,12 +149,15 @@ export function attachErrands(dive) {
       if (entry && !free) entry = false;   // something else has come over the line: it is gone, as a news that was said is
       if (open || entry) { const note = standing(); if (note) return note; }
       if (!news) return null;
-      if (free) { news.seen = true; return news.note; }
+      if (free) {
+        if (!news.seen) { news.seen = true; kept.shown(news.keys); }   // it stands on the plate now: the core is told so
+        return news.note;
+      }
       if (news.seen) news = null;
       return null;
     },
-    read() { const had = !!news || open || entry; news = null; open = entry = false; return had; },
-    off() { clearInterval(timer); timer = 0; news = null; open = entry = false; drawn = ""; round += 1; kept.clear(); gone.clear(); given.clear(); },
+    read() { const had = !!news || open || entry; drop(); open = entry = false; return had; },
+    off() { clearInterval(timer); timer = 0; drop(); open = entry = false; drawn = ""; round += 1; kept.clear(); gone.clear(); given.clear(); refused.clear(); },
   };
   return self;
 }

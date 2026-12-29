@@ -91,7 +91,11 @@ class Errands(C.Core):
 
     def told(self, eid):
         """The change of the errand the owner has been told of, of those there were."""
-        e = self.fold()["errands"][eid]
+        for _ in range(40):   # the core is told once the word has stood on the plate: a moment after it
+            e = self.fold()["errands"][eid]
+            if e["shown"] == e["rev"]:
+                break
+            time.sleep(0.1)
         return e["shown"], e["rev"]
 
     def test_an_answer_the_window_shows_and_its_errand_done_are_one_news(self):
@@ -166,6 +170,16 @@ class Errands(C.Core):
         self.assertEqual(got[4], [""])
         st = self.fold()["errands"]
         self.assertEqual((cover in st, st[south]["to"], st[south]["state"]), (False, "hub", "open"))
+
+    def test_give_to_the_hub_that_is_refused_leaves_the_row_as_it_was_with_the_reason(self):
+        """The row said "Open, hub" and lost its press as if the hub had taken the errand."""
+        refuse = D.js("window.real = window.fetch, window.fetch = (u, o) => String(u) === '/api/errand' && JSON.parse(o.body).do === 'hub'"
+                      " ? Promise.resolve(new Response(JSON.stringify({ error: 'the hub is not here' }), { status: 409 })) : real(u, o)")
+        (south, _, _), got = self.three(refuse, PRESS % "li:nth-child(3) .dive-next .dive-press",
+                                        {"until": "!!document.querySelector('.dive-errands li:nth-child(3) .dive-result')", "ms": 6000}, {"eval": ROWS},
+                                        {"eval": "[!!document.querySelector('.dive-errands li:nth-child(3) .dive-next .dive-press')]"})
+        self.assertEqual((got[-2][1][2][1:], got[-1]), (["Stalled", "maps", "the hub is not here"], [True]))
+        self.assertEqual(self.fold()["errands"][south]["state"], "stalled")
 
     def test_while_the_list_is_open_the_next_word_of_the_plate_waits_unless_it_wants_the_person_now(self):
         _, got = self.three(*D.said("and now", "say Nothing new."), {"sleep": 900}, {"eval": "[document.querySelectorAll('.dive-errands li').length, document.querySelector('.dive-first').textContent]"},

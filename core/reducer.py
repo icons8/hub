@@ -2502,7 +2502,7 @@ def _messages(st, ev, kind, data, actions, ctx):
         msg["urgency"] = data.get("p")
         return
     if kind == "message.received":
-        return _received(st, ev, errands.admitted(st, spoken.admitted(st, data, ev["ts"]), ev["ts"]), actions)
+        return _received(st, ev, errands.admitted(st, spoken.admitted(st, errands.homed(st, data), ev["ts"]), ev["ts"]), actions)
     if kind == "message.reacted":
         return _reacted(st, ev, data)
     if kind == "permission.answered" and data.get("channel") == "plugin" and str(data.get("sender")).startswith("mod:"):
@@ -5675,7 +5675,7 @@ def _received(st, ev, data, actions=None, queued=None):
         word = tools.relayed_word(st, data, ev["ts"])
         # `--card qN`: the hub names which card he answered (07.10: a session with two cards, the core does not guess)
         tgt = st["sessions"].get(name) or {}
-        if data.get("card") and not any(a["id"] == data["card"] and owner.before(a, word["created"], named=True)
+        if data.get("card") and not any(a["id"] == data["card"] and owner.before(a, errands.said_at(word), named=True)
                                         for a in owner.open_asks(tgt, ev["ts"])):
             raise Rejected(CARD_NOT_OPEN.format(card=data["card"], name=name, word=word["id"]))
     name, origin, about_fields = taskabout.route(st, data, name, origin)
@@ -5932,7 +5932,7 @@ def _delegated_words_answer_form(st, ev, d, actions):
     # it), and only to a card the hub named (`hub task new --for mN --card qN`): without it this is a new task, not an
     # answer (10.10: the only open card was closed by the owner's new task)
     asks = [a for a in owner.open_asks(sess, ev["ts"])
-            if owner.before(a, src["created"], named=True) and d.get("card") and a["id"] == d["card"]]
+            if owner.before(a, errands.said_at(src), named=True) and d.get("card") and a["id"] == d["card"]]
     if asks:   # a question card: the task with his words is the answer; the question is closed and the task arrives with a note
         ask = asks[-1]
         deputyroute.owner_answered(st, ev, sess, ask)   # a deputy's answer on it is no ground any more
@@ -5945,7 +5945,7 @@ def _delegated_words_answer_form(st, ev, d, actions):
         return
     if any((owner.open_asks(sess, ev["ts"]), src.get("spoken"))):
         return   # the question was asked after his words, or they were dictated and name no card: the task goes its own way
-    _owner_answers_form(st, ev, sess, msg, actions, text=d["words"], after=src["created"])
+    _owner_answers_form(st, ev, sess, msg, actions, text=d["words"], after=errands.said_at(src))
     if msg.get("answered_form"):
         sess["delegation"] = sess["last_task"] = d["id"]
 
@@ -5972,7 +5972,7 @@ def _relayed_answer(st, msg, word, ev, card=None):
         return   # a page button retold by the hub is not an answer to a card; neither is anything without --card
     sess = st["sessions"][msg["session"]]
     asks = [a for a in owner.open_asks(sess, ev["ts"])
-            if owner.before(a, word["created"], named=True) and (not card or a["id"] == card)]
+            if owner.before(a, errands.said_at(word), named=True) and (not card or a["id"] == card)]
     if not asks:
         return
     ask = asks[-1]

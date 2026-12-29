@@ -21,8 +21,8 @@ export function listNode() {
   return ul;
 }
 
-// e - an errand of the snapshot; hub - the name of the hub's own session
-export function row(e, t, hub) {
+// e - an errand of the snapshot; hub - the name of the hub's own session; why - the hub did not take it when asked: the reason
+export function row(e, t, hub, why = "") {
   const li = node("li"), asked = node("span", "dive-asked", e.text), fate = node("span", "dive-fate");
   const [mark, word] = STATE[e.state] || STATE.open, state = node("span", "dive-state", t(word));
   const who = node("span", "dive-who"), name = node("button", "dive-name"), does = e.by || e.to;
@@ -39,6 +39,7 @@ export function row(e, t, hub) {
     const next = node("span", "dive-next"), press = node("button", "dive-press", t(e.to === hub ? "web.dive.errand_open_hub" : "web.dive.errand_to_hub"));
     press.setAttribute("aria-label", `${press.textContent}: ${e.text}`);
     next.append(press);
+    if (why) { const said = node("span", "dive-result", why); said.title = why; li.append(said); }   // refused: the press stays, with the reason
     li.append(next);
   } else if (came && ["done", "dropped"].includes(e.state)) {
     const result = node("span", "dive-result", came);

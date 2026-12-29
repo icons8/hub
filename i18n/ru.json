@@ -1601,6 +1601,8 @@
  "core.delegations.spec_who": "спеку {id} принимает или снимает владелец («Файлы», страница, Telegram) или {boss} его словом (--for mN)",
  "core.delegations.trail_spec_accepted": "спека принята ({who}): {copy}",
  "core.delegations.trail_spec_dropped": "спека снята ({who})",
+ "core.errands.handed": "Поручение {id} всё ещё открыто. Владелец просил голосом: «{text}»\n\nОно было у {name}: та сдала свою задачу, а поручение не закрыла. Последнее, что она сказала: «{result}». Сделано всё, о чём просил владелец? Проверьте и закончите ход одной командой:\nвсё сделано — `hub errand done {id} \"<что вышло, одной строкой>\"`;\nне всё — отдайте остальное в работу и `hub errand later {id} 40m`;\nсделано не будет — `hub errand drop {id} \"<почему>\"`.\nСлова владельца — в {message}: `--for {message}` на них ссылается.",
+ "core.errands.handed.shown": "Ядро спрашивает, сделано ли поручение, которое было у {name}: «{text}»",
  "core.executors.held": "удержано модулем {module}: {reason}",
  "core.executors.revivers_raiser": "(хаб, владелец или тот, кто поднял)",
  "core.guards.hub_run": "идёт hub run: {ids} — итог придёт сообщением (остановить: hub run stop <id>)",
