@@ -43,6 +43,7 @@ const WHOLE = 2500;          // ms after the voice with nothing added: a phrase 
 const FRESH = 60_000;        // ms the last thing done is still what "undo" is about
 const TALK = 40;            // phrases of the talk a message written by the model may be made of
 const GIST = 70;             // characters of such a message the plate shows after the name of the session it went to
+const MORE = new Set(["pass", "send", "undo", "ok", "none", "more", "off"]);   // what a phrase said after "turn off" may do to what is still to leave
 const GIVES = 9;            // words: a longer phrase said while remarks are gathered is one more of them
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -78,7 +79,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // (one that went already is not said again behind another message, to the same session either: it has had its message)
   const free = (n, a) => { const w = fate.get(n); return !w || w.by === a.no; };
   const worded = new Map();    // phrase → its text, of the phrases of the talk
-  let offSoon = false;         // they asked to be turned off, and something of theirs is still to leave
+  let offSoon = 0;             // they asked to be turned off, and something of theirs is still to leave: the phrase they asked it by
   let silent = 0, sending = 0, stoppedAt = 0, doneAt = 0, draft = null;
   const named = (name) => NAME + name + NAME;
   const waits = new Map();     // plan number → who waits for its end
@@ -305,6 +306,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     for (; a.at < got.acts.length; a.at += 1) {
       const x = got.acts[a.at];
       a.kinds.push(x.do);
+      if (a.no > offSoon && !MORE.has(x.do)) offSoon = 0;   // they go on with the talk: it stays on
       if (x.do !== "say") chain = chain.then(() => perform(a, x)).catch(() => {});
     }
     show(a, got.saying);
@@ -357,8 +359,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   // "turn off": what waits to leave goes first, and what they add to it; what will not go without a press does not keep the
   // microphone on - it lies down in the field (laid)
-  function bye() {
-    if (!offSoon || !on || speaking() || pending() || sending || hold.leaving || hold.items.some((h) => !h.asks)) return;
+  // (looked at once what goes on now has been done to its end: it is called from the middle of it)
+  function bye() { if (offSoon) setTimeout(out); }
+  function out() {
+    if (!offSoon || !on || speaking() || unended || pending() || sending || hold.leaving || hold.items.some((h) => !h.asks || h.free)) return;
     turn(false);
   }
   // the answer about a phrase did not come, or broke off. Nothing of it was done — its words stand under the plate, a press
@@ -402,7 +406,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
       a.went.add(key);
       return answering(a, x);
     }
-    if (x.do === "off") { offSoon = true; return; }   // (once all of this answer is done: bye)
+    if (x.do === "off") { offSoon = a.no; return; }   // (once all of this answer is done: bye)
     const got = x.do === "open" ? opening(x.id) : x.do === "back" ? back() : x.do === "press" ? pressing(x.title, x.want)
       : x.do === "find" ? { steps: [acts.find(x.words)] } : { steps: [acts.scroll(x.to)] };
     const what = [x.do, x.id || x.title || x.words || x.to || ""].join(" ").trim();
@@ -584,7 +588,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const was = busy(), kept = hold.clear().filter((h) => h.kind === "pass");
     for (const n of [...kept.flatMap((h) => h.said.no),...[...asks.values()].filter((a) => a.no > closed && !a.done).map((a) => a.no), ...(unended ? [unended.no] : [])]) fate.set(n, {});
     shelveBegun();
-    closed = no; offSoon = false; stoppedAt = Date.now(); carry = null;
+    closed = no; offSoon = 0; stoppedAt = Date.now(); carry = null;
     for (const a of asks.values()) mic.drop?.(a.no);
     runner.stop();
     for (const ok of [...waits.values()]) ok({ mode: "stopped", why: "asked", results: [] });
@@ -714,7 +718,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const mine = ++round;
     if (!on) {
       const left = laid();
-      closed = unsure = no; offSoon = false; carry = null; note = null; talking = false; owed = 0; dull = 0; did = []; draft = null; plate = ""; clearTimeout(silent); clearTimeout(ending); unended = null;
+      closed = unsure = no; offSoon = 0; carry = null; note = null; talking = false; owed = 0; dull = 0; did = []; draft = null; plate = ""; clearTimeout(silent); clearTimeout(ending); unended = null;
       for (const a of [...asks.values()]) finish(a, "off");
       runner.stop(); runner.rest();
       for (const ok of [...waits.values()]) ok({ mode: "stopped", why: "asked", results: [] });
