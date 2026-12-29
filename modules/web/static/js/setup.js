@@ -398,8 +398,13 @@ function act(a) {
   return b;
 }
 
+// what the first run of a new hub (js/firstsign.js) takes from here instead of the band: the status, the steps, the link
+export const setupNow = () => st;
+export const setupActs = { run, open: runOpening, give, load, here: browserIsHere, link: () => loginUrl(item("login")?.job || {}) };
+
 function paintBand() {
-  const band = st ? appBand(st, S.snap || {}) : null;
+  dispatchEvent(new Event("hub-setup"));
+  const band = st && !S.snap?.first_run?.on ? appBand(st, S.snap || {}) : null;   // the first run says it in the feed
   setupBar.hidden = !band;
   if (!band) { bandPainted = ""; tickLink(false); return; }
   if (setupBar.parentElement) setupBar.parentElement.hidden = false;

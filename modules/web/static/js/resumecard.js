@@ -4,6 +4,7 @@
 import { el } from "./dom.js";
 import { t, locale } from "./i18n.js";
 import { face } from "./firstface.js";
+import "./resume.js";   // the row and the reading: it fills its places of the first run (firstplug.js) in
 
 export function dealOption(lab, txt, deal) {
   const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).format(new Date(deal.at * 1000));
@@ -15,7 +16,9 @@ export function dealOption(lab, txt, deal) {
   lab.prepend(f);
 }
 
-export function byNumber(form, ok) {
+export function byNumber(form, ok, q) {
+  const said = form.querySelector("legend");
+  if (q.lead && q.question.startsWith(q.lead)) said.replaceChildren(el("b", null, q.lead), document.createTextNode(q.question.slice(q.lead.length)));
   form.querySelector(".card-head h3").textContent = t("web.resume.card_head");
   const see = () => { ok.disabled = !form.querySelector(".opt input:checked") && ![...form.querySelectorAll("textarea.other")].some((x) => x.value.trim()); };
   see();

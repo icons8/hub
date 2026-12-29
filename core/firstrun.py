@@ -12,6 +12,10 @@ first run it answered meanwhile ends at the next start of this one."""
 from core import coretext, forms, i18n, ownturns, tools
 
 T = coretext.T
+# icons Clean has a character for (modules/web/static/clean/faces.js FACES, TAGS; a test holds them to it)
+KNOWN = {"disk": "\U0001F575", "downloads": "\U0001F9E9", "document": "\U0001F50D"}
+FACES = ("\U0001F680", "\U0001F9ED", "\U0001F4CA", "\U0001F52C", "\U0001F9EA", "\U0001F58C", "\U0001F4AC", "\U0001F41B",
+         "\U0001F319", "\U0001F30A", "\U0001F3A7", "\U0001F9CA")
 MARK = "first_run"        # core.started: this core knows the first run
 RULES = "first_rules"     # the state: the seq of such a start
 
@@ -74,6 +78,30 @@ def on_result(st, sess, ev):
         return
     if sess.get("owner_reply") == ev["seq"]:
         end(st, ev["ts"], "answer")
+
+
+def face(st, raiser, name):
+    """The own icon of an executor at its birth: its raiser's. On a hub born with the first run an executor of the hub gets
+    one of its own (Clean draws its character by it): the person meets it in the hub's feed, not as one more hub. The
+    known task words have theirs, any other name the first free one from its place in the list."""
+    if not (rules(st) and new(st) and raiser.get("kind") == "hub"):
+        return raiser.get("own_icon")
+    known = KNOWN.get(name.rstrip("0123456789").rstrip("-"))
+    if known:
+        return known
+    used = {s.get("own_icon") or s.get("icon") for s in st["sessions"].values() if s.get("state") != "removed"}
+    at = sum(map(ord, name)) % len(FACES)
+    order = FACES[at:] + FACES[:at]
+    return next((e for e in order if e not in used), order[0])
+
+
+def shown(st, sess, row):
+    """The state fields of a snapshot row: in the first run a session that waits for the program or the sign-in is quiet, not
+    "starting" - nothing is under way with it. signin: true says why."""
+    if row["state"] != "starting" or not on(st) or not never_ran(st, sess) \
+            or not (st.get("login_missing") or st.get("claude_missing")):
+        return row
+    return {**row, "state": "idle", "label": i18n.t("core.views.state.signin"), "signin": True}
 
 
 def view(st):

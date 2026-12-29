@@ -604,7 +604,7 @@ export function askCard(s, req) {
   more.hidden = qs.length > 0 && qs.every((q) => q.options_only === true);   // "more context" is words too
   btns.append(ok, more);
   f.append(err, btns);
-  if (qs.some((q) => q.by_number)) byNumber(f, ok);
+  if (qs[0]?.by_number) byNumber(f, ok, qs[0]);
   // the line with the answer shows the button label in the page language, not the words meant for the session (MORE_CONTEXT)
   const said = (answers) => [...new Set(Object.values(answers).map((a) => {
     const [words, files] = a.split(new RegExp(`\\n?\\n?${FILES_HEAD}\\n`));

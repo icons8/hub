@@ -146,11 +146,12 @@ def _card(st, ev, rec):
     lang = i18n.state_lang(st) or i18n.SOURCE
     day = lambda at: owner._local(at, st["owner"].get("tz") or "UTC").strftime("%d.%m")   # noqa: E731
     # deal: what the page draws the option from (js/resume.js), the description is the same in plain text (Telegram)
+    lead = i18n.tr(lang, "core.resume.question")
     options = [{"label": d["do"], "description": f"{d['label']}, {day(d['at'])}: {d['was']}",
                 "deal": {k: d[k] for k in ("icon", "label", "at", "was")}} for d in rec["deals"]]
     hub.setdefault("asks", []).append({
         "id": f"q{ev['seq']}", "request_id": f"{CARD}{rec['run']}", "tool": "AskUserQuestion", "interactive": True,
-        "input": {"questions": [{"question": i18n.tr(lang, "core.resume.question"), "header": i18n.tr(lang, "core.resume.header"),
+        "input": {"questions": [{"question": f"{lead} {i18n.tr(lang, 'core.resume.question_more')}", "lead": lead, "header": i18n.tr(lang, "core.resume.header"),
                                  "multiSelect": True, "by_number": True, "options": options}]},
         "since": ev["ts"], "hubbus": {"kind": KIND, "labels": {}, "of": hub["name"], "run": rec["run"]}})
     questions.asked(st, ev, hub, hub["asks"][-1])

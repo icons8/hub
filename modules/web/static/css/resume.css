@@ -7,3 +7,4 @@
 .ask-card .opt.deal input { order: 3; margin-block: 0; margin-inline: 0 4px; flex: none; }
 .resume-tasks { max-width: 520px; margin-block-end: 12px; }
 .resume-tasks .first-tasks { margin-top: 12px; }
+.ask-card legend > b { font-weight: 600; }

@@ -35,7 +35,7 @@ from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.files import netpaths  # noqa: E402 — a path inside its folder
-from modules.web import apphello, errandweb, resumeweb, modelentry, pagecache, plainget, preload, refusallog, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
+from modules.web import apphello, errandweb, firstweb, modelentry, pagecache, plainget, preload, refusallog, resumeweb, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import diveweb, linkweb, signin  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
 from modules.web import iconsearch, stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
@@ -855,7 +855,7 @@ class Web:
         # Settings -> Hubs (busweb.py): a contact's quick actions, "Link with a hub" (a job with steps), the job's outcome;
         # a plugin by a GitHub link (linkweb.py): look, install and give
         route = {"/api/bus/act": self.bus.act, "/api/bus/start": self.bus.start, "/api/bus/job": self.bus.job_view,
-                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b)), **dict.fromkeys(diveweb.PATHS, lambda b: diveweb.act(self, path, b)), "/api/errand": lambda b: errandweb.act(self, b), "/api/resume": lambda b: resumeweb.act(self, b)}.get(path)
+                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b)), **dict.fromkeys(diveweb.PATHS, lambda b: diveweb.act(self, path, b)), **dict.fromkeys(firstweb.PATHS, lambda b: firstweb.act(self, path, b)), "/api/errand": lambda b: errandweb.act(self, b), "/api/resume": lambda b: resumeweb.act(self, b)}.get(path)
         if route:
             return route(body)
         if path == "/api/push/register":  # phone client: the device token for notifications (modules/web/push.py)
@@ -3714,7 +3714,7 @@ class Web:
                 if urlparse(self.path).path == "/api/setup":   # Settings -> Setup: the checklist of a new hub
                     full = (parse_qs(urlparse(self.path).query).get("full") or ["1"])[0] != "0"
                     local = access.local(self.headers.get("Host"), self.client_address[0], headers=self.headers)
-                    return self.send(200, json.dumps(web.setup().status(local=local, full=full, working=web.working()),
+                    return self.send(200, json.dumps(firstweb.setup(web, web.setup().status(local=local, full=full, working=web.working())),
                                                      ensure_ascii=False))
                 if self.path.split("?")[0] == "/api/about":  # Settings -> About the hub: version, uptime, where things live
                     # what the latest journal poll published, without its lock: "About the hub" (and a client's hub

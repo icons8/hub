@@ -58,7 +58,7 @@ class Continue(PageInChrome):
 
     def read(self, how="found", deals=DEALS, **more):
         """The press and the end of the reading, without the page."""
-        self.run_ = self.ev("resume.requested", None, service="claude", channel="web", owner=True)["seq"]
+        self.run_ = self.j.append("resume.requested", None, {"service": "claude", "channel": "web", "owner": True})["seq"]
         self.ev("resume.read", None, run=self.run_, how=how, channel="core", **({"deals": deals} if how == "found" else {}), **more)
 
     def test_from_the_row_to_the_card(self):
@@ -92,7 +92,7 @@ class Continue(PageInChrome):
         self.read()
         got = self.open(self.until("!!document.querySelector('.ask-card')"), {"mclick": ".opt.deal:nth-of-type(1)"},
                         {"eval": "document.querySelector('.ask-card .btn.primary').disabled"}, {"mclick": ".opt.deal:nth-of-type(3)"},
-                        {"type": ["textarea.other", "only look, change nothing"]}, *self.shot("picked"), {"mclick": ".ask-card .btn.primary"})
+                        {"mclick": "textarea.other"}, {"typed": "only look, change nothing"}, *self.shot("picked"), {"mclick": ".ask-card .btn.primary"})
         self.assertFalse(got[6]["eval"])
         _, data = self.asked("permission.answered")
         [q] = data["answers"]
@@ -106,7 +106,7 @@ class Continue(PageInChrome):
     def test_nothing_picked_and_nothing_written_is_no_answer(self):
         self.read()
         got = self.open(self.until("!!document.querySelector('.ask-card')"), {"eval": "document.querySelector('.ask-card .btn.primary').disabled"},
-                        {"type": ["textarea.other", "what is the second one about?"]}, {"eval": "document.querySelector('.ask-card .btn.primary').disabled"},
+                        {"mclick": "textarea.other"}, {"typed": "what is the second one about?"}, {"eval": "document.querySelector('.ask-card .btn.primary').disabled"},
                         {"mclick": ".ask-card .btn.primary"})
         self.assertEqual((got[5]["eval"], got[7]["eval"]), (True, False))
         self.assertNotIn("picked", self.asked("permission.answered")[1])

@@ -3236,8 +3236,8 @@ def _session_requested(st, ev, data, name, kind, ts, sess, current):
                 sess.update(mode=raiser.get("mode"), project=raiser.get("project") or "all",
                             tools=[t for t in raiser.get("tools") or [] if t not in drop or t in named],
                             icon=raiser.get("icon"))
-                if raiser.get("own_icon"):   # its own icon is copied by value at birth: a later change on the raiser does not affect it
-                    sess["own_icon"] = raiser["own_icon"]
+                if firstrun.face(st, raiser, name):   # its raiser's own icon, by value at birth: a later change on the raiser does
+                    sess["own_icon"] = firstrun.face(st, raiser, name)   # not affect it; the hub's one on a new hub - a face of its own
                 if raiser.get("role") == "agent":
                     sess["profile"] = raiser.get("profile") or raiser["session_id"]
             run = (st.get("runs") or {}).pop(name, None) or {}
