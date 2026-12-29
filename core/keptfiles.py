@@ -102,14 +102,14 @@ def _remove_moving(info, state_dir, name, owner, foreign):
     if not found:
         return _remove(info, owner, foreign)
     path = info["path"]
-    trees = nestedtrees.linked(path, found)   # working copies of other repositories: checked all, and the copy, first
-    stays = nestedtrees.check(info, trees, _rebuilt, owner, foreign)
+    # working copies of other repositories: all of them checked, and the copy, before any goes
+    trees, stays = nestedtrees.check(info, found, _rebuilt, owner, foreign)
     if stays:
         return stays
     root, moves = _root(state_dir, path), nestedtrees.stays(path, found, trees)
     if moves and not root:
         return False, OTHER_DISK.format(path=path, names=_names(moves))
-    stays = nestedtrees.remove(trees, owner)
+    stays = nestedtrees.remove(info, trees, owner)
     if stays:
         return stays
     found = nestedtrees.left(path, found, trees)

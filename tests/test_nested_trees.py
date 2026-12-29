@@ -216,8 +216,9 @@ class Trees(unittest.TestCase):
 
     def test_git_that_fails_or_is_silent_keeps_the_copy(self):
         real = worktree._git
-        for word, error in (("status", subprocess.TimeoutExpired("git", 1)), ("ls-files", subprocess.TimeoutExpired("git", 1)),
-                            ("rev-list", OSError("no git")), ("status", None), ("rev-list", None)):
+        late = subprocess.TimeoutExpired("git", 1)
+        for word, error in (("status", late), ("ls-files", late), ("rev-list", OSError("no git")), ("status", None),
+                            ("rev-list", None)):
             def fake(cwd, *args, **kw):
                 if cwd == self.mine and args[0] == word:   # noqa: B023 — called within this pass
                     if error:   # noqa: B023
@@ -267,35 +268,97 @@ class Trees(unittest.TestCase):
     def test_a_pass_stopped_after_the_first_tree_is_finished_by_the_next(self):
         real = nestedtrees._remove
 
-        def stop(tree, *args):
+        def stop(path, tree, *args):
             if tree == self.acme:
                 raise KeyboardInterrupt
-            return real(tree, *args)
+            return real(path, tree, *args)
         with mock.patch.object(nestedtrees, "_remove", stop), self.assertRaises(KeyboardInterrupt):
             self.remove()
         self.assertEqual((os.path.exists(self.mine), os.path.exists(self.acme)), (False, True))
         self.goes()
 
-    def test_a_removal_stopped_halfway_is_finished_by_the_next(self):
+    def cut_off(self, *erased):
+        """A pass whose git erased these files of .private and died with the hub."""
         real = worktree._git
 
         def stop(cwd, *args, **kw):
-            if args[:2] == ("worktree", "remove"):   # git erased a file and died with the hub
-                os.remove(os.path.join(self.mine, "a.txt"))
+            if args[:2] == ("worktree", "remove"):
+                for name in erased:
+                    os.remove(os.path.join(self.mine, name))
                 raise KeyboardInterrupt
             return real(cwd, *args, **kw)
         with mock.patch.object(worktree, "_git", stop), self.assertRaises(KeyboardInterrupt):
             self.remove()
+
+    def test_a_removal_stopped_halfway_is_finished_by_the_next(self):
+        self.cut_off("a.txt")
         self.assertIn("D a.txt", git(self.mine, "status", "--porcelain"))
+        self.assertFalse(keptfiles.field(self.goes()))
+
+    def test_a_removal_stopped_after_the_trees_link_went_is_finished_by_the_next(self):
+        self.cut_off(".git", "a.txt")
+        self.assertFalse(keptfiles.field(self.goes()))   # what is left of it is no data of the session
+
+    def test_a_removal_stopped_before_the_trees_record_went_is_finished_by_the_next(self):
+        self.cut_off(".git", "a.txt", ".gitignore")
+        os.rmdir(self.mine)
         self.goes()
 
     def test_a_half_erased_tree_someone_wrote_in_since_stays(self):
-        write(os.path.join(worktree._copy_gitdir(self.mine), nestedtrees.STARTED), "")
-        os.remove(os.path.join(self.mine, "a.txt"))
+        self.cut_off("a.txt")
         write(os.path.join(self.mine, ".gitignore"), "mine\n")
         self.stays("uncommitted")
         with open(os.path.join(self.mine, ".gitignore")) as f:
             self.assertEqual(f.read(), "mine\n")
+
+    def test_a_half_erased_tree_git_cannot_write_back_is_asked_about_again(self):
+        self.cut_off("a.txt")
+        real = worktree._git
+        with mock.patch.object(worktree, "_git", lambda cwd, *a, **kw: (1, "", "no space left")
+                               if a[0] == "checkout-index" else real(cwd, *a, **kw)):
+            ok, why = self.remove()
+        self.assertIsNone(ok)
+        self.assertIn("no space left", why)
+        self.goes()
+
+    def test_what_appeared_after_the_check_is_not_erased(self):
+        real = worktree._git
+
+        def late(cwd, *args, **kw):
+            if args[:2] == ("worktree", "remove") and args[2] == self.mine:
+                write(os.path.join(self.mine, "plan.md"))
+                os.remove(os.path.join(self.mine, ".gitignore"))
+            return real(cwd, *args, **kw)
+        with mock.patch.object(worktree, "_git", late):
+            self.stays("git worktree remove")
+        self.assertTrue(os.path.isfile(os.path.join(self.mine, "plan.md")))
+        self.stays("uncommitted")
+
+    def test_a_deletion_after_git_refused_is_a_persons(self):
+        real = worktree._git
+        with mock.patch.object(worktree, "_git", lambda cwd, *a, **kw: (128, "", "fatal: no")
+                               if a[:2] == ("worktree", "remove") else real(cwd, *a, **kw)):
+            self.stays("fatal: no")
+        os.remove(os.path.join(self.mine, ".gitignore"))
+        self.stays("uncommitted")
+
+    @unittest.skipIf(os.name == "nt" or getattr(os, "geteuid", lambda: 0)() == 0, "a folder this user cannot write to")
+    def test_a_tree_git_cannot_erase_whole_does_not_keep_the_copy_for_good(self):
+        # git erases what it can, drops its record of the tree and fails; the tree's .git names nothing then
+        shut = os.path.join(self.mine, "node_modules")
+        write(os.path.join(shut, "i.js"))
+        os.chmod(shut, 0o500)
+        self.addCleanup(lambda: os.path.isdir(shut) and os.chmod(shut, 0o700))
+        ok, why = self.remove()
+        self.assertIsNone(ok, why)
+        os.chmod(shut, 0o700)
+        self.goes()
+
+    def test_a_working_copy_of_a_session_inside_keeps_the_copy(self):
+        side = os.path.join(self.path, ".claude", "worktrees", "side")
+        git(self.repo, "worktree", "add", "-q", "-b", "side", side)
+        self.stays(".claude/worktrees/side")
+        self.assertTrue(os.path.isfile(os.path.join(side, "a.txt")))
 
     def test_git_killed_by_its_time_is_finished_without_it(self):
         real = worktree._git
@@ -355,6 +418,13 @@ class SeveralHubs(Trees):
             self.goes()
         self.assertEqual([c.args[0] for c in lock.call_args_list],
                          [os.path.join(self.private, ".git"), os.path.join(self.embed, ".git")])
+
+    def test_a_tree_of_the_copys_own_repo_does_not_wait_for_the_turn_it_holds(self):
+        # hubd holds the repo's turn around the whole removal (daemon._clean)
+        git(self.repo, "worktree", "add", "-q", "-b", "side", os.path.join(self.path, "work", "side"))
+        with mock.patch.object(worktree, "COPY_TIMEOUT", 5), \
+                worktree.repo_lock(os.path.join(self.repo, ".git"), 5):
+            self.goes()
 
     def test_another_hubs_session_in_a_tree_keeps_the_copy(self):
         self.stays(".private", foreign=lambda path: "hub-b" if path == self.mine else None)
