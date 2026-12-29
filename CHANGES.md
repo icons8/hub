@@ -46,7 +46,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Voice control hears you through a muffled microphone (a laptop's own, behind a lid or far away): a phrase the recognition
   made out is taken, where it used to answer "I didn't make that out, say it again" for the sound of the microphone alone.
   And a cough or a sigh is no longer a name nobody said: a short sound is heard after a few words in your language, not by
-  itself, and what comes of it in another language's letters is dropped in silence. Works after `hub restart web`
+  itself, and what comes of it in another language's letters is dropped in silence. With the built-in recognition, GigaAM
+  and Parakeet keep up with the talk; with Whisper Small the answers come noticeably later. Works after `hub restart web`
 - Voice control follows the microphone of your system: put a headset on, or take it off, and it goes on listening through
   the microphone the system has now - no need to turn the voice off and on. Reload the page
 - With voice control on, what you dictate by hand is not heard twice: while you hold the microphone of a field or of a
