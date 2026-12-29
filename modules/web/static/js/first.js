@@ -90,7 +90,8 @@ export async function takesSend(body) {
 }
 let screen = null, screenSig = "";
 export function askFirst(s) {
-  if (!firstOn() || s.kind !== "hub" || firstPlug.resumeRows().length) return null;
+  if (!firstOn() || s.kind !== "hub") return null;
+  if (firstPlug.resumeRows().length) return Object.assign(el("div"), { hidden: true });   // they stand in the feed: neither the screen nor "no messages yet"
   const resume = firstPlug.resumeTask(), names = resume ? ["resume", "disk", "document"] : ["disk", "downloads", "document"];
   const sig = JSON.stringify([document.documentElement.className, far(), machine(), resume?.outerHTML || "", going]);
   if (sig !== screenSig || !screen) {
