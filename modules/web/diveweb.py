@@ -303,21 +303,24 @@ def _dull():
 def _lead(web):
     """A few seconds of speech in the hub's language that are heard before the person's first words, which have no speech of
     their own before them: alone, a first short word ("file", "yes") is taken for another language. The owner's own files
-    with the hub, <state>/runtime/voice-lead-<language>.wav (16 kHz, 16 bits, one channel, up to LEAD_MOST s) and .txt (what
-    is said in it); without them the first words are heard alone. -> (pcm, text) or None."""
+    with the hub come first, <state>/runtime/voice-lead-<language>.wav (16 kHz, 16 bits, one channel, up to LEAD_MOST s) and
+    .txt (what is said in it); without them, the lead the hub has of its own in that language (modules/voice/leads.py);
+    with neither the first words are heard alone. -> (pcm, text) or None."""
     from core import i18n
-    from modules.voice import install, local
-    base = os.path.join(local.runtime(web.state_dir), f"voice-lead-{install.base(i18n.current()) or 'en'}")
+    from modules.voice import install, leads, local
+    language = install.base(i18n.current()) or "en"
+    base = os.path.join(local.runtime(web.state_dir), f"voice-lead-{language}")
     try:
         with wave.open(base + ".wav", "rb") as f:
-            if (f.getframerate(), f.getsampwidth(), f.getnchannels()) != (stream.RATE, 2, 1) or f.getnframes() > LEAD_MOST * stream.RATE:
-                return None
-            pcm = f.readframes(f.getnframes())
+            fits = (f.getframerate(), f.getsampwidth(), f.getnchannels()) == (stream.RATE, 2, 1) and f.getnframes() <= LEAD_MOST * stream.RATE
+            pcm = f.readframes(f.getnframes()) if fits else b""
         with open(base + ".txt", encoding="utf-8") as f:
             text = f.read(1000).strip()
+        if pcm and text:
+            return pcm, text
     except (OSError, EOFError, wave.Error, ValueError):
-        return None
-    return (pcm, text) if pcm and text else None
+        pass
+    return leads.built(language, i18n.tr(i18n.current(), leads.KEY))
 
 
 def _told(run, event):

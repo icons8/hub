@@ -2035,6 +2035,7 @@
  "cli.voice.failed": "hub voice: {path} yazıya dökülemedi: {why}. Dosya yerinde kaldı.",
  "cli.voice.no_file": "hub voice: {path} okunamıyor: {why}",
  "cli.voice.no_speech": "hub voice: {path} içinde konuşma yok. Dosya yerinde kaldı.",
+ "voice.lead": "Merhaba. Bugün hava çok güzel. Çalışmaya başlıyoruz.",
  "cli.voice.not_removed": "hub voice: metin çıktı, ancak {path} silinemedi: {why}",
  "cli.voice.off": "hub voice: bu hub'da ses kapalı, hiçbir şey yazıya dökülmedi. Sahibi açar: hub setup voice on (veya hub.json içinde voice.cmd). Dosya yerinde kaldı.",
  "cli.wait.armed": {

@@ -2035,6 +2035,7 @@
  "cli.voice.failed": "hub voice: {path} wurde nicht transkribiert: {why}. Die Datei bleibt.",
  "cli.voice.no_file": "hub voice: {path} lässt sich nicht lesen: {why}",
  "cli.voice.no_speech": "hub voice: keine Sprache in {path}. Die Datei bleibt.",
+ "voice.lead": "Guten Tag. Das ist eine Testaufnahme der Stimme auf Deutsch.",
  "cli.voice.not_removed": "hub voice: Der Text ist ausgegeben, aber {path} wurde nicht entfernt: {why}",
  "cli.voice.off": "hub voice: Die Sprache ist auf diesem Hub aus, nichts transkribiert. Der Inhaber schaltet sie ein: hub setup voice on (oder voice.cmd in hub.json). Die Datei bleibt.",
  "cli.wait.armed": {

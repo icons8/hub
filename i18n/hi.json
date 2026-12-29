@@ -2035,6 +2035,7 @@
  "cli.voice.failed": "hub voice: {path} का लिप्यंतरण नहीं हुआ: {why}। फ़ाइल रखी गई है।",
  "cli.voice.no_file": "hub voice: {path} पढ़ी नहीं जा सकती: {why}",
  "cli.voice.no_speech": "hub voice: {path} में कोई बोली नहीं। फ़ाइल रखी गई है।",
+ "voice.lead": "नमस्कार। अब हम हिंदी भाषा में बोलेंगे।",
  "cli.voice.not_removed": "hub voice: पाठ निकल गया, पर {path} हटाई नहीं गई: {why}",
  "cli.voice.off": "hub voice: इस हब पर आवाज़ बंद है, कुछ लिप्यंतरित नहीं हुआ। उपयोगकर्ता इसे चालू करता है: hub setup voice on (या hub.json में voice.cmd)। फ़ाइल रखी गई है।",
  "cli.wait.armed": {

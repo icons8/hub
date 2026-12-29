@@ -2038,6 +2038,7 @@
  "cli.voice.failed": "hub voice : {path} n'a pas été transcrit : {why}. Le fichier reste.",
  "cli.voice.no_file": "hub voice : impossible de lire {path} : {why}",
  "cli.voice.no_speech": "hub voice : aucune parole dans {path}. Le fichier reste.",
+ "voice.lead": "Bonjour. Ceci est un enregistrement de test de la voix en français.",
  "cli.voice.not_removed": "hub voice : le texte est sorti, mais {path} n'a pas été supprimé : {why}",
  "cli.voice.off": "hub voice : la voix est désactivée sur ce hub, rien n'a été transcrit. Le propriétaire l'active : hub setup voice on (ou voice.cmd dans hub.json). Le fichier reste.",
  "cli.wait.armed": {

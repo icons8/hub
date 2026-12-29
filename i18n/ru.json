@@ -1554,6 +1554,7 @@
  "cli.voice.failed": "hub voice: {path} не расшифровался: {why}. Файл остался.",
  "cli.voice.no_file": "hub voice: не читается {path}: {why}",
  "cli.voice.no_speech": "hub voice: в {path} нет речи. Файл остался.",
+ "voice.lead": "Добрый день. Это проверка записи голоса на русском языке.",
  "cli.voice.not_removed": "hub voice: текст выведен, но {path} не удалён: {why}",
  "cli.voice.off": "hub voice: голос на этом хабе выключен, ничего не расшифровано. Включает владелец: hub setup voice on (или voice.cmd в hub.json). Файл остался.",
  "cli.setup.voice_starting": "Включаю голос: скачиваю модель…",

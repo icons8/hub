@@ -2036,6 +2036,7 @@
  "cli.voice.failed": "hub voice: {path} não foi transcrito: {why}. O arquivo fica.",
  "cli.voice.no_file": "hub voice: não foi possível ler {path}: {why}",
  "cli.voice.no_speech": "hub voice: não há fala em {path}. O arquivo fica.",
+ "voice.lead": "Bom dia. Esta é uma gravação de teste da voz em português.",
  "cli.voice.not_removed": "hub voice: o texto saiu, mas {path} não foi removido: {why}",
  "cli.voice.off": "hub voice: a voz está desligada neste hub, nada foi transcrito. O titular a liga: hub setup voice on (ou voice.cmd no hub.json). O arquivo fica.",
  "cli.wait.armed": {

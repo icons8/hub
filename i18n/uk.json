@@ -2067,6 +2067,7 @@
  "cli.voice.failed": "hub voice: {path} не розшифровано: {why}. Файл залишився.",
  "cli.voice.no_file": "hub voice: не читається {path}: {why}",
  "cli.voice.no_speech": "hub voice: у {path} немає мовлення. Файл залишився.",
+ "voice.lead": "Добрий день. Ми говоримо українською мовою.",
  "cli.voice.not_removed": "hub voice: текст виведено, але {path} не видалено: {why}",
  "cli.voice.off": "hub voice: голос на цьому хабі вимкнено, нічого не розшифровано. Вмикає власник: hub setup voice on (або voice.cmd у hub.json). Файл залишився.",
  "cli.wait.armed": {

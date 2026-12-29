@@ -2019,6 +2019,7 @@
  "cli.voice.failed": "hub voice: {path} を文字起こしできませんでした: {why}。ファイルは残っています。",
  "cli.voice.no_file": "hub voice: {path} を読めません: {why}",
  "cli.voice.no_speech": "hub voice: {path} に音声がありません。ファイルは残っています。",
+ "voice.lead": "こんにちは。今日は日本語で話します。",
  "cli.voice.not_removed": "hub voice: テキストは出力しましたが、{path} は削除できませんでした: {why}",
  "cli.voice.off": "hub voice: このハブでは音声がオフのため、何も文字起こししていません。オーナーがオンにします: hub setup voice on（または hub.json の voice.cmd）。ファイルは残っています。",
  "cli.wait.armed": {
