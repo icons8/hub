@@ -35,6 +35,7 @@ export function staysPut(s) {
   if (of !== S.snap.sessions) {
     of = S.snap.sessions;
     stay = new Set(of.filter((x) => isRunner(x) && x.retired && !x.stopped && x.status === "asleep" && !parentOf(x))
+      .reverse()   // of one moment: the later made (sort keeps their order)
       .sort((a, b) => (b.since || 0) - (a.since || 0)).slice(0, HANDED).map((x) => x.name));
   }
   return stay.has(s.name);

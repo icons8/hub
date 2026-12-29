@@ -101,7 +101,10 @@ class ANewHub(Hub):
             self.ev("turn.started", name, marker=None, prompt_head="x")
             self.ev("turn.result", name, text=f"done {i}")
             self.ev("turn.stopped", name)
-            self.ev("session.close_requested", name, retire=True, channel="core", owner=False)
+            # the first four at one moment: a fast disk writes several events in a millisecond
+            self.j.append("session.close_requested", name, {"retire": True, "channel": "core", "owner": False}, ts=self.at_once + max(0, i - 3))
+
+    at_once = 1790000000.0
 
     def test_an_executor_that_handed_in_stays_in_its_group(self):
         self.crew()
