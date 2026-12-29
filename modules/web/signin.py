@@ -134,7 +134,11 @@ def post(web, h):
 def signout(web, h):
     """POST /api/signout: this browser's cookie is gone (a copy taken elsewhere lives until a password change); a paired
     phone's "Files" close with it."""
-    signedin.forget(web.state_dir, h)
+    try:
+        signedin.forget(web.state_dir, h)
+    except (OSError, ValueError) as e:   # nothing is signed out then: the cookie stays, for one more press
+        print(f"connect: the phone's sign-out was not written: {e!r}", flush=True)
+        return h.send(503, json.dumps({"error": h.t("files.not_saved")}, ensure_ascii=False))
     data = json.dumps({"ok": True}).encode()
     h.send_response(200)
     h.send_header("Content-Type", "application/json; charset=utf-8")

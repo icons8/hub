@@ -26,6 +26,7 @@ the sign-in form gives.
 
 Neither the password nor the secret is ever written to the journal, a log or an event."""
 import base64
+import contextlib
 import hashlib
 import hmac
 import json
@@ -216,21 +217,32 @@ def wait(folder=None, now=None, name=TRIES):
     return max(0, int(_tries(folder, name)[1] - now + 0.999))
 
 
+@contextlib.contextmanager
+def _in_turn(folder):
+    """Tries go one by one, each after the previous one's count is written: in this process and in any other one ("Files"
+    check the password too). A folder where the lock cannot be made or had does not shut the owner out: the turn is this
+    process's then."""
+    import platforms
+    with _tries_lock, contextlib.ExitStack() as held:
+        with contextlib.suppress(OSError):
+            held.enter_context(platforms.current.exclusive(_tries_path(folder) + ".lock", timeout=10))
+        yield
+
+
 def attempt(password, folder=None, now=None):
     """A try of the password with the hub's counter: -> ("ok" | "wrong" | "locked" | "none", seconds to wait).
     "none" — the hub has no password (or a broken file): nothing to sign in to."""
     now = time.time() if now is None else now
-    rec = read(folder)
-    if not rec:
+    if not read(folder):
         return "none", 0
-    # tries go one by one, each after the previous one's count is written: in this process and in any other one —
-    # "Files" check the password too
-    import platforms
-    with _tries_lock, platforms.current.exclusive(_tries_path(folder) + ".lock", timeout=30):
+    with _in_turn(folder):
+        rec = read(folder)   # as of this try's turn: the password may have changed while it waited
+        if not rec:
+            return "none", 0
         left = wait(folder, now)
         if left:
             return "locked", left
-        if matches(password, folder, rec):
+        if matches(password, folder, rec) and read(folder) == rec:
             _clear_tries(folder)
             return "ok", 0
         fails = _tries(folder)[0] + 1

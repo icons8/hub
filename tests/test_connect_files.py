@@ -168,6 +168,31 @@ class Phone(unittest.TestCase):
         self.assertEqual(self.ask(self.files, raw, headers={"Sec-Fetch-Site": "elsewhere"})[0], 401)   # a word not known
         self.assertEqual(self.ask(self.files, raw, OTHER, headers=bare)[0], 401)   # that phone did not sign in
 
+    def test_what_could_not_be_written_is_said(self):
+        # connect.json held or its disk full: the form says so (the same empty form would read as a wrong password), and
+        # «Sign out» leaves the cookie, to be pressed again
+        cookie = self.sign_in()
+        with mock.patch.object(self.keys, "write", side_effect=OSError("disk full")):
+            code, head, _ = self.ask(self.page, "/api/signout", headers={"Cookie": cookie, "X-Hub": "1", "Content-Length": "0"},
+                                     method="POST")
+            self.assertEqual((code, "set-cookie" in head), (503, False))
+        code = self.ask(self.page, "/api/signout", headers={"Cookie": cookie, "X-Hub": "1", "Content-Length": "0"},
+                        method="POST")[0]
+        self.assertEqual((code, self.read()), (200, 401))
+        with mock.patch.object(self.keys, "write", side_effect=OSError("disk full")):
+            code, _, body = self.ask(self.files, "/", form={"password": PASSWORD})
+        self.assertEqual((code, b'role="alert"' in body, self.read()), (503, True, 401))
+
+    def test_sign_out_holds_when_the_clock_was_set_back(self):
+        now = pagepass.time.time()
+        cookie = pagepass.set_cookie(pagepass.read(), now=now + 40).split(";")[0]   # given before the clock went back
+        head = {"Cookie": cookie, "X-Hub": "1", "Content-Length": "0"}
+        self.ask(self.page, "/api/signin", headers={"Cookie": cookie})
+        self.assertEqual(self.read(), 200)
+        self.ask(self.page, "/api/signout", headers=head, method="POST")
+        self.ask(self.page, "/api/signin", headers={"Cookie": cookie})   # sent before the sign-out
+        self.assertEqual(self.read(), 401)
+
     def test_a_new_password_and_unpairing_close_files(self):
         self.sign_in()
         pagepass.set_password("another horse 2")

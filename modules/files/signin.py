@@ -55,7 +55,8 @@ def _try(files, h):
         cookie = pagepass.set_cookie(pagepass.read(), secure=signin.secure(files, h))
         if signedin.device(files.state_dir, h):
             # no cookie for a phone: «Sign out» on the page could not take back one kept for this host
-            signedin.note(files.state_dir, h, header=cookie.split(";")[0], typed=True)
+            if not signedin.note(files.state_dir, h, header=cookie.split(";")[0], typed=True):
+                return ask(files, h, 503, i18n.tr(h.lang(), "files.not_saved"))
         else:
             head["Set-Cookie"] = cookie
     return h.send(303, b"", "text/plain", head)

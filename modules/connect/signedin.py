@@ -50,21 +50,24 @@ def _news(rec, dev, entry, at, typed):
 
 def note(state_dir, h, header=None, typed=False):
     """This request's device is signed in. header — the Cookie header that proves it (by default the request's own);
-    typed — the password was given in this very request. A failure to write is logged: the page's request goes on."""
+    typed — the password was given in this very request. A failure to write is logged: the page's request goes on.
+    -> False: it was not written, "Files" of this device stay closed."""
     try:
         dev = device(state_dir, h)
         rec = pagepass.read() if dev else None
         if not rec:
-            return
+            return True
         at = pagepass.issued(h.headers.get("Cookie") if header is None else header, rec)
         if at is None or not _news(rec, dev, keys.read(state_dir)["devices"].get(dev), at, typed):
-            return
+            return True
         with keys.editing(state_dir) as s:
             entry = s["devices"].get(dev)
             if _news(rec, dev, entry, at, typed):
                 entry["signed"] = {"at": at, "sig": _sign(rec, dev, at)}
+        return True
     except Exception as e:  # noqa: BLE001 — "Files" stays closed then, the page must not
         print(f"connect: the phone's sign-in was not noted: {e!r}", flush=True)
+        return False
 
 
 def _as_cookie(h):
@@ -93,12 +96,14 @@ def carried(state_dir, h):
 
 
 def forget(state_dir, h):
-    """«Sign out» from this request's device. A failure to write raises: the sign-out must not look done."""
+    """«Sign out» from this request's device, of its cookie too. A failure to write raises: the sign-out must not look
+    done."""
     dev = device(state_dir, h)
     if not dev:
         return
+    issued = pagepass.issued(h.headers.get("Cookie"), pagepass.read()) or 0   # after the clock was set back it is ahead of now
     with keys.editing(state_dir) as s:
         entry = s["devices"].get(dev)
         if entry is not None:
             entry.pop("signed", None)
-            entry["signed_out"] = int(time.time())
+            entry["signed_out"] = max(int(time.time()), issued)

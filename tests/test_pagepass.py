@@ -159,6 +159,24 @@ class Password(Folder):
         th.join(20)
         self.assertEqual(got, ["wrong"])
 
+    def test_a_lock_that_cannot_be_had_does_not_shut_the_owner_out(self):
+        self.set()
+        for why in (PermissionError("read-only"), TimeoutError("held")):
+            with mock.patch.object(current, "exclusive", side_effect=why):
+                self.assertEqual(pagepass.attempt(PASSWORD)[0], "ok")
+                self.assertEqual(pagepass.attempt("wrong one")[0], "wrong")
+
+    def test_a_password_changed_while_the_try_waited_is_the_one_that_counts(self):
+        self.set()
+        got = []
+        th = threading.Thread(target=lambda: got.append(pagepass.attempt(PASSWORD)[0]), daemon=True)
+        with current.exclusive(pagepass._tries_path() + ".lock"):
+            th.start()
+            th.join(0.3)
+            pagepass.set_password("another horse 2")
+        th.join(20)
+        self.assertEqual(got, ["wrong"])
+
     def test_one_counter_per_hub_whoever_checks(self):
         # the form of the hub and the row of a neighbour's page check the same file: one ceiling
         self.set()
