@@ -133,6 +133,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   record, the model is held in memory (about 1.3 GB for Parakeet Ultra) and takes about one processor core; on a machine too
   slow for it the words stop and the exact text comes as ever. Works after `hub restart web`; reload the page — thanks:
   @kalimullin (issue #305)
+- For those who develop the hub: the demo for the site builds on a Mac, also when your user name there is your GitHub login,
+  and its recording no longer looks into your Keychain. Nothing changes in the hub itself — thanks: @eniwito (PR #306)
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
