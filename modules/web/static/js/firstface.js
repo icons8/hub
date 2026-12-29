@@ -65,7 +65,8 @@ export function updateWho(r, o) {
   if (o.name) parts.push(part(b, "name", () => el("b"), (n) => put(n, o.name)));
   if (o.line) parts.push(part(b, "line", busy, (n) => {
     put(n.querySelector(".first-line"), o.line);
-    const e = n.querySelector(".elapsed");
+    const e = n.querySelector(".first-clock");   // .elapsed only with a time: the page's clock writes into every such node
+    e.classList.toggle("elapsed", !!o.since);
     if (o.since) { e.dataset.since = o.since; put(e, elapsed(o.since)); } else { delete e.dataset.since; put(e, ""); }
   }));
   if (o.note) parts.push(part(b, "note", () => el("p", "first-note"), (n) => put(n, o.note)));
@@ -84,7 +85,7 @@ function part(b, id, make, fill) {
 function busy() {
   const w = el("div", "row working"), g = el("span", "g spin", SPIN[0]), b = el("span", "b");
   g.setAttribute("aria-hidden", "true");
-  b.append(el("span", "first-line"), el("span", "muted elapsed"));
+  b.append(el("span", "first-line"), el("span", "muted first-clock"));
   w.append(g, b);
   return w;
 }
