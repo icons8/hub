@@ -1,6 +1,7 @@
 """How a sound sounds, by its frequencies: a voice has its vowels under a thousand hertz and its consonants above. A sound with
 nothing above - a microphone behind a closed lid, a voice the browser has taken for an echo - is muffled: no recognition makes
 out of it the words that were said, and some make up words that were not. PCM, 16 bits, one channel."""
+import array
 import cmath
 import math
 
@@ -69,3 +70,50 @@ def native(text, language):
     if not own or not letters:
         return bool(letters)
     return sum(bool(re.match(f"[{own}]", c)) for c in letters) * 2 > len(letters)
+
+
+# The sound as it comes from the page: four bits a sample instead of sixteen (IMA ADPCM), a quarter of the traffic - on a
+# phone the stream of a talk is the phone's network. A piece begins with the state it is told from (the sample before it,
+# two bytes, and the step, one), so each is told by itself: one that never came spoils no other.
+_STEPS = (7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173,
+          190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066,
+          2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818,
+          18500, 20350, 22385, 24623, 27086, 29794, 32767)
+_TURNS = (-1, -1, -1, -1, 2, 4, 6, 8)
+
+
+def spread(data, size):
+    """A squeezed piece (modules/web/bundled/dive/tape.js squeeze) -> its PCM, `size` samples; None - it is not one."""
+    if len(data) < 3 or not 0 <= size <= (len(data) - 3) * 2 or data[2] > 88:
+        return None
+    pred, index, out = int.from_bytes(data[:2], "little", signed=True), data[2], array.array("h")
+    for i in range(size):
+        code = data[3 + (i >> 1)] >> 4 if i & 1 else data[3 + (i >> 1)] & 15
+        step = _STEPS[index]
+        d = (step >> 3) + (step if code & 4 else 0) + (step >> 1 if code & 2 else 0) + (step >> 2 if code & 1 else 0)
+        pred = max(-32768, min(32767, pred - d if code & 8 else pred + d))
+        index = max(0, min(88, index + _TURNS[code & 7]))
+        out.append(pred)
+    return out.tobytes()
+
+
+def squeeze(pcm, state=None):
+    """PCM -> a squeezed piece, as the page makes it (for the tests and the probes of this side). state - [the sample, the
+    step] the piece before ended in; it is moved on."""
+    a, state = array.array("h"), [0, 0] if state is None else state
+    a.frombytes(bytes(pcm[:len(pcm) // 2 * 2]))
+    pred, index = state
+    out = bytearray(pred.to_bytes(2, "little", signed=True) + bytes([index]) + bytes((len(a) + 1) // 2))
+    for i, s in enumerate(a):
+        step, diff, code = _STEPS[index], s - pred, 0
+        if diff < 0:
+            code, diff = 8, -diff
+        d = step >> 3
+        for bit, part in ((4, step), (2, step >> 1), (1, step >> 2)):
+            if diff >= part:
+                code, diff, d = code | bit, diff - part, d + part
+        pred = max(-32768, min(32767, pred - d if code & 8 else pred + d))
+        index = max(0, min(88, index + _TURNS[code & 7]))
+        out[3 + (i >> 1)] |= code << 4 if i & 1 else code
+    state[0], state[1] = pred, index
+    return bytes(out)

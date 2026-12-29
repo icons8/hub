@@ -1,7 +1,7 @@
 // The sound of the microphone as the hub takes it (tape.js): PCM, 16 kHz, 16 bits, one channel, whatever the microphone gave.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { base64, pcm } from "../../modules/web/bundled/dive/tape.js";
+import { base64, pcm, squeeze } from "../../modules/web/bundled/dive/tape.js";
 
 test("a piece of the sound is PCM of 16 kHz, one channel, 16 bits, whatever the microphone gave", () => {
   const quarter = Float32Array.from({ length: 12_000 }, (_, i) => Math.sin(i / 48_000 * 2 * Math.PI * 440) * 0.5);   // 250 ms at 48 kHz
@@ -19,4 +19,15 @@ test("a piece of the sound is PCM of 16 kHz, one channel, 16 bits, whatever the 
 test("the bytes are written as text for the request", () => {
   const bytes = Uint8Array.from({ length: 300_000 }, (_, i) => i % 251);
   assert.deepEqual([...Buffer.from(base64(bytes), "base64")], [...bytes]);
+});
+
+test("the sound is squeezed four times, a piece told from the state the one before ended in, as the hub spreads it", () => {
+  // (the two pieces below are what modules/voice/sound.py squeeze makes of the same samples: the page and the hub agree)
+  const samples = Int16Array.from({ length: 400 }, (_, i) => Math.trunc(9000 * Math.sin(i / 7) * Math.sin(i / 90)));
+  const bytes = (from, to) => new Uint8Array(samples.slice(from, to).buffer), state = { pred: 0, index: 0 };
+  const one = squeeze(bytes(0, 200), state), after = { ...state }, two = squeeze(bytes(200, 400), state);
+  assert.equal(one.length, 3 + 100);   // three bytes of the state, four bits a sample
+  assert.equal(base64(one), "AAAAcHc2NDQzIoDazcy8zLqsqpoJMVRENDQ0MyQiAoDKzLy9vKy7u6uZKFJENDVDQzIjIgGYyr29vbu8rKqqmCBCRDQ0NCQzMhIBmNu8zbu8y7qrmgkQUzQ1NDQzMyQRgaja28vLyw==");
+  assert.equal(base64(two), "L/s2uqurqQggNEVDQzMkIyIRgKnbvLy8rKurqpgAMjQ1NEMyIhIBmLnLy7qaiDFFREMzIxKQzN3by8u7rKuaCDJVNDU0QzMkIgGQur7Ny7vMqquqiRhDRERDQzNDIhIBmMrMzLvMug==");
+  assert.deepEqual([(two[0] | (two[1] << 8)) << 16 >> 16, two[2]], [after.pred, after.index]);   // the second begins where the first ended
 });

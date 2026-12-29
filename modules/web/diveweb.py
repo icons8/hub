@@ -8,8 +8,9 @@ listens to the microphone but the page. While the plugin is off, as it is by def
 - POST /api/dive/start {v, said} -> {run, v, wait}, 409 {why: code} when it cannot. v - CONTRACT: a page of another release
   is told "old" and starts nothing. wait - s a phrase may take to be made out here: the page waits for its text that long and
   a little more, never less. The model's conversation begins here, with the hub in words (modules/voice/feeds.py);
-- POST /api/dive/sound {run, n, pcm, speaking, still} - the next piece of the microphone's sound, all the time it is on (base64
-  of PCM, 16 kHz, 16 bits, one channel; n - its number, in order; speaking - a voice sounds now, still - ms since its last loud
+- POST /api/dive/sound {run, pieces: [{n, adpcm, size, speaking, still}]} - the next pieces of the microphone's sound, all the
+  time it is on (adpcm - base64 of the sound squeezed four times, size - its samples; or pcm - base64 of PCM, 16 kHz, 16 bits,
+  one channel; n - its number, in order; speaking - a voice sounds now, still - ms since its last loud
   moment). Nothing is cut out and made out alone: the sound is one stream (modules/voice/stream.py), and what is said comes
   back as events - {k: "words", text} as a thought grows, {k: "said", text} when it has ended ("" - a sound with no words),
   {k: "missed"} when it could not be made out (text - the beginning of a long one that was made out: not done, not lost).
@@ -53,10 +54,11 @@ from modules.voice import transcribe as voice
 from modules.web import diveread, spokenweb
 
 PATHS = ("/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace", "/api/dive/read")
-CONTRACT = 5   # what the page and this server say to each other
+CONTRACT = 6   # what the page and this server say to each other
 TEXT_MAX = 2000
 PCM_MAX = 200_000     # base64 characters of a piece of the sound: four seconds of it
 AHEAD = 20            # pieces (two seconds of them) that came before the one awaited: it is taken for lost
+PIECES = 64           # ... in one request at most
 HOLE_MOST = 4         # s of sound that never came and has silence put in its place; longer - nothing was said to the hub then
 LEAD_MOST = 6         # s of the speech heard before the person's first words: no more than is heard again at all (stream.CONTEXT)
 WAIT = 25             # s one question for events may stay open
@@ -316,24 +318,38 @@ def _told(run, event):
 
 
 def _sound(run, body):
-    """The next piece of the microphone's sound, in the order of the numbers the page gives them."""
-    flow, n = _streams.get(run), body.get("n")
+    """The next pieces of the microphone's sound, in the order of the numbers the page gives them. A page sends them a
+    request at a time: those that came while it was on its way are in the next one together (`pieces`)."""
+    flow, pieces = _streams.get(run), body.get("pieces") if isinstance(body.get("pieces"), list) else [body]
     if not flow or run not in _talks:
         return 409, {"error": "over", "why": "over"}
-    piece = _piece(body)
-    if piece is None or _count(n) != n or isinstance(n, bool):
+    got = _pieces(pieces)
+    if got is None:
         return 400, {"error": "pcm"}
     _talks[run].touch()
     with flow.order:
-        if n >= flow.awaited:   # (one that comes after its place was stepped over is dropped)
-            flow.late[n] = piece
-        # the piece awaited is lost: the sound goes on without it. So it does at once when this piece is the last for a while
-        # (the sound has stopped): no later one will come to step over the gap, nor over any gap before it
-        last = body.get("last") is True
-        while flow.late and (flow.awaited in flow.late or last or len(flow.late) > AHEAD):
-            flow.awaited = flow.awaited if flow.awaited in flow.late else min(flow.late)
-            _fed(run, flow)
+        for n, piece, last in got:
+            if n >= flow.awaited:   # (one that comes after its place was stepped over is dropped)
+                flow.late[n] = piece
+            # the piece awaited is lost: the sound goes on without it. So it does at once when this piece is the last for a
+            # while (the sound has stopped): no later one will come to step over the gap, nor over any gap before it
+            while flow.late and (flow.awaited in flow.late or last or len(flow.late) > AHEAD):
+                flow.awaited = flow.awaited if flow.awaited in flow.late else min(flow.late)
+                _fed(run, flow)
     return 200, {"ok": True}
+
+
+def _pieces(pieces):
+    """-> [(its number, the piece, it is the last for a while)], or None - one of them is no piece of sound."""
+    if not pieces or len(pieces) > PIECES:
+        return None
+    got = []
+    for x in pieces:
+        n, piece = (x.get("n"), _piece(x)) if isinstance(x, dict) else (None, None)
+        if piece is None or _count(n) != n or isinstance(n, bool):
+            return None
+        got.append((n, piece, x.get("last") is True))
+    return got
 
 
 def _count(v):
@@ -341,19 +357,30 @@ def _count(v):
 
 
 def _piece(body):
-    """-> (the sound, a voice sounds, ms since its last loud moment, the sounds the page has found so far), or None - no sound
-    in it."""
-    pcm = body.get("pcm")
-    if not isinstance(pcm, str) or len(pcm) > PCM_MAX:
-        return None
-    try:
-        raw = base64.b64decode(pcm, validate=True)
-    except (binascii.Error, ValueError):
+    """-> (the sound, a voice sounds, ms since its last loud moment, the sounds the page has found so far, the sample it
+    begins at, the same moment untouched), or None - no sound in it. The sound comes squeezed (adpcm and size, its samples:
+    modules/voice/sound.py spread), or as it is (pcm)."""
+    raw = _sound_of(body)
+    if raw is None:
         return None
     at = body.get("at")   # the sample of the stream it begins at; a page that does not say goes without
     # (a page that does not count its sounds: a sound is each time the voice begins)
     return (raw[:len(raw) // 2 * 2], body.get("speaking") is True, _count(body.get("still")), _count(body["begun"]) if "begun" in body else None,
             at if _count(at) == at and not isinstance(at, bool) else None, _bare(body))
+
+
+def _sound_of(body):
+    packed, size = "adpcm" in body, body.get("size")
+    text = body.get("adpcm" if packed else "pcm")
+    if not isinstance(text, str) or len(text) > PCM_MAX:
+        return None
+    try:
+        raw = base64.b64decode(text, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    if not packed:
+        return raw
+    return sound.spread(raw, size) if _count(size) == size and not isinstance(size, bool) else None
 
 
 def _bare(body):

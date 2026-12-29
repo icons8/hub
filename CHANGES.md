@@ -29,6 +29,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   shows. It reads only what "Files" itself would open, never a file of keys (`.env`, `*.pem`, `id_rsa`, `credentials`), up to
   20 thousand characters, with the keys the hub recognizes masked; the text goes to the model that answers you, as the feeds
   of your sessions do. Works after `hub restart web`; reload the page
+- Voice control over a slow connection (a phone through hub-connect, a tunnel): the sound of the microphone goes to your hub
+  one request at a time, with what waited meanwhile in the next one. It used to send a request for every tenth of a second,
+  and on a way half a second slow they filled every connection of the page: what you said came to the hub half a minute late
+  or not at all. In the phone app and in a phone's browser the sound is squeezed four times besides - about 40 MB an hour of
+  talk instead of 150; on a computer it goes as it is. Works after `hub restart web`; reload the page
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
