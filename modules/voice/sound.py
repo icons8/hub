@@ -88,7 +88,7 @@ _TURNS = (-1, -1, -1, -1, 2, 4, 6, 8)
 
 
 def spread(data, size):
-    """A squeezed piece (modules/web/bundled/dive/tape.js squeeze) -> its PCM, `size` samples; None - it is not one."""
+    """A squeezed piece (modules/web/static/js/tape.js squeeze) -> its PCM, `size` samples; None - it is not one."""
     if len(data) < 3 or not 0 <= size <= (len(data) - 3) * 2 or data[2] > 88:
         return None
     pred, index, out = int.from_bytes(data[:2], "little", signed=True), data[2], array.array("h")

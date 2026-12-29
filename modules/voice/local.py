@@ -133,8 +133,13 @@ def samples(path):
     with wave.open(path) as w:
         if w.getnchannels() != 1 or w.getsampwidth() != 2 or w.getframerate() != RATE:
             raise ValueError("not a 16 kHz mono 16-bit WAV")
-        raw = array.array("h")
-        raw.frombytes(w.readframes(w.getnframes()))
+        return floats(w.readframes(w.getnframes()))
+
+
+def floats(pcm):
+    """16-bit little-endian samples → float32 in -1..1."""
+    raw = array.array("h")
+    raw.frombytes(pcm)
     if sys.byteorder != "little":
         raw.byteswap()
     return array.array("f", (s / 32768.0 for s in raw))
@@ -152,16 +157,25 @@ def engine(rec):
     return transcribe_cpp
 
 
+def speech(vad, x, whole=False):
+    """The pieces of the samples with speech in them; [] — none. whole — a talk heard as one (as_one)."""
+    spans = [(s.start_sample, s.end_sample) for s in vad.run(x).segments]
+    return pieces(as_one(spans) if whole else spans, len(x), x=x)
+
+
+def said(session, rec, x, cut):
+    """The text of the pieces."""
+    lang = {"language": rec["language"]} if rec.get("language") else {}
+    return " ".join(t for t in (session.run(x[a:b], **lang).text.strip() for a, b in cut) if t)
+
+
 def recognize(rec, wav, whole=False):
     tc = engine(rec)
     x = samples(wav)
-    spans = [(s.start_sample, s.end_sample) for s in tc.Model(rec["vad_file"], backend="cpu").vad_session().run(x).segments]
-    cut = pieces(as_one(spans) if whole and rec.get("model") in WHOLE else spans, len(x), x=x)
+    cut = speech(tc.Model(rec["vad_file"], backend="cpu").vad_session(), x, whole and rec.get("model") in WHOLE)
     if not cut:
         return ""
-    session = tc.Model(rec["model_file"], backend="cpu").session(n_threads=threads())
-    lang = {"language": rec["language"]} if rec.get("language") else {}
-    return " ".join(t for t in (session.run(x[a:b], **lang).text.strip() for a, b in cut) if t)
+    return said(tc.Model(rec["model_file"], backend="cpu").session(n_threads=threads()), rec, x, cut)
 
 
 def check(rec):

@@ -58,6 +58,10 @@ const argOf = (input = {}) => String(input.command ?? input.file_path ?? input.u
 function toCard(sel) {
   const card = document.querySelector(sel) || [...document.querySelectorAll(".feed .card")].pop();
   card?.scrollIntoView({ block: "center" });
+  // the feed lets go of its end: cards that came back with this redraw made it longer, so the card stands lower than the
+  // former end — no scroll up for the feed to notice (main.js follow), and it went on to its end past the card
+  const f = card?.closest(".feed");
+  if (f && f.scrollHeight - f.scrollTop - f.clientHeight >= 4) f.__pinned = false;
   card?.querySelector("input, button")?.focus({ preventScroll: true });
   return card;
 }

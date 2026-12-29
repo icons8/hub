@@ -8348,6 +8348,8 @@
  "web.settings.upload_max_mb": "Adjuntos desde la página y la app hasta, MB",
  "web.settings.upload_max_mb_hint": "el archivo entero se guarda en el disco del hub (attachments); los más grandes el hub los rechaza",
  "web.settings.video_enabled": "Vídeo",
+ "web.settings.voice_live": "Mostrar palabras al dictar",
+ "web.settings.voice_live_hint": "Las palabras aparecen en gris en el campo del mensaje mientras habla y luego se sustituyen por el texto exacto",
  "web.settings.voice_reply_enabled": "Respuesta de voz",
  "web.settings.voice_reply_voice": "Voz",
  "web.settings.watch_enabled": "Vigilancia de sesiones",

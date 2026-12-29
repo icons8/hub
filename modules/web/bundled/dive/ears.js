@@ -1,14 +1,15 @@
 // The ears of voice control: the microphone of this browser, and nothing else listens to it. Its sound goes to the hub all the
 // time the microphone is on, a tenth of a second at a time (POST /api/dive/sound, modules/web/diveweb.py), taken in the
-// browser's audio thread (tap.js): nothing is cut
+// browser's audio thread (/static/js/mictap.js): nothing is cut
 // out by the loudness and made out alone. The hub makes the stream out with the recognition its dictation has
 // (modules/voice/stream.py) and tells what was said as it grows and when a thought has ended; what the model answers comes
 // the same way, a piece at a time (GET /api/dive/events). The loudness is looked at here only to tell that a voice sounds
-// now (gate.js): the plate shows it, and what is about to be sent waits.
+// now (voicegate.js): the plate shows it, and what is about to be sent waits.
 import { post } from "/static/js/api.js";
 import { V as RECORDER, pressed } from "/static/js/recorder.js";
-import { createGate } from "./gate.js";
-import { base64, pcm, squeeze } from "./tape.js";
+import { loadTap, phone, soundContext, tapOn } from "/static/js/mictap.js";
+import { base64, pcm, squeeze } from "/static/js/tape.js";
+import { createGate } from "/static/js/voicegate.js";
 
 const CONTRACT = 6;    // what the page and its server say to each other (modules/web/diveweb.py): of another number they do not talk
 const TICK = 200;      // ms between looks at whether the sound runs at all
@@ -22,9 +23,6 @@ const MAKE_OUT = 30_000;   // ms the server may take over what was said, until i
 const SPARE = 5000;        // ms over that its word is waited for
 const OFF = new Set(["no_voice", "model", "over", "disabled"]);   // why the sound was not taken, when the voice cannot go on
 const HEAD = { "Content-Type": "application/json", "X-Hub": "1" };
-// the page is in the phone app, or in the browser of a phone or a tablet: its network is the phone's
-const phone = () => document.documentElement.classList.contains("in-app") || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
-  || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 
 // on: { speech(start) — a voice sounds, or has fallen silent; final(text, unsure) — what was said, "" — a sound with no words
 // (unsure — a voice sounded, and no words came of it);
@@ -98,23 +96,18 @@ export function createEars(on) {
       .finally(() => { clearTimeout(timer); c.flying = null; carry(c); });
   }
 
-  // The sound is taken in the browser's audio thread (tap.js) and comes here as messages: a tenth of a second of it at a
+  // The sound is taken in the browser's audio thread (mictap.js) and comes here as messages: a tenth of a second of it at a
   // time, and its loudness every 30 ms. While the page is busy they wait, none is lost; the voice is told by the sound's own
   // clock (the number of the sample), so a busy page does not move its beginning or its end
   async function listen(c) {
-    // it plays nothing, so it has no output device (sinkId none; a browser that refuses it gets the default one)
-    let sound;
-    try { sound = new AudioContext({ sinkId: { type: "none" } }); } catch { sound = new AudioContext(); }
-    c.sound = sound;
+    const sound = c.sound = soundContext();
     const wake = () => { if (!c.gone && sound.state !== "running") sound.resume().catch(() => {}); };
     wake(); sound.onstatechange = wake;   // a call or another device took the sound away: it comes back by itself
-    await sound.audioWorklet.addModule(new URL("./tap.js", import.meta.url));
+    await loadTap(sound);
     if (c.gone) return;
-    const from = sound.createMediaStreamSource(c.stream), tap = new AudioWorkletNode(sound, "hub-tap", { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: "explicit" });
-    const mute = sound.createGain(), ms = (frames) => frames / sound.sampleRate * 1000;
-    mute.gain.value = 0;   // it plays nowhere; the way to the output only keeps the sound running
+    const ms = (frames) => frames / sound.sampleRate * 1000;
     c.gate = createGate((start) => { if (start) c.begun += 1; on.speech(start); });
-    tap.port.onmessage = ({ data }) => {
+    const { from, tap } = tapOn(sound, c.stream, (data) => {
       if (!c.gone && c.run && !c.idle && byHand()) hand(c);
       if (c.gone || !c.run || c.idle) return;
       if (data.sound) return piece(c, data.sound, data.first, ms(data.upto));
@@ -123,8 +116,7 @@ export function createEars(on) {
       until = performance.now() - Math.max(0, Date.now() - data.when);
       on.level?.(data.level);
       if (c.gate.take(data.level, ms(data.upto))) { c.loud = ms(data.upto); sounded = until; }
-    };
-    from.connect(tap); tap.connect(mute); mute.connect(sound.destination);
+    });
     c.from = from; c.tap = tap;
     c.timer = setInterval(() => {
       // a sound that does not run is not silence: nothing has been looked through, so nothing is sent (send.js). The hub is
@@ -201,10 +193,7 @@ export function createEars(on) {
     const plain = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     if (c.gone) { for (const track of plain.getTracks()) track.stop(); return; }
     c.plain = plain;
-    const tap = new AudioWorkletNode(sound, "hub-tap", { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: "explicit" }), mute = sound.createGain();
-    mute.gain.value = 0;
-    tap.port.onmessage = ({ data }) => { if (data.sound && !c.gone && !c.idle) { c.bare.push(data.sound); if (c.bare.length > 8) c.bare.shift(); } };
-    sound.createMediaStreamSource(plain).connect(tap); tap.connect(mute); mute.connect(sound.destination);
+    tapOn(sound, plain, (data) => { if (data.sound && !c.gone && !c.idle) { c.bare.push(data.sound); if (c.bare.length > 8) c.bare.shift(); } });
     const { deviceId, groupId, ...set } = plain.getAudioTracks()[0]?.getSettings?.() || {};
     api.trace({ k: "page", text: `bare: ${plain.getAudioTracks()[0]?.label || ""}; ${JSON.stringify(set)}` });
   }

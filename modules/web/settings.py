@@ -23,6 +23,7 @@ BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$")  # a git branch: does
 # the settings), while here are only its settings: basic ones and those under "Advanced".
 HUB, SESSIONS, EXECUTORS, TELEGRAM = "hub", "sessions", "executors", "telegram"
 CRITIC, VOICE, UPDATE, PUSH = "critic", "voice_reply", "update", "push"
+DICTATION = "voice"
 S = [
     ("title", "hub", "title", "", HUB, False, "title", True, None),   # the default is web.hub.default_title (view)
     # the session list by roles (js/roles.js): "agent" and "task" instead of specialists and executors, the shelves
@@ -109,6 +110,9 @@ S = [
     # text goes to the hub model's provider
     ("push.summarize", "hub", "bool", False, PUSH, False, "push_summarize", True, None),
     ("voice_reply.voice", "hub", "name", "cove", VOICE, False, "voice_reply_voice", False, None),
+    # the words in the field while the person dictates (modules/web/draftweb.py); off by default: the model is held in memory
+    # for the time of a recording, and works all along it. The row is there where the hub's recognition can do it
+    ("voice.live", "hub", "bool", False, DICTATION, False, "voice_live", False, None),
     ("update.every", "hub", "num", 3600, UPDATE, False, "update_every", False, (300, 86400)),
     # a hub on a code layer installs only on the person's press (modules/update plan); the row is drawn for that hub only
     ("update.manual", "hub", "bool", False, UPDATE, False, "update_manual", True, None),
@@ -187,7 +191,7 @@ HIDDEN = {"update.every", "update.branch",   # machine operations; they do not c
           "critic.use.model", "critic.use.effort",   # drawn by «Settings → Accounts → Critic» (js/critic.js)
           "claude_source", "codex_source"}   # under each engine's row of «Settings → Accounts» (js/engines.js)
 LOOK = {"question_links_days"}   # how the feed shows things: on the "Look" tab beside the feed options (js/settings.js)
-MODULE_OF = {VOICE: "voice_reply", UPDATE: "update", TELEGRAM: "telegram", PUSH: "push"}
+MODULE_OF = {VOICE: "voice_reply", DICTATION: "voice", UPDATE: "update", TELEGRAM: "telegram", PUSH: "push"}
 
 
 def texts(lang):
@@ -247,6 +251,7 @@ def texts(lang):
         "telegram_receipts": (t("web.settings.telegram_receipts"), t("web.settings.telegram_receipts_hint")),
         "push_summarize": (t("web.settings.push_summarize"), t("web.settings.push_summarize_hint")),
         "voice_reply_voice": (t("web.settings.voice_reply_voice"), ""),
+        "voice_live": (t("web.settings.voice_live"), t("web.settings.voice_live_hint")),
         "update_every": (t("web.settings.update_every"), ""),
         "update_manual": (t("web.settings.update_manual"), t("web.settings.update_manual_hint")),
         "update_report": (t("web.updates.report_toggle"), ""),
@@ -282,7 +287,7 @@ def texts(lang):
     }
     groups = {HUB: t("web.settings.group_hub"), SESSIONS: t("web.settings.group_sessions"),
               EXECUTORS: t("web.settings.group_executors"), CRITIC: t("web.settings.tab.critic"),
-              TELEGRAM: t("web.settings.group_telegram"), VOICE: t("web.settings.group_voice_reply"),
+              TELEGRAM: t("web.settings.group_telegram"), VOICE: t("web.settings.group_voice_reply"), DICTATION: t("web.modinfo.voice_title"),
               UPDATE: t("web.settings.group_update"), PUSH: t("web.settings.group_push"), "": ""}
     return rows, groups
 

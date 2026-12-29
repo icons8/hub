@@ -1,7 +1,7 @@
-// When somebody speaks, by the loudness (gate.js).
+// When somebody speaks, by the loudness (voicegate.js).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createGate } from "../../modules/web/bundled/dive/gate.js";
+import { createGate } from "../../modules/web/static/js/voicegate.js";
 
 // a voice: words of 300 ms with gaps of 90 ms over the noise of the room
 const word = (ms) => (ms % 390 < 300 ? 0.08 + 0.04 * Math.sin(ms / 40) : 0);

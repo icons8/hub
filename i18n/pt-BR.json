@@ -8307,6 +8307,8 @@
  "web.settings.upload_max_mb": "Anexos da página e do app até, MB",
  "web.settings.upload_max_mb_hint": "o arquivo inteiro vai para o disco do hub (attachments); o hub recusa os maiores",
  "web.settings.video_enabled": "Vídeo",
+ "web.settings.voice_live": "Mostrar palavras durante o ditado",
+ "web.settings.voice_live_hint": "As palavras aparecem em cinza no campo da mensagem enquanto você fala; depois, o texto exato as substitui",
  "web.settings.voice_reply_enabled": "Resposta por voz",
  "web.settings.voice_reply_voice": "Voz",
  "web.settings.watch_enabled": "Watchdog de sessões",

@@ -8282,6 +8282,8 @@
  "web.settings.upload_max_mb": "Anhänge von der Seite und aus der App bis, MB",
  "web.settings.upload_max_mb_hint": "die ganze Datei landet auf der Festplatte des Hubs (attachments); größere lehnt der Hub ab",
  "web.settings.video_enabled": "Video",
+ "web.settings.voice_live": "Wörter beim Diktieren anzeigen",
+ "web.settings.voice_live_hint": "Beim Sprechen erscheinen die Wörter grau im Nachrichtenfeld, dann ersetzt sie der genaue Text",
  "web.settings.voice_reply_enabled": "Sprachantwort",
  "web.settings.voice_reply_voice": "Stimme",
  "web.settings.watch_enabled": "Sitzungs-Watchdog",

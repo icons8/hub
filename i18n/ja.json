@@ -8162,6 +8162,8 @@
  "web.settings.upload_max_mb": "ページとアプリからの添付ファイルの上限（MB）",
  "web.settings.upload_max_mb_hint": "ファイル全体がハブのディスク（attachments）に保存されます。これより大きいファイルは拒否されます",
  "web.settings.video_enabled": "動画",
+ "web.settings.voice_live": "音声入力中に文字を表示",
+ "web.settings.voice_live_hint": "話している間、メッセージ欄に文字がグレーで表示され、その後正確なテキストに置き換わります",
  "web.settings.voice_reply_enabled": "音声で返信",
  "web.settings.voice_reply_voice": "音声",
  "web.settings.watch_enabled": "ウォッチドッグ",

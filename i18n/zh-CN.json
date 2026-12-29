@@ -8162,6 +8162,8 @@
  "web.settings.upload_max_mb": "网页和应用的附件上限，MB",
  "web.settings.upload_max_mb_hint": "整个文件存到 Hub 的磁盘（attachments）；超过上限的 Hub 会拒收",
  "web.settings.video_enabled": "视频",
+ "web.settings.voice_live": "听写时实时显示文字",
+ "web.settings.voice_live_hint": "说话时文字以灰色显示在消息框中，随后由准确文本替换",
  "web.settings.voice_reply_enabled": "语音回复",
  "web.settings.voice_reply_voice": "语音",
  "web.settings.watch_enabled": "看门狗",

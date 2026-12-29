@@ -8762,6 +8762,8 @@
  "web.settings.upload_max_mb": "المرفقات من الصفحة والتطبيق حتى، ميغابايت",
  "web.settings.upload_max_mb_hint": "يُحفظ الملف كاملًا على قرص المركز (attachments)؛ ويرفض المركز الأكبر منه",
  "web.settings.video_enabled": "الفيديو",
+ "web.settings.voice_live": "عرض الكلمات أثناء الإملاء",
+ "web.settings.voice_live_hint": "تظهر الكلمات باللون الرمادي في حقل الرسالة أثناء التحدث، ثم يحل النص الدقيق محلها",
  "web.settings.voice_reply_enabled": "الرد الصوتي",
  "web.settings.voice_reply_voice": "الصوت",
  "web.settings.watch_enabled": "المراقب",

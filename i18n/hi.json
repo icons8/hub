@@ -8282,6 +8282,8 @@
  "web.settings.upload_max_mb": "पेज और ऐप से अटैचमेंट अधिकतम, MB",
  "web.settings.upload_max_mb_hint": "पूरी फ़ाइल हब की डिस्क पर जाती है (attachments); इससे बड़ी फ़ाइलें हब अस्वीकार करता है",
  "web.settings.video_enabled": "वीडियो",
+ "web.settings.voice_live": "डिक्टेशन के दौरान शब्द दिखाएँ",
+ "web.settings.voice_live_hint": "बोलते समय शब्द संदेश फ़ील्ड में धूसर रंग में दिखते हैं, फिर सटीक टेक्स्ट उनकी जगह ले लेता है",
  "web.settings.voice_reply_enabled": "आवाज़ में जवाब",
  "web.settings.voice_reply_voice": "आवाज़",
  "web.settings.watch_enabled": "निगरानीकर्ता",
