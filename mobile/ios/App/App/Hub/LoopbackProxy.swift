@@ -80,11 +80,12 @@ final class LoopbackProxy {
     let data: DataStore?
     /// The owner's words kept until the hub answers them (spec d3626933 §2.4), in the same store; and their way again.
     let outbox: Outbox?
+    private let inLine = InLine()
     private(set) var resend: OutboxSend?
-    /// The kept files this window has asked for already: only the first ask is answered from the phone.
-    private var firstAsk = Set<String>()
-    /// The hub wants the sign-in (answerFromHub): this window's pages are the hub's own from then on.
-    private var hubOnly = false
+    /// Which asks of the kept files are answered from the phone.
+    private var firstAsks = FirstAsks()
+    /// The hub's word on the strings given to this start of the page once, until they are given again.
+    private var stringsWord: HubsWord?
     /// The hub's stream kept on the phone for the page (spec d3626933 §2.2), and its connection to the hub — made anew
     /// after a background (suspend ends it, resume makes the next).
     let keptStream: KeptStream?
@@ -484,7 +485,10 @@ final class LoopbackProxy {
         case let .app(web):
             return try app(web: web, req, to: s)
         case let .copy(name, entry):
-            return try fromPhone(name, entry, req, port: port, to: s)
+            guard name == "i18n", let word = givenBefore() else { return try fromPhone(name, entry, req, port: port, to: s) }
+            word.wait()
+            // (gone from the store meanwhile, or half replaced: the one this start has already)
+            return try write(store?.get(name, lang: lang) ?? entry, req, port: port, to: s)
         case let .hub(name, whole, stream):
             return try toHub(req, port: port, kept: name, whole: whole, stream: stream, lang: lang, to: s, up: &up)
         }
@@ -564,14 +568,38 @@ final class LoopbackProxy {
 
     /// A kept copy to the WebView at once; the hub asked beside (revalidate).
     private func fromPhone(_ name: String, _ e: PageStore.Entry, _ req: HttpRequest, port: Int, to s: SocketStream) throws -> Bool {
+        let word = name == "i18n" ? HubsWord(limit: Self.copyFor) : nil
+        lock.lock()
+        firstAsks.given(name)
+        stringsWord = word   // (a document: a new start, its strings are not given yet)
+        lock.unlock()
         let headers = upstream(req)
         let target = req.target
+        defer {   // (also when the WebView left halfway: the next ask waits for this word)
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                self?.revalidate(name, target: target, headers: headers, entry: e)
+                word?.done()
+            }
+        }
+        return try write(e, req, port: port, to: s)
+    }
+
+    /// The hub's word on the strings this start was given already; nil — not given yet.
+    private func givenBefore() -> HubsWord? {
+        lock.lock()
+        defer {
+            stringsWord = nil
+            lock.unlock()
+        }
+        return stringsWord
+    }
+
+    private func write(_ e: PageStore.Entry, _ req: HttpRequest, port: Int, to s: SocketStream) throws -> Bool {
         var h = rules.withPolicy(e.headers, port: port, dest: req.header("Sec-Fetch-Dest"))
         h.append(("Content-Length", String(e.body.count)))
         h.append(("Connection", req.keepAlive ? "keep-alive" : "close"))
         try s.write(Http.head(200, "OK", h) + e.body)
         if isOpen { events?.answered() }
-        DispatchQueue.global(qos: .utility).async { [weak self] in self?.revalidate(name, target: target, headers: headers, entry: e) }
         return req.keepAlive
     }
 
@@ -582,8 +610,77 @@ final class LoopbackProxy {
                        to s: SocketStream, up: inout Upstream?) throws -> Bool {
         let files = port == filesPort
         // the owner's words with their client_id in the header (spec d3626933 §2.4): on the disk before they go
-        let entry = files ? nil : outbox?.admit(method: req.method, target: req.target,
-                                               headers: req.headers.map { ($0.name, $0.value) }, body: req.body)
+        guard let entry = files ? nil : outbox?.admit(method: req.method, target: req.target,
+                                                      headers: req.headers.map { ($0.name, $0.value) }, body: req.body) else {
+            var begun: HubClient.Begun?
+            if !files, ProxyAnswer.hasCopy(method: req.method, target: req.target, tag: req.header("If-None-Match")) {
+                begun = soon(req)
+                if begun == nil { return try unchanged(req, to: s) }
+            }
+            return try toHub(req, port: port, kept: kept, whole: whole, stream: stream, lang: lang, to: s, up: &up, entry: nil, begun: begun)
+        }
+        lock.lock()
+        let began = suspends
+        lock.unlock()
+        // the one before it had no answer: both go again, in their order
+        let behind = { [self] () throws -> Bool in
+            resend?.joined()
+            return try writeApp(AppRoutes.kept(entry), req, to: s)
+        }
+        return try inLine.after(Outbox.line(entry.target, entry.body), late: behind) {
+            if gone(since: began) {   // the app left meanwhile: nothing is asked of the hub now, the way back sends it
+                resend?.noted()
+                lock.lock()
+                let front = !listeners.isEmpty   // back already: its kick may have come before this word
+                lock.unlock()
+                if front { resend?.kick() }
+                return false
+            }
+            if outbox!.behind(entry) { return try behind() }
+            return try toHub(req, port: port, kept: kept, whole: whole, stream: stream, lang: lang, to: s, up: &up, entry: entry)
+        }
+    }
+
+    /// How long the page waits for the hub's word on a file it has already (ProxyAnswer.hasCopy): on a long way a new connection
+    /// and an answer take a second and a half.
+    private static let copyFor: TimeInterval = 2
+
+    /// The hub's word on a file the WebView has and only checks: its answer begun (the head read), whatever it says; nil — none
+    /// came in copyFor. Then the page starts with its copy, not with the wait for a server that went silent; the next open checks
+    /// again.
+    private func soon(_ req: HttpRequest) -> HubClient.Begun? {
+        let headers = upstream(req)
+        let wait = NSCondition()
+        var got: HubClient.Begun?
+        var ended = false, late = false
+        Thread.detachNewThread { [client] in
+            let b = try? client.begin("GET", req.target, headers: headers)
+            wait.lock()
+            ended = true
+            if !late { got = b }
+            let mine = late ? b : nil
+            wait.broadcast()
+            wait.unlock()
+            mine?.upstream.close()   // nobody waits for it any more
+        }
+        wait.lock()
+        defer { wait.unlock() }
+        let end = Date().addingTimeInterval(Self.copyFor)
+        while !ended, wait.wait(until: end) {}
+        late = !ended
+        return got
+    }
+
+    private func unchanged(_ req: HttpRequest, to s: SocketStream) throws -> Bool {
+        try s.write(Http.head(304, "Not Modified", [("ETag", req.header("If-None-Match") ?? ""), ("Cache-Control", "no-cache"),
+                                                    ("Connection", req.keepAlive ? "keep-alive" : "close")]))
+        return req.keepAlive
+    }
+
+    /// `begun` — its answer has begun already (soon): read here as any other.
+    private func toHub(_ req: HttpRequest, port: Int, kept: String?, whole: Bool, stream: Bool, lang: String,
+                       to s: SocketStream, up: inout Upstream?, entry: Outbox.Entry?, begun: HubClient.Begun? = nil) throws -> Bool {
+        let files = port == filesPort
         var headers = upstream(req)
         // nothing kept yet: the whole answer, not the WebView's 304, so that there is something to keep
         if whole {
@@ -621,7 +718,15 @@ final class LoopbackProxy {
             _ = track(nil, fd: s.fd, began: began)
         }
         let before = s.written
-        switch exchange(req, head: head, files: files, stream: stream, numbered: entry != nil, began: began, fd: s.fd, cur: &cur) {
+        var sent: Sent?
+        if let begun {   // (one of before the background or another way: closed, the request goes as any)
+            if client.fits(begun.upstream, files: files) {
+                cur?.close()
+                cur = begun.upstream
+                sent = track(cur, fd: s.fd, began: began) ? .answer(begun.head, begun.reader) : .gone
+            } else { begun.upstream.close() }
+        }
+        switch sent ?? exchange(req, head: head, files: files, stream: stream, numbered: entry != nil, began: began, fd: s.fd, cur: &cur) {
         case .gone:
             return false
         case let .failed(reason, error):
@@ -700,7 +805,9 @@ final class LoopbackProxy {
                     try cur!.write(head + (req.body ?? Data()))
                 }
                 let hubReader = Reader(cur!)
-                return .answer(try Http.readResponse(hubReader), hubReader)
+                let answer = try Http.readResponse(hubReader)
+                cur!.silence.module = ProxyAnswer.isModule(target: req.target, headers: answer.headers)
+                return .answer(answer, hubReader)
             } catch {
                 let server = cur?.server, opened = cur != nil, moved = cur?.moved == true
                 cur?.close()
@@ -797,11 +904,11 @@ final class LoopbackProxy {
         return try pass(answer, body, h, to: s, req: req, keep: &keep, stream: stream)
     }
 
-    /// The window's first ask of a kept file (true once per name).
+    /// Whether the phone may answer this ask of a kept file (counted).
     private func firstAskOf(_ name: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return firstAsk.insert(name).inserted
+        return firstAsks.take(name)
     }
 
     /// From now on every ask of the kept files is answered by the hub, none from the phone (it wants the sign-in: its form,
@@ -810,8 +917,7 @@ final class LoopbackProxy {
     func answerFromHub() {
         lock.lock()
         defer { lock.unlock() }
-        firstAsk.formUnion(PageStore.names)
-        hubOnly = true
+        firstAsks.fromHub()
     }
 
     /// The page is brought back after iOS took its process: its document and strings come from the phone at once again, as
@@ -819,7 +925,8 @@ final class LoopbackProxy {
     func answerFromPhone() {
         lock.lock()
         defer { lock.unlock() }
-        if !hubOnly { firstAsk = [] }
+        firstAsks.anew()
+        stringsWord = nil
     }
 
     /// A file answered from the phone asked of the hub beside: unchanged (304) — kept; another (200) — kept for the next

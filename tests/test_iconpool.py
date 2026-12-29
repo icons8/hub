@@ -6,6 +6,7 @@ import http.client
 import http.server
 import socket
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -155,12 +156,11 @@ class Kept(unittest.TestCase):
 
     def test_warmed_up_the_first_pictures_open_nothing(self):
         self.pool.warm(10)
-        for _ in range(3):
-            self.assertTrue(self.pool._slots.acquire(timeout=10))
-        for _ in range(3):
-            self.pool._slots.release()
-        while len(self.pool._idle) < 3:   # each was opened by its own thread
-            self.assertLessEqual(self.way.call_count, 3)
+        # each is opened by its own thread, which goes away when the places are all taken: the test takes none of them
+        end = time.monotonic() + 10
+        while len(self.pool._idle) < 3:
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.005)
         before = self.way.call_count
         self.pool.get("/n5", 10, 100)
         self.pool.warm(10)

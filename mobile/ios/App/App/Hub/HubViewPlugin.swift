@@ -392,19 +392,25 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// The hub's hello beside a window that lives on: which servers and which direct port it names now. The page stays as it
-    /// is; a refusal is said by its own requests. Not while the open's own hello is on its way (-> false).
+    /// is; a refusal is said by its own requests. Not while the open's own hello is on its way (-> false). Not answered, it is
+    /// asked again after each of `waits`, while the hub is on the screen: the phone may still be looking for a network.
     @discardableResult
-    private func look(_ e: Live) -> Bool {
+    private func look(_ e: Live, waits: [TimeInterval] = [1, 3, 8]) -> Bool {
         guard let client = e.client, e.asking == nil, isLive(e) else { return false }
         if e.looking { e.lookAgain = true; return true }   // the one under way may be on a connection of before
         e.looking = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let got = try? client.hello()
-            _ = self?.heard(e.id, client, got)
+            let answered = self?.heard(e.id, client, got) != nil   // (a 502 of something in front of a hub that is out is none)
             if let got { Pushes.count(e.id, got) }
             DispatchQueue.main.async {
                 e.looking = false
-                if e.lookAgain { e.lookAgain = false; self?.look(e) }
+                if e.lookAgain { e.lookAgain = false; self?.look(e); return }
+                guard !answered, let wait = waits.first else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self, weak e] in
+                    guard let self, let e, self.shown === e, !e.looking else { return }
+                    self.look(e, waits: Array(waits.dropFirst()))
+                }
             }
         }
         return true

@@ -151,16 +151,19 @@ class Bundled(unittest.TestCase):
             self.assertEqual((sound(run, 6, True, pcm="no base64!")[0], sound(run, "six", True)[0], sound(run, -1, True)[0]), (400, 400, 400))
             # the dictation is turned off in the middle of the talk: the voice stayed on and said "not made out" to everything.
             # Nothing hears any more, and the talk is over with that reason
-            # piece 6 never came, and 7 says the sound has stopped: no later piece will step over the gap, so this one does
-            self.assertEqual((sound(run, 7, False, last=True)[0], diveweb._streams[run].awaited), (200, 8))
+            # pieces 6 and 8 never came, and 9 says the sound has stopped: no later piece will step over the gaps, so this one
+            # does, over both
+            self.assertEqual((sound(run, 7, False)[0], diveweb._streams[run].awaited), (200, 6))
+            self.assertEqual((sound(run, 9, False, last=True)[0], diveweb._streams[run].awaited, diveweb._streams[run].late), (200, 10, {}))
+            self.assertEqual((sound(run, 8, False)[0], diveweb._streams[run].late), (200, {}))   # late for its place: dropped
             air, calls = diveweb._airs[run], made.call_count
             dictation.return_value = False
-            self.assertEqual([sound(run, 8, True)[0], sound(run, 9, False)[0]], [200, 200])
+            self.assertEqual([sound(run, 10, True)[0], sound(run, 11, False)[0]], [200, 200])
             for _ in range(150):
                 if air.over:
                     break
                 time.sleep(0.02)
-            self.assertEqual((air.over, run in diveweb._talks, made.call_count, sound(run, 10, True)[1].get("why")), ("no_voice", False, calls, "over"))
+            self.assertEqual((air.over, run in diveweb._talks, made.call_count, sound(run, 12, True)[1].get("why")), ("no_voice", False, calls, "over"))
 
     @cut.needs("listen")
     def test_the_page_tells_of_the_talk_only_where_the_owner_keeps_its_trace(self):
@@ -191,6 +194,56 @@ class Bundled(unittest.TestCase):
             self.assertEqual([(r["run"], r["k"], r["text"], r.get("to")) for r in rows], [(on["run"], "plate", "maps has finished", None), (on["run"], "sent", "build the south", "maps")])
             self.h.req("POST", "/api/dive/stop", {"run": on["run"]})
             self.assertEqual(tell(on["run"], k="plate", text="after it was turned off"), {"ok": False})
+
+    @cut.needs("listen")
+    def test_a_piece_that_never_came_is_silence_in_its_place_and_the_owners_trace_keeps_the_sound_that_was_asked_about(self):
+        # the owner heard "nothing works": what went to the recognition was not what they had said, and nothing kept it to look
+        # into. A piece says the sample it begins at; where one before it was lost, silence of its length stands there
+        import wave
+        from modules.voice import talk, trace
+        from modules.voice import transcribe as voice
+        from modules.web import diveweb
+        self.h.seed()
+        self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})
+        self.addCleanup(diveweb._quiet)
+        with open(self.cfg) as f:
+            cfg = json.load(f)
+        with open(self.cfg, "w") as f:
+            json.dump({**cfg, "voice_control": {"trace": True}}, f)
+        loud, quiet = base64.b64encode(b"\x00\x20" * 4000).decode(), base64.b64encode(bytes(8000)).decode()
+        send = lambda run, n, pcm, **more: self.h.req("POST", "/api/dive/sound", {"run": run, "n": n, "pcm": pcm, **more})[0]  # noqa: E731
+        with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
+                mock.patch.object(voice, "transcribe", return_value="open maps and wait"):
+            run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 5})[1])["run"]
+            flow = diveweb._streams[run]
+            self.assertEqual(send(run, 0, loud, speaking=True, still=0, at=0), 200)
+            # piece 1 (a quarter of a second) is lost; the sound stops after piece 3, which lets the hub step over the gap
+            self.assertEqual([send(run, 2, loud, speaking=True, still=0, at=8000), send(run, 3, quiet, speaking=False, still=250, at=12000)], [200, 200])
+            self.assertEqual(send(run, 4, "", last=True), 200)
+            self.assertEqual((flow._n, flow.heard), (16000, None))   # a second of sound for three pieces of a quarter: silence stands in the hole
+            for _ in range(150):
+                if any(e["k"] == "said" for e in diveweb._airs[run].events):
+                    break
+                time.sleep(0.02)
+            # ... and after the sound had stopped, a piece that begins much later is no hole
+            self.assertEqual((send(run, 5, quiet, speaking=False, still=9000, at=400_000), flow._n), (200, 20000))
+        with open(os.path.join(self.h.web.state_dir, "logs", trace.NAME)) as f:
+            rows = [json.loads(x) for x in f]
+        hole, asked = [r for r in rows if r["k"] == "hole"], [r for r in rows if r["k"] == "request"]
+        self.assertEqual([(r["n"], r["ms"]) for r in hole], [(2, 250)])
+        self.assertEqual((asked[-1]["text"], asked[-1]["peak"]), ("open maps and wait", 0.25))   # the whole answer, and how loud it was
+        path = os.path.join(self.h.web.state_dir, "logs", trace.SOUNDS, asked[-1]["wav"])
+        with wave.open(path) as w:
+            self.assertEqual((w.getframerate(), w.getsampwidth(), w.getnchannels(), round(w.getnframes() / w.getframerate(), 2)), (16000, 2, 1, asked[-1]["s"]))
+        if os.name != "nt":
+            self.assertEqual((os.stat(path).st_mode & 0o777, os.stat(os.path.dirname(path)).st_mode & 0o777), (0o600, 0o700))
+        # the trace is turned off: what it left still goes when its week is over, at the next talk - it lay there for good
+        os.utime(path, (time.time() - 8 * 86400,) * 2)
+        with open(self.cfg, "w") as f:
+            json.dump(cfg, f)
+        with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)):
+            self.assertNotIn("trace", json.loads(self.h.req("POST", "/api/dive/start", {"v": 5})[1]))
+        self.assertFalse(os.path.exists(path))
 
     @cut.needs("listen")
     def test_a_conversation_ends_when_voice_control_is_turned_off(self):

@@ -125,4 +125,21 @@ final class OutboxTests: XCTestCase {
         XCTAssertEqual(try entries().count, 0)
         XCTAssertEqual(AppRoutes.answer(nil, nil, method: "GET", target: "/__app/outbox", body: nil, marked: true).status, 404)
     }
+
+    private func send(_ id: String, _ session: String, _ target: String = "/api/send") -> Outbox.Entry {
+        clock += 1
+        let cid = id.padding(toLength: 32, withPad: "0", startingAt: 0)
+        return outbox.admit(method: "POST", target: target, headers: [(Outbox.header, cid)],
+                            body: Data(#"{"session":"\#(session)","text":"t","client_id":"\#(cid)"}"#.utf8))!
+    }
+
+    func testAMessageWaitsBehindAnEarlierOneOfItsSession() {
+        let one = send("a1", "maps"), other = send("a2", "tiles"), two = send("a3", "maps")
+        XCTAssertEqual([one, other, two].map { outbox.behind($0) }, [false, false, true])
+        XCTAssertFalse(outbox.behind(send("a4", "maps", "/api/answer")), "a card's answer stands for itself")
+        outbox.settle(one.id, status: 503, answer: Data())
+        XCTAssertTrue(outbox.behind(two), "the hub did not take it: still before")
+        outbox.settle(one.id, status: 200, answer: Data())
+        XCTAssertFalse(outbox.behind(two))
+    }
 }

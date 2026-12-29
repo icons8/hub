@@ -47,30 +47,33 @@ def words(text):
     return [_low(w) for w in _WORD.findall(text)]
 
 
-def beyond(earlier, whole, begins="", before=""):
+def beyond(earlier, whole, begins="", before="", firm=False):
     """`whole` is the text of the earlier speech and the new one made out together; -> the text of the new one, None - it is
     not certain where it begins. earlier - the text of the speech that stands right before the new one, as it was made out
     before: the place is found by its words. before - the text of what stands before that: a short word of it comes out
-    otherwise each time or not at all, so only its length is counted on. begins - what the new speech was made out as a
-    moment ago: its first words are where it begins, whatever the earlier speech has come out as this time."""
+    otherwise each time or not at all, so only its length is counted on - and how far it may be off, only when `earlier`
+    is firm: words nobody says by themselves (the lead). The person's own words may be said again, in what stands before
+    and in the new speech, and a place found a word off may be the wrong one of two. begins - what the new speech was made
+    out as a moment ago: its first words are where it begins, whatever the earlier speech has come out as this time."""
     spots = list(_WORD.finditer(whole))
     a, b = words(earlier), [_low(m.group()) for m in spots]
     if not a:
         return whole.strip()
     if not b:
         return ""
-    at = _begun(b, words(begins), _same(a, b, len(words(before))))
+    ahead = len(words(before))
+    at = _begun(b, words(begins), _same(a, b, ahead, ahead // 3 + 1 if firm and ahead else 0))
     if at is None:
         return None
     return whole[spots[at].start():].strip() if at < len(b) else ""
 
 
-def _same(a, b, ahead=0):
+def _same(a, b, ahead=0, play=0):
     """The word of b the earlier speech a ends before, by the words that are the same in both; None - it is not there from
     its beginning to its end. A few of its words may have come out otherwise, one in four; its last word must be there,
-    and it must begin where it is looked for - after the `ahead` words before it, a third more or fewer: the new speech may
+    and it must begin where it is looked for - after the `ahead` words before it, `play` more or fewer: the new speech may
     say the words of the earlier one again ("send it" - "wait, do not send it to maps"), and then they are not it."""
-    slack, play = len(a) // 4, ahead // 3 + (1 if ahead else 0)
+    slack = len(a) // 4
     lo = max(0, ahead - play)
     part = b[lo:ahead + play + len(a) + 2 + slack]
     blocks = [x for x in difflib.SequenceMatcher(None, a, part, autojunk=False).get_matching_blocks() if x.size]
@@ -312,7 +315,7 @@ class Stream:
         """One request -> (the text or None, it failed, s between requests from now on, whether this sound is to be made out
         by itself instead)."""
         try:
-            new = beyond(q["earlier"], self._hear(q["sound"], q["cancel"], q["until"]) or "", q["begins"], q["ahead"])
+            new = beyond(q["earlier"], self._hear(q["sound"], q["cancel"], q["until"]) or "", q["begins"], q["ahead"], bool(self._lead))
             return new, False, 0.0, new is None
         except Cancelled:
             return None, False, self._apart, False
@@ -329,14 +332,14 @@ class Stream:
         loud = q["loud"]
         if failed:
             self._hold = max(self._hold, self._clock() + 1.0)   # a recognition that fails is not asked at once again
-            if not q["part"] or self._over:   # (a part is asked for again while the voice goes on)
+            if not q["part"] or q["final"]:   # (a part asked for while the voice went on is asked for again)
                 self._failed = self._loud if q["part"] else loud
             return
         if got is None:
             return
         if q["part"]:   # the text of the part is kept, and what follows is made out from its end, by itself
             self._head.append(got)
-            self._from, self._seam, self._got, self._failed = loud, None, None, None
+            self._from, self._seam, self._got, self._failed, self._dead = loud, None, None, None, False
             return
         news = self._got is None or self._got[1] != got
         self._got, self._failed = (loud, got, q["bare"]), None

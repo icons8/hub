@@ -82,6 +82,11 @@ def most(places):
     return bool(places) and 2 * len(_held(places)) > places[0][2]
 
 
+def again(at, places):
+    """Did most of the part at of a request's words go with the letters of these places (it was sent again)?"""
+    return 2 * len(_held([at]) & _held(places)) > at[1] - at[0]
+
+
 def went(out, mid, lost=None):
     """Did most of request mid's words go to its hub with these outgoing messages (busstate._words_of)? Not when a part
     of them was sealed and then lost, and the others do not carry most of that part (it was sent again, in two letters
@@ -93,5 +98,4 @@ def went(out, mid, lost=None):
             gone.append(at)
         elif at and o.get("signed"):
             missing.append(at)
-    held = _held(gone)
-    return most(gone) and (lost is not None or all(2 * len(_held([at]) & held) > at[1] - at[0] for at in missing))
+    return most(gone) and (lost is not None or all(again(at, gone) for at in missing))

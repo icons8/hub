@@ -83,6 +83,14 @@ object Answer {
     /** The window shows a failed request's reason only for the page's own document (Files' is their sheet's). */
     fun failTells(web: Boolean, dest: String?): Boolean = dest == "document" && web
 
+    /** A plugin's file the WebView has and only checks with the hub (its styles stand before the page's first line of code):
+     *  its copy will do when the hub does not answer soon. The page's own files are never asked about: their address is
+     *  their version. */
+    fun hasCopy(method: String, target: String, tag: String?): Boolean =
+        method == "GET" && !tag.isNullOrBlank() && PLUGIN.containsMatchIn(target)
+
+    private val PLUGIN = Regex("^/(ext/|mod/[^/?]+/web/)")
+
     /**
      * The hub's reply to a request that went to it ([kept] from its [Route.Hub]); [peek] — the start of its body, read
      * only for a JSON 403.

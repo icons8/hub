@@ -44,8 +44,13 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
         asks.shutdownNow()
     }
 
+    /** An answer of the hub's module, not of the hub: it may stop to think halfway (a report being made), and the hub waits for
+     *  it for a minute (modules/web/modproxy.py). The hub says so itself; one before it — by the module's own paths. */
+    private fun quiet(r: Response): Boolean =
+        r.header(QUIET) != null || MODULE.containsMatchIn(r.request.url.encodedPath)
+
     fun over(r: Response, call: Call, frozen: () -> Boolean, again: () -> Boolean, left: (halfway: Boolean) -> Unit): Response {
-        val w = Watched(r.body, call, r.header("Content-Type") ?: "", frozen, again, left)
+        val w = Watched(r.body, call, r.header("Content-Type") ?: "", if (quiet(r)) limits.module else limits.rest, frozen, again, left)
         return r.newBuilder().body(w).build()
     }
 
@@ -71,7 +76,7 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
         last = now
         for (w in waiting) {
             w.silent += step
-            if (w.silent >= limits.rest && !w.asked) { w.asked = true; ask(w, w.reads) }
+            if (w.silent >= w.rest && !w.asked) { w.asked = true; ask(w, w.reads) }
         }
         looking = waiting.isNotEmpty() && next()
     }
@@ -96,7 +101,7 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
         } catch (e: RejectedExecutionException) { /* closed */ }
     }
 
-    private inner class Watched(private val body: ResponseBody, val call: Call, type: String,
+    private inner class Watched(private val body: ResponseBody, val call: Call, type: String, val rest: Long,
                                 val frozen: () -> Boolean, val again: () -> Boolean,
                                 val left: (halfway: Boolean) -> Unit) : ResponseBody() {
         var silent = 0L
@@ -145,7 +150,7 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
                     val waits = AtomicBoolean(true)
                     aside { try { if (frozen() && waits.getAndSet(false)) left(true) } finally { known.countDown() } }
                     // no longer: by the same server is better than half a page, and what is known later moves nothing
-                    known.await(limits.hello, TimeUnit.MILLISECONDS)
+                    try { known.await(limits.hello, TimeUnit.MILLISECONDS) } catch (e: InterruptedException) { Thread.currentThread().interrupt() }
                     waits.set(false)
                 }
                 else -> if (again()) aside { if (frozen()) left(true) }
@@ -163,5 +168,11 @@ internal class AnswerWatch(private val limits: Servers.Limits) {
         override fun contentType() = body.contentType()
         override fun contentLength() = body.contentLength()
         override fun source() = source
+    }
+
+    companion object {
+        /** the hub's mark of a module's answer (modules/web/modproxy.py) */
+        const val QUIET = "X-Hub-Module"
+        private val MODULE = Regex("^/(api/mod/|mod/[^/]+/view(/|$))")   // (not /mod/<name>/web/: files the hub gives itself)
     }
 }

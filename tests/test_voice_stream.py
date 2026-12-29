@@ -271,6 +271,20 @@ class Thoughts(unittest.TestCase):
             h = self.long(said, fail=lambda h: RuntimeError("the recognition failed") if h.stream._head else None)   # once a part is made out
             self.assertEqual(h.ends(1), [("missed", " ".join(said[:5]))])   # its beginning: not done, and not lost
 
+    def test_a_part_asked_for_while_the_voice_went_on_is_asked_for_again_and_one_made_out_late_is_taken(self):
+        h = Heard(self)
+        s, part = h.stream, {"loud": 50, "part": True, "bare": True}
+        with s._cond:   # (the stream's own thread waits meanwhile)
+            s._from, s._loud, s._over, s._seam = 0, 100, True, 50
+            s._take({**part, "final": False}, None, True)   # it failed just after the voice had ended: there is time for one more try
+            self.assertIsNone(s._failed)
+            s._take({**part, "final": True}, None, True)    # the try made after the end of the voice: the thought is not made out
+            self.assertEqual(s._failed, 100)
+            s._failed, s._dead = None, True   # too long without luck - and then the part on its way came through
+            s._take({**part, "final": False}, "tell maps", False)
+            self.assertEqual((s._dead, s._head, s._from), (False, ["tell maps"], 50))
+            s._from = None
+
     def test_a_speech_that_could_not_be_made_out_for_too_long_is_not_told_as_if_it_were_whole(self):
         # after a minute and a half without luck the beginning of the sound was dropped, and what came then was told as the
         # whole of what was said: "do not send ..." without its "do not"
@@ -346,23 +360,37 @@ class Thoughts(unittest.TestCase):
         # each time, and the new words are told from it
         self.assertEqual(h.asked[-1], "file tell maps to wait logs")
 
-    def test_the_new_speech_is_told_from_what_comes_out_the_same_and_a_short_word_before_it_may_come_out_anyhow(self):
+    def test_the_new_speech_is_told_from_the_lead_and_a_short_word_before_it_may_come_out_anyhow(self):
         # a single short word is made out otherwise each time, or not at all: when the earlier speech ended in one, the place of
         # the new speech was never certain, and every short phrase was made out once more by itself - in another language
-        h = Heard(self)
+        lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
+        h = Heard(self, lead=lead)
         garbled = h.hear
         h.stream._hear = lambda *a: garbled(*a).replace("yes ", "")   # "yes" heard again is lost every time
+        h.feed(sound("yes", *["-"] * 6) + sound("stop", *["-"] * 6), 0.01)
+        self.assertEqual(h.ends(2), [("said", "yes"), ("said", "stop")])
+        self.assertEqual((h.asked[-1], h.asked.count("stop")), ("yes tell maps to wait stop", 0))   # "stop" needed no second try by itself
+
+    def test_without_a_lead_the_newest_thought_of_several_words_stands_last_in_what_is_heard_again(self):
+        h = Heard(self)
         h.feed(sound("logs", *["-"] * 6) + sound("open", "the", "last", "file", *["-"] * 6) + sound("yes", *["-"] * 6) + sound("stop", *["-"] * 6), 0.01)
         self.assertEqual(h.ends(4), [("said", "logs"), ("said", "open the last file"), ("said", "yes"), ("said", "stop")])
-        # the thought of several words stands last in what is heard again, the short ones before it; and "stop" needed no
-        # second try by itself
-        self.assertEqual((h.asked[-1], h.asked.count("stop")), ("logs yes open the last file stop", 0))
+        self.assertEqual(h.asked[-1], "logs yes open the last file stop")
 
-    def test_what_stands_before_the_last_of_the_earlier_speech_may_be_lost_and_the_place_is_still_certain(self):
-        self.assertEqual(stream.beyond("open the last file", "Yes. Open the last file. Stop.", before="logs yes"), "Stop.")   # one word of two came out
-        self.assertEqual(stream.beyond("open the last file", "Lux. Jess. Open the last file. Stop.", before="logs yes"), "Stop.")   # otherwise
-        self.assertEqual(stream.beyond("open the last file", "Open the last file. Stop.", before="yes"), "Stop.")   # not at all
-        # ... but not found further on than it can stand: there the new speech says its words again
+    def test_what_stands_before_a_lead_may_be_lost_and_the_place_is_still_certain(self):
+        lead = "tell maps to wait"
+        self.assertEqual(stream.beyond(lead, "Yes. Tell maps to wait. Stop.", before="logs yes", firm=True), "Stop.")   # one word of two came out
+        self.assertEqual(stream.beyond(lead, "Lux. Jess. Tell maps to wait. Stop.", before="logs yes", firm=True), "Stop.")   # otherwise
+        self.assertEqual(stream.beyond(lead, "Tell maps to wait. Stop.", before="yes", firm=True), "Stop.")   # not at all
+
+    def test_the_persons_own_words_may_be_said_again_and_are_found_only_where_they_stand(self):
+        # they said a phrase again, and then the next: the first of the two same ones was taken for the last of the earlier
+        # speech, and the second was told again with the new phrase - what it asked for would be done twice
+        self.assertEqual(stream.beyond("open maps", "send it open maps open maps send it to maps", before="send it open maps"), "send it to maps")
+        self.assertEqual(stream.beyond("yes", "go yes yes do not stop", before="go yes"), "do not stop")
+        # the earlier speech is not in the text, and the new phrase has its words: found a word off, it lost its "not"
+        self.assertIsNone(stream.beyond("send it", "wait do not send it to maps", before="no stop"))
+        self.assertIsNone(stream.beyond("open maps", "do not open maps now", before="no"))
         self.assertIsNone(stream.beyond("send it", "wait do not send it to maps", before="yes"))
 
 

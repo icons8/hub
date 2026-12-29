@@ -72,6 +72,10 @@ object Servers {
         val first: Long = 10_000,
         /** an answer that stopped halfway: a hello by the second server */
         val rest: Long = 10_000,
+        /** the same for a module's answer (AnswerWatch.quiet): the hub itself waits for its module this long, a little over */
+        val module: Long = 65_000,
+        /** the first server's connection broke before an answer, and the second one took the read and says nothing: it ends */
+        val alone: Long = 60_000,
         /** the first server's hello has this long once the second answered its own (a slow hub is slow by both) */
         val grace: Long = 5_000,
         /** a hello that decides something ends by then */

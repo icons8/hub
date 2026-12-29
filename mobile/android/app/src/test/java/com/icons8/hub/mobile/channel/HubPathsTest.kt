@@ -1,5 +1,6 @@
 package com.icons8.hub.mobile.channel
 
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -10,6 +11,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -18,6 +20,7 @@ import org.junit.Test
  */
 class HubPathsTest {
     private val seen = ConcurrentLinkedQueue<String>()   // "METHOD /path" of each request the hub got
+    @Volatile private var silent = false
     private val hub = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     private val gone = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).let { val p = it.localPort; it.close(); p }
 
@@ -41,6 +44,7 @@ class HubPathsTest {
         }
         repeat(length) { inp.read() }
         seen.add(line.split(" ").take(2).joinToString(" "))
+        while (silent && !hub.isClosed) Thread.sleep(10)
         it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".toByteArray())
     }
 
@@ -63,5 +67,22 @@ class HubPathsTest {
         Thread.sleep(1500)   // the tries on the other address, had there been any, have landed
         assertEquals(listOf("POST /api/send"), seen.filter { it.startsWith("POST") })
         assertEquals(PathState.Way.DIRECT, p.web.way)
+    }
+
+    @Test
+    fun `the window closed while the way home is looked for - an end every caller knows`() {
+        silent = true
+        val p = paths()
+        p.learned(Direct(listOf("127.0.0.1"), hub.localPort, null))
+        var end: Throwable? = null
+        val t = Thread {
+            try { p.execute(false, Request.Builder().url("http://127.0.0.1:$gone/api/send").post("{}".toRequestBody()).build()).close() }
+            catch (e: Throwable) { end = e }
+        }.apply { isDaemon = true; start() }
+        val till = System.currentTimeMillis() + 5000
+        while (seen.isEmpty() && System.currentTimeMillis() < till) Thread.sleep(10)
+        t.interrupt()
+        t.join(5000)
+        assertTrue("$end", end is IOException)
     }
 }
