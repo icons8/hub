@@ -27,6 +27,7 @@ export function createGate(on) {
     },
     // how long the sound itself was, and how long ago it ended
     end(at = last) { if (speaking) { speaking = false; loud = 0; on(false, last - began, at - last); } },
+    speaking: () => speaking,
     // the room is so loud that a voice said not very loudly is not told from it: a "wait" may go unnoticed
     noisy: () => parts.length > 0 && floor() * OVER > LOUD * 2.5,
   };
