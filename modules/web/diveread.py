@@ -16,12 +16,13 @@ PATH_MAX = 1000
 CWDS = 60          # folders a name without its folder is looked for in
 # Files that are keys by their kind. "Files" shows them to the owner; the model is not given them: the mask knows a key by
 # its look, and a password in such a file has none
-KEYS = re.compile(r"(?i)^(.*\.env(\..*)?|\.envrc|.*\.(pem|key|p12|pfx|jks|keystore|kdbx|keytab|tfvars)|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|"
-                  r"\.netrc|\.npmrc|\.pypirc|\.pgpass|\.my\.cnf|\.htpasswd|\.git-credentials|credentials(\..*)?|secrets?(\..*)?|auth\.json)$")
+KEYS = re.compile(r"(?i)^(.*\.env(\..*)?|\.envrc|.*\.(pem|key|p12|pfx|jks|keystore|kdbx|keytab|tfvars)|.*\.tfstate(\..*)?|"
+                  r"id_(rsa|dsa|ecdsa|ed25519)(\.(?!pub$).*)?|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.my\.cnf|\.htpasswd|\.git-credentials|\.vault_pass|"
+                  r"credentials(\..*)?|secrets?(\..*)?|client_secret.*\.json|service-account.*\.json|auth\.json)$")
 KEY_FOLDERS = {".ssh", ".aws", ".gnupg", ".kube", ".docker"}
 
 
-LINE = re.compile(r"(:\d+(:\d+)?|#L\d+(-L?\d+)?)$")   # the line a session points at: "a.py:12", "a.py#L3"
+LINE = re.compile(r"(:\d+(-\d+)?(:\d+)?|#L\d+(-L?\d+)?)$")   # the lines a session points at: "a.py:12", "a.py:12-20", "a.py#L3"
 
 
 def keys(*paths):
@@ -57,7 +58,8 @@ def _find(web, path, cwds):
 
 
 def read(web, path, cwd=""):
-    """-> {ok: True, name, text, cut, open} (open - its place in "Files", "#/<root>/<path>") | {ok: False, why}: none - no
+    """-> {ok: True, name, place, text, cut, open} (place - whose file it is and where: "<root>/<path>", the root a project
+    or a session's folder by its name; open - that place in "Files", "#/<root>/<path>") | {ok: False, why}: none - no
     such file that "Files" opens; folder; keys - a file of keys by its kind; binary - not a text. cwd - a folder, or a list
     of them (_find)."""
     cwds = [c for c in (cwd if isinstance(cwd, list) else [cwd]) if isinstance(c, str)][:CWDS]
@@ -76,5 +78,5 @@ def read(web, path, cwd=""):
     if b"\0" in raw[:8192]:
         return {"ok": False, "why": "binary"}
     text = redact.mask(raw[:BYTES].decode("utf-8", "replace"))
-    return {"ok": True, "name": os.path.basename(real), "text": text[:MOST], "cut": len(raw) > BYTES or len(text) > MOST,
+    return {"ok": True, "name": os.path.basename(real), "place": f"{hit[0]}/{hit[1]}", "text": text[:MOST], "cut": len(raw) > BYTES or len(text) > MOST,
             "open": f"#/{quote(hit[0])}/{quote(hit[1])}"}

@@ -419,20 +419,20 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // No tab is opened: the page would leave the screen, and the microphone hears only while it is seen. A file not found
   // may be asked for once more (the model corrects the path); what is refused after that is told on the plate, never silent
   async function reading(a, x) {
-    a.left = true;   // what stands after it in this answer is not done: the phrase is asked anew, and its answer says the rest
     const tried = a.reads || 0;
-    if (a.read_ || tried > 1) {
+    if (a.read_ || tried > 1) {   // refused: the phrase is not asked anew, so what stands after it in this answer is done
       did.push(`read ${x.path}: ${a.read_ ? "one file a phrase, and its text has been given to you" : "not found twice: tell the person so"}`);
       a.unread = true;   // with nothing said in this answer, the plate says so (ended)
       return;
     }
+    a.left = true;   // what stands after it in this answer is not done: the phrase is asked anew, and its answer says the rest
     // a name without its folder is looked for in the folder of the session on the screen, then in those of the others, the
     // newest first: the one that named the file is among them
     const all = (S.snap?.sessions || []).filter((s) => s.cwd), here = all.find((s) => s.name === onScreen());
     const cwd = [...new Set([here, ...all.filter((s) => s !== here).sort((m, n) => (n.since || 0) - (m.since || 0))].filter(Boolean).map((s) => s.cwd))];
     const got = (await mic.read?.(x.path, cwd).catch(() => null))?.data;
     if (a.no <= closed) return;
-    did.push(got?.ok ? `read ${got.name}: its text is given to you below${got.cut ? ", its beginning only" : ""}`
+    did.push(got?.ok ? `read ${got.place || got.name}: its text is given to you below${got.cut ? ", its beginning only" : ""}`
       : `read ${x.path}: ${{ binary: "it is not a text", folder: "it is a folder", keys: "it is a file of keys: such files are not read to you" }[got?.why] || "there is no such file that Files opens"}`);
     if (talked.includes(a.no)) talked.splice(talked.indexOf(a.no), 1);   // the phrase of the talk is the one asked now, once
     const again = ask(saidOf(a), a.cards, got?.ok ? got.file : "");

@@ -76,10 +76,11 @@ class Read(unittest.TestCase):
 
     def test_a_file_of_keys_is_known_by_the_name_it_is_asked_for_and_by_the_one_it_has(self):
         # "prod.env", ".envrc", ".pgpass" went to the model with their passwords in plain words: the mask knows no such name
-        for name in ("prod.env", "config/production.env", "deploy/app.env.local", "db/.pgpass", "terraform/prod.tfvars"):
+        for name in ("prod.env", "config/production.env", "deploy/app.env.local", "db/.pgpass", "terraform/prod.tfvars", "terraform/terraform.tfstate",
+                     "google/client_secret_maps.json", "google/service-account-prod.json", "deploy/id_rsa.old", "ansible/.vault_pass"):
             with self.subTest(name=name):
                 self.assertEqual(diveread.read(self.web, self.write(name, "DB_PASS=plain words\n")), {"ok": False, "why": "keys"})
-        self.assertTrue(diveread.keys("docs/plan.md", ".envrc") and not diveread.keys("docs/env.py", "environment.md", "venv/x.py"))
+        self.assertTrue(diveread.keys("docs/plan.md", ".envrc") and not diveread.keys("docs/env.py", "environment.md", "venv/x.py", "deploy/id_rsa.pub", "package.json"))
         # ... also when the name asked for is only a link to a file of another name, and when a plain name leads to such a file
         shared = self.write("shared/app-config", "DB_PASS=plain words\n")
         if winsafe.try_symlink(shared, os.path.join(self.project, "stage.env")):
@@ -88,7 +89,7 @@ class Read(unittest.TestCase):
             self.assertEqual(diveread.read(self.web, os.path.join(self.project, "docs", "notes.txt"))["ok"], False)
 
     def test_a_path_with_its_line_and_a_name_from_another_sessions_folder_are_found(self):
-        for path in ("docs/plan.md:12", "docs/plan.md:12:3", "docs/plan.md#L3", "docs/plan.md#L3-L9"):
+        for path in ("docs/plan.md:12", "docs/plan.md:12:3", "docs/plan.md:12-20", "docs/plan.md#L3", "docs/plan.md#L3-L9"):
             with self.subTest(path=path):
                 self.assertEqual(diveread.read(self.web, path, self.project)["name"], "plan.md")
         # the session on the screen is not the one that named the file: its folder is tried first, then those of the others
@@ -106,13 +107,15 @@ class Read(unittest.TestCase):
         head.ask.return_value = True
         with mock.patch.dict(diveweb._talks, {"r1": head}):
             got = diveweb._read(self.web, "r1", {"path": "docs/plan.md", "cwd": [self.project]})[1]
-            self.assertEqual((got["ok"], got["name"], "text" in got, len(got["file"]) > 8), (True, "plan.md", False, True))
+            self.assertEqual((got["ok"], got["name"], got["place"], "text" in got, len(got["file"]) > 8), (True, "plan.md", "maps/docs/plan.md", False, True))
             diveweb._ask("r1", {"no": 1, "text": "and how is billing"})
             self.assertEqual(head.ask.call_args.kwargs, {})   # not this phrase's
             diveweb._ask("r1", {"no": 2, "text": "what is in the plan", "file": "another mark"})
             self.assertEqual(head.ask.call_args.kwargs, {})
             diveweb._ask("r1", {"no": 3, "text": "what is in the plan", "file": got["file"]})
-            self.assertEqual((head.ask.call_args.kwargs["file"]["name"], "r1" in diveweb._files), ("plan.md", False))   # once
+            # once; and the model is told whose file it is and where: of two files of one name it would not know which it got
+            self.assertEqual((head.ask.call_args.kwargs["file"]["name"], "r1" in diveweb._files), ("maps/docs/plan.md", False))
+            self.assertIn("FILE maps/docs/plan.md - its text", decide.request("what is in the plan", file=head.ask.call_args.kwargs["file"]))
 
     def test_the_text_is_masked_and_cut_and_goes_to_the_model_as_data(self):
         path = self.write("docs/long.md", f"the key is {KEY}\n" + "line of the plan\n" * 5000)

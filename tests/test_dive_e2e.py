@@ -221,14 +221,14 @@ class Dive(E.PageInChrome):
 
     def test_a_file_the_model_asks_for_is_read_by_the_hub_and_the_phrase_is_said_to_it_once_more(self):
         # "open that file and tell me what is in it": the voice answered that it does not read files
-        got = self.evals(js("window.file = { ok: true, name: 'plan.md', chars: 40, cut: false, open: '#/design/docs/plan.md', file: 'f-1' }"),
+        got = self.evals(js("window.file = { ok: true, name: 'plan.md', place: 'design/docs/plan.md', chars: 40, cut: false, open: '#/design/docs/plan.md', file: 'f-1' }"),
                          *said("what is in the plan of design", "read docs/plan.md"), {"until": "asked.length === 2", "ms": 4000},
                          {"eval": "[asked, reads.map(([path, cwd]) => [path, cwd[0]]), sees.did, files]"},
                          js("line('read docs/plan.md\\nsay The south is cut in double size.')"), {"sleep": 500}, {"eval": f"[asked.length, reads.length, {NOTE}]"},
                          *said("and", "ok"), {"eval": "[sees.did]"})
         text = "what is in the plan of design"
         # (the folder of the session on the screen is looked in first; the phrase asked anew names the file by its mark)
-        self.assertEqual(got, [[[[1, text], [2, text]], [["docs/plan.md", "/home/x/design"]], ["read plan.md: its text is given to you below"], ["", "f-1"]],
+        self.assertEqual(got, [[[[1, text], [2, text]], [["docs/plan.md", "/home/x/design"]], ["read design/docs/plan.md: its text is given to you below"], ["", "f-1"]],   # whose file it is, not its name alone
                                [2, 1, "The south is cut in double size.|"],   # one file a phrase: the second "read" reads nothing
                                [["read docs/plan.md: one file a phrase, and its text has been given to you"]]])
         # a file that "Files" would not open: the model is told so with the phrase, and tells the person
@@ -296,7 +296,7 @@ class Dive(E.PageInChrome):
                          {"eval": f"[sent, {NOTE}, !!document.querySelector('.dive-press')]"})
         self.assertEqual(got, [[[["maps", "Build it", "sent"]], "Sent to maps|", False]])
 
-    FILE = "window.file = { ok: true, name: 'plan.md', chars: 40, cut: false, open: '#/design/docs/plan.md', file: 'f-1' }"
+    FILE = "window.file = { ok: true, name: 'plan.md', place: 'design/docs/plan.md', chars: 40, cut: false, open: '#/design/docs/plan.md', file: 'f-1' }"
 
     def test_what_stands_after_a_read_in_the_same_answer_is_done_once_by_the_answer_to_the_phrase_asked_anew(self):
         # "read the plan and tell maps to start": the pass after the read was done, and done again when the phrase was asked
@@ -314,13 +314,25 @@ class Dive(E.PageInChrome):
                          {"key": "Escape"}, {"sleep": 300}, {"eval": f"[sent.length, {NOTE}]"})
         self.assertEqual(got, [[0, "Not sent: \u201cbuild it\u201d|Send to maps"]])
 
+    def test_what_stands_after_a_read_that_is_refused_is_still_done(self):
+        # a read that reads nothing (the file has been given, or it was not found twice) asks no phrase anew - and what stood
+        # after it in the answer was dropped all the same: the words for a session went nowhere, without a word about it
+        got = self.evals(js(self.FILE), js("phrase('read the plan and tell maps to start')"), js("line('read docs/plan.md')"), {"until": "asked.length === 2", "ms": 4000},
+                         js("line('say South first.\\nread README.md\\npass maps | start by the plan')"), {"until": "sent.length", "ms": 5000}, {"sleep": 800},
+                         {"eval": "[asked.length, reads.length, sent]"})
+        self.assertEqual(got, [[2, 1, [["maps", "start by the plan", "sent"]]]])
+        got = self.evals(js("window.file = null"), js("phrase('read the plan and tell maps to start')"), js("line('read plan.md')"), {"until": "asked.length === 2", "ms": 4000},
+                         js("line('read docs/plan.md')"), {"until": "asked.length === 3", "ms": 4000},
+                         js("line('read doc/plan.md\\npass maps | start by the plan')"), {"until": "sent.length", "ms": 5000}, {"sleep": 800}, {"eval": "[reads.length, sent]"})
+        self.assertEqual(got, [[2, [["maps", "start by the plan", "sent"]]]])
+
     def test_a_file_not_found_may_be_asked_for_once_more_and_what_is_refused_then_is_told_not_silent(self):
         # the model corrected the path with a second read: it was refused as "one file a phrase", nothing was said and the
         # plate stayed empty
         got = self.evals(js("window.file = null"), *said("what is in the plan", "read plan.md"), {"until": "asked.length === 2", "ms": 4000}, {"eval": "[sees.did]"},
                          js(self.FILE), js("line('read docs/plan.md')"), {"until": "asked.length === 3", "ms": 4000}, {"eval": "[reads.length, files, sees.did]"},
                          js("line('say The south goes first.')"), {"sleep": 400}, {"eval": f"[{NOTE}]"})
-        self.assertEqual(got, [[["read plan.md: there is no such file that Files opens"]], [2, ["", "", "f-1"], ["read plan.md: its text is given to you below"]],
+        self.assertEqual(got, [[["read plan.md: there is no such file that Files opens"]], [2, ["", "", "f-1"], ["read design/docs/plan.md: its text is given to you below"]],
                                ["The south goes first.|"]])
         # ... not found twice: a third read reads nothing, and with no word of the model's the plate says so
         got = self.evals(js("window.file = null"), *said("what is in the plan", "read plan.md"), {"until": "asked.length === 2", "ms": 4000},

@@ -421,8 +421,9 @@ def _read(web, run, body):
     if not got["ok"]:
         return 200, got
     mark = os.urandom(6).hex()
-    _files[run] = {"mark": mark, "name": got["name"], "text": got["text"], "cut": got["cut"]}
-    return 200, {"ok": True, "name": got["name"], "chars": len(got["text"]), "cut": got["cut"], "open": got["open"], "file": mark}
+    # the model is told whose file it is and where, not its name alone: of two "README.md" it would not know which it got
+    _files[run] = {"mark": mark, "name": got["place"], "text": got["text"], "cut": got["cut"]}
+    return 200, {"ok": True, "name": got["name"], "place": got["place"], "chars": len(got["text"]), "cut": got["cut"], "open": got["open"], "file": mark}
 
 
 def line(body):
