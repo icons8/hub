@@ -24,7 +24,6 @@ FAKE = os.path.join(ROOT, "tests", "fakes", "codex_signin.py")
 
 
 
-@unittest.skipIf(os.name == "nt", "the fake wrapper is sh")
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="hubcxshared-"))
@@ -34,10 +33,12 @@ class Base(unittest.TestCase):
         os.makedirs(self.own)
         self.file, self.hub = os.path.join(self.own, "auth.json"), os.path.join(self.state, "codex-home", "auth.json")
         self.bin, self.log = os.path.join(self.tmp, "codex"), os.path.join(self.tmp, "calls.jsonl")
+        if os.name == "nt":
+            self.bin += ".cmd"
         with open(self.bin, "w") as f:
-            f.write(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE}" "$@"\n')
+            f.write(f'@"{sys.executable}" "{FAKE}" %*\n' if os.name == "nt" else f'#!/bin/sh\nexec "{sys.executable}" "{FAKE}" "$@"\n')
         os.chmod(self.bin, 0o755)
-        env = mock.patch.dict(os.environ, {"HOME": os.path.join(self.tmp, "home"), "HUB_CODEX_BIN": self.bin,
+        env = mock.patch.dict(os.environ, {"HOME": os.path.join(self.tmp, "home"), "USERPROFILE": os.path.join(self.tmp, "home"), "HUB_CODEX_BIN": self.bin,
                                            "FAKE_CODEX_CALLS": self.log, "HUB_CODEX_LOGIN_WAIT": "5"})
         env.start()
         self.addCleanup(env.stop)
@@ -51,6 +52,10 @@ class Base(unittest.TestCase):
             json.dump(doc, f)
         os.replace(self.file + ".new", self.file)
         return doc
+
+    def links(self):
+        if not winsafe.can.symlink():
+            self.skipTest(winsafe.NO_LINKS)
 
     def read(self, path):
         with open(path) as f:
@@ -67,6 +72,7 @@ class Base(unittest.TestCase):
         return codexcli.login_flow(self.state, lambda url, code: self.codes.append(code), wait=5, **kw)
 
     def shared(self, **kw):
+        self.links()
         doc = self.person(**kw)
         self.assertEqual(self.login()[0], True)
         self.assertTrue(os.path.islink(self.hub))
@@ -82,6 +88,10 @@ class Base(unittest.TestCase):
 
 
 class Taken(Base):
+    def setUp(self):
+        super().setUp()
+        self.links()
+
     def test_a_press_is_enough(self):
         doc = self.person()
         with open(os.path.join(self.own, "config.toml"), "w") as f:
@@ -182,7 +192,7 @@ class ByACode(Base):
         with mock.patch("os.symlink", side_effect=OSError(1314, "A required privilege is not held by the client")):
             self.goes_by_a_code("no right to make a link")
 
-    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads everything")
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "modes: not on Windows, not for root")
     def test_a_file_that_cannot_be_read_or_written(self):
         self.person()
         for mode in (0o000, 0o400):
@@ -219,6 +229,7 @@ class LeftAlone(Base):
         self.assertFalse(os.path.exists(self.state))
         self.assertEqual(self.read(self.file), doc)
 
+    @unittest.skipIf(os.name == "nt", "modes are POSIX's")
     def test_the_modes_of_the_persons_file(self):
         self.shared()
         os.chmod(self.file, 0o644)
@@ -276,6 +287,18 @@ class LeftAlone(Base):
         self.assertNotIn(self.own, said)
 
 
+class HereAsItIs(Base):
+    def test_a_press_on_this_system(self):
+        """No stand-in for the right to make a link: Windows gives most users none, and the press ends in a code."""
+        doc = self.person()
+        got = self.login()
+        if winsafe.can.symlink():
+            self.assertEqual((got[:2], self.codes), ((True, "a@example.com"), []))
+        else:
+            self.assertEqual((got[:2], self.codes), ((True, "new@example.com"), ["ABCD-1234"]))
+        self.assertEqual(self.read(self.file), doc)
+
+
 class NoPress(Base):
     def setup_of(self, st=None):
         from modules.setup.setup import Setup
@@ -297,6 +320,7 @@ class NoPress(Base):
         os.environ["FAKE_NO_CODE"] = "1"
         self.assertEqual(codexcli.start_login(self.state, other=True)["code"], "ABCD-1234")
         self.addCleanup(codexcli.stop_login, self.state)
+        self.links()
         self.assertEqual(codexcli.start_login(self.state)["code"], "ABCD-1234")   # nothing to share: the same code goes on
         self.person()
         self.assertEqual(codexcli.start_login(self.state), {"result": {"ok": True, "why": None}})
