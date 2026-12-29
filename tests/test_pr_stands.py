@@ -494,6 +494,30 @@ class Main(unittest.TestCase):
         self.assertNotEqual(subprocess.run(["git", "-C", self.repo, "cat-file", "-e", esha], capture_output=True)
                             .returncode, 0)
 
+    def test_on_windows_the_embed_is_a_repository_of_its_own_and_head_the_cores_commit(self):
+        # as in a hub: tests tell a tree with a nested embed from one that carries it, and were red there for the stand alone
+        repo = os.path.join(self.repo, "copy")
+        git = lambda *args, cwd=repo: subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()   # noqa: E731
+        os.makedirs(os.path.join(repo, "embed", "acme"))
+        git("init", "-q", "-b", "main")
+        who = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+        git(*who, "commit", "-q", "--allow-empty", "-m", "core")
+        with open(os.path.join(repo, "embed", "acme", "embed.json"), "w") as f:
+            f.write("{}\n")
+        core = git("rev-parse", "HEAD")
+        git("add", "-A")
+        git(*who, "commit", "-q", "-m", "with the embed")
+        git("fetch", "-q", ".", "main")
+        inner = pr_stands.scripts(pr_stands.FOLDER, "n", "main", "3.14", [], ["acme"])[1].split("\r\n")
+        self.assertIn(">> .git\\info\\exclude echo /embed/", inner)
+        for line in inner[inner.index(next(x for x in inner if " reset " in x)):]:
+            if line.startswith("git "):
+                git(*line.split(" >> ")[0].split()[1:])
+        self.assertEqual((git("rev-parse", "HEAD"), git("ls-files")), (core, ""))
+        top = os.path.join(repo, "embed", "acme")
+        self.assertEqual((os.path.isdir(os.path.join(top, ".git")), git("ls-files", cwd=top)), (True, "embed.json"))
+        self.assertNotIn("embed", pr_stands.scripts(pr_stands.FOLDER, "n", "main", "3.14", [])[1])
+
     def test_the_verdict_is_for_exactly_the_commit_that_ran(self):
         code, text = self.main("--no-mac")
         self.assertEqual(code, 0, text)

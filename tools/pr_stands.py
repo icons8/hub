@@ -302,11 +302,12 @@ def on_machine(remote, work, wake=None, sleep=None, lock=None, wake_wait=600, po
                 held.close()
 
 
-def scripts(folder, name, ref, python, only):
+def scripts(folder, name, ref, python, only, embeds=()):
     """(the task's .cmd, the inner .cmd): the task in the user's session starts the inner one with a standard user's token
     (runas refused — the status says so at once); the inner one records the token (`fltmc` runs only elevated; the groups
-    for the reader), builds the copy from the bundle and runs the suite as the update self-check does; the status file
-    appears last."""
+    for the reader), builds the copy from the bundle - each of `embeds` (with_embed) a repository of its own nested in it and
+    HEAD the core's commit, as in a hub: tests tell such a tree from one that carries its embed - and runs the suite as
+    the update self-check does; the status file appears last."""
     at = f"{folder}\\{name}"
     inner = "\r\n".join([
         "@echo off",
@@ -320,6 +321,11 @@ def scripts(folder, name, ref, python, only):
         f'cd /d "{at}"',
         f'git fetch -q "{at}.bundle" {ref} >> "{at}.log" 2>&1 || goto out',
         f'git checkout -q -B main FETCH_HEAD >> "{at}.log" 2>&1 || goto out',
+        *([f'git reset -q FETCH_HEAD~1 >> "{at}.log" 2>&1 || goto out'] if embeds else []),
+        *(['>> .git\\info\\exclude echo /embed/'] if embeds else []),
+        *(f'git {args} >> "{at}.log" 2>&1 || goto out' for n in embeds for args in (
+            f"init -q embed/{n}", f"-C embed/{n} add -A",
+            f"-C embed/{n} -c user.name=pr-stands -c user.email=pr-stands@example.invalid commit -q -m embed")),
         'set "PYTHONUTF8=1"',
         f'py -{python} tools\\test.py --no-lock {" ".join(only)} >> "{at}.log" 2>&1',
         ":out",
@@ -353,7 +359,7 @@ def logged_on(remote, user, wait=None, poll=None, say=print, pause=time.sleep, c
 
 
 def windows(remote, repo, sha, folder=FOLDER, python=PYTHON, only=(), timeout=TIMEOUT, poll=30, say=print,
-            pause=time.sleep, clock=time.monotonic):
+            pause=time.sleep, clock=time.monotonic, embeds=()):
     """The suite of the commit on the Windows machine as a standard user → result with ran, failed, reasons, seconds."""
     if not SAFE_FOLDER.fullmatch(folder):
         return result(ERROR, f"folder on the machine {folder!r}: only letters, digits, . - _ (it goes into cmd lines)")
@@ -376,7 +382,7 @@ def windows(remote, repo, sha, folder=FOLDER, python=PYTHON, only=(), timeout=TI
     at = f"{folder}\\{name}"
     with tempfile.TemporaryDirectory(prefix="pr-stands-") as tmp:
         ref = bundle(repo, sha, os.path.join(tmp, "x.bundle"))
-        task, inner = scripts(folder, name, ref, python, only)
+        task, inner = scripts(folder, name, ref, python, only, embeds)
         for local, text in (("task.cmd", task), ("inner.cmd", inner)):
             with open(os.path.join(tmp, local), "w", newline="") as f:
                 f.write(text)
@@ -584,7 +590,8 @@ def main(argv=None, environ=None, remote=Ssh, say=print):
                 box = remote(win)
                 machines["windows"] = on_machine(
                     box, lambda: windows(box, repo, run, environ.get("HUB_STAND_WIN_DIR") or FOLDER,
-                                         environ.get("HUB_STAND_WIN_PYTHON") or PYTHON, a.only, a.timeout, say=say),
+                                         environ.get("HUB_STAND_WIN_PYTHON") or PYTHON, a.only, a.timeout, say=say,
+                                         embeds=sorted(embeds)),
                     wake=environ.get("HUB_STAND_WIN_WAKE"), sleep=environ.get("HUB_STAND_WIN_SLEEP"),
                     lock=environ.get("HUB_STAND_WIN_LOCK"), say=say)
             jobs.append(run_windows)
