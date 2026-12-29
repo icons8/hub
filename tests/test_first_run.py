@@ -207,6 +207,8 @@ class Refused(Case):
         self.st["sessions"]["disk"].pop("trouble")
         self.st["sessions"]["disk"]["limit_cut"] = {"ts": 1, "engine": "claude", "resets": 9999999999}
         self.assertEqual(state(), "idle")
+        self.st["sessions"]["disk"]["engine"] = "codex"   # another service's: this one does begin
+        self.assertEqual(state(), "starting")
 
 
 class Launch(Case):
@@ -256,6 +258,7 @@ class InFeed(Case):
         self.assertNotIn("]", origin)
         self.assertNotIn("\n", origin)
         self.ev("message.cancel", f"m{first}", **OWNER)
+        self.assertNotIn("hub:m9", self.label("/effort high")[1])   # a command carries no label and tells nothing
         self.assertIn("hub:m9", self.label()[1])   # that one was taken back: nothing has told the hub yet
         self.assertNotIn("hub:m9", self.label()[1])
 

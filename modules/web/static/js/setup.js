@@ -401,7 +401,7 @@ function act(a) {
 // what the first run of a new hub (js/firstsign.js) takes from here instead of the band: the status, the steps, the link
 export const setupNow = () => st;
 export const setupActs = { run, open: runOpening, give, load, here: browserIsHere, link: () => loginUrl(item("login")?.job || {}),
-  band: paintBand, error: () => ["login", "claude", "codex"].map((k) => mine[k]?.error).find(Boolean) || "" };
+  band: paintBand, error: (steps) => steps.map((k) => mine[k]?.error).find(Boolean) || "" };
 
 function paintBand(quiet) {
   if (quiet !== true) dispatchEvent(new Event("hub-setup"));

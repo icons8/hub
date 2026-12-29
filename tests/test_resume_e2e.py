@@ -185,5 +185,9 @@ class Continue(PageInChrome):
         self.assertEqual(got[0]["eval"], ["rtl", True])
 
 
+def load_tests(loader, standard, pattern):
+    return unittest.TestSuite(Continue(n) for n in Continue.__dict__ if n.startswith("test_"))
+
+
 if __name__ == "__main__":
     unittest.main()

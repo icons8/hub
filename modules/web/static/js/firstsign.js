@@ -101,7 +101,7 @@ function button(a) {
   const b = el(a.href && !a.wait ? "a" : "button", a.main ? "btn primary" : "btn", a.label);
   if (a.href && !a.wait) Object.assign(b, { href: a.href, target: "_blank", rel: "noopener noreferrer" });
   else { b.type = "button"; b.disabled = !!a.wait; }
-  b.addEventListener("click", () => a.on?.());
+  b.addEventListener("click", () => { fault = ""; a.on?.(); });
   return b;
 }
 function loadBar([key, done, total]) {
@@ -147,7 +147,7 @@ export function signBlock(before) {
 }
 function paint() {
   const m = model(under);
-  if (m) m.wrong = fault || setupActs.error();
+  if (m) m.wrong = fault || setupActs.error((band()?.kind || "").startsWith("codex") ? ["codex"] : band()?.kind === "login" ? ["login"] : ["claude", "claude_upgrade"]);
   if (!m) { painted = ""; delete node.dataset.kind; node.replaceChildren(); return; }
   if (sent && !m.acts.some((a) => a.wait)) sent = "";
   const sig = JSON.stringify([m.kind, m.text, m.why, m.wrong, m.saved, m.code, m.said, under, !!m.load, m.acts.map((a) => [a.label, a.href, a.wait, a.main])]);

@@ -836,7 +836,7 @@ class Hub:
         name, token = action["session"], action.pop("claude_token", None)
         if token is not None and self.claude_latest.get(name) != token:
             return None   # superseded while it waited
-        if action.get("engine") == engines.CODEX:
+        if (action := firstrun.launch(self.state, action, self.codex_signed) or action).get("engine") == engines.CODEX:
             # a session on Codex needs no Claude Code (its half waits in wait_engine); a Claude spawn of it still
             # waiting here is stale now
             self.claude_latest.pop(name, None)
@@ -918,9 +918,8 @@ class Hub:
         if engine not in engines.ENGINES:
             return False
         if engine not in reducer.hub_engines(self.state)[1]:
-            anew = firstrun.launch(self.state, action, lambda: codex_signed_in(self.state_dir, reducer.codex_active_home(self.state)))
-            if anew:   # a new hub whose engine was changed before any sign-in: its launch still waits
-                self.delayed.append((self.clock() + LOGIN_STEP, anew))
+            if firstrun.launch(self.state, action, self.codex_signed):   # its engine was changed before any sign-in: it waits for the new one's (wait_claude)
+                self.delayed.append((self.clock() + LOGIN_STEP, action))
                 return True
             self.record("session.engine_off", action.get("session"), {"engine": engine, "channel": "core",
                                                                       "owner": False})
@@ -1077,10 +1076,13 @@ class Hub:
         anew at every pass: a stat. Unlike Claude's, a hub whose session answered is held too — `hub codex logout`
         removed the file, nothing to guess. A Claude hub and the claude sessions of a mixed one (HUB_CODEX=1): never.
         True — the spawn is deferred."""
-        if not self.codex_whole() or codex_signed_in(self.state_dir, reducer.codex_active_home(self.state)):
+        if not self.codex_whole() or self.codex_signed():
             return False
         self.no_login(action, "Codex")
         return True
+
+    def codex_signed(self):
+        return codex_signed_in(self.state_dir, reducer.codex_active_home(self.state))
 
     def codex_whole(self):
         """The hub entirely on Codex: its settings say so ("host": "codex", as make_host reads them) and its host is the

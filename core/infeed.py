@@ -42,7 +42,7 @@ def _own(st, sess, data):
     if not tools.from_owner(data):
         raise tools.Rejected("in_feed — only the owner's page raises a session into the hub's feed")
     cid = data.get("client_id")
-    if cid and any(s.get("first_cid") == cid for s in st["sessions"].values()):
+    if cid and any(s.get("first_cid") == cid and s["state"] != "removed" for s in st["sessions"].values()):
         raise tools.Rejected("in_feed — this very request has its session already")
     if cid:
         sess["first_cid"] = cid
@@ -78,6 +78,8 @@ def label(st, ev, hub):
     (one taken back or failed told nothing). On one line and without brackets: the label is read up to "] ", and a reply
     may carry the words of a file."""
     out, mid = [], f"m{ev['seq']}"
+    if str((ev.get("data") or {}).get("text") or "").lstrip().startswith("/"):
+        return ""   # a command is typed as it is, with no label
     for d in st["delegations"].values():
         if not d.get(FIELD) or not d.get("replied_seq"):
             continue

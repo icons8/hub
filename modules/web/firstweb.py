@@ -56,8 +56,9 @@ def ours(web, files):
 
 def outcome(web, seq, why, name, cid):
     """What the core said of it: the task, the one this very request has raised already, or the refusal."""
-    if why:
-        had = cid and taken(web.tail.reader.state, cid)
+    if why:   # the reader may be a line behind the core
+        had = cid and web.tail.peek(lambda r: taken(r.state, cid), 2, poll=True)
+        had = had if isinstance(had, str) else None   # Tail.BUSY
         return (202, {"ok": True, "session": had}) if had else (409, web.said(why))
     if seq is None:
         return 202, {**web.queued()[1], "session": name}
@@ -66,7 +67,7 @@ def outcome(web, seq, why, name, cid):
 
 def taken(st, cid):
     """The session a request with this id has raised already."""
-    return next((n for n, s in st["sessions"].items() if s.get("first_cid") == cid), None)
+    return next((n for n, s in st["sessions"].items() if s.get("first_cid") == cid and s["state"] != "removed"), None)
 
 
 def drop(web, body):

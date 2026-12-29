@@ -101,11 +101,13 @@ def shown(st, sess, row):
     from core import sessionrows, trouble
     if row["state"] != "starting" or not on(st):
         return row
-    if never_ran(st, sess) and (st.get("login_missing") or st.get("claude_missing")):
+    held = [x for _, s in sessionrows.listed(st) if s.get("engine") == sess.get("engine")
+            for x in [trouble.view(st, s).get("trouble") or {}]]   # what stopped another session of its service
+    limit = next((x for x in held if x.get("kind") == "limit"), None)
+    if never_ran(st, sess) and (st.get("login_missing") or st.get("claude_missing")) or any(
+            x.get("kind") in ("plan", "auth") for x in held):
         return {**row, "state": "idle", "label": i18n.t("core.views.state.signin"), "signin": True}
-    if any(trouble.view(st, s) for _, s in sessionrows.listed(st)):   # a refused account, a spent limit: nothing is about to begin
-        return {**row, "state": "idle", "label": i18n.t("core.views.state.idle")}
-    return row
+    return {**row, "state": "idle", "label": i18n.t("core.views.state.idle"), "trouble": limit} if limit else row
 
 
 def view(st):

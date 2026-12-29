@@ -33,22 +33,25 @@ const words = {   // the row's words, what the helper is told, its line of work
 const kindOf = (s) => Object.keys(ICONS).find((k) => ICONS[k] === s.icon && s.name.replace(/-\d+$/, "") === k);
 
 // ---- the first screen
+const asked = {};   // task -> the id of its request while nobody knows what became of it: a press again is the same request
 let going = "";   // the task pressed: its row does not take a second press until its helper is in the snapshot
 async function start(key, node) {
   if (going) return;
   going = key;
   lift(node.closest(".first-start"));
-  const cid = newClientId(), body = { key, text: words[key]()[1], client_id: cid };
+  const body = { key, text: words[key]()[1], client_id: asked[key] ||= newClientId() };
   let r = await post("/api/first/task", body);
   if (r.status === 0) r = await post("/api/first/task", body);   // no answer: the same request again is the same task
   const come = !r.error && await seen(r.data?.session);
   going = "";
+  if (come || r.status >= 400 && r.status < 500) delete asked[key];
   if (!come) banner(r.error || r.data?.text || t("web.api.no_answer"));
   render();
 }
 // its session is in the snapshot: the core has taken the task (an answer "queued" says only that it was asked)
-async function seen(name, ms = 20000) {
-  for (const end = Date.now() + ms; Date.now() < end; await new Promise((ok) => setTimeout(ok, 100))) if (name && sessionOf(name)?.in_feed) return true;
+const seen = (name) => comes(() => !!name && !!sessionOf(name)?.in_feed);
+async function comes(test, ms = 20000) {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((ok) => setTimeout(ok, 100))) if (test()) return true;
   return false;
 }
 export function taskRow(faces, title, sub, press) {
@@ -89,9 +92,11 @@ function offer(name, text) {
   if (box?.ta) { box.ta.value = S.drafts[name]; box.refresh?.(); box.ta.focus(); }
 }
 // words from the field that hold the ready words of a document, with its file: the document's helper takes them, not the hub
+const documents = new Set();   // the ids that went there: one sent again goes there too, whatever came meanwhile
 export async function takesSend(body) {
-  if (!firstOn() || !(body.attachments || []).length || sessionOf(body.session)?.kind !== "hub" || body.quote || body.card
-      || !String(body.text || "").includes(words.document()[1])) return null;
+  if (!documents.has(body.client_id) && (!firstOn() || !(body.attachments || []).length || sessionOf(body.session)?.kind !== "hub" || body.quote || body.card
+      || !String(body.text || "").includes(words.document()[1]))) return null;
+  documents.add(body.client_id);
   lift(document.querySelector(".first-start"));
   const r = await post("/api/first/task", { key: "document", text: body.text, attachments: body.attachments, client_id: body.client_id });
   if (!r.error && await seen(r.data?.session)) return { ok: true, receipt: "accepted", client_id: body.client_id, data: r.data };
@@ -99,7 +104,9 @@ export async function takesSend(body) {
   return { ok: false, receipt: r.error && r.status >= 400 && r.status < 500 ? "refused" : "unknown", client_id: body.client_id, error: r.error || t("web.api.no_answer") };
 }
 // anything said in the feed: the core's service rows (a process that came back after a restart) are no conversation
-export const saidIn = (items) => (firstOn() ? items.some((it) => it.kind !== "sys" && !it.aside) : items.length > 0);
+const CALM = new Set(["created", "resumed", "reconciled"]);
+const calm = (it) => it.aside || it.kind === "sys" && !it.error && CALM.has(it.code);
+export const saidIn = (items) => (firstOn() ? items.some((it) => !calm(it) && it.kind !== "sys") : items.length > 0);
 let screen = null, screenSig = "";
 export function askFirst(s) {
   if (!firstOn() || s.kind !== "hub") return null;
@@ -152,7 +159,10 @@ let drawn = [];   // the entries of the feed as they were drawn last
 export function withFirst(s, nodes, items) {
   drawn = items;
   if (!newHub() || s.kind !== "hub") return nodes;
-  if (!saidIn(items)) return firstOn() ? firstPlug.resumeRows() : [...nodes, ...firstPlug.resumeRows()];   // the snapshot is a moment ahead of the feed: the screen still stands
+  if (!saidIn(items)) {   // under the screen only what the person has to know: the hub's process that does not come up
+    const keys = new Set(items.filter((it) => !calm(it)).map(keyOf));
+    return [...nodes.filter((n) => !firstOn() || keys.has(n.dataset?.key)), ...firstPlug.resumeRows()];
+  }   // the snapshot is a moment ahead of the feed: the screen still stands
   const sessions = S.snap.sessions || [], out = [...nodes], used = new Set();
   const at = (test) => { const keys = new Set(items.filter(test).map(keyOf)); return out.findLastIndex((n) => keys.has(n.dataset?.key)); };
   const list = [];
@@ -193,7 +203,9 @@ const waiting = (it) => (heldWords(it) ? "hub" : it.kind === "in" && it.in_feed 
 async function remove(it, who) {
   const name = S.cur.name;   // another chat may be opened while the core decides
   const r = await post("/api/first/drop", who === "hub" ? { id: it.id } : { session: who });
-  if (r.error) { banner(r.error); render(); return; }
+  // the core has not decided yet: the words come back only once they are really taken back, or two would do one task
+  const gone = !r.error && (!r.data?.queued || await comes(() => (who === "hub" ? msgState(it) === "failed" : !sessionOf(who))));
+  if (!gone) { banner(r.error || t("web.api.no_answer")); render(); return; }
   const now = (S.drafts[name] || "").trim(), files = (it.attachments || []).filter((f) => f.path);
   S.drafts[name] = [it.text === "(attachments)" ? "" : it.text, now].filter(Boolean).join("\n");
   S.pending[name] = [...files.map((f, i) => ({ key: `back-${it.id}-${i}`, name: f.name, size: f.size || 0, meta: f, label: f.label || null, preview: null, text: null })), ...(S.pending[name] || [])];
