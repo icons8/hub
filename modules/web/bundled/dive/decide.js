@@ -3,7 +3,7 @@
 // phrase: the model decides. No DOM here.
 
 const BARE = new Set(["back", "send", "undo", "off", "ok", "note"]);
-const WORDS = { say: "text", open: "id", press: "title", find: "words", scroll: "to", pass: "id", answer: "card", read: "path" };
+const WORDS = { say: "text", open: "id", press: "title", find: "words", scroll: "to", pass: "id", add: "errand", answer: "card", read: "path" };
 const VERBS = [...BARE, ...Object.keys(WORDS)];
 const unquoted = (s) => s.replace(/^[\u00ab"\u201c](.*)[\u00bb"\u201d]$/s, "$1");
 
@@ -16,9 +16,9 @@ function one(raw) {
   if (BARE.has(kind) && /^[.!]*$/.test(arg)) return { do: kind };   // "ok." is the word too, not a text for the plate
   if (!WORDS[kind] || !arg) return { do: "say", text: s };   // it has written to the person without the word for it
   if (kind === "say") return { do: "say", text: arg };
-  if (kind === "pass") {
-    const [id, ...own] = arg.split("|");
-    return { do: "pass", id: id.trim().split(/\s+/)[0], words: unquoted(own.join("|").trim()) };
+  if (kind === "pass" || kind === "add") {   // words for a session; more words about an errand, for whoever has it now
+    const [id, ...own] = arg.split("|"), whom = id.trim().split(/\s+/)[0], words = unquoted(own.join("|").trim());
+    return kind === "add" ? { do: "pass", errand: whom, words } : { do: "pass", id: whom, words };
   }
   if (kind === "read") {   // a file, or the file of a session named before it: "read billing | README.md"
     const at = arg.indexOf("|"), path = unquoted(arg.slice(at + 1).trim());

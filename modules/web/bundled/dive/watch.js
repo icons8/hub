@@ -36,11 +36,12 @@ export function createWatch({ sessions, messages = () => ({}), shown, open, land
     if (where) land(name, where);
     placed = now(); want = null;
   }
-  function show(name, text, card = "", request = "") {   // request - the card's own number: the plate's word of it lasts while it is open
+  // request - the card's own number: the plate's word of it lasts while it is open; messages - those the answer is to
+  function show(name, text, card = "", request = "", messages = []) {
     const moved = !busy() && hand <= placed;
     if (moved) put(name, card, card ? "" : "answer");
     else if (want?.name === name) want = null;   // the plate tells of it, and its name opens it
-    tell({ name, text, card: !!card, moved, ...(request ? { request } : {}) });
+    tell({ name, text, card: !!card, moved, ...(request ? { request } : {}), ...(messages.length ? { messages } : {}) });
   }
   // the session the words went to comes onto the screen once all of the phrase is done and the person is silent: opened
   // under a phrase, the window took its "send", its "scroll up", its press to another screen
@@ -76,7 +77,7 @@ export function createWatch({ sessions, messages = () => ({}), shown, open, land
         show(name, first(card.input?.questions?.[0]?.question), card.qid || card.id || name, card.request_id);
       } else if (done.length) {
         waits = waits.filter((w) => !done.includes(w));
-        show(name, first(gist(s)));
+        show(name, first(gist(s)), "", "", done.map((w) => w.msg));
       }
     }
     settle();

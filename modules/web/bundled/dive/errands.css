@@ -1,0 +1,50 @@
+/* The list of errands under the voice plate: an addition to dive.css, linked after it.
+   The card is the same .dive-note. Closed, it is a short word (data-brief) whose text is a button; open, the same button stays the
+   first line and the rows stand under it. Every press takes 44 x 44 under a finger, and no two of these areas meet:
+     - the card's cross takes the top 44 px at the end; the list begins under it;
+     - a session's name takes 11 px above and below its line; where a press stands under it ("Pass to the hub"), it grows only up
+       and the press grows only down, into the space between the rows. */
+.dive-note:has(> .dive-line > .dive-errands) { max-height: min(60dvh, 100dvh - var(--dive-top) - var(--dive-h) - var(--dive-gap) - 16px); padding-block-end: 0; }
+
+/* the first line: how many there are; opens and closes the list */
+.dive-first:has(> .dive-tally) { flex: none; overflow: visible; }   /* it would cut the press area of the button */
+.dive .dive-tally { position: relative; display: block; }
+.dive-tally::after { content: ""; position: absolute; inset-block: calc(-1 * var(--space-300)) -9px; inset-inline: calc(-1 * var(--space-400)) 0; }   /* 44 px from the top edge of the card */
+.dive-note[data-brief] .dive-tally::after { inset-block-end: calc(-1 * var(--space-300)); inset-inline-end: calc(-1 * var(--space-400)); }   /* closed: the whole card */
+
+/* the rows; only they scroll */
+.dive-errands { container-type: inline-size; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; list-style: none; font-size: var(--dive-note-text); line-height: 1.4375;
+  margin: 9px calc(-1 * var(--space-400)) 0; padding: 11px var(--space-400) var(--space-400);
+  border-end-start-radius: inherit; border-end-end-radius: inherit; }
+.dive-line:has(> .dive-errands) { border-radius: inherit; }   /* handed down: a row under the edge does not stick out of the card's round corners */
+.dive-errands:has(> li:last-child .dive-press) { padding-block-end: var(--space-500); }   /* room for the press area of the last row */
+.dive-errands > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-300); align-items: baseline; }
+.dive-errands > li + li { margin-block-start: var(--space-500); }
+.dive-errands > li > * { grid-column: 1; }
+.dive-errands > li > .dive-result { grid-column: 1 / -1; }   /* the whole width: "Remove" ends above it */
+.dive-asked, .dive-result { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* "Done, billing, 30 min ago": a long name is cut, the state and the age never are */
+.dive-fate, .dive-result, .dive-next, .dive .dive-drop { font-size: calc(14px * var(--ui-scale, 1)); line-height: 1.5; color: var(--muted-foreground); }
+.dive-fate { display: flex; min-width: 0; white-space: pre; }
+.dive-fate > * { flex: none; }
+.dive-fate > .dive-who { flex: 0 1 auto; display: inline-flex; min-width: 0; max-width: 100%; }
+.dive-errands .dive-name { position: relative; min-width: 0; }
+.dive-errands .dive-name > span { display: block; overflow: hidden; text-overflow: ellipsis; text-decoration: inherit; }
+.dive-errands .dive-name::after, .dive-drop::after { content: ""; position: absolute; inset-block: calc((100% - 44px) / 2); inset-inline: min(0px, (100% - 44px) / 2); }
+.dive-fate:has(+ .dive-next) .dive-name::after { inset-block: calc(100% - 44px) 0; }
+.dive-state[data-s="wait"] { color: color-mix(in oklch, var(--st-wait) 70%, var(--foreground)); }   /* as .pill[data-s="dialog"] */
+.dive-state[data-s="stuck"] { color: var(--foreground); }
+
+.dive-next { margin-block-start: var(--space-050); }
+.dive .dive-next > .dive-press { position: relative; display: block; min-height: 0; }
+.dive-next > .dive-press::after { content: ""; position: absolute; inset-block: calc(-1 * var(--space-050)) calc(100% - 44px + var(--space-050)); inset-inline: 0; }
+.dive .dive-errands > li > .dive-drop { position: relative; grid-area: 1 / 2; }
+.dive .dive-drop:hover { color: var(--foreground); }
+
+/* a narrow screen or a large text: the state, the name and the age do not fit on one line, so they wrap */
+@container (inline-size < 18em) {
+  .dive-fate { display: block; white-space: normal; }
+  .dive-who { vertical-align: bottom; }
+  .dive-who, .dive-fate > .ago { white-space: nowrap; }
+}
