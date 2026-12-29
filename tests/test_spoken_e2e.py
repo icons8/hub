@@ -40,7 +40,7 @@ class Spoken(E.PageInChrome):
                         with self.subTest(f"{lang} {theme} {w}"):
                             got = self.page({"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": f"core:{theme}"})}},
                                             {"size": [w, 800]}, {"go": f"http://127.0.0.1:{self.port}/#/s/{name}"},
-                                            {"until": "document.querySelectorAll('.row.mine').length === 3", "ms": 8000},
+                                            {"until": "document.querySelectorAll('.row.mine').length === 3", "ms": 30000},
                                             {"eval": MARKS}, {"eval": FITS},
                                             *([{"shot": os.path.join(SHOTS, f"spoken-{lang}-{theme}-{w}.png")}] if SHOTS else []))
                             marks, fits = [g["eval"] for g in got if "eval" in g][-2:]

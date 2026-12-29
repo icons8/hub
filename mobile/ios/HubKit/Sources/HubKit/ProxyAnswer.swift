@@ -6,12 +6,25 @@ import Foundation
 /// page's kept files are asked through `Kept`, in the order and only as far as the decision needs them. The Android
 /// proxy has its own (Answer.kt); `swift test` goes through every branch.
 public enum ProxyAnswer {
+    /// The hub's mark of a module's answer (modules/web/modproxy.py); a hub before it — by the module's own paths.
+    public static func isModule(target: String, headers: [Header]) -> Bool {
+        headers.contains { $0.name.lowercased() == "x-hub-module" }
+            || target.range(of: "^/(api/mod/|mod/[^/?]+/view([/?]|$))", options: .regularExpression) != nil   // (web/: the hub's files)
+    }
+
+    /// A plugin's file the WebView has and only checks with the hub (its styles stand before the page's first line of code): its
+    /// copy will do when the hub does not answer soon. The page's own files are never asked about: their address is their version.
+    public static func hasCopy(method: String, target: String, tag: String?) -> Bool {
+        guard method == "GET", let tag, !tag.isEmpty else { return false }
+        return target.range(of: "^/(ext/|mod/[^/?]+/web/)", options: .regularExpression) != nil
+    }
+
     /// Where the hub's sign-in form posts (modules/web/signin.py).
     public static let signin = "/signin"
 
     /// The page's kept files (PageStore and the window's first asks), asked by `route` only as far as it needs.
     public struct Kept {
-        /// The window's first ask of this file (true once per name: the ask is counted).
+        /// Whether the phone may answer this ask (FirstAsks: the ask is counted).
         public let first: (String) -> Bool
         /// The copy kept for this language, or nil.
         public let copy: (_ name: String, _ lang: String) -> PageStore.Entry?

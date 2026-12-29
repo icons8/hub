@@ -453,7 +453,11 @@ main > .btn.jumpnew .n { min-width: 1.64em; height: 1.64em; padding: 0 0.45em; b
 .minbar-stops { color: var(--muted-foreground); }
 .minbar-err { color: var(--destructive); }
 .minbar-row .btn { flex: none; }
-@media (max-width: 760px) { .minbar-row { flex-wrap: wrap; padding: var(--space-2) var(--space-4); } .minbar-row .btn { min-height: 40px; } }
+@media (max-width: 760px) {
+  .minbar-row { flex-wrap: wrap; padding: var(--space-3) var(--space-4); }
+  .minbar-t { flex: 1 1 100%; }
+  .minbar-t b { display: block; }
+  .minbar-row .btn { min-height: 40px; } }
 /* "MCP waits for a login" (js/mcpwait.js): a row per server above the plugin strip; the warning color of the theme over
    its card backing (a theme with its own --warning or --card keeps its contrast) */
 .mcpwait { border-bottom: 1px solid color-mix(in oklab, var(--warning) 35%, var(--border));
@@ -505,7 +509,7 @@ main > .btn.jumpnew .n { min-width: 1.64em; height: 1.64em; padding: 0 0.45em; b
   .mcpwait-link { flex-wrap: wrap; justify-self: stretch; gap: var(--space-3) var(--space-2); }
   .mcpwait-link input { flex: 1 1 100%; height: 44px; font-size: var(--text-sm); }
   .mcpwait-row .btn { position: relative; min-height: 40px; }
-  .mcpwait-row .btn::after { content: ""; position: absolute; inset-inline: 0; top: 50%; height: max(100%, 44px); transform: translateY(-50%); } }
+  .mcpwait-row .btn::after { content: ""; position: absolute; inset: min(0px, calc((100% - 44px) / 2)); } }
 @media (prefers-reduced-motion: reduce) { .mcpwait-wait::before { animation: none; } }
 /* a plugin view's own controls in the strip (ext.js extToolbar): to the right; on a narrow screen they wrap and fields
    shrink instead of pushing the strip wider than the screen */

@@ -21,11 +21,12 @@ def prompt():
         return f.read().strip()
 
 
-# what a feed is written with and the model has no use for: tags, bold, the rest of an address (its host stays), numbers of the inside
+# what a feed is written with and the model has no use for: tags, bold, the rest of an address (its host stays), the numbers of
+# commits (those of messages, cards and tasks stay: the model names them to a session)
 _CLEAN = ((re.compile(r"</?(?:feed|b|i|code|pre|a|br|p|div|span|details|summary|system|[a-z]+(?:-[a-z]+)+)(?:\s[^<>]*)?>", re.I), " "),
           (re.compile(r'\{\s*"[^{}]*\}?'), " "), (re.compile(r"`+"), ""), (re.compile(r"(?<![\w*])(\*{1,3})(?=\S)([^*]+?)(?<=\S)\1(?![\w*])"), r"\2"),
           (re.compile(r"https?://(?:[^/\s)]*@)?([^/\s)]+)\S*"), r"\1"),
-          (re.compile(r"\b(?:[md]\d{4,}(?:x\d+)?|(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40})\b"), ""))
+          (re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b"), ""))
 
 
 def _part(x):

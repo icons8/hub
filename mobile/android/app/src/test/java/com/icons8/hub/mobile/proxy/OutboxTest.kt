@@ -123,4 +123,22 @@ class OutboxTest {
         assertEquals(0, JSONObject(String(AppRoutes.answer(null, outbox, "GET", "/__app/outbox", null, true).body)).getJSONArray("entries").length())
         assertEquals(404, AppRoutes.answer(null, null, "GET", "/__app/outbox", null, true).status)
     }
+
+    private fun send(id: String, session: String, target: String = "/api/send"): Outbox.Entry {
+        clock++
+        val cid = id.padEnd(32, '0')
+        return outbox.admit("POST", target, listOf(Outbox.HEADER to cid), """{"session":"$session","text":"t","client_id":"$cid"}""".toByteArray())!!
+    }
+
+    @Test fun aMessageWaitsBehindAnEarlierOneOfItsSession() {
+        val one = send("a1", "maps")
+        val other = send("a2", "tiles")
+        val two = send("a3", "maps")
+        assertEquals(listOf(false, false, true), listOf(one, other, two).map { outbox.behind(it) })
+        assertEquals("a card's answer stands for itself", false, outbox.behind(send("a4", "maps", "/api/answer")))
+        outbox.settle(one.id, 503, ByteArray(0))
+        assertTrue("the hub did not take it: still before", outbox.behind(two))
+        outbox.settle(one.id, 200, ByteArray(0))
+        assertEquals(false, outbox.behind(two))
+    }
 }

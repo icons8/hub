@@ -1,6 +1,7 @@
 package com.icons8.hub.mobile.channel
 
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
@@ -207,7 +208,13 @@ class ServerPaths(
         if (order.size < 2) return client.newCall(req).execute()
         if (stale) { stale = false; client.connectionPool.evictAll() }
         val trip = Trip(d, order, req)
-        return try { trip.run() } catch (e: RejectedExecutionException) { throw IOException("closed") } finally { trip.end() }
+        return try { trip.run() } catch (e: RejectedExecutionException) {
+            throw IOException("closed")
+        } catch (e: InterruptedException) {
+            // the window closed: said as OkHttp says it of a call of its own — a thread that waits only for that would end the app
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException("closed")
+        } finally { trip.end() }
     }
 
     /** One request on its way by one or both servers: every try runs on its own thread and says here what came of it. */
@@ -247,7 +254,7 @@ class ServerPaths(
             if (!t.opened) {
                 t.opened = true
                 if (req.body == null) t.written = true
-                news.put(t to OPEN)
+                news.offer(t to OPEN)
             }
             return true
         }
@@ -256,9 +263,9 @@ class ServerPaths(
             val t = Try(server, free)
             synchronized(this) { tries.add(t) }
             pool.execute {
-                // (whatever it is: a throw on this thread would end the app)
+                // (whatever it is: a throw on this thread would end the app — `put` throws once the window closed, `offer` never)
                 val got: Any = try { t.call.execute() } catch (e: Exception) { e as? IOException ?: IOException(e) }
-                val late = synchronized(this) { ended.also { if (!it) news.put(t to got) } }
+                val late = synchronized(this) { ended.also { if (!it) news.offer(t to got) } }
                 if (late) (got as? Response)?.close()
             }
             return t
@@ -315,7 +322,7 @@ class ServerPaths(
             }
             if (!t.free && owner !== t) return   // the one that opened later, or was let go
             // written, and the connection broke before an answer: a read is asked once more, by the other one
-            if (reads && tries.none { it.free }) { start(order.first { it != t.server }, true); return }
+            if (reads && tries.none { it.free }) { waited = 0; start(order.first { it != t.server }, true); return }
             if (tries.any { it.error == null && (it.free || it === owner) }) return   // the other one is still asked
             throw owner!!.error ?: e
         }
@@ -336,14 +343,18 @@ class ServerPaths(
                 if (waited >= limits.open && second() == null) start(order[1], false)
                 return
             }
-            if (!o.written || o.error != null) { waited = 0; return }
+            if (o.error != null) {   // the second one alone is asked now: a read has no end of its own, nor has a handshake
+                if (waited >= limits.alone) throw HubCut("no answer by either server")
+                return
+            }
+            if (!o.written) { waited = 0; return }
             if (tries.any { it.free }) return
             val other = order.first { it != o.server }
             if (hello) {
                 if (waited >= limits.hello) start(other, true)
             } else if (waited >= limits.first && !judging) {
                 judging = true
-                launch { news.put(o to silentAlone(d, o.server)) }
+                launch { news.offer(o to silentAlone(d, o.server)) }
             }
         }
 
@@ -355,6 +366,7 @@ class ServerPaths(
             if (!reads) { t.call.cancel(); throw e }
             t.error = e
             t.call.cancel()
+            waited = 0
             start(order.first { it != t.server }, true)
         }
 

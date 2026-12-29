@@ -200,5 +200,5 @@ def known(st):
         return "en" if lang == "latin" else lang
     mine = sorted((m for m in (st.get("messages") or {}).values() if m.get("from_owner")),
                   key=lambda m: m.get("created") or 0, reverse=True)
-    lang = next((x for x in (detect(m.get("text")) for m in mine) if x), None)
+    lang = next((x for x in (detect(m.get("own_words") or m.get("text")) for m in mine) if x), None)
     return "en" if lang == "latin" else lang

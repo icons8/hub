@@ -21,7 +21,7 @@ import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
-from core import catalog, coretext, cutturn, forms, journal, langdata, minihub, owner, parking, queuebatch, redact, reducer, restart, spool  # noqa: E402
+from core import catalog, coretext, cutturn, forms, journal, langdata, minihub, owner, parking, queuebatch, redact, reducer, restart, spoken, spool  # noqa: E402
 from core import machines  # noqa: E402
 from core.coretext import T  # noqa: E402
 from core.daemon import SLEPT_MIN  # noqa: E402
@@ -890,7 +890,7 @@ class Watcher:
         """The number of the owner's message with a doubt that the turn started from (or in the middle of) — otherwise None. Decided at the
         start of the turn: by the result the start of a long turn leaves the steps window, and the message leaves the state (core.pruned)."""
         msg = self.state["messages"].get(((head.get("data") or {}).get("marker")) or "") or {}
-        return msg["id"] if msg.get("from_owner") and doubt(msg.get("text")) else None
+        return msg["id"] if msg.get("from_owner") and doubt(spoken.words(msg)) else None
 
     def surrendered(self, name, text):
         """A turn result to the owner's doubt — a surrender without a check in this turn: remember it (decide sends it if enabled)."""

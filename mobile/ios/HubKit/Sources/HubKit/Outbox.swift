@@ -109,6 +109,20 @@ public final class Outbox {
         }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
     }
 
+    /// Whether an earlier message to the same session is still waiting for the hub: then this one waits behind it.
+    public func behind(_ e: Entry) -> Bool {
+        guard let to = Self.line(e.target, e.body) else { return false }
+        return due().contains { $0.id != e.id && ($0.at < e.at || $0.at == e.at && $0.id < e.id) && Self.line($0.target, $0.body) == to }
+    }
+
+    /// The conversation a message belongs to: the ones of one keep the order they were written in. Nil — no message (a card's
+    /// answer stands for itself).
+    public static func line(_ target: String, _ body: Data) -> String? {
+        guard target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first == "/api/send",
+              let o = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
+        return o["session"] as? String ?? ""
+    }
+
     public func get(_ id: String) -> Entry? {
         guard Self.validId(id), let v = store.get([id]).first?.1 else { return nil }
         return read(id, v)

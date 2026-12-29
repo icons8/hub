@@ -13,7 +13,7 @@ PLAIN = {
     "modules/web/diveweb.py", "modules/web/spokenweb.py",   # voice control: the way to its ears; the mark of words said aloud
     "bin/hub", "bin/hub-browser", "bin/hub-telegram", "bin/hub-up", "bin/hub-watch", "bin/hubd", "bin/hubsched",
     "core/__init__.py", "core/agentbase.py", "core/askexpired.py", "core/backbone.py", "core/board.py", "core/boardfiles.py", "core/budget.py",
-    "core/buscards.py", "core/buscli.py", "core/busflow.py", "core/bussessions.py", "core/cardentry.py", "core/cardresults.py", "core/catalog.py","core/chain.py",
+    "core/buscards.py", "core/buscli.py", "core/busflow.py", "core/busletters.py", "core/bussessions.py", "core/cardentry.py", "core/cardresults.py", "core/catalog.py","core/chain.py",
     "core/claudeauth.py", "core/cliexit.py", "core/clihelp.py", "core/codexcli.py", "core/criticroute.py", "core/cutturn.py", "core/codexmodel.py", "core/codexthreads.py", "core/coretext.py", "core/decisions.py", "core/delegations.py", "core/deputycli.py", "core/desktop.py", "core/engines.py", "core/enginescli.py",
     "core/dev.py", "core/engineplugins.py", "core/executors.py", "core/filerows.py", "core/flow.py", "core/forms.py", "core/gitaccess.py", "core/history.py", "core/hold.py",
     "core/httpd.py", "core/hubhelp.txt", "core/hubmod.py", "core/hubopen.py", "core/i18n.py", "core/identity.py", "core/instance.py", "core/instancecli.py", "core/instancejob.py", "core/jpegframe.py", "core/keptcopies.py", "core/keptfiles.py", "core/kit.py", "core/kitcli.py", "core/langdata.py", "core/layout.py", "core/library.py",
@@ -28,7 +28,8 @@ PLAIN = {
     "hosts/codex_set.py", "hosts/copyfolder.py", "hosts/orphancopy.py", "hosts/tmux.py", "hosts/worktree.py", "modules/files/__init__.py",
     "modules/files/corestate.py", "modules/files/lost.py", "modules/files/netpaths.py", "modules/files/paths.py", "modules/web/__init__.py", "modules/web/apphello.py", "modules/web/attach.py", "modules/web/busweb.py", "modules/web/instancesweb.py", "modules/web/library.py",
     "modules/web/modelentry.py", "modules/web/modelsettings.py", "modules/web/modinfo.py", "modules/web/modmodel.py", "modules/web/modproxy.py", "modules/web/pagecache.py", "modules/web/plainget.py",
-    "modules/web/preload.py", "modules/web/push.py", "modules/web/refusallog.py", "modules/web/server.py", "modules/web/settings.py",
+    "modules/web/preload.py", "modules/web/push.py", "modules/web/pushwait.py", "modules/web/refusallog.py", "modules/web/server.py",
+    "modules/web/settings.py",
     "modules/web/stream_delta.py", "modules/web/stream_feed.py", "modules/web/stream_lean.py",
     "platforms/__init__.py", "platforms/macapps.py", "platforms/posix.py", "platforms/windows.py", "platforms/windows_argv.py", "platforms/windows_console.py",
 }

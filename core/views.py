@@ -1250,8 +1250,9 @@ def _hubbus(st, msg):
     if not isinstance(item, dict) or not isinstance(item.get("text"), str) or not isinstance(hb.get("contact"), str):
         return None
     agent = _agent_name(item.get("agent_from"))
+    # at — when that hub wrote: the row's own time is when the session got the words
     return {"contact": hb["contact"], "body": item["text"], **({"agent": agent} if agent else {}),
-            **({"thread": item["thread"]} if isinstance(item.get("thread"), str) else {}), **({"direct": True} if item.get("direct") else {})}
+            **({"thread": item["thread"]} if isinstance(item.get("thread"), str) else {}), **({"direct": True} if item.get("direct") else {}), **({"at": item["ts"]} if item.get("ts") else {})}
 
 
 def _engine_rows(st, ev, base):
@@ -1320,7 +1321,7 @@ def _items(st, ev):
                 # the same row (author, channel, attachments, quote), minus what belongs to the mini-hub's copy: its
                 # short label and "Send again" with reply/wake; midturn — the executor's turn was running (feed.js)
                 row = {k: v for k, v in items[0][1].items() if k not in ("label", "reply_to", "wake")}
-                items.append((via, {**row, "text": data.get("text") or "", "relayed": msg["session"],
+                items.append((via, {**row, "text": spoken.text(data), "relayed": msg["session"],
                                     "midturn": st["sessions"][via]["state"] in MIDTURN}))
             return items + _engine_rows(st, ev, base)   # /model of the other engine typed by the owner
         return []
@@ -1808,7 +1809,7 @@ def entry(state_dir, ref, reader=None, tz=None, now=None):
             out.append(i18n.t("cli.show.for_message", ref=data["for"]))
         if data.get("quote"):
             out.append(i18n.t("cli.show.in_reply_to", text=_whole(data["quote"])))
-        return out + ["", str(data.get("text") or "").strip()]
+        return out + ["", str(spoken.text(data)).strip(), *spoken.apart(data)]
     msg = ((reader.state.get("messages") or {}).get(ref) if reader and kind == "m" else None)
     if msg:   # a message the core created (a task, a result, a card answer): its event is not message.received
         who, name = _from(msg)

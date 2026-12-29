@@ -813,7 +813,7 @@
   "modules/web/instancesweb.py::password": [19, 34],
   "modules/web/modinfo.py::installed": [20, 28],
   "modules/web/modinfo.py::modules": [104, 140],
-  "modules/web/modproxy.py::Proxy.answer": [35, 68],
+  "modules/web/modproxy.py::Proxy.answer": [28, 54],
   "modules/web/modproxy.py::Proxy.head": [18, 20],
   "modules/web/modproxy.py::Proxy.route": [16, 19],
   "modules/web/modproxy.py::Proxy.serve": [24, 61],

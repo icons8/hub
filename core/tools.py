@@ -524,7 +524,7 @@ def owner_word(st, data, ts, own=False, lead=None, cards=False, lift=False, trai
     if dep:   # the deputy's decision: what it opened goes into the owner's summary (a refused event drops it)
         deputyroute.opened(st, ref, deputy)
         return {"message": ref, "text": msg["text"][:2000], "deputy": dep["deputy"]}
-    return {"message": msg["id"], "text": msg["text"][:300]}
+    return {"message": msg["id"], "text": spoken.words(msg)[:300]}
 
 
 FOR_DEPUTY_DATA = T("core.tools.for_deputy_data",
@@ -556,7 +556,7 @@ def names_any(st, words, names):
     <account>:<name> key, an entry of a catalog) is said as written. An answer to a card says what the descriptions of
     the options he chose say (reducer "chose"), not those of the others."""
     msg = st["messages"].get(words.get("message")) or {}
-    text = "\n".join([str(msg.get("text") or words.get("text") or ""), *(msg.get("chose") or [])]).lower()
+    text = "\n".join([spoken.words(msg) or str(words.get("text") or ""), *(msg.get("chose") or [])]).lower()
     return any(re.search(rf"(?<![\w-]){name_pattern(n)}(?![\w-])", text) for n in names)
 
 

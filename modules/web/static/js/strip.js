@@ -276,7 +276,7 @@ async function resend(s, it) {
     wake: it.wake === true || Boolean(it.spoken && s.retired),   // to the stopped executor itself, as from its input field
     ...(it.tasks?.length ? { tasks: it.tasks } : {}),
     // dictated words, and those sent by voice, now sent by a press: they answer no card that has opened since (core/spoken.py)
-    ...(aloud ? { spoken: "draft", client_id: newClientId(), ...(m.retold ? { retold: m.retold } : {}) } : {}) });
+    ...(aloud ? { spoken: "draft", client_id: newClientId() } : {}) });
   sending.delete(it.id);
   if (r.error) resendFailed.add(it.id); else { resendFailed.delete(it.id); hide(it.id); }
   render();

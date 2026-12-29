@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, board, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spoken, spool, tools, views  # noqa: E402
+from core import archivefile, board, busletters, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spoken, spool, tools, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -210,7 +210,7 @@ class Web:
         self.sent_lock = threading.Lock()
         self.req = threading.local()   # this thread's request: its language (Handler.lang) for response texts (t)
         from modules.web import push
-        self.push = push.Push(state_dir, self.push_source, lambda: self.config(), lang=self.hub_lang)
+        self.push = push.Push(state_dir, self.push_source, lambda: self.config(), lang=self.hub_lang, awake=self.tail.awake_at)
         self.config = lambda: catalog.config_or_last(state_dir)
         from modules.web import modproxy
         self.modproxy = modproxy.Proxy(state_dir, self.mod_records)   # module endpoints /api/mod/<name>/… (Module API)
@@ -1997,7 +1997,7 @@ class Web:
                 # commands via "/" (js/commands.js): what the core accepts in /model and /effort; list — the core
                 # commands themselves, for clients outside the page (the "/" menu and the session menu)
                 "commands": {"list": commands_list(lang), **self.model_lists(cfg)},
-                "code": lean_code(self.code()), "bus": self.bus_list(), **mods}
+                "code": lean_code(self.code()), **self.bus_keys(), **mods}
         # the engines (spec d3155086 §7): «Settings → Accounts», the badges and a limits line per engine
         out["engines"] = self.engines_view(cfg, snap.get("sessions") or (), bool((out.get("accounts") or {}).get("on")))
         out["critic"] = self.critic_view(cfg)   # «Settings → Accounts → Critic» (core/critic.py, js/critic.js)
@@ -2007,18 +2007,19 @@ class Web:
         out.update({k: v for k, v in (claims.get("keys") or {}).items() if k not in out})
         return out
 
-    def bus_list(self):
-        """The session list's «Hubs» group (snapshot key bus): the contacts of the hub bus, None without them."""
+    def bus_keys(self):
+        """The snapshot's keys of the hub bus (busweb.snapshot_key, core/busletters.py): `bus`, None without contacts, and `letters`."""
         from modules.web.busweb import snapshot_key
         if not self.tail.ready:   # a reread from the start: the reader has no contacts yet — the last list, not «none»
-            return getattr(self, "_bus_list", None)
+            return getattr(self, "_bus_keys", {"bus": None})
         for _ in range(3):   # read without the reader's lock (as admit.mode above): a fold in between changes the dicts
             try:
-                self._bus_list = snapshot_key(self.tail.reader.state)
+                st = self.tail.reader.state
+                self._bus_keys = {"bus": snapshot_key(st), "letters": busletters.kept(st, self.__dict__.setdefault("_letters", {}))}
                 break
             except RuntimeError:
                 continue
-        return getattr(self, "_bus_list", None)
+        return getattr(self, "_bus_keys", {"bus": None})
 
     def settings_view(self, cfg, lang):
         from core import admit, packaged
@@ -2027,7 +2028,7 @@ class Web:
         # the mailbox check mode now (core/admit.py) — from the core state the page reads, not a snapshot key
         state = self.tail.reader.state
         # the hub and its agents each get a pair row for their executors (executors.agents.<name>)
-        for _ in range(3):   # read without the reader's lock (as bus_list above): a fold in between changes the dicts
+        for _ in range(3):   # read without the reader's lock (as bus_keys above): a fold in between changes the dicts
             try:
                 self._agents = sorted(n for n, x in (state.get("sessions") or {}).items()
                                       if (x.get("role") == "agent" or x.get("kind") == "hub") and x.get("state") != "removed")
@@ -2265,7 +2266,7 @@ class Web:
         cfg, st = self.config(), self.tail.reader.state
         s, working = self.setup(), self.working()
         sessions = []
-        for _ in range(3):   # read without the reader's lock (as bus_list): a fold in between changes the dicts
+        for _ in range(3):   # read without the reader's lock (as bus_keys): a fold in between changes the dicts
             try:
                 sessions = [{"engine": reducer.engine_of(st, x)} for x in list((st.get("sessions") or {}).values())
                             if x.get("state") != "removed"]

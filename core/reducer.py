@@ -5733,7 +5733,7 @@ def _received(st, ev, data, actions=None, queued=None):
             d["state"], d["since"] = step(DELEGATION, "done", "_reopened")[0], ev["ts"]
         delegations.continued(st, name, msg["id"], ev, reopen)
     if tools.from_owner(data):
-        ownerlang.note(st, data.get("text"))   # the owner's language goes to sessions at launch (09.10: after a compact they wrote English)
+        ownerlang.note(st, spoken.words(data))   # the owner's language goes to sessions at launch (09.10: after a compact they wrote English)
     if word and msg["session"] == name:
         _relayed_answer(st, msg, word, ev, data.get("card"))
     if data.get("now"):
@@ -5935,7 +5935,7 @@ def _delegated_words_answer_form(st, ev, d, actions):
         sess["asks"].remove(ask)
         st["owner"]["reminders"].pop(f"q:{sess['name']}:{ask['request_id']}", None)
         msg.update(answers_question=ask["id"], routing_note=None)   # the card names what the words are to (spoken.handed)
-        _worded(st, msg, ask, {"": src["text"]})
+        _worded(st, msg, ask, {"": spoken.words(src)})
         coretext.prepend(msg, coretext.join(YOUR_ANSWER_HEAD.format(id=ask["id"], question=owner.question_head(ask)),
                                             ".\n"))
         return
@@ -5976,11 +5976,11 @@ def _relayed_answer(st, msg, word, ev, card=None):
     sess["asks"].remove(ask)
     st["owner"]["reminders"].pop(f"q:{sess['name']}:{ask['request_id']}", None)
     msg["answers_question"] = ask["id"]
-    _worded(st, msg, ask, {"": word["text"]})
+    _worded(st, msg, ask, {"": spoken.words(word)})
     if ask.get("delegation"):
         msg["for_delegation"] = ask["delegation"]
     delegations.trail(st, ask.get("delegation"), delegations.BY_OWNER,
-                      TRAIL_ANSWER_VIA_HUB.format(id=ask["id"], text=word["text"][:200]))
+                      TRAIL_ANSWER_VIA_HUB.format(id=ask["id"], text=spoken.words(word)[:200]))
     coretext.prepend(msg, coretext.join(YOUR_ANSWER_HEAD.format(id=ask["id"], question=owner.question_head(ask)),
                                         PASSED_BY_HUB, ":\n"))
     msg["said"] = words

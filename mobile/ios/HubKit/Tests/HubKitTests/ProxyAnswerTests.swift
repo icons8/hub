@@ -172,4 +172,21 @@ final class ProxyAnswerTests: XCTestCase {
         XCTAssertNil(ProxyAnswer.keptAsk("/api/stream?kept=2"))
         XCTAssertNil(ProxyAnswer.keptAsk("/api/stream?nokept=1"))
     }
+
+    func testAPluginsFileTheWebViewHasIsNotWaitedFor() {
+        let tag = "W/\"17-5\""
+        XCTAssertTrue(ProxyAnswer.hasCopy(method: "GET", target: "/ext/files/files.css", tag: tag))
+        XCTAssertTrue(ProxyAnswer.hasCopy(method: "GET", target: "/mod/todo/web/style.css?x=1", tag: tag))
+        XCTAssertFalse(ProxyAnswer.hasCopy(method: "GET", target: "/ext/files/files.css", tag: nil))
+        XCTAssertFalse(ProxyAnswer.hasCopy(method: "POST", target: "/ext/files/files.css", tag: tag))
+        for t in ["/mod/todo/view/", "/api/file?path=/ext/a", "/"] { XCTAssertFalse(ProxyAnswer.hasCopy(method: "GET", target: t, tag: tag), t) }
+    }
+
+    func testAModulesAnswerIsKnownByTheHubsMarkOrItsPath() {
+        XCTAssertTrue(ProxyAnswer.isModule(target: "/made", headers: [("X-Hub-Module", "1")]))
+        XCTAssertTrue(ProxyAnswer.isModule(target: "/api/mod/reports/file", headers: []))
+        XCTAssertTrue(ProxyAnswer.isModule(target: "/mod/reports/view/", headers: []))
+        XCTAssertFalse(ProxyAnswer.isModule(target: "/api/timeline?session=mod", headers: []))
+        XCTAssertFalse(ProxyAnswer.isModule(target: "/mod/todo/web/style.css", headers: []), "a file the hub gives itself")
+    }
 }

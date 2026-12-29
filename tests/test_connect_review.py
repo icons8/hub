@@ -154,7 +154,7 @@ class HubCases(unittest.TestCase):
             def close(self):
                 pass
         sock = Chatty()
-        lk = link.Link(self.state, "page", lambda t, d: None, dial=types.SimpleNamespace(control=lambda k, r: sock))
+        lk = link.Link(self.state, "page", lambda t, d: None, dial=types.SimpleNamespace(control=lambda k, r: sock, shard="s1"))
         with mock.patch.object(link, "PING", 0.2):
             th = threading.Thread(target=lk.main.run_once, args=(lk.dial_given,), daemon=True)
             th.start()

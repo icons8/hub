@@ -46,6 +46,8 @@ import time
 from core import i18n, modclaims, modrun, modules
 from modules.tailnet import access
 
+MARK = "X-Hub-Module"               # on every module's answer: the phone app waits for its next byte as long as the hub (IDLE)
+#                                     does, not the ten seconds of the hub's own answers (mobile/PAGE-CONTRACT.md)
 IDLE = 60.0                         # how long to wait for a byte in either direction, seconds
 RECHECK = 60.0                      # an open response asks again who may read it (a remote token expired), seconds
 MAX_BODY = 20 << 20                 # default request body — like a page attachment; up to HTTP_MAX_BODY in the manifest
@@ -75,7 +77,8 @@ SIGN_IN_COOKIES = ("hub_", "CF_")
 # What the hub says to the desktop app in its own name is never a module's either: X-Hub-Proof (this hub answers, not a
 # program on its port — a module's would come first and make the app take its hub for another) and X-Hub-Script-Hashes
 # (the inline scripts its window's policy allows)
-ANSWER_DROPPED = ("server", "date", "clear-site-data", "www-authenticate", "x-hub-proof", "x-hub-script-hashes")
+ANSWER_DROPPED = ("server", "date", "clear-site-data", "www-authenticate", "x-hub-proof", "x-hub-script-hashes",
+                  "x-hub-module")
 
 
 def sign_in_cookie(name):
@@ -287,6 +290,26 @@ class Proxy:
         lines.append("Connection: close")
         return ("\r\n".join(lines) + "\r\n\r\n").encode("latin-1", "replace")
 
+    @staticmethod
+    def answer_head(h, kind, headers, size):
+        """The module's headers to the client, without the service ones and those that are the hub's own to say."""
+        for k, v in headers:
+            low = k.lower()
+            if low in HOP - {"transfer-encoding"} or low in ANSWER_DROPPED:
+                continue
+            if low == "set-cookie" and sign_in_cookie(v.split(";", 1)[0].split("=", 1)[0]):
+                continue
+            h.send_header(k, v)
+        if size is not None:
+            h.send_header("Content-Length", str(size))
+        else:
+            h.send_header("Connection", "close")   # the end of the response is the connection closing
+        h.send_header(MARK, "1")
+        if kind == "view":
+            h.send_header("Content-Security-Policy", VIEW_CSP)
+            h.send_header("X-Content-Type-Options", "nosniff")
+        h.end_headers()
+
     def answer(self, h, m, kind, code, headers, rest, deadline):
         """The module's headers to the client (without service ones) and the body in chunks until the end, the deadline
         or either side leaving."""
@@ -301,21 +324,7 @@ class Proxy:
             h.send_response(code)
         finally:
             h.relayed = False
-        for k, v in headers:
-            low = k.lower()
-            if low in HOP - {"transfer-encoding"} or low in ANSWER_DROPPED:
-                continue
-            if low == "set-cookie" and sign_in_cookie(v.split(";", 1)[0].split("=", 1)[0]):
-                continue
-            h.send_header(k, v)
-        if size is not None:
-            h.send_header("Content-Length", str(size))
-        else:
-            h.send_header("Connection", "close")   # the end of the response is the connection closing
-        if kind == "view":
-            h.send_header("Content-Security-Policy", VIEW_CSP)
-            h.send_header("X-Content-Type-Options", "nosniff")
-        h.end_headers()
+        self.answer_head(h, kind, headers, size)
         left = size
         client, watch = h.connection, True
         # asked again while the answer streams: a remote token expires, the page key is turned on or changed

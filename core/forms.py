@@ -248,7 +248,7 @@ HEADS = (
     r"|(?:This is )?(?:[Tt]he )?(?:[Uu]ser's answer|Answer) to (?:your )?question) q\d+"
     r"(?: \(«[^»\n]*»\)| \([^)\n]*\))*(?:" + langdata.legacy("head_passed") + r"|, passed on by the hub)?[:.]\s*",
     r"^\s*(?:" + langdata.legacy("head_task") + r"|Task from) [^\n]*?\.\s*(?:(?:" + langdata.legacy("head_words") +
-    r"|Their words):\s*)?",
+    r"|Their words|Put together by voice control from their talk with it):\s*)?",
     langdata.legacy("head_context"),
     # a transcription the bot and the page send: "🎤 <the word voice in the owner's language>: …" (the Russian word was
     # also typed without the mic); any word only after the mic — an owner's text starting with it keeps its name

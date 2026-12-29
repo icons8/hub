@@ -20,7 +20,7 @@ the record (the hub reads that his words say so, as it reads the area); set agai
 import re
 import unicodedata
 
-from core import guards, langdata, owner, tools
+from core import guards, langdata, owner, spoken, tools
 from core.minihub import GONE   # a session that will not take a message
 from core.coretext import T
 
@@ -224,7 +224,7 @@ def _words(st, ev, data, names, quoted, right="deputy"):
     word = tools.owner_word(st, data, ev["ts"], cards=True, right=right)
     msg = st["messages"].get(word["message"]) or {}
     ref = str(data["for"])
-    if not names_in(msg.get("text"), names):
+    if not names_in(spoken.words(msg), names):
         raise tools.Rejected(DEPUTY_NOT_NAMED.format(ref=ref, name=names[0]))
     if ref.startswith("q"):
         answers = msg.get("answers")
@@ -244,7 +244,7 @@ def _words(st, ev, data, names, quoted, right="deputy"):
             if norm(text) not in theirs:
                 raise tools.Rejected(DEPUTY_NOT_QUOTED.format(ref=ref, text=text[:80]))
     else:
-        said = norm(msg.get("text"))
+        said = norm(spoken.words(msg))
         for text in quoted:
             if norm(text) not in said:
                 raise tools.Rejected(DEPUTY_NOT_QUOTED.format(ref=ref, text=text[:80]))

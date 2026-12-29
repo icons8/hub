@@ -11,6 +11,8 @@ public enum ServerTimes {
     public static let helloFor: TimeInterval = 5
     /// a request with no byte of its answer, or an answer that stopped, this long: the servers are asked beside
     public static let silentFor: TimeInterval = 10
+    /// the same inside a module's answer: the hub waits for its module a minute (modules/web/modproxy.py), a little over it
+    public static let moduleFor: TimeInterval = 65
     /// the hub's page stream between two events (it says something every 15 s): dead. Inside an event it is silentFor
     public static let streamFor: TimeInterval = 45
     /// a hello nobody answers ends (the window says the hub is out of reach by then)
@@ -191,6 +193,8 @@ public struct Silence {
     public var limit: TimeInterval?
     /// A stream of events: silent for good reasons between two of them, never inside one.
     public var streams = false
+    /// The answer is a module's (ProxyAnswer.isModule): it may stop to think halfway.
+    public var module = false
     /// A byte of the answer to the last request came.
     public private(set) var begun = false
     private var tail: [UInt8] = []
@@ -198,7 +202,7 @@ public struct Silence {
 
     public init() {}
 
-    public mutating func asked() { begun = false; tail = [] }
+    public mutating func asked() { begun = false; module = false; tail = [] }
     public mutating func waits() { waited = 0; said = 0 }
     public mutating func heard(_ d: Data) {
         begun = true
@@ -221,8 +225,9 @@ public struct Silence {
         waited += min(1, max(0, t))
         if let limit, waited >= limit { return .dead }
         if streams, begun, between { return .nothing }
-        guard waited - said >= ServerTimes.silentFor else { return .nothing }
-        said += ServerTimes.silentFor
+        let long = module ? ServerTimes.moduleFor : ServerTimes.silentFor
+        guard waited - said >= long else { return .nothing }
+        said += long
         return .ask
     }
 }

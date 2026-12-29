@@ -33,8 +33,9 @@ class Fields(unittest.TestCase):
 
     def test_the_words_come_without_the_frame_and_with_who_wrote_them(self):
         st = state()
-        self.inbox(st, direct=True)
-        self.assertEqual(views._hubbus(st, self.msg()), {"contact": "bee", "body": "The export works", "agent": "bot", "thread": "t1", "direct": True})
+        self.inbox(st, direct=True, ts=1015)
+        self.assertEqual(views._hubbus(st, self.msg()), {"contact": "bee", "body": "The export works", "agent": "bot", "thread": "t1", "direct": True,
+                                                             "at": 1015})
 
     def test_an_agent_name_the_other_hub_chose_is_checked_like_a_modules_one(self):
         st = state()

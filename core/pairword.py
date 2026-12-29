@@ -31,7 +31,7 @@ def named(st, data, word, level="effort"):
         raise Rejected(PAIR_FOR)
     msg = st["messages"].get(word.get("message") or "") or {}
     heard = bool(st.get(spoken.WORD))
-    text = msg.get("text") or word.get("text") or ""
+    text = spoken.words(msg) or word.get("text") or ""
     missing = modelrule.unnamed(text, model, effort, heard=heard)
     if heard and _left_open(text, model, effort):
         return _usual(data, level)
@@ -83,7 +83,7 @@ def put(send, current, refused, kind, name, data):
     if seq and seq not in refused and level not in (None, "default") and data.get("for"):
         st = current()
         now = (st.get("runs") or {}).get(name) or st["sessions"].get(name) or {}
-        text = (st["messages"].get(data["for"]) or card_answer(st, data["for"]) or {}).get("text") or ""
+        text = spoken.words(st["messages"].get(data["for"]) or card_answer(st, data["for"]) or {})
         # not taken, and by his words: the hub's pair needs no word, a budget lowers a level on its own (core/budget.py)
         if now.get("effort") != level and _left_open(text, data.get("model") if data.get("model") != "default" else None, level):
             print(i18n.t("cli.session.level_usual", ref=data["for"], level=level, name=name))

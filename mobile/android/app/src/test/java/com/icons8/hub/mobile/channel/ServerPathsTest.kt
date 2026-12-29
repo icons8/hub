@@ -23,7 +23,7 @@ class ServerPathsTest {
     private val hub = TwoServers()
     private val s1 = hub.s1
     private val e1 = hub.e1
-    private val limits = Servers.Limits(open = 500, hello = 500, first = 700, rest = 700, grace = 500, check = 3000, tick = 50)
+    private val limits = Servers.Limits(open = 500, hello = 500, first = 700, rest = 700, grace = 500, check = 3000, tick = 50, module = 4000, alone = 1500)
     @Volatile private var kept: Servers.Kept? = null
     private val moves = java.util.concurrent.ConcurrentLinkedQueue<Boolean>()
     private val made = ArrayList<ServerPaths>()
@@ -363,6 +363,44 @@ class ServerPathsTest {
         assertEquals(TwoServers.BIG, p.get("/big"))
     }
 
+    @Test
+    fun `a module that thinks halfway is waited for as long as the hub waits for it`() {
+        hub.thinks = 2200
+        val p = moved()
+        for (path in listOf("/api/mod/reports/file", "/mod/reports/view/", "/made")) assertEquals(path, "ok", p.get(path))
+        assertEquals("its server leads on", e1, p.at(false))
+    }
+
+    @Test
+    fun `a module's answer that stopped for good is cut all the same`() {
+        hub.set(e1, Mode.STALL)
+        val p = moved()
+        val (e, ms) = took { assertThrows(IOException::class.java) { p.get("/api/mod/reports/big") } }
+        assertTrue("$e", e is HubCut)
+        assertTrue("$ms", ms in 3500..8000)
+        assertEquals(s1, p.at(false))
+    }
+
+    @Test
+    fun `a file of a module's plugin is the hub's own answer`() {
+        hub.set(e1, Mode.STALL)
+        val p = moved()
+        val (_, ms) = took { assertThrows(IOException::class.java) { p.get("/mod/todo/web/big") } }
+        assertTrue("$ms", ms < 3000)
+    }
+
+    @Test
+    fun `the first server lost the answer, the second one takes the read and is silent - it ends`() {
+        for (m in listOf(Mode.MUTE, Mode.HANG)) {
+            hub.set(e1, Mode.LOSE)
+            hub.set(s1, m)
+            val p = moved()
+            val (e, ms) = took { assertThrows(IOException::class.java) { p.get("/a") } }
+            assertTrue("$m $e", e is HubCut)
+            assertTrue("$m $ms", ms in 1200..6000)
+        }
+    }
+
     /** What came of an answer before it broke off. */
     private fun broken(p: ServerPaths, path: String, dest: String = if (path == "/page") "document" else "empty"): String {
         val got = java.io.ByteArrayOutputStream()
@@ -645,6 +683,39 @@ class ServerPathsTest {
         assertFalse(hub.dialed.contains(e1))
     }
 
+    /** What `work`, on a thread interrupted while it waits (the window's pool is shut down), ends with. */
+    private fun interrupted(ready: () -> Boolean, work: () -> Unit): Throwable? {
+        var end: Throwable? = null
+        val t = thread { try { work() } catch (e: Throwable) { end = e } }
+        until("waits", ok = ready)
+        t.interrupt()
+        t.join(TimeUnit.SECONDS.toMillis(5))
+        assertFalse(t.isAlive)
+        return end
+    }
+
+    @Test
+    fun `the window closed while a request waits - an end every caller knows, nothing that ends the app`() {
+        hub.set(e1, Mode.MUTE)
+        hub.set(s1, Mode.MUTE)
+        val p = moved()
+        val end = interrupted({ hub.lines().contains("POST /api/act") }) { p.post(id = "1").close() }
+        assertTrue("$end", end is IOException)
+        assertEquals(1, hub.lines().count { it == "POST /api/act" })
+    }
+
+    @Test
+    fun `the window closed while a broken page waits for word of the other server - the same`() {
+        val slow = Servers.Limits(open = 500, hello = 60_000, first = 700, rest = 700, grace = 500, check = 60_000, tick = 50, module = 4000, alone = 1500)
+        hub.set(e1, Mode.BREAK)
+        hub.set(s1, Mode.MUTE)
+        val p = ServerPaths(hub.channel, hub.client(), Servers.Kept(s1, listOf(e1, s1), e1, e1), slow, { kept = it }, { moves.add(it) }).also { made.add(it) }
+        val end = interrupted({ hub.lines(s1).contains("GET /api/app/hello") }) {
+            p.execute(false, req("/page").header("Sec-Fetch-Dest", "document").build()).use { it.body.string() }
+        }
+        assertTrue("$end", end is IOException)
+    }
+
     @Test
     fun `closed - a request under way ends`() {
         hub.set(e1, Mode.MUTE)
@@ -657,5 +728,28 @@ class ServerPathsTest {
         t.join(TimeUnit.SECONDS.toMillis(5))
         assertFalse(t.isAlive)
         assertTrue("$end", end is IOException)
+    }
+
+    @Test
+    fun `closed while a request waits - nothing is thrown on a thread nobody watches, which ends the app`() {
+        hub.set(e1, Mode.MUTE)
+        hub.set(s1, Mode.MUTE)
+        val thrown = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val was = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e -> thrown.add("${t.name}: $e") }
+        try {
+            val client = hub.client()
+            val p = paths(Servers.Kept(s1, listOf(e1, s1), e1, e1), client)
+            val t = thread { try { p.post(id = "1").close() } catch (e: Throwable) { /* its end is the tests' above */ } }
+            until("asked") { hub.lines().contains("POST /api/act") }
+            Thread.sleep(200)
+            p.close()                          // its threads are interrupted …
+            client.dispatcher.cancelAll()      // … and the call on its way ends: what came of it is still said
+            t.join(TimeUnit.SECONDS.toMillis(5))
+            until("its threads ended") { Thread.getAllStackTraces().keys.none { it.name == "hub-server" && it.isAlive && it.stackTrace.any { f -> f.className.contains("ServerPaths") } } }
+            assertEquals(emptyList<String>(), thrown.toList())
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(was)
+        }
     }
 }

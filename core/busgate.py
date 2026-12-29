@@ -532,7 +532,7 @@ def _typed(st, mid, ts):
             or any(m.get(k) for k in ("card_declined", "action", "comment", "no_tty")) or spoken.sent(m) \
             or ts - (m.get("created") or 0) > AGE:
         return None
-    return _in_field(st, m).get("text") if m.get("on_behalf") else str((m.get("answer_body") if m.get("answers_question") else m.get("text")) or "")
+    return _in_field(st, m).get("text") if m.get("on_behalf") else str((m.get("answer_body") if m.get("answers_question") else spoken.words(m)) or "")
 
 
 def _in_field(st, m):

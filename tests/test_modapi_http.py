@@ -275,6 +275,14 @@ class Proxy(ModHttp):
         self.assertEqual(r.headers.get_all("X-Hub-Proof"), [own] if own else None)
         self.assertIsNone(r.getheader("X-Hub-Script-Hashes"))
 
+    def test_every_answer_of_a_module_says_whose_it_is(self):
+        """the phone app waits longer for the next byte of a module's answer than for the hub's own; the mark is the hub's"""
+        self.module()
+        for path in ("/api/mod/fake/echo", "/api/mod/fake/proofs", "/api/mod/fake/nothing-here"):
+            _, _, r = self.api("GET", path)
+            self.assertEqual(r.headers.get_all("X-Hub-Module"), ["1"], path)
+        self.assertIsNone(self.req("GET", "/api/app/hello")[2].getheader("X-Hub-Module"))
+
     def test_cloudflare_access_headers_never_reach_the_module(self):
         # a request through Cloudflare Access carries its token; the page checked it (modules/cloudflare/remote.py),
         # the module gets neither it nor a service token's id and secret
