@@ -169,15 +169,30 @@ class Calendar(PageInChrome):
         # the switch wrote the browser's day into the address before the hub's zone was known: a browser half a day away opened
         # the day before or after; entered again (Settings may have changed the zone), the runs are asked for anew
         self.job("maps-1", at=self.noon)
+        self.job("often", every="10m")
         far = "Pacific/Kiritimati" if time.gmtime().tm_hour >= 12 else "Pacific/Pago_Pago"   # +14 and -11: another date than UTC now
         today = datetime.datetime.now(datetime.timezone.utc).date()
         got = self.page({"tz": far}, {"go": "about:blank"}, {**self.url(), "init": self.COUNT}, {"until": "!!document.querySelector('main .sched-view')", "ms": 15000},
-                        {"eval": "document.querySelector('.sched-view [data-v=month]').click(); 1"}, self.ready(".cal-job, .cal-dots i"),
+                        {"eval": "document.querySelector('.sched-view [data-v=month]').click(); 1"}, self.ready('[data-focus="fold:often"]'),
                         {"eval": "[document.querySelector('.cal-cell.today .cal-date').dataset.focus, document.querySelectorAll('.cal-cell.today').length]"},
                         {"eval": "document.querySelector('.sched-view [data-v=day]').click(); 1"}, {"until": "!!document.querySelector('main .cal-now')", "ms": 5000},
                         {"eval": "window.__was = window.__asked.length; location.hash = '#/s/maps'; 1"}, {"until": "!document.querySelector('.sched-cal')", "ms": 5000},
                         {"eval": "location.hash = '#/schedule?view=day'; 1"}, {"until": "window.__asked.length === window.__was + 1", "ms": 5000})
         self.assertEqual(self.all_ok(got)[1], [f"d:{today}", 1])
+
+    def test_midnight_leaves_the_day_on_the_screen(self):
+        # an address without a day: a session picked after midnight turned the page to the next day
+        self.job("maps-1", at=self.noon)
+        self.job("daily", every="1d")
+        day = "document.querySelector('.cal-title').textContent"
+        got = self.page({"go": "about:blank"}, {**self.url("?view=day"), "init": "{ const now = Date.now; window.__skip = 0; Date.now = () => now() + window.__skip; }"},
+                        {"until": "!!document.querySelector('main .cal-now')", "ms": 15000}, {"eval": day},
+                        {"eval": f"window.__skip = {DAY * 1000}; location.hash = '#/schedule/maps?view=day'; 1"},
+                        {"until": "document.querySelector('.sched-pick-in')?.value === 'maps' && !document.querySelector('main .cal-now')", "ms": 5000}, {"eval": day},
+                        {"eval": "document.querySelector('[data-focus=today]').click(); 1"}, {"until": "!!document.querySelector('main .cal-now')", "ms": 5000}, {"eval": day})
+        before, _, after, _, turned = self.all_ok(got)
+        self.assertEqual(before, after)
+        self.assertNotEqual(after, turned)
 
     def test_a_phone_opens_the_sessions_under_their_field(self):
         # the switch took a row of its own under the field, and the list of the sessions opened below it

@@ -16,11 +16,12 @@ const LIMIT = { week: 8, month: 3 };   // names of one day; the rest is "N more"
 const zone = () => zoneOk(zoneNow());
 const today = () => dayIn(Date.now() / 1000, zoneNow());
 // what the person has open here: the line unfolded above the grid, "Already passed", the place of Tab in the grid.
-// till — the moment the day was opened: a run whose time came since stays where it is, above the line of now.
-const open = { fold: "", past: false, till: 0, grid: "" };
+// till — the moment the rows were opened: a run whose time came since stays where it is, above the line of now; since — the
+// moment the day was opened: a session picked after midnight leaves the day on the screen
+const open = { fold: "", past: false, till: 0, since: 0, grid: "" };
 // an address without a day is the day it was opened on: midnight does not turn the page under the person, and the hub's
 // zone, which comes with the first answer, says which day that is
-const shownDay = () => S.schedAt?.date || (viewNow() === "list" ? today() : dayIn(open.till || Date.now() / 1000, zoneNow()));
+const shownDay = () => S.schedAt?.date || (viewNow() === "list" ? today() : dayIn(open.since || Date.now() / 1000, zoneNow()));
 const named = (d) => (d === today() ? null : d);   // today is not written into the address
 const hm = (ts) => clock(ts, locale, zone() && { timeZone: zone() });
 
@@ -72,7 +73,7 @@ export function calendar({ jobs, overview, sig, row, name }) {
   used = new Set();
   const now = Date.now() / 1000, change = moved(), was = document.activeElement;
   if (change) {
-    Object.assign(open, { past: false, till: now, grid: "" }, change === "place" || change === "enter" ? { fold: "" } : null);
+    Object.assign(open, { past: false, till: now, grid: "" }, change === "session" ? null : { since: now }, change === "place" || change === "enter" ? { fold: "" } : null);
   }
   const day = shownDay(), v = viewNow();
   if (change) {

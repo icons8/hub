@@ -68,6 +68,7 @@ html .cal-move .cal-step { position: relative; width: 36px; padding: 0; justify-
 
 @media (max-width: 760px) {
   .sched-pick { flex-basis: 100%; max-width: none; }
+  .sched-pick-list { max-width: 100%; }
   .sched-overview > a { order: 3; }
   .sched-view { flex: 1 1 100%; height: 48px; }
   .sched-view button { flex: 1 1 0; min-width: 0; padding-inline: var(--space-1); }

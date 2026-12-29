@@ -43,14 +43,14 @@ summary.upd-head::-webkit-details-marker { display: none; }
 .job-note { font: var(--text-xs)/1.6 var(--font-mono); color: var(--muted-foreground); list-style: none; }
 /* overview and "who · when" (the schedule should give a good overview) */
 .sched-overview { margin-bottom: var(--space-4); position: relative; display: flex; align-items: center; gap: var(--space-4); }
-.sched-pick { position: relative; flex: 1 1 0; min-width: 0; max-width: 320px; }
+.sched-pick { position: relative; flex: 1 1 0; min-width: 180px; max-width: 320px; }
 .sched-overview > a { flex: none; white-space: nowrap; text-decoration: none; }
 .sched-pick .sched-pick-in { padding-inline-end: 36px; background: light-dark(var(--background), var(--muted)); box-shadow: 0 0 0 1px var(--border), var(--shadow-plate); }   /* the sidebar search plate, with the --border ring: the page background is the plate colour here */
 .sched-pick-x { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; display: grid;
   place-items: center; border: 0; background: none; border-radius: var(--radius); cursor: pointer; color: var(--foreground); }
 .sched-pick-x:hover { background: var(--accent); }
 .sched-pick-x[hidden] { display: none; }
-.sched-pick-list { position: absolute; z-index: 5; inset-inline-start: 0; top: calc(100% + 4px); width: 320px; max-width: 100%; max-height: 320px;
+.sched-pick-list { position: absolute; z-index: 5; inset-inline-start: 0; top: calc(100% + 4px); width: 320px; max-height: 320px;
   overflow-y: auto; margin: 0; padding: var(--space-1); list-style: none; background: light-dark(var(--background), var(--muted)); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: 0 0 0 1px var(--border), 0 6px 24px light-dark(rgb(0 0 0 / .14), rgb(0 0 0 / .55)); }
 .sched-pick-list[hidden] { display: none; }
