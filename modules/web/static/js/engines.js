@@ -5,7 +5,7 @@
 // engine, each engine's switch, and under each engine's row its sign-in and its pool of accounts — Claude Code's from
 // the Accounts pool (snap.accounts: none in a build without it), Codex's from snap.codex (no "Add" in a build without its
 // pool); a second engine is turned on there.
-import { el } from "./dom.js";
+import { el, placeNodes } from "./dom.js";
 import { S, render } from "./state.js";
 import { banner, post } from "./api.js";
 import { t } from "./i18n.js";
@@ -395,5 +395,5 @@ export function refreshEngines(wrap) {
     u.append(...[group(null, engineRow(e, by.get(e.id)), { cls: "eng-sec" }), engineBlock(e, by.get(e.id))].filter(Boolean));
     return u;
   };
-  wrap.replaceChildren(group(null, [mainRow()]), ...engineRows().map(unit), note, ...(criticBox ? [criticBox] : []));
+  placeNodes(wrap, [group(null, [mainRow()]), ...engineRows().map(unit), note, ...(criticBox ? [criticBox] : [])]);   // the critic's open menu is not taken out
 }
