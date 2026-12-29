@@ -673,16 +673,13 @@ def voice_cli(state, args):
             time.sleep(1)
         return s.job("voice") or {}
     if args == ["off"]:
-        install.mark_off(state)
-        if (s.job("voice") or {}).get("state") == "running":
-            s.cancel("voice")
-            wait(0)   # the step stops and removes what came
-        install.remove(state)
-        print(i18n.t("cli.setup.voice_off"))
-        return 0
+        return _voice_off(state, s, wait)
     cfg = catalog.config_or_last(state) or {}
     st = install.status(state, i18n.current(), cfg=cfg)
     want = args[1] if len(args) == 2 else None
+    if args == ["on"] and st.get("off"):   # turned off on the page with its files kept: back on, nothing to download
+        install.clear_off(state, whole=True)
+        st = install.status(state, i18n.current(), cfg=cfg)
     if args and st.get("why") and not st.get("on"):   # no ffmpeg, no engine build, no model for the language: say so
         print(voice_line(state))
         return 1
@@ -708,6 +705,18 @@ def voice_cli(state, args):
     print(voice_line(state))
     if not args and st.get("models"):
         print(voice_models(st))
+    return 0
+
+
+def _voice_off(state, s, wait):
+    """`hub setup voice off`: the voice off and its files removed; a running step stops and removes what came."""
+    from modules.voice import install
+    install.mark_off(state)
+    if (s.job("voice") or {}).get("state") == "running":
+        s.cancel("voice")
+        wait(0)
+    install.remove(state)
+    print(i18n.t("cli.setup.voice_off"))
     return 0
 
 

@@ -161,6 +161,20 @@ def cloud_on(state):
     return chatgpt.chosen(state)
 
 
+def in_use(state):
+    """The voice hears with something now: a model installed, or the cloud row chosen with no model on disk."""
+    return local.installed(state) is not None or cloud_on(state)
+
+
+def cloud_answered(state):
+    """The cloud row has recognized a recording, or passed its check: its last refusal is history - the row of Settings
+    says a refusal only while it is the latest outcome."""
+    try:
+        os.remove(os.path.join(local.runtime(state), CLOUD_FILES[1]))
+    except OSError:
+        pass
+
+
 def drop_cloud(state):
     """The cloud row is no longer chosen: a local row was (its model checked)."""
     try:
@@ -215,7 +229,7 @@ def _present(path, pin):
 def row_view(r):
     """A row as the page and `hub setup voice` show it."""
     return {k: r.get(k) for k in ("id", "role", "name", "size", "error", "wait30", "langs", "english", "license",
-                                  "file_license", "memory", "author", "lang", "cloud", "note", "act")}
+                                  "file_license", "memory", "author", "lang", "cloud", "note", "act", "file")}
 
 
 def offer(lang, plat=None, cfg=None, state=None):
@@ -540,17 +554,45 @@ def _off_mark(state):
     return os.path.join(state, "setup", "voice.off")
 
 
-def mark_off(state):
-    """«Turn off» was pressed: a step that has not started yet (its .cancel would be dropped by its own start) or runs
-    sees it and ends cancelled. «Turn on» clears it before the step starts."""
-    os.makedirs(os.path.dirname(_off_mark(state)), exist_ok=True)
-    with open(_off_mark(state), "w", encoding="utf-8"):
-        pass
+def mark_off(state, keep=False):
+    """The voice is turned off. A plain one («Turn off and remove» of the command and of a page of before): a step that
+    has not started yet (its .cancel would be dropped by its own start) or runs sees it, ends cancelled and removes
+    everything (remove_asked). keep - the switch of the row: off for all that ask (transcribe.enabled), and what was
+    downloaded stays; no step removes anything by it, and it holds through the download of another model - that one
+    turns the voice on only when it has come whole (settle)."""
+    path = _off_mark(state)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if keep:
+        # in one move: a step that reads the mark while it is written must not see a plain one and remove everything
+        try:
+            with open(path + ".new", "w", encoding="utf-8") as f:
+                f.write("keep")
+            return os.replace(path + ".new", path)
+        except OSError:   # Windows, the mark open in a step at this moment: written in place
+            pass
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("keep" if keep else "")
 
 
-def clear_off(state):
-    """«Turn on» or a press on a model: neither an earlier «Turn off» nor an earlier «Cancel» holds the new step."""
-    for path in (_off_mark(state), _stop_mark(state)):
+def kept_off(state):
+    """Off by the switch, with its files kept."""
+    try:
+        with open(_off_mark(state), encoding="utf-8") as f:
+            return f.read().strip() == "keep"
+    except OSError:
+        return False
+
+
+def remove_asked(state):
+    """«Turn off and remove»: a step that runs stops and removes everything."""
+    return off_marked(state) and not kept_off(state)
+
+
+def clear_off(state, whole=False):
+    """«Turn on» or a press on a model: neither an earlier «Turn off and remove» nor an earlier «Cancel» holds the new
+    step. An off that keeps the files is not ended by a step's start - only by `whole`: the switch turned on again, or
+    the step that turned the voice on (settle)."""
+    for path in (*(() if kept_off(state) and not whole else (_off_mark(state),)), _stop_mark(state)):
         try:
             os.remove(path)
         except OSError:
@@ -575,6 +617,13 @@ def stop_marked(state):
 
 def off_marked(state):
     return os.path.exists(_off_mark(state))
+
+
+def settle(state, done):
+    """A step of the voice has ended. done - it turned the voice on: an off kept through its download (a model
+    installed from a voice that was off) is over. Cancelled or failed - the voice is as it was, off included."""
+    if done:
+        clear_off(state, whole=True)
 
 
 def remove(state):
@@ -631,12 +680,24 @@ def status(state, lang, plat=None, cfg=None):
     """For the page and `hub setup`: {on, model, name, lang, engine, hears, models…} when installed — hears: the model
     knows the hub's language of now (the hub's language may have changed since) — else {on: false, offer…}. The cloud
     row chosen: model chatgpt and cloud — its words for the page (modules/voice/chatgpt.summary)."""
+    out = _status(state, lang, offer(lang, plat, cfg, state))
+    for m in out.get("models") or []:   # the model's file is on the hub: choosing it downloads nothing
+        m["here"] = bool(m.get("file")) and os.path.isfile(os.path.join(local.runtime(state), "voice-models", m["file"]))
+    out["disk"] = on_disk(state)
+    out["keeps"] = True   # this server turns the voice off with its files kept ({on: false, keep: true}); one of before removed them
+    if out["on"] and off_marked(state):   # turned off with its files kept: what would be switched back on, and `off`
+        out.update(on=False, off=True)
+    return out
+
+
+def _status(state, lang, out):
     rec = local.installed(state)
-    out = offer(lang, plat, cfg, state)
     if cloud_on(state) and not out.get("why"):
         from modules.voice import chatgpt
+        got = chatgpt.last(state) if hasattr(chatgpt, "last") else None   # the last refusal by its code, for the page's own words
         return {**out, "on": True, "model": CLOUD, "name": "ChatGPT", "lang": base(lang), "hears": True,
-                "cloud": chatgpt.summary(state, rec.get("name") if rec else None)}
+                "cloud": {**chatgpt.summary(state, rec.get("name") if rec else None),
+                          **({"why": got.get("why"), "by": got.get("by")} if isinstance(got, dict) else {})}}
     raw = None if rec else local.read_record(state)
     missing = raw is not None   # a record whose files are gone: recordings are routed to it (transcribe.enabled)
     if missing:
@@ -648,3 +709,22 @@ def status(state, lang, plat=None, cfg=None):
     return {**out, "on": True, "model": rec.get("model"),
             "name": rec.get("name"), "lang": rec.get("lang"), "engine": rec.get("engine"), "hears": hears,
             **({"missing": True} if missing else {})}
+
+
+def on_disk(state):
+    """{count, size}: the models «Remove» would free - those of the dictation, without the one voice control's own
+    record keeps (modules/voice/control.py) and without the detector."""
+    from modules.voice import control
+    keep, _ = _kept([r for r in (control.record(state),) if r])
+    detectors = {str((_catalog().get("vad") or {}).get("file"))}
+    for rec in (local.read_record(state), local.read_record(state, control.RECORD)):
+        named = rec.get("files") if rec and isinstance(rec.get("files"), dict) else {}
+        detectors.add(os.path.basename(str((named.get("vad") or {}).get("path") or "")))
+    count = size = 0
+    for folder, name in _entries(os.path.join(local.runtime(state), "voice-models")):
+        if name.endswith(".gguf") and name not in keep and name not in detectors:
+            try:
+                count, size = count + 1, size + os.path.getsize(os.path.join(folder, name))
+            except OSError:   # gone between the listing and this look: a switch's prune in another process
+                pass
+    return {"count": count, "size": size}

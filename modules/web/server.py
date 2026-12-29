@@ -671,54 +671,9 @@ class Web:
         return code, out if code < 300 else self.t("web.srv.setup_bad") if code == 400 else self.t("web.srv.setup_idle")
 
     def voice_local(self, body=None):
-        """GET/POST /api/voice/local: the built-in voice (modules/voice/install.py) for «Settings -> Modules -> Voice».
-        {on: true, model?} starts the setup step `voice` with that model of the hub language's rows (none — the
-        recommended one; its own process: the download outlives a page restart) — with voice on, a switch: the model in
-        use works until the new one passes its check; a step already running — 409 with its model. {cancel: true}
-        stops a running step (a switch keeps the model in use); {on: false} stops it and removes the files. -> {on,
-        model, name, lang, hears, size, models, why, cmd, job}."""
-        from modules.voice import install
-        started = False
-        if body is not None:
-            if body.get("on") is True:
-                model = body.get("model")
-                if model is not None and model not in [m["id"] for m in install.rows(self.lang_now(), self.state_dir)]:
-                    return 400, self.t("web.srv.setup_bad")
-                running = self.setup().job("voice") or {}
-                if running.get("state") == "running":
-                    return 409, {"error": self.t("web.voicehelp.busy"), "model": running.get("model")}
-                install.clear_off(self.state_dir)
-                code, _ = self.setup().run("voice", self.lang_now(), arg=model)
-                if code >= 300:
-                    return code, self.t("web.srv.setup_bad")
-                started = model or True
-            elif body.get("ffmpeg") is True:   # «Try again» of the card after the step ffmpeg failed: that step alone
-                self.setup().run("ffmpeg", self.lang_now())
-            elif body.get("cancel") is True:
-                install.mark_stop(self.state_dir)   # also a step spawned a moment ago that has not written its file yet
-                self.setup().cancel("voice")
-            elif body.get("on") is False:
-                running = (self.setup().job("voice") or {}).get("state") == "running"
-                install.mark_off(self.state_dir)   # also a step spawned a moment ago that has not written its file yet
-                self.setup().cancel("voice")
-                if not running:   # a running step stops and removes what came by itself (modules/setup/job.step_voice)
-                    install.remove(self.state_dir)
-            else:
-                return 400, self.t("web.srv.setup_bad")
-        cfg = self.config()
-        out = install.status(self.state_dir, self.lang_now(), cfg=cfg)
-        job = self.setup().job("voice")
-        if started and (job or {}).get("state") != "running":   # the step's process has not written its file yet
-            job = {"step": "voice", "state": "running", **({"model": started} if isinstance(started, str) else {})}
-        elif (job or {}).get("state") != "running" and out.get("on"):
-            # the hub's own bringing back of ffmpeg at its start (modules/setup/auto.py) failed: the card says why and
-            # offers «Try again» of that step ({ffmpeg: true}) — never «Turn off», which would remove the model
-            ff = self.setup().job("ffmpeg") or {}
-            if ff.get("state") == "failed" and (ff.get("ts") or 0) > ((job or {}).get("ts") or 0) \
-                    and not install.has_ffmpeg(cfg):
-                job = {**ff, "step": "ffmpeg"}
-        out.update(cmd=bool(voice.command(cfg)), job=job)
-        return 200, out
+        """GET/POST /api/voice/local: the hub's dictation for «Settings -> Modules -> Voice» (modules/web/voiceweb.py)."""
+        from modules.web import voiceweb
+        return voiceweb.act(self, body)
 
     def setup_host(self, body):
         """POST /api/setup/host {host: claude|codex} — the app's band (app spec §4a.1): the engine the hub's sessions run

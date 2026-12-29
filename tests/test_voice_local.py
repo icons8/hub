@@ -700,6 +700,68 @@ class Install(unittest.TestCase):
         self.assertIsNone(local.installed(self.state))
         self.assertFalse(os.path.exists(self.models_dir()))
 
+    def test_a_voice_off_with_its_files_kept_is_on_again_only_when_another_model_has_come_whole(self):
+        # review: the mark of off went with the press on a model, so a cancelled or failed download left the voice on
+        install.install(self.state, "ru")
+        install.mark_off(self.state, keep=True)
+        install.clear_off(self.state)   # the press that starts the step: «Cancel» of before goes, the off stays
+        self.assertEqual((install.kept_off(self.state), install.remove_asked(self.state)), (True, False))
+        st = self.step("parakeet-ultra", cancel=True)
+        self.assertEqual((st["state"], voice.enabled({}, self.state), local.installed(self.state)["model"]),
+                         ("cancelled", False, "gigaam-v3-e2e-rnnt"))
+        st = self.step("parakeet-ultra")
+        self.assertEqual((st["state"], voice.enabled({}, self.state), local.installed(self.state)["model"]),
+                         ("done", True, "parakeet-ultra"))
+
+    def test_the_switch_turned_off_while_a_step_runs_keeps_the_model_in_use_and_the_voice_off(self):
+        # review: the mark of off told the running step to remove everything; and a step that ended whole a moment
+        # after the press turned the voice on again
+        install.install(self.state, "ru")
+        install.mark_stop(self.state)
+        install.mark_off(self.state, keep=True)
+        st = self.step("parakeet-ultra")
+        self.assertEqual((st["state"], voice.enabled({}, self.state), local.installed(self.state)["model"]),
+                         ("cancelled", False, "gigaam-v3-e2e-rnnt"))
+        install.clear_off(self.state, whole=True)
+        real = install.install
+
+        def late(*a, **kw):   # the install finishes, then the switch lands
+            rec = real(*a, **kw)
+            install.mark_stop(self.state)
+            install.mark_off(self.state, keep=True)
+            return rec
+        with mock.patch.object(install, "install", late):
+            st = self.step("parakeet-ultra")
+        self.assertEqual((st["state"], voice.enabled({}, self.state), install.kept_off(self.state)), ("done", False, True))
+
+    def test_a_cancelled_switch_from_the_cloud_row_keeps_the_cloud_row(self):
+        # the critic: with the cloud row chosen and no model on disk the step read "nothing was in use", and «Cancel» of
+        # a model's download removed the choice with what came - the voice was off after a press that keeps it
+        chosen = os.path.join(local.runtime(self.state), install.CLOUD_FILES[0])
+        os.makedirs(os.path.dirname(chosen), exist_ok=True)
+        with open(chosen, "w") as f:
+            json.dump({"on": True}, f)
+        with mock.patch.object(install, "cloud_on", lambda state: True):
+            st = self.step("parakeet-ultra", cancel=True)
+        self.assertEqual((st["state"], os.path.exists(chosen), local.installed(self.state)), ("cancelled", True, None))
+
+    def test_the_mark_of_an_off_that_keeps_the_files_is_never_seen_as_a_plain_one(self):
+        # the critic: written in two moves (emptied, then "keep"), a step reading in between took it for «Turn off and
+        # remove» and removed the model in use
+        seen = []
+        real = os.replace
+
+        def replace(src, dst):
+            seen.append((install.remove_asked(self.state), open(src).read()))   # the step looks before the move
+            return real(src, dst)
+        install.mark_off(self.state, keep=True)
+        with mock.patch("os.replace", replace):
+            install.mark_off(self.state, keep=True)
+        self.assertEqual((seen, install.kept_off(self.state), install.remove_asked(self.state)), ([(False, "keep")], True, False))
+        with mock.patch("os.replace", side_effect=PermissionError):   # Windows, the mark open at that moment: still written
+            install.mark_off(self.state, keep=True)
+        self.assertTrue(install.kept_off(self.state))
+
     def test_a_model_not_among_the_language_s_rows_is_refused(self):
         with self.assertRaises(install.Refused) as e:
             install.install(self.state, "ru", model="whisper-small")

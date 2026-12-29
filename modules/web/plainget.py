@@ -12,6 +12,7 @@ import json
 import os
 
 from modules.web import divemodel, diveweb, iconsearch, library, scheduleweb
+from modules.web import voiceweb  # noqa: F401 — loaded with the page's start: its server asks for it when called
 
 
 def descriptors():

@@ -259,7 +259,8 @@ class Bundled(unittest.TestCase):
         from modules.setup.setup import Setup
         asked = []
         self.h.web._setup = Setup(self.h.web.state_dir, self.h.web.config, spawn=lambda argv, env: asked.append(argv[-1]), app=False)
-        with mock.patch.object(voice, "enabled", return_value=False), mock.patch.object(talk, "Talk") as decides:
+        with mock.patch.object(voice, "enabled", return_value=False), mock.patch.object(voice, "set_up", return_value=False), \
+                mock.patch.object(talk, "Talk") as decides:
             # no dictation: nothing hears. The plate offers the model the dictation would get, and that turns the dictation on
             can = json.loads(self.h.req("GET", "/api/dive")[1])
             self.assertEqual((can["ok"], can["why"], can["model"]["state"], can["model"]["size"] > 100_000_000), (False, "model", "offer", True))
@@ -279,7 +280,8 @@ class Bundled(unittest.TestCase):
                     break
                 time.sleep(0.02)
             return got
-        with mock.patch.object(voice, "enabled", return_value=True) as dictation, mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
+        # (what the dictation has, turned off or not: tests/test_voiceweb.py)
+        with mock.patch.object(voice, "set_up", return_value=True) as dictation, mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
                 mock.patch.object(voice, "transcribe", return_value="open maps") as made:
             run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 6})[1])["run"]
             self.assertEqual([sound(run, n, True) for n in (0, 2, 1)], [(200, {"ok": True})] * 3)   # the pieces are put in their order
@@ -294,7 +296,7 @@ class Bundled(unittest.TestCase):
             self.assertEqual([e["k"] for e in said(run, 2)], ["said", "missed"])   # it could not be made out: the page is told so
             self.assertEqual((sound("r0", 0, True)[0], sound("r0", 0, True)[1]["why"]), (409, "over"))   # a conversation that is not on the air
             self.assertEqual((sound(run, 6, True, pcm="no base64!")[0], sound(run, "six", True)[0], sound(run, -1, True)[0]), (400, 400, 400))
-            # the dictation is turned off in the middle of the talk: the voice stayed on and said "not made out" to everything.
+            # what the dictation hears with is removed in the middle of the talk: the voice stayed on and said "not made out" to everything.
             # Nothing hears any more, and the talk is over with that reason
             # pieces 6 and 8 never came, and 9 says the sound has stopped: no later piece will step over the gaps, so this one
             # does, over both

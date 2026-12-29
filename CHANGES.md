@@ -29,11 +29,19 @@ attaches to each session's next message only what it has not seen yet; the page 
   The model is kept next to your dictation's: switching the dictation to another model or turning it off does not
   remove it while voice control is on, and one model for both is one file.
   In a language Parakeet Ultra does not know (Turkish, Arabic, Hindi,
-  Japanese, Korean, Chinese), and on a machine it has no build for, voice control hears with your dictation, as
-  before. Works after `hub restart web`; reload the page
+  Japanese, Korean, Chinese), and on a machine it has no build for, voice control hears with your dictation's
+  model, as before - also while the dictation itself is switched off. Works after `hub restart web`; reload the page
 - Dictation: Parakeet Ultra is the recommended model for Russian too, as for the other languages it knows - the one
   "Turn on voice" downloads. GigaAM v3 stays in the list, and a hub that has chosen it, ChatGPT or a recognition
   command keeps its choice. Works after `hub restart web`
+- Settings → Modules → Voice is one row with a switch. Turning it on downloads the model by default and says how
+  much before you press; a download counts in megabytes with "Cancel" next to it, a failure is said in words with
+  "Try again". The other models are folded inside, a line each: its size, what it differs by and one press -
+  "Install", or "Select" when its file is on the hub already. Turning the voice off keeps what was downloaded - a
+  press by mistake does not cost the download - and "Remove" inside frees the disk; turning it on again downloads
+  nothing. The list of numbers, licenses and the note about Handy are gone. `hub setup voice` works as before, and
+  `hub setup voice on` turns a voice that was switched off back on with what it had. Works after `hub restart` (the
+  switch is read by Telegram's transcription too); reload the page
 - A session's thread with another hub says whether its words have gone. While a letter is with the liaison or on your "Send?"
   card, the thread says "not sent yet"; it used to say "waiting for a reply" with a time, as if the letter had left. One you
   declined says "not sent", one the other hub did not take says "not delivered", and the time is when the letter went. What

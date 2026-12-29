@@ -6,13 +6,13 @@ import { group, row } from "./setrows.js";
 import { clock } from "./clock.js";
 import { post } from "./api.js";
 import { browsersSection } from "./browsers.js";
-import { voiceSection } from "./voicehelp.js";
+import { voiceCard } from "./voicehelp.js";
 import { moduleSettings, hasModuleSettings } from "./settingrow.js";
 import { t, locale } from "./i18n.js";
 import { keepOpen } from "./keepopen.js";
 
 const STATE = { on: t("web.modules.state_on"), part: t("web.modules.state_part"), off: t("web.modules.state_off") };
-const SECTIONS = { browsers: browsersSection, voice: voiceSection, stats: statsSection };
+const SECTIONS = { browsers: browsersSection, stats: statsSection };
 let got = null, installed = [], pending = false;
 const failed = new Map();   // third-party module -> refusal of the last action (the view is rebuilt after load)
 const reports = new Map();   // the stats report shown last: a rebuilt block shows it at once
@@ -53,6 +53,11 @@ function foldedRow(key, name, line, right, body, { cls = "", open = false } = {}
 }
 
 function card(m) {
+  if (m.id === "voice") {   // the hub's dictation is a row of its own kind: one switch, the models folded inside (voicehelp.js)
+    const c = voiceCard(m);
+    c.dataset.state = m.state;
+    return c;
+  }
   const body = [];
   if (m.gives) body.push(el("p", "sp-h", m.gives));
   if (m.detail) body.push(el("p", "sp-h", m.detail));
