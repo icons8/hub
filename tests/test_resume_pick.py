@@ -4,6 +4,7 @@ import tests  # noqa: F401 - keep the machine's settings out
 import contextlib
 import io
 import json
+import ntpath
 import os
 import tempfile
 import types
@@ -40,6 +41,15 @@ class Answer(Case):
         got, gone = self.checked([self.talk("maps"), self.talk("shop-site", 2)], self.deal(2, "~/shop-site"), self.deal(1, "~/maps"))
         self.assertEqual([(d["label"], d["at"]) for d in got], [("maps", NOW - 86400), ("shop-site", NOW - 2 * 86400)])   # the newest first
         self.assertEqual(gone, [])
+
+    def test_the_folder_as_it_was_given_and_with_the_other_slash_where_the_system_takes_both(self):
+        talks = [self.talk("work/site")]
+        for folder in (pick.short_folder(talks[0]["folder"], self.home), talks[0]["folder"]):
+            self.assertEqual(len(self.checked(talks, self.deal(1, folder))[0]), 1, folder)
+        with mock.patch.object(os.path, "normcase", ntpath.normcase), mock.patch.object(os, "sep", "\\"):   # as Windows compares
+            for folder in ("~/work/site", "~\\work\\site"):
+                self.assertEqual(len(self.checked(talks, self.deal(1, folder))[0]), 1, folder)
+        self.assertEqual(self.checked(talks, self.deal(1, None), self.deal(1, ["~/work/site"])), ([], []))
 
     def test_what_is_not_taken(self):
         talks = [self.talk("maps"), self.talk("shop-site", 2)]
@@ -94,7 +104,7 @@ class Call(Case):
         [(service, prompt, text, *_)] = self.sent
         self.assertEqual(service, "claude")
         self.assertEqual(json.loads(text), {"today": "2026-12-29", "conversations": [{
-            "conversation": 1, "date": "2026-12-28 14:00", "folder": "~/maps", "first_request": "Fix the tiles",
+            "conversation": 1, "date": "2026-12-28 14:00", "folder": os.path.join("~", "maps"), "first_request": "Fix the tiles",
             "last_messages": [{"from": "assistant", "text": "The cause is found."}]}]})
         self.assertIn("Russian", prompt)
         self.assertNotIn("{language}", prompt)

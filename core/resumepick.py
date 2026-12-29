@@ -115,7 +115,9 @@ def _of_talk(got, talks, home):
     if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= len(talks):
         return None
     talk = talks[n - 1]
-    return talk if got.get("folder") in (short_folder(talk["folder"], home), talk["folder"]) else None
+    # the way the system compares paths: on Windows a model may write the folder with the other slash
+    folder = os.path.normcase(str(got.get("folder")))
+    return talk if folder in {os.path.normcase(f) for f in (short_folder(talk["folder"], home), talk["folder"])} else None
 
 
 def _workable(folder):
