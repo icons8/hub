@@ -4,6 +4,7 @@ live page and the snapshot was 16 MB; each stream built it itself on every event
 a new stream took 5.5 s."""
 import tests  # noqa: F401 — hide the machine's settings (~/.config/hub-core), see tests/__init__.py
 import http.client
+import json
 import os
 import shutil
 import tempfile
@@ -12,7 +13,7 @@ import time
 import unittest
 from unittest import mock
 
-from core import httpd, journal
+from core import httpd, i18n, journal
 from modules.web import server as web_server
 from modules.web.server import Web
 
@@ -175,6 +176,36 @@ class StreamView(StreamShared):
         self.assertNotIn("Renamed", got[1])   # the snapshot is from the shared build, otherwise the check below proves nothing
         self.assertEqual(got[2], "event: patch\n")
         self.assertIn("Renamed", got[3])
+
+    def test_a_reader_made_anew_is_news_without_a_new_event(self):
+        """A language change reads the journal again into a new reader: the same place in it, another epoch. A stream that
+        did not say so left the page with the old epoch, every answer of /api/timeline refused, the chat empty until the
+        next event of the hub."""
+        self.addCleanup(i18n.use, i18n.current())
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        self.addCleanup(c.close)
+        c.request("GET", "/api/stream", headers={"Host": f"127.0.0.1:{self.port}"})
+        r = c.getresponse()
+
+        def event():
+            lines = []
+            while len(lines) < 2:
+                line = r.fp.readline().decode()
+                self.assertTrue(line, "the stream is closed")
+                if line.startswith(("event:", "data:")):
+                    lines.append(line)
+            return lines[0], json.loads(lines[1][5:])
+        before = event()[1]
+        self.web.tail.lang, self.web.tail.lang_at = lambda state: "de", float("-inf")   # asked every 2 s otherwise
+        self.web.tail.poll()
+        now = self.web.tail.snapshot
+        self.assertEqual(now["seq"], before["seq"])
+        self.assertNotEqual(now["epoch"], before["epoch"])
+        try:
+            kind, got = event()
+        except TimeoutError:
+            self.fail("the stream did not tell the page of the new reader")
+        self.assertEqual((kind, got["epoch"]), ("event: patch\n", now["epoch"]))
 
     def test_languages_are_not_shared(self):
         snap, rec = self.now()

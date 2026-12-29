@@ -1838,8 +1838,8 @@ class Web:
         fetches the feeds (timelines) itself (/api/timeline). since — when the stream connected (time.monotonic): a
         build older than that may not have seen settings and files that changed without a journal event, so the key of
         such a reply is marked, and the stream's next query (after STREAM_GAP, without waiting for an event) takes a fresh build.
-        rev — how many times the reader took the core's state in place of its own (Tail.rev): that changes the snapshot
-        with no new event, and a quiet hub's stream would not see it without this in the key."""
+        rev — which reader it is and how many times it took the core's state in place of its own (Tail.rev): both change the
+        snapshot with no new event, and a quiet hub's stream would not see it without this in the key."""
         # the builder was already not awaited — until it returns, do not wait for it on every event; if the lock is free
         # the mark is stale (set after its return), and the next shared build clears it
         if self.view_stalled and self.view_lock.locked():
