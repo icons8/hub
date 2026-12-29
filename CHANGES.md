@@ -69,6 +69,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   errand, under the same number. "Show my errands", or a press on the line "Errands: 3, done 1", opens their list under
   the plate: what you asked for, how it stands, who does it and since when, what came of it. "Remove" only takes an errand
   off the list, the work goes on. Works after `hub restart`; reload the page
+- A press is no longer lost while one chat fades into another. For that moment nothing on the page took a press: a click
+  on the next row of the list did nothing, and a right click opened the browser's own menu; on a slow or busy machine the
+  moment was long enough to hit. The list, its menus and the header take presses now. Reload the page
+  — thanks: @eniwito (PR #302)
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
