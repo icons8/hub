@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.cutturn import CUT_CRASH, CUT_TURN  # noqa: F401 — the names other code and tests read here
@@ -202,6 +202,7 @@ def reduce(state, event, known=None):
         actions += [{"session": None, **fact} for fact in new.pop("_facts", [])]
         questions.settle(new, event)   # the cards that left their session: answered or closed (core/questions.py)
         errands.follow(new, event)   # what it means for the errands of the voice (core/errands.py)
+        resume.follow(new, event)   # and for the matters chosen on "What should we continue?" (core/resume.py)
         pumped = sessionrows.pumped(new, PUMPED)   # one pass over the sessions on every event for both
         _closing_after_turn(new, event, actions, pumped)
         _pump(new, event, actions, pumped)
@@ -534,6 +535,7 @@ def _apply(st, ev, actions):
 
 
 APPLY.on("timer.fired", prefix="errand.")(errands.apply)   # an errand's commands and its check (core/errands.py)
+APPLY.on(prefix="resume.")(resume.apply)   # "Continue where you left off" of the first run (core/resume.py)
 
 
 @APPLY.on("timer.fired", "session.interrupt_requested", "host.error", prefix="critic.")
@@ -553,8 +555,7 @@ def _critic_event(st, ev, kind, data, actions, ctx):
 @APPLY.on("turn.tool", "turn.tool_result", "turn.result", "session.said")
 def _turn_touch(st, ev, kind, data, actions, ctx):
     """What a step of a turn says before its own handler: a server it touched, the turn's last timeline row."""
-    if kind in ("turn.tool", "turn.tool_result", "turn.result", "session.said"):
-        mcpwatch.touched(st, ev, data)   # did the session touch a server that failed to come up (after the fix: "retry")
+    mcpwatch.touched(st, ev, data)   # did the session touch a server that failed to come up (after the fix: "retry")
     if kind == "session.said" and shown_text(data.get("text", "")).strip() and not data.get("parent") \
             and ev.get("entity") in st["sessions"]:   # a helper agent's text is a step, not a feed row (journal.agent_steps)
         st["sessions"][ev["entity"]]["turn_said"] = ev["seq"]   # the turn's last timeline row: where its thumb leads (_settle)
@@ -1737,11 +1738,9 @@ def _mcp_and_catalog(st, ev, kind, data, actions, ctx):
     return NEXT
 
 
-@APPLY.on(prefix="secret.")
-def _secrets(st, ev, kind, data, actions, ctx):
-    """"Secrets": the last hand-outs for the tab and the owner's secret cards (core/secretfold.py, core/secretcard.py)."""
-    if kind.startswith("secret."):   # every one of them (secretfold.KINDS): a new secret.* fact is that module's
-        return secretfold.apply(st, ev, kind, data, ctx, actions)
+# "Secrets": the last hand-outs for the tab and the owner's secret cards (core/secretfold.py, core/secretcard.py); every
+# secret.* fact, a new one too, is that module's (secretfold.KINDS)
+APPLY.on(prefix="secret.")(lambda st, ev, kind, data, actions, ctx: secretfold.apply(st, ev, kind, data, ctx, actions))
 
 
 @APPLY.on("browser.reset", "browser.status", prefix="tools.")
@@ -2286,7 +2285,7 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         # request granted by the core (core/toolsuggest.py, core/tools.py: spec d3716993); a command job's failure told
         # (core/schedran.py); a letter of another hub given to its reader before its files came is not given again at its
         # release (core/busfilesfold.py: the messages an earlier core made twice stay in its journal)
-        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", "bus_files_once", schedran.MARK, spoken.MARK, spoken.WORD, errands.MARK):
+        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", "bus_files_once", schedran.MARK, spoken.MARK, spoken.WORD, errands.MARK, resume.MARK):
             if data.get(mark):
                 st[mark] = True
             else:

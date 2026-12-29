@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, cardentry, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
-from core import asiderows, errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest
+from core import asiderows, errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, resume, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -744,7 +744,7 @@ class Reader:
                           # the key is present only when there is one
                           **({"links": dict(st["badge_links"])} if st.get("badge_links") else {})},
             # session list layout (docs/spec-session-groups.md): None — untouched, {rev} — "Reset" after edits
-            "layout": st.get("layout"), **errands.view(st),   # errands: the voice's (core/errands.py), only when there are any
+            "layout": st.get("layout"), **errands.view(st), **resume.view(st),   # errands: the voice's (core/errands.py), only when there are any; resume: core/resume.py
             "limits": st.get("limits") or {}, "account": st.get("account") or {}, "updates": [{k: v for k, v in u.items() if k != "notes"} for u in list(st.get("updates") or [])[-20:]], "update_check": st.get("update_check"), "min_claude": _min_claude(),
             "update_testing": st.get("update_testing"),
             "private_modules": st.get("private_modules"),   # private modules: installed or why not ("About the hub")
@@ -1362,6 +1362,8 @@ def _items(st, ev):
             return [(liaison.NAME, {**base, "kind": "sys", "code": "hubbus_declined",
                                     "text": i18n.t("core.views.bus_declined", name=name, why=why)})]
         return []
+    if kind in ("resume.read", "resume.lost", "question.dismissed"):   # "Continue" of the first run (core/resume.py)
+        return resume.rows(st, ev, base)
     if kind == "owner.decided":
         return [(data.get("sender") or "hub", {**base, "kind": "sys", "text": i18n.t("core.views.decided", text=data.get("text"))})]
     if kind == "owner.decided_revoked":
@@ -1413,17 +1415,8 @@ def _items(st, ev):
             if kind == "schedule.remove_requested" else i18n.t("core.views.job.retarget", id=job["id"])
         return [(job["session"], {**base, "kind": "sys", "text": text, "code": "job", "job": job["id"]})] \
             if job["session"] in st["sessions"] else []
-    if kind in ("secret.filled", "secret.used") and name in st["sessions"]:
-        # "Secrets" (modules/secrets): what the session got out of the hub's vault, by name — the owner sees each use
-        item = str(data.get("item") or "")
-        field = str(data.get("field") or "")
-        if field not in ("", "password", "username"):   # a field of the secret's own (spec d3178582 §2.7): "aws (otp)"
-            item = f"{item} ({field})"
-        text = i18n.t("core.views.secret.filled", item=item, origin=str(data.get("origin") or "")) \
-            if kind == "secret.filled" else i18n.t("core.views.secret.used", item=item, program=str(data.get("program") or ""))
-        return [(name, {**base, "kind": "sys", "text": text})]
-    if kind == "secret.saved" and name in st["sessions"]:   # `hub secret add` or the owner's card (core/secretfold.py)
-        return [(name, {**base, "kind": "sys", "text": secretfold.saved_line(data)})]
+    if kind in secretfold.ROWS and name in st["sessions"]:
+        return [(name, {**base, "kind": "sys", "text": secretfold.row(kind, data)})]
     if kind in ("session.said", "turn.tool") and data.get("parent"):
         return []   # a step or text of a helper agent — under its Agent step ("Agent steps"), not in the session timeline
     if kind == "session.said":
