@@ -336,7 +336,19 @@ def _piece(body):
     at = body.get("at")   # the sample of the stream it begins at; a page that does not say goes without
     # (a page that does not count its sounds: a sound is each time the voice begins)
     return (raw[:len(raw) // 2 * 2], body.get("speaking") is True, _count(body.get("still")), _count(body["begun"]) if "begun" in body else None,
-            at if _count(at) == at and not isinstance(at, bool) else None)
+            at if _count(at) == at and not isinstance(at, bool) else None, _bare(body))
+
+
+def _bare(body):
+    """The same moment of the microphone with nothing done to it by the browser, for the owner's trace alone (a page sends it
+    only where the trace is kept): b"" - none."""
+    bare = body.get("bare")
+    if not isinstance(bare, str) or len(bare) > PCM_MAX:
+        return b""
+    try:
+        return base64.b64decode(bare, validate=True)
+    except (binascii.Error, ValueError):
+        return b""
 
 
 def _fed(run, flow):
@@ -344,7 +356,10 @@ def _fed(run, flow):
     its way, here over a tunnel or a slow network), that much of the sound is missing, and silence stands in its place -
     two halves of a word put together are another word. Not after the sound had stopped, and not over a long while: there
     nothing was said to the hub."""
-    raw, speaking, still, begun, at = flow.late.pop(flow.awaited)
+    raw, speaking, still, begun, at, bare = flow.late.pop(flow.awaited)
+    kept = _traces.get(run)
+    if kept and bare:   # the owner looks into a talk that went wrong: what was sent, and what the microphone gave
+        kept.heard(raw, bare)
     hole = at - flow.heard if at is not None and flow.heard is not None else 0
     flow.heard = at + len(raw) // 2 if at is not None else None
     if 0 < hole <= HOLE_MOST * stream.RATE:

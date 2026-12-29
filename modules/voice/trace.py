@@ -7,7 +7,9 @@ One file in the hub's logs (this machine's own: no export and no report takes th
 of keys goes over every text; lines older than a week are dropped when a conversation begins. Beside it, in a folder as
 private and kept as long, the sound of every request to the recognition as it went (`request`): what was heard wrongly is
 looked into by listening to what was sent."""
+import cmath
 import json
+import math
 import os
 import time
 import wave
@@ -23,6 +25,42 @@ NOTES = {"heard", "missed", "plate", "sent", "not sent", "answered", "not answer
          "words"}   # ... and the stream of its sound: what a thought is so far, each time it is made out (modules/voice/stream.py)
 SOUNDS = "voice-sound"   # the folder beside the trace: the sound of every request to the recognition, as it went
 RATE = 16000
+# Hz: a voice has its vowels in the first two and its consonants above them; a sound with nothing over a thousand is muffled,
+# and no recognition makes words out of it
+BANDS = ((60, 300), (300, 1000), (1000, 2000), (2000, 4000), (4000, 7500))
+WINDOW = 4   # s of the talk's sound in one file, and in one line about how it sounds
+
+
+def _spectrum(frame):
+    """The power of each frequency of a frame (its length a power of two), by the fast Fourier transform."""
+    n = len(frame)
+    x = [complex(frame[int(f"{i:0{n.bit_length() - 1}b}"[::-1], 2)]) for i in range(n)]
+    size = 2
+    while size <= n:
+        turn = [cmath.exp(-2j * cmath.pi * k / size) for k in range(size // 2)]
+        for at in range(0, n, size):
+            for k in range(size // 2):
+                a, b = x[at + k], x[at + k + size // 2] * turn[k]
+                x[at + k], x[at + k + size // 2] = a + b, a - b
+        size *= 2
+    return [abs(v) ** 2 for v in x[:n // 2]]
+
+
+def bands(pcm, rate=RATE, frame=1024, most=24):
+    """How loud a sound (PCM, 16 bits) is in each of BANDS: dB, where a sine of the full height is -3; -120 - nothing there.
+    Up to `most` frames of it, spread over its whole length. None - shorter than a frame."""
+    view = memoryview(bytes(pcm[:len(pcm) // 2 * 2])).cast("h")
+    count = len(view) // frame
+    if not count:
+        return None
+    hann = [0.5 - 0.5 * math.cos(2 * math.pi * i / frame) for i in range(frame)]
+    weight, power = sum(w * w for w in hann), [0.0] * len(BANDS)
+    picked = [i * count // min(count, most) for i in range(min(count, most))]
+    for f in picked:
+        got = _spectrum([view[f * frame + i] / 32768 * hann[i] for i in range(frame)])
+        for b, (lo, hi) in enumerate(BANDS):
+            power[b] += 2 * sum(got[lo * frame // rate:hi * frame // rate + 1]) / (frame * weight)
+    return [round(10 * math.log10(max(p / len(picked), 1e-12)), 1) for p in power]
 
 
 def wanted(cfg):
@@ -41,6 +79,7 @@ class Trace:
     def __init__(self, state_dir, run, model):
         self.path, self.run, self.model = os.path.join(state_dir, "logs", NAME), run, model
         self.sounds, self._asked = os.path.join(state_dir, "logs", SOUNDS), 0
+        self._air, self._windows = {"sent": bytearray(), "bare": bytearray()}, 0
         self._fresh()
         self._stale()
 
@@ -105,7 +144,14 @@ class Trace:
         the trace, the owner's alone and kept as long, and the whole of the answer - before the earlier speech is cut out of
         it - or why there was none. s - how long the sound is, peak - its loudest sample, of 1."""
         self._asked += 1
-        name, pcm = f"{self.run}-{self._asked:04d}.wav", bytes(pcm[:len(pcm) // 2 * 2])
+        row = {"ts": round(time.time(), 3), "run": self.run, "k": "request", **self._kept(f"{self.run}-{self._asked:04d}.wav", pcm),
+               **({"why": redact.mask(str(why))[:NAMED]} if text is None else {"text": redact.mask(str(text))[:ANSWERED]})}
+        self._write(json.dumps(row, ensure_ascii=False) + "\n", os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+
+    def _kept(self, name, pcm):
+        """A sound goes into a file of its own -> what the trace says of it: wav - the file ("" - it could not be kept: that
+        stops no talk), s - how long it is, peak - its loudest sample, of 1, bands - how loud it is in each of BANDS."""
+        pcm = bytes(pcm[:len(pcm) // 2 * 2])
         try:
             platforms.current.makedirs_private(self.sounds)
             fd = os.open(os.path.join(self.sounds, name), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -113,10 +159,27 @@ class Trace:
                 w.setnchannels(1), w.setsampwidth(2), w.setframerate(RATE), w.writeframes(pcm)
             platforms.current.close_private(os.path.join(self.sounds, name))
         except OSError:
-            name = ""   # a sound that cannot be kept stops no talk
+            name = ""
         peak = max(map(abs, memoryview(pcm).cast("h")), default=0) / 32768
-        row = {"ts": round(time.time(), 3), "run": self.run, "k": "request", "wav": name, "s": round(len(pcm) / 2 / RATE, 2), "peak": round(peak, 3),
-               **({"why": redact.mask(str(why))[:NAMED]} if text is None else {"text": redact.mask(str(text))[:ANSWERED]})}
+        return {"wav": name, "s": round(len(pcm) / 2 / RATE, 2), "peak": round(peak, 3), "bands": bands(pcm)}
+
+    def heard(self, sent, bare):
+        """The sound of the talk as it comes, a piece at a time: sent - what goes to the recognition (the browser has taken the
+        echo and the noise out of it and set its loudness), bare - the same moment of the microphone with none of that done.
+        Every WINDOW s both go into files side by side with one line about them (sound: n, sent, bare - each as `request`
+        tells of its sound): when what was said is not what was heard, the two tell whether the microphone or the browser's
+        doing made it so."""
+        self._air["sent"] += sent
+        self._air["bare"] += bare
+        size = WINDOW * RATE * 2
+        if len(self._air["sent"]) < size:
+            return
+        self._windows += 1
+        row = {"ts": round(time.time(), 3), "run": self.run, "k": "sound", "n": self._windows}
+        for kind, pcm in self._air.items():
+            if pcm:
+                row[kind] = self._kept(f"{self.run}-{kind}-{self._windows:04d}.wav", pcm[:size * 2])   # (never more than twice the window)
+            pcm.clear()
         self._write(json.dumps(row, ensure_ascii=False) + "\n", os.O_WRONLY | os.O_CREAT | os.O_APPEND)
 
     def phrase(self, no, said, sent, answered, why, first, whole):

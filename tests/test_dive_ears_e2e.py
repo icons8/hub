@@ -28,7 +28,7 @@ EARS = {"eval": """(async () => {
     if (u === '/api/dive/stop' || u === '/api/dive/log') return as({ status: 200, body: {} });
     if (u !== '/api/dive/sound') return real(u, o);
     const b = JSON.parse(o.body);
-    pieces.push([b.n, atob(b.pcm).length, b.speaking, b.begun, b.at ?? null, b.still]);
+    pieces.push([b.n, atob(b.pcm).length, b.speaking, b.begun, b.at ?? null, b.still, b.bare ? atob(b.bare).length : 0]);
     return as(refuse || { status: 200, body: { ok: true } });
   };
   const ears = await import('/ext/dive/ears.js');
@@ -97,6 +97,15 @@ class Ears(D.Dive):
           (async () => { for (let i = 0; i < 2; i += 1) for (const b of [200, 300, 400]) await one(b); window.DONE = 1; })(); return 1; })()"""
         got = self.hears({"eval": go}, {"until": "!!window.DONE", "ms": 40000}, {"eval": "[R]"})
         self.assertEqual((len(got[-1][0]), "SENT" in got[-1][0]), (6, False), got[-1][0])
+
+    def test_where_the_owner_keeps_the_talks_the_microphone_goes_along_with_nothing_done_to_it(self):
+        # the hub heard something else than was said, and nothing told whether the microphone or the browser's doing (the echo
+        # and the noise taken out, the loudness set) had made it so. With the trace on, the same moments go along untouched
+        got = self.hears({"sleep": 1500}, {"eval": "[pieces.slice(2).every((p) => p[6] === 8000), told.filter((x) => x[0] === 'over')]"},
+                         begun="{ status: 200, body: { run: 'r1', v: 5, wait: 1, trace: true } }")
+        self.assertEqual(got, [[True, []]])
+        got = self.hears({"sleep": 1200}, {"eval": "[pieces.length > 2, pieces.some((p) => p[6])]"})   # by default nothing of it leaves the page
+        self.assertEqual(got, [[True, False]])
 
     def test_a_hub_that_takes_no_sound_any_more_turns_the_voice_off_with_its_reason(self):
         got = self.hears(D.js("window.refuse = { status: 409, body: { error: 'over', why: 'over' } }"), {"until": "told.some((x) => x[0] === 'over')", "ms": 5000},

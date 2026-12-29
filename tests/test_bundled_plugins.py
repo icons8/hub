@@ -2,8 +2,10 @@
 (modules/web/bundled/<name>/), are on by default and update together with the hub; they can be turned off in
 Settings -> Plugins (that is all the settings store), not removed. The first one is Flow."""
 import tests  # noqa: F401 — keep the machine's settings out
+import array
 import base64
 import json
+import math
 import os
 import re
 import tempfile
@@ -227,6 +229,8 @@ class Bundled(unittest.TestCase):
                 time.sleep(0.02)
             # ... and after the sound had stopped, a piece that begins much later is no hole
             self.assertEqual((send(run, 5, quiet, speaking=False, still=9000, at=400_000), flow._n), (200, 20000))
+            tone = base64.b64encode(array.array("h", [int(16384 * math.sin(2 * math.pi * 3000 * i / 16000)) for i in range(4000)]).tobytes()).decode()
+            self.assertEqual({send(run, n, quiet, speaking=False, still=9000, at=404_000 + (n - 6) * 4000, bare=tone) for n in range(6, 22)}, {200})
         with open(os.path.join(self.h.web.state_dir, "logs", trace.NAME)) as f:
             rows = [json.loads(x) for x in f]
         hole, asked = [r for r in rows if r["k"] == "hole"], [r for r in rows if r["k"] == "request"]
@@ -237,6 +241,12 @@ class Bundled(unittest.TestCase):
             self.assertEqual((w.getframerate(), w.getsampwidth(), w.getnchannels(), round(w.getnframes() / w.getframerate(), 2)), (16000, 2, 1, asked[-1]["s"]))
         if os.name != "nt":
             self.assertEqual((os.stat(path).st_mode & 0o777, os.stat(os.path.dirname(path)).st_mode & 0o777), (0o600, 0o700))
+        # the sound of the talk itself, every four seconds of it: what was sent to the recognition, and the same moments of the
+        # microphone with nothing done to them by the browser - with how loud each is in the bands of a voice
+        sound = [r for r in rows if r["k"] == "sound"]
+        self.assertEqual([(r["n"], r["sent"]["s"], r["bare"]["s"], r["sent"]["peak"], r["bare"]["peak"]) for r in sound], [(1, 4.0, 4.0, 0.0, 0.5)])   # (silence was sent in those seconds)
+        self.assertEqual((len(sound[0]["sent"]["bands"]), sound[0]["bare"]["bands"][3] > -20 > sound[0]["bare"]["bands"][0]), (5, True))   # a tone of 3 kHz
+        self.assertTrue(all(os.path.exists(os.path.join(os.path.dirname(path), sound[0][k]["wav"])) for k in ("sent", "bare")))
         # the trace is turned off: what it left still goes when its week is over, at the next talk - it lay there for good
         os.utime(path, (time.time() - 8 * 86400,) * 2)
         with open(self.cfg, "w") as f:
