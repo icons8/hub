@@ -1,10 +1,10 @@
 // The microphone's sound, taken where it is made: in the audio thread of the browser (an AudioWorklet), not in the thread of
 // the page. A page with hundreds of sessions is busy for long moments - a redraw, a snapshot - and sound taken in its own
 // thread came out torn: the same number of samples, and not the speech that was said. Here every sample is counted and kept;
-// a quarter of a second of them is handed to the page as a message, which waits while the page is busy and is not lost.
+// a tenth of a second of them is handed to the page as a message, which waits while the page is busy and is not lost.
 // The loudness is measured here too, every 30 ms of the sound itself, and each message says which sample it ends at: the
 // page tells a voice by the sound's own clock, not by a timer that runs late when the page is busy.
-const PIECE = 0.25;   // s of sound in a message
+const PIECE = 0.1;    // s of sound in a message: the hub learns that the voice has stopped no later than that
 const LOOK = 0.03;    // s of sound in one measure of the loudness
 
 class Tap extends AudioWorkletProcessor {

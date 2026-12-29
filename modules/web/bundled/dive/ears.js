@@ -1,5 +1,5 @@
 // The ears of voice control: the microphone of this browser, and nothing else listens to it. Its sound goes to the hub all the
-// time the microphone is on, a quarter of a second at a time (POST /api/dive/sound, modules/web/diveweb.py), taken in the
+// time the microphone is on, a tenth of a second at a time (POST /api/dive/sound, modules/web/diveweb.py), taken in the
 // browser's audio thread (tap.js): nothing is cut
 // out by the loudness and made out alone. The hub makes the stream out with the recognition its dictation has
 // (modules/voice/stream.py) and tells what was said as it grows and when a thought has ended; what the model answers comes
@@ -59,7 +59,7 @@ export function createEars(on) {
     send(first === null ? 3 : 0);
   }
 
-  // The sound is taken in the browser's audio thread (tap.js) and comes here as messages: a quarter of a second of it at a
+  // The sound is taken in the browser's audio thread (tap.js) and comes here as messages: a tenth of a second of it at a
   // time, and its loudness every 30 ms. While the page is busy they wait, none is lost; the voice is told by the sound's own
   // clock (the number of the sample), so a busy page does not move its beginning or its end
   async function listen(c) {
@@ -191,7 +191,7 @@ export function createEars(on) {
     // nobody waits for the answer about a phrase any more
     drop: (no) => { if (now?.run) post("/api/dive/drop", { run: now.run, no }); },
     // the strip cannot be seen: nothing is heard
-    // (back in sight, the sound is taken again at once: the first quarter of a second of what is said does not wait for the timer)
+    // (back in sight, the sound is taken again at once: the first words of what is said do not wait for the timer)
     hear(yes) {
       const track = now?.stream?.getAudioTracks()[0];
       if (track) track.enabled = yes;
