@@ -933,8 +933,10 @@ class Files:
         return 200, self._cload(self._ckey(real))["threads"]
 
     def comment(self, body, local=False, lang=None):
-        """A new comment on a piece (quote) or a reply in a thread (thread), sent as a message to the thread's session."""
-        lang = lang or self.lang
+        """A new comment on a piece (quote) or a reply in a thread (thread), sent as a message to the thread's session. The
+        language is asked before the lock: without the thread of corestate it reads the journal, and a reader of the journal
+        waits for this lock to put a reply into its thread (_creply)."""
+        lang = lang or self.lang()
         st = self.core.now(ACT_WAIT)   # whom it goes to, by what the core knows now: a removed session takes no comment
         if st is None:
             return 503, {"error": say(lang, "files.no_answer")}
@@ -980,20 +982,18 @@ class Files:
         return 202, th
 
     def resolve_thread(self, body, local=False, lang=None):
-        with self._lock:
-            return self._resolve_thread(body, local, lang or self.lang)
-
-    def _resolve_thread(self, body, local, lang):
+        lang = lang or self.lang()   # before the lock, as in comment
         real = self.resolve(str(body.get("root") or ""), str(body.get("path") or ""), local)
         if not real:
             return 400, {"error": say(lang, "files.no_file")}
         key = self._ckey(real)
-        data = self._cload(key)
-        for t in data["threads"]:
-            if t["id"] == body.get("thread"):
-                t["resolved"] = not body.get("reopen")
-                self._csave(key, data)
-                return 200, t
+        with self._lock:
+            data = self._cload(key)
+            for t in data["threads"]:
+                if t["id"] == body.get("thread"):
+                    t["resolved"] = not body.get("reopen")
+                    self._csave(key, data)
+                    return 200, t
         return 400, {"error": say(lang, "files.no_thread")}
 
     # --- hub page themes: its choice is in localStorage on its port and not visible from here (another origin); the theme list is
@@ -1350,9 +1350,9 @@ class Files:
                 if urlparse(self.path).path == "/api/write":
                     return self.send(*files.write(body, self.local(), self.lang))
                 if urlparse(self.path).path == "/api/comment":
-                    return self.send(*files.comment(body, self.local(), self.lang))
+                    return self.send(*files.comment(body, self.local(), self.lang()))
                 if urlparse(self.path).path == "/api/comment/resolve":
-                    return self.send(*files.resolve_thread(body, self.local(), self.lang))
+                    return self.send(*files.resolve_thread(body, self.local(), self.lang()))
                 if urlparse(self.path).path == "/api/spec":   # "Accept" / "Drop" on a spec's strip
                     return self.send(*files.spec_act(body, self.lang))
                 self.send(404, {"error": say(self.lang, "files.no_action")})
