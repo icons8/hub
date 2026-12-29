@@ -187,7 +187,8 @@ export function createEars(on) {
     trace(row) {
       if (now?.trace && now.run) fetch("/api/dive/trace", { method: "POST", keepalive: true, headers: HEAD, body: JSON.stringify({ run: now.run, ...row }) }).catch(() => {});
     },
-    ask: (no, text, ctx) => post("/api/dive/ask", { run: now?.run || "", no, text, ctx }),
+    // file - the mark of a file the hub read for this very phrase (read): it goes to the model with it
+    ask: (no, text, ctx, file = "") => post("/api/dive/ask", { run: now?.run || "", no, text, ctx, ...(file ? { file } : {}) }),
     // a file the model asked to read: the hub reads it for the model, the page is told where it is (modules/web/diveread.py)
     read: (path, cwd) => post("/api/dive/read", { run: now?.run || "", path, cwd }),
     // nobody waits for the answer about a phrase any more

@@ -16,7 +16,6 @@ import { S } from "/static/js/state.js";
 import { setLiveKey } from "/static/js/livekey.js";
 import { newClientId, receiptOf, sendMessage } from "/static/js/api.js";
 import { going } from "/static/js/drafts.js";
-import { filesOrigin, themeParam } from "/static/js/origin.js";
 import { createCloud } from "./cloud.js";
 import { createEars } from "./ears.js";
 import { GUARD, release as unguard } from "./controls.js";
@@ -242,7 +241,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
 
   // --- the model: a phrase with the screen of now; its answer comes a piece at a time (part), then whole (line)
-  function ask(text, cards = new Set((S.snap?.sessions || []).flatMap((s) => (s.pending || []).map((r) => r.request_id)))) {   // the cards that were there when it was said
+  // cards - those that were there when it was said; file - the mark of a file the hub has read for this phrase
+  function ask(text, cards = new Set((S.snap?.sessions || []).flatMap((s) => (s.pending || []).map((r) => r.request_id))), file = "") {
     clearTimeout(ending); unended = null;   // words: the end of the phrase that waited, or the phrase asked anew
     const a = { no: ++no, text, run: mic.run?.() || "", acc: "", whole: false, why: "", told: did.splice(0), acts: [], at: 0, facts: [], kinds: [], done: false,
       from: Date.now(), voice: quiet, wait: quiet ? Math.max(0, Date.now() - quiet) : 0, first: 0,
@@ -252,7 +252,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     runner.thaw();
     draw();
     setTimeout(() => lost(a, "slow"), ANSWER);
-    mic.ask(a.no, text, { screen: screen.rows(), did: a.told }).then((r) => { if (r?.error) lost(a, r.data?.why || "failed"); }, () => lost(a, "failed"));
+    mic.ask(a.no, text, { screen: screen.rows(), did: a.told }, file).then((r) => { if (r?.error) lost(a, r.data?.why || "failed"); }, () => lost(a, "failed"));
     return a;
   }
   function heard({ no: n, text = "", why }, whole) {
@@ -309,6 +309,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     if (a.done) return;
     if (!a.kinds.includes("more") && carry && carry.no < a.no) carry = null;
     if (a.no > closed && !a.kinds.length) keep(saidOf(a), "");   // it has answered nothing at all
+    if (a.no > closed && a.unread && !a.kinds.includes("say")) fact(a, t("web.dive.read_failed"));   // a file it could not have, and no word about it
     if (!speaking() && !pending(a.no)) await flush();
     const k = a.kinds;
     if (k.length && k.every((x) => x === "none") && talked.includes(a.no)) talked.splice(talked.indexOf(a.no), 1);   // talk nearby: no message is made of it
@@ -342,7 +343,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
 
   // --- doing a line
   async function perform(a, x) {
-    if (a.no <= closed) return;
+    if (a.no <= closed || a.left) return;   // (left - a file is being read for this phrase: it is asked anew)
     if (x.do === "pass") return passing(a, x);
     if (x.do === "more") {
       // asked once more as a whole phrase, it waits for its end again: the words stand under the plate, nothing is silent
@@ -413,20 +414,31 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
 
   // The model asks for a file a feed names or the screen shows ("open that file and tell me what is in it"): the hub finds
-  // and reads it as "Files" would open it (modules/web/diveread.py) and keeps its text for the model; the page opens it in
-  // "Files" for the person (a browser may not let a page open a tab nobody pressed for: then it only tells) and says the
-  // phrase to the model once more - now the file goes with it. One file a phrase
+  // and reads it as "Files" would open it (modules/web/diveread.py) and keeps its text for the model; the page says the
+  // phrase to the model once more, naming the file by the mark the hub gave for it - that phrase alone goes with the file.
+  // No tab is opened: the page would leave the screen, and the microphone hears only while it is seen. A file not found
+  // may be asked for once more (the model corrects the path); what is refused after that is told on the plate, never silent
   async function reading(a, x) {
-    if (a.read_) { did.push(`read ${x.path}: one file a phrase, and its text has been given to you`); return; }
-    const cwd = (S.snap?.sessions || []).find((s) => s.name === onScreen())?.cwd || "";
+    a.left = true;   // what stands after it in this answer is not done: the phrase is asked anew, and its answer says the rest
+    const tried = a.reads || 0;
+    if (a.read_ || tried > 1) {
+      did.push(`read ${x.path}: ${a.read_ ? "one file a phrase, and its text has been given to you" : "not found twice: tell the person so"}`);
+      a.unread = true;   // with nothing said in this answer, the plate says so (ended)
+      return;
+    }
+    // a name without its folder is looked for in the folder of the session on the screen, then in those of the others, the
+    // newest first: the one that named the file is among them
+    const all = (S.snap?.sessions || []).filter((s) => s.cwd), here = all.find((s) => s.name === onScreen());
+    const cwd = [...new Set([here, ...all.filter((s) => s !== here).sort((m, n) => (n.since || 0) - (m.since || 0))].filter(Boolean).map((s) => s.cwd))];
     const got = (await mic.read?.(x.path, cwd).catch(() => null))?.data;
     if (a.no <= closed) return;
-    if (got?.ok) {
-      try { window.open(`${filesOrigin()}/${got.open}?${themeParam()}`, "_blank", "noopener"); } catch { /* the text is told all the same */ }
-      did.push(`read ${got.name}: its text is given to you below${got.cut ? ", its beginning only" : ""}`);
-    } else did.push(`read ${x.path}: ${{ binary: "it is not a text", folder: "it is a folder", keys: "it is a file of keys: such files are not read to you" }[got?.why] || "there is no such file that Files opens"}`);
+    did.push(got?.ok ? `read ${got.name}: its text is given to you below${got.cut ? ", its beginning only" : ""}`
+      : `read ${x.path}: ${{ binary: "it is not a text", folder: "it is a folder", keys: "it is a file of keys: such files are not read to you" }[got?.why] || "there is no such file that Files opens"}`);
     if (talked.includes(a.no)) talked.splice(talked.indexOf(a.no), 1);   // the phrase of the talk is the one asked now, once
-    ask(saidOf(a), a.cards).read_ = true;
+    const again = ask(saidOf(a), a.cards, got?.ok ? got.file : "");
+    again.read_ = !!got?.ok; again.reads = tried + 1;
+    // what they said after this phrase was not made out: asked anew it is a new phrase, and nothing leaves by it by itself
+    if (a.no <= unsure) unsure = again.no;
   }
 
   // --- the person's words for a session: whole, as they were said

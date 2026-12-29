@@ -400,8 +400,10 @@ def _ask(run, body):
     head = _talks.get(run)
     if head:
         heard.keep(run, no, text)   # before its answer: what leaves for a session is compared with it (spokenweb.send)
-    # a file the model asked to read goes with the next phrase: the phrase it was asked about, said to it once more
-    if not head or not head.ask(no, text, body.get("ctx"), **({"file": _files.pop(run)} if run in _files else {})):   # the page has not asked for anything for a minute: it is taken for gone
+    # a file the model asked to read goes with the phrase it was asked about, said to it once more: the page names the file
+    # by the mark it was given for it. Any other phrase - one said meanwhile, one after a "stop" - goes without it
+    mine = run in _files and isinstance(body.get("file"), str) and body["file"] == _files[run]["mark"]
+    if not head or not head.ask(no, text, body.get("ctx"), **({"file": _files.pop(run)} if mine else {})):   # the page has not asked for anything for a minute: it is taken for gone
         return 409, {"error": "over", "why": "over"}
     return 200, {"ok": True}
 
@@ -411,14 +413,16 @@ def _read(web, run, body):
     (modules/web/diveread.py), kept for the next phrase. The page is told where it is and how much, never its text."""
     if run not in _talks:
         return 409, {"error": "over", "why": "over"}
-    got = diveread.read(web, body.get("path"), body.get("cwd") if isinstance(body.get("cwd"), str) else "")
+    cwd = body.get("cwd")   # the folder of the session on the screen, or a list: that one first, then those of the others
+    got = diveread.read(web, body.get("path"), cwd if isinstance(cwd, (str, list)) else "")
     kept = _traces.get(run)
     if kept:
         kept.note({"k": "read", "to": str(body.get("path"))[:200], "text": f"{len(got['text'])} characters" if got["ok"] else f"not read: {got['why']}"})
     if not got["ok"]:
         return 200, got
-    _files[run] = {"name": got["name"], "text": got["text"], "cut": got["cut"]}
-    return 200, {"ok": True, "name": got["name"], "chars": len(got["text"]), "cut": got["cut"], "open": got["open"]}
+    mark = os.urandom(6).hex()
+    _files[run] = {"mark": mark, "name": got["name"], "text": got["text"], "cut": got["cut"]}
+    return 200, {"ok": True, "name": got["name"], "chars": len(got["text"]), "cut": got["cut"], "open": got["open"], "file": mark}
 
 
 def line(body):

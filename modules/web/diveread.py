@@ -13,41 +13,61 @@ from core import catalog, redact
 MOST = 20_000       # characters of a file the model is given
 BYTES = 200_000     # bytes of it read at all
 PATH_MAX = 1000
+CWDS = 60          # folders a name without its folder is looked for in
 # Files that are keys by their kind. "Files" shows them to the owner; the model is not given them: the mask knows a key by
 # its look, and a password in such a file has none
-KEYS = re.compile(r"(?i)^(\.env(\..*)?|.*\.(pem|key|p12|pfx|jks|keystore|kdbx)|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|\.netrc|\.npmrc|\.pypirc|"
-                  r"credentials(\..*)?|secrets?(\..*)?|auth\.json)$")
+KEYS = re.compile(r"(?i)^(.*\.env(\..*)?|\.envrc|.*\.(pem|key|p12|pfx|jks|keystore|kdbx|keytab|tfvars)|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|"
+                  r"\.netrc|\.npmrc|\.pypirc|\.pgpass|\.my\.cnf|\.htpasswd|\.git-credentials|credentials(\..*)?|secrets?(\..*)?|auth\.json)$")
 KEY_FOLDERS = {".ssh", ".aws", ".gnupg", ".kube", ".docker"}
 
 
-def keys(real):
-    parts = real.replace("\\", "/").split("/")
-    return bool(KEYS.match(parts[-1])) or any(p.lower() in KEY_FOLDERS for p in parts[:-1])
+LINE = re.compile(r"(:\d+(:\d+)?|#L\d+(-L?\d+)?)$")   # the line a session points at: "a.py:12", "a.py#L3"
 
 
-def _find(web, path, cwd):
-    """-> ((root, inner path), the real path) of the file as "Files" opens it, or (None, None)."""
+def keys(*paths):
+    """One of the names a file goes by - the one it was asked for by, the one it really has (a link) - is that of a file of
+    keys."""
+    for path in paths:
+        parts = str(path or "").replace("\\", "/").split("/")
+        if KEYS.match(parts[-1]) or any(p.lower() in KEY_FOLDERS for p in parts[:-1]):
+            return True
+    return False
+
+
+def _find(web, path, cwds):
+    """-> ((root, inner path), the real path) of the file as "Files" opens it, or (None, None). cwds - the folders a name
+    without its folder is looked for in, in their order: that of the session on the screen, then those of the others (the
+    one that named the file is among them). A path that ends in a line ("a.py:12") is the file."""
     from modules.files import netpaths, paths
     from modules.files.server import Files
-    if not isinstance(path, str) or not 0 < len(path) <= PATH_MAX or not isinstance(cwd, str):
+    if not isinstance(path, str) or not 0 < len(path) <= PATH_MAX:
         return None, None
     cfg = web.config()
     files = Files(config=lambda: cfg, state_dir=web.state_dir)
     projects = [p.get("path") for p in (cfg.get("projects") or {}).values() if isinstance(p, dict)]
-    kept = netpaths.kept(path, lambda: files.roots(False))
-    found = paths.resolve(kept, cwd or None, None, [os.path.dirname(catalog.config_path(web.state_dir))], projects) if kept else None
-    hit = files.locate(found, False) if found else None
-    return (hit, files.resolve(hit[0], hit[1], False)) if hit else (None, None)
+    for name in dict.fromkeys((path, LINE.sub("", path))):
+        kept = netpaths.kept(name, lambda: files.roots(False)) if name else None
+        for cwd in (cwds or [""]) if kept else ():
+            found = paths.resolve(kept, cwd or None, None, [os.path.dirname(catalog.config_path(web.state_dir))], projects)
+            hit = files.locate(found, False) if found else None
+            real = files.resolve(hit[0], hit[1], False) if hit else None
+            if real:
+                return hit, real
+    return None, None
 
 
 def read(web, path, cwd=""):
     """-> {ok: True, name, text, cut, open} (open - its place in "Files", "#/<root>/<path>") | {ok: False, why}: none - no
-    such file that "Files" opens; folder; keys - a file of keys by its kind; binary - not a text."""
-    hit, real = _find(web, path, cwd)
+    such file that "Files" opens; folder; keys - a file of keys by its kind; binary - not a text. cwd - a folder, or a list
+    of them (_find)."""
+    cwds = [c for c in (cwd if isinstance(cwd, list) else [cwd]) if isinstance(c, str)][:CWDS]
+    hit, real = _find(web, path, cwds)
     if not real:
         return {"ok": False, "why": "none"}
-    if os.path.isdir(real) or keys(real):
+    if os.path.isdir(real) or keys(real, hit[1], path):   # by the name it has, and by the one it was asked for by (a link)
         return {"ok": False, "why": "folder" if os.path.isdir(real) else "keys"}
+    if not os.path.isfile(real):   # a named pipe, a device: opening one waits for ever
+        return {"ok": False, "why": "none"}
     try:
         with open(real, "rb") as f:
             raw = f.read(BYTES + 1)
