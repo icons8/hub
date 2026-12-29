@@ -90,13 +90,20 @@ class Waits(unittest.TestCase):
         self.put("message.received", to="hub", text=WORDS, attachments=[{"path": self.file, "name": "plan.txt"}])
         self.until(lambda: len(self.events("message.received")) and "disk" in [e["entity"] for e in self.events("session.requested")])
 
+    def sign_in_codex(self):
+        from core import codexcli
+        home = codexcli.home_of(self.state)
+        os.makedirs(home, exist_ok=True)
+        with open(os.path.join(home, "auth.json"), "w", encoding="utf-8") as f:
+            json.dump({"auth_mode": "apikey", "OPENAI_API_KEY": "sk-not-real"}, f)
+
     def said(self, name, words):
         """The turns that began with these words."""
         return [e for e in self.events("turn.started") if e["entity"] == name and words in str(e["data"].get("prompt_head"))]
 
-    def once(self):
-        self.until(lambda: self.said("disk", TASK) and self.said("hub", WORDS))
-        self.until(lambda: {"disk", "hub"} <= {e["entity"] for e in self.events("turn.result")})   # a second delivery goes before it
+    def once(self, timeout=25):
+        self.until(lambda: self.said("disk", TASK) and self.said("hub", WORDS), timeout)
+        self.until(lambda: {"disk", "hub"} <= {e["entity"] for e in self.events("turn.result")}, timeout)   # a second delivery goes before it
         self.assertEqual((len(self.said("disk", TASK)), len(self.said("hub", WORDS))), (1, 1))
         self.assertIn(self.file[:40], str(self.said("hub", WORDS)[0]["data"]))   # with the file, as it was sent
         self.assertTrue(os.path.exists(self.file))
@@ -135,12 +142,33 @@ class Waits(unittest.TestCase):
         self.up()
         self.held(starts)
         self.idle_before()
-        from core import codexcli
-        home = codexcli.home_of(self.state)
-        os.makedirs(home, exist_ok=True)
-        with open(os.path.join(home, "auth.json"), "w", encoding="utf-8") as f:
-            json.dump({"auth_mode": "chatgpt"}, f)
+        self.sign_in_codex()
         self.once()
+
+    def test_the_real_codex_takes_each_once(self):
+        """The codex of this machine with a made-up API behind it (no model): what it was asked, counted at the API."""
+        from tests.test_critic_scope import real_codex
+        real = real_codex()   # not the tests' guard before it in PATH
+        if not real:
+            self.skipTest("no codex on this machine")
+        from tools import codex_compat
+        api = codex_compat.FakeApi()
+        self.addCleanup(api.stop)
+        self.env["HUB_CODEX_BIN"] = exe.script(os.path.join(self.root, "codex-real"), (   # the flags go after the subcommand
+            f"import os, sys\nargv = sys.argv[1:]\nif argv[:1] == ['app-server']:\n    argv[1:1] = {codex_compat.provider(api.url)!r}\n"
+            f"os.execv({real!r}, [{real!r}, *argv])\n"))
+        self.config({"host": "codex", "engines": {"default": "codex", "allowed": ["codex"]}, "codex": {"model": "gpt-first"}})
+        self.up()
+        self.ask()
+        self.stop()
+        starts = len(self.events("core.started"))
+        self.up()
+        self.held(starts)
+        self.assertEqual(api.bodies, [])
+        self.sign_in_codex()
+        self.once(60)
+        first = [json.dumps(b["input"][-1]) for b in api.bodies]   # the last thing said in each request
+        self.assertEqual([sum(w in x for x in first) for w in (TASK, WORDS)], [1, 1], first)
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ const PATHS = {
   "/api/tools/suggest": (b) => (b.action === "dismiss" ? "" : "right"), "/api/modules/model": any("right"),
   "/api/spec": (b) => (b.action === "peek" ? "" : "right"), "/api/away": (b) => (b.deputies ? "right" : ""),
   "/api/bus/act": (b) => (["people", "view", "preview", "history", "rename", "name"].includes(b.op) ? "" : "right"), "/api/bus/start": any("right"),
-  "/api/push/register": any("right"), "/api/page-key": any("secret"), "/api/instances": any("right"),
+  "/api/push/register": any("right"), "/api/resume": any("right"), "/api/page-key": any("secret"), "/api/instances": any("right"),
   // code comes in, or another version of it
   "/api/plugins/install": (b) => (b.preview === true ? "" : "install"), "/api/plugins/update": any("install"), "/api/plugins/fix": any("install"),
   "/api/plugins/review": any("install"), "/api/modules/enable": (b) => (b.enabled === false ? "" : "install"),   // a module from outside runs once it is on
@@ -51,7 +51,7 @@ const VERB = /(?:^|[/_.:-])(?:remove|delete|del|drop|erase|clear|purge|wipe|forg
 
 // the core's own paths that are open (layout - "undo" puts the arrangement back whole, deeds.js; plugins/toggle - a plugin is let in when
 // it is installed, with its rights read: on and off is the person's everyday; a module of another hand is let in by its switch; feed/post - a plugin's own channel on this hub: its settings are kept there too)
-const OPEN = new Set(["seen", "hold", "paths", "dismiss", "layout", "react", "errand", "backlog", "upload", "upload/raw", "voice", "voice/raw", "voice/failed", "send/receipt", "owner/back", "inject", "fyi/send",
+const OPEN = new Set(["seen", "hold", "paths", "dismiss", "layout", "react", "errand", "backlog", "upload", "upload/raw", "voice", "voice/draft", "voice/raw", "voice/failed", "send/receipt", "owner/back", "inject", "fyi/send",
   "dive", "dive/start", "dive/sound", "dive/ask", "dive/tool", "dive/drop", "dive/stop", "dive/log", "dive/trace", "dive/read", "bus/job", "mcp/dismiss", "mcp/link", "tools/link", "accounts/probe", "setup/cancel",
   "session/icon", "session/model", "session/effort", "session/parallel", "session/solo", "session/spec", "session/resume", "session/kit", "schedule/retarget", "settings/title", "modules/toggle", "settings/set",
   "plugins/toggle", "update/check", "feed/post", "app/hello", "module-model", "stats"].map((x) => `/api/${x}`));

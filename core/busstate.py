@@ -66,7 +66,7 @@ JOIN_OPEN = ("active", "expired", "cancelling")   # a join that still takes A's 
 OUTCOMES = ("passed", "answered", "declined", "asked_owner")
 CARD_TAG = "bus-"          # the request_id of the core's cards on the liaison: bus-o<seq>, bus-b<seq>, bus-i<fp>
 # the core's cards that are not the bus's, by their hubbus.kind: their module's answered(st, ev, ask, pick, actions)
-CORE_CARDS = {"repo": "core.repocard", "secret": "core.secretcard", "secret_send": "core.bussecret"}
+CORE_CARDS = {"repo": "core.repocard", "secret": "core.secretcard", "secret_send": "core.bussecret", "resume": "core.resume"}
 # the mark of another hub's words delivered by the core: no `from` kind of its own (the Plugin API names the kinds; the
 # page shows the bus in slice S3) — the channel `hubbus` and the frame say what it is; never the owner's word
 ORIGIN = forms.ORIGIN_CORE + ", hub bus"

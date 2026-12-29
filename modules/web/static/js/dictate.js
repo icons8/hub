@@ -17,6 +17,8 @@ import { t } from "./i18n.js";
 import * as R from "./recorder.js";
 import { keptLinks, retryDownload } from "./voice.js";
 import { banner } from "./api.js";
+import { draftEnd, draftWords } from "./voicedraft.js";
+import { mirror } from "./voicemirror.js";
 
 const buttons = new Set();   // WeakRefs of the buttons: repaint on a recording change and on each tick (voice turned on later)
 let painting = false;   // subscribe with the first button: at module load recorder.js may not be ready yet (import cycle)
@@ -89,16 +91,19 @@ export function dictateButton(field, opts = {}, fail = (what, err) => console.wa
     b.hubPaint();
   };
   const me = {
-    key: `dictate:${Math.random().toString(36).slice(2, 10)}`, field, kind: "dictate", spaceStops: false,
+    key: `dictate:${Math.random().toString(36).slice(2, 10)}`, field, kind: "dictate", spaceStops: false, drafts: field instanceof HTMLTextAreaElement,
     spaceStarts: opts.space !== false,
     empty: () => !locked(field) && !textOf(field).trim(),
     begin: () => {
       // the caret in the field now (it may be moved during the recording — then the new one is taken)
       caret = caretOf(field);
+      view?.mark(caret);
     },
     say: (text) => report(text),
     deliver: (rec) => again(rec),
   };
+  const view = me.drafts ? mirror(field, me.key) : null;   // the words while the person speaks (voicemirror.js)
+  let draft;   // the draft whose exact text is on its way into the field
   async function again(rec) {
     R.V.target = me;
     const res = await R.recognize(rec);
@@ -108,6 +113,8 @@ export function dictateButton(field, opts = {}, fail = (what, err) => console.wa
     if (res.error) { report(R.failureText(res), R.noSpeech(res) ? null : rec); return R.redraw(); }
     report("");
     words = String(res.data?.text || "").trim();
+    draft = rec.draft;
+    if (!words) draftEnd(draft);
     if (words) b.dataset.heard = "1";   // received, not inserted yet: the redraw before settle keeps its card (dictationIn)
     R.redraw();   // settle inserts after the redraw: it may rebuild the plugin field, and the focus would be lost
   }
@@ -120,12 +127,19 @@ export function dictateButton(field, opts = {}, fail = (what, err) => console.wa
     // the field was rebuilt during recognition, or it became read-only (a card frozen mid-recording): the text goes to
     // the plugin or is shown to the owner, not into the void and not into a field nobody can edit or send from
     if (!field.isConnected || locked(field)) {
+      draftEnd(draft);
       if (!call("onText", said, { inserted: false })) tell(t("web.voice.dictate_lost", { text: said }), null, said);
       return;
     }
-    const at = document.activeElement === field ? caretOf(field) : caret;
-    const [prev, next] = restore(field, at);
+    // the words were seen on their way: the exact ones stand where those were, and the caret stays where the person has put it
+    const own = document.activeElement === field ? caretOf(field) : null;
+    let seen = draftWords(me.key) ? view.range() : null;
+    draftEnd(draft);
+    const away = seen && own && String(own) !== String(seen), long = away ? field.value.length : 0;   // (a contenteditable shows no words and has no value)
+    if (away) seen = [seen[1], seen[1]];   // what was selected at the start is not any more: it is not replaced
+    const [prev, next] = restore(field, seen || own || caret);
     R.typeText(field, (prev && !/\s/.test(prev) ? " " : "") + said + (next && /[\p{L}\p{N}]/u.test(next) ? " " : ""));
+    if (away) field.setSelectionRange(...own.map((n) => (n >= seen[1] ? n + field.value.length - long : n)));
     call("onText", said, { inserted: true });
   };
   if (opts.bind !== false) R.bind(field, me);

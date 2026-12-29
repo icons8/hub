@@ -20,7 +20,7 @@ import uuid
 
 import platforms
 from core import admit, appwatch, askexpired, board, boardfiles, budget, busd, busgate, busstate, catalog, codexslot, configwatch, coretext, corewrite, criticroute, cutout, delegations, engines, executors, firstrun, forms, i18n, journal, limitresume, lock, mcplogin, \
-    mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, specmode, spool, \
+    mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, resumejob, specmode, spool, \
     statemark, system, taskrec, workspace, zones
 from core import archivepass, fyifree, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs, sessionrows, startsnap
 from core.machines import LIVE
@@ -2073,7 +2073,7 @@ class Hub:
                      self.watch_config,   # after the settings re-read: the check sees the fresh hub.json
                      self.watch_app,
                      self.run_delayed, self.rotate_if_big, self.retry_state, self.compact_idle, self.park_idle, self.switch_accounts,
-                     self.gateway_tick, self.claude_tick, self.login_tick, self.engines_mark, self.codex_tick, self.ensure_jobs, self.check_folders,
+                     self.gateway_tick, self.claude_tick, self.login_tick, self.engines_mark, self.codex_tick, self.ensure_jobs, lambda: resumejob.tick(self), self.check_folders,
                      self.count_checked, self.bus_tick,
                      self.profile_pending,   # an eviction that waited for the agent and its executors to be free
                      self.publish_folders,   # several hubs on one machine: the folders of the live sessions
@@ -2300,11 +2300,11 @@ class Hub:
         advice on tools (core/toolsuggest.py; hub.json "tool_suggest": false turns it off) and tools_self: a safe tool on a
         session's own request is granted by the core (core/tools._self_grant), spec d3716993; ran_told: a command job's
         failure is told once (core/schedran.py); spoken: words sent by voice, voice_word: they are the owner's (core/spoken.py); errands_on: errands of the voice
-        control (core/errands.py); bus_files_once: a letter of
+        control (core/errands.py); resume_on: "Continue" of the first run (core/resume.py); bus_files_once: a letter of
         another hub held for its files goes to its reader once (core/busfilesfold.file_fact); hub_batch: the hub's queue
         goes in batches (core/queuebatch.py); first_run: a hub with nothing in it is new (core/firstrun.py)."""
         rel = self.app_release()
-        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "voice_word": 1, firstrun.MARK: 1, "errands_on": 1, "bus_files_once": 1, "hub_batch": 1,
+        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "voice_word": 1, firstrun.MARK: 1, "errands_on": 1, "resume_on": 1, "bus_files_once": 1, "hub_batch": 1,
                 "host": getattr(self.host, "kind", "stream"), "tool_suggest": int((getattr(self, "config", None) or {}).get("tool_suggest") is not False), **busgate.started(getattr(self, "config", None)),   # bus_gate: hub.json bus.gate
                 **({"release": rel[0]} if rel else {}), **({"release_base": rel[1]} if rel and rel[1] != rel[0] else {})}
 

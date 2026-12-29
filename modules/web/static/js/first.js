@@ -79,10 +79,10 @@ function offer(name, text) {
   const box = boxes.get(name);
   if (box?.ta) { box.ta.value = S.drafts[name]; box.refresh?.(); box.ta.focus(); }
 }
-// words from the field that are the ready words of a document with its file: the document's helper takes them, not the hub
+// words from the field that hold the ready words of a document, with its file: the document's helper takes them, not the hub
 export async function takesSend(body) {
   if (!firstOn() || !(body.attachments || []).length || sessionOf(body.session)?.kind !== "hub" || body.quote || body.card
-      || !String(body.text || "").startsWith(words.document()[1])) return null;
+      || !String(body.text || "").includes(words.document()[1])) return null;
   lift(document.querySelector(".first-start"));
   const r = await post("/api/first/task", { key: "document", text: body.text, attachments: body.attachments });
   return r.error ? { ok: false, receipt: "refused", client_id: body.client_id, error: r.error }
@@ -90,7 +90,8 @@ export async function takesSend(body) {
 }
 let screen = null, screenSig = "";
 export function askFirst(s) {
-  if (!firstOn() || s.kind !== "hub" || firstPlug.resumeRows().length) return null;
+  if (!firstOn() || s.kind !== "hub") return null;
+  if (firstPlug.resumeRows().length) return Object.assign(el("div"), { hidden: true });   // they stand in the feed: neither the screen nor "no messages yet"
   const resume = firstPlug.resumeTask(), names = resume ? ["resume", "disk", "document"] : ["disk", "downloads", "document"];
   const sig = JSON.stringify([document.documentElement.className, far(), machine(), resume?.outerHTML || "", going]);
   if (sig !== screenSig || !screen) {

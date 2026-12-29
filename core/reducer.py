@@ -10,8 +10,8 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, askshow, backbone, board, budget, busgate, busstate, calmlist, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
+from core import (appcode, appwatch, askexpired, askshow, backbone, board, budget, busgate, busstate, calmlist, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, journal, layout,
+                  keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.cutturn import CUT_CRASH, CUT_TURN  # noqa: F401 — the names other code and tests read here
@@ -200,8 +200,7 @@ def reduce(state, event, known=None):
         actions += [{"do": "task_note", "session": None, **n} for n in new.pop("_notes", [])]
         # a fact the daemon writes after this one (schedule._drop: a milestone the core removed)
         actions += [{"session": None, **fact} for fact in new.pop("_facts", [])]
-        questions.settle(new, event)   # the cards that left their session: answered or closed (core/questions.py)
-        errands.follow(new, event)   # what it means for the errands of the voice (core/errands.py)
+        followers.follow(new, event)   # cards that left their session, the errands of the voice, the matters of the first run
         pumped = sessionrows.pumped(new, PUMPED)   # one pass over the sessions on every event for both
         _closing_after_turn(new, event, actions, pumped)
         _pump(new, event, actions, pumped)
@@ -534,6 +533,7 @@ def _apply(st, ev, actions):
 
 
 APPLY.on("timer.fired", prefix="errand.")(errands.apply)   # an errand's commands and its check (core/errands.py)
+APPLY.on(prefix="resume.")(resume.apply)   # "Continue where you left off" of the first run (core/resume.py)
 
 
 @APPLY.on("in_feed.dropped")
@@ -2293,7 +2293,7 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         # request granted by the core (core/toolsuggest.py, core/tools.py: spec d3716993); a command job's failure told
         # (core/schedran.py); a letter of another hub given to its reader before its files came is not given again at its
         # release (core/busfilesfold.py: the messages an earlier core made twice stay in its journal)
-        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", "bus_files_once", schedran.MARK, spoken.MARK, spoken.WORD, errands.MARK):
+        for mark in ("owner_layout", "bus_verbatim", "tool_suggest", "tools_self", "bus_files_once", schedran.MARK, spoken.MARK, spoken.WORD, errands.MARK, resume.MARK):
             if data.get(mark):
                 st[mark] = True
             else:

@@ -20,6 +20,8 @@ LOCAL = re.compile(r"https?://(?:127\.0\.0\.1|localhost)(?::\d+)?")
 HOME = "/home/x/hub"
 STORY = "/work"
 PRODUCT = {"hub-core"}
+# the signature of an item of CHANGES.md from someone's PR: "thanks: @login, @login"
+THANKS = re.compile(r"(?<![a-z])thanks:\s*@[a-z0-9-]+(?:,\s*@[a-z0-9-]+)*(?![\w@/-]|\.\w)", re.I)
 
 
 CLAUSE = re.compile(r"(?<=[.;:,])\s+")
@@ -97,10 +99,14 @@ def text(s, work):
     """A recorded text with the stand's places replaced: its folders by a neutral path, its addresses by none, and the
     machine's own home (the programs a stand names: its Python, a package tool) by a neutral one."""
     if work:
+        # both names of the stand's folder, the longer first: on macOS /var/… is inside /private/var/…, and the shorter
+        # one taken first leaves "/private" in front of the neutral path
+        places = sorted({work, os.path.realpath(work)}, key=len, reverse=True)
         # the story's folders (/work/<name>: tools/sitedemo/stand.py projects) first, then the rest of the stand's
-        for w in {work, os.path.realpath(work)}:
+        for w in places:
             s = re.sub(re.escape(w) + r"/[^/\"]+/stand-[^/\"]+/work(?![\w.-])", STORY, s)
-        s = s.replace(work, HOME).replace(os.path.realpath(work), HOME)
+        for w in places:
+            s = s.replace(w, HOME)
     # the longest first: the tree inside the home, the interpreter's folder, then the home itself
     for real, neutral in ((ROOT, "/opt/hub"), (os.path.dirname(os.path.dirname(sys.executable)), "/usr"),
                           (real_home(), "/home/x"), (os.path.expanduser("~"), "/home/x")):
@@ -140,12 +146,13 @@ def company_domains():
 
 def check(blob, domains=None):
     """The names of this machine, the forms publishing refuses, the company's own addresses (company_domains) and a
-    tailnet's, found in the pack's text; [] — clean."""
+    tailnet's, found in the pack's text; [] — clean. A contributor's signature (THANKS) is not a name of this machine."""
     from readme_demo import FLEET_WORDS, forbidden, live_names
     # the product's own folder names (`~/.hub-core`, `~/.config/hub-core` in the page's help texts) are not a name of
     # this machine even when its hub is called so
     names = {n for n in live_names() if n and len(n) > 2 and n.lower() not in FLEET_WORDS | PRODUCT}
-    found = forbidden(blob, names)
+    found = forbidden(blob, ())
+    found += [f for f in forbidden(THANKS.sub("thanks", blob), names) if f not in found]
     if POOL.search(blob):
         found.append(f"the account pool: {POOL.search(blob).group(0)!r}")
     return found + addresses(blob, company_domains() if domains is None else domains)

@@ -28,12 +28,12 @@ CORE_PATHS = frozenset("/api/" + p for p in (
     "connect/off", "dive", "dive/ask", "dive/drop", "dive/events", "dive/log", "dive/model", "dive/read", "dive/sound", "dive/start", "dive/stop", "dive/tool", "dive/trace", "connect/pair", "connect/revoke", "connect/switch", "connect/use", "answer", "codex/add", "engines", "codex/login", "codex/logout", "away", "backlog", "bus/act", "bus/job", "bus/start", "dismiss", "feed", "feed/post", "file", "fyi/send", "health", "history", "history/files", "history/search", "hold", "inject", "instances",
     "interrupt", "keyboards", "layout", "library", "marketplaces", "marketplaces/icon", "mcp/callback", "mcp/dismiss", "mcp/link", "mcp/login", "mod", "module-model", "modules", "modules/toggle", "modules/enable", "modules/model", "modules/reset", "modules/forget", "owner/back", "page-key", "signin", "signout", "paths", "permission", "plugins/fix",
     "plugins/icon", "plugins/install", "plugins/remove", "plugins/review", "plugins/toggle", "plugins/update",
-    "profile", "push/register", "question/dismiss", "queue/cancel", "react", "restart", "schedule", "schedule/runs", "secrets", "secrets/fill", "seen", "send",
+    "profile", "push/register", "question/dismiss", "queue/cancel", "react", "restart", "resume", "schedule", "schedule/runs", "secrets", "secrets/fill", "seen", "send",
     "send/receipt", "session/close", "session/compact", "session/effort", "session/fire", "session/icon", "session/kit", "session/model",
     "session/parallel", "session/reload", "session/remove", "session/resume", "session/role", "session/solo", "session/spec", "session/stop", "session/train", "settings/set", "spec",
     "setup", "setup/cancel", "setup/host", "setup/input", "setup/run",
     "settings/title", "snapshot", "stats", "stream", "subagent", "themes", "themes/art", "themes/file", "timeline",
-    "tools", "tools/add", "tools/grant", "tools/link", "tools/revoke", "tools/suggest", "update/check", "update/fix", "update/install", "update/local-edits", "update/rollback", "upload", "upload/raw", "usage", "voice", "voice/failed", "voice/local", "voice/raw"))
+    "tools", "tools/add", "tools/grant", "tools/link", "tools/revoke", "tools/suggest", "update/check", "update/fix", "update/install", "update/local-edits", "update/rollback", "upload", "upload/raw", "usage", "voice", "voice/draft", "voice/failed", "voice/local", "voice/raw"))
 # the page compares these by string prefix: /api/flowers, /api/schedule/x are also its own
 CORE_PREFIXES = ("/api/flow", "/api/plugins/updates", "/api/plugins/search", "/api/schedule/", "/api/mod/", "/api/secrets/", "/api/icons/")
 # Core snapshot keys (core/views.py, Web.with_clock) — including those that are not always present; `_gone`, `_delta`
@@ -42,10 +42,10 @@ CORE_PREFIXES = ("/api/flow", "/api/plugins/updates", "/api/plugins/search", "/a
 CORE_KEYS = frozenset((
     "seq", "sessions", "first_run", "errands", "catalog", "delegations", "owner", "messages", "schedule", "schedule_ended", "browsers", "queue", "parallel", "critic",
     "budget", "queue_paused", "mcp_waits", "mcp_logins", "reactions", "layout", "limits", "account", "updates", "update_check", "min_claude",
-    "update_testing", "private_modules", "search_fields", "timelines", "epoch", "timeline_rev", "feeds", "mods", "mod_versions", "core_written", "clock", "voice", "jira",
+    "update_testing", "private_modules", "search_fields", "timelines", "epoch", "timeline_rev", "feeds", "mods", "mod_versions", "core_written", "clock", "voice", "voice_draft", "jira",
     "files_port", "reader", "hub_title", "hub_name", "directions", "direction_tasks", "roles_view", "version", "page_v", "features", "upload", "context_limit",
     "extensions", "plugins", "calm_list", "plugin_api", "accounts", "codex", "engines", "settings", "commands", "code", "_gone", "_delta", "_n", "alerts",
-    "alerts_rev", "bus", "letters", "context_limit_for", "app_code", "app_move", "questions"))
+    "alerts_rev", "bus", "letters", "context_limit_for", "app_code", "app_move", "questions", "resume"))
 CORE_FEATURES = frozenset(("push", "push.alerts", "reactions", "modules", "upload.raw", "accounts", "accounts.use", "send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "setup.app", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "stream.lean", "page.password", "voice.raw", "voice.send", "file.thumb", "file.poster", "message.spoken", "message.voice", "errands"))
 
 
