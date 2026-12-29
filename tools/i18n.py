@@ -20,6 +20,7 @@ i18n/pending.json — the files with texts for people (page, "Files", Telegram, 
 literals, with their line counts: the count only goes down, a clean file leaves the list. Comments and docstrings do not
 count. A line marked `i18n-ok` is Russian on purpose (language names, parsing of earlier Russian forms).
 """
+import bisect
 import hashlib
 import io
 import json
@@ -89,10 +90,27 @@ def _read(path, default):
         return default
 
 
-def _write(path, data):
+def _write(path, data, sort=True):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1, sort_keys=True)
+        json.dump(data, f, ensure_ascii=False, indent=1, sort_keys=sort)
         f.write("\n")
+
+
+def put(path, got):
+    """Write these translations into a catalog and leave every other line where it is: a changed key keeps its place, a new
+    one goes right after its alphabetical neighbour. A catalog that a merge left out of order is not sorted anew here —
+    that would move lines nobody touched, and each open branch would then conflict over them."""
+    cat = _read(path, {})
+    order, known = list(cat), sorted(cat)
+    for key in sorted(got):
+        value = got[key]
+        cat[key] = dict(sorted(value.items())) if isinstance(value, dict) else value
+        at = bisect.bisect_left(known, key)
+        if known[at:at + 1] == [key]:
+            continue
+        order.insert(order.index(known[at - 1]) + 1 if at else 0, key)
+        known.insert(at, key)
+    _write(path, {k: cat[k] for k in order}, sort=False)
 
 
 def _catalog(root, lang):
@@ -202,7 +220,7 @@ def drop_stale(root=None, langs=None):
         stamps = sync.get(lang, {})
         keep = {k: v for k, v in cat.items() if k in en and stamps.get(k) == source_hash(en[k])}
         if keep != cat:
-            _write(os.path.join(root, f"{lang}.json"), keep)
+            _write(os.path.join(root, f"{lang}.json"), keep, sort=False)
         sync[lang] = {k: v for k, v in stamps.items() if k in keep}
     _write(path, sync)
 
