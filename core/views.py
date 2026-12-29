@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, cardentry, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, firstrun, flow, forms, hubrun, i18n, infeed, journal, minihub, modprompt, reducer, schedule, tools
-from core import asiderows, errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, resume, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest
+from core import asiderows, calmlist, errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, resume, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest, trouble
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -621,7 +621,7 @@ class Reader:
                              "reply_head": s.get("reply_head"), "reply_ts": s.get("reply_ts"),
                              # the turn was cut by an account limit and the core has not continued it yet: {ts, resets} (resets
                              # - when the window resets, null if the core does not know it), otherwise null
-                             "limit_cut": limitresume.view(s.get("limit_cut")),
+                             "limit_cut": limitresume.view(s.get("limit_cut")), **trouble.view(st, s),
                              # a new process that has not read its input yet because its MCP servers are coming up (up to
                              # MCP_TIMEOUT): {servers, since, until}, otherwise null - the state itself is a plain "idle"
                              "mcp_wait": parking.mcp_wait(s, clock),
@@ -632,7 +632,7 @@ class Reader:
                              "role": s.get("role") or "worker", "about": s.get("about"),
                              # its own badge (session.iconed) — on top of the earlier one: old clients see it in icon
                              "icon": s.get("own_icon") or s.get("icon"), "own_icon": s.get("own_icon"), "own_picture": s.get("own_picture"),
-                             "system": s["name"] in (st.get("system") or []),   # a system agent (core/system.py)
+                             "system": s["name"] in (st.get("system") or []), **calmlist.row(st, s),   # a system agent (core/system.py)
                              "trains": s["name"] == st.get("trainer"),          # agent-dev: "Train executors"
                              # agent-dev: the stops audit of the agents runs and is marked (core/system.stops_view)
                              **({"stops": system.stops_view(st, clock)} if s["name"] == st.get("trainer") else {}),
@@ -744,7 +744,7 @@ class Reader:
                           # the key is present only when there is one
                           **({"links": dict(st["badge_links"])} if st.get("badge_links") else {})},
             # session list layout (docs/spec-session-groups.md): None — untouched, {rev} — "Reset" after edits
-            "layout": st.get("layout"), **firstrun.view(st), **errands.view(st), **resume.view(st),   # errands: the voice's (core/errands.py), only when there are any
+            "layout": st.get("layout"), **firstrun.view(st), **calmlist.view(st), **errands.view(st), **resume.view(st),   # errands: the voice's (core/errands.py), only when there are any
             "limits": st.get("limits") or {}, "account": st.get("account") or {}, "updates": [{k: v for k, v in u.items() if k != "notes"} for u in list(st.get("updates") or [])[-20:]], "update_check": st.get("update_check"), "min_claude": _min_claude(),
             "update_testing": st.get("update_testing"),
             "private_modules": st.get("private_modules"),   # private modules: installed or why not ("About the hub")
@@ -1456,7 +1456,7 @@ def _items(st, ev):
             items.append((name, {**base, "kind": "sys", "text": i18n.t("core.views.handoff_asleep")}))
         if data.get("is_error"):
             items.append((name, {**base, "kind": "out", "error": True,
-                                 "text": reducer.shown_text(data.get("text")) or i18n.t("core.views.turn_error")}))
+                                 "text": trouble.words(st, data)}))
         for d in st.get("delegations", {}).values():
             if d.get("replied_seq") == ev["seq"] and d["for"]:
                 items.append(_task_reply(st, d, base, name, data.get("text", "")))

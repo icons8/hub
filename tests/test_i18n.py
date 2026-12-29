@@ -197,7 +197,8 @@ class Catalogs(unittest.TestCase):
         stops = sorted(
             k for k, v in i18n.catalog("en").items()
             if k.startswith(i18n.PAGE) and isinstance(v, str) and len(v) <= 140 and v.endswith(".") and not v.endswith("..")
-            and k not in self.STOP_KEPT and not k.startswith(("web.push.", "web.first.", "web.resume.")) and not k.endswith("_prompt"))
+            # web.trouble, web.first, web.resume: what the hub itself says in the chat, whole sentences one after another
+            and k not in self.STOP_KEPT and not k.startswith(("web.push.", "web.trouble.", "web.first.", "web.resume.")) and not k.endswith("_prompt"))
         self.assertEqual(stops, [])
 
     def test_human_text_files_do_not_gain_russian_literals(self):

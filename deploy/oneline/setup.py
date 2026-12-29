@@ -1708,14 +1708,15 @@ class Install:
             if self._ui(lambda look: (look.done(t("cli.oneline.ui_start_done", port=self.port())),
                                       look.finish(t("cli.oneline.ui_done"),
                                                   [(t("cli.oneline.ui_open"), url), (t("cli.oneline.ui_command"), command),
-                                                   (t("cli.oneline.ui_next"), t("cli.oneline.ui_next_text"))],
+                                                   # a hub that was here before has had its first task
+                                                   *([(t("cli.oneline.ui_next"), t("cli.oneline.ui_next_text"))] if fresh and not moving else [])],
                                                   self.notes + ([tunnel[0]] if tunnel else []),
                                                   verbatim=[tunnel[1]] if tunnel else []))):
                 return OK
         for line in self.notes:
             self.say(line)
         self.say_hints()
-        self.say(t("cli.oneline.done", url=url, command=command))
+        self.say(t("cli.oneline.done_first" if fresh and not moving else "cli.oneline.done", url=url, command=command))
         self.say_tunnel(url)
         return OK
 

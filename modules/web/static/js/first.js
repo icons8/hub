@@ -18,6 +18,7 @@ import { firstPlug } from "./firstplug.js";
 import { landed, lift, guard } from "./firstmove.js";
 
 export { renderSetup, setupBar };   // main.js takes both from here
+export { troubleCard } from "./trouble.js";   // fills firstPlug as it loads
 export const newHub = () => !!S.snap?.first_run;
 export const firstOn = () => !!S.snap?.first_run?.on;
 const ICONS = { disk: "🕵", downloads: "🧩", document: "🔍" };
@@ -120,9 +121,11 @@ function stopped(s, x) {
   return halted.node;
 }
 // it waits for the sign-in: the core says so (signin), or has not looked yet; signed in already - it is on its way up
-const waitsSign = (s) => (s.signin || s.state === "starting") && signNeeded() !== false;
+// refused by the service (core/trouble.py): it waits for another sign-in
+const refused = (s) => ["plan", "auth"].includes(s.trouble?.kind);
+const waitsSign = (s) => ((s.signin || s.state === "starting") && signNeeded() !== false) || (refused(s) && signNeeded() === true);
 function helperRow(s, hub, waits) {
-  const kind = kindOf(s), trouble = firstPlug.sessionTrouble(s), o = { key: `first-who:${s.name}`, faces: [faceOf(s.name)], name: s.name };
+  const kind = kindOf(s), trouble = waitsSign(s) ? null : firstPlug.sessionTrouble(s), o = { key: `first-who:${s.name}`, faces: [faceOf(s.name)], name: s.name };
   if (trouble) return { ...o, state: "wait", note: trouble.text, body: trouble.acts?.length ? stopped(s, trouble) : null };
   const came = s.state === "busy" || s.state === "dialog";
   if (waitsSign(s)) return { ...o, state: "wait", waits };
@@ -146,7 +149,7 @@ export function withFirst(s, nodes, items) {
     const said = items.filter((it) => it.kind === "reply" && it.from === x.name).length, had = rows.get(`first-who:${x.name}`);
     // the snapshot says "answered" a moment before the reply's row is here: whoever worked stays till it comes
     const late = mine && !open(x.name) && !!had && had.__said === said && Date.now() - had.__at < 3000;
-    if (!crew && !(mine && open(x.name)) && !late || asks(x, s.name)) continue;
+    if (!crew && !(mine && (open(x.name) || x.trouble)) && !late || asks(x, s.name)) continue;
     list.push({ said: late ? null : said, i: mine ? at((it) => it.in_feed === x.name || it.from === x.name || it.session === x.name) : -1, make: (w) => helperRow(x, s.name, w) });
   }
   const held = items.filter(heldWords);

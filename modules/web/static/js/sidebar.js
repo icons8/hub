@@ -28,6 +28,8 @@ import { notifyWaiting, waitingItems } from "./notify.js";
 import { fitCounts, stateCounts } from "./countsfit.js";
 import { already, setAttr } from "./still.js";
 import { attentionPill } from "./waitpill.js";
+import { autoLine, autoSaid } from "./autonote.js";
+import { calm, plainFind, staysPut, tucked } from "./calmlist.js";
 
 const GLYPH = { idle: "●", busy: "⠋", starting: "⠋", dialog: "?", held: "⌨", asleep: "", failed: "✕", closed: "", absent: "" };
 // the row icon follows the core status (a terminal window without a form — working, a sleeping session with a question —
@@ -61,7 +63,7 @@ const home = (s, L) => {
   // row of its own above the shelves, as without roles
   if (rolesOn()) return hasGroup(natural(s), L) ? natural(s) : NONE.id;
   if (s.kind === "hub" && !resting(s)) return NONE.id;   // the hub is an ordinary row: outside groups at the top, can be put in a group
-  if (!isAgent(s) && resting(s)) return "rest";
+  if (!isAgent(s) && resting(s) && !staysPut(s)) return "rest";
   return hasGroup(natural(s), L) ? natural(s) : NONE.id;
 };
 // plugins can change the order inside a group (hub.addOrder, 1.10): for example, pinned directions go on top;
@@ -541,7 +543,7 @@ function sessionRow(s, forks = [], under = null, queued = []) {
     : t("web.sidebar.bg_many", { count: cmds.length, title: first.title || first.id });
   const label = bgWork ? [helpers, cmdLabel].filter(Boolean).join(", ") : labelOf(s);
   // the hub's helpers take the place of "main session": the row is narrow, and the model must not be cut off
-  const lb = el("span", "lb", s.kind === "hub" && !(bgWork && helpers) ? t("web.sidebar.main_session", { label })
+  const lb = el("span", "lb", s.kind === "hub" && !(bgWork && helpers) ? (calm() ? label : t("web.sidebar.main_session", { label }))
     : s.role === "agent" && s.about ? `${label}, ${s.about}` : label);
   const base = lb.textContent;   // nothing on top (recap, result) — then "waited" is allowed
   // what it is working on now — the watchdog's recap (like the recap in Claude Code) instead of the agent description
@@ -779,23 +781,6 @@ function tabSignal() {
 
 // a task for the hub via the "Auto" button: the hub layout commands do everything, there is no new core code for it
 const AUTO_TASK = t("web.groups.auto_task");
-// what "Auto" got — a line right under the buttons for 10 s, on any width: the answer grows from where it was pressed (the
-// banner was far from it on a desktop and hidden on a phone's session list). The line is always there, empty when there is
-// nothing to say: its text is set on the live node, so the built markup of the buttons does not change (reconcile.js keeps
-// the row and the focus on "Auto") and a screen reader hears the change of an existing status line; kept here, as the list
-// is drawn anew on every snapshot
-let autoNote = null;
-const autoLine = () => {
-  const n = document.querySelector("#list .g-tools .g-auto-note");
-  if (n && n.textContent !== (autoNote?.text || "")) n.textContent = autoNote?.text || "";
-};
-function autoSaid(text) {
-  const until = Date.now() + 10000;
-  autoNote = { text, until };
-  autoLine();
-  setTimeout(() => { if (autoNote?.until === until) { autoNote = null; autoLine(); } }, 10000);
-}
-
 export function renderList() {
   // we don't rebuild the list in the middle of a drag (the row under the pointer would vanish); it is rebuilt on drop.
   // The group title field survives a rebuild: the same node moves into the new heading (groups.js keepingEditor)
@@ -880,6 +865,7 @@ function buildList() {
   // nodes stay in place — a focused button doesn't lose focus on a new snapshot
   placeNodes($("slot-sidebar-tiles"), slotNodes("sidebar.tiles"));
   syncSearch();   // an open view may hold the field (1.39): the list is then whole
+  plainFind();
   const q = sessionQuery().trim().toLowerCase();
   // the search covers names only, by the rule of the native clients (names.js): the start of the name, then of a word,
   // then inside a word; separators, case, diacritics and the other keyboard layout do not matter
@@ -907,17 +893,17 @@ function buildList() {
   // first, then from the start of a word, equal ones keep their order; the order of groups and the manual layout stay as
   // they are, so the list doesn't jump from letter to letter while typing
   const rank = (rows) => q ? [...rows].sort((a, b) => (best.get(a.name) ?? NO_MATCH) - (best.get(b.name) ?? NO_MATCH)) : rows;
-  const all = S.snap.sessions.filter((s) => !searchMatches || included.has(s.name));
+  const all = S.snap.sessions.filter((s) => (searchMatches ? included.has(s.name) : !tucked(s)));
   const lay = layout();
   const forks = all.filter((s) => parentOf(s));  // under whoever started them, not in the common groups
   const every = all.filter((s) => !parentOf(s));
   noteLeaving();
-  now = { smart: onlyActive && !q,
+  now = { smart: onlyActive && !q && !calm(),
     hot: new Set(S.snap.sessions.filter((s) => needsYou(s) || s.status === "working" || queued(s) || waits(s)).map((s) => s.name)) };
   const lit = litParents();
   const top = smart() ? every.filter((s) => active(s, lit)) : every;
   // the toggle numbers cover the whole fleet, not what the search found
-  const fleet = q ? S.snap.sessions.filter((s) => !parentOf(s)) : every;
+  const fleet = q ? S.snap.sessions.filter((s) => !parentOf(s) && !tucked(s)) : every;
   activeBar(fleet.length, smart() ? top.length : fleet.filter((s) => active(s, lit)).length);
   const place = new Map(every.map((s) => [s.name, home(s, lay)]));
   const total = {};   // total in the group — for its number
@@ -996,7 +982,7 @@ function buildList() {
   // Clean shows them right under the groups, before the sleeping ones (clean.js groupTools): put there at once, or every redraw
   // would move them to the end and back
   const sleeping = document.documentElement.classList.contains("th-clean") && !q ? nodes.findIndex((n) => n.matches("details.resting")) : -1;
-  if (!smart() && (!q || all.length)) nodes.splice(sleeping < 0 ? nodes.length : sleeping, 0, q ? el("p", "hint g-tools-note", t("web.groups.search_off")) : tools);
+  if (!smart() && (!q || all.length) && !calm()) nodes.splice(sleeping < 0 ? nodes.length : sleeping, 0, q ? el("p", "hint g-tools-note", t("web.groups.search_off")) : tools);
   const spot = placeOf(list);
   // the group title field moves into the new heading (groups.js) — while a rename is in progress, the list is replaced
   // whole; otherwise rows whose markup didn't change stay the same nodes (reconcile.js: a click isn't lost on a redraw)
@@ -1185,6 +1171,9 @@ function activeBar(n, a) {
   }
   setAttr(all, "aria-pressed", String(!onlyActive));
   setAttr(act, "aria-pressed", String(onlyActive));
+  // a new hub with one row has nothing to choose from; in the phone app the row also holds the search and the limits
+  all.hidden = act.hidden = calm();
+  bar.hidden = calm() && !document.documentElement.classList.contains("hub-row");
 }
 
 // the tooltip of the "away" mark (the strip, and the chip in a session's header on a phone)
