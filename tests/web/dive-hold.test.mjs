@@ -105,6 +105,11 @@ test("the same thing said again in other words is told from another one", () => 
   // alike but for a name or a number: two requests
   assert.equal(again("and send the letter about the refunds to Peter", "Send the letter about the refunds to Anna"), false);
   assert.equal(again("rebuild the southern tiles of table 2", "rebuild the southern tiles of table 1"), false);
+  const anna = "\u0391\u03bd\u03bd\u03b1", petros = "\u03a0\u03ad\u03c4\u03c1\u03bf\u03c2";   // ... in any script
+  assert.equal(again(`letter about the northern refunds goes to ${petros}`, `letter about the northern refunds goes to ${anna}`), false);
+  assert.equal(again(`\u03c3\u03c4\u03b5\u03af\u03bb\u03b5 \u03b3\u03c1\u03ac\u03bc\u03bc\u03b1 \u03c3\u03ae\u03bc\u03b5\u03c1\u03b1 \u03b3\u03b9\u03b1 ${petros}`, `\u03c3\u03c4\u03b5\u03af\u03bb\u03b5 \u03b3\u03c1\u03ac\u03bc\u03bc\u03b1 \u03c3\u03ae\u03bc\u03b5\u03c1\u03b1 \u03b3\u03b9\u03b1 ${anna}`), false);
+  assert.equal(holds("close ticket 10235", "close ticket 10234"), false);
+  assert.equal(holds("\u8acb\u7d71\u8a08\u5317\u90e8\u8eca\u7ad9\u6578\u91cf", "\u7d71\u8a08\u5317\u90e8\u8eca\u7ad9"), true);
   // nothing of the one before is lost when this one takes its place
   assert.equal(holds("Listen, count all the stations of the north", "count the stations of the north"), true);
   for (const other of ["count the stations of the south", "count the stations of the north 2"]) assert.equal(holds("Listen, count all the stations of the north", other), false);

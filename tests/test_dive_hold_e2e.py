@@ -157,6 +157,13 @@ class Hold(R.Reply):
         self.assertEqual(got, [[True, 0], [1]])
         got = self.evals(*said("design, count the north", "pass design | count the north"), ON, {"mclick": ".dive-off"}, {"sleep": 5600}, {"eval": "[sent.length, document.getElementById('msg').value]"})
         self.assertEqual(got, [[0, "count the north"]])
+        # going on with the talk they want it on; "send it" about what waits for a word sends it first
+        got = self.evals(*said("maps count the north, and turn off", "pass maps | count the north", "off"), ON, *said("no, stay on, what is billing doing", "say Nothing now."), {"until": "sent.length", "ms": 7500}, {"sleep": 800}, {"eval": "[D.on, sent.length]"})
+        self.assertEqual(got, [[True, 1]])
+        got = self.evals(*self.ASKS, ON, js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), *said("yes, send it and turn off", "send", "off"), {"until": "!D.on", "ms": 3000}, {"eval": "[sent.length, D.on]"})
+        self.assertEqual(got, [[1, False]])
+        got = self.evals(*self.ASKS, ON, *said("and turn off after that", "off"), js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), {"sleep": 300}, {"eval": "[D.on, sent.length]"}, name="maps")
+        self.assertEqual(got, [[False, 0]])
         # what will not go without a press does not keep the microphone on, and what was kept back is not lost: both lie in the field
         for how, act in (("not made out", js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())")), ("Cancel", {"mclick": ".dive-cancel"})):
             with self.subTest(how):

@@ -50,13 +50,14 @@ const LIKE = 0.6;
 export function again(whole, part) {
   const want = [...new Set(wordsOf(part))], have = wordsOf(whole);
   if (want.length < 3) return !!plain(part) && ` ${plain(whole)} `.includes(` ${plain(part)} `);
-  const names = [...part.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].filter((m) => /\p{N}/u.test(m[0]) || (/^\p{Lu}/u.test(m[0]) && !/(^|[.!?\u2026:])\W*$/u.test(part.slice(0, m.index)))).map((m) => m[0]).join(" ");
+  const names = [...part.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].filter((m) => /\p{N}/u.test(m[0]) || (/^\p{Lu}/u.test(m[0]) && !/(^|[.!?\u2026:])[^\p{L}\p{M}\p{N}]*$/u.test(part.slice(0, m.index)))).map((m) => m[0]).join(" ");
   return holds(whole, names) && want.filter((w) => have.some((m) => alike(w, m))).length / want.length >= LIKE;
 }
 // every word of `part` is in `whole`, the short ones and the numbers too: nothing of it is lost when `whole` takes its place
 export function holds(whole, part) {
-  const have = plain(whole).split(" ");
-  return plain(part).split(" ").filter(Boolean).every((w) => have.some((m) => m === w || (w.length >= 4 && m.length >= 4 && alike(w, m))));
+  const all = (text) => plain(text).split(" ").filter(Boolean).flatMap((w) => (CJK.test(w) && w.length > 1 ? [...w].slice(0, -1).map((c, i) => c + w[i + 1]) : [w]));
+  const have = all(whole), long = (w) => w.length >= 4 && !/\p{N}/u.test(w);
+  return all(part).every((w) => have.some((m) => m === w || (long(w) && long(m) && alike(w, m))));
 }
 
 // the person's own words from where the model says they begin: found once, else null. The model may have read the live words, and
