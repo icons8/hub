@@ -140,10 +140,10 @@ class Job:
                 self.hub.record("resume.lost", None, {"run": run, "n": n, "channel": "core"})
                 continue
             # the same fact as the page's own `session new`: the person pressed it. in_feed: its answer goes into the hub's
-            # feed in its own words (core/firstrun.py)
+            # feed in its own words (core/infeed.py)
             self.hub.record("session.requested", resume.free_name(st, d["folder"]) if d["name"] in st["sessions"] else d["name"], {
                 "cwd": d["folder"], "session_id": str(uuid.uuid4()), "icon": d["icon"], "about": d["do"],
-                "task": resume.task(st, n), "deliver": True, "in_feed": True, "channel": "web", "owner": True,
+                "task": resume.brief(st, n), "said": resume.said(st, n), "deliver": True, "in_feed": True, "channel": "web", "owner": True,
                 "resume_deal": {"run": run, "n": n}})
 
 

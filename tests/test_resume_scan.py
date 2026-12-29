@@ -9,12 +9,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest import mock
 
 import platforms
 from core import resumescan as scan
+from tests import winsafe
 from tests.fakes import talks
 
 NOW = 1798552800.0   # 2026-12-29
@@ -206,7 +206,6 @@ class NotTheirs(Disk):
         for service in talks.WRITE:
             self.assertEqual(self.read(service), [])
 
-    @unittest.skipIf(platforms.current.APP_OS == "windows", "links need a right there")
     def test_a_link_is_not_followed_to_a_file_or_a_folder(self):
         away = os.path.join(self.home, "away")
         real = talks.claude(away, self.folder("maps"), NOW - DAY, [("user", "Fix the tiles")])
@@ -214,9 +213,9 @@ class NotTheirs(Disk):
         projects, sessions = os.path.join(self.home, ".claude", "projects"), os.path.join(self.home, ".codex", "sessions")
         os.makedirs(os.path.join(projects, "-x"))
         os.makedirs(os.path.join(sessions, "2026", "12", "28"))
-        os.symlink(os.path.dirname(real), os.path.join(projects, "-y"))
-        os.symlink(real, os.path.join(projects, "-x", os.path.basename(real)))
-        os.symlink(rollout, os.path.join(sessions, "2026", "12", "28", os.path.basename(rollout)))
+        winsafe.symlink(self, os.path.dirname(real), os.path.join(projects, "-y"))
+        winsafe.symlink(self, real, os.path.join(projects, "-x", os.path.basename(real)))
+        winsafe.symlink(self, rollout, os.path.join(sessions, "2026", "12", "28", os.path.basename(rollout)))
         for service in talks.WRITE:
             self.assertFalse(scan.any_there(service, self.state, NOW, self.env))
         with self.assertRaises(OSError):   # put in the file's place between the look and the reading
@@ -226,10 +225,8 @@ class NotTheirs(Disk):
     def test_a_pipe_in_a_files_place_does_not_hang_the_reading(self):
         path = os.path.join(self.home, "11111111-1111-4111-8111-111111111111.jsonl")
         os.mkfifo(path)
-        began = time.monotonic()
-        with self.assertRaises(OSError):
+        with self.assertRaises(OSError):   # (without O_NONBLOCK the open itself waits for a writer for good)
             scan._open(path)
-        self.assertLess(time.monotonic() - began, 5)
 
     def test_the_hubs_own_folder_of_a_program_is_not_the_persons(self):
         self.both("maps")

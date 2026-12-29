@@ -42,7 +42,7 @@ ZONES = (
                 "core/pagekey.py", "core/pagepass.py", "modules/web/pagekeyweb.py", "modules/web/signin.py", "modules/web/signlook.py",
                 "bin/hub-tailnet", "bin/hub-cloudflare", "bin/hub-files")),   # who reaches the page and the files
     ("data_out", ("modules/stats/", "modules/gateway/", "modules/conduit/", "modules/accounts/", "modules/bus_relay/",
-                  "core/net.py", "core/nethttp.py", "core/resumescan.py", "core/resumepick.py", "core/resumejob.py", "core/resume.py", "core/liaison.py", "core/chats.py", "core/chatscli.py",
+                  "core/net.py", "core/nethttp.py", "core/resumescan.py", "core/resumepick.py", "core/resumejob.py", "core/resume.py", "modules/web/resumeweb.py", "core/liaison.py", "core/chats.py", "core/chatscli.py",
                   "core/bus.py", "core/busd.py", "core/busrelay.py", "core/busfiles.py", "core/busfilesfold.py",
                   "core/cryptolib.py",
                   "core/busstate.py", "core/busgate.py", "core/bustext.py", "core/ghauth.py", "core/mcplogin.py", "core/profiles.py", "core/codexpool.py", "core/codexslot.py",

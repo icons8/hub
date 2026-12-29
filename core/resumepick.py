@@ -153,13 +153,19 @@ def labels(folders, home=None):
     return out
 
 
+def codex_model(state_dir):
+    """What a session of the hub runs on when no Codex model is chosen: Codex's own default from the list hubd reads."""
+    from core import codexcli
+    return next((m["id"] for m in codexcli.models(state_dir)[0] or [] if m.get("default")), "sonnet")
+
+
 def _ask(service, prompt, text, state_dir, account, cfg):
     from core import catalog, modelcall
     if service == CLAUDE:
         model = cfg.get("model") or None
         return modelcall.call(prompt, text, model, SCHEMA, TOKENS, TIMEOUT, account=account,
                               flags=catalog.effort_flags(cfg, model=model))
-    return modelcall.call_codex(prompt, text, "sonnet", SCHEMA, TOKENS, TIMEOUT, state_dir=state_dir, by="resume")
+    return modelcall.call_codex(prompt, text, codex_model(state_dir), SCHEMA, TOKENS, TIMEOUT, state_dir=state_dir, by="resume")
 
 
 def pick(service, talks, lang, now, state_dir=None, account=None, cfg=None, home=None, ask=_ask):

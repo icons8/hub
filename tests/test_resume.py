@@ -19,7 +19,6 @@ from tests.test_hubbus_s1 import FakeHost
 
 OWNER = {"channel": "web", "owner": True}
 CORE = {"channel": "core"}
-FIRST = {"on": True, "since": 1}
 MARK = "TALK-MARK"
 
 
@@ -30,10 +29,9 @@ def matter(folder, do="Check the fix", was="not checked", at=1798466400, label=N
 class Fold(unittest.TestCase):
     def setUp(self):
         self.st, self.seq, self.acts = reducer.empty(), 0, []
-        self.ev("core.started", None, i18n=1, resume_on=1)
+        self.ev("core.started", None, i18n=1, resume_on=1, first_run=1)
         self.ev("session.requested", "hub", cwd="/h", session_id="s-h", kind="hub", **CORE)
         self.ev("session.started", "hub")
-        self.st["first_run"] = dict(FIRST)
 
     def ev(self, type, entity=None, **data):
         self.seq += 1
@@ -78,7 +76,7 @@ class Row(Fold):
     def test_it_stands_only_on_a_new_hub_nobody_was_answered_on(self):
         self.ev("resume.offered", None, service="claude", **CORE)
         self.assertEqual((self.view()["state"], self.view()["offer"]), ("offer", "claude"))
-        self.st["first_run"]["on"] = False
+        firstrun.end(self.st, 1, "answer")
         self.assertIsNone(self.view())
         self.assertIn("first run", self.ev("resume.requested", None, service="claude", **OWNER))
         self.st.pop("first_run")
@@ -161,9 +159,9 @@ class Card(Fold):
         self.assertEqual((self.rec["words"], resume.due(self.st), self.to_hub()), ("only look, change nothing", [0, 2], []))
         self.assertFalse(firstrun.on(self.st))
         self.assertEqual(self.rows[0]["kind"], "answer")
-        task = resume.task(self.st, 0)
-        for part in ("Check the fix", "not checked", "only look, change nothing", "28.12.2026"):
-            self.assertIn(part, task)
+        self.assertEqual(resume.said(self.st, 0), "Check the fix\n\nonly look, change nothing")
+        for part in ("Check the fix", "not checked", "28.12.2026"):
+            self.assertIn(part, resume.brief(self.st, 0))
 
     def test_labels_that_look_like_each_other_are_told_apart(self):
         ask = self.card(matter("/x/a", "Check it"), matter("/x/b", "Check it"))
@@ -211,8 +209,8 @@ class Sessions(Fold):
     def up(self, n, name=None, **more):
         d = self.rec["deals"][n]
         name = name or d["name"]
-        self.assertIsNone(self.ev("session.requested", name, cwd=d["folder"], session_id=f"s{n}", icon=d["icon"], task=resume.task(self.st, n),
-                                  deliver=True, resume_deal={"run": self.rec["run"], "n": n}, **OWNER))
+        self.assertIsNone(self.ev("session.requested", name, cwd=d["folder"], session_id=f"s{n}", icon=d["icon"], task=resume.brief(self.st, n),
+                                  said=resume.said(self.st, n), deliver=True, in_feed=True, resume_deal={"run": self.rec["run"], "n": n}, **OWNER))
         return name
 
     def test_a_matter_works_in_its_own_folder_by_itself(self):
@@ -239,7 +237,7 @@ class Sessions(Fold):
         self.assertEqual(resume.due(self.st), [1])
         self.up(1)
         self.assertEqual(resume.due(self.st), [])
-        self.ev("session.remove_requested", "maps-2", **OWNER)
+        self.st["sessions"]["maps-2"]["state"] = "asleep"   # the person put it to sleep before it answered
         self.assertEqual(resume.due(self.st), [2])
 
     def test_a_question_of_the_first_holds_the_second(self):
@@ -251,12 +249,16 @@ class Sessions(Fold):
         self.st["sessions"]["maps"]["asks"] = [{"id": "q9", "request_id": "r9", "input": {}}]
         self.assertEqual(resume.due(self.st), [])
 
-    def test_a_renamed_first_still_holds_the_second(self):
+    def test_a_renamed_first_is_still_the_one_the_second_waits_for(self):
         self.answer(self.card(matter("/x/maps"), matter("/x/maps", "Add the search")), 0, 1)
         self.up(0)
         self.ev("session.started", "maps")
-        self.ev("session.renamed", "maps", to="tiles", **OWNER)
-        self.assertEqual((self.rec["deals"][0]["session"], resume.due(self.st)), ("tiles", []))
+        self.ev("turn.started", "maps", marker=next(m["id"] for m in self.st["messages"].values() if m["session"] == "maps"), **CORE)
+        self.ev("turn.result", "maps", text="It works.")
+        self.assertIsNone(self.ev("session.renamed", "maps", to="tiles", **OWNER))
+        self.assertEqual(self.rec["deals"][0]["session"], "tiles")
+        self.ev("turn.started", "tiles", **CORE)
+        self.assertEqual(resume.due(self.st), [])
 
     def test_a_name_out_of_any_folder(self):
         for folder, want in (("/x/My Shop!", "my-shop"), ("C:\\work\\Site", "site"), ("/x/" + "a" * 60, "a" * 32), ("/x/" + chr(0x3c7) * 3, "work"),
@@ -291,13 +293,14 @@ class Daemon(unittest.TestCase):
         return self.away
 
     def boot(self):
-        self.h = Hub(self.state, FakeHost())
+        host = FakeHost()
+        host.kind, host.resumable = "stream", None
+        self.h = Hub(self.state, host)
         self.h.resume = resumejob.Job(self.h, pick=self.pick)
         self.h.record("core.started", None, self.h.started_data())
         if "hub" not in self.h.state["sessions"]:
             self.h.record("session.requested", "hub", {"cwd": self.state, "session_id": "s-h", "kind": "hub", "channel": "core"})
             self.h.record("session.started", "hub")
-            self.h.state["first_run"] = dict(FIRST)
 
     def pick(self, service, talks_, lang, now, **kw):
         def ask(service, prompt, text, *_):
@@ -429,7 +432,6 @@ class Daemon(unittest.TestCase):
         self.press()
         self.h.resume.tick()
         self.h.snapshot("test")
-        self.h.journal.close() if hasattr(self.h.journal, "close") else None
         self.boot()
         self.tick(lambda: self.rec.get("state") is None)
         self.assertEqual(self.sent, [])

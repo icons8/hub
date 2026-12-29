@@ -178,8 +178,8 @@ def call_codex(prompt, text, model, schema, tokens, timeout, account=None, state
     from core import codexmodel
     picks = codexmodel.picks(state_dir)
     used, effort = picks["core"]
-    if model == "sonnet":
-        used, effort = picks["session"][0] or used, picks["session"][1] or "medium"
+    if model != "haiku":   # "sonnet", or the id of a Codex model the core itself names (core/resumepick.py)
+        used, effort = picks["session"][0] or (used if model in MODELS else model), picks["session"][1] or "medium"
     try:
         got = codexmodel.ask(text, prompt, schema, state_dir=state_dir, model=used, effort=effort, timeout=timeout, by=by)
     except codexmodel.Off as e:   # tests, or paused after a refusal (no sign-in, a limit): nothing was started

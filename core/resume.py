@@ -315,15 +315,19 @@ def due(st):
     return [n for n, d in enumerate(deals) if d["state"] == "wait" and ("after" not in d or over(st, deals[d["after"]]))]
 
 
-def task(st, n):
-    """What the matter's session is asked: what stood on the card and the person's own words, in their language. Not the
-    way to the conversation: what was allowed was the choice, and a session would read it whole and keep it."""
-    from core import owner
+def said(st, n):
+    """What the person said by the press: the matter as it stood on the card, and their own words as they are."""
     rec = record(st)
-    d, lang = rec["deals"][n], i18n.state_lang(st) or i18n.SOURCE
+    return "\n\n".join(x for x in (rec["deals"][n]["do"], rec.get("words")) if x)
+
+
+def brief(st, n):
+    """What else the matter's session is told, in their language. Not the way to the conversation: what was allowed was the
+    choice, and a session would read it whole and keep it."""
+    from core import owner
+    d, lang = record(st)["deals"][n], i18n.state_lang(st) or i18n.SOURCE
     day = owner._local(d["at"], st["owner"].get("tz") or "UTC").strftime("%d.%m.%Y")
-    text = i18n.tr(lang, "core.resume.task", do=d["do"], was=d["was"], date=day)
-    return text + ("\n\n" + i18n.tr(lang, "core.resume.task_words", words=rec["words"]) if rec.get("words") else "")
+    return i18n.tr(lang, "core.resume.brief", do=d["do"], was=d["was"], date=day)
 
 
 # --- for the page -------------------------------------------------------------------------------------------------
