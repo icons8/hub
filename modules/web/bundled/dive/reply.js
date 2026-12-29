@@ -1,11 +1,10 @@
 // An answer to a session's question card, given by voice (spec d4704025, section 5): the model names the card and what is
-// chosen (decide.js "answer"), the page gives it as the person's own word (POST /api/answer, spoken: "voice"). What goes waits
-// a second and a half first (send.js countdown): any sound, a press or Esc stops it, and then the card is looked at once more.
+// chosen (decide.js "answer"), the page gives it as the person's own word (POST /api/answer, spoken: "voice"). What goes stands
+// on the plate first (hold.js), and the card is looked at once more when it leaves.
 // A card of several questions gets an answer to each. Only on a core that takes words said by voice for the owner's (the
 // feature "message.voice"); on an earlier one, and for a permission or a tool, the card is opened and the person presses.
 import { S } from "/static/js/state.js";
 import { newClientId, post } from "/static/js/api.js";
-import { countdown } from "./send.js";
 
 const TELL = 10_000;    // ms to learn whether it has arrived
 const SHOWN = 80;       // characters of the answer in the plate's word about it
@@ -34,15 +33,16 @@ export function attachReply(dive) {
   // (modules/voice/heard.py); an option is the card's own text
   function step(card, answers, said = null) {
     const text = Object.values(answers).join("; ");
-    const at = dive.spoke(), body = { session: card.name, request_id: card.rid, answers, spoken: "voice", client_id: newClientId(), ...(said ? { said } : {}) };
+    const body = { session: card.name, request_id: card.rid, answers, spoken: "voice", client_id: newClientId(), ...(said ? { said } : {}) };
     let result = false;
-    return { id: "reply", name: card.name, text, said: text.length > SHOWN ? `${text.slice(0, SHOWN)}\u2026` : text, send: true,
+    return { id: "reply", name: card.name, text, said: text.length > SHOWN ? `${text.slice(0, SHOWN)}\u2026` : text, send: true, swift: true,
+      card: () => document.querySelector(`[data-key="${CSS.escape(`card:${card.name}:req:${card.rid}`)}"]`),   // on the page: the person may answer it by hand meanwhile
       target() {   // the option that is chosen; words of their own - the card
-        const at = document.querySelector(`[data-key="${CSS.escape(`card:${card.name}:req:${card.rid}`)}"]`), chosen = Object.values(answers).flatMap((x) => [x, ...x.split(", ")]);
-        return [...(at?.querySelectorAll("label.opt input") || [])].find((n) => chosen.includes(n.value))?.closest("label") || at || document.querySelector("#main form.composer");
+        const at = this.card(), chosen = Object.values(answers).flatMap((x) => [x, ...x.split(", ")]);
+        return [...(at?.querySelectorAll("label.opt input") || [])].find((n) => chosen.includes(n.value))?.closest("label") || at;
       },
-      hold() { return countdown(dive, this); },
-      guard() { return open(card) && !this.deaf && dive.spoke() === at; },   // words said since take it away; a sound alone does not
+      open: () => !!open(card), rid: card.rid,
+      guard() { return open(card); },
       async run() {
         this.asking = true; result = null; dive.redraw();
         result = verdict(await post("/api/answer", body)) ?? await fate(body);

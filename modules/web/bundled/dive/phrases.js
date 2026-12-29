@@ -3,6 +3,7 @@
 // said to somebody else). Only when the phrase is the form and nothing else; anything longer is the model's to read. The words of the page's
 // language are in the catalogs (web.dive.say_*, forms split by "|"), the English ones work everywhere.
 const EN = { stop: "stop|wait|hold on", off: "stop listening|voice off", send: "send|send it|send the message|send the remarks", undo: "undo|take it back",
+  no: "cancel|cancel it|no|no no|don't|do not|don't send|do not send|don't send it|do not send it|no don't send it|never mind",
   errands: "errands|my errands|show my errands|show the errands|the list of errands|show the list of errands|open my errands" };
 
 export const plain = (text) => text.toLowerCase().replaceAll("\u0451", "\u0435").replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
@@ -11,7 +12,7 @@ export function createPhrases(t) {
   const forms = {};
   for (const [k, en] of Object.entries(EN)) forms[k] = new Set([...en.split("|"), ...t(`web.dive.say_${k}`).split("|")].map(plain).filter(Boolean));
   return {
-    // "stop" | "off" | "send" | "undo" | "errands" | ""
+    // "stop" | "off" | "send" | "undo" | "no" (only while words wait on the plate to leave: main.js) | "errands" | ""
     exact: (text) => Object.keys(forms).find((k) => forms[k].has(plain(text))) || "",
   };
 }
@@ -41,6 +42,21 @@ export function madeOf(message, phrases, asked) {
     got.unshift(p.no);
   }
   return got;
+}
+
+// the same thing said again: other words, another order, and yet most of `part` is in `whole`. What tells one request from
+// another like it - a number, a name (a capital inside a sentence) - must be there, and of a few words the very words
+const LIKE = 0.6;
+export function again(whole, part) {
+  const want = [...new Set(wordsOf(part))], have = wordsOf(whole);
+  if (want.length < 3) return !!plain(part) && ` ${plain(whole)} `.includes(` ${plain(part)} `);
+  const names = [...part.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].filter((m) => /\p{N}/u.test(m[0]) || (/^\p{Lu}/u.test(m[0]) && !/(^|[.!?\u2026:])\W*$/u.test(part.slice(0, m.index)))).map((m) => m[0]).join(" ");
+  return holds(whole, names) && want.filter((w) => have.some((m) => alike(w, m))).length / want.length >= LIKE;
+}
+// every word of `part` is in `whole`, the short ones and the numbers too: nothing of it is lost when `whole` takes its place
+export function holds(whole, part) {
+  const have = plain(whole).split(" ");
+  return plain(part).split(" ").filter(Boolean).every((w) => have.some((m) => m === w || (w.length >= 4 && m.length >= 4 && alike(w, m))));
 }
 
 // the person's own words from where the model says they begin: found once, else null. The model may have read the live words, and

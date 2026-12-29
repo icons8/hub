@@ -20,7 +20,7 @@ from modules.voice.sound import bands
 NAME = "voice-trace.jsonl"
 KEEP = 7 * 24 * 3600
 SAID, ANSWERED, NAMED = 2000, 4000, 200
-NOTES = {"heard", "missed", "plate", "sent", "not sent", "answered", "not answered",   # what the page tells of the talk
+NOTES = {"heard", "missed", "plate", "sent", "not sent", "kept back", "answered", "not answered",   # what the page tells of the talk
          "page",    # ... and of itself: the sound it has (samples a second, the microphone, what the browser does to it), the browser
          "words",   # ... and the stream of its sound: what a thought is so far, each time it is made out (modules/voice/stream.py)
          "read"}    # a file the model read (modules/web/diveread.py): its name and how much of it, never its text

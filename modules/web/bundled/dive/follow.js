@@ -78,9 +78,10 @@ export function attachWatch(dive) {
     // another part has a newer news: the one that was read here gives way; one that has not stood on the plate yet (it came
     // while a list was open) is still to be told
     hush() { for (let i = news.length - 1; i >= 0; i -= 1) if (news[i].seen) news.splice(i, 1); },
-    // words have gone to this session, under the page's number `id` of their message
-    passed(name, id = "") {
-      watch.passed(name, id);
+    // words have gone to this session, under the page's number `id` of their message; moved - the person has asked for another
+    // place since they said them: the window stays there
+    passed(name, id = "", moved = false) {
+      watch.passed(name, id, moved);
       if (id) number(name, id);
       if (!timer && !watch.idle()) timer = setInterval(look, EVERY);
     },

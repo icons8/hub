@@ -10,7 +10,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   your hub all the time, and what you say is made out together with what you said just before it, by the recognition your
   dictation has. Short phrases ("the file", "logs", "yes") come out in your language: heard alone they came back in another
   one or empty. A sentence you pause in the middle of is one thought, and the text is there about a second and a half after
-  your last sound. A voice no words came of does not let a waiting answer or send go by itself. With the built-in
+  your last sound. What is about to leave by your voice - words for a session, an answer to a card, the text in the field -
+  stands under the plate for five seconds now, whole and with the name it is for: "Send" (Tab, or say "send") lets it go at
+  once, "Cancel" (Esc, or say "cancel") keeps it back, and Tab stays the page's own key while you type in a field. A cough
+  or a sigh only stops the time, it takes nothing away any more; what you add goes in the same message, and while you scroll
+  a long text the time stands. If your last words were not made out, it waits for your press. What did not go and was said
+  again in other words does not come up as "Not sent" later. With the built-in
   Parakeet model too: it cut the sound at your pauses and heard a short word apart from what you said before it, so
   "the file" or "logs" came back in English; for voice control it now hears the talk as one, and your dictation is
   heard as before. Works after `hub restart web`; reload the page
