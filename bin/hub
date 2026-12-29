@@ -1425,7 +1425,7 @@ def grant_installs(tool):
 
 def schedule_cmd(rest):
     import argparse
-    from core import i18n, identity, schedule, views
+    from core import i18n, identity, schedcli, schedule
     sub = rest[0] if rest else "list"
 
     class Parser(argparse.ArgumentParser):
@@ -1482,28 +1482,12 @@ def schedule_cmd(rest):
         ap.add_argument("--all", action="store_true")
         ap.add_argument("--full", action="store_true")   # full job texts (by default the first 200 characters)
         a = ap.parse_args(rest[1:])
-        st = current()
-        def cut(text):   # 24.10: the command tail used to be cut silently, so an edit at the end of the text could not be seen
-            return text if a.full or len(text) <= 200 else text[:200] + f"… (+{len(text) - 200}, --full)"
-        tz, now = st["owner"]["tz"], time.time()
-        jobs = [j for j in st.get("schedule", {}).values()
-                if (a.all or j["state"] in ("active", "paused", "expired")) and (not a.session or schedule.owner_of(st, j) in (a.session, identity.known(st, a.session)))]
-        if not jobs:
-            print(i18n.t("cli.schedule.list_none"))
-        for j in sorted(jobs, key=lambda j: j["id"]):
-            state = schedule.state_text(j, now, tz)
-            to = f"$ {cut(j['command'])}" + (i18n.t("cli.schedule.list_exit", code=j['last_exit']) if "last_exit" in j else "") \
-                if j.get("command") else cut(j["prompt"])
-            if j.get("check"):
-                to += "\n" + (i18n.t("cli.schedule.list_check_last", check=cut(j['check']), quiet=j.get('quiet', 0),
-                                     code=j['last_check']) if "last_check" in j else
-                              i18n.t("cli.schedule.list_check", check=cut(j['check']), quiet=j.get('quiet', 0)))
-                if j.get("check_timeout"):
-                    to += i18n.t("cli.schedule.list_check_timeout", seconds=j["check_timeout"])
-            whose = f" · {schedule.owner_of(st, j)}" if j.get("command") and schedule.owner_of(st, j) else ""   # whose command
-            print(i18n.t("cli.schedule.list_row", id=j['id'],
-                         to=j['session'] if not j.get('command') else i18n.t("cli.schedule.list_command") + whose,
-                         when=schedule.when_text(j, tz), state=state, by=views.job_by_word(j.get('by')), runs=j.get('runs', 0), what=to))
+        schedcli.show_list(current(), a.session, a.all, a.full)
+    elif sub == "show":
+        ap.add_argument("id")
+        ap.add_argument("--json", action="store_true")
+        a = ap.parse_args(rest[1:])
+        schedcli.show_one(current(), a.id, json_text if a.json else None)
     elif sub == "rm" and len(rest) == 2:
         seq = put("schedule.remove_requested", rest[1])
         if seq and seq not in REJECTED and (current().get("schedule", {}).get(rest[1]) or {}).get("state") == "removed":
