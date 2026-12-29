@@ -8,7 +8,7 @@ import { interrupt, stopping, stopExecutor, stoppingUntil } from "./dialogs.js";
 import { post, banner, newClientId } from "./api.js";
 import { inBubble } from "./outgoing.js";
 import { heldUntil } from "./queuehold.js";
-import { t } from "./i18n.js";
+import { t } from "./i18n.js"; import { isAside } from "./asides.js";
 import { stopTaskLabel } from "./roles.js";
 import { needsOwner } from "./sidebar.js";
 import { isFolded, foldable, foldToggle, openAsks, shownAsk, showAsk } from "./askfold.js";
@@ -380,7 +380,7 @@ function rows(s) {
     out.push({ sig: "tool" + r.tool, make: () => line("wait", t("web.strip.waiting"), t("web.strip.asks_connect", { tool: r.tool }), r.why || "", btn(t("web.strip.view"), () => toCard(".feed .card"))) });
   }
   // words passed to the mini-hub (core/views.py: relayed) wait in its strip, not here: it is not this session's queue
-  const live = (S.snap.timelines[s.name] || []).filter((it) => !it.relayed);
+  const live = (S.snap.timelines[s.name] || []).filter((it) => !it.relayed && !isAside(it));
   const now = Date.now() / 1000;
   const lost = live.filter((it) => it.kind === "in" && !it.sender && memberOf(it) === null && stateOf(it).state === "failed" && now - it.ts < FAILED_FOR && !hiddenIds().has(it.id));
   const failed = lost[lost.length - 1];

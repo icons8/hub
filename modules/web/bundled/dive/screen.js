@@ -48,7 +48,7 @@ export function cardOf(name) {
 }
 
 function session(name) {
-  const s = live().find((x) => x.name === name), items = (S.snap?.timelines?.[name] || []).filter((i) => ["in", "out"].includes(i.kind) && i.text), last = items.findLast((i) => i.kind === "out");
+  const s = live().find((x) => x.name === name), items = (S.snap?.timelines?.[name] || []).filter((i) => ["in", "out"].includes(i.kind) && i.text && !i.aside), last = items.findLast((i) => i.kind === "out");
   const who = (i) => (i.kind === "out" ? "it said" : { owner: "the person", core: "the hub's core" }[i.from?.kind] || i.from?.name || "somebody");
   const card = cardOf(name), draft = (S.drafts[name] || "").trim(), files = (S.pending[name] || []).map((f) => f.name).filter(Boolean);
   return [[`On the screen: the session ${name}${sessionName(name) === name ? "" : ` (${sessionName(name)})`}, ${s ? `${STATE[s.status] || s.status || ""}, ${ago(s.since)}` : ""}`],

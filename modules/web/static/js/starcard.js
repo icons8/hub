@@ -1,5 +1,6 @@
 // "Enjoying Hub?": a small stack of two plates at the bottom of the session list, over ☰ and the limits. It appears once the
-// hub's chat has given its first finished answer (the person has seen the hub work), not at install. In front: a review on
+// hub's chat has given its first finished answer to the person's own message (they have seen the hub work), not at install and
+// not after the greeting. In front: a review on
 // Product Hunt; behind it, an empty strip that peeks out over it: a star on GitHub. The pointer over the stack (or the focus
 // inside it) opens it: both plates whole, each with its cross. A touch screen has no hover: the first tap on the folded stack
 // opens it, a tap elsewhere folds it. Nothing is requested from anywhere: a plate is a plain link that opens in a new tab;
@@ -63,8 +64,9 @@ function setGone(p) {
   try { localStorage.setItem(p.key, "gone"); } catch { /* no storage — until the page is reloaded */ }
 }
 
-// the hub's chat answered the owner at least once (the core's `owner_out`: the seq of its last result for him)
-const hubAnswered = () => !!S.snap?.sessions?.some((s) => s.kind === "hub" && s.owner_out > 0);
+// the hub's chat answered the owner's own message at least once (the core's `owner_reply`). Not `owner_out`: the greeting of a new
+// owner is a result for them too, and nobody asked for it
+const hubAnswered = () => !!S.snap?.sessions?.some((s) => s.kind === "hub" && s.owner_reply > 0);
 
 // a finger (or a pen) pressed on the stack while it was folded: the click that follows opens it, it does not follow the link.
 // Told by the press itself (pointerType), as the rest of the page does, not by the (hover: …) media query: a machine with a

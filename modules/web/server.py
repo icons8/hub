@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, board, busletters, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spoken, spool, tools, views  # noqa: E402
+from core import archivefile, asiderows, board, busletters, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spoken, spool, tools, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -3652,7 +3652,7 @@ class Web:
                         # without a cursor — first what is older than what is loaded, in the core's live feed (it is longer than the page's window)
                         live = [] if cursor else list(web.tail.reader.timelines.get(name) or [])
                     needle = views.fold(text)
-                    near = [hit(it, s, needle) for it in live if it.get("seq", 0) < before and views.shown_line(it)
+                    near = [hit(it, s, needle) for it in live if it.get("seq", 0) < before and asiderows.searched(it, views.shown_line)
                             and (s := views.found(it, needle)) is not None]
                     got = web.history.search(known, text, before, cursor, tab=(q.get("tab") or [""])[0][:64] or None)
                     seen = {h["key"] for h in near}
