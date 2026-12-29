@@ -81,6 +81,20 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
   /** One more chat in the stand's hub, with its field. */
   const chat = (name) => execFileSync("python3", [path.join(core, "mobile", "test", "perf_seed.py"), path.join(stand().tmp, "state"), "--add", name], { cwd: core });
 
+  /** Each of these words is in one place: at the hub under one number, or — the page was gone before its request left — back
+   *  in the field, said so (composer.js recoverSends); given back and typed on, it goes with the next one, in one message. */
+  async function inPlace(port, words) {
+    const spool = file(path.join("state", "spool"));
+    let now = [];
+    await until("every word in one place", async () => {
+      const all = (fs.existsSync(spool) ? fs.readdirSync(spool) : [])
+        .map((f) => { try { return JSON.parse(fs.readFileSync(path.join(spool, f), "utf8")).data; } catch { return null; } });
+      const field = await cdp(`127.0.0.1:${port}`, "localStorage.getItem('hub.drafts') || ''");
+      now = words.map((w) => new Set(all.filter((d) => String(d?.text).includes(w)).map((d) => d.client_id)).size + (field.includes(w) ? 1 : 0));
+      return now.every((n) => n === 1);
+    }, 60000).catch((e) => { throw new Error(`${e.message}: ${now} of ${words}; sent: ${log().filter((l) => l.includes("/api/send")).join(" | ")}`); });
+  }
+
   const steps = {
     /** The owner chose Europe: a window that lives on goes there when it is shown again — from the background, from the list,
      *  by a push's tap — and back; its page is not loaded again, what is typed stays. */
@@ -330,6 +344,30 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
         fs.rmSync(file("password"), { force: true });
       }
     },
+
+    /** The window closed while the words wait for an answer, at one moment of the wait after another: the app lives on
+     *  (its threads are interrupted then), and once the servers answer the words are at the hub, each under one number. */
+    async closedWaiting() {
+      chat("cove");
+      await inEurope();
+      const pid = () => adb("shell", "pidof", "com.icons8.hub.mobile").trim(), was = pid(), words = [];
+      for (const [what, ms] of [["mute", 300], ["mute", 1500], ["mute", 4000], ["hang", 300], ["hang", 1500], ["hang", 4000]]) {
+        const [port] = await opened();
+        await cdp(`127.0.0.1:${port}`, "(location.hash = '#/s/cove', 1)");
+        await until("the field", () => cdp(`127.0.0.1:${port}`, "!!document.getElementById('msg')"), 30000);
+        await inPlace(port, words);   // the one before: this page asks the hub what became of it
+        for (const s of [e1, s1]) mark(`${what}-${s}`);
+        words.push(`${what} ${ms} of ${Date.now()}`);
+        await cdp(`127.0.0.1:${port}`, `(() => { const t = document.getElementById('msg'); t.focus(); document.execCommand('insertText', false, '${words.at(-1)}');
+          t.closest('form').requestSubmit(); return 1; })()`);
+        await sleep(ms);
+        await fresh();
+        await sleep(2500);
+        assert.equal(pid(), was, `${what}, closed after ${ms} ms: the app lives on`);
+        for (const s of [e1, s1]) fs.rmSync(file(`${what}-${s}`), { force: true });
+      }
+      await inPlace((await opened())[0], words);
+    },
   };
 
   const add = (name, step, run = (s) => s()) => test(name, { skip, timeout: 240000 }, () => run(async () => {
@@ -353,6 +391,7 @@ export function serversTests({ skip, nothingKept, fresh, core, cdp, until, windo
   add("Files broken off by Europe: loaded whole by the US, the page by Europe", () => steps.filesAlone("break", "200"));
   add("the hub did it, the answer was lost: one message", steps.answerLost);
   add("Europe takes the words and never answers: they come in the order written, each once", steps.inOrder);
+  add("the window closed while words wait: the app lives on, the words go once", steps.closedWaiting);
   add("Europe silent, the app started anew: the hub as last seen at once", steps.lastSeen);
   add("at home with Europe off: directly", steps.atHome);
   add("signed in by the US, by Europe the same: no password asked, the page kept", steps.signedIn);

@@ -1,5 +1,5 @@
 // The ears of voice control: the microphone of this browser, and nothing else listens to it. Its sound goes to the hub all the
-// time the microphone is on, a quarter of a second at a time (POST /api/dive/sound, modules/web/diveweb.py), taken in the
+// time the microphone is on, a tenth of a second at a time (POST /api/dive/sound, modules/web/diveweb.py), taken in the
 // browser's audio thread (tap.js): nothing is cut
 // out by the loudness and made out alone. The hub makes the stream out with the recognition its dictation has
 // (modules/voice/stream.py) and tells what was said as it grows and when a thought has ended; what the model answers comes
@@ -33,7 +33,7 @@ export function createEars(on) {
     if (!c || c.gone) return;
     c.gone = true;
     clearInterval(c.timer); c.sound?.close().catch(() => {});
-    for (const track of c.stream?.getTracks() || []) track.stop();
+    for (const track of [...(c.stream?.getTracks() || []), ...(c.plain?.getTracks() || [])]) track.stop();
     end(c.run);
     if (now === c) now = null;
   }
@@ -47,6 +47,8 @@ export function createEars(on) {
     const body = { run: c.run, n: c.n++, pcm: base64(pcm(samples, c.sound.sampleRate)), speaking: c.gate.speaking(), begun: c.begun,
       still: c.loud === null ? 0 : Math.max(0, Math.round(upto - c.loud)),
       ...(first === null ? { last: true } : { at: Math.round(first * RATE / c.sound.sampleRate) }) };   // last — ... and the hub does not wait for a piece lost before it
+    // the owner keeps the talks: the same moment of the microphone with nothing done to it goes along (bare)
+    if (first !== null && c.bare.length) body.bare = base64(pcm(c.bare.shift(), c.sound.sampleRate));
     // a piece that did not get there is lost, and the stream goes on without it - but the one that says the sound has
     // stopped is the last for a while: lost, the hub would wait for the end of what was being said. It is sent again
     const send = (again) => fetch("/api/dive/sound", { method: "POST", headers: HEAD, body: JSON.stringify(body) }).then(async (r) => {
@@ -57,7 +59,7 @@ export function createEars(on) {
     send(first === null ? 3 : 0);
   }
 
-  // The sound is taken in the browser's audio thread (tap.js) and comes here as messages: a quarter of a second of it at a
+  // The sound is taken in the browser's audio thread (tap.js) and comes here as messages: a tenth of a second of it at a
   // time, and its loudness every 30 ms. While the page is busy they wait, none is lost; the voice is told by the sound's own
   // clock (the number of the sample), so a busy page does not move its beginning or its end
   async function listen(c) {
@@ -93,6 +95,23 @@ export function createEars(on) {
     // for the owner's trace: what the sound is made of here
     const track = c.stream.getAudioTracks()[0], { deviceId, groupId, ...set } = track?.getSettings?.() || {};
     api.trace({ k: "page", text: `${sound.sampleRate} Hz; ${track?.label || ""}; ${JSON.stringify(set)}; ${navigator.userAgent}` });
+    if (c.trace) bare(c, sound).catch(() => {});
+  }
+
+  // Only where the owner keeps the talks: the microphone once more, with nothing done to its sound by the browser (no echo
+  // taken out, no noise, no loudness set). It goes to the hub beside what is heard, a piece for a piece, and is kept in the
+  // trace: when the hub hears something else than was said, the two tell whether the microphone or the browser made it so.
+  // Nothing is made out of it
+  async function bare(c, sound) {
+    const plain = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    if (c.gone) { for (const track of plain.getTracks()) track.stop(); return; }
+    c.plain = plain;
+    const tap = new AudioWorkletNode(sound, "hub-tap", { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: "explicit" }), mute = sound.createGain();
+    mute.gain.value = 0;
+    tap.port.onmessage = ({ data }) => { if (data.sound && !c.gone && !c.idle) { c.bare.push(data.sound); if (c.bare.length > 8) c.bare.shift(); } };
+    sound.createMediaStreamSource(plain).connect(tap); tap.connect(mute); mute.connect(sound.destination);
+    const { deviceId, groupId, ...set } = plain.getAudioTracks()[0]?.getSettings?.() || {};
+    api.trace({ k: "page", text: `bare: ${plain.getAudioTracks()[0]?.label || ""}; ${JSON.stringify(set)}` });
   }
 
   async function follow(c) {
@@ -115,7 +134,8 @@ export function createEars(on) {
         // a sound has one end, and it is final: of one the page gave up for not made out, whatever comes later is dropped
         else if (["said", "missed"].includes(e.k) && e.sound <= c.lost) continue;
         else if (e.k === "said") on.final(String(e.text || ""), e.unsure === true);   // unsure — a voice sounded and no words came of it
-        else if (e.k === "missed") on.missed(false, String(e.text || ""));   // text — what was made out of its beginning
+        // text — what was made out of its beginning; why — "muffled": the sound had nothing of a voice's consonants in it
+        else if (e.k === "missed") on.missed(false, String(e.text || ""), String(e.why || ""));
         else if (e.k === "words") on.words?.(e);
       }
       if (c.gone) return;
@@ -145,7 +165,7 @@ export function createEars(on) {
       if (!window.isSecureContext) return "https";   // a page over plain http has no microphone at all
       if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext || !window.AudioWorkletNode) return "browser";
       close(now);
-      const c = now = { stream: null, sound: null, n: 0, begun: 0, lost: 0, loud: null, idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
+      const c = now = { stream: null, sound: null, n: 0, begun: 0, lost: 0, loud: null, bare: [], plain: null, idle: false, timer: 0, run: "", gate: null, gone: false, wait: MAKE_OUT };
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }   // as the hub's dictation asks for it
       catch (e) { return e?.name === "NotAllowedError" ? "mic_denied" : "mic_none"; }
@@ -159,6 +179,7 @@ export function createEars(on) {
     until: () => until,   // the sound up to this moment has been looked through
     run: () => now?.run || "",
     patience: () => (now?.wait || MAKE_OUT) + SPARE,   // ms in which the hub tells what a sound was, or that it was not made out
+    device: () => now?.stream?.getAudioTracks()[0]?.label || "",   // the microphone by the name the browser gives it
     // the page has waited that long and said "not made out" itself: the sounds so far have had their end
     lose() { if (now) now.lost = now.begun; },
     // a line of the owner's trace of the talk (modules/voice/trace.py): what was heard, what the plate said, what went where.
@@ -172,7 +193,7 @@ export function createEars(on) {
     // nobody waits for the answer about a phrase any more
     drop: (no) => { if (now?.run) post("/api/dive/drop", { run: now.run, no }); },
     // the strip cannot be seen: nothing is heard
-    // (back in sight, the sound is taken again at once: the first quarter of a second of what is said does not wait for the timer)
+    // (back in sight, the sound is taken again at once: the first words of what is said do not wait for the timer)
     hear(yes) {
       const track = now?.stream?.getAudioTracks()[0];
       if (track) track.enabled = yes;

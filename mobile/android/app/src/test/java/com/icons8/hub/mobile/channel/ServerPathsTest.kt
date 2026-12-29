@@ -729,4 +729,27 @@ class ServerPathsTest {
         assertFalse(t.isAlive)
         assertTrue("$end", end is IOException)
     }
+
+    @Test
+    fun `closed while a request waits - nothing is thrown on a thread nobody watches, which ends the app`() {
+        hub.set(e1, Mode.MUTE)
+        hub.set(s1, Mode.MUTE)
+        val thrown = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        val was = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e -> thrown.add("${t.name}: $e") }
+        try {
+            val client = hub.client()
+            val p = paths(Servers.Kept(s1, listOf(e1, s1), e1, e1), client)
+            val t = thread { try { p.post(id = "1").close() } catch (e: Throwable) { /* its end is the tests' above */ } }
+            until("asked") { hub.lines().contains("POST /api/act") }
+            Thread.sleep(200)
+            p.close()                          // its threads are interrupted …
+            client.dispatcher.cancelAll()      // … and the call on its way ends: what came of it is still said
+            t.join(TimeUnit.SECONDS.toMillis(5))
+            until("its threads ended") { Thread.getAllStackTraces().keys.none { it.name == "hub-server" && it.isAlive && it.stackTrace.any { f -> f.className.contains("ServerPaths") } } }
+            assertEquals(emptyList<String>(), thrown.toList())
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(was)
+        }
+    }
 }

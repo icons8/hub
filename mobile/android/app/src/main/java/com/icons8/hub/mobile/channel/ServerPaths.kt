@@ -254,7 +254,7 @@ class ServerPaths(
             if (!t.opened) {
                 t.opened = true
                 if (req.body == null) t.written = true
-                news.put(t to OPEN)
+                news.offer(t to OPEN)
             }
             return true
         }
@@ -263,9 +263,9 @@ class ServerPaths(
             val t = Try(server, free)
             synchronized(this) { tries.add(t) }
             pool.execute {
-                // (whatever it is: a throw on this thread would end the app)
+                // (whatever it is: a throw on this thread would end the app — `put` throws once the window closed, `offer` never)
                 val got: Any = try { t.call.execute() } catch (e: Exception) { e as? IOException ?: IOException(e) }
-                val late = synchronized(this) { ended.also { if (!it) news.put(t to got) } }
+                val late = synchronized(this) { ended.also { if (!it) news.offer(t to got) } }
                 if (late) (got as? Response)?.close()
             }
             return t
@@ -354,7 +354,7 @@ class ServerPaths(
                 if (waited >= limits.hello) start(other, true)
             } else if (waited >= limits.first && !judging) {
                 judging = true
-                launch { news.put(o to silentAlone(d, o.server)) }
+                launch { news.offer(o to silentAlone(d, o.server)) }
             }
         }
 

@@ -108,12 +108,15 @@ class LoopbackProxy(
             while (open) {
                 val c = try { s.accept() } catch (e: IOException) { break }
                 clients.add(c)
-                if (!open) {   // stopped meanwhile: stop() may have closed the set before this one came in
+                val taken = open && try {
+                    pool.execute { try { serve(c, s.localPort) } finally { clients.remove(c) } }
+                    true
+                } catch (e: java.util.concurrent.RejectedExecutionException) { false }
+                if (!taken) {   // stopped meanwhile: stop() may have closed the set before this one came in
                     clients.remove(c)
                     try { c.close() } catch (_: IOException) {}
                     break
                 }
-                pool.execute { try { serve(c, s.localPort) } finally { clients.remove(c) } }
             }
         }
         resend?.kick()   // the window opens: what an earlier run left waiting goes (an untaken try sets its own next one)

@@ -51,6 +51,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   let no = 0, closed = 0;      // phrases; those up to the last stop are closed: whatever is answered about them is not done
   let unsure = 0;              // phrases up to this one were followed by a sound that was not made out: nothing leaves by them without a press
   let unheard = false;         // such a sound took a send away: the line about that send says so too
+  let dull = 0;                // sounds in a row that had nothing of a voice in them: the microphone hears the person muffled
   let ending = 0, unended = null;   // the wait for the end of a phrase the model took for broken off, and the phrase that waits
   let plate = "";              // what the plate said last, for the owner's trace of the talk
   const asks = new Map();      // phrase number → { no, text, acc — the answer so far, acts, at — lines done, facts, kinds, done }
@@ -173,8 +174,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   // a "no". What waited to leave does not go by itself: words for a session lie under the plate with their press, an answer to a
   // card and a send are not made, and what the model still answers about the phrases before it is treated the same. The plate
   // says so. all - every sound still owed its text. text - the beginning of a long speech that was made out before its end
-  // failed: nobody knows how it ended, so nothing is done by it - it stands under the plate with its press, not lost
-  function missed(all = false, text = "") {
+  // failed: nobody knows how it ended, so nothing is done by it - it stands under the plate with its press, not lost.
+  // why "muffled" - the sound had nothing of a voice's consonants in it: said again it will not be made out either. Two such
+  // in a row, and the plate says the one thing that helps: the microphone hears them muffled, and which microphone it is
+  function missed(all = false, text = "", why = "") {
     owed = all === true ? 0 : Math.max(0, owed - 1);
     if (!on) return;
     if (!owed && !talking) clearTimeout(silent);
@@ -188,7 +191,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     shelveBegun();   // it may have been the end of a phrase the model waits for: its beginning is not lost
     if (plain(text)) keep(text, "");
     runner.thaw();
-    say({ line: t("web.dive.not_heard") });
+    dull = why === "muffled" ? dull + 1 : 0;
+    say(dull > 1 ? { line: [t("web.dive.mic_muffled"), mic.device?.()].filter(Boolean).join(": "), stay: true } : { line: t("web.dive.not_heard") });
   }
   // what would leave after a sound that was not made out
   function shelve(h) {
@@ -217,7 +221,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const last = !owed && !talking;
     if (last) clearTimeout(silent);
     if (!plain(text)) { if (last) settle(); return; }   // a cough, a door: what it held goes on
-    spoke += 1;
+    spoke += 1; dull = 0;
     runner.words();   // words: a send still to be made is theirs no more
     const kind = own.exact(text);
     if (kind === "stop" && (busy() || Date.now() - stoppedAt < JUST)) { if (busy()) stop(); return draw(); }
@@ -620,7 +624,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const mine = ++round;
     if (!on) {
       const left = laid();
-      closed = unsure = no; held = null; carry = null; note = null; talking = false; owed = 0; did = []; draft = null; plate = ""; clearTimeout(silent); clearTimeout(ending); unended = null;
+      closed = unsure = no; held = null; carry = null; note = null; talking = false; owed = 0; dull = 0; did = []; draft = null; plate = ""; clearTimeout(silent); clearTimeout(ending); unended = null;
       for (const a of [...asks.values()]) finish(a, "off");
       runner.stop(); runner.rest();
       for (const ok of [...waits.values()]) ok({ mode: "stopped", why: "asked", results: [] });

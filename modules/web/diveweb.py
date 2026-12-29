@@ -13,6 +13,8 @@ listens to the microphone but the page. While the plugin is off, as it is by def
   moment). Nothing is cut out and made out alone: the sound is one stream (modules/voice/stream.py), and what is said comes
   back as events - {k: "words", text} as a thought grows, {k: "said", text} when it has ended ("" - a sound with no words),
   {k: "missed"} when it could not be made out (text - the beginning of a long one that was made out: not done, not lost).
+  why: "muffled" - the sound had nothing of a voice's consonants in it (a microphone behind a closed lid): what the
+  recognition made of it is not told.
   Every sound ends in one `said` or one `missed`, and they name it (sound - its number by the page's count); last - the
   sound has stopped, no piece follows for a while;
 - GET /api/dive/events?run=&after=N - past event N (waits up to 25 s): those, and what the model answers, {k: "part", no, text} a
@@ -46,7 +48,7 @@ import wave
 from urllib.parse import parse_qs, urlsplit
 
 from core import cutout, spoken
-from modules.voice import decide, feeds, head_claude, heard, stream, talk, trace
+from modules.voice import decide, feeds, head_claude, heard, sound, stream, talk, trace
 from modules.voice import transcribe as voice
 from modules.web import diveread, spokenweb
 
@@ -54,7 +56,7 @@ PATHS = ("/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/drop"
 CONTRACT = 5   # what the page and this server say to each other
 TEXT_MAX = 2000
 PCM_MAX = 200_000     # base64 characters of a piece of the sound: four seconds of it
-AHEAD = 8             # pieces that came before the one awaited: it is taken for lost
+AHEAD = 20            # pieces (two seconds of them) that came before the one awaited: it is taken for lost
 HOLE_MOST = 4         # s of sound that never came and has silence put in its place; longer - nothing was said to the hub then
 LEAD_MOST = 6         # s of the speech heard before the person's first words: no more than is heard again at all (stream.CONTEXT)
 WAIT = 25             # s one question for events may stay open
@@ -226,7 +228,7 @@ def _start(web, body):
     # the page that went without a word (the browser fell, the network is gone) ends the conversation by its silence
     # (talk.py), and the stream with it: no sound is kept or made out for nobody
     flow = _streams[run] = stream.Stream(lambda pcm, cancel, until: _make_out(web, run, pcm, cancel, until), lambda event: _told(run, event),
-                                         lead=_lead(web), gone=lambda: head.over, most=MAKE_OUT)
+                                         lead=_lead(web), gone=lambda: head.over, most=MAKE_OUT, dull=sound.muffled)
     flow.order, flow.late, flow.awaited = threading.Lock(), {}, 0   # the pieces of the sound in the order of their numbers
     flow.heard = None   # the sample of the stream the next piece is to begin at; None - the sound has not begun, or had stopped
     return 200, {"run": run, "v": CONTRACT, "wait": MAKE_OUT, **({"trace": True} if kept else {})}
@@ -341,7 +343,19 @@ def _piece(body):
     at = body.get("at")   # the sample of the stream it begins at; a page that does not say goes without
     # (a page that does not count its sounds: a sound is each time the voice begins)
     return (raw[:len(raw) // 2 * 2], body.get("speaking") is True, _count(body.get("still")), _count(body["begun"]) if "begun" in body else None,
-            at if _count(at) == at and not isinstance(at, bool) else None)
+            at if _count(at) == at and not isinstance(at, bool) else None, _bare(body))
+
+
+def _bare(body):
+    """The same moment of the microphone with nothing done to it by the browser, for the owner's trace alone (a page sends it
+    only where the trace is kept): b"" - none."""
+    bare = body.get("bare")
+    if not isinstance(bare, str) or len(bare) > PCM_MAX:
+        return b""
+    try:
+        return base64.b64decode(bare, validate=True)
+    except (binascii.Error, ValueError):
+        return b""
 
 
 def _fed(run, flow):
@@ -349,7 +363,10 @@ def _fed(run, flow):
     its way, here over a tunnel or a slow network), that much of the sound is missing, and silence stands in its place -
     two halves of a word put together are another word. Not after the sound had stopped, and not over a long while: there
     nothing was said to the hub."""
-    raw, speaking, still, begun, at = flow.late.pop(flow.awaited)
+    raw, speaking, still, begun, at, bare = flow.late.pop(flow.awaited)
+    kept = _traces.get(run)
+    if kept and bare:   # the owner looks into a talk that went wrong: what was sent, and what the microphone gave
+        kept.heard(raw, bare)
     hole = at - flow.heard if at is not None and flow.heard is not None else 0
     flow.heard = at + len(raw) // 2 if at is not None else None
     if 0 < hole <= HOLE_MOST * stream.RATE:

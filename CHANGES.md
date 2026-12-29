@@ -20,8 +20,8 @@ attaches to each session's next message only what it has not seen yet; the page 
 - The phone app when the server it goes through falls silent: messages you write one after another to a session arrive in
   the order you wrote them; the hub as you last saw it is on the screen within a few seconds, not after the wait for the
   server; a server chosen in Settings is taken as soon as the app is on the screen again, also when the phone finds its
-  network a moment later; a long report made by a module is not cut off after ten seconds of silence. Comes with the next
-  build of the app
+  network a moment later; a long report made by a module is not cut off after ten seconds of silence. On Android the app no
+  longer closes by itself when a hub's window goes while a message waits for an answer. Comes with the next build of the app
 - Voice control reads a file for you: "open that file and tell me what is in it" about a file a session named or the screen
   shows. It reads only what "Files" itself would open, never a file of keys (`.env`, `*.pem`, `id_rsa`, `credentials`), up to
   20 thousand characters, with the keys the hub recognizes masked; the text goes to the model that answers you, as the feeds

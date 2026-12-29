@@ -16,7 +16,7 @@ SHOTS = os.environ.get("HUB_TEST_SHOTS")
 UP = [{"until": "document.querySelectorAll('#list li[data-s]').length > 1", "ms": 8000},
       {"until": "!!document.querySelector('.live-nav')", "ms": 8000},   # the plugin is up, its item in the ☰ menu
       {"eval": """import('/ext/dive/main.js').then((m) => { window.asked = []; window.gone = []; window.logged = [];
-        window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, log: (x) => logged.push(x), patience: () => window.patience ?? 35000, trace: (x) => (window.traced ||= []).push(x),
+        window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, log: (x) => logged.push(x), patience: () => window.patience ?? 35000, device: () => 'Desk Microphone', trace: (x) => (window.traced ||= []).push(x),
           read: async (path, cwd) => { (window.reads ||= []).push([path, cwd]); return { data: window.file || { ok: false, why: 'none' } }; },
           ask: async (no, text, ctx) => { window.sees = ctx; asked.push([no, text]); return window.unheard || {}; }, drop: (no) => gone.push(no) }), swap: 0 });
         window.phrase = (text) => { D.hear.speech(true); D.hear.speech(false); D.hear.final(text); };
@@ -115,6 +115,15 @@ class Dive(E.PageInChrome):
         got = self.evals(js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed(false, 'tell design to rebuild the south'))"), {"sleep": 600},
                          {"eval": f"[asked.length, sent.length, {NOTE}]"}, {"key": "Escape"}, {"sleep": 300}, {"eval": f"[{NOTE}]"})
         self.assertEqual(got, [[0, 0, "I didn't make that out, say it again|"], ["Not sent: \u201ctell design to rebuild the south\u201d|Send to design"]])
+
+    def test_two_muffled_sounds_in_a_row_and_the_plate_says_that_the_microphone_hears_them_so_and_which_it_is(self):
+        # a microphone behind a closed lid: nothing of what they said was made out, the plate asked to say it again every time,
+        # and they went on talking into nothing. Said again, such a sound is not made out either: the microphone is the thing
+        muffled = "(D.hear.speech(true), D.hear.speech(false), D.hear.missed(false, '', 'muffled'))"
+        got = self.evals(js(muffled), {"sleep": 300}, {"eval": f"[{NOTE}]"}, js(muffled), {"sleep": 300}, {"eval": f"[{NOTE}, asked.length]"},
+                         *said("what is new", "say All is quiet."), js(muffled), {"sleep": 300}, {"eval": f"[{NOTE}]"})
+        self.assertEqual(got, [["I didn't make that out, say it again|"], ["The microphone sounds muffled, I can't make out the words: Desk Microphone|", 0],
+                               ["I didn't make that out, say it again|"]])   # words came through in between: one such sound is no microphone
 
     def test_what_the_model_answers_about_a_phrase_after_a_sound_that_was_not_made_out_does_not_leave_by_itself(self):
         got = self.evals(js("phrase('tell design to wait')"), js("(D.hear.speech(true), D.hear.speech(false), D.hear.missed())"), js("line('pass design', '', 1)"), {"sleep": 1500},
