@@ -16592,8 +16592,9 @@ class PageInChrome(test_web.WebTest):
                         # a still list may be a list not drawn yet: the group itself is waited for
                         {"until": "!!document.querySelector('#list details.resting')"},
                         {"eval": "(document.querySelector('#list details.resting').open = true, 1)"},
-                        {"until": "!!document.querySelector('#list details.resting li[data-m=\"alpha\"] .fork-toggle')"},
-                        {"eval": "(document.querySelector('#list details.resting .fork-toggle').click(), 1)"},
+                        # both sleepers: the list may come in parts, and a press on "all that are folded" missed delta, not there yet
+                        {"until": "['alpha', 'delta'].every((n) => document.querySelector(`#list details.resting li[data-m=\"${n}\"] .fork-toggle`))"},
+                        {"eval": "(document.querySelector('#list details.resting li[data-m=\"alpha\"] .fork-toggle').click(), 1)"},
                         {"until": "!!document.querySelector('#list details.resting li.forks')"}, {"eval": under},
                         {"eval": "[...document.querySelectorAll('.fork-toggle[aria-expanded=\"false\"]')].forEach(t => t.click()); 1"},
                         {"until": "document.querySelectorAll('#list details.resting li.forks').length === 2"}, {"eval": where},
