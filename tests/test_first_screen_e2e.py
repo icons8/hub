@@ -192,6 +192,15 @@ class First(PageInChrome):
         self.assertEqual((got[6]["eval"], got[7]["eval"]), (True, 0))
         self.assertTrue(got[9]["until"], "on another screen the band says it")
 
+    def test_a_low_window_opens_the_screen_at_its_heading(self):
+        for size in ((1040, 560), (320, 560)):
+            with self.subTest(size=size):
+                got = self.open(self.until("!!document.querySelector('.first-load')"), {"sleep": 900},
+                                {"eval": "(() => { const h = document.querySelector('.first-start h1').getBoundingClientRect(), f = document.querySelector('main .feed').getBoundingClientRect(); return h.top >= f.top; })()"},
+                                {"eval": "(() => { const n = document.querySelector('main .feed-inner'); n.scrollTop = 9999; const b = document.querySelector('.first-load').getBoundingClientRect(); return b.bottom <= document.querySelector('main .feed').getBoundingClientRect().bottom + 1; })()"},
+                                size=size)
+                self.assertEqual((got[4]["until"], got[6]["eval"], got[7]["eval"]), (True, True, True))
+
     def test_a_refused_press_is_said_beside_the_buttons(self):
         self.setup.local, self.setup.at = False, "login"
         self.setup.status = lambda real=self.setup.status, **kw: {**real(), "local": False}

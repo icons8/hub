@@ -8,8 +8,9 @@
 .first-faces > .first-face + .first-face { margin-inline-start: calc(var(--first-face) * -.1); }
 
 /* the first screen: in the middle of the free place of the feed */
-:root[data-first="start"] main .feed { display: flex; flex-direction: column; }
-:root[data-first="start"] main .feed-inner { flex: 1 0 auto; display: grid; align-content: center; grid-template-columns: minmax(0, 600px); justify-content: center; }
+:root[data-first="start"] #app main > .feed { display: flex; flex-direction: column; padding: 0; overflow: hidden; }   /* a chat holds to its end, a screen opens at its start: it scrolls by itself */
+:root[data-first="start"] main .feed-inner { flex: 1 1 0; min-height: 0; max-width: none; margin: 0; padding: var(--space-6) var(--space-4) var(--space-4); overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: safe center; grid-template-columns: minmax(0, 600px); justify-content: center; }
+:root.th-clean.in-app[data-first="start"] main .feed-inner { padding-bottom: calc(var(--lg-dock, 0px) + var(--space-4)); }   /* the phone app: the field lies over the feed */
 :root[data-first="start"] main .feed-inner > .row.older { display: none; }
 .first-start:focus, .first-who:focus, .first-sign:focus { outline: none; }
 .first-start h1 { margin: 0; font: 700 calc(40px * var(--c-rel, 1))/1.1 var(--font); letter-spacing: -.02em; text-wrap: balance; color: var(--foreground); }
@@ -23,7 +24,7 @@
 .first-task small { font-size: inherit; line-height: 1.4; color: var(--muted-foreground); text-wrap: pretty; }
 .first-task.main { gap: 16px; }
 .first-task.main .first-faces { --first-face: 50px; }
-.first-task:disabled { cursor: default; }
+.first-task:disabled { cursor: default; opacity: .55; transition: opacity 200ms ease 400ms; }   /* a slow core: the press was taken */
 .first-task:active:not(:disabled) { transform: scale(.985); }
 @media (hover: hover) and (pointer: fine) { .first-task:hover:not(:disabled) { background: var(--c-badge, var(--accent)); } }
 :is(.first-task, .first-drop, .first-sign :is(button, a, input)):focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
@@ -33,6 +34,7 @@
 .first-sign p { margin: 0; text-wrap: pretty; overflow-wrap: anywhere; }
 .first-start .first-sign { margin-top: 32px; color: var(--muted-foreground); }
 .first-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+:root .first-sign a.btn:not(.primary) { color: var(--foreground); }   /* a button that is a link, visited or not */
 :root .first-sign .btn { text-decoration: none; min-height: 44px; padding-inline: 16px; justify-content: center; font-size: inherit; line-height: 1.3; text-align: center; padding-block: var(--space-200); height: auto; white-space: normal; }
 .first-load { display: grid; gap: 8px; max-width: 360px; font-variant-numeric: tabular-nums; }
 .first-load .su-prog { grid-template-columns: minmax(0, 1fr); }
@@ -53,6 +55,7 @@
 .first-body > p { margin: 0; }
 .first-body .row.working { padding: 0; margin: 0; min-height: 0; }
 .first-body .first-clock { margin-inline-start: var(--space-250); white-space: nowrap; font-variant-numeric: tabular-nums; }
+:root .first-body .row.working .clean-sep { display: none; }   /* the clock stands apart by its margin */
 .first-who:is([data-st="work"], [data-st="read"]) .first-face { animation: first-breathe 2.4s cubic-bezier(0.77, 0, 0.175, 1) infinite; transform-origin: 50% 90%; }
 .first-who[data-st="read"] .first-face + .first-face { animation-delay: -1.2s; }
 @keyframes first-breathe { 50% { transform: scale(1.025, 1.045); } }
