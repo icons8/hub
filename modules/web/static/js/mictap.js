@@ -9,7 +9,7 @@ export const phone = () => document.documentElement.classList.contains("in-app")
 
 // a context that plays nothing has no output device (sinkId none; a browser that refuses it gets the default one)
 export function soundContext() {
-  try { return new AudioContext({ sinkId: { type: "none" } }); } catch { return new AudioContext(); }
+  try { return new AudioContext({ sinkId: { type: "none" } }); } catch { return new AudioContext(); }   // sinkId refused: the default output
 }
 const loaded = new WeakSet();   // the contexts that have the worklet
 export async function loadTap(sound) {

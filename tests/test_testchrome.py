@@ -280,9 +280,10 @@ class NoAudio(unittest.TestCase):
         # 05.11: the owner's USB DAC went silent again on a day of page tests. On top of
         # NO_AUDIO, an audio context a test makes for a stand-in microphone gets no output device at all:
         # sinkId {type: 'none'} (Chrome 110+) — the graph still runs, nothing is played anywhere. So does the page's
-        # own one (the dictation level, recorder.js): it only reads the microphone, yet opened a stream on the default
-        # output at every dictation. None of them plays sound; one that must would be named here with why. The one bare
-        # context allowed: the dictation's fallback for a browser that refuses sinkId none (the line says so)
+        # own ones (the dictation level, recorder.js; the tap of the live words, mictap.js): they only read the microphone,
+        # yet opened a stream on the default output at every dictation. None of them plays sound; one that must would be
+        # named here with why. The bare contexts allowed: their fallbacks for a browser that refuses sinkId none (the
+        # line says so)
         made = re.compile(r"\bnew\s*(?:\([^()]*AudioContext[^()]*\)|(?:window\.)?(?:webkit)?AudioContext)\s*\(")
         silent = re.compile(r"\s*\{\s*sinkId\s*:\s*\{\s*type\s*:\s*(['\"])none\1")
         import itertools
@@ -305,7 +306,8 @@ class NoAudio(unittest.TestCase):
                                     + (" fallback" if "sinkId refused" in line else ""))
         # the stand-in microphones of the voice tests, the dictation level
         self.assertLessEqual({"tests/test_web_e2e.py", "modules/web/static/js/recorder.js"}, seen)
-        self.assertEqual([b.split(":")[0] for b in bare if b.endswith(" fallback")], ["modules/web/static/js/recorder.js"])
+        self.assertEqual(sorted(b.split(":")[0] for b in bare if b.endswith(" fallback")),
+                         ["modules/web/static/js/mictap.js", "modules/web/static/js/recorder.js"])
         self.assertEqual([b for b in bare if not b.endswith(" fallback")], [])
 
 
