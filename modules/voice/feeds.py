@@ -9,7 +9,7 @@ import datetime
 import time
 
 from core import zones
-from modules.voice import decide
+from modules.voice import decide, people
 
 MOST = 120_000            # characters of whole(): questions about the whole hub are answered right only from about this much
 NEWS = 14_000             # ...of news() for one phrase; more has come - the conversation is better begun anew (stale)
@@ -19,6 +19,12 @@ DEEP, FEW = 14, 6         # the last rows of a feed: of a session with something
 SAID, HIS, NOTE = 1600, 1200, 220   # characters of a session's words, of the person's to it, of anybody else's
 LINE, CARD, ABOUT = 200, 400, 110   # of a session's own line, of a question, of what it is for
 STATE = {"waiting": "waits for the person", "working": "works now", "idle": "its turn is over", "asleep": "asleep", "failed": "failed"}
+ERRANDS = "THE PERSON'S ERRANDS: what they told a session or the hub by voice; those not over yet first. Each is open until whoever has it closes it"
+ERRANDS_MOST = 40         # of those that are over
+OVER = ("done", "dropped")
+ERRAND = {"open": "open", "waiting": "waits for the person's answer", "done": "done", "dropped": "not done",
+          "stalled": "stalled: whoever has it does not answer"}
+HOW = {"cancelled": "called off by the person", "no_errand": "taken for no errand"}
 GONE = ("removed", "closed")
 BUSY = ("waiting", "working")
 OPEN = ("working", "waiting-owner", "queued")   # a task somebody is at
@@ -95,12 +101,14 @@ def _sort(live, now):
 
 class Feeds:
     """Of one conversation. snap() - the page's snapshot as it is now; read(fn) - fn(reader) under the reader's lock, None
-    when it is busy (the page server's tail.peek)."""
+    when it is busy (the page server's tail.peek); book() - the entries of the person's address book, None when it cannot
+    be read now (with no book given the model is told of no people, as before)."""
 
-    def __init__(self, snap, read, most=MOST, zone=None):
+    def __init__(self, snap, read, most=MOST, zone=None, book=None):
         self._snap, self._read, self.most = snap, read, most
-        self._zone = zone
-        self._seen, self._marks, self.stale = {}, {}, False
+        self._zone, self._book = zone, book
+        self._seen, self._marks, self.stale, self._known = {}, {}, False, []
+        self._kept = {}   # the errands as the model was told of them last
 
     def _clock(self, ts, now):
         if not ts:
@@ -123,6 +131,15 @@ class Feeds:
         got = self._read(of)
         return got if isinstance(got, dict) else {}
 
+    def _people(self):
+        """The people of the address book in a line each; None - not known at the moment, what was told stands."""
+        try:   # an entry of the book written by hand as nothing writes it: the talk goes on without the people, not without the voice
+            rows = self._book() if self._book else []
+            bus = self._read(lambda r: people.hubs(r.state)) if rows else {}
+            return people.lines(rows, bus) if isinstance(rows, list) and isinstance(bus, dict) else None
+        except Exception:   # noqa: BLE001
+            return None
+
     def _head(self, s, tasks, now):
         """A session in one line: its state, what it is for, whose task it is at, what it asks, what it waits for, its last
         word about itself."""
@@ -134,6 +151,26 @@ class Feeds:
             out += [" | it says it waits for: ", _raw(_waits(s), 160)]
         how, last, at = _last(s)
         return out + ([f" | {how} {self._clock(at, now)}: ", _raw(last, LINE)] if last else [])
+
+    def _errands(self):
+        """What the person told a session or the hub by voice, as the core keeps it (core/errands.py view): those not over yet,
+        every one of them, then the newest of those that are - an old open one was not seen behind forty closed that day."""
+        kept = [e for e in (self._snap() or {}).get("errands") or [] if isinstance(e, dict) and e.get("id")]
+        over = [e for e in kept if e.get("state") in OVER]
+        return [e for e in kept if e.get("state") not in OVER] + over[:ERRANDS_MOST]
+
+    def _errand(self, e, now):
+        """An errand in a line: its number, who has it, how it stands and since when, the person's words, what came of it."""
+        who, card = e.get("to") or "", f" (card {e['card']})" if e.get("card") else ""
+        by = f", {e['by']} does it" if e.get("by") and e["by"] != who else ""
+        how = HOW.get(e.get("how")) or ERRAND.get(e.get("state"), e.get("state") or "")
+        out = [f"{e['id']} | with {who}{by} | {how}{card} since {self._clock(e.get('since'), now)} | said {self._clock(e.get('created'), now)}: ",
+               _raw(e.get("text"), LINE)]
+        return out + ([" | came of it: ", _raw(e["result"], LINE)] if e.get("result") else [])
+
+    @staticmethod
+    def _stands(e):
+        return e.get("to"), e.get("by"), e.get("state"), e.get("how"), e.get("result"), e.get("card")
 
     def _row(self, it, now):
         kind, who = it.get("kind"), it.get("from") or {}
@@ -184,10 +221,16 @@ class Feeds:
         head = [[f"NOW {self._clock(now, now - DAY)}"], ["THE SESSIONS, what matters first"], *(self._head(s, tasks, now) for s in fresh)]
         if rest:
             head.append([f"Unchanged for days, {len(rest)}: ", ", ".join(rest)[:6000]])
+        kept = self._errands()
+        self._kept = {e["id"]: self._stands(e) for e in kept}
+        if kept:
+            head += [[""], [ERRANDS], *(self._errand(e, now) for e in kept)]
         text = decide.lines(head, self.most // 2)
-        took = self._share(fresh, rows, self.most - len(text))
+        self._known = self._people() or []   # (not known now - told with the next phrase, as news)
+        who = decide.lines(people.told(self._known), people.MOST)
+        took = self._share(fresh, rows, self.most - len(text) - len(who))
         feeds = "".join(f"\n\n== {n} ==\n" + "\n".join(got) for n, got in took.items() if got)
-        return f"{text}\n\nTHEIR FEEDS of the last day, the newest last in each{feeds}"
+        return f"{text}{who and f'{chr(10) * 2}{who}'}\n\nTHEIR FEEDS of the last day, the newest last in each{feeds}"
 
     def _fresh(self, now):
         """The rows the feeds have got since they were last read."""
@@ -219,6 +262,15 @@ class Feeds:
         for n in [n for n in self._marks if n not in here]:
             del self._marks[n]
             out.append([f"now: {n} is closed"])
+        who = self._people()
+        if who is not None and who != self._known:
+            out += people.changed(self._known, who)
+            self._known = who
+        kept = self._errands()
+        for e in kept:   # a new errand, or one that stands otherwise now
+            if self._kept.get(e["id"]) != self._stands(e):
+                out.append(["now: the errand ", *self._errand(e, now)])
+        self._kept = {e["id"]: self._stands(e) for e in kept}
         text = decide.lines(out, NEWS * 2)
         self.stale = self.stale or len(text) > NEWS
         return text

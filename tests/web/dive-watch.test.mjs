@@ -92,7 +92,7 @@ test("the answer has come: another session is open - it is opened, its feed wher
   h.answers("maps", "The tiles are cached now.\nMore below");
   h.looks();
   assert.deepEqual(h.did, ["open maps", "land maps answer"]);
-  assert.deepEqual(h.told, [{ name: "maps", text: "The tiles are cached now.", card: false, moved: true }]);
+  assert.deepEqual(h.told, [{ name: "maps", text: "The tiles are cached now.", card: false, moved: true, messages: ["m1"] }]);   // (the message it is the answer to)
   assert.deepEqual(h.watch.waiting(), ["billing"]);
   h.looks(3);
   assert.equal(h.told.length, 1);   // said once
@@ -178,7 +178,7 @@ test("the person went elsewhere themselves after the words left: only the plate 
   h.answers("billing", "Paid");
   h.looks();
   assert.deepEqual(h.did, []);
-  assert.deepEqual(h.told, [{ name: "billing", text: "Paid", card: false, moved: false }]);
+  assert.deepEqual(h.told, [{ name: "billing", text: "Paid", card: false, moved: false, messages: ["m1"] }]);
 });
 
 test("the person types or speaks when the answer comes: only the plate tells, and the window does not go there later", () => {

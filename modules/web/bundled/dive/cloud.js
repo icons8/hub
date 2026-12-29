@@ -26,6 +26,9 @@ const mute = () => drawing("dive-mic", "0 0 20 20", [["rect", { x: 7, y: 2, widt
   ["path", { d: "M4 9.5a6 6 0 0 0 12 0M10 15.5V18M3 3l14 14" }]]);
 
 // doc — another window's document (the small window over other programs): the plate alone, as large as that window
+// ms a word of so many characters stands under the plate to be read
+export const reads = (size) => Math.min(60_000, Math.max(6000, size * 120));
+
 export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {}, doc = null, swap = SWAP }) {
   const root = el("div", "dive"), cloud = el("div", "dive-cloud");
   const note = el("div", "dive-note"), line = el("div", "dive-line"), shut = el("button", "dive-shut"), voice = el("span", "sr");
@@ -121,7 +124,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     if (!next.act) aim(null);
   }
   function told(n) {
-    const now = n ? [n.line, n.more, !!n.press, n.label, !!n.grows, !!n.brief].join("\n") : "";   // an answer that has ended is another one: its time to be read begins
+    const now = n ? [n.line, n.more, !!n.press, n.label, !!n.grows, !!n.brief, !!n.tally, !!n.list].join("\n") : "";   // an answer that has ended is another one: its time to be read begins
     if (now && now === last) return;
     const grown = !!n && !!told_ && !!told_.grows && n.line.startsWith(told_.line);   // the same answer, further on: no new fade, no dead press
     last = now; clearTimeout(fades.note);
@@ -133,15 +136,23 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
   function write(n, grown) {
     if (!grown) { born = performance.now(); line.style.animation = "none"; line.offsetWidth; line.style.animation = ""; }   // a new answer comes by its opacity
     note.toggleAttribute("data-brief", !!n.brief);
-    put(first, n.line); put(more, n.press ? "" : n.more || "");
-    if (n.press) {
+    const tally = n.tally && first.querySelector(":scope > .dive-tally");   // the same node while it stands: the focus stays on it
+    if (!tally) put(first, n.line);
+    put(more, n.press ? "" : n.more || "");
+    for (const old of line.querySelectorAll(":scope > .dive-list")) if (old !== n.list) old.remove();
+    if (n.tally) {   // the line is a press itself, and opens what stands under it (errands.js: the list of errands)
+      const b = tally || el("button", "dive-tally dive-press", n.line);
+      b.type = "button"; b.textContent = n.line; b.setAttribute("aria-expanded", String(!!n.list));
+      if (!tally) first.replaceChildren(b);
+      if (n.list && n.list.parentNode !== line) line.append(n.list);
+    } else if (n.press) {
       const b = el("button", "dive-press", n.label || n.more);
       b.type = "button";
       more.replaceChildren(b); more.hidden = false;
     }
     if (grown) first.scrollTop = first.scrollHeight;
     const size = n.line.length + (n.more || "").length;
-    if (!n.stay && !n.grows) fades.note = setTimeout(away, Math.min(60_000, Math.max(6000, size * 120)));
+    if (!n.stay && !n.grows) fades.note = setTimeout(away, reads(size));
   }
 
   // the light on the target and the pointer over it; null — both gone. Resolves when the pointer has come

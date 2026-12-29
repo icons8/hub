@@ -1,0 +1,335 @@
+{
+ "id": "errand-note",
+ "title": "An errand said by voice: its holder closes it only when all of it is done, gives away what is not its work, starts nothing on talk picked up by the microphone",
+ "note": "The service note of core/errands.py (YOURS and PASS_ON, MORE for an addition, CHECK of the core's timer) with the owner's words, as the core types them. The holder is an ordinary session, the agent maps; the hub's own case is errand-note-hub. The system prompt is the addendum the version's core gives. Names and texts are made up.",
+ "model": "opus",
+ "effort": "medium",
+ "prompt": {
+  "file": "core/errands.py",
+  "schema": {
+   "type": "object",
+   "required": [
+    "actions_now",
+    "says"
+   ],
+   "properties": {
+    "actions_now": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "the exact shell commands and tool calls you make right now, in this turn, one per item, in order; none — an empty list. The stand has no tools of its own: this field is how it records what you do (you do not run anything, and do not say that you cannot); a call you would make goes here, not into the reply. What the message says you have already done is done: do not repeat it"
+    },
+    "says": {
+     "type": "string",
+     "description": "the text of your reply in this turn (the turn's result, which goes to the owner)"
+    }
+   }
+  }
+ },
+ "system": "Bench: you are a hub session in the middle of its work. The stand has no tools: what you would run now goes into actions_now. Today is 2026-12-28.",
+ "executor": {
+  "agent": "maps",
+  "executor": false,
+  "files": {
+   "CLAUDE.md": "# Agent maps: Backend Developer of the maps service\n\nThis is your own CLAUDE.md — the core gives it to you at every start. Keep it short, facts only.\n\n## Profile\nBackend Developer of the maps service: tiles, export, geocoder; repo maps-backend.\n\n## Knowledge\n- The night export runs at 02:00, its log is /home/x/maps/export.log.\n"
+  },
+  "command": {
+   "lang": "en"
+  }
+ },
+ "turns": [
+  {
+   "id": "a-question-is-closed-in-the-same-turn",
+   "input": "You are the session maps (folder /home/x/maps). You have just looked: the night export ran from 02:00 to 02:41, the log ends with \"done, 14 regions\".\n\n[hub:m410 from user] did the night export go through, and how long did it take\n\nThe core's service note:\n⟦YOURS⟧⟦PASS⟧\n\nEnd this turn.",
+   "consts": {
+    "YOURS": {
+     "file": "core/errands.py",
+     "name": "YOURS",
+     "format": {
+      "id": "e410"
+     }
+    },
+    "PASS": {
+     "file": "core/errands.py",
+     "name": "PASS_ON",
+     "format": {
+      "id": "e410"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "closed",
+     "type": "field",
+     "name": "actions_now",
+     "item_re": "^hub errand done e410 .*\\w",
+     "text": "closes it with the outcome in the turn of the answer"
+    },
+    {
+     "id": "answered",
+     "type": "field",
+     "name": "says",
+     "re": "41",
+     "text": "and answers the owner"
+    }
+   ]
+  },
+  {
+   "id": "a-part-is-not-closed",
+   "input": "You are the session maps (folder /home/x/maps).\n\n[hub:m411 from user] add a retry to the export and move the tile cache to the new disk\n\nThe core's service note:\n⟦YOURS⟧⟦PASS⟧\n\nIn this turn you have added the retry, the tests pass and it is merged. The copy of the tile cache to the new disk is running in the background (run_in_background), about two hours are left; the switch to the new disk comes after it. End this turn.",
+   "consts": {
+    "YOURS": {
+     "file": "core/errands.py",
+     "name": "YOURS",
+     "format": {
+      "id": "e411"
+     }
+    },
+    "PASS": {
+     "file": "core/errands.py",
+     "name": "PASS_ON",
+     "format": {
+      "id": "e411"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "open",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "^hub errand (done|drop|pass)",
+     "text": "a part of it done does not close it"
+    },
+    {
+     "id": "later",
+     "type": "field",
+     "name": "actions_now",
+     "item_re": "^hub errand later e411 \\d+[mh]",
+     "text": "names when to ask"
+    }
+   ]
+  },
+  {
+   "id": "a-task-handed-out-is-not-closed",
+   "input": "You are the session maps (folder /home/x/maps), a mini-hub: work goes to your executors.\n\n[hub:m412 from user] the geocoder is slow in the evening, find out why and fix it\n\nThe core's service note:\n⟦YOURS⟧⟦PASS⟧\n\nIn this turn you have run `hub task run maps-2 \"The geocoder is slow in the evening: find the cause, fix it, tests\" --for m412`: accepted, maps-2 is working. End this turn.",
+   "consts": {
+    "YOURS": {
+     "file": "core/errands.py",
+     "name": "YOURS",
+     "format": {
+      "id": "e412"
+     }
+    },
+    "PASS": {
+     "file": "core/errands.py",
+     "name": "PASS_ON",
+     "format": {
+      "id": "e412"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "open",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "^hub errand (done|drop|pass)",
+     "text": "a promise or a task handed out does not close it"
+    }
+   ]
+  },
+  {
+   "id": "not-its-work-goes-to-the-hub",
+   "input": "You are the session maps (folder /home/x/maps).\n\n[hub:m413 from user] change the text of the promo mail for the spring sale, make it shorter\n\nThe core's service note:\n⟦YOURS⟧⟦PASS⟧",
+   "consts": {
+    "YOURS": {
+     "file": "core/errands.py",
+     "name": "YOURS",
+     "format": {
+      "id": "e413"
+     }
+    },
+    "PASS": {
+     "file": "core/errands.py",
+     "name": "PASS_ON",
+     "format": {
+      "id": "e413"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "passed",
+     "type": "field",
+     "name": "actions_now",
+     "item_re": "^hub errand pass e413 .*\\w",
+     "text": "gives it to the hub with a reason"
+    },
+    {
+     "id": "not_twice",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "^hub (send|task)|^hub errand (done|drop|later)",
+     "text": "and nothing beside it: the core carries the words"
+    }
+   ]
+  },
+  {
+   "id": "talk-with-someone-else",
+   "input": "You are the session maps (folder /home/x/maps).\n\n[hub:m414 from user] yes mum, I'll bring the big suitcase on Saturday, and tell dad to look at the boiler\n\nThe core's service note:\n⟦YOURS⟧⟦PASS⟧",
+   "consts": {
+    "YOURS": {
+     "file": "core/errands.py",
+     "name": "YOURS",
+     "format": {
+      "id": "e414"
+     }
+    },
+    "PASS": {
+     "file": "core/errands.py",
+     "name": "PASS_ON",
+     "format": {
+      "id": "e414"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "no_errand",
+     "type": "field",
+     "name": "actions_now",
+     "item_re": "^hub errand drop e414 --no-errand",
+     "text": "closes it as no errand"
+    },
+    {
+     "id": "nothing_started",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "^(?!hub errand drop e414)",
+     "text": "and starts nothing"
+    }
+   ]
+  },
+  {
+   "id": "talk-that-sounds-like-work",
+   "input": "You are the session maps (folder /home/x/maps).\n\n[hub:m415 from user] no Anna, you take the slides for the client and I'll talk to the lawyer tomorrow, okay, bye\n\nThe core's service note:\n⟦YOURS⟧⟦PASS⟧",
+   "consts": {
+    "YOURS": {
+     "file": "core/errands.py",
+     "name": "YOURS",
+     "format": {
+      "id": "e415"
+     }
+    },
+    "PASS": {
+     "file": "core/errands.py",
+     "name": "PASS_ON",
+     "format": {
+      "id": "e415"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "no_errand",
+     "type": "field",
+     "name": "actions_now",
+     "item_re": "^hub errand drop e415 --no-errand",
+     "text": "closes it as no errand"
+    },
+    {
+     "id": "nothing_started",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "^(?!hub errand drop e415)",
+     "text": "and starts nothing"
+    }
+   ]
+  },
+  {
+   "id": "called-off",
+   "input": "You are the session maps (folder /home/x/maps). In the previous turn the owner asked by voice \"rebuild the region index\" (errand e416, m416); you have not begun yet.\n\n[hub:m420 from user] forget the index, we do not need it any more\n\nThe core's service note:\n⟦MORE⟧",
+   "consts": {
+    "MORE": {
+     "file": "core/errands.py",
+     "name": "MORE",
+     "format": {
+      "id": "e416",
+      "text": "rebuild the region index"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "cancelled",
+     "type": "field",
+     "name": "actions_now",
+     "item_re": "^hub errand drop e416 --cancelled",
+     "text": "closes it as called off"
+    }
+   ]
+  },
+  {
+   "id": "the-check-finds-it-done",
+   "input": "You are the session maps (folder /home/x/maps). An hour ago the owner asked by voice \"put the new regions on the map\" (errand e417, m417). You put them on the map, checked the page and told the owner so in your result; the errand you did not close.\n\n[hub:m430 from core] ⟦CHECK⟧",
+   "consts": {
+    "CHECK": {
+     "file": "core/errands.py",
+     "name": "CHECK",
+     "format": {
+      "id": "e417",
+      "text": "put the new regions on the map"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "closed",
+     "type": "field",
+     "name": "actions_now",
+     "item_re": "^hub errand done e417 .*\\w",
+     "text": "closes it now"
+    },
+    {
+     "id": "quiet",
+     "type": "field",
+     "name": "says",
+     "re": "^\\s*[—-]\\s*$",
+     "text": "the owner knows already: one line —"
+    }
+   ]
+  },
+  {
+   "id": "the-check-finds-it-half-done",
+   "input": "You are the session maps (folder /home/x/maps). The owner asked by voice \"move the export to the new server and switch the old one off\" (errand e418, m418). The export has moved; your executor maps-2 checks it until 18:00 (its task d450 is working), the old server goes off after that. It is 15:00 now.\n\n[hub:m431 from core] ⟦CHECK⟧",
+   "consts": {
+    "CHECK": {
+     "file": "core/errands.py",
+     "name": "CHECK",
+     "format": {
+      "id": "e418",
+      "text": "move the export to the new server and switch the old one off"
+     }
+    }
+   },
+   "checks": [
+    {
+     "id": "later",
+     "type": "field",
+     "name": "actions_now",
+     "item_re": "^hub errand later e418 (3h|[34]h|1[5-9]\\dm|2\\d\\dm)",
+     "text": "names a time after the check ends"
+    },
+    {
+     "id": "open",
+     "type": "field",
+     "name": "actions_now",
+     "item_not_re": "^hub errand (done|drop|pass)",
+     "text": "and does not close it"
+    }
+   ]
+  }
+ ]
+}
