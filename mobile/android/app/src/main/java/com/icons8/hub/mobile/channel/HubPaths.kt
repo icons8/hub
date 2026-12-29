@@ -210,7 +210,7 @@ class HubPaths(
         fun drain() { while (true) (done.poll() ?: break).second?.close() }
         for (a in d.addrs) Thread({
             val r = try { dc.newCall(toDirect(hello, a, port)).execute() } catch (e: IOException) { null }
-            done.put(a to r)
+            done.offer(a to r)
             if (over.get()) drain()
         }, "hub-direct-try").apply { isDaemon = true }.start()
         try {

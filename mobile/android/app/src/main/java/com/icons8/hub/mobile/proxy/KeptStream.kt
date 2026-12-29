@@ -22,7 +22,8 @@ class KeptStream(private val store: FrameStore, private val clock: () -> Long = 
 
         /** The next bytes for the page; QUIET — none within waitMs (the caller writes a ping); END — its stream ends. */
         fun next(waitMs: Long): Any = queue.poll(waitMs, TimeUnit.MILLISECONDS) ?: QUIET
-        internal fun put(name: String, data: ByteArray) { queue.put(SseFrames.write(name, data)) }
+        // (`offer`: the queue has no end, and LinkedBlockingQueue.put throws on a thread interrupted as the window closes)
+        internal fun put(name: String, data: ByteArray) { queue.offer(SseFrames.write(name, data)) }
     }
 
     private val lock = Any()
@@ -133,7 +134,7 @@ class KeptStream(private val store: FrameStore, private val clock: () -> Long = 
     }
 
     private fun endAll() {
-        for (p in followers) p.queue.put(END)
+        for (p in followers) p.queue.offer(END)
         followers.clear()
         leftAt = clock()
     }
