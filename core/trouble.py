@@ -2,7 +2,7 @@
 (st["first_run"], core/firstrun.py): the page showed a person the raw English line of the API ("API Error: 403 ...").
 
 - `trouble` of a snapshot's row: {"kind", "engine", "until"?}, while it holds. "plan": the account has no access (its plan);
-  "auth": the sign-in is over; "limit": the window is used up, `until` when it renews, None when nobody said. The page has the
+  "auth": the sign-in is over; "net": the network is down, it goes on by itself; "limit": the window is used up, `until` when it renews, None when nobody said. The page has the
   words and the buttons (static/js/trouble.js).
 - another account signed in after "plan" or "auth" (claude.signed_in, written by the setup's sign-in step), or the hub moved to
   the other engine: the core gives the refused message to the session again. Nothing of it was done.
@@ -61,8 +61,9 @@ def on_result(st, sess, data):
 
 
 def on_turn(sess):
-    """A turn began: it will tell by itself."""
+    """A turn began: it will tell by itself, and one the network cut is not continued any more."""
     sess.pop("trouble", None)
+    sess.pop("net_cut", None)
 
 
 def view(st, sess):
@@ -73,16 +74,18 @@ def view(st, sess):
     if isinstance(cut, dict):
         return {"trouble": {"kind": "limit", "engine": cut.get("engine") or "claude", "until": limitresume.view(cut)["resets"]}}
     got = sess.get("trouble")
+    if not got and sess.get("net_cut"):   # it goes on by itself once the API answers (reducer._net_resume)
+        return {"trouble": {"kind": "net", "engine": "claude"}}
     return {"trouble": {k: got[k] for k in ("kind", "engine", "maybe") if k in got}} if got else {}
 
 
 def words(st, data):
-    """The feed's row of a failed turn on a new hub: what happened instead of the API's raw line. "" - its own text."""
-    if not st.get("first_run"):
-        return ""
+    """The feed's row of a failed turn: its own text; on a new hub what happened instead of the API's raw line."""
     from core import i18n, reducer
-    label, _ = reducer.failure(data) or ("", None)
-    return "" if label in ("", i18n.t("core.failure.other")) else label[:1].upper() + label[1:]
+    label, _ = st.get("first_run") and reducer.failure(data) or ("", None)
+    if label in ("", i18n.t("core.failure.other")):
+        return reducer.shown_text(data.get("text")) or i18n.t("core.views.turn_error")
+    return label[:1].upper() + label[1:]
 
 
 PAID = re.compile(r"pro|max|ultra|team|enterprise", re.I)

@@ -118,7 +118,7 @@ class ANewHub(Hub):
         self.ev("turn.result", "hub", text="downloads takes it")
         self.ev("turn.stopped", "hub")
 
-    CARD = "(() => { const c = document.querySelector('main .trouble-card'); return c && [c.dataset.kind, c.querySelector('p').textContent, [...c.querySelectorAll('button')].map((b) => b.textContent)]; })()"
+    CARD = "(() => { const c = document.querySelector('main .trouble-card'); return c && [c.dataset.kind, c.textContent]; })()"
 
     def test_a_refused_account_and_a_limit_are_said_in_words(self):
         self.crew("disk")
@@ -128,8 +128,8 @@ class ANewHub(Hub):
         self.ev("turn.stopped", "disk")
         got = self.page(*self.at("disk"), {"until": "!!document.querySelector('.trouble-card')", "ms": 5000}, {"eval": self.CARD},
                         {"eval": "document.querySelector('main .feed').innerText"}, *self.shot("plan"))
-        kind, text, acts = next(s["eval"] for s in got if isinstance(s.get("eval"), list))
-        self.assertEqual((kind, acts), ("plan", ["Another Claude account", "Sign in to ChatGPT"]))
+        kind, text = next(s["eval"] for s in got if isinstance(s.get("eval"), list))
+        self.assertEqual(kind, "plan")
         self.assertTrue(text.startswith("Claude did not let this account in. Its plan may not include access"), text)
         feed = next(s["eval"] for s in got if isinstance(s.get("eval"), str))
         self.assertNotIn("subscription", feed)

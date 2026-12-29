@@ -115,6 +115,28 @@ class ANewHub(Refused):
         self.ev("engines.set", None, main="claude", allowed=["claude"], **CORE)
         self.assertEqual((self.again(), self.row()["trouble"]["kind"]), ([], "plan"))
 
+    def test_the_network_down_goes_on_by_itself(self):
+        self.refused("API Error: Can't reach the API server (ENOTFOUND)")
+        self.assertEqual(self.row()["trouble"], {"kind": "net", "engine": "claude"})
+
+    def test_the_feed_names_it(self):
+        r = views.Reader()
+        r.state = self.st
+        row = lambda text: views._items(self.st, {"seq": 9, "ts": 9, "type": "turn.result", "entity": "disk", "data": {"text": text, "is_error": True}})[0][1]["text"]   # noqa: E731
+        self.assertEqual(row(PLAN), "Claude did not let this account in")
+        self.assertEqual(row("something odd"), "something odd")
+        self.st.pop("first_run")
+        self.assertEqual(row(PLAN), PLAN)
+
+    def test_the_page_asks_to_sign_in_again_only_when_the_account_is_at_fault(self):
+        rows = lambda **x: [{"trouble": {"engine": "claude", **x}}, {}]   # noqa: E731
+        paid, free = (lambda: {"subscriptionType": "max"}), (lambda: {"loggedIn": True})
+        self.assertTrue(trouble.refused(rows(kind="plan"), paid))
+        self.assertTrue(trouble.refused(rows(kind="auth"), paid))
+        self.assertTrue(trouble.refused(rows(kind="plan", maybe=True), free))
+        self.assertFalse(trouble.refused(rows(kind="plan", maybe=True), paid))
+        self.assertFalse(trouble.refused(rows(kind="limit"), free))
+
     def test_an_answer_clears_it(self):
         self.refused(PLAN)
         self.ev("message.received", None, to="disk", text="again", **OWNER)

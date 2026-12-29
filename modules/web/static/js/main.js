@@ -46,8 +46,7 @@ import { bindModuleViews } from "./modview.js";
 import { mcpBar, renderMcp } from "./mcpwait.js";
 import { kitView } from "./kit.js";
 import { minBar, renderMin } from "./minbar.js";
-import { troubleCard } from "./trouble.js";
-import { askFirst, firstDrawn, renderSetup, setupBar, takenBack, withFirst } from "./first.js";
+import { askFirst, firstDrawn, renderSetup, setupBar, takenBack, troubleCard, withFirst } from "./first.js";
 import "./quotesel.js";   // the panel by a selection in the feed: reply, reaction, copy
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
@@ -945,8 +944,7 @@ function feed(s, live) {
     : t("web.main.feed_empty")));
   // a bubble after another row has the gap of a new message above it (feed.js: "turn"), as the core's row that takes its place
   inner.append(...withFirst(s, nodes, items).map(standIn), ...outs.map((it, i) => { const n = feedItem(it); if (nodes.length || i) n.classList.add("turn"); return n; }));
-  if (stale) inner.append(stale);
-  inner.append(...troubleCard(s, inner.lastElementChild));
+  inner.append(...(stale ? [stale] : []), ...troubleCard(s, inner.lastElementChild));
   if (["busy", "starting"].includes(s.state)) {
     const w = el("div", "row working"), sp = el("span", "g spin", SPIN[0]), txt = el("span", "b");
     sp.setAttribute("aria-hidden", "true");

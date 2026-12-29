@@ -380,10 +380,8 @@ def fetch(state, ver, force=False, installer=None, run=None, free=None, **kw):
             partial = os.path.getsize(new + ".part") if os.path.isfile(new + ".part") else 0
             need = size - partial + SPARE
             if spare < need:
-                failed = inst.fail("disk", i18n.t("cli.claude_setup.disk", version=ver, need=f"{need / 1e6:.0f}",
-                                                 free=f"{spare / 1e6:.0f}", path=root))
-                failed.need = need   # the page says it in GB (modules/setup/job.py)
-                raise failed
+                raise inst.fail("disk", i18n.t("cli.claude_setup.disk", version=ver, need=f"{need / 1e6:.0f}",
+                                                free=f"{spare / 1e6:.0f}", path=root), need=need)
             inst.tell(i18n.t("cli.claude_setup.downloading", platform=plat, mb=f"{size / 1e6:.0f}"))
             try:
                 dl.download(f"{inst.root}{claudeinstall.RELEASES}/{ver}/{plat}/{name}", new, sha, size,

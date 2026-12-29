@@ -80,9 +80,11 @@ class Installer:
         self.log(text)
         self.say(text)
 
-    def fail(self, why, text):
+    def fail(self, why, text, need=None):
         self.log(f"FAILED {why}: {text}")
-        return Failed(why, text)
+        failed = Failed(why, text)
+        failed.need = need   # bytes a disk lacks: the page says them in GB (modules/setup/job.py)
+        return failed
 
     def _small(self, url):
         try:

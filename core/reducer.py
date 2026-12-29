@@ -539,7 +539,9 @@ APPLY.on("timer.fired", prefix="errand.")(errands.apply)   # an errand's command
 @APPLY.on("in_feed.dropped")
 def _in_feed_dropped(st, ev, kind, data, actions, ctx):
     """The person takes back a task whose session has not come up yet (core/infeed.py)."""
-    return infeed.dropped(st, ev, data, _session_event, actions)
+    if kind == "in_feed.dropped":
+        return infeed.dropped(st, ev, data, _session_event, actions)
+    return NEXT
 
 
 @APPLY.on("timer.fired", "session.interrupt_requested", "host.error", prefix="critic.")
@@ -3411,8 +3413,7 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
         _reconnect_read(st, sess, data.get("marker"))   # before the line moves to delivered: its typing time is known
         parking.mcp_up(sess, reading=True)
         sess.pop("limit_cut", None)  # a new turn began: do not continue one cut by the limit
-        sess.pop("net_cut", None)    # nor one cut by the network
-        trouble.on_turn(sess)
+        trouble.on_turn(sess)        # nor one cut by the network or refused to the account
         # the chain and task of a `hub task run` request apply only to a task set together with the launch; if there
         # was none (a refusal, an executor for a busy specialist), they do not stick to someone else's task later
         sess.pop("task_root", None)
