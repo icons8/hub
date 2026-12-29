@@ -9,8 +9,10 @@ import unittest
 
 from modules.voice import local
 from modules.web import draftweb
+from tests import test_dive_ears_e2e as D
 from tests import test_voice_draft as V
 from tests import test_web_e2e as E
+from tests.fakes import cut
 from tests.fakes.exe import script
 
 SEEN = "(document.querySelector('.vd-mirror .vd-draft')?.textContent || '')"
@@ -168,6 +170,18 @@ class LiveDictation(E.PageInChrome):
                         f"Math.abs({FIELD}.scrollHeight - document.querySelector('.vd-mirror').scrollHeight) <= 2, {FIELD}.scrollTop === document.querySelector('.vd-mirror').scrollTop, "
                         "document.querySelector('.vd-draft').getBoundingClientRect().bottom <= document.querySelector('.vd-mirror').getBoundingClientRect().bottom + 1]"}, text=text, size=(700, 500))
         self.assertEqual(got[0], [True, 0, True, True, True])
+
+    @cut.needs("listen")
+    def test_with_voice_control_on_the_words_come_and_the_voice_takes_none_of_them(self):
+        # both listen to the microphone: while a dictation is recorded its sound is the dictation's alone, and after it the voice hears again
+        was = self.web.config()
+        self.web.config = lambda: {**was, "extensions": {"dive": {"enabled": True}}}
+        # its sounds: short, with quiet between them, until told to be still
+        talk = js("window.TALK = setInterval(() => beep(250), 400)")
+        got = self.open(D.EARS, {"until": "!!window.started", "ms": 8000}, {"sleep": 400}, self.dictate(), {"until": self.dz_rec(self.VT_DICT), "ms": 8000}, js("window.before = pieces.length"), talk, HEARD, js("window.during = pieces.length"),
+                        js("clearInterval(TALK)"), {"sleep": 400}, self.dictate(), self.done("Look here. " + self.EXACT), {"until": "pieces.length > during + 5", "ms": 8000},
+                        {"eval": "[started[0], during - before <= 3, told.filter((x) => x === 'on').length, told.filter((x) => x[0] === 'over')]"}, js("X.stop()"), text="Look here.")
+        self.assertEqual(got[-1], ["", True, 0, []])
 
     def test_off_nothing_goes_to_the_hub_but_the_recording(self):
         self.live = False
