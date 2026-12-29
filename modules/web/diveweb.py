@@ -264,7 +264,9 @@ def _recognise(web, pcm, cancel, until):
     with wave.open(out, "wb") as f:
         f.setnchannels(1), f.setsampwidth(2), f.setframerate(stream.RATE), f.writeframes(pcm)
     try:
-        return voice.transcribe(out.getvalue(), web.config(), suffix=".wav", state=web.state_dir, cancel=cancel, deadline=until)
+        # whole: the speech before the new words is in the sound to be heard with them - a built-in model that cut the
+        # sound at its pauses heard a short word alone, and gave "File" for it
+        return voice.transcribe(out.getvalue(), web.config(), suffix=".wav", state=web.state_dir, cancel=cancel, deadline=until, whole=True)
     except voice.Empty:
         return ""
     except voice.Stopped as e:

@@ -139,6 +139,30 @@ class Pieces(unittest.TestCase):
     def test_no_speech_no_pieces(self):
         self.assertEqual(local.pieces([], 16000), [])
         self.assertEqual(local.pieces([(5, 5)], 16000), [])
+        self.assertEqual(local.pieces(local.as_one([]), 16000), [])
+        self.assertEqual(local.pieces(local.as_one([(5, 5)]), 16000), [])
+
+    def test_a_talk_heard_as_one_is_one_piece_whatever_its_pauses(self):
+        # voice control: the speech before, 1.4 s of silence, a short word. Cut at the pause, the word was heard alone
+        sr = 16000
+        talk = [(sr, 5 * sr), (6 * sr + 6400, 7 * sr)]
+        self.assertEqual(len(local.pieces(talk, 8 * sr)), 2)
+        self.assertEqual(local.pieces(local.as_one(talk), 8 * sr), [(sr - 3200, 7 * sr + 3200)])
+        # what sounds after the last speech (a cough the detector takes for no speech) is not in the piece
+        self.assertEqual(local.pieces(local.as_one([(sr, 5 * sr)]), 8 * sr), local.pieces([(sr, 5 * sr)], 8 * sr))
+
+    def test_a_talk_longer_than_one_piece_is_cut_as_a_dictation_is(self):
+        sr = 16000
+        long = [(sr, 20 * sr), (20 * sr + 3200, 24 * sr), (26 * sr, 30 * sr), (40 * sr, 70 * sr)]
+        got = local.pieces(local.as_one(long), 80 * sr)
+        self.assertEqual(got, local.pieces(long, 80 * sr))
+        self.assertEqual((got[0][0], got[-1][1]), (sr - 3200, 70 * sr + 3200))   # from its first word to its last
+        most = int((local.MAX - 2 * local.EDGE) * sr)   # the longest speech that is one piece, to the sample
+        fits = [(0, 10 * sr), (most - 100, most)]
+        self.assertEqual(local.pieces(local.as_one(fits), 30 * sr), [(0, most + 3200)])
+        over = [(0, 10 * sr), (most - 100, most + 1)]
+        self.assertEqual(local.as_one(over), over)
+        self.assertEqual(len(local.pieces(local.as_one(over), 30 * sr)), 2)
 
 
 class Installed(unittest.TestCase):
@@ -189,6 +213,19 @@ class Local(unittest.TestCase):
         self.assertEqual(code, 0, out)
         # two pieces (the pause is 2 s): their speech plus 0.2 s at both ends, within the file
         self.assertEqual(out, {"text": "w22400 w11200"})   # the last one ends at the end of the file
+
+    def test_a_talk_is_recognized_as_one_piece_by_a_model_that_tells_languages_by_ear(self):
+        lay_out(self.state, model="parakeet-ultra", name="Parakeet Ultra")
+        w = wav_of(os.path.join(self.state, "a.wav"), [0] * 16000 + [1000] * 16000 + [0] * 32000 + [1000] * 8000)
+        code, out = self.run_local(w, "--whole")
+        self.assertEqual((code, out), (0, {"text": "w59200"}))   # from 0.2 s before the first speech to the end of the file
+        self.assertEqual(self.run_local(w), (0, {"text": "w22400 w11200"}))   # a dictation: cut at its pause, as ever
+        code, out = self.run_local("--whole", wav_of(os.path.join(self.state, "s.wav"), [0] * 32000))
+        self.assertEqual((code, out), (0, {"text": ""}))   # no speech is no speech: the detector says so, as ever
+        self.assertEqual(open(self.mark).read().split(), ["loaded"] * 2)   # the model was not loaded for the silence
+        # a model of one language hears a talk as it hears a dictation: heard as one, it lost words of the talk
+        lay_out(self.state)
+        self.assertEqual(self.run_local(w, "--whole"), (0, {"text": "w22400 w11200"}))
 
     def test_silence_gives_an_empty_text_and_the_model_is_not_loaded(self):
         lay_out(self.state)
@@ -311,6 +348,21 @@ class Transcribe(unittest.TestCase):
         asr = script(os.path.join(self.state, "asr"), "import json\nprint(json.dumps({'text': 'by command'}))\n")
         cfg = {"voice": {**self.cfg["voice"], "cmd": f"{asr} {{wav}}"}}
         self.assertEqual(voice.transcribe(b"ogg", cfg, ".ogg", state=self.state), "by command")
+
+    def test_a_talk_goes_to_the_built_in_model_as_one_and_to_a_command_as_ever(self):
+        lay_out(self.state, model="parakeet-ultra", name="Parakeet Ultra")
+        d = tempfile.mkdtemp(prefix="voice-")
+        self.addCleanup(platforms.current.rmtree, d)
+        # a fake ffmpeg: half a second of "speech", a second of silence, half a second of "speech"
+        paused = script(os.path.join(d, "ffmpeg"),
+                        "import sys, wave\nw = wave.open(sys.argv[-1], 'wb')\nw.setnchannels(1)\nw.setsampwidth(2)\n"
+                        "w.setframerate(16000)\nw.writeframes(b'\\x10\\x00' * 8000 + bytes(32000) + b'\\x10\\x00' * 8000)\nw.close()\n")
+        cfg = {"voice": {"ffmpeg": paused}}
+        self.assertEqual(voice.transcribe(b"ogg", cfg, ".ogg", state=self.state), "w11200 w11200")   # a dictation: cut at the pause
+        self.assertEqual(voice.transcribe(b"ogg", cfg, ".ogg", state=self.state, whole=True), "w32000")
+        asr = script(os.path.join(self.state, "asr"), "import json, sys\nprint(json.dumps({'text': 'args %d' % len(sys.argv[1:])}))\n")
+        cfg = {"voice": {**cfg["voice"], "cmd": f"{asr} {{wav}}"}}
+        self.assertEqual(voice.transcribe(b"ogg", cfg, ".ogg", state=self.state, whole=True), "args 1")
 
     def test_a_failure_of_the_model_has_its_code(self):
         lay_out(self.state, model_size=5)   # the record no longer matches the file: as if it were removed by hand
