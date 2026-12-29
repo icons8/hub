@@ -73,7 +73,7 @@
   .first-start .first-sign { margin-top: 18px; gap: 8px; }
 }
 @media (max-height: 760px) and (min-width: 761px) {   /* Classic: larger words, so sooner */
-  :root:not(.th-clean) .first-tasks { margin-top: 20px; gap: 8px; }
+  :root:not(.th-clean) .first-tasks { margin-top: var(--space-500); gap: 8px; }
   :root:not(.th-clean) .first-task { min-height: 60px; }
   :root:not(.th-clean) .first-task .first-faces { --first-face: 60px; }
   :root:not(.th-clean) .first-start .first-sign { margin-top: 18px; gap: 8px; }
