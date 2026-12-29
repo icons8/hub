@@ -1741,6 +1741,51 @@ gap of 2, 6, 10 and 20px, and `--radius-50` and `-250` for every radius of 2 and
 does not change): a plugin or theme that sets one of these names changes those places of the page, so leave them alone unless
 that is what you mean.
 
+### Components
+
+`hub.ui` (API 1.54) gives a plugin the page's own controls. A component is a function that takes an object of props and
+returns a plain DOM node with the classes the page styles: it looks like the core's control in Clean, light and dark, and the
+plugin carries no CSS for it.
+
+```js
+const save = hub.ui.button({ label: "Save", tone: "primary", onClick: () => hub.postFeed(field.value) });
+const find = hub.ui.iconButton({ icon: "search", label: "Search", onClick: open });
+root.replaceChildren(save, find);
+```
+
+`hub.capabilities.ui === 1` tells whether the page has `hub.ui`; a component added later is checked by its name
+(`typeof hub.ui?.button === "function"`). A plugin that must also work on an older hub keeps a fallback, for example
+`hub.el("button", "btn small", "Save")`.
+
+The names of the props are the same on every component and come from the Icons8 design system: `variant` is the shape, `tone`
+the meaning, `size` the size. A component has only the values listed here. Another value does not break the plugin: the
+default is drawn, and the browser's console says which values there are.
+
+**`hub.ui.button({ label, … })`** is a button with words on it:
+
+| Prop | Values | |
+|---|---|---|
+| `label` | a string | the words on the button |
+| `variant` | `"filled"` (default), `"text"` | with a plate, or without one until it is pointed at |
+| `tone` | `"neutral"` (default), `"primary"`, `"danger"` | `primary` is the one main action of a screen, `filled` only; `danger` is for what cannot be undone |
+| `size` | `"small"` | the one size there is, 24px high in Clean |
+| `iconLeft`, `iconRight` | an icon's name, or a node | an icon of the hub (`"plus"`) or your own |
+| `loading` | `true`, `false` | a spinner; the button takes no press and keeps its name, and in Clean its width |
+| `disabled` | `true`, `false` | the button takes no press |
+| `onClick` | `(event) => …` | the press; while a promise it returned is pending, the button is disabled |
+
+**`hub.ui.iconButton({ icon, label, … })`** is a square button with an icon alone. `label` is its name for a screen reader
+and the hint under the pointer, so it is always needed. `variant` is `"text"` (default) or `"filled"`, `tone` is `"neutral"`,
+and `size`, `loading`, `disabled` and `onClick` are as above.
+
+The node is yours: set `id`, `dataset` or `disabled` on it, add listeners. To change a prop later, build a new one and put it
+in place of the old. `render` is called on every snapshot, so keep the node between calls instead of building it each time:
+a button that is replaced loses the focus.
+
+Every value is drawn in the catalog, light and dark side by side: turn on "Components" in Settings → Plugins. Classic is no
+longer developed: components work there on the rules its buttons have and get none of their own, so an icon button is wider than it is
+high there, and the spinner of `loading` stands before the label.
+
 ### Optional control in the shared composer (1.31)
 
 With `hub.capabilities.composerLeading === 1`, `hub.input({leading: () => node, leadingSig: key, ...})`

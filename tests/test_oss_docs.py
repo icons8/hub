@@ -456,7 +456,8 @@ class Docs(unittest.TestCase):
                      "`hub.capabilities.asidePanel === 1`", "`roles_view`", "`POST /api/session/role`",
                      "`hub.addMessageAction({", "`hub.on(\"reaction\", fn)`", "`hub.capabilities.messageMenu === 1`",
                      "`reactions.emojis`", "`hub.addSessionAction({", "`hub.capabilities.sessionActions === 1`",
-                     "`GET /api/library", "`--space-050`", "`--duration-hover`", "`--background-base-elevated`"):
+                     "`GET /api/library", "`--space-050`", "`--duration-hover`", "`--background-base-elevated`",
+                     "`hub.ui.button(", "`hub.ui.iconButton(", "`hub.capabilities.ui === 1`"):
             self.assertIn(name, text, f"EXTENDING.md: no {name} (Plugin API {version.PLUGIN_API})")
         for name in ("modules.model", "profile.use", "speech.say", "account.limits", '"stdin": true', '"bus.transport"',
                      "bus.offered", "codex.decide", "OPTIONAL_POINTS"):

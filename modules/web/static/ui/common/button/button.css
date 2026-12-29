@@ -1,0 +1,5 @@
+/* hub.ui.button and hub.ui.iconButton: the page's .btn draws them; here is only the spinner over the hidden label, so the
+   button keeps its width. Clean only: in Classic the spinner stands before the label by the page's own rules */
+html.th-clean .btn.ui-loading { position: relative; cursor: progress; }
+html.th-clean .btn.ui-loading > :not(.spin-dot) { opacity: 0; }
+html.th-clean .btn.ui-loading > .spin-dot { position: absolute; inset: 0; margin: auto; border-width: 1.5px; }
