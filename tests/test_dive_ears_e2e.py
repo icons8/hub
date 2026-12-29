@@ -29,7 +29,7 @@ EARS = {"eval": """(async () => {
     if (u !== '/api/dive/sound') return real(u, o);
     const b = JSON.parse(o.body); asked += 1;
     // a way that fails: the request hangs till it is given up, does not get there, or the hub's server answers with an error
-    if (window.hang === asked) return new Promise((ok, no) => o.signal.addEventListener('abort', () => no(new DOMException('given up', 'AbortError'))));
+    if (window.hang === asked) return new Promise((ok, no) => o.signal?.addEventListener('abort', () => no(new DOMException('given up', 'AbortError'))));   // (no way to give it up - it hangs for ever)
     if (window.fail > 0) { window.fail -= 1; return Promise.reject(new TypeError('no network')); }
     if (window.bad > 0) { window.bad -= 1; return as({ status: 502, body: {} }); }
     requests.push(b.pieces.length); flying += 1; most = Math.max(most, flying);
