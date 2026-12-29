@@ -1463,7 +1463,7 @@ def _items(st, ev):
             items.append((name, {**base, "kind": "sys", "text": i18n.t("core.views.handoff_asleep")}))
         if data.get("is_error"):
             items.append((name, {**base, "kind": "out", "error": True,
-                                 "text": reducer.shown_text(data.get("text")) or i18n.t("core.views.turn_error")}))
+                                 "text": trouble.words(st, data) or reducer.shown_text(data.get("text")) or i18n.t("core.views.turn_error")}))
         for d in st.get("delegations", {}).values():
             if d.get("replied_seq") == ev["seq"] and d["for"]:
                 items.append(_task_reply(st, d, base, name, data.get("text", "")))

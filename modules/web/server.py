@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, asiderows, board, busletters, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spoken, spool, tools, views  # noqa: E402
+from core import archivefile, asiderows, board, busletters, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spoken, spool, tools, trouble, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -655,9 +655,9 @@ class Web:
     WORKING = 7 * 86400   # s: a session result this fresh says the hub's sign-in works («Setup», the band)
 
     def working(self):
-        """Whether a session of this hub answered within WORKING (the snapshot's out_head_ts)."""
+        """Whether a session of this hub answered within WORKING (the snapshot's out_head_ts); None — the sign-in is refused now."""
         since, rows = time.time() - self.WORKING, self.tail.snapshot.get("sessions") or []
-        return not any((s.get("trouble") or {}).get("kind") in ("plan", "auth") for s in rows) and any((s.get("out_head_ts") or 0) > since for s in rows)
+        return None if trouble.refused(rows, lambda: self.setup().auth()) else any((s.get("out_head_ts") or 0) > since for s in rows)
 
     def setup_act(self, what, body):
         """POST /api/setup/run {step} | /api/setup/input {step, text} | /api/setup/cancel {step}."""

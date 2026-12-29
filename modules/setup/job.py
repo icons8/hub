@@ -251,7 +251,7 @@ def step_claude(job, installer=None):
     try:
         path = ownclaude.fetch(job.state, ver, installer=inst)
     except claudeinstall.Failed as e:
-        return job.finish("failed", why=e.why, text=str(e)[-800:])
+        return job.finish("failed", why=e.why, text=str(e)[-800:], need=getattr(e, "need", None))
     job.finish("done", version=ver, path=path, text=i18n.t("cli.claude_setup.done", version=ver, path=path))
 
 

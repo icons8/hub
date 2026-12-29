@@ -339,7 +339,9 @@ class Setup:
             return {"id": "login", "state": "ok", "via": "working", "job": j}
         st = self.auth()
         if st and st.get("loggedIn"):
-            return {"id": "login", "state": "ok", "via": "own",
+            # refused by the service (working None: core/trouble.py): signed in, but another account is what is needed
+            state = "ok" if working is not None else "running" if running else "failed" if (j or {}).get("state") == "failed" else "todo"
+            return {"id": "login", "state": state, "via": "own",
                     "account": {k: st[k] for k in ("email", "authMethod", "orgName", "subscriptionType") if k in st}, "job": j}
         if running:
             return {"id": "login", "state": "running", "job": j}

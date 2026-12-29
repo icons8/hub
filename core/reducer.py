@@ -7116,7 +7116,7 @@ LOGIN_CUT = T("core.msg.login_cut",
               nothing=NOTHING)
 FAILURES = ((LIMIT_TEXT, "core.failure.limit"),
             (NET_TEXT, "core.failure.network"),
-            (NO_ROUTE_TEXT, "core.failure.no_access"),
+            (NO_ROUTE_TEXT, "core.failure.no_access"), (trouble.PLAN, "core.failure.no_plan"),
             (re.compile(r"\b529\b|overloaded", re.I), "core.failure.overloaded"),
             (re.compile(r"\b429\b|rate.?limit|too many requests", re.I), "core.failure.rate_limit"),
             (re.compile(r"prompt is too long|context (window|length)", re.I), "core.failure.context"),

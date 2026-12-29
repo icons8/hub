@@ -116,6 +116,7 @@ async function give(step, text) {
 }
 
 const item = (id) => (st?.items || []).find((i) => i.id === id);
+export const signedAs = () => item("login")?.account || null;   // {email, subscriptionType…} of Claude's sign-in
 
 // ---- the band (app spec §4a): one line for everything the setup and the update do -------------------------------
 const MB = (n) => (Number(n) / 1e6).toFixed(0);

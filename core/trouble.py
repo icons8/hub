@@ -76,6 +76,26 @@ def view(st, sess):
     return {"trouble": {k: got[k] for k in ("kind", "engine", "maybe") if k in got}} if got else {}
 
 
+def words(st, data):
+    """The feed's row of a failed turn on a new hub: what happened instead of the API's raw line. "" - its own text."""
+    if not st.get("first_run"):
+        return ""
+    from core import i18n, reducer
+    label, _ = reducer.failure(data) or ("", None)
+    return "" if label in ("", i18n.t("core.failure.other")) else label[:1].upper() + label[1:]
+
+
+PAID = re.compile(r"pro|max|ultra|team|enterprise", re.I)
+
+
+def refused(rows, account):
+    """Does a session (the snapshot's rows) stand because the sign-in is refused now? Then the page asks to sign in at once,
+    whatever the sessions answered last week. account() - what `claude auth status` says: with a paid plan a 403 is the
+    network's."""
+    found = [r["trouble"] for r in rows if (r.get("trouble") or {}).get("kind") in ("plan", "auth") and r["trouble"].get("engine") == "claude"]
+    return any(not x.get("maybe") for x in found) or bool(found) and not PAID.match(str((account() or {}).get("subscriptionType") or ""))
+
+
 def signed_in(st, ev, engines=False):
     """Another Claude account is signed in, or (engines) the hub's engines changed: each refused message goes to its session
     again, once."""
