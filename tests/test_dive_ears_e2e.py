@@ -117,8 +117,8 @@ class Ears(D.Dive):
     def test_a_request_that_hangs_is_given_up_and_the_sound_goes_on_with_nothing_of_it_lost(self):
         # one request is on its way at a time, and it had no time of its own: the network changed, the fourth request never
         # answered - and no sound reached the hub any more. It is given up, sent again, and the queue goes on
-        got = self.hears(D.js("window.hang = 4"), {"sleep": 11500}, {"eval": self.WHOLE % 60})
-        self.assertEqual(got, [[True, True]])   # every piece is there, each once, in its order
+        got = self.hears(D.js("window.hang = asked + 2"), {"sleep": 11500}, {"eval": self.WHOLE % 60}, {"eval": "[asked > hang]"})
+        self.assertEqual(got, [[True, True], [True]])   # every piece is there, each once, in its order; and one request did hang
 
     def test_a_request_that_did_not_get_there_is_sent_again_whole(self):
         # the pieces of a request that failed were lost with it - up to four seconds of speech on a slow way, and the hub put
