@@ -174,7 +174,7 @@ class Feeds:
 
     def _row(self, it, now):
         kind, who = it.get("kind"), it.get("from") or {}
-        if not it.get("text") or kind not in ("in", "out"):
+        if not it.get("text") or it.get("aside") or kind not in ("in", "out"):
             return None
         if kind == "out":
             return [f"{self._clock(it.get('ts'), now)} it: ", _raw(it["text"], SAID)]

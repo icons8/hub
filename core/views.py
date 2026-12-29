@@ -10,7 +10,7 @@ import time
 import unicodedata
 import uuid
 from core import appwatch, budget, cardentry, carry, coretext, corewrite, deputies, deputyroute, executors, filerows, flow, forms, hubrun, i18n, journal, minihub, modprompt, reducer, schedule, tools
-from core import errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest
+from core import asiderows, errands, langdata, limitresume, machines, mcpwatch, owner, ownturns, parking, questions, refusals, restart, secretfold, sessionrows, snapcut, specmode, spoken, system, toolsuggest
 # getattr: a process of v1.4.0 ("Files" during the update's self-check) imports this file with its own core.machines
 # in memory, without these names (tests/test_old_page_server)
 ENDED = getattr(machines, "ENDED", ("done", "archived"))
@@ -377,7 +377,7 @@ class Reader:
             self._stop_tools(name)  # the process left — no answer will come (a background agent step)
         if why is None and event["type"] == "turn.result":
             self.usage[name] = {k: data.get(k) for k in ("duration_ms", "turns", "tokens_in", "tokens_out", "cost_usd")}
-            self._news(name, event["seq"])
+            self._news(name, event)
             self._stop_tools(name)  # the turn ended — unclosed calls are no longer "running"
         if event["type"] == "session.renamed" and (why is None or carry.renamed(self.carried, event)):
             # the timeline, tasks and turn result move to the new name (a carry: as hubd renamed, whatever its base says)
@@ -503,12 +503,12 @@ class Reader:
         if last:
             mine.discard(asked)
 
-    def _news(self, name, seq):
+    def _news(self, name, event):
         """The result of a turn that the core counts as new for the owner (owner_out) gets news: the page counts "New · N"
         and places the "Last read" line from such rows, not from any answer after seen (an answer to the hub or a result
-        sent to another session is not new)."""
+        sent to another session is not new). A handover before sleep is no news (core/asiderows.py)."""
         sess = self.state["sessions"].get(name) or {}
-        if sess.get("owner_out") != seq:
+        if asiderows.handed_over(self, name, event) or sess.get("owner_out") != event["seq"]:
             return
         turn = sess.get("turn_seq") or 0
         for item in reversed(self.timelines.get(name) or []):
@@ -901,7 +901,7 @@ def core_row(msg, seq, ts, st):
     return {"seq": seq, "ts": ts, "kind": "in", "id": msg["id"], "text": msg["text"], "channel": "core",
             "sender": CORE_SENDER if behalf else _who(msg),   # no label — the core, as in _who
             "from": forms.origin_from("core") if behalf else _from_field(msg) or forms.origin_from("core"),
-            **({"on_behalf": behalf} if behalf else {}),
+            **({"on_behalf": behalf} if behalf else {}), **asiderows.mark(msg),
             **({"label": lbl} if (lbl := row_label(msg)) else {}),
             # a retelling of the owner's reply to a card — a "↳" row next to it
             **({"answer_to": msg["answers_question"]} if msg.get("answers_question") else {}),
