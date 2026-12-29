@@ -508,7 +508,7 @@ class Main(unittest.TestCase):
         git("add", "-A")
         git(*who, "commit", "-q", "-m", "with the embed")
         git("fetch", "-q", ".", "main")
-        inner = pr_stands.scripts(pr_stands.FOLDER, "n", "main", "3.14", [], ["acme"])[1].split("\r\n")
+        inner = pr_stands.scripts(pr_stands.FOLDER, "n", "main", pr_stands.PYTHON, [], ["acme"])[1].split("\r\n")
         self.assertIn(">> .git\\info\\exclude echo /embed/", inner)
         for line in inner[inner.index(next(x for x in inner if " reset " in x)):]:
             if line.startswith("git "):
@@ -516,7 +516,7 @@ class Main(unittest.TestCase):
         self.assertEqual((git("rev-parse", "HEAD"), git("ls-files")), (core, ""))
         top = os.path.join(repo, "embed", "acme")
         self.assertEqual((os.path.isdir(os.path.join(top, ".git")), git("ls-files", cwd=top)), (True, "embed.json"))
-        self.assertNotIn("embed", pr_stands.scripts(pr_stands.FOLDER, "n", "main", "3.14", [])[1])
+        self.assertNotIn("embed", pr_stands.scripts(pr_stands.FOLDER, "n", "main", pr_stands.PYTHON, [])[1])
 
     def test_the_verdict_is_for_exactly_the_commit_that_ran(self):
         code, text = self.main("--no-mac")

@@ -88,9 +88,10 @@ def with_embed(repo, sha, work):
     commit's tree with each embed's HEAD at embed/<name>, its parent the commit — (that repository, that commit,
     {name: the embed's commit}). The temporary repository reads the objects of the others (alternates): nothing is
     copied, and nothing of an embed is written into repo."""
+    from core.embed import NAME   # the names the core takes, and safe in the cmd lines
     top = os.path.join(repo, "embed")
     nested = [(n, os.path.join(top, n)) for n in (sorted(os.listdir(top)) if os.path.isdir(top) else [])
-              if os.path.exists(os.path.join(top, n, ".git")) and os.path.isfile(os.path.join(top, n, "embed.json"))]
+              if NAME.fullmatch(n) and os.path.exists(os.path.join(top, n, ".git")) and os.path.isfile(os.path.join(top, n, "embed.json"))]
     if not nested or git(repo, "cat-file", "-e", f"{sha}:embed", check=False).returncode == 0:
         return repo, sha, {}
     stand = os.path.join(work, "stand.git")
@@ -324,8 +325,9 @@ def scripts(folder, name, ref, python, only, embeds=()):
         *([f'git reset -q FETCH_HEAD~1 >> "{at}.log" 2>&1 || goto out'] if embeds else []),
         *(['>> .git\\info\\exclude echo /embed/'] if embeds else []),
         *(f'git {args} >> "{at}.log" 2>&1 || goto out' for n in embeds for args in (
-            f"init -q embed/{n}", f"-C embed/{n} add -A",
-            f"-C embed/{n} -c user.name=pr-stands -c user.email=pr-stands@example.invalid commit -q -m embed")),
+            f"init -q embed/{n}", f"-C embed/{n} add -A -f",
+            f"-C embed/{n} -c user.name=pr-stands -c user.email=pr-stands@example.invalid "
+            "-c commit.gpgsign=false -c core.hooksPath=.git/no-hooks commit -q -m embed")),
         'set "PYTHONUTF8=1"',
         f'py -{python} tools\\test.py --no-lock {" ".join(only)} >> "{at}.log" 2>&1',
         ":out",
@@ -589,9 +591,8 @@ def main(argv=None, environ=None, remote=Ssh, say=print):
             def run_windows():
                 box = remote(win)
                 machines["windows"] = on_machine(
-                    box, lambda: windows(box, repo, run, environ.get("HUB_STAND_WIN_DIR") or FOLDER,
-                                         environ.get("HUB_STAND_WIN_PYTHON") or PYTHON, a.only, a.timeout, say=say,
-                                         embeds=sorted(embeds)),
+                    box, lambda: windows(box, repo, run, environ.get("HUB_STAND_WIN_DIR") or FOLDER, environ.get("HUB_STAND_WIN_PYTHON") or PYTHON,
+                                         a.only, a.timeout, say=say, embeds=sorted(embeds)),
                     wake=environ.get("HUB_STAND_WIN_WAKE"), sleep=environ.get("HUB_STAND_WIN_SLEEP"),
                     lock=environ.get("HUB_STAND_WIN_LOCK"), say=say)
             jobs.append(run_windows)
