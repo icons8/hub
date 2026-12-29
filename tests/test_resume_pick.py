@@ -149,5 +149,47 @@ class Claude(Case):
         self.assertNotIn("TALK-MARK", said.getvalue() + str(e.exception))
 
 
+class Codex(Case):
+    """The same call on a hub that works through ChatGPT: core/codexmodel.ask, an ephemeral thread with no tools."""
+
+    def run_it(self, got, cfg=None):
+        from core import codexmodel
+        self.addCleanup(codexmodel._DOWN.update, dict(codexmodel._DOWN))
+        env = {k: v for k, v in os.environ.items() if k != "HUB_NO_MODEL"}
+        said = io.StringIO()
+
+        def run(cmd, text, prompt, schema, model, effort, *rest, **kw):
+            self.seen = {"text": text, "model": model, "effort": effort, "hook": kw.get("hook_home")}
+            if isinstance(got, Exception):
+                raise got
+            return got, (10, 2)
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(codexmodel, "run", run), mock.patch.object(codexmodel, "binary", return_value="codex"), \
+                mock.patch.object(codexmodel, "picks", return_value={"core": ("gpt-6-luna", "low"), "session": (None, None)}), \
+                mock.patch("core.codexcli.models", return_value=([{"id": "gpt-a"}, {"id": "gpt-b", "default": True}], 1)), \
+                contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
+            try:
+                return pick.pick("codex", [self.talk("maps", first="TALK-MARK")], "en", NOW, state_dir=self.home, home=self.home)
+            finally:
+                self.said = said.getvalue()
+
+    def test_it_runs_on_the_model_of_a_session_and_only_where_the_core_took_the_tools_away(self):
+        self.run_it({"deals": []})
+        self.assertEqual((self.seen["model"], self.seen["effort"]), ("gpt-b", "medium"))
+        self.assertTrue(self.seen["hook"])
+        self.assertIn("TALK-MARK", self.seen["text"])
+        for d, _, files in os.walk(self.home):   # tokens are counted, words are not
+            for f in files:
+                with open(os.path.join(d, f), encoding="utf-8") as g:
+                    self.assertNotIn("TALK-MARK", g.read())
+
+    def test_a_refusal_that_quotes_the_input_is_not_logged(self):
+        from core import codexmodel
+        with self.assertRaises(pick.Failed) as e:
+            self.run_it(codexmodel.Error("usage limit: TALK-MARK"))
+        self.assertEqual(e.exception.code, "failed")
+        self.assertIn("calls paused", self.said)
+        self.assertNotIn("TALK-MARK", self.said)
+
+
 if __name__ == "__main__":
     unittest.main()
