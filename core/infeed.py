@@ -48,9 +48,12 @@ def _own(st, sess, data):
         sess["first_cid"] = cid
 
 
-def quiet(d, text):
-    """A core note to the hub about such a task that wakes it for nothing: its reply is in the hub's feed already."""
-    return bool(d.get(FIELD)) and str(text).startswith("REPLIED")
+def quiet(st, ev, d, text):
+    """A core note to the hub about such a task that wakes it for nothing: its reply is in the hub's feed already, or it
+    stands on the sign-in, a limit or the network - the feed says so, and the core gives it its words again (core/trouble.py)."""
+    from core import trouble
+    return bool(d.get(FIELD)) and (str(text).startswith("REPLIED") or bool(st.get("first_run")) and str(text).startswith("STOPPED")
+                                   and trouble.stands(ev.get("data") or {}))
 
 
 def timeout(st, ev, ctx):

@@ -139,6 +139,22 @@ class ANewHub(Hub):
         self.assertNotIn("subscription", feed)
         self.assertEqual(feed.count("did not let this account in"), 1, "said once")
 
+    def test_whoever_stands_beside_a_refused_one_does_not_look_at_work(self):
+        for name in ("disk", "downloads"):
+            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/w", task=f"look at {name}", deliver=True, in_feed=True, words=True, **OWNER)
+            if name == "disk":
+                said = f"m{self.j.seq}"
+                self.ev("session.started", "disk", session_id="s-disk")
+                self.ev("turn.started", "disk", marker=said, prompt_head="x")
+                self.ev("turn.result", "disk", text="Claude Code can't use your Claude subscription, usually because your plan has ended", is_error=True, turns=0)
+                self.ev("turn.stopped", "disk")
+        row = "document.querySelector('.first-who[data-key=\"first-who:downloads\"]')"
+        for local in (CLEAN, CLASSIC):
+            got = self.page(*self.at("hub", local=local), {"until": f"!!{row}", "ms": 5000}, {"eval": f"[{row}.dataset.st, {row}.innerText]"}, {"eval": "document.querySelector('.dock').innerText"})
+            self.assertEqual(got[-2]["eval"][0], "wait")
+            self.assertIn("Waits for the sign-in", got[-2]["eval"][1])
+            self.assertNotIn("broke off", got[-1]["eval"], "the core's note to the hub")
+
     def test_an_executors_question_stands_in_the_hubs_chat(self):
         self.crew()
         self.ev("message.received", None, to="hub", text="sort out Downloads", **OWNER)

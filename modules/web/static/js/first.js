@@ -148,6 +148,8 @@ function helperRow(s, hub, waits) {
   if (trouble) return { ...o, state: "wait", note: trouble.text, body: trouble.acts?.length ? stopped(s, trouble) : null };
   const came = s.state === "busy" || s.state === "dialog";
   if (waitsSign(s)) return { ...o, state: "wait", waits };
+  // beside one the service refused: the core says it waits, before the page has asked again how the sign-in stands
+  if (s.signin && S.snap.sessions.some((x) => refused(x) && x.engine === s.engine)) return { ...o, state: "wait", note: t("web.first.wait_too") };
   const recap = came && s.recap && s.recap.ts >= s.since ? s.recap.text : "";
   return { ...o, state: "work", line: recap || (kind ? words[kind]()[2] : firstPlug.workLine(s) || t(came ? "web.main.working" : "web.main.starting")), since: came ? s.since : 0 };
 }

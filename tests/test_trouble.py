@@ -142,6 +142,19 @@ class ANewHub(Refused):
         self.assertEqual(self.again(), [])
         self.assertTrue([m for m in self.st["messages"].values() if m["text"].endswith("do it now:\n\nanother matter")])
 
+    def test_the_hub_is_not_told_of_a_helper_in_its_feed_that_only_waits(self):
+        self.ev("session.requested", "hub", kind="hub", cwd="/h", session_id="s-h", **OWNER)
+        self.ev("session.started", "hub")
+        for name, text, told in (("a", PLAN, 0), ("b", LIMIT, 0), ("c", "API Error: Can't reach the API server (ENOTFOUND)", 0), ("e", "the tool broke", 1)):
+            self.ev("session.requested", name, cwd="/d", session_id=f"s-{name}", task=TASK, deliver=True, in_feed=True, words=True, **OWNER)
+            mid = f"m{self.seq}"
+            self.ev("session.started", name)
+            self.ev("turn.started", name, marker=mid)
+            self.ev("turn.result", name, text=text, is_error=True, turns=0)
+            self.ev("turn.stopped", name)
+            notes = [m["text"] for m in self.st["messages"].values() if m["session"] == "hub" and m["text"].startswith("STOPPED") and f": {name} " in m["text"]]
+            self.assertEqual(len(notes), told, (text, notes))
+
     def test_a_turn_refused_in_the_middle_goes_on_and_repeats_nothing(self):
         self.ev("message.received", None, to="disk", text=TASK, **OWNER)
         self.ev("turn.started", "disk", marker=f"m{self.seq}")

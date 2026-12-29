@@ -99,12 +99,18 @@ def view(st, sess):
     return {}
 
 
+def stands(data):
+    """A failed turn whose session only waits: for a sign-in, a limit's end or the network."""
+    from core import reducer
+    return bool(data.get("is_error") and (kind(data) or reducer.LIMIT_TEXT.search(data.get("text") or "") or reducer.net_cut(data)))
+
+
 def row(st, data):
     """The words of a failed turn's row in the feed: its own text; on a new hub what happened instead of the API's raw line,
     `raw` - the line itself: the host has written it as a reply too, that row becomes this one (views.Reader._place)."""
     from core import i18n, reducer
     label, _ = st.get("first_run") and reducer.failure(data) or ("", None)
-    if not label or not (kind(data) or reducer.LIMIT_TEXT.search(data.get("text") or "") or reducer.net_cut(data)):   # its own words tell more
+    if not label or not stands(data):   # its own words tell more
         return {"text": reducer.shown_text(data.get("text")) or i18n.t("core.views.turn_error")}
     return {"text": label[:1].upper() + label[1:], "raw": reducer.shown_text(data.get("text"))}
 

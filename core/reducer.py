@@ -8485,7 +8485,7 @@ def _notify_hub(st, ev, text, fyi=False, alone=False, **extra):
             return new_message(st, f"m{ev['seq']}", up, text, ev["ts"], origin=forms.ORIGIN_CORE, **extra)
         return None
     hub = _hub(st)
-    if hub and not infeed.quiet(d, text):   # its reply stands in the hub's feed: no turn of the hub on it
+    if hub and not infeed.quiet(st, ev, d, text):   # its reply stands in the hub's feed: no turn of the hub on it
         return new_message(st, f"m{ev['seq']}", hub, text, ev["ts"], origin=forms.ORIGIN_CORE,
                            **({"fyi": True} if fyi else queuebatch.noted(st, extra, alone)), **extra)
     return None
