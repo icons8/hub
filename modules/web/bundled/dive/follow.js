@@ -15,7 +15,7 @@ const ASKED = 40;      // times the core is asked for the number of a message th
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function attachWatch(dive) {
-  const news = [];       // what the plate is to say: { note, seen }
+  const news = [];       // what the plate is to say, the newest alone: { note, seen, name, request - the card it tells of }
   let timer = 0, key = 0, mine = "", landing = 0, moves = 0, round = 0;
   const asked = new Map();   // the page's number of a message → times the core was asked for its own
 
@@ -35,12 +35,15 @@ export function attachWatch(dive) {
     const top = last ? last.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop - GAP : 0;
     f.scrollTop = last && f.scrollHeight - top > f.clientHeight ? top : f.scrollHeight;
   }
-  function tell({ name, text, card, moved }) {
+  function tell({ name, text, card, moved, request = "" }) {
     const line = [dive.t(card ? "web.dive.asks" : "web.dive.answered", { name: dive.named(name) }), text].filter(Boolean).join(": ");
     dive.clear();   // what stood under the plate and waited for nothing gives way: a session has answered (not a word that asks them to say it again)
+    // one news at a time: the newest stands at once, with no press on the one before it; and what a session said earlier
+    // (its question) is over once it says more
+    for (let i = news.length - 1; i >= 0; i -= 1) if (!moved || news[i].name === name) news.splice(i, 1);
     // the answer that is open on the screen needs no word of the plate: the same line would stand over it and cover the feed.
     // The plate tells only of what was not shown - the person was busy, or had gone elsewhere
-    if (!moved) news.push({ note: { line, more: "", stay: true }, seen: false });
+    if (!moved) news.push({ note: { line, more: "", stay: true }, seen: false, name, request });
     dive.happened(`${name} ${card ? "asks the person a question, a card" : "has answered what the person passed to it"}: ${moved
       ? "it is on the screen now" : "the plate says so, the session was not opened - the person is busy with something else; \"show\" opens it"}`);
     dive.redraw();
@@ -62,7 +65,12 @@ export function attachWatch(dive) {
   function look() {
     for (const [name, id] of watch.owes()) if (id) number(name, id);
     watch.look();
-    if (watch.idle()) rest();
+    // a question that has been answered, here or anywhere, is news no more: its line goes by itself
+    const open = (n) => !n.request || (S.snap?.sessions || []).some((s) => s.name === n.name && (s.pending || []).some((p) => p.request_id === n.request));
+    const stood = news.length;
+    for (let i = stood - 1; i >= 0; i -= 1) if (!open(news[i])) news.splice(i, 1);
+    if (news.length !== stood) dive.redraw();
+    if (watch.idle() && !news.some((n) => n.request)) rest();
   }
   return {
     // words have gone to this session, under the page's number `id` of their message
