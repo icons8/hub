@@ -27,6 +27,7 @@
 //   between — a JS expression right after the press, before the move; "clicks": 2 — the press is the second of a double click
 //   {"dropfiles": ["<path>", …], "on": "<css>"} — files and folders from disk dropped on an element (as from Finder)
 //   {"hover": "<css>"} — move a real mouse over the element (no press) and leave it there
+//   {"rest": "<js>"} — the mouse to the point [x, y] the expression gives, and leave it there (null: it stays where it is)
 //   {"mclick": "<css>"} — a real left click in the middle of the element: it goes to whatever is on top there (what a person
 //   hits); an element covered by another one at its middle is a step error ("hit": what covers it)
 //   "clicks": 3 — a double or triple click there (each press with its click count, as a person clicks)
@@ -253,6 +254,10 @@ for (const [n, s] of JSON.parse(stepsJson).entries()) {
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: a[0], y: a[1], button: "none", buttons: 0 });
     await sleep(80);
     out.push({ hover: s.hover });
+  } else if (s.rest) {
+    const a = await js(s.rest);
+    if (a) await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: a[0], y: a[1], button: "none", buttons: 0 });
+    out.push({ rest: a });
   } else if (s.drop) {
     if (held) await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: held[0], y: held[1], button: "left", buttons: 0, clickCount: 1 });
     held = null;
