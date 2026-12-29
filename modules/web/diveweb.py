@@ -49,7 +49,7 @@ import wave
 from urllib.parse import parse_qs, urlsplit
 
 from core import cutout, spoken
-from modules.voice import decide, feeds, head_claude, heard, sound, stream, talk, trace
+from modules.voice import decide, feeds, head_claude, heard, people, sound, stream, talk, trace
 from modules.voice import transcribe as voice
 from modules.web import diveread, spokenweb
 
@@ -185,7 +185,7 @@ def _feeds(web):
     def read(fn):
         got = web.tail.peek(fn, 2)
         return None if got is web.tail.BUSY else got
-    return feeds.Feeds(lambda: web.tail.snapshot, read)
+    return feeds.Feeds(lambda: web.tail.snapshot, read, book=people.book)
 
 
 def _who(web):

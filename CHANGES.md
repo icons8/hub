@@ -55,6 +55,10 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A message voice control writes for a session carries, as your own words, only what you said right before asking for it:
   not the whole talk each time - what went to that session before, a question to the voice itself, "no, never mind". Reload
   the page
+- Voice control knows the people of your address book (`hub contacts`). Say a name as it comes: the recognition may write
+  it in other letters, and the voice takes the person it sounds like, without asking back, and writes the name right in the
+  message; it asks only when two people fit. It is given the names, the other names you call them by, whose hub is theirs
+  and how else they are reached - no addresses, numbers or notes. Works after `hub restart web`
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
