@@ -119,6 +119,19 @@ def enabled(cfg, state=None):
     return bool(command(cfg)) or bool(local_argv(state)) or bool(cloud_argv(state))
 
 
+def recognizers(cfg, state=None, whole=False):
+    """Who recognizes a recording here, in their order: [(who, argv with {wav})], who - cmd | cloud | local; [] - voice is
+    not set up. The command alone; without it the cloud row when chosen, then the local model — told with `whole` not to
+    cut the audio at its pauses (local.py --whole). The first gives the exact text, the next takes over when it refuses."""
+    cmd = command(cfg)
+    if cmd:
+        return [("cmd", platforms.current.split_command(cmd))]   # Windows: backslash paths stay intact
+    local = local_argv(state)
+    if local and whole:
+        local = [*local, "--whole"]
+    return [(who, argv) for who, argv in (("cloud", cloud_argv(state)), ("local", local)) if argv]
+
+
 def ffmpeg(cfg):
     """The ffmpeg voice runs (modules/setup/ffmpeg.find: the setting, the one the hub downloaded, PATH, Homebrew); none
     on this machine — the setting or Homebrew's path as a name, which then does not start (ffmpeg_start)."""
@@ -226,24 +239,12 @@ def _partial(stdout):
     return ""
 
 
-def _plan(cfg, state, whole):
-    """Who recognizes, in their order: [(who, argv with {wav})]. The command alone; without it the cloud row when chosen,
-    then the local model — told with `whole` not to cut the audio at its pauses (local.py --whole)."""
-    cmd = command(cfg)
-    if cmd:
-        return [("cmd", platforms.current.split_command(cmd))]   # Windows: backslash paths stay intact
-    local = local_argv(state)
-    if local and whole:
-        local = [*local, "--whole"]
-    return [(who, argv) for who, argv in (("cloud", cloud_argv(state)), ("local", local)) if argv]
-
-
 def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None, whole=False):
     """Audio bytes → text; VoiceError — what is wrong (Empty — no speech; Stopped — cancel or deadline). The command
     first; without it the cloud row when chosen (its refusal — the local model on disk recognizes the recording, the
     refusal is noted for the row), then the local model. whole — the audio is one talk to hear as one, not a dictation
     with pauses: the local model does not cut it at them; a command and the cloud hear all of it anyway."""
-    plan = _plan(cfg, state, whole)
+    plan = recognizers(cfg, state, whole)
     if not plan:
         raise VoiceError("voice is not set up (voice.cmd in hub.json, or the built-in model)")
     fmt = FORMATS.get(suffix.lower())
