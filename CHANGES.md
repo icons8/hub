@@ -179,6 +179,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   nothing until something else happened in the hub. Works after `hub restart`
 - Menus no longer flicker while sessions work: in "More" of a chat, in the model and executors menus under the field and in the model menu
   of the critic, the item under a still mouse keeps its highlight, and a long press on an item is no longer lost.
+- The working copy of a removed executor goes again when the repo lays repositories of its own in every copy (a private
+  folder, an embed: `git worktree` of a nested repository that git ignores). The hub kept each such copy for good, with a
+  line to its main session about each; they took gigabytes. Now a nested one with nothing to lose - no change, no new or
+  ignored file of its own, its commit in a branch - goes by `git worktree remove`, and the copy after it; its branch
+  stays. With anything to lose the copy is kept whole, as before. The copies already kept go by themselves within a day.
+  Works after `hub restart`
 - The header of a chat holds still while sessions work: when the state of the session, the time of its next job or "Stop" change,
   the words change in place, the buttons and chips under the mouse keep their highlight, and a press that lasts across
   a change is not lost. What has not changed is no longer drawn again. The other parts of the page follow one by one.

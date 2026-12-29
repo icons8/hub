@@ -294,6 +294,7 @@ class Kept(unittest.TestCase):
         self.ignore(path, ".build/\n")
         self.put(path, ".build/shots/one.png", "png")
         git(self.repo, "worktree", "add", "-q", os.path.join(path, ".build", "DerivedData", "tool"), "-b", "tool")
+        self.put(path, ".build/DerivedData/tool/new.txt", "work")   # one with nothing to lose goes: test_nested_trees
         self.removed("maps-x")
         self.clean()
         (f,) = self.facts("session.worktree_removed")
@@ -456,6 +457,7 @@ class Kept(unittest.TestCase):
         git(path, "merge", "-q", "--ff-only", "main")
         self.put(path, "work/notes.txt", "n")
         git(self.repo, "worktree", "add", "-q", os.path.join(path, "work", "build", "tool"), "-b", "tool")
+        self.put(path, "work/build/tool/new.txt", "work")
         self.removed("maps-x")
         self.clean()
         (f,) = self.facts("session.worktree_removed")

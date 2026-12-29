@@ -22,7 +22,7 @@ PLAIN = {
     "core/httpd.py", "core/hubhelp.txt", "core/hubmod.py", "core/hubopen.py", "core/i18n.py", "core/identity.py", "core/instance.py", "core/instancecli.py", "core/instancejob.py", "core/jpegframe.py", "core/keptcopies.py", "core/keptfiles.py", "core/kit.py", "core/kitcli.py", "core/langdata.py", "core/layout.py", "core/library.py",
     "core/lessons.py", "core/limitresume.py", "core/lock.py", "core/mcplogincli.py", "core/mcpwatch.py", "core/migrate.py", "core/mine.py",
     "core/modclaims.py", "core/modcli.py", "core/modelcall.py", "core/modellist.py", "core/modelrule.py", "core/modlaunch.py", "core/modpages.py",
-    "core/modrun.py", "core/modsrc.py", "core/modstate.py", "core/modules.py", "core/news.py", "core/nolookup.py",
+    "core/modrun.py", "core/modsrc.py", "core/modstate.py", "core/modules.py", "core/nestedtrees.py", "core/news.py", "core/nolookup.py",
     "core/oldlayout.py", "core/owner.py", "core/packaged.py", "core/parking.py", "core/pluginicon.py", "core/pluginicons/default.svg", "core/pluginicons/palette.json", "core/pluginicons/tile.svg", "core/pluginstyle.py", "core/pluginver.py", "core/poolbusy.py", "core/questions.py", "core/reader_cache.py",
     "core/refusals.py", "core/restart.py", "core/runtime.py", "core/schedcli.py", "core/schedran.py", "core/schedspan.py", "core/schedule.py", "core/sessionrows.py", "core/shortcut.py", "core/shown.py", "core/tailstart.py", "core/snapcut.py", "core/spool.py", "core/statemark.py",
     "core/subagents.py", "core/system.py", "core/tail.py", "core/tailfold.py", "core/taskcarry.py", "core/taskrec.py", "core/uninstall.py", "core/usage.py", "core/uses.py",
