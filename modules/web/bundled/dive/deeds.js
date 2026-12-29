@@ -3,7 +3,7 @@
 // the voice does not go, the control is put back as it was and stays shown, for the person's own press.
 import { menus } from "/static/js/menu.js";
 import { again, choices, fields, folds, itemsOf, over, stateOf, valueOf } from "./controls.js";
-import { failed, guardedly, refusedNow, waits } from "./guard.js";
+import { begin, failed, guardedly, refusedNow, waits } from "./guard.js";
 import { layoutNow, putLayout } from "/static/js/groups.js";
 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -18,20 +18,22 @@ async function settled() {
 const itemNode = (c) => [...document.querySelectorAll(".menu .menu-item")].find((n) => n.textContent.trim().startsWith(c.item.label));
 const danger = () => document.querySelector("#confirm-dlg[open] #confirm-ok.danger");
 
+// true - done, false - refused by the guard or by the hub, null - the hub has not answered yet
+const went = (s) => !!s.ran && !s.refused && (s.same || (failed() ? false : waits() ? null : true));
 // a step over a control that may be drawn anew meanwhile: `from` finds it again
 function step(id, c, from, more) {
   const s = { id, name: c.title, refused: "",
     target: () => c.node, guard() { const now = c.node.isConnected ? c : again(c.id, from); if (now) Object.assign(c, now); return !!now; },
-    check: () => s.ran && !s.refused && !failed(), ...more(() => s) };
+    check: () => went(s), ...more(() => s) };
   const { run, undo } = s, look = () => JSON.stringify(layoutNow());
   let was = "", now = "";
   s.undo = () => {   // the arrangement of the list (a group renamed, dissolved, a session moved) is put back whole
     if (was === now) return undo();
     if (look() !== now) return "kept";
-    guardedly(() => putLayout(JSON.parse(was)));
+    guardedly(() => putLayout(JSON.parse(was), JSON.parse(now)));
     return "undone";
   };
-  s.run = async () => { was = look(); await run(); now = look(); s.ran = true; await settled(); s.refused = refusedNow() || (danger() ? "asks" : ""); s.after?.(); };
+  s.run = async () => { begin(); was = look(); await run(); now = look(); s.ran = true; await settled(); s.refused = refusedNow() || (danger() ? "asks" : ""); s.after?.(); };
   return s;
 }
 
@@ -127,13 +129,14 @@ export function type(c, text, say) {
       leave(n);
     }, say);
   }
-  const number = c.node.matches('input[type="number"]'), fits = !number || (text.trim() !== "" && Number.isFinite(Number(text.replace(",", "."))));
-  if (number && fits) text = String(Number(text.replace(",", ".")));
+  const number = c.node.matches('input[type="number"]'), said = text.trim().replace(/[\s\u00a0\u202f]/g, ""), sum = Number(/^\d{1,3}(?:,\d{3})+$/.test(said) ? said.replaceAll(",", "") : said.replace(",", "."));   // 200,000 - thousands; 0,5 - a half
+  const fits = !number || (said === "" ? "optional" in c.node.dataset : Number.isFinite(sum));
+  if (number && fits) text = said && String(sum);
   let took = "";
   return step("type", c, fields, (me) => ({ text,
-    async run() { was = took = valueOf(c.node); if (!fits) return; wrote = c.node; put(text); took = valueOf(c.node); },   // (words in a field of numbers would save a nought)
+    async run() { was = took = valueOf(c.node); wrote = fits ? c.node : null; if (!fits) return; put(text); took = valueOf(c.node); },   // (words in a field of numbers would save a nought)
     after() { if (me().refused) { if (c.node.isConnected) { c.node.value = was; } } },
-    check: () => fits && !me().refused && !failed() && !!me().ran && (took === text || (number && Number(took) === Number(text))),
+    check: () => fits && (took === text || (number && took !== "" && Number(took) === Number(text))) && went(me()),
     undo() {
       const at = c.node.isConnected ? c : again(c.id, fields);
       if (!at) return "cannot";

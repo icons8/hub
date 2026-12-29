@@ -100,9 +100,9 @@ function commit(op) {   // op(L) → the new layout (L is our own copy, it may b
   if (flying) render(); else flush();
 }
 const edit = (fn) => commit((L) => { fn(L); return { ...L, custom: true }; });
-// the arrangement as it is shown now, and one put back whole (voice control's "undo")
+// the arrangement as it is shown now, and one put back whole (voice control's "undo") - unless it has been changed since, here or elsewhere
 export const layoutNow = () => copy(layout());
-export const putLayout = (L) => commit(() => L);
+export const putLayout = (L, from) => commit((now) => (same(now, from) ? L : now));
 export const iconOf = (name) => (S.snap?.sessions || []).find((x) => x.name === name)?.own_icon || "";
 export const hasGroup = (id, L = layout()) => L.groups.some((g) => g.id === id);
 export const explicitGroup = (name, L = layout()) =>

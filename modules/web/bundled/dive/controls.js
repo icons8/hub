@@ -84,11 +84,11 @@ function numberOf(key) {
   return numbers.get(key);
 }
 function numbered(all, kind = "") {
-  // two that nothing tells apart are numbered, the one in sight first
-  const seen = new Map(), order = apart(all).map((c) => ({ ...c, title: c.of ? `${c.names[0]} / ${c.of}` : c.names[0] }));
-  const near = [...order.filter((c) => inView(c.node)), ...order.filter((c) => !inView(c.node))];
-  for (const c of near) { const k = low(c.title), n = (seen.get(k) || 0) + 1; seen.set(k, n); if (n > 1) c.title += ` ${n}`; }
-  return order
+  const all_ = apart(all).map((c) => ({ ...c, title: c.of ? `${c.names[0]} / ${c.of}` : c.names[0] })), by = new Map();
+  for (const c of all_) by.set(low(c.title), [...(by.get(low(c.title)) || []), c]);
+  // those that nothing tells apart are numbered as they stand on the page, by numbers no other caption ends in
+  for (const same of [...by.values()].filter((x) => x.length > 1)) { let n = 0; for (const c of same) { do n += 1; while (by.has(low(`${c.title} ${n}`))); c.title += ` ${n}`; } }
+  return all_
     .map((c) => ({ id: numberOf(kind + low(c.title)), ...c }));
 }
 // the items of a menu, open or closed: its own and those of their lists

@@ -111,6 +111,18 @@ class Hands(D.Dive):
                         *self.after("ten", "type Parallelism | ten of them"), {"eval": f"[wrote.length, num.value === num0, {NOTE}]"}, *self.after("nothing", "type Parallelism |"), {"eval": "[wrote.length, num.value === num0]"})
         self.assertEqual([got[0], got[1][:2], got[2]], [[True], [0, True], [0, True]])
 
+    def test_a_number_with_its_thousands_apart_is_that_number_and_what_may_be_empty_is_cleared(self):
+        got = self.does("#/settings/general", *self.after("the rest", "unfold Advanced"), *self.after("a thousand", "type Attachments from the page and the app up to, MB | 1,000"), {"eval": "[wrote.at(-1)[1].value]"}, *self.after("more", "type Attachments from the page and the app up to, MB | 1 500"), {"eval": "[wrote.at(-1)[1].value]"},
+                        *self.after("no threshold", "type Coordinator and specialists, tokens | 200000", "type Coordinator and specialists, tokens |", wait=1800), {"eval": "[wrote.at(-2)[1].value, wrote.at(-1)[1].value]"})
+        self.assertEqual(got, [[1000], [1500], [200000, ""]])
+
+    def test_what_a_deed_is_said_to_have_done_is_its_own(self):
+        # the refusal of one deed was counted against the next, and a request the page makes by itself against a press
+        fail = js("window.fetch = ((f) => (u, o) => (o?.method === 'POST' && (String(u).includes('settings/set') || String(u).includes('bus/act')) ? Promise.resolve(new Response('{\"error\": \"no\"}', { status: 400 })) : f(u, o)))(window.fetch)")
+        got = self.does("#/settings/general", fail, *self.after("two hundred", "type Parallelism | 200"), {"eval": "(phrase('and'), line('open set-theme'), [...sees.did])"}, {"sleep": 1200}, *self.after("small pictures", "switch Large pictures | off"),
+                        {"eval": "(phrase('and'), line('ok'), [...sees.did])"}, *self.after("the hubs", "press External hubs"), {"eval": "(phrase('and'), line('ok'), [...sees.did])"})
+        self.assertEqual(got, [["not done: type Parallelism"], ["switch Large pictures: it is so already, nothing was pressed"], ["done: press External hubs"]])
+
     def test_a_value_the_hub_does_not_take_is_not_said_to_be_done(self):
         refuse = js("window.fetch = ((f) => (u, o) => (o?.method === 'POST' && String(u).includes('settings/set') ? new Promise((r) => setTimeout(() => r(new Response('{\"error\": \"no\"}', { status: 400 })), 700)) : f(u, o)))(window.fetch)")
         got = self.does("#/settings/general", refuse, *self.after("two hundred", "type Parallelism | 200", wait=1600), {"eval": f"[{NOTE}.includes('is not filled in') || {NOTE}.includes('Nothing has changed')]"})
@@ -123,11 +135,11 @@ class Hands(D.Dive):
                         *self.after("the copy", "press Send a copy"), {"eval": "[hit]"})
         self.assertEqual(got, [[True], [0, True, "Only your own press can do this|"], [1]])
 
-    def test_two_that_nothing_tells_apart_are_numbered_and_the_one_in_sight_is_first(self):
+    def test_two_that_nothing_tells_apart_are_numbered_and_the_bare_name_is_the_one_in_sight(self):
         put = js("""(window.hits = [], document.querySelector('#main').insertAdjacentHTML('beforeend', '<div id="two" style="position:fixed;inset:80px 80px auto;height:200px;overflow:auto;z-index:9;background:#fff"><button>Keep it</button><div style="height:900px"></div><button>Keep it</button></div>'),
           [...document.querySelectorAll('#two button')].forEach((b, i) => { b.onclick = () => hits.push(i); }), document.getElementById('two').scrollTop = 9999)""")
-        got = self.does("design", put, {"eval": "[D.screen.rows().flat(3).join(' ').match(/Keep it( 2)?/g)]"}, *self.after("keep", "press Keep it 2"), {"eval": "[hits.length]"})
-        self.assertEqual(got, [[["Keep it", "Keep it 2"]], [1]])
+        got = self.does("design", put, {"eval": "[D.screen.rows().flat(3).join(' ').match(/Keep it \\d/g).sort()]"}, *self.after("keep", "press Keep it"), {"eval": "[...hits]"}, *self.after("the upper one", "press Keep it 1"), {"eval": "[...hits]"})
+        self.assertEqual(got, [[["Keep it 1", "Keep it 2"]], [1], [1, 0]])
 
     def test_a_group_dissolved_by_voice_comes_back_whole_and_its_name_is_no_session(self):
         got = self.does("design", js("window.g = [...document.querySelectorAll('#list .sgroup-hw')].find((n) => n.getClientRects().length).querySelector('.gt').textContent"), js("(phrase('its menu'), line('menu group ' + g))"), {"sleep": 700},
