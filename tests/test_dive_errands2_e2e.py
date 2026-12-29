@@ -41,7 +41,7 @@ class More(T.Errands):
             heard.keep("r-1", no, words)
         for words in said:
             super().said(*D.said(words, "pass maps"), *self.note_with("maps"), phrase=words)
-        return [e[0] for e in self.kept()]
+        return [e[0] for e in self.kept(len(said))]
 
     def halted(self, eid, name="maps"):
         """Two checks of the core, and no word about the errand from whoever has it: it has stalled."""

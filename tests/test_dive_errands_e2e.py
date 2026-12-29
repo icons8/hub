@@ -52,20 +52,28 @@ class Errands(C.Core):
         at = [{"go": "about:blank", **self.look}, {"go": f"http://127.0.0.1:{self.port}/#/s/design", **self.look}, *up]
         return [g["eval"] for g in self.page(*at, *steps) if isinstance(g.get("eval"), list)]
 
-    def kept(self):
-        """[(the errand, who has it, its state, the words said about it)] as the core holds them."""
-        st = self.fold()
-        return [(e["id"], e["to"], e["state"], [st["messages"][m]["text"] for m in (e["message"], *e["adds"])]) for e in (st.get("errands") or {}).values()]
+    def kept(self, ready=None):
+        """[(the errand, who has it, its state, the words said about it)] as the core holds them. ready - what the words the
+        page has just sent make of them: they reach the core a moment after the page shows that they went, so it is waited
+        for (a count: so many errands)."""
+        ready = (lambda got, n=ready: len(got) >= n) if isinstance(ready, int) else ready
+        for _ in range(150):
+            st = self.fold()
+            got = [(e["id"], e["to"], e["state"], [st["messages"][m]["text"] for m in (e["message"], *e["adds"])]) for e in (st.get("errands") or {}).values()]
+            if not ready or ready(got):
+                break
+            time.sleep(0.1)
+        return got
 
     def test_words_passed_by_voice_are_an_errand_and_more_about_it_goes_under_its_number(self):
         self.core(KEEPS)
         self.said(*D.said("Rebuild the south", "pass maps"), *self.note_with("maps"), phrase="Rebuild the south")
-        ((eid, to, state, words),) = self.kept()
+        ((eid, to, state, words),) = self.kept(1)
         self.assertEqual((to, state, words), ("maps", "open", ["Rebuild the south"]))
         # "and the north too", said from another screen: the model names the errand, the page finds who has it
         self.said({"until": "(D.hub.snapshot().errands || []).length === 1", "ms": 8000}, *D.said("and the north too", f"add {eid}"),
                   *self.note_with("maps"), phrase="and the north too")
-        self.assertEqual(self.kept(), [(eid, "maps", "open", ["Rebuild the south", "and the north too"])])
+        self.assertEqual(self.kept(lambda got: len(got[0][3]) > 1), [(eid, "maps", "open", ["Rebuild the south", "and the north too"])])
         # an errand the model made up is no errand: the words stay under the plate
         got = self.said(*D.said("and the east", "add e999999"), *self.note_with("the east"), phrase="and the east")
         self.assertIn("Not sent", got[-1][0])
@@ -74,8 +82,9 @@ class Errands(C.Core):
     def errand(self, words="Rebuild the south", to="maps", *after):
         """The words went by voice and are an errand; → its number. The page stays as it is for the steps that follow."""
         self.core(KEEPS)
+        were = len(self.kept())
         self.said(*D.said(words, f"pass {to}"), *self.note_with(to), *after, phrase=words)
-        return self.kept()[-1][0]
+        return self.kept(were + 1)[-1][0]
 
     def turn(self, name, words, done="", closes="", how="done"):
         """The session's turn on these words of the person: it closes the errand in it, and its result."""
@@ -142,7 +151,7 @@ class Errands(C.Core):
         for no, words in enumerate(said[1:], 2):
             heard.keep("r-1", no, words)
         self.said(*(x for words, to in zip(said, ("maps", "billing", "design")) for x in (*D.said(words, f"pass {to}"), *self.note_with(to))), phrase=said[0])
-        south, invoices, cover = (e[0] for e in self.kept())
+        south, invoices, cover = (e[0] for e in self.kept(3))
         self.turn("maps", "Rebuild the south", done="Started.")
         self.stall(south)
         self.turn("billing", "Count the invoices", done="214 invoices, two did not match the bank, the letter to the bank is in the drafts", closes=invoices)
