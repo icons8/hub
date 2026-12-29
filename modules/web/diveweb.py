@@ -52,6 +52,7 @@ CONTRACT = 5   # what the page and this server say to each other
 TEXT_MAX = 2000
 PCM_MAX = 200_000     # base64 characters of a piece of the sound: four seconds of it
 AHEAD = 8             # pieces that came before the one awaited: it is taken for lost
+HOLE_MOST = 4         # s of sound that never came and has silence put in its place; longer - nothing was said to the hub then
 LEAD_MOST = 6         # s of the speech heard before the person's first words: no more than is heard again at all (stream.CONTEXT)
 WAIT = 25             # s one question for events may stay open
 MAKE_OUT = 30         # s a phrase may take to be made out
@@ -221,6 +222,7 @@ def _start(web, body):
     flow = _streams[run] = stream.Stream(lambda pcm, cancel, until: _make_out(web, run, pcm, cancel, until), lambda event: _told(run, event),
                                          lead=_lead(web), gone=lambda: head.over, most=MAKE_OUT)
     flow.order, flow.late, flow.awaited = threading.Lock(), {}, 0   # the pieces of the sound in the order of their numbers
+    flow.heard = None   # the sample of the stream the next piece is to begin at; None - the sound has not begun, or had stopped
     return 200, {"run": run, "v": CONTRACT, "wait": MAKE_OUT, **({"trace": True} if kept else {})}
 
 
@@ -232,6 +234,21 @@ def _make_out(web, run, pcm, cancel, until):
     if not voice.enabled(web.config(), state=web.state_dir):
         _quiet(run, "no_voice")
         raise stream.Cancelled()
+    kept = _traces.get(run)   # the owner keeps the talks: the sound of the request as it went, and the whole of its answer
+    try:
+        text = _recognise(web, pcm, cancel, until)
+    except stream.Cancelled:
+        raise
+    except Exception as e:
+        if kept:
+            kept.request(pcm, why="too many requests" if isinstance(e, stream.TooMany) else str(e) or type(e).__name__)
+        raise
+    if kept:
+        kept.request(pcm, text=text)
+    return text
+
+
+def _recognise(web, pcm, cancel, until):
     out = io.BytesIO()
     with wave.open(out, "wb") as f:
         f.setnchannels(1), f.setsampwidth(2), f.setframerate(stream.RATE), f.writeframes(pcm)
@@ -297,8 +314,7 @@ def _sound(run, body):
         last = body.get("last") is True
         while flow.late and (flow.awaited in flow.late or last or len(flow.late) > AHEAD):
             flow.awaited = flow.awaited if flow.awaited in flow.late else min(flow.late)
-            flow.feed(*flow.late.pop(flow.awaited))
-            flow.awaited += 1
+            _fed(run, flow)
     return 200, {"ok": True}
 
 
@@ -316,8 +332,32 @@ def _piece(body):
         raw = base64.b64decode(pcm, validate=True)
     except (binascii.Error, ValueError):
         return None
+    at = body.get("at")   # the sample of the stream it begins at; a page that does not say goes without
     # (a page that does not count its sounds: a sound is each time the voice begins)
-    return raw[:len(raw) // 2 * 2], body.get("speaking") is True, _count(body.get("still")), _count(body["begun"]) if "begun" in body else None
+    return (raw[:len(raw) // 2 * 2], body.get("speaking") is True, _count(body.get("still")), _count(body["begun"]) if "begun" in body else None,
+            at if _count(at) == at and not isinstance(at, bool) else None)
+
+
+def _fed(run, flow):
+    """The piece awaited goes into the stream. It says the sample it begins at: where a piece before it never came (lost on
+    its way, here over a tunnel or a slow network), that much of the sound is missing, and silence stands in its place -
+    two halves of a word put together are another word. Not after the sound had stopped, and not over a long while: there
+    nothing was said to the hub."""
+    raw, speaking, still, begun, at = flow.late.pop(flow.awaited)
+    hole = at - flow.heard if at is not None and flow.heard is not None else 0
+    flow.heard = at + len(raw) // 2 if at is not None else None
+    if 0 < hole <= HOLE_MOST * stream.RATE:
+        raw = bytes(hole * 2) + raw
+    if hole:
+        _noted(run, "hole", n=flow.awaited, ms=round(hole * 1000 / stream.RATE))
+    flow.feed(raw, speaking, still, begun)
+    flow.awaited += 1
+
+
+def _noted(run, k, **row):
+    kept = _traces.get(run)
+    if kept:
+        kept.row(k, **row)
 
 
 def _ask(run, body):

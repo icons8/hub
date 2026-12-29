@@ -196,6 +196,49 @@ class Bundled(unittest.TestCase):
             self.assertEqual(tell(on["run"], k="plate", text="after it was turned off"), {"ok": False})
 
     @cut.needs("listen")
+    def test_a_piece_that_never_came_is_silence_in_its_place_and_the_owners_trace_keeps_the_sound_that_was_asked_about(self):
+        # the owner heard "nothing works": what went to the recognition was not what they had said, and nothing kept it to look
+        # into. A piece says the sample it begins at; where one before it was lost, silence of its length stands there
+        import wave
+        from modules.voice import talk, trace
+        from modules.voice import transcribe as voice
+        from modules.web import diveweb
+        self.h.seed()
+        self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})
+        self.addCleanup(diveweb._quiet)
+        with open(self.cfg) as f:
+            cfg = json.load(f)
+        with open(self.cfg, "w") as f:
+            json.dump({**cfg, "voice_control": {"trace": True}}, f)
+        loud, quiet = base64.b64encode(b"\x00\x20" * 4000).decode(), base64.b64encode(bytes(8000)).decode()
+        send = lambda run, n, pcm, **more: self.h.req("POST", "/api/dive/sound", {"run": run, "n": n, "pcm": pcm, **more})[0]  # noqa: E731
+        with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
+                mock.patch.object(voice, "transcribe", return_value="open maps and wait"):
+            run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 5})[1])["run"]
+            flow = diveweb._streams[run]
+            self.assertEqual(send(run, 0, loud, speaking=True, still=0, at=0), 200)
+            # piece 1 (a quarter of a second) is lost; the sound stops after piece 3, which lets the hub step over the gap
+            self.assertEqual([send(run, 2, loud, speaking=True, still=0, at=8000), send(run, 3, quiet, speaking=False, still=250, at=12000)], [200, 200])
+            self.assertEqual(send(run, 4, "", last=True), 200)
+            self.assertEqual((flow._n, flow.heard), (16000, None))   # a second of sound for three pieces of a quarter: silence stands in the hole
+            for _ in range(150):
+                if any(e["k"] == "said" for e in diveweb._airs[run].events):
+                    break
+                time.sleep(0.02)
+            # ... and after the sound had stopped, a piece that begins much later is no hole
+            self.assertEqual((send(run, 5, quiet, speaking=False, still=9000, at=400_000), flow._n), (200, 20000))
+        with open(os.path.join(self.h.web.state_dir, "logs", trace.NAME)) as f:
+            rows = [json.loads(x) for x in f]
+        hole, asked = [r for r in rows if r["k"] == "hole"], [r for r in rows if r["k"] == "request"]
+        self.assertEqual([(r["n"], r["ms"]) for r in hole], [(2, 250)])
+        self.assertEqual((asked[-1]["text"], asked[-1]["peak"]), ("open maps and wait", 0.25))   # the whole answer, and how loud it was
+        path = os.path.join(self.h.web.state_dir, "logs", trace.SOUNDS, asked[-1]["wav"])
+        with wave.open(path) as w:
+            self.assertEqual((w.getframerate(), w.getsampwidth(), w.getnchannels(), round(w.getnframes() / w.getframerate(), 2)), (16000, 2, 1, asked[-1]["s"]))
+        if os.name != "nt":
+            self.assertEqual((os.stat(path).st_mode & 0o777, os.stat(os.path.dirname(path)).st_mode & 0o777), (0o600, 0o700))
+
+    @cut.needs("listen")
     def test_a_conversation_ends_when_voice_control_is_turned_off(self):
         # a page with unsent words does not reload by itself: its microphone would go on after the switch in another tab
         from modules.web import diveweb

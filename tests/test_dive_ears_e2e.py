@@ -8,7 +8,7 @@ import unittest
 from tests import test_dive_e2e as D
 from tests.fakes import cut
 
-# pieces — what the page sent: [n, bytes of the sound, speaking, begun]; told — what the ears told; tell(event) — the hub's word
+# pieces — what the page sent: [n, bytes of the sound, speaking, begun, the sample it begins at, ms the voice is still]; told — what the ears told; tell(event) — the hub's word
 EARS = {"eval": """(async () => {
   const sound = new AudioContext({ sinkId: { type: 'none' } }), out = sound.createMediaStreamDestination(), tone = sound.createOscillator(), loud = sound.createGain();
   tone.frequency.value = 300; loud.gain.value = 0; tone.connect(loud); loud.connect(out); tone.start();
@@ -28,7 +28,7 @@ EARS = {"eval": """(async () => {
     if (u === '/api/dive/stop' || u === '/api/dive/log') return as({ status: 200, body: {} });
     if (u !== '/api/dive/sound') return real(u, o);
     const b = JSON.parse(o.body);
-    pieces.push([b.n, atob(b.pcm).length, b.speaking, b.begun]);
+    pieces.push([b.n, atob(b.pcm).length, b.speaking, b.begun, b.at ?? null, b.still]);
     return as(refuse || { status: 200, body: { ok: true } });
   };
   const ears = await import('/ext/dive/ears.js');
@@ -55,6 +55,18 @@ class Ears(D.Dive):
                                   "pieces.at(-1)[2], pieces.at(-1)[3], told.filter((x) => x === 'on' || x === 'off')]"})
         # numbered in order, a quarter of a second each (16 kHz, 16 bits); the voice is a mark on the pieces, the first sound of the page
         self.assertEqual(got, [["", True, True], [True, True, True, False, 1, ["on", "off"]]])
+
+    def test_a_busy_page_loses_no_sound_and_tells_the_voice_by_the_sounds_own_clock(self):
+        # the sound was taken in the page's own thread, and the voice was told by a timer of it: on a page busy with hundreds of
+        # sessions the speech came to the hub torn, and its beginning and end were marked where the timer happened to run
+        busy = D.js("setInterval(() => { const t = performance.now(); while (performance.now() - t < 300); }, 400)")
+        got = self.hears(busy, {"sleep": 1000}, D.js("beep(500)"), {"until": "told.includes('off')", "ms": 15000}, {"sleep": 1200},
+                         {"eval": "[pieces.every((p) => p[1] === 8000), pieces.every((p, i) => !i || p[4] === pieces[i - 1][4] + 4000), "
+                                  "pieces.filter((p) => p[2]).length, Math.max(...pieces.filter((p) => p[2]).map((p) => p[5])), told.filter((x) => x === 'on' || x === 'off')]"})
+        whole, in_a_row, voiced, still, told = got[0]
+        self.assertEqual((whole, in_a_row, told), (True, True, ["on", "off"]))   # every quarter of a second whole, each where the one before ended
+        # half a second of voice and the 700 ms the gate waits after it: the pieces marked as voice are those, by the sound itself
+        self.assertTrue(3 <= voiced <= 7 and still <= 800, (voiced, still))
 
     def test_what_was_said_comes_from_the_hub_as_it_grows_and_every_sound_ends_in_its_text_or_is_missed(self):
         got = self.hears(D.js("beep(400)"), {"until": "told.includes('on')", "ms": 4000}, D.js("tell({ k: 'words', text: 'open' })"), D.js("tell({ k: 'said', text: 'open maps' })"),
