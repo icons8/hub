@@ -69,10 +69,16 @@ def note(state_dir, h, header=None, typed=False):
 
 def _as_cookie(h):
     """Whether the sign-in's cookie (SameSite=Lax) would go with this request. The note stands for that cookie and opens
-    no more: an HTML report's sandbox ("Files", /render) has an opaque origin — what it loads or frames is cross-site."""
-    if h.headers.get("Sec-Fetch-Site") != "cross-site":
+    no more: what an HTML report ("Files", /render) loads or frames is cross-site. The app's web view names the site of
+    every request; one that names none is the app's own download of a file, and gets only that."""
+    site = h.headers.get("Sec-Fetch-Site")
+    if site in ("same-origin", "same-site", "none"):
         return True
-    return h.command == "GET" and h.headers.get("Sec-Fetch-Dest") == "document"
+    if h.command != "GET":
+        return False
+    if site is None:
+        return h.path.partition("?")[0] == "/raw"
+    return site == "cross-site" and h.headers.get("Sec-Fetch-Dest") == "document"
 
 
 def carried(state_dir, h):

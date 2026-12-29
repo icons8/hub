@@ -24,7 +24,8 @@ from platforms import current
 PASSWORD = "correct horse 1"
 PHONE, OTHER = "d" * 26, "e" * 26
 PAGE_HOST, FILES_HOST = "r.s1.connect.example.test", "r-f.s1.connect.example.test"
-WINDOW = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}   # what a web view asks a document with
+# what a web view asks a document with; every request of it names its site (iOS 16.4+, Chrome 76+), the app's own do not
+WINDOW = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8", "Sec-Fetch-Site": "none"}
 
 
 class Phone(unittest.TestCase):
@@ -67,13 +68,16 @@ class Phone(unittest.TestCase):
         return server
 
     def ask(self, server, path, dev=PHONE, headers=None, form=None, method=None):
-        """-> (status, headers with lower-case names, body) of a request on a paired device's connection"""
+        """-> (status, headers with lower-case names, body) of a request on a paired device's connection: the web view's,
+        from the page it shows; headers — over that, None takes one away"""
         a, b = socket.socketpair()
         a.settimeout(20)
         b.settimeout(20)
         server.process_request(b, ("connect:" + dev, 0))
         data = urllib.parse.urlencode(form).encode() if form is not None else b""
-        h = {"Host": PAGE_HOST if server is self.page else FILES_HOST, **(headers or {}), "Connection": "close"}
+        h = {"Host": PAGE_HOST if server is self.page else FILES_HOST, "Sec-Fetch-Site": "same-origin", **(headers or {}),
+             "Connection": "close"}
+        h = {k: v for k, v in h.items() if v is not None}
         if form is not None:
             h.update({"Content-Type": "application/x-www-form-urlencoded", "Content-Length": str(len(data))})
         method = method or ("POST" if form is not None else "GET")
@@ -148,6 +152,21 @@ class Phone(unittest.TestCase):
         self.assertEqual(code, 303)
         self.assertEqual(get("no-cors", "style", head["location"])[0], 200)
         self.assertEqual(get("navigate", "document")[0], 303)   # a link followed: the cookie would go with it
+
+    def test_a_request_that_names_no_site_gets_a_download_and_nothing_else(self):
+        # Android: the app itself fetches a file to download, and its request has none of the web view's headers
+        self.sign_in()
+        bare = {"Sec-Fetch-Site": None}
+        raw = "/raw?root=demo&path=report.md&download=1"
+        code, head, body = self.ask(self.files, raw, headers=bare)
+        self.assertEqual((code, body), (200, b"# Report\n"))
+        self.assertTrue(head["content-disposition"].startswith("attachment"), head)
+        for path in ("/", "/render/demo/report.md", "/api/read?root=demo&path=report.md", "/api/roots", "/open?path=/raw",
+                     "/raw/?root=demo&path=report.md"):
+            self.assertEqual(self.ask(self.files, path, headers=bare)[0], 401, path)
+        self.assertEqual(self.ask(self.files, "/raw", headers={**bare, "X-Hub": "1", "Content-Length": "0"}, method="POST")[0], 401)
+        self.assertEqual(self.ask(self.files, raw, headers={"Sec-Fetch-Site": "elsewhere"})[0], 401)   # a word not known
+        self.assertEqual(self.ask(self.files, raw, OTHER, headers=bare)[0], 401)   # that phone did not sign in
 
     def test_a_new_password_and_unpairing_close_files(self):
         self.sign_in()
