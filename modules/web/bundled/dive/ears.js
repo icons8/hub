@@ -76,7 +76,9 @@ export function createEars(on) {
     tap.port.onmessage = ({ data }) => {
       if (c.gone || !c.run || c.idle) return;
       if (data.sound) return piece(c, data.sound, data.first, ms(data.upto));
-      until = performance.now();
+      // the sound is looked through up to the moment this was measured, not the moment it is read: it may have waited for a
+      // busy page, and a "stop" said meanwhile is still among the messages behind it (send.js counts on `until`)
+      until = performance.now() - Math.max(0, Date.now() - data.when);
       on.level?.(data.level);
       if (c.gate.take(data.level, ms(data.upto))) { c.loud = ms(data.upto); sounded = until; }
     };
@@ -168,7 +170,13 @@ export function createEars(on) {
     // nobody waits for the answer about a phrase any more
     drop: (no) => { if (now?.run) post("/api/dive/drop", { run: now.run, no }); },
     // the strip cannot be seen: nothing is heard
-    hear(yes) { const track = now?.stream?.getAudioTracks()[0]; if (track) track.enabled = yes; if (!yes) now?.gate?.end(); },
+    // (back in sight, the sound is taken again at once: the first quarter of a second of what is said does not wait for the timer)
+    hear(yes) {
+      const track = now?.stream?.getAudioTracks()[0];
+      if (track) track.enabled = yes;
+      if (!yes) now?.gate?.end();
+      else if (track && now.sound?.state === "running") now.idle = false;
+    },
     // a line for the hub's log: numbers and codes, never a word; the page may be on its way out
     log: (line) => { fetch("/api/dive/log", { method: "POST", keepalive: true, headers: HEAD, body: JSON.stringify(line) }).catch(() => {}); },
     stop() { close(now); },

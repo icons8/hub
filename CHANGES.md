@@ -12,6 +12,11 @@ attaches to each session's next message only what it has not seen yet; the page 
   one or empty. A sentence you pause in the middle of is one thought, and the text is there about a second and a half after
   your last sound. A voice no words came of does not let a waiting answer or send go by itself. Works after
   `hub restart web`; reload the page
+- A session's thread with another hub says whether its words have gone. While a letter is with the liaison or on your "Send?"
+  card, the thread says "not sent yet"; it used to say "waiting for a reply" with a time, as if the letter had left. One you
+  declined says "not sent", one the other hub did not take says "not delivered", and the time is when the letter went. What
+  that hub writes before your letter goes no longer stands under it as the answer. Works after `hub restart web`, reload the
+  page — thanks: @Serjiios
 - The phone app when the server it goes through falls silent: messages you write one after another to a session arrive in
   the order you wrote them; the hub as you last saw it is on the screen within a few seconds, not after the wait for the
   server; a server chosen in Settings is taken as soon as the app is on the screen again, also when the phone finds its

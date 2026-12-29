@@ -213,7 +213,8 @@ def _start(web, body):
             return 409, {"error": e.code, "why": e.code}
     air = _airs[run] = _Air()
     open_, stamp = _backend(web, who, run)
-    kept = trace.Trace(web.state_dir, run, who) if trace.wanted(web.config()) else None   # the owner's own, off by default
+    # the owner's own, off by default (off - what an earlier trace left still goes when its week is over)
+    kept = trace.Trace(web.state_dir, run, who) if trace.wanted(web.config()) else trace.sweep(web.state_dir)
     head = _talks[run] = talk.Talk(open_, lambda: _feeds(web), air.tell, stamp, trace=kept)
     if kept:
         _traces[run] = kept

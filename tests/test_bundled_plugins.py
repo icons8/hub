@@ -237,6 +237,13 @@ class Bundled(unittest.TestCase):
             self.assertEqual((w.getframerate(), w.getsampwidth(), w.getnchannels(), round(w.getnframes() / w.getframerate(), 2)), (16000, 2, 1, asked[-1]["s"]))
         if os.name != "nt":
             self.assertEqual((os.stat(path).st_mode & 0o777, os.stat(os.path.dirname(path)).st_mode & 0o777), (0o600, 0o700))
+        # the trace is turned off: what it left still goes when its week is over, at the next talk - it lay there for good
+        os.utime(path, (time.time() - 8 * 86400,) * 2)
+        with open(self.cfg, "w") as f:
+            json.dump(cfg, f)
+        with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)):
+            self.assertNotIn("trace", json.loads(self.h.req("POST", "/api/dive/start", {"v": 5})[1]))
+        self.assertFalse(os.path.exists(path))
 
     @cut.needs("listen")
     def test_a_conversation_ends_when_voice_control_is_turned_off(self):
