@@ -10,7 +10,7 @@ import os
 import re
 import traceback
 
-from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, gitaccess, guards, hubrun, identity, journal, layout,
+from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, decisions, delegations, deputies, deputyroute, enginenote, engines, errands, executors, firstrun, followers, gitaccess, guards, hubrun, identity, journal, layout,
                   keptfiles, langdata, i18n, infeed, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, pairword, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, resume, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
@@ -200,9 +200,7 @@ def reduce(state, event, known=None):
         actions += [{"do": "task_note", "session": None, **n} for n in new.pop("_notes", [])]
         # a fact the daemon writes after this one (schedule._drop: a milestone the core removed)
         actions += [{"session": None, **fact} for fact in new.pop("_facts", [])]
-        questions.settle(new, event)   # the cards that left their session: answered or closed (core/questions.py)
-        errands.follow(new, event)   # what it means for the errands of the voice (core/errands.py)
-        resume.follow(new, event)   # and for the matters chosen on "What should we continue?" (core/resume.py)
+        followers.follow(new, event)   # cards that left their session, the errands of the voice, the matters of the first run
         pumped = sessionrows.pumped(new, PUMPED)   # one pass over the sessions on every event for both
         _closing_after_turn(new, event, actions, pumped)
         _pump(new, event, actions, pumped)

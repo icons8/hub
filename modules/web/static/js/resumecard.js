@@ -19,6 +19,7 @@ export function dealOption(lab, txt, deal) {
 export function byNumber(form, ok, q) {
   const said = form.querySelector("legend");
   if (q.lead && q.question.startsWith(q.lead)) said.replaceChildren(el("b", null, q.lead), document.createTextNode(q.question.slice(q.lead.length)));
+  form.classList.add("by-number");
   form.querySelector(".card-head h3").textContent = t("web.resume.card_head");
   const see = () => { ok.disabled = !form.querySelector(".opt input:checked") && ![...form.querySelectorAll("textarea.other")].some((x) => x.value.trim()); };
   see();
