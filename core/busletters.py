@@ -104,7 +104,7 @@ class _Tables:
         for o in reversed(mine):
             if (state := self.of_out(o)) == "sent":
                 gone.append(o["words_of"][mid])
-            elif not bustext.again(o["words_of"][mid], gone):
+            elif state == "unsent" or not bustext.again(o["words_of"][mid], gone):
                 stuck = state
                 break
         if stuck is None:

@@ -17,7 +17,7 @@ import threading
 import time
 import traceback
 
-from core import bus, busfiles, busfilesfold, busflow, busletters, busrelay, busstate
+from core import bus, busfiles, busfilesfold, busflow, busrelay, busstate
 from modules.web import attach
 
 TTLS = {"1h": 3600, "24h": 86400, "7d": 604800}
@@ -431,8 +431,7 @@ class BusWeb:
         return 200, {"job": self.public(self.job, value=True)}
 
 
-def snapshot_keys(st, last):
-    """The snapshot's `bus` (the session list's «Hubs» group): None until the bus has contacts; `letters` — what became of
-    the sessions' words to other hubs (the threads in their feeds); last — the page server's, for busletters.kept."""
-    return {"bus": busflow.list_view(st), "letters": busletters.kept(st, last)}
+def snapshot_key(st):
+    """The snapshot's `bus` (the session list's «Hubs» group): None until the bus has contacts."""
+    return busflow.list_view(st)
 

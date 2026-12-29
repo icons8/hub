@@ -5,7 +5,6 @@ import unittest
 from unittest import mock
 
 from core import busletters, busstate, liaison
-from modules.web import busweb
 from tests import test_bus_text_from_without_to as base
 from tests.test_bus_words_went import Stand as Letters
 
@@ -151,6 +150,10 @@ class Fate(Stand, unittest.TestCase):
         self.assertEqual(self.of(m), {"state": "lost"})
         self.sends("Please check the north part.", to=CONTACT)     # refused, and sent again
         self.assertEqual(self.of(m)["state"], "sent")
+        with mock.patch.dict(self.st["bus"]["out"]):
+            self.sends("Please check the north part.", to=CONTACT, fate="requested")
+            self.sends("Please check the north part.", to=CONTACT)
+            self.assertEqual(self.of(m), {"state": "unsent"})      # one of the two still waits to go
         self.sends(long, to=CONTACT, fate="remote")
         self.sends("Please check the north part.", to=CONTACT)
         self.assertEqual(self.of(m), {"state": "lost"})            # the main part was refused, a sentence went
@@ -229,7 +232,7 @@ class Fate(Stand, unittest.TestCase):
     def test_an_old_letter_and_a_hub_with_no_bus(self):
         self.assertIsNone(self.of("m999"))
         self.assertEqual(busletters.view({}), {})
-        self.assertEqual(busweb.snapshot_keys({}, {}), {"bus": None, "letters": {}})
+        self.assertEqual(busletters.kept({}, {}), {})
 
     def test_the_bus_turned_off(self):
         m = self.ask()
