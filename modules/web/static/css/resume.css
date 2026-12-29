@@ -1,0 +1,9 @@
+/* "Continue where you left off": the card's options with their faces, the ready tasks under the hub's words. The faces, the
+   rows and the tasks themselves are css/first.css. */
+.ask-card .opt.deal { align-items: center; gap: 12px; padding-block: 8px; cursor: pointer; }
+.ask-card .opt.deal .first-faces { --first-face: 48px; }
+.ask-card .opt.deal > span:last-child { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.ask-card .opt.deal small { font-weight: 400; text-wrap: pretty; }
+.ask-card .opt.deal input { order: 3; margin-block: 0; margin-inline: 0 4px; flex: none; }
+.resume-tasks { max-width: 520px; margin-block-end: 12px; }
+.resume-tasks .first-tasks { margin-top: 12px; }

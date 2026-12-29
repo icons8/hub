@@ -5772,6 +5772,8 @@
  "web.plugins.engine_mcp": "MCP servers {count}",
  "web.plugins.engine_placeholder": "MCP server {server}: its settings carry the placeholder {value} instead of sign-in data, so it will not connect",
  "web.plugins.engine_skills": "Skills {count}",
+ "web.resume.card_head": "Hub waits for your answer",
+ "web.resume.first_check": "Checking if it is already done",
  "web.resume.go_on": "Continue where you left off",
  "web.resume.go_on_claude": "I will read your recent conversations in Claude Code on this computer. Your Claude goes through them.",
  "web.resume.go_on_codex": "I will read your recent conversations in Codex on this computer. Your ChatGPT goes through them.",

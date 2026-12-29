@@ -5896,6 +5896,8 @@
  "web.plugins.engine_mcp": "MCP-серверы {count}",
  "web.plugins.engine_placeholder": "MCP-сервер {server}: в настройках заглушка {value} вместо данных входа, он не подключится",
  "web.plugins.engine_skills": "Скиллы {count}",
+ "web.resume.card_head": "Хаб ждёт вашего ответа",
+ "web.resume.first_check": "Проверяю, не сделано ли уже",
  "web.resume.go_on": "Продолжить с того, на чём остановились",
  "web.resume.go_on_claude": "Прочитаю недавние разговоры в Claude Code на этом компьютере. Разбирает их ваш Claude.",
  "web.resume.go_on_codex": "Прочитаю недавние разговоры в Codex на этом компьютере. Разбирает их ваш ChatGPT.",
