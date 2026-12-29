@@ -2,10 +2,31 @@
 // is done when it has ended, and what it tells the person is shown as it grows. Nothing here weighs the answer against the
 // phrase: the model decides. No DOM here.
 
-const BARE = new Set(["back", "send", "undo", "off", "ok", "note"]);
-const WORDS = { say: "text", open: "id", press: "title", find: "words", scroll: "to", pass: "id", add: "errand", answer: "card", read: "path" };
+const BARE = new Set(["back", "close", "enter", "send", "undo", "off", "ok", "note", "look"]);
+const WORDS = { say: "text", open: "id", press: "title", switch: "title", fold: "title", unfold: "title", choose: "list", type: "field", menu: "id", act: "what", find: "words", scroll: "to", pass: "id", add: "errand", answer: "card", read: "path" };
 const VERBS = [...BARE, ...Object.keys(WORDS)];
+const HANDS = /^(?:(list|panel)\s+)?(down|up|top|end)(?:\s+(?:a\s+)?(little|bit))?[.!]*$/i;
 const unquoted = (s) => s.replace(/^[\u00ab"\u201c](.*)[\u00bb"\u201d]$/s, "$1");
+
+// "Sound | the text": a name and what goes with it; null - there is no "|"
+const two = (arg) => { const at = arg.indexOf("|"); return at < 1 ? null : [unquoted(arg.slice(0, at).trim()), unquoted(arg.slice(at + 1).trim())]; };
+// a caption copied from the screen with the state it stands in: the state is not a part of it, and not what is wanted
+const bare = (arg) => unquoted(arg.replace(/\s*\((?:on|off|folded|unfolded)\)\s*$/i, "")) || arg;
+// the lines that touch the page itself (deeds.js, travel.js)
+const ON_PAGE = {
+  press: (arg) => ({ do: "press", title: bare(arg), want: null }),
+  switch(arg) { const [name, state = ""] = two(arg) || []; return /^(on|off)$/i.test(state) ? { do: "press", title: bare(name), want: state.toLowerCase() === "on" } : null; },
+  fold: (arg) => ({ do: "fold", title: bare(arg), open: false }), unfold: (arg) => ({ do: "fold", title: bare(arg), open: true }),
+  choose: (arg) => { const [list, option] = two(arg) || []; return option ? { do: "choose", list, option } : null; },
+  type: (arg) => { const got = two(arg); return got && { do: "type", field: got[0], text: got[1] }; },
+  act: (arg) => { const [what, ...whom] = arg.replace(/[.!]+$/, "").split(/\s+/); return { do: "act", what: what.toLowerCase(), whom: whom.join(" ") }; },
+  menu: (arg) => ({ do: "menu", id: unquoted(arg) }),
+  scroll(arg) {
+    const way = HANDS.exec(arg), to = /^(?:list\s+|panel\s+)?to\s+(.+)$/i.exec(arg)?.[1];
+    if (way) return { do: "scroll", pane: (way[1] || "page").toLowerCase(), to: way[2].toLowerCase(), little: !!way[3] };
+    return to ? { do: "scroll", at: { "the question": "question", "the last answer": "answer", "my last message": "mine" }[to.toLowerCase().replace(/[.!]$/, "")] || unquoted(to) } : null;
+  },
+};
 
 function one(raw) {
   const s = raw.trim();
@@ -33,11 +54,7 @@ function one(raw) {
     };
     return { do: "answer", card, parts: how.join(" ").toLowerCase().split(";").map((x) => one_(x.trim())) };
   }
-  if (kind === "press") {
-    const state = /\s*\((on|off)\)\s*$/i.exec(arg);   // the state a switch is wanted in
-    return state && state.index ? { do: "press", title: unquoted(arg.slice(0, state.index).trim()), want: state[1].toLowerCase() === "on" } : { do: "press", title: unquoted(arg), want: null };
-  }
-  if (kind === "scroll") return ["down", "up", "top", "end"].includes(arg.toLowerCase()) ? { do: "scroll", to: arg.toLowerCase() } : null;
+  if (ON_PAGE[kind]) return ON_PAGE[kind](arg);
   return { do: kind, [WORDS[kind]]: kind === "open" ? arg.split(/\s+/)[0] : unquoted(arg) };
 }
 

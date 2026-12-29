@@ -102,7 +102,7 @@ export function createHold({ go, ready, heard, changed, over = () => false, drop
 const LINE = 300;
 export function waiting(items) {
   return items.map((it) => {
-    const what = it.kind === "pass" ? `${it.errand ? `the words about ${it.errand}` : "the words"} for ${it.to}` : it.kind === "answer" ? `the answer to ${it.card} of ${it.name}` : `the text in the field of ${it.name}`;
+    const what = it.kind === "pass" ? `${it.errand ? `the words about ${it.errand}` : "the words"} for ${it.to}` : it.kind === "answer" ? `the answer to ${it.card} of ${it.name}` : it.kind === "ask" ? `"${it.what}"` : `the text in the field of ${it.name}`;
     const more = it.kind === "pass" ? `; "${it.errand ? `add ${it.errand}` : `pass ${it.to}`}" adds to its end - to change it, "undo" and then the whole anew` : it.kind === "answer" ? `; "answer ${it.card}" takes its place` : "";
     const head = `NOT SENT YET, ${what}: ${it.asks ? 'it waits for their word, "send" lets it go' : 'it leaves by itself after this phrase, "send" lets it go now'}, "undo" keeps it back${more}. It says: `;
     const room = Math.max(20, LINE - head.length - 4), text = it.text.replace(/\s+/g, " ");

@@ -107,6 +107,16 @@ attaches to each session's next message only what it has not seen yet; the page 
 - An agent that needs one job of the schedule reads that job alone, not the whole list: `hub schedule show <id>` prints it
   in full, a removed or ended one too for a week. On a hub with many jobs the list is a hundred thousand characters. Works
   after the update by itself — thanks: @GreatMedivack
+- Voice control does on the page what your hand does. Say it in your own words: change a setting, turn a plugin or a module
+  on or off, choose from a list, write in a search or a settings field, fold and unfold a group, a section or the executors
+  of a session, open the menu of a session or of a group (rename it, move a session to another), close a window or the side
+  panel, scroll a little, to a heading, to the question or to the last answer, scroll the list by itself. What is not on
+  the screen yet it opens first and then does. "Undo" puts back what was switched, chosen, written or rearranged. To
+  stop a session's turn, put it to sleep, compact its conversation, take your message out of its queue, close a card without
+  an answer or go away, say so: it stands on the plate for five seconds with its press and "Cancel". Your own press stays
+  for what is gone for good or opens your hub to others: deleting, stopping an executor, rights, installing, secrets,
+  sign-ins, a restart - the hub opens the place and shows you the button. Every deed is seen: the hub's pointer
+  flies to the row, the switch or the option it touches, and lights it. Works after `hub restart web`; reload the page
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open

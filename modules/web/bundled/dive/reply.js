@@ -37,6 +37,10 @@ export function attachReply(dive) {
     let result = false;
     return { id: "reply", name: card.name, text, said: text.length > SHOWN ? `${text.slice(0, SHOWN)}\u2026` : text, send: true, swift: true,
       card: () => document.querySelector(`[data-key="${CSS.escape(`card:${card.name}:req:${card.rid}`)}"]`),   // on the page: the person may answer it by hand meanwhile
+      target() {   // the option that is chosen; words of their own - the card
+        const at = this.card(), chosen = Object.values(answers).flatMap((x) => [x, ...x.split(", ")]);
+        return [...(at?.querySelectorAll("label.opt input") || [])].find((n) => chosen.includes(n.value))?.closest("label") || at;
+      },
       open: () => !!open(card), rid: card.rid,
       guard() { return open(card); },
       async run() {

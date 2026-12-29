@@ -43,7 +43,7 @@ export function attachSend(dive) {
     // the same words again go under the same number: whatever became of the first request, the core keeps one message
     const id = again(d) ? sent.id : newClientId();
     let result = false;
-    return { id: "send", name: d.name, text: d.text, send: true, swift: true, message: id,
+    return { id: "send", name: d.name, text: d.text, send: true, swift: true, message: id, target: () => document.querySelector("#main form.composer .send"),
       guard: () => mine(d),
       async run() {
         this.asking = true; dive.redraw();

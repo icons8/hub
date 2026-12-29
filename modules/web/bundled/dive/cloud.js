@@ -5,6 +5,7 @@
 // clicks pass through it everywhere but the plate and the answer; while a modal window is open the root lives inside it:
 // everything outside a modal window takes no presses.
 import { icon } from "/static/js/dom.js";
+import { createPointer } from "./pointer.js";
 import { createWait } from "./waitview.js";
 import { parts } from "./words.js";
 
@@ -127,13 +128,13 @@ export function createCloud({ el, t, onStop, onGo = () => {}, onKeep = () => {},
     draw(next);
     told(next.note || null);
     const w = told_?.wait, about = w ? `${w.id}:${w.asks}` : "";
-    if (w && about === read_) { if (!next.act) aim(null); return; }   // read aloud once: words put to it are not read again
+    if (w && about === read_) { if (!next.act) finger.rest(); return; }   // read aloud once: words put to it are not read again
     read_ = about;
     // (aloud - what is read of a line whose numbers change every second: the step, once)
     const said = w ? wait.spoken(w) : told_ ? told_.aloud || [told_.line, told_.more].filter(Boolean).join(". ") : "";
     const now = parts(said).map((p) => p.name || p).join("");
     if (voice.textContent !== now && !told_?.grows) voice.textContent = now;   // an answer still coming is read when it is whole
-    if (!next.act) aim(null);
+    if (!next.act) finger.rest();
   }
   function told(n) {
     wait.show(n?.wait || null);
@@ -183,21 +184,7 @@ export function createCloud({ el, t, onStop, onGo = () => {}, onKeep = () => {},
     if (!n.stay && !n.grows) fades.note = setTimeout(away, reads(size));
   }
 
-  // the light on the target and the pointer over it; null — both gone. Resolves when the pointer has come
-  function aim(target) {
-    const r = target?.getBoundingClientRect();
-    root.toggleAttribute("data-aim", !!r);
-    if (!r) return Promise.resolve();
-    Object.assign(light.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px`,
-      borderRadius: getComputedStyle(target).borderRadius });
-    const from = sign.getBoundingClientRect(), to = `translate(${r.x + r.width * 0.55}px, ${r.y + r.height * 0.55}px)`;
-    pointer.style.transform = to;
-    if (calm.matches || !pointer.animate) return Promise.resolve();
-    // a tab behind another window draws no frames: the animation would never end there
-    const flight = pointer.animate([{ transform: `translate(${from.x + 8}px, ${from.y + 8}px)`, opacity: 0.4 }, { transform: to, opacity: 1 }],
-      { duration: 280, easing: "cubic-bezier(.23,1,.32,1)" });
-    return Promise.race([flight.finished.catch(() => {}), new Promise((r) => setTimeout(r, 400))]);
-  }
+  const finger = createPointer({ root, light, pointer, from: () => sign.getBoundingClientRect() });
 
   // into the window on top of the page, or back to the page; the top layer again after each move
   const top = () => [...document.querySelectorAll("dialog[open]")].filter((d) => d.matches(":modal")).at(-1);
@@ -220,7 +207,7 @@ export function createCloud({ el, t, onStop, onGo = () => {}, onKeep = () => {},
 
   const watch = new MutationObserver((all) => { if (all.some((m) => !root.contains(m.target))) place(); });
   return {
-    root, show, aim, place,
+    root, show, aim: finger.aim, place,
     // how loud it is now, as the ears measure it (the root mean square of the sound: a voice is some 0.02…0.2)
     level(rms) { loud = Math.min(1, Math.sqrt(Math.max(0, rms - 0.008) / 0.12)); },
     owns: (node) => cloud.contains(node) || note.contains(node),
@@ -233,7 +220,7 @@ export function createCloud({ el, t, onStop, onGo = () => {}, onKeep = () => {},
       if (!frame) wave();
     },
     off() {
-      watch.disconnect(); for (const f of Object.values(fades)) clearTimeout(f); cancelAnimationFrame(frame); aim(null);
+      watch.disconnect(); for (const f of Object.values(fades)) clearTimeout(f); cancelAnimationFrame(frame); finger.gone();
       wait.show(null); root.remove(); read_ = ""; view = told_ = null; fades = {}; last = ""; over = false; frame = loud = heard = 0; note.inert = true; note.removeAttribute("data-on");
     },
   };
