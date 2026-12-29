@@ -68,12 +68,14 @@ def on_result(st, sess, ev):
     data = ev.get("data") or {}
     if not st.get("first_run") or not sess:
         return
-    from core import reducer
+    from core import infeed, reducer
     engine = (sess.get("engine_switch") or {}).get("from") or reducer.engine_of(st, sess)   # the one the turn ran on
     if data.get("is_error"):
         got, sess["failed_ask"] = kind(data), _asked(st, sess)
         if got:
             sess["trouble"] = {**got, "engine": engine, "ts": ev["ts"]}
+        if reducer.net_cut(data) and not sess.get("net_cut") and sess.get("net_tries", 0) >= reducer.NET_TRIES:
+            infeed.gave_up(st, sess, ev)
     elif data.get("turns") != 0:   # (a built-in command asks nobody)
         sess.pop("trouble", None), sess.pop("failed_ask", None)
         signed_in(st, ev, engine, before=sess.get("turn_ts") or 0)

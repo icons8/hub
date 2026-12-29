@@ -52,8 +52,21 @@ def quiet(st, ev, d, text):
     """A core note to the hub about such a task that wakes it for nothing: its reply is in the hub's feed already, or it
     stands on the sign-in, a limit or the network - the feed says so, and the core gives it its words again (core/trouble.py)."""
     from core import trouble
-    return bool(d.get(FIELD)) and (str(text).startswith("REPLIED") or bool(st.get("first_run")) and str(text).startswith("STOPPED")
-                                   and trouble.stands(ev.get("data") or {}))
+    if not d.get(FIELD):
+        return False
+    if st.get("first_run") and str(text).startswith("STOPPED") and trouble.stands(ev.get("data") or {}):
+        d["untold"] = text
+        return True
+    return str(text).startswith("REPLIED")
+
+
+def gave_up(st, sess, ev):
+    """The core goes on by itself no more (reducer.NET_TRIES cuts in a row): the hub hears now what it was not told."""
+    from core import forms, reducer
+    hub = reducer._hub(st)
+    for did, d in st["delegations"].items():
+        if hub and d.get("session") == sess["name"] and d["state"] == "stopped" and d.get("untold"):
+            reducer.new_message(st, f"m{ev['seq']}n", hub, d.pop("untold"), ev["ts"], origin=forms.ORIGIN_CORE, task=did, cause=forms.RESULT)
 
 
 def timeout(st, ev, ctx):

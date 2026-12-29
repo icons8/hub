@@ -708,8 +708,8 @@ const lastNew = (f) => [...f.querySelectorAll(".row.newdiv ~ [data-news]")].pop(
 const lineTop = (f, dv) => Math.max(0, dv.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop - f.clientHeight / 2);
 // an open question card (at the end of the feed) goes into the window instead of the "New" line: the end of the feed, or
 // the card's top at the top of the window when the card does not fit
-function askTop(f) {
-  const c = [...f.querySelectorAll(".feed-inner > .card:not(.frozen)")].find((n) => n.getClientRects().length);
+function askTop(f, card) {
+  const c = card || [...f.querySelectorAll(".feed-inner > .card:not(.frozen)")].find((n) => n.getClientRects().length);
   if (!c) return null;
   const at = c.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop - 16;   // 16 — --space-4
   return at >= f.scrollHeight - f.clientHeight ? { top: f.scrollHeight, end: true } : { top: at, end: false };
@@ -1513,7 +1513,7 @@ function renderMain0() {
     const mk = newMark[s.name], go = endHold(f, mk, !!same), fol = go ? go > 0 : stick, dv = mk?.reveal || mk?.hold ? f.querySelector(".row.newdiv") : null;   // the "Last read" line appeared in the feed
     // "Open a session at the end of the feed" (Appearance): the line is not gone to — the feed opens as without news (the place after a reload,
     // otherwise the end); an open question card goes first, but not before the place after a reload
-    const ask = (cardCame(s, f, back || away[s.name] || jumpedUp) || dv && mk.reveal) && !placed && !(back && room < 0) ? askTop(f) : null;
+    const came = cardCame(s, f, back || away[s.name] || jumpedUp), ask = came || dv && mk.reveal && !placed && !(back && room < 0) ? askTop(f, came) : null;
     const wait = !!back && room < 0, plain = !ask && !!dv && mk.reveal && (S.feedAtEnd || placed || wait);
     if (plain && !wait) mk.reveal = false;
     const top = placed ? room : ask ? ask.top : dv && !plain ? lineTop(f, dv) : S.anchor != null ? f.scrollHeight - S.anchor : resume != null ? f.scrollHeight - f.clientHeight - resume : back ? (back.live ? f.scrollTop : f.scrollHeight) : fol && !card ? f.scrollHeight : same ? null : prevTop;

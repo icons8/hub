@@ -35,6 +35,14 @@ class Sign(F.First):
         self.assertEqual([x for x in got[2]["eval"] if not x[0]], [], "[the band is hidden, the sign-in is in the feed]")
         self.assertGreater(len(asked), before, "asked again at once, not in the page's round")
 
+    def test_an_old_program_is_said_all_the_same(self):
+        real = self.setup.status
+        self.setup.status = lambda **kw: {**real(**kw), "items": [{"id": "claude", "state": "todo", "manager": "npm", "version": "2.0.1", "need": "2.1.309", "job": None}]}
+        self.ev("core.login_missing", None, missing=False)
+        self.ev("session.started", "hub", session_id="s-hub", source="startup")
+        got = self.open({"eval": "location.hash = '#/settings'; 1"}, self.until("document.querySelector('.setupbar').dataset.kind === 'claude_upgrade' && !document.querySelector('.setupbar').hidden"))
+        self.assertTrue(got[5]["until"])
+
     def test_a_sign_in_that_is_lost_is_said(self):
         self.setup.at = "login"
         marker = self.helper()
@@ -98,6 +106,16 @@ class Card(R.Continue):
         self.assertGreater(at["max"], 0, "the case itself: the card does not fit under the person's words")
         self.assertTrue(0 <= at["top"] <= 24 and at["over"] <= 0, at)
         self.assertEqual(got[5]["eval"], at, "it stays there")
+
+    def test_another_open_card_above_does_not_take_its_place(self):
+        self.ev("session.requested", "maps", session_id="s-maps", cwd="/w", executor=True, raised_by="hub", channel="core", owner=False)
+        self.ev("session.started", "maps", session_id="s-maps", source="startup")
+        self.ev("permission.requested", "hub", request_id="r1", tool="AskUserQuestion", interactive=True, input={"questions": [
+            {"question": "Which map goes first?", "options": [{"label": w} for w in ("The city", "The region", "The country")]}]})
+        self.open(self.until("!!document.querySelector('.ask-card')"), {"sleep": 500}, size=PHONE["size"])
+        self.read(deals=self.LONG)
+        got = self.page(PHONE, self.until("!!document.querySelector('.ask-card.by-number')"), {"sleep": 900}, {"eval": PLACE.replace(".ask-card", ".ask-card.by-number")}, *self.shot("phone-two-cards"))
+        self.assertTrue(0 <= got[3]["eval"]["top"] <= 24 or got[3]["eval"]["at"] == got[3]["eval"]["max"], got[3]["eval"])
 
     def test_a_card_does_not_move_the_feed_under_a_person_who_scrolled(self):
         self.ev("message.received", None, to="hub", text="one\n\n" * 60, channel="web", owner=True)
