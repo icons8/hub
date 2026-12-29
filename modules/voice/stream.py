@@ -119,7 +119,7 @@ class Stream:
         tell(event): {k: "words", text} - what the thought is so far, {k: "said", text}, {k: "missed", text?}. lead - (pcm,
         text): a few seconds of speech in the person's language heard before their first words, which have no speech of
         their own before them. gone() - nobody is there to hear it any more. most - s after the end of a voice in which its
-        thought is answered: less than the page waits for it. dull(pcm) - the sound has nothing of a voice's consonants in it
+        thought is answered: less than the page waits for it. dull(pcm, text, short) - the sound has nothing of a voice's consonants in it
         (a muffled microphone): whatever the recognition makes of it was not said, and it is told as not made out, with why."""
         self._hear, self._tell, self._clock, self._gone, self._most, self._dull = hear, tell, clock, gone, most, dull
         self._lead = (level(lead[0]), lead[1]) if lead else None
@@ -367,31 +367,39 @@ class Stream:
     def _settle(self, do):
         """The thought has ended: its text, or the word that it was not made out - the answer to its last sound (those before it
         had theirs when the voice went on)."""
-        last, upto = do[1] if do[0] == "say" else None, round(self._loud / RATE, 2)   # upto - the second of the stream it ends at
-        text = " ".join(x for x in [*self._head, last or ""] if x)
+        last = do[1] if do[0] == "say" else None
         pcm = self._cut(self._from, self._loud + int(AFTER * RATE)) if last is not None else b""
-        if last is not None and self._muffled(pcm, last):
-            # whatever the recognition made of such a sound was not said: a name, a word of another language
-            self._tell({"k": "missed", "upto": upto, "sound": self._begun, "why": "muffled"})
+        head = " ".join(x for x in self._head if x)
+        end = {"upto": round(self._loud / RATE, 2), "sound": self._begun}   # upto - the second of the stream it ends at
+        # (a last part with no words after parts that were made out: the thought is those parts, as it was)
+        if last is not None and (last or not head) and self._muffled(pcm, last):
+            # whatever the recognition made of such a sound was not said: a name, a word of another language. The parts of a
+            # long thought made out before it are told with it, as with any end that was not made out: not done, not lost
+            self._tell({"k": "missed", **end, "why": "muffled", **({"text": head} if head else {})})
         elif last is None:
             # ... and what was made out of its beginning: nobody knows how it ended, so it is not done - and not lost
-            self._tell({"k": "missed", "upto": upto, "sound": self._begun, **({"text": text} if text else {})})
+            self._tell({"k": "missed", **end, **({"text": head} if head else {})})
         else:
-            # unsure - a voice sounded and no words came of it, heard with the earlier speech and alone: a cough, or a word that
-            # was lost. Whoever waits for a "no" must not take it for a silence
-            self._tell({"k": "said", "text": text, "upto": upto, "sound": self._begun, **({} if text else {"unsure": True})})
-            if last and len(pcm) <= CONTEXT * RATE * 2:   # a longer one is not heard again with what is said next
-                self._done.append((level(pcm), last))
-                while sum(len(p) for p, _ in self._done) > CONTEXT * RATE * 2:
-                    self._done.pop(0)
+            self._said(" ".join(x for x in (head, last) if x), end, pcm, last)
         self._from, self._got, self._failed, self._over, self._alone, self._head, self._seam, self._dead = None, None, None, False, None, [], None, False
+
+    def _said(self, text, end, pcm, last):
+        # unsure - a voice sounded and no words came of it, heard with the earlier speech and alone: a cough, or a word that
+        # was lost. Whoever waits for a "no" must not take it for a silence
+        self._tell({"k": "said", "text": text, **end, **({} if text else {"unsure": True})})
+        if last and len(pcm) <= CONTEXT * RATE * 2:   # a longer one is not heard again with what is said next
+            self._done.append((level(pcm), last))
+            while sum(len(p) for p, _ in self._done) > CONTEXT * RATE * 2:
+                self._done.pop(0)
 
     def _muffled(self, pcm, text):
         """The sound of the thought has nothing of a voice's consonants. With no words made of it, only a sound as long as
-        speech is told so: a thump is muffled too, and is nothing to tell of."""
-        if not self._dull or not (text or len(pcm) >= (BEFORE + AFTER + SPOKEN) * RATE * 2):
+        speech is told so: a thump is muffled too, and is nothing to tell of. short - under a second of voice: a short word
+        may be all low sounds by itself, and whoever judges is told so."""
+        long = len(pcm) >= (BEFORE + AFTER + SPOKEN) * RATE * 2
+        if not self._dull or not (text or long):
             return False
-        return bool(self._dull(pcm))
+        return bool(self._dull(pcm, text, not long))
 
 
 class Cancelled(Exception):

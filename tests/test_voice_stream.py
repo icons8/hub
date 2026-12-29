@@ -262,10 +262,10 @@ class Thoughts(unittest.TestCase):
         self.assertLess(max(h.sizes), 2 * 5.0 + 1)
         self.assertLess(len(h.asked), 60)   # a request is the further from the one before, the longer the part is: not one a piece
 
-    def long(self, said, fail=None):
+    def long(self, said, fail=None, **how):
         """A speech with no pause the gate would notice, fed in the sound's own time: a request a few seconds of it apart."""
         fed = [0]
-        h = Heard(self, clock=lambda: fed[0] * 0.25)
+        h = Heard(self, clock=lambda: fed[0] * 0.25, **how)
         if fail:
             h.fail = lambda n: fail(h)
         for piece in drawl(*said) + sound(*["-"] * 6):
@@ -390,7 +390,7 @@ class Thoughts(unittest.TestCase):
         low = array.array("h", [int(6000 * math.sin(2 * math.pi * 200 * i / stream.RATE)) for i in range(PIECE)]).tobytes()
         clear = array.array("h", [int(4000 * math.sin(2 * math.pi * 200 * i / stream.RATE) + 2500 * math.sin(2 * math.pi * 2500 * i / stream.RATE)) for i in range(PIECE)]).tobytes()
         told = []
-        s = stream.Stream(lambda pcm, cancel, until: "a name nobody said", told.append, dull=heard.muffled)
+        s = stream.Stream(lambda pcm, cancel, until: "a name nobody said", told.append, dull=lambda pcm, text, short: heard.muffled(pcm))
         self.addCleanup(s.end)
         for count, tone in enumerate((low, clear, low), 1):
             for n in range(10):
@@ -413,6 +413,44 @@ class Thoughts(unittest.TestCase):
                 break
             time.sleep(0.01)
         self.assertEqual([(e["k"], e.get("why")) for e in told if e["k"] != "words"], [("said", None)])
+
+    def test_a_short_word_made_out_in_the_hubs_language_is_not_dropped_for_its_low_sounds(self):
+        # "uh-huh", "wait", "no" said alone have nothing over a thousand hertz by themselves: they were taken for a muffled
+        # microphone and dropped, though the recognition had made them out. Muffled is what a microphone is, not what a word is
+        from modules.voice import sound as heard
+        from modules.web import diveweb
+        low = array.array("h", [int(6000 * math.sin(2 * math.pi * 200 * i / stream.RATE)) for i in range(stream.RATE)]).tobytes()
+        self.assertTrue(heard.muffled(low))
+        own = "".join(map(chr, (0x423, 0x433, 0x443))) + "."   # a word in the letters of the hub's language
+        self.assertEqual([heard.native(t, "ru") for t in (own, "Bu.", "Pawe" + chr(0x142) + " Malaj.", "", own + " ok")], [True, False, False, False, True])
+        self.assertEqual([heard.native(t, "en") for t in ("Uh-huh.", "Bu.", "")], [True, True, False])   # Latin letters tell nothing
+        with mock.patch("core.i18n.current", return_value="ru"):
+            dull = diveweb._dull()
+        said, made_up = own, "Bu."
+        self.assertEqual([dull(low, said, True), dull(low, made_up, True), dull(low, said, False), dull(low, "", True)], [False, True, True, True])
+
+    def test_a_muffled_end_of_a_long_speech_does_not_take_its_beginning_away(self):
+        # the last part of a long dictation was taken for muffled, and the parts made out before it went with it: the plate
+        # said "not made out", and half a minute of what was said was nowhere
+        said = ["tell", "maps", "to", "wait", "open", "the", "last", "file", "logs", "no"] * 2
+        with mock.patch.object(stream, "LONGEST", 5.0), mock.patch.object(stream, "SEAM", 2.0):
+            h = self.long(said, dull=lambda pcm, text, short: True)
+            h.ends(1)
+            (end,) = [e for e in h.told if e["k"] != "words"]
+            self.assertEqual((end["k"], end.get("why")), ("missed", "muffled"))
+            self.assertTrue(end.get("text") and " ".join(said).startswith(end["text"]) and len(end["text"]) < len(" ".join(said)), end)
+            # ... and a last part with no words in it leaves the thought as its parts made out, as before
+            fed = [0]
+            h = Heard(self, clock=lambda: fed[0] * 0.25, dull=lambda pcm, text, short: True)
+            whole = h.hear
+            h.stream._hear = lambda *a: whole(*a) if h.stream._head == [] else ""   # after the first part nothing more is made out
+            for piece in drawl(*said[:9]) + sound(*["-"] * 6):
+                h.stream.feed(*piece)
+                fed[0] += 1
+                time.sleep(0.004)
+            h.ends(1)
+            (end,) = [e for e in h.told if e["k"] != "words"]
+            self.assertEqual((end["k"], end.get("why"), bool(end["text"])), ("said", None, True))
 
     def test_the_first_words_are_heard_after_a_lead_in_the_persons_language_and_its_text_is_not_theirs(self):
         lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")

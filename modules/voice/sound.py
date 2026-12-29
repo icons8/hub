@@ -7,7 +7,8 @@ import math
 RATE = 16000
 # Hz: a voice has its vowels in the first two and its consonants above them
 BANDS = ((60, 300), (300, 1000), (1000, 2000), (2000, 4000), (4000, 7500))
-DULL = 25      # dB the voice's consonants (1-4 kHz) may be under its vowels (60-1000 Hz); more - muffled
+DULL = 30      # dB the voice's consonants (1-4 kHz) may be under its vowels (60-1000 Hz); more - muffled. Clean speech
+               # has up to 13-17 between them, a word of low sounds alone ("uh-huh") more; a microphone behind a lid 32-50
 SILENT = -70   # dB: under it there is no sound to tell of
 
 
@@ -45,9 +46,26 @@ def bands(pcm, rate=RATE, frame=1024, most=24):
 
 def muffled(pcm, rate=RATE):
     """There is a sound, and it has nothing where the consonants of a voice are: next to nothing over a thousand hertz
-    against what is under it. Clean speech has 0-17 dB between the two, a microphone behind a closed lid 30-50."""
+    against what is under it."""
     got = bands(pcm, rate, most=8)
     if not got:
         return False
     low, high = max(got[0], got[1]), max(got[2], got[3])
     return low > SILENT and low - high > DULL
+
+
+# the letters a language is written in, for telling a word of the hub's language from one the recognition made up
+_SCRIPTS = {"ru": "\u0400-\u04ff", "uk": "\u0400-\u04ff", "ar": "\u0600-\u06ff", "hi": "\u0900-\u097f", "ja": "\u3040-\u30ff\u4e00-\u9fff",
+            "zh": "\u4e00-\u9fff", "ko": "\uac00-\ud7af"}
+
+
+def native(text, language):
+    """The text is written in the letters of this language (most of its letters are): a word the recognition made out, not
+    a name or a word of another language that it makes up from a sound with nothing in it. A language written in Latin
+    letters cannot be told so: every text is taken for its own."""
+    import re
+    letters = [c for c in text if c.isalpha()]
+    own = _SCRIPTS.get((language or "").split("-")[0].lower())
+    if not own or not letters:
+        return bool(letters)
+    return sum(bool(re.match(f"[{own}]", c)) for c in letters) * 2 > len(letters)
