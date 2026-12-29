@@ -135,6 +135,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   @kalimullin (issue #305)
 - A link to a question stops at the question. With the questions of a session hidden ("Hide"), such a link brought them back and
   the chat then slid on to its end, with the top of the question out of sight. Reload the page
+- For those who develop the hub: the demo for the site builds on a Mac, also when your user name there is your GitHub login,
+  and its recording no longer looks into your Keychain. Nothing changes in the hub itself — thanks: @eniwito (PR #306)
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
