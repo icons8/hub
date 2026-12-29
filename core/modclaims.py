@@ -45,7 +45,7 @@ CORE_KEYS = frozenset((
     "update_testing", "private_modules", "search_fields", "timelines", "epoch", "timeline_rev", "feeds", "mods", "mod_versions", "core_written", "clock", "voice", "jira",
     "files_port", "reader", "hub_title", "hub_name", "directions", "direction_tasks", "roles_view", "version", "page_v", "features", "upload", "context_limit",
     "extensions", "plugins", "plugin_api", "accounts", "codex", "engines", "settings", "commands", "code", "_gone", "_delta", "_n", "alerts",
-    "alerts_rev", "bus", "context_limit_for", "app_code", "app_move", "questions"))
+    "alerts_rev", "bus", "letters", "context_limit_for", "app_code", "app_move", "questions"))
 CORE_FEATURES = frozenset(("push", "push.alerts", "reactions", "modules", "upload.raw", "accounts", "accounts.use", "send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "setup.app", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "stream.lean", "page.password", "voice.raw", "voice.send", "file.thumb", "file.poster", "message.spoken", "message.voice"))
 
 

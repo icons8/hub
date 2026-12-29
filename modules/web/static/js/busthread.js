@@ -6,6 +6,7 @@ import { el, stamp, svcButton } from "./dom.js";
 import { S, render } from "./state.js";
 import { nameOf, paint, whoOf } from "./who.js";
 import { t, TO, isolate } from "./i18n.js";
+import { joinLetters, letterOf } from "./letters.js";
 
 // the name the owner sees for the hub: his own (alias) or what the hub called itself, else the contact's name
 const hubName = (contact) => {
@@ -13,21 +14,10 @@ const hubName = (contact) => {
   return (c && (c.alias || c.label)) || contact;
 };
 
-// the answer takes the nearest earlier request of this feed to the same contact that has no answer yet; a request with no
-// answer stays a row of its own. Rows are copied, not changed: the same list is drawn again on every snapshot
-export function joinBus(list) {
-  if (!list.some((it) => it.kind === "bus")) return list;
-  const out = [];
-  for (const it of list) {
-    if (it.kind === "in" && it.hubbus) {
-      let i = out.length - 1;
-      while (i >= 0 && !(out[i].kind === "bus" && out[i].contact === it.hubbus.contact)) i--;
-      if (i >= 0) { out.push({ ...it, _req: out[i], _of: it }); out.splice(i, 1); continue; }
-    }
-    out.push(it);
-  }
-  return out;
-}
+export const joinBus = (list) => joinLetters(list, S.snap.letters);
+
+// what became of the words, said instead of "waiting for a reply" when no answer can come yet
+const FATE = { unsent: "web.feed.hub_unsent", failed: "web.feed.hub_not_sent", lost: "web.feed.hub_undelivered", sent: "web.feed.hub_waiting" };
 
 // the words go through the feed's own renderer (`words`, from feed.js): markdown, links, paths and the "more" fold of a long
 // message, the same as any message of the feed; there are no attachments on the bus, a link or a text only
@@ -44,6 +34,7 @@ const message = (cls, by, node) => {
 export function busRow(it, words) {
   const answer = it.kind === "in" ? it : null, req = answer ? answer._req : it;
   const contact = answer ? answer.hubbus.contact : it.contact, name = hubName(contact);
+  const sent = req && letterOf(req, S.snap.letters), gone = sent && ["sent", "lost"].includes(sent.state);
   const key = "b" + (answer ? answer.id : it.id), open = S.openSteps.has(key);
   const r = el("div", "row me from hubth");
   const g = el("span", "g");
@@ -55,11 +46,12 @@ export function busRow(it, words) {
   chip.append(el("span", "hubth-arrow", "⇄"), " " + t("web.feed.hub_chip"));   // the sign is its own span: a hook for themes
   head.append(chip, el("b", null, t("web.feed.hub_thread", { name })),
     el("span", "hubth-dim", [answer && answer.hubbus.agent ? answer.hubbus.agent : null,
-      t("web.feed.hub_count", { n: (req ? 1 : 0) + (answer ? 1 : 0) }), answer ? null : t("web.feed.hub_waiting")].filter(Boolean).join(", ")));
+      t("web.feed.hub_count", { n: (req ? 1 : 0) + (answer ? 1 : 0) }), answer ? null : t(FATE[sent.state])].filter(Boolean).join(", ")));
   th.append(head);
   if (req) {
     const by = el("div", "hubth-by");
-    by.append(el("span", null, `${isolate(S.cur ? nameOf(S.cur.name) : "…")} ${TO} ${isolate(name)}, `), stamp(req.ts));
+    // the time is when the words went; words still here have none
+    by.append(el("span", null, `${isolate(S.cur ? nameOf(S.cur.name) : "…")} ${TO} ${isolate(name)}${gone ? ", " : ""}`), ...(gone ? [stamp(sent.at ?? req.ts)] : []));
     th.append(message("out", by, words(req.text, "bo" + req.id)));
   }
   if (answer) {
