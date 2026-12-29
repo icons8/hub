@@ -147,6 +147,18 @@ class Hands(D.Dive):
                         {"eval": "[wrote.length, wrote[0][0], wrote[0][1].layout.groups.some((x) => x.title === g)]"}, js("(D.runner.state(), 1)"))
         self.assertEqual(got, [[True, 0, True], [1, "/api/layout", False]])
 
+    def test_a_deed_on_the_page_and_a_message_that_waits_to_leave_do_not_hinder_each_other(self):
+        # the words for maps stand on the plate for their time; meanwhile a group is folded and a field written in: both are done at once,
+        # the plate goes on showing the words, and they leave - once
+        head = "[...document.querySelectorAll('#list .sgroup-h')].find((n) => n.getClientRects().length)"
+        turn = [js("D.turn(false)"), js("window.leaves = 2500")]
+        got = self.does("design", js(f"window.name_ = {head}.querySelector('.gt').textContent"), *turn, {"eval": """(import('/ext/dive/main.js').then((m) => { window.D = m.createDive(m.dive.hub, { ears: () => ({ start: async () => '', hear() {}, stop() {}, log() {},
+              ask: async (no, text, ctx) => { window.sees = ctx; asked.push([no, text]); return {}; }, drop() {} }), swap: 0, wait: 2500 }); D.turn(true); }), 1)"""}, {"sleep": 600},
+                        js("(phrase('maps, begin with the east'), line('pass maps'))"), {"sleep": 200}, js("(phrase('and fold the list'), line('fold ' + name_))"), {"sleep": 500},
+                        {"eval": f"[sent.length, {head}.getAttribute('aria-expanded'), document.querySelector('.dive').innerText.includes('begin with the east'), !!{AIM}]"},
+                        *self.after("look for zz", "type Find a session | zz", wait=600), {"eval": "[sent.length, document.getElementById('filter').value]"}, {"until": "sent.length", "ms": 9000}, {"sleep": 1500}, {"eval": "[sent]"})
+        self.assertEqual(got, [[0, "false", True, True], [0, "zz"], [[["maps", "maps, begin with the east", "sent"]]]])
+
     def test_the_pointer_comes_to_what_is_done_and_is_not_drawn_to_what_is_not_seen(self):
         row = "document.querySelector('#list li[data-s=maps] > .srow')"
         got = self.does("design", js(f"window.box = {BOX}({row})"), js("(phrase('open maps'), window.t0 = performance.now(), addEventListener('hashchange', () => { window.took = performance.now() - t0; }, { once: true }), line('open maps'))"), {"until": "!!window.took", "ms": 4000},
