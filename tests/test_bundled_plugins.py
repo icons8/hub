@@ -7,6 +7,7 @@ import json
 import os
 import re
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -89,7 +90,7 @@ class Bundled(unittest.TestCase):
         from modules.voice import transcribe as voice
         self.h.seed()
         row = lambda: next(p for p in self.snap()["plugins"] if p["name"] == "dive")  # noqa: E731
-        start = lambda **kw: self.h.req("POST", "/api/dive/start", {"v": 4, **kw})  # noqa: E731
+        start = lambda **kw: self.h.req("POST", "/api/dive/start", {"v": 5, **kw})  # noqa: E731
         with mock.patch.object(talk, "Talk") as decides, mock.patch.object(voice, "enabled", return_value=True):
             def off():
                 self.assertTrue(row()["disabled"])
@@ -107,9 +108,9 @@ class Bundled(unittest.TestCase):
             self.assertFalse(row()["disabled"])
             self.assertIn("dive", [e["name"] for e in self.snap()["extensions"]])
             self.assertEqual(self.h.req("GET", "/ext/dive/main.js")[0], 200)
-            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 4, "head": "sonnet"})
+            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 5, "head": "sonnet"})
             self.assertEqual((start()[0], decides.call_count), (200, 1))
-            self.assertEqual((start(v=3)[0], decides.call_count), (409, 1))   # a page of the release before: it says another thing
+            self.assertEqual((start(v=4)[0], decides.call_count), (409, 1))   # a page of the release before: it says another thing
             with mock.patch.object(spokenweb, "features", return_value=[spoken.FEATURE, spoken.FULL]):   # there his words by voice are his
                 self.assertEqual((start()[0], start(said=True)[0], decides.call_count), (409, 200, 2))
             decides.reset_mock()
@@ -127,23 +128,42 @@ class Bundled(unittest.TestCase):
         self.addCleanup(diveweb._quiet)
         with mock.patch.object(voice, "enabled", return_value=False), mock.patch.object(talk, "Talk") as decides:
             self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": False, "why": "no_voice"})
-            code, out = self.h.req("POST", "/api/dive/start", {"v": 4})
+            code, out = self.h.req("POST", "/api/dive/start", {"v": 5})
             self.assertEqual((code, json.loads(out)["why"], decides.call_count), (409, "no_voice", 0))
-        sound = base64.b64encode(b"RIFF" + bytes(60)).decode()
-        heard = lambda run, wav=sound: (lambda code, out: (code, json.loads(out)))(*self.h.req("POST", "/api/dive/heard", {"run": run, "wav": wav}))  # noqa: E731
-        with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk"), \
+        # the sound comes all the time, a piece at a time; what is said comes back as events, by the recognition the dictation has
+        piece = lambda loud: base64.b64encode((b"\x00\x20" if loud else bytes(2)) * 4000).decode()  # noqa: E731
+        sound = lambda run, n, loud, **more: (lambda code, out: (code, json.loads(out)))(  # noqa: E731
+            *self.h.req("POST", "/api/dive/sound", {"run": run, "n": n, "pcm": piece(loud), "speaking": loud, "still": 0 if loud else 250, **more}))
+        said = lambda run: [e for e in json.loads(self.h.req("GET", f"/api/dive/events?run={run}&after=0")[1])["events"] if e["k"] in ("said", "missed")]  # noqa: E731
+        with mock.patch.object(voice, "enabled", return_value=True) as dictation, mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
                 mock.patch.object(voice, "transcribe", return_value="open maps") as made:
-            run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 4})[1])["run"]
-            self.assertEqual(heard(run), (200, {"text": "open maps"}))
+            run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 5})[1])["run"]
+            self.assertEqual([sound(run, n, True) for n in (0, 2, 1)], [(200, {"ok": True})] * 3)   # the pieces are put in their order
+            self.assertEqual(sound(run, 3, False), (200, {"ok": True}))
+            self.assertEqual([(e["k"], e["text"]) for e in said(run)], [("said", "open maps")])
             raw, cfg = made.call_args.args
-            self.assertEqual((raw, made.call_args.kwargs["suffix"], made.call_args.kwargs["state"]), (b"RIFF" + bytes(60), ".wav", self.h.web.state_dir))
+            self.assertEqual((raw[:4], len(raw) > 3 * 8000, made.call_args.kwargs["suffix"], made.call_args.kwargs["state"]), (b"RIFF", True, ".wav", self.h.web.state_dir))
             self.assertEqual(cfg, self.h.web.config())   # the recognition is the one the dictation has: nothing of its own is chosen
-            made.side_effect = voice.Empty("empty transcription")
-            self.assertEqual(heard(run), (200, {"text": ""}))   # a sound with no words in it
             made.side_effect = voice.VoiceError("recognition rc=1")
-            self.assertEqual((heard(run)[0], heard(run)[1]["why"]), (409, "failed"))
-            self.assertEqual((heard("r0")[0], heard("r0")[1]["why"]), (409, "over"))   # a conversation that is not on the air
-            self.assertEqual((heard(run, "no base64!")[0], heard(run, "")[0], made.call_count), (400, 400, 4))
+            self.assertEqual([sound(run, 4, True)[0], sound(run, 5, False)[0]], [200, 200])
+            self.assertEqual([e["k"] for e in said(run)], ["said", "missed"])   # it could not be made out: the page is told so
+            self.assertEqual((sound("r0", 0, True)[0], sound("r0", 0, True)[1]["why"]), (409, "over"))   # a conversation that is not on the air
+            self.assertEqual((sound(run, 6, True, pcm="no base64!")[0], sound(run, "six", True)[0], sound(run, -1, True)[0]), (400, 400, 400))
+            # the dictation is turned off in the middle of the talk: the voice stayed on and said "not made out" to everything.
+            # Nothing hears any more, and the talk is over with that reason
+            # pieces 6 and 8 never came, and 9 says the sound has stopped: no later piece will step over the gaps, so this one
+            # does, over both
+            self.assertEqual((sound(run, 7, False)[0], diveweb._streams[run].awaited), (200, 6))
+            self.assertEqual((sound(run, 9, False, last=True)[0], diveweb._streams[run].awaited, diveweb._streams[run].late), (200, 10, {}))
+            self.assertEqual((sound(run, 8, False)[0], diveweb._streams[run].late), (200, {}))   # late for its place: dropped
+            air, calls = diveweb._airs[run], made.call_count
+            dictation.return_value = False
+            self.assertEqual([sound(run, 10, True)[0], sound(run, 11, False)[0]], [200, 200])
+            for _ in range(150):
+                if air.over:
+                    break
+                time.sleep(0.02)
+            self.assertEqual((air.over, run in diveweb._talks, made.call_count, sound(run, 12, True)[1].get("why")), ("no_voice", False, calls, "over"))
 
     @cut.needs("listen")
     def test_the_page_tells_of_the_talk_only_where_the_owner_keeps_its_trace(self):
@@ -154,7 +174,7 @@ class Bundled(unittest.TestCase):
         self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})
         self.addCleanup(diveweb._quiet)
         kept = os.path.join(self.h.web.state_dir, "logs", trace.NAME)
-        start = lambda: json.loads(self.h.req("POST", "/api/dive/start", {"v": 4})[1])  # noqa: E731
+        start = lambda: json.loads(self.h.req("POST", "/api/dive/start", {"v": 5})[1])  # noqa: E731
         tell = lambda run, **row: json.loads(self.h.req("POST", "/api/dive/trace", {"run": run, **row})[1])  # noqa: E731
         with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk"):
             off = start()
@@ -174,6 +194,49 @@ class Bundled(unittest.TestCase):
             self.assertEqual([(r["run"], r["k"], r["text"], r.get("to")) for r in rows], [(on["run"], "plate", "maps has finished", None), (on["run"], "sent", "build the south", "maps")])
             self.h.req("POST", "/api/dive/stop", {"run": on["run"]})
             self.assertEqual(tell(on["run"], k="plate", text="after it was turned off"), {"ok": False})
+
+    @cut.needs("listen")
+    def test_a_piece_that_never_came_is_silence_in_its_place_and_the_owners_trace_keeps_the_sound_that_was_asked_about(self):
+        # the owner heard "nothing works": what went to the recognition was not what they had said, and nothing kept it to look
+        # into. A piece says the sample it begins at; where one before it was lost, silence of its length stands there
+        import wave
+        from modules.voice import talk, trace
+        from modules.voice import transcribe as voice
+        from modules.web import diveweb
+        self.h.seed()
+        self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})
+        self.addCleanup(diveweb._quiet)
+        with open(self.cfg) as f:
+            cfg = json.load(f)
+        with open(self.cfg, "w") as f:
+            json.dump({**cfg, "voice_control": {"trace": True}}, f)
+        loud, quiet = base64.b64encode(b"\x00\x20" * 4000).decode(), base64.b64encode(bytes(8000)).decode()
+        send = lambda run, n, pcm, **more: self.h.req("POST", "/api/dive/sound", {"run": run, "n": n, "pcm": pcm, **more})[0]  # noqa: E731
+        with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
+                mock.patch.object(voice, "transcribe", return_value="open maps and wait"):
+            run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 5})[1])["run"]
+            flow = diveweb._streams[run]
+            self.assertEqual(send(run, 0, loud, speaking=True, still=0, at=0), 200)
+            # piece 1 (a quarter of a second) is lost; the sound stops after piece 3, which lets the hub step over the gap
+            self.assertEqual([send(run, 2, loud, speaking=True, still=0, at=8000), send(run, 3, quiet, speaking=False, still=250, at=12000)], [200, 200])
+            self.assertEqual(send(run, 4, "", last=True), 200)
+            self.assertEqual((flow._n, flow.heard), (16000, None))   # a second of sound for three pieces of a quarter: silence stands in the hole
+            for _ in range(150):
+                if any(e["k"] == "said" for e in diveweb._airs[run].events):
+                    break
+                time.sleep(0.02)
+            # ... and after the sound had stopped, a piece that begins much later is no hole
+            self.assertEqual((send(run, 5, quiet, speaking=False, still=9000, at=400_000), flow._n), (200, 20000))
+        with open(os.path.join(self.h.web.state_dir, "logs", trace.NAME)) as f:
+            rows = [json.loads(x) for x in f]
+        hole, asked = [r for r in rows if r["k"] == "hole"], [r for r in rows if r["k"] == "request"]
+        self.assertEqual([(r["n"], r["ms"]) for r in hole], [(2, 250)])
+        self.assertEqual((asked[-1]["text"], asked[-1]["peak"]), ("open maps and wait", 0.25))   # the whole answer, and how loud it was
+        path = os.path.join(self.h.web.state_dir, "logs", trace.SOUNDS, asked[-1]["wav"])
+        with wave.open(path) as w:
+            self.assertEqual((w.getframerate(), w.getsampwidth(), w.getnchannels(), round(w.getnframes() / w.getframerate(), 2)), (16000, 2, 1, asked[-1]["s"]))
+        if os.name != "nt":
+            self.assertEqual((os.stat(path).st_mode & 0o777, os.stat(os.path.dirname(path)).st_mode & 0o777), (0o600, 0o700))
 
     @cut.needs("listen")
     def test_a_conversation_ends_when_voice_control_is_turned_off(self):

@@ -6,8 +6,14 @@ The "### For sessions" subsection under a date is what changed for the sessions 
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
 ## 2026-12-29
+- Voice control listens to one stream now, not to phrases cut out of the sound: while the microphone is on its sound goes to
+  your hub all the time, and what you say is made out together with what you said just before it, by the recognition your
+  dictation has. Short phrases ("the file", "logs", "yes") come out in your language: heard alone they came back in another
+  one or empty. A sentence you pause in the middle of is one thought, and the text is there about a second and a half after
+  your last sound. A voice no words came of does not let a waiting answer or send go by itself. Works after
+  `hub restart web`; reload the page
 - The phone app when the server it goes through falls silent: messages you write one after another to a session arrive in
-  the order you wrote them; the hub as you last saw it is on the screen in about two seconds, not after the wait for the
+  the order you wrote them; the hub as you last saw it is on the screen within a few seconds, not after the wait for the
   server; a server chosen in Settings is taken as soon as the app is on the screen again, also when the phone finds its
   network a moment later; a long report made by a module is not cut off after ten seconds of silence. Comes with the next
   build of the app

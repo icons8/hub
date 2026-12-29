@@ -75,6 +75,16 @@ class Reply(D.Dive):
                 got = self.page(*self.begin(), *steps, {"sleep": 2500}, {"eval": f"[given.length, {NOTE}]"}, *said("the second", "answer billing 2"), {"until": "given.length", "ms": 9000}, {"eval": "[given]"})
                 self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)], [[0, note], [[["billing", ["Site"], "voice"]]]])
 
+    def test_a_voice_no_words_came_of_stops_the_answer_that_waits_and_is_a_cough_when_nothing_waits(self):
+        # "the first", then a "no" the recognition lost: it gave no words for a voice that had sounded, that was taken for a
+        # cough, and the first went. With nothing waiting such a sound says nothing on the plate
+        got = self.page(*self.begin(), js("phrase('the first')"), js("line('answer billing 1')"), {"sleep": 400}, js("(D.hear.speech(true), D.hear.speech(false))"),
+                        {"sleep": 800}, js("D.hear.final('', true)"), {"sleep": 2500}, {"eval": f"[given.length, {NOTE}]"},
+                        *said("the second", "answer billing 2"), {"until": "given.length", "ms": 9000}, {"sleep": 2000}, {"eval": "[given]"},
+                        js("(D.hear.speech(true), D.hear.speech(false), D.hear.final('', true))"), {"sleep": 600}, {"eval": f"[{NOTE}.includes('make that out'), given.length]"})
+        self.assertEqual([g["eval"] for g in got if isinstance(g.get("eval"), list)],
+                         [[0, "The answer did not go. I didn't make that out, say it again|"], [[["billing", ["Site"], "voice"]]], [False, 1]])
+
     def test_what_they_say_next_corrects_the_answer_before_it_goes(self):
         # "the first... no, the second": the first one went, because the answer did not wait for the end of their speech
         for how, before, text in (("they speak when the line comes", js("D.hear.speech(true)"), "(D.hear.speech(false), D.hear.final('no, the second'))"),
