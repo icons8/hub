@@ -139,12 +139,10 @@ def _resume(info, mark, owner, foreign):
         return _unmark(mark)
     if os.path.lexists(os.path.join(tree, ".git")) and not _links(tree, record):
         why = None   # another tree at its place by now: refusal's
+    elif not _names_it(record, tree):   # it went, or its name is of another copy's tree by now
+        why = _nested(path, tree) if worktree._foreign(tree, owner, foreign)[0] else _cut(tree, record)
     elif _held(tree, record, owner, foreign):   # someone came to it since
-        why = NESTED.format(path=path, file=data["tree"].replace(os.sep, "/"))
-    elif not os.path.isdir(record):
-        why = _cut(tree, record)
-    elif not _names_it(record, tree):   # the record of another tree by now
-        why = None
+        why = _nested(path, tree)
     else:
         with _turn(info, common, owner):
             why = _write_back(tree, record, common)
@@ -163,9 +161,13 @@ def _links(tree, record):
 
 def _cut(tree, record):
     """git drops its record of a tree it could not erase whole: what is left of it is an ordinary folder of the copy
-    from here, and moves to the kept files with everything in it."""
+    from here, and moves to the kept files with everything in it. -> None, or the reason it cannot be made one."""
     if _links(tree, record):
-        os.remove(os.path.join(tree, ".git"))   # a link to nothing
+        try:
+            os.remove(os.path.join(tree, ".git"))   # a link to nothing, or to another tree's record of the same name
+        except OSError as e:
+            return worktree.NOT_WIPED.format(path=tree, error=e.strerror or e)
+    return None
 
 
 def _write_back(tree, record, common):
@@ -205,9 +207,13 @@ def _names_it(record, tree):
         return False
 
 
+def _nested(copy, tree):
+    return NESTED.format(path=copy, file=os.path.relpath(tree, copy).replace(os.sep, "/"))
+
+
 def refusal(copy, tree, rebuilt, owner=None, foreign=None):
     """Why the nested tree is not to be removed (the module's note), or None."""
-    nested = NESTED.format(path=copy, file=os.path.relpath(tree, copy).replace(os.sep, "/"))
+    nested = _nested(copy, tree)
     record = worktree._copy_gitdir(tree)
     if not record or not _names_it(record, tree) or _within(_common(record), copy):
         return nested   # a submodule, a tree cut from its repository, a repository that would go with the copy
@@ -332,14 +338,19 @@ def _remove(path, tree, record, common):
         code, _, err = worktree._git(common, "worktree", "remove", tree, english=True, timeout=worktree.COPY_TIMEOUT)
     except subprocess.TimeoutExpired:
         code, err = 1, "timed out"
-    if err == "timed out" and os.path.lexists(tree) and os.path.isdir(record):
-        # killed in its own check or in the erase: the next look brings back what went and judges the tree anew
-        return None, worktree.NOT_WIPED.format(path=tree, error=err)
-    refused = code != 0 and os.path.isdir(record)   # git drops the record once it has begun, erased whole or not
-    if not refused:
-        _cut(tree, record)
-    _unmark(mark)   # after a refusal too: a file missing later is a person's deletion
-    return (False, "git worktree remove: " + err) if refused else None
+    if os.path.isdir(record):   # git drops it once it has begun, whether it erased the tree whole or not
+        if err == "timed out" or code < 0 or not os.path.lexists(os.path.join(tree, ".git")):
+            # killed, in its own check or in the erase: the next look brings back what went and judges the tree anew
+            return None, worktree.NOT_WIPED.format(path=tree, error=err or code)
+        _unmark(mark)   # refused: a file missing later is a person's deletion
+        return False, "git worktree remove: " + err
+    why = _cut(tree, record)
+    if why:
+        return None, why
+    _unmark(mark)
+    if os.path.lexists(tree) and not worktree.erase_empty(tree):   # a program may hold it for a moment: again soon, and
+        return None, worktree.NOT_WIPED.format(path=tree, error=err)   # what is left moves as any ignored folder
+    return None
 
 
 def left(path, rels, trees):

@@ -403,6 +403,7 @@ class Trees(unittest.TestCase):
         write(os.path.join(shut, "i.js"))
         os.chmod(shut, 0o500)
         self.addCleanup(lambda: [os.chmod(d, 0o700) for d, _, _ in os.walk(self.state)])
+        self.assertIsNone(self.remove()[0])   # asked again soon
         files = os.path.join(keptfiles.field(self.goes())["kept_files"], keptfiles.FILES)
         self.assertTrue(os.path.isdir(os.path.join(files, ".private", "node_modules")))   # what is left moved
 
@@ -426,6 +427,35 @@ class Trees(unittest.TestCase):
         self.stays("uncommitted")
         os.remove(os.path.join(self.mine, "plan.md"))
         self.goes()
+
+    def test_git_killed_from_outside_is_finished_by_the_next(self):
+        real = worktree._git
+        for erased in (("a.txt",), (".git", "a.txt"), None):   # None: the folder whole, its record not yet
+            def killed(cwd, *args, **kw):
+                if args[:2] == ("worktree", "remove") and args[2] == self.mine:
+                    for name in erased or os.listdir(self.mine):   # noqa: B023 — called within this pass
+                        os.remove(os.path.join(self.mine, name))
+                    if not erased:   # noqa: B023
+                        os.rmdir(self.mine)
+                    return -9, "", ""
+                return real(cwd, *args, **kw)
+            with self.subTest(erased):
+                with mock.patch.object(worktree, "_git", killed):
+                    self.assertIsNone(self.remove()[0])
+                self.assertIsNone(nestedtrees.resume(self.info))
+                self.assertEqual(os.path.exists(self.mine), bool(erased))
+                self.assertEqual(self.records(self.private), 2 if erased else 1)
+        self.goes()
+
+    def test_what_is_left_of_a_tree_whose_record_is_anothers_by_now_does_not_keep_the_copy(self):
+        self.without_record()
+        other = os.path.join(self.tmp, "other", ".private")   # git gives the name of a record that went to the next one
+        git(self.private, "worktree", "add", "-q", "-b", "other", other)
+        self.assertEqual(worktree._copy_gitdir(other), worktree._copy_gitdir(self.mine))
+        ok, why = self.remove()
+        self.assertTrue(ok, why)
+        self.assertTrue(keptfiles.field(why))
+        self.assertEqual(git(other, "status", "--porcelain"), "")
 
     def test_what_git_does_not_look_at_is_checked_right_before(self):
         real = nestedtrees.outer   # the last of the checks made before any tree goes
