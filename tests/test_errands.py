@@ -368,6 +368,18 @@ class Cards(Case):
         self.ev("permission.answered", "notes", request_id="r1", behavior="allow", answers={"Which?": "A"}, **WEB)
         self.assertEqual((self.e(eid)["state"], self.e(eid)["answers"]), ("open", [f"m{self.seq}"]))
 
+    def test_a_card_put_back_after_the_errand_was_given_over(self):
+        eid, mid = self.say("notes")
+        self.ev("turn.started", "notes", marker=mid)
+        q = self.ask("notes")
+        self.ev("turn.result", "notes", text="asked")
+        self.ev("turn.stopped", "notes")
+        self.ev("message.received", None, src="web", to="notes", text="and what is done so far?", **WEB)
+        self.ev("turn.started", "notes", marker=f"m{self.seq}")
+        self.assertIsNone(self.cmd("pass_requested", eid, "notes", text="not mine"))
+        self.assertIsNone(self.ev("question.reopened", "notes", id=q, **by("notes")))
+        self.assertEqual((self.e(eid)["to"], self.e(eid)["state"], self.e(eid)["asks"]), ("hub", "open", []))
+
     def test_two_errands_and_two_cards(self):
         one, two = self.say("notes", "one"), self.say("notes", "two")
         for (eid, mid), rid in ((one, "r1"), (two, "r2")):

@@ -560,7 +560,7 @@ def card_back(st, msg, qid, ts):
         e["answers"].remove(msg["id"])
         if msg.get("root") == e["message"]:
             msg.pop("root")
-        if e["state"] not in OVER:
+        if e["state"] not in OVER and e["to"] == msg["session"]:   # given over since: the card is its former holder's
             e["asks"].append(qid)
             _move(e, "_card", ts)
 
