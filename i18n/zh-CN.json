@@ -823,7 +823,7 @@
  "cli.doctor.codex_old_own": "{exe} 处的 Codex CLI {have} 低于 Hub 所需版本（{need}）——{cmd} setup codex --force 会安装 Hub 指定的版本",
  "cli.doctor.codex_silent": "codex app-server 未响应：{error}",
  "cli.doctor.codex_tmux": "Codex 只能在常规宿主上运行：设置 HUB_HOST=tmux 时，其会话会休眠——请移除 HUB_HOST=tmux 或关闭 Codex（hub engines deny codex）",
- "cli.doctor.feed_resets": "为其他会话消息流保留的行已重新开始 {n} 次（{why}），{broken} 个事件未生成任何行；最近一次在事件 {seq} 处——下次日志轮换后，这些消息流中较早的行将按缺少这些行的情况读取",
+ "cli.doctor.feed_resets": "会话的消息流中可能缺少一些来自其他会话的较早内容（回复、文件）；Hub 照常工作，无需任何操作",
  "cli.doctor.hubd_down": "未运行 — 由 hub-up 启动",
  "cli.doctor.hubd_up": "运行中",
  "cli.doctor.limits_unread": "无法读取：{error}",

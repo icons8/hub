@@ -209,8 +209,9 @@ class Reset(Base):
             if ev["type"] == "owner.file":
                 raise ValueError("a broken row")
             return real(st, ev)
-        with mock.patch.object(views, "_items", items):
+        with mock.patch.object(views, "_items", items), mock.patch("builtins.print") as said:
             self.file(hub, "p", "/tmp/x.png")
+        self.assertIn("a broken row", said.call_args[0][0])   # the log keeps the fault: hub doctor tells no details
         self.say(hub, "p", "w1")
         self.assertIsNone(hub.state.get("_rejected"))
         fr = hub.feeds[routes.KEY]

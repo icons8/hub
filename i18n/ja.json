@@ -823,7 +823,7 @@
  "cli.doctor.codex_old_own": "{exe} の Codex CLI {have} はハブに必要なバージョン（{need}）より古いです — {cmd} setup codex --force でハブ指定のバージョンを入れます",
  "cli.doctor.codex_silent": "codex app-server が応答しませんでした: {error}",
  "cli.doctor.codex_tmux": "Codex は通常のホストでのみ動作します。HUB_HOST=tmux ではそのセッションはスリープ中のままです。HUB_HOST=tmux を外すか、Codex をオフにしてください (hub engines deny codex)",
- "cli.doctor.feed_resets": "他のセッションのフィード用に保持している行が {n} 回リセットされました（{why}）。{broken} 件のイベントからは行が得られませんでした。最後は イベント {seq} です。次のジャーナルのローテーション後、これらのフィードの古い行はそれらの行なしで読み込まれます",
+ "cli.doctor.feed_resets": "他のセッションから届いた古い行（返信やファイル）の一部が、セッションのフィードに表示されないことがあります。ハブはこれまでどおり動作するため、対応は不要です",
  "cli.doctor.hubd_down": "停止中 — hub-up で起動します",
  "cli.doctor.hubd_up": "実行中",
  "cli.doctor.limits_unread": "読み取れませんでした: {error}",

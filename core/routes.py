@@ -80,7 +80,8 @@ def note(box, st, ev, before):
         reset(fr, "parse" if fr.get("parse") != _parse() else "lang", seq)
     try:
         _keep(st, fr, ev, before)
-    except Exception:  # noqa: BLE001 — the reader fails on the same event the same way
+    except Exception as e:  # noqa: BLE001 — the reader fails on the same event the same way
+        print(f"hubd: feed rows of event {seq} ({ev.get('type')}) not kept — {e!r}", flush=True)   # a fault of the code
         fr["broken"] = (fr["broken"] + [seq])[-BROKEN:]
 
 

@@ -830,7 +830,7 @@
  "cli.doctor.codex_old_own": "{exe} पर Codex CLI {have} हब की ज़रूरत ({need}) से पुराना है — {cmd} setup codex --force हब का तय संस्करण इंस्टॉल करता है",
  "cli.doctor.codex_silent": "codex app-server ने जवाब नहीं दिया: {error}",
  "cli.doctor.codex_tmux": "Codex केवल सामान्य होस्ट पर चलता है: HUB_HOST=tmux के साथ इसके सत्र निद्रा में रहते हैं — HUB_HOST=tmux हटाएँ या Codex बंद करें (hub engines deny codex)",
- "cli.doctor.feed_resets": "अन्य सत्रों की फ़ीड के लिए रखी गई पंक्तियाँ {n} बार फिर से शुरू हुईं ({why}), {broken} इवेंट से कोई पंक्ति नहीं बनी; आख़िरी बार इवेंट {seq} पर — अगले जर्नल रोटेशन के बाद इन फ़ीड की पुरानी पंक्तियाँ उनके बिना पढ़ी जाएँगी",
+ "cli.doctor.feed_resets": "अन्य सत्रों से आई कुछ पुरानी पंक्तियाँ (कोई जवाब, कोई फ़ाइल) किसी सत्र की फ़ीड में शायद न दिखें; हब पहले की तरह काम करता है, आपको कुछ करने की ज़रूरत नहीं है",
  "cli.doctor.hubd_down": "नहीं चल रहा — hub-up इसे शुरू करता है",
  "cli.doctor.hubd_up": "चल रहा है",
  "cli.doctor.limits_unread": "पढ़ा नहीं जा सका: {error}",

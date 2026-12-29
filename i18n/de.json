@@ -830,7 +830,7 @@
  "cli.doctor.codex_old_own": "Codex CLI {have} unter {exe} ist älter als vom Hub benötigt ({need}) – {cmd} setup codex --force installiert die vom Hub festgelegte Version",
  "cli.doctor.codex_silent": "codex app-server hat nicht geantwortet: {error}",
  "cli.doctor.codex_tmux": "Codex läuft nur auf dem üblichen Host: Mit HUB_HOST=tmux schlafen seine Sitzungen – entfernen Sie HUB_HOST=tmux oder schalten Sie Codex aus (hub engines deny codex)",
- "cli.doctor.feed_resets": "Die für Feeds anderer Sitzungen gespeicherten Zeilen wurden {n}-mal neu begonnen ({why}), {broken} Ereignisse ergaben keine; zuletzt bei Ereignis {seq} — nach der nächsten Journal-Rotation werden die älteren Zeilen dieser Feeds ohne sie gelesen",
+ "cli.doctor.feed_resets": "Einige ältere Zeilen, die aus anderen Sitzungen stammen (eine Antwort, eine Datei), können im Feed einer Sitzung fehlen; der Hub funktioniert wie bisher, es ist nichts zu tun",
  "cli.doctor.hubd_down": "läuft nicht — hub-up startet ihn",
  "cli.doctor.hubd_up": "läuft",
  "cli.doctor.limits_unread": "konnten nicht gelesen werden: {error}",

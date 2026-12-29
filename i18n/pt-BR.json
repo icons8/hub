@@ -830,7 +830,7 @@
  "cli.doctor.codex_old_own": "O Codex CLI {have} em {exe} é mais antigo do que o hub precisa ({need}) — {cmd} setup codex --force instala a versão fixada do hub",
  "cli.doctor.codex_silent": "o codex app-server não respondeu: {error}",
  "cli.doctor.codex_tmux": "O Codex só roda no host comum: com HUB_HOST=tmux suas sessões ficam adormecidas — remova HUB_HOST=tmux ou desligue o Codex (hub engines deny codex)",
- "cli.doctor.feed_resets": "as linhas guardadas para os feeds de outras sessões recomeçaram {n} vezes ({why}), {broken} eventos não geraram nenhuma; a última no evento {seq} — após a próxima rotação do diário, as linhas mais antigas desses feeds serão lidas sem elas",
+ "cli.doctor.feed_resets": "algumas linhas antigas vindas de outras sessões (uma resposta, um arquivo) podem não aparecer no feed de uma sessão; o hub funciona como antes, não é preciso fazer nada",
  "cli.doctor.hubd_down": "parado — o hub-up o inicia",
  "cli.doctor.hubd_up": "em execução",
  "cli.doctor.limits_unread": "não foi possível ler: {error}",
