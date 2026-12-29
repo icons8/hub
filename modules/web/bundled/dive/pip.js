@@ -10,7 +10,7 @@ export const supported = () => "documentPictureInPicture" in window && !!navigat
 function dress(doc) {
   const from = document.documentElement, to = doc.documentElement;
   for (const { name, value } of from.attributes) to.setAttribute(name, value);
-  to.classList.remove("dive-on");
+  to.classList.remove("dive-on", "dive-up");
   to.classList.add("dive-small");
 }
 // Chrome tells this window that the system is dark whatever it is (seen in 156): the sheets' own question about it gets the

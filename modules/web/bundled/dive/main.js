@@ -30,6 +30,7 @@ import { createScreen, shown as onScreen } from "./screen.js";
 import { attachSend } from "./send.js";
 import { attach as remarks } from "./shots.js";
 import { NAME, outcome, undone } from "./words.js";
+import { createStart } from "./start.js";
 import { trouble } from "./why.js";
 
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
@@ -91,7 +92,11 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     },
   });
   const cloud = createCloud({ el: hub.el, t, onStop: stop, onClose: shut, onName: pick, onRead: read, ...(swap === undefined ? {} : { swap }) });
-  const mic = ears({ speech, final, missed, part: (e) => heard(e, false), line: (e) => heard(e, true), over: (why) => turn(false, why), level: (v) => cloud.level(v) });
+  const mic = ears({ speech, final, missed, part: (e) => heard(e, false), line: (e) => heard(e, true), over: (why) => turn(false, why), level: (v) => cloud.level(v),
+    granted: () => { if (on) cloud.show({ sign: "dots", mode: "thinking", act: false, note: null }); } });
+  // the plate keeps its place on the page from its first step, not from the moment it listens: the list would jump when it does
+  const lift = (yes) => document.documentElement.classList.toggle("dive-up", yes);
+  const start = createStart({ t, show: step, listen: () => turn(true), refused: (code) => why(code, []), lang: () => document.documentElement.lang || "en" });
   const gathers = () => attached.some((x) => x.notes?.());   // a list of remarks is being said (shots.js)
   const screen = createScreen({ gathers });
   const pending = (after = closed) => [...asks.values()].some((a) => a.no > after && a.no > closed && !a.done);
@@ -616,7 +621,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     addEventListener("click", click, true);
     for (const k of HANDS) addEventListener(k, hand, { capture: true, passive: true });
     document.addEventListener("visibilitychange", seen);
-    cloud.on();
+    lift(true); cloud.on();
   }
   function down(own_) {
     // the voice that goes off by itself is no hand on the page: the guard stands its time, and a click still lifts it
@@ -628,9 +633,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     for (const k of HANDS) removeEventListener(k, hand, { capture: true });
     document.removeEventListener("visibilitychange", seen);
     document.documentElement.removeAttribute("data-hub-watched");
-    cloud.off();
+    cloud.off(); lift(false);
   }
-  function shut() { if (on) turn(false); else cloud.off(); }
+  // the plate's cross. While nothing listens it only closes the plate: a download behind it goes on (start.js)
+  function shut() { if (on) turn(false); else { start.close(); cloud.off(); lift(false); } }
   // the voice goes off: the words that have not gone — those that waited for the end of the speech, those still with the
   // model, those that stood under the plate — lie down in the field of the session they were for, as a draft. → those that
   // found no free field
@@ -649,15 +655,32 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   // off by the person's own press, and some words found no field: the plate stays to say so
   function aside(left) {
-    cloud.on();
+    lift(true); cloud.on();
     cloud.show({ sign: "mute", mode: "off", act: false, note: { line: left.map((x) => t("web.dive.not_sent", { text: x })).join(" "), stay: true } });
   }
   // the microphone is off and the plate says why, with the way to turn it on again; it stands until its cross is pressed.
-  // Words that had not gone stand there too
+  // Words that had not gone stand there too. Nothing hears on the hub (the model is not there, or went in the middle of the
+  // talk): the steps that bring it (start.js), with those words over them
   function why(code, left) {
-    cloud.on();
-    const v = trouble(t, code, { again: () => turn(true) });
-    cloud.show({ sign: "mute", mode: "off", act: false, note: { line: [v.line, ...left.map((x) => t("web.dive.not_sent", { text: x }))].join(". "), more: v.more, press: v.press, label: v.label, stay: true } });   // the words stand in the line: a press takes the place of what is under it
+    const words = left.map((x) => t("web.dive.not_sent", { text: x }));
+    if (code === "model" || code === "no_voice") return start.begin(words);
+    lift(true); cloud.on();
+    const v = trouble(t, code, { again: begin });
+    cloud.show({ sign: "mute", mode: "off", act: false, note: { line: [v.line, ...words].join(". "), more: v.more, press: v.press, label: v.label, stay: true, small: !!v.small && !words.length } });   // the words stand in the line: a press takes the place of what is under it
+  }
+  // a step before the voice listens (start.js): one line that changes in its place, and the one press of the step
+  function step(v) {
+    lift(true); cloud.on();
+    cloud.show({ sign: "mute", mode: "off", act: false, note: { line: v.line, more: "", press: v.press, label: v.label, stay: true, small: true, step: v.step, aloud: v.aloud } });
+  }
+  // the press on the voice's key: the microphone - or, where nothing hears on the hub yet, the steps that bring the model.
+  // What a download would not mend is said before it is offered
+  function begin() {
+    if (on) return;
+    if (!start.wanted()) return turn(true);
+    const no = !window.isSecureContext ? "https" : !navigator.mediaDevices?.getUserMedia || !window.AudioContext || !window.AudioWorkletNode ? "browser" : "";
+    if (no) return why(no, []);
+    start.begin();
   }
 
   async function turn(next, code = "") {
@@ -678,10 +701,14 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
       down(!code);
       if (code && code !== MUTE) why(code, left);
       else if (left.length && code !== MUTE) aside(left);
+      if (code !== MUTE && code !== "model") fresh();   // what the next press finds: the microphone, or a model to download first
       return;
     }
+    start.close();
     up(); screen.start();
-    cloud.show({ sign: "dots", mode: "thinking", act: false, note: null });
+    // while the browser asks about the microphone nothing is heard: the crossed microphone. Given (the ears say so) - the
+    // dots, until the hub has answered: the microphone is open, and the wave would promise that words are heard already
+    cloud.show({ sign: "mute", mode: "off", act: false, note: null });
     let bad = "failed";
     try { bad = await mic.start(); } catch {}
     if (mine !== round) return;   // turned off meanwhile, or off and on again
@@ -691,7 +718,10 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     for (const p of attached) p.on?.();   // (errands.js: what has changed while the voice was off)
   }
 
-  const dive = { t, hub, acts, tell, say, run, stop, undo, turn, pick, seen, named, fieldFree, runner, cloud, screen, redraw: draw,
+  // whether the hub has what hears, asked ahead of the press: the microphone is asked for inside the press itself, with no
+  // wait for the network before it - a phone gives it only so
+  const fresh = () => fetch("/api/dive").then((r) => r.json()).then((can) => start.know(can), () => {});
+  const dive = { t, hub, acts, tell, say, run, stop, undo, turn, begin, know: (can) => start.know(can), pick, seen, named, fieldFree, runner, cloud, screen, redraw: draw,
     // the person speaks, something of theirs is being done, they say their remarks about this screen, or read a list they opened
     engaged: () => busy() || speaking() || gathers() || attached.some((p) => p.holds?.()),
     happened: (line) => { did.push(line); },   // what the model is told with the next phrase
@@ -723,5 +753,6 @@ export default async function register(hub) {
   try { can = await (await fetch("/api/dive")).json(); } catch { return; }
   if (!can.ok && can.why === "no_ears") return;
   // switched off in Settings, the page reloads without the plugin: the button, the strip and the microphone go with it
-  setLiveKey(key = { label: hub.t("web.dive.key"), icon: "wave", press: () => dive.turn(!dive.on), on: () => dive.on });
+  dive.know(can);
+  setLiveKey(key = { label: hub.t("web.dive.key"), icon: "wave", press: () => (dive.on ? dive.turn(false) : dive.begin()), on: () => dive.on });
 }

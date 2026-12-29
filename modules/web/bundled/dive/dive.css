@@ -92,21 +92,28 @@ html.vt-pane .dive { view-transition-name: dive; }
 @media (min-width: 1360px) { html:not(:has(.app.with-side)) .dive { --dive-top: calc(env(safe-area-inset-top) + 14px); } }   /* in the header, between the name and the buttons; an open panel leaves it no room there */
 @media (prefers-reduced-motion: reduce) { .dive *, .dive-note[data-on] { transition: none; animation: none; } .dive .dive-note { transition: none; } }
 
-/* below 1360, and beside an open panel, the plate lies over the page: while the voice is on, a page keeps this much of its top
-   free, so that what stands there first can be reached. Once, when the voice is turned on, and never during a talk */
-html.dive-on { --dive-free: 52px; --dive-under: 116px; }   /* under the page's header; for a view that has its own header inside, "Files", and no other: under the plate */
-@media (min-width: 1360px) { html.dive-on:not(:has(.app.with-side)) { --dive-free: 0px; --dive-under: 0px; } }
-html.dive-on #main > .feed::before { content: ""; display: block; flex: none; height: var(--dive-free); }
-html.dive-on #main > .ext-view:not(.full) { box-sizing: border-box; border-top: var(--dive-free) solid transparent; }   /* not a row of its own: a view lays its rows out by their number */
-html.dive-on #main:not(:has(> .head)) > .ext-view:not(.full) { border-top-width: var(--dive-under); }
-@media (max-width: 1359px) { html.dive-on #setnav .setnav-title { margin-top: 60px; } }
+/* Before the voice listens (start.js): the model is downloaded, the microphone is allowed. One width for every step: neither
+   the numbers nor the change of a step moves an edge. No cross of its own: while the voice is off, the plate's cross closes both */
+.dive-note[data-small] { width: min(calc(280px * var(--ui-scale, 1)), 100vw - 32px); }
+.dive-note[data-small] .dive-shut { display: none; }
+.dive-note[data-small] .dive-first { margin-inline-end: 0; font-variant-numeric: tabular-nums; text-wrap: balance; }
+
+/* below 1360, and beside an open panel, the plate lies over the page: while the plate is up (from its first step, not from
+   the moment it listens), a page keeps this much of its top free, so that what stands there first can be reached. Once, when
+   the plate comes up, and never during a talk */
+html.dive-up { --dive-free: 52px; --dive-under: 116px; }   /* under the page's header; for a view that has its own header inside, "Files", and no other: under the plate */
+@media (min-width: 1360px) { html.dive-up:not(:has(.app.with-side)) { --dive-free: 0px; --dive-under: 0px; } }
+html.dive-up #main > .feed::before { content: ""; display: block; flex: none; height: var(--dive-free); }
+html.dive-up #main > .ext-view:not(.full) { box-sizing: border-box; border-top: var(--dive-free) solid transparent; }   /* not a row of its own: a view lays its rows out by their number */
+html.dive-up #main:not(:has(> .head)) > .ext-view:not(.full) { border-top-width: var(--dive-under); }
+@media (max-width: 1359px) { html.dive-up #setnav .setnav-title { margin-top: 60px; } }
 @media (max-width: 760px) {
-  html.dive-on { --dive-under: 112px; }
-  html.dive-on.in-app { --dive-under: 124px; }
-  html.dive-on:not(.th-clean) { --dive-free: 104px; --dive-under: 146px; }
-  html.dive-on.in-app:not(.th-clean) { --dive-under: 172px; }   /* its header has a second row at times, and the plate stands under both */
-  html.dive-on aside .search-row { margin-bottom: 52px; }
-  html.dive-on:not(.th-clean) aside .search-row { margin-bottom: 90px; }
-  html.dive-on .kit-head .kit-period { margin-top: 66px; }
-  html.dive-on .side > :nth-child(2) { margin-top: var(--dive-free); }   /* the panel over the whole phone: under its header */
+  html.dive-up { --dive-under: 112px; }
+  html.dive-up.in-app { --dive-under: 124px; }
+  html.dive-up:not(.th-clean) { --dive-free: 104px; --dive-under: 146px; }
+  html.dive-up.in-app:not(.th-clean) { --dive-under: 172px; }   /* its header has a second row at times, and the plate stands under both */
+  html.dive-up aside .search-row { margin-bottom: 52px; }
+  html.dive-up:not(.th-clean) aside .search-row { margin-bottom: 90px; }
+  html.dive-up .kit-head .kit-period { margin-top: 66px; }
+  html.dive-up .side > :nth-child(2) { margin-top: var(--dive-free); }   /* the panel over the whole phone: under its header */
 }

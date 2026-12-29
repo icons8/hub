@@ -9,6 +9,7 @@ import { parts } from "./words.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const SWAP = 300;                    // ms after the answer has changed: a press meant for what was there before does nothing
+const SWAP_SMALL = 500;              // ... after a word of the start's steps changed in its place (start.js)
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 function drawing(cls, box, marks) {
@@ -48,7 +49,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     note.append(line, shut); cloud.append(sign, close); root.append(light, pointer, cloud, note, voice);
   }
 
-  let view = null, pressed = false, fades = {}, over = false, last = "", born = 0, frame = 0, told_ = null;
+  let view = null, pressed = false, fades = {}, over = false, last = "", born = 0, deaf = swap, frame = 0, told_ = null;
   const acting = () => !!view?.act;
 
   // what a press means is decided when it begins: the finger went down on a stop, the action ended under it — still a stop
@@ -64,7 +65,7 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     if (e.detail === 0 && acting() && on(".dive-sign")) return onStop();   // the keyboard: no pointerdown came before
     const name = on(".dive-name")?.dataset.name;
     if (name) return onName(name);
-    if (on(".dive-press")) { if (!e.detail || performance.now() - born >= swap) told_?.press?.(); return; }
+    if (on(".dive-press")) { if (!e.detail || performance.now() - born >= deaf) told_?.press?.(); return; }
   });
   for (const n of [cloud, note]) {
     n.addEventListener("pointerenter", () => { over = true; });
@@ -106,6 +107,9 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     sign.tabIndex = next.act ? 0 : -1;
     sign.setAttribute("aria-label", next.act ? t("web.dive.stop") : "");
     sign.toggleAttribute("aria-hidden", !next.act);
+    // while nothing listens the cross only closes the plate: "turn the voice off" would read as a cancel of what goes on
+    const name = t(next.mode === "off" ? "web.cards.box_close" : "web.dive.close");
+    if (close.title !== name) { close.title = name; close.setAttribute("aria-label", name); }
   }
   // next: { sign, mode, act — a press on the plate stops what is being done, voice — the person speaks, note — what stands
   // under the plate: { line, more?, press?, label?, stay?, grows?, brief? — a short word of the hub's own }, null — nothing }
@@ -118,7 +122,8 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     cloud.toggleAttribute("data-act", !!next.act);
     draw(next);
     told(next.note || null);
-    const said = told_ ? [told_.line, told_.more].filter(Boolean).join(". ") : "";
+    // (aloud - what is read of a line whose numbers change every second: the step, once)
+    const said = told_ ? told_.aloud || [told_.line, told_.more].filter(Boolean).join(". ") : "";
     const now = parts(said).map((p) => p.name || p).join("");
     if (voice.textContent !== now && !told_?.grows) voice.textContent = now;   // an answer still coming is read when it is whole
     if (!next.act) aim(null);
@@ -126,6 +131,12 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
   function told(n) {
     const now = n ? [n.line, n.more, !!n.press, n.label, !!n.grows, !!n.brief, !!n.tally, !!n.list].join("\n") : "";   // an answer that has ended is another one: its time to be read begins
     if (now && now === last) return;
+    // a step that stands and counts (start.js): its words change in place - no new node, the focus and the press stay where
+    // they are, and nothing is dead for a moment under the finger
+    if (n?.small && told_?.small && n.step === told_.step && !!n.press === !!told_.press && n.label === told_.label && first.firstChild?.nodeType === 3 && first.childNodes.length === 1) {
+      first.firstChild.data = n.line; told_ = n; last = now;
+      return;
+    }
     const grown = !!n && !!told_ && !!told_.grows && n.line.startsWith(told_.line);   // the same answer, further on: no new fade, no dead press
     last = now; clearTimeout(fades.note);
     told_ = n;
@@ -134,8 +145,13 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
     bubble();
   }
   function write(n, grown) {
-    if (!grown) { born = performance.now(); line.style.animation = "none"; line.offsetWidth; line.style.animation = ""; }   // a new answer comes by its opacity
+    // a step of the start (small): the dead time is only for a word that changed in its place under the finger - "Cancel"
+    // comes where "Download" stood - and longer, as a double click of the system is; a card just opened takes a press at once
+    const swapped = note.hasAttribute("data-on"), focused = !!n.small && note.contains(document.activeElement);
+    deaf = n.small ? swap && SWAP_SMALL : swap;
+    if (!grown) { born = n.small && !swapped ? -1e9 : performance.now(); line.style.animation = "none"; line.offsetWidth; line.style.animation = ""; }   // a new answer comes by its opacity
     note.toggleAttribute("data-brief", !!n.brief);
+    note.toggleAttribute("data-small", !!n.small);
     const tally = n.tally && first.querySelector(":scope > .dive-tally");   // the same node while it stands: the focus stays on it
     if (!tally) put(first, n.line);
     put(more, n.press ? "" : n.more || "");
@@ -151,6 +167,8 @@ export function createCloud({ el, t, onStop, onClose, onName, onRead = () => {},
       more.replaceChildren(b); more.hidden = false;
     }
     if (grown) first.scrollTop = first.scrollHeight;
+    // the focus stays on the word that came in place of the one pressed; no word any more - on the plate's cross
+    if (focused) (more.querySelector(".dive-press") || close).focus({ preventScroll: true });
     const size = n.line.length + (n.more || "").length;
     if (!n.stay && !n.grows) fades.note = setTimeout(away, reads(size));
   }

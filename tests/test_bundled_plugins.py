@@ -145,6 +145,7 @@ class Bundled(unittest.TestCase):
         start = lambda: (lambda code, out: (code, json.loads(out)))(*self.h.req("POST", "/api/dive/start", {"v": 6}))  # noqa: E731
         model = lambda: json.loads(self.h.req("GET", "/api/dive/model")[1])  # noqa: E731
         act = lambda **body: json.loads(self.h.req("POST", "/api/dive/model", body)[1])  # noqa: E731
+        install.mark_off(state)   # the person has turned the dictation off themselves: it stays off, whatever the voice downloads
         with mock.patch.object(voice, "enabled", return_value=False), mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)) as decides, \
                 mock.patch.dict(os.environ, {"VOICE_CMD": "no-such-recognizer {wav}"}), mock.patch.object(voice, "transcribe", return_value="open maps") as made:
             self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 6, "head": "sonnet"})   # no dictation: it starts all the same
@@ -212,6 +213,25 @@ class Bundled(unittest.TestCase):
                         break
                     time.sleep(0.02)
             self.assertEqual((air.over, run in diveweb._talks), ("model", False))
+
+    @cut.needs("listen")
+    def test_the_plates_download_turns_the_dictation_on_only_where_it_was_never_set_up(self):
+        # one download, and the microphone of the fields works too; a dictation the person has their way is not touched
+        from modules.setup.setup import Setup
+        from modules.voice import control, install
+        from modules.voice import transcribe as voice
+        self.h.seed()
+        self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})
+        state, asked = self.h.web.state_dir, []
+        self.h.web._setup = Setup(state, self.h.web.config, spawn=lambda argv, env: asked.append(argv[3]), app=False)
+        get = lambda: json.loads(self.h.req("POST", "/api/dive/model", {"get": True})[1])["state"]  # noqa: E731
+        with mock.patch.object(control, "ready", return_value=False), mock.patch.object(install, "offer", return_value={"get": 1}):
+            self.assertEqual((get(), asked), ("running", ["voice"]))   # the dictation's own step: its recommended model is the voice's
+            install.mark_off(state)   # "Turn off" was pressed here once
+            self.assertEqual((get(), asked), ("running", ["voice", "voice_control"]))
+            install.clear_off(state)
+            with mock.patch.object(voice, "enabled", return_value=True):   # a command, the cloud row, another model
+                self.assertEqual((get(), asked[2:]), ("running", ["voice_control"]))
 
     @cut.needs("listen")
     def test_in_a_language_its_model_does_not_know_voice_control_hears_with_the_hubs_dictation(self):

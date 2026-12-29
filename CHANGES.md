@@ -17,9 +17,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   is set to - a recognition command, ChatGPT or another model have no say in it, and a hub with no dictation at all has
   voice control too. There is nothing to set up: the first time you turn the voice on, the plate offers to download
   Parakeet Ultra (about 750 MB with the recognition engine, more where the machine has no ffmpeg) and your press
-  starts it; a hub whose dictation already has this model downloads nothing. The model is kept next to your
-  dictation's: switching the dictation to another model or turning it off does not remove it while voice control is
-  on, and one model for both is one file. In a language Parakeet Ultra does not know (Turkish, Arabic, Hindi,
+  starts it: the plate says how many megabytes have come, lets you cancel, tells a failure in words, and when the
+  model is there asks for the microphone by one more press. Its cross closes the plate, the download goes on. On a
+  hub whose dictation was never set up the same download turns the dictation on too; a hub whose dictation already
+  has this model downloads nothing. A microphone the browser does not give is told with the place to allow it in.
+  The model is kept next to your dictation's: switching the dictation to another model or turning it off does not
+  remove it while voice control is on, and one model for both is one file.
+  In a language Parakeet Ultra does not know (Turkish, Arabic, Hindi,
   Japanese, Korean, Chinese), and on a machine it has no build for, voice control hears with your dictation, as
   before. Works after `hub restart web`; reload the page
 - Dictation: Parakeet Ultra is the recommended model for Russian too, as for the other languages it knows - the one

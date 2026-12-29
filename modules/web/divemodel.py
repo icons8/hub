@@ -18,8 +18,10 @@ The model is not downloaded behind the person's back: the plate offers it with i
 - POST /api/dive/model {get: true} starts the download (a second one while it runs is the same one); {cancel: true}
   stops it: what came for it goes, ffmpeg stays. -> the state, as GET.
 
-In a language of its own model the download is voice control's own step (control.STEP): the dictation stays as it was,
-off included. Elsewhere it is the dictation's step with the language's recommended model: that turns the dictation on."""
+What the press downloads (_step): on a hub whose dictation was never set up - the dictation's own step with the
+recommended model, so the one download turns the dictation on as well; where the person has the dictation their way
+(another model, a command, the cloud row, turned off) - voice control's own step (control.STEP), and the dictation
+stays as they left it."""
 import os
 import time
 
@@ -49,9 +51,19 @@ def hears(web):
     return (control.ready(web.state_dir) or control.adopt(web.state_dir)) and install.has_ffmpeg(web.config())
 
 
+def _never(web):
+    """The dictation was never set up on this hub: no model, no command, no cloud row - and nobody turned it off."""
+    from modules.voice import transcribe
+    return not transcribe.enabled(web.config(), state=web.state_dir) and not install.off_marked(web.state_dir)
+
+
 def _step(web):
-    """-> (the setup step that brings what hears, the model it brings): voice control's own, or the dictation's."""
-    if own(web):
+    """-> (the setup step that brings what hears, the model it brings). The dictation's own step with the language's
+    recommended model where voice control hears with the dictation - and on a hub whose dictation was never set up:
+    one download, and the microphone of the fields works too (there the recommended model is voice control's own).
+    Voice control's own step where the person has the dictation their way - another model, a command, the cloud row,
+    or turned off: that stays as they left it."""
+    if own(web) and not _never(web):
         return control.STEP, control.MODEL
     pin = install.model_pin(_lang())
     return "voice", pin["model"]["id"] if pin else None
