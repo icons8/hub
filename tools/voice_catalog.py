@@ -8,11 +8,12 @@ The rule, the same for every hub language: candidates are Handy's curated speech
 20 % errors, a file up to 2.5 GB, up to 25 s on a laptop processor for 30 s of speech, a license we take (NOT_TAKEN —
 the author's card, not Handy's field). score = errors + 0.5 * (seconds over 3). The catalog: per language the least
 score (a model that is the first for another language wins a tie within 0.5), plus the one light model for many
-languages (LIGHT). The rows of a language, within the catalog: the recommended — the least score (ru: GigaAM, the
-owner's word); lighter — the smallest file, at most half of the recommended, under 15 %; faster — when the recommended
-takes over 5 s: the fastest of the rest; more accurate — at least 10 % fewer errors; one row only — the best score of
-the rest ("more"). The licenses (AUTHOR) and the observed memory peaks (MEMORY) are written here by hand: check them
-on every update. --check — print, do not write."""
+languages (LIGHT), plus the models of KEPT. The rows of a language, within the catalog: the recommended — the least
+score; a language of KEPT has one more row, that model as "more", and no others; lighter — the smallest file, at most
+half of the recommended, under 15 %; faster — when the recommended takes over 5 s: the fastest of the rest; more
+accurate — at least 10 % fewer errors; one row only — the best score of the rest ("more"). The licenses (AUTHOR)
+and the observed memory peaks (MEMORY) are written here by hand: check them on every update. --check — print, do not
+write."""
 import argparse
 import json
 import os
@@ -22,7 +23,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "modules", "voice", "models.json")
 LANGS = ("ru", "en", "uk", "de", "fr", "es", "pt", "tr", "ar", "hi", "ja", "ko", "zh")   # the hub's 13, by their base
 LIGHT = "whisper-small"
-FIRST = {"ru": "gigaam-v3-e2e-rnnt"}   # the owner's word (spec d2109189): GigaAM for Russian
+# a language's recommended model of the first releases (ru: GigaAM, the owner's word then, spec d2109189). The rule
+# recommends for Russian as for any language since 2026-12-29 (the owner's word: one model by default on every hub);
+# this one stays in the catalog and is the language's one other row, «more»: who chose it goes on seeing it
+KEPT = {"ru": "gigaam-v3-e2e-rnnt"}
 NOT_TAKEN = {"parakeet-unified-en-0.6b", "multitalker-parakeet-streaming-0.6b-v1",   # NVIDIA Open Model License
              "medasr"}   # Health AI Developer Foundations terms
 FUNASR = {"SenseVoiceSmall", "Fun-ASR-MLT-Nano-2512", "Fun-ASR-Nano-2512"}   # the GGUF says FunASR Model License 1.1
@@ -79,39 +83,43 @@ def choose(cat, funasr=True):
     first = {}
     for lang in LANGS:
         c = candidates(cat, lang, funasr=funasr)
-        if not c or (lang in FIRST and FIRST[lang] not in [x["id"] for x in c]):
-            raise SystemExit(f"{lang}: no admissible model{' (' + FIRST[lang] + ')' if lang in FIRST else ''} in this catalog")
-        first[lang] = next(x for x in c if x["id"] == FIRST[lang]) if lang in FIRST else min(c, key=lambda x: x["s"])
+        if not c or (lang in KEPT and KEPT[lang] not in [x["id"] for x in c]):
+            raise SystemExit(f"{lang}: no admissible model{' (' + KEPT[lang] + ')' if lang in KEPT else ''} in this catalog")
+        first[lang] = min(c, key=lambda x: x["s"])
     tops = [f["id"] for f in first.values()]
     ids = []
     for lang in LANGS:
         best = first[lang]
         near = [x for x in candidates(cat, lang, funasr=funasr) if x["id"] in tops and x["s"] <= best["s"] + 0.5]
-        if lang not in FIRST and near:
+        if near:
             best = min(near, key=lambda x: (-tops.count(x["id"]), x["s"]))
-        if best["id"] not in ids:
-            ids.append(best["id"])
+        for mid in (best["id"], KEPT.get(lang)):
+            if mid and mid not in ids:
+                ids.append(mid)
     ids.append(LIGHT)
-    pick = {}
-    for lang in LANGS:
-        c = candidates(cat, lang, set(ids), funasr)
-        rec = next(x for x in c if x["id"] == FIRST[lang]) if lang in FIRST else min(c, key=lambda x: x["s"])
-        rows, used = [[rec["id"], "recommended"]], {rec["id"]}
+    return ids, {lang: rows_of(lang, candidates(cat, lang, set(ids), funasr)) for lang in LANGS}
 
-        def add(role, pool, key):
-            pool = [x for x in pool if x["id"] not in used]
-            if pool:
-                x = min(pool, key=key)
-                rows.append([x["id"], role])
-                used.add(x["id"])
-        add("lighter", [x for x in c if x["size"] <= rec["size"] / 2 and x["e"] < 15], lambda x: (x["size"], x["e"]))
-        if rec["w"] > 5:
-            add("faster", [x for x in c if x["w"] < rec["w"]], lambda x: x["w"])
-        add("accurate", [x for x in c if x["e"] <= 0.9 * rec["e"]], lambda x: x["e"])
-        if len(rows) == 1:
-            add("more", c, lambda x: x["s"])
-        pick[lang] = rows
-    return ids, pick
+
+def rows_of(lang, c):
+    """The rows of a language among its candidates c of the catalog: [[id, role], ...], the recommended first."""
+    rec = min(c, key=lambda x: x["s"])
+    rows, used = [[rec["id"], "recommended"]], {rec["id"]}
+    if lang in KEPT and KEPT[lang] not in used:
+        return rows + [[KEPT[lang], "more"]]
+
+    def add(role, pool, key):
+        pool = [x for x in pool if x["id"] not in used]
+        if pool:
+            x = min(pool, key=key)
+            rows.append([x["id"], role])
+            used.add(x["id"])
+    add("lighter", [x for x in c if x["size"] <= rec["size"] / 2 and x["e"] < 15], lambda x: (x["size"], x["e"]))
+    if rec["w"] > 5:
+        add("faster", [x for x in c if x["w"] < rec["w"]], lambda x: x["w"])
+    add("accurate", [x for x in c if x["e"] <= 0.9 * rec["e"]], lambda x: x["e"])
+    if len(rows) == 1:
+        add("more", c, lambda x: x["s"])
+    return rows
 
 
 def entry(cat, mid):

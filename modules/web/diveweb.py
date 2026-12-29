@@ -1,12 +1,15 @@
 """Voice control of the page (specs d4041261, d4704025; the bundled plugin "dive"): the page's way to the hub's own
-recognition of speech, the one its dictation has (modules/voice/transcribe.py), and to the model that runs the hub by the
+recognition of speech on this machine - one model of voice control's own on every hub (modules/voice/control.py,
+modules/web/divemodel.py), whatever the dictation hears with; in a language that model does not know, what the dictation
+has (modules/voice/transcribe.py) - and to the model that runs the hub by the
 person's words (modules/voice/talk.py). The page finds by itself when somebody speaks and records the phrase; nothing
 listens to the microphone but the page. While the plugin is off, as it is by default, nothing starts or goes on: why
-"disabled"; with no recognition set up in Settings - why "no_voice".
+"disabled"; in such a language with no recognition set up in Settings - why "no_voice".
 
 - GET /api/dive - can it start on this machine: {ok, v, head} or {ok: false, why: code}; head - which model it is now;
 - POST /api/dive/start {v, said} -> {run, v, wait}, 409 {why: code} when it cannot. v - CONTRACT: a page of another release
-  is told "old" and starts nothing. wait - s a phrase may take to be made out here: the page waits for its text that long and
+  is told "old" and starts nothing. why "model" - the model that hears is not on this machine yet: its download has begun
+  (GET /api/dive/model says how it goes, modules/web/divemodel.py), and the talk starts when it is there. wait - s a phrase may take to be made out here: the page waits for its text that long and
   a little more, never less. The model's conversation begins here, with the hub in words (modules/voice/feeds.py);
 - POST /api/dive/sound {run, pieces: [{n, adpcm, size, speaking, still}]} - the next pieces of the microphone's sound, all the
   time it is on (adpcm - base64 of the sound squeezed four times, size - its samples; or pcm - base64 of PCM, 16 kHz, 16 bits,
@@ -51,7 +54,7 @@ from urllib.parse import parse_qs, urlsplit
 from core import cutout, spoken
 from modules.voice import decide, feeds, head_claude, heard, people, sound, stream, talk, trace
 from modules.voice import transcribe as voice
-from modules.web import diveread, spokenweb
+from modules.web import divemodel, diveread, spokenweb
 
 PATHS = ("/api/dive/start", "/api/dive/sound", "/api/dive/ask", "/api/dive/drop", "/api/dive/stop", "/api/dive/log", "/api/dive/trace", "/api/dive/read")
 CONTRACT = 6   # what the page and this server say to each other
@@ -148,7 +151,8 @@ def status(web, handler=None):
         return {"ok": False, "why": "no_ears"}
     if _off(web):
         return {"ok": False, "why": "disabled"}
-    if not voice.enabled(web.config(), state=web.state_dir):   # the hub's dictation is what hears: nothing is chosen there
+    # voice control's own model hears (it comes with the first talk); in a language it does not know - the hub's dictation
+    if not divemodel.own(web) and not voice.enabled(web.config(), state=web.state_dir):
         return {"ok": False, "why": "no_voice"}
     who = _who(web)
     if who not in head_claude.MODELS:   # ChatGPT holds the conversation in the embed's process: can it start here
@@ -212,6 +216,9 @@ def _start(web, body):
     can = status(web)
     if not can.get("ok"):
         return 409, {"error": can["why"], "why": can["why"]}
+    coming = divemodel.missing(web) if divemodel.own(web) else None   # the model that hears is not here yet: it is on its way
+    if coming:
+        return 409, {"error": coming, "why": coming}
     who = can["head"]
     _quiet()
     run = os.urandom(8).hex()
@@ -238,12 +245,12 @@ def _start(web, body):
 
 
 def _make_out(web, run, pcm, cancel, until):
-    """The sound -> its text, by the hub's own recognition (the one its dictation has), by the moment `until` at the latest;
-    "" - no words in it. The dictation
-    was turned off in the middle of the talk: nothing hears any more, and the talk is over with that reason - not a voice
+    """The sound -> its text, by the hub's own recognition (modules/web/divemodel.py), by the moment `until` at the latest;
+    "" - no words in it. What hears is gone in the middle of the talk (the model's files, or the dictation turned off where
+    it is the one that hears): nothing hears any more, and the talk is over with that reason - not a voice
     that stays on and makes nothing out."""
-    if not voice.enabled(web.config(), state=web.state_dir):
-        _quiet(run, "no_voice")
+    if not divemodel.hears(web):
+        _quiet(run, "model" if divemodel.own(web) else "no_voice")
         raise stream.Cancelled()
     kept = _traces.get(run)   # the owner keeps the talks: the sound of the request as it went, and the whole of its answer
     try:
@@ -264,9 +271,7 @@ def _recognise(web, pcm, cancel, until):
     with wave.open(out, "wb") as f:
         f.setnchannels(1), f.setsampwidth(2), f.setframerate(stream.RATE), f.writeframes(pcm)
     try:
-        # whole: the speech before the new words is in the sound to be heard with them - a built-in model that cut the
-        # sound at its pauses heard a short word alone, and gave "File" for it
-        return voice.transcribe(out.getvalue(), web.config(), suffix=".wav", state=web.state_dir, cancel=cancel, deadline=until, whole=True)
+        return divemodel.make_out(web, out.getvalue(), cancel, until)
     except voice.Empty:
         return ""
     except voice.Stopped as e:

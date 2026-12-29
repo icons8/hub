@@ -13,7 +13,17 @@ attaches to each session's next message only what it has not seen yet; the page 
   your last sound. A voice no words came of does not let a waiting answer or send go by itself. With the built-in
   Parakeet model too: it cut the sound at your pauses and heard a short word apart from what you said before it, so
   "the file" or "logs" came back in English; for voice control it now hears the talk as one, and your dictation is
-  heard as before. Works after `hub restart web`; reload the page
+  heard as before. And voice control hears with that one model on every hub, on your computer, whatever your dictation
+  is set to - a recognition command, ChatGPT or another model have no say in it, and a hub with no dictation at all has
+  voice control too. There is nothing to set up: the first time you turn the voice on, the hub downloads Parakeet Ultra
+  (740 MB, with the recognition engine and ffmpeg where the machine has none) and checks it; a hub whose dictation
+  already has this model downloads nothing. The model is kept next to your dictation's: switching the dictation to
+  another model or turning it off does not remove it while voice control is on, and one model for both is one file.
+  In a language Parakeet Ultra does not know (Turkish, Arabic, Hindi, Japanese, Korean, Chinese) voice control hears
+  with your dictation, as before. Works after `hub restart web`; reload the page
+- Dictation: Parakeet Ultra is the recommended model for Russian too, as for the other languages it knows - the one
+  "Turn on voice" downloads. GigaAM v3 stays in the list, and a hub that has chosen it, ChatGPT or a recognition
+  command keeps its choice. Works after `hub restart web`
 - A session's thread with another hub says whether its words have gone. While a letter is with the liaison or on your "Send?"
   card, the thread says "not sent yet"; it used to say "waiting for a reply" with a time, as if the letter had left. One you
   declined says "not sent", one the other hub did not take says "not delivered", and the time is when the letter went. What

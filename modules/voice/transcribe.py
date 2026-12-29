@@ -238,12 +238,13 @@ def _plan(cfg, state, whole):
     return [(who, argv) for who, argv in (("cloud", cloud_argv(state)), ("local", local)) if argv]
 
 
-def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None, whole=False):
+def transcribe(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None, whole=False, by=None):
     """Audio bytes → text; VoiceError — what is wrong (Empty — no speech; Stopped — cancel or deadline). The command
     first; without it the cloud row when chosen (its refusal — the local model on disk recognizes the recording, the
     refusal is noted for the row), then the local model. whole — the audio is one talk to hear as one, not a dictation
-    with pauses: the local model does not cut it at them; a command and the cloud hear all of it anyway."""
-    plan = _plan(cfg, state, whole)
+    with pauses: the local model does not cut it at them; a command and the cloud hear all of it anyway. by — who
+    recognizes instead of all those ([(who, argv with {wav})]): voice control's own model (modules/voice/control.py)."""
+    plan = by or _plan(cfg, state, whole)
     if not plan:
         raise VoiceError("voice is not set up (voice.cmd in hub.json, or the built-in model)")
     fmt = FORMATS.get(suffix.lower())

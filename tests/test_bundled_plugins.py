@@ -30,6 +30,11 @@ class Bundled(unittest.TestCase):
         self.env.start()
         self.h = test_web.WebTest("test_page_and_snapshot")
         self.h.setUp()
+        # the model voice control hears with is on this machine (modules/voice/control.py): no test downloads it
+        from modules.voice import control
+        there = mock.patch.object(control, "ready", return_value=True)
+        there.start()
+        self.addCleanup(there.stop)
 
     def tearDown(self):
         self.h.tearDown()
@@ -121,13 +126,78 @@ class Bundled(unittest.TestCase):
             self.assertEqual(decides.call_count, 0)
 
     @cut.needs("listen")
-    def test_voice_control_hears_with_the_hubs_dictation_and_says_so_when_there_is_none(self):
-        from modules.voice import talk
+    def test_voice_control_hears_with_a_model_of_its_own_whatever_the_dictation_has(self):
+        # the owner's word, 2026-12-29: one model on every hub, nothing to set up. Neither a recognition command, nor the
+        # cloud row, nor the dictation's model has a say in what voice control hears with - nor does a hub with no dictation
+        from core import catalog
+        from modules.setup import job
+        from modules.voice import control, talk
         from modules.voice import transcribe as voice
         from modules.web import diveweb
         self.h.seed()
         self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})
         self.addCleanup(diveweb._quiet)
+        from modules.setup.setup import Setup
+        state, asked = self.h.web.state_dir, []
+        # the real «Setup», its steps' processes written down instead of started
+        self.h.web._setup = Setup(state, self.h.web.config, spawn=lambda argv, env: asked.append((argv[-1], env.get("HUB_LANG"))), app=False)
+        start = lambda: (lambda code, out: (code, json.loads(out)))(*self.h.req("POST", "/api/dive/start", {"v": 6}))  # noqa: E731
+        model = lambda: json.loads(self.h.req("GET", "/api/dive/model")[1])  # noqa: E731
+        with mock.patch.object(voice, "enabled", return_value=False), mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)) as decides, \
+                mock.patch.dict(os.environ, {"VOICE_CMD": "no-such-recognizer {wav}"}), mock.patch.object(voice, "transcribe", return_value="open maps") as made:
+            self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": True, "v": 6, "head": "sonnet"})   # no dictation: it starts all the same
+            # the model is not on this machine: the first talk brings it - not the hub's start, not a look at the page
+            with mock.patch.object(control, "ready", return_value=False):
+                self.assertEqual((model(), asked), ({"state": "none"}, []))
+                self.assertEqual((start(), asked, decides.call_count), ((409, {"error": "model", "why": "model"}), [("voice_control", "en")], 0))
+                self.assertEqual(model(), {"state": "running"})   # its process has not written a word yet
+                os.makedirs(job.folder(state), exist_ok=True)   # the step's process writes how it goes there
+                says = lambda **st: catalog.write_private(job.status_path(state, "voice_control"), {"step": "voice_control", "started": time.time(), **st})  # noqa: E731
+                says(state="running", pid=os.getpid(), progress=[100, 740])
+                self.assertEqual(model(), {"state": "running", "done": 100, "total": 740})
+                self.assertEqual((start()[1]["why"], len(asked)), ("model", 1))   # a second press while it comes: the same download
+                for why, said in (("space", "space"), ("network", "network"), ("broken", "network"), ("platform", "platform"), ("ffmpeg", "ffmpeg"), ("checksum", "failed"), ("gone", "failed")):
+                    says(state="failed", why=why)
+                    self.assertEqual(model(), {"state": "failed", "why": said}, why)
+                self.assertEqual((start()[1]["why"], len(asked)), ("model", 2))   # "again" after a failure asks for it anew ...
+                self.assertEqual(model(), {"state": "running"})   # ... and what the earlier one left is not its word
+            self.assertEqual(model(), {"state": "ready"})
+            run = start()[1]["run"]
+            piece = lambda loud: base64.b64encode((b"\x00\x20" if loud else bytes(2)) * 4000).decode()  # noqa: E731
+            for n, loud in enumerate((True, True, True, False)):
+                self.assertEqual(self.h.req("POST", "/api/dive/sound", {"run": run, "n": n, "pcm": piece(loud), "speaking": loud, "still": 0 if loud else 250})[0], 200)
+            for _ in range(250):
+                got = [e for e in json.loads(self.h.req("GET", f"/api/dive/events?run={run}&after=0")[1])["events"] if e["k"] in ("said", "missed")]
+                if got:
+                    break
+                time.sleep(0.02)
+            self.assertEqual([(e["k"], e["text"]) for e in got], [("said", "open maps")])
+            # by its own record, as one talk; who else could recognize is not asked
+            self.assertEqual(made.call_args.kwargs["by"], [("local", control.argv(state))])
+            self.assertEqual(control.argv(state)[-3:], ["--record", "voice-control.json", "--whole"])
+            # its files are gone in the middle of a talk: nothing hears any more, and the talk is over with that reason
+            air = diveweb._airs[run]
+            with mock.patch.object(control, "ready", return_value=False):
+                for n, loud in ((4, True), (5, False)):
+                    self.h.req("POST", "/api/dive/sound", {"run": run, "n": n, "pcm": piece(loud), "speaking": loud, "still": 0 if loud else 250})
+                for _ in range(150):
+                    if air.over:
+                        break
+                    time.sleep(0.02)
+            self.assertEqual((air.over, run in diveweb._talks), ("model", False))
+
+    @cut.needs("listen")
+    def test_in_a_language_its_model_does_not_know_voice_control_hears_with_the_hubs_dictation(self):
+        from modules.voice import talk
+        from modules.voice import transcribe as voice
+        from modules.web import divemodel, diveweb
+        self.h.seed()
+        self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})
+        self.addCleanup(diveweb._quiet)
+        other = mock.patch.object(divemodel, "own", return_value=False)
+        other.start()
+        self.addCleanup(other.stop)
+        self.assertEqual(json.loads(self.h.req("GET", "/api/dive/model")[1]), {"state": "none"})   # nothing of its own to download there
         with mock.patch.object(voice, "enabled", return_value=False), mock.patch.object(talk, "Talk") as decides:
             self.assertEqual(json.loads(self.h.req("GET", "/api/dive")[1]), {"ok": False, "why": "no_voice"})
             code, out = self.h.req("POST", "/api/dive/start", {"v": 6})
