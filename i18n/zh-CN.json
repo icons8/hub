@@ -2595,6 +2595,7 @@
  "core.busstate.wrong_thread": "wrong_contact：对话串 {thread} 是与 {other} 开启的，不是与 {name}",
  "core.cardback.later": "之后所有者已给你写过消息或作答：{id} 保持关闭；如仍需要，请重新提问",
  "core.cardback.not_words": "{id} 不是因所有者在你聊天中的话而关闭的你的卡片：所有者点的按钮、选的选项或点名的卡片就是其回答，保持不变",
+ "core.cardback.over": "{id} 已结束：已超时，或已无需再做决定；如仍需要，请重新提问",
  "core.cardback.who": "只有提问的会话才能在自己的轮次中撤回其卡片",
  "core.catalog.not_utf8": "{path}：设置不是 UTF-8 编码，请将文件重新保存为 UTF-8",
  "core.chats.answered": "answered：对 {id} 的回复已是 {status}（{out}）；一条消息只能回复一次",

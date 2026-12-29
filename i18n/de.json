@@ -2618,6 +2618,7 @@
  "core.busstate.wrong_thread": "wrong_contact: Thread {thread} ist mit {other} offen, nicht mit {name}",
  "core.cardback.later": "der Inhaber hat dir seitdem geschrieben oder geantwortet: {id} bleibt geschlossen; falls noch nötig, frag erneut",
  "core.cardback.not_words": "{id} ist keine deiner Karten, die durch die Worte des Inhabers in deinem Chat geschlossen wurde: Ein Button, eine Option oder eine genannte Karte ist die Antwort des Inhabers und bleibt bestehen",
+ "core.cardback.over": "{id} ist erledigt: Die Zeit ist abgelaufen oder es gibt nichts mehr zu entscheiden. Falls noch nötig, fragen Sie erneut",
  "core.cardback.who": "nur die Sitzung, die gefragt hat, stellt ihre Karte wieder her, und zwar aus ihrem eigenen Durchlauf",
  "core.catalog.not_utf8": "{path}: Die Einstellungen sind nicht in UTF-8, speichern Sie die Datei erneut als UTF-8",
  "core.chats.answered": "answered: eine Antwort auf {id} ist bereits {status} ({out}); eine Antwort pro Nachricht",

@@ -2626,6 +2626,7 @@
  "core.busstate.wrong_thread": "wrong_contact : le fil {thread} est ouvert avec {other}, pas avec {name}",
  "core.cardback.later": "le propriétaire t'a écrit ou répondu depuis : {id} reste fermée ; si c'est encore nécessaire, redemande",
  "core.cardback.not_words": "{id} n'est pas une de tes cartes fermée par les mots du propriétaire dans ton chat : un bouton, une option ou une carte qu'il a nommée, c'est sa réponse, et elle reste",
+ "core.cardback.over": "{id} est terminée : son délai a expiré ou il n'y a plus rien à décider ; si c'est encore utile, reposez la question",
  "core.cardback.who": "seule la session qui a posé la question remet sa carte, depuis son propre tour",
  "core.catalog.not_utf8": "{path} : les paramètres ne sont pas en UTF-8, enregistrez à nouveau le fichier en UTF-8",
  "core.chats.answered": "answered : une réponse à {id} est déjà {status} ({out}) ; une seule réponse par message",

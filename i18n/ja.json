@@ -2595,6 +2595,7 @@
  "core.busstate.wrong_thread": "wrong_contact: スレッド {thread} は {name} ではなく {other} と開かれています",
  "core.cardback.later": "その後オーナーがあなたに書き込みまたは回答した: {id} は閉じたまま。まだ必要ならもう一度聞いて",
  "core.cardback.not_words": "{id} は、チャットでのオーナーの言葉で閉じられたあなたのカードではない: ボタン、選択肢、またはオーナーが名指ししたカードはオーナーの回答なので、そのまま残る",
+ "core.cardback.over": "{id} は終了しました：期限が切れたか、決めることが残っていません。まだ必要な場合は、もう一度尋ねてください",
  "core.cardback.who": "カードを戻せるのは質問したセッションだけ。それも自分のターンの中から",
  "core.catalog.not_utf8": "{path}: 設定が UTF-8 ではありません。ファイルを UTF-8 で保存し直してください",
  "core.chats.answered": "answered: {id} への返信はすでに {status} です（{out}）。1つのメッセージに返信は1つだけ",

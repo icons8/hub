@@ -2595,6 +2595,7 @@
  "core.busstate.wrong_thread": "wrong_contact: 스레드 {thread}은(는) {name}이(가) 아니라 {other}와(과) 열려 있습니다",
  "core.cardback.later": "그 뒤로 소유자가 너에게 글을 쓰거나 답했어: {id}은(는) 닫힌 채로 둬. 아직 필요하면 다시 물어봐",
  "core.cardback.not_words": "{id}은(는) 네 채팅에서 소유자의 말로 닫힌 네 카드가 아니야: 소유자가 누른 버튼, 고른 옵션, 지목한 카드는 소유자의 답이니 그대로 둬",
+ "core.cardback.over": "{id}은(는) 종료되었습니다: 시간이 다 되었거나 더 결정할 것이 없습니다. 아직 필요하면 다시 물어보세요",
  "core.cardback.who": "카드는 질문한 세션만 자기 턴에서 되돌릴 수 있어",
  "core.catalog.not_utf8": "{path}: 설정이 UTF-8이 아닙니다. 파일을 UTF-8로 다시 저장하세요",
  "core.chats.answered": "answered: {id}에 대한 답장은 이미 {status} 상태다({out}). 메시지 하나에 답장은 하나",
