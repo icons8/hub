@@ -13,7 +13,7 @@
   "bin/hub::pin_flags": [34, 35],
   "bin/hub::run_command": [22, 37],
   "bin/hub::run_list": [17, 20],
-  "bin/hub::schedule_cmd": [56, 100],
+  "bin/hub::schedule_cmd": [42, 84],
   "bin/hub::service_cmd": [31, 74],
   "bin/hub::skills_only": [31, 30],
   "bin/hub::status": [84, 119],
@@ -964,7 +964,7 @@
   "tools/voice_catalog.py::choose": [31, 36]
  },
  "files": {
-  "bin/hub": [2924, 85],
+  "bin/hub": [2908, 85],
   "core/busd.py": [985, 78],
   "core/busstate.py": [2394, 144],
   "core/daemon.py": [2770, 205],

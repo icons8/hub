@@ -77,6 +77,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   asked for the password you had already typed. Signing in on the page opens the app's "Files" too, until you sign out on
   the phone, change the password or unpair it; where there is no sign-in, "Files" now show the password form itself. Needs
   `hub restart web files`; the app needs no update — thanks: @summers-julia (PR #304)
+- An agent that needs one job of the schedule reads that job alone, not the whole list: `hub schedule show <id>` prints it
+  in full, a removed or ended one too for a week. On a hub with many jobs the list is a hundred thousand characters. Works
+  after the update by itself — thanks: @GreatMedivack
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
@@ -84,6 +87,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   came out, one line>"`. Waiting for something - `hub errand later e4512 40m`; it will not be done - `hub errand drop e4512
   "<why>"`; not your work - `hub errand pass e4512 "<why>"`, the hub takes it over; the words were plainly not to you -
   `hub errand drop e4512 --no-errand`. An answer, a promise or a task handed out closes nothing: the core asks you again
+- One job of the schedule in full - `hub schedule show <id>` (`--json` for scripts), not `hub schedule list --full`: the same
+  text for that job alone; ended and removed ones are there for a week; an unknown id is refused with the closest ones
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who
