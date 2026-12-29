@@ -10,20 +10,25 @@ checking it, with two processes that refresh at one moment too). Nothing else of
   for that; anything else (no file: the sign-in is in the system's keychain; an API key; several accounts in it, which an
   older Codex of the hub would drop at a refresh; no right to make a link, as Windows has it for most users) is None, and
   the sign-in goes by a code, as it always did.
-- `by_code` - another account while the link is there: the code's sign-in is made in a folder of its own and put in the
-  link's place when it is whole. Codex in the hub's folder would write it through the link, into the person's file.
+- `by_code` - the code's sign-in is made in a folder of its own and put in its place when it is whole: another account while
+  the link is there, and a hub with none yet too (a link may come while the code is waited for). Codex in the hub's folder
+  would write it through the link, into the person's file.
 - `leave` - "Sign out", a hub that goes: the link alone. Codex's own sign-out revokes the token, the person's with it.
+- `same` - before every launch: the file still holds whom the hub was signed in as.
 - `Watch` - hubd: the person signed out of Codex, signed in to another account or added one: the link goes and the hub
   asks to sign in (codex.auth_lost). It does not move to the other account by itself.
+- `moved` - the running processes hold the previous sign-in in their memory: each gets a new one when it is free.
 
-<state>/codex-home/shared.json: {"who"} while the link stands - whose sign-in was taken (a hash); {"left": why} after the watch
-took it away, until the next sign-in. A link with no such file is one somebody made by hand: it is not watched."""
+<state>/codex-home/shared.json: "who" while the link stands - whose sign-in was taken (a hash); "left" - why the watch took it
+away, until the next sign-in; "asked" - the person chose ChatGPT for this hub, its own start signs it in (once). A link
+with no such file is one somebody made by hand: it is not watched."""
 import contextlib
 import hashlib
 import json
 import os
 import secrets
 import shutil
+import sys
 import time
 
 import platforms
@@ -48,22 +53,33 @@ def linked(state_dir, home=None):
 
 def personal(state_dir):
     """The sign-in file of the person's own Codex on this computer, as Codex looks for it; None - it would be the hub's."""
+    from core import codexmodel
+    if codexmodel.config(state_dir).get("claude_config_dir"):
+        return None   # a hub kept apart from the person's own sign-ins (core/codexmodel.side_home)
     home = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
     path = os.path.abspath(os.path.join(home, AUTH))
     inside = os.path.realpath(state_dir) + os.sep
     return None if os.path.realpath(path).startswith(inside) or path.startswith(inside) else path
 
 
-def _signed(path):
-    """The one ChatGPT sign-in of a Codex file as its tokens; None - there is no such, or not just one."""
+def _document(path):
+    """What a Codex file says; None - it is not there, or not whole (a write in place, for a moment)."""
     try:
         with open(path, encoding="utf-8") as f:
-            doc = json.load(f)
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _signed(path):
+    """The one ChatGPT sign-in of a Codex file as its tokens; None - there is no such, or not just one."""
+    doc = _document(path)
+    try:
         tokens = doc.get("tokens")
         mode = doc.get("auth_mode") or ("apikey" if doc.get("OPENAI_API_KEY") else "chatgpt")   # as Codex tells it
         whole = mode == "chatgpt" and not doc.get("other_sessions") and all(
             isinstance(tokens.get(k), str) and tokens[k] for k in ("id_token", "access_token", "refresh_token"))
-    except (OSError, ValueError, AttributeError):
+    except AttributeError:
         return None
     return tokens if whole else None
 
@@ -85,11 +101,7 @@ def _note_file(state_dir):
 
 
 def note(state_dir):
-    try:
-        with open(_note_file(state_dir), encoding="utf-8") as f:
-            got = json.load(f)
-    except (OSError, ValueError):
-        return {}
+    got = _document(_note_file(state_dir))
     return got if isinstance(got, dict) else {}
 
 
@@ -122,6 +134,34 @@ def _room(state_dir):
         shutil.rmtree(room, ignore_errors=True)
 
 
+def same(state_dir, home=None):
+    """The sign-in of that folder may be used: its own, or a shared one of the person it was taken from."""
+    whose = note(state_dir).get("who") if linked(state_dir, home) else None
+    return not whose or who(_hub_file(state_dir, home)) == whose
+
+
+def open_to_a_link(state_dir, home=None):
+    """Whether what Codex writes in that folder may go through a link: there is one, or the hub's folder has no sign-in and
+    may get one while a code is waited for."""
+    path = _hub_file(state_dir, home)
+    return os.path.islink(path) or path == _hub_file(state_dir) and not os.path.lexists(path)
+
+
+def ask(state_dir):
+    """The person chose ChatGPT for this hub: its own start (modules/setup/auto.py) may take their sign-in, once."""
+    os.makedirs(os.path.dirname(_note_file(state_dir)), exist_ok=True)
+    _put_note(state_dir, {**note(state_dir), "asked": True})
+
+
+def asked(state_dir):
+    """Whether they did, for the start that signs in now; a later one asks by a code, or waits for a press."""
+    known = note(state_dir)
+    if known.pop("asked", None) is not True:
+        return False
+    _put_note(state_dir, known)
+    return True
+
+
 def there(state_dir):
     """The hash of whoever is signed in to Codex on this computer, when their sign-in can be shared; None - it cannot."""
     path = personal(state_dir)
@@ -135,7 +175,7 @@ def take(state_dir):
     from core import codexcli
     if os.path.lexists(_hub_file(state_dir)) and not linked(state_dir):
         return None   # the hub has a sign-in of its own
-    path, whose = personal(state_dir), there(state_dir)
+    path, whose, again = personal(state_dir), there(state_dir), linked(state_dir)
     if not whose:
         return None
     with _room(state_dir) as room:
@@ -145,6 +185,8 @@ def take(state_dir):
             rpc = codexcli.Rpc(state_dir, room)
             try:
                 got = codexcli.account(rpc)   # a dead sign-in is refused here (tools/codex_shared_compat.py)
+                if again and not _renewed(rpc, path):
+                    got = None
             finally:
                 rpc.close()
             if not got:
@@ -156,13 +198,22 @@ def take(state_dir):
     return got
 
 
+def _renewed(rpc, path):
+    """The hub is on this sign-in already and the person signs in again: it did not let them in. A renewal tells for sure
+    whether it is alive; without one the press would give the same sign-in back, over and over."""
+    was = _signed(path)
+    rpc.call("account/read", {"refreshToken": True})
+    return _signed(path) not in (None, was)
+
+
 def by_code(state_dir, home, sign_in):
-    """A sign-in by a code in place of the link. sign_in(folder) -> (ok, email, plan, why); until it is done, and when it
+    """A sign-in by a code for the hub's folder, in place of the link when there is one. sign_in(folder) -> (ok, email, plan, why); until it is done, and when it
     did not work, the hub stays with the sign-in it has."""
     with _room(state_dir) as room:
-        got = sign_in(room)
+        got, made = sign_in(room), os.path.join(room, AUTH)
         if got[0]:
-            platforms.current.replace(os.path.join(room, AUTH), _hub_file(state_dir, home))
+            if os.path.exists(made):
+                platforms.current.replace(made, _hub_file(state_dir, home))
             forget(state_dir, home)
     return got
 
@@ -182,32 +233,35 @@ def leave(state_dir, home=None):
     return shared
 
 
-def first(state_dir):
-    """The hub has never signed in to Codex, nor out of it: its own first sign-in (modules/setup/auto.py begins one at
-    every start of a hub on Codex) goes on the person's choice of ChatGPT. Later only a press takes their sign-in."""
-    from core import journal
-    try:
-        st = (journal.read_state_file(state_dir) or {}).get("state") or {}
-    except FileNotFoundError:
-        return True   # a hub of a minute ago
-    except (OSError, ValueError, AttributeError):
-        return False
-    return not (st.get("codex") or {}).get("since")
+def _known(said):
+    return bool(said.get("who") or said.get("left"))
 
 
 def fact(state_dir, had):
     """What a codex.login fact says more when the shared sign-in came or went (had - the note before it): the processes
-    that run hold the previous one, `moved` raises them again."""
-    return {"renew": True} if had or note(state_dir) else {}
+    that run hold the previous one (`moved`), and with a pool of accounts it is the hub's row of it."""
+    from core import codexcli, journal
+    if not _known(had) and not _known(note(state_dir)):
+        return {}
+    try:
+        st = journal.read_state_file(state_dir).get("state") or {}
+        row = next((name for name, p in codexcli.pool_rows(state_dir, st).items() if p.get("hub")), None)
+    except (OSError, ValueError, AttributeError):
+        row = None
+    return {"renew": True, **({"account": row} if row else {})}
 
 
 def moved(st, data):
-    """codex.login with `renew`, in the fold: every session on Codex gets a new process as soon as it is free."""
+    """A fact of the sign-in with `renew`, in the fold: every session that runs on the hub's own Codex folder gets a new
+    process as soon as it is free; the other accounts of a pool are not touched."""
     from core import reducer
-    if data.get("renew") is True:
-        for sess in st["sessions"].values():
-            if reducer.engine_of(st, sess) == "codex":
-                reducer._respawn(sess)
+    if data.get("renew") is not True:
+        return
+    pool = (st.get("codex") or {}).get("pool") or {}
+    others = {p["name"] for p in pool.get("profiles") or [] if not p.get("hub")} if pool.get("on") else ()
+    for sess in st["sessions"].values():
+        if reducer.engine_of(st, sess) == "codex" and sess.get("account") not in others:
+            reducer._respawn(sess)
 
 
 def view(state_dir):
@@ -225,51 +279,69 @@ class Watch:
         self.state_dir, self.clock = state_dir, clock
         self.seen, self.since = None, None   # the file as it was found right; since when it is not
         self.link = None                     # the link looked at: a sign-in made meanwhile is another one
+        self.left = bool(note(state_dir).get("left"))
 
     def look(self):
         """The catalog key of what happened to the shared sign-in, or None."""
-        path = _hub_file(self.state_dir)
-        if not os.path.islink(path):
+        path, whose = _hub_file(self.state_dir), None
+        if os.path.islink(path):
+            self.link = os.lstat(path).st_ino
+            whose = note(self.state_dir).get("who")
+        if not whose:
             self.seen = self.since = None
             return None
-        self.link = os.lstat(path).st_ino
         try:
             st = os.stat(path)
             stamp = (st.st_ino, st.st_mtime_ns, st.st_size)
         except OSError:
             stamp = None
-        if stamp and stamp == self.seen:
-            return None
-        whose = note(self.state_dir).get("who")
-        if not whose or stamp and who(path) == whose:
+        if stamp and (stamp == self.seen or who(path) == whose):
             self.seen, self.since = stamp, None
             return None
         self.since = self.clock() if self.since is None else self.since
-        if self.clock() - self.since < HOLD:
-            return None
-        self.since = None
+        if self.clock() - self.since < HOLD and not _document(path):
+            return None   # not there or not whole: it may be a write
         return CHANGED if stamp else GONE
 
+    def drop(self, why):
+        """The link looked at goes; why it did stays beside it: a hub that stopped here says it at its next start."""
+        path = _hub_file(self.state_dir)
+        if os.path.islink(path) and os.lstat(path).st_ino == self.link:
+            _put_note(self.state_dir, {**note(self.state_dir), "left": why})
+            os.unlink(path)
+            self.left = True
+
+    def owed(self, cx):
+        """The codex.auth_lost fact to say now, or None. Said again after a session's turn that ended well on the previous
+        sign-in, which clears it: the hub has none all the same."""
+        pool = cx.get("pool") or {}
+        rows = pool.get("profiles") or [] if pool.get("on") else []
+        row = next((p["name"] for p in rows if p.get("hub")), None)   # with a pool it is one of its accounts
+        if not self.left or cx.get("lost") or row in ((cx.get("account") or {}).get("lost") or {}):
+            return None
+        why = note(self.state_dir).get("left")
+        self.left = bool(why) and not os.path.lexists(_hub_file(self.state_dir))
+        return {"why": why, "renew": True, "channel": "core", **({"account": row} if row else {})} if self.left else None
+
     def tick(self, st, record):
-        """The link goes; the fact is first: a hub that stopped between them says it again. -> True: it went."""
+        """-> True: the hub was told that its shared sign-in is over."""
         from core import i18n
         key = self.look()
-        if not key:
-            return False
-        why = i18n.tr(i18n.state_lang(st), key)
-        rows = ((st.get("codex") or {}).get("pool") or {}).get("profiles") or []   # with a pool it is one of its accounts
-        row = next(({"account": p["name"]} for p in rows if p.get("hub")), {})
-        record("codex.auth_lost", None, {"why": why, "channel": "core", **row})
-        path = _hub_file(self.state_dir)
-        with contextlib.suppress(FileNotFoundError):
-            if os.path.islink(path) and os.lstat(path).st_ino == self.link:
-                os.unlink(path)
-                _put_note(self.state_dir, {"left": why})
-        return True
+        if key:
+            self.drop(i18n.tr(i18n.state_lang(st), key))
+        said = self.owed(st.get("codex") or {})
+        if said:
+            record("codex.auth_lost", None, said)
+        return bool(said)
 
 
 def tick(hub):
-    """hubd's part of the watch (core/daemon.Hub.tick)."""
+    """hubd's part of the watch (core/daemon.Hub.tick). A disk that does not let it write is not the end of hubd."""
     if not hasattr(hub, "codex_shared"):
-        hub.codex_shared = Watch(hub.state_dir, hub.clock)
-    hub.codex_shared.tick(hub.state, hub.record)
+        hub.codex_shared, hub.codex_shared_said = Watch(hub.state_dir, hub.clock), None
+    try:
+        hub.codex_shared.tick(hub.state, hub.record)
+    except OSError as e:
+        if str(e) != hub.codex_shared_said:
+            hub.codex_shared_said = str(e)
+            print(f"hubd: the sign-in shared with Codex: {type(e).__name__}: {e}", file=sys.stderr, flush=True)

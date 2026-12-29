@@ -2,7 +2,7 @@
 """A fake `codex app-server` for the sign-in alone (core/codexshared.py): what is in $CODEX_HOME/auth.json is who is signed
 in, and a file is written the way Codex writes it: through a link, a new file in the place of the one the link leads to. A
 refresh token "dead" is refused with Codex's words. account/login/start signs in as new@example.com ($FAKE_NO_CODE - nobody
-enters the code). $FAKE_CODEX_CALLS - a file of the requests: {"method", "home", "linked"}."""
+enters the code). account/read {refreshToken: true} renews ($FAKE_NO_RENEWAL - in vain). $FAKE_CODEX_CALLS - a file of the requests: {"method", "home", "linked"}."""
 import base64
 import json
 import os
@@ -51,8 +51,13 @@ def out(msg):
     sys.stdout.flush()
 
 
-def answer(method):
+def answer(method, params):
     if method == "account/read":
+        if params.get("refreshToken") and not os.environ.get("FAKE_NO_RENEWAL"):
+            with open(AUTH, encoding="utf-8") as f:
+                doc = json.load(f)
+            doc["tokens"]["refresh_token"] += "+"
+            write(doc)
         return account()
     if method == "account/logout":
         if os.path.lexists(AUTH):
@@ -72,7 +77,7 @@ def main():
             with open(os.environ["FAKE_CODEX_CALLS"], "a", encoding="utf-8") as f:
                 f.write(json.dumps({"method": method, "home": HOME, "linked": os.path.islink(AUTH)}) + "\n")
         try:
-            out({"id": rid, "result": answer(method)})
+            out({"id": rid, "result": answer(method, msg.get("params") or {})})
         except RuntimeError as e:
             out({"id": rid, "error": {"code": -32603, "message": str(e)}})
         if method == "account/login/start" and not os.environ.get("FAKE_NO_CODE"):

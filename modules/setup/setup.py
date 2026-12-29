@@ -599,11 +599,11 @@ class Setup:
     def codex_sign_in(self):
         """The hub's Codex sign-in by a device code (core/codexcli.start_login, as «Settings → Codex»): its code and link
         go to the band (codex_job). One at a time: a second call while one goes on is that one. Nobody pressed here: the
-        sign-in of this computer's Codex is taken for the hub's first one alone (core/codexshared.first)."""
+        sign-in of this computer's Codex is taken once, after the person chose ChatGPT for this hub (core/codexshared.ask)."""
         from core import codexcli, codexshared
         with self.lock:
             self.cache.clear()
-        return codexcli.start_login(self.state_dir, wait=0, other=not codexshared.first(self.state_dir))
+        return codexcli.start_login(self.state_dir, wait=0, other=not codexshared.asked(self.state_dir))
 
     def cancel(self, step):
         from modules.setup import job

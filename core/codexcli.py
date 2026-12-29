@@ -237,12 +237,9 @@ def login_flow(state_dir, show, wait=None, home=None, logout="hub codex logout",
     got = codexshared.take(state_dir) if home is None and not other else None
     if got:
         return True, *got, None
-    if codexshared.linked(state_dir, home):   # the code's sign-in would be written through the link
+    if codexshared.open_to_a_link(state_dir, home):   # the code's sign-in would be written through it
         return codexshared.by_code(state_dir, home, lambda room: _code_flow(state_dir, show, wait, room, logout))
-    got = _code_flow(state_dir, show, wait, home, logout, again)
-    if got[0]:
-        codexshared.forget(state_dir, home)
-    return got
+    return _code_flow(state_dir, show, wait, home, logout, again)
 
 
 def _code_flow(state_dir, show, wait=None, home=None, logout="hub codex logout", again=False):
@@ -309,7 +306,7 @@ def _pool():
 
 
 def _account_line(email, plan):
-    return email + (", " + i18n.t("cli.codex.plan", plan=plan) if plan else "")
+    return str(email) + (", " + i18n.t("cli.codex.plan", plan=plan) if plan else "")
 
 
 def _status(state_dir):
@@ -369,8 +366,7 @@ def main(rest, state_dir, me=None, put=None):
             return _status(state_dir)
         if what == "login":
             return _login(state_dir, put, other)
-        logout_home(state_dir)
-        put("codex.logout", None, {})
+        put("codex.logout", None, logout_home(state_dir))
         return 0
     except (OSError, RuntimeError) as e:
         print(i18n.t("cli.codex.failed", what=what, error=e), file=sys.stderr)
@@ -418,18 +414,21 @@ def account_fact(name, row, data):
 def logout_home(state_dir, home=None):
     """account/logout in a Codex folder (the hub's by default): one app-server conversation. A dead token (the
     app-server refuses the sign-out itself) still ends signed out: the folder's sign-in file is deleted. The network or
-    the server out of reach is an error and the file stays. A shared sign-in only leaves the hub, nobody signs it out."""
+    the server out of reach is an error and the file stays. A shared sign-in only leaves the hub, nobody signs it out.
+    -> what the codex.logout fact says more (core/codexshared.moved)."""
     if codexshared.leave(state_dir, home):
-        return
+        return {"renew": True}
     rpc = open_rpc(state_dir, home)
     try:
-        rpc.call("account/logout", {})
+        if not codexshared.leave(state_dir, home):   # (one that came meanwhile, from another terminal)
+            rpc.call("account/logout", {})
     except RuntimeError as e:
         if not dead_token(e):
             raise
         drop_sign_in(state_dir, home)
     finally:
         rpc.close()
+    return {}
 
 
 def _config(state_dir):

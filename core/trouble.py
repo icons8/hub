@@ -134,8 +134,8 @@ def refused(rows, engine, account):
 
 def after(st, ev, done):
     """A fact of the engines has been folded (done): ChatGPT signed in."""
+    codexshared.moved(st, ev.get("data") or {})
     if ev["type"] == "codex.login":
-        codexshared.moved(st, ev.get("data") or {})
         signed_in(st, ev, "codex")
     return done
 

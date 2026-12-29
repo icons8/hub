@@ -685,16 +685,16 @@ class Web:
         host = body.get("host")
         if not getattr(self.setup(), "app", False) or host not in ("claude", "codex"):
             return 400, self.t("web.srv.setup_bad")
-        from core import engines
+        from core import codexshared, engines
         with catalog.edit_settings(catalog.config_path(self.state_dir)) as cfg:
             # the hub's one engine: "engines" (core/engines reads it first) and "host" in step, as hub engines writes
             if engines.enabled(cfg, env={}) == (host, (host,)):
                 return 200, {"ok": True, "host": host, "same": True}
             cfg["engines"] = {"default": host, "allowed": [host]}
+            cfg.pop("host", None)
             if host == "codex":
                 cfg["host"] = "codex"
-            else:
-                cfg.pop("host", None)
+                codexshared.ask(self.state_dir)
         with self.setup().lock:
             self.setup().cache.clear()
         if host == "codex" and job.hub_installs_codex(self.setup().item_codex()):
@@ -884,10 +884,10 @@ class Web:
                 return 400, self.t("web.srv.codex_off")
             from core import codexcli
             try:
-                codexcli.logout_home(self.state_dir)
+                more = codexcli.logout_home(self.state_dir)
             except (OSError, RuntimeError) as e:
                 return 502, str(e)
-            self.put("codex.logout", None, {})
+            self.put("codex.logout", None, more)
             return 202, {"ok": True}
         if path == "/api/accounts/use":  # Settings -> Accounts, clients: switch to an account now
             # {account|name, force?} -> 200 {ok, active} | 404 not in the pool | 409 paused or busy ({error, code, until, forceable, why}); without force

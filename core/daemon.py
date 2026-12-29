@@ -2072,8 +2072,8 @@ class Hub:
                      self.retire_executors, self.clean_worktrees, self.watch_disk, self.prune_due, self.reload_catalog_if_due,
                      self.watch_config,   # after the settings re-read: the check sees the fresh hub.json
                      self.watch_app,
-                     self.run_delayed, self.rotate_if_big, self.retry_state, self.compact_idle, self.park_idle, self.switch_accounts,
-                     self.gateway_tick, self.claude_tick, self.login_tick, self.engines_mark, lambda: codexshared.tick(self), self.codex_tick, self.ensure_jobs, lambda: resumejob.tick(self), self.check_folders,
+                     lambda: codexshared.tick(self), self.run_delayed, self.rotate_if_big, self.retry_state, self.compact_idle, self.park_idle, self.switch_accounts,
+                     self.gateway_tick, self.claude_tick, self.login_tick, self.engines_mark, self.codex_tick, self.ensure_jobs, lambda: resumejob.tick(self), self.check_folders,
                      self.count_checked, self.bus_tick,
                      self.profile_pending,   # an eviction that waited for the agent and its executors to be free
                      self.publish_folders,   # several hubs on one machine: the folders of the live sessions
@@ -3858,7 +3858,7 @@ def codex_signed_in(state_dir, home=None):
     does «Setup» (modules/setup). A file Codex no longer accepts (a revoked token) is not seen here — its turns fail
     with a 401 and the core tells the owner (codex.lost, codex_tick)."""
     from core import codexcli
-    return os.path.isfile(os.path.join(home or codexcli.home_of(state_dir), "auth.json"))   # the Codex pool's active one
+    return os.path.isfile(os.path.join(home or codexcli.home_of(state_dir), "auth.json")) and codexshared.same(state_dir, home)   # the Codex pool's active one
 
 
 def claude_present(cmd):

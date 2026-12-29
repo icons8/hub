@@ -716,6 +716,9 @@ def write_settings(state, path, main_config=None):
         raise ValueError(f"no {FILE} in {state}")
     with open(path, encoding="utf-8") as f:
         cfg = json.load(f)
+    if data.get("engine") == "codex":   # chosen for this hub ("Engine: Codex"): its first start signs it in
+        from core import codexshared
+        codexshared.ask(state)
     main_cfg = _settings(main_config or os.path.join(_default_config(), "hub.json"))
     _write_private(path, settings(cfg, data, state, main_cfg), indent=2)   # as the installers write hub.json
 
