@@ -2612,8 +2612,7 @@ class TokenCompatTest(unittest.TestCase):
                         text = f.read()
                     own = set(re.findall(r"(--[\w-]+)\s*:", text))
                     for used in re.findall(r"var\((--[\w-]+)", text):
-                        if used.startswith(("--n-", "--space-", "--radius", "--text-", "--zinc-", "--background-", "--border-", "--icon-",
-                                            "--duration-")):
+                        if used.startswith(("--n-", "--space-", "--radius", "--text-", "--zinc-")):
                             self.assertIn(used, known | own, f"{n}: {used}")
 
     def test_the_rules_read_the_steps_the_design_system_names(self):

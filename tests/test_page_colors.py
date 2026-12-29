@@ -4,6 +4,7 @@ import tests  # noqa: F401 — hide the machine's settings
 import contextlib
 import io
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -21,6 +22,20 @@ class Page(unittest.TestCase):
     def test_the_page_has_no_color_beyond_the_record(self):
         new, stale = page_colors.compare(page_colors.measure(), page_colors.load())
         self.assertEqual(new + stale, [], "\n" + "\n".join(new + stale))
+
+    def test_every_used_name_of_a_color_or_a_duration_is_defined(self):
+        # beside test_web's test_every_used_token_is_defined, not in it: that one runs in the self-check of an update too, and
+        # a hub whose own edit reads such a name undefined would have its update rolled back
+        with open(os.path.join(ROOT, *page_colors.NAMES[0].split("/")), encoding="utf-8") as f:
+            known = set(re.findall(r"(--[\w-]+)\s*:", f.read()))
+        for folder, _, names in os.walk(os.path.join(ROOT, *page_colors.WEB.split("/"))):
+            for n in names:
+                if n.endswith(".css") and n != "tokens.css":
+                    with open(os.path.join(folder, n), encoding="utf-8") as f:
+                        text = f.read()
+                    own = set(re.findall(r"(--[\w-]+)\s*:", text))
+                    used = set(re.findall(r"var\(\s*(--(?:background|border|icon|duration)-[\w-]+)", text))
+                    self.assertEqual(sorted(used - known - own), [], n)
 
 
 class Read(unittest.TestCase):
