@@ -133,9 +133,12 @@ class Feeds:
 
     def _people(self):
         """The people of the address book in a line each; None - not known at the moment, what was told stands."""
-        rows = self._book() if self._book else []
-        bus = self._read(lambda r: people.hubs(r.state)) if rows else {}
-        return people.lines(rows, bus) if isinstance(rows, list) and isinstance(bus, dict) else None
+        try:   # an entry of the book written by hand as nothing writes it: the talk goes on without the people, not without the voice
+            rows = self._book() if self._book else []
+            bus = self._read(lambda r: people.hubs(r.state)) if rows else {}
+            return people.lines(rows, bus) if isinstance(rows, list) and isinstance(bus, dict) else None
+        except Exception:   # noqa: BLE001
+            return None
 
     def _head(self, s, tasks, now):
         """A session in one line: its state, what it is for, whose task it is at, what it asks, what it waits for, its last
