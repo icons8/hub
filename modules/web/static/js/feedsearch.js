@@ -11,6 +11,7 @@ import { el, icon, dayTime, OWN } from "./dom.js";
 import { S, render, setScroll } from "./state.js";
 import { t } from "./i18n.js";
 import { keyOf } from "./feed.js";
+import { isAside } from "./asides.js";
 import { fieldMic } from "./dictate.js";
 
 const DELAY = 150;      // ms after the last keystroke — count and highlight
@@ -60,7 +61,7 @@ function folded(it) {
   texts.set(it, v);
   return v;
 }
-export const matches = (it, needle) => !!needle && folded(it).some((s) => s.includes(needle));
+export const matches = (it, needle) => !!needle && !isAside(it) && folded(it).some((s) => s.includes(needle));
 // your own message sent while the search is open (you typed in the input field what you are searching for) is not a
 // find: no count, no highlight. New session rows are searched; a new query will find your own too — counting starts
 // from the moment the query is typed; the core's retelling of your answer to a card (on_behalf) is yours too
