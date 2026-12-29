@@ -56,11 +56,13 @@ def _own_folder(env, name, usual, state_dir):
     return got if got and not _under(got, state_dir) else os.path.join(_home(env), usual)
 
 
-def claude_root(state_dir, env=None):
+def claude_roots(state_dir, env=None):
+    """hub.json claude_config_dir puts its folder into the variable and keeps what stood there (catalog.pin_claude_dir):
+    that folder may be the person's or the hub's own, so both are looked in - a hub's conversations are told anyway."""
     env = os.environ if env is None else env
-    if catalog.OWNER_CLAUDE_DIR in env:   # hub.json claude_config_dir put the hub's own in the variable (catalog.pin_claude_dir)
-        env = {**env, "CLAUDE_CONFIG_DIR": env[catalog.OWNER_CLAUDE_DIR]}
-    return os.path.join(_own_folder(env, "CLAUDE_CONFIG_DIR", ".claude", state_dir), "projects")
+    found = [_own_folder(e, "CLAUDE_CONFIG_DIR", ".claude", state_dir) for e in (
+        env, {**env, "CLAUDE_CONFIG_DIR": env.get(catalog.OWNER_CLAUDE_DIR, env.get("CLAUDE_CONFIG_DIR"))})]
+    return [os.path.join(f, "projects") for f in dict.fromkeys(found)]
 
 
 def codex_root(state_dir, env=None):
@@ -156,7 +158,7 @@ def listed(service, state_dir, now=None, env=None, own=()):
     hub's sessions. No file is opened."""
     now = time.time() if now is None else now
     since = now - DAYS * 86400
-    files = _claude_files(claude_root(state_dir, env), hub_folders(state_dir)) if service == CLAUDE \
+    files = [x for root in claude_roots(state_dir, env) for x in _claude_files(root, hub_folders(state_dir))] if service == CLAUDE \
         else _codex_files(codex_root(state_dir, env), since)
     out, own = {}, set(own)
     for f, cid, slug in files:

@@ -216,8 +216,13 @@ class Card(Fold):
         self.setUp()
         ask = self.card()
         self.st["sessions"]["hub"]["engine"] = "codex"
-        self.answer(ask, words="none of these, call me")
-        self.assertIn("none of these, call me", self.to_hub()[0]["text"])
+        self.answer(ask, words="none of these, call me")   # the other service gets the words, not what the first one read
+        self.assertEqual(self.to_hub()[0]["text"], "none of these, call me")
+        self.setUp()
+        ask = self.card()
+        self.st["sessions"]["hub"]["engine"] = "codex"
+        self.answer(ask, words="Need more context")
+        self.assertEqual((self.rec["state"], self.to_hub()), ("changed", []))
 
     def test_a_card_of_yesterday_gives_the_row_back(self):
         ask = self.card()
@@ -302,7 +307,7 @@ class Sessions(Fold):
 
     def test_a_name_out_of_any_folder(self):
         for folder, want in (("/x/My Shop!", "my-shop"), ("C:\\work\\Site", "site"), ("/x/" + "a" * 60, "a" * 32), ("/x/" + chr(0x3c7) * 3, "work"),
-                             ("/x/hub", "hub-2"), ("/x/critic-notes", "work-critic-notes"), ("/x/liaison", "work-liaison")):
+                             ("/x/hub", "hub-2"), ("/x/critic-notes", "work-critic-notes"), ("/x/liaison", "work-liaison"), ("/x/critic", "work-critic")):
             self.assertEqual(resume.free_name(self.st, folder), want)
             self.assertTrue(reducer.NAME.fullmatch(want))
 

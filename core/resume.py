@@ -204,7 +204,8 @@ def answered(st, ev, ask, pick, actions):
         return
     said, picked = _said(ev)
     chosen = sorted(i for i in picked if i < len(rec["deals"]))
-    if chosen and rec["service"] != service(st):
+    more, other = owner.asks_more({"": said}), rec["service"] != service(st)
+    if other and (chosen or more):
         rec["state"] = "changed"   # what was read went to that service: the new one is asked for anew
         rec.pop("deals", None)
         return
@@ -212,10 +213,9 @@ def answered(st, ev, ask, pick, actions):
     if not said:
         rec["state"] = "closed"
         return
-    more = owner.asks_more({"": said})
     if more or not chosen:
         rec["state"] = "asked"
-        _to_hub(st, ev, ask, rec, said, more)
+        _to_hub(st, ev, ask, said, None if other else WANTS_MORE if more else SAID.format(words=said[:WORDS]))
         return
     rec["state"] = "taken"
     words = _own_words(said, [ask["input"]["questions"][0]["options"][i]["label"] for i in chosen])
@@ -250,7 +250,7 @@ def free_name(st, folder, taken=()):
     """A session name out of the folder's: maps, or maps-2 when it is taken."""
     base = unicodedata.normalize("NFKD", re.split(r"[\\/]", folder.rstrip("\\/"))[-1]).encode("ascii", "ignore").decode().lower()
     base = re.sub(r"[^a-z0-9._-]+", "-", base).strip("-._")[:32] or "work"
-    if critic.is_critic(base) or base == liaison.NAME:   # the core's own names: it would refuse the session
+    if critic.is_critic(base + "-") or base == liaison.NAME:   # the core's own names: it would refuse the session
         base = f"work-{base}"
     name, n = base, 1
     while name in st["sessions"] or f"was:{name}" in st["aliases"] or name in taken:
@@ -275,13 +275,15 @@ WANTS_MORE = T("core.resume.wants_more",
 SAID = T("core.resume.said", "They chose none of them and answered in their own words:\n{words}")
 
 
-def _to_hub(st, ev, ask, rec, said, more):
+def _to_hub(st, ev, ask, said, what):
+    """The answer to the hub with the card it was given to; what None - the hub works through another service now, and
+    the matters came out of conversations with the other one: the person's words alone."""
     from core import coretext, reducer, spoken
     data = ev["data"]
     hub = reducer._hub(st)
     if hub is None:
         return
-    text = coretext.join(FROM_CARD.format(deals=listing(rec)), "\n\n", WANTS_MORE if more else SAID.format(words=said[:WORDS]))
+    text = coretext.join(FROM_CARD.format(deals=listing(record(st))), "\n\n", what) if what else said[:WORDS]
     reducer.new_message(st, f"m{ev['seq']}", hub, text, ev["ts"], origin=forms.ORIGIN_OWNER, from_owner=True,
                         answers_question=ask["id"], channel=data.get("channel"), on_behalf="owner", **spoken.answered(data))
 
