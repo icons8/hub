@@ -267,6 +267,36 @@ class Bundled(unittest.TestCase):
         self.assertFalse(os.path.exists(path))
 
     @cut.needs("listen")
+    def test_a_long_hole_in_the_sound_while_a_voice_sounds_is_a_thought_not_made_out(self):
+        # the page drops what waited too long for a slow way, and the hub put nothing in so long a hole: the end of one phrase
+        # and the middle of another stood together, and the recognition heard a phrase that was never said
+        from modules.voice import talk
+        from modules.voice import transcribe as voice
+        from modules.web import diveweb
+        self.h.seed()
+        self.h.req("POST", "/api/plugins/toggle", {"name": "dive", "enabled": True})
+        self.addCleanup(diveweb._quiet)
+        loud, quiet = base64.b64encode(b"\x00\x20" * 1600).decode(), base64.b64encode(bytes(3200)).decode()
+        send = lambda run, n, pcm, **more: self.h.req("POST", "/api/dive/sound", {"run": run, "pieces": [{"n": n, "pcm": pcm, **more}]})[0]  # noqa: E731
+        ends = lambda run: [(e["k"], e.get("text")) for e in diveweb._airs[run].events if e["k"] in ("said", "missed")]  # noqa: E731
+        with mock.patch.object(voice, "enabled", return_value=True), mock.patch.object(talk, "Talk", return_value=mock.Mock(over=False)), \
+                mock.patch.object(voice, "transcribe", return_value="send it to maps"):
+            run = json.loads(self.h.req("POST", "/api/dive/start", {"v": 6})[1])["run"]
+            at = 0
+            for n in range(12):   # they speak; five seconds of it never come; they still speak
+                at += 5 * 16000 if n == 6 else 0
+                self.assertEqual(send(run, n, loud, speaking=True, still=0, at=at), 200)
+                at += 1600
+            for n in range(12, 22):
+                send(run, n, quiet, speaking=False, still=(n - 11) * 100, at=at)
+                at += 1600
+            for _ in range(200):
+                if ends(run):
+                    break
+                time.sleep(0.02)
+            self.assertEqual(ends(run), [("missed", None)])
+
+    @cut.needs("listen")
     def test_a_conversation_ends_when_voice_control_is_turned_off(self):
         # a page with unsent words does not reload by itself: its microphone would go on after the switch in another tab
         from modules.web import diveweb

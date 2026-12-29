@@ -199,6 +199,14 @@ class Stream:
             self._close()
             self._cond.notify_all()
 
+    def gap(self):
+        """A long piece of the sound never came while a voice sounded: what is being said has a hole nobody knows the words
+        of, and two halves of speech put together are a phrase that was not said. The thought is not made out."""
+        with self._cond:
+            if self._from is not None:
+                self._dead = True
+            self._cond.notify_all()
+
     def _close(self):
         self._closed = True
         if self._flying:

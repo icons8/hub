@@ -14,7 +14,7 @@ EARS = {"eval": """(async () => {
   tone.frequency.value = 300; loud.gain.value = 0; tone.connect(loud); loud.connect(out); tone.start();
   window.beep = (ms) => { loud.gain.setValueAtTime(0.5, sound.currentTime); loud.gain.setValueAtTime(0, sound.currentTime + ms / 1000); };
   navigator.mediaDevices.getUserMedia = async () => out.stream;
-  window.pieces = []; window.requests = []; window.flying = 0; window.most = 0; window.told = []; window.events = []; window.waiting = null; window.refuse = null;
+  window.pieces = []; window.requests = []; window.asked = 0; window.flying = 0; window.most = 0; window.told = []; window.events = []; window.waiting = null; window.refuse = null;
   window.tell = (e) => { events.push(e); waiting?.(); };
   window.begun = window.begun0 || { status: 200, body: { run: 'r1', v: 6, wait: 1 } };
   const real = window.fetch, as = (a) => Promise.resolve(new Response(JSON.stringify(a.body), { status: a.status }));
@@ -27,7 +27,12 @@ EARS = {"eval": """(async () => {
     }
     if (u === '/api/dive/stop' || u === '/api/dive/log') return as({ status: 200, body: {} });
     if (u !== '/api/dive/sound') return real(u, o);
-    const b = JSON.parse(o.body); requests.push(b.pieces.length); flying += 1; most = Math.max(most, flying);
+    const b = JSON.parse(o.body); asked += 1;
+    // a way that fails: the request hangs till it is given up, does not get there, or the hub's server answers with an error
+    if (window.hang === asked) return new Promise((ok, no) => o.signal.addEventListener('abort', () => no(new DOMException('given up', 'AbortError'))));
+    if (window.fail > 0) { window.fail -= 1; return Promise.reject(new TypeError('no network')); }
+    if (window.bad > 0) { window.bad -= 1; return as({ status: 502, body: {} }); }
+    requests.push(b.pieces.length); flying += 1; most = Math.max(most, flying);
     for (const x of b.pieces) pieces.push([x.n, x.adpcm ? x.size * 2 : atob(x.pcm || '').length, x.speaking, x.begun, x.at ?? null, x.still, x.bare ? atob(x.bare).length : 0, x.adpcm ? atob(x.adpcm).length : 0]);
     return new Promise((ok) => setTimeout(() => { flying -= 1; ok(as(refuse || { status: 200, body: { ok: true } })); }, window.slow || 0));
   };
@@ -106,6 +111,22 @@ class Ears(D.Dive):
         self.assertEqual(got, [[True, []]])
         got = self.hears({"sleep": 1200}, {"eval": "[pieces.length > 2, pieces.some((p) => p[6])]"})   # by default nothing of it leaves the page
         self.assertEqual(got, [[True, False]])
+
+    WHOLE = "(() => { const n = pieces.map((p) => p[0]); return [n.length > %d, n.every((v, i) => v === i)]; })()"
+
+    def test_a_request_that_hangs_is_given_up_and_the_sound_goes_on_with_nothing_of_it_lost(self):
+        # one request is on its way at a time, and it had no time of its own: the network changed, the fourth request never
+        # answered - and no sound reached the hub any more. It is given up, sent again, and the queue goes on
+        got = self.hears(D.js("window.hang = 4"), {"sleep": 11500}, {"eval": self.WHOLE % 60})
+        self.assertEqual(got, [[True, True]])   # every piece is there, each once, in its order
+
+    def test_a_request_that_did_not_get_there_is_sent_again_whole(self):
+        # the pieces of a request that failed were lost with it - up to four seconds of speech on a slow way, and the hub put
+        # silence there: "do not send it to maps" could come without its "not"
+        for how in ("window.fail = 1", "window.bad = 1"):
+            with self.subTest(how=how):
+                got = self.hears(D.js("window.slow = 500"), {"sleep": 1200}, D.js(how), {"sleep": 4000}, {"eval": self.WHOLE % 25}, {"eval": "[Math.max(...requests) > 3]"})
+                self.assertEqual(got, [[True, True], [True]])
 
     def test_the_sound_is_squeezed_in_the_phone_app_and_goes_as_it_is_on_a_computer(self):
         # four times less traffic where it is the phone's network; on a computer nothing of what was said is given up for it
