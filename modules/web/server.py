@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if __name__ == "__main__":   # before the imports: output and files are UTF-8 under any locale
     import platforms
     platforms.current.utf8_mode([os.path.realpath(__file__)] + sys.argv[1:])
-from core import archivefile, asiderows, board, busletters, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spoken, spool, tools, views  # noqa: E402
+from core import archivefile, asiderows, board, busletters, catalog, coretext, cutout, enginesource, forms, httpbody, httpd, i18n, journal, library, limitresume, minihub, modelcall, modstate, owner, parking, pluginicon, pluginstyle, shown, spoken, spool, tools, trouble, views  # noqa: E402
 import platforms  # noqa: E402
 from modules.voice import transcribe as voice  # noqa: E402
 from modules.jira import links as jira  # noqa: E402
@@ -35,7 +35,7 @@ from core.daemon import default_state_dir  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.files import mediacsp, netpaths  # noqa: E402 — the policy of a served file; a path inside its folder
-from modules.web import apphello, errandweb, modelentry, pagecache, plainget, preload, refusallog, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
+from modules.web import apphello, errandweb, firstweb, modelentry, pagecache, plainget, preload, refusallog, resumeweb, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import diveweb, draftweb, linkweb, signin  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
 from modules.web import iconsearch, stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
@@ -655,9 +655,9 @@ class Web:
     WORKING = 7 * 86400   # s: a session result this fresh says the hub's sign-in works («Setup», the band)
 
     def working(self):
-        """Whether a session of this hub answered within WORKING (the snapshot's out_head_ts)."""
-        since = time.time() - self.WORKING
-        return any((s.get("out_head_ts") or 0) > since for s in self.tail.snapshot.get("sessions") or [])
+        """Whether a session of this hub answered within WORKING (the snapshot's out_head_ts); None — the sign-in is refused now."""
+        since, rows = time.time() - self.WORKING, self.tail.snapshot.get("sessions") or []
+        return None if trouble.refused(rows, self.hub_engines(self.config())[0], lambda: self.setup().auth()) else any((s.get("out_head_ts") or 0) > since for s in rows)
 
     def setup_act(self, what, body):
         """POST /api/setup/run {step} | /api/setup/input {step, text} | /api/setup/cancel {step}."""
@@ -810,7 +810,7 @@ class Web:
         # Settings -> Hubs (busweb.py): a contact's quick actions, "Link with a hub" (a job with steps), the job's outcome;
         # a plugin by a GitHub link (linkweb.py): look, install and give
         route = {"/api/bus/act": self.bus.act, "/api/bus/start": self.bus.start, "/api/bus/job": self.bus.job_view,
-                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b)), **dict.fromkeys(diveweb.PATHS, lambda b: diveweb.act(self, path, b)), **dict.fromkeys(draftweb.PATHS, lambda b: draftweb.act(self, b)), "/api/errand": lambda b: errandweb.act(self, b)}.get(path)
+                 **dict.fromkeys(linkweb.PATHS, lambda b: linkweb.act(self, path, b)), **dict.fromkeys(diveweb.PATHS, lambda b: diveweb.act(self, path, b)), **dict.fromkeys(draftweb.PATHS, lambda b: draftweb.act(self, b)), **dict.fromkeys(firstweb.PATHS, lambda b: firstweb.act(self, path, b)), "/api/errand": lambda b: errandweb.act(self, b), "/api/resume": lambda b: resumeweb.act(self, b)}.get(path)
         if route:
             return route(body)
         if path == "/api/push/register":  # phone client: the device token for notifications (modules/web/push.py)
@@ -3669,7 +3669,7 @@ class Web:
                 if urlparse(self.path).path == "/api/setup":   # Settings -> Setup: the checklist of a new hub
                     full = (parse_qs(urlparse(self.path).query).get("full") or ["1"])[0] != "0"
                     local = access.local(self.headers.get("Host"), self.client_address[0], headers=self.headers)
-                    return self.send(200, json.dumps(web.setup().status(local=local, full=full, working=web.working()),
+                    return self.send(200, json.dumps(firstweb.setup(web, web.setup().status(local=local, full=full, working=web.working())),
                                                      ensure_ascii=False))
                 if self.path.split("?")[0] == "/api/about":  # Settings -> About the hub: version, uptime, where things live
                     # what the latest journal poll published, without its lock: "About the hub" (and a client's hub

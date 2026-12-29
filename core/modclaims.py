@@ -24,11 +24,11 @@ FEATURE = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 # Paths the page answers (modules/web/server.py): a module does not get them or anything under them. The list is kept
 # complete by a test (tests/test_modapi_claims.CoreList): every /api/… path in the page code must be here.
 CORE_PATHS = frozenset("/api/" + p for p in (
-    "about", "errand", "accounts/probe", "app/hello", "app/restore", "app/undo", "accounts/use", "connect", "connect/direct", "connect/install",
+    "about", "errand", "first/drop", "first/sign", "first/task", "accounts/probe", "app/hello", "app/restore", "app/undo", "accounts/use", "connect", "connect/direct", "connect/install",
     "connect/off", "dive", "dive/ask", "dive/drop", "dive/events", "dive/log", "dive/model", "dive/read", "dive/sound", "dive/start", "dive/stop", "dive/tool", "dive/trace", "connect/pair", "connect/revoke", "connect/switch", "connect/use", "answer", "codex/add", "engines", "codex/login", "codex/logout", "away", "backlog", "bus/act", "bus/job", "bus/start", "dismiss", "feed", "feed/post", "file", "fyi/send", "health", "history", "history/files", "history/search", "hold", "inject", "instances",
     "interrupt", "keyboards", "layout", "library", "marketplaces", "marketplaces/icon", "mcp/callback", "mcp/dismiss", "mcp/link", "mcp/login", "mod", "module-model", "modules", "modules/toggle", "modules/enable", "modules/model", "modules/reset", "modules/forget", "owner/back", "page-key", "signin", "signout", "paths", "permission", "plugins/fix",
     "plugins/icon", "plugins/install", "plugins/remove", "plugins/review", "plugins/toggle", "plugins/update",
-    "profile", "push/register", "question/dismiss", "queue/cancel", "react", "restart", "schedule", "schedule/runs", "secrets", "secrets/fill", "seen", "send",
+    "profile", "push/register", "question/dismiss", "queue/cancel", "react", "restart", "resume", "schedule", "schedule/runs", "secrets", "secrets/fill", "seen", "send",
     "send/receipt", "session/close", "session/compact", "session/effort", "session/fire", "session/icon", "session/kit", "session/model",
     "session/parallel", "session/reload", "session/remove", "session/resume", "session/role", "session/solo", "session/spec", "session/stop", "session/train", "settings/set", "spec",
     "setup", "setup/cancel", "setup/host", "setup/input", "setup/run",
@@ -40,12 +40,12 @@ CORE_PREFIXES = ("/api/flow", "/api/plugins/updates", "/api/plugins/search", "/a
 # and `_n` are the stream patch's. A test checks them against the snapshot; a key present only with data reaches it
 # only if the test's state has that data (tests/test_modapi_claims.CoreList): a new one goes there too.
 CORE_KEYS = frozenset((
-    "seq", "sessions", "errands", "catalog", "delegations", "owner", "messages", "schedule", "schedule_ended", "browsers", "queue", "parallel", "critic",
+    "seq", "sessions", "first_run", "errands", "catalog", "delegations", "owner", "messages", "schedule", "schedule_ended", "browsers", "queue", "parallel", "critic",
     "budget", "queue_paused", "mcp_waits", "mcp_logins", "reactions", "layout", "limits", "account", "updates", "update_check", "min_claude",
     "update_testing", "private_modules", "search_fields", "timelines", "epoch", "timeline_rev", "feeds", "mods", "mod_versions", "core_written", "clock", "voice", "voice_draft", "jira",
     "files_port", "reader", "hub_title", "hub_name", "directions", "direction_tasks", "roles_view", "version", "page_v", "features", "upload", "context_limit",
-    "extensions", "plugins", "plugin_api", "accounts", "codex", "engines", "settings", "commands", "code", "_gone", "_delta", "_n", "alerts",
-    "alerts_rev", "bus", "letters", "context_limit_for", "app_code", "app_move", "questions"))
+    "extensions", "plugins", "calm_list", "plugin_api", "accounts", "codex", "engines", "settings", "commands", "code", "_gone", "_delta", "_n", "alerts",
+    "alerts_rev", "bus", "letters", "context_limit_for", "app_code", "app_move", "questions", "resume"))
 CORE_FEATURES = frozenset(("push", "push.alerts", "reactions", "modules", "upload.raw", "accounts", "accounts.use", "send.tasks", "feed.post_by_id", "bus", "about.addresses", "about.lite", "send.app", "setup", "setup.app", "feed.on_behalf", "session.resume", "stream.delta2", "stream.feed", "stream.lean", "page.password", "voice.raw", "voice.send", "file.thumb", "file.poster", "message.spoken", "message.voice", "errands"))
 
 

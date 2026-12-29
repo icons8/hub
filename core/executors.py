@@ -781,8 +781,9 @@ def _open_work(st, name, now):
 def _asks(st, s, now):
     """A card holds the executor while it is open (owner.open_asks) and, once stale, until askexpired raised it once
     (revived): removed or asleep first, the question would never be asked again. A retired one is never raised
-    (askexpired.holds), so its stale card does not keep it from removal."""
-    return bool(owner.open_asks(s, now) or askexpired.holds(s, now, st["delegations"]))
+    (askexpired.holds), so its stale card does not keep it from removal. One whose account was refused waits for another
+    sign-in (core/trouble.py)."""
+    return bool(s.get("trouble") or owner.open_asks(s, now) or askexpired.holds(s, now, st["delegations"]))
 
 
 def worktrees_to_clean(st, now=None):

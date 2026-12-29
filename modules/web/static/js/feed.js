@@ -1030,7 +1030,7 @@ const KINDS = {
     return !S.cur ? r : quotable(r, mine ? quoteTo() : quoteTo(it.sender));
   },
   out: (it) => quotable(row("out" + (it.error ? " err" : "") + (it._resolved ? " resolved" : ""), "●", (b) => {
-    const text = mdIn(it.text, S.cur?.name, it.seq);
+    const text = mdIn(it.text, it.in_feed ? it.from : S.cur?.name, it.seq);   // in_feed: a helper's reply in the hub's feed (core/infeed.py)
     b.append(it._resolved ? clamped(it, text, true) : text);
     if (it.ts) b.append(meta("", it.ts));  // when it replied — under the reply
     // a reply to this message: the recipient will see in the label what was replied to
@@ -1042,12 +1042,12 @@ const KINDS = {
       const low = it._resolved ? null : replyBottom(it, text, t("web.feed.reply"), target, top);
       if (low) top.after(low);
     }
-    if (!it.error && S.cur && it.seq && reactOn()) {
+    if (!it.error && S.cur && it.seq && it.kind === "out" && reactOn()) {
       if (!badgeOf(it)) b.append(reactBtn(it.seq));
       const rx = reactions(it, it.seq, it.text);
       if (rx) b.append(rx);
     }
-  }), !it.error && S.cur && { reply: replyOf(it), react: it.seq ? { session: S.cur.name, target: it.seq } : null }),
+  }), !it.error && S.cur && { reply: replyOf(it), react: it.seq && it.kind === "out" ? { session: S.cur.name, target: it.seq } : null }),
   bus: (it) => busRow(it, hubWords),
   tool: toolRow,
   group: groupRow,
@@ -1105,7 +1105,7 @@ const KINDS = {
   remind: (it) => row("remind", "⏰", (b) => b.append(
     meta(t("web.feed.remind_head", { session: it.session === S.cur?.name ? t("web.feed.this_session") : nameOf(it.session) }), it.ts),
     mdIn(it.md || it.text, it.session, it.seq))),
-  reply: (it) => quotable(row("out", "●", (b) => {
+  reply: (it) => it.in_feed ? authored(KINDS.out(it), it.from) : quotable(row("out", "●", (b) => {
     const box = el("div", "reply-box");
     // not the first result for a task — no quote of its message: a row of the same session, labeled with the task it belongs to
     const target = { ...replyOf(it), quote: it.text };
@@ -1200,9 +1200,9 @@ function detailed(list, first, last, prev) {
 }
 
 // the author's name at the start of a session's prose: whose remark it is is visible without the page header
-function authored(node) {
+function authored(node, name = S.cur && (S.cur.kind === "hub" ? "hub" : S.cur.name)) {
   const b = node.querySelector(":scope > .b");
-  if (b && S.cur) { b.prepend(byline(S.cur.kind === "hub" ? "hub" : S.cur.name)); marked(b, node); }
+  if (b && name) { b.prepend(byline(name)); marked(b, node); } return node;
 }
 
 // "Brief": a turn = request → intermediate → reply. Requests, questions, replies and errors are visible; the

@@ -251,7 +251,7 @@ def step_claude(job, installer=None):
     try:
         path = ownclaude.fetch(job.state, ver, installer=inst)
     except claudeinstall.Failed as e:
-        return job.finish("failed", why=e.why, text=str(e)[-800:])
+        return job.finish("failed", why=e.why, text=str(e)[-800:], need=getattr(e, "need", None))
     job.finish("done", version=ver, path=path, text=i18n.t("cli.claude_setup.done", version=ver, path=path))
 
 
@@ -359,6 +359,16 @@ def step_login(job, claude=None, life=LOGIN_LIFE, sleep=time.sleep, check=None):
     job.finish("failed", why=why, text=tail(said))
 
 
+def tell_signed_in(job):
+    """The core's fact that a sign-in went through: a session the previous account refused gets its message again
+    (core/trouble.py)."""
+    from core import spool
+    try:
+        spool.put(os.path.join(job.state, "spool"), "claude.signed_in", None, {"channel": "cli", "owner": True}, src="setup")
+    except OSError as e:   # the sign-in itself went through, whatever the spool said
+        job.log(f"signed in, not told: {e}")
+
+
 RECHECK_WAIT = 10   # s: how long a sign-in that went through waits for the check it started to say «running»
 
 
@@ -367,7 +377,8 @@ def recheck(job, sleep=time.sleep, spawn=None):
     2026-11-19: a check made when the first sign-in timed out stayed a red «not signed in» band after the code went
     in, until «Retry» and a reload): the page then reads the check as running — no old red, and it looks every few
     seconds until the new one is in. In this step's language (HUB_LANG of whoever started it). A check that already
-    runs keeps going (its lock): this one ends at once."""
+    runs keeps going (its lock): this one ends at once. The core is told of the sign-in too (tell_signed_in)."""
+    tell_signed_in(job)
     begun = job.clock()
     try:
         p = (spawn or _spawn_step)(job.state, "doctor")

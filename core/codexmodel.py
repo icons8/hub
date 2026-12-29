@@ -192,7 +192,8 @@ def ask(text, prompt, schema, state_dir=None, codex=None, model=None, effort=Non
         _spent(state_dir, by, model, e.spent)
         if not isinstance(e, (BadAnswer, Untrusted)) and down(str(e)):
             _DOWN.update(until=now + PAUSE, auth=_auth_stamp(state_dir))
-            print(f"codex: the core's model — no sign-in or a limit, calls paused for {PAUSE // 60} min: {e}",
+            # resume: the person's own conversations are the input, and Codex may quote it (core/resumepick.py)
+            print(f"codex: the core's model — no sign-in or a limit, calls paused for {PAUSE // 60} min: {'' if by == 'resume' else e}",
                   file=sys.stderr, flush=True)
         raise
     _spent(state_dir, by, model, used)

@@ -145,6 +145,20 @@ attaches to each session's next message only what it has not seen yet; the page 
   the chat then slid on to its end, with the top of the question out of sight. Reload the page
 - For those who develop the hub: the demo for the site builds on a Mac, also when your user name there is your GitHub login,
   and its recording no longer looks into your Keychain. Nothing changes in the hub itself — thanks: @eniwito (PR #306)
+- A new hub asks "What should I do first?" instead of greeting you with a tour. Three ready tasks stand on the first screen, each
+  with the character that will take it: what takes up space, how to sort out Downloads, the main points of a document. Press
+  one and it is on its way at once: the character moves into the chat, waits there for your sign-in, works, and answers there
+  in its own words; the hub itself stays free for you. You can press or write before you sign in: "Sign in to Claude" and
+  "Sign in to ChatGPT" stand beside whoever waits, "Remove" takes the task back with its words and its file, and a sign-in
+  chosen while Claude still downloads is remembered. If you worked in Claude Code or Codex on this computer in the last 14
+  days, the first line is "Continue where you left off": only after your press the hub reads the recent conversations of
+  the service you are signed in to and asks which unfinished matter to continue. Short excerpts, with passwords and keys
+  masked, go to that service alone and are kept nowhere; only the lines of the card stay. A chosen matter gets a session in its own folder.
+  Until a second row comes, the list and the header show no buttons that arrange rows; a question of an executor comes
+  into the hub's chat, an executor that handed in stays in its place, and a network that is out, an install that failed, an
+  account that was not let in or a spent limit is said in plain words with what to do. After another sign-in the task the
+  account refused goes again by itself, with its files. A task given before the sign-in is no longer lost when you choose
+  ChatGPT. All of this is for hubs installed from this version on: yours looks and works as before
 
 ### For sessions
 - A message of the owner sent by voice may come as an errand, with its number in the note above it (`e4512`). It stays open
@@ -154,6 +168,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   `hub errand drop e4512 --no-errand`. An answer, a promise or a task handed out closes nothing: the core asks you again
 - One job of the schedule in full - `hub schedule show <id>` (`--json` for scripts), not `hub schedule list --full`: the same
   text for that job alone; ended and removed ones are there for a week; an unknown id is refused with the closest ones
+- The hub no longer introduces itself on a person's first message: it is a task or a question, do it. `ONBOARDING.md` holds
+  only answers to what they ask about the hub. A session the page raised for the person's words answers in the hub's chat;
+  the hub is told what was answered in the label of their next message
 
 ## 2026-12-28
 - Voice control (off by default) runs the whole hub now, not only the open session, and talks with you. Ask what is going on, who

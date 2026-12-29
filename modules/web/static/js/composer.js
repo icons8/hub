@@ -6,6 +6,7 @@
 import { el, icon, kit, lookSig } from "./dom.js";
 import { S, renderPane, sessionName } from "./state.js";
 import { awaitDecision, newClientId, receiptOf, sendMessage } from "./api.js";
+import { takesSend } from "./first.js";
 import { hold as holdLock, isKept, keep, keepNow, sending, take, takeDictated, unsent } from "./drafts.js";
 import { addFiles, chipNodes, droppedFiles, longPaste, pasteTile, pickFiles, withoutMark } from "./attachments.js";
 import { actionButton, dropRecording, failedDictation, failedRecording, keptLinks, recording, recStrip, retryDownload, transcribeRecording, voiceMode } from "./voice.js";
@@ -539,7 +540,7 @@ export function buildComposer(props) {
     draw();
     if (!ta.isConnected) boxes.get(key)?.refresh();   // a voice message that waited for its files: the rebuilt field empties too
     let res;
-    try { res = (await (way.send ? way.send({ ...body }) : sendMessage(body))) || {}; }
+    try { res = (await (way.send ? way.send({ ...body }) : (await takesSend(body)) || sendMessage(body))) || {}; }
     catch { res = { receipt: "unknown", error: t("web.api.no_answer") }; }
     // a page going away writes nothing: the entry stays for its next load. Kept by the phone app: it stays until the
     // outcome comes (follow), so a page started anew after a kill still learns what became of the words

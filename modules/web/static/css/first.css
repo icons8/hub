@@ -1,0 +1,93 @@
+/* The first run of a new hub (js/first.js): the first screen, whoever waits or works in the feed, the sign-in beside them.
+   Colors, buttons, the line of work, the code and its field are the page's own. */
+.first-faces { --first-face: 64px; display: flex; flex: none; }
+.first-face { display: block; flex: none; width: var(--first-face); height: var(--first-face); object-fit: contain; pointer-events: none; user-select: none; position: relative; }
+.first-face.first-emoji { display: grid; place-items: center; font-size: calc(var(--first-face) * .8); line-height: 1; }
+.first-face.first-hub { border-radius: 14px; }
+.first-face.moving { z-index: 5; }
+.first-faces > .first-face + .first-face { margin-inline-start: calc(var(--first-face) * -.1); }
+
+/* the first screen: in the middle of the free place of the feed */
+:root[data-first="start"] #app main > .feed { display: flex; flex-direction: column; padding: 0; overflow: hidden; }   /* a chat holds to its end, a screen opens at its start: it scrolls by itself */
+:root[data-first="start"] main .feed-inner { flex: 1 1 0; min-height: 0; max-width: none; margin: 0; padding: var(--space-6) var(--space-4) var(--space-4); overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: safe center; grid-template-columns: minmax(0, 600px); justify-content: center; }
+:root.th-clean.in-app[data-first="start"] main .feed-inner { padding-bottom: calc(var(--lg-dock, 0px) + var(--space-4)); }   /* the phone app: the field lies over the feed */
+:root[data-first="start"] main .feed-inner > .row.older { display: none; }
+.first-start:focus, .first-who:focus, .first-sign:focus { outline: none; }
+.first-start h1 { margin: 0; font: 700 calc(40px * var(--c-rel, 1))/1.1 var(--font); letter-spacing: -.02em; text-wrap: balance; color: var(--foreground); }
+:root.th-clean .first-start h1 { font-family: "Clean Lora", var(--font); letter-spacing: -.015em; }
+.first-sub { margin: 12px 0 0; color: var(--muted-foreground); text-wrap: balance; }
+.first-tasks { display: grid; gap: 12px; margin-top: 36px; }
+.first-task { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding-block: 0; padding-inline: var(--space-250) var(--space-4); border: 0; border-radius: 12px; background: var(--c-fill, var(--muted)); color: var(--foreground); font: inherit; text-align: start; cursor: pointer; transition: background-color 150ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.first-task .first-faces { --first-face: 68px; }
+.first-words { display: grid; gap: var(--space-050); min-width: 0; padding: 12px 0; }
+.first-do { font-weight: 500; font-size: calc(16px * var(--c-rel, 1)); line-height: 1.35; text-wrap: pretty; overflow-wrap: anywhere; }
+.first-task small { font-size: inherit; line-height: 1.4; color: var(--muted-foreground); text-wrap: pretty; }
+.first-task.main { gap: 16px; }
+.first-task.main .first-faces { --first-face: 50px; }
+.first-task:disabled { cursor: default; opacity: .55; transition: opacity 200ms ease 400ms; }   /* a slow core: the press was taken */
+.first-task:active:not(:disabled) { transform: scale(.985); }
+@media (hover: hover) and (pointer: fine) { .first-task:hover:not(:disabled) { background: var(--c-badge, var(--accent)); } }
+:is(.first-task, .first-drop, .first-sign :is(button, a, input)):focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+
+/* the sign-in: no card, no frame */
+.first-sign { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.first-sign p { margin: 0; text-wrap: pretty; overflow-wrap: anywhere; }
+.first-start .first-sign { margin-top: 32px; color: var(--muted-foreground); }
+.first-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+:root .first-sign a.btn:not(.primary) { color: var(--foreground); }   /* a button that is a link, visited or not */
+:root .first-sign .btn { text-decoration: none; min-height: 44px; padding-inline: 16px; justify-content: center; font-size: inherit; line-height: 1.3; text-align: center; padding-block: var(--space-200); height: auto; white-space: normal; }
+.first-load { display: grid; gap: 8px; max-width: 360px; font-variant-numeric: tabular-nums; }
+.first-load .su-prog { grid-template-columns: minmax(0, 1fr); }
+.first-load .su-bar { height: 4px; }
+:root.th-clean .first-load .su-bar { background: var(--c-line); }
+:root.th-clean .first-load .su-bar > span { background: var(--foreground); }
+.first-sign .su-device-code { justify-self: start; user-select: all; font-variant-numeric: tabular-nums; color: var(--foreground); }
+.first-sign .su-code { display: flex; flex-wrap: wrap; gap: 8px; max-width: 420px; }
+.first-sign .su-code input { flex: 1 1 200px; min-width: 0; max-width: 100%; box-sizing: border-box; height: 44px; font: inherit; }
+.first-note { margin: 0; color: var(--muted-foreground); }
+
+.first-ghost { position: fixed; z-index: 3; overflow: hidden; pointer-events: none; font: var(--text-base)/1.5 var(--font); }
+
+/* whoever waits, reads, works */
+.first-who { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: start; margin-block: 4px 12px; }
+.first-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding-top: var(--space-150); min-width: 0; }
+.first-body > b { font-weight: 500; }
+.first-body > p { margin: 0; }
+.first-body .row.working { padding: 0; margin: 0; min-height: 0; }
+.first-body .first-clock { margin-inline-start: var(--space-250); white-space: nowrap; font-variant-numeric: tabular-nums; }
+:root .first-body .row.working .clean-sep { display: none; }   /* the clock stands apart by its margin */
+.first-who:is([data-st="work"], [data-st="read"]) .first-face { animation: first-breathe 2.4s cubic-bezier(0.77, 0, 0.175, 1) infinite; transform-origin: 50% 90%; }
+.first-who[data-st="read"] .first-face + .first-face { animation-delay: -1.2s; }
+@keyframes first-breathe { 50% { transform: scale(1.025, 1.045); } }
+@media (prefers-reduced-motion: reduce) { .first-face { animation: none !important; } .first-task { transition: none; } .first-task:active:not(:disabled) { transform: none; } }
+
+/* the person's words that wait for the sign-in: "Remove" where the time stands */
+.first-held .b > .meta { visibility: hidden; }
+.first-held .b { position: relative; }
+.first-drop { position: absolute; inset-block-start: 10px; inset-inline-end: 16px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--text-xs); color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.first-drop::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: 44px; translate: -50% -50%; }
+
+@media (max-height: 700px) and (min-width: 761px) {   /* a low window of a laptop: the screen is seen whole */
+  .first-tasks { margin-top: 22px; gap: var(--space-250); }
+  .first-start .first-sign { margin-top: 18px; gap: 8px; }
+}
+@media (max-height: 640px) and (min-width: 761px) {
+  .first-start h1 { font-size: calc(32px * var(--c-rel, 1)); }
+  .first-sub { margin-top: 8px; }
+  .first-tasks { margin-top: 18px; gap: 8px; }
+  .first-task { min-height: 60px; }
+  .first-task .first-faces { --first-face: 60px; }
+}
+@media (max-width: 760px) {
+  .first-faces { --first-face: 56px; }
+  .first-start h1 { font-size: calc(32px * var(--c-rel, 1)); }
+  .first-tasks { margin-top: 28px; }
+  .first-task { gap: var(--space-250); padding-inline: 8px 12px; min-height: 64px; }
+  .first-task .first-faces { --first-face: 60px; }
+  .first-start .first-sign { margin-top: 24px; }
+  :root .first-sign .first-acts .btn { flex: 1 1 auto; padding-inline: 12px; }
+  .first-who { gap: 16px; }
+  .first-sign .su-code input { flex-basis: 100%; }
+  .first-sign .su-code .btn { flex: 1 1 auto; }
+  .first-task.main { gap: 12px; }
+}

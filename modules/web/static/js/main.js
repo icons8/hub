@@ -1,6 +1,6 @@
 // Entry point: the address, session rendering (header, feed, bottom), keys, the spinner and the turn stopwatch.
 import { $, el, icon, kit, elapsed, SPIN, ago, avatarNode, dayTime, lookSig, placeNodes, stepText, OWN } from "./dom.js";
-import { S, isRunner, resting, onRender, render, renderPane, renderLive, setCompact, setScroll, ownerScrolled, layoutMoved, crewOf, crewNote, notDelivered, sessionLabel, sessionName, sessionOf, msgOf, pastRows } from "./state.js";
+import { S, isRunner, resting, onRender, render, renderPane, renderLive, setScroll, ownerScrolled, layoutMoved, crewOf, crewNote, notDelivered, sessionLabel, sessionName, sessionOf, msgOf, pastRows } from "./state.js";
 import { isFolded, unfold } from "./askfold.js";
 import { banner, caughtUp, connect, post } from "./api.js";
 import { foldTall, item as feedItem, items as feedItems, jump, keyOf, textBlock, textsIn } from "./feed.js";
@@ -41,11 +41,12 @@ import { modelTitle } from "./modelpicker.js";
 import { t, dir as pageDir } from "./i18n.js";
 import { book } from "./hinge.js";   // the fold of a foldable screen: writes html[data-hub-fold] (css/hinge.css lays the page out by it)
 import { iconButton } from "./groups.js";
+import { viewItems, viewSeg } from "./viewswitch.js";
 import { bindModuleViews } from "./modview.js";
 import { mcpBar, renderMcp } from "./mcpwait.js";
 import { kitView } from "./kit.js";
 import { minBar, renderMin } from "./minbar.js";
-import { setupBar, renderSetup } from "./setup.js";
+import { askFirst, firstDrawn, renderSetup, saidIn, setupBar, takenBack, troubleCard, withFirst } from "./first.js";
 import "./quotesel.js";   // the panel by a selection in the feed: reply, reaction, copy
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
@@ -252,19 +253,7 @@ function head(s) {
     h.append(stand(lupaOf(s.name)));   // the cached button is not taken out of the page's header while the new one is built (placeHead)
   }
   if ((S.snap.directions || []).includes(s.name)) h.append(boardSwitch(s.name));  // a direction session: feed or board
-  const seg = el("div", "seg fold-seg");   // fold-seg: a phone moves the switch into the "More" menu (base.css)
-  seg.setAttribute("role", "group");
-  seg.setAttribute("aria-label", t("web.main.view"));
-  for (const [on, label, title] of [[true, t("web.main.view_brief"), t("web.main.view_brief_tip")],
-    [false, t("web.main.view_full"), t("web.main.view_full_hint")]]) {
-    const b = el("button", null, label);
-    b.type = "button";
-    b.title = title;
-    b.setAttribute("aria-pressed", String(S.compact === on));
-    b.addEventListener("click", () => { setCompact(on); renderPane(); });
-    seg.append(b);
-  }
-  h.append(seg);
+  h.append(...viewSeg());
   const btn = (cls, label, title, onClick, iconName) => {
     const b = el("button", "btn " + cls);
     b.type = "button";
@@ -321,13 +310,10 @@ function head(s) {
   menu.push(...lifeItems(s));
   // "Brief | Detailed" and "Feed | Board" are in the menu too: on a phone the switches leave the header for it (CSS shows these
   // items there and hides them elsewhere); with nothing else in the menu the button itself is only for the phone
-  const views = [[t("web.main.view_brief"), t("web.main.view_brief_tip"), true], [t("web.main.view_full"), t("web.main.view_full_hint"), false]]
-    .map(([label, title, on]) => ({ label, title, checked: S.compact === on, cls: "head-fold head-fold-view", onClick: () => { setCompact(on); renderPane(); } }));
   const openTasks = (S.snap.direction_tasks || {})[s.name]?.open || 0;
   const boards = (S.snap.directions || []).includes(s.name) ? boardChoices(s.name)
     .map((c) => ({ label: c.board && openTasks ? `${c.label} ${openTasks}` : c.label, title: c.title, checked: c.on, cls: "head-fold head-fold-board", onClick: c.pick })) : [];
-  const fold = [...(boards.length ? [...boards, { sep: true, cls: "head-fold head-fold-board" }] : []), ...views,
-    ...(menu.length ? [{ sep: true, cls: "head-fold head-fold-view" }] : [])];
+  const fold = [...(boards.length ? [...boards, { sep: true, cls: "head-fold head-fold-board" }] : []), ...viewItems(!!menu.length)];
   const moreWrap = moreMenu("head:" + s.name, [...fold, ...menu]);
   if (!menu.length) moreWrap.classList.add("head-fold-only");
   h.append(moreWrap);
@@ -640,7 +626,7 @@ function feedList(name) {
   // words passed to the mini-hub (it.relayed) are not this session's message: where and when they were written
   const at = (it) => (it.kind === "in" && !it.relayed && (msgOf(it.id) || {}).delivered_at) || it.ts;
   const live = S.snap.timelines[name] || [];
-  return olderOf(name, live).concat(live).filter((it) => !notDelivered(it)).map((it, i) => [it, i])
+  return olderOf(name, live).concat(live).filter((it) => !notDelivered(it) && !takenBack(it)).map((it, i) => [it, i])
     .sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([it]) => it);
 }
 
@@ -953,12 +939,12 @@ function feed(s, live) {
   } else if (!items.length && !loaded(s.name)) {
     // a phone in Clean: plates in the shape of the chat; the line stays where the page has no such look (js/skeleton.js)
     inner.append(feedSkeleton(s.name) || el("p", "hint feed-loading", t("web.main.feed_loading")));
-  } else if (!items.length && !outs.length && !o?.seek) inner.append(el("p", "hint", s.kind === "hub"
+  } else if (!saidIn(items) && !outs.length && !o?.seek) inner.append(standIn(askFirst(s)) || el("p", "hint", s.kind === "hub"
     ? t("web.main.feed_empty_hub")
     : t("web.main.feed_empty")));
   // a bubble after another row has the gap of a new message above it (feed.js: "turn"), as the core's row that takes its place
-  inner.append(...nodes.map(standIn), ...outs.map((it, i) => { const n = feedItem(it); if (nodes.length || i) n.classList.add("turn"); return n; }));
-  if (stale) inner.append(stale);
+  inner.append(...withFirst(s, nodes, items).map(standIn), ...outs.map((it, i) => { const n = feedItem(it); if (nodes.length || i) n.classList.add("turn"); return n; }));
+  inner.append(...(stale ? [stale] : []), ...troubleCard(s, inner.lastChild));
   if (["busy", "starting"].includes(s.state)) {
     const w = el("div", "row working"), sp = el("span", "g spin", SPIN[0]), txt = el("span", "b");
     sp.setAttribute("aria-hidden", "true");
@@ -1556,12 +1542,12 @@ function renderMain0() {
   }
 }
 
-onRender(() => { renderMain(); renderList(); busNews(); landCard(); syncSwipeBack(); }, () => renderMain(), {
+onRender(() => { renderMain(); firstDrawn(S.cur); renderList(); busNews(); landCard(); syncSwipeBack(); }, () => { renderMain(); firstDrawn(S.cur); }, {
   ahead: (done) => {
     const live = S.cur && $("main").dataset.for === S.cur.name && document.querySelector("main > .feed:not(.boards-body) > .feed-inner");
     if (live) ahead(feedItem, (build, first) => lending(live, build, !first), done); else done();
   },
-  chat: () => { renderMain(); landCard(); },
+  chat: () => { renderMain(); firstDrawn(S.cur); landCard(); },
   rest: () => { renderList(); busNews(); syncSwipeBack(); },
 });
 // a card link in the text (markdown.js:linkCards) at the address the page is already at: no hashchange, land on it anew;

@@ -9,7 +9,7 @@ it. The fold asks the same question (handover, through ownturns.settle): such a 
 No import of core.reducer: it comes here itself. The texts are the reducer's; a test holds them equal."""
 from core import forms, machines
 
-INVITE = "The hub has started for the first time and the owner has not written yet."   # reducer.INVITE
+INVITE = "The hub has started for the first time and the owner has not written yet."   # firstrun.INVITE
 ASKED, DONE = "HANDOFF-REQUEST", "HANDOFF-DONE"   # reducer.HANDOFF_MARK, DONE_MARK
 
 

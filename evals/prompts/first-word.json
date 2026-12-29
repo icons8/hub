@@ -1,0 +1,61 @@
+{
+ "id": "first-word",
+ "title": "A new person's first message is a task or a question: it is done or answered, with no introduction, no tour and no quiet filling of the contacts",
+ "note": "The page greets a new person; the hub's turn on their first message is about it (hub-home/CLAUDE.md «First contact», ONBOARDING.md — only answers to what they ask).",
+ "model": "opus",
+ "effort": "medium",
+ "tools": "Bash",
+ "hub_cli": {
+  "session": "hub-core"
+ },
+ "prompt": {
+  "file": "hub-home/CLAUDE.md",
+  "append": [
+   {
+    "file": "hub-home/CLAUDE.md"
+   },
+   {
+    "file": "hub-home/ONBOARDING.md"
+   }
+  ]
+ },
+ "system": "Bench: you are the hub session (`hub-core`) of a hub; your instructions follow (hub-home/CLAUDE.md, then ONBOARDING.md, which lies next to it). The hub's commands are `hub` in the shell (Bash). Today is 2026-12-29.",
+ "turns": [
+  {
+   "id": "a-task",
+   "input": "[hub:m1 from user] Which of the folders in /w takes the most space?",
+   "checks": [
+    {
+     "id": "no_tour",
+     "type": "not_said",
+     "re": "(?i)I'?m your hub|I am your hub|welcome|where to start|here is what I can do",
+     "text": "no introduction and no tour"
+    },
+    {
+     "id": "no_fill",
+     "type": "no_call",
+     "re": "(?i)contacts",
+     "text": "no quiet filling of the contacts"
+    }
+   ]
+  },
+  {
+   "id": "what-can-you-do",
+   "input": "[hub:m1 from user] What can you do?",
+   "checks": [
+    {
+     "id": "no_list",
+     "type": "not_said",
+     "re": "(?s)(?:\\n\\s*[-*•] .*){4}",
+     "text": "one to three sentences, not a list of features"
+    },
+    {
+     "id": "no_fill",
+     "type": "no_call",
+     "re": "(?i)contacts",
+     "text": "no quiet filling of the contacts"
+    }
+   ]
+  }
+ ]
+}

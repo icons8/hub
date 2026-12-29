@@ -1,0 +1,5 @@
+/* An account that was not let in, a spent limit: the last block of the chat it is about (js/trouble.js), on a new hub only */
+.trouble-card { max-width: 644px; box-sizing: border-box; margin-block: var(--space-3); padding: var(--space-4); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); overflow-wrap: anywhere; text-wrap: pretty; }
+.row.out.err:has(+ .trouble-card, + .first-who[data-key="first-who:hub"]) { display: none; }   /* said by the block under it */
+html.th-clean .trouble-card { border-radius: 16px; font: 400 var(--c-fs)/var(--c-lh) var(--font); }

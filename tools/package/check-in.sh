@@ -16,7 +16,7 @@ chmod -R a+rX,go-w /opt/app
 useradd -m u
 cat > /tmp/env.sh <<ENV
 export PATH="$A/runtime/python/bin:$A/runtime/node/bin:$A/runtime/gh/bin:\$PATH"
-export HUB_NO_SYSTEM_AGENTS=1 HUB_NO_INVITE=1 HUB_NO_MODEL=1 HUB_LANG=ru
+export HUB_NO_SYSTEM_AGENTS=1 HUB_NO_MODEL=1 HUB_LANG=ru
 ENV
 chmod a+r /tmp/env.sh
 run() { su u -c ". /tmp/env.sh; $*"; }

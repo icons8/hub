@@ -127,7 +127,7 @@ export function runningStep(name, at) {
 export const msgState = (it) => (it.kind === "in" && !it.relayed ? (msgOf(it.id) || {}).state : undefined);
 // the core holds the message and the session does not have it yet: the strip above the field shows it (queued, aside,
 // "Sending"), the feed does not (main.js feedList)
-export const notDelivered = (it) => ["queued", "typing", "aside"].includes(msgState(it));
+export const notDelivered = (it) => ["queued", "typing", "aside"].includes(msgState(it)) && !S.inFeed?.(it);   // S.inFeed: js/first.js
 
 // the process is not running (asleep, failed, closed) — for actions on the process: put to sleep, dismiss
 export const RESTING = ["asleep", "failed", "closed"];

@@ -20,14 +20,14 @@ REFUSED = {
     "ask": "interrupt session/close session/compact queue/cancel question/dismiss",
     "stop": "session/stop session/reload",
     "restart": "restart accounts/use",
-    "right": "session/role tools tools/grant tools/revoke tools/suggest permission modules/model spec bus/act bus/start push/register instances connect connect/direct connect/install connect/off connect/pair "
+    "right": "resume session/role tools tools/grant tools/revoke tools/suggest permission modules/model spec bus/act bus/start push/register instances connect connect/direct connect/install connect/off connect/pair "
              "connect/revoke connect/switch connect/use settings/set modules/toggle",
     "install": "tools/add plugins/install plugins/update plugins/fix plugins/review modules/enable setup/run setup/host voice/local dive/model update/install update/rollback update/fix update/local-edits app/restore app/undo",
     "secret": "secrets secrets/fill setup/input page-key",
     "signin": "engines codex/login codex/logout codex/add signin signout mcp/login mcp/callback",
     "words": "send answer session/train",
 }
-OPEN = ("seen hold paths dismiss layout react errand backlog upload upload/raw voice voice/draft voice/raw voice/failed send/receipt owner/back away inject fyi/send dive dive/start dive/sound dive/ask dive/tool dive/drop dive/stop dive/log "
+OPEN = ("first/task first/drop first/sign seen hold paths dismiss layout react errand backlog upload upload/raw voice voice/draft voice/raw voice/failed send/receipt owner/back away inject fyi/send dive dive/start dive/sound dive/ask dive/tool dive/drop dive/stop dive/log "
         "dive/trace dive/read bus/job mcp/dismiss mcp/link tools/link accounts/probe setup setup/cancel session/icon session/model session/effort session/parallel session/solo session/spec session/resume session/kit "
         "schedule/retarget settings/title plugins/toggle update/check feed/post app/hello module-model stats").split()
 # only read by the page: nothing is written there
