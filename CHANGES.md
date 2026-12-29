@@ -124,6 +124,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   hub's time zone. The past days show the one-off jobs that ran within the last week. Works after `hub restart web`; reload the page
 - The schedule's list fits a narrow phone: a paused job's "Hand over to a session…" made it wider than the screen. With a big
   "Text size" the time of a job no longer runs into its name. Reload the page
+- A video or a sound a session sent you plays in a tab of its own too: the player that opened there stayed black. The same
+  for a video opened from "Files" by its address. Works after `hub restart web files`
 - Words come into the message field while you dictate: grey as you speak, and the exact text takes their place when you
   stop. In the message field, in your own answer on a card and in a voice message. They are never sent and never kept as
   your draft; what you typed can be edited meanwhile, and a cancelled recording leaves the field as it was. Off by default:
