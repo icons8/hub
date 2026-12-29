@@ -6,7 +6,7 @@
 import { el, icon, kit, lookSig } from "./dom.js";
 import { S, renderPane, sessionName } from "./state.js";
 import { awaitDecision, newClientId, receiptOf, sendMessage } from "./api.js";
-import { hold as holdLock, isKept, keep, orphan, sending, takeDictated, unsent } from "./drafts.js";
+import { hold as holdLock, isKept, keep, keepNow, sending, take, takeDictated, unsent } from "./drafts.js";
 import { addFiles, chipNodes, droppedFiles, longPaste, pasteTile, pickFiles, withoutMark } from "./attachments.js";
 import { actionButton, dropRecording, failedDictation, failedRecording, keptLinks, recording, recStrip, retryDownload, transcribeRecording, voiceMode } from "./voice.js";
 import { boxes } from "./boxes.js";
@@ -50,7 +50,7 @@ export const sendSig = (b) => JSON.stringify([b.session, b.text, (b.attachments 
 // their way): the core is asked about each, and what it never got (or refused) is back in its field with the reason
 // under it; a send it never got keeps its client_id, so sent again unchanged it cannot become two messages. Files are not
 // kept in the browser: their "[Image #N]" marks stay in the text. Another live tab's send is not touched (its lock, drafts.js
-// orphan); an unanswered question is asked again later — by one pass for all of them (a timer per entry ran several
+// take); an unanswered question is asked again later — by one pass for all of them (a timer per entry ran several
 // passes at once over the same entries)
 const ORPHAN_AFTER = 10000, ASK_AGAIN = 5000;
 async function recoverSends() {
@@ -62,37 +62,59 @@ async function recoverSends() {
     if (again) setTimeout(recoverSends, again);
   }
 }
+const waited = new Set();   // sends found under another page's lock once
 async function recoverPass(later) {
-  for (const [cid, v] of Object.entries(sending.left())) {
+  for (const cid of Object.keys(sending.left())) {
+    const v = sending.left()[cid];   // as it is now: the one before may have been asked about for seconds
+    if (!v) continue;
     if (!(typeof v.key === "string" && typeof v.session === "string" && typeof v.text === "string" && typeof v.sig === "string")) {
       sending.done(cid);
       continue;
     }
-    if (!(await orphan(`hub.send.${cid}`, v.at, ORPHAN_AFTER))) {
+    // held all the while: another tab loading now does not bring it back a second time
+    const free = await take(`hub.send.${cid}`, v.at, ORPHAN_AFTER);
+    if (!free) {   // someone's: another tab's, or still of the page that has just gone (its lock is let go a moment later: once more)
       if (!navigator.locks) later(ORPHAN_AFTER);
+      else if (!waited.has(cid)) { waited.add(cid); later(ASK_AGAIN); }
       continue;
     }
-    sending.done(cid);   // taken: another tab loading now does not bring it back a second time
-    // the phone app still holds it (no hub yet): it goes by itself — asked again later, its words not given back
-    const box = await entryOf(cid);
-    const got = heldByApp(box) ? {} : await receiptOf(v.session, cid);
-    if (box && got.receipt) dropEntry(box);   // its outcome is the hub's receipt now (stale or refused there: given back below)
-    if (!got.receipt) {   // no answer (the hub is busy re-reading the journal): put it back, ask again
-      sending.start(cid, v);
-      later(ASK_AGAIN);
-      continue;
+    try {
+      if (sending.left()[cid]) await recoverOne(cid, v, later);   // (another tab may have dealt with it until now)
+    } finally {
+      free();
     }
-    if (got.receipt !== "unknown" && got.receipt !== "refused") continue;   // accepted, or in the hub's spool: it goes
-    keep(v.key);
-    const typed = S.drafts[v.key] || "";
-    if (!typed.includes(v.text)) S.drafts[v.key] = v.text + (typed ? "\n" + typed : "");
-    if (v.aloud) S.dictated[v.key] = v.text;
-    if (got.receipt === "unknown") unsent.set(v.key, { sig: v.sig, client_id: cid });
-    S.errors[v.key] = got.receipt === "unknown" ? t("web.composer.send_cut")
-      : t("web.composer.send_failed", { error: sentence(String(got.error || t("web.api.rejected"))) });
-    boxes.get(v.key)?.refresh();
-    renderPane();
   }
+}
+// The entry of a send goes once its words are kept elsewhere: at the hub, or given back and written as the field's draft now,
+// not after its pause. Until then it is the only place they are, and the page may go away at any moment: closed while it asks
+// a silent hub, or told "no answer" because the phone app cut its connections on the way out
+function entryGoes(cid, key, back) {
+  const stored = !back || keepNow(key, true);
+  sending.done(cid);
+  if (!stored) keepNow(key);   // a full storage: the room of the entry is the draft's now
+}
+async function recoverOne(cid, v, later) {
+  sending.start(cid, v);   // stamped anew: without Web Locks other tabs leave it alone by its age
+  // the phone app still holds it (no hub yet): it goes by itself — asked again later, its words not given back
+  const box = await entryOf(cid);
+  const got = heldByApp(box) ? {} : await receiptOf(v.session, cid);
+  if (!sending.left()[cid]) return;            // without Web Locks: the hub was slower than its age, another tab asked too and has dealt with it
+  if (!got.receipt) return later(ASK_AGAIN);   // no answer (the hub is busy re-reading the journal): asked again
+  const back = got.receipt === "unknown" || got.receipt === "refused";   // else accepted, or in the hub's spool: it goes
+  if (back) giveBackCut(cid, v, got);
+  entryGoes(cid, v.key, back);
+  if (box) dropEntry(box);   // its outcome is the hub's receipt now (stale or refused there: given back above)
+}
+function giveBackCut(cid, v, got) {
+  keep(v.key);
+  const typed = S.drafts[v.key] || "";
+  if (!typed.includes(v.text)) S.drafts[v.key] = v.text + (typed ? "\n" + typed : "");
+  if (v.aloud) S.dictated[v.key] = v.text;
+  if (got.receipt === "unknown") unsent.set(v.key, { sig: v.sig, client_id: cid });
+  S.errors[v.key] = got.receipt === "unknown" ? t("web.composer.send_cut")
+    : t("web.composer.send_failed", { error: sentence(String(got.error || t("web.api.rejected"))) });
+  boxes.get(v.key)?.refresh();
+  renderPane();
 }
 setTimeout(recoverSends, 0);   // after the modules that import each other in a circle have loaded
 addEventListener("hub-sending", () => recoverSends());   // the phone app's own copy of these came back (drafts.js)
@@ -518,8 +540,7 @@ export function buildComposer(props) {
     catch { res = { receipt: "unknown", error: t("web.api.no_answer") }; }
     // a page going away writes nothing: the entry stays for its next load. Kept by the phone app: it stays until the
     // outcome comes (follow), so a page started anew after a kill still learns what became of the words
-    const finish = track ? () => { sending.done(body.client_id); free(); } : null;
-    if (res.receipt !== "kept") finish?.();
+    const finish = track ? (back = false) => { entryGoes(body.client_id, key, back); free(); } : null;
     if (res.error || res.ok === false) {
       const error = sentence(String(res.error || t("web.api.rejected")));
       // refusal — the same text will go again with a new id; unknown outcome — a repeat of the same with the old id
@@ -527,10 +548,15 @@ export function buildComposer(props) {
       else unsent.set(key, { sig: sendSig(body), client_id: res.client_id || body.client_id });
       // a plugin transport's own phrase is shown as is; the core's phrase says that the text came back into the field
       settled(body.client_id);
-      giveBack(words, files, way.send ? error
-        : t(res.receipt === "unknown" ? "web.composer.send_unknown" : "web.composer.send_failed", { error }), false, body, way);
+      try {
+        giveBack(words, files, way.send ? error
+          : t(res.receipt === "unknown" ? "web.composer.send_unknown" : "web.composer.send_failed", { error }), false, body, way);
+      } finally {
+        finish?.(true);
+      }
     } else {
       clearUnsent();
+      if (res.receipt !== "kept") finish?.();
       // the bubble leaves when the core's row with this seq is in the feed; still queued (or kept by the phone app with
       // no hub to answer: appsend.js) — follow() says when
       const later = (res.receipt === "queued" || res.receipt === "kept") && !way.send;
@@ -572,7 +598,8 @@ export function buildComposer(props) {
     const wait = t(kept ? "web.composer.send_kept" : "web.composer.send_queued");
     waits++;
     setFlash(wait);
-    let stuck = false;
+    let stuck = false, back = false;
+    const returned = (why) => { back = true; return giveBack(words, files, why, true, body, way); };
     try {
       // kept by the phone app: its outcome comes from the app's outbox first — 10 minutes with no hub, the words go back
       // with the same client_id (sent again unchanged, they cannot become two messages)
@@ -583,20 +610,20 @@ export function buildComposer(props) {
         settled(body.client_id);
         unsent.set(key, { sig: sendSig(body), client_id: body.client_id });
         // paused: the hub asked for the page's sign-in again — said so, as on a card
-        return giveBack(words, files, t(box.receipt === "paused" ? "web.pass.err_signin" : "web.composer.send_kept_stale"), true, body, way);
+        return returned(t(box.receipt === "paused" ? "web.pass.err_signin" : "web.composer.send_kept_stale"));
       }
       const got = box && ["accepted", "refused"].includes(box.receipt) ? box : await awaitDecision(body.session, body.client_id);
       if (got.receipt === "accepted") sent(body.client_id, got.seq); else settled(body.client_id);
       if (got.receipt === "refused")
-        return giveBack(words, files, t("web.composer.send_failed", { error: sentence(String(got.error || t("web.api.rejected"))) }), true, body, way);
+        return returned(t("web.composer.send_failed", { error: sentence(String(got.error || t("web.api.rejected"))) }));
       if (got.receipt === "lost") {
         // the same without edits — with the same id: if the first one still reaches the core, there will be no second message
         unsent.set(key, { sig: sendSig(body), client_id: body.client_id });
-        return giveBack(words, files, t("web.composer.send_lost"), true, body, way);
+        return returned(t("web.composer.send_lost"));
       }
       if (got.receipt === "stuck") stuck = true;   // in the outbox or no connection — 10 minutes
     } finally {
-      finish?.();   // the kept send's record goes with its outcome (composer's send left it for this)
+      finish?.(back);   // the kept send's record goes with its outcome (composer's send left it for this)
       waits--;
       stuckAny = stuckAny || stuck;
       // the caption — when none is waiting: "still in the outbox" if at least one ended that way (the next send clears it)

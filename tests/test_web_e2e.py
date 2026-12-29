@@ -4747,6 +4747,89 @@ class PageInChrome(test_web.WebTest):
         self.assertTrue(got[-3]["until"], "not asked again after ASK_AGAIN")
         self.assertLessEqual(got[-1]["eval"], 6, "more than one pass at a time")
 
+    # what a page keeps of a send on its way: [hub.sending, hub.drafts]
+    KEPT = "[localStorage.getItem('hub.sending') || '{}', localStorage.getItem('hub.drafts') || '{}']"
+    ON_WAY = "words on their way"
+
+    def cut_send(self, seed=True, more="", locks=True):
+        """The page of session a with (`seed`) a send left by a page that went away. The hub's word on a send is what
+        `test.answer` says, none - it is silent. __gone - what was kept at the moment the send's entry went."""
+        entry = json.dumps({"key": "a", "session": "a", "text": self.ON_WAY, "sig": "[]"})
+        init = ("(() => { if (%s && !sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1');"
+                " localStorage.setItem('hub.sending', JSON.stringify({'c-1': {...%s, at: Date.now() - 20000}})); }"
+                " window.__asked = 0; const g = window.fetch; window.fetch = (u, o) => {"
+                " if (!String(u).includes('/api/send/receipt')) return g(u, o);"
+                " window.__asked++; const say = localStorage.getItem('test.answer');"
+                " const told = () => new Response(say || localStorage.getItem('test.answer'), {status: 200, headers: {'Content-Type': 'application/json'}});"
+                " return say ? Promise.resolve(told()) : new Promise((ok) => { window.__tell = () => ok(told()); }); };"
+                " const P = Storage.prototype, put = P.setItem, del = P.removeItem, gone = () => { window.__gone = %s; };"
+                " P.setItem = function (k, v) { put.call(this, k, v); if (k === 'hub.sending' && v === '{}') gone(); };"
+                " P.removeItem = function (k) { del.call(this, k); if (k === 'hub.sending') gone(); }; %s })()"
+                % ("true" if seed else "false", entry, self.KEPT, more))
+        if not locks:   # plain http: no Web Locks, an entry's age says whose it is
+            init = "Object.defineProperty(navigator, 'locks', {value: undefined, configurable: true}); " + init
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        step = {"go": f"http://127.0.0.1:{self.port}/#/s/a", "init": init}
+        clean = ({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"eval": "(localStorage.clear(), sessionStorage.clear(), 1)"},
+                 {"go": "about:blank"})
+        return step, clean
+
+    BACK = {"until": "document.querySelector('main textarea')?.value === 'words on their way'", "ms": 25000}
+    SAY_UNKNOWN = "localStorage.setItem('test.answer', JSON.stringify({receipt: 'unknown'}))"
+
+    def test_words_of_a_cut_send_outlive_a_page_that_goes_away_while_it_asks_about_them(self):
+        # a phone on a bad network: the page went away mid-send, the next one asked a silent hub what became of the words and
+        # went away too. The entry was taken off before the question, so the words were nowhere: not at the hub, not in the
+        # field. It stays until the hub's answer now, and goes once the words given back are written as a draft
+        for locks in (True, False):
+            with self.subTest(locks=locks):
+                step, clean = self.cut_send(locks=locks)
+                got = self.page(*clean, step, {"until": "window.__asked === 1", "ms": 15000}, {"sleep": 300},
+                                {"eval": f"JSON.stringify({self.KEPT})"}, {"eval": f"({self.SAY_UNKNOWN}, 1)"},
+                                {"go": "about:blank"}, step, self.BACK,
+                                {"eval": "JSON.stringify([window.__gone, localStorage.getItem('hub.sending')])"})
+                sending = json.loads(json.loads(got[6]["eval"])[0])
+                self.assertEqual(sending.get("c-1", {}).get("text"), self.ON_WAY, "gone while the hub is silent")
+                self.assertTrue(got[10]["until"], "not given back to the field")
+                (_, drafts), left = json.loads(got[11]["eval"])
+                self.assertEqual(json.loads(drafts)["a"]["text"], self.ON_WAY, "taken off before the draft was written")
+                self.assertIn(left, (None, "{}"))
+
+    def test_words_of_a_send_with_no_answer_are_a_draft_before_the_send_is_forgotten(self):
+        # the phone app closes a hub's window: its connections are cut first, the page hears "no answer" and is gone a moment
+        # later. The words were back in the field, but written as a draft only after its pause, the send's entry gone at once
+        step, clean = self.cut_send(seed=False, more="const f = window.fetch; window.fetch = (u, o) => (u === '/api/send'"
+                                    " ? Promise.reject(new TypeError('cut')) : f(u, o));")
+        got = self.page(*clean, step, {"until": "!!document.querySelector('main textarea')", "ms": 15000}, {"sleep": 500},
+                        {"eval": self.fn(self.TYPE, "main textarea", self.ON_WAY)}, {"eval": self.fn(self.KEY, "main textarea", False)},
+                        {"until": "!!window.__gone", "ms": 8000}, {"eval": "JSON.stringify(window.__gone)"}, self.BACK)
+        self.assertTrue(got[8]["until"], "the entry stayed for good")
+        self.assertEqual(json.loads(json.loads(got[9]["eval"])[1]).get("a", {}).get("text"), self.ON_WAY)
+        self.assertTrue(got[10]["until"])
+
+    def test_words_given_back_to_a_full_storage_take_the_room_of_their_send(self):
+        # review: the draft is written while the send's entry is still there - in a storage nearly full both do not fit, the
+        # draft was dropped without a word and the entry went after it
+        step, clean = self.cut_send(more="const was = P.setItem; P.setItem = function (k, v) { if (k === 'hub.drafts' && v.includes('on their way')"
+                                         " && (localStorage.getItem('hub.sending') || '').includes('on their way'))"
+                                         " throw new DOMException('full', 'QuotaExceededError'); was.call(this, k, v); };")
+        got = self.page(*clean[:2], {"eval": f"({self.SAY_UNKNOWN}, 1)"}, clean[2], step, self.BACK,
+                        {"eval": f"JSON.stringify({self.KEPT})"})
+        self.assertTrue(got[5]["until"], "not given back to the field")
+        sending, drafts = json.loads(got[6]["eval"])
+        self.assertEqual((json.loads(sending), json.loads(drafts)["a"]["text"]), ({}, self.ON_WAY))
+
+    def test_a_cut_send_another_tab_dealt_with_meanwhile_is_not_given_back_a_second_time(self):
+        # plain http has no Web Locks: a question longer than an entry's age, and another tab asks too. Its words may have been
+        # sent or cleared there by the time the first answer comes - they do not return to the field
+        step, clean = self.cut_send(locks=False)
+        got = self.page(*clean, step, {"until": "!!window.__tell && !!document.querySelector('main textarea')", "ms": 15000},
+                        {"sleep": 300}, {"eval": f"(localStorage.setItem('hub.sending', '{{}}'), {self.SAY_UNKNOWN}, __tell(), 1)"},
+                        {"sleep": 1500}, {"eval": "document.querySelector('main textarea').value"})
+        self.assertTrue(got[4]["until"])
+        self.assertEqual(got[8]["eval"], "")
+
     def test_core_send_receipt_and_a_resend_after_an_unknown_outcome_keeps_its_client_id(self):
         # API 1.28: hub.send / sendMessage is /api/send with client_id and a receipt accepted | refused | unknown; an input
         # field without its own transport sends client_id, and after an unknown outcome the same text goes again with the same

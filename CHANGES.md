@@ -22,6 +22,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   server; a server chosen in Settings is taken as soon as the app is on the screen again, also when the phone finds its
   network a moment later; a long report made by a module is not cut off after ten seconds of silence. On Android the app no
   longer closes by itself when a hub's window goes while a message waits for an answer. Comes with the next build of the app
+- A message is not lost when the page closes right after you press "Send" on a bad network. It could be nowhere: not in the
+  session and not in the field, most often in the phone app. Now it either reaches the session or is back in the field the
+  next time you open the hub. Reload the page
 - Voice control reads a file for you: "open that file and tell me what is in it" about a file a session named or the screen
   shows. It reads only what "Files" itself would open, never a file of keys (`.env`, `*.pem`, `id_rsa`, `credentials`), up to
   20 thousand characters, with the keys the hub recognizes masked; the text goes to the model that answers you, as the feeds
