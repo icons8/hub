@@ -189,6 +189,20 @@ class Windows(unittest.TestCase):
                          "AssertionError: 'redirect_uri' not found in 'https://x'")
         self.assertIn("PermissionError", pr_stands.table({"windows": res}))
 
+    def test_a_test_stopped_at_the_time_limit_is_named_red(self):
+        # tools/test.py stops it and prints no FAIL/ERROR: the table had only "chunks: 1" (winstand, a loaded machine)
+        said = ("test_cut (tests.test_a.A.test_cut) ... \r\nHUNG: {} — over 300 s without a result; its process was stopped\r\n"
+                "Ran 4 tests until the stop\r\n\r\nRan 16254 tests in 3313.8s (2371 chunks, 4 processes)\r\nFAILED (chunks: 1)\r\n")
+        for who, name in (("test_cut (tests.test_a.A.test_cut)", "tests.test_a.A.test_cut"),
+                          ("after test_cut (tests.test_a.A.test_cut), before tests.test_b.B.test_x (a tear-down)", "tests.test_a.A.test_cut"),
+                          ("before the first test of tests.test_b.B.test_x … (a module or class set-up)", "tests.test_b.B.test_x")):
+            with self.subTest(who=who):
+                res = self.windows(Box(log=said.format(who)))
+                self.assertEqual((res["status"], res["ran"], res["failed"]), (pr_stands.RED, 16254, [name]))
+                self.assertRegex(pr_stands.table({"windows": res}), rf"(?m)^  {re.escape(name)} — HUNG: .*over 300 s")
+        # next to an ordinary red both are named
+        self.assertEqual(len(self.windows(Box(log=said.format("test_cut (tests.test_a.A.test_cut)") + RED))["failed"]), 3)
+
     def test_a_green_under_an_administrators_token_is_an_error_not_a_green(self):
         # colleagues start their hub as a standard user: links, a replaced open file, folders of others behave otherwise for
         # an administrator — a green there says nothing about them (v1.7.1 had 11 reds only a standard user saw)
@@ -328,6 +342,20 @@ class Machine(unittest.TestCase):
     def test_a_sleeping_machine_is_woken_and_put_back_to_sleep(self):
         box = Box(up=lambda: os.path.exists(self.up))
         res = self.machine(box, lambda: "worked", wake=self.touch(self.up), sleep=self.touch(self.down))
+        self.assertEqual(res, "worked")
+        self.assertTrue(os.path.exists(self.down))
+
+    def test_a_machine_going_down_after_another_run_is_woken_not_worked_on(self):
+        # it answered once and went dark: the run began on it and failed. Up for good only after the second wake: the first
+        # comes while it is still going down, and "start" finds it running
+        woken = os.path.join(self.tmp, "woken")
+        exe = sys.executable.replace("\\", "/")
+        answers = iter([True, False])
+
+        def up():
+            return next(answers, os.path.exists(woken) and os.path.getsize(woken) > 1)
+        res = self.machine(Box(up=up), lambda: self.assertTrue(up()) or "worked", sleep=self.touch(self.down),
+                           wake=f'"{exe}" -c "open(r\'{woken}\', \'a\').write(\'x\')"')
         self.assertEqual(res, "worked")
         self.assertTrue(os.path.exists(self.down))
 
