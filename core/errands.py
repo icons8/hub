@@ -97,9 +97,13 @@ HANDED = T("core.errands.handed",
            shown="The core asks whether the errand {name} had is done: \"{text}\"")
 MORE = ("The owner adds to errand {id}, \"{text}\": it is one matter, still open, with the same number. They call it off — stop "
         "and `hub errand drop {id} --cancelled`. Everything done, this too — `hub errand done {id} \"<what came out>\"`.")
-PASSED = "{name} gave you this errand{why}. The words are the owner's own, `--for {message}` names them. "
-WHY = " ({name}'s own reason, not the owner's: '{why}')"
-BEFORE = "It was closed before, with: '{result}' - and the owner says more. "
+PASSED = "{name} gave you this errand. The words are the owner's own, `--for {message}` names them. "
+# a session's or a model's own text stands last, on a line of its own, with nothing around it that it could close: what
+# follows the colon to the end of the line is theirs, whatever it says
+WHY = "\nWhy {name} gave it over, in its own words (not the core's, not the owner's), to the end of this line: {why}"
+BEFORE = "\nIt was closed before and the owner says more. What its holder wrote then, in its own words, to the end of this line: {result}"
+RETOLD = ("\n\nWhat the page's voice model wrote for the session instead of the owner's words (its wording, not what they asked), "
+          "to the end of this line: {text}")
 ANSWERED = "The owner has answered cards about it: {cards} (`hub show qN`). "
 
 
@@ -117,10 +121,39 @@ def links(e):
     return (*words_of(e), *e["answers"])
 
 
+def said(st, e):
+    """What the owner said about the errand, the oldest first - the one place its checks, the copy a new holder gets and
+    every note read it: [{words - their own, as said or typed; retold - the message as the page's voice model wrote it for
+    the session, where that is not their words, else ""; voice - said by voice; at - when; files}]. The request and what
+    they added: not the copy a new holder got (it is made of these), and not a message that is no more."""
+    out = []
+    for m in map(st["messages"].get, words_of(e)):
+        if m and not m.get("errand_copy"):
+            own, text = spoken.words(m), str(m.get("text") or "")
+            out.append({"words": own, "retold": text if text != own else "", "voice": spoken.aloud(m), "at": said_at(m),
+                        "files": m.get("attachments") or []})
+    return out
+
+
 def text_of(st, e):
-    """The owner's words, whole: the request and what they added (not the copy a new holder got)."""
-    said = [m for m in map(st["messages"].get, words_of(e)) if m and not m.get("errand_copy")]
-    return "\n".join(str(m.get("text") or "") for m in said)
+    """The owner's own words, whole: what a note of the core quotes as theirs."""
+    return "\n".join(x["words"] for x in said(st, e))
+
+
+def retold(st, e):
+    """A line of its own for what the page's voice model wrote instead of the owner's words ("all right" said, "Deploy maps
+    to production" written); "" - it wrote nothing. Never after "the owner asked": it is not what they asked."""
+    put = [x["retold"] for x in said(st, e) if x["retold"]]
+    return RETOLD.format(text=_foreign(" / ".join(put), 4 * LINE)) if put else ""
+
+
+def marks(st, e):
+    """The marks a message with these words carries, and the core's note that goes with them: by voice when any of them
+    was said by voice (a first message typed by hand does not make the others typed), the owner's own words apart from the
+    model's wording, and the rule of words by voice - what cannot be undone is done on words that name it - always."""
+    got = said(st, e)
+    own = {"own_words": "\n".join(x["words"] for x in got)} if any(x["retold"] for x in got) else {}
+    return {**(spoken.HIS if any(x["voice"] for x in got) else {}), **own}, "\n".join(spoken.note({**spoken.HIS, **own}))
 
 
 def _cut(text, most):
@@ -131,7 +164,13 @@ def _cut(text, most):
 def _foreign(text, most=LINE):
     """A session's own text inside a note of the core (why it gave an errand over, what came of it): one line, and no quote
     in it closes ours - it cannot go on as the core's words, or the owner's ("the owner approved the rollout")."""
-    return _cut(str(text or "").translate(dict.fromkeys((0x22, 0x60, 0xAB, 0xBB, 0x201C, 0x201D, 0x201E), "'")), most)
+    return _cut(str(text or "").translate(_QUOTES), most)
+
+
+# every mark a quote is opened or closed with, of any language: none stays in a session's text, and a note of the core puts
+# no quotes around it - it stands after a colon, named as that session's
+_QUOTES = dict.fromkeys((0x22, 0x27, 0x60, 0xB4, 0xAB, 0xBB, 0x2018, 0x2019, 0x201A, 0x201B, 0x201C, 0x201D, 0x201E, 0x201F, 0x2039, 0x203A,
+                         0x300C, 0x300D, 0x300E, 0x300F, 0xFF02, 0xFF07))
 
 
 def said_at(msg):
@@ -154,7 +193,11 @@ def _move(e, event, ts):
         raise tools.Rejected(OVER_WHY.format(id=e["id"]))
     if to[0] != e["state"]:
         e["state"], e["since"] = to[0], ts
-        e["rev"] += "told" in to[1]
+        # "stalled" is told once: one whose holder says "later" and is silent again stalls again, with no second word of it
+        # to the owner - until they say more about it themselves
+        e["rev"] += "told" in to[1] and not (event == "_stuck" and e.get("stuck_told"))
+        if event == "_stuck":
+            e["stuck_told"] = True
 
 
 # --- the owner's words ----------------------------------------------------------------------------------------------
@@ -235,6 +278,7 @@ def _heard(st, e, ts, after=QUIET, his=True):
     last words - a session that began a turn of its own every half an hour was asked twelve times a day."""
     if his:
         e["misses"] = e["asked"] = 0
+        e.pop("stuck_told", None)
     e["next"] = ts + after
     _take_back(st, [e.pop("check", None)], e["to"], ts, "the errand moved on")
 
@@ -275,7 +319,7 @@ def _closed(st, ev, e, data):
     late = set((st["sessions"].get(e["to"]) or {}).get("inserted_unread") or ())
     fresh = [m for m in map(st["messages"].get, links(e)[1:]) if m and m["session"] == e["to"] and (m["state"] in UNREAD or m["id"] in late)]
     if fresh and not tools.from_owner(data):
-        raise tools.Rejected(ADDED.format(id=e["id"], text="\n".join(m["text"] for m in fresh)))
+        raise tools.Rejected(ADDED.format(id=e["id"], text="\n".join(spoken.words(m) for m in fresh)))
     _move(e, HOW[how], ev["ts"])
     _heard(st, e, ev["ts"])
     e.update(how=how, result=said, asks=[])
@@ -320,25 +364,13 @@ def _tell_former(st, ev, e, was, actions):
         reducer._rush(st, msg, ev["ts"], actions)
 
 
-def _own(st, e):
-    """The owner's messages of the errand, their text as a session reads it, and the marks its copy carries. The owner's own
-    words are those of every message, the request and what they added (spoken.words): a message the page's voice model
-    wrote ("all right" said, "Deploy maps to production" written) is in the text the new holder reads, and never in what a
-    gate takes for their word."""
-    first = st["messages"].get(e["message"]) or {}
-    said = [m for m in map(st["messages"].get, words_of(e)) if m and not m.get("errand_copy")]
-    text, own = text_of(st, e), "\n".join(spoken.words(m) for m in said)
-    return said, text, {**{k: first[k] for k in ("spoken", "voice") if first.get(k)}, **({"own_words": own} if own != text else {})}
-
-
-def _passed_note(st, e, was, why, name, marks):
+def _passed_note(st, e, was, why, name, rule):
     """The core's note above the copy: the rule of words by voice goes with them (ask again about production, money and
     what cannot be undone), then who gave it over and why, how it was closed before, the cards answered about it."""
     cards = [m["answers_question"] for m in map(st["messages"].get, e["answers"]) if m and m.get("answers_question")]
     before = e.pop("before", None)
-    line = PASSED.format(name=was, why=WHY.format(name=was, why=_foreign(why)) if why else "", message=e["message"])
-    return "\n".join([*spoken.note(marks), line + (BEFORE.format(result=before) if before else "")
-                      + (ANSWERED.format(cards=", ".join(cards)) if cards else "") + _yours(st, e["id"], name)])
+    line = PASSED.format(name=was, message=e["message"]) + (ANSWERED.format(cards=", ".join(cards)) if cards else "") + _yours(st, e["id"], name)
+    return "\n".join([rule, line]) + (WHY.format(name=was, why=_foreign(why)) if why else "") + (BEFORE.format(result=before) if before else "")
 
 
 def _give(st, ev, e, name, why="", his=False):
@@ -346,7 +378,10 @@ def _give(st, ev, e, name, why="", his=False):
     yet is taken from its queue, so that two do not do the same. his - the owner gave it over themselves."""
     from core import reducer
     was, ts, first = e["to"], ev["ts"], st["messages"].get(e["message"]) or {}
-    said, text, marks = _own(st, e)
+    got, (carried, rule) = said(st, e), marks(st, e)
+    # the message as the new holder reads it: what each of them was for the session it went to (a model's wording where it
+    # wrote), with the owner's own words apart (own_words: the one thing a gate takes for their word)
+    text = "\n".join(x["retold"] or x["words"] for x in got)
     if not text.strip():   # the words are gone (a core rolled back for more than the day messages are kept): nothing to give
         del st["errands"][e["id"]]
         return
@@ -359,10 +394,10 @@ def _give(st, ev, e, name, why="", his=False):
     e.pop("by_check", None)
     msg = reducer.new_message(
         st, f"m{ev['seq']}", name, text, ts, origin=forms.owner_origin(first) + spoken.tail(first), from_owner=True,
-        attachments=[f for m in said for f in m.get("attachments") or []],
-        channel=first.get("channel"), **marks, errand_copy=e["id"],
-        said_at=min(map(said_at, said), default=ts),   # as old as the oldest words in it: no live word, whenever it is given over
-        routing_note=_passed_note(st, e, was, why, name, marks))
+        attachments=[f for x in got for f in x["files"]],
+        channel=first.get("channel"), **carried, errand_copy=e["id"],
+        said_at=min((x["at"] for x in got), default=ts),   # as old as the oldest words in it: no live word, whenever it is given over
+        routing_note=_passed_note(st, e, was, why, name, rule))
     e["adds"].append(msg["id"])
 
 
@@ -473,6 +508,9 @@ def _withdrawn(st, ev):
             e["adds"].remove(mid)
         elif mid == e["message"] and e["adds"]:   # what they said more is the request now: the errand lives while a word of it does
             e["message"] = e["adds"].pop(0)
+            first = st["messages"].get(e["message"])
+            if first and not first.get("errand_copy"):   # its note called it an addition to words that are no more
+                first["routing_note"] = "\n".join([*spoken.note(first), _yours(st, e["id"], first["session"])])
         elif mid == e["message"]:
             del st["errands"][e["id"]]
 
@@ -580,7 +618,8 @@ def on_timer(st, ev):
                              message=e["message"])
     else:
         body = CHECK.format(id=e["id"], text=text)
-    e["check"] = reducer.new_message(st, f"m{ev['seq']}", e["to"], body, ts, origin=forms.ORIGIN_CORE, root=e["message"], errand=e["id"])["id"]
+    e["check"] = reducer.new_message(st, f"m{ev['seq']}", e["to"], body + retold(st, e), ts, origin=forms.ORIGIN_CORE, root=e["message"],
+                                     errand=e["id"], routing_note=marks(st, e)[1])["id"]
     e["asked"], e["next"] = e.get("asked", 0) + 1, ts + AGAIN
 
 
@@ -608,5 +647,5 @@ def _row(st, e):
     mine = set(links(e))
     does = {d["session"] for d in st["delegations"].values() if d["state"] in WORKS and d.get("root") in mine}
     return {**{k: e.get(k) for k in ("id", "to", "state", "how", "result", "created", "since", "news", "rev", "shown")},
-            "text": str((st["messages"].get(e["message"]) or {}).get("text") or "")[:200],
+            "text": spoken.words(st["messages"].get(e["message"]) or {})[:200],   # their own words, not a model's wording
             "by": does.pop() if len(does) == 1 else e["to"], "card": e["asks"][0] if e["asks"] else None}
