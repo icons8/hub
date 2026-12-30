@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlparse
 
 from core import langdata, library
 from modules.files import netpaths, sentcopy
+from modules.files.shows import shows
 from modules.web import attach
 
 PAGE = 60
@@ -143,7 +144,6 @@ class Gate:
     def _sent_opens(self, source, copy):
         """Whether the feed's link of a sent file (/open, sentfile.js) shows it to this client: its source wherever that
         opens — also one that has outgrown what "Files" shows — else the kept copy (modules/files/sentcopy.py)."""
-        from modules.files.shows import shows
         if source and "\0" not in source and netpaths.reachable(source, lambda: self.files.roots(self.local)) \
                 and self.files.locate(source, self.local):
             return self._isfile(source) and shows(source)

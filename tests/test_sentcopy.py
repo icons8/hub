@@ -151,6 +151,15 @@ class SentCopy(unittest.TestCase):
                     self.assertEqual((shows.shows(path), seen), (size == 10, size == 10))
         self.assertFalse(shows.shows(os.path.join(self.dir, "gone.html")))
 
+    @unittest.skipUnless(hasattr(os, "symlink") and os.name == "posix", "links of a POSIX disk")
+    def test_a_link_is_judged_by_the_file_files_opens(self):
+        with open(os.path.join(self.proj, "report-12"), "wb") as f:
+            f.write(b"\0<h1>Report</h1>")
+        link = os.path.join(self.proj, "latest.html")
+        os.symlink("report-12", link)
+        self.assertEqual(self.ask(f"/open?path={quote(link)}")[1]["location"], "/#/proj/report-12")
+        self.assertFalse(shows.shows(link))
+
     def test_a_copy_is_only_read(self):
         copy = self.sent("c1", "plan.md")
         got = json.loads(self.ask(f"/api/read?root={ROOT}&path=c1/plan.md")[2])

@@ -199,7 +199,8 @@ class SectionOnPhone(E.PageInChrome):
                                     {"eval": "document.querySelector('#view .md').textContent"})
                     self.assertIn("Three map layers.", see[-1]["eval"])
                     self.assertIn("/open?path=" + quote(os.path.join(d, "report.html"), safe=""), report)
-                    see = self.page({"size": [390, 740]}, {"go": "about:blank"}, {"go": report},
+                    see = self.page({"size": [390, 740]}, {"go": "about:blank"},
+                                    {"go": report, "init": "localStorage.setItem('files.view.html', 'src')"},   # "Code" chosen on a small one
                                     {"until": "!!document.querySelector('#view iframe.frame')", "ms": 8000}, *shot("report", look),
                                     {"eval": "fetch(document.querySelector('#view iframe.frame').src).then((r) => { window.__page = r.status; }), 1"},
                                     {"until": "window.__page === 200", "ms": 8000})

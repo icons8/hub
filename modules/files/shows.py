@@ -6,15 +6,16 @@ import codecs
 import os
 
 from core import library
-from modules.files import server
 
 HEAD = 64 << 10   # bytes read to tell a text from an archive
 
 
 def shows(path):
     """Whether a person sees the file at this path; whether this client may open it is asked apart (Files.locate,
-    sentcopy.locate)."""
+    sentcopy.locate). A link is the file it leads to: "Files" opens it by that name."""
+    from modules.files import server   # not at the top: the page loads this file at its start, the server at the first need
     try:
+        path = os.path.realpath(path)
         size = os.path.getsize(path)
         if path.lower().endswith((".html", ".htm")):   # files.js HTML: whatever is in it, the browser draws it
             return size <= server.MAX_RENDER
@@ -25,6 +26,6 @@ def shows(path):
         with open(path, "rb") as f:
             head = f.read(HEAD)
         codecs.getincrementaldecoder("utf-8")().decode(head)   # a letter cut at the end of the head is no error
-    except (OSError, UnicodeDecodeError):
+    except (OSError, ValueError):
         return False
     return b"\0" not in head

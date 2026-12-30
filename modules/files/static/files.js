@@ -68,6 +68,7 @@ function viewOf(f) {
   if (!kind) return null;
   if (S.line) return "src";
   if (S.view) return S.view;
+  if (kind === "html" && f.text == null) return "page";   // too big for its code to be read: "Code" chosen on another file shows nothing here
   try { return localStorage.getItem("files.view." + kind) === "src" ? "src" : "page"; } catch { return "page"; }
 }
 
