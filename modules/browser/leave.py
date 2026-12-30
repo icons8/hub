@@ -11,13 +11,13 @@ from modules.browser import browsers, run
 from platforms import listing
 
 PORT = re.compile(r"--remote-debugging-port=(\d+)")
-LAUNCHED = re.compile(r"(?:(?!\s--?\w).)*?\s\"?--user-data-dir=")   # browsers.chrome_command: the profile is the first argument
+SHELL = re.compile(r"""["']?-?(?:[^"'\s]*[/\\])?(?:sh|bash|dash|zsh|ksh|fish|cmd|powershell|pwsh|ssh)(?:\.exe)?["']?(?:\s|$)""", re.I)
 
 
-def launched(cmd):
-    """The main process of a Chrome the hub started: the program, then its profile. A shell, ssh or a script whose text
-    names such a profile somewhere is no Chrome (`sh -c "… --user-data-dir=…; hub uninstall"` runs this command)."""
-    return run._main_chrome(cmd) and LAUNCHED.match(cmd) is not None
+def is_chrome(cmd):
+    """The main process of a Chrome. A shell or ssh whose text names a profile is none (`sh -c "chrome
+    --user-data-dir=…; hub uninstall"` runs this very command)."""
+    return run._main_chrome(cmd) and not SHELL.match(cmd)
 
 
 def _inside(cmd, roots):
@@ -27,20 +27,24 @@ def _inside(cmd, roots):
 
 
 def _away(state, cfg):
-    """The configured browsers by (profile, port), as patterns of a command line."""
-    try:
-        conf = browsers.configured(cfg)
-    except (ValueError, TypeError, AttributeError):   # a wrong entry of hub.json: the supervisor started none of them
-        return []
-    return [(run._flag("user-data-dir", browsers.profile_dir(state, name, b)), run._flag("remote-debugging-port", b["port"]))
-            for name, b in conf.items() if b.get("kind") == "local" and not b.get("problem")]
+    """The configured browsers by (profile, port), as patterns of a command line; a wrong entry of hub.json is left out."""
+    out = []
+    for name, b in (cfg.get("browsers") or {}).items():
+        try:
+            b = browsers.configured({**cfg, "browsers": {name: b}})[name]
+            if b.get("kind") == "local" and not b.get("problem"):
+                out.append((run._flag("user-data-dir", browsers.profile_dir(state, name, b)),
+                            run._flag("remote-debugging-port", b["port"])))
+        except (ValueError, TypeError, AttributeError):
+            continue
+    return out
 
 
 def chromes(state, cfg, procs):
     """{pid: command line} of this hub's Chromes: the main process of each whose profile lies in the state folder, and of
     a configured browser with a profile elsewhere — only with its port too, a person may open that profile themselves."""
     roots, away = {state, os.path.realpath(state)}, _away(state, cfg)
-    return {pid: cmd for pid, cmd in procs if launched(cmd)
+    return {pid: cmd for pid, cmd in procs if is_chrome(cmd)
             and (_inside(cmd, roots) or any(d.search(cmd) and p.search(cmd) for d, p in away))}
 
 
@@ -54,7 +58,7 @@ def _close(url):
 def ask(ours, procs, close=_close):
     """Ask each to close itself (its tabs and cookies are written then) — by its port, so not where another program's
     Chrome was started on the same one: the request would reach that."""
-    others = {m.group(1) for pid, cmd in procs if pid not in ours and run._main_chrome(cmd) for m in [PORT.search(cmd)] if m}
+    others = {m.group(1) for pid, cmd in procs if pid not in ours and is_chrome(cmd) for m in [PORT.search(cmd)] if m}
     ports = {m.group(1) for cmd in ours.values() for m in [PORT.search(cmd)] if m}
     return [port for port in sorted(ports - others - {"0"}) if close(f"http://127.0.0.1:{port}")]
 

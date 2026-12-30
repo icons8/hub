@@ -682,19 +682,22 @@ def standard_settings(config_dir, home):
 def stop_browsers(state):
     """The agents' Chrome is started apart from hub-up too and outlives it (modules/browser/leave.py): it goes with the
     hub, before its profile does. Whatever goes wrong here does not stop the rest. -> the lines to say."""
+    cfg = {}
     try:
         from core import catalog
         from modules.browser import leave
         try:
             home, folder = os.path.expanduser("~"), os.path.dirname(catalog.config_path(state))
-            theirs = standard_settings(folder, home) and not _is_default(state, home)   # the default hub's hub.json
+            # the default hub's hub.json, when there is a default hub besides this one
+            theirs = standard_settings(folder, home) and not _is_default(state, home) \
+                and marked(default_state(home) or platforms.current.state_dir())
             cfg = {} if theirs else catalog.load_config(state)
         except (OSError, ValueError):   # a broken hub.json: the profiles in the state folder are known without it
-            cfg = {}
+            pass
         left = leave.stop(state, cfg)
     except Exception:  # noqa: BLE001
         left = None
-    if left or left is None and os.path.isdir(os.path.join(state, "browsers")):
+    if left or left is None and (cfg.get("browsers") or os.path.isdir(os.path.join(state, "browsers"))):
         return [i18n.t("cli.uninstall.chrome_left")]
     return []
 

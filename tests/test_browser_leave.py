@@ -75,14 +75,17 @@ class Whose(unittest.TestCase):
                 (16, "/opt/chrome --user-data-dir=/home/x/profile"),                 # a person opened that profile
                 (17, "/opt/chrome --remote-debugging-port=9250"),                    # a tunnel's end, another machine's
                 (19, "sh -c /opt/chrome --user-data-dir=/st/maps/browsers/mac --version; hub uninstall --purge --yes"),
-                (18, '"C:\\x\\chrome.exe" "--user-data-dir=/st/maps/my browsers/mac"')])
-        self.assertEqual(sorted(got), [11, 14, 15, 18])
+                (18, '"C:\\x\\chrome.exe" "--user-data-dir=/st/maps/my browsers/mac"'),
+                (20, "/usr/lib/chromium/chromium --no-default-browser-check --user-data-dir=/st/maps/b"),   # a wrapper's flags
+        ])
+        self.assertEqual(sorted(got), [11, 14, 15, 18, 20])
 
     def test_a_port_another_program_was_started_on_is_not_asked(self):
         asked = []
         ours = {11: "/opt/chrome --user-data-dir=/st/a --remote-debugging-port=9231",
                 12: "/opt/chrome --user-data-dir=/st/b --remote-debugging-port=9232"}
-        procs = [*ours.items(), (13, "/opt/chrome --user-data-dir=/home/x/own --remote-debugging-port=9232")]
+        procs = [*ours.items(), (14, "bash -c /opt/chrome --remote-debugging-port=9231 & hub uninstall"),
+                 (13, "/opt/chrome --user-data-dir=/home/x/own --remote-debugging-port=9232")]
         leave.ask(ours, procs, close=asked.append)
         self.assertEqual(asked, ["http://127.0.0.1:9231"])
 
@@ -99,8 +102,11 @@ class Whose(unittest.TestCase):
             self.assertEqual(stopped, [11] if stays else [])
 
     def test_a_wrong_browser_in_the_settings_does_not_hide_the_profiles_of_the_state_folder(self):
-        cfg = {"browsers": {"mac": {"kind": "local"}, "x": {"kind": "local", "port": "abc"}}}
-        self.assertEqual(list(leave.chromes("/st/maps", cfg, [(11, "/opt/chrome --user-data-dir=/st/maps/browsers/mac")])), [11])
+        cfg = {"browsers": {"mac": {"kind": "local"}, "x": {"kind": "local", "port": "abc"}, "y": 5,
+                            "z": {"kind": "local", "profile": 5}, "own": {"kind": "local", "port": 9240, "profile": "/home/x/p"}}}
+        self.assertEqual(sorted(leave.chromes("/st/maps", cfg, [
+            (11, "/opt/chrome --user-data-dir=/st/maps/browsers/mac"),
+            (12, "/opt/chrome --user-data-dir=/home/x/p --remote-debugging-port=9240")])), [11, 12])
 
     def test_a_port_that_answers_no_http_is_not_asked_and_breaks_nothing(self):
         with mock.patch.object(leave.browsers, "close_browser", side_effect=http.client.BadStatusLine("x")):
@@ -119,11 +125,12 @@ class Whose(unittest.TestCase):
         got = []
         with mock.patch.object(leave, "stop", lambda state, cfg: got.append(cfg) or []), \
                 mock.patch.object(uninstall, "standard_settings", lambda folder, home: True), \
+                mock.patch.object(uninstall, "marked", lambda state: there), \
                 mock.patch("core.catalog.load_config", lambda state: {"browsers": {"mac": {}}}):
-            for default in (False, True):
+            for default, there in ((False, True), (True, True), (False, False)):   # the last: the only hub, its state elsewhere
                 with mock.patch.object(uninstall, "_is_default", lambda state, home, d=default: d):
                     uninstall.stop_browsers("/st/maps")
-        self.assertEqual(got, [{}, {"browsers": {"mac": {}}}])
+        self.assertEqual(got, [{}, {"browsers": {"mac": {}}}, {"browsers": {"mac": {}}}])
 
 
 class Listing(unittest.TestCase):
