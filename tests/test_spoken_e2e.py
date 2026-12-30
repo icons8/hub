@@ -34,6 +34,7 @@ class Spoken(E.PageInChrome):
                     self.ev("turn.started", name, marker=f"m{e['seq']}")
                     self.ev("turn.result", name, text="Done.")
                     self.ev("turn.stopped", name)
+                self.hub_speaks(lang)
                 said = ", " + i18n.tr(lang, "web.feed.spoken")
                 for theme in ("clean", "classic"):
                     for w in (1300, 390):
