@@ -528,7 +528,7 @@ def _turn_end(name, text):
     return [("session.said", name, {"text": text}), ("turn.result", name, {"context": 20000, "text": text})]
 
 
-# Nora's own phone, paired with her hub through a hub-connect server (Settings → General → Phone): what the core's
+# Nora's own phone, paired with her hub through a hub-connect server (Settings → General → Devices): what the core's
 # connect.json holds after a pairing; the server's address is a reserved example one, the stand never reaches it
 CONNECT = "https://connect.example.com"   # every demo hub's server, set as an owner sets one: not the build's own
 PHONE = {NORA: {"server": CONNECT,

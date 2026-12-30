@@ -1,4 +1,4 @@
-"""hub-connect on the page (spec d3121692 §3.5, §4.4): Settings → General → Phone, and the app's hello through the channel.
+"""hub-connect on the page (spec d3121692 §3.5, §4.4): Settings → General → Devices, and the app's hello through the channel.
 
 The page's gates come first (this machine, the tailnet owner, Cloudflare Access, a paired phone — and the page's
 password; X-Hub on POST): these paths have no gate of their own.
@@ -160,7 +160,7 @@ def status(web, handler=None):
                 **models.describe(v, d)}   # title, model_name: what the row says (an older page server sends neither)
                for d, v in s["devices"].items()]
     devices.sort(key=lambda d: d.get("paired") or 0)
-    # available: anything to show — on, a device, a server known; none of them (most hubs) — no "Phone" section
+    # available: anything to show — on, a device, a server known; none of them (most hubs) — no "Devices" section
     return {"available": bool(s.get("enabled") or devices or server),
             "enabled": bool(s.get("enabled")), "server": server, "lib": lib, "devices": devices,
             "page": _role(web.state_dir, "page"), "files": _role(web.state_dir, "files"),

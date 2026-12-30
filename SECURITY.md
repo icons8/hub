@@ -216,7 +216,7 @@ Be clear-eyed about these. If your threat needs one of them to hold, the hub is 
   can read. On a hub nobody sits at, `hub bus mode remote` (yours alone to set) makes the linked hubs whose pair code
   was checked give the hub session tasks as you would; the gates that need your own word (risky tools, installs, the bus
   settings) stay closed to them.
-- **The phone through hub-connect** (Settings → General → Phone; off until the first "Pair a phone or Mac"). The hub keeps an
+- **The phone through hub-connect** (Settings → General → Devices; off until the first "Pair a phone or Mac"). The hub keeps an
   outgoing connection to a hub-connect server; your phone's app reaches the hub through it with TLS 1.3 that ends on the
   hub itself, never on the server. What the server sees: that your hub is online (its route — a fingerprint of its key,
   no name), the addresses of the hub and the phone, when connections open and how many bytes they carry, the push

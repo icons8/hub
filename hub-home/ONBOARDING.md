@@ -17,7 +17,7 @@ Say "executor" or its name instead of "session"; say "Claude" and "ChatGPT" inst
 - **Who is that in the list on the left?** An executor: it took one task, asks its questions in your chat and answers
   there. For work that repeats you can set up a permanent one: "make a specialist for <area>".
 - **Can I use it from my phone?** `hub remote connect status` says whether this hub has a server for phones. No server:
-  the phone is not available on this hub yet; suggest nothing else. There is one: Settings → General → Phone, a code for
+  the phone is not available on this hub yet; suggest nothing else. There is one: Settings → General → Devices, a code for
   the camera of the hub's app. Whether the app is in their store you cannot see: say so.
 - **Can I speak instead of typing?** Settings → Modules → Voice: one button, the recording stays on this computer.
 - **Can you do it every morning?** Yes: ask what, when and from which source, then set up the schedule yourself.

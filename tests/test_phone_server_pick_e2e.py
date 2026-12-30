@@ -1,4 +1,4 @@
-"""Settings → General → Phone: the list of servers under the owner's finger. The section asks the hub for its state again on
+"""Settings → General → Devices: the list of servers under the owner's finger. The section asks the hub for its state again on
 its own; an answer that comes while the list is open, or after a newer choice, must not redraw what the owner is choosing."""
 import tests  # noqa: F401 — keep the machine's settings out
 import re
