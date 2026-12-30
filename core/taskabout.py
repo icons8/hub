@@ -112,6 +112,27 @@ def wake_ref(state, to, words, me):
     return did, words[1:], i18n.t("cli.session.wake_about_found", name=name, ref=ref, task=did)
 
 
+def send(rest, put, text_or_exit, value_of):
+    """`hub send <session> [--now] [--about dN|mN] [--for mN [--card qN]] "…"`: an addition to a task goes to whoever is
+    doing it, --for carries the owner's words, and the core takes both in one message. Every flag comes out before the
+    text: one left in the words was sent as the text, and `-` or --file next to it was never read. put's answer."""
+    words = [w for w in rest if w != "--now"]   # urgent, as in the ordinary send
+    usage = i18n.t("cli.send.usage_for" if "--for" in rest else "cli.send.usage_about")
+    values = []
+    for flag, ref in (("--about", r"[dm]\d+"), ("--for", r"m\d+"), ("--card", r"q\d+")):
+        value, words = value_of(words, flag)
+        # words typed without quotes are not cut: `drop the --for flag` is not the owner's message "flag"
+        if value is not None and (not re.fullmatch(ref, value) or flag in words):
+            sys.exit(usage)
+        values.append(value)
+    about, mid, card = values
+    if len(words) < (2 if mid else 1):
+        sys.exit(usage)
+    data = {"to": words[0], "text": text_or_exit(words[1:], usage, owner_words=bool(mid)), "about": about, "for": mid,
+            "card": card, "now": "--now" in rest or None}
+    return put("message.received", None, {k: v for k, v in data.items() if v is not None})
+
+
 def _woken(st, to):
     from core import identity
     if (st["sessions"].get(to) or {}).get("state") == "removed":   # resolve would give whoever raised it
