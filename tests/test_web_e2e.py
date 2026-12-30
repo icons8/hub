@@ -6904,7 +6904,7 @@ class PageInChrome(test_web.WebTest):
                         {"eval": "[document.querySelector('#voice-b-chatgpt').textContent]"},
                         *([{"shot": os.path.join(shots, "voice-cloud-code.png")}] if shots else []))
         self.assertTrue(got[4]["until"])
-        self.assertIn("Sound goes to OpenAI and may be kept there for 30 days", got[5]["eval"])   # the row says where the sound goes, before any press
+        self.assertIn("Sound goes to OpenAI, may be kept there for 30 days", got[5]["eval"])   # the row says where the sound goes, before any press
         self.assertEqual(got[-1 if not shots else -2]["eval"], ["Cancel"])   # the press that forgets the sign-in stands where «Sign in» stood
         self.assertEqual(len(logins), 1)
         # the tab is drawn while the person is entering the code (a new modules list): the row is the same node. Another tab

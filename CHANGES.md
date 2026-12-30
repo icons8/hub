@@ -97,8 +97,6 @@ attaches to each session's next message only what it has not seen yet; the page 
   follow, with "Loading" in their place. One event the page cannot show no longer stops it either: a letter from another
   hub whose files did not come in time did that, and the list and the chats stood still. Works after `hub restart web`
 - Security: update. Works after `hub restart web`
-- The page no longer stops at a letter from another hub whose files did not come in time. The list and the chats stood
-  still from that letter on, and a restart of the hub could leave the page empty for minutes. Works after `hub restart web`
 - `hub uninstall`, and deleting a hub in the Mac app, close the Chrome this hub opened for its agents. It used to stay
   open for good, and after `--purge` it made its folder again in the deleted hub's place. Your own Chrome and those of
   other hubs stay open. On Windows, `hub uninstall --purge` no longer ends with "The system cannot find the path
