@@ -328,9 +328,9 @@ test("the list: the picture picked wins over the icon of the emoji; taken back, 
 
 test("the list: a letter for an icon gives way to a picture; an executor wears its direction's; a specialist keeps its character", async () => {
   const dir = row("roadmap"), run = row("roadmap-run", { fork: true }), writer = row("writer"), fix = row("writer-fix", { fork: true });
-  await scene({ sessions: sessions({ own_icon: "★" }), rows: [dir] });
+  await scene({ sessions: sessions({ own_icon: "R" }), rows: [dir] });
   assert.equal(dir.dataset.cleanTile, undefined, "a sign that is no emoji is shown as it is");
-  await scene({ sessions: sessions({ own_icon: "★", own_picture: PIC }), rows: [dir, run, writer, fix] });
+  await scene({ sessions: sessions({ own_icon: "R", own_picture: PIC }), rows: [dir, run, writer, fix] });
   assert.equal(dir.dataset.cleanTile, "1");
   assert.equal(ic(dir), URL_PIC);
   assert.equal(ic(run), URL_PIC);
@@ -340,7 +340,7 @@ test("the list: a letter for an icon gives way to a picture; an executor wears i
 
 test("the feed: the byline of a direction and of its executor is the tile with the picture", async () => {
   const dirAv = avOf("roadmap", { cls: ["emoji", "kit-img"] }), execAv = avOf("roadmap-run"), writerAv = avOf("writer", { cls: ["emoji", "kit-img"] });
-  for (const own_icon of [null, "★"]) {
+  for (const own_icon of [null, "R"]) {
     await scene({ sessions: sessions({ own_icon, own_picture: PIC }), avs: [dirAv, execAv, writerAv] });
     for (const a of [dirAv, execAv]) assert.deepEqual([a.dataset.cleanDir, ic(a), a.dataset.cleanAv], ["1", URL_PIC, undefined]);
     assert.equal(writerAv.dataset.cleanDir, undefined);
