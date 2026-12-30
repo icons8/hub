@@ -5058,7 +5058,7 @@
  "mobile.store.shot_hub": "Geben Sie eine Aufgabe, der Hub verteilt sie",
  "mobile.store.shot_list": "Oben steht, was auf Sie wartet",
  "mobile.store.shot_pair": "Läuft auf Ihrem Computer",
- "mobile.store.shot_work": "Verfolgen Sie die Arbeit auf Ihrem Computer",
+ "mobile.store.shot_work": "Verfolgen Sie, was auf Ihrem Computer läuft",
  "mobile.welcome.step1": "Öffnen Sie am Computer die Seite Ihres Hubs",
  "platforms.claude_too_old": "Claude Code {version} ist älter als {need}: Die Hooks des Kerns werden unter Windows nicht ausgelöst — aktualisieren Sie mit: claude update",
  "platforms.link_failed": "weder ein symbolischer Link ({symlink}) noch eine Junction ({junction}): {link} -> {src}",

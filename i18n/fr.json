@@ -5075,7 +5075,7 @@
  "mobile.store.shot_hub": "Confiez une tâche, le hub la répartit",
  "mobile.store.shot_list": "Ce qui vous attend, en premier",
  "mobile.store.shot_pair": "Fonctionne sur votre ordinateur",
- "mobile.store.shot_work": "Suivez le travail sur votre ordinateur",
+ "mobile.store.shot_work": "Suivez le travail en cours sur votre ordinateur",
  "mobile.welcome.step1": "Sur l'ordinateur, ouvrez la page de votre hub",
  "platforms.claude_too_old": "Claude Code {version} est plus ancien que {need} : les hooks du cœur ne se déclenchent pas sous Windows — mettez à jour avec : claude update",
  "platforms.link_failed": "ni lien symbolique ({symlink}) ni jonction ({junction}) : {link} -> {src}",

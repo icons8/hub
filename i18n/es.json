@@ -5088,7 +5088,7 @@
  "mobile.store.shot_hub": "Asigne una tarea y el hub la reparte",
  "mobile.store.shot_list": "Primero, lo que le espera a usted",
  "mobile.store.shot_pair": "Funciona en su ordenador",
- "mobile.store.shot_work": "Siga el trabajo en su ordenador",
+ "mobile.store.shot_work": "Siga el trabajo en curso en su ordenador",
  "mobile.welcome.step1": "En el ordenador, abra la página de su hub",
  "platforms.claude_too_old": "Claude Code {version} es anterior a {need}: los hooks del núcleo no se activan en Windows — actualice con: claude update",
  "platforms.link_failed": "ni un enlace simbólico ({symlink}) ni una unión ({junction}): {link} -> {src}",
