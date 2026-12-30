@@ -6,7 +6,7 @@ import tests  # noqa: F401 — hide the machine's settings
 import tempfile
 import unittest
 
-from core import reducer, trouble
+from core import budget, reducer, trouble
 from hosts.streamjson import StreamHost
 
 OWNER = {"channel": "cli", "owner": True}
@@ -118,10 +118,37 @@ class PlanEnded(Pool):
         self.assertNotIn("one", self.st["account"]["blocked"])
         self.assertNotIn("one", self.st["account"]["refused"])
 
-    def test_a_refused_token_later_is_told_as_a_token(self):
+    def test_a_refused_token_within_the_hold_changes_nothing_and_after_it_is_a_first_one(self):
         self.refused()
-        self.refused("Failed to authenticate. API Error: 401 OAuth token has been revoked")
+        until = self.seen()["windows"]["auth"]["resets"]
+        token = "Failed to authenticate. API Error: 401 OAuth token has been revoked"
+        self.refused(token)   # a process that was still on it
+        self.assertEqual((self.seen()["windows"]["auth"]["resets"], self.seen().get("plan")), (until, True))
+        self.ts = until
+        self.refused(token)
+        self.assertEqual((self.seen()["windows"]["auth"]["resets"], self.seen()["revoked"]), (self.ts - 1 + reducer.AUTH_HOLD, False))
         self.assertNotIn("plan", self.seen())
+
+    def test_the_owner_may_have_it_tried_at_once(self):
+        # the computer's own sign-in in the pool has no "Refresh": a paid plan is told by asking it
+        self.refused()
+        self.ev("account.switched", None, to="two", restart=True, blocked={"one": self.ts + 3600}, **{"from": "one"}, **CORE)
+        self.ev("account.switched", None, to="one", restart=True, manual=True, force=True, **OWNER)
+        self.assertIsNone(self.seen())
+        self.assertNotIn("one", self.st["account"]["blocked"])
+
+    def test_an_account_past_its_hold_is_no_reserve_while_another_works(self):
+        self.refused()
+        now = self.seen()["windows"]["auth"]["resets"] + 1
+        five = {"five_hour": {"used": 0.9, "resets": now + 3600}}
+        self.ev("account.limits", None, account="two", status="allowed", type="five_hour", windows=five)
+        got = budget.decide(self.st, ["one", "two"], 0.95, now, economy_at=0.8)
+        self.assertEqual((got["mode"], got["account"]), ("economy", "two"))
+        self.assertEqual(budget.decide(self.st, ["one"], 0.95, now, economy_at=0.8)["mode"], "normal", "tried by what waits")
+
+    def test_the_failure_is_named_by_the_code_too(self):
+        said = reducer.failure({"is_error": True, "text": "some words of a later version", "api_error_code": CODE})[0]
+        self.assertEqual(said, reducer.failure({"is_error": True, "text": ENDED})[0])
 
     def test_a_process_on_no_pool_login_does_not_refuse_the_account(self):
         self.refused(account=None)

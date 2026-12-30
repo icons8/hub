@@ -41,7 +41,8 @@ AFTER = (forms.LIMIT, forms.NETWORK, forms.RESTART)   # the causes of the core's
 
 # how long the pool leaves an account whose plan has ended: a plan does not come back in minutes as a sign-in does. An hour the
 # first time (just paid for), a day when it is refused again after that: with every account like this, or the others at their
-# limit, the pool would otherwise go round them each hour. An answer on the account (a turn, "Refresh") ends it at once
+# limit, the pool would otherwise go round them each hour. An answer on the account (a turn, "Refresh") ends it at once; so does
+# the owner's "use it anyway" (asked_anyway)
 HOLD, HOLD_AGAIN = 3600, 86400
 
 
@@ -52,23 +53,48 @@ def code(msg):
     return {"api_error_code": got[:80]} if msg.get("is_error") and isinstance(got, str) and got else {}
 
 
+def said(data):
+    """A failed turn's words with the API's code after them: what the patterns of the failures read."""
+    return f"{data.get('text') or ''} {data.get('api_error_code') or ''}".strip()
+
+
 def no_plan(data):
     """Was the turn refused because the account has no access to Claude Code (its plan ended, was never paid for)?"""
-    return bool(data.get("is_error") and PLAN.search(f"{data.get('api_error_code') or ''} {data.get('text') or ''}"))
+    return bool(data.get("is_error") and PLAN.search(said(data)))
 
 
 def held(was, data, ts, gen):
     """The pool's record of an account whose sign-in was refused (st["account"]["refused"]): until when it is left alone; was -
-    the record before, or None. A refusal within the hold is the same episode. The plan ended: `plan` with the token's
-    generation (a fresh token of a command may be of another account, its refusal is a first one). The token itself: revoked
-    only when refused again after the hold with no success in between."""
-    from core import reducer
+    the record before, or None. gen - the token's generation: a fresh token of a command may be of another account, its
+    refusal for the plan is a first one. A late process's other words within a plan's hold change nothing."""
     was = was or {}
+    if was.get("plan", gen) != gen:
+        was = {}
     if no_plan(data):
-        again = was.get("plan") == gen and ts >= was["until"]
-        return {"until": max(ts + (HOLD_AGAIN if again else HOLD), was.get("until") or 0), "revoked": False, "plan": gen}
+        return _plan_held(was, ts, gen)
+    if "plan" in was and ts < was["until"]:
+        return was
+    return _token_held({} if "plan" in was else was, ts)
+
+
+def _plan_held(was, ts, gen):
+    again = "plan" in was and ts >= was["until"]
+    return {"until": max(ts + (HOLD_AGAIN if again else HOLD), was.get("until") or 0), "revoked": False, "plan": gen}
+
+
+def _token_held(was, ts):
+    """The token itself: revoked only when refused again after the hold, with no success in between; a refusal within the hold
+    is the same episode, of the same kind."""
+    from core import reducer
     revoked = bool(was) and (bool(was.get("revoked")) or ts >= (was.get("until") or 0))
     return {"until": max(ts + (reducer.AUTH_REVOKED if revoked else reducer.AUTH_HOLD), was.get("until") or 0), "revoked": revoked}
+
+
+def asked_anyway(acc, name):
+    """`hub accounts use <name> --force` on an account refused for its plan (paid for since; the computer's own sign-in has no
+    "Refresh"): its refusal is not held against it, the next one is."""
+    if ((acc.get("seen") or {}).get(name) or {}).get("plan"):
+        acc["seen"].pop(name)
 
 
 def plan_mark(held):

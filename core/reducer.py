@@ -7140,7 +7140,7 @@ def failure(data):
     if not data.get("is_error") or not text:
         return None
     from core import i18n
-    key = next((key for pat, key in FAILURES if pat.search(text)), "core.failure.other")
+    key = next((key for pat, key in FAILURES if pat.search(trouble.said(data))), "core.failure.other")
     when = RESETS.search(text) if key == FAILURES[0][1] else None
     label = i18n.t(key)
     if data.get("engine") == "codex":   # a Codex turn — a Codex failure, not Claude's
@@ -7852,7 +7852,7 @@ def _account(st, ev, data, ctx):
     elif not (data.get("refresh") and was == to):
         acc.pop("released", None)
     if data.get("force") and to:
-        blocked.pop(to, None)   # the earlier "busy" mark was by a threshold the owner cancelled
+        blocked.pop(to, None), trouble.asked_anyway(acc, to)   # the earlier "busy" mark was by a threshold the owner cancelled
     acc.pop("waiting", None)
     # refreshed is the account token generation (processes and their limits are marked with it), refresh_at is when a
     # fresh one was taken on a limit (accounts.decide: no more often than REFRESH_EVERY, while all are busy than

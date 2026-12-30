@@ -171,6 +171,7 @@ class Coach(unittest.TestCase):
                         (-18, "Claude Code can't use your Claude subscription, usually because your plan has ended"),
                         (-10, "Claude AI usage limit reached|1700000000")):
             self.ev(t * H, "turn.result", "search", text=text, is_error=True)
+        self.ev(-17 * H, "turn.result", "search", text="other words", api_error_code="oauth_not_allowed_for_organization", is_error=True)
         self.ev(-15 * H, "watch.alert", "search", kind="errors", why="Session search. State: parked.",
                 reason="Both runs ended with «Failed to authenticate: OAuth session expired»")
         self.ev(-12 * H, "watch.alert", "search", kind="errors", tail=["10:00 turn: You've hit your weekly limit"])

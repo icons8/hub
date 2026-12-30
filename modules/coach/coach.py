@@ -145,7 +145,7 @@ def _sessions(state_dir, now):
             elif t == "turn.result" and now - ts < WEEK:
                 # an error is a result with error text; an empty error_during_execution is a stop or an aborted turn
                 text = (d.get("text") or "").strip()
-                x["errors"] += 1 if d.get("is_error") and text and not _account_fault(text) else 0
+                x["errors"] += 1 if d.get("is_error") and text and not _account_fault(trouble.said(d)) else 0
     return s
 
 
