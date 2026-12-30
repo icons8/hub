@@ -10,18 +10,32 @@ No import of core.reducer: it comes here itself. The texts are the reducer's; a 
 from core import forms, machines
 
 INVITE = "The hub has started for the first time and the owner has not written yet."   # firstrun.INVITE
+HANDED, REMOVED_OPEN = "core.msg.handed_head", "core.msg.removed_open_head"   # board.HANDED_HEAD, REMOVED_OPEN_HEAD: the keys
 ASKED, DONE = "HANDOFF-REQUEST", "HANDOFF-DONE"   # reducer.HANDOFF_MARK, DONE_MARK
 
 
 def mark(msg):
-    """{"aside": kind} for a message the core or the hub's closing wrote (views.core_row), {} for any other."""
+    """{"aside": kind} for a message the core or the hub's closing wrote (views.core_row), {"handed": [name, …]} for its
+    note that executors handed in (the queue above the field says that alone), {} for any other."""
     kind = (forms.sender(msg) or {}).get("kind")
     text = str(msg.get("text") or "")
     if kind == "core" and text.startswith(INVITE):
         return {"aside": "invite"}
     if kind == "core" and text.startswith(DONE) or kind == "hub" and text.startswith(ASKED):
         return {"aside": "handover"}
-    return {}
+    names = handed(msg) if kind == "core" else []
+    return {"handed": names} if names else {}
+
+
+def handed(msg):
+    """Whose hand-ins the core's note to their raiser tells about (reducer._lessons_note; the late ones of a cleanup come
+    glued into one message): by the marks of its phrases, not by the text. [] for any other message, and when one of them
+    was removed with its task not done: that is said in full."""
+    marks = [m for m in msg.get("l10n") or [] if isinstance(m, (list, tuple)) and len(m) == 4 and isinstance(m[3], dict)]
+    keys = [m[2] for m in marks]
+    if not marks or marks[0][0] != 0 or keys[0] != HANDED or REMOVED_OPEN in keys:
+        return []
+    return [str(m[3].get("name") or "") for m in marks if m[2] == HANDED]
 
 
 def searched(it, shown, terminal=False):

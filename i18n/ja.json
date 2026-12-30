@@ -8609,6 +8609,7 @@
  "web.strip.failed_text": "{text}。メッセージは保存されています。もう一度送信できます。{more}",
  "web.strip.fyi_hint": "セッションの次のメッセージと一緒に届きます。「今すぐ送信」ですべてを一度に渡します",
  "web.strip.fyi_send_hint": "これらをすべて今すぐセッションに渡します。空いているかスリープ中のセッションは新しいターンで受け取り、作業中のセッションはこのターン内で読みます",
+ "web.strip.handed": "{name} がタスクを提出しました",
  "web.strip.head_fyi": "参考情報",
  "web.strip.head_queue": "キュー内",
  "web.strip.interrupt": "ターンを中断",

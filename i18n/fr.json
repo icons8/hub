@@ -8787,6 +8787,7 @@
  "web.strip.failed_text": "{text}. Le message est sauvegardé, vous pouvez le renvoyer.{more}",
  "web.strip.fyi_hint": "Part à la session avec son prochain message ; « Envoyer maintenant » lui transmet tout d'un coup",
  "web.strip.fyi_send_hint": "Transmettre tout cela à la session maintenant : libre ou en veille, elle le prend dans un nouveau tour ; occupée, elle le lit dans ce tour",
+ "web.strip.handed": "{name} a rendu sa tâche",
  "web.strip.head_fyi": "Pour information",
  "web.strip.head_queue": "En file d'attente",
  "web.strip.interrupt": "Interrompre le tour",

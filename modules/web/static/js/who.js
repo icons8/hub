@@ -52,6 +52,9 @@ export function whoOfMember(name) {
   return { key: `tg:${label}`, label, initial: label.charAt(0).toUpperCase(), quiet: false, hue: hues[hash(`tg:${label}`) % 12], owner: false };
 }
 
+// a letter of an external agent through a module (an in row's `agent`): "agent X · module Y"
+export const agentName = (it) => t("web.who.agent", { name: it.agent, module: String(it.sender || "").replace(/^mod:/, "") });
+
 // words sent by voice (core/spoken.py: an in row's `spoken`): the line above them says so
 export function heard(it, line) {
   if (it.spoken === "sent") line.append(el("span", "said-aloud", `, ${t("web.feed.spoken")}`));

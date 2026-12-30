@@ -8609,6 +8609,7 @@
  "web.strip.failed_text": "{text}。消息已保存，您可以重新发送。{more}",
  "web.strip.fyi_hint": "随会话的下一条消息一起发送；点“立即发送”会一次性全部发给它",
  "web.strip.fyi_send_hint": "立即把这些全部交给会话：空闲或休眠的会话会在新轮次中处理，忙碌的会话会在本轮次中读取",
+ "web.strip.handed": "{name} 已交付任务",
  "web.strip.head_fyi": "供参考",
  "web.strip.head_queue": "排队中",
  "web.strip.interrupt": "中断轮次",

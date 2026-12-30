@@ -48,6 +48,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   and not while voice control is on, which takes Esc for itself. In the phone app's Clean look the header of the Hub's chat
   shows the Hub's own sign, the same as in the list, instead of a brain emoji; an icon you picked for the Hub stays. The
   same goes for the other sessions whose icon the look draws as a character. Nothing to set; reload the page
+- A line of the queue above the field says who wrote and what, as the feed does. A message from another hub stands there under
+  the name of that hub and its agent, with its own first words, where every such line used to begin with the same note of the
+  core for the model; a task shows the words of whoever set it, and "maps-1 handed in its task" stands for the core's note
+  about an executor. Works after `hub restart web`
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
