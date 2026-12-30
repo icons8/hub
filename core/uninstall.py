@@ -389,12 +389,10 @@ LATER = ".agents-hub-removing"   # in a folder left to platforms.remove_later: i
 
 
 def waits_for():
-    """The processes a folder left for later waits for: this one, and the cmd.exe that runs it through bin\\hub.cmd (it
-    reads that file once more at the end) — not an interactive console it runs in."""
-    pids, parent = [os.getpid()], os.getppid()
-    if re.search(r"\\bin\\hub[^\\]*\.cmd", platforms.current.command_line(parent) or "", re.I):
-        pids.append(parent)
-    return pids
+    """The processes a folder left for later waits for: this one, then the one that started it — the cmd.exe of
+    bin\\hub.cmd, which reads that file once more at the end (platforms.remove_later gives it only a moment: a console the
+    person typed `hub` in goes on)."""
+    return [os.getpid(), os.getppid()]
 
 
 def defer(paths, pids=None):

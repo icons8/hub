@@ -1837,18 +1837,18 @@ LATER = ".agents-hub-removing"   # core/uninstall.LATER
 def remove_later(paths, pids):
     """The folders that cannot go while these processes run (`hub uninstall` itself: its python.exe is held open in
     the environment, and its cmd.exe reads bin\\hub.cmd once more when the command ends): a PowerShell apart waits for
-    them to end (10 minutes at most), then takes each folder that still holds the mark LATER the command put in it — not
-    while an install line holds its lock (a new install there removes the mark) — aside under a name of its own and
-    deletes that, again for a minute while a process that has just exited still holds a file; rd of cmd deletes
+    the first to end (10 minutes at most) and for the others after it (10 s: one may be a person's console), then takes
+    each folder that still holds the mark LATER the command put in it — not while an install line holds its lock (a new
+    install there removes the mark) — aside under a name of its own and deletes that, again for a minute while a process that has just exited still holds a file; rd of cmd deletes
     read-only files and takes paths past 260 characters through \\\\?\\. What it did goes to
     %TEMP%\\agents-hub-uninstall.log. -> True when started."""
     quote = lambda p: "'" + p.replace("'", "''") + "'"  # noqa: E731
     log = os.path.join(os.environ.get("TEMP") or os.path.expanduser("~"), "agents-hub-uninstall.log")
     script = ("$ErrorActionPreference = 'SilentlyContinue'\n"
-              # the pause: the cmd.exe of <state>/bin/hub.cmd reads that file once more after the command, and it may not be
-              # among the pids (a console the person typed `hub` in, one whose command line could not be read in time);
-              # with the folder gone by then the command failed with "The system cannot find the path specified."
-              f"foreach ($id in {','.join(str(int(p)) for p in pids)}) {{ Wait-Process -Id $id -Timeout 600 }}; Start-Sleep 5\n"
+              # with hub.cmd gone before its cmd.exe has read it to the end, the command that had deleted everything failed:
+              # "The system cannot find the path specified." That cmd.exe ends at once after the command
+              f"Wait-Process -Id {int(pids[0])} -Timeout 600\n"
+              + "".join(f"Wait-Process -Id {int(p)} -Timeout 10\n" for p in pids[1:]) +
               f"$paths = @({', '.join(quote(p) for p in paths)})\n"
               "foreach ($i in 1..30) {\n"
               "  $left = 0\n"
