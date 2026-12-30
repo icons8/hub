@@ -2249,16 +2249,19 @@ def _modules_runs_schedule(st, ev, kind, data, actions, ctx):
     return NEXT
 
 
+def _pruned(st, data):
+    """Long-delivered messages leave the state (they are in the journal); those needed by open assignments stay."""
+    keep = errands.keeps(st) | {x for d in st["delegations"].values() if d["state"] not in ENDED for x in (d.get("for"), d.get("message"))}
+    for mid in [i for i, m in st["messages"].items()   # the same condition as in prunable
+                if m["state"] in PRUNABLE and m["created"] < data.get("before", 0) and i not in keep]:
+        del st["messages"][mid]
+
+
 @APPLY.on("core.pruned", "core.slept", "core.dark", "core.imported", "core.started")
 def _core_facts(st, ev, kind, data, actions, ctx):
     """The core's own facts: pruned, slept, dark, imported, started."""
     if kind == "core.pruned":
-        # long-delivered messages leave the state (they are in the journal); those needed by open assignments stay
-        keep = errands.keeps(st) | {x for d in st["delegations"].values() if d["state"] not in ENDED for x in (d.get("for"), d.get("message"))}
-        for mid, m in list(st["messages"].items()):  # the same condition as in prunable
-            if m["state"] in PRUNABLE and m["created"] < data.get("before", 0) and mid not in keep:
-                del st["messages"][mid]
-        return
+        return _pruned(st, data)
     if kind == "core.slept":
         return _slept(st, data, ev["ts"])   # the machine slept: terms that count a living process's time move by it
     if kind == "core.dark":
@@ -2279,6 +2282,7 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         st["started"], st["started_seq"] = ev["ts"], ev["seq"]   # uptime in "About" and core/restart.behind
         taskabout.started(st, data.get("task_about"))
         queuebatch.started(st, data)   # the hub's queue in batches
+        fyifree.started(st, data)      # the note that carries an "FYI" relaunches no session with background work
         firstrun.started(st, data)     # a hub with nothing in it is new (before ui_lang_default below: nothing reads it here)
         if "ui_lang_default" not in st:
             # the interface language with no setting (core/i18n.py human): a hub whose history began before languages
@@ -8710,17 +8714,19 @@ def queue_key(m):
 def _fyi_free(st, ev, actions):
     """hub.json fyi_when_free (core/fyifree.py), after _pump: its pass has freed the rows of a carrier that did not
     arrive and moved those of an executor that handed in to its raiser. A note made now is typed at once by _pump over
-    those sessions alone. A session waiting for a relaunch gets none (_fyi_held): the "FYI" waits for its next message
-    rather than spend a relaunch, or cut the background work a held one keeps running."""
+    those sessions alone. A session the note would relaunch gets none (_fyi_held): the "FYI" waits for its next message
+    rather than spend a relaunch."""
     fyifree.give(st, ev, new_message, lambda given: _pump(st, ev, actions, given),
                  lambda sess: _fyi_held(st, sess, ev["ts"]))
 
 
 def _fyi_held(st, sess, ts):
-    """Would a line typed to this free session first relaunch its process (_pump: release and --resume): new tools or
-    a mini-hub change it waits with (_relaunch_waits holds them only while nothing is written to it), a reset browser,
-    or a move to the pool's current account, by _pump's own condition (on the old one it types without a relaunch)."""
-    return bool(sess.get("dirty") or "respawn_minihub" in sess or sess.get("browser_stale")) or _account_stale(st, sess) \
+    """Would the note typed to this free session first relaunch its process (_pump: release and --resume): new tools, a
+    mini-hub change or a reset browser, unless that relaunch waits for its background work (_relaunch_waits: the note goes
+    to the process that runs), or a move to the pool's current account, by _pump's own condition (on the old one it types
+    without a relaunch)."""
+    return bool(sess.get("dirty") or "respawn_minihub" in sess or sess.get("browser_stale")) \
+        and not (fyifree.no_relaunch(st) and _relaunch_waits(st, sess, (), ts)) or _account_stale(st, sess) \
         and (sess.get("limit_cut") or not restart.working(sess, ts) or _account_refuses(st, sess, ts))
 
 
@@ -8807,7 +8813,7 @@ def _pump(st, ev, actions, pumped=None):
             continue
         if (sess.get("dirty") or "respawn_minihub" in sess or (sess.get("browser_stale") and active.get(name))) \
                 and (sess.get("relaunch_typed") or not any(m["state"] == "typing" for m in active.get(name, []))) \
-                and not _relaunch_waits(sess, active.get(name), ts):
+                and not _relaunch_waits(st, sess, active.get(name), ts):
             typed = [m for m in active.get(name, []) if m["state"] == "typing"]
             # a new tool set (or the browser was reset and a message arrived): release the free session and raise it
             # again via --resume; a queued message arrives after the launch. A typed one holds the relaunch until its
@@ -8929,16 +8935,16 @@ def _env_back(st, module, gives):
             sess.pop("env_missing")
 
 
-def _relaunch_waits(sess, mine, ts):
+def _relaunch_waits(st, sess, mine, ts):
     """A relaunch for a new tool set, an MCP fix or the mini-hub mode waits while the session's background
     work runs and nobody writes to it — the same rule (restart.working) as an updated plugin and another account: release
     would cut the work (claude does not exit while its background runs; killed after 20 s, the tasks orphaned — 11.11).
     A message for the session (mine) goes with the new process, so it relaunches at once, as before; so does what was
     asked for by name, takes something away or cannot wait (respawn_now: `hub session reload`, the model, the effort,
     the folder, the spec mode, a revoked tool, a one-for-all tool passed on, a tool the session asked for, a gateway
-    move). A message the hub holds back (held) or one for a handover does not count: it is not typed now."""
-    typed = [m for m in mine or () if not m.get("held") and not m.get("handover")]   # what would be typed now
-    return not typed and not sess.get("respawn_now") and restart.working(sess, ts)
+    move). A message the hub holds back (held) or one for a handover does not count: it is not typed now; nor does the
+    note that carries an "FYI": it goes to the process that runs (fyifree.worth_relaunch)."""
+    return not fyifree.worth_relaunch(st, mine) and not sess.get("respawn_now") and restart.working(sess, ts)
 
 
 def _tools_apply(st, sess, ev, actions, account=False, typed=()):

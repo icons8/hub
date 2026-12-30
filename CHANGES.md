@@ -26,6 +26,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   icon, keep their own. The rows of the marketplace itself draw such a new icon whole too, without the frame and the
   rounded box of an ordinary picture. Nothing to set; on update restart the page: `hub restart web`
   — thanks: @Eugenius-S (PR #310)
+- "For your information" reaches a session that is free while its background command still runs and new tools wait for
+  that command to end. With "goes to a free session by itself" on, such a session got nothing until the command ended,
+  and "Send now" restarted the session and cut the command. Now the note goes to the running session, the command keeps
+  running, and the restart with the new tools comes after it. Works after `hub restart`
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

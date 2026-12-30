@@ -2302,9 +2302,10 @@ class Hub:
         failure is told once (core/schedran.py); spoken: words sent by voice, voice_word: they are the owner's (core/spoken.py); errands_on: errands of the voice
         control (core/errands.py); resume_on: "Continue" of the first run (core/resume.py); bus_files_once: a letter of
         another hub held for its files goes to its reader once (core/busfilesfold.file_fact); hub_batch: the hub's queue
-        goes in batches (core/queuebatch.py); first_run: a hub with nothing in it is new (core/firstrun.py)."""
+        goes in batches (core/queuebatch.py); fyi_no_relaunch: the note that carries an "FYI" relaunches no session with
+        background work (core/fyifree.py); first_run: a hub with nothing in it is new (core/firstrun.py)."""
         rel = self.app_release()
-        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "voice_word": 1, firstrun.MARK: 1, "errands_on": 1, "resume_on": 1, "bus_files_once": 1, "hub_batch": 1,
+        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "voice_word": 1, firstrun.MARK: 1, "errands_on": 1, "resume_on": 1, "bus_files_once": 1, "hub_batch": 1, fyifree.MARK: 1,
                 "host": getattr(self.host, "kind", "stream"), "tool_suggest": int((getattr(self, "config", None) or {}).get("tool_suggest") is not False), **busgate.started(getattr(self, "config", None)),   # bus_gate: hub.json bus.gate
                 **({"release": rel[0]} if rel else {}), **({"release_base": rel[1]} if rel and rel[1] != rel[0] else {})}
 

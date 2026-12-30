@@ -10,13 +10,16 @@ from core import forms, fyifree, reducer
 
 OWNER = {"channel": "web", "owner": True}
 MAPS = {"channel": "session", "owner": False, "sender": "maps"}
+WORK = {"b1": {"id": "b1", "kind": "bash", "title": "sleep 600", "since": 1000}}   # a background command
 
 
 class Base(unittest.TestCase):
     ON = True
+    CORE = {fyifree.MARK: 1}
 
     def setUp(self):
         self.st, self.seq, self.acts, self.log = reducer.empty(), 0, [], []
+        self.ev("core.started", None, pid=1, i18n=1, **self.CORE)
         if self.ON:
             self.ev("owner.settings", None, timezone="UTC", fyi_when_free=True)
         self.ev("session.requested", "hub", cwd="/h", session_id="s-h", kind="hub", **OWNER)
@@ -179,11 +182,9 @@ class WhenFree(Base):
         self.assertIn("the key is rotated", typed["text"])
 
     def test_not_when_its_next_line_would_relaunch_it(self):
-        # new tools it waits with while its background work runs, a mini-hub change, a reset browser, another account:
-        # the line would first restart the process (release and --resume)
-        work = {"b1": {"kind": "bash", "since": 1000}}
-        for mark in ({"dirty": True, "background": work}, {"respawn_minihub": True, "background": work},
-                     {"browser_stale": True}, {"account": True}):
+        # a reset browser, another account, with no background work: the line would first restart the process (release and
+        # --resume)
+        for mark in ({"browser_stale": True}, {"account": True}):
             with self.subTest(mark=mark):
                 got = []
                 for on in (True, False):   # the same actions as with the switch off: no relaunch of its own
@@ -199,6 +200,76 @@ class WhenFree(Base):
                     got.append([a for a in self.acts if a.get("session") == "devops"])
                 self.assertEqual(got[0], got[1])
         self.ON = True
+
+    def waiting(self, **mark):
+        """devops is free, its background command runs and its relaunch waits for it."""
+        self.setUp()
+        self.st["sessions"]["devops"].update(mark, background=dict(WORK))
+        self.acts.clear()
+
+    def did(self, *what):
+        return [a["do"] for a in self.acts if a.get("session") == "devops" and a["do"] in what]
+
+    def test_a_relaunch_waiting_for_the_background_does_not_hold_it(self):
+        # new tools, a mini-hub change, a reset browser: the relaunch waits for the background work, hours at times, and
+        # so did the "FYI"; it goes to the process that runs, which keeps its work, and the relaunch comes after it
+        for mark in ({"dirty": True}, {"respawn_minihub": True}, {"browser_stale": True}):
+            with self.subTest(mark=mark):
+                self.waiting(**mark)
+                fyi = self.send("task 12 went to review", fyi=True)
+                (note,) = self.notes()
+                self.assertEqual((len(self.typed(note["id"])), self.did("release", "spawn")), (1, []))
+                self.ev("turn.started", "devops", marker=note["id"], prompt_head="…")
+                self.end_turn()
+                self.tick()
+                self.assertEqual((self.msg(fyi)["state"], len(self.notes()), self.did("release", "spawn")),
+                                 ("delivered", 1, []))
+                self.assertEqual(list(self.st["sessions"]["devops"]["background"]), ["b1"])
+                self.ev("session.background", "devops", tasks=[])
+                self.tick()
+                if "browser_stale" not in mark:   # a reset browser waits for a message, as before
+                    self.assertEqual(self.did("release")[:1], ["release"])
+                self.assertEqual(len(self.notes()), 1)
+
+    def test_the_owners_send_now_does_not_cut_the_background_either(self):
+        for mark in ({"dirty": True}, {"respawn_minihub": True}, {"browser_stale": True}):
+            with self.subTest(mark=mark):
+                self.ON = False
+                self.waiting(**mark)
+                fyi = self.send("task 12 went to review", fyi=True)
+                self.assertIsNone(self.ev("message.fyi_now", "devops", **OWNER))
+                self.assertIsNone(self.ev("message.fyi_now", "devops", **OWNER))   # pressed twice: one note
+                (note,) = [m for m in self.st["messages"].values() if m.get("fyi_now")]
+                self.assertEqual((self.msg(fyi)["with"], len(self.typed(note["id"])), self.did("release", "spawn")),
+                                 (note["id"], 1, []))
+                self.assertEqual(list(self.st["sessions"]["devops"]["background"]), ["b1"])
+        self.ON = True
+
+    def test_an_ordinary_message_relaunches_as_before(self):
+        self.waiting(dirty=True)
+        self.send("renew the certificate", who=OWNER)
+        self.assertEqual(self.did("release", "spawn"), ["release", "spawn"])
+
+    def test_what_was_asked_for_by_name_is_not_held_by_the_note(self):
+        self.waiting(dirty=True, respawn_now=True)   # hub session reload, a revoked tool: at once, whatever runs
+        self.send("task 12 went to review", fyi=True)
+        self.assertEqual((self.did("release", "spawn"), self.notes()), (["release", "spawn"], []))
+
+    def test_a_journal_of_an_earlier_core_folds_as_it_did(self):
+        for core in ({}, {fyifree.MARK: 1}):
+            with self.subTest(core=core):
+                self.CORE = core
+                self.waiting(dirty=True)
+                self.ev("core.started", None, pid=2, i18n=1)   # an earlier core, also one rolled back to
+                self.send("task 12 went to review", fyi=True)
+                self.assertEqual(self.notes(), [])
+                self.ev("message.fyi_now", "devops", **OWNER)
+                self.assertEqual(self.did("release", "spawn"), ["release", "spawn"])
+        # a snapshot an earlier core wrote after this one: the field is there, of another start
+        self.CORE = {fyifree.MARK: 1}
+        self.setUp()
+        self.st["started_seq"] += 1
+        self.assertFalse(fyifree.no_relaunch(self.st))
 
     def test_on_the_old_account_while_its_background_runs_it_goes(self):
         # _pump types on the old account without a relaunch then: so does the note
