@@ -57,7 +57,8 @@ class Read(unittest.TestCase):
                 self.assertEqual(diveread.read(self.web, path, self.project), {"ok": False, "why": "none"})
         # a file of keys by its kind: "Files" shows it to the owner, the model is not given it (the mask knows a key by its look only)
         for name in (".env", ".env.local", "deploy/id_rsa", "certs/site.pem", ".aws/config", "credentials.json", "secrets.yaml",
-                     ".env-production", ".env_local", "gcp-credentials.json", "db_secrets.yml", ".credentials.json", ".vault_pass.txt"):
+                     ".env-production", ".env_local", "gcp-credentials.json", "db_secrets.yml", ".credentials.json", ".vault_pass.txt",
+                     ".secrets", "aws_credentials", "db_secrets.yml.bak", ".env~"):
             with self.subTest(name=name):
                 self.assertEqual(diveread.read(self.web, self.write(name, "PASSWORD=plain words\n")), {"ok": False, "why": "keys"})
         self.assertEqual(diveread.read(self.web, os.path.join(self.project, "docs"))["why"], "folder")

@@ -18,7 +18,8 @@ CWDS = 60          # folders a name without its folder is looked for in
 # its look, and a password in such a file has none
 KEYS = re.compile(r"(?i)^(.*\.env([._-].*)?|\.envrc|.*\.(pem|key|p12|pfx|jks|keystore|kdbx|keytab|tfvars)|.*\.tfstate(\..*)?|"
                   r"id_(rsa|dsa|ecdsa|ed25519)(\.(?!pub$).*)?|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.my\.cnf|\.htpasswd|\.git-credentials|\.?vault[_-]pass(word)?(\..*)?|"
-                  r"credentials(\..*)?|secrets?(\..*)?|.*(credential|secret)s?([._-].*)?\.(json|ya?ml|toml|ini|cfg|conf|config|properties|xml|txt|csv|env)|\..*credentials?|client_secret.*\.json|service-account.*\.json|auth\.json)$")
+                  r"credentials(\..*)?|secrets?(\..*)?|.*(credential|secret)s?([._-].*)?\.(json|ya?ml|toml|ini|cfg|conf|config|properties|xml|txt|csv|env)|.*(credential|secret)s?|client_secret.*\.json|service-account.*\.json|auth\.json)$")
+BACKUP = re.compile(r"(?i)(\.(bak|old|orig|save|swp)|~)+$")   # a copy of a file of keys is one too
 KEY_FOLDERS = {".ssh", ".aws", ".gnupg", ".kube", ".docker"}
 
 
@@ -30,7 +31,7 @@ def keys(*paths):
     keys."""
     for path in paths:
         parts = str(path or "").replace("\\", "/").split("/")
-        if KEYS.match(parts[-1]) or any(p.lower() in KEY_FOLDERS for p in parts[:-1]):
+        if KEYS.match(BACKUP.sub("", parts[-1])) or any(p.lower() in KEY_FOLDERS for p in parts[:-1]):
             return True
     return False
 
