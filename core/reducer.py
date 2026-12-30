@@ -4570,7 +4570,6 @@ def _setter(st, sess, data, name, refusal, itself=False, raiser=False, stopped=F
 
 def _state_text(st, key):
     """A text the fold keeps for a human to read later, in the hub's language (as st["messages"] keeps the owner's)."""
-    from core import i18n
     return i18n.tr(i18n.state_lang(st) or i18n.SOURCE, key)
 
 
@@ -5078,7 +5077,6 @@ def _compact_on_wake(st, sess):
     message: the cache is cold after sleep, and an uncompacted conversation would be poured in whole (owner decision
     2026-10-11: compact a session on revive and on wake if it is over the limit, on by default; compact_idle.on_wake
     / min_tokens in hub.json)."""
-    from core import parking
     own = st.get("owner") or {}
     asked = sess.pop("compact_wake", None)   # compaction was requested while it slept
     if asked:
@@ -5167,7 +5165,6 @@ def spawn_action(sess, delay=False, st=None):
     lang = known_lang(st)
     if lang:                 # the owner's language goes into the language rule (hosts/streamjson.py: LANGUAGE)
         action["lang"] = lang
-    from core import i18n
     ui = i18n.state_lang(st)
     if ui:                   # the human's language from the state goes into a new agent's CLAUDE.md template (hub.json is the host's)
         action["ui_lang"] = ui
