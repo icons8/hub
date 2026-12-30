@@ -1,0 +1,5 @@
+// The iPhone app's version, the one place: the app, its push extension and the UI tests take it from here (the project's
+// base configuration), tools/package/mobile.py ios-kit reads it. It is the version App Store Connect has open; once that
+// one is on sale, the next build needs a higher one. The build number is the count of commits (mobile.py version_code).
+// Android's version is mobile/package.json's.
+MARKETING_VERSION = 1.0

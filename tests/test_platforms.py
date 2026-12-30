@@ -11,7 +11,7 @@ import sys
 import unittest
 from unittest import mock
 
-from platforms import posix, windows
+from platforms import posix, windows, windows_priority
 from tests import winsafe
 from tests.fakes import lang
 
@@ -71,6 +71,43 @@ class Platforms(unittest.TestCase):
         self.assertEqual(windows.page_path("D:/x.png"), "D:/x.png")
         for p in ("/D:/x.png", "/tmp/x.png", "D:/x.png"):
             self.assertEqual(posix.page_path(p), p)
+
+    def test_going_first_is_asked_of_systemd_and_a_refusal_is_no_error(self):
+        asked = []
+
+        def run(argv, **kw):
+            asked.append(argv)
+            return subprocess.CompletedProcess(argv, code)
+        with mock.patch.object(posix.sys, "platform", "linux"), mock.patch.object(posix.shutil, "which", return_value="/bin/busctl"), \
+                mock.patch.object(posix.subprocess, "run", run), mock.patch.object(posix, "_moved", return_value=True) as moved:
+            for code in (0, 1):
+                self.assertIs(posix.go_first(4242), code == 0)
+            code, moved.return_value = 0, None   # it was over before systemd moved it: the empty scope goes
+            self.assertIs(posix.go_first(4242), False)
+            self.assertEqual(asked[-1], ["systemctl", "--user", "stop", "hub-first-4242.scope"])
+            self.assertIn("StartTransientUnit", asked[0])
+            at = asked[0].index("PIDs")
+            self.assertEqual(asked[0][at:at + 7], ["PIDs", "au", "1", "4242", "CPUWeight", "t", "10000"])
+            for no in (OSError("gone"), subprocess.TimeoutExpired("busctl", 15)):
+                with mock.patch.object(posix.subprocess, "run", side_effect=no):
+                    self.assertIs(posix.go_first(4242), False)
+            del asked[:]
+            with mock.patch.object(posix.shutil, "which", return_value=None):   # a Linux without systemd
+                self.assertIs(posix.go_first(4242), False)
+            with mock.patch.object(posix.sys, "platform", "darwin"):
+                self.assertIs(posix.go_first(4242), False)
+            self.assertEqual(asked, [])
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_going_first_is_above_normal_on_windows(self):
+        import ctypes
+        p = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+        self.addCleanup(p.communicate)
+        self.assertTrue(windows.go_first(p.pid))
+        k32 = ctypes.WinDLL("kernel32")
+        k32.GetPriorityClass.argtypes = [ctypes.c_void_p]
+        self.assertEqual(k32.GetPriorityClass(int(p._handle)), windows_priority.ABOVE_NORMAL)
+        self.assertFalse(windows.go_first(0))
 
     def test_a_process_tree_takes_no_one_with_an_unknown_start_time(self):
         # 03.11: wininit and csrss have a long-dead parent pid, and a normal user cannot read their start time; a hub
