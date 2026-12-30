@@ -102,7 +102,8 @@ def seed(state):
 # ---- the stores' frames of the phone app: another story on the same stand, `serve <port> <state> store` (an iPad's),
 # `store-iphone`, `store-android`.
 # seed() above stays as it is: media/ and its manifest are made from it. The clock of this story is fixed: it is 9:41 on the
-# frames' status bar, so the events lie before 9:41 UTC of today, the server and the page both take that for "now".
+# frames' status bar, so the events lie before 9:41 UTC of today, the server takes that for "now"
+# (store_time). The page counts ages by the browser's clock: whoever shoots shifts its Date to 9:41:20 UTC too.
 STORE_CLOCK = (9, 41)
 
 
