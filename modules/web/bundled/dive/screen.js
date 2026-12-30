@@ -67,16 +67,16 @@ function where() {
   return { "#/settings": "to-settings", "#/schedule": "to-schedule", "#/sessions": "to-sessions" }[location.hash.split("?")[0]] || "";
 }
 const mark = (c, on = stateOf(c)) => (on === null ? "" : folds(c) ? (on ? " (unfolded)" : " (folded)") : on ? " (on)" : " (off)");
-// many of one caption that differ by what they belong to are said once: "Executors / ... (folded), instead of the dots one of: maps; billing"
+// many of one caption that differ by what they belong to are said once: "Executors / ... (folded), instead of the dots one of: maps, billing"
 function gathered(list) {
   const by = new Map();
   for (const c of list) { const k = c.of ? `${c.names[0]} / \u2026${mark(c)}` : c.title + mark(c); by.set(k, [...(by.get(k) || []), c]); }
-  return [...by].flatMap(([k, same]) => (same.length < 4 || !same[0].of ? same.map((c) => c.title + mark(c)) : [`${k}, instead of the dots one of: ${same.map((c) => c.of).join("; ")}`]));
+  return [...by].flatMap(([k, same]) => (same.length < 4 || !same[0].of ? same.map((c) => c.title + mark(c)) : [`${k}, instead of the dots one of: ${same.map((c) => c.of).join(", ")}`]));
 }
 // a closed menu: its items; the lists of its items (the levels of a model) once, after the name of the item
 function menuSaid({ key, title: name }) {
   const items = (menus.get(key) || []).filter((it) => it.label && it.onClick && !it.disabled && !askedBy({ item: it, names: [it.label] })), subs = new Set(items.flatMap((it) => (it.sub?.items || []).map((x) => x.label).filter(Boolean)));
-  return items.length ? `${name}: ${items.map((it) => it.label + (it.checked === undefined ? "" : it.checked ? " (on)" : " (off)")).join(", ")}${subs.size ? `; after such a name may stand one of: ${[...subs].join(", ")}` : ""}` : "";
+  return items.length ? `${name}: ${items.map((it) => it.label + (it.checked === undefined ? "" : it.checked ? " (on)" : " (off)")).join("; ")}${subs.size ? ` - after such a name may stand one of: ${[...subs].join(", ")}` : ""}` : "";
 }
 // the fields with what stands in them: each value a part of its own, whole - it is cut after the mask of keys
 const WRITTEN = 80;
@@ -93,7 +93,7 @@ function captions() {
   const rows = [["Buttons: ", gathered(seenFirst(all.filter((c) => !inList(c) && !folds(c) && !aside(c) && !outside(c))))],
     ["What folds and unfolds: ", gathered(seenFirst(all.filter((c) => !inList(c) && folds(c))))],
     ["Lists to choose from: ", seenFirst(choices()).map((c) => `${c.title} = ${c.node.selectedOptions[0]?.textContent.trim() || ""}${c.options.length > OPTIONS ? " (a long list)" : ` [${c.options.join(" | ")}]`}`)],
-    ["Menus, their items are pressed as buttons. ", [...closed().map(menuSaid), `\u2630: ${all.filter(aside).map((c) => c.title).join(", ")}`].filter((x) => x && !x.endsWith(": "))],
+    ["Menus, their items are pressed as buttons. ", [...closed().map(menuSaid), `\u2630: ${all.filter(aside).map((c) => c.title).join("; ")}`].filter((x) => x && !x.endsWith(": "))],
     ["They open another site, which only the person's own press does; press such a one and the page shows it to them: ", gathered(all.filter((c) => !inList(c) && outside(c)))],
     ["In the list of sessions: ", gathered(seenFirst(all.filter(inList)))]].filter(([, list]) => list.length);
   let left = CAPTIONS;
@@ -103,9 +103,9 @@ function captions() {
     for (const x of list) {
       if ((left -= x.length + 2) < 0) { parts.push("and more, further down: scroll there to see them"); break; }
       if (parts.at(-1).length + x.length > LINE) parts.push("");
-      parts[parts.length - 1] += `${parts.at(-1) ? ", " : ""}${x}`;
+      parts[parts.length - 1] += `${parts.at(-1) ? "; " : ""}${x}`;   // (a caption may have a comma of its own: "Tools, Skills" was taken for one)
     }
-    out.push([title, ...parts.filter(Boolean).flatMap((p, i) => [i ? ", " : "", raw(p, LINE + 200)])]);
+    out.push([title, ...parts.filter(Boolean).flatMap((p, i) => [i ? "; " : "", raw(p, LINE + 200)])]);
     if (left < 0) break;
   }
   return out;
