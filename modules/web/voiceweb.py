@@ -18,7 +18,7 @@ POST, one action a request:
 its files kept; get - the bytes turning it on would download; here - the model's file is on the hub; disk - {count,
 size} of what «Remove» would free; control - voice control is on: it hears with the same model, and `tried` of a row says
 whether it was tried with it; job - the setup step (phase "check", need - the bytes for why "space")."""
-from modules.voice import cloudears, control, install, local
+from modules.voice import clouddraft, cloudears, control, install, local
 from modules.voice import transcribe as voice
 from modules.web import diveweb
 
@@ -76,6 +76,7 @@ def _at_once(web, model):
         from modules.voice import chatgpt
         chatgpt.choose(state)
         install.cloud_answered(state)   # a refusal of an earlier time is history
+        clouddraft.fresh()
     elif model == rec.get("model") and rec.get("language") in (None, install.base(web.lang_now())):   # (one told a language of before: the step tells it anew)
         install.drop_cloud(state)
     else:

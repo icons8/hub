@@ -9166,7 +9166,7 @@
  "web.voicehelp.install_codex": "Codex 설치",
  "web.voicehelp.list_all": "인식 모델",
  "web.voicehelp.login": "로그인",
- "web.voicehelp.m_chatgpt": "음성이 OpenAI로 전송되어 최대 30일간 보관될 수 있고, ChatGPT 한도에 포함되며, 받아쓴 내용은 말을 멈춘 뒤에 표시됩니다",
+ "web.voicehelp.m_chatgpt": "음성이 OpenAI로 전송되어 최대 30일간 보관될 수 있고, ChatGPT 한도에 포함됩니다",
  "web.voicehelp.m_cohere": "아랍어와 영어, 메모리 약 4GB 사용",
  "web.voicehelp.m_fun": "31개 언어",
  "web.voicehelp.m_gigaam": "러시아어만",
