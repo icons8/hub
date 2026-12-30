@@ -23,6 +23,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, REPO)
 from core import catalog, coretext, cutturn, forms, journal, langdata, minihub, owner, parking, queuebatch, redact, reducer, restart, spool  # noqa: E402
 from core import machines  # noqa: E402
+from modules.watch import hiswords  # noqa: E402
 from core.coretext import T  # noqa: E402
 from core.daemon import SLEPT_MIN  # noqa: E402
 from core.machines import COMMAND_CONFIRM_SECONDS  # noqa: E402
@@ -743,7 +744,7 @@ def calm(sess, steps):
 
 class Watcher:
     def __init__(self, state_dir, cfg=None, ask=ask, needs=needs_owner, urgent=urgent, recap=None, promise=promise_model):
-        self.state_dir, self.cfg, self.ask = state_dir, cfg, ask
+        self.state_dir, self.cfg, self.ask, self.config = state_dir, cfg, ask, config
         self.promise = promise
         self.promises = {}  # session -> the last turn result not yet checked for a promise without action
         self.own = {}       # session -> whether the running turn is its own (own_turn at its start)
@@ -754,7 +755,9 @@ class Watcher:
         self.recap_pause = {}   # session -> {until, n, account, reset} — failures of the line model (RECAP_PAUSE)
         self.ask_pause = {}     # session -> the same, failures of the question about a turn's steps
         self._lang = (None, "")  # (event number, the owner's language line) — lang_line
-        self.urgent, self.weighed = urgent, set()  # messages in the queue that the model has already been asked about
+        # weighed: messages in the queue that the model has already been asked about; pushed: the owner's words already
+        # sent into a turn by the rule (hiswords.py)
+        self.urgent, self.weighed, self.pushed = urgent, set(), set()
         self.needs = needs
         self.results = {}   # session -> the last turn result not yet checked for "waits for the owner"
         self.dismissed = {}  # session -> when the owner dismissed its "answer?" mark (until he writes to it; DISMISS_HOLD)
@@ -963,14 +966,13 @@ class Watcher:
                 if on_codex and not codex_recap:
                     continue
                 task = self.task_text(head)
-                if not task and not cur:
-                    continue
-                if self.recap_paused(name, now):
+                if not task and not cur or self.recap_paused(name, now):
                     continue
                 shown = steps[-self.recap_limits()[0]:]
                 ask = self.lang_line() + (f"Turn task: {task}\n\n" if task else "") \
                     + ("No steps yet: the turn has just begun.\n" if not cur else "") \
                     + digest(name, sess, shown, 0, now, self.state)
+                hiswords.push(self, now)
                 try:
                     text, by = self.recap(ask), "model"
                 except Exception as e:  # noqa: BLE001 — the model did not answer: after a pause
@@ -1079,10 +1081,10 @@ class Watcher:
             if calm(sess, steps):
                 self.fresh.pop(name, None)  # the turn ended as usual — the model has nothing to look for here (fewer questions)
                 continue
-            queued = sum(1 for m in self.state["messages"].values()
-                         if m["session"] == name and m["state"] in ("queued", "typing"))
+            queued = sum(m["session"] == name and m["state"] in ("queued", "typing") for m in self.state["messages"].values())
             text = digest(name, sess, steps, queued, now, self.state)
             asked += 1
+            hiswords.push(self, now)
             try:
                 got = self.ask(self.lang_line() + text)
             except (OSError, ValueError, KeyError, TypeError) as e:
@@ -1108,22 +1110,22 @@ class Watcher:
     def inject(self, now):
         """A message waits in the queue of a busy session — ask the model whether to insert it now (all messages go
         through the model, the owner's too; Haiku since 2026-10-05). About each — once; the core does not insert assignments and
-        service messages into a turn."""
+        service messages into a turn. With hub.json owner_first the owner's words go in with no model (hiswords.py)."""
+        hiswords.push(self, now)
         if not self.urgent:
             return
         def due(m):   # a core rule: one waiting for a hub decision — after its decision, otherwise the urgent one is never weighed
-            return bool(m) and m["id"] not in self.weighed and not reducer.inject_refused(self.state, m)
+            return bool(m) and m["id"] not in self.weighed and not reducer.inject_refused(self.state, m) \
+                and not hiswords.ruled(self.state, m)
 
         for mid in [m["id"] for m in self.state["messages"].values() if due(m)]:
-            m = self.state["messages"].get(mid)
-            if not due(m):
+            if not due(m := self.state["messages"].get(mid)):
                 continue
             hub = next((n for n, x in self.state["sessions"].items() if x.get("kind") == "hub"), None)
             rule = urgency_rule(m, hub)
             if rule is None:
-                self.refresh(now)   # the pass is long: the message may have arrived already — do not call the model in vain
-                m = self.state["messages"].get(mid)
-                if not due(m):
+                hiswords.push(self, now, reread=True)   # the pass is long: the message may have arrived already — do not call the model in vain
+                if not due(m := self.state["messages"].get(mid)):
                     continue
             sess = self.state["sessions"][m["session"]]
             self.weighed.add(m["id"])
@@ -1161,7 +1163,7 @@ class Watcher:
         for name, res in list(self.results.items()):
             if not self.waiting(name, res) or now < res["after"]:
                 continue
-            self.refresh(now)   # the pass is long: the session may have started a new turn already — do not call the model in vain
+            hiswords.push(self, now, reread=True)   # the pass is long: the session may have started a new turn already — do not call the model in vain
             if not self.waiting(name, res):
                 continue
             hold = self.dismissed[name] + DISMISS_HOLD if name in self.dismissed else 0
@@ -1195,7 +1197,7 @@ class Watcher:
         for name, p in list(self.promises.items()):
             if now < p["after"]:
                 continue
-            self.refresh(now)   # the pass is long: the session may have started a turn already, someone may have written to it
+            hiswords.push(self, now, reread=True)   # the pass is long: the session may have started a turn already, someone may have written to it
             if not self.promise_due(name, p):
                 continue
             if not promise_gate(p["text"]):

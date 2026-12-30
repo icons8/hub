@@ -3,7 +3,7 @@ delivered messages and finished schedule jobs. Their records no longer change, a
 of the snapshot sent on every connect. The page reads the rest on demand: the feed rows bring their messages' records
 (Reader.message_records), the schedule screen reads every finished job (`GET /api/schedule/ended`)."""
 
-from core import reducer, restart, spoken
+from core import ownerwords, reducer, restart, spoken
 
 MESSAGES_SETTLED_SHOWN = 400  # delivered messages whose records a snapshot carries (the newest by delivery)
 LIVE_JOBS = ("active", "paused", "expired")   # the jobs a screen acts on; expired waits for a decision
@@ -43,6 +43,8 @@ def records(st, rows, labels, now=None):
                       "delivered_at": m.get("delivered_at"),  # where the message takes its place in the timeline
                       # queued: Haiku's "urgent?" estimate and whether it can be injected mid-turn (owner decision 2026-10-01)
                       "urgency": m.get("urgency"), "injectable": reducer.injectable(m),
+                      # the owner's, it waits for what comes next in a row (core/ownerwords.py): "Send now" sends it at once
+                      **({"waits_more": True} if m["state"] == "queued" and ownerwords.waits(st, m) else {}),
                       # an "FYI" that is already being typed together with its carrier cannot be removed
                       "removable": reducer.removable(m) and (st["messages"].get(m.get("with") or "") or {})
                       .get("state") != "typing",

@@ -2155,6 +2155,23 @@ class PageInChrome(test_web.WebTest):
         self.assertEqual(got[18]["eval"], 1)                                             # "Remove" + "Undo": no more after that
         self.assertEqual(len(json.loads(got[19]["eval"])), 2)                            # the remaining two are back in the queue
 
+    def test_words_that_wait_for_the_next_ones_can_be_sent_now_to_a_free_session(self):
+        # hub.json owner_glue_seconds: a free session is not typed the owner's message yet; "Send now" ends the wait
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w")
+        self.ev("session.started", "a", session_id="s-a")
+        self.ev("message.received", None, to="a", text="in queue 1", channel="web", owner=True)
+        patch = ("((more) => { const {S, render} = window.__m; const id = S.snap.timelines.a.find((i) => i.kind === 'in').id; "
+                 "S.snap.messages[id] = {...S.snap.messages[id], state: 'queued', injectable: true, waits_more: more}; "
+                 "S.snap.sessions.find((x) => x.name === 'a').state = 'idle'; render(); "
+                 "return [...document.querySelectorAll('.strip-row button')].map((b) => b.textContent).join(','); })(%s)")
+        click = "(() => { [...document.querySelectorAll('.strip-row button')].find((b) => b.textContent === 'Send now').click(); return 1; })()"
+        got = self.page({"go": f"http://127.0.0.1:{self.port}/#/s/a"}, {"wait": "in queue 1"}, {"eval": self.PREP}, {"sleep": 400},
+                        {"eval": patch % "undefined"}, {"eval": patch % "true"}, {"eval": click}, {"sleep": 300},
+                        {"eval": "JSON.stringify(window.__calls.map((c) => c[0]))"})
+        self.assertNotIn("Send now", got[4]["eval"])
+        self.assertIn("Send now", got[5]["eval"])
+        self.assertEqual(json.loads(got[8]["eval"]), ["/api/inject"])
+
     def test_queue_remove_only_where_the_core_takes_it_and_a_refusal_comes_back(self):
         # "Remove" was also shown for what the core does not remove (a task), and the refusal came silently: the row hid until
         # switching to another session, then came back, so Remove looked as if it did not work

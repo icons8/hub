@@ -59,6 +59,10 @@ S = [
     # an "FYI" goes to a free session by itself (core/fyifree.py); off by default: it changes delivery; the core reads
     # it on the fly
     ("fyi_when_free", "hub", "bool", False, SESSIONS, False, "fyi_when_free", True, None),
+    # the owner's words first in a session's queue and into its running turn at once; several in a row as one message
+    # (read only with the first key on; core/ownerwords.py); both off by default; the core reads them on the fly
+    ("owner_first", "hub", "bool", False, SESSIONS, False, "owner_first", True, None),
+    ("owner_glue_seconds", "hub", "num", 0, SESSIONS, False, "owner_glue_seconds", True, (0, 300)),
     ("compact_idle.on_wake", "hub", "bool", True, SESSIONS, False, "compact_on_wake", True, None),
     ("compact_idle.after_minutes", "hub", "num", 30, SESSIONS, True, "compact_after_minutes", True, (0, 1440)),
     ("codex.context_window", "hub", "enum", "default", SESSIONS, True, "codex_window", True, ["default", "max", "manual"]),
@@ -165,7 +169,7 @@ _AT = next(i for i, row in enumerate(S) if row[4] == EXECUTORS)   # the main kno
 S[_AT:_AT] = [("executors.parallel", "hub", "num", minihub.DEFAULT, EXECUTORS, False, "executors_parallel_scope", True,
                (0, 20))]
 # whole numbers only: there is no such thing as 2.5 executors; the updater hands its limit to tools/test.py as a whole number
-WHOLE = {"executors.parallel", "executors.max_live", "update.tests_timeout", "agents.profile_max_kb", "question_links_days",
+WHOLE = {"executors.parallel", "executors.max_live", "update.tests_timeout", "agents.profile_max_kb", "question_links_days", "owner_glue_seconds",
          "compact_idle.main_min_tokens"}
 KEYS = {row[0] if row[1] == "hub" else f"watch.{row[0]}": row for row in S}
 # the pair of one agent's executors (core/modelrule.own): the agents are not known in advance, so these keys are taken by
@@ -213,6 +217,8 @@ def texts(lang):
         "no_card_after_words": (t("web.settings.no_card_after_words"), t("web.settings.no_card_after_words_hint")),
         "board_start_cards": (t("web.settings.board_start_cards"), t("web.settings.board_start_cards_hint")),
         "fyi_when_free": (t("web.settings.fyi_when_free"), t("web.settings.fyi_when_free_hint")),
+        "owner_first": (t("web.settings.owner_first"), t("web.settings.owner_first_hint")),
+        "owner_glue_seconds": (t("web.settings.owner_glue_seconds"), t("web.settings.owner_glue_seconds_hint")),
         "compact_on_wake": (t("web.settings.compact_on_wake"), t("web.settings.compact_on_wake_hint")),
         "compact_after_minutes": (t("web.settings.compact_after_minutes"), t("web.settings.compact_after_minutes_hint")),
         "codex_window": (t("web.settings.codex_window"), t("web.settings.codex_window_hint")),

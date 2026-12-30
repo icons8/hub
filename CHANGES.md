@@ -28,6 +28,12 @@ attaches to each session's next message only what it has not seen yet; the page 
   while the page was loading is not lost: of two notifications the last one's chat opens. iPhone and Android. On Android the
   app no longer closes when the system takes the memory of its list of hubs: the hub opens again at its chat; and a
   downloaded file keeps a name that is not in Latin letters. Nothing to do on the hub; the app comes from its store
+- What you write to a busy session can go to it at once. Two new settings, both off: with them off nothing changes.
+  "Your words go first in a session's queue" (Settings, `owner_first` in hub.json) puts your words ahead of the messages of
+  other sessions and into the running turn, and no model is asked whether they are urgent. "Your messages in a row go as
+  one" (`owner_glue_seconds`, works only with the first) waits that many seconds for your next message, and for a voice
+  message you are recording, then sends them all together; "Send now" on a waiting message sends them at once. The price
+  of the second one: a single message also waits those seconds. Nothing to do on update; the settings need no restart
 
 ## 2026-12-27
 - In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself

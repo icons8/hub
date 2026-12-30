@@ -137,7 +137,7 @@ function queueRow(s, it, first, total, all = [], hint = t("web.strip.queue_hint"
   }
   if (fyi) return fyiRow(it, label, ...(first ? fyiSend(s, all) : []));
   const acts = [];
-  if (s.state === "busy" && m.state === "queued" && m.injectable) {
+  if (m.state === "queued" && m.injectable && (s.state === "busy" || m.waits_more)) {
     acts.push(btn(t("web.strip.send_now"), () => post("/api/inject", { session: s.name, id: it.id })));
   }
   if (m.state === "queued" && m.removable !== false) acts.push(btn(t("web.strip.remove"), () => startCancel(s, it), "quiet"));
@@ -240,7 +240,7 @@ function holdRow(label, text) {
 function queueRows(s, queued, head = HEAD_QUEUE) {
   const key = head === HEAD_QUEUE ? s.name : `${s.name}\n${head}`;
   const open = openQueue.has(key), n = queued.length, sig = queued.map((x) => x.id + stateOf(x).state + (cancels.get(x.id) ? "c" + !!cancels.get(x.id).failed : "")
-    + (s.state === "busy" ? (stateOf(x).urgency ?? "") + stateOf(x).injectable : "")).join();
+    + (s.state === "busy" ? (stateOf(x).urgency ?? "") + stateOf(x).injectable : stateOf(x).waits_more ? "w" : "")).join();
   const fyi = head === HEAD_FYI;
   const hold = fyi ? "" : holdOf(s, queued), hint = hold || undefined;
   const base = `q${head}${sig}|${s.state}|${open}|${hold}` + (fyi ? `|${fyiSent.has(s.name)}` : "");

@@ -11,7 +11,7 @@ import re
 import traceback
 
 from core import (appcode, appwatch, askexpired, backbone, board, budget, busgate, busstate, cardresults, catalog, chain, chats, codeedits, configwatch, coretext, corewrite, critic, criticflow, delegations, deputies, deputyroute, enginenote, engines, executors, gitaccess, guards, hubrun, identity, journal, layout,
-                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownturns, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
+                  keptfiles, langdata, i18n, lessons, liaison, forms, fyifree, limitresume, mcpwatch, minihub, modelrule, modprompt, modrun, modstate, news, owner, ownerlang, ownerwords, ownturns, parking, pathmap, poolbusy, profcap, questions, queuebatch, redact, refusals, repocard, restart, routes, schedran, schedule, secretcard, secretfold, sessionrows, specmode, spoken, system,
                   taskabout, tools, toolsuggest)
 from core.coretext import T
 from core.cutturn import CUT_CRASH, CUT_TURN  # noqa: F401 — the names other code and tests read here
@@ -198,11 +198,12 @@ def reduce(state, event, known=None):
         actions += [spawn_action(new["sessions"][name], st=new) for name in new.pop("_wake", [])]
         for n in new.pop("_notes", []):   # a task trail goes into its record, written by the daemon (delegations.trail)
             actions.append({"do": "task_note", "session": None, **n})
-        for fact in new.pop("_facts", []):   # a fact the daemon writes after this one (schedule._drop: a milestone the core removed)
-            actions.append({"session": None, **fact})
+        # facts the daemon writes after this one (schedule._drop: a milestone the core removed)
+        actions += [{"session": None, **fact} for fact in new.pop("_facts", [])]
         questions.settle(new, event)   # the cards that left their session: answered or closed (core/questions.py)
         pumped = sessionrows.pumped(new, PUMPED)   # one pass over the sessions on every event for both
         _closing_after_turn(new, event, actions, pumped)
+        ownerwords.step(new, event, actions)   # hub.json owner_first, owner_glue_seconds: the owner's words in the queue
         _pump(new, event, actions, pumped)
         _fyi_free(new, event, actions)   # hub.json fyi_when_free: a free session's "FYI" goes now (core/fyifree.py)
         _engine_off(new, event, actions)   # a launch on an engine the hub has turned off: asleep, not raised
@@ -588,9 +589,7 @@ def _owner_settings(st, ev, kind, data, actions, ctx):
         if "question_links_days" in data:   # how long a closed card's number stays a link, 0 is off (core/questions.py)
             questions.configure(st, questions.days_of(data["question_links_days"]))
         before = _modes(st)
-        for k in ("compact_wake", "compact_min", "executors"):
-            if k in data:
-                st["owner"][k] = data[k]
+        st["owner"].update({k: data[k] for k in ("compact_wake", "compact_min", "executors") if k in data})
         parking.apply_overrides(st["owner"], data)
         if "parallel" in data:   # the first such event is the boundary of the new rules (core/minihub.py)
             st["owner"]["parallel"] = minihub.parallel_of(data["parallel"])
@@ -605,6 +604,7 @@ def _owner_settings(st, ev, kind, data, actions, ctx):
                 st["owner"][k] = True
             elif k in data:
                 st["owner"].pop(k, None)
+        ownerwords.configure(st, data)   # hub.json owner_first, owner_glue_seconds (core/ownerwords.py)
         if "no_card_after_words" in data:   # hub.json no_card_after_words (off by default): see card_after_words()
             if data["no_card_after_words"] is True:
                 st["owner"]["no_card_after_words"] = True
@@ -8761,10 +8761,12 @@ PUMPED = ("idle", "busy")
 
 def queue_key(m):
     """The typing order in a session's queue: urgent first (and the note after an engine switch, enginenote.AT: what
-    it is read with), then older, and on equal `created` by number (m9 before m10; as strings it would be the other way
-    round). The watchdog uses the same order: its "head of the queue" is what the core types first."""
+    it is read with), then the owner's words when hub.json owner_first is on (the mark of core/ownerwords.py), then older,
+    and on equal `created` by number (m9 before m10; as strings it would be the other way round). The watchdog uses the
+    same order: its "head of the queue" is what the core types first."""
     tail = re.match(r"m(\d+)", m["id"])
-    return not (m.get("urgent") or enginenote.AT in m), m["created"], int(tail.group(1)) if tail else -1, m["id"]
+    first = 0 if m.get("urgent") or enginenote.AT in m else 1 if m.get(ownerwords.KEY) else 2
+    return first, m["created"], int(tail.group(1)) if tail else -1, m["id"]
 
 
 def _fyi_free(st, ev, actions):
@@ -8917,11 +8919,11 @@ def _pump(st, ev, actions, pumped=None):
             h = m.get("handover")
             if h and h not in (st.get("runs") or {}) and h not in st["sessions"]:
                 m.pop("handover")
-        queued = [m for m in mine if m["state"] == "queued" and not m.get("handover")]
+        queued = ownerwords.ready(sess, mine)
         if queued and restart.holds_turns(st, ts):   # a whole-hub restart waits: no new turn to cut (core/restart.py)
             queued = [m for m in queued if restart.lets_through(st, m)]
         if queued:
-            msg = min(queued, key=queue_key)   # urgent first
+            msg = ownerwords.head(st, min(queued, key=queue_key), queued)   # urgent first
             _msg_move(msg, "_pump", ts)
             # what changed for sessions and it has not seen yet goes with this message; for a command the end of the input is its arguments
             fresh = None if msg.get("command") else news.unseen(st, sess)
@@ -8938,7 +8940,7 @@ def _pump(st, ev, actions, pumped=None):
                 msg["reacts"] = reacts
             _owed_note(st, sess, msg)
             _ride(st, msg)
-            queuebatch.fill(st, sess, msg, queued, ts, queue_key, MARKER, injectable, _msg_move)
+            ownerwords.ride(st, msg, ts, "_pump") or queuebatch.fill(st, sess, msg, queued, ts, queue_key, MARKER, injectable, _msg_move)
             if sess.get("kind") == "hub" and msg.get("from_owner") and not msg.get("command") \
                     and not msg.get("answers_question"):
                 # his words to the hub may answer a session's card: the hub sees the open ones with numbers (--card)
@@ -9359,6 +9361,7 @@ def _ride(st, msg):
     msg.pop("fyi_note", None)
     msg.pop("batch", None)   # the riders of an earlier typing went back to the queue with it (_pump): queuebatch.fill picks anew
     msg.pop("batch_note", None)
+    msg.pop("batch_files", None)
     for m in st["messages"].values():
         if m.get("with") == msg["id"]:
             m.pop("with")
@@ -9413,16 +9416,14 @@ def _inject(st, ev, data, actions):
     why = inject_refused(st, msg)
     if not by_watch_or_owner(data):   # its own seen_at does not make it a stale watchdog fact
         raise Rejected(why or INJECT_BY_OUTSIDER)
+    if ownerwords.pushed(st, msg, data, ev["ts"], actions):
+        return
     if why:
         sess = st["sessions"].get((msg or {}).get("session") or "") or {}
         if msg and overtaken(data, {NOT_QUEUED: msg.get("since"), NOT_IN_TURN: sess.get("since")}.get(why)):
             return   # the message was already delivered or the turn ended while the watchdog weighed urgency
         raise Rejected(why)
-    _msg_move(msg, "_inject", ev["ts"])
-    msg["injected"], msg["delivered_at"] = True, ev["ts"]
-    _ride(st, msg)
-    _unread(st, msg)
-    _typed(msg, ev["ts"], actions, note=MID_TURN)
+    ownerwords.into_turn(st, msg, ev["ts"], actions)
 
 
 MID_TURN = "(came in the middle of your turn — take it into account now) "
@@ -9466,11 +9467,7 @@ def _fyi_now(st, ev, data, actions):
         return
     msg = new_message(st, f"m{ev['seq']}", sess["name"], FYI_NOW, ev["ts"], origin=forms.ORIGIN_CORE, fyi_now=True)
     if inject_refused(st, msg) is None and "dark" not in st:   # in a dark wake the turn hangs on the network: the queue
-        _msg_move(msg, "_inject", ev["ts"])
-        msg["injected"], msg["delivered_at"] = True, ev["ts"]
-        _ride(st, msg)
-        _unread(st, msg)
-        _typed(msg, ev["ts"], actions, note=MID_TURN)
+        ownerwords.into_turn(st, msg, ev["ts"], actions)
 
 
 def _run_into_turn(st, msg, run, ts, actions):
@@ -9618,6 +9615,8 @@ def _rush(st, msg, ts, actions):
     sess = st["sessions"].get(msg["session"]) or {}
     if msg.get("held") or sess.get("state") != "busy" or not injectable(msg) or "dark" in st:
         return False   # in a dark wake (_dark) the turn hangs on the network: first in the queue at the full wake
+    if ownerwords.pushed(st, msg, {}, ts, actions):
+        return True
     _msg_move(msg, "_inject", ts)
     msg["injected"], msg["delivered_at"] = True, ts
     _ride(st, msg)
@@ -10026,6 +10025,7 @@ def _typed(msg, ts, actions, note=""):
     msg["attempt"] += 1
     msg["deadline"] = ts + _term(msg)
     files = clean_attachments(msg.get("attachments"))
+    fyi, riders = ownerwords.notes(msg)
     mark = MARKER.format(id=msg["id"], origin=msg.get("origin", ""))
     # a mark at the start of a line is only our own: another's in words and addenda is quoted (forms.quote_labels)
     if msg.get("builtin"):
@@ -10037,12 +10037,12 @@ def _typed(msg, ts, actions, note=""):
     tail = (("\n\nThe core's service note:\n" + msg["routing_note"] if msg.get("routing_note") else "")
             + attachments_note(files) + failed_note(msg.get("attach_failed"))
             + (msg.get("cards") or "") + (msg.get("news") or "") + _stale_text(msg) + _owed_text(msg)
-            + (msg.get("reacts") or "") + (msg.get("fyi_note") or "")
+            + (msg.get("reacts") or "") + fyi
             + ("\n\n" + (ASK_IN_THREAD if msg.get("comment") else ASK_BY_FORM)
                if msg.get("from_owner") and not msg.get("command") else ""))
     actions.append({"do": "type", "session": msg["session"], "message": msg["id"],
-                    "attempt": msg["attempt"], "attachments": files,
-                    "text": text + forms.quote_labels(tail) + (msg.get("batch_note") or "")})
+                    "attempt": msg["attempt"], "attachments": files + clean_attachments(msg.get("batch_files")),
+                    "text": text + forms.quote_labels(tail) + riders})
 
 
 def _messages_of(st, name):
@@ -10078,6 +10078,6 @@ def pending_timers(state, now=None):
                   + (schedule.pending(state) if "schedule" in state else [])
                   + [(s["net_cut"]["due"], NET_TIMER + n, 0) for n, s in state.get("sessions", {}).items()
                      if s.get("net_cut") and n not in _awaited(state)]
-                  + (restart.hold_timer(state) if "sessions" in state else []) + cutturn.timer(state)
+                  + (restart.hold_timer(state) if "sessions" in state else []) + cutturn.timer(state) + ownerwords.timers(state)
                   + (criticflow.pending(state) if state.get("critics") else []),
                   key=lambda x: x[0])

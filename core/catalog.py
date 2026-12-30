@@ -52,6 +52,12 @@ DEFAULTS = {
     # free, after the turn when it is busy; one asleep is not woken; the core's own aside notes go with it, not alone
     # (core/fyifree.py). Off by default: an "FYI" waits for the session's next message
     "fyi_when_free": False,
+    # the owner's words go before the rest of a session's queue and into its running turn at once, by a rule, no model
+    # asked how urgent they are (core/ownerwords.py). Off by default: the queue goes by age, the model decides
+    "owner_first": False,
+    # what the owner writes to one session in a row goes to it as one message, this many seconds after the last one
+    # (up to 300; a voice message being recorded on a page is waited for); works only with owner_first; 0 is off
+    "owner_glue_seconds": 0,
     # journal.rotate_mb — the rotation threshold; journal.compact_on_rotate — rotation rewrites the archive before the
     # newest without what it repeats (its intermediate state snapshots go too); off: archives stay whole, as they were;
     # journal.compress — archives older than compress_after_days kept as gzip, the same bytes (core/archivepass.py)
