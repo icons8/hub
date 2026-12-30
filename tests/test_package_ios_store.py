@@ -1,5 +1,6 @@
 """The iPhone app as the App Store takes it: a privacy manifest in each program's bundle that names what the code uses,
 one version for all of them, and an export App Review can take. Xcode itself is faked: the kit's build is a Mac's."""
+import hashlib
 import json
 import os
 import plistlib
@@ -167,6 +168,18 @@ class Kit(unittest.TestCase):
 
 
 class InternalOnly(unittest.TestCase):
+    def test_a_debug_kit_is_not_for_review(self):
+        kit = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "kit")
+        os.makedirs(kit)
+        raw = json.dumps({"store": False}).encode()
+        with open(os.path.join(kit, "kit.json"), "wb") as f:
+            f.write(raw)
+        with open(kit + ".receipt.json", "w", encoding="utf-8") as f:
+            json.dump({"kit_json": hashlib.sha256(raw).hexdigest()}, f)
+        with self.assertRaises(mobile.Refused) as e:
+            mobile.ios_finish(kit, review=True)
+        self.assertIn("--review", str(e.exception))
+
     def test_a_build_for_review_keeps_the_internal_testing_flag_to_be_refused_by(self):
         info, store = {"a": 1, "TFInternalTestingOnly": True}, {"store": True}
         self.assertEqual(mobile.without_store_flag(info, store, review=False), {"a": 1})

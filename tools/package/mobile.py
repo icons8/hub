@@ -464,6 +464,14 @@ def without_store_flag(info, sheet, review):
     return info
 
 
+def kit_sheet(raw, review):
+    """kit.json; a build for review comes from a store kit only."""
+    sheet = json.loads(raw)
+    if review and not sheet.get("store"):
+        raise Refused("--review: this kit is a debug build (ios-kit without --store), App Review takes the store's one")
+    return sheet
+
+
 def ios_finish(kit, signed_dir=None, review=False):
     """The signed app against the receipt of the kit that stayed here: every file the same but what a signature adds,
     Mach-O the same without their signatures, the team's group in both Info.plists, the kit's entitlements of the team.
@@ -475,7 +483,7 @@ def ios_finish(kit, signed_dir=None, review=False):
     raw = open(os.path.join(kit, "kit.json"), "rb").read()
     if hashlib.sha256(raw).hexdigest() != receipt["kit_json"]:
         raise Refused("kit.json is not the one this kit was made with")
-    sheet = json.loads(raw)
+    sheet = kit_sheet(raw, review)
     signed = json.load(open(os.path.join(signed_dir, "signed.json")))
     z = os.path.join(signed_dir, signed["zip"])
     if sha256(z) != signed["sha256"]:
