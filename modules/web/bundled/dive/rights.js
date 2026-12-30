@@ -1,8 +1,9 @@
 // What a press by voice may write to the hub at once, and what stands on the plate first (spec d4704025:
 // whatever can be pressed can be said). The voice is the person's: nothing is refused for what it does. But the hub
 // does not tell voices apart, so what the same control cannot take back, what stops work, lets another's code in or gives rights
-// waits five seconds on the plate, where it can be kept back (hold.js, held.js). A press is looked at by what it writes, so a new
-// button is the voice's from its first day.
+// waits five seconds on the plate, where it can be kept back (hold.js, held.js); so does whatever the page itself asks about first
+// (guard.js). A switch is a setting whatever it turns on, a module of another hand and an engine too: what it runs was brought in
+// before, by an install that waits. A press is looked at by what it writes, so a new button is the voice's from its first day.
 //
 // Every path of the core is known to tests/test_dive_rights.py as one or the other: a new one makes that test ask which.
 const WAITS = new Set([
@@ -23,7 +24,7 @@ const when = (waits) => (b) => (waits(b) ? "wait" : "");
 const TOLD = {
   "/api/spec": when((b) => b.action !== "peek"), "/api/away": when((b) => !!b.deputies),   // (the deputies answer for the person)
   "/api/plugins/install": when((b) => b.preview !== true), "/api/voice/local": when((b) => b.remove === true),   // (a model's files)
-  "/api/engines": when((b) => b.do === "main" || b.move === true),   // the hub starts anew; the conversations go over to another engine
+  "/api/engines": when((b) => ["main", "deny"].includes(b.do)),   // the hub starts anew; the sessions of an engine turned off fall asleep, or go over to another
   "/api/mcp/login": when((b) => b.confirmed === true),   // it runs a command of a repo's: the page asks about it too
   "/api/instances": when((b) => b.op !== "clear"),
   "/api/bus/act": when((b) => (b.op === "mode" ? b.mode === "remote" : !["people", "view", "preview", "history", "link_text", "cancel", "rename", "name", "person", "files"].includes(b.op))),

@@ -45,7 +45,7 @@ function step(id, c, from, more) {
     const mine = begin(about(c));
     was = look(); await run(); now = look(); s.ran = true;
     await settled();
-    s.refused = refusedNow(); s.held = held() ? mine : null; s.why = reason(); s.after?.();
+    s.refused = refusedNow(); s.held = held() ? mine : null; s.why = reason(); await s.after?.();
   };
   return s;
 }
@@ -69,7 +69,7 @@ export function passage(before, from, say) {
   if (!n || document.querySelector("[data-unsaved]")) return null;
   const dlg = n.closest("dialog"), title = n.id === "confirm-ok" ? document.getElementById("confirm-title").textContent.trim() : "";
   if (n.id === "confirm-ok" && dlg.querySelector("#confirm-text input, #confirm-text textarea, #confirm-text select")) return null;
-  return press({ id: "", title: from.name, names: [title ? n.textContent.trim() : from.label], node: n, about: { title, name: from.name, of: from.of } }, null, say);
+  return press({ id: "", title: from.name, names: [title ? n.textContent.trim() : from.label], node: n, about: { title, name: from.name, of: from.of, sure: true } }, null, say);
 }
 
 // the one that is chosen now among the neighbours of an item: in its own list (the levels of a model), else in the menu, with its level
@@ -80,6 +80,7 @@ function chosen(key, item) {
   const top = all.find((it) => it.checked && it.onClick && it !== item && it !== own);
   return top ? level(top) || name(top) : own?.checked ? name(own) : null;
 }
+const REDRAW = 1500;   // ms
 const STOOD = "it stands as it stood: look what the page asks for";
 // want - true or false for a switch or what folds, null - a plain press; say - what a refused write answers
 export function press(c, want, say) {
@@ -102,11 +103,15 @@ export function press(c, want, say) {
       me().same = typeof want === "boolean" && want === was;   // it is so already
       if (!me().same) { if (c.item) guardedly(() => c.item.onClick(), say); else hit(c.node); }
     },
-    after() {
+    async after() {
       at = location.hash;
       // a switch the page left as it stood, with nothing written: it wants something first (a name, a consent) and says so itself
-      const now = c.node.isConnected ? c : again(c.id);
-      if (typeof want === "boolean" && !me().same && !me().refused && !me().held && !written() && now && stateOf(now) === was) me().stood = STOOD;
+      // (a page draws itself anew in a moment, on a busy machine a longer one)
+      const stands = () => { const now = c.node.isConnected ? c : again(c.id); return !!now && stateOf(now) === was; };
+      if (typeof want === "boolean" && !me().same && !me().refused && !me().held && !written()) {
+        for (const end = performance.now() + REDRAW; stands() && performance.now() < end;) await nap(50);
+        if (stands()) me().stood = STOOD;
+      }
       if (!me().refused) return;
       // the switch says what is: nothing was changed. The item of a closed menu is shown where it stands
       if (box() && c.node.checked !== was) { if (other) other.checked = true; else c.node.checked = was; }

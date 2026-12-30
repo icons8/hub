@@ -56,15 +56,16 @@ attaches to each session's next message only what it has not seen yet; the page 
   too. It does what "Send now" of each line does: the session reads the messages together, in their order, in the turn it
   is in. A task, a schedule job and a command wait for a turn of their own and stay. The button is there while two messages
   or more can go; what did not go is said next to it. Reload the page
-- Voice control presses anything the page has: every switch, choice and field of Settings, the model of the speech recognition
-  among them, where it used to answer that only your own press could do it. What the same button does not take back - a
-  deletion, a restart, another account, an install or an update, a tool or a permission for a session, a spec's "Accept", a
-  link with another hub - stands on the plate for five seconds first, with what will be done and to what; "no" or "Cancel"
-  keeps it back, and the page's own "Are you sure?" is not asked besides. The hub does not tell voices apart: whoever the
-  microphone hears is taken for you. Passwords, PINs and the values of secrets are typed by hand, and another site is opened
-  by your own press. "Take ChatGPT" presses the button in the row of ChatGPT, not another one with the same caption, and asks
-  which when it cannot tell. Asked which model hears you, it names the one that made out that very phrase. After
-  `hub restart web`; reload the page
+- Voice control presses anything the page has: every switch, choice and field of Settings, the model of the speech
+  recognition among them, where it used to answer that only your own press could do it. What the same button does not take
+  back - a deletion, a restart, another account, a plugin's install or an update, an engine turned off, a tool or a
+  permission for a session, a spec's "Accept", a link with another hub, whatever the page itself asks about first - stands
+  on the plate for five seconds first, with what will be done and to what; "no" or "Cancel" keeps it back, and the page's
+  own "Are you sure?" is not asked besides. The hub does not tell voices apart: whoever the microphone hears is taken for
+  you. Passwords, PINs and the values of secrets are typed by hand, and another site is opened by your own press. "Take
+  ChatGPT" presses the button in the row of ChatGPT, not another one with the same caption, and asks which when it cannot
+  tell. Asked which model hears you, it names the one that made out that very phrase. After `hub restart web`; reload the
+  page
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open

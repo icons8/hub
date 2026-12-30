@@ -232,10 +232,14 @@ class Hands(D.Dive):
         # a button of the page, as any plugin may have one; "Cancel" or "no" - the page is told that it did not go
         put = js("""(window.told = [], document.querySelector('#main').insertAdjacentHTML('afterbegin', '<div class="sp-row" id="rows"><span>Tile painter</span><button>Drop it</button><button>Reload both</button></div>'),
           document.querySelectorAll('#rows button')[0].onclick = async () => { const r = await fetch('/api/plugins/remove', { method: 'POST', body: JSON.stringify({ name: 'tile-painter' }) }); told.push([r.status, await r.json()]); },
-          document.querySelectorAll('#rows button')[1].onclick = async () => { for (const session of ['maps', 'billing']) { const r = await fetch('/api/session/reload', { method: 'POST', body: JSON.stringify({ session }) }); told.push(r.status); if (!r.ok) break; } })""")
+          document.querySelectorAll('#rows button')[1].onclick = async () => { for (const session of ['maps', 'billing']) { const r = await fetch('/api/session/reload', { method: 'POST', body: JSON.stringify({ session }) }); told.push(r.status); } })""")
         got = self.waits(put, js("(phrase('drop the painter'), line('press Drop it'))"), {"sleep": 700}, {"eval": self.ASK}, js("phrase('no')"), {"sleep": 2200}, {"eval": f"[wrote.length, told, {NOTE}]"}, *said("and", "ok"), {"eval": "[...sees.did]"},
                          js("(told.length = 0, phrase('drop it after all'), line('press Drop it'))"), {"until": "told.length", "ms": 6000}, {"sleep": 300}, {"eval": f"[wrote, told, {NOTE}]"},
-                         js("(wrote.length = 0, told.length = 0, phrase('reload both'), line('press Reload both'))"), {"until": "told.length > 1", "ms": 6000}, {"eval": "[wrote]"}, *said("undo it", "undo"), {"sleep": 500}, {"eval": f"[wrote.length, {NOTE}]"})
+                         js("(wrote.length = 0, told.length = 0, phrase('reload both'), line('press Reload both'))"), {"until": "told.length > 1", "ms": 6000}, {"eval": "[wrote]"}, *said("undo it", "undo"), {"sleep": 500}, {"eval": f"[wrote.length, {NOTE}]"},
+                         # the loop goes on after a refusal: what it writes next is kept back with the first, also when the voice is turned off meanwhile
+                         js("(wrote.length = 0, told.length = 0, window.leaves = 9000, phrase('both once more'), line('press Reload both'))"), {"sleep": 300}, js("phrase('no')"), {"until": "told.length > 1", "ms": 3000}, {"sleep": 300}, {"eval": "[wrote.length, told]"},
+                         js("(told.length = 0, phrase('both'), line('press Reload both'))"), {"sleep": 700}, js("D.turn(false)"), {"until": "told.length > 1", "ms": 3000}, {"sleep": 300}, {"eval": "[wrote.length, told]"})
+        self.assertEqual(got[6:], [[0, [403, 403]], [0, [403, 403]]])
         self.assertEqual(got[0], ["Drop it: tile-painter", "Drop it", 0])
         self.assertEqual(got[1], [0, [[403, {"error": "Stopped"}]], "Stopped|"])
         self.assertEqual(got[2], ["press Drop it / Tile painter was taken back before it was done"])
@@ -260,6 +264,22 @@ class Hands(D.Dive):
         got = self.waits(put, js("(phrase('switch to work'), line('press Switch'))"), {"until": "!!document.querySelector('.dive-goes')", "ms": 4000}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 6000}, {"eval": "[wrote]"},
                          js("(wrote.length = 0, phrase('the guide'), line('press Read the guide'))"), {"sleep": 900}, {"eval": f"[wrote.length, {NOTE}, !!{AIM}, D.screen.rows().flat(3).join(' ').includes('open another site')]"})
         self.assertEqual(got, [["Switch: work", "Switch", 0], [[["/api/accounts/use", {"name": "work"}]]], [0, "It opens another site, press it yourself|", True, True]])
+
+    def test_one_request_for_two_sessions_is_two_and_a_setting_the_page_asks_about_waits(self):
+        # the menus of two rows have one "Remove", and the second took the place of the first
+        put = js("""(document.querySelector('#main').insertAdjacentHTML('afterbegin', '<div class="sp-row"><span>One</span><button>Drop</button></div><div class="sp-row"><span>Gateway</span><button id="gw">Turn off</button></div>'), window.whose = ['maps', 'billing'],
+          document.querySelector('.sp-row button').onclick = () => { fetch('/api/session/remove', { method: 'POST', body: JSON.stringify({ session: whose.shift() }) }); },
+          document.getElementById('gw').onclick = (e) => { if (!e.target.dataset.sure) e.target.dataset.sure = '1'; else fetch('/api/settings/set', { method: 'POST', body: '{"key": "gateway.enabled", "value": false}' }); })""")
+        got = self.waits(put, *said("drop both", "press Drop", "press Drop"), {"until": "wrote.length > 1", "ms": 9000}, {"eval": "[wrote]"}, js("(wrote.length = 0, phrase('the gateway off'), line('press Turn off'))"), {"until": "!!document.querySelector('.dive-goes')", "ms": 4000}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 5000}, {"eval": "[wrote[0][0]]"})
+        self.assertEqual(got, [[[["/api/session/remove", {"session": "maps"}], ["/api/session/remove", {"session": "billing"}]]], ["Turn off: Gateway", "Turn off", 0], ["/api/settings/set"]])
+
+    def test_a_row_drawn_anew_late_has_unfolded_and_two_of_one_name_are_told_by_the_heading_over_them(self):
+        # on a busy machine the page drew the unfolded row half a second later, and the voice said that it did not unfold; and "Model" of
+        # each engine was named by the first row under its heading
+        put = js("""(document.querySelector('#main').insertAdjacentHTML('afterbegin', '<div><h3>Alpha</h3><div class="sp-row"><span class="sp-lb">Colour</span><select aria-label="Model"><option>one</option></select></div><div class="sp-row"><span class="sp-lb">Size</span><input type="checkbox" aria-label="Size"></div><h3>Beta</h3><div class="sp-row"><span class="sp-lb">Shape</span></div><div class="sp-row"><span class="sp-lb">Model</span><select aria-label="Model"><option>two</option></select></div></div><div class="sp-row"><span class="sp-lb">Lines</span><button id="more" aria-expanded="false">More of it</button></div>'),
+          document.getElementById('more').onclick = (e) => setTimeout(() => e.target.setAttribute('aria-expanded', 'true'), 800))""")
+        got = self.does("design", put, *self.after("more", "unfold More of it", wait=1800), {"eval": f"[document.getElementById('more').getAttribute('aria-expanded'), {NOTE}.startsWith('Unfolded')]"}, {"eval": "D.screen.rows().flat(3).join(' ').match(/Model \\/ [A-Za-z]+/g)"})
+        self.assertEqual(got, [["true", True], ["Model / Colour", "Model / Beta"]])
 
     def test_what_waits_does_not_go_when_the_voice_is_turned_off_or_told_to_stop(self):
         put = js("""(window.told = [], document.querySelector('#main').insertAdjacentHTML('afterbegin', '<button id="b">Start anew</button>'),

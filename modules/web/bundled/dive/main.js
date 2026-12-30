@@ -96,6 +96,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   const free = (n, a) => { const w = fate.get(n); return !w || w.by === a.no; };
   const worded = new Map();    // phrase → its text, of the phrases of the talk
   let offSoon = 0;             // they asked to be turned off, and something of theirs is still to leave: the phrase they asked it by
+  let hands = 0;               // presses and keys of the person's own: a window that opens after one is theirs
   let doer = null;             // the answer whose line is being done on the page: what its press writes is told of with it
   let lastAsk = null;          // what was asked of the core last (asks.js): { what, at }
   let silent = 0, sending = 0, stoppedAt = 0, doneAt = 0, draft = null;
@@ -465,8 +466,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   // what the page asks once more before it does it is gone through: the plate asks already (deeds.js passage)
   async function through(a, st, before) {
-    const from = st.results.at(-1)?.step.about, end = Date.now() + PASSES;
-    for (let last = !from; st.mode === "done" && a.no > closed && on;) {
+    const from = st.results.at(-1)?.step.about, end = Date.now() + PASSES, was = hands;
+    for (let last = !from; st.mode === "done" && a.no > closed && on && hands === was;) {
       const next = from && passage(before, from, t("web.dive.stopped"));
       if (next) { before = asking_(); st = await ran([next]); last = false; continue; }
       if (last || Date.now() > end) break;
@@ -480,7 +481,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
     const a = doer, mine = hold.items.find((h) => h.deed === deed);
     if (!on || deed.off || (a && a.no <= closed)) return write.drop();
     if (mine) { mine.more(write); return hold.grown(mine, mine.asks); }
-    const h = heldOf(deed, write), same = hold.items.find((x) => x.deed && x.what === h.what);   // (said once more, it is one)
+    const h = heldOf(deed, write), same = hold.items.find((x) => x.asked && x.asked === h.asked);   // (said once more, it is one)
     same?.drop();
     hold.add({ kind: "ask", no: a?.no ?? no, a, asks: !!a && a.no <= unsure, ...h }, same);
   }
@@ -731,6 +732,7 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   function hand(e) {
     if (pressed.has(e) || cloud.owns(e.target)) return;   // (a key the voice itself has pressed is no hand)
     if (e.type === "keydown") { if (MODIFIERS.has(e.key) || e.key === "Escape") return; unguard(); }
+    if (["pointerdown", "keydown"].includes(e.type)) hands += 1;
     for (const p of attached) p.hand?.(e.type);
     if (runner.busy()) stop();
     // a press in the card itself: they answer it by hand
@@ -774,8 +776,8 @@ export function createDive(hub, { ears = createEars, parts = [attachSend, attach
   }
   function down(own_) {
     // the voice that goes off by itself is no hand on the page: the guard stands its time, and a click still lifts it
-    if (own_) unguard();
-    setTimeout(() => on || removeEventListener("click", click, true), own_ ? 0 : GUARD);
+    if (own_) unguard(false);
+    setTimeout(() => on || removeEventListener("click", click, true), GUARD);
     going.delete(leave);
     removeEventListener("hashchange", moved);
     removeEventListener("keydown", keys, true);

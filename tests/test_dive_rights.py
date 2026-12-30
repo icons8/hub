@@ -53,10 +53,10 @@ class Rights(unittest.TestCase):
 
     def test_what_one_path_does_is_told_by_what_is_sent(self):
         now = [["/api/plugins/install", {"entry": "x", "preview": True}], ["/api/modules/enable", {"name": "x", "enabled": True}], ["/api/spec", {"action": "peek"}], ["/api/bus/act", {"op": "rename"}], ["/api/bus/act", {"op": "mode", "mode": "secretary"}],
-               ["/api/away", {"hours": 2}], ["/api/send", {"spoken": "sent"}], ["/api/answer", {"spoken": "voice"}], ["/api/voice/local", {"on": True, "model": "cloud"}], ["/api/voice/local", {"on": False, "keep": True}], ["/api/engines", {"do": "deny", "engine": "codex"}],
+               ["/api/away", {"hours": 2}], ["/api/send", {"spoken": "sent"}], ["/api/answer", {"spoken": "voice"}], ["/api/voice/local", {"on": True, "model": "cloud"}], ["/api/voice/local", {"on": False, "keep": True}], ["/api/engines", {"do": "allow", "engine": "codex"}],
                ["/api/setup/run", {"step": "codex"}], ["/api/dive/model", {"get": True}], ["/api/secrets/copy", {"name": "x"}], ["/api/secrets/pin", {"op": "open"}], ["/api/instances", {"op": "clear"}], ["/api/mcp/login", {"server": "x"}]]
         waits = [["/api/plugins/install", {"entry": "x"}], ["/api/spec", {"action": "accept"}], ["/api/bus/act", {"op": "unlink"}], ["/api/bus/act", {"op": "chat"}], ["/api/bus/act", {"op": "mode", "mode": "remote"}], ["/api/away", {"deputies": True}],
-                 ["/api/send", {"text": "x"}], ["/api/voice/local", {"remove": True}], ["/api/engines", {"do": "main", "engine": "codex"}], ["/api/engines", {"do": "deny", "engine": "codex", "move": True}], ["/api/secrets/remove", {"name": "x"}], ["/api/secrets/save", {"name": "x"}],
+                 ["/api/send", {"text": "x"}], ["/api/voice/local", {"remove": True}], ["/api/engines", {"do": "main", "engine": "codex"}], ["/api/engines", {"do": "deny", "engine": "codex"}], ["/api/secrets/remove", {"name": "x"}], ["/api/secrets/save", {"name": "x"}],
                  ["/api/secrets/pin", {"op": "change"}], ["/api/instances", {"op": "remove"}], ["/api/mcp/login", {"server": "x", "confirmed": True}]]
         self.assertEqual([a for a, got in zip(now, self.weigh(*now)) if got], [])
         self.assertEqual([a for a, got in zip(waits, self.weigh(*waits)) if got != "wait"], [])

@@ -8,8 +8,9 @@ export const GUARD = 2500;   // ms after a deed in which what it started is stil
 // the last deed: its writes that have no answer yet; one of them was refused by the hub, and in what words; about - what was
 // pressed (held.js); kept - its writes that wait; off - they were kept back; free - they have stood on the plate: what the deed writes after them goes too
 const fresh = (about = null) => ({ flying: 0, wrote: 0, lost: false, why: "", about, kept: [], free: false });
-let deed = fresh(), until = 0, blocked = "", real = null, inside = null, words = "", keeper = null;
-const guarded = () => (inside ? !inside.free : performance.now() < until);
+let deed = fresh(), until = 0, tail = 0, blocked = "", real = null, inside = null, words = "", keeper = null;
+const guarded = () => (inside ? !inside.free : performance.now() < Math.max(until, tail));
+const mineNow = () => inside || deed;
 
 // a deed, and whatever it puts off by a timer ("Remove" goes out six seconds later): the timer's own work is under the guard too
 function under(run, mine) {
@@ -19,19 +20,22 @@ function under(run, mine) {
   try { return run(); } finally { inside = was; window.setTimeout = later; }
 }
 const reads = (method) => ["GET", "HEAD"].includes(String(method || "GET").toUpperCase());
-// "" - it may go now, "wait" - on the plate first; another site and an answer to a card do not go by a press of the voice
+// "" - it may go now, "wait" - on the plate first; another site and an answer to a card do not go by a press of the voice. What
+// the page asks about before it does it (about.sure, deeds.js passage) waits whatever it is: the asking was gone through
 function why(method, address, body) {
   if (!guarded() || reads(method)) return "";
   const url = new URL(address, location.href);
-  return url.origin !== location.origin ? "outside" : String(method).toUpperCase() === "DELETE" ? "wait" : weigh(url.pathname, body);
+  if (url.origin !== location.origin) return "outside";
+  return String(method).toUpperCase() === "DELETE" || (mineNow().about?.sure && !byPage(url.pathname, body)) ? "wait" : weigh(url.pathname, body);
 }
 // what the hub answers to a write of the deed: a value it does not take is no deed done. What the page does after the answer
 // (a look at the rights first, then the install) is the deed's as well: the guard stands its time anew
 const OWN = /^\/(?!api\/)|^\/api\/(?:seen|hold|paths|dive|bus\/job|tools\/link|mcp\/link|accounts\/probe|setup\/run)\b/;   // what the page asks and writes by itself
 const ASKS = /"op":\s*"(?:people|view|preview|history)"/;
+const byPage = (path, body) => OWN.test(path) || (typeof body === "string" && ASKS.test(body));
 function watched(answer, method, address, body) {
-  if (!guarded() || reads(method) || OWN.test(new URL(address, location.href).pathname) || (typeof body === "string" && ASKS.test(body))) return answer;
-  const mine = inside || deed;
+  if (!guarded() || reads(method) || byPage(new URL(address, location.href).pathname, body)) return answer;
+  const mine = mineNow();
   mine.flying += 1; mine.wrote += 1;
   const over = (bad) => { mine.flying -= 1; mine.lost ||= bad; if (mine === deed && until) until = Math.max(until, performance.now() + GUARD); };
   answer.then(async (r) => {
@@ -43,9 +47,11 @@ function watched(answer, method, address, body) {
 const refuse = (kind) => { blocked ||= kind; };
 // go() - sends it as it was, → the hub's answer; drop() - the page is told that it did not go
 function keep(address, body, go, drop) {
-  const mine = inside || deed, one = { path: new URL(address, location.href).pathname, body: typeof body === "string" ? body : "", go, drop };
+  const mine = mineNow(), one = { path: new URL(address, location.href).pathname, body: typeof body === "string" ? body : "", go,
+    // the page is told, and what it does then ("the next one of them") is of this deed still: kept back with it (deed.off)
+    drop() { tail = performance.now() + GUARD; drop(); } };
   mine.kept.push(one);
-  if (keeper) keeper(mine, one); else drop();
+  if (keeper) keeper(mine, one); else one.drop();
 }
 const no = () => new Response(JSON.stringify({ error: words }), { status: 403, headers: { "Content-Type": "application/json" } });
 function guard() {
@@ -95,7 +101,7 @@ export function guardedly(run, say = "") {
 }
 export const refusedNow = () => blocked;   // why the last deed was not let through: "outside", "words"; "" - it was
 // a deed begins: what became of the one before is no concern of it
-export function begin(about = null) { deed = fresh(about); blocked = ""; return deed; }
+export function begin(about = null) { deed = fresh(about); blocked = ""; tail = 0; return deed; }
 export const waits = () => deed.flying > 0;
 export const failed = () => deed.lost;
 export const reason = () => deed.why;
@@ -103,4 +109,5 @@ export const wrote = () => deed.wrote > 0;
 export const held = () => deed.kept.length > 0;   // something of it stands on the plate, or has
 export const keptBy = (fn) => { keeper = fn; };   // (deed, write) - who puts it on the plate
 export function allow(mine) { mine.free = true; if (mine === deed) until = 0; }   // it has stood there: the rest of the deed goes with it
-export const release = () => { until = 0; };   // the person's own hand: what it starts is theirs
+// the person's own hand: what it starts is theirs. byHand false - the voice is turned off: what was kept back just now stays so
+export function release(byHand = true) { until = 0; if (byHand) tail = 0; }

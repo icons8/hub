@@ -72,7 +72,7 @@ export function belongs(node, name, past = new Set()) {
   const own = first(row?.querySelector(".sp-lb, h4, .bus-name, .sec-name") || document.createElement("i"));
   if (other(own)) return own.slice(0, 60);
   for (let up = node.parentElement, i = 0; up && i < 9 && !up.matches("main, body, #list, dialog"); up = up.parentElement, i += 1) {
-    const over_ = row && up !== row && up.contains(row) ? [...up.querySelectorAll(HEADS)].filter((h) => shows(h) && (h.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)).map((h) => first(h)).filter(other).at(-1) : "";
+    const over_ = row && up !== row && up.contains(row) ? [...up.querySelectorAll(HEADS)].filter((h) => !h.closest(ROWS) && shows(h) && (h.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)).map((h) => first(h)).filter(other).at(-1) : "";
     const text = over_ || (i < 7 ? first(up, 'option, .sr, a, select, label:has(input), button:not([aria-expanded]):not(.srow), .plugin-icon') : "");
     if (other(text)) return text.slice(0, 60);
   }
