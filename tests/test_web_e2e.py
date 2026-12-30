@@ -26413,6 +26413,36 @@ class PageInChrome(test_web.WebTest):
                         drawn, {"eval": band})
         self.assertTrue(got[3]["eval"].startswith(en("web.accounts.pool_exhausted").strip()), got)
 
+    @cut.needs("profile")
+    def test_an_account_says_what_it_was_refused_by(self):
+        """The line of the latest reading said "refused by limit" of every refusal: a plan that has ended and a refused sign-in
+        (core/trouble.py) have their own words."""
+        from modules.accounts import accounts
+        accounts.save({"accounts": [{"name": n, "token": f"sk-ant-oat01-{n}"} for n in ("alpha", "beta", "gamma")], "switch_at": 0.95})
+        self.addCleanup(os.remove, accounts.path())
+        self.ev("session.requested", "a", session_id="s-a", cwd="/w", channel="cli", owner=True)
+        self.ev("session.started", "a", session_id="s-a")
+        for name, words in (("alpha", "Claude Code can't use your Claude subscription"), ("beta", "Failed to authenticate: OAuth token revoked")):
+            self.ev("account.switched", None, to=name, restart=True, channel="core")
+            self.ev("message.received", None, to="a", text="go", channel="cli", owner=True)
+            self.ev("session.started", "a", session_id="s-a")
+            self.ev("turn.started", "a", marker=None)
+            self.ev("turn.result", "a", text=words, is_error=True, turns=1)
+            self.ev("turn.stopped", "a")
+        self.ev("account.switched", None, to="gamma", restart=True, channel="core")
+        self.settle()
+        shots = os.environ.get("HUB_TEST_SHOTS")
+        row = lambda n: f"document.querySelector('details.acr[data-account={n}]')"   # noqa: E731
+        got = self.page({"local": {"hub.settingsTab": "accounts"}}, {"go": f"http://127.0.0.1:{self.port}/#/settings/accounts"},
+                        {"until": f"!!{row('beta')}"}, {"eval": f"({row('alpha')}.open = true, {row('beta')}.open = true, {row('alpha')}.scrollIntoView())"},
+                        {"eval": f"[{row('alpha')}, {row('beta')}].map((r) => r.querySelector('.acr-meas .sp-h').textContent)"},
+                        *([{"shot": os.path.join(self.state, "refused.png"), "width": 900, "height": 700}] if shots else []))
+        if shots:
+            import shutil
+            shutil.copy(os.path.join(self.state, "refused.png"), shots)
+        words = [i18n.tr("en", f"web.accounts.measured_{k}", when="").split(", ")[1] for k in ("plan", "signin")]
+        self.assertEqual([x.split(", ")[-1] for x in got[4]["eval"]], words, got)
+
     def account_cards_fit(self):
         """The pool of four accounts (a busy one, a current one, emails of a usual length, a week reset on another day): at the
         width of a tablet, a wide window and a phone, in Classic and Clean, nothing of a card is cut by its edge or hangs out
