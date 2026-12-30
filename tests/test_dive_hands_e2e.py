@@ -263,7 +263,7 @@ class Hands(D.Dive):
         put = js("""(document.querySelector('#main').insertAdjacentHTML('afterbegin', '<div class="sp-row"><span>work</span><button id="go">Switch</button></div><a id="far" href="https://example.com/x" target="_blank">Read the guide</a>'),
           document.getElementById('go').onclick = (e) => { const b = e.target; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'All sessions start anew. Switch?'; } else fetch('/api/accounts/use', { method: 'POST', body: '{"name": "work"}' }); })""")
         got = self.waits(put, js("(phrase('switch to work'), line('press Switch'))"), {"until": "!!document.querySelector('.dive-goes')", "ms": 4000}, {"eval": self.ASK}, {"until": "wrote.length", "ms": 6000}, {"eval": "[wrote]"},
-                         js("(wrote.length = 0, phrase('the guide'), line('press Read the guide'))"), {"sleep": 900}, {"eval": f"[wrote.length, {NOTE}, !!{AIM}, D.screen.rows().flat(3).join(' ').includes('open another site')]"})
+                         js("(wrote.length = 0, phrase('the guide'), line('press Read the guide'))"), {"until": f"{NOTE}.includes('another site') && !!{AIM}", "ms": 5000}, {"eval": f"[wrote.length, {NOTE}, !!{AIM}, D.screen.rows().flat(3).join(' ').includes('open another site')]"})
         self.assertEqual(got, [["Switch: work", "Switch", 0], [[["/api/accounts/use", {"name": "work"}]]], [0, "It opens another site, press it yourself|", True, True]])
 
     def test_one_request_for_two_sessions_is_two_and_a_setting_the_page_asks_about_waits(self):
