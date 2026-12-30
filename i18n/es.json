@@ -5554,6 +5554,8 @@
  "web.accounts.measured": "medido {when}",
  "web.accounts.measured_head": "Medido {when}",
  "web.accounts.measured_refused": "medido {when}, rechazado por el límite",
+ "web.accounts.measured_plan": "medido {when}, el plan de Claude terminó o no está pagado",
+ "web.accounts.measured_signin": "medido {when}, inicio de sesión rechazado",
  "web.accounts.no_limits_yet": "los límites aparecen tras el primer turno del hub con esta cuenta",
  "web.accounts.no_reading": "sin lectura",
  "web.accounts.now_label": "Activa ahora",

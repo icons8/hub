@@ -5521,6 +5521,8 @@
  "web.accounts.measured": "gemessen {when}",
  "web.accounts.measured_head": "Gemessen {when}",
  "web.accounts.measured_refused": "gemessen {when}, wegen Limit abgelehnt",
+ "web.accounts.measured_plan": "gemessen {when}, das Claude-Abo ist abgelaufen oder nicht bezahlt",
+ "web.accounts.measured_signin": "gemessen {when}, Anmeldung abgelehnt",
  "web.accounts.no_limits_yet": "Limits erscheinen nach dem ersten Durchlauf des Hubs mit diesem Konto",
  "web.accounts.no_reading": "kein Messwert",
  "web.accounts.now_label": "Läuft gerade",

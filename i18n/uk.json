@@ -5621,6 +5621,8 @@
  "web.accounts.measured": "вимір {when}",
  "web.accounts.measured_head": "Замір {when}",
  "web.accounts.measured_refused": "вимір {when}, відмова через ліміт",
+ "web.accounts.measured_plan": "вимір {when}, підписка Claude закінчилася або не оплачена",
+ "web.accounts.measured_signin": "вимір {when}, відмова у вході",
  "web.accounts.no_limits_yet": "ліміти з’являться після першого ходу хаба на цьому акаунті",
  "web.accounts.no_reading": "немає виміру",
  "web.accounts.now_label": "Зараз працює",

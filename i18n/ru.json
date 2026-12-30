@@ -6210,6 +6210,8 @@
  "web.accounts.measured": "замер {when}",
  "web.accounts.measured_head": "Замер {when}",
  "web.accounts.measured_refused": "замер {when}, отказ по лимиту",
+ "web.accounts.measured_plan": "замер {when}, подписка Claude кончилась или не оплачена",
+ "web.accounts.measured_signin": "замер {when}, отказ во входе",
  "web.accounts.no_limits_yet": "лимиты появятся после первого хода хаба на этом аккаунте",
  "web.accounts.no_reading": "нет замера",
  "web.accounts.now_label": "Сейчас работает",

@@ -5521,6 +5521,8 @@
  "web.accounts.measured": "मापा गया {when}",
  "web.accounts.measured_head": "माप {when}",
  "web.accounts.measured_refused": "मापा गया {when}, सीमा के कारण अस्वीकृत",
+ "web.accounts.measured_plan": "मापा गया {when}, Claude प्लान खत्म हो गया है या उसका भुगतान नहीं हुआ",
+ "web.accounts.measured_signin": "मापा गया {when}, साइन-इन अस्वीकृत",
  "web.accounts.no_limits_yet": "इस खाते पर हब के पहले टर्न के बाद सीमाएँ दिखाई देंगी",
  "web.accounts.no_reading": "कोई माप नहीं",
  "web.accounts.now_label": "अभी चल रहा है",

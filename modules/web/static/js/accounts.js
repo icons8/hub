@@ -155,6 +155,14 @@ async function use(name) {
 }
 // an account is a row: number, name (with "now" or "busy until"), the 5-hour line, the weekly bar, "Switch"; the chevron opens
 // the rest — the email, when it was measured, "Refresh" and its failure
+// the latest reading of an account and what it was refused by: its plan, its sign-in (reducer._refuse_login) or a limit
+function measured(seen) {
+  const at = { when: when(seen.ts) };
+  if (seen.status !== "rejected") return t("web.accounts.measured", at);
+  if (seen.type !== "auth") return t("web.accounts.measured_refused", at);
+  return seen.plan ? t("web.accounts.measured_plan", at) : t("web.accounts.measured_signin", at);
+}
+
 function accountRow(a, acc, now, i, pooled) {
   const active = a.name === acc.active;
   const until = (acc.blocked || {})[a.name] || 0;
@@ -185,8 +193,7 @@ function accountRow(a, acc, now, i, pooled) {
   const more = el("div", "sp-fold-body acr-more");
   if (a.email) more.append(el("p", "sp-h acr-email", a.email));
   const line = el("div", "acr-meas");
-  line.append(el("span", "sp-h", seen.ts ? (seen.status === "rejected" ? t("web.accounts.measured_refused", { when: when(seen.ts) }) : t("web.accounts.measured", { when: when(seen.ts) }))
-    : t("web.accounts.no_limits_yet")));
+  line.append(el("span", "sp-h", seen.ts ? measured(seen) : t("web.accounts.no_limits_yet")));
   if (a.probe) line.append(probeButton(a.name));
   more.append(line);
   const err = a.probe && probeError(a.name);

@@ -5521,6 +5521,8 @@
  "web.accounts.measured": "ölçüldü: {when}",
  "web.accounts.measured_head": "Ölçüm: {when}",
  "web.accounts.measured_refused": "ölçüldü: {when}, limit nedeniyle reddedildi",
+ "web.accounts.measured_plan": "ölçüldü: {when}, Claude planı sona erdi veya ödenmedi",
+ "web.accounts.measured_signin": "ölçüldü: {when}, giriş reddedildi",
  "web.accounts.no_limits_yet": "limitler, hub'ın bu hesaptaki ilk turundan sonra görünür",
  "web.accounts.no_reading": "ölçüm yok",
  "web.accounts.now_label": "Şu an çalışan",

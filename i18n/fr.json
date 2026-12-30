@@ -5541,6 +5541,8 @@
  "web.accounts.measured": "mesuré {when}",
  "web.accounts.measured_head": "Mesuré {when}",
  "web.accounts.measured_refused": "mesuré {when}, refusé pour cause de limite",
+ "web.accounts.measured_plan": "mesuré {when}, l'abonnement Claude a pris fin ou n'est pas payé",
+ "web.accounts.measured_signin": "mesuré {when}, connexion refusée",
  "web.accounts.no_limits_yet": "les limites apparaissent après le premier tour du hub sur ce compte",
  "web.accounts.no_reading": "pas de mesure",
  "web.accounts.now_label": "Actif maintenant",

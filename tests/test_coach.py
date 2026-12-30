@@ -168,6 +168,7 @@ class Coach(unittest.TestCase):
         for t, text in ((-40, "Failed to authenticate: OAuth session expired and could not be refreshed"),
                         (-30, "You've hit your weekly limit · resets Dec 3 at 3pm (America/Chicago)"),
                         (-20, "Not logged in · Please run /login"),
+                        (-18, "Claude Code can't use your Claude subscription, usually because your plan has ended"),
                         (-10, "Claude AI usage limit reached|1700000000")):
             self.ev(t * H, "turn.result", "search", text=text, is_error=True)
         self.ev(-15 * H, "watch.alert", "search", kind="errors", why="Session search. State: parked.",

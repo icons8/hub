@@ -5721,6 +5721,8 @@
  "web.accounts.measured": "قيس {when}",
  "web.accounts.measured_head": "القياس {when}",
  "web.accounts.measured_refused": "قيس {when}, رُفض بسبب الحد",
+ "web.accounts.measured_plan": "قيس {when}, انتهى اشتراك Claude أو لم يُدفع",
+ "web.accounts.measured_signin": "قيس {when}, رُفض تسجيل الدخول",
  "web.accounts.no_limits_yet": "تظهر الحدود بعد أول دور للمركز على هذا الحساب",
  "web.accounts.no_reading": "لا قراءة",
  "web.accounts.now_label": "يعمل الآن",

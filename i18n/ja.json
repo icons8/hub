@@ -5471,6 +5471,8 @@
  "web.accounts.measured": "計測: {when}",
  "web.accounts.measured_head": "計測: {when}",
  "web.accounts.measured_refused": "計測: {when}, 上限により拒否",
+ "web.accounts.measured_plan": "計測: {when}, Claude のプランが終了したか未払いです",
+ "web.accounts.measured_signin": "計測: {when}, サインイン拒否",
  "web.accounts.no_limits_yet": "このアカウントでハブの最初のターンが終わると、上限が表示されます",
  "web.accounts.no_reading": "計測値なし",
  "web.accounts.now_label": "現在使用中",

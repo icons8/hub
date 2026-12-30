@@ -6965,7 +6965,8 @@ def _wake_up(st, sess, ts):
 LIMIT_TEXT = re.compile(r"hit your .{0,40}limit|usage limit reached|limit reached", re.I)
 # the result of a turn where the account login was refused: the token is revoked, expired or invalid ("Failed to
 # authenticate: OAuth token revoked...", "Invalid API key · Please run /login", "API Error: 401 ... authentication_error").
-# Not a tool's text ("HTTP 403 ... requires authentication" from WebFetch is not about the Claude login)
+# Not a tool's text ("HTTP 403 ... requires authentication" from WebFetch is not about the Claude login).
+# The plan's end is trouble.PLAN
 AUTH_TEXT = re.compile(r"failed to authenticate|oauth token (has been )?(revoked|expired)|token (has been )?revoked|"
                        r"invalid api key|authentication_error|api error: 401\b|please run /login", re.I)
 # the API refused a request from a network outside the organization's allowed ones (the VPN is off): a 403 "Request not
@@ -6999,10 +7000,10 @@ def _auth_refused(sess, data):
 
 
 def _login_refused(sess, data):
-    """A failed turn whose text is a login refusal, not a limit, in a session marked with a pool account."""
+    """A failed turn whose text is a login refusal (or the plan's end), not a limit, in a session marked with a pool account."""
     text = data.get("text") or ""
-    return bool(data.get("is_error") and sess.get("account") and AUTH_TEXT.search(text) and not LIMIT_TEXT.search(text)
-                and not NO_ROUTE_TEXT.search(text))
+    return bool(data.get("is_error") and sess.get("account") and (AUTH_TEXT.search(text) or trouble.no_plan(data))
+                and not LIMIT_TEXT.search(text) and not NO_ROUTE_TEXT.search(text))
 
 
 def _off_pool(sess, data):
@@ -7031,7 +7032,8 @@ def _account_cut(sess, data):
 def _refuse_login(st, sess, ev):
     """The session's account login was refused: the account is marked busy, like a limit refusal (accounts.limit_hit:
     a model suspension until the API's term, type suspended; a refusal of the token, type auth, for AUTH_HOLD, and for
-    AUTH_REVOKED when it comes again after that hold without a success in between): the core switches to another from the pool
+    AUTH_REVOKED when it comes again after that hold without a success in between; the plan's end, type auth with `plan`, for
+    trouble.HOLD, HOLD_AGAIN): the core switches to another from the pool
     (accounts.decide), and if all are busy the hub is told (account.exhausted). Otherwise a revoked token silently failed
     every turn of every session (19.10: 17 turns of 8 sessions in 75 minutes, not one account.*). A process on the
     previous token (the new one is already in the pool, account.token) is not about the current one. The pool of the
@@ -7050,16 +7052,13 @@ def _refuse_login(st, sess, ev):
     if acc is not st.get("account"):   # the Codex pool: its limits do not go through account.limits, nothing forgets
         acc.setdefault("seen", {})[name] = {"status": "rejected", "type": "auth", "windows": {}, "ts": ts}
         return
-    # the token itself: revoked only when refused again after the hold, with no success in between; a refusal within
-    # the hold is the same episode, of the same kind
     was = (acc.get("refused") or {}).get(name)
     if not isinstance(was, dict) or ts - (was.get("until") or 0) > AUTH_FORGET:
         was = None
-    revoked = bool(was) and (bool(was.get("revoked")) or ts >= (was.get("until") or 0))
-    until = max(ts + (AUTH_REVOKED if revoked else AUTH_HOLD), (was or {}).get("until") or 0)
-    acc.setdefault("refused", {})[name] = {"until": until, "revoked": revoked}
-    acc.setdefault("seen", {})[name] = {"status": "rejected", "type": "auth", "revoked": revoked,
-                                        "windows": {"auth": {"resets": until}}, "ts": ts}
+    held = trouble.held(was, ev["data"], ts, sess.get("account_gen") or 0)
+    acc.setdefault("refused", {})[name] = held
+    acc.setdefault("seen", {})[name] = {"status": "rejected", "type": "auth", "revoked": held["revoked"], **trouble.plan_mark(held),
+                                        "windows": {"auth": {"resets": held["until"]}}, "ts": ts}
 
 
 def _suspended_until(text):
