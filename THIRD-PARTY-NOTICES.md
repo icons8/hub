@@ -65,7 +65,7 @@ copied), the names are CLDR's as they are.
 
 ## Speech of voice control's leads
 
-`modules/voice/leads/<language>.pcm.z`, one file per language of the catalogs, is a few seconds of synthesized speech that
+`modules/voice/leads/*.pcm.z`, one file per language of the catalogs, is a few seconds of synthesized speech that
 voice control hears before a person's first words (what is said is the catalog's text `voice.lead`). The files are made by
 `tools/voice_leads.py`; neither synthesizer is a part of the hub or shipped with it - only the sound they made is.
 

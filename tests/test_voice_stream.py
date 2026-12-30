@@ -542,7 +542,37 @@ class Thoughts(unittest.TestCase):
         for n, word in enumerate(said, 1):
             h.feed(sound(word, *["-"] * 6), 0.01)
             self.assertEqual(h.ends(n), [("said", w) for w in said[:n]])
-        self.assertEqual(sum("tell maps to wait" in a for a in h.asked), stream.MISSES)   # it is not heard again in this talk
+        lead_in = [a.split()[-1] for a in h.asked if "tell maps to wait" in a]
+        self.assertEqual(list(dict.fromkeys(lead_in)), said[:stream.MISSES])   # it is not heard again in this talk
+
+    def test_a_long_first_phrase_is_one_miss_of_the_lead_and_its_own_words_do_not_prove_it(self):
+        # a phrase is several requests as it grows: three of them without the lead's words took it from the whole talk. And the
+        # phrase found again by its own beginning is not the lead found
+        lead = (b"".join(p for p, _, _ in sound("tell", "maps", "to", "wait")), "tell maps to wait")
+        odd = Heard(self, clock=lambda: fed[0] * 0.25, lead=lead)
+        whole, fed = odd.hear, [0]
+        odd.stream._hear = lambda *a: whole(*a).replace("tell maps to wait", "no such words at all")
+        for piece in drawl("open", "the", "last", "file", "logs", "no", "stop") + sound(*["-"] * 6):
+            odd.stream.feed(*piece)
+            fed[0] += 1
+            time.sleep(0.01)
+        self.assertEqual(odd.ends(1), [("said", "open the last file logs no stop")])
+        self.assertGreater(sum("tell maps" in a for a in odd.asked), 1)
+        self.assertEqual((odd.stream._led, odd.stream._unled, bool(odd.stream._lead)), (False, 1, True))
+
+    def test_an_earlier_phrase_of_nearly_six_seconds_is_heard_again(self):
+        fed = [0]
+        h = Heard(self, clock=lambda: fed[0] * 0.25)
+        for piece in drawl("open", "the", "last", "file", "tell", "maps", word=0.92) + sound(*["-"] * 6):   # and the silence kept around them
+            h.stream.feed(*piece)
+            fed[0] += 1
+            time.sleep(0.004)
+        h.ends(1)
+        n = len(h.stream._done[-1][0]) / 2 / stream.RATE
+        self.assertTrue(stream.CONTEXT - stream.GAP < n <= stream.CONTEXT, n)
+        h.feed(sound("logs", *["-"] * 6), 0.01)
+        h.ends(2)
+        self.assertIn("open the last file tell maps logs", h.asked)
 
     def test_one_text_without_the_lead_does_not_take_it_from_the_talk(self):
         # the first sound of a talk came back alone, as it does at times: the lead was gone, and the next short word was heard

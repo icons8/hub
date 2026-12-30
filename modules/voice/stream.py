@@ -28,7 +28,7 @@ AFTER = 0.4        # s after its last sound
 EARLY = 0.15       # s of silence: what was said is made out to its end at once, not when the request before it comes back
 CONTEXT = 6.0      # s of earlier speech heard again with the new; a thought longer than that is not heard again at all: a "stop" after a long dictation is not made out together with it
 AS_ONE = 24.0      # s of a request the built-in model hears as one (modules/voice/local.py as_one): what would make it longer is not put before the thought
-MISSES = 3         # texts in a row without the lead, and none with it before: this recognition does not write it
+MISSES = 3         # thoughts in a row made out without the lead, and none with it before: this recognition does not write it
 LONGEST = 45.0     # s of a thought made out as one: a longer one is made out in parts
 SEAM = 10.0        # s before that in which the part ends: at the quietest moment of them, not in the middle of a word
 PACE = 0.2         # of the thought's length: while the voice goes on, its requests begin that far apart at least
@@ -131,7 +131,8 @@ class Stream:
         self._longest, self._seam_in, self._pace, self._early = (tempo[k] for k in ("longest", "seam", "pace", "early"))
         self._hear, self._tell, self._clock, self._gone, self._most, self._dull = hear, tell, clock, gone, most, dull
         self._lead = (level(lead[0]), lead[1]) if lead else None
-        self._led, self._unled = False, 0   # the lead was found in a text once: this recognition writes it as its words are; until then - the texts without it
+        self._led, self._unled = False, 0   # the lead was found in a text once: this recognition writes it as its words are; until then - the thoughts without it
+        self._missed = None      # ... and the last of them: a thought is several requests
         self._bare = None        # the loud sample of a sound to be heard with nothing before it: the lead was not found in its text
         self._cond = threading.Condition()
         self._sound, self._base, self._n = bytearray(), 0, 0   # the sound kept; the number of its first sample; samples so far
@@ -308,12 +309,13 @@ class Stream:
         room = self._room(pcm)
         if room is None:
             return b"", "", ""
-        took, left, gap = [], min(CONTEXT * RATE * 2, room), bytes(int(GAP * RATE) * 2)
+        took, left, gap = [], CONTEXT * RATE * 2, bytes(int(GAP * RATE) * 2)
         for said, text in reversed(self._done):
-            if len(said) + len(gap) > left:
+            room -= len(said) + len(gap)
+            if len(said) > left or room < 0:
                 break
             took.insert(0, (said, text))
-            left -= len(said) + len(gap)
+            left -= len(said)
         firm = [x for x in took if len(words(x[1])) > 1]
         if self._lead:
             took.append(self._lead)
@@ -378,7 +380,8 @@ class Stream:
             heard = self._hear(q["sound"], q["cancel"], q["until"]) or ""
             new = beyond(q["earlier"], heard, q["begins"], q["ahead"], bool(self._lead))
             if heard and self._lead and q["earlier"] == self._lead[1]:
-                self._count(new is not None)
+                # by its own words alone: `begins` finds the place where the lead has not been written at all
+                self._count(beyond(q["earlier"], heard, "", q["ahead"], True) is not None, q["thought"])
             # the place is not found after the lead alone: words were heard, and which of them are the person's nobody knows -
             # they are not lost, the sound is heard with nothing before it
             return new, False, 0.0, "" if new is not None else "bare" if q["apart"] or not q["ahead"] else "apart"
@@ -392,11 +395,13 @@ class Stream:
             # with the earlier speech it failed (the sound is longer so): once more apart from it
             return None, q["apart"], self._apart, "" if q["apart"] else "apart"
 
-    def _count(self, found):
-        """A lead that has not been found in one text of the first MISSES is of no use with this recognition, and is dropped
+    def _count(self, found, thought):
+        """A lead that has not been found in one of the first MISSES thoughts is of no use with this recognition, and is dropped
         for the rest of the talk: kept, it would cost every thought one more request."""
         self._led = self._led or found
-        self._unled = 0 if self._led else self._unled + 1
+        if self._led or thought == self._missed:
+            return
+        self._missed, self._unled = thought, self._unled + 1
         if self._unled >= MISSES:
             self._lead = None
 

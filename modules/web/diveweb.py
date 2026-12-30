@@ -51,7 +51,7 @@ import wave
 from urllib.parse import parse_qs, urlsplit
 
 from core import cutout, spoken
-from modules.voice import decide, feeds, head_claude, heard, people, sound, stream, talk, trace
+from modules.voice import decide, feeds, head_claude, heard, leads, people, sound, stream, talk, trace
 from modules.voice import transcribe as voice
 from modules.web import divemodel, diveread, micweb, spokenweb
 
@@ -313,7 +313,7 @@ def _lead(web):
     with neither the first words are heard alone. The hub's own is only for a recognition that hears a request as one
     (divemodel.in_one); one that does not write it as its words are loses it (stream.py _count). -> (pcm, text) or None."""
     from core import i18n
-    from modules.voice import install, leads, local
+    from modules.voice import install, local
     said = divemodel.lang(web)   # the language the talk is made out in
     language = install.base(said) or "en"
     base = os.path.join(local.runtime(web.state_dir), f"voice-lead-{language}")
