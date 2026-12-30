@@ -20,9 +20,9 @@ WAITS = """session/remove session/fire schedule/remove plugins/remove modules/fo
 interrupt session/close session/stop session/reload session/compact restart accounts/use setup/host
 tools tools/grant tools/revoke permission session/role session/train resume page-key plugins/fix plugins/review update/fix
 tools/add plugins/update update/install update/rollback update/local-edits app/restore app/undo plugins/install modules/enable spec
-bus/start bus/act connect/pair connect/revoke connect/off connect/install instances secrets secrets/fill send""".split()
+bus/start bus/act connect/pair connect/revoke connect/off connect/install instances teach secrets secrets/fill send""".split()
 # what is done at once
-NOW = """first/task first/drop first/sign teach seen hold paths dismiss layout react errand backlog upload upload/raw voice voice/draft voice/raw voice/failed send/receipt owner/back away inject fyi/send
+NOW = """first/task first/drop first/sign seen hold paths dismiss layout react errand backlog upload upload/raw voice voice/draft voice/raw voice/failed send/receipt owner/back away inject fyi/send
 dive dive/start dive/sound dive/ask dive/tool dive/drop dive/stop dive/log dive/trace dive/read dive/model bus/job mcp/dismiss mcp/link mcp/login mcp/callback tools/link tools/suggest accounts/probe setup setup/run setup/cancel setup/input
 session/icon session/model session/effort session/parallel session/solo session/spec session/resume session/kit schedule/retarget settings/title settings/set modules/toggle modules/model modules/reset plugins/toggle
 update/check feed/post app/hello module-model stats push/register connect connect/use connect/direct connect/switch voice/local engines codex/login codex/add signin""".split()

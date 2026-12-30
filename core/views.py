@@ -652,7 +652,7 @@ class Reader:
                              "specs_on": bool(s.get("spec")), "spec": _spec_row(specs.get(s["name"]), s),
                              # a mini-hub (hub parallelism) that has not switched over yet — what it waits for; "solo": the checkbox and
                              # automatic "solo" — the folder is not git or has no commits (core/minihub.py)
-                             "minihub": minihub.on(st, s), "minihub_pending": teach.hush(st, minihub.pending(st, s, taken)),
+                             "minihub": minihub.on(st, s), "minihub_pending": teach.hush(st, s, minihub.pending(st, s, taken)),
                              "minihub_dirty": minihub.dirty(st, s),   # uncommitted changes in the mini-hub's folder
                              # solo_auto: the folder's reason (the core's phrase) in the reader's language, solo_exit:
                              # what takes it out of that "solo" (a card on a number, a project folder) — the page names it

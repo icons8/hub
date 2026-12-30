@@ -530,7 +530,8 @@ def _apply(st, ev, actions):
     out = APPLY.run(kind, st, ev, kind, data, actions, ctx)
     if out is NEXT:
         raise Rejected("unknown event type")
-    return toolsuggest.follow(st, ev, actions, out)   # the hub's advice on tools it starts or ends (core/toolsuggest.py)
+    out = toolsuggest.follow(st, ev, actions, out)   # the hub's advice on tools it starts or ends (core/toolsuggest.py)
+    return teach.follow(st, ev, out)   # the offers of a direction and a specialist: here, for a session they wake to be raised
 
 
 APPLY.on("timer.fired", prefix="errand.")(errands.apply)   # an errand's commands and its check (core/errands.py)

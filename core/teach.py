@@ -12,19 +12,23 @@ result is another one.
   about this folder on two of their days. Not where a session leads one already.
 - specialist: HELPERS helpers of one folder within a week; only once the direction is settled there (it is led, refused,
   or not offered on this hub at all).
+- no direction where the catalog has no directions tool: what the line promises could not be kept.
 - the line teaches a word: a hub with KNOWN directions (specialists) is offered none, so a big hub hears nothing.
 
-The facts: teach.offered and teach.expired (hubd), teach.shown (the page: it was on a screen), teach.dismissed ("Not
+The facts: teach.offered, teach.made, teach.written and teach.expired (hubd), teach.shown (the page: it was on a screen), teach.dismissed ("Not
 needed": for this folder and kind, for good) and teach.restored (its "Undo"). "Yes" has no event of its own: it is
 task.backlog or session.role_set with `teach`: the id of the offer, so an earlier core after a rollback folds a direction
-as a direction. With it the session gets what makes "I will remember" true: the directions tool, and the core's message to
-write down now what this conversation decided and left (DIRECTION, SPECIALIST).
+as a direction. A direction is `making` until hubd has given the session the folder's name (session.renamed) and said
+teach.made: the name and the new line come together, and a name is never given for a direction that was refused. Then the
+session gets what makes "I will remember" true: the directions tool, and the core's message to write down now what this
+conversation decided and left (DIRECTION, SPECIALIST). `write` waits for it: nothing on the disk after that turn - the message
+goes once more (teach.written).
 
-st["teach"] = {folders, case?, offer?, last?, said?}
-folders - {folder: {days: [the last two of their days with words about it], born: [[ts, name] of the helpers of a week],
+st["teach"] = {folders, case?, offer?, write?, last?, said?}
+folders - {folder: {days: [the last two of their days with words about it], born: [[ts, name] of the last helpers],
           asked: {kind: {ts, n}}, no: [kinds]}}; n - offers shown and left with no answer: the second is a refusal
 said    - the hub's last words, the row a line stands under when the hub tells what its executor brought
-offer   - {id, kind, session, folder, at, n, ts, state: open | declined | made, shown?}; gone when the person writes on,
+offer   - {id, kind, session, folder, at, n, ts, state: open | declined | making | made, shown?, name?}; gone when the person writes on,
           a day later, or when the folder gets its direction another way
 It is on only after a core that says so (core.started MARK): an earlier journal folds as before."""
 import re
@@ -111,7 +115,9 @@ def _is(kind, st, name, sess):
 
 def learning(st, kind):
     """The word is new here: the hub has fewer than KNOWN of the kind."""
-    return bool(st.get(MARK)) and sum(1 for n, s in sessionrows.listed(st) if s["state"] not in GONE and _is(kind, st, n, s)) < KNOWN
+    if not st.get(MARK) or kind == "direction" and TOOL not in (st.get("catalog") or {}):
+        return False
+    return sum(1 for n, s in sessionrows.listed(st) if s["state"] not in GONE and _is(kind, st, n, s)) < KNOWN
 
 
 def learns(st):
@@ -124,13 +130,16 @@ def speaks(st):
 
 
 def onboards(st, d):
-    """The result of this task tells the hub how to offer a direction (executors.ONBOARD): once, where the page does not."""
-    return not d.get("onboarded") and not speaks(st)
+    """The result of this task tells the hub how to offer a direction (executors.ONBOARD): once, where the page does not
+    (and to the one who asked from Telegram: there is no line there)."""
+    return not d.get("onboarded") and (not speaks(st) or chain.channel(st, chain.task_root(d)) == "telegram")
 
 
-def hush(st, pending):
-    """What a session waits for to become a mini-hub, for the page: a word a newcomer has no use for."""
-    return None if pending and speaks(st) else pending
+def hush(st, sess, pending):
+    """What a session waits for to become a mini-hub, for the page: a word a newcomer has no use for. A folder git refuses is
+    said to everybody."""
+    newcomer = pending and not sess.get("folder_error") and all(learning(st, kind) for kind in KINDS)
+    return None if newcomer else pending
 
 
 # --- what the person did in a folder -------------------------------------------------------------------------------
@@ -168,10 +177,9 @@ def _helper(st, sess):
 
 def _born(st, ev, data):
     sess = st["sessions"].get(ev.get("entity") or "")
-    if sess and _helper(st, sess) and folder_of(sess) and learns(st):
+    if sess and not sess.get("ever_started") and _helper(st, sess) and folder_of(sess) and learns(st):   # not one brought back
         entry = _entry(st, folder_of(sess), ev["ts"])
-        born = [b for b in entry.get("born") or [] if ev["ts"] - b[0] < WEEK and b[1] != sess["name"]]
-        entry["born"] = [*born, [ev["ts"], sess["name"]]][-10:]
+        entry["born"] = [*(b for b in entry.get("born") or [] if b[1] != sess["name"]), [ev["ts"], sess["name"]]][-10:]
 
 
 def _spoke(st, ev, sess):
@@ -206,6 +214,8 @@ def _written_on(st, sess):
 
 def _unanswered(st, offer):
     """The offer ends with no answer; the second one they saw and left so is a refusal."""
+    if offer["state"] == "making":
+        return   # answered: hubd is about to say teach.made
     if offer["state"] == "open" and offer.get("shown"):
         entry = st["teach"]["folders"].get(offer["folder"]) or {}
         asked = (entry.get("asked") or {}).get(offer["kind"])
@@ -261,7 +271,8 @@ def _brought(st, hub):
     from core import reducer
     took = [st["messages"].get(m) or {} for m in reducer._took(st["sessions"][hub])]
     done = [st["delegations"].get(m.get("task") or "") for m in took if m.get("cause") == forms.RESULT]
-    done = [d for d in done if d and chain.task_root(d) and not d.get("via_schedule") and d["session"] in st["sessions"]]
+    done = [d for d in done if d and d["state"] in ("replied", "done") and chain.task_root(d) and not d.get("via_schedule")
+            and d["session"] in st["sessions"]]   # not one that broke off (STOPPED comes to the hub the same way)
     return done[-1] if done else None
 
 
@@ -376,6 +387,24 @@ def _restored(st, ev, data):
     st["teach"]["folders"][offer["folder"]]["no"].remove(offer["kind"])
 
 
+def _made(st, ev, data):
+    """hubd: the direction is led, the name is given - or stays."""
+    offer = _mine(st, data, "making")
+    offer["state"] = "made"
+    offer.pop("name", None)
+    _tell(st, ev, offer)
+
+
+def _written(st, ev, data):
+    """hubd looked, once the turn was over, whether anything was written down: no - once more."""
+    w = record(st).get("write")
+    if not w or data.get("message") != w["message"]:
+        raise _over()
+    st["teach"].pop("write")
+    if data.get("ok") is not True and not w.get("again"):
+        _tell(st, ev, w, again=True)
+
+
 def _expired(st, ev, data):
     offer = _mine(st, data, "open", "declined", "made")
     if not expired(st, ev["ts"]):
@@ -384,7 +413,7 @@ def _expired(st, ev, data):
 
 
 FOLD = {"teach.offered": _offered, "teach.expired": _expired, "teach.shown": _shown, "teach.dismissed": _dismissed,
-        "teach.restored": _restored}
+        "teach.restored": _restored, "teach.made": _made, "teach.written": _written}
 
 
 def apply(st, ev, kind, data, actions, ctx):
@@ -397,28 +426,66 @@ def apply(st, ev, kind, data, actions, ctx):
 
 def _pressed(st, ev, data):
     """task.backlog or session.role_set (folded already) with `teach`: the answer to this offer, or the event is refused
-    whole. What was promised with it goes to the session now."""
+    whole."""
     kind = "direction" if ev["type"] == "task.backlog" else "specialist"
     if data.get("teach") is None:
-        if kind == "specialist" and data.get("sender") == ev.get("entity"):
-            st["sessions"][ev["entity"]].pop("names_work", None)   # it has said what its work is: once
+        if kind == "specialist":   # its line is said, by itself or by the owner over it: nobody writes over that
+            (st["sessions"].get(ev.get("entity") or "") or {}).pop("names_work", None)
         return
     _by_owner(st, data)
     offer = _mine(st, {"id": data["teach"]}, "open")
     name = data.get("session") if kind == "direction" else ev.get("entity")
     if offer["kind"] != kind or offer["session"] != name:
         raise _over()
-    offer["state"], sess = "made", st["sessions"][name]
-    earlier = [n for n in helpers(st["teach"]["folders"][offer["folder"]], ev["ts"]) if n != name and n in st["sessions"]]
+    if kind == "direction":
+        offer.update(state="making", slug=data["slug"], **({"name": data["name"]} if isinstance(data.get("name"), str) else {}))
+        return
+    offer["state"] = "made"
+    st["sessions"][name]["names_work"] = True
+    _tell(st, ev, offer)
+
+
+def _tell(st, ev, offer, again=False):
+    """What the line promised, asked of the session; `write` waits for what it leaves on the disk."""
+    from core import reducer
+    name, kind, sess = offer["session"], offer["kind"], st["sessions"][offer["session"]]
+    earlier = [n for _, n in (st["teach"]["folders"].get(offer["folder"]) or {}).get("born") or [] if n != name and n in st["sessions"]]
     others = OTHERS.format(shows=", ".join(f"hub show {n}" for n in earlier)) if earlier else ""
     if kind == "direction":
-        text = DIRECTION.format(slug=data["slug"], folder=offer["folder"], others=others)
+        text = DIRECTION.format(slug=offer["slug"], folder=offer["folder"], others=others)
         _give(st, sess, ev["ts"])
     else:
         text = SPECIALIST.format(name=name, others=others)
-        sess["names_work"] = True
         sess["dirty"] = True   # its own CLAUDE.md is in the instructions from the next launch on: before this message
-    _tell(st, ev, sess, text)
+    msg = reducer.new_message(st, f"m{ev['seq']}", name, text, ev["ts"], origin=forms.ORIGIN_CORE)
+    st["teach"]["write"] = {**{k: offer[k] for k in ("kind", "session", "folder", "slug") if k in offer}, "message": msg["id"],
+                            **({"again": True} if again else {})}
+
+
+HELD = ("limit_cut", "net_cut", "cut_turn", "trouble")   # a turn that goes on later (core/resume.HELD)
+
+
+def to_check(st):
+    """The write-down whose turn is over: hubd looks whether anything is there."""
+    w = record(st).get("write")
+    if not w:
+        return None
+    sess = st["sessions"].get(w["session"]) or {}
+    if sess.get("state") in WORKING or any(sess.get(k) for k in HELD) \
+            or any(m["session"] == w["session"] and m["state"] in ("queued", "typing") for m in sessionrows.pending(st)):
+        return None
+    return w
+
+
+def _wrote_file(st, ev, data):
+    """A step of a new specialist changes its own CLAUDE.md (a template until then, so its being there says nothing)."""
+    w = record(st).get("write")
+    if w and w["kind"] == "specialist" and ev.get("entity") == w["session"] and data.get("name") not in ("Read", "Grep", "Glob"):
+        from core import reducer
+        path = f"agents/{reducer.profile_of(st['sessions'].get(w['session']))}/CLAUDE.md"
+        text = re.sub(r"[\\/]+", "/", str(data.get("input") or {}))
+        if path in text and (data.get("name") not in ("Bash", "exec_command", "shell") or re.search(r"<<|>|sed -i|apply_patch", text)):
+            w["done"] = True
 
 
 def who_names(st, sess, data):
@@ -436,11 +503,6 @@ def _give(st, sess, ts):
         tools._grant(sess, None, TOOL, ts, st, wake=False)
 
 
-def _tell(st, ev, sess, text):
-    from core import reducer
-    reducer.new_message(st, f"m{ev['seq']}", sess["name"], text, ev["ts"], origin=forms.ORIGIN_CORE)
-
-
 # --- the followers ------------------------------------------------------------------------------------------------
 
 def _requested(st, ev, data):
@@ -452,31 +514,37 @@ def _requested(st, ev, data):
             _written_on(st, st["sessions"].get(sess.get("in_feed") or ""))
 
 
-AFTER = {"session.requested": _requested, "delegation.created": _tasked, "message.received": _wrote, "turn.result": _case, "session.said": _said,
+AFTER = {"session.requested": _requested, "delegation.created": _tasked, "message.received": _wrote, "turn.result": _case, "session.said": _said, "turn.tool": _wrote_file,
          "task.backlog": _pressed, "session.role_set": _pressed}
 
 
-def follow(st, ev):
-    """After every event (core/followers.py)."""
+def follow(st, ev, out=None):
+    """After an event is folded (reducer._apply, which returns what this returns - its own result)."""
     if not st.get(MARK):
-        return
+        return out
     if ev["type"] in AFTER:
         AFTER[ev["type"]](st, ev, ev.get("data") or {})
-    offer = record(st).get("offer")
-    if offer and offer["state"] != "made" and _settled(st, offer):
-        st["teach"].pop("offer")
+    for key in ("offer", "write"):
+        x = record(st).get(key)
+        if x and _settled(st, x, x.get("state") in ("open", "declined")):
+            st["teach"].pop(key)
+    return out
 
 
-def _settled(st, offer):
-    """Its session went or became one of the two another way, or the folder got its direction."""
-    sess = st["sessions"].get(offer["session"])
-    return not sess or sess["state"] in GONE or not _plain(sess) \
-        or offer["kind"] == "direction" and _led(st, offer["folder"], "direction")
+def _settled(st, x, waits):
+    """Its session went; one that waits for an answer (waits): it became one of the two another way, or the folder got its
+    direction; one that is made: it is a direction or a specialist no more."""
+    sess = st["sessions"].get(x["session"])
+    if not sess or sess["state"] in GONE:
+        return True
+    if waits:
+        return not _plain(sess) or x["kind"] == "direction" and _led(st, x["folder"], "direction")
+    return not _is(x["kind"], st, x["session"], sess)
 
 
 def renamed(st, old, new):
     rec = record(st)
-    for x in (rec.get("case"), rec.get("offer")):
+    for x in (rec.get("case"), rec.get("offer"), rec.get("write")):
         if x and x["session"] == old:
             x["session"] = new
     for entry in (rec.get("folders") or {}).values():
@@ -488,5 +556,6 @@ def view(st):
     offer = record(st).get("offer")
     if not st.get(MARK) or not offer:
         return {}
-    return {"teach": {**{k: offer[k] for k in ("id", "kind", "session", "at", "n", "state", "ts")}, "name": short(offer["folder"]),
+    return {"teach": {**{k: offer[k] for k in ("id", "kind", "session", "at", "n", "ts")},
+                      "state": "open" if offer["state"] == "making" else offer["state"], "name": short(offer["folder"]),
                       "shown": bool(offer.get("shown"))}}

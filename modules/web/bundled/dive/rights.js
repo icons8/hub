@@ -28,6 +28,7 @@ const TOLD = {
   "/api/engines": when((b) => ["main", "deny"].includes(b.do)),   // the hub starts anew; the sessions of an engine turned off fall asleep, or go over to another
   "/api/mcp/login": when((b) => b.confirmed === true),   // it runs a command of a repo's: the page asks about it too
   "/api/instances": when((b) => b.op !== "clear"),
+  "/api/teach": when((b) => !["shown", "no", "undo"].includes(b.action)),   // "yes" gives a role or a tool; "Not needed" has its own "Undo"
   "/api/bus/act": when((b) => (b.op === "mode" ? b.mode === "remote" : !["people", "view", "preview", "history", "link_text", "cancel", "rename", "name", "person", "files"].includes(b.op))),
   // the page's own words to a session, behind a button ("Fix", "Ask the hub"). What the person says goes by its own ways (send.js,
   // reply.js, main.js pass), marked so by the page and checked by the core: it has stood on the plate already
@@ -43,7 +44,7 @@ const VERB = /(?:^|[/_.:-])(?:remove|delete|del|drop|erase|clear|purge|wipe|forg
 // the core's own paths that are done at once: any setting, switch and choice, what is put on by a switch and off by the same one,
 // a sign-in's beginning (the rest of it is on another site, by hand)
 const NOW = new Set(["first/task", "first/drop", "first/sign", "seen", "hold", "paths", "dismiss", "layout", "react", "errand", "backlog", "upload", "upload/raw", "voice", "voice/draft", "voice/raw", "voice/failed", "send/receipt", "owner/back", "inject", "fyi/send",
-  "dive", "dive/start", "dive/sound", "dive/ask", "dive/tool", "dive/drop", "dive/stop", "dive/log", "dive/trace", "dive/read", "dive/model", "bus/job", "mcp/dismiss", "mcp/link", "mcp/callback", "tools/link", "tools/suggest", "teach", "accounts/probe",
+  "dive", "dive/start", "dive/sound", "dive/ask", "dive/tool", "dive/drop", "dive/stop", "dive/log", "dive/trace", "dive/read", "dive/model", "bus/job", "mcp/dismiss", "mcp/link", "mcp/callback", "tools/link", "tools/suggest", "accounts/probe",
   "session/icon", "session/model", "session/effort", "session/parallel", "session/solo", "session/spec", "session/resume", "session/kit", "schedule/retarget", "settings/title", "settings/set", "modules/toggle", "modules/model", "modules/reset",
   "plugins/toggle", "update/check", "feed/post", "app/hello", "module-model", "stats", "push/register", "setup/run", "setup/cancel", "setup/input", "connect", "connect/use", "connect/direct", "connect/switch",
   "codex/login", "codex/add", "signin"].map((x) => `/api/${x}`));

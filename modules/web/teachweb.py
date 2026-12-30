@@ -4,9 +4,9 @@ snapshot's `teach`). Every action is the owner's; the core decides.
 - shown - the line has been on a screen: only such one, left with no answer, counts;
 - no, undo - "Not needed" (for this folder and kind, for good) and its "Undo";
 - yes - a direction: what `hub direction new <slug> --repo <folder> --session <name>` does, the session stays the same with its
-  conversation and takes the folder's name when it is free; a specialist: the same session gets the role, its line is the
-  matter it was given.
--> 202 {ok, session?}; 409 {error, code: "teach_over"} - the offer is over (written on, a day, settled on another device);
+  conversation, and the core gives it the folder's name when it is free (core/teachjob.make); a specialist: the same session
+  gets the role, its line is the matter it was given until it says better.
+-> 202 {ok}; 409 {error, code: "teach_over"} - the offer is over (written on, a day, settled on another device);
 409 {error, code: "teach_folder"} - its backlog could not be made (the folder is gone, git, the disk): the line stays."""
 import os
 import re
@@ -38,11 +38,11 @@ def act(web, body):
         return (lead if offer["kind"] == "direction" else specialist)(web, st, offer)
 
 
-def answer(web, code, out, **more):
+def answer(web, code, out):
     if code == 409:
         why = forms.code_of(out)
         return 409, {"error": web.said(out), **({"code": why} if why else {})}
-    return code, {**(out if isinstance(out, dict) else {"ok": True}), **more}
+    return code, out if isinstance(out, dict) else {"ok": True}
 
 
 def about(st, sess):
@@ -55,18 +55,15 @@ def about(st, sess):
 def specialist(web, st, offer):
     name = offer["session"]
     return answer(web, *web.put_decided("session.role_set", name, {
-        "role": "agent", "about": about(st, st["sessions"][name]), "teach": offer["id"]}, raw=True), session=name)
+        "role": "agent", "about": about(st, st["sessions"][name]), "teach": offer["id"]}, raw=True))
 
 
-def slug_of(*words):
-    """A direction's name out of the folder's, or of the session's when nothing Latin is left of it."""
+def slug_of(words):
+    """A direction's name out of a folder's or a session's; None - nothing Latin is left of it."""
     from modules.directions import direction
-    for w in words:
-        w = unicodedata.normalize("NFKD", w).encode("ascii", "ignore").decode().lower()
-        w = re.sub(r"[^a-z0-9]+", "-", w).strip("-")[:SLUG_MAX].strip("-")
-        if direction.SLUG.fullmatch(w) and w not in direction.RESERVED:
-            return w
-    return "project"
+    w = unicodedata.normalize("NFKD", words).encode("ascii", "ignore").decode().lower()
+    w = re.sub(r"[^a-z0-9]+", "-", w).strip("-")[:SLUG_MAX].strip("-")
+    return w if direction.SLUG.fullmatch(w) and w not in direction.RESERVED else None
 
 
 def make(name, folder):
@@ -93,25 +90,16 @@ def failed(web, folder, e):
 def lead(web, st, offer):
     from modules.directions import direction
     name, folder = offer["session"], offer["folder"]
-    wanted = slug_of(teach.short(folder), name)
+    own, made = slug_of(teach.short(folder)), web.__dict__.setdefault("teach_made", {})   # offer -> the backlog made for it
+    slug = made.get(offer["id"])   # pressed again while the core was silent: the same one
+    fresh = not slug
     try:
-        slug = make(wanted, folder)
+        slug = made[offer["id"]] = slug or make(own or slug_of(name) or "project", folder)
     except (direction.Fail, OSError, ValueError) as e:   # ValueError: an unreadable hub.json (direction.root)
         return 409, {"error": failed(web, folder, e), "code": FOLDER_CODE}
-    busy = st["sessions"][name]["state"] in ("starting", "busy", "dialog", "held")
-    if not busy:   # before the core's message to it: a new name is a new process
-        name = rename(web, st, name, wanted)
-    code, out = web.put_decided("task.backlog", None, {"slug": slug, "session": name, "teach": offer["id"]}, raw=True)
-    if code == 409:
-        shutil.rmtree(direction.path_of(slug), ignore_errors=True)   # made a moment ago, nothing is in it
-    elif busy:   # it takes the name when its turn ends
-        rename(web, st, name, wanted)
-    return answer(web, code, out, session=name)
-
-
-def rename(web, st, name, wanted):
-    """The folder's name for the session, as the owner's `hub session rename`; taken or refused - it keeps its own."""
-    if name == wanted or (st["sessions"].get(wanted) or {}).get("state", "removed") != "removed" or wanted in (st.get("runs") or {}):
-        return name
-    seq, why, _ = web.decide("session.renamed", name, {"to": wanted})
-    return wanted if seq is not None and not why else name
+    code, out = web.put_decided("task.backlog", None, {"slug": slug, "session": name, "teach": offer["id"],
+                                                        **({"name": own} if own else {})}, raw=True)
+    if code == 409 and fresh:   # made a moment ago, nothing is in it; one of an earlier press may be led by now
+        shutil.rmtree(direction.path_of(slug), ignore_errors=True)
+        made.pop(offer["id"])
+    return answer(web, code, out)

@@ -39,14 +39,14 @@ class Page:
     def __init__(self, hub):
         self.hub, self.away = hub, False
         self.tail = SimpleNamespace(reader=SimpleNamespace(state=None))
-        self.puts = []
+        self.kept = []
 
     def lang_now(self):
         return "en"
 
     def decide(self, type, entity, data, wait=None):
-        self.puts.append(type)
         if self.away:
+            self.kept.append((type, entity, data))
             return None, None, None
         ev = self.hub.record(type, entity, {**data, **OWNER})
         with open(os.path.join(self.hub.state_dir, "journal.jsonl"), encoding="utf-8") as f:
@@ -57,7 +57,9 @@ class Page:
 
     def post(self, **body):
         self.tail.reader.state = self.hub.state
-        return teachweb.act(self, body)
+        out = teachweb.act(self, body)
+        teachjob.tick(self.hub)
+        return out
 
 
 class Live(unittest.TestCase):
@@ -112,6 +114,9 @@ class Live(unittest.TestCase):
         teachjob.tick(self.hub)
         return teach.record(self.st).get("offer")
 
+    def offer(self):
+        return teach.record(self.st).get("offer")
+
     def boards(self):
         return sorted(os.listdir(direction.root())) if os.path.isdir(direction.root()) else []
 
@@ -160,7 +165,7 @@ class Press(Live):
 
     def test_yes_the_same_session_under_the_folders_name_leads_it(self):
         sid = self.st["sessions"]["delivery"]["session_id"]
-        self.assertEqual(self.page.post(id=self.id, action="yes"), (202, {"ok": True, "session": "shop-site"}))
+        self.assertEqual(self.page.post(id=self.id, action="yes"), (202, {"ok": True}))
         sess = self.st["sessions"]["shop-site"]
         self.assertEqual((sess["session_id"], sess["backlog"], sess["tools"]), (sid, "shop-site", ["directions"]))
         self.assertEqual(self.boards(), ["shop-site"])
@@ -189,13 +194,20 @@ class Press(Live):
     def test_the_name_is_taken_it_keeps_its_own(self):
         self.rec("session.requested", "shop-site", session_id="s-x", cwd="/x", **OWNER)
         self.rec("session.started", "shop-site", session_id="s-x", source="startup")
-        self.assertEqual(self.page.post(id=self.id, action="yes")[1]["session"], "delivery")
+        self.assertEqual(self.page.post(id=self.id, action="yes")[0], 202)
         self.assertEqual(self.st["sessions"]["delivery"]["backlog"], "shop-site")
+        self.assertEqual(teach.view(self.st)["teach"]["state"], "made")
 
     def test_a_working_session_takes_the_name_when_it_is_free(self):
         self.rec("turn.started", "delivery", marker=None)
         self.assertEqual(self.page.post(id=self.id, action="yes")[0], 202)
         self.assertEqual((self.st["sessions"]["delivery"]["backlog"], self.st["sessions"]["delivery"]["rename_to"]), ("shop-site", "shop-site"))
+
+    def test_a_folder_with_no_latin_letters_gives_no_name(self):
+        greek = "".join(map(chr, (0x3b1, 0x3b2)))
+        self.st["teach"]["offer"]["folder"] = repo(os.path.join(self.dir, "work", greek))
+        self.page.post(id=self.id, action="yes")
+        self.assertEqual((self.st["sessions"]["delivery"]["backlog"], self.boards()), ("delivery", ["delivery"]))
 
     def test_an_archived_or_foreign_board_of_the_name_stays_whole(self):
         direction.new("shop-site", self.shop)
@@ -218,12 +230,37 @@ class Press(Live):
         code, out = teachweb.act(self.page, {"id": self.id, "action": "yes"})
         self.assertEqual((code, out["code"]), (409, "teach_over"))
         self.assertEqual(self.boards(), [])
+        self.assertIn("delivery", self.st["sessions"])   # and no new name
 
-    def test_the_core_is_silent_the_press_is_not_lost(self):
+    def test_the_core_is_silent_the_press_is_not_lost_and_a_second_one_makes_no_second_direction(self):
         self.page.away = True
-        code, out = self.page.post(id=self.id, action="yes")
-        self.assertEqual((code, out["queued"]), (202, True))
-        self.assertEqual(self.boards(), ["shop-site"])   # its fact waits in the mailbox: the backlog must be there
+        for _ in range(2):
+            code, out = self.page.post(id=self.id, action="yes")
+            self.assertEqual((code, out["queued"]), (202, True))
+        self.assertEqual(self.boards(), ["shop-site"])   # its facts wait in the mailbox: the backlog must be there
+        self.page.away = False
+        first, second = self.page.kept
+        self.page.decide(*first)
+        with open(os.path.join(direction.home("shop-site"), "backlog", "tasks", "task-1.md"), "w", encoding="utf-8") as f:
+            f.write("x")
+        self.assertIsNotNone(self.page.decide(*second)[1])
+        self.tick()
+        self.assertEqual((self.st["sessions"]["shop-site"]["backlog"], self.boards()), ("shop-site", ["shop-site"]))
+        self.page.tail.reader.state = {**self.st, "teach": {**self.st["teach"], "offer": {**self.offer(), "state": "open", "session": "shop-site"}}}
+        self.assertEqual(teachweb.act(self.page, {"id": self.id, "action": "yes"})[0], 409)   # a page that lags: refused
+        self.assertTrue(os.path.exists(os.path.join(direction.home("shop-site"), "backlog", "tasks", "task-1.md")))   # and nothing is lost
+
+    def test_the_look_whether_it_is_written_down(self):
+        self.page.post(id=self.id, action="yes")
+        name = "shop-site"
+        self.rec("session.started", name, session_id="s-delivery", source="resume")
+        self.rec("session.info", name, model="x")
+        self.turn(name, "Done", self.mine(name)[0]["id"])
+        self.tick()
+        self.assertEqual(len(self.mine(name)), 2)   # nothing is there: once more
+        self.assertFalse(teachjob.written({"kind": "direction", "slug": "shop-site"}))
+        direction.backlog(direction.home("shop-site"), ["task", "create", "The delivery page"], capture=True)
+        self.assertTrue(teachjob.written({"kind": "direction", "slug": "shop-site"}))
 
     def test_shown_no_undo(self):
         self.assertEqual(self.page.post(id=self.id, action="shown")[0], 202)
@@ -250,7 +287,7 @@ class Specialist(Live):
         self.matter("reviews-3", reviews)
         offer = self.tick()
         self.assertEqual((offer["kind"], offer["n"]), ("specialist", 3))
-        self.assertEqual(self.page.post(id=offer["id"], action="yes"), (202, {"ok": True, "session": "reviews-3"}))
+        self.assertEqual(self.page.post(id=offer["id"], action="yes"), (202, {"ok": True}))
         sess = self.st["sessions"]["reviews-3"]
         self.assertEqual((sess["role"], sess["about"]), ("agent", "Make the catalog page"))
         self.assertEqual(self.boards(), [])
@@ -258,10 +295,9 @@ class Specialist(Live):
 
 class Names(unittest.TestCase):
     def test_a_directions_name_out_of_the_folders(self):
-        cyr = "".join(map(chr, (0x3b1, 0x3b2)))
-        for words, slug in ((("Shop Site_2",), "shop-site-2"), ((cyr, "delivery"), "delivery"), ((cyr, "x"), "project"),
-                            (("list", "maps"), "maps"), (("a" * 60,), "a" * 36)):
-            self.assertEqual(teachweb.slug_of(*words), slug)
+        greek = "".join(map(chr, (0x3b1, 0x3b2)))
+        for words, slug in (("Shop Site_2", "shop-site-2"), (greek, None), ("x", None), ("list", None), ("a" * 60, "a" * 36)):
+            self.assertEqual(teachweb.slug_of(words), slug)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,6 @@ def follow(st, ev):
     questions.settle(st, ev)   # the cards that left their session: answered or closed (core/questions.py)
     errands.follow(st, ev)     # what it means for the errands of the voice (core/errands.py)
     resume.follow(st, ev)      # and for the matters chosen on "What should we continue?" (core/resume.py)
-    teach.follow(st, ev)       # and for the offers of a direction and of a specialist (core/teach.py)
 
 
 def renamed(st, old, new):

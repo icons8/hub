@@ -1,5 +1,6 @@
-"""The offers of a direction and of a specialist in hubd (core/teach.py is the fold): the look at the folder of a case, and
-an offer that has stood for a day."""
+"""The offers of a direction and of a specialist in hubd (core/teach.py is the fold): the look at the folder of a case, the
+name of a direction just made, the look whether what was promised is written down, and an offer that has stood for a day."""
+import glob
 import os
 import subprocess
 
@@ -18,10 +19,40 @@ def fit(folder, state_dir, hub_cwd):
         return False
 
 
+def make(hub, offer):
+    """The direction is led (task.backlog is folded): the folder's name for its session, then the word that it is made. A
+    working one takes the name when its turn ends (reducer: rename_to)."""
+    name = offer.get("name")
+    working = (hub.state["sessions"].get(offer["session"]) or {}).get("state") in teach.WORKING
+    said = lambda: hub.record("teach.made", (teach.record(hub.state).get("offer") or offer)["session"], {"id": offer["id"], "channel": "core"})   # noqa: E731
+    if working:
+        said()
+    st = hub.state
+    taken = (st["sessions"].get(name) or {}).get("state", "removed") != "removed" or name in (st.get("runs") or {})
+    if name and not taken:   # else, or refused (work in the background): it keeps its own
+        hub.record("session.renamed", offer["session"], {"to": name, "channel": "web", "owner": True})
+    if not working:
+        said()
+
+
+def written(w):
+    """Is anything there of what the session was asked to write down."""
+    if w["kind"] == "specialist":
+        return bool(w.get("done"))
+    from modules.directions import direction
+    return any(glob.glob(os.path.join(glob.escape(direction.path_of(w["slug"])), "backlog", part, "*.md"))
+               for part in ("tasks", "docs", "decisions"))
+
+
 def tick(hub):
     """A step of hubd's tick. A case is looked at once: the next result is another one."""
     st, now = hub.state, hub.clock()
-    old = teach.expired(st, now)
+    offer, old, w = teach.record(st).get("offer"), teach.expired(st, now), teach.to_check(st)
+    if offer and offer["state"] == "making":
+        return make(hub, offer)
+    if w:
+        hub.record("teach.written", w["session"], {"message": w["message"], "ok": written(w), "channel": "core"})
+        return
     if old:
         hub.record("teach.expired", old["session"], {"id": old["id"], "channel": "core"})
         return

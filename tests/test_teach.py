@@ -187,6 +187,18 @@ class NotNow(Base):
         self.matter("maps-2", cwd="/home/x/maps")
         self.assertEqual(self.due()["folder"], "/home/x/maps")
 
+    def test_no_tool_no_promise(self):
+        self.st["catalog"].pop("directions")
+        self.assertIsNone(self.due())
+        self.assertFalse(teach.speaks(self.st))
+
+    def test_the_executors_turn_broke_off(self):
+        self.st["messages"]["m7000"] = {"id": "m7000", "session": "hub", "cause": forms.RESULT, "task": "d7000"}
+        self.st["sessions"]["hub"].update(turn_head="m7000", turn_also=[])
+        for state, brought in (("replied", "delivery"), ("done", "delivery"), ("stopped", None), ("working", None)):
+            self.st["delegations"]["d7000"] = {"id": "d7000", "session": "delivery", "root": "m1", "state": state}
+            self.assertEqual((teach._brought(self.st, "hub") or {}).get("session"), brought, state)
+
     def test_a_hub_that_knows_the_word_is_told_nothing(self):
         for n in range(teach.KNOWN):
             self.ev("session.requested", f"d{n}", session_id=f"s-d{n}", cwd=f"/home/x/d{n}", **OWNER)
@@ -228,6 +240,14 @@ class WhenSpecialist(Base):
         self.later()
         self.matter("reviews-3", cwd="/home/x/reviews")
         self.assertEqual(self.due()["kind"], "direction")
+
+    def test_one_brought_back_is_no_new_helper(self):
+        self.settle()
+        self.later(10)
+        for name in ("reviews", "reviews-2"):
+            self.st["sessions"][name]["state"] = "asleep"
+            self.ev("session.requested", name, session_id=f"s-{name}", cwd="/home/x/reviews", revive=True, **OWNER)
+        self.assertEqual(teach.helpers(self.st["teach"]["folders"]["/home/x/reviews"], self.now), [])
 
     def test_three_within_more_than_a_week_are_no_repeat(self):
         self.settle()
@@ -329,18 +349,76 @@ class Answers(Base):
         self.assertEqual(teach.expired(self.st, self.now)["id"], self.id)
 
     def test_yes_makes_the_direction_gives_its_tool_and_asks_to_write_down(self):
+        self.ev("task.backlog", slug="shop-site", session="delivery", name="shop-site", teach=self.id, **OWNER)
+        self.assertEqual((self.view()["state"], self.offer()["state"]), ("open", "making"))   # the name and "made" come together
+        self.write("hub", answer=None)
+        self.assertEqual(self.offer()["state"], "making")   # words in between do not lose what was promised
         self.ev("session.renamed", "delivery", to="shop-site", **OWNER)
-        self.assertEqual(self.offer()["session"], "shop-site")
-        self.ev("task.backlog", slug="shop-site", session="shop-site", teach=self.id, **OWNER)
+        self.ev("teach.made", "shop-site", id=self.id, **CORE)
         sess = self.st["sessions"]["shop-site"]
         self.assertEqual((sess["backlog"], sess["tools"], self.view()["state"], self.view()["session"]),
                          ("shop-site", ["directions"], "made", "shop-site"))
-        told = [m for m in self.st["messages"].values() if m["session"] == "shop-site" and "hub direction decide shop-site" in str(m["text"])]
-        self.assertEqual(len(told), 1)
-        self.assertFalse(told[0].get("from_owner"))
+        [told] = self.told("shop-site")
+        self.assertIn("hub show catalog", told["text"])
+        self.assertFalse(told.get("from_owner"))
         self.assertIsNotNone(self.why("task.backlog", slug="shop-site-2", session="shop-site", teach=self.id, **OWNER))   # once
         self.write("hub", answer=None)
         self.assertIsNone(self.view())
+
+    def told(self, name):
+        return [m for m in self.st["messages"].values() if m["session"] == name and "hub direction decide" in str(m["text"])]
+
+    def yes(self):
+        self.ev("task.backlog", slug="shop-site", session="delivery", teach=self.id, **OWNER)
+        self.ev("teach.made", "delivery", id=self.id, **CORE)
+
+    def wrote(self, **turn):
+        """The turn of the write-down is over -> what hubd is to look at."""
+        mid = self.told("delivery")[-1]["id"]
+        self.assertIsNone(teach.to_check(self.st))
+        self.turn("delivery", "Written down", mid, **turn)
+        return teach.to_check(self.st)
+
+    def test_an_earlier_matter_is_named_however_long_ago_it_was(self):
+        self.ev("teach.dismissed", id=self.id, **OWNER)
+        self.ev("teach.restored", id=self.id, **OWNER)
+        self.st["teach"]["folders"][SHOP]["born"][0][0] -= 20 * DAY
+        self.yes()
+        self.assertIn("hub show catalog", self.told("delivery")[0]["text"])
+
+    def test_nothing_written_down_is_asked_once_more_and_no_more(self):
+        self.yes()
+        w = self.wrote()
+        self.assertEqual((w["kind"], w["slug"]), ("direction", "shop-site"))
+        self.ev("teach.written", "delivery", message=w["message"], ok=False, **CORE)
+        self.assertEqual(len(self.told("delivery")), 2)
+        self.ev("teach.written", "delivery", message=self.wrote()["message"], ok=False, **CORE)
+        self.assertEqual((len(self.told("delivery")), teach.to_check(self.st)), (2, None))
+
+    def test_a_turn_a_limit_cut_is_not_over(self):
+        self.yes()
+        self.assertIsNotNone(self.wrote())
+        self.st["sessions"]["delivery"]["limit_cut"] = {"ts": 1}
+        self.assertIsNone(teach.to_check(self.st))
+        self.st["sessions"]["delivery"].pop("limit_cut")
+        self.ev("teach.written", "delivery", message=teach.to_check(self.st)["message"], ok=True, **CORE)
+        self.assertIsNone(teach.to_check(self.st))
+        self.assertEqual(len(self.told("delivery")), 1)
+
+    def test_a_sleeping_helper_is_raised_by_the_same_event(self):
+        self.ev("session.parked", "delivery", why="idle", **CORE)
+        self.assertEqual(self.st["sessions"]["delivery"]["state"], "parked")
+        self.ev("task.backlog", slug="shop-site", session="delivery", teach=self.id, **OWNER)
+        event = {"seq": self.seq + 1, "ts": self.now + 1, "type": "teach.made", "entity": "delivery", "src": "core", "data": {"id": self.id, **CORE}}
+        _, actions, why = reducer.reduce(self.st, event)
+        self.assertIsNone(why)
+        self.assertEqual([a["do"] for a in actions if a.get("session") == "delivery"], ["spawn"])
+
+    def test_the_line_goes_when_it_is_no_direction_any_more(self):
+        self.yes()
+        self.assertEqual(self.view()["state"], "made")
+        self.ev("task.backlog_dropped", slug="shop-site", session="delivery", **OWNER)
+        self.assertEqual((self.view(), teach.to_check(self.st)), (None, None))
 
     def test_yes_to_an_offer_that_is_over_changes_nothing(self):
         self.write("hub")
@@ -363,9 +441,11 @@ class Answers(Base):
         self.assertIsNone(self.view())
 
     def test_what_a_newcomer_need_not_read_about_mini_hubs(self):
-        self.assertIsNone(teach.hush(self.st, "after the current task"))
+        plain = {"name": "delivery"}
+        self.assertIsNone(teach.hush(self.st, plain, "after the current task"))
+        self.assertEqual(teach.hush(self.st, {**plain, "folder_error": "dubious ownership"}, "the folder"), "the folder")
         self.st.pop(teach.MARK)
-        self.assertEqual(teach.hush(self.st, "after the current task"), "after the current task")
+        self.assertEqual(teach.hush(self.st, plain, "after the current task"), "after the current task")
 
 
 class YesSpecialist(Base):
@@ -377,6 +457,7 @@ class YesSpecialist(Base):
         self.ev("session.role_set", "reviews-3", role="agent", about="Answers to customers", teach=self.id, **OWNER)
         sess = self.st["sessions"]["reviews-3"]
         self.assertEqual((sess["role"], self.offer()["state"]), ("agent", "made"))
+        self.assertEqual(sess["state"], "starting")   # a new launch: its own CLAUDE.md is in the instructions before it reads this
         [told] = [m for m in self.st["messages"].values() if m["session"] == "reviews-3" and "hub show reviews, hub show reviews-2" in str(m["text"])]
         self.assertIn("hub session role reviews-3 agent --about", told["text"])
         mine = {"channel": "session", "sender": "reviews-3", "owner": False}
@@ -385,7 +466,22 @@ class YesSpecialist(Base):
         self.ev("session.role_set", "reviews-3", role="agent", about="Replies to reviews", **mine)   # its own line, once
         self.assertEqual(self.st["sessions"]["reviews-3"]["about"], "Replies to reviews")
         self.assertIsNotNone(self.why("session.role_set", "reviews-3", role="agent", about="Anything else", **mine))
-        self.assertEqual(sess["state"], "starting")   # a new launch: its own CLAUDE.md is in the instructions before it reads this
+        w = teach.record(self.st)["write"]
+        self.assertFalse(w.get("done"))
+        path = f"/s/agents/{reducer.profile_of(self.st['sessions']['reviews-3'])}/CLAUDE.md"
+        self.ev("turn.tool", "reviews-3", name="Read", input={"file_path": path})
+        self.assertFalse(teach.record(self.st)["write"].get("done"))
+        self.ev("turn.tool", "reviews-3", name="Edit", input={"file_path": path, "new_string": "x"})
+        self.assertTrue(teach.record(self.st)["write"]["done"])
+        self.ev("session.role_set", "reviews-3", role="worker", **OWNER)
+        self.assertEqual((self.offer(), teach.record(self.st).get("write")), (None, None))   # it is no specialist any more
+
+    def test_the_owners_line_is_not_written_over(self):
+        self.st["sessions"]["hub"]["kind"] = "hub"
+        self.matter("reviews", cwd="/home/x/reviews")
+        self.st["sessions"]["reviews"].update(role="agent", names_work=True)
+        self.ev("session.role_set", "reviews", role="agent", about="My words", **OWNER)
+        self.assertIsNotNone(self.why("session.role_set", "reviews", role="agent", about="Its words", channel="session", sender="reviews", owner=False))
 
     def setUp(self):
         super().setUp()
