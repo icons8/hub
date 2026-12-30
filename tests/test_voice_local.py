@@ -381,15 +381,15 @@ class Transcribe(unittest.TestCase):
         lay_out(self.state)
         calls, sleeps = [], []
 
-        def fake(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None):
-            calls.append(1)
+        def fake(audio, cfg, suffix=".ogg", cancel=None, deadline=None, state=None, first=False):
+            calls.append(first)   # a voice message: its sender waits
             err = voice.VoiceError("x")
             err.kind = "engine_busy" if len(calls) < 3 else "model_missing"
             raise err
         with mock.patch.object(voice, "transcribe", fake):
             with self.assertRaises(voice.VoiceError) as e:
                 voice.transcribe_retry(b"ogg", self.cfg, ".ogg", sleep=sleeps.append, state=self.state)
-        self.assertEqual((len(calls), sleeps, e.exception.kind), (3, [10, 30], "model_missing"))
+        self.assertEqual((calls, sleeps, e.exception.kind), ([True] * 3, [10, 30], "model_missing"))
 
 
 class CloudCut(unittest.TestCase):
