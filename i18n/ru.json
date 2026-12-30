@@ -1568,6 +1568,7 @@
  "cli.uninstall.codex_logout": "выйти из Codex в {path}",
  "cli.version.own": "рабочая копия ядра: {path} (выпуск {version}), своих коммитов в local: {count}",
  "cli.version.own_build": "{release} · {commit} + ваши правки ядра ({count}), сборка {build}",
+ "core.agent_dev.about": "Agent Developer: создаёт новых агентов хаба через эвалы (роль → эвал-кейсы → прогоны → промпт, CLAUDE.md, инструменты) и настраивает их снаружи; затем назначает и передаёт хабу",
  "core.critic.busy": "критик занят вашим {draft} — дождитесь его ответа",
  "core.critic.cancel_who": "запрос критика отменяет сессия, которая его попросила",
  "core.critic.down": "критик не смог работать: {why}",

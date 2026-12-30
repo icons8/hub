@@ -2266,6 +2266,7 @@
  "core.admit.no_channel": "{kind} venant de la boîte sans canal : qui parle ? (EXTENDING.md)",
  "core.admit.no_session": "pas de session {name} : l'expéditeur d'un fait de session doit être une session existante",
  "core.admit.pid": "c'est le cœur qui connaît le pid de la session, pas la boîte",
+ "core.agent_dev.about": "Développeur d'agents : crée de nouveaux agents du hub à partir d'évaluations (rôle → cas d'évaluation → exécutions → prompt, CLAUDE.md, outils) et les ajuste de l'extérieur ; puis les affecte et les confie au hub",
  "core.appmove.already": "Le hub a déjà été déplacé depuis {repo} : pour revenir — {command} app undo",
  "core.appmove.failed": "Le hub n'a pas démarré dans l'application — il est revenu sur le clone, comme avant. Ce qui s'est passé est dans le log :",
  "core.appmove.instance_oneline": "{name} est un second hub de cet ordinateur : seule l'installation en une ligne le déplace — la ligne avec --instance {name}.",

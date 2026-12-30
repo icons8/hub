@@ -17,7 +17,7 @@ ABOUT = {"hub-dev": "Looks after the hub's code", "agent-dev": "Makes new agents
 # what a person sees: the names of the rows, the buttons of the list and of the header, the line under the field
 SEEN = """(() => { const on = (n) => !!n && n.checkVisibility(); const all = (q) => [...document.querySelectorAll(q)].filter(on);
   return { rows: all('#list .srow').map((r) => r.querySelector('.nm').textContent.replace(/[^a-zA-Z0-9 -]/g, '').trim().toLowerCase()), tools: all('#list .g-tools button').length,
-    chips: all('#active-bar button').length, seg: all('.head .seg.fold-seg button').length, status: all('.dock .status > *').length,
+    menus: all('#list .gmore').length, chips: all('#active-bar button').length, seg: all('.head .seg.fold-seg button').length, status: all('.dock .status > *').length,
     find: document.querySelector('#filter').placeholder, wide: document.documentElement.scrollWidth > innerWidth }; })()"""
 
 
@@ -67,7 +67,7 @@ class ANewHub(Hub):
                     if size[0] > 760:   # a phone shows the chat alone, its list is another screen
                         self.assertEqual(got["rows"], ["hub", "hub-dev", "agent-dev"])
                         self.assertEqual(self.counts(local), "3 idle")
-                    self.assertEqual((got["tools"], got["chips"], got["seg"], got["status"], got["wide"]), (0, 0, 0, 0, False))
+                    self.assertEqual((got["tools"], got["menus"], got["chips"], got["seg"], got["status"], got["wide"]), (0, 0, 0, 0, 0, False))
                     self.assertEqual(got["find"], "Find…")
 
     def test_the_second_row_brings_them_back(self):
@@ -77,6 +77,7 @@ class ANewHub(Hub):
         got = self.seen("hub")
         self.assertEqual(sorted(got["rows"]), ["agent-dev", "disk", "downloads", "hub", "hub-dev"])
         self.assertGreater(got["tools"], 0)
+        self.assertGreater(got["menus"], 0)
         self.assertEqual((got["chips"], got["seg"]), (2, 2))
 
     def counts(self, local):

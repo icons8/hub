@@ -2239,6 +2239,7 @@
  "core.admit.no_channel": "チャンネルのないメールボックスからの {kind}: 誰の発言か不明 (EXTENDING.md)",
  "core.admit.no_session": "セッション {name} がありません: セッションの事実の送信元は既存のセッションである必要があります",
  "core.admit.pid": "セッションの pid を知っているのはコアで、メールボックスではありません",
+ "core.agent_dev.about": "エージェント開発者：評価を通じてハブの新しいエージェントを作成し（役割 → 評価ケース → 実行 → プロンプト、CLAUDE.md、ツール）、外部から調整します。その後、エージェントを割り当ててハブに引き渡します",
  "core.appmove.already": "ハブはすでに {repo} から移行済みです。戻すには：{command} app undo",
  "core.appmove.failed": "ハブがアプリで起動しなかったため、以前どおりクローンに戻しました。詳細はログを確認してください:",
  "core.appmove.instance_oneline": "{name} はこのコンピューターの2つ目のハブです。移行できるのはワンラインインストールだけです（--instance {name} を付けた行）。",

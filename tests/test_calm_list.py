@@ -4,7 +4,8 @@ hub's snapshot has no such field."""
 import tests  # noqa: F401 — hide the machine's settings
 import unittest
 
-from core import reducer, views
+from core import dev, i18n, reducer, views
+from modules.agent_dev import agent
 
 OWNER = {"channel": "web", "owner": True}
 CORE = {"channel": "core", "owner": False}
@@ -75,6 +76,27 @@ class List(unittest.TestCase):
         self.assertTrue(self.snap().get("calm_list"))
 
 
+class Descriptions(unittest.TestCase):
+    """The agents are made before a page has told the language: their stock descriptions were English in a list of another."""
+
+    def test_a_stock_description_is_said_in_the_hubs_language_and_ones_own_stays(self):
+        st = reducer.empty()
+        for n, (name, about) in enumerate((("hub-dev", i18n.tr("en", dev.ABOUT)), ("agent-dev", i18n.tr("en", agent.ABOUT)), ("maps", i18n.tr("en", dev.ABOUT)))):
+            st, _, why = reducer.reduce(st, {"seq": n + 1, "ts": 1000, "type": "session.requested", "entity": name,
+                                             "data": {"cwd": "/s", "session_id": f"s-{name}", "role": "agent", "about": about, **CORE}})
+            self.assertIsNone(why)
+        st["system"] = ["hub-dev", "agent-dev"]
+        r = views.Reader()
+        r.state = st
+        self.addCleanup(i18n.use, i18n.current())
+        i18n.use("de")
+        said = {s["name"]: s["about"] for s in r.snapshot(now=1001)["sessions"]}
+        self.assertEqual(said, {"hub-dev": i18n.tr("de", dev.ABOUT), "agent-dev": i18n.tr("de", agent.ABOUT), "maps": i18n.tr("en", dev.ABOUT)})
+        self.assertNotEqual(said["agent-dev"], i18n.tr("en", agent.ABOUT))
+        st["sessions"]["hub-dev"]["about"] = "Bakes tiles"
+        self.assertEqual({s["name"]: s["about"] for s in r.snapshot(now=1002)["sessions"]}["hub-dev"], "Bakes tiles")
+
+
 class AnEarlierHub(List):
     born = False
 
@@ -84,7 +106,7 @@ class AnEarlierHub(List):
 
 
 def load_tests(loader, tests, pattern):
-    return unittest.TestSuite([loader.loadTestsFromTestCase(List), AnEarlierHub("test_no_field_at_all")])
+    return unittest.TestSuite([loader.loadTestsFromTestCase(List), loader.loadTestsFromTestCase(Descriptions), AnEarlierHub("test_no_field_at_all")])
 
 
 if __name__ == "__main__":
