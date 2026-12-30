@@ -44,7 +44,7 @@ import { bindModuleViews } from "./modview.js";
 import { mcpBar, renderMcp } from "./mcpwait.js";
 import { kitView } from "./kit.js";
 import { minBar, renderMin } from "./minbar.js";
-import { askFirst, firstDrawn, renderSetup, saidIn, setupBar, takenBack, troubleCard, withFirst } from "./first.js"; import { cardCame } from "./firstcard.js"; import { withTeach } from "./teach.js"; import { howView } from "./how.js";
+import { askFirst, firstDrawn, renderSetup, saidIn, setupBar, takenBack, troubleCard, withFirst } from "./first.js"; import { cardCame } from "./firstcard.js"; import { roomFor, withTeach } from "./teach.js"; import { howView } from "./how.js";
 import "./quotesel.js";   // the panel by a selection in the feed: reply, reaction, copy
 import "./msgkeys.js";   // ⌘↑/⌘↓ reply, Esc drops the quote, typing outside the field: ahead of the Esc below
 import registerClean from "../clean/clean.js";   // the Clean theme's page code: acts only under html.th-clean
@@ -355,7 +355,7 @@ const lastNew = (f) => [...f.querySelectorAll(".row.newdiv ~ [data-news]")].pop(
 // where to hold the feed so that the mark is in the window: in the middle (a lot of unread under the mark — it is no higher than
 // the middle, the read above), and unread less than half the window — the end of the feed, the mark below the middle; if little read
 // — the mark higher, as far as it goes; setScroll itself clips to the end
-const lineTop = (f, dv) => Math.max(0, dv.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop - f.clientHeight / 2);
+const lineTop = (f, dv) => roomFor(f, dv, Math.max(0, dv.getBoundingClientRect().top - f.getBoundingClientRect().top + f.scrollTop - f.clientHeight / 2));
 // an open question card (at the end of the feed) goes into the window instead of the "New" line: the end of the feed, or
 // the card's top at the top of the window when the card does not fit
 function askTop(f, card) {

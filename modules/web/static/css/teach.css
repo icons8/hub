@@ -82,3 +82,17 @@ main .feed-inner.how-page { max-width: none; }
   :root .first-start > .how-link { min-height: 44px; margin-top: 8px; }
   :root .how .say > .btn { min-height: 44px; padding-inline: 16px; }
 }
+
+/* Classic has no characters, and a big sign in their place says nothing: only the two small ones, by the names of the helpers */
+:root:not(.th-clean) .how .teach-head:is(.big, .mid) { display: none; }
+:root:not(.th-clean) .how .pic.beside { grid-template-columns: minmax(0, 1fr); padding: var(--space-500); }
+:root:not(.th-clean) .how .pic.right { padding-top: var(--space-500); }
+:root:not(.th-clean) .how .pic.right .top-row { display: none; }
+:root:not(.th-clean) .how .top-row { height: 44px; align-items: center; }
+:root:not(.th-clean) .how .top-row > .teach-head.small { --first-face: 24px; top: 0; }
+:root:not(.th-clean) .how .did { margin: 0 20px 0 6px; }
+@container how (max-width: 700px) {
+  :root:not(.th-clean) .how .pic:is(.beside, .over) { padding: 12px; margin-top: 0; }
+  :root:not(.th-clean) .how .pic.over:not(.right) { padding-top: 0; }
+  :root.th-clean .how .pic.beside.left > .teach-head { inset-inline-start: 8px; }   /* the headset off the very edge of the plate */
+}

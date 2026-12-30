@@ -5,6 +5,7 @@ import tests  # noqa: F401 - keep the machine's settings out
 import json
 import os
 import subprocess
+import threading
 import time
 import unittest
 from unittest import mock
@@ -20,6 +21,11 @@ CORE = {"channel": "core"}
 DAY = 86400
 LINE = "main .feed-inner > .teach"
 WIDE = "[...document.querySelectorAll('main .feed-inner *')].filter((n) => n.getClientRects().length && (n.getBoundingClientRect().right > innerWidth + 1 || n.getBoundingClientRect().left < -1)).map((n) => n.className).join('|')"
+APP = ("{ const u = navigator.userAgent + ' AgentsHub/1.0 (iOS) AgentsHubSwitch/1'; Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => u }); }"
+       " window.webkit = { messageHandlers: { hubSwitch: { postMessage() {} } } };")
+# how far the line's end is above the field, and the "New" mark below the head
+ROOM = (f"[document.querySelector('main .dock form.composer').getBoundingClientRect().top - document.querySelector({LINE!r}).getBoundingClientRect().bottom, "
+        "(document.querySelector('.row.newdiv')?.getBoundingClientRect().top ?? 999) - document.querySelector('main > .head').getBoundingClientRect().bottom].map(Math.round)")
 
 
 class Teach(PageInChrome):
@@ -94,9 +100,9 @@ class Teach(PageInChrome):
         self.at = self.matter(session, "\U0001f52c", "The catalog is ready: goods stand three in a row, the filter by size works on a phone too.\n\n"
                                                      "I have not begun the delivery page: you have not decided what delivery out of town costs.")
 
-    def open(self, *steps, size=(1300, 900), look="core:clean", at="#/", **local):
+    def open(self, *steps, size=(1300, 900), look="core:clean", at="#/", app=False, **local):
         return self.page({"size": list(size)}, {"go": "about:blank"}, {"local": {"hub.theme": json.dumps({"id": look}), "hub.lang": LANG, **local}},
-                         {"go": f"http://127.0.0.1:{self.port}/{at}"}, *steps)
+                         {"go": f"http://127.0.0.1:{self.port}/{at}", **({"init": APP} if app else {})}, *steps)
 
     def shot(self, name):
         return [{"sleep": 900}, {"shot": os.path.join(SHOTS, name + ".png")}] if SHOTS else []
@@ -224,13 +230,57 @@ class Line(Teach):
             self.matter(f"job-{i}", "\U0001f58c", "Done.\n\n" + "One more line of the answer.\n\n" * 6, words="One more job")
         self.back()
         self.put("feed.read", "hub", seq=self.at, **OWNER)
-        self.open(self.until("!!document.querySelector('main .row.out')"), {"sleep": 500},
-                  {"eval": "const f = document.querySelector('main .feed'); f.scrollTop = f.scrollHeight; 1"}, {"sleep": 300}, size=(390, 844))
-        self.offer()
-        got = self.page(self.says("Keep going"), {"sleep": 700},
-                        {"eval": f"document.querySelector({LINE!r}).getBoundingClientRect().bottom <= (document.querySelector('main .dock') || document.querySelector('#msg')).getBoundingClientRect().top + 1"})
-        self.assertEqual((got[0]["until"], got[2]["eval"]), (True, True))
+        # it comes while they stand at the end: within one call, which keeps the phone's size
+        late = threading.Timer(4, self.offer)
+        self.addCleanup(late.join)
+        late.start()
+        got = self.open(self.until("document.querySelectorAll('main .row.out').length > 4"), {"sleep": 300}, {"eval": "document.querySelector('main .feed').scrollTop = 1e6; 1"},
+                        self.says("Keep going"), {"sleep": 700}, {"eval": ROOM}, size=(390, 844))
+        self.assertEqual((got[4]["until"], got[7]["until"]), (True, True))
+        self.assertGreaterEqual(got[9]["eval"][0], 0)
         self.fact("teach.shown")
+
+    def test_under_the_field_of_the_phone_app_it_has_not_been_seen(self):
+        for i in range(4):
+            self.matter(f"job-{i}", "\U0001f58c", "Done.\n\n" + "One more line of the answer.\n\n" * 6, words="One more job")
+        self.back()
+        up = {"eval": "const f = document.querySelector('main .feed'); f.dispatchEvent(new WheelEvent('wheel', {deltaY: -90, bubbles: true})); f.scrollTop = f.scrollHeight - f.clientHeight - 90; 1"}
+        self.open(self.until("document.documentElement.classList.contains('in-app') && document.querySelectorAll('main .row.out').length > 4"), {"sleep": 700},
+                  {"eval": "document.querySelector('main .feed').scrollTop = 1e6; 1"}, {"sleep": 500}, up, {"sleep": 400}, size=(390, 844), app=True)
+        self.offer()
+        under = {"eval": f"document.querySelector('main .feed').scrollTop += -60 - {ROOM}[0]; 1"}   # the whole of it in the window, under the field
+        phone = {"size": [390, 844]}   # it holds for one call
+        got = self.page(phone, self.says("Keep going"), {"sleep": 700}, under, {"sleep": 500}, {"eval": ROOM},
+                        {"eval": f"innerHeight - document.querySelector({LINE!r}).getBoundingClientRect().bottom"})
+        self.assertAlmostEqual(got[5]["eval"][0], -60, delta=8)
+        self.assertGreaterEqual(got[6]["eval"], 0)
+        self.assertEqual([e for e in self.spooled() if e["type"] == "teach.shown"], [])
+        self.page(phone, {"eval": "document.querySelector('main .feed').scrollTop = 1e6; 1"}, {"sleep": 300})
+        self.fact("teach.shown")
+
+    def test_a_chat_opened_at_its_new_mark_has_the_line_in_sight(self):
+        self.through_the_hub("catalog", "Finish the catalog", "On it, I will tell when it is ready", "The catalog is there", "The catalog is ready: goods stand three in a row")
+        self.now += DAY
+        self.at = self.through_the_hub("delivery", "Make the delivery page", "On it, I will tell when it is ready", "The page is there",
+                                       "The delivery page is ready: goods stand three in a row, the filter by size works on a phone too.")
+        self.offer(session="delivery")
+        for app in (False, True):
+            with self.subTest(app=app):
+                got = self.open(self.says("Keep going"), {"sleep": 900}, {"eval": ROOM}, size=(390, 844), app=app)
+                above, mark = got[6]["eval"]
+                self.assertGreaterEqual(above, 0 if not app else 8, got[6])
+                self.assertGreaterEqual(mark, 16)
+                self.assertNotEqual(mark, 999 - 64, "no New mark: the case is another one")
+
+    def test_one_seen_before_stays_over_a_draft_after_a_reload(self):
+        self.back()
+        self.offer()
+        self.open(self.says("Keep going"))
+        self.fact("teach.shown")
+        self.put("teach.shown", None, id=self.id, **OWNER)
+        self.page({"mclick": "#msg"}, {"typed": "Later"}, {"sleep": 900})
+        got = self.page({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/"}, self.until("document.querySelector('#msg')?.value === 'Later'"), self.says("Keep going"))
+        self.assertEqual((got[2]["until"], got[3]["until"]), (True, True))
 
     def test_in_classic(self):
         self.back()
@@ -267,6 +317,13 @@ class How(Teach):
                         {"eval": "location.hash = '#/how'; 1"}, self.until("!!document.querySelector('#how-direction .btn')"), press, there, {"sleep": 200}, value, at="#/how")
         words = "Start a direction for this project: "
         self.assertEqual((got[8]["eval"], got[14]["eval"]), ([words, len(words)], [words, len(words)]))
+
+    def test_a_page_that_may_not_have_the_microphone_says_so(self):
+        self.back()
+        with mock.patch.dict(os.environ, {"VOICE_CMD": "true"}):
+            got = self.open(self.until("!!document.querySelector('#how-voice .btn')"), {"eval": "Object.defineProperty(window, 'isSecureContext', { get: () => false }); document.querySelector('#how-voice .btn').click(); 1"},
+                            self.until("document.querySelector('#banner').textContent.includes('https')"), at="#/how")
+        self.assertEqual((got[4]["until"], got[6]["until"]), (True, True))
 
     def test_a_question_waits(self):
         self.back()

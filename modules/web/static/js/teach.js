@@ -28,23 +28,37 @@ const node = () => {
   b.append(words, acts);
   line.append(g, b);
   line.addEventListener("click", (e) => { if (performance.now() - swapped < CALM) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-  new IntersectionObserver((all) => {
-    if (all.some((x) => x.intersectionRatio >= .99) && document.visibilityState === "visible") seen();
-  }, { threshold: [0, .5, .99, 1] }).observe(line);
+  new IntersectionObserver(look, { threshold: [0, .5, .99, 1] }).observe(line);
   return line;
 };
+// what the rows may be seen in: in the phone app the feed goes on under the head and the field
+const sight = (f) => {
+  const m = f.closest("main"), r = f.getBoundingClientRect(), at = (css) => m?.querySelector(css)?.getBoundingClientRect();
+  return { top: Math.max(r.top, at(":scope > .head")?.bottom ?? r.top), bottom: Math.min(r.bottom, at(".dock form.composer")?.top ?? r.bottom) };
+};
+// seen - the whole of it was in sight. A scroll under the field changes nothing for the observer: it is looked at then too
+function look() {
+  const o = now(), f = o && !o.shown && o.state === "open" && told !== o.id && line?.isConnected && document.visibilityState === "visible" && line.closest(".feed");
+  if (!f) return;
+  const r = line.getBoundingClientRect(), w = sight(f);
+  if (r.height && r.top >= w.top - 1 && r.bottom <= w.bottom + 1) seen();
+}
+let looks = 0;
+document.addEventListener("scroll", () => { looks ||= requestAnimationFrame(() => { looks = 0; look(); }); }, { capture: true, passive: true });
+// the chat opens at its "New" mark (main.js lineTop): the line under the last answer comes in whole, while the mark stays in sight
+export function roomFor(f, mark, top) {
+  if (!line?.isConnected || !f.contains(line) || line.nextElementSibling) return top;
+  const w = sight(f), at = f.scrollTop, need = line.getBoundingClientRect().bottom + at - w.bottom + 12;
+  return need > top && need <= mark.getBoundingClientRect().top + at - w.top - 16 ? need : top;
+}
 // the second press of a double click beside the new button takes the focus away from it
 document.addEventListener("mousedown", (e) => {
   const r = line?.isConnected && performance.now() - swapped < CALM && line.getBoundingClientRect();
   if (r && e.clientY > r.top - 60 && e.clientY < r.bottom + 60) e.preventDefault();
 }, true);
-document.addEventListener("visibilitychange", () => {
-  const f = line?.isConnected && document.visibilityState === "visible" && line.closest(".feed")?.getBoundingClientRect(), r = f && line.getBoundingClientRect();
-  if (r && r.top >= f.top && r.bottom <= f.bottom) seen();
-});
+document.addEventListener("visibilitychange", look);
 function seen() {
   const o = now();
-  if (!o || o.shown || o.state !== "open" || told === o.id) return;
   told = o.id;
   post("/api/teach", { id: o.id, action: "shown" }).then((r) => { if (r.error && r.status !== 409) told = 0; });
 }
@@ -112,8 +126,8 @@ export function withTeach(s, nodes, items) {
   const it = items.find((x) => x.seq === o.at && (x.kind === "reply" || x.kind === "out")), key = it && keyOf(it);
   const i = it ? nodes.findIndex((n) => n.dataset?.key === key) : -1;
   if (i < 0) return nodes;
-  // they are writing: a new line does not come over it; one they have seen stays
-  if (allowed !== o.id && o.state === "open" && (document.getElementById("msg")?.value || S.drafts[s.name] || "").trim()) return nodes;
+  // they are writing: a new line does not come over it; one they have seen, on this page or another, stays
+  if (allowed !== o.id && !o.shown && o.state === "open" && (document.getElementById("msg")?.value || S.drafts[s.name] || "").trim()) return nodes;
   allowed = o.id;
   hubs = it.kind !== "reply";
   const face = o.state === "made" ? null : nodes[i].querySelector(".byline .av");
@@ -141,7 +155,7 @@ function shine() {
   const app = document.getElementById("app");
   if (!newcomer || matchMedia("(max-width: 760px)").matches && app?.dataset.view !== "list") return;
   const row = `#list li[data-s="${CSS.escape(newcomer)}"] .srow`;
-  light.textContent = `${row} { --teach-fresh: ${plate || "var(--accent)"}; animation: teach-fresh 2.2s ease-out both; }`;
+  light.textContent = `${row} { --teach-fresh: ${plate || "var(--accent)"}; animation: teach-fresh 2.2s ease-out both; }\n@media (max-width: 760px) { ${row} { border-radius: 12px !important; } }`;
   newcomer = "";
   setTimeout(() => { light.textContent = ""; }, 2400);
 }

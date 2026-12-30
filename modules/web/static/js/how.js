@@ -5,6 +5,7 @@
 import { el, icon, kit } from "./dom.js";
 import { S, render } from "./state.js";
 import { t } from "./i18n.js";
+import { banner } from "./api.js";
 import { boxes } from "./boxes.js";
 import { askCard } from "./cards.js";
 import { goCard, toList } from "./dialogs.js";
@@ -12,6 +13,7 @@ import { face } from "./firstface.js";
 import { FACES, DIR } from "../clean/faces.js";
 import { waitingItems } from "./notify.js";
 import { drawParts, live, on, part } from "./parts.js";
+import { blocked } from "./recorder.js";
 import { frame } from "./screen.js";
 
 const SAY = {
@@ -57,6 +59,8 @@ function chat(then, add = "") {
 const type = (ta) => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); };
 // into an empty field - a voice message, as its own microphone; into typed words - dictation beside them
 function speak(ta) {
+  const why = blocked();   // no https, no recorder: said, as its own button does
+  if (why) return banner(t(why));
   const form = ta.closest("form"), rec = [...form.querySelectorAll("button")].find((b) => b.hubRecord);
   if (ta.value.trim() || !rec) form.querySelector(".dictate")?.click(); else rec.hubRecord();
 }
