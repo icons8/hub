@@ -30,13 +30,17 @@ def outrun(line, shown, edit, limit):
     return bool(shown) and len(line) >= limit and all(it.get("rev", 0) > edit for it in line)
 
 
+def _unread(st):
+    """Inserted mid-turn and no turn with its mark has started yet (reducer._unread): Claude Code reads stdin only between
+    steps, so "delivered" would say more than the core knows."""
+    return {i for s in st["sessions"].values() for i in s.get("inserted_unread") or ()
+            if (st["messages"].get(i) or {}).get("state") == "delivered"}
+
+
 def records(st, rows, labels, now=None):
     """The delivery records of these messages as the page reads them (the snapshot's messages, the feed's own records);
     labels — views.MESSAGE_LABELS; now — the snapshot's clock (without it nothing is said about the restart hold)."""
-    # inserted mid-turn and no turn with its mark has started yet (reducer._unread): Claude Code reads stdin only between
-    # steps, so "delivered" would say more than the core knows
-    unread = {i for s in st["sessions"].values() for i in s.get("inserted_unread") or ()
-              if (st["messages"].get(i) or {}).get("state") == "delivered"} if rows else set()
+    unread = _unread(st) if rows else set()
     return {m["id"]: {"state": m["state"], "inserted_unread": m["id"] in unread,
                       # put there by the core itself while a command runs (core/fyistep.py): nobody hurried the session
                       **({"in_step": True} if m.get("in_step") and m["id"] in unread else {}),
