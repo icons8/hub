@@ -73,6 +73,13 @@ attaches to each session's next message only what it has not seen yet; the page 
   interrupted: the session reads them when it ends. Tasks, schedule jobs, commands and your own words wait or go as before.
   With "For your information goes to a free session by itself" on (Settings, Sessions; off by default). Works after
   `hub restart`
+- Settings → Accounts asks again after you leave: "Turn it off?" of the gateway and "Move to it?" of an account used to
+  stay armed for as long as the tab was open, and one press hours later did it with no question. Reload the page
+- "Sign out" in Settings says so when the hub could not write it down and you are still signed in, instead of closing the
+  menu in silence. Reload the page
+- A new hub does not ask you to sign in to Claude again because of one session with a sign-in of its own (a key in its
+  project) that is refused while the others work. Works after `hub restart web`
+- Security: update. Works after `hub restart web`
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
