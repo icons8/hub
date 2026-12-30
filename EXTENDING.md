@@ -1150,7 +1150,8 @@ export default function register(hub) {
 }
 ```
 
-`render` is called on every core snapshot with the same `root`, so the element's state is not lost.
+`render` is called on every core snapshot with the same `root`, so the element's state is not lost. What a screen is built from,
+ready controls and tokens, is in [The page's design system](#the-pages-design-system).
 
 **View controls in the page toolbar (1.31).** When `hub.capabilities.viewToolbar === 1`, a view may provide
 `toolbar(root, snap)`. The host mounts this root in the shared topbar only while the view is open. The root
@@ -1708,6 +1709,93 @@ it works with: `"hub": "^1.0"`. A plugin for another
 major version is not installed or loaded; a plugin that needs a newer minor version is installed with the warning "update the
 hub"; one without the field is installed with a warning. Things deprecated in the API are flagged in advance: "will stop
 working in 2.0". All of this is visible in `hub marketplace search` and in Settings → Plugins.
+
+### The page's design system
+
+Build a new screen, in a plugin or in the core, from the parts below: they follow Clean, its dark variant and a theme's
+colors by themselves. A library of components for plugins, `hub.ui`, is a plan
+([issue #222](https://github.com/icons8/hub/issues/222)).
+
+**Where it is.**
+
+| What | File |
+|---|---|
+| tokens: colors, spacing, radii, font sizes, motion ([Design tokens](#design-tokens)) | `modules/web/static/css/tokens.css` |
+| Clean's own colors, light and dark | `modules/web/static/clean/palette.css` |
+| the look of the controls; Clean's rules lie over it | `modules/web/static/css/`, `modules/web/static/clean/clean.css` |
+| the `hub` object a plugin gets | `modules/web/static/js/ext.js` |
+| the catalog "Components": Button, Badge, Switch, Dropdown, Empty and Alert in every variant, in Clean light and dark side by side. Turn on `components` in Settings → Plugins, then open it from ☰ | `modules/web/bundled/components/stories.js` |
+
+**What to take.** Files are in `modules/web/static/`.
+
+| You need | Take | File |
+|---|---|---|
+| **Functions of the Plugin API** | | |
+| an element; an icon of the hub | `hub.el(tag, cls, text)`; `hub.icon("board")`, the names are the ids of `icons.svg` without `i-` | `js/dom.js` |
+| a search field | `hub.searchField({ placeholder, onInput })` | `js/ext.js` |
+| a field that writes to a session as the owner; dictation into your own field | `hub.input({ to })`; `hub.dictate(field)` | `js/inputbox.js`, `js/dictate.js` |
+| checkboxes in Settings → Look; your own settings tab | `hub.addOptions({…})`; `hub.addSettings({…})` | `js/ext.js` |
+| a line that answers an action | `hub.banner(text)` | `js/api.js` |
+| **Classes of the page.** Not a part of the Plugin API: a name or a look may change without a new version | | |
+| a button | `btn`, a kind next to it (`primary`, `quiet`, `danger`), `small`; an icon alone: `btn round` with an `aria-label` | `css/base.css`, `css/dock.css` |
+| a choice of a few, one is on | `seg` around buttons, `aria-pressed="true"` on the chosen one | `css/feed.css` |
+| a one-line text field | `inst-input` | `css/sidebar.css` |
+| a switch | `<input type="checkbox" class="switch">` in a settings tab; elsewhere it is a plain checkbox | `css/settings.css` |
+| the state of a session | `pill` with `data-s`: `busy`, `dialog`, `idle`, `failed`, `stopped`; without it, a gray label | `css/base.css` |
+| a counter or a mark in a row | `tag`, on red; `tag soft` is a dashed outline without a fill | `css/sidebar.css` |
+| nothing to show; a line of what went wrong | `empty` around an `h2` and a `p`; `error-text` | `css/feed.css`, `css/dock.css` |
+| a band that asks for something | `sp-alert`, always red; its markup is `band()` in `js/setrows.js` | `css/settings.css` |
+| **Functions for the core's code only.** `hub` gives a plugin none of them, `confirmDlg()` included. A bundled plugin may import the page's files, it updates with the core; in yours such an import may break without a new version | | |
+| a small button, disabled while its handler runs | `btn(label, onClick, cls)` | `js/dom.js` |
+| a section of Settings | `group()`, `row()`, `rowButton()`, `linkRow()`, `foldRow()`, `menuButton()`, `band()` | `js/setrows.js` |
+| a question before what cannot be undone | `confirmDlg(title, text, okLabel, onOk)` | `js/dialogs.js` |
+| a menu at a point; a menu of a button | `menuAt()`; `moreMenu()` | `js/groups.js`, `js/menu.js` |
+
+**How to choose.**
+
+- A ready function first, then a class of the page, then your own layout.
+- One `primary` button on a screen, for its main action.
+- A plugin's own classes have a prefix of their own, for example its name, so they do not meet the page's.
+
+In your own CSS a color is read by its role, as [Design tokens](#design-tokens) says.
+
+**A plugin's screen.** Two files in `~/hub-ext/release-steps`, and a record in `hub.json` → `extensions`:
+`"release-steps": {"path": "~/hub-ext/release-steps", "web": "main.js", "css": ["look.css"]}`. It opens from ☰. The names of its
+tokens are of API 1.49.
+
+```js
+// main.js
+const steps = [{ name: "Build the release", done: true }, { name: "Check it on a phone", done: false }];
+export default function register(hub) {
+  const button = (label, cls, onClick) => {
+    const b = hub.el("button", `btn ${cls}`, label);
+    b.type = "button"; b.addEventListener("click", onClick);
+    return b;
+  };
+  const list = hub.el("div", "release-steps-list");
+  const draw = () => list.replaceChildren(...steps.map((s) => {
+    const row = hub.el("div", "release-steps-row");
+    row.append(hub.el("span", null, s.name), button(s.done ? "Undo" : "Done", "small", () => { s.done = !s.done; draw(); }));
+    return row;
+  }));
+  hub.addView({ id: "release-steps", title: "Release steps", icon: "board", render(root) {
+    if (root.firstChild) return;   // render is called on every snapshot: build once
+    root.append(hub.el("h2", null, "Release steps"), list, button("Show the total", "primary",
+      () => hub.banner(`Done: ${steps.filter((s) => s.done).length} of ${steps.length}`)));
+    draw();
+  } });
+}
+```
+
+```css
+/* look.css: layout only, its colors and spacing are tokens */
+.release-steps-list { max-width: 640px; margin-bottom: var(--space-400); }
+.release-steps-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-300);
+  padding: var(--space-300) 0; border-bottom: 1px solid var(--border-base-default); }
+```
+
+**A screen in the core** takes the same classes and tokens and imports the functions from `modules/web/static/js/`: `el()` and
+`icon()` from `dom.js` in place of `hub.el` and `hub.icon`, a section of Settings from `setrows.js`.
 
 ### Design tokens
 
@@ -2827,6 +2915,8 @@ and works it out.
 **For everyone.** Hub Developer makes a branch from the shared `main` with a single change, without anything personal
 (names, projects, keys), with a test, and opens a PR to the shared repository. The shared hub's maintainer reviews and
 accepts it; the change reaches everyone with an update.
+
+A change to the page's look starts from [The page's design system](#the-pages-design-system).
 
 ## Updates
 
