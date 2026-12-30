@@ -107,6 +107,8 @@ attaches to each session's next message only what it has not seen yet; the page 
   Voice in Settings goes on counting a download after the hub's page server restarts. "Show words while dictating" with
   ChatGPT chosen shows them in Japanese and Chinese too. Works after `hub restart web`; reload the page
 - Security: update
+- The Clean list on a phone and in its detailed view says what an agent is for until it has answered for the first time,
+  as Classic does. Reload the page
 
 ### For sessions
 - The owner's words closed your card, but they are not about its question: first `hub question back qN`, the same card is open
