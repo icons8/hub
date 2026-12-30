@@ -63,6 +63,16 @@ attaches to each session's next message only what it has not seen yet; the page 
   them, where it used to answer that only your own press could do it. "Take ChatGPT" presses the button in the row of
   ChatGPT, not another one with the same caption, and asks which when it cannot tell. Asked which model hears you, it names
   the one that made out that very phrase. After `hub restart web`; reload the page
+- "For your information" reaches a session that is free while its background command still runs and new tools wait for
+  that command to end. With "goes to a free session by itself" on, such a session got nothing until the command ended,
+  and "Send now" restarted the session and cut the command. Now the note goes to the running session, the command keeps
+  running, and the restart with the new tools comes after it. Works after `hub restart`
+- A session in a long turn takes what stands in its queue by itself: messages of other sessions and hubs, outcomes of its
+  runs, and "For your information". They used to wait for the end of the turn, and you pressed "Send now" on each. Now
+  each goes in when the session's command has run for a minute, or when it has waited a minute itself. The command is not
+  interrupted: the session reads them when it ends. Tasks, schedule jobs, commands and your own words wait or go as before.
+  With "For your information goes to a free session by itself" on (Settings, Sessions; off by default). Works after
+  `hub restart`
 - A message a session sends with both `--about` and `--for` arrives whole. It used to reach the other session as the words
   "--for m… -", and the text was lost while the command answered "accepted". `--card` without `--for`, and `--thread`,
   `--attach` or `--secret` without `--to`, are now refused with the right call instead of going as words of the text, and
