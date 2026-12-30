@@ -536,7 +536,7 @@ def _apply(st, ev, actions):
 APPLY.on("timer.fired", prefix="errand.")(errands.apply)   # an errand's commands and its check (core/errands.py)
 APPLY.on(prefix="resume.")(resume.apply)   # "Continue where you left off" of the first run (core/resume.py)
 APPLY.on("turn.tool", "turn.tool_result", "session.said")(fyistep.apply)   # the steps a session's turn stands on (core/fyistep.py)
-APPLY.on("turn.started")(fyistep.reads)   # and what it read of what was put into it
+APPLY.on("host.error")(insertback.failed)   # a message put into a turn that the host could not type
 
 
 @APPLY.on("in_feed.dropped")
@@ -2247,10 +2247,6 @@ def _pruned(st, data):
         del st["messages"][mid]
 
 
-APPLY.on("core.started")(insertback.started)   # the processes of busy sessions are not known yet
-APPLY.on("host.error")(insertback.failed)   # a message put into a turn that the host could not type
-
-
 @APPLY.on("core.pruned", "core.slept", "core.dark", "core.imported", "core.started")
 def _core_facts(st, ev, kind, data, actions, ctx):
     """The core's own facts: pruned, slept, dark, imported, started."""
@@ -2278,6 +2274,7 @@ def _core_facts(st, ev, kind, data, actions, ctx):
         queuebatch.started(st, data)   # the hub's queue in batches
         netcut.started(st, data)       # the task of a turn the network cut stays in work
         fyifree.started(st, data)      # the note that carries an "FYI" relaunches no session with background work
+        insertback.started(st, data)   # what a turn did not read goes back to the queue
         firstrun.started(st, data)     # a hub with nothing in it is new (before ui_lang_default below: nothing reads it here)
         if "ui_lang_default" not in st:
             # the interface language with no setting (core/i18n.py human): a hub whose history began before languages
@@ -3014,7 +3011,7 @@ def _stop_requested(st, ev, data, actions, name, kind, ts, sess, current):
         # sign of reading an insertion inside the turn, so "not read" is "the turn that got it is still running". A line
         # typed into stdin of a free one goes back to its queue, as before (it comes when the executor is woken)
         # and a run outcome put into its Codex turn that no turn took yet, also when that turn already ended (run_unread)
-        unread = set(fyistep.withdraw(st, sess, ts, _msg_move)) | set(sess.pop("run_unread", None) or [])
+        unread = set(insertback.withdraw(st, sess, ts)) | set(sess.pop("run_unread", None) or [])
         for m in st["messages"].values():
             if m["session"] == name and m["state"] == "delivered" and m["id"] in unread:
                 _msg_move(m, "_stopped", ts)
@@ -3555,11 +3552,8 @@ def _turn_started(st, ev, data, name, kind, ts, sess, current):
                 msg.pop("reason", None)   # "not confirmed" no longer applies to it
     if kind == "turn.started" and data.get("marker"):
         sess.pop("stdin_unread", None)   # Claude Code took what its stdin held (queuebatch)
-    if kind == "turn.started" and sess.get("inserted_unread"):
-        read = insertback.read(data)
-        sess["inserted_unread"] = [m for m in sess["inserted_unread"] if m not in read]
-        if not sess["inserted_unread"]:
-            del sess["inserted_unread"]
+    if kind == "turn.started":
+        insertback.reads(st, sess, data)
     if kind == "turn.started":
         # Claude Code took other lines from stdin in the same turn (05.10: for an interrupted turn, what was inserted
         # and typed afterward arrived with the first one's mark): those already typed to this session are delivered,
