@@ -39,8 +39,8 @@ def own_card(state_dir, qid):
 
 def _held(st, qid):
     """Card qid is known to the state as one of the liaison's: open, one of its last closed, or answered by the owner's
-    words to it (such a card leaves no record of its own, the message names it). An earlier session of that name, a
-    removed one and any other session are not it. Not a card of the core put on it (a held message, an outgoing text):
+    words to it (such a card leaves no record of its own, the message names it). A removed session and any other one are
+    not it. Not a card of the core put on it (a held message, an outgoing text):
     that is the owner's and carries another session's or another hub's words."""
     sess = (st.get("sessions") or {}).get(liaison.NAME) or {}
     if not liaison.is_liaison(st, liaison.NAME) or sess.get("state") == "removed":

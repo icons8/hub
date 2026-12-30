@@ -172,7 +172,7 @@ class Held(unittest.TestCase):
         self.assertEqual(self.own({**mine, "asks": [], "answered": [{"id": "q5"}]}, ev), ["the card"])
         for sess, got in ((({**mine, "asks": [{"id": "q5", "hubbus": {"kind": "in"}}]}), ev),   # a held message
                           (mine, {**ev, "type": "core.bus_received"}), (mine, {**ev, "entity": "maps"}), (mine, None),
-                          ({**mine, "asks": []}, ev),   # not held: an earlier session of the name, or long closed
+                          ({**mine, "asks": []}, ev),   # not held: long closed
                           ({**mine, "state": "removed"}, ev), ({**mine, "liaison": False}, ev)):
             self.assertEqual(self.own(sess, got), [], (sess, got))
 
