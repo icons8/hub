@@ -1,8 +1,0 @@
-/* hub.ui.iconButton: a square of the button's height, the colours of the magnifier in a chat's header. Clean only */
-html.th-clean .btn.ui-icon-button { justify-content: center; width: calc(24px * var(--c-rel)); padding: 0; }
-html.th-clean .btn.ui-icon-button .icon { color: inherit; }
-html.th-clean .btn.ui-icon-button.quiet:not(:disabled) { color: var(--c-t2); }
-html.th-clean .btn.ui-icon-button.quiet:focus-visible { color: var(--c-t1); }
-@media (hover: hover) and (pointer: fine) {
-  html.th-clean .btn.ui-icon-button.quiet:hover:not(:disabled) { background: var(--c-fill); color: var(--c-t1); }
-}

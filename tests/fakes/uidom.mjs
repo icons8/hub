@@ -5,14 +5,23 @@ class Node {
   constructor(tag) { this.tag = tag; this.kids = []; this.attrs = {}; this.on = {}; this.dataset = {}; this.disabled = false; }
   get className() { return this.attrs.class || ""; }
   set className(v) { this.attrs.class = v; }
-  get classList() { return { add: (c) => { this.className = `${this.className} ${c}`.trim(); }, contains: (c) => this.className.split(" ").includes(c) }; }
+  get classList() { return { add: (c) => { this.className = `${this.className} ${c}`.trim(); },
+    remove: (c) => { this.className = this.className.split(" ").filter((x) => x !== c).join(" "); }, contains: (c) => this.className.split(" ").includes(c) }; }
   set textContent(v) { this.kids = [String(v)]; }
   set title(v) { this.attrs.title = v; }
   set type(v) { this.attrs.type = v; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return this.attrs[k] ?? null; }
+  removeAttribute(k) { delete this.attrs[k]; }
   append(...kids) { this.kids.push(...kids); }
   addEventListener(type, fn) { (this.on[type] ||= []).push(fn); }
-  click() { return this.disabled ? [] : (this.on.click || []).map((fn) => fn({ type: "click" })); }
+  /** A press: what the listeners returned, and in `event` whether one of them stopped it or kept the form from being sent. */
+  click(event = {}) {
+    Object.assign(event, { type: "click", preventDefault() { event.prevented = true; }, stopImmediatePropagation() { event.stopped = true; } });
+    const got = [];
+    if (!this.disabled) for (const fn of this.on.click || []) { if (event.stopped) break; got.push(fn(event)); }
+    return got;
+  }
 }
 
 export const html = (n) => (typeof n === "string" ? n : `<${n.tag}${Object.entries(n.attrs).map(([k, v]) => ` ${k}="${v}"`).join("")}`

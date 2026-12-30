@@ -1765,14 +1765,14 @@ default is drawn, and the browser's console says which values there are.
 
 | Prop | Values | |
 |---|---|---|
-| `label` | a string | the words on the button |
+| `label` | a string | the words on the button; a long one wraps, and in Clean a word wider than the button's place breaks |
 | `variant` | `"filled"` (default), `"text"` | with a plate, or without one until it is pointed at |
 | `tone` | `"neutral"` (default), `"primary"`, `"danger"` | `primary` is the one main action of a screen, `filled` only; `danger` is for what cannot be undone |
 | `size` | `"small"` | the one size there is, 24px high in Clean |
 | `iconLeft`, `iconRight` | an icon's name, or a node | an icon of the hub (`"plus"`) or your own |
 | `loading` | `true`, `false` | a spinner; the button takes no press and keeps its name, and in Clean its width |
 | `disabled` | `true`, `false` | the button takes no press |
-| `onClick` | `(event) => …` | the press; while a promise it returned is pending, the button is disabled |
+| `onClick` | `(event) => …` | the press. While a promise it returned is pending, the button takes no other press, looks unavailable (in Clean) and keeps the focus; `disabled` stays as you set it, `aria-disabled` and `aria-busy` are the button's for that time. When the promise fails, telling the owner is up to your plugin: the button only becomes available again |
 
 **`hub.ui.iconButton({ icon, label, … })`** is a square button with an icon alone. `label` is its name for a screen reader
 and the hint under the pointer, so it is always needed. `variant` is `"text"` (default) or `"filled"`, `tone` is `"neutral"`,

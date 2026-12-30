@@ -8,13 +8,13 @@ const ICON = '<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#
 const make = (props) => html(iconButton({ icon: "search", label: "Search", ...props }));
 
 test("both variants are the page's own button by its classes, named by the label", () => {
-  assert.equal(make(), `<button class="btn small quiet ui-icon-button" type="button" title="Search" aria-label="Search">${ICON}</button>`);
-  assert.equal(make({ variant: "filled" }), `<button class="btn small ui-icon-button" type="button" title="Search" aria-label="Search">${ICON}</button>`);
+  assert.equal(make(), `<button class="btn small ui-button quiet ui-icon-button" type="button" title="Search" aria-label="Search">${ICON}</button>`);
+  assert.equal(make({ variant: "filled" }), `<button class="btn small ui-button ui-icon-button" type="button" title="Search" aria-label="Search">${ICON}</button>`);
 });
 
 test("disabled and loading take no press", () => {
   assert.match(make({ disabled: true }), / disabled>/);
-  assert.equal(make({ loading: true }), '<button class="btn small quiet ui-icon-button ui-loading" type="button" aria-busy="true" title="Search"'
+  assert.equal(make({ loading: true }), '<button class="btn small ui-button quiet ui-icon-button ui-loading" type="button" aria-busy="true" title="Search"'
     + ` aria-label="Search" disabled><span class="spin-dot"></span>${ICON}</button>`);
 });
 

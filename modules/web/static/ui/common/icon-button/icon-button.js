@@ -14,7 +14,7 @@ export const TONES = Object.freeze(["neutral"]);   // the page has no icon-only 
  * @property {"small"} [size] The one size there is, 24 by 24 px.
  * @property {boolean} [loading] A spinner in place of the icon; the button takes no press.
  * @property {boolean} [disabled] The button takes no press.
- * @property {(event: MouseEvent) => unknown} [onClick] The press. While a promise it returned is pending, the button is disabled.
+ * @property {(event: MouseEvent) => unknown} [onClick] The press. While a promise it returned is pending, the button takes no other and keeps the focus; a failure is yours to show.
  *
  * @param {IconButtonProps} props
  * @returns {HTMLButtonElement}

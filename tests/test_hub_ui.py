@@ -30,6 +30,14 @@ NEW = """export default function register(hub) {
     add("find-filled", hub.ui.iconButton({ icon: "search", label: "Search", variant: "filled" }));
     for (const [id, cls] of [["core-primary", "primary"], ["core-neutral", ""], ["core-danger", "danger"], ["core-text", "quiet"]])
       add(id, hub.el("button", `btn small ${cls}`.trim(), id === "core-neutral" ? "Save it now" : "Save"));
+    const done = { asked: 0, sent: 0, once: 0 }, form = hub.el("form"), field = hub.el("input");
+    const wait = () => new Promise((resolve) => { globalThis.__answer = resolve; });
+    form.addEventListener("submit", (event) => { event.preventDefault(); done.sent++; });
+    const send = hub.ui.button({ label: "Send", onClick: () => { done.asked++; return wait(); } });
+    const once = hub.ui.button({ label: "Once", onClick: async () => { done.once++; once.disabled = true; await wait(); } });
+    send.type = "submit"; field.id = "field"; form.append(field, send);
+    add("form", form); add("once", once); send.id = "send";
+    Object.assign(globalThis, { __ui: hub.ui, __now: () => [done.asked, done.sent, document.activeElement.id], __once: () => [done.once, once.disabled] });
     root.dataset.api = hub.capabilities.ui;
   } });
 }
@@ -94,6 +102,22 @@ class InThePage(WithPlugins):
             with self.subTest(theme):
                 self.assertEqual(got[0]["eval"], ["1", "1"], "one press, none on the busy one, and the capability")
                 self.assertEqual(got[-1]["errors"], [])
+
+    def test_a_button_whose_answer_is_awaited_keeps_the_focus_and_takes_no_second_press(self):
+        now, answer = {"eval": "__now()"}, {"eval": "(__answer(), 1)"}
+        steps = ({"eval": "(document.getElementById('send').focus(), 1)"}, {"key": "Enter"}, now,
+                 {"key": "Enter"}, {"key": " "}, {"mclick": "#send"}, {"eval": "(document.getElementById('send').click(), 1)"}, now,
+                 {"eval": "(document.getElementById('field').focus(), 1)"}, {"key": "Enter"}, now,
+                 {"eval": "(document.getElementById('send').focus(), 1)"}, answer, now, {"key": "Enter"}, now, answer,
+                 {"mclick": "#once"}, answer, {"mclick": "#once"}, {"eval": "__once()"})
+        for theme, got in self.views(*steps):
+            with self.subTest(theme):
+                seen = [r["eval"] for r in got if isinstance(r.get("eval"), list)]
+                self.assertEqual(seen, [[1, 1, "send"],    # the form's button: Enter asks and sends, the focus stays
+                                        [1, 1, "send"],    # Enter, Space, the mouse, click(): nothing while it waits
+                                        [1, 1, "field"],   # nor Enter in the form's field
+                                        [1, 1, "send"], [2, 2, "send"],   # answered: the next Enter works, no click between
+                                        [1, True]])        # a button the plugin turned off by itself stays off
 
 
 def load_tests(loader, standard, pattern):
