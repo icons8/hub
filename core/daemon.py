@@ -19,7 +19,7 @@ import time
 import uuid
 
 import platforms
-from core import admit, appwatch, askexpired, board, boardfiles, budget, busd, busgate, busstate, catalog, codexshared, codexslot, configwatch, coretext, corewrite, criticroute, cutout, delegations, engines, executors, firstrun, forms, i18n, journal, limitresume, lock, mcplogin, \
+from core import admit, appwatch, askexpired, board, boardfiles, budget, busd, busgate, busstate, catalog, codexshared, codexslot, configwatch, coretext, corewrite, criticroute, cutout, delegations, engines, executors, firstrun, forms, hookorder, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, resumejob, specmode, spool, \
     statemark, system, taskrec, workspace, zones
 from core import archivepass, fyifree, keptcopies, keptfiles, machines, netcut, ownclaude, questions, routes, runjobs, sessionrows, startsnap
@@ -201,7 +201,7 @@ class Hub:
         self.recorded_reqs = {req_key(e) for e in journal.read_tail(path, 1 << 20)[-200:]} - {None}
         # (session, mark) of the turns whose start the host put for a cut core hook (collect): that hook, if it outlived
         # its timeout, writes the same start late — it is not written again (spooled)
-        self.taken_by_host = {}
+        self.taken_by_host, self.host_facts = {}, hookorder.HostFacts(self)
         # inbox files whose facts are recorded but the files themselves were not deleted (Windows: the file is held) —
         # from the start: those of a previous hubd, found by name in this journal and the one before it (a rotation)
         self.taken = spool.recorded([path, *journal.archives(state_dir)[-1:]], self.spool_dir)
@@ -3301,25 +3301,20 @@ class Hub:
             if until < at <= now:
                 break
             hooks.append((min(at, until), path, item))
-        lines = [(min(at, until), *f) for at, *f in lines]
-        i = j = 0
-        while i < len(hooks) or j < len(lines):
-            if j == len(lines) or i < len(hooks) and hooks[i][0] <= lines[j][0]:
-                self.spooled(*hooks[i][1:])
-                i += 1
-                continue
-            _, type, name, data = lines[j]
-            j += 1
-            if data.get("fallback") == "hook":   # the fact of a core hook Claude Code cut (hosts/streamjson HookWatch)
-                if not reducer.hook_lost(self.state, type, name, data):
-                    continue   # the hook wrote it all the same: it is folded above
-                if type == "turn.started":   # a message is taken once: its mark names this start alone
-                    self.taken_by_host[(name, data.get("marker"))] = True
-                    while len(self.taken_by_host) > 200:
-                        self.taken_by_host.pop(next(iter(self.taken_by_host)))
-            self.record(type, name, self.hold_input(name, data) if type == "permission.requested" else data, src="host")
-            if type == "account.limits":
-                self.switch_accounts()
+        self.host_facts.merge(hooks, [(min(at, until), *f) for at, *f in lines])
+
+    def host_fact(self, type, name, data):
+        """One fact of the host, in its turn (core/hookorder.py)."""
+        if data.get("fallback") == "hook":   # the fact of a core hook Claude Code cut (hosts/streamjson HookWatch)
+            if not reducer.hook_lost(self.state, type, name, data):
+                return   # the hook wrote it all the same: it is folded above
+            if type == "turn.started":   # a message is taken once: its mark names this start alone
+                self.taken_by_host[(name, data.get("marker"))] = True
+                while len(self.taken_by_host) > 200:
+                    self.taken_by_host.pop(next(iter(self.taken_by_host)))
+        self.record(type, name, self.hold_input(name, data) if type == "permission.requested" else data, src="host")
+        if type == "account.limits":
+            self.switch_accounts()
 
     def hold_input(self, name, data):
         """A permission request for the journal: known key shapes in the tool input are masked (this is how the page, Telegram and archives
@@ -3937,6 +3932,7 @@ def main():
         except Exception as e:  # noqa: BLE001 — it does not hold up the stop and the snapshot
             print(f"hubd: mailbox check count at stop — {e!r}", flush=True)
         boardfiles.finish(hub)
+        hub.host_facts.flush()
         hub.snapshot("stop")  # a restart (a new code version) will begin from this state
         stop_sessions(hub.host, state_dir)
         sys.exit(0)

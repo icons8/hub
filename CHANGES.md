@@ -21,6 +21,10 @@ attaches to each session's next message only what it has not seen yet; the page 
   the message goes back to the queue and the session gets it with its next turn. Before, it stood as "delivered" though
   nobody had read it. A message the session did read is not sent again. Nothing to set; works after `hub restart`
   — thanks: @Eugenius-S (PR #311)
+- A session no longer stands "at work" for good after a hook of its own refused a message, or the notice of a background
+  command that ended. The refused message fails with the hook's reason, as before, a task given with it is told as stopped,
+  and the session is free: the next message goes to it. For those who have a hook on what
+  goes into a session (UserPromptSubmit). Nothing to set; works after `hub restart` — thanks: @Eugenius-S (PR #314)
 
 ## 2026-12-30
 
