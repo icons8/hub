@@ -1,6 +1,6 @@
 """`hub uninstall [--purge] [--yes] [--dry-run]` (installer spec §10): takes this hub off the machine the way the
 install scripts put it on (deploy/): stops it, removes its OS service (a launchd agent, a systemd --user unit, the
-Windows scheduler task and its PATH entry) and the terminal commands that lead to it. The data — the state folder
+Windows scheduler task and its PATH entry), the agents' Chrome and the terminal commands that lead to it. The data — the state folder
 (journal, conversations of sessions, settings) — stays unless `--purge` is given, and then only after a second,
 typed confirmation (or `--yes`).
 
@@ -389,12 +389,10 @@ LATER = ".agents-hub-removing"   # in a folder left to platforms.remove_later: i
 
 
 def waits_for():
-    """The processes a folder left for later waits for: this one, and the cmd.exe that runs it through bin\\hub.cmd (it
-    reads that file once more at the end) — not an interactive console it runs in."""
-    pids, parent = [os.getpid()], os.getppid()
-    if re.search(r"\\bin\\hub[^\\]*\.cmd", platforms.current.command_line(parent) or "", re.I):
-        pids.append(parent)
-    return pids
+    """The processes a folder left for later waits for: this one, then the one that started it — the cmd.exe of
+    bin\\hub.cmd, which reads that file once more at the end (platforms.remove_later gives it only a moment: a console the
+    person typed `hub` in goes on)."""
+    return [os.getpid(), os.getppid()]
 
 
 def defer(paths, pids=None):
@@ -494,8 +492,7 @@ def plan(state, config_dir, home=None, repo=REPO, unit=None, purge=False, regist
             steps.append({"do": "tree", "path": state, "keep": keep, "outside": True, **({} if copies else {"hold": OUTSIDE}),
                           "what": _held_what(state) if outside else i18n.t("cli.uninstall.state", path=state)})
         # the default settings folder belongs to the default hub: a second hub run without HUB_CONFIG_DIR names it too
-        standard = any(_same(config_dir, os.path.dirname(p)) for p in pointers) \
-            or _same(config_dir, platforms.current.config_dir())
+        standard = standard_settings(config_dir, home)
         theirs = standard and not _is_default(state, home)
         # another folder (HUB_CONFIG_DIR) is the hub's by its hub.json in it, not by its name
         if os.path.isdir(config_dir) and not _same(config_dir, state) and not theirs and not _wide(config_dir, home) \
@@ -673,6 +670,43 @@ def stop_runs(state):
         pass
 
 
+def standard_settings(config_dir, home):
+    """The default settings folder: it belongs to the default hub, and a second hub run without HUB_CONFIG_DIR names it
+    too."""
+    return any(_same(config_dir, os.path.dirname(p)) for p in statemark.pointers(home)) \
+        or _same(config_dir, platforms.current.config_dir())
+
+
+def stop_browsers(state):
+    """The agents' Chrome is started apart from hub-up too and outlives it (modules/browser/leave.py): it goes with the
+    hub, before its profile does. Whatever goes wrong here does not stop the rest. -> the lines to say."""
+    cfg = {}
+    try:
+        from core import catalog
+        from modules.browser import leave
+        try:
+            home, folder = os.path.expanduser("~"), os.path.dirname(catalog.config_path(state))
+            # the default hub's hub.json, when there is a default hub besides this one
+            theirs = standard_settings(folder, home) and not _is_default(state, home) \
+                and marked(default_state(home) or platforms.current.state_dir())
+            cfg = {} if theirs else catalog.load_config(state)
+        except (OSError, ValueError):   # a broken hub.json: the profiles in the state folder are known without it
+            pass
+        left = leave.stop(state, cfg)
+    except Exception:  # noqa: BLE001
+        left = None
+    if left or left is None and (cfg.get("browsers") or os.path.isdir(os.path.join(state, "browsers"))):
+        return [i18n.t("cli.uninstall.chrome_left")]
+    return []
+
+
+def stop_apart(state):
+    """What of the hub lives apart from hub-up, once that has gone. -> the lines to say."""
+    stop_codex_login(state)
+    stop_runs(state)
+    return stop_browsers(state)
+
+
 def codex_logout(state, home):
     """account/logout of Codex in that folder (core/codexcli, the same as "Sign out" in "Settings -> Codex")."""
     from core import codexcli
@@ -843,8 +877,7 @@ def execute(steps, run=subprocess.run, say=print):
                 except OSError:
                     still_up = True
                     raise
-                stop_codex_login(s["path"])
-                stop_runs(s["path"])
+                after = stop_apart(s["path"])
             say("  ✓ " + s["what"])
             for line in after:
                 say("      " + line)

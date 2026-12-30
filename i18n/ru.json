@@ -1565,6 +1565,7 @@
  "cli.tools.remove_copy": "копия записи, чтобы вернуть: {path}",
  "cli.tools.remove_owner_only": "hub tools remove — команда владельца из терминала: удалённая и заново импортированная из хаба запись вернулась бы с меньшим риском; хаб повышает риск через hub tools risk",
  "cli.tools.risk_held": "  уже держат {names}: остаётся у них и с новым риском; забрать — hub tools revoke <сессия> <id>",
+ "cli.uninstall.chrome_left": "Chrome агентов мог остаться открытым: закройте его сами",
  "cli.uninstall.codex_logout": "выйти из Codex в {path}",
  "cli.version.own": "рабочая копия ядра: {path} (выпуск {version}), своих коммитов в local: {count}",
  "cli.version.own_build": "{release} · {commit} + ваши правки ядра ({count}), сборка {build}",

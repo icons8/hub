@@ -1953,6 +1953,7 @@
  "cli.uninstall.branch_kept": "बनी रहती है: {repo} में ब्रांच {branch} — इसमें ऐसे कमिट हैं जो कहीं मर्ज नहीं हुए",
  "cli.uninstall.bundle": "लॉन्चर {path} को Mac की ऐप सूची से हटाएँ",
  "cli.uninstall.cancelled": "कुछ नहीं बदला",
+ "cli.uninstall.chrome_left": "एजेंटों का Chrome अभी भी खुला हो सकता है: उसे स्वयं बंद करें",
  "cli.uninstall.codex_logout": "{path} में Codex से साइन-आउट करें",
  "cli.uninstall.command": "कमांड {path} हटाएँ",
  "cli.uninstall.config": "सेटिंग्स {path} हटाएँ",

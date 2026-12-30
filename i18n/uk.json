@@ -1985,6 +1985,7 @@
  "cli.uninstall.branch_kept": "залишається: гілка {branch} у {repo} — у ній є коміти, ніде не злиті",
  "cli.uninstall.bundle": "прибрати запускач {path} зі списку програм Mac",
  "cli.uninstall.cancelled": "нічого не змінено",
+ "cli.uninstall.chrome_left": "Chrome агентів міг лишитися відкритим: закрийте його самі",
  "cli.uninstall.codex_logout": "вийти з Codex у {path}",
  "cli.uninstall.command": "видалити команду {path}",
  "cli.uninstall.config": "видалити налаштування {path}",

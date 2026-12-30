@@ -1937,6 +1937,7 @@
  "cli.uninstall.branch_kept": "保留：{repo} 中的分支 {branch} — 其中有未合并到任何地方的提交",
  "cli.uninstall.bundle": "将启动器 {path} 从 Mac 的应用列表中移除",
  "cli.uninstall.cancelled": "未做任何更改",
+ "cli.uninstall.chrome_left": "代理的 Chrome 可能仍未关闭，请自行关闭",
  "cli.uninstall.codex_logout": "在 {path} 中退出 Codex 登录",
  "cli.uninstall.command": "删除命令 {path}",
  "cli.uninstall.config": "删除设置 {path}",

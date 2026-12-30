@@ -1954,6 +1954,7 @@
  "cli.uninstall.branch_kept": "fica: o branch {branch} em {repo} — ele tem commits não mesclados em lugar nenhum",
  "cli.uninstall.bundle": "remover o inicializador {path} da lista de apps do Mac",
  "cli.uninstall.cancelled": "nada foi alterado",
+ "cli.uninstall.chrome_left": "O Chrome dos agentes pode ainda estar aberto: feche-o você mesmo",
  "cli.uninstall.codex_logout": "sair do Codex em {path}",
  "cli.uninstall.command": "excluir o comando {path}",
  "cli.uninstall.config": "excluir as configurações {path}",

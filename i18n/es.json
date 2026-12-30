@@ -1964,6 +1964,7 @@
  "cli.uninstall.branch_kept": "se conserva: la rama {branch} en {repo} — tiene commits que no se han fusionado en ninguna parte",
  "cli.uninstall.bundle": "quitar el lanzador {path} de la lista de apps del Mac",
  "cli.uninstall.cancelled": "no se ha cambiado nada",
+ "cli.uninstall.chrome_left": "Es posible que el Chrome de los agentes siga abierto: ciérrelo usted",
  "cli.uninstall.codex_logout": "cerrar sesión de Codex en {path}",
  "cli.uninstall.command": "eliminar el comando {path}",
  "cli.uninstall.config": "eliminar los ajustes {path}",
